@@ -23,15 +23,13 @@ read · one gesture · read ─────► fixtures/ and traces/
 ## News
 
 <!-- news:start -->
+**Saturday 28 November.** One pull request merged: the News for Friday. Nothing in BarkBot itself changed on Saturday, and Gate A stays where Friday left it, at 2,877 of 3,049 cases. [The full day](docs/news/2026-11-28.md)
+- **News:** the page and README block for Friday 27 November ([#350](https://github.com/FRIKKern/barkbot/pull/350))
+
 **Friday 27 November.** 11 pull requests merged, one of them the News for Thursday. BarkBot's baseline moved to Grok Bot 1.3.0, with 48 states captured again, and seven PRs then made BarkBot follow it: labels in sentence case, a Search button on Library, no details panel below 800 wide, no screen face while Bot's computer is Unreachable, and the new sizes of the Voice picker, the Language list and Get mobile. Gate A went from 2,656 of 3,069 cases on the new baseline to 2,877 of 3,049. [The full day](docs/news/2026-11-27.md)
 - **Baseline Grok Bot 1.3.0:** 48 states captured again, pinned boxes scored, every moved case named; 2,656 of 3,069 pass ([#340](https://github.com/FRIKKern/barkbot/pull/340), [#339](https://github.com/FRIKKern/barkbot/pull/339))
 - **Following 1.3.0:** sentence-case labels, Library's Search button, no details panel below 800, no screen face while Unreachable ([#341](https://github.com/FRIKKern/barkbot/pull/341), [#342](https://github.com/FRIKKern/barkbot/pull/342), [#343](https://github.com/FRIKKern/barkbot/pull/343), [#344](https://github.com/FRIKKern/barkbot/pull/344))
 - **New sizes:** the Voice picker, the Language list and Get mobile match 1.3.0; Gate A ends at 2,877 of 3,049 ([#345](https://github.com/FRIKKern/barkbot/pull/345), [#346](https://github.com/FRIKKern/barkbot/pull/346), [#347](https://github.com/FRIKKern/barkbot/pull/347))
-
-**Thursday 26 November.** 5 pull requests merged, one of them the News for Wednesday. The Main Bot now moves in, or keeps as made here, only a conversation Barkpark shows this server's token made, so a workspace-mate's newest conversation is never taken over. An answered question card now comes back answered after a reload, and on a Mac the chat host can run as a LaunchAgent, so it outlives its Terminal and comes back after a restart and login. Gate A no longer counts paint too clear to move a pixel: 37 box cases that passed are gone, and 2,656 of its 2,754 cases pass. [The full day](docs/news/2026-11-26.md)
-- **Own conversations only:** move-in and made here take only a conversation this server's token made; a failed read of who we are adopts nothing ([#334](https://github.com/FRIKKern/barkbot/pull/334))
-- **Chat:** an answered question card comes back after a reload; the Mac's host can run as a LaunchAgent ([#335](https://github.com/FRIKKern/barkbot/pull/335), [#323](https://github.com/FRIKKern/barkbot/pull/323))
-- **Gate A:** paint too clear to move a pixel is no paint: 37 box cases gone, 2,656 of 2,754 pass ([#337](https://github.com/FRIKKern/barkbot/pull/337))
 <!-- news:end -->
 
 ## Where things live (one fact, one home)
