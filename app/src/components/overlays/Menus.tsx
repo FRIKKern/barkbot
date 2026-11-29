@@ -51,7 +51,7 @@ export function ComposerMenu({onPick}: {onPick?: () => void}) {
 // chevron, 228 wide. The oracle's Support says aria-haspopup="menu", but no capture shows its
 // submenu, so ours does not say it (a control may only promise what it opens). The Upgrade plan glyph is a stand-in. Settings and
 // Get Grok Bot for mobile open their dialogs (go); every other row closes the menu.
-export function AccountMenu({onPick, onSettings, onMobile}: {onPick?: () => void; onSettings?: () => void; onMobile?: () => void}) {
+export function AccountMenu({usage = weeklyUsage, onPick, onSettings, onMobile}: {usage?: string; onPick?: () => void; onSettings?: () => void; onMobile?: () => void}) {
   return (
     <div role="presentation" className="pop menu-pop account-menu">
       <div role="menu" tabIndex={-1} aria-label="Account" className="menu">
@@ -62,7 +62,7 @@ export function AccountMenu({onPick, onSettings, onMobile}: {onPick?: () => void
             onPick={onPick}
             trail={
               <span className="menu-trail">
-                <span className="menu-usage">{weeklyUsage}</span>
+                <span className="menu-usage">{usage}</span>
               </span>
             }
           />
