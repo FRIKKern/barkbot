@@ -2,9 +2,11 @@
 // Before this, a pick only closed the picker: the overlay host passed onPick={close}, so the value
 // was dropped and the row kept what it had. Nothing caught it: Gate A holds each picker open on the
 // captured pick, and the keys rule (overlay-keys.mjs) closes the pickers with Escape.
-// Grok 1.2.3 (decision 0010): two rows. Voice is a button reading "<voice> <speed>" ("Helix 1.0x")
-// that opens a dialog, the Speed slider over a grid of voices; Language is a list, as before.
-// The voice-picker trace (fixtures/oracle-1.2.3/traces/2026-11-19-voice-picker.json): a voice pick
+// Grok 1.3.0 (decision 0011), as 1.2.3 (decision 0010): two rows. Voice is a button reading
+// "<voice> <speed>" ("Helix 1.0x") that opens a dialog, the Speed slider over a grid of voices;
+// Language is a list. On 1.3.0 the grid opens with the picked row 96 under its top, clamped (the
+// last rule below, five picks measured). The voice-picker trace, taken on 1.2.3
+// (fixtures/oracle-1.2.3/traces/2026-11-19-voice-picker.json): a voice pick
 // changes the row at once and leaves the dialog open; the slider's step is 0.1x (range 0..15, 5 = 1.0x).
 // The page is the oracle scene (/gate/oracle-turn-1040): the real Shell, the pickers opened from
 // their rows by a real click, an option picked by a real click, the slider moved by a real key.

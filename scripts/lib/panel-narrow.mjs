@@ -1,5 +1,6 @@
-// Below 800 Grok 1.3.0 draws no details panel (oracle-main-720, -790: none; oracle-main-800: 288),
-// and it comes back at 800 (Shell useNarrow, styles/details.css). A press on View conversation
+// Below 792 Grok 1.3.0 draws no details panel (oracle-main-720, -790: none; oracle-main-800: 288;
+// measured stepping down by 1, task-5ead377f77510a2d: open at 800..792, gone at 791), and it comes
+// back at 792 (Shell useNarrow, styles/details.css). A press on View conversation
 // details still opens it there, and Close hides it again.
 // Control: at 800 the panel is drawn, 288 wide, without a press.
 // The page is the oracle scene (/gate/oracle-turn-1040): the real Shell, the panel open.
@@ -21,6 +22,16 @@ export async function panelNarrow({ check, precondition, ev, open, base, click, 
     const at800 = await settle((l) => l.width === 288);
     precondition('the oracle scene is up at 800 with the pill', at800.pill !== null, at800);
     check('control: at 800 the panel is drawn, 288 wide, open and not inert (oracle-main-800)', at800.shown && at800.width === 288 && at800.expanded === 'true' && at800.inert === false, at800);
+
+    // The line: open at 795 and 792 (--panel: 283, 280), gone at 791 (task-d1f4c493f3b299bf).
+    for (const [w, px] of [[795, 283], [792, 280]]) {
+      await size(w);
+      const at = await settle((l) => l.width === px);
+      check(`at ${w} the panel is still drawn, ${px} wide, open and not inert (Grok 1.3.0: open at 800..792)`, at.shown && at.width === px && at.expanded === 'true' && at.inert === false, at);
+    }
+    await size(791);
+    const at791 = await settle((l) => l.expanded === 'false');
+    check('at 791 no panel is drawn: none visible, none wide, inert, and the pill says it is closed (Grok 1.3.0: gone at 791)', !at791.shown && at791.width === 0 && at791.inert === true && at791.expanded === 'false', at791);
 
     await size(720);
     const at720 = await settle((l) => l.expanded === 'false');
