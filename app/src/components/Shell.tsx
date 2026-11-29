@@ -28,6 +28,8 @@ export type Scene = {
   tab?: 'activity' | 'library'
   /** Each bot's last message by bot id, shown in its chat preview on hover. Placeholder text in scenes (O2). */
   previews?: Record<string, string>
+  /** The account menu's Weekly usage text. Placeholder text in scenes (O2). */
+  usage?: string
   /** An open menu, picker or dialog, by name (components/overlays). */
   overlay?: string
   /** Create new Bot's opening pick, shape and colour, as its capture shows it (gate/transcripts.ts newBots). */
