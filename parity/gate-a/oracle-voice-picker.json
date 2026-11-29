@@ -6,8 +6,8 @@
   760,
   2
  ],
- "cases": 160,
- "pass": 88,
+ "cases": 158,
+ "pass": 158,
  "results": [
   {
    "key": "aside:Bots",
@@ -175,353 +175,283 @@
   },
   {
    "key": "control:Carina",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Carina",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Soft & empathetic",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Play the Carina preview",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Castor",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Castor",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Easygoing & real",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Play the Castor preview",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Celeste",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Celeste",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Caring & confident",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Play the Celeste preview",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Cosmo",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Cosmo",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Bright & curious",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Play the Cosmo preview",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Eve",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Eve",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Energetic & upbeat",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Play the Eve preview",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Helios",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Helios",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Upbeat & versatile",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Play the Helios preview",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Helix",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Helix",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Bold & dynamic",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Play the Helix preview",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Iris",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Iris",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Friendly & charming",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Play the Iris preview",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Kepler",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Kepler",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Witty & inventive",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Play the Kepler preview",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Leo",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Leo",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Strong & assured",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Play the Leo preview",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Liora",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Liora",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Calm & grounded",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Play the Liora preview",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Lumen",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Lumen",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Warm & articulate",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Play the Lumen preview",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Luna",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Luna",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Gentle & patient",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Play the Luna preview",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Lux",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Lux",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Quiet & wise",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Play the Lux preview",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Naksh",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Naksh",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Warm & thoughtful",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Play the Naksh preview",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Orion",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Orion",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "span:Rich & cinematic",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Play the Orion preview",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Perseus",
-   "pass": false,
-   "why": "missing"
+   "pass": true
   },
   {
    "key": "span:Perseus",
-   "pass": false,
-   "why": "missing"
+   "pass": true
   },
   {
    "key": "control:Play the Perseus preview",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "control:Rex",
-   "pass": false,
-   "why": "missing"
+   "pass": true
   },
   {
    "key": "span:Rex",
-   "pass": false,
-   "why": "missing"
+   "pass": true
   },
   {
    "key": "control:Play the Rex preview",
-   "pass": false,
-   "why": "box off by 0,23,0,0"
+   "pass": true
   },
   {
    "key": "bubble:user#1 look",
@@ -710,19 +640,9 @@
   {
    "key": "box:page › div#3",
    "pass": true
-  },
-  {
-   "key": "box:extra › radio@725,734,138,84",
-   "pass": false,
-   "why": "extra: the oracle draws no box here"
-  },
-  {
-   "key": "box:extra › radio@871,734,138,84",
-   "pass": false,
-   "why": "extra: the oracle draws no box here"
   }
  ],
- "run": "2026-11-27T13:06:21.271Z",
+ "run": "2026-11-29T20:53:10.256Z",
  "inventory": {
   "id": "oracle-voice-picker",
   "controls": [
@@ -994,7 +914,7 @@
    {
     "name": "Perseus",
     "item": "N4",
-    "ours": false
+    "ours": true
    },
    {
     "name": "Play the Perseus preview",
@@ -1004,7 +924,7 @@
    {
     "name": "Rex",
     "item": "N4",
-    "ours": false
+    "ours": true
    },
    {
     "name": "Play the Rex preview",
@@ -1012,7 +932,7 @@
     "ours": true
    }
   ],
-  "missing": 2,
+  "missing": 0,
   "untracked": []
  }
 }
