@@ -1,10 +1,8 @@
 // The Voice picker on Grok Bot 1.3.0 (decision 0011): a dialog, 300 wide, its foot 4 pt above the
 // Voice row's button and right edges aligned (fixtures/states/oracle-voice-picker.json). The Speed
 // slider runs along its top; under it a grid of voices, two to a row, scrolls inside 322 pt and
-// opens with the picked voice's row in its middle, as 1.2.3 did. 1.3.0 opens it 96 under the grid's
-// top (Helix's row at 250.5, the grid's top at 154.5): a row pitch (92) and 4, which no rule we can
-// name gives from one capture, so it is not built (H4; task-5ead377f77510a2d opens it with another
-// voice picked). Every other number is read from that capture, -start and -end.
+// opens with the picked voice's row 96 under the grid's top, clamped at both ends (OPEN_AT below).
+// Every other number is read from that capture, -start and -end.
 //
 // The voice-picker trace (fixtures/oracle-1.2.3/traces/2026-11-19-voice-picker.json): focus opens on
 // the chosen voice; a pick changes the row at once ("Helios 1.0x") and leaves the dialog open; the
@@ -19,6 +17,12 @@ import {SPEED, markedVoices, speedText, voices} from './data'
 // The thumb is 20 wide; its left runs 0 .. track - 20 as the step runs 0 .. 15.
 const THUMB = 20
 const clamp = (step: number) => Math.min(SPEED.max, Math.max(SPEED.min, Math.round(step)))
+// On open the grid scrolls the picked card's row to 96 under its top, clamped to 0 .. its most:
+// scrollTop = clamp(row x 92 - 96, 0, 964). Measured on Grok 1.3.0 with five picks
+// (task-5ead377f77510a2d, 2026-11-29): Altair row 0 -> 0; Aurora row 1 -> 0 (clamped, card at 92);
+// Helix row 5 -> 364 and Liora row 7 -> 548 (card at 96 both); Zenith row 13 -> 964 (the most, card
+// at 232). Not a centring, which would put the card at 119 (1.2.3's open, task-2fc2ce2fe6b03d54).
+const OPEN_AT = 96
 
 type Props = {
   picked?: string
@@ -33,11 +37,11 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, onPick, on
   const [voice, setVoice] = useState(picked)
   const [speed, setSpeed] = useState(startSpeed)
   const grid = useRef<HTMLDivElement>(null)
-  // Open with the picked voice's row in the middle of the grid.
+  // Open with the picked voice's row OPEN_AT under the grid's top, clamped at both ends.
   useLayoutEffect(() => {
     const g = grid.current
     const card = g?.querySelector<HTMLElement>('[role=radio][aria-checked=true]')?.parentElement
-    if (g && card) g.scrollTop = card.offsetTop - (g.clientHeight - card.offsetHeight) / 2
+    if (g && card) g.scrollTop = Math.min(g.scrollHeight - g.clientHeight, Math.max(0, card.offsetTop - OPEN_AT))
   }, [])
   const setTo = (step: number) => {
     const next = SPEED.at(clamp(step))

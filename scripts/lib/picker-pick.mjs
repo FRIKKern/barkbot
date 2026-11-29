@@ -2,9 +2,11 @@
 // Before this, a pick only closed the picker: the overlay host passed onPick={close}, so the value
 // was dropped and the row kept what it had. Nothing caught it: Gate A holds each picker open on the
 // captured pick, and the keys rule (overlay-keys.mjs) closes the pickers with Escape.
-// Grok 1.2.3 (decision 0010): two rows. Voice is a button reading "<voice> <speed>" ("Helix 1.0x")
-// that opens a dialog, the Speed slider over a grid of voices; Language is a list, as before.
-// The voice-picker trace (fixtures/oracle-1.2.3/traces/2026-11-19-voice-picker.json): a voice pick
+// Grok 1.3.0 (decision 0011), as 1.2.3 (decision 0010): two rows. Voice is a button reading
+// "<voice> <speed>" ("Helix 1.0x") that opens a dialog, the Speed slider over a grid of voices;
+// Language is a list. On 1.3.0 the grid opens with the picked row 96 under its top, clamped (the
+// last rule below, five picks measured). The voice-picker trace, taken on 1.2.3
+// (fixtures/oracle-1.2.3/traces/2026-11-19-voice-picker.json): a voice pick
 // changes the row at once and leaves the dialog open; the slider's step is 0.1x (range 0..15, 5 = 1.0x).
 // The page is the oracle scene (/gate/oracle-turn-1040): the real Shell, the pickers opened from
 // their rows by a real click, an option picked by a real click, the slider moved by a real key.
@@ -33,6 +35,9 @@ export async function pickerPick({ check, precondition, ev, open, base, click, w
       checked: opts.length ? opts.filter((o) => o.getAttribute('aria-selected') === 'true').map(text) : radios.filter((r) => r.getAttribute('aria-checked') === 'true').map(name),
       speed: document.querySelector('.overlay .speed-value')?.textContent.trim() ?? null,
       inView: !!(grid && on && on.top >= grid.top && on.bottom <= grid.bottom),
+      // Where the grid opened: its scrollTop, and the checked voice's card top under the grid's top.
+      scrollTop: document.querySelector('.overlay [role=radiogroup]')?.scrollTop ?? null,
+      cardAt: grid && on ? radios.find((r) => r.getAttribute('aria-checked') === 'true').parentElement.getBoundingClientRect().top - grid.top : null,
     };
   });
   const clickOn = async (sel) => {
@@ -86,4 +91,25 @@ export async function pickerPick({ check, precondition, ev, open, base, click, w
   const l = { opened: lb.checked, choice: lang, closed: lClosed, now: lNow, reopened: lAgain.checked };
   check(`Language: picking ${lang} closes the picker and the row says ${lang}; reopened, it checks ${lang}; Voice keeps "${voice} 1.1x" (control: it opened with Auto-detect checked, the row's value)`,
     JSON.stringify(lb.checked) === '["Auto-detect"]' && lang !== 'Auto-detect' && lClosed && lNow.Language === lang && lNow.Voice === `${voice} 1.1x` && JSON.stringify(lAgain.checked) === JSON.stringify([lang]), l);
+
+  // Where the grid opens (task-2fc2ce2fe6b03d54): measured on Grok 1.3.0 with five picks
+  // (task-5ead377f77510a2d, 2026-11-29), the picked card's row 96 under the grid's top, clamped at
+  // both ends: [voice, scrollTop, card's top under the grid's top]. Centring (1.2.3's open, the old
+  // code) puts Helix's card at 119, Liora's at 119 and Altair's below the top.
+  const ORACLE = [['Altair', 0, 0], ['Aurora', 0, 92], ['Liora', 548, 96], ['Zenith', 964, 232], ['Helix', 364, 96]];
+  const opens = [{ voice: 'Helix', scrollTop: before.scrollTop, cardAt: before.cardAt, first: true }];
+  for (const [name] of ORACLE) {
+    await clickOn(VOICE);
+    await mark(name);
+    await clickOn('.overlay [data-test-choice]');
+    await press('Escape', 27);
+    await clickOn(VOICE);
+    const o = await listed();
+    await press('Escape', 27);
+    opens.push({ voice: name, checked: o.checked, scrollTop: o.scrollTop, cardAt: o.cardAt });
+  }
+  const near = (a, b) => typeof a === 'number' && Math.abs(a - b) <= 1;
+  const want = (o) => ORACLE.find(([n]) => n === o.voice);
+  check('Voice: the grid opens with the picked card 96 under its top, clamped at both ends, as Grok 1.3.0 measured with five picks: Helix (first open) 364/96, Altair 0/0, Aurora 0/92, Liora 548/96, Zenith 964/232, Helix again 364/96 (scrollTop / card top, within 1 pt; control: each reopen checks the voice just picked)',
+    opens.length === ORACLE.length + 1 && opens.every((o) => near(o.scrollTop, want(o)[1]) && near(o.cardAt, want(o)[2]) && (o.first || JSON.stringify(o.checked) === JSON.stringify([o.voice]))), { opens });
 }
