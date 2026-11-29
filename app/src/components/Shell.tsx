@@ -60,8 +60,8 @@ const voiceRows: Record<string, keyof NonNullable<Scene['voice']>> = {'voice-pic
 // (useUnread below).
 export function Shell({scene: start, transcript, composer, onPickBot, onRenameBot, onCreateBot, workingBots = [], unreadBots = [], picked: pageActive}: {scene: Scene; transcript?: ReactNode; composer?: ReactNode; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onCreateBot?: CreateBot; workingBots?: string[]; unreadBots?: string[]}) {
   const [wanted, setWanted] = useState(start.panelOpen)
-  // Grok 1.3.0 (decision 0011): below 800 the panel is not drawn (oracle-main-720, -790: no panel;
-  // oracle-main-800: 288, the narrowest it is drawn), and it comes back at 800. A press on View
+  // Grok 1.3.0 (decision 0011): below 792 the panel is not drawn (oracle-main-720, -790: no panel;
+  // measured open at 800..792, gone at 791), and it comes back at 792. A press on View
   // conversation details there still opens it, until the window is widened or narrowed again.
   const narrow = useNarrow()
   const [narrowOpen, setNarrowOpen] = useState(false)
@@ -177,12 +177,12 @@ export function useUnread(working: string[]) {
   return unread
 }
 
-// The width below which Grok 1.3.0 draws no panel: 790 has none, 800 has one (288 wide), so the
-// line is taken at the narrowest width a capture shows the panel. The panel's width rule
-// (styles/base.css --panel) gives 288 there.
-const NARROW = '(max-width: 799.98px)'
+// The width below which Grok 1.3.0 draws no panel, measured on 1.3.0 stepping the window down by 1
+// from 800 (task-5ead377f77510a2d, 2026-11-29): the panel is open at 800..792 and closes itself at
+// 791. The panel's width rule (styles/base.css --panel) gives 280 at 792.
+const NARROW = '(max-width: 791.98px)'
 function useNarrow() {
-  // The first render is the server's, which has no window: the panel's look below 800 is the CSS
+  // The first render is the server's, which has no window: the panel's look below 792 is the CSS
   // rule's (styles/details.css), and this only brings the open state (aria-expanded, inert) in line.
   const [narrow, setNarrow] = useState(false)
   useEffect(() => {
