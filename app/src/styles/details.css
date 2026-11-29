@@ -12,6 +12,12 @@
 .details-head { height: 60px; flex: none; position: relative; }
 .close { position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; border-radius: 9999px; display: grid; place-items: center; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--wash-06); color: var(--ink-90); font-size: 13px; }
 .lib-search { right: auto; left: 12px; } /* oracle-library 1.3.0: 732,12 */
+/* The open search (Grok 1.3.0, task-5ead377f77510a2d, a 320 panel at 720): the field 760,13 194x34,
+   40 in and 86 short of the panel's right; Close search 954,18 24x24, 62 short of it. Its look
+   (fill, border, type) is not captured: the field is drawn bare, in the panel's 14/20 type. */
+.lib-search-field { position: absolute; top: 13px; left: 40px; right: 86px; height: 34px; padding: 0; border: 0; background: none; outline: none; color: var(--ink-90); font: inherit; font-size: 14px; line-height: 20px; letter-spacing: 0.14px; }
+.lib-search-field::placeholder { color: var(--ink-54); }
+.lib-search-close { position: absolute; top: 18px; right: 62px; width: 24px; height: 24px; border-radius: 9999px; display: grid; place-items: center; color: var(--ink-64); }
 .details-body { flex: 1; min-height: 0; background: var(--bg); }
 .who { padding: 8px 16px 12px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
 .who-face { width: 64px; height: 64px; display: grid; place-items: center; color: #fff; }

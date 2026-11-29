@@ -4,7 +4,7 @@
 // Grok 1.2.3 (decision 0010): Suggested holds Create a routine only (Add to Slack is gone), and
 // Voice chat has two rows: Voice, a button reading "<voice> <speed>" that opens the Voice dialog
 // with its Speed slider, and Language.
-import {useRef, useState} from 'react'
+import {useEffect, useRef, useState} from 'react'
 import type {Scene} from './Shell'
 import {Icon} from './Composer'
 import {Face, Pick, Row, Section, VoicePick, fit} from './parts'
@@ -17,15 +17,61 @@ export function Details({scene, name, between, onRename, onClose}: {scene: Scene
   const [tab, setTab] = useState(scene.tab ?? 'activity')
   const library = tab === 'library'
   const avatar = useHover()
+  // Library's search (Grok 1.3.0, measured 2026-11-29: task-5ead377f77510a2d). A press on Search puts
+  // a field in its place with the focus in it, and a Close search button; what is typed filters the
+  // Library live, and with no match it says so. Close search or Escape closes it and gives the focus
+  // back to Search; the panel stays open. Leaving the Library tab closes it and drops the query.
+  const [searching, setSearching] = useState(false)
+  const [query, setQuery] = useState('')
+  const searchButton = useRef<HTMLButtonElement>(null)
+  const field = useRef<HTMLInputElement>(null)
+  const back = useRef(false)
+  useEffect(() => {
+    if (searching) field.current?.focus()
+    else if (back.current) searchButton.current?.focus()
+    back.current = false
+  }, [searching])
+  const closeSearch = () => {
+    back.current = true
+    setSearching(false)
+    setQuery('')
+  }
+  const pick = (t: 'activity' | 'library') => {
+    setTab(t)
+    setSearching(false)
+    setQuery('')
+  }
   return (
     <aside className="details" aria-label="Conversation details" inert={!scene.panelOpen}>
       <header className="details-head">
         {/* Grok 1.3.0 (decision 0011, oracle-library): Library's header gains a Search button at its
-            left, drawn as Close is. Look only (0005): what it does is not captured yet. */}
-        {library && (
-          <button className="close lib-search" aria-label="Search">
+            left, drawn as Close is. Pressed, the field takes its place (760,13 194x34 in a 320 panel)
+            and Close search sits at its right end (954,18 24x24). The field's look is not captured. */}
+        {library && !searching && (
+          <button ref={searchButton} className="close lib-search" aria-label="Search" onClick={() => setSearching(true)}>
             <Icon d="M7 2.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9M10.5 10.5l3 3" />
           </button>
+        )}
+        {library && searching && (
+          <>
+            <input
+              ref={field}
+              className="lib-search-field"
+              aria-label="Search"
+              placeholder="Search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Escape') return
+                e.preventDefault()
+                e.stopPropagation()
+                closeSearch()
+              }}
+            />
+            <button className="lib-search-close" aria-label="Close search" onClick={closeSearch}>
+              <Icon d="M5 5l6 6M11 5l-6 6" />
+            </button>
+          </>
         )}
         <button className="close" aria-label="Close" onClick={onClose}>
           <Icon d="M4 4l8 8M12 4l-8 8" />
@@ -48,10 +94,10 @@ export function Details({scene, name, between, onRename, onClose}: {scene: Scene
         </div>
         <div className="tabs-row">
           <div role="tablist" aria-label="Conversation details" className="tabs">
-            <button role="tab" aria-selected={!library} className="tab" onClick={() => setTab('activity')}>
+            <button role="tab" aria-selected={!library} className="tab" onClick={() => pick('activity')}>
               Activity
             </button>
-            <button role="tab" aria-selected={library} className="tab" onClick={() => setTab('library')}>
+            <button role="tab" aria-selected={library} className="tab" onClick={() => pick('library')}>
               Library
             </button>
           </div>
@@ -61,7 +107,9 @@ export function Details({scene, name, between, onRename, onClose}: {scene: Scene
           <div role="tabpanel" className="tabpanel library">
             <div className="library-empty">
               <div>
-                <p>Pages, files, and apps this Bot makes show up here</p>
+                {/* The Library holds nothing yet, so any query matches nothing (Grok: No matches for
+                    "<query>" in curly quotes; its look is not captured, so it takes the empty line's). */}
+                <p>{query ? `No matches for \u201c${query}\u201d` : 'Pages, files, and apps this Bot makes show up here'}</p>
               </div>
             </div>
             <div className="library-end" />
