@@ -156,7 +156,7 @@
   {
    "key": "span:Weekly usage",
    "pass": false,
-   "why": "box off by 0,0,3.3,0"
+   "why": "box off by 0,0,12.3,0"
   },
   {
    "key": "control:Upgrade plan",
@@ -406,7 +406,7 @@
    "why": "extra: the oracle draws no box here"
   }
  ],
- "run": "2026-11-27T09:15:19.813Z",
+ "run": "2026-11-29T16:43:56.196Z",
  "inventory": {
   "id": "oracle-account-menu",
   "controls": [

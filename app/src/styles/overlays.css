@@ -16,8 +16,9 @@
 /* Trailing value or chevron (Weekly usage: the usage text; Support: ›): 20 pt after the label, half ink. */
 .menu-trail { flex: none; margin-left: 15px; display: flex; align-items: center; color: rgb(245 245 245 / 0.5); }
 .menu-trail > span { display: flex; align-items: center; }
-/* The usage is a length only in the capture (O2): the placeholder holds its captured width, 53.7. */
-.menu-trail > .menu-usage { height: 20px; width: 53.7px; overflow: hidden; white-space: nowrap; color: var(--ink-54); }
+/* The usage is a length only in the capture (O2): the scene sets placeholder words of that length,
+   and the span is as wide as they set (no width kept from a capture). */
+.menu-trail > .menu-usage { height: 20px; white-space: nowrap; color: var(--ink-54); }
 .menu-trail .icon { width: 14px; height: 14px; }
 /* The groups are split by a rule the capture could not see (under 1 pt): 6 + 0.5 + 6. */
 .menu-group + .menu-group { margin-top: 6px; padding-top: 6px; border-top: 0.5px solid var(--wash-10); }
