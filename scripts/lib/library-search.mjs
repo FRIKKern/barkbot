@@ -54,31 +54,34 @@ export async function librarySearch({ check, precondition, ev, open, base, until
   const typed = await look();
   check('typing filters the Library live: with no match it reads No matches for “zzqx”', typed.value === 'zzqx' && typed.empty === 'No matches for \u201czzqx\u201d', typed);
 
-  await ev(() => { const f = document.querySelector('aside.details .details-head input[aria-label="Search"]'); f.select(); });
+  await ev(() => { const f = document.querySelector('aside.details .details-head input[aria-label="Search"]'); f?.select(); });
   await key('Backspace');
   await until(async () => (await look()).empty === library.empty, 3000, 'the cleared filter').catch(() => {});
   const cleared = await look();
   check('clearing the text brings the Library back, and the field stays open and focused', cleared.value === '' && cleared.empty === library.empty && cleared.focus === 'input Search', cleared);
 
-  await click(...mid(cleared.closeSearch));
+  // Without a field (the red run on main's code) the rows below fail, they do not throw.
+  if (cleared.closeSearch) await click(...mid(cleared.closeSearch));
   await until(async () => (await look()).field === null, 3000, 'the field to close').catch(() => {});
   const shut = await look();
-  check('Close search closes the field: Search is back in its place and has the focus, the panel open', shut.field === null && shut.closeSearch === null && JSON.stringify(shut.search) === JSON.stringify(library.search) && shut.focus === 'button Search' && shut.inert === false, shut);
+  check('Close search closes the field: Search is back in its place and has the focus, the panel open (control: the field was open before the press)', cleared.field !== null && shut.field === null && shut.closeSearch === null && JSON.stringify(shut.search) === JSON.stringify(library.search) && shut.focus === 'button Search' && shut.inert === false, shut);
 
   await openSearch();
   await type('q');
+  const beforeEscape = await look();
   await key('Escape');
   await until(async () => (await look()).field === null, 3000, 'Escape to close the field').catch(() => {});
   const escaped = await look();
-  check('Escape in the field closes it as Close search does, the query gone, and the panel stays open', escaped.field === null && escaped.focus === 'button Search' && escaped.inert === false && escaped.empty === library.empty, escaped);
+  check('Escape in the field closes it as Close search does, the query gone, and the panel stays open (control: the field was open with q in it)', beforeEscape.field !== null && beforeEscape.value === 'q' && escaped.field === null && escaped.focus === 'button Search' && escaped.inert === false && escaped.empty === library.empty, escaped);
 
   await openSearch();
   await type('zzqx');
+  const beforeSwitch = await look();
   await tab('Activity');
   await until(async () => (await look()).tab === 'Activity', 5000, 'back to Activity').catch(() => {});
   check('back on Activity the Search goes again', (await look()).search === null, await look());
   await tab('Library');
   await until(async () => (await look()).tab === 'Library', 5000, 'Library again').catch(() => {});
   const again = await look();
-  check('a search left open by a switch to Activity is closed back on Library, the query gone', again.field === null && !!again.search && again.empty === library.empty, again);
+  check('a search left open by a switch to Activity is closed back on Library, the query gone (control: the field was open with zzqx in it)', beforeSwitch.field !== null && beforeSwitch.value === 'zzqx' && again.field === null && !!again.search && again.empty === library.empty, again);
 }
