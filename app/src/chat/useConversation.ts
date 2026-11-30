@@ -56,8 +56,8 @@ export function toolLabel(name: string, input: Frame | undefined): string {
 /** What the bot asks leave for before it goes on (Barkpark's approval_requested): nothing happens
  *  until the person answers. `detail` is the plan, the command or the file's new text. */
 export type Question = {question: string; header: string | null; multi: boolean; options: {label: string; description: string | null}[]}
-/** `questions`: the bot asks the person to choose (claude's AskUserQuestion), not for leave. */
-/** `stored`: read back from Barkpark's stored rows on a fresh page, not heard live. Such a row
+/** `questions`: the bot asks the person to choose (claude's AskUserQuestion), not for leave.
+ *  `stored`: read back from Barkpark's stored rows on a fresh page, not heard live. Such a row
  *  stays "pending" for ever if its turn was stopped, so it is shown only while the bot's state
  *  says it is waiting on the person (blocked). */
 export type Ask = {id: string; what: string; detail: string | null; answering: 'allow' | 'deny' | 'choice' | null; questions?: Question[]; stored?: boolean}
@@ -130,8 +130,8 @@ const isPicture = (mediaType?: string) => !mediaType || mediaType.startsWith('im
 /** A file's size as its card says it: "25B" for 25 bytes, no space (the oracle's 1.0.3 card, oracle-file-sent, seen
  *  on its screenshot 2026-11-14). KB and MB were not seen: written the same way, a guess. */
 export const fileSize = (bytes: number) => (bytes < 1000 ? `${bytes}B` : bytes < 999_500 ? `${Math.round(bytes / 1000)}KB` : `${(bytes / 1_000_000).toFixed(1)}MB`)
-/** Why a message did not go, said plainly; the draft stays in the box. */
-/** Barkpark's chat_unsupported: for a bot in its own folder, the computer's chat host cannot run one there yet. */
+/** Why a message did not go, said plainly; the draft stays in the box. Barkpark's chat_unsupported: for a bot in
+ *  its own folder, the computer's chat host cannot run one there yet. */
 export const CANNOT_RUN_HERE = "The bot's computer cannot run this conversation, so nothing was sent. A bot in its own folder needs a newer chat host: update barkpark-chat-host, then send again."
 /** The one sentence for a message whose fate is not known: it ends every such line in the app. */
 export const MAY_HAVE_GONE = 'it may have been sent: look in the conversation before sending it again.'
@@ -525,11 +525,6 @@ export function useConversation(sessionId: string | null, transport: Transport =
     if (outside && sessionId) take(fleetState ?? null)
   }, [outside, sessionId, fleetState, take])
 
-  /** Sends a message with what goes with it. Answers null once it is sent, or the plain words for why it was not
-   *  (a file Barkpark does not take, a computer that cannot take files): then nothing was sent and the draft stays.
-   *  A send Barkpark refused answers '': its reason is told as the conversation's line (or to `failed`), and
-   *  the draft stays too. A send with no answer may have gone: it answers NO_ANSWER_SAFE (its key is kept, a
-   *  resend runs at most once) or, after Barkpark's own 5xx (not remembered), NO_ANSWER; the draft stays. */
   // The attempt on its way now (from before its uploads), so a page that gives its words back can say so.
   const flying = useRef<{e: Unsent; n: number} | null>(null)
   const shown = useRef(bubbles)
@@ -539,6 +534,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
   const giveBack = useCallback(() => {
     if (flying.current) flying.current.e.given = flying.current.n
   }, [])
+  /** Sends a message with what goes with it. Answers null once it is sent, or the plain words for why it was not
+   *  (a file Barkpark does not take, a computer that cannot take files): then nothing was sent and the draft stays.
+   *  A send Barkpark refused answers '': its reason is told as the conversation's line (or to `failed`), and
+   *  the draft stays too. A send with no answer may have gone: it answers NO_ANSWER_SAFE (its key is kept, a
+   *  resend runs at most once) or, after Barkpark's own 5xx (not remembered), NO_ANSWER; the draft stays. */
   const send = useCallback(
     // `failed`: a send that fails is told there, not shown as the conversation's error.
     async (content: string, outgoing: Outgoing[] = [], failed?: (why: string) => void): Promise<string | null> => {
