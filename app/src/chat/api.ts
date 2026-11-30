@@ -278,7 +278,7 @@ export const createBot = createServerFn({method: 'POST'})
   })
   .handler(async ({data: {retry, ...looks}}): Promise<{id: string} | {retry: string}> => {
     const host = await findHost()
-    if (!host) throw new Error('a bot works on a computer, and none is enrolled. Enroll one: npm run host:enroll, then npm run host.')
+    if (!host) throw new Error(`a bot works on a computer, and no computer named ${HOST_NAME()} is enrolled. Enroll one: npm run host:enroll, then npm run host.`)
     let ids = await listIds().catch(() => {
       throw new Error('your bots could not be read from Barkpark. Try again.')
     })
