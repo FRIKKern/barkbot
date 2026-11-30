@@ -28,7 +28,7 @@ const REASONS = {
   big: ['is over 3 MB', 'are over 3 MB'],
   empty: ['is empty', 'are empty'],
   unread: ['could not be read', 'could not be read'],
-  name: ['has a name that cannot be sent: no / or \\, no control characters, 255 bytes at most', 'have names that cannot be sent: no / or \\, no control characters, 255 bytes at most'],
+  name: ['has a name that cannot be sent: no / or \\, no control or invisible format characters, 255 bytes at most', 'have names that cannot be sent: no / or \\, no control or invisible format characters, 255 bytes at most'],
 } as const
 type Reason = keyof typeof REASONS | 'four'
 const listed = (n: string[]) => (n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0])
