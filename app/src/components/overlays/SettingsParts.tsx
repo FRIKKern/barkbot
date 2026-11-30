@@ -1,4 +1,4 @@
-// The pieces every Settings page is built from (fixtures/states/oracle-settings*.json, Grok 1.2.3).
+// The pieces every Settings page is built from (fixtures/states/oracle-settings*.json, Grok Bot 1.3.0, decision 0011; first built on 1.2.3).
 // Long descriptions are kept as lengths in the fixtures, so they are placeholders of the captured
 // size: a wrapped one fills its row (lines: 2), a one-line one has its measured width.
 import {createContext, useContext, useState, type ReactNode} from 'react'

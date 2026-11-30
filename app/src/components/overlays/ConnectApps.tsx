@@ -1,4 +1,4 @@
-// Connect apps, look only (fixtures/states/oracle-connect-apps.json, Grok 1.2.3). Nothing here acts
+// Connect apps, look only (fixtures/states/oracle-connect-apps.json, Grok Bot 1.3.0, decision 0011; first built on 1.2.3). Nothing here acts
 // outside the page (0005): Open and Connect do nothing yet, Close and Escape close the view, the
 // filters toggle. The connected count is a length only in the fixture (O2), so a placeholder bar.
 //

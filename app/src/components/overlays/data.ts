@@ -2,7 +2,7 @@
 // and are kept 1:1 (0005). A list only partly on screen when captured holds what was on screen;
 // the rest came from a capture scrolled to the end.
 
-// The Voice dialog (Grok 1.2.3, decision 0010): a speed slider over a grid of voices, two to a row.
+// The Voice dialog (Grok 1.2.3, decision 0010; judged against Grok Bot 1.3.0's oracle-voice-picker, 0011): a speed slider over a grid of voices, two to a row.
 // 28 voices, as the oracle lists them (fixtures/oracle-1.2.3/traces/2026-11-19-voice-picker.json,
 // opened.rows; oracle-voice-picker-start, -picker and -end show them on screen).
 export const voices: [name: string, line: string][] = [

@@ -1,4 +1,4 @@
-// Settings, as captured on Grok 1.2.3: the General page (item F13, fixtures/states/oracle-settings.json)
+// Settings, as captured on Grok Bot 1.3.0 (decision 0011; first built on 1.2.3): the General page (item F13, fixtures/states/oracle-settings.json)
 // and the pages beside it (F14, SettingsPages.tsx). Look only (0005): nothing here acts outside the page.
 // The owner's name, e-mail, photo and promo copy are lengths only in the fixtures, so they show as
 // plain placeholders of the captured size, never text. Vault and Usage & billing are never captured

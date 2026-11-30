@@ -1,4 +1,4 @@
-// Settings pages beside General (item F14: oracle-settings-computer, -permissions, -updates, Grok 1.2.3).
+// Settings pages beside General (item F14: oracle-settings-computer, -permissions, -updates, Grok Bot 1.3.0, decision 0011; first built on 1.2.3).
 // Look only: the switches toggle; the selects, Update, Reset, Add rule, Open apps and Check for
 // Updates do nothing yet (0005). Nothing here installs, updates or resets anything.
 import type {ReactNode} from 'react'
