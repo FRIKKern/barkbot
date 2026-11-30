@@ -20,14 +20,17 @@ const opt = (k) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] :
 // Only the flags in the header above, each with its value: '--session --ssh x' must not take '--ssh' as the id.
 {
   const VALUED = ['session', 'ssh', 'ssh-key'];
+  const USAGE = 'usage: node scripts/cancel-live.mjs --session <id> --ssh <user@ip> [--ssh-key <file>]';
   const usage = (why) => {
     console.error(`Live cancel: ${why}`);
-    console.error('usage: node scripts/cancel-live.mjs --session <id> --ssh <user@ip> [--ssh-key <file>]');
+    console.error(USAGE);
     process.exit(2);
   };
   const seenFlags = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
+    // -h or --help: the usage line on stdout, exit 0, before any Barkpark or ssh call.
+    if (a === '-h' || a === '--help') { console.log(USAGE); process.exit(0); }
     const k = a.startsWith('--') ? a.slice(2) : null;
     if (k === null || !VALUED.includes(k)) usage(`unknown argument ${a}`);
     if (seenFlags.includes(k)) usage(`--${k} given twice`);

@@ -50,14 +50,17 @@ const opt = (k) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] :
 {
   const MODES = ['resume', 'approve', 'picture', 'file', 'question', 'tool', 'midreload'];
   const VALUED = ['url', 'bot', 'reply-ms'];
+  const USAGE = `usage: npm run turn:live -- [--url <app url>] [--bot <id>] [--reply-ms <ms>] [--${MODES.join(' | --')} | --file --pdf]`;
   const usage = (why) => {
     console.error(`Live turn: ${why}`);
-    console.error(`usage: npm run turn:live -- [--url <app url>] [--bot <id>] [--reply-ms <ms>] [--${MODES.join(' | --')} | --file --pdf]`);
+    console.error(USAGE);
     process.exit(2);
   };
   const seenFlags = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
+    // -h or --help: the usage line on stdout, exit 0, before the app or Chrome starts.
+    if (a === '-h' || a === '--help') { console.log(USAGE); process.exit(0); }
     const k = a.startsWith('--') ? a.slice(2) : null;
     if (k === null || ![...MODES, ...VALUED, 'pdf'].includes(k)) usage(`unknown argument ${a}`);
     if (seenFlags.includes(k)) usage(`--${k} given twice`);
