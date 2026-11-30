@@ -287,6 +287,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
   }, [])
   const end = useCallback(() => {
     // Measured: the line goes ~100 ms after the reply lands, then a 140 ms exit.
+    // A turn can end twice (result then exit): one timer only, or the stray one hides the next line.
+    if (leave.current) clearTimeout(leave.current), (leave.current = null)
     if (typing.current !== null) cancelAnimationFrame(typing.current), (typing.current = null)
     setWorking((w) => (w ? {...w, ended: true} : w))
     leave.current = setTimeout(() => {
