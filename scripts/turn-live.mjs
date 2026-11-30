@@ -119,6 +119,8 @@ const kids = [];
 process.on('exit', () => { kids.forEach((k) => { try { k.kill('SIGTERM'); } catch {} }); try { rmSync(PROFILE, { recursive: true, force: true }); } catch {} });
 process.on('SIGINT', () => process.exit(130));
 const stopWith = (why) => { console.error(`Live turn: failed: ${why}`); process.exit(1); };
+// --resume waits for Enter after its first turn; with no terminal on stdin that Enter never comes.
+if (RESUME && !process.stdin.isTTY) stopWith('--resume needs a terminal to press Enter in (stdin is not one)');
 
 let base = opt('url');
 if (!base) {
