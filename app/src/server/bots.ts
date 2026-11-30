@@ -112,7 +112,7 @@ export async function listIds(): Promise<string[] | null> {
  *  read fails: a failed read is not "unset", and the move-in must not save a default over it. */
 export async function legacyName(): Promise<string | null> {
   const v = await read<{name?: unknown}>(LEGACY_KEY)
-  return validName(v?.name) ? v!.name : null
+  return validName(v?.name) ? v!.name.trim() : null
 }
 
 /** A record, checked against the caller's own computers. Null: dropped. Its session is checked
@@ -124,7 +124,7 @@ export function trusted(id: string, raw: unknown, hosts: OwnHost[]): Bot | null 
   if (!hosts.some((h) => h.id === r.host_id)) return null
   const sid = r.session_id ?? null
   if (sid !== null && (typeof sid !== 'string' || !UUID.test(sid))) return null
-  return {id, name: r.name, shape: validShape(r.shape) ? r.shape : undefined, colour: validColour(r.colour) ? r.colour : undefined, host_id: r.host_id, session_id: sid, created_at: r.created_at}
+  return {id, name: r.name.trim(), shape: validShape(r.shape) ? r.shape : undefined, colour: validColour(r.colour) ? r.colour : undefined, host_id: r.host_id, session_id: sid, created_at: r.created_at}
 }
 
 /** What a record's session is to its bot:

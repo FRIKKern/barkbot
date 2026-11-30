@@ -621,6 +621,12 @@ else {
   s = await showing('Legacy Name');
   const moved = stub.writes.slice(w0);
   check('today\'s bot moves in: one bot with the legacy name and its conversation; one bot key and one add written, the legacy key never', s.tiles.filter((t) => !t.startsWith('Open account')).length === 1 && s.tiles.includes('Legacy Name, Main Bot') && stub.opened.includes(S1) && moved.filter((w) => w.method === 'PUT' && w.key.startsWith('barkbot.bot.')).length === 1 && moved.filter((w) => w.method === 'PATCH' && w.key === 'barkbot.bots').length === 1 && moved.filter((w) => w.key === 'barkbot.bot').length === 0 && stub.prefs.get('barkbot.bot')?.name === 'Legacy Name', { moved, opened: stub.opened, s });
+  // An old saved name with spaces around it moves in trimmed: the record and the rail say 'Ada'.
+  stub.sessions = [session(S1)]; stub.rows = [];
+  freshStore({ name: '  Ada  ' });
+  s = await showing('Ada');
+  const padded = { record: stub.prefs.get(`barkbot.bot.${ids()[0]}`) ?? null, legacy: stub.prefs.get('barkbot.bot') ?? null };
+  check('a legacy name padded with spaces moves in trimmed: the Main Bot record says "Ada", the rail shows "Ada, Main Bot", the legacy key is kept as it was', padded.record?.name === 'Ada' && s.header === 'Ada' && s.tiles.includes('Ada, Main Bot') && padded.legacy?.name === '  Ada  ', { padded, s });
   // Two first loads at once (two tabs) against an empty store: the same id, so one bot.
   freshStore({ name: 'Legacy Name' });
   await Promise.all([fetch(`${base}/`).then((r) => r.text()), fetch(`${base}/`).then((r) => r.text())]);
