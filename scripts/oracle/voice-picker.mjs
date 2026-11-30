@@ -52,9 +52,14 @@ const radioAt = (name) => page.evaluate((name) => {
   const b = r.getBoundingClientRect(); return [b.x + 24, b.y + b.height - 16]; // the name line, away from its preview button
 }, name);
 
+// The rows it expects ('Helix 1.0x') and the folder it writes to are 1.2.3's: another version's
+// trace must not land under oracle-1.2.3.
+const version = await page.evaluate(() => navigator.userAgent.match(/GrokBot\/([\d.]+)/)?.[1] ?? null);
+if (version !== '1.2.3') { console.error(`refusing: the oracle is Grok Bot ${version ?? '(no version in its user agent)'}, this probe is written for 1.2.3`); process.exit(2); }
+
 const before = await rowText();
 if (before !== 'Helix 1.0x') throw new Error(`the Voice row reads "${before}", not "Helix 1.0x": put it back by hand before probing`);
-const trace = { recipe: 'voice-picker', oracle_version: await page.evaluate(() => navigator.userAgent.match(/GrokBot\/([\d.]+)/)?.[1] ?? null), recorded: new Date().toISOString(), bot: ORACLE_BOT, before };
+const trace = { recipe: 'voice-picker', oracle_version: version, recorded: new Date().toISOString(), bot: ORACLE_BOT, before };
 
 // 1. Open: where focus lands, every row, the scroller, the slider. Nothing is changed yet.
 await openVoice();
