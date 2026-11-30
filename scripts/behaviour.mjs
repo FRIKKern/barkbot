@@ -1076,7 +1076,7 @@ else {
   await until(async () => (await refusedLine()) !== null, 8000, "Fay's line").catch(() => {}); await wait(1500);
   stub.createDelay = 0; stub.failCreate = false;
   const fay = { bot: await onBot(), header: (await live()).header, prompt: await promptText(), line: await refusedLine(), made: stub.made.slice(fayMade0) };
-  check("a held pick when the first message's conversation cannot be made: the pick is taken back, the page stays, says why, and keeps the words", fay.bot === FAY && fay.header === 'Fay' && fay.prompt === 'hello fay' && /could not make it/.test(fay.line ?? '') && fay.made.length === 0, fay);
+  check("a held pick when the first message's conversation cannot be made: the pick is taken back, the page stays, says why, and keeps the words", fay.bot === FAY && fay.header === 'Fay' && fay.prompt === 'hello fay' && /^This message was not sent: .*could not make it/.test(fay.line ?? '') && fay.made.length === 0, fay);
   await clearPrompt();
   // A held pick when the first message itself fails: the same.
   const GUS = 'a7b8c9d0-e1f2-4a3b-8c4d-5e6f708192a3';

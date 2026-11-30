@@ -352,7 +352,8 @@ export const startChat = createServerFn({method: 'POST'})
       s = await bp<RawSession>('/v1/chat/sessions', {method: 'POST', json: {provider: 'claude', execution_target: 'registered_host', execution_host_id: data.hostId, ...(folder ? {bot_folder: folder} : {})}, signal: AbortSignal.timeout(READ_MS)})
     } catch (e) {
       if ((e as Error)?.name === 'TimeoutError') throw new Error(`This message was not sent: Barkpark did not open its conversation within ${READ_MS / 1000} s. Send it again.`)
-      throw e
+      // Any other failure is said the same way, with Barkpark's own reason (a 502 alone read "Bad Gateway").
+      throw new Error(`This message was not sent: Barkpark did not make its conversation (${(e as Error)?.message || String(e)}). Send it again.`)
     }
     // Made here: its doors open for this server even if the bot record below is not saved
     // (kept:false), when Barkpark's answer names this server's token its maker.
