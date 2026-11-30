@@ -4,6 +4,8 @@
 
 .overlay { display: contents; }
 .pop { position: fixed; z-index: 20; background: var(--bg-raised); border-radius: 16px; color: var(--ink); }
+/* A menu opened from the picture viewer (its composer's +) shows over the viewer (z-index 40), so its rows take the press. */
+.app[data-viewing] .pop { z-index: 41; }
 
 /* ── Menus: 14/20, 6 pt inset, rows 32 tall 2 apart, icon 18 at +8, label at +31 (1.2.3) ── */
 .menu { padding: 6px; font-size: 14px; font-weight: 425; line-height: 20px; letter-spacing: 0.14px; }
