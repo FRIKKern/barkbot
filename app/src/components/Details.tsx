@@ -168,7 +168,14 @@ function BotName({name, readOnly, onRename}: {name: string; readOnly?: boolean; 
     if (!next) {
       field.value = name
       setDraft(name)
-    } else if (next !== name) onRename?.(next)
+      return
+    }
+    // The name is saved trimmed, so the field shows it trimmed too, as the header and tile do.
+    if (next !== field.value) {
+      field.value = next
+      setDraft(next)
+    }
+    if (next !== name) onRename?.(next)
   }
   return (
     <input

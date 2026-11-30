@@ -2045,7 +2045,7 @@ else {
   }
 
   console.log("Behaviour · Home's own rename save, reached past the panel (the live page, task-42a9dd8ec9408de2)");
-  await renameReach({ check, ev, open, live, until, wait, stub, base, nameIn, freshStore, host, rec, HOST_ID });
+  await renameReach({ check, ev, open, live, until, wait, stub, base, nameIn, freshStore, host, rec, HOST_ID, click, key, page });
 
   // ── Create's two writes end in step whatever answer is lost (task-4338079c878d4cc7) ──
   console.log("Behaviour · Create's list add with a lost answer (the live page, against the stand-in Barkpark)");
