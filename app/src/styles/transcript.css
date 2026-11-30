@@ -34,6 +34,12 @@
 /* Pictures and files sent with a message: in a row above its bubble, styles/cards.css. */
 .bubble-text p { margin: 0; }
 .bubble-text p + p { margin-top: 10px; }
+/* A reply's lists and code blocks keep the paragraphs' 10 apart; links open in a new tab (Transcript.tsx Rich). */
+.bubble-text :is(p, ul, ol, pre) + :is(p, ul, ol, pre) { margin-top: 10px; }
+.bubble-text :is(ul, ol) { margin: 0; padding-left: 22px; }
+.bubble-text a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.bubble-text pre { margin: 0; padding: 8px 10px; border-radius: 8px; background: rgb(245 245 245 / 0.04); overflow-x: auto; white-space: pre; }
+.bubble-text pre code { padding: 0; background: none; border-radius: 0; }
 .bubble-text strong { font-weight: 600; }
 /* Code: 4 a side (1.0.3, oracle-ask-choice code 96: 224.2 around 216.2). Our monospace runs 0.25 a letter
    narrower than the oracle's (8.40 against 8.65 at 13.95): the spacing makes it up, at 10 letters (0.79.3, 94.5) and 25. */

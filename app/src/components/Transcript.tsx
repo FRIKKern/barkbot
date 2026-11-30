@@ -76,24 +76,95 @@ const words = (n: number, before: boolean, after: boolean) => {
 // A gate scene's paragraph is as tall as the oracle's, whatever its placeholder words do.
 const heightStyle = (h?: number) => (h ? {height: h, overflow: 'hidden' as const} : undefined)
 
-// A reply's paragraphs (a blank line), **bold** and `code`: the marks the oracle's replies show.
-// Your own message stays as typed.
+// A reply's marks: **bold**, `code`, and links ([words](url) or a bare http(s) address) that open
+// in a new tab; any other scheme (javascript:, data:) stays text.
+const MARK = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]\n]+\]\([^)\s]+\)|https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])/
+const web = (url: string) => /^https?:\/\//i.test(url)
+const link = (href: string, words: string, key: number) => (
+  <a key={key} href={href} target="_blank" rel="noopener noreferrer">
+    {words}
+  </a>
+)
+function Inline({text}: {text: string}) {
+  return (
+    <>
+      {text.split(MARK).map((part, j): ReactNode => {
+        if (part.startsWith('**') && part.endsWith('**') && part.length > 4) return <strong key={j}>{part.slice(2, -2)}</strong>
+        if (part.startsWith('`') && part.endsWith('`') && part.length > 2) return <code key={j}>{part.slice(1, -1)}</code>
+        const md = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(part)
+        if (md && web(md[2])) return link(md[2], md[1], j)
+        if (!md && web(part)) return link(part, part, j)
+        return <Fragment key={j}>{part}</Fragment>
+      })}
+    </>
+  )
+}
+
+type Block = {kind: 'p' | 'pre'; text: string} | {kind: 'ul' | 'ol'; start: number; items: string[]}
+const ITEM = {ul: /^\s*[-*+] (.*)$/, ol: /^\s*(\d+)[.)] (.*)$/}
+// Paragraphs part at a blank line; a run of "- " or "1. " lines is a list; a ``` fence keeps its lines.
+function blocks(text: string): Block[] {
+  const out: Block[] = []
+  const lines = text.split('\n')
+  let para: {kind: 'p'; text: string} | null = null
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    const kind = /^\s*```/.test(line) ? 'pre' : ITEM.ul.test(line) ? 'ul' : ITEM.ol.test(line) ? 'ol' : line === '' ? 'gap' : 'p'
+    if (kind === 'p') {
+      if (para) para.text += `\n${line}`
+      else out.push((para = {kind: 'p', text: line}))
+      continue
+    }
+    para = null
+    if (kind === 'pre') {
+      const end = lines.findIndex((l, j) => j > i && /^\s*```\s*$/.test(l))
+      const stop = end < 0 ? lines.length : end
+      out.push({kind: 'pre', text: lines.slice(i + 1, stop).join('\n')})
+      i = stop
+    } else if (kind === 'ul' || kind === 'ol') {
+      const m = ITEM[kind].exec(line)!
+      const last = out.at(-1)
+      const words = kind === 'ul' ? m[1] : m[2]
+      if (last && 'items' in last && last.kind === kind) last.items.push(words)
+      else out.push({kind, start: kind === 'ol' ? Number(m[1]) : 1, items: [words]})
+    }
+  }
+  // An empty reply is one empty paragraph, as it always was (a gate scene may hold one).
+  return out.length ? out : [{kind: 'p', text: ''}]
+}
+
+// A reply's paragraphs, lists and code blocks, with its marks. Your own message stays as typed.
+// A gate scene holds only paragraphs, so its heights still fall one to a paragraph.
 function Rich({text, heights}: {text: string; heights?: number[]}) {
   return (
     <>
-      {text.split(/\n{2,}/).map((p, i) => (
-        <p key={i} style={heightStyle(heights?.[i])}>
-          {p.split(/(\*\*[^*]+\*\*|`[^`]+`)/).map((part, j): ReactNode =>
-            part.startsWith('**') && part.endsWith('**') && part.length > 4 ? (
-              <strong key={j}>{part.slice(2, -2)}</strong>
-            ) : part.startsWith('`') && part.endsWith('`') && part.length > 2 ? (
-              <code key={j}>{part.slice(1, -1)}</code>
-            ) : (
-              <Fragment key={j}>{part}</Fragment>
-            ),
-          )}
-        </p>
-      ))}
+      {blocks(text).map((b, i) =>
+        b.kind === 'p' ? (
+          <p key={i} style={heightStyle(heights?.[i])}>
+            <Inline text={b.text} />
+          </p>
+        ) : b.kind === 'pre' ? (
+          <pre key={i}>
+            <code>{b.text}</code>
+          </pre>
+        ) : b.kind === 'ul' ? (
+          <ul key={i}>
+            {b.items.map((t, j) => (
+              <li key={j}>
+                <Inline text={t} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <ol key={i} start={b.start}>
+            {b.items.map((t, j) => (
+              <li key={j}>
+                <Inline text={t} />
+              </li>
+            ))}
+          </ol>
+        ),
+      )}
     </>
   )
 }
