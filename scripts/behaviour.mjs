@@ -1546,6 +1546,15 @@ else {
   const twiceEnded = await ev(() => { const r = document.querySelector('.working'); return r ? (r.classList.contains('leaving') ? 'leaving' : 'shown') : 'gone'; });
   check('a turn that ends twice, then a new turn: 400 ms on its working line is still shown, not leaving', twiceEnded === 'shown', { twiceEnded });
   say('turn_completed');
+  // A tool's own description is cut as the summary is: one line, 60 characters, inside the transcript.
+  await until(async () => !(await ev(() => !!document.querySelector('.working'))), 3000, 'the line to go').catch(() => {});
+  const LONG = ('List every file under the project folder\nand count ' + 'the lines in each one '.repeat(10)).slice(0, 200);
+  say('turn_started'); say('item_started', { native: { params: { item: { type: 'tool', name: 'Bash', input: { description: LONG, command: 'ls' } } } } });
+  await until(async () => ((await line()) ?? '').startsWith('List every'), 3000, 'the tool label').catch(() => {});
+  const tool = await ev(() => { const l = document.querySelector('.working:not(.leaving) .work-label'), t = document.querySelector('.transcript'); if (!l || !t) return null; const a = l.getBoundingClientRect(), b = t.getBoundingClientRect(); return { text: l.textContent, right: a.right, edge: b.right }; });
+  check('a Bash description of 200 characters with a line break shows as one line of at most 60, ending inside the transcript (control: the input was 200)',
+    LONG.length === 200 && !!tool && tool.text.length > 0 && tool.text.length <= 60 && !/\n/.test(tool.text) && tool.right <= tool.edge, { tool });
+  say('turn_completed');
 
   // Scroll while a reply lands (QUALITY.md's budget row): the oracle stays 0 pt from the bottom for
   // every frame of a long reply. Ours pins in Transcript.tsx's layout effect; a reader scrolled up stays put.

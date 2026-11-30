@@ -38,10 +38,14 @@ const busy = (s: BotState) => s === null || s === 'working' || s === 'blocked'
 
 type Frame = Record<string, any>
 
-// A tool call, said the way the working line says it. Bash carries its own description.
+// A tool call, said the way the working line says it. Bash carries its own description. One line
+// of plain words, 60 at most, as the turn's summary (status) is: the label never wraps.
 export function toolLabel(name: string, input: Frame | undefined): string {
+  return toolWords(name, input).replace(/\s+/g, ' ').trim().slice(0, 60)
+}
+function toolWords(name: string, input: Frame | undefined): string {
   const file = (p?: string) => (p ? p.split('/').pop() : 'a file')
-  if (typeof input?.description === 'string' && input.description) return input.description
+  if (typeof input?.description === 'string' && input.description.trim()) return input.description
   switch (name) {
     case 'Read': return `Reading ${file(input?.file_path)}`
     case 'Write': case 'Edit': case 'MultiEdit': return `Editing ${file(input?.file_path)}`
