@@ -7,6 +7,8 @@
 //   npm run turn:live -- --url http://localhost:3000   use an app that is already running
 //   BARKBOT_HOST_NAME="BarkBot VM" BARKBOT_LIVE_DIR=vm npm run turn:live -- --bot <id>   another computer's bot;
 //                                   records go to parity/live/vm/ and name the computer (V1)
+//   npm run turn:live -- --reply-ms <ms>  how long to wait for the bot's reply (default 90000, 90 s; doubled for
+//                                   --approve and --tool): raise it for a slow computer
 //   npm run turn:live -- --approve  the bot asks leave (Q1): ask for a file with a made-up name, press Allow on each
 //                                   card, find the file in the bot's folder. Writes parity/live/approve.json.
 //   npm run turn:live -- --question the bot asks a question (Q2): press its second choice, and the bot must reply with
