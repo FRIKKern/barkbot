@@ -135,6 +135,9 @@ const out2 = args.includes('--out') ? args[args.indexOf('--out') + 1] : null;
 const only4 = args.includes('--views');
 
 if (args.includes('--list')) { for (const [id, what] of SWEEP) console.log(`${id}  ${what}`); process.exit(0); }
+// A misspelled --only or --ids matches no recipe and would capture nothing: refuse before connecting.
+const unknown = [...(only ? [only] : []), ...(ids ?? [])].filter((id) => !SWEEP.some(([r]) => r === id));
+if (unknown.length) { console.error(`sweep: no recipe named ${unknown.join(', ')} (see --list)`); process.exit(1); }
 
 const page = await connect();
 const bot = await activeBot(page);
