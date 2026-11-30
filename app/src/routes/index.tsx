@@ -26,6 +26,9 @@ export const Route = createFileRoute('/')({
     const [opened, setOpened] = useState<Record<string, string>>({})
     // A first message given up on when a held pick went through: its words wait in that bot's box.
     const [kept, setKept] = useState<Record<string, ComposerStart>>({})
+    // What each bot's box held when the page left it (Composer's onDraft): it waits there on return.
+    // A given-up line wins over it. Page state only: a reload starts empty.
+    const [drafts, setDrafts] = useState<Record<string, ComposerStart>>({})
     // A conversation opened on this page that could not be saved to its bot (startChat's kept:
     // false): picking away and back opens it again, for this page's life, unless the bot's record
     // names a conversation of its own (another tab saved one): the record wins. Only a reload,
@@ -50,6 +53,8 @@ export const Route = createFileRoute('/')({
         unsaved={unsaved[botId]}
         kept={kept[botId]}
         onKeep={(id, start) => setKept(({[id]: _, ...k}) => (start ? {...k, [id]: start} : k))}
+        draft={drafts[botId]}
+        onDraft={(id, start) => setDrafts(({[id]: _, ...d}) => (start ? {...d, [id]: start} : d))}
         onPick={(id) => navigate({to: '/', search: {bot: id}})}
       />
     )
@@ -85,9 +90,9 @@ const STOPPED_LISTENING = 'This message was not sent: its conversation stopped l
 const MAYBE_SENT = `This message was on its way when you left and had no answer yet, so it may have been sent, but ${SAFE_AGAIN}`
 
 type Started = {sessionId: string; startedAt: string}
-type HomeProps = {chat: Chat; state: BotState; working: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void}
+type HomeProps = {chat: Chat; state: BotState; working: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void}
 
-function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, onKeep}: HomeProps) {
+function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft}: HomeProps) {
   const router = useRouter()
   const navigate = useNavigate()
   // Picked another bot (`target`): its page is loading, and this one's rows are not shown under the
@@ -415,7 +420,7 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
           </div>
         )
       }
-      composer={<Composer placeholder={placeholderFor(name, convo.ask)} onSend={send} disabled={!chat.host || !!waiting || leaving} start={kept} beside={besideOthers} />}
+      composer={<Composer placeholder={placeholderFor(name, convo.ask)} onSend={send} disabled={!chat.host || !!waiting || leaving} start={kept ?? draft} onDraft={(d) => onDraft(chat.botId, d)} beside={besideOthers} />}
     />
   )
 }

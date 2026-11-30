@@ -82,8 +82,9 @@ const sameAll = (a: {name: string; data?: string}[], b: {name: string; data?: st
 const holds = (a: Held, b: Held) => a.text === b.text && sameAll(a.pictures, b.pictures) && sameAll(a.files, b.files)
 
 /** `beside`: the line a send's line becomes while the box holds anything but what that send was
- *  (its words, pictures and files, exactly): Enter would then send something else. */
-export function Composer({placeholder, onSend, disabled, start, beside}: {placeholder: string; onSend?: OnSend; disabled?: boolean; start?: ComposerStart; beside?: (why: string) => string}) {
+ *  (its words, pictures and files, exactly): Enter would then send something else.
+ *  `onDraft`: told what the box holds when it goes (another bot picked), or null if it is empty. */
+export function Composer({placeholder, onSend, disabled, start, beside, onDraft}: {placeholder: string; onSend?: OnSend; disabled?: boolean; start?: ComposerStart; beside?: (why: string) => string; onDraft?: (draft: ComposerStart | null) => void}) {
   const box = useRef<HTMLDivElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState(!!start?.draft)
@@ -105,6 +106,18 @@ export function Composer({placeholder, onSend, disabled, start, beside}: {placeh
   // The box's words as a send takes them.
   const [words, setWords] = useState(start?.draft?.trim() ?? '')
   const read = (el: HTMLElement) => el.innerText.replace(/\n+$/, '').trim()
+  // What the box holds now, for onDraft when it goes: a sent or emptied box tells null.
+  const holding = useRef<ComposerStart>({})
+  holding.current = {draft: words, pictures, files}
+  const tell = useRef(onDraft)
+  tell.current = onDraft
+  useEffect(
+    () => () => {
+      const {draft: d, pictures: p = [], files: f = []} = holding.current
+      tell.current?.(d || p.length || f.length ? {draft: d || undefined, pictures: p, files: f} : null)
+    },
+    [],
+  )
   const said = refused && about && beside && !holds(about, {text: words, pictures, files}) ? beside(refused) : refused
   // Why the last pick was not all taken (a file refused, four at most). It is said beside a send's
   // line, never in its place: after a send with no answer that line is the only word that it may have
