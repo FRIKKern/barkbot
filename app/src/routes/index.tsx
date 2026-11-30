@@ -70,6 +70,8 @@ const NOT_SENT = 'This message was not sent: its conversation did not open in ti
 const OPEN_MS = 10000
 // The line over its words when that wait is over: it was never sent, and never will be on its own.
 const NOT_OPENED = 'This message was not sent: its conversation did not open in time. Send it again.'
+// The line when its conversation was already open but its stream is reconnecting: it exists, it is not listening now.
+const NOT_LISTENING = 'This message was not sent: its conversation is not listening right now, while it reconnects. Send it again.'
 // Its key goes with it (useConversation's giveBack): sent again as it is, it runs at most once.
 const MAYBE_SENT = `This message was on its way when you left and had no answer yet, so it may have been sent, but ${SAFE_AGAIN}`
 
@@ -240,6 +242,8 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
     if (sessionId && convo.ready) return convo.send(text, outgoing)
     // The first message opens the conversation on the bot's computer, then goes once the
     // live stream is open, so its run is seen from the start.
+    // With a sessionId the conversation exists and its stream is reconnecting (useConversation's onerror).
+    const reconnecting = !!sessionId
     parked.current = true
     parkedWords.current = {draft: text, pictures, files}
     let done!: (why: string | null) => void
@@ -256,8 +260,9 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
       if (parkedMessage.current !== mine || sending.current || gaveUp.current) return
       if (pendingPick.current) return void (openTimer.current = setTimeout(bound, 1000))
       setWaiting(null)
-      mine(NOT_OPENED)
-      settle(NOT_OPENED)
+      const why = reconnecting ? NOT_LISTENING : NOT_OPENED
+      mine(why)
+      settle(why)
     }
     openTimer.current = setTimeout(bound, OPEN_MS)
     // Opened beside the wait, not before it: `sent` answers when OPEN_MS is over, even while
