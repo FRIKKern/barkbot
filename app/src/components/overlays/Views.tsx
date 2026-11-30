@@ -5,7 +5,8 @@ import {useState} from 'react'
 import {CharacterLooks} from './NewBotDialog'
 
 // The avatar editor opens under the details panel's avatar, centred on it (avatar 848..912 ->
-// editor 731.5..1028.5), and shows the bot's own shape and colour.
+// editor 731.5..1028.5). It opens on the oracle-edit-avatar capture's pick, square and Gray;
+// the page holds no bot's shape or colour, so the bot's own looks are not passed in yet.
 export function AvatarEditor({shape: s0 = 'square', colour: c0 = 'Gray'}: {shape?: string; colour?: string}) {
   const [tab, setTab] = useState('Bot')
   const [shape, setShape] = useState(s0)
