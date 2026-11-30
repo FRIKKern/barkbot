@@ -22,6 +22,7 @@ import { overlayKeys } from './lib/overlay-keys.mjs';
 import { panelCurve } from './lib/panel-curve.mjs';
 import { cmdHints } from './lib/cmd-hints.mjs';
 import { newBotHides } from './lib/new-bot-hides.mjs';
+import { blankNames } from './lib/blank-name.mjs';
 import { pickerPick } from './lib/picker-pick.mjs';
 import { avatarPencil } from './lib/avatar-pencil.mjs';
 import { librarySearch } from './lib/library-search.mjs';
@@ -521,6 +522,7 @@ await cmdHints({ check, precondition, ev, open, base, wait, until, windowFocus, 
 // ── New Bot hides the rest of the window (traces/2026-11-08-new-bot.json, task-1f469ccf6966e2fb) ──
 console.log('Behaviour · New Bot hides the rest of the window (traces/2026-11-08-new-bot.json)');
 await newBotHides({ check, precondition, ev, open, base, click, wait, until, windowFocus });
+await blankNames({ check, precondition, ev, open, base, click, key, type, wait, until, windowFocus });
 
 // ── A pick in the Voice chat card's pickers changes its row (task-d2fde20bf4539af1, item N4) ──
 console.log("Behaviour · a picker's pick changes its row");

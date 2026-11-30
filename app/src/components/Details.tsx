@@ -7,7 +7,7 @@
 import {useEffect, useRef, useState} from 'react'
 import type {Scene} from './Shell'
 import {Icon} from './Composer'
-import {Face, Pick, Row, Section, VoicePick, fit} from './parts'
+import {Face, Pick, Row, Section, VoicePick, blankName, fit} from './parts'
 import {Tooltip, useHover} from './tips'
 
 // Always mounted: closing runs its width 320 -> 0 (styles/details.css), and a closed panel is
@@ -157,7 +157,7 @@ export function Details({scene, name, between, onRename, onClose}: {scene: Scene
 // The Bot name field, as traces/2026-11-09-rename.json shows it. A click puts the caret where it
 // lands (no select-all). Enter saves and leaves the field (focus on body); Escape puts the old
 // name back and leaves it; a click elsewhere saves (focus goes where the click went). An empty
-// name is never saved: the old one comes back.
+// name, or one of only invisible characters (blankName), is never saved: the old one comes back.
 function BotName({name, readOnly, onRename}: {name: string; readOnly?: boolean; onRename?: (name: string) => void}) {
   const [draft, setDraft] = useState(name)
   const cancelled = useRef(false)
@@ -165,7 +165,7 @@ function BotName({name, readOnly, onRename}: {name: string; readOnly?: boolean; 
   // after this closure was made, and the field is what the person sees.
   const save = (field: HTMLInputElement) => {
     const next = field.value.trim()
-    if (!next) {
+    if (blankName(next)) {
       field.value = name
       setDraft(name)
       return

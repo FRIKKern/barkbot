@@ -1,13 +1,13 @@
 // Create new Bot (fixtures/states/oracle-new-bot-dialog.json): 440 x 579, centred over a 70%
 // black scrim. A preview of the character, its name, 13 shapes, 11 colours; Create stays disabled
-// until the bot has a name. The shapes are plain geometric stand-ins drawn here, never the
+// until the bot has a name (blankName: one with something to see). The shapes are plain geometric stand-ins drawn here, never the
 // oracle's character art (O2). Create makes the bot (onCreate): it reads Creating… while that is
 // in flight, as the oracle's does (traces/2026-11-08-create-oracle.json: at 349 ms), and the
 // dialog closes once the bot is made. In a gate scene there is no onCreate, and Create does nothing.
 import {useState} from 'react'
 import {Icon} from '../Composer'
 import {colours, shapeRows} from './data'
-import {fit} from '../parts'
+import {blankName, fit} from '../parts'
 import {CREATE_UNSURE, CreateRetry} from '../../chat/create-unsure'
 import type {CreateBot} from '.'
 
@@ -48,7 +48,7 @@ export function NewBotDialog({onClose, onCreate, pick}: {onClose?: () => void; o
   // so every later Create finishes that same bot and never leaves its record off the list.
   const [retry, setRetry] = useState<string | undefined>()
   const create = async () => {
-    if (!onCreate || creating || unsure || !name.trim()) return
+    if (!onCreate || creating || unsure || blankName(name)) return
     setCreating(true)
     setFailed(null)
     try {
@@ -89,7 +89,7 @@ export function NewBotDialog({onClose, onCreate, pick}: {onClose?: () => void; o
             <span style={fit('Cancel')}>Cancel</span>
           </button>
           {failed && <span className="new-bot-failed" role="alert">{failed}</span>}
-          <button className="pill primary" disabled={!name.trim() || creating || unsure} onClick={() => void create()}>
+          <button className="pill primary" disabled={blankName(name) || creating || unsure} onClick={() => void create()}>
             <span style={fit(creating ? 'Creating…' : 'Create')}>{creating ? 'Creating…' : 'Create'}</span>
           </button>
         </div>

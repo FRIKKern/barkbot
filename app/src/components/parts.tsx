@@ -15,6 +15,9 @@ const FIT: Record<string, string> = {
   Create: '0.207px', // 0.4 pt too narrow at 0.14px; with Cancel it moved Cancel 1.1 pt
 }
 export const fit = (word: string) => (FIT[word] ? {letterSpacing: FIT[word]} : undefined)
+// A bot name with nothing to see: only whitespace, control or invisible format characters (U+200B
+// and the like, which trim() keeps). Create and the Bot name field take it as empty.
+export const blankName = (name: string) => !name.replace(/[\s\p{Cc}\p{Cf}]/gu, '')
 
 export function Section({title, action, children}: {title: string; action?: ReactNode; children: ReactNode}) {
   return (
