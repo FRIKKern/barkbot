@@ -365,6 +365,8 @@ try {
     const home = process.env.BARKBOT_HOME || join(homedir(), 'BarkBot', 'home');
     if (!existsSync(home)) stopWith(`the bot's folder ${home} is not on this computer`);
     const file = join(home, name);
+    // A file that was there before is never ours to overwrite or take away.
+    if (existsSync(file)) stopWith(`${name} is already in the bot's folder`);
     writeFileSync(file, code + '\n');
     // stopWith and a host refusal leave through process.exit, which skips the finally below: the
     // exit handler takes the file out of the bot's folder on every way out.
