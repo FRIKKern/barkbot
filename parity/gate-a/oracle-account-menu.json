@@ -393,7 +393,7 @@
   {
    "key": "box:control:Weekly usage › span#1",
    "pass": false,
-   "why": "missing"
+   "why": "box off by 12.3,0,-12.3,0"
   },
   {
    "key": "box:extra › group@23,503,216,107",
@@ -406,7 +406,7 @@
    "why": "extra: the oracle draws no box here"
   }
  ],
- "run": "2026-11-29T16:43:56.196Z",
+ "run": "2026-11-30T02:48:50.106Z",
  "inventory": {
   "id": "oracle-account-menu",
   "controls": [
