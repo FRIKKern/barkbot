@@ -217,14 +217,18 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
   const [unsavedNote, setUnsavedNote] = useState<string | null>(null)
   // A name is saved only to the bot it was typed for: `id` is the bot whose name the panel shows.
   // While a pick loads that is the picked bot, not this page's, and nothing is written.
+  // Renames can be in flight together: each is numbered, and only the newest one's answer sets or
+  // clears the line, so an older answer landing late never speaks for the name now shown.
+  const renames = useRef(0)
   const rename = async (id: string, next: string) => {
     if (id !== chat.botId) return
     setName(next)
+    const n = ++renames.current
     try {
       await renameBot({data: {id, name: next}})
-      setRenameNote(null)
+      if (n === renames.current) setRenameNote(null)
     } catch (e) {
-      setRenameNote(`The new name was not saved: ${(e as Error).message}`)
+      if (n === renames.current) setRenameNote(`The new name was not saved: ${(e as Error).message}`)
     }
   }
 
