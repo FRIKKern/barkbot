@@ -50,6 +50,23 @@ try {
     } catch (e) { fails.push(`scripts/host.sh enroll refuses a build in a shallow Barkpark clone: ${String(e.stderr ?? '').trim().split('\n').at(-1)}`); }
   } catch (e) { fails.push(`host.sh enroll, shallow clone: could not set up the scratch clone: ${e.message.split('\n')[0]}`); }
 
+  // Already enrolled: host.sh enroll stops before the prompt, so the code stays unread and good; --again goes on.
+  {
+    const mac = join(tmp, 'mac-enrolled'), name = 'scripts/host.sh enroll, already enrolled';
+    mkdirSync(join(mac, 'scripts'), { recursive: true }); mkdirSync(join(mac, '.cache', 'bin'), { recursive: true }); mkdirSync(join(mac, 'home', '.config', 'barkbot'), { recursive: true });
+    copyFileSync(path('scripts', 'host.sh'), join(mac, 'scripts', 'host.sh'));
+    host(join(mac, '.cache', 'bin', 'barkpark-chat-host'), join(mac, 'seen'));
+    writeFileSync(join(mac, 'home', '.config', 'barkbot', 'chat-host.json'), '{"enrolled":true}\n');
+    const env = { ...process.env, HOME: join(mac, 'home'), BARKPARK_SRC: join(mac, 'no-barkpark') };
+    const r = spawnSync('sh', [join(mac, 'scripts', 'host.sh'), 'enroll'], { input: `${CODE}\n`, encoding: 'utf8', env });
+    if (r.status !== 1) fails.push(`${name}: exit ${r.status}, not 1`);
+    if (!/already enrolled/.test(r.stderr) || !/--again/.test(r.stderr)) fails.push(`${name}: no already-enrolled line naming --again`);
+    if (/One-time enrollment token/.test(r.stdout)) fails.push(`${name}: the code was asked for`);
+    if (existsSync(join(mac, 'seen.argv'))) fails.push(`${name}: barkpark-chat-host was run`);
+    execFileSync('sh', [join(mac, 'scripts', 'host.sh'), 'enroll', '--again'], { input: `${CODE}\n`, env, stdio: ['pipe', 'ignore', 'ignore'] });
+    judge(`${name}, --again`, seen(join(mac, 'seen')));
+  }
+
   // The VM: the owner's step, with barkpark-chat-host and claude on PATH as stand-ins.
   const vm = join(tmp, 'vm');
   mkdirSync(join(vm, 'bin'), { recursive: true }); mkdirSync(join(vm, 'home', 'BarkBot', 'home'), { recursive: true }); mkdirSync(join(vm, 'home', '.config', 'barkbot'), { recursive: true });
@@ -74,4 +91,4 @@ try {
   rmSync(tmp, { recursive: true, force: true });
 }
 if (fails.length) { console.error(fails.map((f) => `✗ ${f}`).join('\n')); process.exit(1); }
-console.log('host enroll: ok · the code reaches barkpark-chat-host on stdin, not argv · host.sh (a line, no newline, a shallow Barkpark clone), barkbot-owner-setup (and its stop with no barkpark-chat-host)');
+console.log('host enroll: ok · the code reaches barkpark-chat-host on stdin, not argv · host.sh (a line, no newline, a shallow Barkpark clone, already enrolled and --again), barkbot-owner-setup (and its stop with no barkpark-chat-host)');
