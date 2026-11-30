@@ -14,22 +14,24 @@ import { path } from '../lib/data.mjs';
 
 const args = process.argv.slice(2);
 const USAGE = 'usage: ORACLE_BOT=Oracle node scripts/oracle/unread.mjs [--id name] [--from <step>] [--send storage]';
-const refuse = (why) => { console.error(`${why}\n${USAGE}`); process.exit(1); };
-// A valued flag with nothing after it, or another flag after it, is a slip, not a value (--id last wrote traces/undefined.json).
-const opt = (k, d) => {
-  const i = args.indexOf(`--${k}`); if (i < 0) return d;
-  const v = args[i + 1];
+const refuse = (why) => { console.error(`${why}\n${USAGE}`); process.exit(2); };
+// Every argument is one of the three flags with a value, checked before connecting: an unknown flag
+// ('--sned storage') would otherwise run the plain run, and a flag with nothing after it, or another flag
+// after it, is a slip, not a value (--id last wrote traces/undefined.json).
+const FLAGS = ['id', 'from', 'send'];
+const given = {};
+for (let i = 0; i < args.length; i++) {
+  const k = args[i].startsWith('--') ? args[i].slice(2) : null;
+  if (!FLAGS.includes(k)) refuse(`unknown argument "${args[i]}"`);
+  const v = args[++i];
   if (v === undefined || v.startsWith('--')) refuse(`--${k} wants a value, got ${v === undefined ? 'nothing' : `"${v}"`}`);
-  return v;
-};
-const id = opt('id', `${new Date().toISOString().slice(0, 10)}-unread`);
-const from = opt('from', 'wait');
-const sending = opt('send', null);
-// A recipe that does not send would leave the run waiting 90 s for a dot that cannot come.
-if (sending && !RECIPES[sending]?.sends) {
-  console.error(`--send ${sending}: not a recipe that sends; sending recipes: ${Object.keys(RECIPES).filter((k) => RECIPES[k].sends).join(', ')}`);
-  process.exit(1);
+  given[k] = v;
 }
+const id = given.id ?? `${new Date().toISOString().slice(0, 10)}-unread`;
+const from = given.from ?? 'wait';
+const sending = given.send ?? null;
+// A recipe that does not send would leave the run waiting 90 s for a dot that cannot come.
+if (sending && !RECIPES[sending]?.sends) refuse(`--send ${sending}: not a recipe that sends; sending recipes: ${Object.keys(RECIPES).filter((k) => RECIPES[k].sends).join(', ')}`);
 // The steps in the order they run; checked here so an unknown --from stops before connecting.
 const ORDER = sending ? ['wait', 'bring the window to the front', 'close Settings', 'mouse over the transcript', 'scroll the transcript', 'click into the Prompt box', 'click its own tile']
   : ['wait', 'mouse over the transcript', 'scroll the transcript', 'click into the Prompt box', 'click its own tile'];
