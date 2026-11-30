@@ -13,7 +13,8 @@ REAL_PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 REAL_BEFORE=$( [ -e "$REAL_PLIST" ] && echo there || echo absent )
 DUMMIES=
 cleanup() { for p in $DUMMIES; do kill "$p" 2>/dev/null; done; rm -rf "$T"; }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT TERM
 
 FAILS=0 PASSES=0
 ok() { PASSES=$((PASSES + 1)); }
