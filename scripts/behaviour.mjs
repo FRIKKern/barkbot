@@ -2499,6 +2499,33 @@ else {
     check('a lost send resent with another picture of the same name and byte length: a new Idempotency-Key and a new upload, each turn naming its own picture', swap.sameSize && SAFE.test(d1.line ?? '') && swapChipsBack === 1 && swapChipsOut === 0 && swap.keys.length === 2 && swap.keys.every((k) => typeof k === 'string') && swap.keys[0] !== swap.keys[1] && JSON.stringify(swap.uploads) === JSON.stringify([pngId, pngIdB]) && swap.turns.length === 2 && swap.turns[0].includes(pngId) && swap.turns[1].includes(pngIdB) && swap.prompt === '' && swap.line === null, swap);
     await clearPrompt();
 
+    // 4c. A picture-only message goes, then another picture-only message's answer is lost and Enter
+    // gets the replay: no words on either, so the last bubble is not it (its pictures differ); drawn.
+    const tilesShown = () => ev(() => document.querySelectorAll('.turn-user.turn-attached .tile-open').length);
+    const onlyPic = path('.cache', `only-picture-${CHROME_PORT}.png`);
+    const tiles0 = await tilesShown();
+    k0 = stub.keyed.length; s0 = stub.sent.length;
+    writeFileSync(onlyPic, Buffer.concat([PNG, Buffer.from('only one')]));
+    await page.send('DOM.setFileInputFiles', { nodeId: await fileInput(), files: [onlyPic] });
+    await until(async () => (await chipCount()) === 1, 10000, 'the first picture alone').catch(() => {});
+    await enter(); await until(() => stub.sent.length > s0, 8000, 'the first picture-only send').catch(() => {});
+    await until(async () => (await tilesShown()) > tiles0, 5000, 'its tile').catch(() => {});
+    const tiles1 = await tilesShown();
+    writeFileSync(onlyPic, Buffer.concat([PNG, Buffer.from('only two')]));
+    await page.send('DOM.setFileInputFiles', { nodeId: await fileInput(), files: [onlyPic] });
+    await until(async () => (await chipCount()) === 1, 10000, 'the second picture alone').catch(() => {});
+    stub.dropAnswer = true; await enter();
+    await until(() => stub.sent.length > s0 + 1, 8000, 'the second picture-only send').catch(() => {});
+    await until(async () => (await chipCount()) === 1, 5000, 'the picture back').catch(() => {}); await wait(500);
+    stub.dropAnswer = false;
+    const lostLine = await refusedLine(), r4c = stub.replays;
+    await enter();
+    await until(() => stub.replays > r4c, 8000, 'the replay').catch(() => {}); await wait(1500);
+    rmSync(onlyPic, { force: true });
+    const alone = { tiles0, tiles1, tiles: await tilesShown(), lostLine, replays: stub.replays - r4c, turns: stub.sent.slice(s0).length, chips: await chipCount(), line: await refusedLine() };
+    check('a picture-only message whose answer was lost, sent again after another picture-only message and answered as a replay: drawn as its own tile, one turn (the empty words matched the earlier bubble before)', tiles1 === tiles0 + 1 && SAFE.test(lostLine ?? '') && alone.replays === 1 && alone.turns === 2 && alone.tiles === tiles0 + 2 && alone.chips === 0 && alone.line === null, alone);
+    await clearPrompt();
+
     // 5. The same words in another conversation: never the same key.
     const XA = 'e14c5d6e-7f8a-4b9c-8d0e-1f2a3b4c5d7f', XB = 'f25d6e7f-8a9b-4c0d-9e1f-2a3b4c5d6e80', SA = '00000000-0000-4000-8000-0000000002a2', SB = '00000000-0000-4000-8000-0000000002a3';
     stub.hosts = host(true); freshStore(); stub.sessions = [session(SA), session(SB)];

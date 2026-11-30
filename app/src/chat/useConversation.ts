@@ -601,8 +601,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
         if (sent?.refused) return CANNOT_TAKE_FILES
         if (typeof sent?.failed === 'string') return told(sent.failed)
         // A replay: it went before. The conversation may show it already (its stored row): not twice.
+        // Pictures alone have no words, so the last bubble is it only if it holds the same pictures and files too.
         const last = sent?.replay ? [...shown.current].reverse().find((b) => b.role === 'user') : undefined
-        if (last && flat(last.text) === flat(content)) return null
+        if (last && flat(last.text) === flat(content) && (last.images ?? []).join() === e.images.join() && (last.files ?? []).map((f) => f.name).join() === e.files.map((f) => f.name).join()) return null
         land({role: 'user', text: content, ...(e.images.length ? {images: e.images, imageNames: e.imageNames} : {}), ...(e.files.length ? {files: e.files} : {})})
       } catch (err) {
         if (flying.current?.e === e && flying.current.n === n) flying.current = null
