@@ -28,6 +28,20 @@ export const Route = createFileRoute('/')({
     const voice = asked && chat.botId === deps.bot ? await asked : await loadVoice({data: chat.botId}).catch(() => ({...DEFAULT_VOICE}))
     return {...chat, settings, voice}
   },
+  // A load that throws (Barkpark cannot list the computers, or the conversations) says so in one
+  // plain line, with Check again, as the no-computer note does; never the framework's error box.
+  errorComponent: function LoadFailed({error}) {
+    const router = useRouter()
+    useEffect(() => console.warn(`barkbot: could not load the page (${error.message})`), [error])
+    return (
+      <div className="transcript load-failed">
+        <p className="chat-note">
+          Barkpark could not be read just now, so your bots cannot be shown.{' '}
+          <button className="link" onClick={() => router.invalidate()}>Check again</button>
+        </p>
+      </div>
+    )
+  },
   component: function Page() {
     const {settings, voice, ...chat} = Route.useLoaderData()
     // The switches as flipped on this page; each flip is saved for the account (a reload reads it back).

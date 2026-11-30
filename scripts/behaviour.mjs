@@ -52,6 +52,7 @@ import { replyMarkdown } from './lib/reply-markdown.mjs';
 import { fileNumbers } from './lib/file-numbers.mjs';
 import { openFiles } from './lib/open-files.mjs';
 import { ownSessionDoors, ownSessionComposer, ownFleet } from './lib/own-session.mjs';
+import { hostsUnread } from './lib/hosts-unread.mjs';
 import { pictureViewer, pictureTwice, pictureLongName } from './lib/picture-viewer.mjs';
 import { libraryItems } from './lib/library-items.mjs';
 import { streamReopen } from './lib/stream-reopen.mjs';
@@ -1549,6 +1550,7 @@ else {
   await ownSessionDoors({ check, precondition, ev, base, stub, session: SESSION, hostId: HOST_ID, otherHost: OTHER_HOST, note: NOTE, noteId, rec });
   await ownSessionComposer({ check, precondition, ev, open, base, until, key, page, wait, stub, hostId: HOST_ID });
   await ownFleet({ check, precondition, base, stub, session: SESSION, hostId: HOST_ID });
+  await hostsUnread({ check, ev, open, base, until, wait, stub });
   await pictureTwice({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
   await pictureViewer({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
   await pictureLongName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
