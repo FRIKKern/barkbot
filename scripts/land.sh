@@ -4,10 +4,12 @@
 #      (npm run docs), never by hand; any other conflict stops here for a person.
 #      A Gate A record (parity/gate-a/<state>.json) is settled the same way: keep main's, then
 #      measure the rebased tree. Two lanes often lift the same state (a frame fix lifts the menus).
-#   2. Gate A (and Gate B, once it exists) re-measure the rebased tree and record it (a count
-#      below the record stops here); scripts/behaviour.mjs runs every behaviour rule;
-#      npm run check must pass.
+#   2. Gate A and Gate B (feel, judged here; CI only reports it) re-measure the rebased tree and
+#      record it (a count below the record stops here); scripts/behaviour.mjs runs every behaviour
+#      rule; npm run check must pass.
 #   3. push the branch; open or update its pull request.
+#   DRY=1 npm run land    rebase and check, no push
+#   BASE=main npm run land  rebase onto the local main instead of origin/main (testing this script)
 set -eu
 SELF=$(git hash-object "$0")   # this run's own script, to notice a newer one after the rebase
 # README.md is NOT here: nothing generates it. Its News block is written by the daily news run
@@ -47,7 +49,7 @@ done
 if [ -z "${LAND_RESTARTED:-}" ] && [ "$(git hash-object "$0")" != "$SELF" ]; then echo "land: land.sh changed in the rebase; running the new one"; LAND_RESTARTED=1 exec sh "$0"; fi
 node scripts/gate.mjs --show 0   # records the rebased tree; exits 1 if any state fell below its record
 # Gate B (feel) is judged here, on the Mac the oracle's timings were recorded on; CI only reports it.
-if [ -f scripts/gate-b.mjs ]; then node scripts/gate-b.mjs --show 0; fi
+node scripts/gate-b.mjs --show 0   # a missing gate-b.mjs fails here, never skips
 node scripts/behaviour.mjs   # what the frame does, rule by rule with controls; exits 1 if any rule fails
 npm run -s docs
 git checkout -q -- README.md   # README's News is the daily news run's to write, never a lane's
