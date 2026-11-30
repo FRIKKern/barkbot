@@ -10,6 +10,7 @@ if [ -s "$STATE" ]; then
 else
   printf 'One-time enrollment code from Studio > Chat hosts (not shown): '
   IFS= read -rs C; printf '\n'
+  [ -n "$C" ] || { echo "No enrollment code given. Copy it from Studio > Chat hosts and run this again."; exit 1; }
   printf '%s\n' "$C" | barkpark-chat-host enroll --url https://guerrilla.barkpark.cloud \
     --root "$HOME/BarkBot/home" --state "$STATE"
   rc=$?; unset C
