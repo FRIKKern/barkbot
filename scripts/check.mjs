@@ -567,7 +567,8 @@ for (const [name, c, want] of [
   // ancestor (a), unknown with a sibling scroller over it (b), known with one beside it (c), and known
   // with a scroller outside the dialog over it (d); in a capture with no scroller at all (one from
   // before `scroll`) it stays unknown (e), as before the rule; and with a clear absolute box between it
-  // and the dialog it is unknown (f), as a sticky or fixed one. One row each, so a rule broken one way reds one.
+  // and the dialog it is unknown (f), as a sticky or fixed one; hanging past its fill (a sticky strip's
+  // shadow below the strip) it is unknown (g). One row each, so a rule broken one way reds one.
   {
     const dialog = { i: 0, tag: 'div', position: 'fixed', box: [0, 0, 400, 400], style: { 'background-color': 'rgb(31, 31, 31)' } };
     const tile = (parent) => ({ i: 2, tag: 'span', position: 'absolute', box: [100, 100, 40, 40], style: { 'background-color': 'rgba(245, 245, 245, 0.22)' }, parent });
@@ -580,6 +581,7 @@ for (const [name, c, want] of [
       ['a scroller outside the dialog', [{ ...dialog, parent: 3 }, scroller(1, [0, 0, 400, 400], 3), tile(0), { i: 3, tag: 'div', box: [0, 0, 800, 800], style: {} }], '["2"]'],
       ['no scroller in the capture (one from before scroll)', [dialog, { ...scroller(1, [0, 0, 400, 400], 0), scroll: undefined }, tile(1)], '["2?"]'],
       ['a clear absolute box between it and the dialog', [dialog, { ...scroller(1, [0, 0, 400, 400], 0), position: 'absolute', scroll: undefined }, tile(1), scroller(3, [500, 0, 100, 100], 0)], '["2?"]'],
+      ['the tile hanging below a sticky strip, past its fill', [{ i: 0, tag: 'div', position: 'sticky', box: [0, 0, 400, 40], style: { 'background-color': 'rgb(31, 31, 31)' }, parent: 3 }, scroller(1, [500, 500, 50, 50], 3), { ...tile(0), box: [0, 40, 400, 24] }, { i: 3, tag: 'div', box: [0, 0, 800, 800], style: {} }], '["2?"]'],
     ];
     for (const [what, elements, want] of asStill) {
       rule('box cases', 1);
