@@ -173,3 +173,38 @@ export async function pictureTwice({ check, precondition, ev, open, base, until,
   stub.rows = [];
   stub.pictures.delete(`${session}/${id}`);
 }
+
+// A picture sent under a 200-character name: the viewer's pill ends in an ellipsis left of Mark up,
+// and the caption ends in one inside the viewer (both grew with the name before: the pill ran under
+// the three rounds, the caption past the viewer's edges).
+export async function pictureLongName({ check, precondition, ev, open, base, until, key, stub, click, session }) {
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  const id = createHash('sha256').update('viewer long name').digest('hex');
+  const name = `${'Screenshot 2026-11-30 at 10.42.17 '.repeat(6)}`.slice(0, 196) + '.png';
+  stub.pictures.set(`${session}/${id}`, { data: PNG.toString('base64'), media_type: 'image/png' });
+  stub.rows = [{ seq: 1, role: 'user', source_markdown: 'a long name', attachments: [{ id, media_type: 'image/png', byte_size: PNG.length, url: `/v1/chat/sessions/${session}/attachments/${id}`, name }] }];
+  await open(`${base}/`);
+  const tile = () => ev(() => { const r = document.querySelector('.turn-attached .picture-tiles .tile-open')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
+  await until(tile, 30000, 'the tile').catch(() => {});
+  const at = await tile();
+  precondition('the stored row with a 200-character picture name shows its tile', !!at && name.length === 200, { at, length: name.length });
+  if (at) await click(...at);
+  await until(async () => !!(await ev(() => document.querySelector('[role=dialog].viewer'))), 3000, 'the viewer').catch(() => {});
+  const v = await ev(() => {
+    const d = document.querySelector('[role=dialog].viewer');
+    if (!d) return null;
+    const box = (q) => { const r = d.querySelector(q)?.getBoundingClientRect(); return r && { left: r.left, right: r.right }; };
+    const span = d.querySelector('#viewer-name');
+    const cap = d.querySelector('.viewer-caption');
+    return {
+      pill: box('.viewer-pill'), mark: box('[aria-label="Mark up image"]'), viewer: { left: d.getBoundingClientRect().left, right: d.getBoundingClientRect().right }, caption: box('.viewer-caption'),
+      text: span?.textContent, cut: !!span && span.scrollWidth > span.clientWidth && getComputedStyle(span).textOverflow === 'ellipsis',
+      capCut: !!cap && cap.scrollWidth > cap.clientWidth && getComputedStyle(cap).textOverflow === 'ellipsis',
+    };
+  });
+  check('a 200-character picture name: the viewer\'s pill keeps the whole name, ends in an ellipsis, and its right edge is left of Mark up; the caption ends in one inside the viewer (both ran on before)',
+    !!v && !!v.pill && !!v.mark && !!v.viewer && !!v.caption && v.text === name && v.cut && v.pill.right < v.mark.left && v.capCut && v.caption.left >= v.viewer.left && v.caption.right <= v.viewer.right, { v });
+  await key('Escape');
+  stub.rows = [];
+  stub.pictures.delete(`${session}/${id}`);
+}

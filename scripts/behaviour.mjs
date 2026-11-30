@@ -41,7 +41,7 @@ import { timeRows } from './lib/time-rows.mjs';
 import { fileNumbers } from './lib/file-numbers.mjs';
 import { openFiles } from './lib/open-files.mjs';
 import { ownSessionDoors, ownSessionComposer, ownFleet } from './lib/own-session.mjs';
-import { pictureViewer, pictureTwice } from './lib/picture-viewer.mjs';
+import { pictureViewer, pictureTwice, pictureLongName } from './lib/picture-viewer.mjs';
 import { streamReopen } from './lib/stream-reopen.mjs';
 
 const args = process.argv.slice(2);
@@ -1496,6 +1496,7 @@ else {
   await ownFleet({ check, precondition, base, stub, session: SESSION, hostId: HOST_ID });
   await pictureTwice({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
   await pictureViewer({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
+  await pictureLongName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
   await fileNumbers({ check, precondition, ev, open, base, until, key, stub, page, click, path, port: CHROME_PORT, session: SESSION });
   await timeRows({ check, precondition, ev, open, base, until, wait, stub, page });
   [notePath, zipPath, binPath].forEach((x) => rmSync(x, { force: true }));
