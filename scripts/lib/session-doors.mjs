@@ -28,6 +28,8 @@ export const OPEN = Object.freeze({
   'app/src/chat/looks.ts saveLook': "takes a bot id, and writes only that bot's shape or colour, on a record trusted() holds as the caller's own and whose session is not foreign",
   'app/src/chat/voice.ts loadVoice': "takes a bot id (BOT_ID-checked), and reads only this account's own pref barkbot.voice.<id>: no session id",
   'app/src/chat/voice.ts saveVoice': "takes a bot id (BOT_ID-checked), and writes only this account's own pref barkbot.voice.<id>: no session id",
+  'app/src/chat/settings.ts loadSettings': "takes no id, and reads only this account's own pref barkbot.settings: no session id",
+  'app/src/chat/settings.ts saveSetting': "takes a switch name and a boolean (validator-checked), and writes one field of this account's own pref barkbot.settings: no session id",
   'app/src/routes/api/chat.events.ts GET': "takes no id: Barkpark's fleet stream, cut by server/fleet.ts to our own sessions' {session_id, agent_state} in snapshot and state frames; titles, ts, heartbeat and title frames, and every other session never go out",
   'app/src/routes/api/gate-b.$trace.ts GET': 'development builds only (404 in production): a recorded oracle trace, no Barkpark session',
   'app/src/routes/api/gate-b.$trace.ts POST': 'development builds only (404 in production): a recorded oracle trace, no Barkpark session',
