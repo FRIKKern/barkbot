@@ -17,7 +17,13 @@ export const Route = createFileRoute('/api/chat/$id/events')({
         // One of BarkBot's own conversations only (server/own-session.ts): any other id, a malformed one
         // too, is not found.
         await requireOwnSessionRoute(params.id)
-        const up = await bpStream(`/v1/chat/sessions/${params.id}/events`, request.signal, historyCursor(request))
+        // A refused or dropped link throws: 502 in one plain line, as the file route answers, not a 500 page.
+        let up: Response
+        try {
+          up = await bpStream(`/v1/chat/sessions/${params.id}/events`, request.signal, historyCursor(request))
+        } catch {
+          return new Response('Barkpark could not open this conversation just now', {status: 502, headers: {'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff'}})
+        }
         if (!up.ok || !up.body) return new Response(await up.text(), {status: up.status})
         // Barkpark sends the headers at once but its first body bytes only with a keepalive, 30 s
         // later on a conversation with no rows, and a passed-through body reaches the browser only

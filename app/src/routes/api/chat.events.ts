@@ -10,7 +10,13 @@ export const Route = createFileRoute('/api/chat/events')({
   server: {
     handlers: {
       GET: async ({request}) => {
-        const up = await bpStream('/v1/chat/events', request.signal, request.headers.get('last-event-id'))
+        // A refused or dropped link throws: 502 in one plain line, as the file route answers, not a 500 page.
+        let up: Response
+        try {
+          up = await bpStream('/v1/chat/events', request.signal, request.headers.get('last-event-id'))
+        } catch {
+          return new Response('Barkpark could not open the fleet stream just now', {status: 502, headers: {'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff'}})
+        }
         if (!up.ok || !up.body) return new Response(await up.text(), {status: up.status})
         return new Response(ourFleet(up.body), {headers: {'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive'}})
       },
