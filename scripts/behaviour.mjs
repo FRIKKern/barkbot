@@ -424,6 +424,18 @@ check('Enter: saves, focus on body; header, tile label and placeholder follow in
   before.header === 'Oracle' && before.tile === 'Oracle' && before.placeholder === 'Message Oracle' &&
   s.value === 'Oracle Two' && s.active === 'body' && s.header === 'Oracle Two' && s.tile === 'Oracle Two' && s.placeholder === 'Message Oracle Two', { before, after: s });
 
+// An input method's Enter or Escape (isComposing) confirms or drops its word only. The keys are
+// built in the page (CDP cannot set isComposing); a plain Enter built the same way is the control.
+const keyIn = (k, c) => ev(([k, c]) => document.querySelector('.who-name').dispatchEvent(new KeyboardEvent('keydown', { key: k, code: k, isComposing: c, bubbles: true, cancelable: true })), [k, c]);
+await fresh();
+await into(); await key('End'); await typeIn(' Two');
+await keyIn('Enter', true); await nextFrame(); const imeEnter = await name();
+await keyIn('Escape', true); await nextFrame(); const imeEscape = await name();
+await keyIn('Enter', false); await nextFrame(); s = await name();
+const keptIme = (n) => n.value === 'Oracle Two' && n.react === 'Oracle Two' && n.active === 'Bot name' && n.header === 'Oracle' && n.tile === 'Oracle';
+check('an Enter or Escape that ends an input method\'s word (isComposing) neither saves nor reverts the Bot name, focus stays (control: a plain Enter saves)',
+  keptIme(imeEnter) && keptIme(imeEscape) && s.value === 'Oracle Two' && s.active === 'body' && s.header === 'Oracle Two', { imeEnter, imeEscape, after: s });
+
 await fresh();
 await into(); await clear(); const empty = await name();
 await key('Enter'); s = await name();
