@@ -32,4 +32,12 @@ export async function renameReach({ check, ev, open, live, until, wait, stub, ba
   check("Home's save path names only the open bot: asked, past the panel, to name another bot while one is open, it writes nothing to either record (control: the same call for the open bot writes once, to it)",
     wrong.call === 'called' && wrong.wrote.length === 0 && wrong.uma === 'Uma' && wrong.val === 'Val' && wrong.header === 'Uma' &&
     own.call === 'called' && JSON.stringify(own.wrote) === JSON.stringify([UMA]) && own.uma === 'Ume' && own.val === 'Val', { wrong, own });
+  // renameBot itself trims, as Create does: a caller past Details, asked to name the open bot with
+  // spaces around the name, saves it trimmed, so no record or rail tile holds the spaces.
+  w0 = stub.writes.length;
+  const spaced = await ev(async (id) => { const m = await import('/src/chat/api.ts'); return m.renameBot({ data: { id, name: '  Spaced Name  ' } }).then((v) => ({ v }), (e) => ({ e: String(e?.message ?? e) })); }, UMA);
+  await until(() => stub.writes.length > w0, 5000, 'the spaced rename').catch(() => {}); await wait(300);
+  Object.assign(spaced, { uma: nameOf(UMA), val: nameOf(VAL) });
+  check("renameBot saves a name with spaces around it trimmed, as Create does: asked for '  Spaced Name  ' for the open bot, its record holds 'Spaced Name'",
+    spaced.v?.name === 'Spaced Name' && spaced.uma === 'Spaced Name' && spaced.val === 'Val', { spaced });
 }
