@@ -322,6 +322,15 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
       })
     }
   }, [waiting, convo.ready, convo.send])
+  // Its stream gives up for good while the message waits: it can never go, so it is answered at once
+  // with the stop line (as a send after the stop is), not after OPEN_MS as if still reconnecting.
+  // A held pick is taken back, as for any other reason it was not sent: this page shows the line.
+  useEffect(() => {
+    if (!convo.stopped || !waiting || parkedMessage.current !== waiting.done || sending.current || gaveUp.current) return
+    setWaiting(null)
+    waiting.done(STOPPED_LISTENING)
+    settle(STOPPED_LISTENING)
+  }, [waiting, convo.stopped])
 
   // The computer can stop and come back while the page is open: ask again every few seconds, for
   // whether it is reachable and when Barkpark last heard from it (Settings > Computer's "Last opened").

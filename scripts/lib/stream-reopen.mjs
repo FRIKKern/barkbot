@@ -3,7 +3,8 @@
 // so one refused connect left the page deaf until a reload. The stream now opens again after a
 // growing delay (1 s up to 16 s, five tries), then the conversation's line says it stopped listening.
 // stub.refuseStreams: that many connects to a conversation's stream answer 404; stub.streamRefusals counts them.
-export async function streamReopen({ check, stub, ev, open, base, until, wait }) {
+// A message parked on the stream during its last wait is answered with the stop line once it gives up.
+export async function streamReopen({ check, stub, ev, open, base, until, wait, page, key }) {
   const said = (t) => ev((x) => [...document.querySelectorAll('.bubble')].some((b) => b.textContent.includes(x)), t);
   const line = () => ev(() => document.querySelector('.chat-error')?.textContent ?? null);
   stub.rows = [{ seq: 1, role: 'user', source_markdown: 'are you there', metadata: {} }];
@@ -19,8 +20,16 @@ export async function streamReopen({ check, stub, ev, open, base, until, wait })
   // Refused every time: five more tries over about 31 s, then the line, and no sixth retry.
   stub.refuseStreams = 99; const r1 = stub.streamRefusals;
   await open(`${base}/`);
-  await until(async () => /stopped listening/.test((await line()) ?? ''), 45000, 'the stopped-listening line').catch(() => {}); await wait(2500);
+  // After the fifth refusal the last wait is 16 s; 10 s into it a message is sent. It parks, and its
+  // own bound (OPEN_MS, 10 s) would end about 4 s after the stream gives up.
+  await until(() => stub.streamRefusals - r1 >= 5, 25000, 'the fifth refused connect').catch(() => {}); await wait(10000);
+  const parkedAt = stub.streamRefusals - r1;
+  await ev(() => document.querySelector('.prompt').focus()); await page.send('Input.insertText', { text: 'are you listening' }); await key('Enter');
+  await until(async () => /stopped listening/.test((await line()) ?? ''), 45000, 'the stopped-listening line').catch(() => {}); await wait(1500);
+  const told = { parkedAt, refused: stub.streamRefusals - r1, refusedLine: await ev(() => document.querySelector('.composer-refused')?.textContent ?? null) };
+  await wait(1000);
   const gone = { refused: stub.streamRefusals - r1, line: await line() };
   stub.refuseStreams = 0;
   check('a conversation stream refused six times in a row (the first connect and five retries): the line says it stopped listening and asks for a reload, and nothing tries again', gone.refused === 6 && /stopped listening for replies\. Reload the page/.test(gone.line ?? ''), gone);
+  check('a message parked during the last retries is answered with the stop line as soon as the stream gives up, not later with the reconnecting line (control: sent after the fifth refusal, before the sixth)', told.parkedAt === 5 && told.refused === 6 && /stopped listening\. Reload the page/.test(told.refusedLine ?? '') && !/while it reconnects/.test(told.refusedLine ?? ''), told);
 }
