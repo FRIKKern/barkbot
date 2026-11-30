@@ -423,6 +423,46 @@ for (const [name, c, want] of [
   if (close([[-10, 320], [16, 320], [300, 320], [520, 320]], 'visible')) fail('panel curve: no transition at all (the width stays 320) must fail');
 }
 
+// Each arm of the panel curve (lib/panel-curve.mjs holds, task-2b1a5028cf7bdaea), for Close and for
+// Open again. These width lists are SYNTHETIC, written here to the rule, not recorded on any runner:
+// a correct press with exactly one middle frame must hold, and each variant breaks one arm only, so
+// a rule with that arm removed lets it through and reds its own row.
+{
+  const T = { property: 'width', duration: '0.3s', easing: 'cubic-bezier(0.2, 0, 0, 1)', delay: '0s' };
+  const W = 320;
+  // Close's widths; Open's are the mirror (W - w), the same frames the other way.
+  const mirror = (ws) => ws.map(([t, w]) => [t, W - w]);
+  const OK = [[-10, 320], [20, 320], [150, 40], [300, 0], [320, 0], [340, 0]]; // one middle frame, 0 at +300
+  const ARMS = [
+    // [what, the arm, Close widths (or a function of dir), and the rest of r]
+    ['no frame between (a jump at +300)', 'floor', [[-10, 320], [20, 320], [300, 0], [320, 0]]],
+    ['it starts 20 short of its end', 'start', [[-10, 300], [20, 300], [150, 40], [300, 0], [320, 0]]],
+    ['it turns back once on the way', 'monotone', [[-10, 320], [20, 320], [150, 40], [200, 60], [300, 0], [320, 0]]],
+    ['it reaches the end at +200, sooner than +250', 'reached >= 250', [[-10, 320], [20, 320], [100, 40], [200, 0], [220, 0]]],
+    ['it is still moving at +520 (it ends at +600)', 'settledBy500', [[-10, 320], [20, 320], [300, 40], [520, 10], [600, 0]]],
+    ['the press did not land', 'pressed', OK, { pressed: false }],
+    ['the transition lasts 0.5s', 'duration', OK, { transition: { ...T, duration: '0.5s' } }],
+    ['the transition eases by ease', 'easing', OK, { transition: { ...T, easing: 'ease' } }],
+    ['the transition waits 0.1s', 'delay', OK, { transition: { ...T, delay: '0.1s' } }],
+  ];
+  for (const [dir, name, vis, end] of [
+    [-1, 'Close', 'hidden', [[-10, 320], [20, 320], [150, 40], [300, 0.4]]], // 0.4: at the end by the timing's 0.5, but Close must end at 0
+    [1, 'Open again', 'visible', [[-10, 0], [20, 0], [150, 280], [300, 320], [320, 321]]], // ends 1 past 320, never narrowing
+  ]) {
+    const way = (ws) => (dir < 0 ? ws : mirror(ws));
+    const held = (widths, extra = {}) => panelHolds(dir, { pressed: true, transition: T, widths, visibility: vis, ...extra });
+    rule('panel curve', 1);
+    if (!held(way(OK))) fail(`panel curve: ${name}, synthetic: a correct press with exactly one middle frame must hold`);
+    const rows = [...ARMS.map(([what, arm, ws, extra]) => [what, arm, way(ws), extra]),
+      ['it does not end at its end', 'end', end],
+      [`it ends ${dir < 0 ? 'visible' : 'hidden'}`, 'visibility', way(OK), { visibility: dir < 0 ? 'visible' : 'hidden' }]];
+    for (const [what, arm, ws, extra] of rows) {
+      rule('panel curve', 1);
+      if (held(ws, extra)) fail(`panel curve: ${name}, synthetic, the ${arm} arm: ${what} must fail`);
+    }
+  }
+}
+
 // Unscored boxes (task-9350f7d5eee2c573, report only): Gate A prints, per state, the oracle's boxes of
 // 20x20 or more that no case scores. The viewer's picture is one: a box the gate never compares.
 {
