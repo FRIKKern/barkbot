@@ -19,6 +19,8 @@ else
   [ $rc -eq 0 ] || { echo "Enrollment failed (exit $rc). Mint a new code and run this again."; exit $rc; }
   chmod 600 "$STATE"
 fi
+# Checked after enrolling (the enrollment stays), so a missing Claude Code is named, not a bare exec error.
+command -v claude >/dev/null 2>&1 || { echo "Claude Code is not installed on this VM. The enrollment is kept; install Claude Code, then run this again to sign it in."; exit 1; }
 echo
 echo "Now sign Claude in: type /login, finish it in your browser, then /exit."
 cd "$HOME/BarkBot/home" && exec claude
