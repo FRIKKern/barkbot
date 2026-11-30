@@ -33,6 +33,7 @@ import { panelNarrow } from './lib/panel-narrow.mjs';
 import { popupOpens } from './lib/popup-opens.mjs';
 import { railMain } from './lib/rail-main.mjs';
 import { railPreview } from './lib/rail-preview.mjs';
+import { botLooks } from './lib/bot-looks.mjs';
 import { renameReach } from './lib/rename-reach.mjs';
 import { createOnce } from './lib/create-once.mjs';
 import { createLost } from './lib/create-lost.mjs';
@@ -1032,6 +1033,12 @@ else {
   await windowFocus(true);
   check('control: the window getting focus clears the dot', JSON.stringify(await labels()) === JSON.stringify(['BarkBot, Main Bot', 'Ada', 'Bea']), await labels());
   await railMain({ check, ev, mainName: 'BarkBot', pinned: ['Ada', 'Bea'], open: 'Ada' });
+  // Bea's record holds the looks Create stores (a blue heart): her tile, pill and avatar draw them after a reload; Ada has none (bot-looks.mjs).
+  const beaRec = stub.prefs.get(`barkbot.bot.${BEA}`);
+  stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, shape: 'heart', colour: 'Blue' });
+  await botLooks({ check, precondition, ev, open, base, until, wait, id: BEA, name: 'Bea', mainName: 'BarkBot', plain: 'Ada' });
+  stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
+  await open(`${base}/?bot=${ADA}`); await until(async () => (await live()).header === 'Ada', 15000, "Ada's page").catch(() => {});
   // Hovering Bea's tile shows her stored last reply; the Main Bot has no conversation, so no line (rail-preview.mjs).
   await railPreview({ check, precondition, ev, mouse, wait, until, tileOf, second: { name: 'Bea', line: 'Here are the bananas.' }, none: 'BarkBot' });
   // ⌘2 opens the second bot (Ada) from Bea's page; ⌘5 and a bare 2 change nothing (cmd-switch.mjs).

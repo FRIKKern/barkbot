@@ -19,6 +19,7 @@ import {Tooltip, useHover} from './tips'
 // scene passes none, so its Library keeps the captured empty state).
 export function Details({scene, name, between, onRename, onClose, bubbles = [], picture}: {scene: Scene; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; bubbles?: Bubble[]; picture?: (id: string) => string | null}) {
   const active = scene.active ?? ''
+  const openBot = scene.bots.find((b) => b.id === active)
   const view = useContext(OpenViewer)
   const [tab, setTab] = useState(scene.tab ?? 'activity')
   const library = tab === 'library'
@@ -88,7 +89,7 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
       <div className={library ? 'details-body lib' : 'details-body'}>
         <div className="who">
           <button className="who-face" aria-label="Edit Bot avatar" data-editing={scene.overlay === 'edit-avatar' || undefined} {...avatar.on}>
-            <Face size={52} />
+            <Face size={52} shape={openBot?.shape} colour={openBot?.colour} />
             {/* The pencil's 14 pt box sits at the face's centre in every capture; it draws on
                 hover and while the avatar editor is open (oracle-edit-avatar). */}
             <i className="who-pencil" aria-hidden="true">

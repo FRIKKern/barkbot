@@ -12,8 +12,9 @@ import {scenePicture} from './Cards'
 import {OpenViewer, Viewer, type Viewing} from './Viewer'
 import type {Bubble} from '../chat/useConversation'
 
-/** A bot as the page knows it: by its id; the name is only its label, so two bots may share one. */
-export type SceneBot = {id: string; name: string; main?: boolean}
+/** A bot as the page knows it: by its id; the name is only its label, so two bots may share one.
+ *  `shape` and `colour`: the looks it was made with, drawn on its tile, pill and avatar (parts.tsx Face). */
+export type SceneBot = {id: string; name: string; main?: boolean; shape?: string; colour?: string}
 
 export type Scene = {
   bots: SceneBot[]
@@ -104,7 +105,8 @@ export function Shell({scene: start, transcript, composer, onPickBot, onRenameBo
   // pill, the rail tile's label and the composer's "Message <name>" all follow in the same frame
   // (traces/2026-11-09-rename.json and the lead's re-run on oracle/focus-bot-name).
   const [names, setNames] = useState<Record<string, string>>({})
-  const shown = names[active] ?? scene.bots.find((b) => b.id === active)?.name ?? ''
+  const openBot = scene.bots.find((b) => b.id === active)
+  const shown = names[active] ?? openBot?.name ?? ''
   const pick = (id: string) => {
     setPicked(id)
     onPickBot?.(id)
@@ -120,7 +122,7 @@ export function Shell({scene: start, transcript, composer, onPickBot, onRenameBo
           <header className="convo-head">
             {active && (
               <button className="bot-pill" aria-label="View conversation details" aria-expanded={panelOpen} onClick={() => setPanelOpen((o) => !o)}>
-                <FacePicture size={24} />
+                <FacePicture size={24} shape={openBot?.shape} colour={openBot?.colour} />
                 <span role="heading" aria-level={1}>
                   {shown}
                 </span>

@@ -42,7 +42,7 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
         {others.map((b, i) => (
           <div role="listitem" key={b.id}>
             <Tile id={b.id} shown={shown(b)} label={busy(b.id, shown(b))} current={b.id === active} line={scene.previews?.[b.id]} onPick={onPick} unread={unread.includes(b.id)} hint={hint(main ? i + 1 : i)}>
-              <Face size={34} />
+              <Face size={34} shape={b.shape} colour={b.colour} />
             </Tile>
           </div>
         ))}
