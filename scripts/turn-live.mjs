@@ -122,7 +122,10 @@ async function until(fn, ms, what) {
 }
 const kids = [];
 process.on('exit', () => { kids.forEach((k) => { try { k.kill('SIGTERM'); } catch {} }); try { rmSync(PROFILE, { recursive: true, force: true }); } catch {} });
+// A signal ends node without 'exit' handlers; routing each to process.exit runs them, as on Ctrl-C.
 process.on('SIGINT', () => process.exit(130));
+process.on('SIGTERM', () => process.exit(143));
+process.on('SIGHUP', () => process.exit(129));
 const stopWith = (why) => { console.error(`Live turn: failed: ${why}`); process.exit(1); };
 // --resume waits for Enter after its first turn; with no terminal on stdin that Enter never comes.
 if (RESUME && !process.stdin.isTTY) stopWith('--resume needs a terminal to press Enter in (stdin is not one)');
