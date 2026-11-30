@@ -823,6 +823,8 @@ else {
   tc = await tryCreate('Over');
   check('with 50 bots listed (the most one load shows), Create refuses in one plain line and writes nothing, makes no conversation', /50 bots/.test(tc.line ?? '') && tc.open && tc.writes.length === 0 && tc.made.length === 0, tc);
   stub.hosts = []; stub.opened = []; await open(`${base}/`); await until(async () => (await live()).header === 'BarkBot', 15000, 'the page with no computer').catch(() => {}); await wait(300);
+  const lone = await ev(() => ({ main: [...document.querySelectorAll('.rail-main .rail-tile')].map((t) => t.getAttribute('aria-label')), pinned: [...document.querySelectorAll('.rail-list .rail-tile')].map((t) => t.getAttribute('aria-label')) }));
+  check("with no computer enrolled, today's bot sits alone in the main slot: its tile reads 'BarkBot, Main Bot' and Pinned Bots is empty", JSON.stringify(lone.main) === JSON.stringify(['BarkBot, Main Bot']) && lone.pinned.length === 0, lone);
   tc = await tryCreate('Lonely');
   stub.hosts = host(true);
   check('with no computer enrolled, Create refuses in one plain line (a bot works on a computer) and writes nothing', /no(ne)? .*enrolled|npm run host:enroll/.test(tc.line ?? '') && tc.open && tc.writes.length === 0 && tc.made.length === 0, tc);

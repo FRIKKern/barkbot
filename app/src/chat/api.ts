@@ -118,7 +118,7 @@ export const loadChat = createServerFn({method: 'GET'})
   const todays = legacy.ok ? (legacy.v ?? BOT_NAME()) : BOT_NAME()
   if (!host) {
     // No computer: no record can be made (a bot names its computer). Today's name, nothing written.
-    return {bots: [{id: 'no-computer', name: todays}], botId: 'no-computer', bot: todays, host: null, sessionId: null, startedAt: null, notice: null, sessions: {}}
+    return {bots: [{id: 'no-computer', name: todays, main: true}], botId: 'no-computer', bot: todays, host: null, sessionId: null, startedAt: null, notice: null, sessions: {}}
   }
   const sessions = await ownSessions()
   const onHost = sessions.filter((s) => s.execution_host_id === host.id).sort((a, b) => b.inserted_at.localeCompare(a.inserted_at))
