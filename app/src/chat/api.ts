@@ -26,7 +26,19 @@ type RawSession = {id: string; execution_target: string; execution_host_id?: str
 // The computer new bots are made on and the page opens: the caller's own host enrolled under this
 // name (npm run host:enroll). Many bots can live on it.
 const HOST_NAME = () => process.env.BARKBOT_HOST_NAME || 'BarkBot Mac'
-const BOT_NAME = () => process.env.BARKBOT_NAME || 'BarkBot'
+// BARKBOT_NAME, trimmed, when a bot record can hold it (validName); else BarkBot, said once. A name
+// trusted() refuses would be saved as the Main Bot and then dropped on every load.
+let badNameSaid = false
+const BOT_NAME = () => {
+  const env = process.env.BARKBOT_NAME
+  if (env === undefined || env === '') return 'BarkBot'
+  if (validName(env)) return env.trim()
+  if (!badNameSaid) {
+    badNameSaid = true
+    console.warn('barkbot: BARKBOT_NAME is blank or over 200 characters, so the Main Bot is named BarkBot')
+  }
+  return 'BarkBot'
+}
 
 async function findHost(): Promise<Host | null> {
   return (await ownHosts()).find((h) => h.name === HOST_NAME()) ?? null
