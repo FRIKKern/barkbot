@@ -45,6 +45,7 @@ import { openFiles } from './lib/open-files.mjs';
 import { ownSessionDoors, ownSessionComposer, ownFleet } from './lib/own-session.mjs';
 import { pictureViewer, pictureTwice, pictureLongName } from './lib/picture-viewer.mjs';
 import { streamReopen } from './lib/stream-reopen.mjs';
+import { computerWorking } from './lib/computer-working.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : null);
@@ -1241,6 +1242,9 @@ else {
   for (const end = Date.now() + 14000; Date.now() < end; await wait(200)) { const x = await computer(); seenSlow.add(`${x.state}|${x.alert === null ? 'no alert' : 'alert'}`); }
   check('a slow status ask answering offline lands after a newer one that answered online: the card stays Asleep with no alert throughout', stub.hostsHeld === held0 + 1 && seenSlow.size === 1 && seenSlow.has('Asleep|no alert'), { held: stub.hostsHeld - held0, seen: [...seenSlow] });
   stub.hostsDelay = 0;
+
+  console.log('Behaviour · the Computer card says Working while the bot works (the live page, against the stand-in Barkpark)');
+  await computerWorking({ check, precondition, ev, open, base, until, wait, stub, flip, host, session, freshStore });
 
   // The bot asks leave before it acts (Barkpark's approval_requested, seen live 2026-11-13: plan
   // mode asks for its plan, then for each step). Nothing may be answered until the person presses.

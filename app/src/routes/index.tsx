@@ -362,7 +362,9 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
   const offline = chat.host && !online ? `${name}'s computer is unreachable. Messages wait until it is back. Start it with: npm run host` : null
   // While a pick loads, this page still holds the bot it is leaving, but the panel already names the
   // picked one: say nothing about a computer until the picked bot's own page knows its own.
-  const computer = leaving ? '' : online ? 'Asleep' : 'Unreachable'
+  // While the open bot's turn runs (the fleet stream says working) the card reads Working; an
+  // unreachable computer reads Unreachable whatever the stream last said.
+  const computer = leaving ? '' : !online ? 'Unreachable' : state === 'working' ? 'Working' : 'Asleep'
   return (
     <Shell
       scene={{bots: chat.bots, active: chat.botId, panelOpen: true, computer, seen: chat.host ? seen : null, voice: VOICE}}
