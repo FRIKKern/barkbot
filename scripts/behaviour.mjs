@@ -65,7 +65,7 @@ process.on('SIGINT', () => process.exit(130));
 // sessions, the per-account prefs that hold the bots) and keeps every write, so the rules can count them.
 // stub.sessions is every session Barkpark holds; its list answers fewer (below). stub.fail makes one
 // pref call fail: 'GET barkbot.bots' → 500; stub.failShow (session id, or '*' for every one → status) makes a session's own read fail. stub.to is the session each message or answer went to.
-const stub = { tokenId: 'tok-ours', failToken: 0, tokenReads: 0, failHosts: false, hostsDelay: 0, hostsHeld: 0, bodies: [], quiet: false, quietOpened: [], quietBytes: new Map(), noFolders: false, unsupported: false, prefs: new Map(), reads: 0, writes: [], opened: [], other: [], hosts: [], sessions: [], answers: [], choices: [], streams: [], rows: [], rowsBy: new Map(), fleet: null, stateBy: new Map(), fleets: [], fleetOpens: 0, refuseFleet: 0, fleetRefused: 0, uploads: [], sent: [], pictures: new Map(), refused: [], noFiles: false, createDelay: 0, holdSend: false, heldSends: [], holdAnswer: false, heldAnswers: [], idem: new Map(), keyed: [], replays: 0, inUse: 0, reuseNext: false, holdTake: false, holdDrop: false, holdUpload: false, heldUploads: [], slowNew: false, slow: new Set(), readDelay: 0, failCreate: false, failSend: false, failedSends: [], dropAnswer: false, afterTake: null, deafNew: false, deaf: new Set(), refuseStreams: 0, streamRefusals: 0, fail: new Map(), failShow: new Map(), hangPut: null, hung: [], readAs: new Map(), slowReads: 0, dropPatch: null, failAfterPatch: null, latePatch: null, holdShow: new Set(), heldShows: [], shown: [], made: [], to: [], readKeys: [] };
+const stub = { tokenId: 'tok-ours', failToken: 0, tokenReads: 0, failHosts: false, hostsDelay: 0, hostsHeld: 0, bodies: [], quiet: false, quietOpened: [], quietBytes: new Map(), noFolders: false, unsupported: false, prefs: new Map(), reads: 0, writes: [], opened: [], other: [], hosts: [], sessions: [], answers: [], choices: [], streams: [], rows: [], rowsBy: new Map(), fleet: null, stateBy: new Map(), fleets: [], fleetOpens: 0, refuseFleet: 0, fleetRefused: 0, uploads: [], sent: [], pictures: new Map(), refused: [], noFiles: false, createDelay: 0, holdSend: false, heldSends: [], holdAnswer: false, heldAnswers: [], idem: new Map(), keyed: [], replays: 0, inUse: 0, reuseNext: false, holdTake: false, holdDrop: false, holdUpload: false, heldUploads: [], slowNew: false, slow: new Set(), readDelay: 0, failCreate: false, failSend: false, failedSends: [], dropAnswer: false, failApproval: 0, afterTake: null, deafNew: false, deaf: new Set(), refuseStreams: 0, streamRefusals: 0, fail: new Map(), failShow: new Map(), hangPut: null, hung: [], readAs: new Map(), slowReads: 0, dropPatch: null, failAfterPatch: null, latePatch: null, holdShow: new Set(), heldShows: [], shown: [], made: [], to: [], readKeys: [] };
 // What Barkpark writes as created_by for a session this token makes (`madeBy` names another).
 const OURS = `api_token:${stub.tokenId}`;
 // The stand-in's side of a conversation's event stream: say an event to every open page.
@@ -303,6 +303,8 @@ await new Promise((ok) => httpServer((req, res) => {
       stub.sent.push(m); stub.to.push(req.url.split('/')[4]); return json(202, { accepted: true });
     }
     if (/^\/v1\/chat\/sessions\/[^/]+\/answer$/.test(req.url) && req.method === 'POST') { stub.choices.push(JSON.parse(body)); stub.to.push(req.url.split('/')[4]); const done = () => { res.writeHead(204); res.end(); }; if (stub.holdAnswer) return void stub.heldAnswers.push(done); return done(); }
+    // `failApproval`: the answer to an ask gets that status (502 a gateway's, with no Barkpark envelope).
+    if (/^\/v1\/chat\/sessions\/[^/]+\/approval$/.test(req.url) && req.method === 'POST' && stub.failApproval) { const st = stub.failApproval; res.writeHead(st, st < 500 ? { 'content-type': 'application/json' } : {}); return void res.end(st < 500 ? JSON.stringify({ error: { code: 'approval_not_pending', message: 'That ask is no longer waiting' } }) : 'Bad Gateway'); }
     if (/^\/v1\/chat\/sessions\/[^/]+\/approval$/.test(req.url) && req.method === 'POST') { stub.answers.push(JSON.parse(body)); stub.to.push(req.url.split('/')[4]); res.writeHead(204); return res.end(); }
     stub.other.push(`${req.method} ${req.url}`);
     json(404, { error: { code: 'not_found', message: 'not in the stand-in' } });
@@ -1260,6 +1262,20 @@ else {
   k = await card();
   if (k.deny) { await click(...k.deny); await until(() => stub.answers.length > 1, 5000, 'the answer to reach the stand-in').catch(() => {}); }
   check('Deny: answers the new ask with deny', /asks to run a command/.test(k.what ?? '') && stub.answers.length === 2 && stub.answers[1].request_id === 'ask-2' && stub.answers[1].decision === 'deny', { k, answers: stub.answers });
+  // An answer that gets no sure reply: a gateway's 502 may come after Barkpark passed it on; only a 4xx is a sure no.
+  const said = () => ev(() => document.querySelector('.chat-error')?.textContent ?? null);
+  say('control_completed', { native: { kind: 'control_completed', operation: 'answer_approval' } });
+  await until(async () => !(await card()).shown, 5000, 'the deny card to go').catch(() => {});
+  asks('ask-3', 'Bash', { command: 'pwd' });
+  await until(async () => (await card()).shown, 5000, 'the third card').catch(() => {});
+  stub.failApproval = 502; k = await card();
+  if (k.allow) { await click(...k.allow); await until(async () => /reach/.test((await said()) ?? ''), 5000, 'a line on the lost answer').catch(() => {}); }
+  const on502 = await said(), k502 = await card();
+  stub.failApproval = 403;
+  if (k502.allow) { await click(...k502.allow); await until(async () => /did not reach/.test((await said()) ?? ''), 5000, 'a line on the refused answer').catch(() => {}); }
+  const on403 = await said();
+  stub.failApproval = 0;
+  check('an Allow whose answer gets a 502 says it may have reached the bot and to wait for the card to go; a 4xx still says it did not reach the bot', /may have reached the bot/.test(on502 ?? '') && /Wait for the card to go/.test(on502 ?? '') && !/did not reach/.test(on502 ?? '') && k502.shown && !k502.locked && /did not reach the bot/.test(on403 ?? '') && stub.answers.length === 2, { on502, on403, k502, answers: stub.answers.length });
 
   // The bot asks the person to choose (claude's AskUserQuestion, seen live 2026-11-13).
   console.log('Behaviour · the bot asks a question (the live page, against the stand-in Barkpark)');

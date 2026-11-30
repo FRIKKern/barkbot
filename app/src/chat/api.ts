@@ -474,6 +474,19 @@ export const uploadAttachment = createServerFn({method: 'POST'})
     }
   })
 
+/** Posts an answer to the bot. Only Barkpark's 4xx is a sure no, and it is thrown; anything else (a
+ *  gateway's 502 or 504, a 5xx, no answer) may come after Barkpark passed the answer on, so it is
+ *  answered as `unsure`, the same rule as a send (refusedBeforeSending). */
+async function answerOnce(path: string, json: unknown): Promise<{answered: true} | {unsure: string}> {
+  try {
+    await bp(path, {method: 'POST', json})
+    return {answered: true}
+  } catch (e) {
+    if (e instanceof BarkparkError && e.status >= 400 && e.status < 500) throw e
+    return {unsure: e instanceof Error ? e.message : String(e)}
+  }
+}
+
 /** The person's answer to what the bot asked leave for. Barkpark passes it to the bot's computer;
  *  an allow lets exactly the asked step go on, a deny tells the bot no. */
 export const answerApproval = createServerFn({method: 'POST'})
@@ -483,8 +496,7 @@ export const answerApproval = createServerFn({method: 'POST'})
   })
   .handler(async ({data}) => {
     await requireOwnSessionFn(data.id)
-    await bp(`/v1/chat/sessions/${encodeURIComponent(data.id)}/approval`, {method: 'POST', json: {request_id: data.requestId, decision: data.decision}})
-    return {answered: true}
+    return answerOnce(`/v1/chat/sessions/${encodeURIComponent(data.id)}/approval`, {request_id: data.requestId, decision: data.decision})
   })
 
 /** The person's choice for a question the bot asked. Barkpark checks every choice against what
@@ -493,8 +505,7 @@ export const answerQuestion = createServerFn({method: 'POST'})
   .validator((d: {id: string; requestId: string; answers: Record<string, string | string[]>}) => d)
   .handler(async ({data}) => {
     await requireOwnSessionFn(data.id)
-    await bp(`/v1/chat/sessions/${encodeURIComponent(data.id)}/answer`, {method: 'POST', json: {request_id: data.requestId, answers: data.answers}})
-    return {answered: true}
+    return answerOnce(`/v1/chat/sessions/${encodeURIComponent(data.id)}/answer`, {request_id: data.requestId, answers: data.answers})
   })
 
 /** Saves the bot's new name, trimmed as Create trims it. Details never sends an empty one (it puts

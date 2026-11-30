@@ -625,7 +625,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
     [sessionId, transport, land],
   )
 
-  // One answer per ask: the buttons lock while it is on its way, and open again if it fails.
+  // One answer per ask: the buttons lock while it is on its way, and open again if it fails. Only
+  // Barkpark's 4xx (thrown) is a sure no; an `unsure` answer may have reached the bot.
+  const mayHaveReached = (why: string) => `Your answer may have reached the bot (${why}). Wait for the card to go before answering again.`
   const answer = useCallback(
     async (decision: 'allow' | 'deny') => {
       if (!sessionId || !ask || ask.answering || !transport.answer) return
@@ -633,7 +635,10 @@ export function useConversation(sessionId: string | null, transport: Transport =
       setAsk((a) => (a?.id === id ? {...a, answering: decision} : a))
       setError(null)
       try {
-        await transport.answer(sessionId, id, decision)
+        const r = (await transport.answer(sessionId, id, decision)) as {unsure?: string} | undefined
+        if (typeof r?.unsure !== 'string') return
+        setAsk((a) => (a?.id === id ? {...a, answering: null} : a))
+        setError(mayHaveReached(r.unsure))
       } catch (e) {
         setAsk((a) => (a?.id === id ? {...a, answering: null} : a))
         setError(`Your answer did not reach the bot: ${e instanceof Error ? e.message : String(e)}`)
@@ -654,7 +659,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
       // reply, since the bot can confirm over the stream (and clear the ask) before it comes back.
       answered.current = {id, cards: answeredCards(ask.questions ?? [], answers)}
       try {
-        await transport.choose(sessionId, id, answers)
+        const r = (await transport.choose(sessionId, id, answers)) as {unsure?: string} | undefined
+        if (typeof r?.unsure !== 'string') return
+        // It may have gone: the answered form stays ready, in case the bot confirms it.
+        setAsk((a) => (a?.id === id ? {...a, answering: null} : a))
+        setError(mayHaveReached(r.unsure))
       } catch (e) {
         if (answered.current?.id === id) answered.current = null
         setAsk((a) => (a?.id === id ? {...a, answering: null} : a))
