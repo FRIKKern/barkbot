@@ -1550,7 +1550,7 @@ else {
   await ownSessionDoors({ check, precondition, ev, base, stub, session: SESSION, hostId: HOST_ID, otherHost: OTHER_HOST, note: NOTE, noteId, rec });
   await ownSessionComposer({ check, precondition, ev, open, base, until, key, page, wait, stub, hostId: HOST_ID });
   await ownFleet({ check, precondition, base, stub, session: SESSION, hostId: HOST_ID });
-  await hostsUnread({ check, ev, open, base, until, wait, stub });
+  await hostsUnread({ check, ev, base, until, wait, stub, page });
   await pictureTwice({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
   await pictureViewer({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
   await pictureLongName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
