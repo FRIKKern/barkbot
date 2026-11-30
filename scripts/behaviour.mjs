@@ -41,6 +41,7 @@ import { fileNumbers } from './lib/file-numbers.mjs';
 import { openFiles } from './lib/open-files.mjs';
 import { ownSessionDoors, ownSessionComposer, ownFleet } from './lib/own-session.mjs';
 import { pictureViewer } from './lib/picture-viewer.mjs';
+import { streamReopen } from './lib/stream-reopen.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : null);
@@ -64,7 +65,7 @@ process.on('SIGINT', () => process.exit(130));
 // sessions, the per-account prefs that hold the bots) and keeps every write, so the rules can count them.
 // stub.sessions is every session Barkpark holds; its list answers fewer (below). stub.fail makes one
 // pref call fail: 'GET barkbot.bots' → 500; stub.failShow (session id, or '*' for every one → status) makes a session's own read fail. stub.to is the session each message or answer went to.
-const stub = { tokenId: 'tok-ours', failToken: 0, tokenReads: 0, failHosts: false, bodies: [], quiet: false, quietOpened: [], quietBytes: new Map(), noFolders: false, unsupported: false, prefs: new Map(), reads: 0, writes: [], opened: [], other: [], hosts: [], sessions: [], answers: [], choices: [], streams: [], rows: [], rowsBy: new Map(), fleet: null, stateBy: new Map(), fleets: [], fleetOpens: 0, refuseFleet: 0, fleetRefused: 0, uploads: [], sent: [], pictures: new Map(), refused: [], noFiles: false, createDelay: 0, holdSend: false, heldSends: [], idem: new Map(), keyed: [], replays: 0, inUse: 0, reuseNext: false, holdTake: false, holdDrop: false, holdUpload: false, heldUploads: [], slowNew: false, slow: new Set(), readDelay: 0, failCreate: false, failSend: false, failedSends: [], dropAnswer: false, afterTake: null, deafNew: false, deaf: new Set(), fail: new Map(), failShow: new Map(), hangPut: null, hung: [], readAs: new Map(), slowReads: 0, dropPatch: null, failAfterPatch: null, latePatch: null, holdShow: new Set(), heldShows: [], shown: [], made: [], to: [], readKeys: [] };
+const stub = { tokenId: 'tok-ours', failToken: 0, tokenReads: 0, failHosts: false, bodies: [], quiet: false, quietOpened: [], quietBytes: new Map(), noFolders: false, unsupported: false, prefs: new Map(), reads: 0, writes: [], opened: [], other: [], hosts: [], sessions: [], answers: [], choices: [], streams: [], rows: [], rowsBy: new Map(), fleet: null, stateBy: new Map(), fleets: [], fleetOpens: 0, refuseFleet: 0, fleetRefused: 0, uploads: [], sent: [], pictures: new Map(), refused: [], noFiles: false, createDelay: 0, holdSend: false, heldSends: [], idem: new Map(), keyed: [], replays: 0, inUse: 0, reuseNext: false, holdTake: false, holdDrop: false, holdUpload: false, heldUploads: [], slowNew: false, slow: new Set(), readDelay: 0, failCreate: false, failSend: false, failedSends: [], dropAnswer: false, afterTake: null, deafNew: false, deaf: new Set(), refuseStreams: 0, streamRefusals: 0, fail: new Map(), failShow: new Map(), hangPut: null, hung: [], readAs: new Map(), slowReads: 0, dropPatch: null, failAfterPatch: null, latePatch: null, holdShow: new Set(), heldShows: [], shown: [], made: [], to: [], readKeys: [] };
 // What Barkpark writes as created_by for a session this token makes (`madeBy` names another).
 const OURS = `api_token:${stub.tokenId}`;
 // The stand-in's side of a conversation's event stream: say an event to every open page.
@@ -203,6 +204,8 @@ await new Promise((ok) => httpServer((req, res) => {
       if (stub.deaf.has(req.url.split('/')[4])) { res.writeHead(503, { 'content-type': 'text/plain' }); return res.end('unavailable'); }
       // `refuseFleet`: that many fleet connects are answered 404 (the route passes the status on).
       if (req.url === '/v1/chat/events' && stub.refuseFleet > 0) { stub.refuseFleet--; stub.fleetRefused++; return json(404, { error: { code: 'not_found', message: 'the stand-in refused the fleet stream' } }); }
+      // `refuseStreams`: that many connects to a conversation's stream are refused (404), counted in streamRefusals.
+      if (req.url !== '/v1/chat/events' && stub.refuseStreams > 0) { stub.refuseStreams--; stub.streamRefusals++; return json(404, { error: { code: 'not_found', message: 'chat session not found' } }); }
       // `slowNew`: a conversation made meanwhile opens its stream only when the rule takes its id out of stub.slow.
       const go = () => {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
@@ -1259,6 +1262,9 @@ else {
   await until(() => stub.streams.length > 0, 10000, 'the stream to open again').catch(() => {}); await wait(1500);
   const again9 = await kept();
   check('a reload after a question was answered: its card is back answered, C plum alone, between the message and the reply; the pick-several one has none; the stream opening again adds no second card (control: no choices to press)', k9.length === 1 && k9[0].q === 'Which fruit?' && k9[0].letter === 'C' && k9[0].label === 'plum' && k9[0].rows === 1 && p9[0] >= 0 && p9[0] < p9[1] && p9[1] < p9[2] && again9.length === 1 && (await choices()).length === 0, { k9, p9, again9 });
+
+  // A refused conversation stream opens again (lib/stream-reopen.mjs).
+  await streamReopen({ check, stub, ev, open, base, until, wait });
 
   // A picture goes with a message (Barkpark: store it for the conversation, then name it by id).
   console.log('Behaviour · a picture with a message (the live page, against the stand-in Barkpark)');
