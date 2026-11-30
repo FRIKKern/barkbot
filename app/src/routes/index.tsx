@@ -211,8 +211,10 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
   // The bot's name as renamed in the details panel: the composer and the transcript follow it at
   // once, and it is saved to Barkpark, so a reload shows it too (loadChat reads it back).
   const [name, setName] = useState(chat.bot)
-  // A plain line when the name or the conversation was not saved (the page goes on).
-  const [note, setNote] = useState<string | null>(null)
+  // Plain lines when the name or the conversation was not saved (the page goes on). Kept apart, so a
+  // saved name clears only its own line; either is shown in the same place.
+  const [renameNote, setRenameNote] = useState<string | null>(null)
+  const [unsavedNote, setUnsavedNote] = useState<string | null>(null)
   // A name is saved only to the bot it was typed for: `id` is the bot whose name the panel shows.
   // While a pick loads that is the picked bot, not this page's, and nothing is written.
   const rename = async (id: string, next: string) => {
@@ -220,9 +222,9 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
     setName(next)
     try {
       await renameBot({data: {id, name: next}})
-      setNote(null)
+      setRenameNote(null)
     } catch (e) {
-      setNote(`The new name was not saved: ${(e as Error).message}`)
+      setRenameNote(`The new name was not saved: ${(e as Error).message}`)
     }
   }
 
@@ -266,7 +268,7 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
           setStarted(made)
           onOpened(made)
           if (!made.kept) {
-            setNote('This conversation was not saved to the bot, so a reload may not open it again.')
+            setUnsavedNote('This conversation was not saved to the bot, so a reload may not open it again.')
             // The line is said here, on this bot's page, so a held pick is taken back (task-97a57c9b49a06691).
             if (pendingPick.current) {
               pendingPick.current = null
@@ -350,7 +352,7 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
         leaving ? (
           <div className="transcript" />
         ) : chat.host ? (
-          <Transcript bot={name} startedAt={startedAt} bubbles={convo.bubbles} working={convo.working} error={convo.error ?? failedLine ?? note ?? chat.notice ?? offline} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} of={{botId: chat.botId, hostId: chat.host.id}} />
+          <Transcript bot={name} startedAt={startedAt} bubbles={convo.bubbles} working={convo.working} error={convo.error ?? failedLine ?? renameNote ?? unsavedNote ?? chat.notice ?? offline} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} of={{botId: chat.botId, hostId: chat.host.id}} />
         ) : (
           <div className="transcript">
             <p className="chat-note">
