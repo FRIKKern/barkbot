@@ -1274,13 +1274,17 @@ else {
   check('the computer comes back: the alert goes and the card is as before, its screen drawn again', c.state === 'Asleep' && c.alert === null && c.screen, c);
   // A status read can outlast the 5 s between asks: a slow ask that answers offline lands after a later
   // ask that answered online. The card keeps the newer answer the whole time (no Unreachable, no alert).
+  // The page's 5 s ask is a timer: a page Chrome counts hidden or in the background throttles it, and
+  // no newer ask comes while the slow one is held. Bring it to the front, active and focused, first.
+  await page.send('Page.bringToFront'); await page.send('Page.setWebLifecycleState', { state: 'active' }); await windowFocus(true);
   const held0 = stub.hostsHeld;
   stub.hosts = host(false); stub.hostsDelay = 7500; // held until the next ask has answered, under READ_MS (8 s)
   await until(() => stub.hostsHeld > held0, 10000, 'the slow status ask').catch(() => {});
   stub.hosts = host(true);
   const seenSlow = new Set();
   for (const end = Date.now() + 14000; Date.now() < end; await wait(200)) { const x = await computer(); seenSlow.add(`${x.state}|${x.alert === null ? 'no alert' : 'alert'}`); }
-  check('a slow status ask answering offline lands after a newer one that answered online: the card stays Asleep with no alert throughout', stub.hostsHeld === held0 + 1 && stub.hostsOvertaken === true && seenSlow.size === 1 && seenSlow.has('Asleep|no alert'), { held: stub.hostsHeld - held0, overtaken: stub.hostsOvertaken, seen: [...seenSlow] });
+  precondition('the page asked again while the slow status ask was held (a newer ask overtook it)', stub.hostsHeld === held0 + 1 && stub.hostsOvertaken === true, { held: stub.hostsHeld - held0, overtaken: stub.hostsOvertaken, seen: [...seenSlow], visible: await ev(() => [document.visibilityState, document.hasFocus()]) });
+  check('a slow status ask answering offline lands after a newer one that answered online: the card stays Asleep with no alert throughout', seenSlow.size === 1 && seenSlow.has('Asleep|no alert'), { held: stub.hostsHeld - held0, overtaken: stub.hostsOvertaken, seen: [...seenSlow] });
   stub.hostsDelay = 0;
 
   console.log('Behaviour · the Computer card says Working while the bot works (the live page, against the stand-in Barkpark)');
