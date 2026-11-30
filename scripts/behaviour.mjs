@@ -1715,6 +1715,15 @@ else {
     check("control: Pia's first message makes a conversation that is saved to her record, and no line", ok.before === null && ok.made.length === 1 && ok.record?.session_id === ok.made[0] && ok.line === null, ok);
     const taken = await firstMessage('hello again', () => stub.prefs.set(KEYP, rec('Pia', HOST_ID, OTHER_TAB)));
     check("another tab saved a conversation to Pia meanwhile: hers stays, and the page says in one line that this one was not saved to the bot", taken.before === null && taken.mainWrites === 0 && taken.made.length === 1 && taken.record?.session_id === OTHER_TAB && NOT_KEPT.test(taken.line ?? ''), taken);
+    // A rename that saves clears only its own line: the not-saved line stays (Home keeps the two apart).
+    {
+      const w0 = stub.writes.length;
+      const at = await ev(() => { const r = document.querySelector('.who-name').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+      await click(...at); await ev(() => document.querySelector('.who-name').select()); await key('Backspace'); await page.send('Input.insertText', { text: 'Pia Two' }); await wait(100); await key('Enter');
+      await until(() => stub.writes.slice(w0).some((x) => x.key === KEYP && nameIn(x) === 'Pia Two'), 5000, 'the rename to reach the stand-in').catch(() => {}); await wait(800);
+      const d = { renamed: stub.writes.slice(w0).filter((x) => nameIn(x) !== undefined).map((x) => [x.key, nameIn(x)]), name: stub.prefs.get(KEYP)?.name ?? null, header: (await live()).header, line: await line() };
+      check("a rename of Pia that saves, after the page said this conversation was not saved to the bot: the name is written and the not-saved line stays", d.renamed.length === 1 && d.renamed[0][0] === KEYP && d.name === 'Pia Two' && d.header === 'Pia Two' && NOT_KEPT.test(d.line ?? ''), d);
+    }
     const gone = await firstMessage('hello there', () => stub.prefs.delete(KEYP));
     check("Pia's record is gone meanwhile: nothing is written for her, and the page says in one line that this conversation was not saved to the bot", gone.before === null && gone.made.length === 1 && gone.record === null && NOT_KEPT.test(gone.line ?? ''), gone);
     // Every other way the new chat is not saved (from the review of #73): the line shows, the first
