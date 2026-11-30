@@ -47,7 +47,7 @@ export function Viewer({viewing, onClose}: {viewing: Viewing; onClose: () => voi
     behind.current = el?.parentElement ? [...el.parentElement.children].filter((c) => c !== el && !c.classList.contains('overlay') && !c.hasAttribute('inert')) : []
     behind.current.forEach((c) => c.setAttribute('inert', ''))
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return
+      if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented) return // an input method's Escape drops its word only
       e.preventDefault()
       shut()
     }

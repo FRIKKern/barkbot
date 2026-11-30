@@ -143,9 +143,10 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose}: {nam
       })
     }
     // Escape closes what is open here and is taken, so what it opened from (the picture viewer)
-    // stays open; with nothing open here it is left for the page.
+    // stays open; with nothing open here it is left for the page. An Escape that ends an input
+    // method's composition drops the candidate word only.
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== 'Escape' || !openNow.current) return
+      if (e.key !== 'Escape' || e.isComposing || !openNow.current) return
       e.preventDefault()
       close(true)
     }
