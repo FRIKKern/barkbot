@@ -269,7 +269,7 @@ export function Composer({placeholder, onSend, disabled, start, beside}: {placeh
           <span className="picture-refused" role="alert">{shown}</span>
         </div>
       )}
-      <input ref={chooser} type="file" accept={[...PICTURE_TYPES, 'text/*', 'application/pdf', '.txt', '.md', '.csv', '.json', '.log', '.pdf'].join(',')} multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = '' }} />
+      <input ref={chooser} type="file" accept={[...PICTURE_TYPES, 'text/*', 'application/pdf', '.txt', '.md', '.csv', '.json', '.log', '.pdf', '.yaml', '.yml', '.toml', '.sh', '.sql', '.xml', '.js'].join(',')} multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = '' }} />
       <div
         className={`composer${waiting ? ' waiting' : ''}`}
         // A picture or file dropped on the box waits as a picked one does.
