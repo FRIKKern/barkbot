@@ -144,6 +144,12 @@ mac_only() {
   [ "$(uname -s)" = Darwin ] || { echo "host: $CMD is for a Mac (launchd); the VM runs barkbot-host.service" >&2; exit 2; }
 }
 
+# run, agent-status and uninstall-agent take no argument: a word after them (npm run host -- --replace)
+# is refused before anything runs, not ignored.
+case "$CMD" in
+  run|agent-status|uninstall-agent) [ $# -le 1 ] || { echo "usage: host.sh $CMD (it takes no argument; got: $2)" >&2; exit 2; } ;;
+esac
+
 case "$CMD" in
   enroll)
     AGAIN=
