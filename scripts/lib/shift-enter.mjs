@@ -59,6 +59,32 @@ export async function shiftEnter({ check, precondition, ev, open, base, page, wa
   await until(() => stub.sent.length > e0, 8000, 'the Enter send').catch(() => {}); await wait(300);
   const enter = { sent: stub.sent.slice(e0).map((m) => m.content), after: await draft() };
   check('control: plain Enter on the same words sends them once and clears the box', JSON.stringify(enter.sent) === JSON.stringify([RECIPES['say-hi'].text]) && enter.after?.chars === 0, enter);
+
+  // A file dropped beside the box (on the rail) is ignored: dragover and drop are both prevented, so
+  // the browser never opens the file in the tab, and the page and the typed words stay. Control: a
+  // text-only drag on the same spot is left to the browser (not prevented).
+  await clearPrompt(); await words();
+  const drop = async (file) => ev((file) => {
+    const rail = document.querySelector('aside.rail');
+    if (!rail) return null;
+    const fire = (type) => {
+      const dt = new DataTransfer();
+      if (file) dt.items.add(new File(['hello'], 'note.txt', { type: 'text/plain' }));
+      else dt.setData('text/plain', 'hello');
+      const e = new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt });
+      rail.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    return { dragover: fire('dragover'), drop: fire('drop'), url: location.href };
+  }, file);
+  const d0 = { url: await ev(() => location.href), draft: await draft() };
+  const files = await drop(true); await wait(300);
+  const textOnly = await drop(false); await wait(300);
+  const d1 = { url: await ev(() => location.href), draft: await draft() };
+  const dropped = { before: d0, files, textOnly, after: d1 };
+  check('a file dragged over and dropped on the rail is ignored: both defaultPrevented, and the URL and the typed words are unchanged (control: a text-only drag is not prevented)',
+    !!files && files.dragover === true && files.drop === true && !!textOnly && textOnly.dragover === false && textOnly.drop === false &&
+    d1.url === d0.url && !!d0.draft && d0.draft.chars === TRACE.before.chars && d1.draft?.chars === d0.draft.chars, dropped);
   await clearPrompt();
   stub.sessions = []; freshStore();
 }
