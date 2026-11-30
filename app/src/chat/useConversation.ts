@@ -223,6 +223,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
   const [ask, setAsk] = useState<Ask | null>(null)
   const answered = useRef<{id: string; cards: NonNullable<Bubble['answered']>[]} | null>(null) // an answer given, until its card goes
   const [ready, setReady] = useState(false) // the live stream is open: a send now cannot miss its run
+  const [stopped, setStopped] = useState(false) // the stream gave up for good: no send can be heard until a reload
   const text = useRef<string | null>(null) // the reply block being written, not shown until it ends
   const leave = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [botState, setBotState] = useState<BotState>(null)
@@ -303,6 +304,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     setAsk(null)
     answered.current = null // another conversation: an answer given in the last one stays there
     setReady(false)
+    setStopped(false)
     setBotState(null)
     if (!sessionId) return
     // EventSource gives up for good on a non-200 answer (the route answers 404 when an ownership read
@@ -325,7 +327,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         setReady(false)
         if (gone || s.readyState !== EventSource.CLOSED) return
         s.close()
-        if (tries >= 5) return setError('The conversation stopped listening for replies. Reload the page to hear them.')
+        if (tries >= 5) return setStopped(true), setError('The conversation stopped listening for replies. Reload the page to hear them.')
         retry = setTimeout(open, 1000 * 2 ** tries++)
       }
     }
@@ -663,5 +665,5 @@ export function useConversation(sessionId: string | null, transport: Transport =
 
   const picture = useCallback((id: string) => (sessionId && transport.picture ? transport.picture(sessionId, id) : null), [sessionId, transport])
 
-  return {bubbles, working, botState, error, ready, send, giveBack, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
+  return {bubbles, working, botState, error, ready, stopped, send, giveBack, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
 }

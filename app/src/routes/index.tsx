@@ -72,6 +72,8 @@ const OPEN_MS = 10000
 const NOT_OPENED = 'This message was not sent: its conversation did not open in time. Send it again.'
 // The line when its conversation was already open but its stream is reconnecting: it exists, it is not listening now.
 const NOT_LISTENING = 'This message was not sent: its conversation is not listening right now, while it reconnects. Send it again.'
+// The line when that stream has given up for good (useConversation's `stopped`): only a reload hears it again.
+const STOPPED_LISTENING = 'This message was not sent: its conversation stopped listening. Reload the page, then send it again.'
 // Its key goes with it (useConversation's giveBack): sent again as it is, it runs at most once.
 const MAYBE_SENT = `This message was on its way when you left and had no answer yet, so it may have been sent, but ${SAFE_AGAIN}`
 
@@ -240,6 +242,8 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
     setFailedLine(null)
     const outgoing: Outgoing[] = [...pictures.map((p) => ({data: p.data, name: p.name})), ...files.filter((f) => f.data).map((f) => ({data: f.data!, name: f.name, file: true}))]
     if (sessionId && convo.ready) return convo.send(text, outgoing)
+    // A stream that gave up never opens again: answer at once, not after OPEN_MS as if reconnecting.
+    if (sessionId && convo.stopped) return STOPPED_LISTENING
     // The first message opens the conversation on the bot's computer, then goes once the
     // live stream is open, so its run is seen from the start.
     // With a sessionId the conversation exists and its stream is reconnecting (useConversation's onerror).
