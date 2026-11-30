@@ -173,6 +173,9 @@ export function Composer({placeholder, onSend, disabled, start, beside}: {placeh
   // Pictures, text files and PDFs: what Barkpark stores for a conversation. Anything else is
   // refused here, with the reason, instead of failing after the send.
   const add = async (picked: File[]) => {
+    // A box that cannot send (the picture viewer's) takes no file from a drop or paste either, as it
+    // takes no Attach files: a chip or refusal there could never be sent. The event is still stopped.
+    if (disabled || !onSend) return
     // A send's line stays, and turns (the box changes); a refusal from an earlier pick goes, once
     // no pick is still being read.
     if (!reading.current) unsay()
