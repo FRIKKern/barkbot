@@ -28,7 +28,7 @@ const REASONS = {
   big: ['is over 3 MB', 'are over 3 MB'],
   empty: ['is empty', 'are empty'],
   unread: ['could not be read', 'could not be read'],
-  name: ['has a name that cannot be sent: no / or \\, no control characters, 255 bytes at most', 'have names that cannot be sent: no / or \\, no control characters, 255 bytes at most'],
+  name: ['has a name that cannot be sent: no / or \\, no control or invisible format characters, 255 bytes at most', 'have names that cannot be sent: no / or \\, no control or invisible format characters, 255 bytes at most'],
 } as const
 type Reason = keyof typeof REASONS | 'four'
 const listed = (n: string[]) => (n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0])
@@ -152,14 +152,30 @@ export function Composer({placeholder, onSend, disabled, start, beside}: {placeh
       el.removeEventListener('input', after)
     }
   }, [])
+  // A disabled box (the picture viewer's) never takes Attach files: only the box that can send does.
   useEffect(() => {
+    if (disabled) return
     const open = () => chooser.current?.click()
     window.addEventListener(ATTACH_EVENT, open)
     return () => window.removeEventListener(ATTACH_EVENT, open)
+  }, [disabled])
+  // A file dropped beside the box is ignored: the browser would otherwise open it in the tab and
+  // leave the page, losing the draft and the open conversation.
+  useEffect(() => {
+    const ignore = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault() }
+    window.addEventListener('dragover', ignore)
+    window.addEventListener('drop', ignore)
+    return () => {
+      window.removeEventListener('dragover', ignore)
+      window.removeEventListener('drop', ignore)
+    }
   }, [])
   // Pictures, text files and PDFs: what Barkpark stores for a conversation. Anything else is
   // refused here, with the reason, instead of failing after the send.
   const add = async (picked: File[]) => {
+    // A box that cannot send (the picture viewer's) takes no file from a drop or paste either, as it
+    // takes no Attach files: a chip or refusal there could never be sent. The event is still stopped.
+    if (disabled || !onSend) return
     // A send's line stays, and turns (the box changes); a refusal from an earlier pick goes, once
     // no pick is still being read.
     if (!reading.current) unsay()
@@ -256,7 +272,7 @@ export function Composer({placeholder, onSend, disabled, start, beside}: {placeh
           <span className="picture-refused" role="alert">{shown}</span>
         </div>
       )}
-      <input ref={chooser} type="file" accept={[...PICTURE_TYPES, 'text/*', 'application/pdf', '.txt', '.md', '.csv', '.json', '.log', '.pdf'].join(',')} multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = '' }} />
+      <input ref={chooser} type="file" accept={[...PICTURE_TYPES, 'text/*', 'application/pdf', '.txt', '.md', '.csv', '.json', '.log', '.pdf', '.yaml', '.yml', '.toml', '.sh', '.sql', '.xml', '.js'].join(',')} multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = '' }} />
       <div
         className={`composer${waiting ? ' waiting' : ''}`}
         // A picture or file dropped on the box waits as a picked one does.

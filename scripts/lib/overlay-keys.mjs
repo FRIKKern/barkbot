@@ -67,6 +67,20 @@ export async function overlayKeys({ check, precondition, ev, open, base, click, 
   check('New Bot (keys trace): open puts focus in its Bot name field; Tab goes to the first character shape; Escape closes it and gives focus back to New Bot; an outside click closes it and leaves focus on the page (control: it was open again before the click)',
     nb.open === 'input Bot name (overlay)' && nb.tab === 'button blob character shape (overlay)' && nb.escape === 'button New Bot' && nb.after === null && nb.again === 'new-bot-dialog' && nb.outside === 'body' && nb.afterOutside === null, nb);
 
+  // An Escape that ends an input method's word in Bot name drops the word only; the dialog stays.
+  // The key is built in the page (CDP cannot set isComposing); a plain Escape built the same way
+  // is the control that the built key reaches the overlay at all.
+  await fresh();
+  await clickOn('button[aria-label="New Bot"]');
+  const escIn = (composing) => ev((c) => {
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', isComposing: c, bubbles: true, cancelable: true }));
+  }, composing);
+  const ime = { open: await shown(), focus: await focused() };
+  await escIn(true); await wait(150); ime.composing = await shown();
+  await escIn(false); await wait(150); ime.plain = await shown();
+  check('New Bot: an Escape that ends an input method\'s composition in Bot name leaves the dialog open; a plain Escape closes it (control: the dialog was open with focus in Bot name)',
+    ime.open === 'new-bot-dialog' && ime.focus === 'input Bot name (overlay)' && ime.composing === 'new-bot-dialog' && ime.plain === null, ime);
+
   // Connect apps: the dialog itself on open; Tab to Close dialog; Escape back to Connect apps; outside to the page.
   await fresh();
   await clickOn('button[aria-label="Connect apps"]');

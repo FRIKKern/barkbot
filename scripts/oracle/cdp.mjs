@@ -4,8 +4,13 @@
 export const PORT = Number(process.env.ORACLE_PORT || 9333);
 
 export async function targets(port = PORT) {
-  const res = await fetch(`http://127.0.0.1:${port}/json/list`);
-  return res.json();
+  const res = await fetch(`http://127.0.0.1:${port}/json/list`).catch(() => null);
+  if (res) return res.json();
+  const why = `nothing on 127.0.0.1:${port}: open Grok Bot with --remote-debugging-port=${port}`;
+  // On the oracle's port, one line and out; a headless Chrome's caller (gate.mjs) retries on a throw.
+  if (port !== PORT) throw new Error(`nothing on 127.0.0.1:${port}`);
+  console.error(why);
+  process.exit(1);
 }
 
 // The app's main window: the first page target that is not DevTools.

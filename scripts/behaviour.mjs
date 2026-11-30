@@ -40,7 +40,8 @@ import { timeRows } from './lib/time-rows.mjs';
 import { fileNumbers } from './lib/file-numbers.mjs';
 import { openFiles } from './lib/open-files.mjs';
 import { ownSessionDoors, ownSessionComposer, ownFleet } from './lib/own-session.mjs';
-import { pictureViewer } from './lib/picture-viewer.mjs';
+import { pictureViewer, pictureTwice } from './lib/picture-viewer.mjs';
+import { streamReopen } from './lib/stream-reopen.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : null);
@@ -64,7 +65,7 @@ process.on('SIGINT', () => process.exit(130));
 // sessions, the per-account prefs that hold the bots) and keeps every write, so the rules can count them.
 // stub.sessions is every session Barkpark holds; its list answers fewer (below). stub.fail makes one
 // pref call fail: 'GET barkbot.bots' → 500; stub.failShow (session id, or '*' for every one → status) makes a session's own read fail. stub.to is the session each message or answer went to.
-const stub = { tokenId: 'tok-ours', failToken: 0, tokenReads: 0, failHosts: false, bodies: [], quiet: false, quietOpened: [], quietBytes: new Map(), noFolders: false, unsupported: false, prefs: new Map(), reads: 0, writes: [], opened: [], other: [], hosts: [], sessions: [], answers: [], choices: [], streams: [], rows: [], rowsBy: new Map(), fleet: null, stateBy: new Map(), fleets: [], fleetOpens: 0, uploads: [], sent: [], pictures: new Map(), refused: [], noFiles: false, createDelay: 0, holdSend: false, heldSends: [], idem: new Map(), keyed: [], replays: 0, inUse: 0, reuseNext: false, holdTake: false, holdDrop: false, holdUpload: false, heldUploads: [], slowNew: false, slow: new Set(), readDelay: 0, failCreate: false, failSend: false, failedSends: [], dropAnswer: false, afterTake: null, deafNew: false, deaf: new Set(), fail: new Map(), failShow: new Map(), hangPut: null, hung: [], readAs: new Map(), slowReads: 0, dropPatch: null, failAfterPatch: null, latePatch: null, holdShow: new Set(), heldShows: [], shown: [], made: [], to: [], readKeys: [] };
+const stub = { tokenId: 'tok-ours', failToken: 0, tokenReads: 0, failHosts: false, hostsDelay: 0, hostsHeld: 0, bodies: [], quiet: false, quietOpened: [], quietBytes: new Map(), noFolders: false, unsupported: false, prefs: new Map(), reads: 0, writes: [], opened: [], other: [], hosts: [], sessions: [], answers: [], choices: [], streams: [], rows: [], rowsBy: new Map(), fleet: null, stateBy: new Map(), fleets: [], fleetOpens: 0, refuseFleet: 0, fleetRefused: 0, uploads: [], sent: [], pictures: new Map(), refused: [], noFiles: false, createDelay: 0, holdSend: false, heldSends: [], holdAnswer: false, heldAnswers: [], idem: new Map(), keyed: [], replays: 0, inUse: 0, reuseNext: false, holdTake: false, holdDrop: false, holdUpload: false, heldUploads: [], slowNew: false, slow: new Set(), readDelay: 0, failCreate: false, failSend: false, failedSends: [], dropAnswer: false, afterTake: null, deafNew: false, deaf: new Set(), refuseStreams: 0, streamRefusals: 0, fail: new Map(), failShow: new Map(), hangPut: null, hung: [], readAs: new Map(), slowReads: 0, dropPatch: null, failAfterPatch: null, latePatch: null, holdShow: new Set(), heldShows: [], shown: [], made: [], to: [], readKeys: [] };
 // What Barkpark writes as created_by for a session this token makes (`madeBy` names another).
 const OURS = `api_token:${stub.tokenId}`;
 // The stand-in's side of a conversation's event stream: say an event to every open page.
@@ -138,6 +139,10 @@ await new Promise((ok) => httpServer((req, res) => {
       if (record && stub.hangPut === key) return void stub.hung.push(res);
       const lw = stub.lateWrite;
       if (record && lw?.key === key && !lw.taken && changes(lw.field)) { lw.taken = true; stub.hung.push(res); return void setTimeout(() => { land(); lw.landed = true; }, lw.ms); }
+      // `failHeld` {key, field}: the first record write to `key` that changes `field` is taken and never
+      // lands; `failHeld.fail()` then answers it 500 (a write that fails late, after a later one landed).
+      const fh = stub.failHeld;
+      if (record && fh?.key === key && !fh.fail && changes(fh.field)) { fh.fail = () => json(500, { error: { code: 'internal', message: 'the stand-in fails this held write' } }); return; }
       if (record && stub.goneBeforeWrite === key) { stub.goneBeforeWrite = null; stub.prefs.delete(key); }
       // `madeBeforePut` {key, value}: another writer makes that record just before a PUT to it lands.
       // If-None-Match: * (user-prefs.md): a PUT writes only an unset key, else 412 and nothing written.
@@ -174,8 +179,13 @@ await new Promise((ok) => httpServer((req, res) => {
         return got();
       }
     }
-    // `failHosts`: Barkpark cannot list the computers (500).
-    if (req.url.startsWith('/w/default/v1/chat-hosts')) return stub.failHosts ? json(500, { error: { code: 'internal', message: 'the stand-in fails this read' } }) : json(200, { hosts: stub.hosts });
+    // `failHosts`: Barkpark cannot list the computers (500). `hostsDelay` (ms): the next read answers
+    // the computers as they are now, that much later (one read only; stub.hostsHeld counts them).
+    if (req.url.startsWith('/w/default/v1/chat-hosts')) {
+      if (stub.failHosts) return json(500, { error: { code: 'internal', message: 'the stand-in fails this read' } });
+      if (stub.hostsDelay) { const hosts = stub.hosts, ms = stub.hostsDelay; stub.hostsDelay = 0; stub.hostsHeld++; return void setTimeout(() => json(200, { hosts }), ms); }
+      return json(200, { hosts: stub.hosts });
+    }
     // As Barkpark (studio_chat.ex list_sessions): the list leaves out archived sessions and holds
     // only the 50 most recently active. A session's own read answers any session the admin token
     // can see, archived too, and 404 for an unknown id; it always carries bot_folder, null when none,
@@ -201,6 +211,10 @@ await new Promise((ok) => httpServer((req, res) => {
     if (/^\/v1\/chat\/sessions\/[^/]+\/events$/.test(req.url) || req.url === '/v1/chat/events') {
       // `deafNew`: a conversation made meanwhile never opens its stream (Barkpark refuses it).
       if (stub.deaf.has(req.url.split('/')[4])) { res.writeHead(503, { 'content-type': 'text/plain' }); return res.end('unavailable'); }
+      // `refuseFleet`: that many fleet connects are answered 404 (the route passes the status on).
+      if (req.url === '/v1/chat/events' && stub.refuseFleet > 0) { stub.refuseFleet--; stub.fleetRefused++; return json(404, { error: { code: 'not_found', message: 'the stand-in refused the fleet stream' } }); }
+      // `refuseStreams`: that many connects to a conversation's stream are refused (404), counted in streamRefusals.
+      if (req.url !== '/v1/chat/events' && stub.refuseStreams > 0) { stub.refuseStreams--; stub.streamRefusals++; return json(404, { error: { code: 'not_found', message: 'chat session not found' } }); }
       // `slowNew`: a conversation made meanwhile opens its stream only when the rule takes its id out of stub.slow.
       const go = () => {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
@@ -240,7 +254,7 @@ await new Promise((ok) => httpServer((req, res) => {
     }
     // A read is scoped as Barkpark's (<session>/<sha256>): an id stored in another conversation is a 404.
     // It answers the type sniffed at the upload, as Barkpark does.
-    if (/^\/v1\/chat\/sessions\/[^/]+\/attachments\/[0-9a-f]{64}$/.test(req.url) && req.method === 'GET') { const [, , , , session, , id] = req.url.split('/'); const at = `${session}/${id}`; const held = stub.pictures.get(at); return held ? json(200, { attachment: { id, media_type: held.media_type, byte_size: Buffer.from(held.data, 'base64').length, data: held.data } }) : json(404, { error: { code: 'not_found', message: 'chat attachment not found' } }); }
+    if (/^\/v1\/chat\/sessions\/[^/]+\/attachments\/[0-9a-f]{64}$/.test(req.url) && req.method === 'GET') { const [, , , , session, , id] = req.url.split('/'); const at = `${session}/${id}`; const held = stub.pictures.get(at); if (held?.status) return json(held.status, { error: { code: 'internal_error', message: 'Barkpark failed' } }); return held ? json(200, { attachment: { id, media_type: held.media_type, byte_size: Buffer.from(held.data, 'base64').length, data: held.data } }) : json(404, { error: { code: 'not_found', message: 'chat attachment not found' } }); }
     if (/^\/v1\/chat\/sessions\/[^/]+\/messages(\?.*)?$/.test(req.url) && req.method === 'POST') {
       const m = JSON.parse(body);
       // Idempotency-Key as Barkpark answers it (PR #26689, plugs/idempotency.ex, bind_request: true):
@@ -288,7 +302,7 @@ await new Promise((ok) => httpServer((req, res) => {
       if (stub.noFiles && (m.attachments ?? []).some((a) => typeof a === 'object')) { stub.refused.push({ message: m }); return json(422, { error: { code: 'host_cannot_receive_attachments', message: "this session's chat host cannot receive attachments of this type — update barkpark-chat-host, or send the text alone" } }); }
       stub.sent.push(m); stub.to.push(req.url.split('/')[4]); return json(202, { accepted: true });
     }
-    if (/^\/v1\/chat\/sessions\/[^/]+\/answer$/.test(req.url) && req.method === 'POST') { stub.choices.push(JSON.parse(body)); stub.to.push(req.url.split('/')[4]); res.writeHead(204); return res.end(); }
+    if (/^\/v1\/chat\/sessions\/[^/]+\/answer$/.test(req.url) && req.method === 'POST') { stub.choices.push(JSON.parse(body)); stub.to.push(req.url.split('/')[4]); const done = () => { res.writeHead(204); res.end(); }; if (stub.holdAnswer) return void stub.heldAnswers.push(done); return done(); }
     if (/^\/v1\/chat\/sessions\/[^/]+\/approval$/.test(req.url) && req.method === 'POST') { stub.answers.push(JSON.parse(body)); stub.to.push(req.url.split('/')[4]); res.writeHead(204); return res.end(); }
     stub.other.push(`${req.method} ${req.url}`);
     json(404, { error: { code: 'not_found', message: 'not in the stand-in' } });
@@ -413,6 +427,18 @@ await key('Enter'); await nextFrame(); s = await name();
 check('Enter: saves, focus on body; header, tile label and placeholder follow in the next frame (control: all old while typing)',
   before.header === 'Oracle' && before.tile === 'Oracle' && before.placeholder === 'Message Oracle' &&
   s.value === 'Oracle Two' && s.active === 'body' && s.header === 'Oracle Two' && s.tile === 'Oracle Two' && s.placeholder === 'Message Oracle Two', { before, after: s });
+
+// An input method's Enter or Escape (isComposing) confirms or drops its word only. The keys are
+// built in the page (CDP cannot set isComposing); a plain Enter built the same way is the control.
+const keyIn = (k, c) => ev(([k, c]) => document.querySelector('.who-name').dispatchEvent(new KeyboardEvent('keydown', { key: k, code: k, isComposing: c, bubbles: true, cancelable: true })), [k, c]);
+await fresh();
+await into(); await key('End'); await typeIn(' Two');
+await keyIn('Enter', true); await nextFrame(); const imeEnter = await name();
+await keyIn('Escape', true); await nextFrame(); const imeEscape = await name();
+await keyIn('Enter', false); await nextFrame(); s = await name();
+const keptIme = (n) => n.value === 'Oracle Two' && n.react === 'Oracle Two' && n.active === 'Bot name' && n.header === 'Oracle' && n.tile === 'Oracle';
+check('an Enter or Escape that ends an input method\'s word (isComposing) neither saves nor reverts the Bot name, focus stays (control: a plain Enter saves)',
+  keptIme(imeEnter) && keptIme(imeEscape) && s.value === 'Oracle Two' && s.active === 'body' && s.header === 'Oracle Two', { imeEnter, imeEscape, after: s });
 
 await fresh();
 await into(); await clear(); const empty = await name();
@@ -813,9 +839,17 @@ else {
   tc = await tryCreate('Over');
   check('with 50 bots listed (the most one load shows), Create refuses in one plain line and writes nothing, makes no conversation', /50 bots/.test(tc.line ?? '') && tc.open && tc.writes.length === 0 && tc.made.length === 0, tc);
   stub.hosts = []; stub.opened = []; await open(`${base}/`); await until(async () => (await live()).header === 'BarkBot', 15000, 'the page with no computer').catch(() => {}); await wait(300);
+  const lone = await ev(() => ({ main: [...document.querySelectorAll('.rail-main .rail-tile')].map((t) => t.getAttribute('aria-label')), pinned: [...document.querySelectorAll('.rail-list .rail-tile')].map((t) => t.getAttribute('aria-label')) }));
+  check("with no computer enrolled, today's bot sits alone in the main slot: its tile reads 'BarkBot, Main Bot' and Pinned Bots is empty", JSON.stringify(lone.main) === JSON.stringify(['BarkBot, Main Bot']) && lone.pinned.length === 0, lone);
   tc = await tryCreate('Lonely');
   stub.hosts = host(true);
   check('with no computer enrolled, Create refuses in one plain line (a bot works on a computer) and writes nothing', /no(ne)? .*enrolled|npm run host:enroll/.test(tc.line ?? '') && tc.open && tc.writes.length === 0 && tc.made.length === 0, tc);
+  // Only another computer enrolled: "none is enrolled" would be false, so the line names the one Create needs.
+  stub.hosts = [{ id: '00000000-0000-4000-8000-0000000000b2', name: 'Other Mac', online: true, enrolled: true, revoked: false }]; stub.opened = [];
+  await open(`${base}/`); await until(async () => (await live()).header === 'BarkBot', 15000, 'the page with only another computer').catch(() => {}); await wait(300);
+  tc = await tryCreate('Elsewhere');
+  stub.hosts = host(true);
+  check('with only another computer enrolled, Create refuses in one plain line naming BarkBot Mac and writes nothing', /BarkBot Mac/.test(tc.line ?? '') && !/none is enrolled/.test(tc.line ?? '') && tc.open && tc.writes.length === 0 && tc.made.length === 0, tc);
 
   // ── Two bots never share a folder (task-c7929f26e51c447a) ──────────────────────────────────
   // A folder is bot- and the first 8 hex of the bot's id, so Create's new id must not share them
@@ -940,6 +974,19 @@ else {
   p = await pickTile('Ada', /apples/);
   check("picking Ada again shows Ada's conversation and none of Bea's", p.header === 'Ada' && /apples please/.test(p.t) && /Here are the apples/.test(p.t) && !/bananas/.test(p.t), p);
   check('two bots and two picks, one fleet stream', stub.fleetOpens - fleets0 === 1 && stub.fleets.length === 1, { opens: stub.fleetOpens - fleets0, open: stub.fleets.length });
+  // A tile is labelled by its bot's name, so a bot named New Bot read as the rail's New Bot control
+  // and its pick opened the dialog. Its pick opens only its conversation; the list is put back after.
+  const NB = 'e5f6a7b8-c9d0-4e1f-8a2b-3c4d5e6f7a81', listKept = stub.prefs.get('barkbot.bots');
+  stub.prefs.set(`barkbot.bot.${NB}`, rec('New Bot', HOST_ID, null)); stub.prefs.set('barkbot.bots', { ids: [...ids(), NB] });
+  await open(`${base}/?bot=${ADA}`); await until(async () => (await live()).header === 'Ada' && !!(await tileOf('New Bot')), 15000, "Ada's page with the New Bot tile").catch(() => {}); await wait(300);
+  const nbAt = await tileOf('New Bot'); if (nbAt) await click(...nbAt);
+  await until(async () => (await live()).header === 'New Bot', 10000, "the New Bot bot's page").catch(() => {}); await wait(500);
+  const nb = { tile: !!nbAt, header: (await live()).header, bot: await ev(() => new URLSearchParams(location.search).get('bot')), dialog: await dialog(), overlay: await ev(() => !!document.querySelector('[role=dialog]:not(.preview), [role=menu]')) };
+  const realAt = await ev(() => { const r = document.querySelector('button[aria-label="New Bot"]:not(.rail-tile)')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
+  if (realAt) await click(...realAt); await until(dialog, 5000, 'the New Bot dialog').catch(() => {});
+  nb.control = await dialog();
+  check("picking a bot named New Bot shows its own conversation and opens no dialog or overlay (control: the rail's real New Bot button opens the dialog)", nb.tile && nb.header === 'New Bot' && nb.bot === NB && !nb.dialog && !nb.overlay && nb.control, nb);
+  await key('Escape'); stub.prefs.delete(`barkbot.bot.${NB}`); stub.prefs.set('barkbot.bots', listKept);
   // Ada is open. Bea works, then replies while the window has no focus. A click gives the
   // headless page real focus, which focus emulation off does not take away; a fresh load does not
   // have it (the unread rules above), so Ada's page is loaded again first.
@@ -955,6 +1002,16 @@ else {
   await windowFocus(true);
   check('control: the window getting focus clears the dot', JSON.stringify(await labels()) === JSON.stringify(['BarkBot, Main Bot', 'Ada', 'Bea']), await labels());
   await railMain({ check, ev, mainName: 'BarkBot', pinned: ['Ada', 'Bea'], open: 'Ada' });
+  // The fleet stream refused on its first connect (404): EventSource gives up for good on a non-200,
+  // so the page opens it again after a delay, and a later flip still marks the tile, with no reload.
+  stub.refuseFleet = 1; const refused0 = stub.fleetRefused, opens0 = stub.fleetOpens;
+  await open(`${base}/?bot=${ADA}`); await until(async () => (await live()).header === 'Ada', 15000, "Ada's page").catch(() => {});
+  await until(() => stub.fleetRefused > refused0 && stub.fleetOpens > opens0, 10000, 'the fleet stream to open again').catch(() => {}); await wait(300);
+  const reFleet = { refused: stub.fleetRefused - refused0, opens: stub.fleetOpens - opens0 };
+  flip(SB, 'working'); await until(async () => (await labels()).includes('Bea, Working'), 5000, "Bea's Working after a refused connect").catch(() => {});
+  const reWorking = await labels();
+  check("the fleet stream refused (404) on its first connect: it opens again, and a later flip marks Bea's tile Working with no reload", reFleet.refused === 1 && reFleet.opens === 1 && reWorking.includes('Bea, Working'), { ...reFleet, labels: reWorking });
+  stub.refuseFleet = 0; flip(SB, 'idle'); await until(async () => !(await labels()).includes('Bea, Working'), 5000, "Bea's Working to go").catch(() => {});
   // A first message still opening its conversation, then a pick (task-f954370021fb60fb): the
   // message goes once, to the bot it was written to, and never to the bot picked.
   const CLEO = 'c3d4e5f6-a7b8-4c9d-8e0f-1a2b3c4d5e6f';
@@ -1150,6 +1207,16 @@ else {
   await until(async () => (await computer()).alert === null, 10000, 'the page to notice').catch(() => {});
   c = await computer();
   check('the computer comes back: the alert goes and the card is as before, its screen drawn again', c.state === 'Asleep' && c.alert === null && c.screen, c);
+  // A status read can outlast the 5 s between asks: a slow ask that answers offline lands after a later
+  // ask that answered online. The card keeps the newer answer the whole time (no Unreachable, no alert).
+  const held0 = stub.hostsHeld;
+  stub.hosts = host(false); stub.hostsDelay = 7000; // under READ_MS (8 s), past the next ask
+  await until(() => stub.hostsHeld > held0, 10000, 'the slow status ask').catch(() => {});
+  stub.hosts = host(true);
+  const seenSlow = new Set();
+  for (const end = Date.now() + 14000; Date.now() < end; await wait(200)) { const x = await computer(); seenSlow.add(`${x.state}|${x.alert === null ? 'no alert' : 'alert'}`); }
+  check('a slow status ask answering offline lands after a newer one that answered online: the card stays Asleep with no alert throughout', stub.hostsHeld === held0 + 1 && seenSlow.size === 1 && seenSlow.has('Asleep|no alert'), { held: stub.hostsHeld - held0, seen: [...seenSlow] });
+  stub.hostsDelay = 0;
 
   // The bot asks leave before it acts (Barkpark's approval_requested, seen live 2026-11-13: plan
   // mode asks for its plan, then for each step). Nothing may be answered until the person presses.
@@ -1205,14 +1272,28 @@ else {
   await until(async () => (await kept()).length > 0, 3000, 'the answered card').catch(() => {});
   const k1 = await kept();
   check('once the bot has the answer, the card stays in the conversation answered: the question and only B pear (control: no choices left to press)', k1.length === 1 && k1[0].q === 'Which fruit?' && k1[0].letter === 'B' && k1[0].label === 'pear' && k1[0].rows === 1 && (await choices()).length === 0, { k1 });
+  // The bot confirms a choice over the stream before the answer's 204 comes back: the card still
+  // stays answered, its chosen row alone (useConversation.ts records it before transport.choose returns).
+  asks('q-1b', 'AskUserQuestion', { questions: [{ question: 'Which colour?', multiSelect: false, options: ['red', 'green'] }] });
+  await until(async () => (await choices()).length === 2, 5000, 'the colour question card').catch(() => {});
+  const cb = await choices(), chb0 = stub.choices.length;
+  stub.holdAnswer = true;
+  if (cb[1]) { await click(...cb[1].at); await until(() => stub.heldAnswers.length > 0, 5000, 'the choice to reach the stand-in').catch(() => {}); }
+  say('control_completed', { native: { kind: 'control_completed', operation: 'answer_approval' } });
+  await until(async () => (await choices()).length === 0, 5000, 'the colour card to go').catch(() => {});
+  const heldB = stub.heldAnswers.length;
+  stub.holdAnswer = false; stub.heldAnswers.splice(0).forEach((done) => done());
+  await until(async () => (await kept()).length > 1, 3000, 'the answered colour card').catch(() => {}); await wait(300);
+  const kb = await kept();
+  check('the bot confirms a choice before its answer comes back: the card still stays answered, the question and only B green (control: the answer was held when the bot confirmed)', heldB === 1 && stub.choices.length === chb0 + 1 && JSON.stringify(stub.choices.at(-1)?.answers) === '{"Which colour?":"green"}' && kb.length === 2 && kb[1].q === 'Which colour?' && kb[1].letter === 'B' && kb[1].label === 'green' && kb[1].rows === 1 && (await choices()).length === 0, { heldB, kb, choices: stub.choices.slice(chb0) });
   asks('q-2', 'AskUserQuestion', { questions: [{ question: 'Which days?', multiSelect: true, options: ['Mon', 'Tue', 'Wed'] }, { question: 'Morning or evening?', multiSelect: false, options: ['Morning', 'Evening'] }] });
   await until(async () => (await choices()).length === 5, 5000, 'the second question card').catch(() => {});
   c2 = await choices();
-  const before = (await sendAt())?.disabled;
+  const before = (await sendAt())?.disabled, ch2 = stub.choices.length;
   if (c2.length === 5) { await click(...c2[0].at); await click(...c2[2].at); await click(...c2[4].at); await wait(200); }
   const ready = await sendAt();
-  if (ready && !ready.disabled) { await click(...ready.at); await until(() => stub.choices.length > 1, 5000, 'the choices to reach the stand-in').catch(() => {}); }
-  check('two questions, one pick-several: Send waits until each has a choice, then answers both', before === true && stub.choices.length === 2 && JSON.stringify(stub.choices[1]?.answers) === '{"Which days?":["Mon","Wed"],"Morning or evening?":"Evening"}', { before, ready, choices: stub.choices });
+  if (ready && !ready.disabled) { await click(...ready.at); await until(() => stub.choices.length > ch2, 5000, 'the choices to reach the stand-in').catch(() => {}); }
+  check('two questions, one pick-several: Send waits until each has a choice, then answers both', before === true && stub.choices.length === ch2 + 1 && JSON.stringify(stub.choices.at(-1)?.answers) === '{"Which days?":["Mon","Wed"],"Morning or evening?":"Evening"}', { before, ready, choices: stub.choices.slice(ch2) });
 
   // A reload in the middle of an ask: Barkpark's stored row brings the card back, but only while
   // the bot is waiting on the person (a stopped turn leaves its row "pending" for ever).
@@ -1247,6 +1328,9 @@ else {
   await until(() => stub.streams.length > 0, 10000, 'the stream to open again').catch(() => {}); await wait(1500);
   const again9 = await kept();
   check('a reload after a question was answered: its card is back answered, C plum alone, between the message and the reply; the pick-several one has none; the stream opening again adds no second card (control: no choices to press)', k9.length === 1 && k9[0].q === 'Which fruit?' && k9[0].letter === 'C' && k9[0].label === 'plum' && k9[0].rows === 1 && p9[0] >= 0 && p9[0] < p9[1] && p9[1] < p9[2] && again9.length === 1 && (await choices()).length === 0, { k9, p9, again9 });
+
+  // A refused conversation stream opens again (lib/stream-reopen.mjs).
+  await streamReopen({ check, stub, ev, open, base, until, wait });
 
   // A picture goes with a message (Barkpark: store it for the conversation, then name it by id).
   console.log('Behaviour · a picture with a message (the live page, against the stand-in Barkpark)');
@@ -1310,6 +1394,13 @@ else {
   await until(async () => (await box()).line !== null, 5000, 'the refusal line').catch(() => {});
   let f = await box();
   check('a zip is refused in a plain line, and nothing is stored or sent', /bundle-\d+\.zip is not a picture, a text file or a PDF/.test(f.line ?? '') && f.chips.length === 0 && stub.uploads.length === up0 && stub.sent.length === sent0 && stub.refused.length === 0, { f, uploads: stub.uploads.length - up0, sent: stub.sent.length - sent0 });
+  // A name with a zero-width joiner (U+200D, a format character) is refused here, and the line says why that fits.
+  const zwjName = `joined\u200Dname-${CHROME_PORT}.txt`; const zwjPath = path('.cache', zwjName); writeFileSync(zwjPath, NOTE);
+  await pick(zwjPath);
+  await until(async () => (await box()).line?.includes(zwjName), 5000, 'the refused-name line').catch(() => {});
+  f = await box();
+  rmSync(zwjPath, { force: true });
+  check('a file named with a zero-width joiner is refused in a line naming it and invisible format characters, and nothing is stored or sent (no format characters before)', (f.line ?? '').includes(`${zwjName} has a name that cannot be sent`) && /invisible format characters/.test(f.line ?? '') && f.chips.length === 0 && stub.uploads.length === up0 && stub.sent.length === sent0 && stub.refused.length === 0, { f, uploads: stub.uploads.length - up0, sent: stub.sent.length - sent0 });
   // A file's kind carries a fit only on its exact text: ".txt" (measured on the oracle), and no other.
   const kindSpacing = () => ev(() => { const e = document.querySelector('.composer-attachments .file-ext'); return e ? [e.textContent, getComputedStyle(e).letterSpacing] : null; });
   await pick(mdPath);
@@ -1366,8 +1457,9 @@ else {
   await ownSessionDoors({ check, precondition, ev, base, stub, session: SESSION, hostId: HOST_ID, otherHost: OTHER_HOST, note: NOTE, noteId, rec });
   await ownSessionComposer({ check, precondition, ev, open, base, until, key, page, wait, stub, hostId: HOST_ID });
   await ownFleet({ check, precondition, base, stub, session: SESSION, hostId: HOST_ID });
+  await pictureTwice({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
   await pictureViewer({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
-  await fileNumbers({ check, precondition, ev, open, base, until, key, stub, page, path, port: CHROME_PORT, session: SESSION });
+  await fileNumbers({ check, precondition, ev, open, base, until, key, stub, page, click, path, port: CHROME_PORT, session: SESSION });
   await timeRows({ check, precondition, ev, open, base, until, wait, stub, page });
   [notePath, zipPath, binPath].forEach((x) => rmSync(x, { force: true }));
 
@@ -1420,6 +1512,52 @@ else {
   const late = await line();
   check('once its text streams the line says Typing…, and a status after that is ignored', late === 'Typing…', { late });
   say('item_completed', textItem); say('turn_completed');
+  // A turn can end twice (result then exit): the stray leave timer must not hide the next turn's line.
+  await until(async () => !(await ev(() => !!document.querySelector('.working'))), 3000, 'the line to go').catch(() => {});
+  say('turn_completed'); say('turn_completed'); say('turn_started'); say('item_started', textItem);
+  await wait(400);
+  const kept = await ev(() => { const r = document.querySelector('.working'); return r ? (r.classList.contains('leaving') ? 'leaving' : 'shown') : 'gone'; });
+  check('a turn that ends twice, then a new turn: 400 ms on its working line is still shown, not leaving', kept === 'shown', { kept });
+  say('turn_completed');
+
+  // Scroll while a reply lands (QUALITY.md's budget row): the oracle stays 0 pt from the bottom for
+  // every frame of a long reply. Ours pins in Transcript.tsx's layout effect; a reader scrolled up stays put.
+  console.log('Behaviour · the transcript stays pinned to its end while a reply lands (the live page, against the stand-in Barkpark)');
+  {
+    const PIN_ROWS = Array.from({ length: 30 }, (_, i) => ({ seq: i + 1, role: i % 2 ? 'assistant' : 'user', source_markdown: `Stored row ${i + 1}: words enough to wrap the column at least once, so thirty of them overflow the transcript by far.` }));
+    const scroll = () => ev(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => { const el = document.querySelector('.transcript'); ok(el ? { gap: el.scrollHeight - el.scrollTop - el.clientHeight, top: el.scrollTop, height: el.scrollHeight, client: el.clientHeight } : null); }))));
+    // Says a long reply as text blocks in deltas (a block lands as its bubble when it ends); after
+    // each one lands, reads where the transcript sits.
+    const land = async (tag) => {
+      const seen = [];
+      say('turn_started');
+      for (let i = 1; i <= 8; i++) {
+        say('item_started', textItem);
+        say('text_delta', { native: { delta: `${tag} part ${i}: a long reply goes on, ` } });
+        say('text_delta', { native: { delta: 'a sentence long enough to wrap the column more than once as it lands.' } });
+        say('item_completed', textItem);
+        await until(async () => (await replies()).some((t) => t.includes(`${tag} part ${i}:`)), 3000, `${tag} part ${i}`).catch(() => {});
+        seen.push(await scroll());
+      }
+      return seen;
+    };
+    const fresh = async () => { stub.fleet = null; stub.rows = PIN_ROWS.map((r) => ({ ...r })); await open(`${base}/`); await until(() => stub.streams.length > 0, 30000, 'the fresh page to open its stream').catch(() => {}); await until(async () => (await ev(() => document.querySelectorAll('.bubble').length)) >= 30, 8000, 'the stored rows').catch(() => {}); await wait(300); };
+    const end = () => say('turn_completed');
+    await fresh();
+    const before = await scroll();
+    precondition('the stored rows overflow the transcript, pinned to its end', !!before && before.height - before.client > 400 && before.gap < 1, before);
+    const pinnedSeen = await land('Pinned');
+    end();
+    check('a long reply, said in text deltas, lands block by block: after each landing the transcript sits under 1 pt from its end, and it grew', pinnedSeen.length === 8 && pinnedSeen.every((s) => s && s.gap < 1) && pinnedSeen.at(-1).height - before.height > 200, { before, pinnedSeen });
+    // Control: scrolled up first, the same reply does not pull the reader down.
+    await wait(800); await fresh();
+    await ev(() => { document.querySelector('.transcript').scrollTop = 0; }); await wait(300);
+    const up = await scroll();
+    const upSeen = await land('Up');
+    end();
+    check('scrolled up first, the same reply leaves the reader where they were (control)', !!up && up.top < 1 && upSeen.length === 8 && upSeen.every((s) => s && s.top < 1) && upSeen.at(-1).gap - up.gap > 200, { up, upSeen });
+    await wait(800); stub.rows = [];
+  }
 
   // ── A send that fails keeps its words; the Main Bot is the Main Bot whatever the host id's case
   // (task-2f356974eb9722b6) ──────────────────────────────────────────────────────────────────────
@@ -1641,6 +1779,15 @@ else {
     check("control: Pia's first message makes a conversation that is saved to her record, and no line", ok.before === null && ok.made.length === 1 && ok.record?.session_id === ok.made[0] && ok.line === null, ok);
     const taken = await firstMessage('hello again', () => stub.prefs.set(KEYP, rec('Pia', HOST_ID, OTHER_TAB)));
     check("another tab saved a conversation to Pia meanwhile: hers stays, and the page says in one line that this one was not saved to the bot", taken.before === null && taken.mainWrites === 0 && taken.made.length === 1 && taken.record?.session_id === OTHER_TAB && NOT_KEPT.test(taken.line ?? ''), taken);
+    // A rename that saves clears only its own line: the not-saved line stays (Home keeps the two apart).
+    {
+      const w0 = stub.writes.length;
+      const at = await ev(() => { const r = document.querySelector('.who-name').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+      await click(...at); await ev(() => document.querySelector('.who-name').select()); await key('Backspace'); await page.send('Input.insertText', { text: 'Pia Two' }); await wait(100); await key('Enter');
+      await until(() => stub.writes.slice(w0).some((x) => x.key === KEYP && nameIn(x) === 'Pia Two'), 5000, 'the rename to reach the stand-in').catch(() => {}); await wait(800);
+      const d = { renamed: stub.writes.slice(w0).filter((x) => nameIn(x) !== undefined).map((x) => [x.key, nameIn(x)]), name: stub.prefs.get(KEYP)?.name ?? null, header: (await live()).header, line: await line() };
+      check("a rename of Pia that saves, after the page said this conversation was not saved to the bot: the name is written and the not-saved line stays", d.renamed.length === 1 && d.renamed[0][0] === KEYP && d.name === 'Pia Two' && d.header === 'Pia Two' && NOT_KEPT.test(d.line ?? ''), d);
+    }
     const gone = await firstMessage('hello there', () => stub.prefs.delete(KEYP));
     check("Pia's record is gone meanwhile: nothing is written for her, and the page says in one line that this conversation was not saved to the bot", gone.before === null && gone.made.length === 1 && gone.record === null && NOT_KEPT.test(gone.line ?? ''), gone);
     // Every other way the new chat is not saved (from the review of #73): the line shows, the first
@@ -1942,6 +2089,12 @@ else {
     const late = await viaDialog('Xan'); await wait(2000); stub.latePatch = null;
     const landed = { late, listed: listed(), dangling: dangling(), before: ids0 };
     check("Create's list add answer is lost and the add lands after Create's re-read: no id is left without a record, and the dialog says Barkpark did not say whether the bot was made, with Create off", landed.dangling.length === 0 && landed.listed.length === ids0.length + 1 && late.line === UNSURE && late.createOff === true, landed);
+    // A gateway answers the add 502: Barkpark may still be applying it, so it is read as no answer.
+    // The record is kept (the control above, a 500, drops it), and the dialog says so with Create off.
+    await fresh(); ids0 = [...listed()]; const keys0 = [...stub.prefs.keys()].filter((k) => k.startsWith('barkbot.bot.'));
+    stub.fail.set('PATCH barkbot.bots', 502); const gate = await viaDialog('Yra'); stub.fail.clear();
+    const kept502 = { gate, listed: listed(), dangling: dangling(), records: [...stub.prefs.keys()].filter((k) => k.startsWith('barkbot.bot.') && !keys0.includes(k)).map((k) => stub.prefs.get(k)?.name), before: ids0 };
+    check("a gateway answers Create's list add 502: the record is kept, no id is left without a record, and the dialog says Barkpark did not say whether the bot was made, never \"not made\", with Create off", JSON.stringify(kept502.records) === JSON.stringify(['Yra']) && kept502.dangling.length === 0 && JSON.stringify(kept502.listed) === JSON.stringify(ids0) && gate.line === UNSURE && gate.createOff === true, kept502);
   }
 
   // ── A slow but working Barkpark: a rename is saved (task-80e76dcfeebc7a1a) ──
@@ -2321,6 +2474,29 @@ else {
     rmSync(keyPic, { force: true });
     const pic = { first: c1, chipsBefore, chips, keys: stub.keyed.slice(k0).map((x) => x.key), turns: stub.sent.slice(s0).map((m) => JSON.stringify(m)), uploads: stub.uploads.length - u0, prompt: await promptText(), line: await refusedLine() };
     check('a message with a picture whose answer was lost, sent again unchanged: the same key, the picture stored once and named by the same id, one turn', chipsBefore === 1 && SAFE.test(c1.line ?? '') && chips === 1 && pic.keys.length === 2 && typeof pic.keys[0] === 'string' && pic.keys[0] === pic.keys[1] && pic.turns.length === 1 && pic.turns[0].includes(pngId) && pic.uploads === 1 && pic.prompt === '' && pic.line === null, pic);
+    await clearPrompt();
+
+    // 4b. The answer is lost; picture A is taken out and picture B put in, of the same name and the same
+    // byte length: another message, so a new key and a new upload (the resend's sig keeps a hash).
+    const swapPic = path('.cache', `swap-picture-${CHROME_PORT}.png`); writeFileSync(swapPic, PNG);
+    const PNG_B = Buffer.from(PNG); PNG_B[PNG_B.length - 20] ^= 0xff;
+    const pngIdB = createHash('sha256').update(PNG_B).digest('hex');
+    const fileInput = async () => { const { root: r } = await page.send('DOM.getDocument'); return (await page.send('DOM.querySelector', { nodeId: r.nodeId, selector: '.composer-wrap input[type=file]' })).nodeId; };
+    await page.send('DOM.setFileInputFiles', { nodeId: await fileInput(), files: [swapPic] });
+    await until(async () => (await chipCount()) === 1, 10000, 'picture A').catch(() => {});
+    k0 = stub.keyed.length; s0 = stub.sent.length; const su0 = stub.uploads.length;
+    const d1 = await lostOnce('a swapped picture');
+    const swapChipsBack = await chipCount();
+    await ev(() => document.querySelector('.attach-pic-remove')?.click()); await wait(500);
+    const swapChipsOut = await chipCount();
+    writeFileSync(swapPic, PNG_B);
+    await page.send('DOM.setFileInputFiles', { nodeId: await fileInput(), files: [swapPic] });
+    await until(async () => (await chipCount()) === 1, 10000, 'picture B').catch(() => {});
+    await enter();
+    await until(() => stub.keyed.length > k0 + 1, 8000, 'the second send').catch(() => {}); await wait(1500);
+    rmSync(swapPic, { force: true });
+    const swap = { first: d1, swapChipsBack, swapChipsOut, sameSize: PNG_B.length === PNG.length, keys: stub.keyed.slice(k0).map((x) => x.key), turns: stub.sent.slice(s0).map((m) => JSON.stringify(m)), uploads: stub.uploads.slice(su0), prompt: await promptText(), line: await refusedLine() };
+    check('a lost send resent with another picture of the same name and byte length: a new Idempotency-Key and a new upload, each turn naming its own picture', swap.sameSize && SAFE.test(d1.line ?? '') && swapChipsBack === 1 && swapChipsOut === 0 && swap.keys.length === 2 && swap.keys.every((k) => typeof k === 'string') && swap.keys[0] !== swap.keys[1] && JSON.stringify(swap.uploads) === JSON.stringify([pngId, pngIdB]) && swap.turns.length === 2 && swap.turns[0].includes(pngId) && swap.turns[1].includes(pngIdB) && swap.prompt === '' && swap.line === null, swap);
     await clearPrompt();
 
     // 5. The same words in another conversation: never the same key.

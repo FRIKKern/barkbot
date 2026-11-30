@@ -1,5 +1,5 @@
 import {createFileRoute} from '@tanstack/react-router'
-import {bp} from '../../server/barkpark'
+import {BarkparkError, bp} from '../../server/barkpark'
 import {requireOwnSessionRoute} from '../../server/own-session'
 
 const SHA = /^[0-9a-f]{64}$/
@@ -7,6 +7,16 @@ const PICTURES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
 // A name goes into the header only if it is plainly safe, else none (Barkpark's
 // TicketsAttachmentsController safe_filename): no quotes, no line breaks, no header games.
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._()-]{0,127}$/
+// Any other name (résumé.pdf) goes as RFC 5987 filename*, percent-encoded, unless it holds a control
+// or direction-override character, a quote, a slash or a backslash: those still get no name.
+const UNSAFE_UTF8_NAME = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069"/\\]/
+const utf8Name = (name: string) => (name.length <= 128 && !UNSAFE_UTF8_NAME.test(name) ? encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`) : null)
+const disposition = (kind: string, name: string | null) => {
+  if (!name) return kind
+  if (SAFE_NAME.test(name)) return `${kind}; filename="${name}"`
+  const encoded = utf8Name(name)
+  return encoded ? `${kind}; filename*=UTF-8''${encoded}` : kind
+}
 
 // GET /api/chat/<session>/attachments/<id>[?name=<file name>]: one picture, text file or PDF of a
 // conversation. Barkpark answers the bytes as base64 in JSON with the type it read from them
@@ -33,15 +43,18 @@ export const Route = createFileRoute('/api/chat/$id/attachments/$aid')({
           const {attachment} = await bp<{attachment: {media_type: string; data: string}}>(`/v1/chat/sessions/${params.id}/attachments/${params.aid}`, {unbounded: true})
           const type = attachment.media_type.split(';')[0].trim().toLowerCase()
           const name = new URL(request.url).searchParams.get('name')
-          const named = (kind: string) => (name && SAFE_NAME.test(name) ? `${kind}; filename="${name}"` : kind)
+          const named = (kind: string) => disposition(kind, name)
           const bytes = Buffer.from(attachment.data, 'base64')
           const common = {'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=31536000, immutable'}
           if (PICTURES.has(type)) return new Response(bytes, {headers: {...common, 'content-type': type}})
           if (type === 'text/plain') return new Response(bytes, {headers: {...common, 'content-type': 'text/plain; charset=utf-8', 'content-disposition': named('attachment'), 'content-security-policy': 'sandbox'}})
           if (type === 'application/pdf') return new Response(bytes, {headers: {...common, 'content-type': 'application/pdf', 'content-disposition': named('attachment'), 'content-security-policy': 'sandbox'}})
           return new Response('not a picture, a text file or a PDF', {status: 415})
-        } catch {
-          return new Response('not found', {status: 404})
+        } catch (e) {
+          // Only Barkpark's own 404 is a missing file. A 5xx, a refused token or a dropped link is
+          // Barkpark failing just now: 502 with no cache header, so a reload fetches it again.
+          if (e instanceof BarkparkError && e.status === 404) return new Response('not found', {status: 404})
+          return new Response('Barkpark could not give this file just now', {status: 502})
         }
       },
     },

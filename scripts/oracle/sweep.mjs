@@ -4,6 +4,19 @@
 // Nothing here sends, shares, connects, creates, approves or wakes a computer (O1, O3).
 //
 //   node scripts/oracle/sweep.mjs [--only <id>] [--hovers] [--followups] [--list] [--settle <ms>] [--pin]
+//     [--ids a,b,c] [--out <dir>] [--shots <dir>] [--views] [--settings-tabs]
+//
+//   --only <id>        one recipe by id
+//   --ids a,b,c        several recipes by id (a re-capture after a Grok update)
+//   --hovers           only the hover recipes
+//   --followups        only the follow-up recipes (start, end, named, hover)
+//   --views            only the second-level views (Connect apps, avatar, Settings, mobile)
+//   --settings-tabs    only the Settings tabs
+//   --list             print every recipe id and stop
+//   --settle <ms>      how long a changed screen sits before the capture (600)
+//   --pin              wheel the transcript up and back after each width step
+//   --out <dir>        write the states to <dir>, not fixtures/states/
+//   --shots <dir>      also save a screenshot of each state to <dir>
 //
 // Personal data never lands in a fixture (O2): any text that looks like an e-mail address,
 // and everything in the account menu that is not a menu item, is kept as a length only.
@@ -18,6 +31,15 @@ import { VIEWER, dropPicked, labelPressAllowed, markPicked, pickedName, underPoi
 import { path } from '../lib/data.mjs';
 
 const args = process.argv.slice(2);
+// A valued flag last (or followed by another flag) has no value, and a --settle that is not a whole
+// number of ms would wait 0 ms without a word: refuse both before connecting, naming the flag.
+for (const flag of ['--only', '--ids', '--settle', '--out', '--shots']) {
+  const at = args.indexOf(flag);
+  if (at < 0) continue;
+  const value = args[at + 1];
+  if (value === undefined || value.startsWith('--')) { console.error(`sweep: ${flag} needs a value`); process.exit(1); }
+  if (flag === '--settle' && !/^\d+$/.test(value)) { console.error(`sweep: --settle takes a whole number of ms, not "${value}"`); process.exit(1); }
+}
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;
 // --ids a,b,c: several recipes by id (a re-capture after a Grok update takes the stale ones).
 const ids = args.includes('--ids') ? args[args.indexOf('--ids') + 1].split(',') : null;
@@ -122,6 +144,9 @@ const out2 = args.includes('--out') ? args[args.indexOf('--out') + 1] : null;
 const only4 = args.includes('--views');
 
 if (args.includes('--list')) { for (const [id, what] of SWEEP) console.log(`${id}  ${what}`); process.exit(0); }
+// A misspelled --only or --ids matches no recipe and would capture nothing: refuse before connecting.
+const unknown = [...(only ? [only] : []), ...(ids ?? [])].filter((id) => !SWEEP.some(([r]) => r === id));
+if (unknown.length) { console.error(`sweep: no recipe named ${unknown.join(', ')} (see --list)`); process.exit(1); }
 
 const page = await connect();
 const bot = await activeBot(page);
@@ -292,6 +317,9 @@ function redact(state, privateMenu) {
 }
 
 mkdirSync(path('fixtures', 'states'), { recursive: true });
+// --out and --shots are made here, not at the first write: an ENOENT there comes after a recipe opened something.
+if (out2) mkdirSync(out2, { recursive: true });
+if (shots) mkdirSync(shots, { recursive: true });
 let done = 0;
 for (const [id, what, open, close, opts = {}] of SWEEP) {
   if (only && id !== only) continue;

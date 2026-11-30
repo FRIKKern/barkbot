@@ -8,14 +8,19 @@ STATE="$HOME/.config/barkbot/chat-host.json"
 if [ -s "$STATE" ]; then
   echo "This host is already enrolled."
 else
+  # Checked before the code is asked for, so a missing program never burns a good code (exit 127).
+  command -v barkpark-chat-host >/dev/null 2>&1 || { echo "barkpark-chat-host is not installed on this VM (it is built from Barkpark's cmd/barkpark-chat-host); install it, then run this again. Keep your code; it was not used."; exit 1; }
   printf 'One-time enrollment code from Studio > Chat hosts (not shown): '
   IFS= read -rs C; printf '\n'
+  [ -n "$C" ] || { echo "No enrollment code given. Copy it from Studio > Chat hosts and run this again."; exit 1; }
   printf '%s\n' "$C" | barkpark-chat-host enroll --url https://guerrilla.barkpark.cloud \
     --root "$HOME/BarkBot/home" --state "$STATE"
   rc=$?; unset C
   [ $rc -eq 0 ] || { echo "Enrollment failed (exit $rc). Mint a new code and run this again."; exit $rc; }
   chmod 600 "$STATE"
 fi
+# Checked after enrolling (the enrollment stays), so a missing Claude Code is named, not a bare exec error.
+command -v claude >/dev/null 2>&1 || { echo "Claude Code is not installed on this VM. The enrollment is kept; install Claude Code, then run this again to sign it in."; exit 1; }
 echo
 echo "Now sign Claude in: type /login, finish it in your browser, then /exit."
 cd "$HOME/BarkBot/home" && exec claude

@@ -3,7 +3,7 @@
 import {randomUUID} from 'node:crypto'
 import {readFileSync} from 'node:fs'
 import {createServerFn} from '@tanstack/react-start'
-import {bp, conf, BarkparkError, READ_MS} from '../server/barkpark'
+import {bp, BarkparkError, READ_MS} from '../server/barkpark'
 import {CREATE_UNSURE} from './create-unsure'
 import {madeHere, ourRef, ownHosts, requireOwnSessionFn} from '../server/own-session'
 import {addId, botFolder, dropBot, freshId, keyTaken, legacyName, listIds, mainBotId, NO_MESSAGES, oneAtATime, putBot, READ_CAP, readBot, readBots, readListed, removeId, sessionOf, setBotField, trusted, validColour, validName, validShape, write, type Bot, type OwnSession, type SessionCheck} from '../server/bots'
@@ -17,20 +17,19 @@ export type Host = {id: string; name: string; online: boolean; lastSeenAt?: stri
 export type ChatBot = {id: string; name: string; main?: boolean}
 /** The bots in rail order, the open one (`botId`, `bot` its name), its computer and its conversation,
  *  a plain line when a preference could not be read or saved (`notice`), and each bot's conversation
- *  by bot id (`sessions`: only sessions checked as the caller's own, for Working and Unread per tile). */
-export type Chat = {bots: ChatBot[]; botId: string; bot: string; host: Host | null; sessionId: string | null; startedAt: string | null; notice: string | null; sessions: Record<string, string>}
+ *  by bot id (`sessions`: only sessions checked as the caller's own, for Working and Unread per tile),
+ *  and, with no computer, the name of the one it looks for (`wants`). */
+export type Chat = {bots: ChatBot[]; botId: string; bot: string; host: Host | null; sessionId: string | null; startedAt: string | null; notice: string | null; sessions: Record<string, string>; wants?: string}
 
-type RawHost = {id: string; name: string; online: boolean; enrolled: boolean; revoked: boolean; last_seen_at?: string | null}
 type RawSession = {id: string; execution_target: string; execution_host_id?: string | null; inserted_at: string; status: string; created_by?: string | null}
 
-// Phase 1 has one bot, on one computer: the host enrolled under this name (npm run host:enroll).
+// The computer new bots are made on and the page opens: the caller's own host enrolled under this
+// name (npm run host:enroll). Many bots can live on it.
 const HOST_NAME = () => process.env.BARKBOT_HOST_NAME || 'BarkBot Mac'
 const BOT_NAME = () => process.env.BARKBOT_NAME || 'BarkBot'
 
 async function findHost(): Promise<Host | null> {
-  const {hosts} = await bp<{hosts: RawHost[]}>(`/w/${conf().workspace}/v1/chat-hosts`)
-  const h = hosts.find((x) => x.name === HOST_NAME() && x.enrolled && !x.revoked)
-  return h ? {id: h.id, name: h.name, online: h.online, lastSeenAt: h.last_seen_at ?? null} : null
+  return (await ownHosts()).find((h) => h.name === HOST_NAME()) ?? null
 }
 
 // What a read that worked showed of a conversation: whether it has a bot folder, and who made it
@@ -102,8 +101,10 @@ const got = <T,>(p: Promise<T>, what: string): Promise<{ok: true; v: T} | {ok: f
  *  The Main Bot is today's bot, made from today's state, additively, on the first load that finds
  *  its id missing from the list, whatever else the list holds: its id is a UUID v5 of the
  *  computer's id (two tabs write the same keys), its name the legacy pref (or BARKBOT_NAME when it
- *  is unset). Its conversation is the newest one on that computer that no listed bot names and that
- *  has no bot folder (today's rule, used this once); none when a record could not be read. Only the
+ *  is unset). Its conversation is the newest one on that computer that no listed bot names, that
+ *  has no bot folder, and that Barkpark shows this server's token made (created_by is ourRef), so an
+ *  older one made by anyone else, or with no maker, is never picked (folderless; today's rule, used
+ *  this once); none when a record, or who we are, could not be read. Only the
  *  new keys are written; the legacy barkbot.bot is never written or deleted.
  *  A preference read or write that fails never fails the page: it shows what it could read, writes
  *  nothing more, and says so (`notice`). A Main Bot record already there is kept, never written
@@ -118,7 +119,7 @@ export const loadChat = createServerFn({method: 'GET'})
   const todays = legacy.ok ? (legacy.v ?? BOT_NAME()) : BOT_NAME()
   if (!host) {
     // No computer: no record can be made (a bot names its computer). Today's name, nothing written.
-    return {bots: [{id: 'no-computer', name: todays}], botId: 'no-computer', bot: todays, host: null, sessionId: null, startedAt: null, notice: null, sessions: {}}
+    return {bots: [{id: 'no-computer', name: todays, main: true}], botId: 'no-computer', bot: todays, host: null, sessionId: null, startedAt: null, notice: null, sessions: {}, wants: HOST_NAME()}
   }
   const sessions = await ownSessions()
   const onHost = sessions.filter((s) => s.execution_host_id === host.id).sort((a, b) => b.inserted_at.localeCompare(a.inserted_at))
@@ -278,7 +279,7 @@ export const createBot = createServerFn({method: 'POST'})
   })
   .handler(async ({data: {retry, ...looks}}): Promise<{id: string} | {retry: string}> => {
     const host = await findHost()
-    if (!host) throw new Error('a bot works on a computer, and none is enrolled. Enroll one: npm run host:enroll, then npm run host.')
+    if (!host) throw new Error(`a bot works on a computer, and no computer named ${HOST_NAME()} is enrolled. Enroll one: npm run host:enroll, then npm run host.`)
     let ids = await listIds().catch(() => {
       throw new Error('your bots could not be read from Barkpark. Try again.')
     })
@@ -309,7 +310,7 @@ export const createBot = createServerFn({method: 'POST'})
       // up (502, 503, 504) while Barkpark may still be applying it, proves nothing: the record is
       // kept and Create says so. A record dropped while its id may yet be listed would leave an id
       // with no record: never shown, never removed, a cap slot (task-4338079c878d4cc7).
-      const answered = e instanceof BarkparkError && ![502, 503, 504].includes(e.status)
+      const answered = !lost(e)
       const now = await listIds().catch(() => undefined)
       if (now?.includes(bot.id)) return {id: bot.id}
       if (now === undefined || !answered) throw new Error(CREATE_UNSURE)
@@ -496,13 +497,13 @@ export const answerQuestion = createServerFn({method: 'POST'})
     return {answered: true}
   })
 
-/** Saves the bot's new name. Details never sends an empty one (it puts the old name back); this
- *  refuses one anyway, so no path can save a blank bot. */
+/** Saves the bot's new name, trimmed as Create trims it. Details never sends an empty one (it puts
+ *  the old name back); this refuses one anyway, so no path can save a blank bot. */
 const NOT_KEPT = 'This bot is not saved yet, so its name is not kept'
 export const renameBot = createServerFn({method: 'POST'})
   .validator((d: {id: string; name: unknown}) => {
     if (!validName(d.name)) throw new Error('A bot name is 1 to 200 characters')
-    return {id: d.id, name: d.name}
+    return {id: d.id, name: d.name.trim()}
   })
   .handler(async ({data}) => {
     // The bot's own key, and only a record that is the caller's own: nothing else is written. The

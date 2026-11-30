@@ -1,6 +1,6 @@
 # BarkBot
 
-![The oracle's screen, recreated: the rail, the conversation, and the bot's Activity panel with Coding, Suggested, Computer and Voice chat](docs/images/hero.svg)
+![The oracle's screen, recreated: the rail, the conversation, and the bot's Activity panel with Suggested, Computer and Voice chat](docs/images/hero.svg)
 
 An AI agent with its own computer. You talk to it here; it works on a machine of its own, keeps going while you are away, and shows its work. Built on [Barkpark](https://github.com/FRIKKern/barkpark): Barkpark keeps the bots, the conversations and the evidence, and a stock `claude -p` on the bot's machine does the work, on the owner's own login.
 
@@ -48,15 +48,23 @@ read · one gesture · read ─────► fixtures/ and traces/
 
 ## Run it
 
+Node 22.18 or newer: Gate B (and so `npm run land`) imports the app's TypeScript directly, which older Node 22 refuses without a flag.
+
 ```sh
-npm run check    # doc caps, links, items, fresh pictures, no secrets
+npm run check    # doc caps, links, items, fresh pictures, no secrets, inventory, one oracle version, gate records, host guard, transcript scenes, host enroll
 npm run board    # snapshot the Barkpark board (needs bp)
 npm run docs     # redraw the pictures and PARITY.md
 npm run gate     # Gate A and the inventory: the app against every captured oracle state
+npm run gate:b   # Gate B: each recorded oracle turn replayed through our chat UI, ±150 ms
+npm run behaviour    # every behaviour rule, driven with real mouse, key and focus events
+npm run build-check  # a production build carries no test hook (BARKBOT_TEST_*)
+npm run land     # from a lane worktree: rebase on main, re-measure the gates, check, push
 npm run host:enroll  # once: make this Mac the bot's computer (token from Studio > Chat hosts)
 npm run host         # keep running while the bot works, or instead:
 npm run host:install-agent  # a LaunchAgent: starts at login, restarts on failure, no terminal (-- --replace stops one in a terminal)
-npm run host:agent-status   # installed, loaded, pid, logs (~/Library/Logs/BarkBot); host:uninstall-agent removes it
+npm run host:agent-status   # installed, loaded, pid, last exit code, logs (~/Library/Logs/BarkBot); host:uninstall-agent removes it
 npm run test:host-agent     # the LaunchAgent commands against a scratch HOME and a stand-in launchctl (macOS)
+npm run turn:live    # owner-run: one real turn through the app, Barkpark and the bot's computer; needs the owner's Barkpark login and the computer online, not part of land or CI
+node scripts/cancel-live.mjs --session <id> --ssh <user@ip>   # owner-run: interrupt a long reply, check the turn ends and no child is left; same needs, not part of land or CI
 cd app && pnpm install && pnpm dev   # the app on http://localhost:3170
 ```

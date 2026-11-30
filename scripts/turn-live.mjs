@@ -4,9 +4,13 @@
 // the enrolled computer online, so it is not part of npm run land or CI.
 //
 //   npm run turn:live            start the app and a headless Chrome, send one turn, reload, stop both
-//   npm run turn:live -- --url http://localhost:3000   use an app that is already running
+//   npm run turn:live -- --url http://localhost:3170   use an app that is already running
 //   BARKBOT_HOST_NAME="BarkBot VM" BARKBOT_LIVE_DIR=vm npm run turn:live -- --bot <id>   another computer's bot;
 //                                   records go to parity/live/vm/ and name the computer (V1)
+//   BARKBOT_HOME=<dir> npm run turn:live -- --approve   the bot's folder on this computer (default ~/BarkBot/home);
+//                                   --approve and --tool look in it, and stop first if it is not here
+//   npm run turn:live -- --reply-ms <ms>  how long to wait for the bot's reply (default 90000, 90 s; doubled for
+//                                   --approve and --tool): raise it for a slow computer
 //   npm run turn:live -- --approve  the bot asks leave (Q1): ask for a file with a made-up name, press Allow on each
 //                                   card, find the file in the bot's folder. Writes parity/live/approve.json.
 //   npm run turn:live -- --question the bot asks a question (Q2): press its second choice, and the bot must reply with
@@ -42,6 +46,33 @@ import { guardBeforeSend, sidOf } from './lib/host-guard.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : null);
+// Only the flags in the header above: a typo or a lone --pdf must not run the plain turn and write turn.json.
+{
+  const MODES = ['resume', 'approve', 'picture', 'file', 'question', 'tool', 'midreload'];
+  const VALUED = ['url', 'bot', 'reply-ms'];
+  const usage = (why) => {
+    console.error(`Live turn: ${why}`);
+    console.error(`usage: npm run turn:live -- [--url <app url>] [--bot <id>] [--reply-ms <ms>] [--${MODES.join(' | --')} | --file --pdf]`);
+    process.exit(2);
+  };
+  const seenFlags = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    const k = a.startsWith('--') ? a.slice(2) : null;
+    if (k === null || ![...MODES, ...VALUED, 'pdf'].includes(k)) usage(`unknown argument ${a}`);
+    if (seenFlags.includes(k)) usage(`--${k} given twice`);
+    seenFlags.push(k);
+    if (VALUED.includes(k)) {
+      const v = args[++i];
+      if (v === undefined || v.startsWith('--')) usage(`--${k} needs a value`);
+      if (k === 'url' && !/^https?:\/\/[^/\s]+/.test(v)) usage('--url needs an http(s) address');
+      if (k === 'reply-ms' && !(/^\d+$/.test(v) && Number(v) > 0)) usage('--reply-ms needs a whole number of milliseconds');
+    }
+  }
+  const modes = MODES.filter((m) => seenFlags.includes(m));
+  if (modes.length > 1) usage(`one mode at a time, not ${modes.map((m) => `--${m}`).join(' and ')}`);
+  if (seenFlags.includes('pdf') && !seenFlags.includes('file')) usage('--pdf goes with --file');
+}
 const freePort = () => new Promise((ok, no) => { const s = createServer().once('error', no).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 const APP_PORT = await freePort(), CHROME_PORT = await freePort();
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -90,15 +121,19 @@ const kids = [];
 process.on('exit', () => { kids.forEach((k) => { try { k.kill('SIGTERM'); } catch {} }); try { rmSync(PROFILE, { recursive: true, force: true }); } catch {} });
 process.on('SIGINT', () => process.exit(130));
 const stopWith = (why) => { console.error(`Live turn: failed: ${why}`); process.exit(1); };
+// --resume waits for Enter after its first turn; with no terminal on stdin that Enter never comes.
+if (RESUME && !process.stdin.isTTY) stopWith('--resume needs a terminal to press Enter in (stdin is not one)');
 
-let base = opt('url');
+let base = opt('url')?.replace(/\/$/, '');
 if (!base) {
   base = `http://localhost:${APP_PORT}`;
-  kids.push(spawn('pnpm', ['-s', 'dev', '--port', String(APP_PORT), '--strictPort'], { cwd: path('app'), stdio: 'ignore' }));
+  kids.push(spawn('pnpm', ['-s', 'dev', '--port', String(APP_PORT), '--strictPort'], { cwd: path('app'), stdio: 'ignore' })
+    .once('error', (e) => stopWith(e.code === 'ENOENT' ? 'no pnpm on PATH (or pass --url to an app already running)' : `pnpm: ${e.message}`)));
   await until(async () => (await fetch(base)).status > 0, 90000, `the app on ${base}`);
 }
 mkdirSync(PROFILE, { recursive: true });
-kids.push(spawn(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${CHROME_PORT}`, `--user-data-dir=${PROFILE}`, '--window-size=1040,760', 'about:blank'], { stdio: 'ignore' }));
+kids.push(spawn(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${CHROME_PORT}`, `--user-data-dir=${PROFILE}`, '--window-size=1040,760', 'about:blank'], { stdio: 'ignore' })
+  .once('error', (e) => stopWith(e.code === 'ENOENT' ? `no Chrome at ${CHROME} (set CHROME)` : `Chrome at ${CHROME}: ${e.message} (set CHROME)`)));
 await until(async () => (await fetch(`http://127.0.0.1:${CHROME_PORT}/json/version`)).ok, 30000, 'Chrome');
 const page = await connect(undefined, CHROME_PORT);
 // Each stream the page opens, by URL: /api/chat/<conversation>/events names the conversation a turn went to.
@@ -143,12 +178,13 @@ const turn = async (text, { allow = false } = {}) => {
   const t0 = await sendText(text, before);
   await until(async () => (await seen()).user === before.user + 1, 10000, 'our own message to show as a bubble');
   let after;
+  const replyMs = allow ? REPLY_MS * 2 : REPLY_MS;
   await until(async () => {
     // --approve: press Allow on each card the bot shows, as a person would.
     if (allow && await page.evaluate(() => { const b = document.querySelector('.ask-allow:not(:disabled)'); if (b) b.click(); return !!b; })) { allowed++; await wait(500); }
     after = await seen();
     return after.bot > before.bot && after.lastBot > 0 && !after.working && !after.asking;
-  }, allow ? REPLY_MS * 2 : REPLY_MS, `a reply within ${REPLY_MS / 1000} s (is npm run host running?)`);
+  }, replyMs, `a reply within ${replyMs / 1000} s (is npm run host running?)`);
   await onHost();
   return { before, after, ms: Date.now() - t0, allowed };
 };
@@ -206,12 +242,18 @@ try {
     // (its plan, then each step). The file's name is made up for this run, so finding it in the
     // bot's folder afterwards can only come from this turn.
     const name = `barkbot-check-${1000 + Math.floor(Math.random() * 9000)}.txt`;
-    const file = join(process.env.BARKBOT_HOME || join(homedir(), 'BarkBot', 'home'), name);
+    const home = process.env.BARKBOT_HOME || join(homedir(), 'BarkBot', 'home');
+    // The file is looked for here afterwards: with no folder, stop before a real turn is sent.
+    if (!existsSync(home)) stopWith(`the bot's folder ${home} is not on this computer`);
+    const file = join(home, name);
     if (existsSync(file)) stopWith(`${name} is already in the bot's folder`);
+    // Only after the check above, so a file that was there before is never ours to take. stopWith
+    // leaves through process.exit, which skips any finally: the exit handler clears it on every way out.
+    process.on('exit', () => { try { rmSync(file, { force: true }); } catch {} });
     const r = await turn(`Create a file called ${name} in your folder with the word hi in it. Then reply with just: done`, { allow: true });
     if (!r.allowed) stopWith('the bot never asked leave: no approval card was shown');
     if (!existsSync(file)) stopWith(`Allow was pressed ${r.allowed} times and the bot replied, but ${name} is not in its folder`);
-    rmSync(file);
+    rmSync(file, { force: true });
     record('approve.json', { cards_allowed: r.allowed, reply_ms: r.ms, file_written: true, bubbles_at_end: [r.after.user, r.after.bot] });
     console.log(`Live approve: ok · ${r.allowed} cards allowed · the file was written (and removed again) · reply in ${(r.ms / 1000).toFixed(1)} s`);
     process.exit(0);
@@ -245,6 +287,9 @@ try {
     const name = Object.keys(colours)[Math.floor(Math.random() * 3)];
     const file = path('.cache', `live-picture-${CHROME_PORT}.png`);
     writeFileSync(file, squarePng(64, colours[name]));
+    // stopWith and a host refusal leave through process.exit, which skips any finally: the exit
+    // handler takes the picture away on every way out.
+    process.on('exit', () => { try { rmSync(file, { force: true }); } catch {} });
     const before = await settled();
     if (before.noComputer) stopWith('the bot has no computer enrolled (npm run host:enroll, then npm run host)');
     await page.send('DOM.enable');
@@ -253,8 +298,8 @@ try {
     if (!nodeId) stopWith('the composer has no file chooser');
     await page.send('DOM.setFileInputFiles', { nodeId, files: [file] });
     await until(() => page.evaluate(() => document.querySelectorAll('.composer-attachments [role=listitem]').length === 1), 5000, 'the picture to wait in the box');
-    const r = await turn('What colour is this square? Reply with one word: red, green or blue.');
-    rmSync(file, { force: true });
+    let r;
+    try { r = await turn('What colour is this square? Reply with one word: red, green or blue.'); } finally { rmSync(file, { force: true }); }
     const said = (await page.evaluate(() => [...document.querySelectorAll('.bubble[data-role="assistant"] .bubble-text')].at(-1)?.textContent ?? '')).toLowerCase();
     const shown = await page.evaluate(() => [...document.querySelectorAll('.turn-attached .picture-tiles img')].at(-1)?.naturalWidth ?? 0);
     if (!said.includes(name) || Object.keys(colours).some((c) => c !== name && said.includes(c))) stopWith('the bot\'s reply does not name the picture\'s colour alone: it did not see the picture');
@@ -275,6 +320,9 @@ try {
     const file = path('.cache', name);
     const bytes = PDF ? onePagePdf(`The code is ${code}.`) : Buffer.from(`The code is ${code}.\n`);
     writeFileSync(file, bytes);
+    // A stop before the turn (stopWith, a host refusal) leaves through process.exit and skips the
+    // finally below: the exit handler takes the note away on every way out.
+    process.on('exit', () => { try { rmSync(file, { force: true }); } catch {} });
     const before = await settled();
     if (before.noComputer) stopWith('the bot has no computer enrolled (npm run host:enroll, then npm run host)');
     await page.send('DOM.enable');
@@ -297,8 +345,8 @@ try {
     await until(async () => (await card()) === 1, 20000, 'the file card to show again after a reload (from the stored row)');
     const run = { file_bytes: bytes.length, reply_has_the_code: true, card_in_message: true, card_after_reload: true, reply_ms: r.ms };
     // One record for both: the text run at the top, the PDF run under pdf; each run keeps the other's.
-    const kept = (() => { try { return JSON.parse(readFileSync(path('parity', 'live', 'file.json'), 'utf8')); } catch { return {}; } })();
-    if (PDF) { mkdirSync(path('parity', 'live'), { recursive: true }); writeFileSync(path('parity', 'live', 'file.json'), JSON.stringify({ ...kept, pdf: { ran: new Date().toISOString(), barkbot: commit(), ...run } }, null, 1) + '\n'); }
+    const kept = (() => { try { return JSON.parse(readFileSync(path(...LIVE, 'file.json'), 'utf8')); } catch { return {}; } })();
+    if (PDF) { mkdirSync(path(...LIVE), { recursive: true }); writeFileSync(path(...LIVE, 'file.json'), JSON.stringify({ ...kept, pdf: { ran: new Date().toISOString(), barkbot: commit(), host: HOST, ...run } }, null, 1) + '\n'); }
     else record('file.json', { ...run, ...(kept.pdf ? { pdf: kept.pdf } : {}) });
     console.log(`Live file${PDF ? ' (PDF)' : ''}: ok · the bot replied with the code in the file · the file card shows in the message and after a reload · ${(r.ms / 1000).toFixed(1)} s`);
     process.exit(0);
@@ -312,6 +360,9 @@ try {
     if (!existsSync(home)) stopWith(`the bot's folder ${home} is not on this computer`);
     const file = join(home, name);
     writeFileSync(file, code + '\n');
+    // stopWith and a host refusal leave through process.exit, which skips the finally below: the
+    // exit handler takes the file out of the bot's folder on every way out.
+    process.on('exit', () => { try { rmSync(file, { force: true }); } catch {} });
     // The working line's labels while the turn runs: which were seen, not what any reply said.
     const labels = new Set();
     const watch = setInterval(async () => { try { const l = await page.evaluate(() => document.querySelector('.working .work-label')?.textContent.trim() ?? ''); if (l) labels.add(l); } catch {} }, 100);

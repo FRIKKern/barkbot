@@ -1,10 +1,11 @@
 #!/bin/sh
 # The bot's computer, phase 1: the owner's Mac (S1). One locked folder, ~/BarkBot/home.
 #   npm run host:enroll            paste the one-time token from Studio > Chat hosts (not echoed; it reaches the host on stdin)
+#                                  (-- --again enrolls anew over an enrollment already in place)
 #   npm run host                   run the host in this terminal; keep it open while the bot works
 #   npm run host:install-agent     run the host as a LaunchAgent instead: it starts at login, restarts on failure,
 #                                  and needs no terminal (-- --replace stops a host already running in a terminal)
-#   npm run host:agent-status      is the LaunchAgent installed, loaded, running; where its logs are
+#   npm run host:agent-status      is the LaunchAgent installed, loaded, running; its last exit code; where its logs are
 #   npm run host:uninstall-agent   stop the LaunchAgent and remove it
 # Tested without launchd by scripts/test-host-agent.sh.
 set -eu
@@ -35,7 +36,9 @@ if [ -n "$WANT" ] && { [ ! -x "$BIN" ] || [ "$HAVE" != "$WANT" ]; }; then
   # All of internal/, not a list of packages: the host imports more of it over time
   # (internal/textcut arrived in Barkpark b5ce2e033a), and a missed one fails the build.
   # A failed build keeps the program that works, so a restart never takes the host down.
-  if git -C "$SRC" archive "$WANT" go.mod go.sum cmd/barkpark-chat-host internal | tar -x -C "$TMP" &&
+  if ! command -v go >/dev/null 2>&1; then
+    echo "host: Go is not installed, so the host program cannot be built from Barkpark $WANT (install Go: https://go.dev/dl or brew install go); keeping the one built from ${HAVE:-none}" >&2
+  elif git -C "$SRC" archive "$WANT" go.mod go.sum cmd/barkpark-chat-host internal | tar -x -C "$TMP" &&
      (cd "$TMP" && go build -o "$BIN.next" ./cmd/barkpark-chat-host); then
     mv "$BIN.next" "$BIN"
     printf '%s\n' "$WANT" > "$STAMP"
@@ -46,7 +49,14 @@ if [ -n "$WANT" ] && { [ ! -x "$BIN" ] || [ "$HAVE" != "$WANT" ]; }; then
   fi
   rm -rf "$TMP"; trap - EXIT
 fi
-[ -x "$BIN" ] || { echo "host: no host program at $BIN and nothing to build it from" >&2; exit 1; }
+if [ ! -x "$BIN" ]; then
+  if [ -n "$WANT" ]; then
+    echo "host: no host program at $BIN: building it from Barkpark $WANT failed (see above)" >&2
+  else
+    echo "host: no host program at $BIN and no Barkpark checkout to build it from" >&2
+  fi
+  exit 1
+fi
 echo "host: running the host program built from Barkpark $(cat "$STAMP" 2>/dev/null || echo unknown)" >&2
 }
 
@@ -116,12 +126,34 @@ plist() {
 EOF
 }
 
+# The command list, printed by help and after an unknown command.
+usage() {
+  cat <<'USAGE'
+usage: host.sh <command>   (npm run host:<command>; run is plain npm run host)
+  enroll [--again]             paste the one-time token from Studio > Chat hosts (not echoed);
+                               --again enrolls anew over an enrollment already in place
+  run                          run the host in this terminal; keep it open while the bot works (the default)
+  install-agent [--replace]    run the host as a LaunchAgent: starts at login, restarts on failure, no terminal
+  agent-status                 is the LaunchAgent installed, loaded, running; its last exit code; where its logs are
+  uninstall-agent              stop the LaunchAgent and remove it
+  help                         print this list (also -h, --help)
+USAGE
+}
+
 mac_only() {
   [ "$(uname -s)" = Darwin ] || { echo "host: $CMD is for a Mac (launchd); the VM runs barkbot-host.service" >&2; exit 2; }
 }
 
 case "$CMD" in
   enroll)
+    AGAIN=
+    case "${2:-}" in --again) AGAIN=1 ;; '') ;; *) echo "usage: host.sh enroll [--again]" >&2; exit 2 ;; esac
+    # Already enrolled: say so before the code is asked for, so a one-time code is not spent over an
+    # enrollment that works, and a host running on it is not cut off (the VM's step does the same).
+    if [ -s "$STATE" ] && [ -z "$AGAIN" ]; then
+      echo "host: this Mac is already enrolled ($STATE); npm run host:enroll -- --again to enroll it anew" >&2
+      exit 1
+    fi
     build
     # The code goes to the host program on stdin (Barkpark #27644), never in its argv, where the
     # process list would show it. Typed at a terminal it is not echoed; it can also be piped in.
@@ -155,6 +187,7 @@ case "$CMD" in
     fi
     ;;
   run)
+    [ -s "$STATE" ] || { echo "host: this Mac is not enrolled ($STATE is missing); npm run host:enroll first" >&2; exit 1; }
     # One host per enrollment: a second one would race the first for the same turns.
     if [ -n "$(agent_pid)" ]; then
       echo "host: the host already runs as the LaunchAgent $LABEL (npm run host:agent-status); npm run host:uninstall-agent to run it here instead" >&2
@@ -224,7 +257,7 @@ case "$CMD" in
     [ -f "$PLIST" ] && echo "plist:   $PLIST" || echo "plist:   none (npm run host:install-agent)"
     if INFO=$(launchctl print "$DOMAIN/$LABEL" 2>/dev/null); then
       echo "loaded:  $DOMAIN/$LABEL"
-      printf '%s\n' "$INFO" | awk '$2 == "=" && ($1 == "state" || $1 == "pid" || $0 ~ /last exit code/) { sub(/^[ \t]+/, ""); print "         " $0 }'
+      printf '%s\n' "$INFO" | awk '($2 == "=" && ($1 == "state" || $1 == "pid")) || /^[ \t]*last exit code =/ { sub(/^[ \t]+/, ""); print "         " $0 }'
     else
       echo "loaded:  no"
     fi
@@ -232,5 +265,8 @@ case "$CMD" in
     [ -z "$RUNNING" ] || echo "also:    a host outside the LaunchAgent (pid $RUNNING)"
     echo "logs:    $LOGS/chat-host.out.log, $LOGS/chat-host.err.log"
     ;;
-  *) echo "usage: host.sh enroll|run|install-agent [--replace]|uninstall-agent|agent-status" >&2; exit 2 ;;
+  -h|--help|help)
+    usage
+    ;;
+  *) echo "host.sh: unknown command $CMD" >&2; usage >&2; exit 2 ;;
 esac

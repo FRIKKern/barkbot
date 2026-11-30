@@ -70,6 +70,11 @@ const NOT_SENT = 'This message was not sent: its conversation did not open in ti
 const OPEN_MS = 10000
 // The line over its words when that wait is over: it was never sent, and never will be on its own.
 const NOT_OPENED = 'This message was not sent: its conversation did not open in time. Send it again.'
+// The line when its conversation was already open but its stream is reconnecting: it exists, it is not listening now.
+const NOT_LISTENING = 'This message was not sent: its conversation is not listening right now, while it reconnects. Send it again.'
+// The line when that stream has given up for good (useConversation's `stopped`): only a reload hears it again.
+const NO_COMPUTER = 'This message was not sent: the bot has no computer. Enroll one, then send it again.'
+const STOPPED_LISTENING = 'This message was not sent: its conversation stopped listening. Reload the page, then send it again.'
 // Its key goes with it (useConversation's giveBack): sent again as it is, it runs at most once.
 const MAYBE_SENT = `This message was on its way when you left and had no answer yet, so it may have been sent, but ${SAFE_AGAIN}`
 
@@ -211,29 +216,39 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
   // The bot's name as renamed in the details panel: the composer and the transcript follow it at
   // once, and it is saved to Barkpark, so a reload shows it too (loadChat reads it back).
   const [name, setName] = useState(chat.bot)
-  // A plain line when the name or the conversation was not saved (the page goes on).
-  const [note, setNote] = useState<string | null>(null)
+  // Plain lines when the name or the conversation was not saved (the page goes on). Kept apart, so a
+  // saved name clears only its own line; either is shown in the same place.
+  const [renameNote, setRenameNote] = useState<string | null>(null)
+  const [unsavedNote, setUnsavedNote] = useState<string | null>(null)
   // A name is saved only to the bot it was typed for: `id` is the bot whose name the panel shows.
   // While a pick loads that is the picked bot, not this page's, and nothing is written.
+  // Renames can be in flight together: each is numbered, and only the newest one's answer sets or
+  // clears the line, so an older answer landing late never speaks for the name now shown.
+  const renames = useRef(0)
   const rename = async (id: string, next: string) => {
     if (id !== chat.botId) return
     setName(next)
+    const n = ++renames.current
     try {
       await renameBot({data: {id, name: next}})
-      setNote(null)
+      if (n === renames.current) setRenameNote(null)
     } catch (e) {
-      setNote(`The new name was not saved: ${(e as Error).message}`)
+      if (n === renames.current) setRenameNote(`The new name was not saved: ${(e as Error).message}`)
     }
   }
 
   // Answers why nothing was sent, if so (the composer then keeps the draft).
   const send = async (text: string, pictures: Picture[] = [], files: WaitingFile[] = []): Promise<string | null> => {
-    if (!chat.host) return null
+    if (!chat.host) return NO_COMPUTER
     setFailedLine(null)
     const outgoing: Outgoing[] = [...pictures.map((p) => ({data: p.data, name: p.name})), ...files.filter((f) => f.data).map((f) => ({data: f.data!, name: f.name, file: true}))]
     if (sessionId && convo.ready) return convo.send(text, outgoing)
+    // A stream that gave up never opens again: answer at once, not after OPEN_MS as if reconnecting.
+    if (sessionId && convo.stopped) return STOPPED_LISTENING
     // The first message opens the conversation on the bot's computer, then goes once the
     // live stream is open, so its run is seen from the start.
+    // With a sessionId the conversation exists and its stream is reconnecting (useConversation's onerror).
+    const reconnecting = !!sessionId
     parked.current = true
     parkedWords.current = {draft: text, pictures, files}
     let done!: (why: string | null) => void
@@ -250,8 +265,9 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
       if (parkedMessage.current !== mine || sending.current || gaveUp.current) return
       if (pendingPick.current) return void (openTimer.current = setTimeout(bound, 1000))
       setWaiting(null)
-      mine(NOT_OPENED)
-      settle(NOT_OPENED)
+      const why = reconnecting ? NOT_LISTENING : NOT_OPENED
+      mine(why)
+      settle(why)
     }
     openTimer.current = setTimeout(bound, OPEN_MS)
     // Opened beside the wait, not before it: `sent` answers when OPEN_MS is over, even while
@@ -266,7 +282,7 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
           setStarted(made)
           onOpened(made)
           if (!made.kept) {
-            setNote('This conversation was not saved to the bot, so a reload may not open it again.')
+            setUnsavedNote('This conversation was not saved to the bot, so a reload may not open it again.')
             // The line is said here, on this bot's page, so a held pick is taken back (task-97a57c9b49a06691).
             if (pendingPick.current) {
               pendingPick.current = null
@@ -309,7 +325,9 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
 
   // The computer can stop and come back while the page is open: ask again every few seconds, for
   // whether it is reachable and when Barkpark last heard from it (Settings > Computer's "Last opened").
-  // A failed ask keeps the last answer (the page may be the thing that is offline).
+  // A failed ask keeps the last answer (the page may be the thing that is offline). A read can take
+  // longer than the 5 s between asks: each ask is numbered, and an answer older than one already
+  // applied (or from a computer the page has left) is dropped, so a slow answer never sets it back.
   const [online, setOnline] = useState(chat.host?.online ?? false)
   const [seen, setSeen] = useState(chat.host?.lastSeenAt ?? null)
   useEffect(() => {
@@ -317,8 +335,19 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
     setOnline(chat.host.online)
     setSeen(chat.host.lastSeenAt ?? null)
     const hostId = chat.host.id
-    const t = setInterval(() => void computerOnline({data: {hostId}}).then((h) => { setOnline(h.online); setSeen(h.lastSeenAt) }, () => {}), 5000)
-    return () => clearInterval(t)
+    let asked = 0
+    let applied = 0
+    let live = true
+    const t = setInterval(() => {
+      const n = ++asked
+      void computerOnline({data: {hostId}}).then((h) => {
+        if (!live || n <= applied) return
+        applied = n
+        setOnline(h.online)
+        setSeen(h.lastSeenAt)
+      }, () => {})
+    }, 5000)
+    return () => { live = false; clearInterval(t) }
   }, [chat.host])
   const offline = chat.host && !online ? `${name}'s computer is unreachable. Messages wait until it is back. Start it with: npm run host` : null
   // While a pick loads, this page still holds the bot it is leaving, but the panel already names the
@@ -337,11 +366,11 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
         leaving ? (
           <div className="transcript" />
         ) : chat.host ? (
-          <Transcript bot={name} startedAt={startedAt} bubbles={convo.bubbles} working={convo.working} error={convo.error ?? failedLine ?? note ?? chat.notice ?? offline} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} of={{botId: chat.botId, hostId: chat.host.id}} />
+          <Transcript bot={name} startedAt={startedAt} bubbles={convo.bubbles} working={convo.working} error={convo.error ?? failedLine ?? renameNote ?? unsavedNote ?? chat.notice ?? offline} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} of={{botId: chat.botId, hostId: chat.host.id}} />
         ) : (
           <div className="transcript">
             <p className="chat-note">
-              {name} has no computer yet. Enroll one: <code>npm run host:enroll</code>, then <code>npm run host</code>.{' '}
+              {name} has no computer yet: none named {chat.wants ?? 'BarkBot Mac'} is enrolled. Enroll one: <code>npm run host:enroll</code>, then <code>npm run host</code>.{' '}
               <button className="link" onClick={() => router.invalidate()}>Check again</button>
             </p>
           </div>

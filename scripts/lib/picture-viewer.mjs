@@ -75,6 +75,54 @@ export async function pictureViewer({ check, precondition, ev, open, base, until
   await key('Escape');
   const afterMenu = { menu: await menu(), ...(await seen()) };
   check('Escape with the viewer\'s composer menu open closes only the menu: the viewer stays open with focus in it (control: the menu was up)', menuUp && !afterMenu.menu && afterMenu.open && afterMenu.focus !== null, { menuUp, afterMenu });
+  // Attach files with the viewer open opens only the main composer's chooser: the viewer's box
+  // cannot send (both file inputs were clicked before). Clicks are counted, the chooser never opens.
+  await ev(() => { window.__chosen = []; window.__inputClick = HTMLInputElement.prototype.click; HTMLInputElement.prototype.click = function () { if (this.type === 'file') window.__chosen.push(!this.closest('.viewer')); else window.__inputClick.call(this); }; });
+  await press('Composer actions');
+  await until(menu, 3000, 'the composer menu').catch(() => {});
+  const attachAt = await ev(() => { const r = [...document.querySelectorAll('[role=menu][aria-label="Composer actions"] [role=menuitem]')].find((x) => x.textContent.trim() === 'Attach files')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
+  if (attachAt) await click(...attachAt);
+  await new Promise((ok) => setTimeout(ok, 50));
+  const chosen = await ev(() => { HTMLInputElement.prototype.click = window.__inputClick; return window.__chosen; });
+  const afterAttach = await seen();
+  check('Attach files with the viewer open clicks one file input, the main composer\'s, never the viewer\'s (both were clicked before), and the viewer stays open',
+    !!attachAt && chosen.length === 1 && chosen[0] === true && afterAttach.open, { attachAt, chosen, afterAttach });
+  // A PNG dropped on the viewer's box and one pasted in its prompt are taken by neither box: the
+  // viewer's cannot send (it showed a chip before), and the main composer gains no chip either.
+  const chips = () => ev(() => ({
+    viewer: document.querySelectorAll('[role=dialog].viewer .composer-attachments, [role=dialog].viewer .composer-refused').length,
+    main: document.querySelectorAll('.convo > .composer-wrap .composer-attachments > *').length,
+  }));
+  const chips0 = await chips();
+  const given = await ev((b64) => {
+    const comp = document.querySelector('[role=dialog].viewer .composer');
+    const prompt = document.querySelector('[role=dialog].viewer .prompt');
+    if (!comp || !prompt) return null;
+    const png = () => { const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'dropped.png', { type: 'image/png' })); return dt; };
+    comp.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: png() }));
+    const drop = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: png() });
+    comp.dispatchEvent(drop);
+    prompt.focus();
+    const paste = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: png() });
+    prompt.dispatchEvent(paste);
+    return { drop: drop.defaultPrevented, files: paste.clipboardData?.files.length };
+  }, PNG.toString('base64'));
+  await new Promise((ok) => setTimeout(ok, 300));
+  const chips1 = await chips();
+  check('a PNG dropped on the viewer\'s box and one pasted in its prompt add no chip and no refusal line there, and the main composer gains no chip (the viewer\'s box showed a chip before)',
+    !!given && given.files === 1 && chips1.viewer === 0 && chips1.main === chips0.main && (await seen()).open, { chips0, given, chips1 });
+  // An Escape that ends an input method's word in the viewer's box drops the word only; the plain
+  // Escape below closing the viewer is the control.
+  const composed = await ev(() => {
+    const box = document.querySelector('[role=dialog].viewer .prompt');
+    if (!box) return null;
+    box.focus();
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', isComposing: true, bubbles: true, cancelable: true }));
+    return document.activeElement === box;
+  });
+  await new Promise((ok) => setTimeout(ok, 50));
+  const afterComposing = await seen();
+  check('an Escape that ends an input method\'s word in the viewer\'s box (isComposing) leaves the viewer open (it closed before)', composed === true && afterComposing.open, { composed, afterComposing });
   await key('Escape');
   v = await seen();
   check('Escape closes the viewer: focus is back on the tile pressed and the main composer shows again', wasOpen && !v.open && v.tile === 1 && v.main === 'visible', { v });
@@ -94,4 +142,34 @@ export async function pictureViewer({ check, precondition, ev, open, base, until
 
   stub.rows = [];
   ids.forEach((id) => stub.pictures.delete(`${session}/${id}`));
+}
+
+// One picture sent twice in one message: an attachment id is the bytes' hash, so the row names one
+// id twice. Two tiles draw and the viewer's strip holds two thumbs, with no React same-key warning
+// (tiles and thumbs were keyed by id before: the warning was logged).
+export async function pictureTwice({ check, precondition, ev, open, base, until, key, stub, click, session, page }) {
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  const id = createHash('sha256').update('viewer twice').digest('hex');
+  stub.pictures.set(`${session}/${id}`, { data: PNG.toString('base64'), media_type: 'image/png' });
+  const one = { id, media_type: 'image/png', byte_size: PNG.length, url: `/v1/chat/sessions/${session}/attachments/${id}`, name: 'same.png' };
+  stub.rows = [{ seq: 1, role: 'user', source_markdown: 'the same picture twice', attachments: [one, { ...one }] }];
+  const said = [];
+  let listening = false;
+  page.on('Runtime.consoleAPICalled', ({ args }) => { if (listening) said.push(args.map((a) => a.value ?? a.description ?? '').join(' ')); });
+  await page.send('Runtime.enable');
+  listening = true;
+  await open(`${base}/`);
+  const tiles = () => ev(() => [...document.querySelectorAll('.turn-attached .picture-tiles .tile-open')].map((t) => { const r = t.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }));
+  await until(async () => (await tiles()).length >= 2, 30000, 'the two tiles').catch(() => {});
+  const t = await tiles();
+  precondition('the stored row naming one picture twice shows tiles', t.length > 0, { t });
+  if (t[1]) await click(...t[1]);
+  await until(async () => !!(await ev(() => document.querySelector('[role=dialog].viewer'))), 3000, 'the viewer').catch(() => {});
+  const v = await ev(() => { const d = document.querySelector('[role=dialog].viewer'); return d && { line: d.querySelector('.viewer-caption')?.textContent, strip: [...d.querySelectorAll('.viewer-thumb')].map((b) => [b.getAttribute('aria-label'), b.getAttribute('aria-current')]) }; });
+  listening = false;
+  const same = said.filter((s) => /same key/i.test(s));
+  check('one picture sent twice in a message: two tiles, the viewer at the second reads "same.png · 2 / 2" with two strip thumbs, "View media 2 of 2" current, and no same-key warning in the console (keyed by id before)', t.length === 2 && v?.line === 'same.png · 2 / 2' && v.strip.length === 2 && v.strip[1][0] === 'View media 2 of 2' && v.strip[1][1] === 'true' && same.length === 0, { t: t.length, v, same });
+  await key('Escape');
+  stub.rows = [];
+  stub.pictures.delete(`${session}/${id}`);
 }

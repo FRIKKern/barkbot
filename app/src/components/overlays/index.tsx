@@ -80,9 +80,11 @@ const triggers: Record<string, string> = {
 }
 
 // Which overlay a clicked trigger opens, by the trigger's label (a label's tail after a comma is a
-// status: "Open account menu, new update available").
+// status: "Open account menu, new update available"). A bot's rail tile is labelled by the bot's
+// name, so a bot named "New Bot" would read as the control; its tile only picks the bot.
 function triggered(el: Element | null): Open | null {
   const t = el?.closest<HTMLElement>('button, [role=combobox]')
+  if (t?.matches('.rail-tile:not(.rail-me)')) return null
   if (t?.dataset.picker) return {name: t.dataset.picker, trigger: t}
   const label = t?.getAttribute('aria-label')?.split(', ')[0]
   if (!t || !label) return null
@@ -143,9 +145,10 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose}: {nam
       })
     }
     // Escape closes what is open here and is taken, so what it opened from (the picture viewer)
-    // stays open; with nothing open here it is left for the page.
+    // stays open; with nothing open here it is left for the page. An Escape that ends an input
+    // method's composition drops the candidate word only.
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== 'Escape' || !openNow.current) return
+      if (e.key !== 'Escape' || e.isComposing || !openNow.current) return
       e.preventDefault()
       close(true)
     }

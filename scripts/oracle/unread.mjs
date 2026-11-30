@@ -9,13 +9,31 @@
 import { writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { connect } from './cdp.mjs';
 import { execFileSync } from 'node:child_process';
-import { activeBot, ORACLE_BOT, run } from './recipes.mjs';
+import { activeBot, ORACLE_BOT, RECIPES, run } from './recipes.mjs';
 import { path } from '../lib/data.mjs';
 
 const args = process.argv.slice(2);
-const opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
+const USAGE = 'usage: ORACLE_BOT=Oracle node scripts/oracle/unread.mjs [--id name] [--from <step>] [--send storage]';
+const refuse = (why) => { console.error(`${why}\n${USAGE}`); process.exit(1); };
+// A valued flag with nothing after it, or another flag after it, is a slip, not a value (--id last wrote traces/undefined.json).
+const opt = (k, d) => {
+  const i = args.indexOf(`--${k}`); if (i < 0) return d;
+  const v = args[i + 1];
+  if (v === undefined || v.startsWith('--')) refuse(`--${k} wants a value, got ${v === undefined ? 'nothing' : `"${v}"`}`);
+  return v;
+};
 const id = opt('id', `${new Date().toISOString().slice(0, 10)}-unread`);
 const from = opt('from', 'wait');
+const sending = opt('send', null);
+// A recipe that does not send would leave the run waiting 90 s for a dot that cannot come.
+if (sending && !RECIPES[sending]?.sends) {
+  console.error(`--send ${sending}: not a recipe that sends; sending recipes: ${Object.keys(RECIPES).filter((k) => RECIPES[k].sends).join(', ')}`);
+  process.exit(1);
+}
+// The steps in the order they run; checked here so an unknown --from stops before connecting.
+const ORDER = sending ? ['wait', 'bring the window to the front', 'close Settings', 'mouse over the transcript', 'scroll the transcript', 'click into the Prompt box', 'click its own tile']
+  : ['wait', 'mouse over the transcript', 'scroll the transcript', 'click into the Prompt box', 'click its own tile'];
+if (!ORDER.includes(from)) refuse(`--from ${from}: unknown step; known: ${ORDER.join(', ')}`);
 const page = await connect();
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 if ((await activeBot(page)) !== ORACLE_BOT) throw new Error(`refusing: the open bot is not the throwaway "${ORACLE_BOT}" (O1)`);
@@ -46,15 +64,13 @@ const STEPS = {
 };
 const front = async () => { execFileSync('open', ['-a', 'Grok Bot']); await page.send('Page.bringToFront'); await wait(400); };
 const key = async (k, code) => { for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: code }); };
-const sending = opt('send', null);
 if (sending) Object.assign(STEPS, Object.fromEntries([
   ['wait', STEPS.wait], ['bring the window to the front', front], ['close Settings', () => key('Escape', 27)],
   ...Object.entries(STEPS).filter(([k]) => k !== 'wait'),
 ].map(([k, v]) => [k, v])));
-// Re-key in the order above when sending (Object.assign keeps the first insertion order).
-const ORDER = sending ? ['wait', 'bring the window to the front', 'close Settings', 'mouse over the transcript', 'scroll the transcript', 'click into the Prompt box', 'click its own tile'] : Object.keys(STEPS);
+// Steps run in ORDER (Object.assign keeps the first insertion order, so STEPS' own order is not used).
+if (ORDER.some((k) => !STEPS[k])) throw new Error(`ORDER names a step with no gesture: ${ORDER.filter((k) => !STEPS[k]).join(', ')}`);
 const names = ORDER; const start = names.indexOf(from);
-if (start < 0) throw new Error(`unknown step ${from}; known: ${names.join(', ')}`);
 
 const out = { id, oracle_version: await page.evaluate(() => navigator.userAgent.match(/GrokBot\/([\d.]+)/)?.[1] ?? null), bot: ORACLE_BOT, steps: [], clearedBy: null };
 if (sending) {

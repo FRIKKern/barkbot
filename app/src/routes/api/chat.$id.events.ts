@@ -5,8 +5,10 @@ import {requireOwnSessionRoute} from '../../server/own-session'
 const OPEN = new TextEncoder().encode(': open\n\n')
 
 // GET /api/chat/<session>/events: Barkpark's event stream for one conversation, passed through
-// with the server's token. History first (event: message, id = seq), then the live run
-// (event: chat, claude's own stream-json). EventSource resends Last-Event-ID on reconnect.
+// with the server's token. History first (event: message, id = seq), then the live run: a bot's
+// computer sends its turn as event: runtime (turn_started, text_delta, turn_completed, error).
+// event: chat (claude's own stream-json) is the older managed-session shape the page still reads.
+// EventSource resends Last-Event-ID on reconnect.
 // The cursor is historyCursor's: a first connect asks from 0.
 export const Route = createFileRoute('/api/chat/$id/events')({
   server: {

@@ -16,8 +16,11 @@ export function barkparkLive() {
   const call = async (p, init = {}) => {
     const res = await fetch(url + p, { ...init, headers: { authorization: `Bearer ${token}`, accept: 'application/json', ...(init.body ? { 'content-type': 'application/json' } : {}), ...init.headers } });
     const text = await res.text();
-    if (!res.ok) throw new Error(`${init.method || 'GET'} ${p.split('?')[0]} answered ${res.status}`);
-    return text ? JSON.parse(text) : null;
+    const what = `${init.method || 'GET'} ${p.split('?')[0]} answered ${res.status}`;
+    if (!res.ok) throw new Error(what);
+    if (!text) return null;
+    // Not JSON (a proxy page, a cut reply): the parse error would quote the body, so name only the call.
+    try { return JSON.parse(text); } catch { throw new Error(`${what} with no JSON`); }
   };
   const session = (id, since = 999999999) => call(`/v1/chat/sessions/${encodeURIComponent(id)}?since=${since}`);
   const hosts = async () => (await call(`/w/${encodeURIComponent(workspace)}/v1/chat-hosts`)).hosts;

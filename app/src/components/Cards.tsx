@@ -191,7 +191,7 @@ export function PictureTiles({ids, names = [], picture}: {ids: string[]; names?:
         const rest = i === MAX_TILES - 1 && ids.length > MAX_TILES
         const src = picture?.(id)
         return (
-          <div className="tile" key={id}>
+          <div className="tile" key={i}>
             <button className="tile-open" aria-label={rest ? `Open the remaining ${more} images full screen` : 'Open image full screen'} onClick={src && view && picture ? (e) => view({ids, names, at: i, picture, from: e.currentTarget}) : undefined}>
               {src && <img src={src} alt="" loading="lazy" />}
             </button>

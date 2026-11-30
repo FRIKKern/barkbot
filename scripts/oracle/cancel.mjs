@@ -9,7 +9,19 @@ import { collect } from './collect.mjs';
 import { path } from '../lib/data.mjs';
 
 const args = process.argv.slice(2);
-const shotAt = args.includes('--shot') ? args[args.indexOf('--shot') + 1] : null;
+const usage = 'usage: ORACLE_BOT=Oracle node scripts/oracle/cancel.mjs [--shot file.png]';
+const refuse = (why) => {
+  console.error(`${why}\n${usage}`);
+  process.exit(2);
+};
+// Refuse before connecting: a --shot with nothing after it, or another flag after it, is a slip, not a file name.
+let shotAt = null;
+for (let i = 0; i < args.length; i++) {
+  if (args[i] !== '--shot') refuse(`unknown argument "${args[i]}"`);
+  const value = args[++i];
+  if (value === undefined || value.startsWith('--')) refuse(`--shot wants a file name, got ${value === undefined ? 'nothing' : `"${value}"`}`);
+  shotAt = value;
+}
 const page = await connect();
 const bot = await activeBot(page);
 const look = () => page.evaluate(() => {
@@ -56,6 +68,9 @@ const out = { ran: new Date().toISOString(), bot, oracle_version: await page.eva
   reply_kept_growing: grew.length > 1 && grew.at(-1) > grew[0], labels_at_end: end.labels.filter((l) => !before.labels.includes(l)), status_at_end: end.status };
 mkdirSync(path('parity', 'oracle'), { recursive: true });
 writeFileSync(path('parity', 'oracle', 'cancel.json'), JSON.stringify(out, null, 1) + '\n');
-if (state) writeFileSync(path('fixtures', 'states', 'oracle-replying.json'), JSON.stringify({ id: 'oracle-replying', captured: new Date().toISOString().slice(0, 10), engine: 'electron', bot, ...state }) + '\n');
+// The replying state names the oracle's version as capture and sweep do (check rule 6b). The probe
+// never parks the pointer, so the state carries no `parked` (nor `pointer`) field.
+const version = await page.evaluate(() => navigator.userAgent.match(/(Grok[ \w]*)\/([\d.]+)/)?.slice(1).join(' ') ?? null);
+if (state) writeFileSync(path('fixtures', 'states', 'oracle-replying.json'), JSON.stringify({ id: 'oracle-replying', captured: new Date().toISOString().slice(0, 10), engine: 'electron', version, bot, ...state }) + '\n');
 console.log(JSON.stringify(out));
 page.close();

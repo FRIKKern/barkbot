@@ -17,6 +17,25 @@ import { barkparkLive } from './lib/barkpark-live.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : null);
+// Only the flags in the header above, each with its value: '--session --ssh x' must not take '--ssh' as the id.
+{
+  const VALUED = ['session', 'ssh', 'ssh-key'];
+  const usage = (why) => {
+    console.error(`Live cancel: ${why}`);
+    console.error('usage: node scripts/cancel-live.mjs --session <id> --ssh <user@ip> [--ssh-key <file>]');
+    process.exit(2);
+  };
+  const seenFlags = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    const k = a.startsWith('--') ? a.slice(2) : null;
+    if (k === null || !VALUED.includes(k)) usage(`unknown argument ${a}`);
+    if (seenFlags.includes(k)) usage(`--${k} given twice`);
+    seenFlags.push(k);
+    const v = args[++i];
+    if (v === undefined || v.startsWith('--')) usage(`--${k} needs a value`);
+  }
+}
 const SESSION = opt('session'), SSH = opt('ssh'), KEY = opt('ssh-key');
 const HOST = process.env.BARKBOT_HOST_NAME || 'BarkBot Mac';
 const LIVE = process.env.BARKBOT_LIVE_DIR ? ['parity', 'live', process.env.BARKBOT_LIVE_DIR] : ['parity', 'live'];
@@ -33,13 +52,21 @@ const userRows = async () => ((await call(`/v1/chat/sessions/${encodeURIComponen
 // The host program's children on the computer: claude runs as one while a turn is open.
 const children = () => {
   const remote = 'P=$(systemctl show -p MainPID --value barkbot-host); [ "$P" -gt 0 ] || exit 3; ps -o comm= --ppid "$P" | grep -c . || true';
-  const out = execFileSync('ssh', [...(KEY ? ['-i', KEY] : []), '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', SSH, remote], { encoding: 'utf8' });
+  let out;
+  try {
+    out = execFileSync('ssh', [...(KEY ? ['-i', KEY] : []), '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', SSH, remote], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch (e) {
+    if (e.status === 3) stopWith(`barkbot-host is not running on ${SSH}`);
+    const line = String(e.stderr ?? '').split('\n').map((l) => l.trim()).find(Boolean);
+    stopWith(`could not read the host program's children over ssh: ${line ?? e.code ?? e.message}`);
+  }
   return Number(out.trim());
 };
 
 const hosts = await bp.hosts().catch((e) => stopWith(e.message));
 const host = hosts.find((h) => h.name === HOST && h.enrolled && !h.revoked);
-if (!host?.online) stopWith(`no online computer named ${HOST}`);
+if (!host) stopWith(`no enrolled computer named ${HOST}${process.env.BARKBOT_HOST_NAME ? '' : ' (set BARKBOT_HOST_NAME)'}`);
+if (!host.online) stopWith(`${HOST} is offline`);
 const session = await call(`/v1/chat/sessions/${encodeURIComponent(SESSION)}?since=999999999`);
 if (session.execution_host_id !== host.id) stopWith(`that conversation is not on ${HOST}`);
 // The interrupt stops the conversation's running turn, whoever started it: refuse to start unless
@@ -50,7 +77,8 @@ const idle = children();
 
 // The session's own stream, opened before the send and with no cursor, so only this turn's events arrive.
 const ac = new AbortController();
-const stream = await fetch(`${bp.url}/v1/chat/sessions/${encodeURIComponent(SESSION)}/events`, { headers: { authorization: `Bearer ${bp.token}`, accept: 'text/event-stream' }, signal: ac.signal });
+const stream = await fetch(`${bp.url}/v1/chat/sessions/${encodeURIComponent(SESSION)}/events`, { headers: { authorization: `Bearer ${bp.token}`, accept: 'text/event-stream' }, signal: ac.signal })
+  .catch((e) => stopWith(`could not open the event stream: ${e.cause?.code ?? e.message}`));
 if (!stream.ok) stopWith(`the event stream answered ${stream.status}`);
 const seen = []; // [ms, event type]
 let textChars = 0, ended = null, onText, onEnd;

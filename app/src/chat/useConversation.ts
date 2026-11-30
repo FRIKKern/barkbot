@@ -121,7 +121,7 @@ type Stored = {id: string; media_type: string; byte_size: number}
 const isPicture = (mediaType?: string) => !mediaType || mediaType.startsWith('image/')
 /** A file's size as its card says it: "25B" for 25 bytes, no space (the oracle's 1.0.3 card, oracle-file-sent, seen
  *  on its screenshot 2026-11-14). KB and MB were not seen: written the same way, a guess. */
-export const fileSize = (bytes: number) => (bytes < 1000 ? `${bytes}B` : bytes < 1_000_000 ? `${Math.round(bytes / 1000)}KB` : `${(bytes / 1_000_000).toFixed(1)}MB`)
+export const fileSize = (bytes: number) => (bytes < 1000 ? `${bytes}B` : bytes < 999_500 ? `${Math.round(bytes / 1000)}KB` : `${(bytes / 1_000_000).toFixed(1)}MB`)
 /** Why a message did not go, said plainly; the draft stays in the box. */
 /** Barkpark's chat_unsupported: for a bot in its own folder, the computer's chat host cannot run one there yet. */
 export const CANNOT_RUN_HERE = "The bot's computer cannot run this conversation, so nothing was sent. A bot in its own folder needs a newer chat host: update barkpark-chat-host, then send again."
@@ -158,7 +158,31 @@ type Unsent = {content: string; sig: string; refs: AttachmentRef[]; images: stri
 const unsent = new Map<string, Unsent[]>()
 const KEY_MS = 23 * 3600 * 1000
 let attempts = 0
-const sigOf = (outgoing: Outgoing[]) => JSON.stringify(outgoing.map((o) => [o.name, !!o.file, o.data]))
+/** A short hash of a file's data (cyrb53): the sig keeps this and the length, never the bytes,
+ *  so an unsure entry stays small for the hours it is kept. */
+const hashOf = (data: string) => {
+  let h1 = 0xdeadbeef
+  let h2 = 0x41c6ce57
+  for (let i = 0; i < data.length; i++) {
+    const c = data.charCodeAt(i)
+    h1 = Math.imul(h1 ^ c, 2654435761)
+    h2 = Math.imul(h2 ^ c, 1597334677)
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909)
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909)
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)
+}
+const sigOf = (outgoing: Outgoing[]) => JSON.stringify(outgoing.map((o) => [o.name, !!o.file, o.data.length, hashOf(o.data)]))
+/** Entries past KEY_MS are never used again: each send lets them go, in every conversation. */
+const prune = () => {
+  const now = Date.now()
+  for (const [id, list] of unsent) {
+    const left = list.filter((e) => now - e.at < KEY_MS)
+    if (left.length === list.length) continue
+    if (left.length) unsent.set(id, left)
+    else unsent.delete(id)
+  }
+}
 const drop = (sessionId: string, e: Unsent) => {
   const left = (unsent.get(sessionId) ?? []).filter((x) => x !== e)
   if (left.length) unsent.set(sessionId, left)
@@ -199,6 +223,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
   const [ask, setAsk] = useState<Ask | null>(null)
   const answered = useRef<{id: string; cards: NonNullable<Bubble['answered']>[]} | null>(null) // an answer given, until its card goes
   const [ready, setReady] = useState(false) // the live stream is open: a send now cannot miss its run
+  const [stopped, setStopped] = useState(false) // the stream gave up for good: no send can be heard until a reload
   const text = useRef<string | null>(null) // the reply block being written, not shown until it ends
   const leave = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [botState, setBotState] = useState<BotState>(null)
@@ -263,6 +288,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
   }, [])
   const end = useCallback(() => {
     // Measured: the line goes ~100 ms after the reply lands, then a 140 ms exit.
+    // A turn can end twice (result then exit): one timer only, or the stray one hides the next line.
+    if (leave.current) clearTimeout(leave.current), (leave.current = null)
     if (typing.current !== null) cancelAnimationFrame(typing.current), (typing.current = null)
     setWorking((w) => (w ? {...w, ended: true} : w))
     leave.current = setTimeout(() => {
@@ -277,10 +304,33 @@ export function useConversation(sessionId: string | null, transport: Transport =
     setAsk(null)
     answered.current = null // another conversation: an answer given in the last one stays there
     setReady(false)
+    setStopped(false)
     setBotState(null)
     if (!sessionId) return
-    const es = new EventSource(transport.events(sessionId))
-    es.onopen = () => setReady(true)
+    // EventSource gives up for good on a non-200 answer (the route answers 404 when an ownership read
+    // fails, and passes Barkpark's own status on): the stream is reopened after a growing delay, 1s up
+    // to 16s, five tries, then the conversation's line says so. History replays from 0; land() dedups by seq.
+    const heard: [string, (e: Event) => void][] = []
+    const on = (type: string, f: (e: Event) => void) => heard.push([type, f])
+    let es: EventSource | null = null
+    let retry: ReturnType<typeof setTimeout> | undefined
+    let tries = 0
+    let gone = false
+    const open = () => {
+      const s = (es = new EventSource(transport.events(sessionId)))
+      for (const [type, f] of heard) s.addEventListener(type, f)
+      s.onopen = () => {
+        tries = 0
+        setReady(true)
+      }
+      s.onerror = () => {
+        setReady(false)
+        if (gone || s.readyState !== EventSource.CLOSED) return
+        s.close()
+        if (tries >= 5) return setStopped(true), setError('The conversation stopped listening for replies. Reload the page to hear them.')
+        retry = setTimeout(open, 1000 * 2 ** tries++)
+      }
+    }
     const row = (e: Event) => {
       const m = JSON.parse((e as MessageEvent).data) as {seq: number; role: string; source_markdown?: string; inserted_at?: string; metadata?: Frame; attachments?: {id: string; media_type?: string; byte_size?: number | null; name?: string}[]}
       // A stored row names its pictures by id, and its text files and PDFs by id, type, size and name.
@@ -307,7 +357,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       if (['approval', 'plan', 'question'].includes(m.role) && meta?.approval_status === 'pending' && typeof meta.request_id === 'string')
         setAsk((a) => (a && !a.stored ? a : {...askOf(meta.request_id, String(meta.tool_name ?? 'a tool'), meta.input), stored: true}))
     }
-    es.addEventListener('message', row)
+    on('message', row)
     // Barkpark sends a stored row only when a stream opens (from the asked-for cursor), never as
     // it is written (seen live 2026-11-13). So after a turn heard from its middle, the rows are
     // asked for once more: the whole reply is among them, and a row already shown is not doubled.
@@ -318,7 +368,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       more.addEventListener('message', row)
       setTimeout(() => more.close(), 4000)
     }
-    es.addEventListener('chat', (e) => {
+    on('chat', (e) => {
       const f = JSON.parse((e as MessageEvent).data) as Frame
       if (import.meta.env.DEV) console.debug('[chat]', f.type, f.subtype ?? f.event?.type ?? '')
       if (f.type === 'system' && f.subtype === 'init') return show('')
@@ -366,7 +416,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       text.current = ''
       resume()
     }
-    es.addEventListener('runtime', (e) => {
+    on('runtime', (e) => {
       const ev = JSON.parse((e as MessageEvent).data) as Frame
       if (import.meta.env.DEV) console.debug('[runtime]', ev.kind)
       switch (ev.kind) {
@@ -437,7 +487,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
           return end()
       }
     })
-    es.addEventListener('exit', () => end())
+    on('exit', () => end())
     // The bot's state: Barkpark flips it when a turn starts and ends (Recorder → FleetHub). The
     // working row shows when the bot is Working, which the rail shows too (workingBots).
     const fleet = transport.fleet && !outside ? new EventSource(transport.fleet(sessionId)) : null
@@ -450,8 +500,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const f = JSON.parse((e as MessageEvent).data) as {session_id: string; agent_state: BotState}
       if (f.session_id === sessionId) take(f.agent_state)
     })
+    open()
     return () => {
-      es.close()
+      gone = true
+      clearTimeout(retry)
+      es?.close()
       again?.close()
       fleet?.close()
       bot.current = null
@@ -481,7 +534,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
   const send = useCallback(
     // `failed`: a send that fails is told there, not shown as the conversation's error.
     async (content: string, outgoing: Outgoing[] = [], failed?: (why: string) => void): Promise<string | null> => {
-      if (!sessionId) return null
+      // No conversation open: nothing went, so the words come back rather than being cleared.
+      if (!sessionId) return 'No conversation is open, so nothing was sent.'
       setError(null)
       const told = (why: string) => {
         if (failed) failed(why)
@@ -489,6 +543,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         return ''
       }
       let asked = false // the message itself is on its way: from here a lost answer may mean it went
+      prune()
       const sig = sigOf(outgoing)
       const n = ++attempts
       // The same message whose fate is not known goes again as it went: same key, same stored ids.
@@ -585,12 +640,14 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const id = ask.id
       setAsk((a) => (a?.id === id ? {...a, answering: 'choice'} : a))
       setError(null)
+      // Once the bot takes the answer the card stays in the conversation, answered (oracle 1.0.3,
+      // oracle-choice-answered): one per single-choice question, its chosen row alone. Set before the
+      // reply, since the bot can confirm over the stream (and clear the ask) before it comes back.
+      answered.current = {id, cards: answeredCards(ask.questions ?? [], answers)}
       try {
         await transport.choose(sessionId, id, answers)
-        // Once the bot takes the answer the card stays in the conversation, answered (oracle 1.0.3,
-        // oracle-choice-answered): one per single-choice question, its chosen row alone.
-        answered.current = {id, cards: answeredCards(ask.questions ?? [], answers)}
       } catch (e) {
+        if (answered.current?.id === id) answered.current = null
         setAsk((a) => (a?.id === id ? {...a, answering: null} : a))
         setError(`Your answer did not reach the bot: ${e instanceof Error ? e.message : String(e)}`)
       }
@@ -608,5 +665,5 @@ export function useConversation(sessionId: string | null, transport: Transport =
 
   const picture = useCallback((id: string) => (sessionId && transport.picture ? transport.picture(sessionId, id) : null), [sessionId, transport])
 
-  return {bubbles, working, botState, error, ready, send, giveBack, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
+  return {bubbles, working, botState, error, ready, stopped, send, giveBack, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
 }

@@ -8,20 +8,35 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { connect } from './cdp.mjs';
-import { activeBot } from './recipes.mjs';
+import { activeBot, ORACLE_BOT } from './recipes.mjs';
 import { collect } from './collect.mjs';
 import { controls } from '../lib/controls.mjs';
 import { path } from '../lib/data.mjs';
 
 const args = process.argv.slice(2);
 const id = args[0];
-if (!id) throw new Error('usage: capture.mjs <id> [--shot file.png]');
-const shotAt = args.includes('--shot') ? args[args.indexOf('--shot') + 1] : null;
-const hover = args.includes('--hover') ? args[args.indexOf('--hover') + 1] : null;
+const usage = 'usage: node scripts/oracle/capture.mjs <id> [--shot path.png] [--hover <control name> [--nth n]]';
+const refuse = (why) => {
+  console.error(`${why}\n${usage}`);
+  process.exit(2);
+};
+if (!id || id.startsWith('-')) refuse(id ? `"${id}" is a flag, not a state id` : 'no state id');
+// A valued flag with nothing after it, or another flag after it, is a slip, not a value.
+const valued = (flag) => {
+  if (!args.includes(flag)) return null;
+  const value = args[args.indexOf(flag) + 1];
+  if (value === undefined || value.startsWith('--')) refuse(`${flag} wants a value, got ${value === undefined ? 'nothing' : `"${value}"`}`);
+  return value;
+};
+const shotAt = valued('--shot');
+const hover = valued('--hover');
 const nth = args.includes('--nth') ? Number(args[args.indexOf('--nth') + 1]) : 0;
+if (!Number.isInteger(nth) || nth < 0) refuse(`--nth wants a whole number, got "${args[args.indexOf('--nth') + 1] ?? ''}"`);
 
 const page = await connect();
 const bot = await activeBot(page);
+// Only the throwaway bot's states belong in fixtures (O1): refuse before any pointer move or write, as the sweep does.
+if (bot !== ORACLE_BOT) throw new Error(`refusing: the open bot is "${bot}", not "${ORACLE_BOT}" (O1)`);
 if (hover) {
   const hit = controls(await page.evaluate(collect)).filter((c) => c.name === hover)[nth];
   if (!hit) throw new Error(`"${hover}" #${nth + 1}: no such control`);
@@ -43,7 +58,6 @@ if (!hover) {
 const state = await page.evaluate(collect);
 // The oracle's own version: a Grok update can move any number, so every capture names it (rule 6b).
 const version = await page.evaluate(() => navigator.userAgent.match(/(Grok[ \w]*)\/([\d.]+)/)?.slice(1).join(' ') ?? null);
-if (bot !== 'Oracle') console.error(`note: the open bot is "${bot}"; only Oracle states belong in fixtures`);
 const out = { id, captured: new Date().toISOString().slice(0, 10), engine: 'electron', version, bot, ...state };
 if (hover) out.pointer = { over: hover, nth };
 else out.parked = parked;

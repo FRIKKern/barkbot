@@ -5,7 +5,7 @@
 // Usage: node scripts/oracle/record.mjs <recipe> [--id name] [--max 90] [--quiet 6]
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { connect } from './cdp.mjs';
-import { run, activeBot } from './recipes.mjs';
+import { run, activeBot, RECIPES } from './recipes.mjs';
 import { path } from '../lib/data.mjs';
 
 const args = process.argv.slice(2);
@@ -13,6 +13,15 @@ const recipe = args[0];
 const opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
 const id = opt('id', `${new Date().toISOString().slice(0, 10)}-${recipe}`);
 const maxS = Number(opt('max', 90)), quietS = Number(opt('quiet', 6));
+const usage = 'usage: node scripts/oracle/record.mjs <recipe> [--id name] [--max 90] [--quiet 6]';
+// Refuse before connecting, so a bad call never leaves an observer in the oracle.
+if (!Object.hasOwn(RECIPES, recipe ?? '')) {
+  console.error(`${recipe ? `unknown recipe "${recipe}"` : 'no recipe given'}\n${usage}\nrecipes: ${Object.keys(RECIPES).join(', ')}`);
+  process.exit(2);
+}
+for (const [k, v] of [['max', maxS], ['quiet', quietS]]) {
+  if (!Number.isFinite(v) || v <= 0) { console.error(`--${k} must be a positive number of seconds, got "${opt(k)}"\n${usage}`); process.exit(2); }
+}
 
 const page = await connect();
 // Every CSS transition, CSS animation and Web Animation the engine starts, with its timing.

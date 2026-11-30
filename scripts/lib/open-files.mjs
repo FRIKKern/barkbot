@@ -44,9 +44,24 @@ export async function openFiles({ check, precondition, ev, open, base, until, st
   const html = await get(url(htmlId, 'page.html'));
   const odd = await get(`/api/chat/${session}/attachments/${htmlId}?name=${encodeURIComponent('a"\r\nx: y.txt')}`);
   check('what Barkpark stored as text stays text when it reads as HTML: a sandboxed download, never text/html; a name that is not plainly safe is left out of the header', html.status === 200 && html.type === 'text/plain; charset=utf-8' && html.disposition === 'attachment; filename="page.html"' && html.csp === 'sandbox' && html.sniff === 'nosniff' && odd.status === 200 && odd.disposition === 'attachment', { html: { ...html, text: undefined }, odd: { ...odd, text: undefined } });
+  // A name outside plain ASCII downloads under its own name as an RFC 5987 filename*; one holding a
+  // direction override (U+202E) or a quote still gets no name at all.
+  const named = (name) => get(`/api/chat/${session}/attachments/${pdfId}?name=${encodeURIComponent(name)}`);
+  const [resume, flipped, quoted] = [await named('résumé.pdf'), await named('invoice‮fdp.exe'), await named('say "hi".pdf')];
+  check('a non-ASCII name (résumé.pdf) downloads under its own name as filename*=UTF-8\'\'r%C3%A9sum%C3%A9.pdf; a name holding U+202E or a quote gets a bare attachment header', [resume, flipped, quoted].every((r) => r.status === 200 && r.type === 'application/pdf') && resume.disposition === "attachment; filename*=UTF-8''r%C3%A9sum%C3%A9.pdf" && flipped.disposition === 'attachment' && quoted.disposition === 'attachment', { dispositions: [resume.disposition, flipped.disposition, quoted.disposition] });
   // A type outside pictures, text and PDF, were Barkpark ever to answer one: refused, none of its bytes.
   const svg = await get(`/api/chat/${session}/attachments/${svgId}`);
   check('a type outside pictures, text and PDF (image/svg+xml) is refused with a 415, and none of its bytes come back', svg.status === 415 && !/svg/.test(svg.type ?? '') && !svg.text.includes('<svg'), { svg });
+  // Barkpark failing to serve a file is not a missing file: its 500 answers 502 with no cache header, so a
+  // reload fetches it again; only Barkpark's own 404 is a 404.
+  const [brokenId, missingId] = ['barkpark fails', 'never stored'].map((s) => sha(Buffer.from(s)));
+  stub.pictures.set(`${session}/${brokenId}`, { status: 500 });
+  const broken = await ev(async (x) => { const r = await fetch(x); return { status: r.status, cache: r.headers.get('cache-control') }; }, `/api/chat/${session}/attachments/${brokenId}`);
+  const missing = await ev(async (x) => { const r = await fetch(x); return { status: r.status, cache: r.headers.get('cache-control') }; }, `/api/chat/${session}/attachments/${missingId}`);
+  check('a file Barkpark fails to serve (its 500) answers 502 with no cache-control, and a file Barkpark does not have (its 404) answers 404', broken.status === 502 && broken.cache === null && missing.status === 404, { broken, missing });
   stub.rows = [];
-  for (const id of [pdfId, htmlId, svgId]) stub.pictures.delete(`${session}/${id}`);
+  for (const id of [pdfId, htmlId, svgId, brokenId]) stub.pictures.delete(`${session}/${id}`);
+  // A card's size steps from KB to MB at 999,500 bytes, so it never reads 1000KB.
+  const sizes = await ev(async () => { const m = await import('/src/chat/useConversation.ts'); return [999, 999_499, 999_500, 1_000_000].map(m.fileSize); });
+  check('a file card\'s size reads 999B for 999 bytes, 999KB for 999,499, and 1.0MB from 999,500 on, never 1000KB', JSON.stringify(sizes) === JSON.stringify(['999B', '999KB', '1.0MB', '1.0MB']), { sizes });
 }

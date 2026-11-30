@@ -1,7 +1,7 @@
 // Which oracle version the gated states come from, and the named exceptions to that rule.
 // Every captured state in fixtures/states comes from ONE oracle version (npm run check, rule 6b),
 // except the states listed here, each with its own version and the reason it may differ.
-// A state that is not on this list and has another version still fails. Decisions: 0008, 0010.
+// A state that is not on this list and has another version still fails. Decisions: 0008, 0010, 0011.
 
 // The six send-made card states stay on 1.2.3 until they are recaptured on 1.3.0 (decision 0011): the
 // 1.3.0 sweep reached every state by looking, and these need sends in the Oracle bot. An entry is
@@ -12,7 +12,7 @@ export const EXCEPTIONS = ['oracle-ask-choice', 'oracle-choice-answered', 'oracl
 export const exception = (id) => EXCEPTIONS.find((x) => x.id === id) ?? null;
 
 // In an excepted state, the details panel is not judged: the baseline's own states judge it.
-// (0008 left it out because 1.0.3 rebuilt it; under 0010 the 1.2.3 states are the ones that judge it.)
+// (0008 left it out because 1.0.3 rebuilt it; under 0011 the 1.3.0 states judge it, not the 1.2.3 exceptions.)
 const NOT_JUDGED = ['Conversation details'];
 const ancestors = (els, e) => { const out = []; let p = e.parent; while (p !== undefined) { out.push(els[p]); p = els[p].parent; } return out; };
 

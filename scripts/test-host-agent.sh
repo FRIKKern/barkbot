@@ -13,7 +13,8 @@ REAL_PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 REAL_BEFORE=$( [ -e "$REAL_PLIST" ] && echo there || echo absent )
 DUMMIES=
 cleanup() { for p in $DUMMIES; do kill "$p" 2>/dev/null; done; rm -rf "$T"; }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT TERM
 
 FAILS=0 PASSES=0
 ok() { PASSES=$((PASSES + 1)); }
@@ -66,12 +67,14 @@ dummy() {
 }
 alive() { kill -0 "$1" 2>/dev/null; }
 
-# 1. Not enrolled: nothing installed, launchctl not asked to load.
+# 1. Not enrolled: nothing installed, launchctl not asked to load, npm run host refuses.
 mv "$STATE" "$STATE.away"
 host install-agent; RC=$?
 check "install-agent without enrollment exits 1 (got $RC)" '[ $RC -eq 1 ]'
 check "install-agent without enrollment writes no plist" '[ ! -e "$PLIST" ]'
 check "install-agent without enrollment calls no bootstrap" '! grep -q bootstrap "$FAKE/calls"'
+host run; RC=$?
+check "run without enrollment exits 1 naming host:enroll (got $RC)" '[ $RC -eq 1 ] && grep -q "npm run host:enroll first" "$T/out"'
 mv "$STATE.away" "$STATE"
 
 # 2. A fresh install: lints, no secret, the host's own command, bootstrap into gui/<uid>.
@@ -114,8 +117,8 @@ dummy; AGENT=$D; echo "$AGENT" > "$FAKE/pid"
 host install-agent; RC=$?
 check "install-agent with the agent's own host running exits 0 (got $RC: $(tail -1 "$T/out"))" '[ $RC -eq 0 ]'
 host agent-status; RC=$?
-check "agent-status exits 0 and shows the plist, loaded, pid, logs" \
-  '[ $RC -eq 0 ] && grep -q "plist:   $PLIST" "$T/out" && grep -q "loaded:  gui/$U/$LABEL" "$T/out" && grep -q "pid = $AGENT" "$T/out" && grep -q "chat-host.err.log" "$T/out" && ! grep -q "also:" "$T/out"'
+check "agent-status exits 0 and shows the plist, loaded, pid, last exit code, logs" \
+  '[ $RC -eq 0 ] && grep -q "plist:   $PLIST" "$T/out" && grep -q "loaded:  gui/$U/$LABEL" "$T/out" && grep -q "pid = $AGENT" "$T/out" && grep -q "last exit code = (never exited)" "$T/out" && grep -q "chat-host.err.log" "$T/out" && ! grep -q "also:" "$T/out"'
 # npm run host refuses while the agent runs.
 host run; RC=$?
 check "run refuses while the LaunchAgent runs (got $RC)" '[ $RC -eq 1 ] && grep -q "already runs as the LaunchAgent" "$T/out"'

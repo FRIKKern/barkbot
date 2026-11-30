@@ -15,18 +15,18 @@
 
 Measured on the oracle on 2026-11-08 (`traces/2026-11-08-*.json`). Ours must stay inside the budget.
 
-| Moment | Oracle | Budget |
-|---|---|---|
-| Send → composer clears | 3 ms | 1 frame |
-| Send → own bubble | 325–439 ms, slides up 12 pt in 240 ms | ≤ 440 ms |
-| Send → working line | 0.96–2.03 s, with the rail's Working | ≤ 2.0 s, judged where the oracle's own row met it (storage's came at 2.01 s: not judged) |
-| Reply lands → working line gone | 101–111 ms, then a 140 ms exit | ≤ 250 ms |
-| Scroll while a reply lands | pinned: 0 pt from the bottom, 150 frames | 0 pt |
-| Enter, Shift+Enter | Enter sends; Shift+Enter adds a line (box 20 → 40 pt) and sends nothing | same |
-| Focus after send | stays in Prompt | same |
-| Details panel close, open | width 320 ↔ 0 in 300 ms, `cubic-bezier(.2,0,0,1)` | same curve |
+| Moment | Oracle | Budget | Held by |
+|---|---|---|---|
+| Send → composer clears | 3 ms | 1 frame | Gate B |
+| Send → own bubble | 325–439 ms, slides up 12 pt in 240 ms | ≤ 440 ms | Gate B |
+| Send → working line | 0.96–2.03 s, with the rail's Working | ≤ 2.0 s, judged where the oracle's own row met it (storage's came at 2.01 s: not judged) | Gate B |
+| Reply lands → working line gone | 101–111 ms, then a 140 ms exit | ≤ 250 ms | Gate B |
+| Scroll while a reply lands | pinned: 0 pt from the bottom, 150 frames | 0 pt | behaviour rule (`scripts/behaviour.mjs`, the transcript stays pinned while a reply lands) |
+| Enter, Shift+Enter | Enter sends; Shift+Enter adds a line (box 20 → 40 pt) and sends nothing | same | behaviour rule (`scripts/lib/shift-enter.mjs`) |
+| Focus after send | stays in Prompt | same | Gate B |
+| Details panel close, open | width 320 ↔ 0 in 300 ms, `cubic-bezier(.2,0,0,1)` | same curve | behaviour rule (`scripts/lib/panel-curve.mjs`) |
 
-Gate B (`npm run gate:b`, item H5) checks these by replaying each recorded turn through our real chat UI: every moment the oracle showed must appear in ours, of the same kind, in the same order, within ±150 ms of the oracle's time (the oracle's own spread between runs: "replied" lands 0–101 ms after the reply). A recipe recorded again on a newer oracle version is judged on the re-record only; the older trace is printed as not judged. It is judged on the Mac the traces were recorded on, by `npm run land`; CI's slower runner only reports it.
+Gate B (`npm run gate:b`, item H5) checks the rows it holds by replaying each recorded turn through our real chat UI: every moment the oracle showed must appear in ours, of the same kind, in the same order, within ±150 ms of the oracle's time (the oracle's own spread between runs: "replied" lands 0–101 ms after the reply). A recipe recorded again on a newer oracle version is judged on the re-record only; the older trace is printed as not judged. It is judged on the Mac the traces were recorded on, by `npm run land`; CI's slower runner only reports it.
 
 ## Oracle rules
 
