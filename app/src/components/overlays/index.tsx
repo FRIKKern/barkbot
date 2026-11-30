@@ -46,12 +46,12 @@ type Render = (o: {picked?: string; scene?: Scene; close: () => void; choose: (v
 
 const overlays: Record<string, Render> = {
   'composer-menu': ({close}) => <ComposerMenu onPick={close} />,
-  'account-menu': ({close, go}) => <AccountMenu onPick={close} onSettings={() => go('settings')} onMobile={() => go('get-mobile')} />,
+  'account-menu': ({close, go, scene}) => <AccountMenu usage={scene?.usage} onPick={close} onSettings={() => go('settings')} onMobile={() => go('get-mobile')} />,
   'voice-picker': ({scene, change}) => (
     <VoiceDialog picked={scene?.voice?.voice} speed={scene?.voice?.speed} onPick={(v) => change('voice-picker', v)} onSpeed={(n) => change('voice-speed', n)} />
   ),
   'language-picker': ({picked, scene, choose}) => <LanguagePicker picked={picked ?? scene?.voice?.language} onPick={choose} />,
-  'new-bot-dialog': ({close, create}) => <NewBotDialog onClose={close} onCreate={create} />,
+  'new-bot-dialog': ({close, create, scene}) => <NewBotDialog onClose={close} onCreate={create} pick={scene?.newBot} />,
   'connect-apps': ({close, scene}) => <ConnectApps onClose={close} today={scene?.apps?.today} />,
   'get-mobile': ({close}) => <GetMobile onClose={close} />,
   'edit-avatar': () => <AvatarEditor />,

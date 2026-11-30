@@ -28,8 +28,12 @@ export type Scene = {
   tab?: 'activity' | 'library'
   /** Each bot's last message by bot id, shown in its chat preview on hover. Placeholder text in scenes (O2). */
   previews?: Record<string, string>
+  /** The account menu's Weekly usage text. Placeholder text in scenes (O2). */
+  usage?: string
   /** An open menu, picker or dialog, by name (components/overlays). */
   overlay?: string
+  /** Create new Bot's opening pick, shape and colour, as its capture shows it (gate/transcripts.ts newBots). */
+  newBot?: {shape: string; colour: string}
   /** The conversation on screen, as lengths (gate/transcripts.ts); `time` shows its time row, `lift` where its scroll was left. */
   transcript?: {bubbles: SceneRow[]; time?: string; lift?: number}
   /** The composer as captured: words typed, pictures or a file waiting (gate scenes). */
@@ -58,8 +62,8 @@ const voiceRows: Record<string, keyof NonNullable<Scene['voice']>> = {'voice-pic
 // (useUnread below).
 export function Shell({scene: start, transcript, composer, onPickBot, onRenameBot, onCreateBot, workingBots = [], unreadBots = [], picked: pageActive}: {scene: Scene; transcript?: ReactNode; composer?: ReactNode; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onCreateBot?: CreateBot; workingBots?: string[]; unreadBots?: string[]}) {
   const [wanted, setWanted] = useState(start.panelOpen)
-  // Grok 1.3.0 (decision 0011): below 800 the panel is not drawn (oracle-main-720, -790: no panel;
-  // oracle-main-800: 288, the narrowest it is drawn), and it comes back at 800. A press on View
+  // Grok 1.3.0 (decision 0011): below 792 the panel is not drawn (oracle-main-720, -790: no panel;
+  // measured open at 800..792, gone at 791), and it comes back at 792. A press on View
   // conversation details there still opens it, until the window is widened or narrowed again.
   const narrow = useNarrow()
   const [narrowOpen, setNarrowOpen] = useState(false)
@@ -175,12 +179,12 @@ export function useUnread(working: string[]) {
   return unread
 }
 
-// The width below which Grok 1.3.0 draws no panel: 790 has none, 800 has one (288 wide), so the
-// line is taken at the narrowest width a capture shows the panel. The panel's width rule
-// (styles/base.css --panel) gives 288 there.
-const NARROW = '(max-width: 799.98px)'
+// The width below which Grok 1.3.0 draws no panel, measured on 1.3.0 stepping the window down by 1
+// from 800 (task-5ead377f77510a2d, 2026-11-29): the panel is open at 800..792 and closes itself at
+// 791. The panel's width rule (styles/base.css --panel) gives 280 at 792.
+const NARROW = '(max-width: 791.98px)'
 function useNarrow() {
-  // The first render is the server's, which has no window: the panel's look below 800 is the CSS
+  // The first render is the server's, which has no window: the panel's look below 792 is the CSS
   // rule's (styles/details.css), and this only brings the open state (aria-expanded, inert) in line.
   const [narrow, setNarrow] = useState(false)
   useEffect(() => {
