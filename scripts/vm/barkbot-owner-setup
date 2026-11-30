@@ -8,6 +8,8 @@ STATE="$HOME/.config/barkbot/chat-host.json"
 if [ -s "$STATE" ]; then
   echo "This host is already enrolled."
 else
+  # Checked before the code is asked for, so a missing program never burns a good code (exit 127).
+  command -v barkpark-chat-host >/dev/null 2>&1 || { echo "barkpark-chat-host is not installed on this VM (it is built from Barkpark's cmd/barkpark-chat-host); install it, then run this again. Keep your code; it was not used."; exit 1; }
   printf 'One-time enrollment code from Studio > Chat hosts (not shown): '
   IFS= read -rs C; printf '\n'
   [ -n "$C" ] || { echo "No enrollment code given. Copy it from Studio > Chat hosts and run this again."; exit 1; }
