@@ -1512,6 +1512,13 @@ else {
   const late = await line();
   check('once its text streams the line says Typing…, and a status after that is ignored', late === 'Typing…', { late });
   say('item_completed', textItem); say('turn_completed');
+  // A turn can end twice (result then exit): the stray leave timer must not hide the next turn's line.
+  await until(async () => !(await ev(() => !!document.querySelector('.working'))), 3000, 'the line to go').catch(() => {});
+  say('turn_completed'); say('turn_completed'); say('turn_started'); say('item_started', textItem);
+  await wait(400);
+  const kept = await ev(() => { const r = document.querySelector('.working'); return r ? (r.classList.contains('leaving') ? 'leaving' : 'shown') : 'gone'; });
+  check('a turn that ends twice, then a new turn: 400 ms on its working line is still shown, not leaving', kept === 'shown', { kept });
+  say('turn_completed');
 
   // Scroll while a reply lands (QUALITY.md's budget row): the oracle stays 0 pt from the bottom for
   // every frame of a long reply. Ours pins in Transcript.tsx's layout effect; a reader scrolled up stays put.
