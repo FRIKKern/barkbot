@@ -670,6 +670,22 @@ for (const [name, c, want] of [
       if (got !== want) fail(`box cases: ${what}: want ${want}, got ${got}`);
     }
   }
+  // A control whose own text is placeholder words (task-ded5283d335d8a28, controls.mjs controlName's
+  // own-text arm): it is not named by them, so with no label and nothing else inside it has no name
+  // (a). Control: the same button with real words is named by them (b), and with a label by the
+  // label (c), so the row can tell the arm from a control that is never named.
+  {
+    const button = (extra) => controls({ elements: [{ i: 0, tag: 'button', box: [10, 10, 80, 30], style: {}, text: 'lorem i', ...extra }] }).map((c) => c.name);
+    const rows = [
+      ['a button whose own text is a placeholder is not named by it', JSON.stringify(button({ placeholder: true })), '[]'],
+      ['the same button with real words is named by them', JSON.stringify(button()), '["lorem i"]'],
+      ['a placeholder button with a label is named by the label', JSON.stringify(button({ placeholder: true, label: 'Weekly usage' })), '["Weekly usage"]'],
+    ];
+    for (const [what, got, want] of rows) {
+      rule('controls', 1);
+      if (got !== want) fail(`controls: ${what}: want ${want}, got ${got}`);
+    }
+  }
   // An icon glyph: on the oracle's side a text-less 24x24 <i> paints, and pairs with an svg by its
   // centre (a 24 svg at its place passes, 2 pt off fails); an <i> with text is text, an <i> under 20
   // is no box. On ours an empty <i> paints nothing: against the oracle's svg, or the oracle's own
