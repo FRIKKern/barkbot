@@ -1433,6 +1433,12 @@ else {
   await until(async () => (await box()).line !== null, 5000, 'the refusal line').catch(() => {});
   let f = await box();
   check('a zip is refused in a plain line, and nothing is stored or sent', /bundle-\d+\.zip is not a picture, a text file or a PDF/.test(f.line ?? '') && f.chips.length === 0 && stub.uploads.length === up0 && stub.sent.length === sent0 && stub.refused.length === 0, { f, uploads: stub.uploads.length - up0, sent: stub.sent.length - sent0 });
+  // A dropped HEIC is a picture of a kind BarkBot cannot send, never "not a picture" (that line before).
+  const heicName = `photo-${CHROME_PORT}.heic`;
+  await ev((n) => { const dt = new DataTransfer(); dt.items.add(new File([new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112])], n, { type: 'image/heic' })); document.querySelector('.composer').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); }, heicName);
+  await until(async () => (await box()).line?.includes(heicName), 5000, 'the picture-kind line').catch(() => {});
+  f = await box();
+  check('a dropped HEIC is refused as a picture BarkBot cannot send (PNG, JPEG, GIF or WebP only), not as "not a picture", with no chip, and nothing is stored or sent', (f.line ?? '').includes(`${heicName} is a picture BarkBot cannot send: PNG, JPEG, GIF or WebP only`) && !(f.line ?? '').includes(`${heicName} is not a picture`) && f.chips.length === 0 && stub.uploads.length === up0 && stub.sent.length === sent0 && stub.refused.length === 0, { f, uploads: stub.uploads.length - up0, sent: stub.sent.length - sent0 });
   // A name with a zero-width joiner (U+200D, a format character) is refused here, and the line says why that fits.
   const zwjName = `joined\u200Dname-${CHROME_PORT}.txt`; const zwjPath = path('.cache', zwjName); writeFileSync(zwjPath, NOTE);
   await pick(zwjPath);

@@ -25,6 +25,8 @@ const FOUR_AT_MOST = 'A message takes four pictures and files at most'
  *  first met, so no refusal of a pick hides another. */
 const REASONS = {
   kind: ['is not a picture, a text file or a PDF', 'are not pictures, text files or PDFs'],
+  // A HEIC or SVG is a picture, just not one BarkBot sends: said so, never "not a picture".
+  picture: ['is a picture BarkBot cannot send: PNG, JPEG, GIF or WebP only', 'are pictures BarkBot cannot send: PNG, JPEG, GIF or WebP only'],
   big: ['is over 3 MB', 'are over 3 MB'],
   empty: ['is empty', 'are empty'],
   unread: ['could not be read', 'could not be read'],
@@ -199,7 +201,8 @@ export function Composer({placeholder, onSend, disabled, start, beside}: {placeh
     }
     for (const f of picked) {
       const picture = PICTURE_TYPES.includes(f.type)
-      if (!picture && !FILE_TYPES.test(f.type)) refuse('kind', f.name)
+      if (!picture && f.type.startsWith('image/')) refuse('picture', f.name)
+      else if (!picture && !FILE_TYPES.test(f.type)) refuse('kind', f.name)
       else if (f.size > MAX_BYTES) refuse('big', f.name)
       else if (!f.size) refuse('empty', f.name)
       else if (full()) refuse('four', f.name)
