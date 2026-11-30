@@ -1234,11 +1234,20 @@ else {
   await until(() => stub.streams.length > 0, 30000, 'the live page to open its conversation stream').catch(() => {});
   let k = await card();
   precondition('the live page has a conversation open and shows no card', stub.streams.length > 0 && !k.shown && stub.answers.length === 0, { streams: stub.streams.length, k, other: stub.other, page: await ev(() => ({ state: document.querySelector('.computer-state')?.textContent, note: document.querySelector('.chat-note')?.textContent ?? null, err: document.querySelector('.chat-error')?.textContent ?? null })) });
-  say('turn_started'); asks('ask-1', 'Write', { file_path: '/bot/home/notes.txt', content: 'hi' });
-  await until(async () => (await card()).shown, 5000, 'the card').catch(() => {});
+  say('turn_started');
+  // Claude's NotebookEdit names its file notebook_path and its new text new_source; MultiEdit sends
+  // its new text inside edits[]. Each new ask takes the card's place.
+  asks('ask-nb', 'NotebookEdit', { notebook_path: '/bot/home/plot.ipynb', new_source: 'plot(x)' });
+  await until(async () => /plot\.ipynb/.test((await card()).what ?? ''), 5000, 'the notebook card').catch(() => {});
+  const kNb = await card();
+  asks('ask-me', 'MultiEdit', { file_path: '/bot/home/a.py', edits: [{ old_string: 'a', new_string: 'one' }, { old_string: 'b', new_string: 'two' }] });
+  await until(async () => /a\.py/.test((await card()).what ?? ''), 5000, 'the multi-edit card').catch(() => {});
+  const kMe = await card();
+  asks('ask-1', 'Write', { file_path: '/bot/home/notes.txt', content: 'hi' });
+  await until(async () => /notes\.txt/.test((await card()).what ?? ''), 5000, 'the card').catch(() => {});
   await wait(600);
   k = await card();
-  check('the bot asks: a card says what for and what with, and nothing is answered (control: no card before the ask)', k.shown && /asks to write notes\.txt/.test(k.what ?? '') && k.detail === 'hi' && stub.answers.length === 0, { k, answers: stub.answers });
+  check('the bot asks: a card says what for and what with, and nothing is answered (control: no card before the ask); a notebook edit names its notebook and shows its new source, a multi-edit shows each new text', k.shown && /asks to write notes\.txt/.test(k.what ?? '') && k.detail === 'hi' && /asks to change plot\.ipynb/.test(kNb.what ?? '') && kNb.detail === 'plot(x)' && /asks to change a\.py/.test(kMe.what ?? '') && kMe.detail === 'one\n\ntwo' && stub.answers.length === 0, { k, kNb, kMe, answers: stub.answers });
   if (k.allow) { await click(...k.allow); await until(() => stub.answers.length > 0, 5000, 'the answer to reach the stand-in').catch(() => {}); await click(...k.allow); await wait(300); }
   k = await card();
   check('Allow: answers that ask once, with allow; a second press sends nothing; the card stays until the bot\'s computer has it', stub.answers.length === 1 && stub.answers[0].request_id === 'ask-1' && stub.answers[0].decision === 'allow' && k.shown && k.locked, { k, answers: stub.answers });

@@ -77,7 +77,10 @@ function questionsOf(input: Frame | undefined): Question[] {
 // The question, in plain words. The bot's computer runs claude in plan mode, so the first ask of
 // a piece of work is its plan (ExitPlanMode); then each step that changes something.
 export function askOf(id: string, tool: string, input: Frame | undefined): Ask {
-  const file = typeof input?.file_path === 'string' ? input.file_path.split('/').pop() : null
+  // NotebookEdit names its file notebook_path and its new text new_source; MultiEdit sends its
+  // new text inside each of its edits.
+  const path = tool === 'NotebookEdit' ? input?.notebook_path : input?.file_path
+  const file = typeof path === 'string' ? path.split('/').pop() : null
   const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null)
   const base = {id, answering: null}
   const questions = tool === 'AskUserQuestion' ? questionsOf(input) : []
@@ -85,7 +88,12 @@ export function askOf(id: string, tool: string, input: Frame | undefined): Ask {
   switch (tool) {
     case 'ExitPlanMode': return {...base, what: 'start on this plan', detail: text(input?.plan)}
     case 'Write': return {...base, what: `write ${file ?? 'a file'}`, detail: text(input?.content)}
-    case 'Edit': case 'MultiEdit': case 'NotebookEdit': return {...base, what: `change ${file ?? 'a file'}`, detail: text(input?.new_string)}
+    case 'Edit': return {...base, what: `change ${file ?? 'a file'}`, detail: text(input?.new_string)}
+    case 'NotebookEdit': return {...base, what: `change ${file ?? 'a file'}`, detail: text(input?.new_source)}
+    case 'MultiEdit': {
+      const edits = Array.isArray(input?.edits) ? (input!.edits as Frame[]) : []
+      return {...base, what: `change ${file ?? 'a file'}`, detail: text(edits.map((e) => e?.new_string).filter((v): v is string => typeof v === 'string').join('\n\n'))}
+    }
     case 'Bash': return {...base, what: 'run a command', detail: text(input?.command)}
     case 'WebFetch': return {...base, what: 'read a web page', detail: text(input?.url)}
     case 'WebSearch': return {...base, what: 'search the web', detail: text(input?.query)}
