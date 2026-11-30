@@ -21,6 +21,7 @@ import { queueProbe } from './lib/queue-probe.mjs';
 import { overlayKeys } from './lib/overlay-keys.mjs';
 import { panelCurve } from './lib/panel-curve.mjs';
 import { cmdHints, cmdHintsTen } from './lib/cmd-hints.mjs';
+import { cmdSwitch } from './lib/cmd-switch.mjs';
 import { newBotHides } from './lib/new-bot-hides.mjs';
 import { blankNames } from './lib/blank-name.mjs';
 import { pickerPick } from './lib/picker-pick.mjs';
@@ -1023,6 +1024,8 @@ else {
   await windowFocus(true);
   check('control: the window getting focus clears the dot', JSON.stringify(await labels()) === JSON.stringify(['BarkBot, Main Bot', 'Ada', 'Bea']), await labels());
   await railMain({ check, ev, mainName: 'BarkBot', pinned: ['Ada', 'Bea'], open: 'Ada' });
+  // ⌘2 opens the second bot (Ada) from Bea's page; ⌘5 and a bare 2 change nothing (cmd-switch.mjs).
+  await cmdSwitch({ check, precondition, ev, open, base, until, wait, page, second: ADA, third: BEA });
   // The fleet stream refused on its first connect (404): EventSource gives up for good on a non-200,
   // so the page opens it again after a delay, and a later flip still marks the tile, with no reload.
   stub.refuseFleet = 1; const refused0 = stub.fleetRefused, opens0 = stub.fleetOpens;

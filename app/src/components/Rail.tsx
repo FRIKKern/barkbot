@@ -1,5 +1,5 @@
 // The rail: the main bot, the pinned bots, New Bot, Connect apps, the account (fixture rail, 0..88).
-import {useEffect, useState, type ReactNode} from 'react'
+import {useEffect, useRef, useState, type ReactNode} from 'react'
 import type {Scene} from './Shell'
 import {Icon} from './Composer'
 import {Face} from './parts'
@@ -25,6 +25,8 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
   // ⌘1 on the main bot, ⌘2 on the first pinned bot, and so on (trace say-hi; only two bots captured).
   // Only ⌘1 to ⌘9: no key presses ⌘10, and it does not fit the hint box.
   const hint = (i: number) => (held && i < 9 ? `⌘${i + 1}` : undefined)
+  // ⌘1 to ⌘9 pick the bot whose hint they are, in the hints' own order.
+  useCommandDigit([...(main ? [main] : []), ...others].map((b) => b.id), onPick)
   return (
     <aside className="rail" aria-label="Bots">
       <div className="rail-main">
@@ -96,8 +98,7 @@ function IconTip({label, children}: {label: string; children: ReactNode}) {
 
 // While ⌘ is held the bot tiles show their shortcut; letting go, or the window losing focus, hides
 // them in the same frame (trace say-hi: added at 7129.1 and 9990.2 ms, removed at 8752.9 and
-// 11214.1, opacity 1 from the first sample, no fade). Only the hint: ⌘1/⌘2 themselves are not
-// built, since the oracle's switching was never captured.
+// 11214.1, opacity 1 from the first sample, no fade). The keys themselves: useCommandDigit.
 function useCommandHeld() {
   const [held, setHeld] = useState(false)
   useEffect(() => {
@@ -114,4 +115,26 @@ function useCommandHeld() {
     }
   }, [])
   return held
+}
+
+// ⌘ and a digit picks that bot as a tile press does: ⌘1 the first tile, ⌘2 the next, up to ⌘9.
+// The digit never reaches Prompt. A digit past the last bot, a digit without ⌘ (or with another
+// modifier), or any key while a dialog, menu or list is open does nothing.
+function useCommandDigit(ids: string[], onPick?: (id: string) => void) {
+  const now = useRef({ids, onPick})
+  now.current = {ids, onPick}
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.isComposing || e.defaultPrevented) return
+      if (!/^[1-9]$/.test(e.key)) return
+      if (document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
+      const {ids, onPick} = now.current
+      const id = ids[Number(e.key) - 1]
+      if (!id || !onPick) return
+      e.preventDefault()
+      onPick(id)
+    }
+    window.addEventListener('keydown', down)
+    return () => window.removeEventListener('keydown', down)
+  }, [])
 }
