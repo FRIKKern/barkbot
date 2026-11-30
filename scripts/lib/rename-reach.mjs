@@ -40,4 +40,22 @@ export async function renameReach({ check, ev, open, live, until, wait, stub, ba
   Object.assign(spaced, { uma: nameOf(UMA), val: nameOf(VAL) });
   check("renameBot saves a name with spaces around it trimmed, as Create does: asked for '  Spaced Name  ' for the open bot, its record holds 'Spaced Name'",
     spaced.v?.name === 'Spaced Name' && spaced.uma === 'Spaced Name' && spaced.val === 'Val', { spaced });
+  // Two renames in flight: the first one's write is held, the second saves, then the first fails.
+  // Only the newest rename speaks for the name shown, so no not-saved line shows for the older one.
+  stub.failHeld = { key: `barkbot.bot.${UMA}`, field: 'name' };
+  await ev(([id]) => {
+    const a = document.querySelector('.app');
+    let f = a?.[Object.keys(a).find((k) => k.startsWith('__reactFiber$'))];
+    while (f && typeof f.memoizedProps?.onRenameBot !== 'function') f = f.return;
+    window.__olderRename = f ? Promise.resolve(f.memoizedProps.onRenameBot(id, 'Older')).then(() => 'called', (e) => `threw ${e?.message ?? e}`) : Promise.resolve('no handler');
+  }, [UMA]);
+  await until(() => !!stub.failHeld.fail, 5000, 'the older rename to be held').catch(() => {});
+  const late = { held: !!stub.failHeld.fail, newer: await call(UMA, 'Newer') };
+  await until(() => nameOf(UMA) === 'Newer', 5000, 'the newer rename').catch(() => {}); await wait(300);
+  late.saved = nameOf(UMA);
+  stub.failHeld.fail?.(); stub.failHeld = null;
+  late.older = await ev(() => window.__olderRename); await wait(500);
+  Object.assign(late, { line: await ev(() => document.querySelector('.chat-error')?.textContent ?? null), header: (await live()).header, uma: nameOf(UMA) });
+  check("an older rename that fails after a newer one saved says nothing: no 'The new name was not saved' line shows and the header keeps the newer name (control: the older write was held, the newer one saved)",
+    late.held && late.newer === 'called' && late.saved === 'Newer' && late.older === 'called' && !/The new name was not saved/.test(late.line ?? '') && late.header === 'Newer' && late.uma === 'Newer', { late });
 }

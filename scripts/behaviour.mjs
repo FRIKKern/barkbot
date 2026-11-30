@@ -139,6 +139,10 @@ await new Promise((ok) => httpServer((req, res) => {
       if (record && stub.hangPut === key) return void stub.hung.push(res);
       const lw = stub.lateWrite;
       if (record && lw?.key === key && !lw.taken && changes(lw.field)) { lw.taken = true; stub.hung.push(res); return void setTimeout(() => { land(); lw.landed = true; }, lw.ms); }
+      // `failHeld` {key, field}: the first record write to `key` that changes `field` is taken and never
+      // lands; `failHeld.fail()` then answers it 500 (a write that fails late, after a later one landed).
+      const fh = stub.failHeld;
+      if (record && fh?.key === key && !fh.fail && changes(fh.field)) { fh.fail = () => json(500, { error: { code: 'internal', message: 'the stand-in fails this held write' } }); return; }
       if (record && stub.goneBeforeWrite === key) { stub.goneBeforeWrite = null; stub.prefs.delete(key); }
       // `madeBeforePut` {key, value}: another writer makes that record just before a PUT to it lands.
       // If-None-Match: * (user-prefs.md): a PUT writes only an unset key, else 412 and nothing written.
