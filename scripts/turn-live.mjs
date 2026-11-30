@@ -247,10 +247,13 @@ try {
     if (!existsSync(home)) stopWith(`the bot's folder ${home} is not on this computer`);
     const file = join(home, name);
     if (existsSync(file)) stopWith(`${name} is already in the bot's folder`);
+    // Only after the check above, so a file that was there before is never ours to take. stopWith
+    // leaves through process.exit, which skips any finally: the exit handler clears it on every way out.
+    process.on('exit', () => { try { rmSync(file, { force: true }); } catch {} });
     const r = await turn(`Create a file called ${name} in your folder with the word hi in it. Then reply with just: done`, { allow: true });
     if (!r.allowed) stopWith('the bot never asked leave: no approval card was shown');
     if (!existsSync(file)) stopWith(`Allow was pressed ${r.allowed} times and the bot replied, but ${name} is not in its folder`);
-    rmSync(file);
+    rmSync(file, { force: true });
     record('approve.json', { cards_allowed: r.allowed, reply_ms: r.ms, file_written: true, bubbles_at_end: [r.after.user, r.after.bot] });
     console.log(`Live approve: ok · ${r.allowed} cards allowed · the file was written (and removed again) · reply in ${(r.ms / 1000).toFixed(1)} s`);
     process.exit(0);
@@ -354,6 +357,9 @@ try {
     if (!existsSync(home)) stopWith(`the bot's folder ${home} is not on this computer`);
     const file = join(home, name);
     writeFileSync(file, code + '\n');
+    // stopWith and a host refusal leave through process.exit, which skips the finally below: the
+    // exit handler takes the file out of the bot's folder on every way out.
+    process.on('exit', () => { try { rmSync(file, { force: true }); } catch {} });
     // The working line's labels while the turn runs: which were seen, not what any reply said.
     const labels = new Set();
     const watch = setInterval(async () => { try { const l = await page.evaluate(() => document.querySelector('.working .work-label')?.textContent.trim() ?? ''); if (l) labels.add(l); } catch {} }, 100);
