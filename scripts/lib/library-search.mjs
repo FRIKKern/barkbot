@@ -66,6 +66,18 @@ export async function librarySearch({ check, precondition, ev, open, base, until
   const shut = await look();
   check('Close search closes the field: Search is back in its place and has the focus, the panel open (control: the field was open before the press)', cleared.field !== null && shut.field === null && shut.closeSearch === null && JSON.stringify(shut.search) === JSON.stringify(library.search) && shut.focus === 'button Search' && shut.inert === false, shut);
 
+  // An input method's Escape (isComposing) drops its word only: the field stays open with its query.
+  await openSearch();
+  await type('ime');
+  const beforeComposing = await look();
+  await ev(() => document.querySelector('aside.details .details-head input[aria-label="Search"]')
+    ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', isComposing: true, bubbles: true, cancelable: true })));
+  await new Promise((r) => setTimeout(r, 300));
+  const composing = await look();
+  check('an Escape while an input method is composing leaves the field open with its query, the panel open (control: the field was open with ime in it; plain Escape below closes it)', beforeComposing.field !== null && beforeComposing.value === 'ime' && composing.field !== null && composing.value === 'ime' && composing.inert === false, composing);
+  if (composing.closeSearch) await click(...mid(composing.closeSearch));
+  await until(async () => (await look()).field === null, 3000, 'the field to close').catch(() => {});
+
   await openSearch();
   await type('q');
   const beforeEscape = await look();
