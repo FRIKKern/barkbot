@@ -43,6 +43,10 @@ export function collect() {
     // A positioned overlay (sticky, fixed or absolute) can have content pass under it, which is no
     // ancestor of it (lib/box-cases.mjs).
     if (cs.position === 'sticky' || cs.position === 'fixed' || cs.position === 'absolute') e.position = cs.position;
+    // A scroller (overflow auto or scroll on an axis: 'x', 'y' or 'xy'): content can move under a
+    // positioned box that does not scroll with it (task-203972e3d5c7cd05; no rule reads it yet).
+    const sx = cs.overflowX === 'auto' || cs.overflowX === 'scroll', sy = cs.overflowY === 'auto' || cs.overflowY === 'scroll';
+    if (sx || sy) e.scroll = (sx ? 'x' : '') + (sy ? 'y' : '');
     const alpha = alphaOf(el);
     if (alpha < 1) e.alpha = Math.round(alpha * 10000) / 10000;
     index.set(el, e.i);

@@ -1,12 +1,12 @@
 {
  "id": "oracle-new-bot-dialog",
- "captured": "2026-11-27",
+ "captured": "2026-11-29",
  "viewport": [
   1040,
   760,
   2
  ],
- "cases": 138,
+ "cases": 139,
  "pass": 138,
  "results": [
   {
@@ -560,9 +560,14 @@
   {
    "key": "box:page › div#3",
    "pass": true
+  },
+  {
+   "key": "box:extra › svg@558,337,36,36",
+   "pass": false,
+   "why": "extra: the oracle draws no box here"
   }
  ],
- "run": "2026-11-29T15:48:57.928Z",
+ "run": "2026-11-30T01:08:12.504Z",
  "inventory": {
   "id": "oracle-new-bot-dialog",
   "controls": [

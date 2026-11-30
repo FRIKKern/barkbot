@@ -34,7 +34,7 @@ export const transcripts: Record<string, SceneRow[]> = {
 // The Bot's computer status word a capture shows, where it is not oracle-turn-1040's (Asleep):
 // live, so each scene takes it from its capture (gate/scenes.ts sceneFor).
 export const computers: Record<string, string> = {
-  "oracle-edit-avatar": "Unreachable",
+
 }
 
 // The length of a bot's chat preview line a capture shows, by the bot's name: live, so each scene
@@ -45,7 +45,7 @@ export const previews: Record<string, Record<string, number>> = {
 
 // Create new Bot's opening pick a capture shows: live, so each scene takes it from its capture.
 export const newBots: Record<string, {shape: string; colour: string}> = {
-  "oracle-new-bot-dialog": {"shape":"tablet","colour":"Blue"},
+  "oracle-new-bot-dialog": {"shape":"sparkle","colour":"Blue"},
   "oracle-new-bot-named": {"shape":"tablet","colour":"Cyan"},
 }
 
