@@ -5,12 +5,13 @@ import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 
 import {Composer, Icon, placeholderFor, type ComposerStart} from './Composer'
 import {Rail} from './Rail'
 import {Details} from './Details'
-import {FacePicture} from './parts'
+import {FacePicture, type Looks} from './parts'
 import {Overlay, type CreateBot} from './overlays'
 import type {Prefs} from '../chat/settings'
 import {Transcript, fromScene, type SceneRow} from './Transcript'
 import {scenePicture} from './Cards'
 import {OpenViewer, Viewer, type Viewing} from './Viewer'
+import type {LookField} from '../chat/looks'
 import type {Bubble} from '../chat/useConversation'
 
 /** A bot as the page knows it: by its id; the name is only its label, so two bots may share one.
@@ -56,6 +57,7 @@ export type Scene = {
 // Bots are known by id everywhere: picking, renames, Working and Unread. The name is the label.
 // `onPickBot` tells the page which bot (its id) is now active, so it can load that bot's conversation.
 // `onRenameBot` tells it a bot's id and new name (for a composer the page passes in, and for saving it).
+// `onSaveLook` saves a shape or colour picked in the avatar editor to that bot; it rejects when not kept.
 // The details panel stays open however narrow the window: 1.2.3 holds the conversation column at
 // 424 and narrows the panel instead (208 at 720: oracle-main-720, -790). 0.79.3 closed it under 800.
 // No state was captured under 720.
@@ -68,7 +70,7 @@ const voiceRows: Record<string, keyof NonNullable<Scene['voice']>> = {'voice-pic
 // page's; a gate scene gives none, so its Library stays empty as captured).
 // `unreadBots`: ids of bots the page itself marks unread; Shell adds its own by the oracle's rule
 // (useUnread below).
-export function Shell({scene: start, transcript, composer, onPickBot, onRenameBot, onCreateBot, workingBots = [], unreadBots = [], picked: pageActive, library}: {scene: Scene; library?: {bubbles: Bubble[]; picture?: (id: string) => string | null}; transcript?: ReactNode; composer?: ReactNode; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onCreateBot?: CreateBot; workingBots?: string[]; unreadBots?: string[]}) {
+export function Shell({scene: start, transcript, composer, onPickBot, onRenameBot, onSaveLook, onCreateBot, workingBots = [], unreadBots = [], picked: pageActive, library}: {scene: Scene; library?: {bubbles: Bubble[]; picture?: (id: string) => string | null}; transcript?: ReactNode; composer?: ReactNode; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onSaveLook?: (id: string, field: LookField, value: string) => Promise<unknown>; onCreateBot?: CreateBot; workingBots?: string[]; unreadBots?: string[]}) {
   const [wanted, setWanted] = useState(start.panelOpen)
   // Grok 1.3.0 (decision 0011): below 792 the panel is not drawn (oracle-main-720, -790: no panel;
   // measured open at 800..792, gone at 791), and it comes back at 792. A press on View
@@ -85,7 +87,13 @@ export function Shell({scene: start, transcript, composer, onPickBot, onRenameBo
   // onOpenChange), so its trigger in the panel shows open (Pick's aria-expanded, the pencil).
   const [opened, setOpened] = useState<string | null>(null)
   // `picked` from the page, when it gives one, is the tile the rail shows as open (a pick it holds or takes back).
-  const scene: Scene = {...start, panelOpen, voice, active: pageActive ?? picked ?? start.active}
+  // A look picked in the avatar editor, by bot id: the tile, pill and avatar draw it at once, before
+  // its save answers; a save that fails puts the old look back (pickLook below).
+  const [looks, setLooks] = useState<Record<string, Looks>>({})
+  const [lookNote, setLookNote] = useState<string | null>(null)
+  const lookTurns = useRef<Record<string, number>>({})
+  const bots = start.bots.map((b) => (looks[b.id] ? {...b, ...looks[b.id]} : b))
+  const scene: Scene = {...start, bots, panelOpen, voice, active: pageActive ?? picked ?? start.active}
   const talk = useMemo(() => (start.transcript ? fromScene(start.transcript.bubbles) : null), [start.transcript])
   const unread = useUnread(workingBots)
   // The picture viewer, opened by a tile press (Cards.tsx PictureTiles) or open in the scene.
@@ -111,6 +119,21 @@ export function Shell({scene: start, transcript, composer, onPickBot, onRenameBo
   const [names, setNames] = useState<Record<string, string>>({})
   const openBot = scene.bots.find((b) => b.id === active)
   const shown = names[active] ?? openBot?.name ?? ''
+  // Each pick of one look of one bot is numbered: only the newest one's failure puts back the look
+  // it replaced and says so, so an older answer landing late never undoes a later pick.
+  const pickLook = (field: LookField, value: string) => {
+    const id = active
+    const was = openBot?.[field]
+    const turn = `${id} ${field}`
+    const n = (lookTurns.current[turn] = (lookTurns.current[turn] ?? 0) + 1)
+    setLooks((m) => ({...m, [id]: {...m[id], [field]: value}}))
+    setLookNote(null)
+    void onSaveLook?.(id, field, value).catch((e: Error) => {
+      if (lookTurns.current[turn] !== n) return
+      setLooks((m) => ({...m, [id]: {...m[id], [field]: was}}))
+      setLookNote(`The new look was not saved, so the old one is back: ${e.message}`)
+    })
+  }
   const pick = (id: string) => {
     setPicked(id)
     onPickBot?.(id)
@@ -154,7 +177,7 @@ export function Shell({scene: start, transcript, composer, onPickBot, onRenameBo
           setNames((m) => ({...m, [active]: n}))
           onRenameBot?.(active, n)
         }} onClose={() => setPanelOpen(() => false)} bubbles={library?.bubbles} picture={library?.picture} />
-        <Overlay name={scene.overlay} scene={scene} onOpenChange={setOpened} onCreateBot={onCreateBot} onChoose={(overlay, value) => {
+        <Overlay name={scene.overlay} scene={scene} onOpenChange={setOpened} onCreateBot={onCreateBot} look={{pick: pickLook, note: lookNote}} onChoose={(overlay, value) => {
           const key = voiceRows[overlay]
           if (key) setVoice((v) => v && {...v, [key]: value})
         }} />

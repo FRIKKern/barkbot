@@ -5,6 +5,7 @@ import {Transcript} from '../components/Transcript'
 import {Composer, placeholderFor, type ComposerStart, type Picture, type WaitingFile} from '../components/Composer'
 import {computerOnline, createBot, loadChat, renameBot, startChat, type Chat} from '../chat/api'
 import {CreateRetry} from '../chat/create-unsure'
+import {saveLook} from '../chat/looks'
 import {lastMessage, oneLine} from '../chat/previews'
 import {loadSettings, saveSetting, type Prefs} from '../chat/settings'
 import {barkpark, besideOthers, SAFE_AGAIN, useConversation, type BotState, type Outgoing, type Transport} from '../chat/useConversation'
@@ -413,6 +414,7 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
     <Shell
       scene={{bots: chat.bots, active: chat.botId, panelOpen: true, computer, seen: chat.host ? seen : null, voice: VOICE, previews: openLine ? {...previews, [chat.botId]: openLine} : previews, prefs, onPref}}
       onRenameBot={rename}
+      onSaveLook={(id, field, value) => saveLook({data: {id, field, value}})}
       onCreateBot={create}
       onPickBot={pick}
       picked={target ?? chat.botId}

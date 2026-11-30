@@ -34,6 +34,7 @@ import { popupOpens } from './lib/popup-opens.mjs';
 import { railMain } from './lib/rail-main.mjs';
 import { railPreview } from './lib/rail-preview.mjs';
 import { botLooks } from './lib/bot-looks.mjs';
+import { avatarSave } from './lib/avatar-save.mjs';
 import { renameReach } from './lib/rename-reach.mjs';
 import { createOnce } from './lib/create-once.mjs';
 import { createLost } from './lib/create-lost.mjs';
@@ -1038,6 +1039,9 @@ else {
   const beaRec = stub.prefs.get(`barkbot.bot.${BEA}`);
   stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, shape: 'heart', colour: 'Blue' });
   await botLooks({ check, precondition, ev, open, base, until, wait, id: BEA, name: 'Bea', mainName: 'BarkBot', plain: 'Ada' });
+  stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
+  // Picking Blue in Bea's avatar editor writes one PATCH set colour, and a reload opens it on Blue; opening and closing it writes nothing (avatar-save.mjs).
+  await avatarSave({ check, precondition, ev, open, base, until, wait, click, writes: () => stub.writes, id: BEA, name: 'Bea' });
   stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
   await open(`${base}/?bot=${ADA}`); await until(async () => (await live()).header === 'Ada', 15000, "Ada's page").catch(() => {});
   // Hovering Bea's tile shows her stored last reply; the Main Bot has no conversation, so no line (rail-preview.mjs).

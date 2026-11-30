@@ -29,7 +29,7 @@ import {LanguagePicker} from './Pickers'
 import {VoiceDialog} from './VoiceDialog'
 import {NewBotDialog} from './NewBotDialog'
 import {ConnectApps} from './ConnectApps'
-import {AvatarEditor, Settings} from './Views'
+import {AvatarEditor, Settings, type PickLook} from './Views'
 import {GetMobile} from './GetMobile'
 
 // `before`: what had focus before the trigger was pressed (a click on a button moves focus to it
@@ -42,7 +42,9 @@ export type CreateBot = (b: {name: string; shape: string; colour: string; retry?
 /** A picker's pick: which picker (its overlay name; 'voice-speed' for the Voice dialog's slider) and the value. */
 export type Choose = (overlay: string, value: string | number) => void
 // `choose` picks and closes (a list); `change` hands a value on and leaves the overlay open (the Voice dialog).
-type Render = (o: {picked?: string; scene?: Scene; close: () => void; choose: (value: string) => void; change: (overlay: string, value: string | number) => void; go: (name: string) => void; create?: CreateBot}) => ReactNode
+type Render = (o: {picked?: string; scene?: Scene; close: () => void; choose: (value: string) => void; change: (overlay: string, value: string | number) => void; go: (name: string) => void; create?: CreateBot; look?: Look}) => ReactNode
+/** The avatar editor's pick for the open bot (Shell), and why its last one was not kept. */
+export type Look = {pick: PickLook; note: string | null}
 
 const overlays: Record<string, Render> = {
   'composer-menu': ({close}) => <ComposerMenu onPick={close} />,
@@ -54,7 +56,11 @@ const overlays: Record<string, Render> = {
   'new-bot-dialog': ({close, create, scene}) => <NewBotDialog onClose={close} onCreate={create} pick={scene?.newBot} />,
   'connect-apps': ({close, scene}) => <ConnectApps onClose={close} today={scene?.apps?.today} />,
   'get-mobile': ({close}) => <GetMobile onClose={close} />,
-  'edit-avatar': () => <AvatarEditor />,
+  // The open bot's own looks (scene.bots, with Shell's picks in them); a gate scene's bots have none.
+  'edit-avatar': ({scene, look}) => {
+    const bot = scene?.bots.find((b) => b.id === scene.active)
+    return <AvatarEditor shape={bot?.shape} colour={bot?.colour} onPick={look?.pick} note={look?.note} />
+  },
   settings: ({scene, close}) => <Settings seen={scene?.seen} prefs={scene?.prefs} onPref={scene?.onPref} onClose={close} />,
   // A scene can open Settings on another page (oracle-settings-computer, ...); the tabs switch it.
   'settings-computer': ({scene, close}) => <Settings page="Computer" seen={scene?.seen} prefs={scene?.prefs} onPref={scene?.onPref} onClose={close} />,
@@ -98,7 +104,7 @@ function triggered(el: Element | null): Open | null {
 // `onOpenChange` hears which overlay is shown (its name, or null when none), whether a scene holds
 // it or a click opened it, so the frame can mark the trigger (aria-expanded, a pressed look).
 // `onChoose` hears a picker's pick (the frame owns the row it changes); the picker closes after it.
-export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose}: {name?: string; scene?: Scene; onOpenChange?: (name: string | null) => void; onCreateBot?: CreateBot; onChoose?: Choose}) {
+export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}: {name?: string; scene?: Scene; onOpenChange?: (name: string | null) => void; onCreateBot?: CreateBot; onChoose?: Choose; look?: Look}) {
   const [open, setOpen] = useState<Open | null>(null)
   const openNow = useRef<Open | null>(null)
   openNow.current = open
@@ -244,6 +250,7 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose}: {nam
         change: (overlay: string, value: string | number) => onChoose?.(overlay, value),
         go: (n: string) => !held && setOpen((cur) => ({name: n, back: cur?.before ?? cur?.back})),
         create: onCreateBot,
+        look,
       })}
     </div>
   )

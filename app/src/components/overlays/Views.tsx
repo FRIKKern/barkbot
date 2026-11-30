@@ -1,16 +1,22 @@
-// The avatar editor, a captured view over the main screen, look only (nothing in it acts yet,
-// 0005; oracle-edit-avatar.json). Connect apps and Settings have their own files (ConnectApps.tsx,
-// Settings.tsx); Settings is re-exported here.
+// The avatar editor, a captured view over the main screen (oracle-edit-avatar.json): its shape and
+// colour picks change the open bot's face and are saved; Generate and Upload do nothing yet (0005).
+// Connect apps and Settings have their own files (ConnectApps.tsx, Settings.tsx); Settings is
+// re-exported here.
 import {useState} from 'react'
 import {CharacterLooks} from './NewBotDialog'
+import type {LookField} from '../../chat/looks'
 
 // The avatar editor opens under the details panel's avatar, centred on it (avatar 848..912 ->
-// editor 731.5..1028.5). It opens on the oracle-edit-avatar capture's pick, square and Gray;
-// the page holds no bot's shape or colour, so the bot's own looks are not passed in yet.
-export function AvatarEditor({shape: s0 = 'square', colour: c0 = 'Gray'}: {shape?: string; colour?: string}) {
+// editor 731.5..1028.5). It opens on the open bot's own looks; a bot with none opens on the
+// oracle-edit-avatar capture's pick, square and Gray. A pick goes to `onPick` (Shell: the face
+// follows at once and the look is saved); one the bot already has writes nothing. Reset puts
+// Create new Bot's default back (NewBotDialog: hex and Blue). `note`: why the last pick was not kept.
+export const DEFAULT_LOOKS = {shape: 'hex', colour: 'Blue'}
+export type PickLook = (field: LookField, value: string) => void
+export function AvatarEditor({shape = 'square', colour = 'Gray', onPick, note}: {shape?: string; colour?: string; onPick?: PickLook; note?: string | null}) {
   const [tab, setTab] = useState('Bot')
-  const [shape, setShape] = useState(s0)
-  const [colour, setColour] = useState(c0)
+  const shown = {shape, colour}
+  const pick = (field: LookField, value: string) => value !== shown[field] && onPick?.(field, value)
   return (
     <div role="dialog" aria-label="Avatar editor" className="pop avatar-editor">
       <div className="avatar-head">
@@ -21,12 +27,16 @@ export function AvatarEditor({shape: s0 = 'square', colour: c0 = 'Gray'}: {shape
             </button>
           ))}
         </div>
-        <button aria-label="Reset character to default" className="avatar-reset">
+        <button aria-label="Reset character to default" className="avatar-reset" onClick={() => {
+            pick('shape', DEFAULT_LOOKS.shape)
+            pick('colour', DEFAULT_LOOKS.colour)
+          }}>
           Reset
         </button>
       </div>
       <div className="avatar-body">
-        <CharacterLooks shape={shape} colour={colour} onShape={setShape} onColour={setColour} />
+        <CharacterLooks shape={shape} colour={colour} onShape={(s) => pick('shape', s)} onColour={(c) => pick('colour', c)} />
+        {note && <p className="avatar-failed" role="alert">{note}</p>}
       </div>
     </div>
   )

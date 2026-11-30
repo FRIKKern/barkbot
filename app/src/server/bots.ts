@@ -4,7 +4,7 @@
 //   barkbot.bots        {ids: [id, ...]}   the order in the rail; changed only by PATCH add/remove (row-locked)
 //   barkbot.bot.<id>    {name, shape, colour, host_id, session_id, created_at}   PUT whole by Create and the move-in,
 //                       only while the key is unset (If-None-Match: *);
-//                       one field (name, session_id) by PATCH set (row-locked: setBotField)
+//                       one field (name, session_id, shape, colour) by PATCH set (row-locked: setBotField)
 //   barkbot.bot         {name}             today's one bot, before the store: read, never written or deleted
 //
 // A pref is written by a client, so a record is a claim, not a fact. A record is shown only if its
@@ -270,7 +270,7 @@ export async function putBot(bot: Bot, signal?: AbortSignal): Promise<void> {
  *  is gone creates it with that one field: that half record is removed again at once, and the
  *  answer is null. (A record always holds more than one field, so only a set that made the key
  *  answers just its own.) `signal` calls the write off, as putBot's does. */
-export async function setBotField(id: string, field: 'name' | 'session_id', item: string, signal?: AbortSignal): Promise<Record<string, unknown> | null> {
+export async function setBotField(id: string, field: 'name' | 'session_id' | 'shape' | 'colour', item: string, signal?: AbortSignal): Promise<Record<string, unknown> | null> {
   signal?.throwIfAborted()
   const {value} = await bp<{value: Record<string, unknown> | null}>(prefs(botKey(id)), {method: 'PATCH', json: {op: 'set', field, item}, signal})
   if (!value || (Object.keys(value).length === 1 && field in value)) {
