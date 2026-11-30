@@ -18,6 +18,7 @@ import { pickByLabel } from './lib/hover-label.mjs';
 import { appSources, doorReds } from './lib/session-doors.mjs';
 import { CASES as DOOR_CASES } from './lib/session-doors-cases.mjs';
 import { CASES as KEY_CASES, transcriptKeysOf, transcriptReds } from './lib/transcript-keys.mjs';
+import { holds as panelHolds } from './lib/panel-curve.mjs';
 import { VIEWER, dropPicked, labelPressAllowed, markPicked, pickedName, underPoint } from './lib/press-guard.mjs';
 
 const fails = [];
@@ -399,6 +400,27 @@ for (const [name, c, want] of [
     const got = transcriptReds(files, k, st).reds;
     if (got.length !== want || (like && !got.every((r) => like.test(r)))) fail(`transcript keys: ${name}: the scan gave ${got.length} red(s), want ${want}${like ? ` like ${like}` : ''}: ${JSON.stringify(got)}`);
   }
+}
+
+// The panel's Close curve (lib/panel-curve.mjs holds, task-c4992d5bc41ee42f): replayed from what
+// behaviour printed on hosted runners. Two slow runs drew a correct 300 ms Close with only 2 frames
+// between 320 and 0, and must pass; a 320 -> 0 jump with no frame between (at +300, so only that arm
+// can refuse it) and no transition at all must fail.
+{
+  const T = { property: 'width', duration: '0.3s', easing: 'cubic-bezier(0.2, 0, 0, 1)', delay: '0s' };
+  const close = (widths, visibility = 'hidden') => panelHolds(-1, { pressed: true, transition: T, widths, visibility });
+  const RUNS = [
+    ['run 46138234182', [[-16, 320], [-4, 320], [10, 320], [124, 66.7], [157, 39.2], [308, 0], [444, 0], [497, 0]]],
+    ['run 46336009513 attempt 1', [[-66, 320], [-13, 320], [14, 320], [89, 110.5], [182, 21.3], [304, 0], [340, 0], [346, 0]]],
+  ];
+  for (const [run, widths] of RUNS) {
+    rule('panel curve', 1);
+    if (!close(widths)) fail(`panel curve: the Close widths ${run} printed (2 middle frames on a slow runner) are a correct transition and must hold`);
+  }
+  rule('panel curve', 1);
+  if (close([[-10, 320], [16, 320], [150, 320], [300, 0], [320, 0], [340, 0]])) fail('panel curve: a 320 -> 0 jump at +300 with no frame between must fail');
+  rule('panel curve', 1);
+  if (close([[-10, 320], [16, 320], [300, 320], [520, 320]], 'visible')) fail('panel curve: no transition at all (the width stays 320) must fail');
 }
 
 // Unscored boxes (task-9350f7d5eee2c573, report only): Gate A prints, per state, the oracle's boxes of
