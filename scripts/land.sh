@@ -29,7 +29,7 @@ while in_rebase; do
   conflicted=$(git diff --name-only --diff-filter=U)
   if [ -n "$conflicted" ]; then
     other=$(printf '%s\n' "$conflicted" | grep -Ev "$GEN" | grep -Ev "$REC" || true)
-    if [ -n "$other" ]; then echo "land: conflicts a person must settle:" >&2; printf '  %s\n' $other >&2; echo "(fix, git add, git rebase --continue, then npm run land again)" >&2; exit 1; fi
+    if [ -n "$other" ]; then echo "land: conflicts a person must settle:" >&2; printf '%s\n' "$other" | sed 's/^/  /' >&2; echo "(fix, git add, git rebase --continue, then npm run land again)" >&2; exit 1; fi
     # In a rebase, --ours is main. Records: main's numbers are the bar the re-measure must meet.
     printf '%s\n' "$conflicted" | grep -E "$REC" | xargs git checkout --ours -- 2>/dev/null || true
     printf '%s\n' "$conflicted" | grep -E "$GEN" | xargs git checkout --theirs -- 2>/dev/null || true
