@@ -21,8 +21,15 @@ const refuse = (why) => {
   process.exit(2);
 };
 if (!id || id.startsWith('-')) refuse(id ? `"${id}" is a flag, not a state id` : 'no state id');
-const shotAt = args.includes('--shot') ? args[args.indexOf('--shot') + 1] : null;
-const hover = args.includes('--hover') ? args[args.indexOf('--hover') + 1] : null;
+// A valued flag with nothing after it, or another flag after it, is a slip, not a value.
+const valued = (flag) => {
+  if (!args.includes(flag)) return null;
+  const value = args[args.indexOf(flag) + 1];
+  if (value === undefined || value.startsWith('--')) refuse(`${flag} wants a value, got ${value === undefined ? 'nothing' : `"${value}"`}`);
+  return value;
+};
+const shotAt = valued('--shot');
+const hover = valued('--hover');
 const nth = args.includes('--nth') ? Number(args[args.indexOf('--nth') + 1]) : 0;
 if (!Number.isInteger(nth) || nth < 0) refuse(`--nth wants a whole number, got "${args[args.indexOf('--nth') + 1] ?? ''}"`);
 
