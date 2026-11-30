@@ -123,11 +123,13 @@ const stopWith = (why) => { console.error(`Live turn: failed: ${why}`); process.
 let base = opt('url');
 if (!base) {
   base = `http://localhost:${APP_PORT}`;
-  kids.push(spawn('pnpm', ['-s', 'dev', '--port', String(APP_PORT), '--strictPort'], { cwd: path('app'), stdio: 'ignore' }));
+  kids.push(spawn('pnpm', ['-s', 'dev', '--port', String(APP_PORT), '--strictPort'], { cwd: path('app'), stdio: 'ignore' })
+    .once('error', (e) => stopWith(e.code === 'ENOENT' ? 'no pnpm on PATH (or pass --url to an app already running)' : `pnpm: ${e.message}`)));
   await until(async () => (await fetch(base)).status > 0, 90000, `the app on ${base}`);
 }
 mkdirSync(PROFILE, { recursive: true });
-kids.push(spawn(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${CHROME_PORT}`, `--user-data-dir=${PROFILE}`, '--window-size=1040,760', 'about:blank'], { stdio: 'ignore' }));
+kids.push(spawn(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${CHROME_PORT}`, `--user-data-dir=${PROFILE}`, '--window-size=1040,760', 'about:blank'], { stdio: 'ignore' })
+  .once('error', (e) => stopWith(e.code === 'ENOENT' ? `no Chrome at ${CHROME} (set CHROME)` : `Chrome at ${CHROME}: ${e.message} (set CHROME)`)));
 await until(async () => (await fetch(`http://127.0.0.1:${CHROME_PORT}/json/version`)).ok, 30000, 'Chrome');
 const page = await connect(undefined, CHROME_PORT);
 // Each stream the page opens, by URL: /api/chat/<conversation>/events names the conversation a turn went to.
