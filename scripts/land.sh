@@ -14,7 +14,7 @@ set -eu
 SELF=$(git hash-object "$0")   # this run's own script, to notice a newer one after the rebase
 # README.md is NOT here: nothing generates it. Its News block is written by the daily news run
 # (docs/decisions/0009), never by a lane, so a README conflict is a real one.
-GEN='^(docs/PARITY\.md|docs/images/(roadmap|journeys|hero)\.svg)$'
+GEN='^(docs/PARITY\.md|docs/images/(roadmap|journeys|hero)\.svg|app/src/gate/transcripts\.ts)$'
 REC='^parity/gate-(a|b)/[^/]+\.json$'
 branch=$(git rev-parse --abbrev-ref HEAD)
 [ "$branch" = main ] && { echo "land: on main; lanes land from their own branch (worktree)" >&2; exit 2; }
@@ -34,10 +34,11 @@ while in_rebase; do
     printf '%s\n' "$conflicted" | grep -E "$REC" | xargs git checkout --ours -- 2>/dev/null || true
     printf '%s\n' "$conflicted" | grep -E "$GEN" | xargs git checkout --theirs -- 2>/dev/null || true
     npm run -s docs
+    node scripts/transcript-scenes.mjs   # transcripts.ts is written from fixtures/states, not by docs
     git checkout -q -- README.md 2>/dev/null || true
     # docs rewrites every generated file, conflicted or not: stage them all, or --continue refuses.
     printf '%s\n' "$conflicted" | xargs git add --
-    git add docs/PARITY.md docs/images
+    git add docs/PARITY.md docs/images app/src/gate/transcripts.ts
   fi
   if GIT_EDITOR=true git rebase --continue >/dev/null 2>&1; then continue; fi
   [ -n "$(git diff --name-only --diff-filter=U)" ] && continue          # the next commit conflicts: settle it
