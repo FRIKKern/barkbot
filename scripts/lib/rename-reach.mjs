@@ -55,7 +55,9 @@ export async function renameReach({ check, ev, open, live, until, wait, stub, ba
   late.saved = nameOf(UMA);
   stub.failHeld.fail?.(); stub.failHeld = null;
   late.older = await ev(() => window.__olderRename); await wait(500);
-  Object.assign(late, { line: await ev(() => document.querySelector('.chat-error')?.textContent ?? null), header: (await live()).header, uma: nameOf(UMA) });
-  check("an older rename that fails after a newer one saved says nothing: no 'The new name was not saved' line shows and the header keeps the newer name (control: the older write was held, the newer one saved)",
-    late.held && late.newer === 'called' && late.saved === 'Newer' && late.older === 'called' && !/The new name was not saved/.test(late.line ?? '') && late.header === 'Newer' && late.uma === 'Newer', { late });
+  Object.assign(late, { line: await ev(() => document.querySelector('.chat-error')?.textContent ?? null), placeholder: (await live()).placeholder, uma: nameOf(UMA) });
+  // The header pill follows only the panel's own names (Shell), never a call past it; the page's
+  // composer follows the page's name, so it is what shows the newer name here.
+  check("an older rename that fails after a newer one saved says nothing: no 'The new name was not saved' line shows and the composer keeps the newer name (control: the older write was held, the newer one saved)",
+    late.held && late.newer === 'called' && late.saved === 'Newer' && late.older === 'called' && !/The new name was not saved/.test(late.line ?? '') && late.placeholder === 'Message Newer' && late.uma === 'Newer', { late });
 }

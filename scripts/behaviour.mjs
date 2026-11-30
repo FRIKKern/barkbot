@@ -1516,8 +1516,8 @@ else {
   await until(async () => !(await ev(() => !!document.querySelector('.working'))), 3000, 'the line to go').catch(() => {});
   say('turn_completed'); say('turn_completed'); say('turn_started'); say('item_started', textItem);
   await wait(400);
-  const kept = await ev(() => { const r = document.querySelector('.working'); return r ? (r.classList.contains('leaving') ? 'leaving' : 'shown') : 'gone'; });
-  check('a turn that ends twice, then a new turn: 400 ms on its working line is still shown, not leaving', kept === 'shown', { kept });
+  const twiceEnded = await ev(() => { const r = document.querySelector('.working'); return r ? (r.classList.contains('leaving') ? 'leaving' : 'shown') : 'gone'; });
+  check('a turn that ends twice, then a new turn: 400 ms on its working line is still shown, not leaving', twiceEnded === 'shown', { twiceEnded });
   say('turn_completed');
 
   // Scroll while a reply lands (QUALITY.md's budget row): the oracle stays 0 pt from the bottom for
