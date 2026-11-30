@@ -42,6 +42,8 @@ export async function voiceInput({ check, precondition, ev, open, base, page, wa
     return identifier;
   };
 
+  // Without the Page domain on, Chrome never runs a script added for new documents (turn-live.mjs).
+  await page.send('Page.enable');
   const fake = await live(FAKE);
   const start = await read();
   precondition('the live page has an empty Prompt, a Start voice input button, and the fake recognizer', start.prompt === '' && start.pressed !== 'missing' && !!start.voice, start);
