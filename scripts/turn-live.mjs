@@ -42,6 +42,33 @@ import { guardBeforeSend, sidOf } from './lib/host-guard.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : null);
+// Only the flags in the header above: a typo or a lone --pdf must not run the plain turn and write turn.json.
+{
+  const MODES = ['resume', 'approve', 'picture', 'file', 'question', 'tool', 'midreload'];
+  const VALUED = ['url', 'bot', 'reply-ms'];
+  const usage = (why) => {
+    console.error(`Live turn: ${why}`);
+    console.error(`usage: npm run turn:live -- [--url <app url>] [--bot <id>] [--reply-ms <ms>] [--${MODES.join(' | --')} | --file --pdf]`);
+    process.exit(2);
+  };
+  const seenFlags = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    const k = a.startsWith('--') ? a.slice(2) : null;
+    if (k === null || ![...MODES, ...VALUED, 'pdf'].includes(k)) usage(`unknown argument ${a}`);
+    if (seenFlags.includes(k)) usage(`--${k} given twice`);
+    seenFlags.push(k);
+    if (VALUED.includes(k)) {
+      const v = args[++i];
+      if (v === undefined || v.startsWith('--')) usage(`--${k} needs a value`);
+      if (k === 'url' && !/^https?:\/\/[^/\s]+/.test(v)) usage('--url needs an http(s) address');
+      if (k === 'reply-ms' && !(/^\d+$/.test(v) && Number(v) > 0)) usage('--reply-ms needs a whole number of milliseconds');
+    }
+  }
+  const modes = MODES.filter((m) => seenFlags.includes(m));
+  if (modes.length > 1) usage(`one mode at a time, not ${modes.map((m) => `--${m}`).join(' and ')}`);
+  if (seenFlags.includes('pdf') && !seenFlags.includes('file')) usage('--pdf goes with --file');
+}
 const freePort = () => new Promise((ok, no) => { const s = createServer().once('error', no).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 const APP_PORT = await freePort(), CHROME_PORT = await freePort();
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
