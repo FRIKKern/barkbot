@@ -242,7 +242,7 @@ await new Promise((ok) => httpServer((req, res) => {
     }
     // A read is scoped as Barkpark's (<session>/<sha256>): an id stored in another conversation is a 404.
     // It answers the type sniffed at the upload, as Barkpark does.
-    if (/^\/v1\/chat\/sessions\/[^/]+\/attachments\/[0-9a-f]{64}$/.test(req.url) && req.method === 'GET') { const [, , , , session, , id] = req.url.split('/'); const at = `${session}/${id}`; const held = stub.pictures.get(at); return held ? json(200, { attachment: { id, media_type: held.media_type, byte_size: Buffer.from(held.data, 'base64').length, data: held.data } }) : json(404, { error: { code: 'not_found', message: 'chat attachment not found' } }); }
+    if (/^\/v1\/chat\/sessions\/[^/]+\/attachments\/[0-9a-f]{64}$/.test(req.url) && req.method === 'GET') { const [, , , , session, , id] = req.url.split('/'); const at = `${session}/${id}`; const held = stub.pictures.get(at); if (held?.status) return json(held.status, { error: { code: 'internal_error', message: 'Barkpark failed' } }); return held ? json(200, { attachment: { id, media_type: held.media_type, byte_size: Buffer.from(held.data, 'base64').length, data: held.data } }) : json(404, { error: { code: 'not_found', message: 'chat attachment not found' } }); }
     if (/^\/v1\/chat\/sessions\/[^/]+\/messages(\?.*)?$/.test(req.url) && req.method === 'POST') {
       const m = JSON.parse(body);
       // Idempotency-Key as Barkpark answers it (PR #26689, plugs/idempotency.ex, bind_request: true):
