@@ -78,7 +78,8 @@ const anyShows = (v, b, k) => {
 const pinned = (e) => e.position === 'sticky' || e.position === 'fixed' || e.position === 'absolute';
 const opaque = (e) => rgba(e.style?.['background-color'])?.[3] === 1;
 // An absolute box (task-203972e3d5c7cd05, the lead's ruling) is scored as a box in the flow is when
-// its first opaque ancestor comes before any sticky or fixed one: it lies on that fill, unless
+// its first opaque ancestor comes before any pinned one (sticky, fixed or absolute: an absolute
+// ancestor's content can overlap anything, as #340's rule has it): it lies on that fill, unless
 // content can move under it there. Its own scroller ancestors (collect.mjs `scroll`) move it with
 // them, so they do not count. A scroller inside that opaque ancestor that is no ancestor of the box
 // and overlaps it can carry content under it: then behind is unknown. A scroller outside that
@@ -92,7 +93,7 @@ const overlaps = (a, b) => Math.min(a[0] + a[2], b[0] + b[2]) > Math.max(a[0], b
 const absoluteKnown = (els, e) => {
   if (!els.some((x) => x.scroll)) return false;
   const up = ancestors(els, e);
-  const fill = up.find((a) => opaque(a) || a.position === 'sticky' || a.position === 'fixed');
+  const fill = up.find((a) => opaque(a) || pinned(a));
   if (!fill || !opaque(fill)) return false;
   const mine = new Set([e, ...up]);
   return !els.some((x) => x.scroll && !mine.has(x) && ancestors(els, x).includes(fill) && !ancestors(els, x).includes(e) && overlaps(x.box, e.box));
