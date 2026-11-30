@@ -303,8 +303,30 @@ export function useConversation(sessionId: string | null, transport: Transport =
     setReady(false)
     setBotState(null)
     if (!sessionId) return
-    const es = new EventSource(transport.events(sessionId))
-    es.onopen = () => setReady(true)
+    // EventSource gives up for good on a non-200 answer (the route answers 404 when an ownership read
+    // fails, and passes Barkpark's own status on): the stream is reopened after a growing delay, 1s up
+    // to 16s, five tries, then the conversation's line says so. History replays from 0; land() dedups by seq.
+    const heard: [string, (e: Event) => void][] = []
+    const on = (type: string, f: (e: Event) => void) => heard.push([type, f])
+    let es: EventSource | null = null
+    let retry: ReturnType<typeof setTimeout> | undefined
+    let tries = 0
+    let gone = false
+    const open = () => {
+      const s = (es = new EventSource(transport.events(sessionId)))
+      for (const [type, f] of heard) s.addEventListener(type, f)
+      s.onopen = () => {
+        tries = 0
+        setReady(true)
+      }
+      s.onerror = () => {
+        setReady(false)
+        if (gone || s.readyState !== EventSource.CLOSED) return
+        s.close()
+        if (tries >= 5) return setError('The conversation stopped listening for replies. Reload the page to hear them.')
+        retry = setTimeout(open, 1000 * 2 ** tries++)
+      }
+    }
     const row = (e: Event) => {
       const m = JSON.parse((e as MessageEvent).data) as {seq: number; role: string; source_markdown?: string; inserted_at?: string; metadata?: Frame; attachments?: {id: string; media_type?: string; byte_size?: number | null; name?: string}[]}
       // A stored row names its pictures by id, and its text files and PDFs by id, type, size and name.
@@ -331,7 +353,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       if (['approval', 'plan', 'question'].includes(m.role) && meta?.approval_status === 'pending' && typeof meta.request_id === 'string')
         setAsk((a) => (a && !a.stored ? a : {...askOf(meta.request_id, String(meta.tool_name ?? 'a tool'), meta.input), stored: true}))
     }
-    es.addEventListener('message', row)
+    on('message', row)
     // Barkpark sends a stored row only when a stream opens (from the asked-for cursor), never as
     // it is written (seen live 2026-11-13). So after a turn heard from its middle, the rows are
     // asked for once more: the whole reply is among them, and a row already shown is not doubled.
@@ -342,7 +364,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       more.addEventListener('message', row)
       setTimeout(() => more.close(), 4000)
     }
-    es.addEventListener('chat', (e) => {
+    on('chat', (e) => {
       const f = JSON.parse((e as MessageEvent).data) as Frame
       if (import.meta.env.DEV) console.debug('[chat]', f.type, f.subtype ?? f.event?.type ?? '')
       if (f.type === 'system' && f.subtype === 'init') return show('')
@@ -390,7 +412,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       text.current = ''
       resume()
     }
-    es.addEventListener('runtime', (e) => {
+    on('runtime', (e) => {
       const ev = JSON.parse((e as MessageEvent).data) as Frame
       if (import.meta.env.DEV) console.debug('[runtime]', ev.kind)
       switch (ev.kind) {
@@ -461,7 +483,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
           return end()
       }
     })
-    es.addEventListener('exit', () => end())
+    on('exit', () => end())
     // The bot's state: Barkpark flips it when a turn starts and ends (Recorder → FleetHub). The
     // working row shows when the bot is Working, which the rail shows too (workingBots).
     const fleet = transport.fleet && !outside ? new EventSource(transport.fleet(sessionId)) : null
@@ -474,8 +496,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const f = JSON.parse((e as MessageEvent).data) as {session_id: string; agent_state: BotState}
       if (f.session_id === sessionId) take(f.agent_state)
     })
+    open()
     return () => {
-      es.close()
+      gone = true
+      clearTimeout(retry)
+      es?.close()
       again?.close()
       fleet?.close()
       bot.current = null
