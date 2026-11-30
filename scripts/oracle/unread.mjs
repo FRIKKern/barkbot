@@ -9,13 +9,19 @@
 import { writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { connect } from './cdp.mjs';
 import { execFileSync } from 'node:child_process';
-import { activeBot, ORACLE_BOT, run } from './recipes.mjs';
+import { activeBot, ORACLE_BOT, RECIPES, run } from './recipes.mjs';
 import { path } from '../lib/data.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
 const id = opt('id', `${new Date().toISOString().slice(0, 10)}-unread`);
 const from = opt('from', 'wait');
+const sending = opt('send', null);
+// A recipe that does not send would leave the run waiting 90 s for a dot that cannot come.
+if (sending && !RECIPES[sending]?.sends) {
+  console.error(`--send ${sending}: not a recipe that sends; sending recipes: ${Object.keys(RECIPES).filter((k) => RECIPES[k].sends).join(', ')}`);
+  process.exit(1);
+}
 const page = await connect();
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 if ((await activeBot(page)) !== ORACLE_BOT) throw new Error(`refusing: the open bot is not the throwaway "${ORACLE_BOT}" (O1)`);
@@ -46,7 +52,6 @@ const STEPS = {
 };
 const front = async () => { execFileSync('open', ['-a', 'Grok Bot']); await page.send('Page.bringToFront'); await wait(400); };
 const key = async (k, code) => { for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: code }); };
-const sending = opt('send', null);
 if (sending) Object.assign(STEPS, Object.fromEntries([
   ['wait', STEPS.wait], ['bring the window to the front', front], ['close Settings', () => key('Escape', 27)],
   ...Object.entries(STEPS).filter(([k]) => k !== 'wait'),
