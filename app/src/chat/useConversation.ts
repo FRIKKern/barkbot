@@ -493,6 +493,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
         case 'error':
         case 'process_failed':
         case 'protocol_error':
+          // Text the bot wrote before the failure lands, as it does before an ask; then the line.
+          whole()
           text.current = null
           started = tail = spoke = false
           setAsk(null)

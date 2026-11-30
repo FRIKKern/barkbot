@@ -1541,6 +1541,11 @@ else {
   await until(async () => (await replies()).length > 1, 5000, 'the next turn\'s reply').catch(() => {});
   const next = await replies();
   check('the next turn, heard from its start, lands live as before (control)', next.length === 2 && next[1] === 'Twice a day.', { next });
+  // A run that fails part way: the words it wrote land as a bubble, and the error line shows too.
+  say('turn_started'); say('item_started', textItem); say('text_delta', { native: { delta: 'half an answer' } }); say('error', { error: 'The run failed on purpose' });
+  await until(async () => (await replies()).length > 2, 5000, 'the cut-short reply').catch(() => {});
+  const cutShort = { replies: await replies(), line: await ev(() => document.querySelector('.chat-error')?.textContent ?? null) };
+  check('text then an error: the words land as a bubble and the error line shows (control: the line alone was all before)', cutShort.replies.length === 3 && cutShort.replies[2] === 'half an answer' && /failed on purpose/.test(cutShort.line ?? ''), cutShort);
 
   // The bot's own summary of the turn (Barkpark #26296: event runtime, kind status, once a turn
   // after turn_started and before the first text): the working line says it, as plain words.
