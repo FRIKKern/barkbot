@@ -49,7 +49,7 @@ read · one gesture · read ─────► fixtures/ and traces/
 ## Run it
 
 ```sh
-npm run check    # doc caps, links, items, fresh pictures, no secrets
+npm run check    # doc caps, links, items, fresh pictures, no secrets, inventory, one oracle version, gate records, host guard, transcript scenes, host enroll
 npm run board    # snapshot the Barkpark board (needs bp)
 npm run docs     # redraw the pictures and PARITY.md
 npm run gate     # Gate A and the inventory: the app against every captured oracle state
