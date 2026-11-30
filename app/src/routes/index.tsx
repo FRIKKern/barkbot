@@ -309,7 +309,9 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
 
   // The computer can stop and come back while the page is open: ask again every few seconds, for
   // whether it is reachable and when Barkpark last heard from it (Settings > Computer's "Last opened").
-  // A failed ask keeps the last answer (the page may be the thing that is offline).
+  // A failed ask keeps the last answer (the page may be the thing that is offline). A read can take
+  // longer than the 5 s between asks: each ask is numbered, and an answer older than one already
+  // applied (or from a computer the page has left) is dropped, so a slow answer never sets it back.
   const [online, setOnline] = useState(chat.host?.online ?? false)
   const [seen, setSeen] = useState(chat.host?.lastSeenAt ?? null)
   useEffect(() => {
@@ -317,8 +319,19 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
     setOnline(chat.host.online)
     setSeen(chat.host.lastSeenAt ?? null)
     const hostId = chat.host.id
-    const t = setInterval(() => void computerOnline({data: {hostId}}).then((h) => { setOnline(h.online); setSeen(h.lastSeenAt) }, () => {}), 5000)
-    return () => clearInterval(t)
+    let asked = 0
+    let applied = 0
+    let live = true
+    const t = setInterval(() => {
+      const n = ++asked
+      void computerOnline({data: {hostId}}).then((h) => {
+        if (!live || n <= applied) return
+        applied = n
+        setOnline(h.online)
+        setSeen(h.lastSeenAt)
+      }, () => {})
+    }, 5000)
+    return () => { live = false; clearInterval(t) }
   }, [chat.host])
   const offline = chat.host && !online ? `${name}'s computer is unreachable. Messages wait until it is back. Start it with: npm run host` : null
   // While a pick loads, this page still holds the bot it is leaving, but the panel already names the
