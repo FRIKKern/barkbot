@@ -2027,6 +2027,12 @@ else {
     const late = await viaDialog('Xan'); await wait(2000); stub.latePatch = null;
     const landed = { late, listed: listed(), dangling: dangling(), before: ids0 };
     check("Create's list add answer is lost and the add lands after Create's re-read: no id is left without a record, and the dialog says Barkpark did not say whether the bot was made, with Create off", landed.dangling.length === 0 && landed.listed.length === ids0.length + 1 && late.line === UNSURE && late.createOff === true, landed);
+    // A gateway answers the add 502: Barkpark may still be applying it, so it is read as no answer.
+    // The record is kept (the control above, a 500, drops it), and the dialog says so with Create off.
+    await fresh(); ids0 = [...listed()]; const keys0 = [...stub.prefs.keys()].filter((k) => k.startsWith('barkbot.bot.'));
+    stub.fail.set('PATCH barkbot.bots', 502); const gate = await viaDialog('Yra'); stub.fail.clear();
+    const kept502 = { gate, listed: listed(), dangling: dangling(), records: [...stub.prefs.keys()].filter((k) => k.startsWith('barkbot.bot.') && !keys0.includes(k)).map((k) => stub.prefs.get(k)?.name), before: ids0 };
+    check("a gateway answers Create's list add 502: the record is kept, no id is left without a record, and the dialog says Barkpark did not say whether the bot was made, never \"not made\", with Create off", JSON.stringify(kept502.records) === JSON.stringify(['Yra']) && kept502.dangling.length === 0 && JSON.stringify(kept502.listed) === JSON.stringify(ids0) && gate.line === UNSURE && gate.createOff === true, kept502);
   }
 
   // ── A slow but working Barkpark: a rename is saved (task-80e76dcfeebc7a1a) ──
