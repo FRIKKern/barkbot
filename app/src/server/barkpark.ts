@@ -49,7 +49,9 @@ export class BarkparkError extends Error {
  *  read that hangs costs it 8 s once, not the whole load, and is then a failed read on the caller's
  *  own failed-read path (the move-in takes nothing).
  *  Not bounded: anything that is not a GET (a message send, an upload, an answer, a pref write),
- *  since one with no answer may have been done and is judged so (a long turn is normal); the event
+ *  since one with no answer may have been done and is judged so (a long turn is normal), unless its
+ *  caller bounds it with its own signal: startChat's create is the one write with a time bound (past
+ *  READ_MS it says 'Send it again', and may leave an empty conversation behind); the event
  *  streams (bpStream); and a picture's bytes (`unbounded`): up to 3 MB on a slow link is not a hang,
  *  and it holds only that picture. */
 export const READ_MS = 8000
