@@ -63,7 +63,11 @@ const children = () => {
     const line = String(e.stderr ?? '').split('\n').map((l) => l.trim()).find(Boolean);
     stopWith(`could not read the host program's children over ssh: ${line ?? e.code ?? e.message}`);
   }
-  return Number(out.trim());
+  // Anything but a whole number (a login banner, an empty reply) would read as NaN, and every
+  // later comparison with NaN is false, so the checks on busy and left would pass unseen.
+  const text = out.trim();
+  if (!/^\d+$/.test(text)) stopWith(`the host program's child count over ssh was not a whole number: ${JSON.stringify(text.slice(0, 40))}`);
+  return Number(text);
 };
 
 const hosts = await bp.hosts().catch((e) => stopWith(e.message));
