@@ -21,6 +21,26 @@ export const ATTACH_EVENT = 'barkbot:attach'
 
 const FOUR_AT_MOST = 'A message takes four pictures and files at most'
 
+// Start voice input dictates with the browser's own speech recognition: words heard so far show in
+// Prompt as they come (interim), final ones stay. Each event carries every result of the session.
+type Recognizer = {
+  continuous: boolean
+  interimResults: boolean
+  lang: string
+  start(): void
+  stop(): void
+  abort(): void
+  onresult: ((e: {results: ArrayLike<ArrayLike<{transcript: string}>>}) => void) | null
+  onerror: ((e: {error: string}) => void) | null
+  onend: (() => void) | null
+}
+const recognizerClass = () => {
+  const w = window as unknown as {SpeechRecognition?: new () => Recognizer; webkitSpeechRecognition?: new () => Recognizer}
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition
+}
+const NO_VOICE = 'Voice input is not available in this browser'
+const VOICE_REFUSED = 'Voice input needs the microphone, and it was refused'
+
 /** Why a pick was not all taken: one sentence per reason, naming every file it refused, in the order
  *  first met, so no refusal of a pick hides another. */
 const REASONS = {
@@ -90,6 +110,10 @@ export function Composer({placeholder, onSend, disabled, start, beside}: {placeh
   // line, never in its place: after a send with no answer that line is the only word that it may have
   // gone (task-e1fc137f265fbe22).
   const [note, setNote] = useState<string | null>(null)
+  // Dictation: the recognizer listening now, and why it could not listen (no recognizer, no microphone).
+  const recognizer = useRef<Recognizer | null>(null)
+  const [listening, setListening] = useState(false)
+  const [voiceLine, setVoiceLine] = useState<string | null>(null)
   // The refusals the note names, kept across picks still being read: a late refusal of an earlier
   // pick joins the later pick's, never writes over it, and a pick that starts while another is read
   // keeps what that one refused already. `reading`: how many picks are being read now.
@@ -104,7 +128,7 @@ export function Composer({placeholder, onSend, disabled, start, beside}: {placeh
   // four at most, still saying what it said before, and Enter sends nothing until some are taken out.
   const over = pictures.length + files.length > MAX_ATTACHMENTS
   // Four at most (once, if the note does not say it already), then the pick's note, then the send's line.
-  const shown = [over && !note?.includes(FOUR_AT_MOST) ? FOUR_AT_MOST : null, note, said].filter(Boolean).join('. ') || null
+  const shown = [over && !note?.includes(FOUR_AT_MOST) ? FOUR_AT_MOST : null, voiceLine, note, said].filter(Boolean).join('. ') || null
   // Each send's number. What comes back unsent goes after what came back from an earlier send and
   // before what came back from a later one, so two sends on their way at once read back in the order
   // they were sent, whichever answer comes first; what was typed or attached since stays after them.
@@ -227,7 +251,70 @@ export function Composer({placeholder, onSend, disabled, start, beside}: {placeh
       }
     }
   }
+  // A second press or leaving Prompt stops listening and keeps what was heard (late final words still
+  // land); Enter or a send aborts it, so nothing heard after lands in the emptied box.
+  const stopVoice = (how: 'stop' | 'abort' = 'stop') => {
+    const r = recognizer.current
+    if (!r) return
+    recognizer.current = null
+    setListening(false)
+    r[how]()
+  }
+  useEffect(() => () => recognizer.current?.abort(), [])
+  const startVoice = () => {
+    const el = box.current
+    if (!el || !onSend || disabled) return
+    const Rec = recognizerClass()
+    if (!Rec) return setVoiceLine(NO_VOICE)
+    setVoiceLine(null)
+    // Heard words go after what is typed: at the end of the last paragraph, or in a new one in an
+    // empty box (put in at the first word, so the placeholder stays until then).
+    const last = el.lastChild
+    const into = el.innerText.trim() ? (last instanceof HTMLElement && /^(P|DIV)$/.test(last.tagName) ? last : el) : null
+    const fresh = into ? null : document.createElement('p')
+    const gap = into && !/\s$/.test(into.textContent ?? '') ? ' ' : ''
+    const spoken = document.createTextNode('')
+    ;(into ?? (fresh as HTMLElement)).appendChild(spoken)
+    let placed = !!into
+    const r = new Rec()
+    r.continuous = true
+    r.interimResults = true
+    r.lang = navigator.language
+    r.onresult = (e) => {
+      const heard = Array.from(e.results, (x) => x[0]?.transcript ?? '').join('').trim()
+      if (!placed && fresh && heard) {
+        if (el.innerText.trim()) el.append(fresh)
+        else el.replaceChildren(fresh)
+        placed = true
+      }
+      if (!el.contains(spoken)) return // the words were sent or taken out meanwhile
+      spoken.data = heard ? gap + heard : ''
+      setDraft(!!el.innerText.trim())
+      setWords(read(el))
+    }
+    r.onerror = (e) => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed' || e.error === 'audio-capture') setVoiceLine(VOICE_REFUSED)
+    }
+    r.onend = () => {
+      if (recognizer.current !== r) return
+      recognizer.current = null
+      setListening(false)
+    }
+    try {
+      r.start()
+    } catch {
+      return setVoiceLine(NO_VOICE)
+    }
+    recognizer.current = r
+    setListening(true)
+    // Listening follows Prompt: the caret goes to its end, so leaving Prompt stops it.
+    el.focus()
+    const sel = window.getSelection()
+    sel?.selectAllChildren(el)
+    sel?.collapseToEnd()
+  }
   const submit = async () => {
+    stopVoice('abort')
     const el = box.current
     if (!el || !onSend || disabled) return
     const text = read(el)
@@ -305,6 +392,7 @@ export function Composer({placeholder, onSend, disabled, start, beside}: {placeh
             setDraft(!!el.innerText.trim())
             setWords(read(el))
           }}
+          onBlur={() => stopVoice()}
           onPaste={(e) => {
             // A pasted picture or file is attached; pasted words go in as words.
             const files = [...e.clipboardData.files]
@@ -320,6 +408,8 @@ export function Composer({placeholder, onSend, disabled, start, beside}: {placeh
         <Round
           label="Start voice input"
           area="mic"
+          pressed={listening || undefined}
+          onClick={() => (recognizer.current ? stopVoice() : startVoice())}
           tip={
             <>
               Click or hold <Keys keys={['⌘', 'D']} /> to dictate
@@ -340,11 +430,11 @@ export function Composer({placeholder, onSend, disabled, start, beside}: {placeh
   )
 }
 
-function Round({label, area, tip, voice, popup, onClick, children}: {label: string; area: string; tip?: ReactNode; voice?: boolean; popup?: 'menu'; onClick?: () => void; children: ReactNode}) {
+function Round({label, area, tip, voice, popup, pressed, onClick, children}: {label: string; area: string; tip?: ReactNode; voice?: boolean; popup?: 'menu'; pressed?: boolean; onClick?: () => void; children: ReactNode}) {
   const h = useHover()
   return (
     <>
-      <button className={`round round-${area}${voice ? ' voice' : ''}`} aria-label={label} aria-haspopup={popup} onMouseDown={(e) => e.preventDefault()} onClick={onClick} {...h.on}>
+      <button className={`round round-${area}${voice ? ' voice' : ''}`} aria-label={label} aria-haspopup={popup} aria-pressed={pressed} onMouseDown={(e) => e.preventDefault()} onClick={onClick} {...h.on}>
         {children}
       </button>
       {tip && <Tooltip box={h.box}>{tip}</Tooltip>}
