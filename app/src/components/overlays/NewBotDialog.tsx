@@ -83,8 +83,9 @@ export function NewBotDialog({onClose, onCreate, pick}: {onClose?: () => void; o
             <span className="new-bot-preview" style={{color: fill}}>
               <Shape name={shape} size={96} />
             </span>
-            <input aria-label="Bot name" className="new-bot-name" autoFocus maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
-            <CharacterLooks shape={shape} colour={colour} onShape={setShape} onColour={setColour} />
+            {/* While `retry` is kept, a landed record is adopted as first saved: the name and looks stay as sent. */}
+            <input aria-label="Bot name" className="new-bot-name" autoFocus maxLength={200} readOnly={!!retry} value={name} onChange={(e) => setName(e.target.value)} />
+            <CharacterLooks shape={shape} colour={colour} onShape={setShape} onColour={setColour} disabled={!!retry} />
           </div>
         </div>
         <div className="dialog-foot">
@@ -108,11 +109,13 @@ export function CharacterLooks({
   colour,
   onShape,
   onColour,
+  disabled,
 }: {
   shape: string
   colour: string
   onShape: (s: string) => void
   onColour: (c: string) => void
+  disabled?: boolean
 }) {
   return (
     <div className="new-bot-looks">
@@ -120,7 +123,7 @@ export function CharacterLooks({
         {shapeRows.map((row) => (
           <div key={row[0]} className="shape-row">
             {row.map((s) => (
-              <button key={s} aria-label={`${s} character shape`} aria-pressed={s === shape} className="shape-btn" onClick={() => onShape(s)}>
+              <button key={s} aria-label={`${s} character shape`} aria-pressed={s === shape} className="shape-btn" disabled={disabled} onClick={() => onShape(s)}>
                 <span>
                   <Shape name={s} size={36} />
                 </span>
@@ -132,7 +135,7 @@ export function CharacterLooks({
       </div>
       <div aria-label="Character color" className="swatches">
         {colours.map(([c, rgb]) => (
-          <button key={c} aria-label={`${c} character color`} aria-pressed={c === colour} className="swatch" onClick={() => onColour(c)}>
+          <button key={c} aria-label={`${c} character color`} aria-pressed={c === colour} className="swatch" disabled={disabled} onClick={() => onColour(c)}>
             <span style={{background: rgb}} />
           </button>
         ))}
