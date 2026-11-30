@@ -90,12 +90,22 @@ try {
 } finally {
   // Whatever happened, the bot ends up named ORACLE_BOT again.
   let s = await read();
+  let problem = null;
   if (s.value !== ORACLE_BOT || s.header !== ORACLE_BOT) {
-    await click(await center()); await selectAll(); await page.send('Input.insertText', { text: ORACLE_BOT }); await wait(300); await key('Enter'); await wait(1500);
-    s = await read();
+    try {
+      await click(await center()); await selectAll(); await page.send('Input.insertText', { text: ORACLE_BOT }); await wait(300); await key('Enter'); await wait(1500);
+    } catch (e) { problem = e.message; }
+    s = await read().catch(() => ({ value: null, header: null }));
   }
   trace.restored = { value: s.value, header: s.header };
   writeFileSync(path(`traces/${trace.id}.json`), JSON.stringify(trace, null, 1) + '\n');
   console.log(`traces/${trace.id}.json · restored: value=${s.value} header=${s.header}`);
+  if (s.value !== ORACLE_BOT || s.header !== ORACLE_BOT) {
+    // A bot left with another name must not read as a pass.
+    process.exitCode = 1;
+    console.error(`\n!!! NOT PUT BACK. The bot's name field reads "${s.value}" and its header "${s.header}", both should read "${ORACLE_BOT}".`);
+    if (problem) console.error(`!!! ${problem}`);
+    console.error(`!!! Rename it back by hand in Grok Bot: details panel, Bot name field, type "${ORACLE_BOT}", press Enter.\n`);
+  }
   page.close();
 }
