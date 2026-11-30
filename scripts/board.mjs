@@ -6,8 +6,25 @@ import { writeFileSync, readFileSync } from 'node:fs';
 import { path } from './lib/data.mjs';
 
 const { goal } = JSON.parse(readFileSync(path('.barkpark.json'), 'utf8'));
-const raw = execFileSync('bp', ['task', 'get', goal, '-o', 'json'], { encoding: 'utf8' });
-const children = JSON.parse(raw).children || [];
+const fail = (msg) => {
+  console.error(`board: ${msg}`);
+  process.exit(1);
+};
+let raw;
+try {
+  // Pipe stderr so a refused call is reported as one line, not bp's whole output.
+  raw = execFileSync('bp', ['task', 'get', goal, '-o', 'json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+} catch (e) {
+  if (e.code === 'ENOENT') fail('bp not found (install it)');
+  const first = String(e.stderr || '').split('\n').map((l) => l.trim()).find(Boolean) || e.message;
+  fail(`bp task get ${goal} failed: ${first}`);
+}
+let children;
+try {
+  children = JSON.parse(raw).children || [];
+} catch {
+  fail('bp did not return JSON');
+}
 
 const slices = {};
 for (const c of children) {
