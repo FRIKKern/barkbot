@@ -36,6 +36,7 @@ import { railPreview } from './lib/rail-preview.mjs';
 import { botLooks } from './lib/bot-looks.mjs';
 import { avatarSave } from './lib/avatar-save.mjs';
 import { renameReach } from './lib/rename-reach.mjs';
+import { nameLength } from './lib/name-length.mjs';
 import { createOnce } from './lib/create-once.mjs';
 import { createLost } from './lib/create-lost.mjs';
 import { retryAdopt } from './lib/retry-adopt.mjs';
@@ -2158,6 +2159,9 @@ else {
 
   console.log("Behaviour · Home's own rename save, reached past the panel (the live page, task-42a9dd8ec9408de2)");
   await renameReach({ check, ev, open, live, until, wait, stub, base, nameIn, freshStore, host, rec, HOST_ID, click, key, page });
+
+  console.log("Behaviour · a bot name's 200-character limit, counted trimmed (Create, Rename, both fields)");
+  await nameLength({ check, ev, open, live, until, wait, stub, base, freshStore, host, rec, HOST_ID, openDialog, press });
 
   // ── Create's two writes end in step whatever answer is lost (task-4338079c878d4cc7) ──
   console.log("Behaviour · Create's list add with a lost answer (the live page, against the stand-in Barkpark)");
