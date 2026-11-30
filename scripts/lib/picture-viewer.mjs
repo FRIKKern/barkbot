@@ -87,6 +87,30 @@ export async function pictureViewer({ check, precondition, ev, open, base, until
   const afterAttach = await seen();
   check('Attach files with the viewer open clicks one file input, the main composer\'s, never the viewer\'s (both were clicked before), and the viewer stays open',
     !!attachAt && chosen.length === 1 && chosen[0] === true && afterAttach.open, { attachAt, chosen, afterAttach });
+  // A PNG dropped on the viewer's box and one pasted in its prompt are taken by neither box: the
+  // viewer's cannot send (it showed a chip before), and the main composer gains no chip either.
+  const chips = () => ev(() => ({
+    viewer: document.querySelectorAll('[role=dialog].viewer .composer-attachments, [role=dialog].viewer .composer-refused').length,
+    main: document.querySelectorAll('.convo > .composer-wrap .composer-attachments > *').length,
+  }));
+  const chips0 = await chips();
+  const given = await ev((b64) => {
+    const comp = document.querySelector('[role=dialog].viewer .composer');
+    const prompt = document.querySelector('[role=dialog].viewer .prompt');
+    if (!comp || !prompt) return null;
+    const png = () => { const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'dropped.png', { type: 'image/png' })); return dt; };
+    comp.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: png() }));
+    const drop = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: png() });
+    comp.dispatchEvent(drop);
+    prompt.focus();
+    const paste = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: png() });
+    prompt.dispatchEvent(paste);
+    return { drop: drop.defaultPrevented, files: paste.clipboardData?.files.length };
+  }, PNG.toString('base64'));
+  await new Promise((ok) => setTimeout(ok, 300));
+  const chips1 = await chips();
+  check('a PNG dropped on the viewer\'s box and one pasted in its prompt add no chip and no refusal line there, and the main composer gains no chip (the viewer\'s box showed a chip before)',
+    !!given && given.files === 1 && chips1.viewer === 0 && chips1.main === chips0.main && (await seen()).open, { chips0, given, chips1 });
   // An Escape that ends an input method's word in the viewer's box drops the word only; the plain
   // Escape below closing the viewer is the control.
   const composed = await ev(() => {
