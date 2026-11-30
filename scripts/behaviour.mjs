@@ -1532,6 +1532,13 @@ else {
   const said = await line();
   const html = await ev(() => !!document.querySelector('.work-label b'));
   check('a status event shows its words on the working line, as text and not markup (control: before it the line has none)', bare === '' && said === 'Explaining <b>ocean</b> tides' && !html, { bare, said, html });
+  // 59 letters then an emoji (two UTF-16 units): a cut at 60 units would leave a lone surrogate.
+  const longer = 'a'.repeat(59) + '\u{1F30A}';
+  say('status', { native: { kind: 'status', label: longer + ' and more' } });
+  await until(async () => (await line()) !== said, 3000, 'the longer label').catch(() => {});
+  const cut = await line();
+  const half = typeof cut === 'string' && (/\uFFFD/.test(cut) || /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(cut));
+  check('a status of 59 letters and an emoji shows the emoji whole: the line stops at 60 characters, no half emoji and no replacement box', cut === longer && !half, { cut, half });
   say('item_started', textItem); say('text_delta', { native: { delta: 'The moon pulls.' } });
   await until(async () => (await line()) === 'Typing…', 3000, 'Typing…').catch(() => {});
   say('status', { native: { kind: 'status', label: 'Too late' } });

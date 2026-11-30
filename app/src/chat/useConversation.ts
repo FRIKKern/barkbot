@@ -441,10 +441,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
         case 'status': {
           // The bot's own summary of the turn ("Explaining ocean tides"), once a turn, before its
           // first text (Barkpark #26296): the working line says it. Plain words, 60 at most; one
-          // that comes after the text has started is ignored, so it never covers "Typing…".
+          // that comes after the text has started is ignored, so it never covers "Typing…". Cut by
+          // code points, so an emoji across the 60th never leaves half of itself as a box.
           const label = ev.native?.label ?? ev.label
           if (typeof label !== 'string' || spoke) return
-          const words = label.replace(/\s+/g, ' ').trim().slice(0, 60)
+          const words = Array.from(label.replace(/\s+/g, ' ').trim()).slice(0, 60).join('').trim()
           if (words) show(words)
           return
         }
