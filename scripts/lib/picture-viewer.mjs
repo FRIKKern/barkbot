@@ -75,6 +75,18 @@ export async function pictureViewer({ check, precondition, ev, open, base, until
   await key('Escape');
   const afterMenu = { menu: await menu(), ...(await seen()) };
   check('Escape with the viewer\'s composer menu open closes only the menu: the viewer stays open with focus in it (control: the menu was up)', menuUp && !afterMenu.menu && afterMenu.open && afterMenu.focus !== null, { menuUp, afterMenu });
+  // An Escape that ends an input method's word in the viewer's box drops the word only; the plain
+  // Escape below closing the viewer is the control.
+  const composed = await ev(() => {
+    const box = document.querySelector('[role=dialog].viewer .prompt');
+    if (!box) return null;
+    box.focus();
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', isComposing: true, bubbles: true, cancelable: true }));
+    return document.activeElement === box;
+  });
+  await new Promise((ok) => setTimeout(ok, 50));
+  const afterComposing = await seen();
+  check('an Escape that ends an input method\'s word in the viewer\'s box (isComposing) leaves the viewer open (it closed before)', composed === true && afterComposing.open, { composed, afterComposing });
   await key('Escape');
   v = await seen();
   check('Escape closes the viewer: focus is back on the tile pressed and the main composer shows again', wasOpen && !v.open && v.tile === 1 && v.main === 'visible', { v });
