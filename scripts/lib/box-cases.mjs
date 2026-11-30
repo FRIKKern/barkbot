@@ -77,7 +77,25 @@ const anyShows = (v, b, k) => {
 // same). With no `position` (the oracle's 1.2.3 captures) nothing is an overlay.
 const pinned = (e) => e.position === 'sticky' || e.position === 'fixed' || e.position === 'absolute';
 const opaque = (e) => rgba(e.style?.['background-color'])?.[3] === 1;
+// An absolute box (task-203972e3d5c7cd05, the lead's ruling) is scored as a box in the flow is when
+// its first opaque ancestor comes before any sticky or fixed one: it lies on that fill, unless
+// content can move under it there. Its own scroller ancestors (collect.mjs `scroll`) move it with
+// them, so they do not count. A scroller inside that opaque ancestor that is no ancestor of the box
+// and overlaps it can carry content under it: then behind is unknown. A scroller outside that
+// ancestor is under the fill, so it does not count. With no opaque ancestor first, it stays unknown.
+// Known blind spot: the capture keeps no `relative`, so an absolute box's containing block is not
+// in it. One outside an ancestor scroller keeps the box still while that scroller's content moves
+// under it, and this reads it as moving with it.
+const overlaps = (a, b) => Math.min(a[0] + a[2], b[0] + b[2]) > Math.max(a[0], b[0]) && Math.min(a[1] + a[3], b[1] + b[3]) > Math.max(a[1], b[1]);
+const absoluteKnown = (els, e) => {
+  const up = ancestors(els, e);
+  const fill = up.find((a) => opaque(a) || a.position === 'sticky' || a.position === 'fixed');
+  if (!fill || !opaque(fill)) return false;
+  const mine = new Set([e, ...up]);
+  return !els.some((x) => x.scroll && !mine.has(x) && ancestors(els, x).includes(fill) && !ancestors(els, x).includes(e) && overlaps(x.box, e.box));
+};
 const knownBehind = (els, e, page) => {
+  if (e.position === 'absolute') return absoluteKnown(els, e);
   if (pinned(e)) return false;
   for (const a of ancestors(els, e)) { if (opaque(a)) return true; if (pinned(a)) return false; }
   return !!page;
