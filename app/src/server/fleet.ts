@@ -8,7 +8,8 @@
 // entry only {session_id, agent_state}, and only for a session that is ours (ourSessions). Every
 // other event, field and session is dropped. `id:` lines go out with the frames that keep them, so
 // a reconnect resumes (Barkpark replays from the cursor, and the replay is cut the same way).
-// Comments (`: keepalive`) go out as they are.
+// A comment-only block goes out as one `: keepalive` line, whatever its text, and any `id:` with it
+// is not kept.
 import {ourSessions} from './own-session'
 
 type Frame = {id?: string; event?: string; data: string[]; comment: boolean}
