@@ -102,7 +102,7 @@ export function Viewer({viewing, onClose}: {viewing: Viewing; onClose: () => voi
           {viewing.ids.map((id, i) => {
             const thumb = viewing.picture(id)
             return (
-              <button key={id} className={`viewer-thumb${i === at ? ' on' : ''}`} aria-label={`View media ${i + 1} of ${total}`} aria-current={i === at ? 'true' : undefined} onClick={() => setAt(i)}>
+              <button key={i} className={`viewer-thumb${i === at ? ' on' : ''}`} aria-label={`View media ${i + 1} of ${total}`} aria-current={i === at ? 'true' : undefined} onClick={() => setAt(i)}>
                 {thumb && <img src={thumb} alt="" />}
               </button>
             )
