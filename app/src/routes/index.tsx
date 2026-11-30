@@ -365,7 +365,7 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
         ) : (
           <div className="transcript">
             <p className="chat-note">
-              {name} has no computer yet. Enroll one: <code>npm run host:enroll</code>, then <code>npm run host</code>.{' '}
+              {name} has no computer yet: none named {chat.wants ?? 'BarkBot Mac'} is enrolled. Enroll one: <code>npm run host:enroll</code>, then <code>npm run host</code>.{' '}
               <button className="link" onClick={() => router.invalidate()}>Check again</button>
             </p>
           </div>

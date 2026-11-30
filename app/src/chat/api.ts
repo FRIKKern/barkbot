@@ -17,8 +17,9 @@ export type Host = {id: string; name: string; online: boolean; lastSeenAt?: stri
 export type ChatBot = {id: string; name: string; main?: boolean}
 /** The bots in rail order, the open one (`botId`, `bot` its name), its computer and its conversation,
  *  a plain line when a preference could not be read or saved (`notice`), and each bot's conversation
- *  by bot id (`sessions`: only sessions checked as the caller's own, for Working and Unread per tile). */
-export type Chat = {bots: ChatBot[]; botId: string; bot: string; host: Host | null; sessionId: string | null; startedAt: string | null; notice: string | null; sessions: Record<string, string>}
+ *  by bot id (`sessions`: only sessions checked as the caller's own, for Working and Unread per tile),
+ *  and, with no computer, the name of the one it looks for (`wants`). */
+export type Chat = {bots: ChatBot[]; botId: string; bot: string; host: Host | null; sessionId: string | null; startedAt: string | null; notice: string | null; sessions: Record<string, string>; wants?: string}
 
 type RawSession = {id: string; execution_target: string; execution_host_id?: string | null; inserted_at: string; status: string; created_by?: string | null}
 
@@ -118,7 +119,7 @@ export const loadChat = createServerFn({method: 'GET'})
   const todays = legacy.ok ? (legacy.v ?? BOT_NAME()) : BOT_NAME()
   if (!host) {
     // No computer: no record can be made (a bot names its computer). Today's name, nothing written.
-    return {bots: [{id: 'no-computer', name: todays, main: true}], botId: 'no-computer', bot: todays, host: null, sessionId: null, startedAt: null, notice: null, sessions: {}}
+    return {bots: [{id: 'no-computer', name: todays, main: true}], botId: 'no-computer', bot: todays, host: null, sessionId: null, startedAt: null, notice: null, sessions: {}, wants: HOST_NAME()}
   }
   const sessions = await ownSessions()
   const onHost = sessions.filter((s) => s.execution_host_id === host.id).sort((a, b) => b.inserted_at.localeCompare(a.inserted_at))
