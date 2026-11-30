@@ -5,7 +5,7 @@
 #   npm run host                   run the host in this terminal; keep it open while the bot works
 #   npm run host:install-agent     run the host as a LaunchAgent instead: it starts at login, restarts on failure,
 #                                  and needs no terminal (-- --replace stops a host already running in a terminal)
-#   npm run host:agent-status      is the LaunchAgent installed, loaded, running; where its logs are
+#   npm run host:agent-status      is the LaunchAgent installed, loaded, running; its last exit code; where its logs are
 #   npm run host:uninstall-agent   stop the LaunchAgent and remove it
 # Tested without launchd by scripts/test-host-agent.sh.
 set -eu
@@ -134,7 +134,7 @@ usage: host.sh <command>   (npm run host:<command>; run is plain npm run host)
                                --again enrolls anew over an enrollment already in place
   run                          run the host in this terminal; keep it open while the bot works (the default)
   install-agent [--replace]    run the host as a LaunchAgent: starts at login, restarts on failure, no terminal
-  agent-status                 is the LaunchAgent installed, loaded, running; where its logs are
+  agent-status                 is the LaunchAgent installed, loaded, running; its last exit code; where its logs are
   uninstall-agent              stop the LaunchAgent and remove it
   help                         print this list (also -h, --help)
 USAGE
