@@ -496,13 +496,13 @@ export const answerQuestion = createServerFn({method: 'POST'})
     return {answered: true}
   })
 
-/** Saves the bot's new name. Details never sends an empty one (it puts the old name back); this
- *  refuses one anyway, so no path can save a blank bot. */
+/** Saves the bot's new name, trimmed as Create trims it. Details never sends an empty one (it puts
+ *  the old name back); this refuses one anyway, so no path can save a blank bot. */
 const NOT_KEPT = 'This bot is not saved yet, so its name is not kept'
 export const renameBot = createServerFn({method: 'POST'})
   .validator((d: {id: string; name: unknown}) => {
     if (!validName(d.name)) throw new Error('A bot name is 1 to 200 characters')
-    return {id: d.id, name: d.name}
+    return {id: d.id, name: d.name.trim()}
   })
   .handler(async ({data}) => {
     // The bot's own key, and only a record that is the caller's own: nothing else is written. The
