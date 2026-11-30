@@ -229,15 +229,6 @@ async function minter(): Promise<(i: number) => string> {
   return (i) => given[i] ?? randomUUID()
 }
 
-/** Create in the New Bot dialog: a new bot on the enrolled computer, with an empty conversation
- *  that Barkpark makes on its first message (startChat saves it), so a failed Create leaves no
- *  session behind. Its record is written whole first, its id added to the list last, so a bot
- *  shows only once it is whole; if the add fails the record is removed again. It is refused, with
- *  nothing written, when no computer is enrolled (a bot works on a computer) or when the list
- *  holds as many ids as one load reads (READ_CAP) once the ids proven to have no record are gone
- *  (roomFor).
- *  Its first conversation asks for its own folder on the computer (botFolder), one no listed bot
- *  works in (freshId). */
 // A full list can hold ids that show no bot, and the cap counts the bots that show
 // (task-c95974b430641fe6). An id whose record read answered "unset" is proven gone (a record is
 // whole before its id is listed): it leaves the list, and if that makes room the bot is made. A
@@ -282,6 +273,15 @@ async function roomFor(ids: string[]): Promise<string[]> {
 // proves nothing, so Create answers `retry` with that bot's id, never "not made" (task-acd834992251353b).
 const lost = (e: unknown) => !(e instanceof BarkparkError) || [502, 503, 504].includes(e.status)
 
+/** Create in the New Bot dialog: a new bot on the enrolled computer, with an empty conversation
+ *  that Barkpark makes on its first message (startChat saves it), so a failed Create leaves no
+ *  session behind. Its record is written whole first, its id added to the list last, so a bot
+ *  shows only once it is whole; if the add fails the record is removed again. It is refused, with
+ *  nothing written, when no computer is enrolled (a bot works on a computer) or when the list
+ *  holds as many ids as one load reads (READ_CAP) once the ids proven to have no record are gone
+ *  (roomFor).
+ *  Its first conversation asks for its own folder on the computer (botFolder), one no listed bot
+ *  works in (freshId). */
 export const createBot = createServerFn({method: 'POST'})
   .validator((d: {name: unknown; shape?: unknown; colour?: unknown; retry?: unknown}) => {
     if (!validName(d.name)) throw new Error('a bot name is 1 to 200 characters')
@@ -392,6 +392,25 @@ export const startChat = createServerFn({method: 'POST'})
 /** What a message names: a picture by its id, a text file or PDF by its id and its name. */
 export type AttachmentRef = string | {id: string; name: string}
 
+/** A refusal Barkpark gives before the turn goes: the message was surely not sent. */
+const refusedBeforeSending = (e: BarkparkError) =>
+  (e.status >= 400 && e.status < 500) || (e.status === 503 && (e.code === 'runtime_capacity' || e.code === 'runtime_unavailable'))
+
+/** Whether Barkpark shows this conversation as made with a bot folder. A failed read: no. */
+async function askedForFolder(id: string): Promise<boolean> {
+  try {
+    const s = await bp<{bot_folder?: unknown}>(`/v1/chat/sessions/${encodeURIComponent(id)}?since=${NO_MESSAGES}`)
+    return typeof s.bot_folder === 'string' && s.bot_folder !== ''
+  } catch {
+    return false
+  }
+}
+
+/** Barkpark's own 5xx (its error envelope): its key is not remembered, so the same key runs again. */
+const ownFiveHundred = (e: unknown) => e instanceof BarkparkError && e.status >= 500 && !e.code.startsWith('http_')
+const IN_USE_MS = 1000
+const IN_USE_TRIES = 8
+
 /** Sends one message. A computer that cannot take what it names (Barkpark's 422
  *  host_cannot_receive_attachments), or cannot run the conversation as asked (422 chat_unsupported:
  *  for a bot's own folder, a chat host too old to run a bot in its folder), is answered as
@@ -412,25 +431,6 @@ export type AttachmentRef = string | {id: string; name: string}
  *  every IN_USE_MS up to IN_USE_TRIES; then it is `unsure`, safe. A 422 reused means this key was
  *  first used for other words and ran nothing for these: they go once more under a new key. The
  *  answer names the key it is under, so the page keeps that one with the words. */
-/** A refusal Barkpark gives before the turn goes: the message was surely not sent. */
-const refusedBeforeSending = (e: BarkparkError) =>
-  (e.status >= 400 && e.status < 500) || (e.status === 503 && (e.code === 'runtime_capacity' || e.code === 'runtime_unavailable'))
-
-/** Whether Barkpark shows this conversation as made with a bot folder. A failed read: no. */
-async function askedForFolder(id: string): Promise<boolean> {
-  try {
-    const s = await bp<{bot_folder?: unknown}>(`/v1/chat/sessions/${encodeURIComponent(id)}?since=${NO_MESSAGES}`)
-    return typeof s.bot_folder === 'string' && s.bot_folder !== ''
-  } catch {
-    return false
-  }
-}
-
-/** Barkpark's own 5xx (its error envelope): its key is not remembered, so the same key runs again. */
-const ownFiveHundred = (e: unknown) => e instanceof BarkparkError && e.status >= 500 && !e.code.startsWith('http_')
-const IN_USE_MS = 1000
-const IN_USE_TRIES = 8
-
 export const sendMessage = createServerFn({method: 'POST'})
   .validator((d: {id: string; content: string; attachments?: AttachmentRef[]; key?: string}) => d)
   .handler(async ({data}): Promise<{accepted: true; key?: string; replay?: boolean} | {refused: string} | {failed: string} | {unsure: string; again: 'safe' | 'look'; key?: string}> => {
@@ -521,9 +521,9 @@ export const answerQuestion = createServerFn({method: 'POST'})
     return answerOnce(`/v1/chat/sessions/${encodeURIComponent(data.id)}/answer`, {request_id: data.requestId, answers: data.answers})
   })
 
+const NOT_KEPT = 'This bot is not saved yet, so its name is not kept'
 /** Saves the bot's new name, trimmed as Create trims it. Details never sends an empty one (it puts
  *  the old name back); this refuses one anyway, so no path can save a blank bot. */
-const NOT_KEPT = 'This bot is not saved yet, so its name is not kept'
 export const renameBot = createServerFn({method: 'POST'})
   .validator((d: {id: string; name: unknown}) => {
     if (!validName(d.name)) throw new Error('A bot name is 1 to 200 characters')
