@@ -1,7 +1,7 @@
 // The two menus: Composer actions (opened by the composer's + button) and Account (opened by
 // the rail's account button). Measured on fixtures/states/oracle-{composer,account}-menu.json.
-// Rows that would leave the app (Attach files, Teach a task, Log out ...) render 1:1 and do
-// nothing yet (0005).
+// Attach files opens the sending composer's file chooser. Rows that would leave the app
+// (Teach a task, Log out ...) render 1:1 and do nothing yet (0005).
 import type {ReactNode} from 'react'
 import {ATTACH_EVENT, Icon} from '../Composer'
 import {weeklyUsage} from './data'
