@@ -83,11 +83,14 @@ const opaque = (e) => rgba(e.style?.['background-color'])?.[3] === 1;
 // them, so they do not count. A scroller inside that opaque ancestor that is no ancestor of the box
 // and overlaps it can carry content under it: then behind is unknown. A scroller outside that
 // ancestor is under the fill, so it does not count. With no opaque ancestor first, it stays unknown.
+// A capture with no scroller at all predates `scroll` (every captured page scrolls its conversation):
+// its scrollers are not known, so there an absolute box stays unknown, as before the rule.
 // Known blind spot: the capture keeps no `relative`, so an absolute box's containing block is not
 // in it. One outside an ancestor scroller keeps the box still while that scroller's content moves
 // under it, and this reads it as moving with it.
 const overlaps = (a, b) => Math.min(a[0] + a[2], b[0] + b[2]) > Math.max(a[0], b[0]) && Math.min(a[1] + a[3], b[1] + b[3]) > Math.max(a[1], b[1]);
 const absoluteKnown = (els, e) => {
+  if (!els.some((x) => x.scroll)) return false;
   const up = ancestors(els, e);
   const fill = up.find((a) => opaque(a) || a.position === 'sticky' || a.position === 'fixed');
   if (!fill || !opaque(fill)) return false;
