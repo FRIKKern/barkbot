@@ -3,7 +3,7 @@
 import {randomUUID} from 'node:crypto'
 import {readFileSync} from 'node:fs'
 import {createServerFn} from '@tanstack/react-start'
-import {bp, conf, BarkparkError, READ_MS} from '../server/barkpark'
+import {bp, BarkparkError, READ_MS} from '../server/barkpark'
 import {CREATE_UNSURE} from './create-unsure'
 import {madeHere, ourRef, ownHosts, requireOwnSessionFn} from '../server/own-session'
 import {addId, botFolder, dropBot, freshId, keyTaken, legacyName, listIds, mainBotId, NO_MESSAGES, oneAtATime, putBot, READ_CAP, readBot, readBots, readListed, removeId, sessionOf, setBotField, trusted, validColour, validName, validShape, write, type Bot, type OwnSession, type SessionCheck} from '../server/bots'
@@ -20,17 +20,15 @@ export type ChatBot = {id: string; name: string; main?: boolean}
  *  by bot id (`sessions`: only sessions checked as the caller's own, for Working and Unread per tile). */
 export type Chat = {bots: ChatBot[]; botId: string; bot: string; host: Host | null; sessionId: string | null; startedAt: string | null; notice: string | null; sessions: Record<string, string>}
 
-type RawHost = {id: string; name: string; online: boolean; enrolled: boolean; revoked: boolean; last_seen_at?: string | null}
 type RawSession = {id: string; execution_target: string; execution_host_id?: string | null; inserted_at: string; status: string; created_by?: string | null}
 
-// Phase 1 has one bot, on one computer: the host enrolled under this name (npm run host:enroll).
+// The computer new bots are made on and the page opens: the caller's own host enrolled under this
+// name (npm run host:enroll). Many bots can live on it.
 const HOST_NAME = () => process.env.BARKBOT_HOST_NAME || 'BarkBot Mac'
 const BOT_NAME = () => process.env.BARKBOT_NAME || 'BarkBot'
 
 async function findHost(): Promise<Host | null> {
-  const {hosts} = await bp<{hosts: RawHost[]}>(`/w/${conf().workspace}/v1/chat-hosts`)
-  const h = hosts.find((x) => x.name === HOST_NAME() && x.enrolled && !x.revoked)
-  return h ? {id: h.id, name: h.name, online: h.online, lastSeenAt: h.last_seen_at ?? null} : null
+  return (await ownHosts()).find((h) => h.name === HOST_NAME()) ?? null
 }
 
 // What a read that worked showed of a conversation: whether it has a bot folder, and who made it
