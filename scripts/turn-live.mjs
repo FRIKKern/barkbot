@@ -331,8 +331,8 @@ try {
     await until(async () => (await card()) === 1, 20000, 'the file card to show again after a reload (from the stored row)');
     const run = { file_bytes: bytes.length, reply_has_the_code: true, card_in_message: true, card_after_reload: true, reply_ms: r.ms };
     // One record for both: the text run at the top, the PDF run under pdf; each run keeps the other's.
-    const kept = (() => { try { return JSON.parse(readFileSync(path('parity', 'live', 'file.json'), 'utf8')); } catch { return {}; } })();
-    if (PDF) { mkdirSync(path('parity', 'live'), { recursive: true }); writeFileSync(path('parity', 'live', 'file.json'), JSON.stringify({ ...kept, pdf: { ran: new Date().toISOString(), barkbot: commit(), ...run } }, null, 1) + '\n'); }
+    const kept = (() => { try { return JSON.parse(readFileSync(path(...LIVE, 'file.json'), 'utf8')); } catch { return {}; } })();
+    if (PDF) { mkdirSync(path(...LIVE), { recursive: true }); writeFileSync(path(...LIVE, 'file.json'), JSON.stringify({ ...kept, pdf: { ran: new Date().toISOString(), barkbot: commit(), host: HOST, ...run } }, null, 1) + '\n'); }
     else record('file.json', { ...run, ...(kept.pdf ? { pdf: kept.pdf } : {}) });
     console.log(`Live file${PDF ? ' (PDF)' : ''}: ok · the bot replied with the code in the file · the file card shows in the message and after a reload · ${(r.ms / 1000).toFixed(1)} s`);
     process.exit(0);
