@@ -2342,6 +2342,29 @@ else {
     check('a message with a picture whose answer was lost, sent again unchanged: the same key, the picture stored once and named by the same id, one turn', chipsBefore === 1 && SAFE.test(c1.line ?? '') && chips === 1 && pic.keys.length === 2 && typeof pic.keys[0] === 'string' && pic.keys[0] === pic.keys[1] && pic.turns.length === 1 && pic.turns[0].includes(pngId) && pic.uploads === 1 && pic.prompt === '' && pic.line === null, pic);
     await clearPrompt();
 
+    // 4b. The answer is lost; picture A is taken out and picture B put in, of the same name and the same
+    // byte length: another message, so a new key and a new upload (the resend's sig keeps a hash).
+    const swapPic = path('.cache', `swap-picture-${CHROME_PORT}.png`); writeFileSync(swapPic, PNG);
+    const PNG_B = Buffer.from(PNG); PNG_B[PNG_B.length - 20] ^= 0xff;
+    const pngIdB = createHash('sha256').update(PNG_B).digest('hex');
+    const fileInput = async () => { const { root: r } = await page.send('DOM.getDocument'); return (await page.send('DOM.querySelector', { nodeId: r.nodeId, selector: '.composer-wrap input[type=file]' })).nodeId; };
+    await page.send('DOM.setFileInputFiles', { nodeId: await fileInput(), files: [swapPic] });
+    await until(async () => (await chipCount()) === 1, 10000, 'picture A').catch(() => {});
+    k0 = stub.keyed.length; s0 = stub.sent.length; const su0 = stub.uploads.length;
+    const d1 = await lostOnce('a swapped picture');
+    const swapChipsBack = await chipCount();
+    await ev(() => document.querySelector('.attach-pic-remove')?.click()); await wait(500);
+    const swapChipsOut = await chipCount();
+    writeFileSync(swapPic, PNG_B);
+    await page.send('DOM.setFileInputFiles', { nodeId: await fileInput(), files: [swapPic] });
+    await until(async () => (await chipCount()) === 1, 10000, 'picture B').catch(() => {});
+    await enter();
+    await until(() => stub.keyed.length > k0 + 1, 8000, 'the second send').catch(() => {}); await wait(1500);
+    rmSync(swapPic, { force: true });
+    const swap = { first: d1, swapChipsBack, swapChipsOut, sameSize: PNG_B.length === PNG.length, keys: stub.keyed.slice(k0).map((x) => x.key), turns: stub.sent.slice(s0).map((m) => JSON.stringify(m)), uploads: stub.uploads.slice(su0), prompt: await promptText(), line: await refusedLine() };
+    check('a lost send resent with another picture of the same name and byte length: a new Idempotency-Key and a new upload, each turn naming its own picture', swap.sameSize && SAFE.test(d1.line ?? '') && swapChipsBack === 1 && swapChipsOut === 0 && swap.keys.length === 2 && swap.keys.every((k) => typeof k === 'string') && swap.keys[0] !== swap.keys[1] && JSON.stringify(swap.uploads) === JSON.stringify([pngId, pngIdB]) && swap.turns.length === 2 && swap.turns[0].includes(pngId) && swap.turns[1].includes(pngIdB) && swap.prompt === '' && swap.line === null, swap);
+    await clearPrompt();
+
     // 5. The same words in another conversation: never the same key.
     const XA = 'e14c5d6e-7f8a-4b9c-8d0e-1f2a3b4c5d7f', XB = 'f25d6e7f-8a9b-4c0d-9e1f-2a3b4c5d6e80', SA = '00000000-0000-4000-8000-0000000002a2', SB = '00000000-0000-4000-8000-0000000002a3';
     stub.hosts = host(true); freshStore(); stub.sessions = [session(SA), session(SB)];
