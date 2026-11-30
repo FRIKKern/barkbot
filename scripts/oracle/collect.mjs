@@ -40,6 +40,9 @@ export function collect() {
       textLength: own && !(sectionTitle || (ctl && !inBubble)) ? own.length : undefined,
     };
     if (el.tagName.toLowerCase() === 'svg') e.icon = true;
+    // Placeholder words of ours, standing in for text the oracle's capture keeps only as a length
+    // (lib/controls.mjs textOf). The attribute is BarkBot's own; the oracle's page has none.
+    if (el.hasAttribute('data-barkbot-placeholder')) e.placeholder = true;
     // A positioned overlay (sticky, fixed or absolute) can have content pass under it, which is no
     // ancestor of it (lib/box-cases.mjs).
     if (cs.position === 'sticky' || cs.position === 'fixed' || cs.position === 'absolute') e.position = cs.position;

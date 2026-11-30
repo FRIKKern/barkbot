@@ -589,6 +589,25 @@ for (const [name, c, want] of [
       if (got !== want) fail(`box cases: an absolute tile in an opaque dialog with ${what}: want ${want}, got ${got}`);
     }
   }
+  // A redacted span of theirs (a textLength, its text left out, O2) and placeholder words of ours
+  // standing in for it (collect.mjs placeholder, task-f19cd92181342b3b) are one kind, a text box of
+  // a length: at the same place they pair as one box case (a). A placeholder of ours with no partner
+  // is an extra (b). Real words of ours stay a name, as before, so theirs stays missing there (c).
+  {
+    const ink = { color: 'rgba(245, 245, 245, 0.54)' };
+    const redacted = { page: 'rgb(18, 18, 18)', elements: [{ i: 0, tag: 'span', box: [174, 437, 57, 20], style: ink, textLength: 7 }] };
+    const ours = (extra) => ({ page: 'rgb(18, 18, 18)', elements: [{ i: 0, tag: 'span', box: [174, 437, 57, 20], style: ink, text: 'lorem i', ...extra }] });
+    const res = (cs) => JSON.stringify(cs.map((c) => c.why ?? 'pass'));
+    const rows = [
+      ['a placeholder of ours at a redacted span of theirs is one passing case', res(boxCases(redacted, ours({ placeholder: true }))), '["pass"]'],
+      ['a placeholder of ours with no partner is an extra', res(boxCases({ page: 'rgb(18, 18, 18)', elements: [] }, ours({ placeholder: true }))), '["extra: the oracle draws no box here"]'],
+      ['real words of ours are a name, so the redacted span of theirs stays missing', res(boxCases(redacted, ours())), '["missing"]'],
+    ];
+    for (const [what, got, want] of rows) {
+      rule('box cases', 1);
+      if (got !== want) fail(`box cases: ${what}: want ${want}, got ${got}`);
+    }
+  }
   // An icon glyph: on the oracle's side a text-less 24x24 <i> paints, and pairs with an svg by its
   // centre (a 24 svg at its place passes, 2 pt off fails); an <i> with text is text, an <i> under 20
   // is no box. On ours an empty <i> paints nothing: against the oracle's svg, or the oracle's own

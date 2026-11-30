@@ -6,8 +6,13 @@ const CONTROL_ROLES = new Set(['button', 'tab', 'combobox', 'textbox', 'switch',
 
 const ancestors = (els, e) => { const out = []; let p = e.parent; while (p !== undefined) { out.push(els[p]); p = els[p].parent; } return out; };
 const inArticle = (els, e) => e.role === 'article' || ancestors(els, e).some((a) => a.role === 'article');
+// An element's own text as a name. Placeholder words of ours (collect.mjs `placeholder`: a scene's
+// stand-in for text the oracle's capture keeps only as a length, O2) are no name: on the oracle's
+// side that text is redacted to a textLength, so ours is judged as the same kind, a box of its
+// length, and pairs with it by place (box-cases.mjs), never by its words (task-f19cd92181342b3b).
+const textOf = (e) => (e.placeholder ? undefined : e.text);
 // The first text inside an element, for controls whose name is their content.
-export const innerText = (els, e) => els.find((x) => x.i > e.i && x.text && ancestors(els, x).includes(e))?.text;
+export const innerText = (els, e) => els.find((x) => x.i > e.i && textOf(x) && ancestors(els, x).includes(e))?.text;
 const isControl = (e) => (CONTROL_TAGS.has(e.tag) || CONTROL_ROLES.has(e.role)) && e.box[2] >= 2 && e.box[3] >= 2;
 
 // A control's name: its label, or its text, with two rules that make a name mean the same
@@ -20,7 +25,7 @@ export function controlName(els, e) {
     // The row's own label: plain text left of the picker, never text inside a control or an
     // open list, menu or dialog lying over the row.
     const overlay = (x) => [x, ...ancestors(els, x)].some((a) => isControl(a) || ['listbox', 'option', 'menu', 'menuitem', 'dialog'].includes(a.role));
-    const row = els.filter((x) => x.text && !overlay(x) && x.box[0] < e.box[0] && Math.abs((x.box[1] + x.box[3] / 2) - (e.box[1] + e.box[3] / 2)) < 6);
+    const row = els.filter((x) => textOf(x) && !overlay(x) && x.box[0] < e.box[0] && Math.abs((x.box[1] + x.box[3] / 2) - (e.box[1] + e.box[3] / 2)) < 6);
     const rowLabel = row.sort((a, b) => b.box[0] - a.box[0])[0]?.text ?? null;
     if (e.role === 'combobox' || rowLabel) return rowLabel;
   }
@@ -28,7 +33,7 @@ export function controlName(els, e) {
   const label = e.label?.split(', ')[0];
   const inRail = ancestors(els, e).some((a) => a.label === 'Bots');
   if (inRail && e.tag === 'button' && e.box[2] === 54 && label !== 'Open account menu') return 'Bot tile';
-  return label || e.text || innerText(els, e) || null;
+  return label || textOf(e) || innerText(els, e) || null;
 }
 
 export function controls(state) {
@@ -50,7 +55,7 @@ export function namedElements(state) {
   const out = [];
   for (const e of els) {
     if (inArticle(els, e) || e.tag === 'time' || e.box[2] < 2 || e.box[3] < 2) continue;
-    const name = isControl(e) ? controlName(els, e) : e.text || (e.label && ['aside', 'main', 'header', 'section', 'nav'].includes(e.tag) ? e.label : null);
+    const name = isControl(e) ? controlName(els, e) : textOf(e) || (e.label && ['aside', 'main', 'header', 'section', 'nav'].includes(e.tag) ? e.label : null);
     if (!name) continue;
     const key = `${isControl(e) ? 'control' : e.tag}:${name}`;
     const n = (counts.get(key) || 0) + 1;
