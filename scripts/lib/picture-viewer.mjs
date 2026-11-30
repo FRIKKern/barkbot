@@ -95,3 +95,33 @@ export async function pictureViewer({ check, precondition, ev, open, base, until
   stub.rows = [];
   ids.forEach((id) => stub.pictures.delete(`${session}/${id}`));
 }
+
+// One picture sent twice in one message: an attachment id is the bytes' hash, so the row names one
+// id twice. Two tiles draw and the viewer's strip holds two thumbs, with no React same-key warning
+// (tiles and thumbs were keyed by id before: the warning was logged).
+export async function pictureTwice({ check, precondition, ev, open, base, until, key, stub, click, session, page }) {
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  const id = createHash('sha256').update('viewer twice').digest('hex');
+  stub.pictures.set(`${session}/${id}`, { data: PNG.toString('base64'), media_type: 'image/png' });
+  const one = { id, media_type: 'image/png', byte_size: PNG.length, url: `/v1/chat/sessions/${session}/attachments/${id}`, name: 'same.png' };
+  stub.rows = [{ seq: 1, role: 'user', source_markdown: 'the same picture twice', attachments: [one, { ...one }] }];
+  const said = [];
+  let listening = false;
+  page.on('Runtime.consoleAPICalled', ({ args }) => { if (listening) said.push(args.map((a) => a.value ?? a.description ?? '').join(' ')); });
+  await page.send('Runtime.enable');
+  listening = true;
+  await open(`${base}/`);
+  const tiles = () => ev(() => [...document.querySelectorAll('.turn-attached .picture-tiles .tile-open')].map((t) => { const r = t.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }));
+  await until(async () => (await tiles()).length >= 2, 30000, 'the two tiles').catch(() => {});
+  const t = await tiles();
+  precondition('the stored row naming one picture twice shows tiles', t.length > 0, { t });
+  if (t[1]) await click(...t[1]);
+  await until(async () => !!(await ev(() => document.querySelector('[role=dialog].viewer'))), 3000, 'the viewer').catch(() => {});
+  const v = await ev(() => { const d = document.querySelector('[role=dialog].viewer'); return d && { line: d.querySelector('.viewer-caption')?.textContent, strip: [...d.querySelectorAll('.viewer-thumb')].map((b) => [b.getAttribute('aria-label'), b.getAttribute('aria-current')]) }; });
+  listening = false;
+  const same = said.filter((s) => /same key/i.test(s));
+  check('one picture sent twice in a message: two tiles, the viewer at the second reads "same.png · 2 / 2" with two strip thumbs, "View media 2 of 2" current, and no same-key warning in the console (keyed by id before)', t.length === 2 && v?.line === 'same.png · 2 / 2' && v.strip.length === 2 && v.strip[1][0] === 'View media 2 of 2' && v.strip[1][1] === 'true' && same.length === 0, { t: t.length, v, same });
+  await key('Escape');
+  stub.rows = [];
+  stub.pictures.delete(`${session}/${id}`);
+}
