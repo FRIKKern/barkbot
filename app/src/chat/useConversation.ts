@@ -576,7 +576,14 @@ export function useConversation(sessionId: string | null, transport: Transport =
         try {
           for (const o of outgoing) {
             if (!transport.upload) throw new Error('This conversation cannot take pictures or files')
-            const r = await transport.upload(sessionId, o.data)
+            // An upload that throws (a gateway's 502, a dropped link) names its file: nothing was sent.
+            let r: Stored | {refused: string}
+            try {
+              r = await transport.upload(sessionId, o.data)
+            } catch (err) {
+              refused = `${o.name} could not be stored, so nothing was sent: ${err instanceof Error ? err.message : String(err)}`
+              break
+            }
             if ('refused' in r) {
               refused = `${o.name} was not taken: ${r.refused}`
               break
