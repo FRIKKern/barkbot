@@ -7,10 +7,11 @@ const PICTURES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
 // A name goes into the header only if it is plainly safe, else none (Barkpark's
 // TicketsAttachmentsController safe_filename): no quotes, no line breaks, no header games.
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._()-]{0,127}$/
-// Any other name (résumé.pdf) goes as RFC 5987 filename*, percent-encoded, unless it holds a control
-// or direction-override character, a quote, a slash or a backslash: those still get no name.
-const UNSAFE_UTF8_NAME = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069"/\\]/
-const utf8Name = (name: string) => (name.length <= 128 && !UNSAFE_UTF8_NAME.test(name) ? encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`) : null)
+// Any other name Barkpark takes (résumé.pdf, or one past 128 characters) goes as RFC 5987 filename*,
+// percent-encoded, up to Barkpark's 255 UTF-8 bytes, unless it holds a control or format character
+// (direction overrides too, as the composer refuses), a quote, a slash or a backslash: those get no name.
+const UNSAFE_UTF8_NAME = /[\p{Cc}\p{Cf}"/\\]/u
+const utf8Name = (name: string) => (new TextEncoder().encode(name).length <= 255 && !UNSAFE_UTF8_NAME.test(name) ? encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`) : null)
 const disposition = (kind: string, name: string | null) => {
   if (!name) return kind
   if (SAFE_NAME.test(name)) return `${kind}; filename="${name}"`

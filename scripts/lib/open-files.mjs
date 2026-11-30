@@ -55,7 +55,12 @@ export async function openFiles({ check, precondition, ev, open, base, until, st
   // direction override (U+202E) or a quote still gets no name at all.
   const named = (name) => get(`/api/chat/${session}/attachments/${pdfId}?name=${encodeURIComponent(name)}`);
   const [resume, flipped, quoted] = [await named('résumé.pdf'), await named('invoice‮fdp.exe'), await named('say "hi".pdf')];
-  check('a non-ASCII name (résumé.pdf) downloads under its own name as filename*=UTF-8\'\'r%C3%A9sum%C3%A9.pdf; a name holding U+202E or a quote gets a bare attachment header', [resume, flipped, quoted].every((r) => r.status === 200 && r.type === 'application/pdf') && resume.disposition === "attachment; filename*=UTF-8''r%C3%A9sum%C3%A9.pdf" && flipped.disposition === 'attachment' && quoted.disposition === 'attachment', { dispositions: [resume.disposition, flipped.disposition, quoted.disposition] });
+  // A text file sent under a 200-character name (200 bytes, within Barkpark's 255) downloads under it
+  // too, never as its sha; a name of 256 bytes, more than Barkpark takes, gets none.
+  const longName = `${'n'.repeat(196)}.txt`;
+  const overName = `${'é'.repeat(126)}.txt`;
+  const [long, over] = [await get(url(noteId, longName)), await get(url(noteId, overName))];
+  check('a non-ASCII name (résumé.pdf) downloads under its own name as filename*=UTF-8\'\'r%C3%A9sum%C3%A9.pdf, and a text file under a 200-character name downloads under it; a name holding U+202E or a quote, or one over 255 bytes, gets a bare attachment header', [resume, flipped, quoted].every((r) => r.status === 200 && r.type === 'application/pdf') && resume.disposition === "attachment; filename*=UTF-8''r%C3%A9sum%C3%A9.pdf" && flipped.disposition === 'attachment' && quoted.disposition === 'attachment' && [long, over].every((r) => r.status === 200 && r.type === 'text/plain; charset=utf-8') && long.disposition === `attachment; filename*=UTF-8''${longName}` && over.disposition === 'attachment', { dispositions: [resume.disposition, flipped.disposition, quoted.disposition, long.disposition, over.disposition] });
   // A type outside pictures, text and PDF, were Barkpark ever to answer one: refused, none of its bytes.
   const svg = await get(`/api/chat/${session}/attachments/${svgId}`);
   check('a type outside pictures, text and PDF (image/svg+xml) is refused with a 415, and none of its bytes come back', svg.status === 415 && !/svg/.test(svg.type ?? '') && !svg.text.includes('<svg'), { svg });
