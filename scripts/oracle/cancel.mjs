@@ -56,6 +56,9 @@ const out = { ran: new Date().toISOString(), bot, oracle_version: await page.eva
   reply_kept_growing: grew.length > 1 && grew.at(-1) > grew[0], labels_at_end: end.labels.filter((l) => !before.labels.includes(l)), status_at_end: end.status };
 mkdirSync(path('parity', 'oracle'), { recursive: true });
 writeFileSync(path('parity', 'oracle', 'cancel.json'), JSON.stringify(out, null, 1) + '\n');
-if (state) writeFileSync(path('fixtures', 'states', 'oracle-replying.json'), JSON.stringify({ id: 'oracle-replying', captured: new Date().toISOString().slice(0, 10), engine: 'electron', bot, ...state }) + '\n');
+// The replying state names the oracle's version as capture and sweep do (check rule 6b). The probe
+// never parks the pointer, so the state carries no `parked` (nor `pointer`) field.
+const version = await page.evaluate(() => navigator.userAgent.match(/(Grok[ \w]*)\/([\d.]+)/)?.slice(1).join(' ') ?? null);
+if (state) writeFileSync(path('fixtures', 'states', 'oracle-replying.json'), JSON.stringify({ id: 'oracle-replying', captured: new Date().toISOString().slice(0, 10), engine: 'electron', version, bot, ...state }) + '\n');
 console.log(JSON.stringify(out));
 page.close();
