@@ -158,7 +158,31 @@ type Unsent = {content: string; sig: string; refs: AttachmentRef[]; images: stri
 const unsent = new Map<string, Unsent[]>()
 const KEY_MS = 23 * 3600 * 1000
 let attempts = 0
-const sigOf = (outgoing: Outgoing[]) => JSON.stringify(outgoing.map((o) => [o.name, !!o.file, o.data]))
+/** A short hash of a file's data (cyrb53): the sig keeps this and the length, never the bytes,
+ *  so an unsure entry stays small for the hours it is kept. */
+const hashOf = (data: string) => {
+  let h1 = 0xdeadbeef
+  let h2 = 0x41c6ce57
+  for (let i = 0; i < data.length; i++) {
+    const c = data.charCodeAt(i)
+    h1 = Math.imul(h1 ^ c, 2654435761)
+    h2 = Math.imul(h2 ^ c, 1597334677)
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909)
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909)
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)
+}
+const sigOf = (outgoing: Outgoing[]) => JSON.stringify(outgoing.map((o) => [o.name, !!o.file, o.data.length, hashOf(o.data)]))
+/** Entries past KEY_MS are never used again: each send lets them go, in every conversation. */
+const prune = () => {
+  const now = Date.now()
+  for (const [id, list] of unsent) {
+    const left = list.filter((e) => now - e.at < KEY_MS)
+    if (left.length === list.length) continue
+    if (left.length) unsent.set(id, left)
+    else unsent.delete(id)
+  }
+}
 const drop = (sessionId: string, e: Unsent) => {
   const left = (unsent.get(sessionId) ?? []).filter((x) => x !== e)
   if (left.length) unsent.set(sessionId, left)
@@ -489,6 +513,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         return ''
       }
       let asked = false // the message itself is on its way: from here a lost answer may mean it went
+      prune()
       const sig = sigOf(outgoing)
       const n = ++attempts
       // The same message whose fate is not known goes again as it went: same key, same stored ids.
