@@ -585,12 +585,14 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const id = ask.id
       setAsk((a) => (a?.id === id ? {...a, answering: 'choice'} : a))
       setError(null)
+      // Once the bot takes the answer the card stays in the conversation, answered (oracle 1.0.3,
+      // oracle-choice-answered): one per single-choice question, its chosen row alone. Set before the
+      // reply, since the bot can confirm over the stream (and clear the ask) before it comes back.
+      answered.current = {id, cards: answeredCards(ask.questions ?? [], answers)}
       try {
         await transport.choose(sessionId, id, answers)
-        // Once the bot takes the answer the card stays in the conversation, answered (oracle 1.0.3,
-        // oracle-choice-answered): one per single-choice question, its chosen row alone.
-        answered.current = {id, cards: answeredCards(ask.questions ?? [], answers)}
       } catch (e) {
+        if (answered.current?.id === id) answered.current = null
         setAsk((a) => (a?.id === id ? {...a, answering: null} : a))
         setError(`Your answer did not reach the bot: ${e instanceof Error ? e.message : String(e)}`)
       }
