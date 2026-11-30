@@ -32,7 +32,7 @@ export const Route = createFileRoute('/')({
   // plain line, with Check again, as the no-computer note does; never the framework's error box.
   errorComponent: function LoadFailed({error}) {
     const router = useRouter()
-    useEffect(() => console.warn(`barkbot: could not load the page (${error.message})`), [error])
+    useEffect(() => console.warn(`barkbot: could not load the page (${error instanceof Error ? error.message : String(error)})`), [error])
     return (
       <div className="transcript load-failed">
         <p className="chat-note">
