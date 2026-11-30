@@ -121,7 +121,7 @@ type Stored = {id: string; media_type: string; byte_size: number}
 const isPicture = (mediaType?: string) => !mediaType || mediaType.startsWith('image/')
 /** A file's size as its card says it: "25B" for 25 bytes, no space (the oracle's 1.0.3 card, oracle-file-sent, seen
  *  on its screenshot 2026-11-14). KB and MB were not seen: written the same way, a guess. */
-export const fileSize = (bytes: number) => (bytes < 1000 ? `${bytes}B` : bytes < 1_000_000 ? `${Math.round(bytes / 1000)}KB` : `${(bytes / 1_000_000).toFixed(1)}MB`)
+export const fileSize = (bytes: number) => (bytes < 1000 ? `${bytes}B` : bytes < 999_500 ? `${Math.round(bytes / 1000)}KB` : `${(bytes / 1_000_000).toFixed(1)}MB`)
 /** Why a message did not go, said plainly; the draft stays in the box. */
 /** Barkpark's chat_unsupported: for a bot in its own folder, the computer's chat host cannot run one there yet. */
 export const CANNOT_RUN_HERE = "The bot's computer cannot run this conversation, so nothing was sent. A bot in its own folder needs a newer chat host: update barkpark-chat-host, then send again."
