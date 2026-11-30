@@ -73,6 +73,7 @@ const NOT_OPENED = 'This message was not sent: its conversation did not open in 
 // The line when its conversation was already open but its stream is reconnecting: it exists, it is not listening now.
 const NOT_LISTENING = 'This message was not sent: its conversation is not listening right now, while it reconnects. Send it again.'
 // The line when that stream has given up for good (useConversation's `stopped`): only a reload hears it again.
+const NO_COMPUTER = 'This message was not sent: the bot has no computer. Enroll one, then send it again.'
 const STOPPED_LISTENING = 'This message was not sent: its conversation stopped listening. Reload the page, then send it again.'
 // Its key goes with it (useConversation's giveBack): sent again as it is, it runs at most once.
 const MAYBE_SENT = `This message was on its way when you left and had no answer yet, so it may have been sent, but ${SAFE_AGAIN}`
@@ -238,7 +239,7 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
 
   // Answers why nothing was sent, if so (the composer then keeps the draft).
   const send = async (text: string, pictures: Picture[] = [], files: WaitingFile[] = []): Promise<string | null> => {
-    if (!chat.host) return null
+    if (!chat.host) return NO_COMPUTER
     setFailedLine(null)
     const outgoing: Outgoing[] = [...pictures.map((p) => ({data: p.data, name: p.name})), ...files.filter((f) => f.data).map((f) => ({data: f.data!, name: f.name, file: true}))]
     if (sessionId && convo.ready) return convo.send(text, outgoing)
