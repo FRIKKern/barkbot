@@ -1,9 +1,14 @@
 // Library's header gains a Search button in Grok 1.3.0 (oracle-library: a 36 round button at the
 // panel's left, 732,12, drawn as Close is). It belongs to the Library tab: Activity has none.
-// Look only (0005): the press does nothing yet, so only where it shows is checked.
+// What it does, measured on Grok 1.3.0 (2026-11-29, task-5ead377f77510a2d): a press puts a field
+// (aria-label and placeholder Search, 760,13 194x34) in its place with the focus in it, and a Close
+// search button (954,18 24x24); typing filters the Library live, and with no match it reads
+// No matches for “<query>”; clearing keeps the field open; Close search or Escape closes it, the
+// Search button back and focused, the panel still open; Activity and back closes it, the query gone.
+// The Oracle library is empty, so a query matching some items was not seen, and is not checked.
 // Control: on Activity no Search is drawn, and Close stays at the right on both tabs.
 // The page is the oracle scene (/gate/oracle-turn-1040): the real Shell, the panel open on Activity.
-export async function librarySearch({ check, precondition, ev, open, base, until }) {
+export async function librarySearch({ check, precondition, ev, open, base, until, click, key, type }) {
   const look = () => ev(() => {
     const at = (sel) => { const e = document.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; };
     const panel = document.querySelector('aside.details')?.getBoundingClientRect();
@@ -12,6 +17,13 @@ export async function librarySearch({ check, precondition, ev, open, base, until
       panel: panel ? [panel.x, panel.width] : null,
       search: at('aside.details .details-head button[aria-label="Search"]'),
       close: at('aside.details .details-head button[aria-label="Close"]'),
+      field: at('aside.details .details-head input[aria-label="Search"]'),
+      placeholder: document.querySelector('aside.details .details-head input[aria-label="Search"]')?.placeholder ?? null,
+      value: document.querySelector('aside.details .details-head input[aria-label="Search"]')?.value ?? null,
+      closeSearch: at('aside.details .details-head button[aria-label="Close search"]'),
+      focus: (() => { const f = document.activeElement; return f && f !== document.body ? `${f.tagName.toLowerCase()} ${f.getAttribute('aria-label') ?? ''}`.trim() : null; })(),
+      empty: document.querySelector('aside.details .library-empty p')?.textContent ?? null,
+      inert: document.querySelector('aside.details')?.inert ?? null,
     };
   });
   const tab = (name) => ev((n) => [...document.querySelectorAll('aside.details [role=tab]')].find((t) => t.textContent.trim() === n)?.click(), name);
@@ -28,7 +40,48 @@ export async function librarySearch({ check, precondition, ev, open, base, until
   const [x, y, w, h] = library.search ?? [];
   check('on Library the header shows Search, 36 round at the panel\'s left (12 in, 12 down: oracle-library 1.3.0), and Close stays', library.tab === 'Library' && w === 36 && h === 36 && x === library.panel[0] + 12 && y === 12 && !!library.close, library);
 
+  check('control: before a press there is no search field, and the Library says its empty line', library.field === null && library.empty === 'Pages, files, and apps this Bot makes show up here', library);
+
+  const mid = (b) => [b[0] + b[2] / 2, b[1] + b[3] / 2];
+  const openSearch = async () => { const l = await look(); if (l.search) await click(...mid(l.search)); await until(async () => (await look()).field !== null, 3000, 'the search field').catch(() => {}); return look(); };
+  const opened = await openSearch();
+  const p = opened.panel?.[0];
+  check('a press on Search puts the field in its place, focused, aria-label and placeholder Search, at 760,13 194x34 (Grok 1.3.0, a 320 panel at 720), with Close search at 954,18 24x24; Close stays',
+    opened.search === null && opened.focus === 'input Search' && opened.placeholder === 'Search' && JSON.stringify(opened.field) === JSON.stringify([p + 40, 13, 194, 34]) && JSON.stringify(opened.closeSearch) === JSON.stringify([p + 234, 18, 24, 24]) && !!opened.close, opened);
+
+  await type('zzqx');
+  await until(async () => (await look()).empty !== library.empty, 3000, 'the filter').catch(() => {});
+  const typed = await look();
+  check('typing filters the Library live: with no match it reads No matches for “zzqx”', typed.value === 'zzqx' && typed.empty === 'No matches for \u201czzqx\u201d', typed);
+
+  await ev(() => { const f = document.querySelector('aside.details .details-head input[aria-label="Search"]'); f?.select(); });
+  await key('Backspace');
+  await until(async () => (await look()).empty === library.empty, 3000, 'the cleared filter').catch(() => {});
+  const cleared = await look();
+  check('clearing the text brings the Library back, and the field stays open and focused', cleared.value === '' && cleared.empty === library.empty && cleared.focus === 'input Search', cleared);
+
+  // Without a field (the red run on main's code) the rows below fail, they do not throw.
+  if (cleared.closeSearch) await click(...mid(cleared.closeSearch));
+  await until(async () => (await look()).field === null, 3000, 'the field to close').catch(() => {});
+  const shut = await look();
+  check('Close search closes the field: Search is back in its place and has the focus, the panel open (control: the field was open before the press)', cleared.field !== null && shut.field === null && shut.closeSearch === null && JSON.stringify(shut.search) === JSON.stringify(library.search) && shut.focus === 'button Search' && shut.inert === false, shut);
+
+  await openSearch();
+  await type('q');
+  const beforeEscape = await look();
+  await key('Escape');
+  await until(async () => (await look()).field === null, 3000, 'Escape to close the field').catch(() => {});
+  const escaped = await look();
+  check('Escape in the field closes it as Close search does, the query gone, and the panel stays open (control: the field was open with q in it)', beforeEscape.field !== null && beforeEscape.value === 'q' && escaped.field === null && escaped.focus === 'button Search' && escaped.inert === false && escaped.empty === library.empty, escaped);
+
+  await openSearch();
+  await type('zzqx');
+  const beforeSwitch = await look();
   await tab('Activity');
   await until(async () => (await look()).tab === 'Activity', 5000, 'back to Activity').catch(() => {});
   check('back on Activity the Search goes again', (await look()).search === null, await look());
+  await tab('Library');
+  await until(async () => (await look()).tab === 'Library', 5000, 'Library again').catch(() => {});
+  const again = await look();
+  check('a search left open by a switch to Activity is closed back on Library, the query gone (control: the field was open with zzqx in it)', beforeSwitch.field !== null && beforeSwitch.value === 'zzqx' && again.field === null && !!again.search && again.empty === library.empty, again);
 }

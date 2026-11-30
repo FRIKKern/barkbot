@@ -4,7 +4,7 @@
  "journey": "J09",
  "title": "Library: what the bot saved, newest first",
  "status": "partial",
- "controls": ["Search"],
+ "controls": ["Search", "Close search"],
  "gate": "Gate A oracle-library 50/50 (the Library tab, empty)",
- "evidence": "Details.tsx: the Library tab and its empty state, as the oracle's (oracle-library, 0.79.3). Missing: the list itself. The oracle's Library was only captured empty, so the look of a saved item and its order are unread (needs a capture after the oracle's bot has saved something, which needs a send; none left). BarkBot reads nothing the bot saved yet: no Barkpark source for it is wired."
+ "evidence": "Details.tsx: the Library tab and its empty state, as the oracle's (oracle-library, 0.79.3). Missing: the list itself. The oracle's Library was only captured empty, so the look of a saved item and its order are unread (needs a capture after the oracle's bot has saved something, which needs a send; none left). BarkBot reads nothing the bot saved yet: no Barkpark source for it is wired. Search (Grok 1.3.0, task-514e3b57c1f08115, measured on the oracle 2026-11-29 in task-5ead377f77510a2d): a press puts a field (aria-label and placeholder Search, 760,13 194x34) in the button's place with the focus in it, and a Close search button (954,18 24x24); typing filters the Library live, and with no match it reads No matches for “<query>” (ours: always, as our Library holds nothing yet); clearing keeps the field open; Close search or Escape closes it, Search back and focused, the panel open; leaving the tab closes it and drops the query (behaviour rows in scripts/lib/library-search.mjs). Not captured: the field's look and No matches' look (ours: bare field, the empty line's type), and a query matching some items (the Oracle library is empty)."
 }

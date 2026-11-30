@@ -504,7 +504,7 @@ await avatarPencil({ check, precondition, ev, open, base, click, wait, until, wi
 
 // ── Library's header shows Search, Activity's does not (oracle-library 1.3.0) ──
 console.log("Behaviour · Library's Search shows on its tab only (oracle-library)");
-await librarySearch({ check, precondition, ev, open, base, until });
+await librarySearch({ check, precondition, ev, open, base, until, click, key, type });
 
 // ── Below 800 no panel is drawn; a press still opens it (oracle-main-720, -790, -800 on 1.3.0) ──
 console.log('Behaviour · below 800 the panel is not drawn until pressed open (oracle-main-720)');
