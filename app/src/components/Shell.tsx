@@ -7,6 +7,7 @@ import {Rail} from './Rail'
 import {Details} from './Details'
 import {FacePicture} from './parts'
 import {Overlay, type CreateBot} from './overlays'
+import type {Prefs} from '../chat/settings'
 import {Transcript, fromScene, type SceneRow} from './Transcript'
 import {scenePicture} from './Cards'
 import {OpenViewer, Viewer, type Viewing} from './Viewer'
@@ -45,6 +46,9 @@ export type Scene = {
   /** The picture viewer as captured: open on the conversation's first message with pictures, at
    *  picture `at` (0 is the first; oracle-picture-viewer: 1, -rest: 2). */
   viewer?: {at: number}
+  /** The account's kept Settings switches and how a flip saves one (the live page; chat/settings.ts). */
+  prefs?: Prefs
+  onPref?: (field: keyof Prefs, on: boolean) => void
 }
 
 // The scene is where the page starts; what the person does from there (panel, tab, the bot they

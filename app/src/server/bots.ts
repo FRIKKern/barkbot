@@ -27,7 +27,7 @@ export const LIST_KEY = 'barkbot.bots'
 export const LEGACY_KEY = 'barkbot.bot'
 export const botKey = (id: string) => `barkbot.bot.${id}`
 
-const prefs = (key: string) => {
+export const prefs = (key: string) => {
   const c = conf()
   return `/w/${c.workspace}/p/${c.project}/v1/prefs/${encodeURIComponent(c.dataset)}/${key}`
 }

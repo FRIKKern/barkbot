@@ -84,7 +84,9 @@ const holds = (a: Held, b: Held) => a.text === b.text && sameAll(a.pictures, b.p
 /** `beside`: the line a send's line becomes while the box holds anything but what that send was
  *  (its words, pictures and files, exactly): Enter would then send something else.
  *  `onDraft`: told what the box holds when it goes (another bot picked), or null if it is empty. */
-export function Composer({placeholder, onSend, disabled, start, beside, onDraft}: {placeholder: string; onSend?: OnSend; disabled?: boolean; start?: ComposerStart; beside?: (why: string) => string; onDraft?: (draft: ComposerStart | null) => void}) {
+// `sendWithCmd` (Settings > General, Send with ⌘↵): Enter adds a line and Command+Enter sends.
+// `spellCheck` false (Check spelling while typing off): Prompt is not spell checked.
+export function Composer({placeholder, onSend, disabled, start, beside, onDraft, sendWithCmd, spellCheck}: {placeholder: string; onSend?: OnSend; disabled?: boolean; start?: ComposerStart; beside?: (why: string) => string; onDraft?: (draft: ComposerStart | null) => void; sendWithCmd?: boolean; spellCheck?: boolean}) {
   const box = useRef<HTMLDivElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState(!!start?.draft)
@@ -397,6 +399,7 @@ export function Composer({placeholder, onSend, disabled, start, beside, onDraft}
           aria-multiline="true"
           contentEditable
           suppressContentEditableWarning
+          spellCheck={spellCheck === false ? false : undefined}
           data-placeholder={placeholder}
           onInput={(e) => {
             const el = e.currentTarget
@@ -412,7 +415,8 @@ export function Composer({placeholder, onSend, disabled, start, beside, onDraft}
             if (files.length) { e.preventDefault(); void add(files) }
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            // Shift+Enter always adds a line; with Send with ⌘↵ on, so does a plain Enter.
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (!sendWithCmd || e.metaKey)) {
               e.preventDefault()
               submit()
             }

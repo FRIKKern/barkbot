@@ -1,0 +1,44 @@
+// Settings > General's two switches that act: Send with ⌘↵ (Enter adds a line, Command+Enter
+// sends) and Check spelling while typing (off: Prompt is not spell checked). Both are kept for the
+// account in one per-account pref, read with the page and written one field at a time on a flip:
+//
+//   barkbot.settings    {sendWithCmdEnter: boolean, spellCheck: boolean}   PATCH set, one field
+//
+// A read that fails or holds anything else shows the defaults (Grok's: off and on); the page goes on.
+import {createServerFn} from '@tanstack/react-start'
+import {bp} from '../server/barkpark'
+import {prefs, write} from '../server/bots'
+
+export type Prefs = {sendWithCmdEnter: boolean; spellCheck: boolean}
+export const SETTINGS_KEY = 'barkbot.settings'
+export const DEFAULT_PREFS: Prefs = {sendWithCmdEnter: false, spellCheck: true}
+const FIELDS = Object.keys(DEFAULT_PREFS) as (keyof Prefs)[]
+
+/** The kept switches, each the saved boolean or its default. */
+export function readPrefs(v: unknown): Prefs {
+  const o = v && typeof v === 'object' ? (v as Record<string, unknown>) : {}
+  const out = {...DEFAULT_PREFS}
+  for (const f of FIELDS) if (typeof o[f] === 'boolean') out[f] = o[f] as boolean
+  return out
+}
+
+/** The account's switches; the defaults when the read fails. Never throws. */
+export const loadSettings = createServerFn({method: 'GET'}).handler(async (): Promise<Prefs> => {
+  try {
+    const {value} = await bp<{value: unknown}>(prefs(SETTINGS_KEY))
+    return readPrefs(value)
+  } catch (e) {
+    console.warn(`barkbot: could not read the settings (${(e as Error).message})`)
+    return {...DEFAULT_PREFS}
+  }
+})
+
+/** One switch saved for the account. Throws if the write fails. */
+export const saveSetting = createServerFn({method: 'POST'})
+  .validator((d: {field: unknown; on: unknown}) => {
+    if (!FIELDS.includes(d?.field as keyof Prefs) || typeof d.on !== 'boolean') throw new Error('not a setting')
+    return {field: d.field as keyof Prefs, on: d.on}
+  })
+  .handler(async ({data}): Promise<void> => {
+    await write((signal) => bp(prefs(SETTINGS_KEY), {method: 'PATCH', json: {op: 'set', field: data.field, item: data.on}, signal}))
+  })

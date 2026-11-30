@@ -6,6 +6,7 @@ import {Composer, placeholderFor, type ComposerStart, type Picture, type Waiting
 import {computerOnline, createBot, loadChat, renameBot, startChat, type Chat} from '../chat/api'
 import {CreateRetry} from '../chat/create-unsure'
 import {lastMessage, oneLine} from '../chat/previews'
+import {loadSettings, saveSetting, type Prefs} from '../chat/settings'
 import {barkpark, besideOthers, SAFE_AGAIN, useConversation, type BotState, type Outgoing, type Transport} from '../chat/useConversation'
 import {useFleet} from '../chat/useFleet'
 
@@ -17,9 +18,19 @@ import {useFleet} from '../chat/useFleet'
 export const Route = createFileRoute('/')({
   validateSearch: (s: Record<string, unknown>): {bot?: string} => (typeof s.bot === 'string' ? {bot: s.bot} : {}),
   loaderDeps: ({search}) => ({bot: search.bot ?? null}),
-  loader: ({deps}) => loadChat({data: deps.bot}),
+  // The account's kept Settings switches are read with the page (chat/settings.ts).
+  loader: async ({deps}) => {
+    const [chat, settings] = await Promise.all([loadChat({data: deps.bot}), loadSettings()])
+    return {...chat, settings}
+  },
   component: function Page() {
-    const chat = Route.useLoaderData()
+    const {settings, ...chat} = Route.useLoaderData()
+    // The switches as flipped on this page; each flip is saved for the account (a reload reads it back).
+    const [prefs, setPrefs] = useState<Prefs>(settings)
+    const setPref = (field: keyof Prefs, on: boolean) => {
+      setPrefs((p) => ({...p, [field]: on}))
+      saveSetting({data: {field, on}}).catch((e) => console.warn(`barkbot: could not save a setting (${(e as Error).message})`))
+    }
     const navigate = useNavigate()
     const fleet = useFleet()
     // A conversation opened on this page (the first message), by bot id, until a reload reads it back.
@@ -43,6 +54,8 @@ export const Route = createFileRoute('/')({
       <Home
         key={botId}
         chat={chat}
+        prefs={prefs}
+        onPref={setPref}
         state={of(botId)}
         working={working}
         unread={unread}
@@ -90,9 +103,9 @@ const STOPPED_LISTENING = 'This message was not sent: its conversation stopped l
 const MAYBE_SENT = `This message was on its way when you left and had no answer yet, so it may have been sent, but ${SAFE_AGAIN}`
 
 type Started = {sessionId: string; startedAt: string}
-type HomeProps = {chat: Chat; state: BotState; working: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void}
+type HomeProps = {chat: Chat; state: BotState; working: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void}
 
-function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft}: HomeProps) {
+function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref}: HomeProps) {
   const router = useRouter()
   const navigate = useNavigate()
   // Picked another bot (`target`): its page is loading, and this one's rows are not shown under the
@@ -398,7 +411,7 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
   const computer = leaving ? '' : !online ? 'Unreachable' : state === 'working' ? 'Working' : 'Asleep'
   return (
     <Shell
-      scene={{bots: chat.bots, active: chat.botId, panelOpen: true, computer, seen: chat.host ? seen : null, voice: VOICE, previews: openLine ? {...previews, [chat.botId]: openLine} : previews}}
+      scene={{bots: chat.bots, active: chat.botId, panelOpen: true, computer, seen: chat.host ? seen : null, voice: VOICE, previews: openLine ? {...previews, [chat.botId]: openLine} : previews, prefs, onPref}}
       onRenameBot={rename}
       onCreateBot={create}
       onPickBot={pick}
@@ -420,7 +433,7 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
           </div>
         )
       }
-      composer={<Composer placeholder={placeholderFor(name, convo.ask)} onSend={send} disabled={!chat.host || !!waiting || leaving} start={kept ?? draft} onDraft={(d) => onDraft(chat.botId, d)} beside={besideOthers} />}
+      composer={<Composer placeholder={placeholderFor(name, convo.ask)} onSend={send} disabled={!chat.host || !!waiting || leaving} start={kept ?? draft} onDraft={(d) => onDraft(chat.botId, d)} beside={besideOthers} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} />}
     />
   )
 }

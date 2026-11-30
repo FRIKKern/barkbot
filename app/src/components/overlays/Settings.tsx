@@ -9,6 +9,11 @@ import {settingsSections} from './data'
 import {SETTINGS, fit} from './fit'
 import {Bar, GroupHead, PlainRow, Select, SettingRow, Switch, SwitchState, chevronDown, info, x} from './SettingsParts'
 import {pages} from './SettingsPages'
+import type {Prefs} from '../../chat/settings'
+
+// The General switches that act, by label: their positions are the account's kept ones (prefs) and
+// a flip saves one (onPref). The rest only flip, for the dialog's life.
+const kept: Record<string, keyof Prefs> = {'Send with ⌘↵': 'sendWithCmdEnter', 'Check spelling while typing': 'spellCheck'}
 
 const sectionIcons: Record<string, string> = {
   General:
@@ -112,11 +117,14 @@ function GeneralPage() {
 }
 
 // `seen`: when Barkpark last heard from the bot's computer (Scene.seen), for the Computer page.
-export function Settings({page = 'General', seen, onClose}: {page?: string; seen?: string | null; onClose?: () => void}) {
+export function Settings({page = 'General', seen, prefs, onPref, onClose}: {page?: string; seen?: string | null; prefs?: Prefs; onPref?: (field: keyof Prefs, on: boolean) => void; onClose?: () => void}) {
   const [section, setSection] = useState(page)
   // The switches' positions for the whole dialog, so a tab change keeps a flipped one (SwitchState).
-  const [flipped, setFlipped] = useState<Record<string, boolean>>({})
-  const flip = (label: string, on: boolean) => setFlipped((f) => ({...f, [label]: on}))
+  const [flipped, setFlipped] = useState<Record<string, boolean>>(() => (prefs ? Object.fromEntries(Object.entries(kept).map(([label, field]) => [label, prefs[field]])) : {}))
+  const flip = (label: string, on: boolean) => {
+    setFlipped((f) => ({...f, [label]: on}))
+    if (kept[label]) onPref?.(kept[label], on)
+  }
   const shown = pages[section] ? section : 'General'
   const Page = pages[section] ?? GeneralPage
   return (
