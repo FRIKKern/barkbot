@@ -85,7 +85,7 @@ export function freshId(listed: string[], hostId: string, next: (i: number) => s
   return null
 }
 
-export const validName = (n: unknown): n is string => typeof n === 'string' && n.trim().length > 0 && n.length <= 200
+export const validName = (n: unknown): n is string => typeof n === 'string' && n.trim().length > 0 && n.trim().length <= 200
 
 // A bot's looks are one of the New Bot dialog's own shapes and colours, nothing else.
 const SHAPES = new Set(shapeRows.flat())
