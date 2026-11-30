@@ -44,6 +44,11 @@ export async function openFiles({ check, precondition, ev, open, base, until, st
   const html = await get(url(htmlId, 'page.html'));
   const odd = await get(`/api/chat/${session}/attachments/${htmlId}?name=${encodeURIComponent('a"\r\nx: y.txt')}`);
   check('what Barkpark stored as text stays text when it reads as HTML: a sandboxed download, never text/html; a name that is not plainly safe is left out of the header', html.status === 200 && html.type === 'text/plain; charset=utf-8' && html.disposition === 'attachment; filename="page.html"' && html.csp === 'sandbox' && html.sniff === 'nosniff' && odd.status === 200 && odd.disposition === 'attachment', { html: { ...html, text: undefined }, odd: { ...odd, text: undefined } });
+  // A name outside plain ASCII downloads under its own name as an RFC 5987 filename*; one holding a
+  // direction override (U+202E) or a quote still gets no name at all.
+  const named = (name) => get(`/api/chat/${session}/attachments/${pdfId}?name=${encodeURIComponent(name)}`);
+  const [resume, flipped, quoted] = [await named('résumé.pdf'), await named('invoice‮fdp.exe'), await named('say "hi".pdf')];
+  check('a non-ASCII name (résumé.pdf) downloads under its own name as filename*=UTF-8\'\'r%C3%A9sum%C3%A9.pdf; a name holding U+202E or a quote gets a bare attachment header', [resume, flipped, quoted].every((r) => r.status === 200 && r.type === 'application/pdf') && resume.disposition === "attachment; filename*=UTF-8''r%C3%A9sum%C3%A9.pdf" && flipped.disposition === 'attachment' && quoted.disposition === 'attachment', { dispositions: [resume.disposition, flipped.disposition, quoted.disposition] });
   // A type outside pictures, text and PDF, were Barkpark ever to answer one: refused, none of its bytes.
   const svg = await get(`/api/chat/${session}/attachments/${svgId}`);
   check('a type outside pictures, text and PDF (image/svg+xml) is refused with a 415, and none of its bytes come back', svg.status === 415 && !/svg/.test(svg.type ?? '') && !svg.text.includes('<svg'), { svg });
