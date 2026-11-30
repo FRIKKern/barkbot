@@ -4,7 +4,7 @@
 // the enrolled computer online, so it is not part of npm run land or CI.
 //
 //   npm run turn:live            start the app and a headless Chrome, send one turn, reload, stop both
-//   npm run turn:live -- --url http://localhost:3000   use an app that is already running
+//   npm run turn:live -- --url http://localhost:3170   use an app that is already running
 //   BARKBOT_HOST_NAME="BarkBot VM" BARKBOT_LIVE_DIR=vm npm run turn:live -- --bot <id>   another computer's bot;
 //                                   records go to parity/live/vm/ and name the computer (V1)
 //   BARKBOT_HOME=<dir> npm run turn:live -- --approve   the bot's folder on this computer (default ~/BarkBot/home);
