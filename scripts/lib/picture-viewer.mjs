@@ -75,6 +75,18 @@ export async function pictureViewer({ check, precondition, ev, open, base, until
   await key('Escape');
   const afterMenu = { menu: await menu(), ...(await seen()) };
   check('Escape with the viewer\'s composer menu open closes only the menu: the viewer stays open with focus in it (control: the menu was up)', menuUp && !afterMenu.menu && afterMenu.open && afterMenu.focus !== null, { menuUp, afterMenu });
+  // Attach files with the viewer open opens only the main composer's chooser: the viewer's box
+  // cannot send (both file inputs were clicked before). Clicks are counted, the chooser never opens.
+  await ev(() => { window.__chosen = []; window.__inputClick = HTMLInputElement.prototype.click; HTMLInputElement.prototype.click = function () { if (this.type === 'file') window.__chosen.push(!this.closest('.viewer')); else window.__inputClick.call(this); }; });
+  await press('Composer actions');
+  await until(menu, 3000, 'the composer menu').catch(() => {});
+  const attachAt = await ev(() => { const r = [...document.querySelectorAll('[role=menu][aria-label="Composer actions"] [role=menuitem]')].find((x) => x.textContent.trim() === 'Attach files')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
+  if (attachAt) await click(...attachAt);
+  await new Promise((ok) => setTimeout(ok, 50));
+  const chosen = await ev(() => { HTMLInputElement.prototype.click = window.__inputClick; return window.__chosen; });
+  const afterAttach = await seen();
+  check('Attach files with the viewer open clicks one file input, the main composer\'s, never the viewer\'s (both were clicked before), and the viewer stays open',
+    !!attachAt && chosen.length === 1 && chosen[0] === true && afterAttach.open, { attachAt, chosen, afterAttach });
   // An Escape that ends an input method's word in the viewer's box drops the word only; the plain
   // Escape below closing the viewer is the control.
   const composed = await ev(() => {
