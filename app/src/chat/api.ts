@@ -100,8 +100,10 @@ const got = <T,>(p: Promise<T>, what: string): Promise<{ok: true; v: T} | {ok: f
  *  The Main Bot is today's bot, made from today's state, additively, on the first load that finds
  *  its id missing from the list, whatever else the list holds: its id is a UUID v5 of the
  *  computer's id (two tabs write the same keys), its name the legacy pref (or BARKBOT_NAME when it
- *  is unset). Its conversation is the newest one on that computer that no listed bot names and that
- *  has no bot folder (today's rule, used this once); none when a record could not be read. Only the
+ *  is unset). Its conversation is the newest one on that computer that no listed bot names, that
+ *  has no bot folder, and that Barkpark shows this server's token made (created_by is ourRef), so an
+ *  older one made by anyone else, or with no maker, is never picked (folderless; today's rule, used
+ *  this once); none when a record, or who we are, could not be read. Only the
  *  new keys are written; the legacy barkbot.bot is never written or deleted.
  *  A preference read or write that fails never fails the page: it shows what it could read, writes
  *  nothing more, and says so (`notice`). A Main Bot record already there is kept, never written
