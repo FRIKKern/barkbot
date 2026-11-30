@@ -62,7 +62,7 @@ export function Details({scene, name, between, onRename, onClose}: {scene: Scene
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key !== 'Escape') return
+                if (e.key !== 'Escape' || e.nativeEvent.isComposing) return // an input method's Escape drops its word only
                 e.preventDefault()
                 e.stopPropagation()
                 closeSearch()
@@ -178,6 +178,7 @@ function BotName({name, readOnly, onRename}: {name: string; readOnly?: boolean; 
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
       onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return // Enter or Escape here confirms or drops an input method's word
         if (e.key === 'Enter') e.currentTarget.blur()
         if (e.key === 'Escape') {
           // Put the old name in the field itself before leaving it. blur() fires the native change
