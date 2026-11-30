@@ -320,6 +320,9 @@ try {
     const file = path('.cache', name);
     const bytes = PDF ? onePagePdf(`The code is ${code}.`) : Buffer.from(`The code is ${code}.\n`);
     writeFileSync(file, bytes);
+    // A stop before the turn (stopWith, a host refusal) leaves through process.exit and skips the
+    // finally below: the exit handler takes the note away on every way out.
+    process.on('exit', () => { try { rmSync(file, { force: true }); } catch {} });
     const before = await settled();
     if (before.noComputer) stopWith('the bot has no computer enrolled (npm run host:enroll, then npm run host)');
     await page.send('DOM.enable');
