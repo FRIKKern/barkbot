@@ -143,12 +143,13 @@ const turn = async (text, { allow = false } = {}) => {
   const t0 = await sendText(text, before);
   await until(async () => (await seen()).user === before.user + 1, 10000, 'our own message to show as a bubble');
   let after;
+  const replyMs = allow ? REPLY_MS * 2 : REPLY_MS;
   await until(async () => {
     // --approve: press Allow on each card the bot shows, as a person would.
     if (allow && await page.evaluate(() => { const b = document.querySelector('.ask-allow:not(:disabled)'); if (b) b.click(); return !!b; })) { allowed++; await wait(500); }
     after = await seen();
     return after.bot > before.bot && after.lastBot > 0 && !after.working && !after.asking;
-  }, allow ? REPLY_MS * 2 : REPLY_MS, `a reply within ${REPLY_MS / 1000} s (is npm run host running?)`);
+  }, replyMs, `a reply within ${replyMs / 1000} s (is npm run host running?)`);
   await onHost();
   return { before, after, ms: Date.now() - t0, allowed };
 };
