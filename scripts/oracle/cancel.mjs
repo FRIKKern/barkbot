@@ -9,7 +9,19 @@ import { collect } from './collect.mjs';
 import { path } from '../lib/data.mjs';
 
 const args = process.argv.slice(2);
-const shotAt = args.includes('--shot') ? args[args.indexOf('--shot') + 1] : null;
+const usage = 'usage: ORACLE_BOT=Oracle node scripts/oracle/cancel.mjs [--shot file.png]';
+const refuse = (why) => {
+  console.error(`${why}\n${usage}`);
+  process.exit(2);
+};
+// Refuse before connecting: a --shot with nothing after it, or another flag after it, is a slip, not a file name.
+let shotAt = null;
+for (let i = 0; i < args.length; i++) {
+  if (args[i] !== '--shot') refuse(`unknown argument "${args[i]}"`);
+  const value = args[++i];
+  if (value === undefined || value.startsWith('--')) refuse(`--shot wants a file name, got ${value === undefined ? 'nothing' : `"${value}"`}`);
+  shotAt = value;
+}
 const page = await connect();
 const bot = await activeBot(page);
 const look = () => page.evaluate(() => {
