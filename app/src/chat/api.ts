@@ -309,7 +309,7 @@ export const createBot = createServerFn({method: 'POST'})
       // up (502, 503, 504) while Barkpark may still be applying it, proves nothing: the record is
       // kept and Create says so. A record dropped while its id may yet be listed would leave an id
       // with no record: never shown, never removed, a cap slot (task-4338079c878d4cc7).
-      const answered = e instanceof BarkparkError && ![502, 503, 504].includes(e.status)
+      const answered = !lost(e)
       const now = await listIds().catch(() => undefined)
       if (now?.includes(bot.id)) return {id: bot.id}
       if (now === undefined || !answered) throw new Error(CREATE_UNSURE)
