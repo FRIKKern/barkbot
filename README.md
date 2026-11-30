@@ -48,6 +48,8 @@ read · one gesture · read ─────► fixtures/ and traces/
 
 ## Run it
 
+Node 22.18 or newer: Gate B (and so `npm run land`) imports the app's TypeScript directly, which older Node 22 refuses without a flag.
+
 ```sh
 npm run check    # doc caps, links, items, fresh pictures, no secrets, inventory, one oracle version, gate records, host guard, transcript scenes, host enroll
 npm run board    # snapshot the Barkpark board (needs bp)
