@@ -308,6 +308,9 @@ function redact(state, privateMenu) {
 }
 
 mkdirSync(path('fixtures', 'states'), { recursive: true });
+// --out and --shots are made here, not at the first write: an ENOENT there comes after a recipe opened something.
+if (out2) mkdirSync(out2, { recursive: true });
+if (shots) mkdirSync(shots, { recursive: true });
 let done = 0;
 for (const [id, what, open, close, opts = {}] of SWEEP) {
   if (only && id !== only) continue;
