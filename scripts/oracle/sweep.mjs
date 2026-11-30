@@ -31,6 +31,15 @@ import { VIEWER, dropPicked, labelPressAllowed, markPicked, pickedName, underPoi
 import { path } from '../lib/data.mjs';
 
 const args = process.argv.slice(2);
+// A valued flag last (or followed by another flag) has no value, and a --settle that is not a whole
+// number of ms would wait 0 ms without a word: refuse both before connecting, naming the flag.
+for (const flag of ['--only', '--ids', '--settle', '--out', '--shots']) {
+  const at = args.indexOf(flag);
+  if (at < 0) continue;
+  const value = args[at + 1];
+  if (value === undefined || value.startsWith('--')) { console.error(`sweep: ${flag} needs a value`); process.exit(1); }
+  if (flag === '--settle' && !/^\d+$/.test(value)) { console.error(`sweep: --settle takes a whole number of ms, not "${value}"`); process.exit(1); }
+}
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;
 // --ids a,b,c: several recipes by id (a re-capture after a Grok update takes the stale ones).
 const ids = args.includes('--ids') ? args[args.indexOf('--ids') + 1].split(',') : null;
