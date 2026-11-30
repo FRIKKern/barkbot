@@ -247,7 +247,7 @@ case "$CMD" in
     [ -f "$PLIST" ] && echo "plist:   $PLIST" || echo "plist:   none (npm run host:install-agent)"
     if INFO=$(launchctl print "$DOMAIN/$LABEL" 2>/dev/null); then
       echo "loaded:  $DOMAIN/$LABEL"
-      printf '%s\n' "$INFO" | awk '$2 == "=" && ($1 == "state" || $1 == "pid" || $0 ~ /last exit code/) { sub(/^[ \t]+/, ""); print "         " $0 }'
+      printf '%s\n' "$INFO" | awk '($2 == "=" && ($1 == "state" || $1 == "pid")) || /^[ \t]*last exit code =/ { sub(/^[ \t]+/, ""); print "         " $0 }'
     else
       echo "loaded:  no"
     fi

@@ -117,8 +117,8 @@ dummy; AGENT=$D; echo "$AGENT" > "$FAKE/pid"
 host install-agent; RC=$?
 check "install-agent with the agent's own host running exits 0 (got $RC: $(tail -1 "$T/out"))" '[ $RC -eq 0 ]'
 host agent-status; RC=$?
-check "agent-status exits 0 and shows the plist, loaded, pid, logs" \
-  '[ $RC -eq 0 ] && grep -q "plist:   $PLIST" "$T/out" && grep -q "loaded:  gui/$U/$LABEL" "$T/out" && grep -q "pid = $AGENT" "$T/out" && grep -q "chat-host.err.log" "$T/out" && ! grep -q "also:" "$T/out"'
+check "agent-status exits 0 and shows the plist, loaded, pid, last exit code, logs" \
+  '[ $RC -eq 0 ] && grep -q "plist:   $PLIST" "$T/out" && grep -q "loaded:  gui/$U/$LABEL" "$T/out" && grep -q "pid = $AGENT" "$T/out" && grep -q "last exit code = (never exited)" "$T/out" && grep -q "chat-host.err.log" "$T/out" && ! grep -q "also:" "$T/out"'
 # npm run host refuses while the agent runs.
 host run; RC=$?
 check "run refuses while the LaunchAgent runs (got $RC)" '[ $RC -eq 1 ] && grep -q "already runs as the LaunchAgent" "$T/out"'
