@@ -1385,7 +1385,7 @@ else {
   await ownSessionComposer({ check, precondition, ev, open, base, until, key, page, wait, stub, hostId: HOST_ID });
   await ownFleet({ check, precondition, base, stub, session: SESSION, hostId: HOST_ID });
   await pictureViewer({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
-  await fileNumbers({ check, precondition, ev, open, base, until, key, stub, page, path, port: CHROME_PORT, session: SESSION });
+  await fileNumbers({ check, precondition, ev, open, base, until, key, stub, page, click, path, port: CHROME_PORT, session: SESSION });
   await timeRows({ check, precondition, ev, open, base, until, wait, stub, page });
   [notePath, zipPath, binPath].forEach((x) => rmSync(x, { force: true }));
 

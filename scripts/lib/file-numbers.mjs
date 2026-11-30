@@ -6,7 +6,7 @@
 // Run inside the stand-in's open conversation (behaviour.mjs, after the file cards).
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 
-export async function fileNumbers({ check, precondition, ev, open, base, until, key, stub, page, path, port, session }) {
+export async function fileNumbers({ check, precondition, ev, open, base, until, key, stub, page, click, path, port, session }) {
   const dirs = ['a', 'b'].map((d) => path('.cache', `same-name-${port}-${d}`));
   dirs.forEach((d, i) => { mkdirSync(d, { recursive: true }); writeFileSync(`${d}/note.txt`, `note ${i + 1}\n`); });
   const pick = async (file) => {
@@ -52,6 +52,15 @@ export async function fileNumbers({ check, precondition, ev, open, base, until, 
   const stored = await cards();
   check('a reload: a stored message with two files named note.txt reads "note.txt (1)" and "note.txt (2)" (control: one with one.txt and two.txt reads them unnumbered)',
     JSON.stringify(stored) === JSON.stringify([[['Open note.txt (1)', 'note.txt (1)'], ['Open note.txt (2)', 'note.txt (2)']], [['Open one.txt', 'one.txt'], ['Open two.txt', 'two.txt']]]), { stored });
+
+  // A press on 'note.txt (2)': the card keeps its number, the download keeps the name as sent (open-files.mjs stubs window.open the same way).
+  await ev(() => { window.__opened = []; window.open = (...a) => { window.__opened.push(a); return null; }; });
+  const at = await ev(() => { const r = document.querySelectorAll('.turn-attached .file-card')[1]?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
+  if (at) await click(...at);
+  const opened = await ev(() => window.__opened);
+  const second = (await cards())[0]?.[1] ?? null;
+  check('a press on the card "note.txt (2)" opens it at our route under the name it was sent with (name=note.txt), and the card still reads note.txt (2)',
+    opened.length === 1 && opened[0][0] === `/api/chat/${session}/attachments/${'b'.repeat(64)}?name=note.txt` && JSON.stringify(second) === JSON.stringify(['Open note.txt (2)', 'note.txt (2)']), { opened, second });
   stub.rows = [];
   dirs.forEach((d) => rmSync(d, { recursive: true, force: true }));
 }
