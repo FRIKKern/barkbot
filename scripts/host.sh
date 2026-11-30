@@ -155,6 +155,7 @@ case "$CMD" in
     fi
     ;;
   run)
+    [ -s "$STATE" ] || { echo "host: this Mac is not enrolled ($STATE is missing); npm run host:enroll first" >&2; exit 1; }
     # One host per enrollment: a second one would race the first for the same turns.
     if [ -n "$(agent_pid)" ]; then
       echo "host: the host already runs as the LaunchAgent $LABEL (npm run host:agent-status); npm run host:uninstall-agent to run it here instead" >&2

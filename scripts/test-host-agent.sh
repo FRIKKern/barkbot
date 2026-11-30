@@ -67,12 +67,14 @@ dummy() {
 }
 alive() { kill -0 "$1" 2>/dev/null; }
 
-# 1. Not enrolled: nothing installed, launchctl not asked to load.
+# 1. Not enrolled: nothing installed, launchctl not asked to load, npm run host refuses.
 mv "$STATE" "$STATE.away"
 host install-agent; RC=$?
 check "install-agent without enrollment exits 1 (got $RC)" '[ $RC -eq 1 ]'
 check "install-agent without enrollment writes no plist" '[ ! -e "$PLIST" ]'
 check "install-agent without enrollment calls no bootstrap" '! grep -q bootstrap "$FAKE/calls"'
+host run; RC=$?
+check "run without enrollment exits 1 naming host:enroll (got $RC)" '[ $RC -eq 1 ] && grep -q "npm run host:enroll first" "$T/out"'
 mv "$STATE.away" "$STATE"
 
 # 2. A fresh install: lints, no secret, the host's own command, bootstrap into gui/<uid>.
