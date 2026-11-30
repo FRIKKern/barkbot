@@ -35,7 +35,9 @@ if [ -n "$WANT" ] && { [ ! -x "$BIN" ] || [ "$HAVE" != "$WANT" ]; }; then
   # All of internal/, not a list of packages: the host imports more of it over time
   # (internal/textcut arrived in Barkpark b5ce2e033a), and a missed one fails the build.
   # A failed build keeps the program that works, so a restart never takes the host down.
-  if git -C "$SRC" archive "$WANT" go.mod go.sum cmd/barkpark-chat-host internal | tar -x -C "$TMP" &&
+  if ! command -v go >/dev/null 2>&1; then
+    echo "host: Go is not installed, so the host program cannot be built from Barkpark $WANT (install Go: https://go.dev/dl or brew install go); keeping the one built from ${HAVE:-none}" >&2
+  elif git -C "$SRC" archive "$WANT" go.mod go.sum cmd/barkpark-chat-host internal | tar -x -C "$TMP" &&
      (cd "$TMP" && go build -o "$BIN.next" ./cmd/barkpark-chat-host); then
     mv "$BIN.next" "$BIN"
     printf '%s\n' "$WANT" > "$STAMP"
@@ -46,7 +48,14 @@ if [ -n "$WANT" ] && { [ ! -x "$BIN" ] || [ "$HAVE" != "$WANT" ]; }; then
   fi
   rm -rf "$TMP"; trap - EXIT
 fi
-[ -x "$BIN" ] || { echo "host: no host program at $BIN and nothing to build it from" >&2; exit 1; }
+if [ ! -x "$BIN" ]; then
+  if [ -n "$WANT" ]; then
+    echo "host: no host program at $BIN: building it from Barkpark $WANT failed (see above)" >&2
+  else
+    echo "host: no host program at $BIN and no Barkpark checkout to build it from" >&2
+  fi
+  exit 1
+fi
 echo "host: running the host program built from Barkpark $(cat "$STAMP" 2>/dev/null || echo unknown)" >&2
 }
 
