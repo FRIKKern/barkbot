@@ -11,4 +11,4 @@ claim slice task ─► capture unread items ─► build in a worktree ─► n
 - A pull request carries `Task: task-…`, the oracle numbers it matched, and red-before, green-after.
 - Handoffs are one screen: Why, Fix, Evidence, Limits, Next. They go on the task.
 - Evidence lives on the task and in Barkpark media, never in git.
-- Generated files are never edited by hand: `docs/images/hero.svg`, `docs/images/roadmap.svg`, `docs/images/journeys.svg`, `docs/PARITY.md`, the README News block and `docs/news/` (the daily news run), `parity/gate-a/` (`npm run gate`).
+- Generated files are never edited by hand: `docs/images/hero.svg`, `docs/images/roadmap.svg`, `docs/images/journeys.svg`, `docs/PARITY.md`, the README News block and `docs/news/` (the daily news run), `parity/gate-a/` (`npm run gate`), `parity/gate-b/` (`npm run gate:b`), `parity/board.json` (`npm run board`), `app/src/gate/transcripts.ts` (`node scripts/transcript-scenes.mjs`).
