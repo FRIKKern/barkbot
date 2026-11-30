@@ -15,10 +15,16 @@ import { path } from '../lib/data.mjs';
 
 const args = process.argv.slice(2);
 const id = args[0];
-if (!id) throw new Error('usage: capture.mjs <id> [--shot file.png]');
+const usage = 'usage: node scripts/oracle/capture.mjs <id> [--shot path.png] [--hover <control name> [--nth n]]';
+const refuse = (why) => {
+  console.error(`${why}\n${usage}`);
+  process.exit(2);
+};
+if (!id || id.startsWith('-')) refuse(id ? `"${id}" is a flag, not a state id` : 'no state id');
 const shotAt = args.includes('--shot') ? args[args.indexOf('--shot') + 1] : null;
 const hover = args.includes('--hover') ? args[args.indexOf('--hover') + 1] : null;
 const nth = args.includes('--nth') ? Number(args[args.indexOf('--nth') + 1]) : 0;
+if (!Number.isInteger(nth) || nth < 0) refuse(`--nth wants a whole number, got "${args[args.indexOf('--nth') + 1] ?? ''}"`);
 
 const page = await connect();
 const bot = await activeBot(page);
