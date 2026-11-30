@@ -2,7 +2,7 @@
 // argv is in the process list for anyone on the computer to read. Runs scripts/host.sh enroll (the Mac)
 // and scripts/vm/barkbot-owner-setup (the VM) against a stand-in barkpark-chat-host that writes down
 // its argv and stdin, in a scratch folder, with a made-up code. Part of npm run check.
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -65,6 +65,20 @@ try {
     if (existsSync(join(mac, 'seen.argv'))) fails.push(`${name}: barkpark-chat-host was run`);
     execFileSync('sh', [join(mac, 'scripts', 'host.sh'), 'enroll', '--again'], { input: `${CODE}\n`, env, stdio: ['pipe', 'ignore', 'ignore'] });
     judge(`${name}, --again`, seen(join(mac, 'seen')));
+    // A host running on this enrollment (npm run host in a terminal): --again stops before the prompt, naming its pid.
+    const state = join(mac, 'home', '.config', 'barkbot', 'chat-host.json');
+    mkdirSync(join(mac, 'running'));
+    stub(join(mac, 'running', 'barkpark-chat-host'), 'sleep 30\nexit 0'); // not the last command, so no shell execs sleep in its place
+    const run = spawn('sh', [join(mac, 'running', 'barkpark-chat-host'), 'run', '--state', state], { stdio: 'ignore' });
+    try {
+      await new Promise((ok) => setTimeout(ok, 300));
+      rmSync(join(mac, 'seen.argv'), { force: true });
+      const a = spawnSync('sh', [join(mac, 'scripts', 'host.sh'), 'enroll', '--again'], { input: `${CODE}\n`, encoding: 'utf8', env });
+      if (a.status !== 1) fails.push(`${name}, --again with a host running: exit ${a.status}, not 1`);
+      if (!a.stderr.includes(`pid ${run.pid}`)) fails.push(`${name}, --again with a host running: its pid ${run.pid} is not named`);
+      if (/One-time enrollment token/.test(a.stdout)) fails.push(`${name}, --again with a host running: the code was asked for`);
+      if (existsSync(join(mac, 'seen.argv'))) fails.push(`${name}, --again with a host running: barkpark-chat-host enroll was run`);
+    } finally { run.kill(); }
   }
 
   // The VM: the owner's step, with barkpark-chat-host and claude on PATH as stand-ins.
