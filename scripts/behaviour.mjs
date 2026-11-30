@@ -1317,17 +1317,17 @@ else {
   if (k.deny) { await click(...k.deny); await until(() => stub.answers.length > 1, 5000, 'the answer to reach the stand-in').catch(() => {}); }
   check('Deny: answers the new ask with deny', /asks to run a command/.test(k.what ?? '') && stub.answers.length === 2 && stub.answers[1].request_id === 'ask-2' && stub.answers[1].decision === 'deny', { k, answers: stub.answers });
   // An answer that gets no sure reply: a gateway's 502 may come after Barkpark passed it on; only a 4xx is a sure no.
-  const said = () => ev(() => document.querySelector('.chat-error')?.textContent ?? null);
+  const errorLine = () => ev(() => document.querySelector('.chat-error')?.textContent ?? null);
   say('control_completed', { native: { kind: 'control_completed', operation: 'answer_approval' } });
   await until(async () => !(await card()).shown, 5000, 'the deny card to go').catch(() => {});
   asks('ask-3', 'Bash', { command: 'pwd' });
   await until(async () => (await card()).shown, 5000, 'the third card').catch(() => {});
   stub.failApproval = 502; k = await card();
-  if (k.allow) { await click(...k.allow); await until(async () => /reach/.test((await said()) ?? ''), 5000, 'a line on the lost answer').catch(() => {}); }
-  const on502 = await said(), k502 = await card();
+  if (k.allow) { await click(...k.allow); await until(async () => /reach/.test((await errorLine()) ?? ''), 5000, 'a line on the lost answer').catch(() => {}); }
+  const on502 = await errorLine(), k502 = await card();
   stub.failApproval = 403;
-  if (k502.allow) { await click(...k502.allow); await until(async () => /did not reach/.test((await said()) ?? ''), 5000, 'a line on the refused answer').catch(() => {}); }
-  const on403 = await said();
+  if (k502.allow) { await click(...k502.allow); await until(async () => /did not reach/.test((await errorLine()) ?? ''), 5000, 'a line on the refused answer').catch(() => {}); }
+  const on403 = await errorLine();
   stub.failApproval = 0;
   check('an Allow whose answer gets a 502 says it may have reached the bot and to wait for the card to go; a 4xx still says it did not reach the bot', /may have reached the bot/.test(on502 ?? '') && /Wait for the card to go/.test(on502 ?? '') && !/did not reach/.test(on502 ?? '') && k502.shown && !k502.locked && /did not reach the bot/.test(on403 ?? '') && stub.answers.length === 2, { on502, on403, k502, answers: stub.answers.length });
 
