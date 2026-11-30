@@ -51,7 +51,8 @@ const idle = children();
 
 // The session's own stream, opened before the send and with no cursor, so only this turn's events arrive.
 const ac = new AbortController();
-const stream = await fetch(`${bp.url}/v1/chat/sessions/${encodeURIComponent(SESSION)}/events`, { headers: { authorization: `Bearer ${bp.token}`, accept: 'text/event-stream' }, signal: ac.signal });
+const stream = await fetch(`${bp.url}/v1/chat/sessions/${encodeURIComponent(SESSION)}/events`, { headers: { authorization: `Bearer ${bp.token}`, accept: 'text/event-stream' }, signal: ac.signal })
+  .catch((e) => stopWith(`could not open the event stream: ${e.cause?.code ?? e.message}`));
 if (!stream.ok) stopWith(`the event stream answered ${stream.status}`);
 const seen = []; // [ms, event type]
 let textChars = 0, ended = null, onText, onEnd;
