@@ -19,6 +19,13 @@ if (!Object.hasOwn(RECIPES, recipe ?? '')) {
   console.error(`${recipe ? `unknown recipe "${recipe}"` : 'no recipe given'}\n${usage}\nrecipes: ${Object.keys(RECIPES).join(', ')}`);
   process.exit(2);
 }
+// After the recipe only --id, --max and --quiet, each with a value that is not a flag:
+// a trailing --id named the trace "undefined", and a misspelt flag was ignored.
+for (let i = 1; i < args.length; i += 2) {
+  const flag = args[i], value = args[i + 1];
+  if (!['--id', '--max', '--quiet'].includes(flag)) { console.error(`unknown argument "${flag}"\n${usage}`); process.exit(2); }
+  if (value === undefined || value.startsWith('--')) { console.error(`${flag} needs a value\n${usage}`); process.exit(2); }
+}
 for (const [k, v] of [['max', maxS], ['quiet', quietS]]) {
   if (!Number.isFinite(v) || v <= 0) { console.error(`--${k} must be a positive number of seconds, got "${opt(k)}"\n${usage}`); process.exit(2); }
 }
