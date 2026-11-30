@@ -175,6 +175,7 @@ function BotName({name, readOnly, onRename}: {name: string; readOnly?: boolean; 
       className="who-name"
       aria-label="Bot name"
       readOnly={readOnly}
+      maxLength={200}
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
       onKeyDown={(e) => {
