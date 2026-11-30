@@ -20,7 +20,8 @@ export function Details({scene, name, between, onRename, onClose}: {scene: Scene
   // Library's search (Grok 1.3.0, measured 2026-11-29: task-5ead377f77510a2d). A press on Search puts
   // a field in its place with the focus in it, and a Close search button; what is typed filters the
   // Library live, and with no match it says so. Close search or Escape closes it and gives the focus
-  // back to Search; the panel stays open. Leaving the Library tab closes it and drops the query.
+  // back to Search; the panel stays open. Leaving the Library tab closes it and drops the query; a
+  // press on Library while on it changes nothing.
   const [searching, setSearching] = useState(false)
   const [query, setQuery] = useState('')
   const searchButton = useRef<HTMLButtonElement>(null)
@@ -37,6 +38,7 @@ export function Details({scene, name, between, onRename, onClose}: {scene: Scene
     setQuery('')
   }
   const pick = (t: 'activity' | 'library') => {
+    if (t === tab) return
     setTab(t)
     setSearching(false)
     setQuery('')
