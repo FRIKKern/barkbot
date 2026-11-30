@@ -7,6 +7,8 @@
 //   npm run turn:live -- --url http://localhost:3000   use an app that is already running
 //   BARKBOT_HOST_NAME="BarkBot VM" BARKBOT_LIVE_DIR=vm npm run turn:live -- --bot <id>   another computer's bot;
 //                                   records go to parity/live/vm/ and name the computer (V1)
+//   BARKBOT_HOME=<dir> npm run turn:live -- --approve   the bot's folder on this computer (default ~/BarkBot/home);
+//                                   --approve and --tool look in it, and stop first if it is not here
 //   npm run turn:live -- --reply-ms <ms>  how long to wait for the bot's reply (default 90000, 90 s; doubled for
 //                                   --approve and --tool): raise it for a slow computer
 //   npm run turn:live -- --approve  the bot asks leave (Q1): ask for a file with a made-up name, press Allow on each
@@ -240,7 +242,10 @@ try {
     // (its plan, then each step). The file's name is made up for this run, so finding it in the
     // bot's folder afterwards can only come from this turn.
     const name = `barkbot-check-${1000 + Math.floor(Math.random() * 9000)}.txt`;
-    const file = join(process.env.BARKBOT_HOME || join(homedir(), 'BarkBot', 'home'), name);
+    const home = process.env.BARKBOT_HOME || join(homedir(), 'BarkBot', 'home');
+    // The file is looked for here afterwards: with no folder, stop before a real turn is sent.
+    if (!existsSync(home)) stopWith(`the bot's folder ${home} is not on this computer`);
+    const file = join(home, name);
     if (existsSync(file)) stopWith(`${name} is already in the bot's folder`);
     const r = await turn(`Create a file called ${name} in your folder with the word hi in it. Then reply with just: done`, { allow: true });
     if (!r.allowed) stopWith('the bot never asked leave: no approval card was shown');
