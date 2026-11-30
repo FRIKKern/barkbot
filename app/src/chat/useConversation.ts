@@ -505,7 +505,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
   const send = useCallback(
     // `failed`: a send that fails is told there, not shown as the conversation's error.
     async (content: string, outgoing: Outgoing[] = [], failed?: (why: string) => void): Promise<string | null> => {
-      if (!sessionId) return null
+      // No conversation open: nothing went, so the words come back rather than being cleared.
+      if (!sessionId) return 'No conversation is open, so nothing was sent.'
       setError(null)
       const told = (why: string) => {
         if (failed) failed(why)
