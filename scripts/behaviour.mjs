@@ -1376,6 +1376,13 @@ else {
   await until(async () => (await box()).line !== null, 5000, 'the refusal line').catch(() => {});
   let f = await box();
   check('a zip is refused in a plain line, and nothing is stored or sent', /bundle-\d+\.zip is not a picture, a text file or a PDF/.test(f.line ?? '') && f.chips.length === 0 && stub.uploads.length === up0 && stub.sent.length === sent0 && stub.refused.length === 0, { f, uploads: stub.uploads.length - up0, sent: stub.sent.length - sent0 });
+  // A name with a zero-width joiner (U+200D, a format character) is refused here, and the line says why that fits.
+  const zwjName = `joined\u200Dname-${CHROME_PORT}.txt`; const zwjPath = path('.cache', zwjName); writeFileSync(zwjPath, NOTE);
+  await pick(zwjPath);
+  await until(async () => (await box()).line?.includes(zwjName), 5000, 'the refused-name line').catch(() => {});
+  f = await box();
+  rmSync(zwjPath, { force: true });
+  check('a file named with a zero-width joiner is refused in a line naming it and invisible format characters, and nothing is stored or sent (no format characters before)', (f.line ?? '').includes(`${zwjName} has a name that cannot be sent`) && /invisible format characters/.test(f.line ?? '') && f.chips.length === 0 && stub.uploads.length === up0 && stub.sent.length === sent0 && stub.refused.length === 0, { f, uploads: stub.uploads.length - up0, sent: stub.sent.length - sent0 });
   // A file's kind carries a fit only on its exact text: ".txt" (measured on the oracle), and no other.
   const kindSpacing = () => ev(() => { const e = document.querySelector('.composer-attachments .file-ext'); return e ? [e.textContent, getComputedStyle(e).letterSpacing] : null; });
   await pick(mdPath);
