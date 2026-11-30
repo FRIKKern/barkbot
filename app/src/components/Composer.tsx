@@ -157,6 +157,17 @@ export function Composer({placeholder, onSend, disabled, start, beside}: {placeh
     window.addEventListener(ATTACH_EVENT, open)
     return () => window.removeEventListener(ATTACH_EVENT, open)
   }, [])
+  // A file dropped beside the box is ignored: the browser would otherwise open it in the tab and
+  // leave the page, losing the draft and the open conversation.
+  useEffect(() => {
+    const ignore = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault() }
+    window.addEventListener('dragover', ignore)
+    window.addEventListener('drop', ignore)
+    return () => {
+      window.removeEventListener('dragover', ignore)
+      window.removeEventListener('drop', ignore)
+    }
+  }, [])
   // Pictures, text files and PDFs: what Barkpark stores for a conversation. Anything else is
   // refused here, with the reason, instead of failing after the send.
   const add = async (picked: File[]) => {
