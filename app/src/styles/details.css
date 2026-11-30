@@ -72,6 +72,13 @@
 .library-empty { padding: 0 16px; text-align: center; }
 .library-empty > div { padding: 16px 0; }
 .library-empty p { margin: 0; font-size: 14px; line-height: 20px; letter-spacing: 0.14px; color: var(--ink-54); }
+/* Library's items (no oracle capture holds one: the look is our own, rows as Activity's are). */
+.library-items { list-style: none; margin: 0; padding: 0; overflow-y: auto; }
+.library-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; font-size: 14px; line-height: 20px; text-align: left; cursor: pointer; }
+.library-item:hover:not(:disabled) { background: var(--wash-04); }
+.library-thumb { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 8px; overflow: hidden; background: var(--wash-04); }
+.library-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.library-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Hover (oracle-hover-*): rows, the computer card, pickers and the unselected tab wash 4%, the name 8%.
    An open picker keeps the 4% wash (oracle-{voice,language}-picker: only the open one). */

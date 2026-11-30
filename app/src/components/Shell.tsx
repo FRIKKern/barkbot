@@ -10,6 +10,7 @@ import {Overlay, type CreateBot} from './overlays'
 import {Transcript, fromScene, type SceneRow} from './Transcript'
 import {scenePicture} from './Cards'
 import {OpenViewer, Viewer, type Viewing} from './Viewer'
+import type {Bubble} from '../chat/useConversation'
 
 /** A bot as the page knows it: by its id; the name is only its label, so two bots may share one. */
 export type SceneBot = {id: string; name: string; main?: boolean}
@@ -58,9 +59,11 @@ const voiceRows: Record<string, keyof NonNullable<Scene['voice']>> = {'voice-pic
 
 // `workingBots`: the ids of the bots whose run is in progress, from the chat stream (the same signal as the
 // transcript's working row; both flip at the same ms in traces say-hi, say-hi-2, storage).
+// `library`: the open conversation's bubbles and picture route, which the Library tab lists (the live
+// page's; a gate scene gives none, so its Library stays empty as captured).
 // `unreadBots`: ids of bots the page itself marks unread; Shell adds its own by the oracle's rule
 // (useUnread below).
-export function Shell({scene: start, transcript, composer, onPickBot, onRenameBot, onCreateBot, workingBots = [], unreadBots = [], picked: pageActive}: {scene: Scene; transcript?: ReactNode; composer?: ReactNode; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onCreateBot?: CreateBot; workingBots?: string[]; unreadBots?: string[]}) {
+export function Shell({scene: start, transcript, composer, onPickBot, onRenameBot, onCreateBot, workingBots = [], unreadBots = [], picked: pageActive, library}: {scene: Scene; library?: {bubbles: Bubble[]; picture?: (id: string) => string | null}; transcript?: ReactNode; composer?: ReactNode; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onCreateBot?: CreateBot; workingBots?: string[]; unreadBots?: string[]}) {
   const [wanted, setWanted] = useState(start.panelOpen)
   // Grok 1.3.0 (decision 0011): below 792 the panel is not drawn (oracle-main-720, -790: no panel;
   // measured open at 800..792, gone at 791), and it comes back at 792. A press on View
@@ -144,7 +147,7 @@ export function Shell({scene: start, transcript, composer, onPickBot, onRenameBo
           if (between) return
           setNames((m) => ({...m, [active]: n}))
           onRenameBot?.(active, n)
-        }} onClose={() => setPanelOpen(() => false)} />
+        }} onClose={() => setPanelOpen(() => false)} bubbles={library?.bubbles} picture={library?.picture} />
         <Overlay name={scene.overlay} scene={scene} onOpenChange={setOpened} onCreateBot={onCreateBot} onChoose={(overlay, value) => {
           const key = voiceRows[overlay]
           if (key) setVoice((v) => v && {...v, [key]: value})

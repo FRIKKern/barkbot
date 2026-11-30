@@ -1,19 +1,25 @@
 // The details panel (aside "Conversation details", 720..1040): the bot, its tabs, and the
-// Activity cards: Suggested, Computer, Voice chat. Library shows its empty state and, in its
-// header, a Search button (1.3.0).
+// Activity cards: Suggested, Computer, Voice chat. Library lists the conversation's pictures and
+// files (newest first, by name) or its empty state, and has a Search button in its header (1.3.0).
 // Grok 1.2.3 (decision 0010): Suggested holds Create a routine only (Add to Slack is gone), and
 // Voice chat has two rows: Voice, a button reading "<voice> <speed>" that opens the Voice dialog
 // with its Speed slider, and Language.
-import {useEffect, useRef, useState} from 'react'
+import {useContext, useEffect, useRef, useState, type MouseEvent} from 'react'
 import type {Scene} from './Shell'
+import type {Bubble} from '../chat/useConversation'
+import {opened} from './Transcript'
+import {OpenViewer} from './Viewer'
 import {Icon} from './Composer'
 import {Face, Pick, Row, Section, VoicePick, blankName, fit} from './parts'
 import {Tooltip, useHover} from './tips'
 
 // Always mounted: closing runs its width 320 -> 0 (styles/details.css), and a closed panel is
 // inert. The tab starts on the scene's and follows clicks.
-export function Details({scene, name, between, onRename, onClose}: {scene: Scene; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void}) {
+// `bubbles`, `picture`: the open conversation and how its pictures load (the live page's; a gate
+// scene passes none, so its Library keeps the captured empty state).
+export function Details({scene, name, between, onRename, onClose, bubbles = [], picture}: {scene: Scene; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; bubbles?: Bubble[]; picture?: (id: string) => string | null}) {
   const active = scene.active ?? ''
+  const view = useContext(OpenViewer)
   const [tab, setTab] = useState(scene.tab ?? 'activity')
   const library = tab === 'library'
   const avatar = useHover()
@@ -107,13 +113,41 @@ export function Details({scene, name, between, onRename, onClose}: {scene: Scene
         </div>
         {library ? (
           <div role="tabpanel" className="tabpanel library">
-            <div className="library-empty">
-              <div>
-                {/* The Library holds nothing yet, so any query matches nothing (Grok: No matches for
-                    "<query>" in curly quotes; its look is not captured, so it takes the empty line's). */}
-                <p>{query ? `No matches for \u201c${query}\u201d` : 'Pages, files, and apps this Bot makes show up here'}</p>
-              </div>
-            </div>
+            {(() => {
+              const shown = libraryItems(bubbles).filter((it) => it.name.toLowerCase().includes(query.trim().toLowerCase()))
+              if (shown.length === 0)
+                return (
+                  <div className="library-empty">
+                    <div>
+                      {/* No item, or none the query fits (Grok: No matches for "<query>" in curly
+                          quotes; its look is not captured, so it takes the empty line's). */}
+                      <p>{query ? `No matches for \u201c${query}\u201d` : 'Pages, files, and apps this Bot makes show up here'}</p>
+                    </div>
+                  </div>
+                )
+              return (
+                <ul className="library-items">
+                  {shown.map((it) => {
+                    // A picture opens in the viewer at its place in its message; a file as its card opens it.
+                    const src = it.picture && picture?.(it.id ?? '')
+                    const href = !it.picture && it.id && picture ? opened(picture(it.id), it.name) : null
+                    const press = it.picture
+                      ? src && view && picture ? (e: MouseEvent<HTMLButtonElement>) => view({ids: it.bubble.images!, names: it.bubble.imageNames ?? [], at: it.at, picture, from: e.currentTarget}) : undefined
+                      : href ? () => window.open(href, '_blank', 'noopener,noreferrer') : undefined
+                    return (
+                      <li key={it.key}>
+                        <button className="library-item" aria-label={`Open ${it.name}`} disabled={!press} onClick={press}>
+                          <span className="library-thumb" aria-hidden="true">
+                            {src ? <img src={src} alt="" loading="lazy" /> : <Icon d="M4 2.5h5l3 3v8H4zM9 2.5v3h3" />}
+                          </span>
+                          <bdi className="library-name">{it.name}</bdi>
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )
+            })()}
             <div className="library-end" />
           </div>
         ) : (
@@ -154,6 +188,18 @@ export function Details({scene, name, between, onRename, onClose}: {scene: Scene
       </div>
     </aside>
   )
+}
+
+// The conversation's pictures and files, newest first: later messages first, and within a message
+// its last item first. A picture is named as it was sent ("image" when it has no name).
+type LibraryItem = {key: string; name: string; id?: string; picture: boolean; bubble: Bubble; at: number}
+function libraryItems(bubbles: Bubble[]): LibraryItem[] {
+  const all: LibraryItem[] = []
+  for (const b of bubbles) {
+    ;(b.images ?? []).forEach((id, i) => all.push({key: `${b.key} p${i}`, name: b.imageNames?.[i] || 'image', id, picture: true, bubble: b, at: i}))
+    ;(b.files ?? []).forEach((f, i) => all.push({key: `${b.key} f${i}`, name: f.name, id: f.id, picture: false, bubble: b, at: i}))
+  }
+  return all.reverse()
 }
 
 // The Bot name field, as traces/2026-11-09-rename.json shows it. A click puts the caret where it

@@ -205,7 +205,7 @@ const timeOf = (iso: string): string | null => {
 // them before a first message, which no stream can check yet (V1).
 // A sent file opens at the route its id names, with its shown name for the download's header
 // (routes/api/chat.$id.attachments.$aid.ts takes a name only when it is plainly safe).
-const opened = (url: string | null, name: string) => (url ? `${url}?name=${encodeURIComponent(name)}` : null)
+export const opened = (url: string | null, name: string) => (url ? `${url}?name=${encodeURIComponent(name)}` : null)
 
 export function Transcript({bot, startedAt, bubbles, working, error, picture, ask, onAnswer, onChoose, lift = 0, of}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; error: string | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; lift?: number; of?: {botId: string; hostId: string}}) {
   const box = useRef<HTMLDivElement>(null)

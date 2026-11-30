@@ -374,6 +374,7 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
       picked={target ?? chat.botId}
       workingBots={working}
       unreadBots={unread}
+      library={leaving ? undefined : {bubbles: convo.bubbles, picture: convo.picture}}
       transcript={
         leaving ? (
           <div className="transcript" />
