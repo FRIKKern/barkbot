@@ -821,6 +821,12 @@ else {
   tc = await tryCreate('Lonely');
   stub.hosts = host(true);
   check('with no computer enrolled, Create refuses in one plain line (a bot works on a computer) and writes nothing', /no(ne)? .*enrolled|npm run host:enroll/.test(tc.line ?? '') && tc.open && tc.writes.length === 0 && tc.made.length === 0, tc);
+  // Only another computer enrolled: "none is enrolled" would be false, so the line names the one Create needs.
+  stub.hosts = [{ id: '00000000-0000-4000-8000-0000000000b2', name: 'Other Mac', online: true, enrolled: true, revoked: false }]; stub.opened = [];
+  await open(`${base}/`); await until(async () => (await live()).header === 'BarkBot', 15000, 'the page with only another computer').catch(() => {}); await wait(300);
+  tc = await tryCreate('Elsewhere');
+  stub.hosts = host(true);
+  check('with only another computer enrolled, Create refuses in one plain line naming BarkBot Mac and writes nothing', /BarkBot Mac/.test(tc.line ?? '') && !/none is enrolled/.test(tc.line ?? '') && tc.open && tc.writes.length === 0 && tc.made.length === 0, tc);
 
   // ── Two bots never share a folder (task-c7929f26e51c447a) ──────────────────────────────────
   // A folder is bot- and the first 8 hex of the bot's id, so Create's new id must not share them
