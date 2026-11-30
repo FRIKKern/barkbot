@@ -18,6 +18,8 @@ GEN='^(docs/PARITY\.md|docs/images/(roadmap|journeys|hero)\.svg|app/src/gate/tra
 REC='^parity/gate-(a|b)/[^/]+\.json$'
 branch=$(git rev-parse --abbrev-ref HEAD)
 [ "$branch" = main ] && { echo "land: on main; lanes land from their own branch (worktree)" >&2; exit 2; }
+# A detached worktree reads as HEAD: rebasing it and pushing a branch named HEAD helps nobody.
+[ "$branch" = HEAD ] && { echo "land: detached HEAD; check out a lane branch first (git switch <lane>)" >&2; exit 2; }
 [ -z "$(git status --porcelain)" ] || { echo "land: commit first, the tree is not clean" >&2; exit 2; }
 # Pushing then failing on a missing gh leaves a pushed branch with no PR: check it before any work.
 [ "${DRY:-}" = 1 ] || command -v gh >/dev/null || { echo 'land: needs the GitHub CLI (gh) to open the pull request' >&2; exit 2; }
