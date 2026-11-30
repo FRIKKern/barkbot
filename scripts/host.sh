@@ -232,5 +232,16 @@ case "$CMD" in
     [ -z "$RUNNING" ] || echo "also:    a host outside the LaunchAgent (pid $RUNNING)"
     echo "logs:    $LOGS/chat-host.out.log, $LOGS/chat-host.err.log"
     ;;
+  -h|--help|help)
+    cat <<'USAGE'
+usage: host.sh <command>   (npm run host:<command>; run is plain npm run host)
+  enroll                       paste the one-time token from Studio > Chat hosts (not echoed)
+  run                          run the host in this terminal; keep it open while the bot works (the default)
+  install-agent [--replace]    run the host as a LaunchAgent: starts at login, restarts on failure, no terminal
+  agent-status                 is the LaunchAgent installed, loaded, running; where its logs are
+  uninstall-agent              stop the LaunchAgent and remove it
+  help                         print this list (also -h, --help)
+USAGE
+    ;;
   *) echo "usage: host.sh enroll|run|install-agent [--replace]|uninstall-agent|agent-status" >&2; exit 2 ;;
 esac
