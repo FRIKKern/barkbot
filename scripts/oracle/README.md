@@ -7,9 +7,11 @@ osascript -e 'tell application "Grok Bot" to quit'
 open -a "Grok Bot" --args --remote-debugging-port=9333          # port open
 node scripts/oracle/outline.mjs                                  # structure, text redacted
 node scripts/oracle/capture.mjs <id> [--shot x.png]              # a state -> fixtures/states/<id>.json
+node scripts/oracle/sweep.mjs [--list] [--only <id>]             # every state reached by looking -> fixtures/states/
 ORACLE_BOT=Oracle node scripts/oracle/record.mjs say-hi          # a turn -> traces/
 ORACLE_BOT=Oracle node scripts/oracle/feel.mjs [--only shift|send|panel]   # gate C budgets
 node scripts/oracle/measure-text.mjs                             # our words in the oracle's font
+ORACLE_BOT=Oracle node scripts/oracle/<cancel|rename|unread|voice-picker>.mjs   # owner-approved probes, one at a time
 osascript -e 'tell application "Grok Bot" to quit' && open -a "Grok Bot"   # port closed
 ```
 
