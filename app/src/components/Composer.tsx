@@ -152,11 +152,13 @@ export function Composer({placeholder, onSend, disabled, start, beside}: {placeh
       el.removeEventListener('input', after)
     }
   }, [])
+  // A disabled box (the picture viewer's) never takes Attach files: only the box that can send does.
   useEffect(() => {
+    if (disabled) return
     const open = () => chooser.current?.click()
     window.addEventListener(ATTACH_EVENT, open)
     return () => window.removeEventListener(ATTACH_EVENT, open)
-  }, [])
+  }, [disabled])
   // A file dropped beside the box is ignored: the browser would otherwise open it in the tab and
   // leave the page, losing the draft and the open conversation.
   useEffect(() => {
