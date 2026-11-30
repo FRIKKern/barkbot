@@ -33,7 +33,14 @@ const userRows = async () => ((await call(`/v1/chat/sessions/${encodeURIComponen
 // The host program's children on the computer: claude runs as one while a turn is open.
 const children = () => {
   const remote = 'P=$(systemctl show -p MainPID --value barkbot-host); [ "$P" -gt 0 ] || exit 3; ps -o comm= --ppid "$P" | grep -c . || true';
-  const out = execFileSync('ssh', [...(KEY ? ['-i', KEY] : []), '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', SSH, remote], { encoding: 'utf8' });
+  let out;
+  try {
+    out = execFileSync('ssh', [...(KEY ? ['-i', KEY] : []), '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', SSH, remote], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch (e) {
+    if (e.status === 3) stopWith(`barkbot-host is not running on ${SSH}`);
+    const line = String(e.stderr ?? '').split('\n').map((l) => l.trim()).find(Boolean);
+    stopWith(`could not read the host program's children over ssh: ${line ?? e.code ?? e.message}`);
+  }
   return Number(out.trim());
 };
 
