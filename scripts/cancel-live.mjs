@@ -39,7 +39,8 @@ const children = () => {
 
 const hosts = await bp.hosts().catch((e) => stopWith(e.message));
 const host = hosts.find((h) => h.name === HOST && h.enrolled && !h.revoked);
-if (!host?.online) stopWith(`no online computer named ${HOST}`);
+if (!host) stopWith(`no enrolled computer named ${HOST}${process.env.BARKBOT_HOST_NAME ? '' : ' (set BARKBOT_HOST_NAME)'}`);
+if (!host.online) stopWith(`${HOST} is offline`);
 const session = await call(`/v1/chat/sessions/${encodeURIComponent(SESSION)}?since=999999999`);
 if (session.execution_host_id !== host.id) stopWith(`that conversation is not on ${HOST}`);
 // The interrupt stops the conversation's running turn, whoever started it: refuse to start unless
