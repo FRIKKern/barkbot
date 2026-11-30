@@ -4,6 +4,10 @@
 import { connect } from './cdp.mjs';
 
 const maxDepth = Number(process.argv[2] || 7);
+if (!Number.isInteger(maxDepth) || maxDepth < 0) {
+  console.error('Usage: node scripts/oracle/outline.mjs [maxDepth]');
+  process.exit(1);
+}
 const page = await connect();
 const out = await page.evaluate((maxDepth) => {
   const vw = innerWidth, vh = innerHeight;
