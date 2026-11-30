@@ -124,7 +124,7 @@ const stopWith = (why) => { console.error(`Live turn: failed: ${why}`); process.
 // --resume waits for Enter after its first turn; with no terminal on stdin that Enter never comes.
 if (RESUME && !process.stdin.isTTY) stopWith('--resume needs a terminal to press Enter in (stdin is not one)');
 
-let base = opt('url');
+let base = opt('url')?.replace(/\/$/, '');
 if (!base) {
   base = `http://localhost:${APP_PORT}`;
   kids.push(spawn('pnpm', ['-s', 'dev', '--port', String(APP_PORT), '--strictPort'], { cwd: path('app'), stdio: 'ignore' })
