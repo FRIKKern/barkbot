@@ -945,6 +945,19 @@ else {
   p = await pickTile('Ada', /apples/);
   check("picking Ada again shows Ada's conversation and none of Bea's", p.header === 'Ada' && /apples please/.test(p.t) && /Here are the apples/.test(p.t) && !/bananas/.test(p.t), p);
   check('two bots and two picks, one fleet stream', stub.fleetOpens - fleets0 === 1 && stub.fleets.length === 1, { opens: stub.fleetOpens - fleets0, open: stub.fleets.length });
+  // A tile is labelled by its bot's name, so a bot named New Bot read as the rail's New Bot control
+  // and its pick opened the dialog. Its pick opens only its conversation; the list is put back after.
+  const NB = 'e5f6a7b8-c9d0-4e1f-8a2b-3c4d5e6f7a81', listKept = stub.prefs.get('barkbot.bots');
+  stub.prefs.set(`barkbot.bot.${NB}`, rec('New Bot', HOST_ID, null)); stub.prefs.set('barkbot.bots', { ids: [...ids(), NB] });
+  await open(`${base}/?bot=${ADA}`); await until(async () => (await live()).header === 'Ada' && !!(await tileOf('New Bot')), 15000, "Ada's page with the New Bot tile").catch(() => {}); await wait(300);
+  const nbAt = await tileOf('New Bot'); if (nbAt) await click(...nbAt);
+  await until(async () => (await live()).header === 'New Bot', 10000, "the New Bot bot's page").catch(() => {}); await wait(500);
+  const nb = { tile: !!nbAt, header: (await live()).header, bot: await ev(() => new URLSearchParams(location.search).get('bot')), dialog: await dialog(), overlay: await ev(() => !!document.querySelector('[role=dialog]:not(.preview), [role=menu]')) };
+  const realAt = await ev(() => { const r = document.querySelector('button[aria-label="New Bot"]:not(.rail-tile)')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
+  if (realAt) await click(...realAt); await until(dialog, 5000, 'the New Bot dialog').catch(() => {});
+  nb.control = await dialog();
+  check("picking a bot named New Bot shows its own conversation and opens no dialog or overlay (control: the rail's real New Bot button opens the dialog)", nb.tile && nb.header === 'New Bot' && nb.bot === NB && !nb.dialog && !nb.overlay && nb.control, nb);
+  await key('Escape'); stub.prefs.delete(`barkbot.bot.${NB}`); stub.prefs.set('barkbot.bots', listKept);
   // Ada is open. Bea works, then replies while the window has no focus. A click gives the
   // headless page real focus, which focus emulation off does not take away; a fresh load does not
   // have it (the unread rules above), so Ada's page is loaded again first.
