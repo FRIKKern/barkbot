@@ -3,15 +3,19 @@
 // the say-hi recipe, guarded (O3). Bring the oracle to the front first: a hidden
 // window does not paint, so frame timings would read zero.
 // Usage: ORACLE_BOT=Oracle node scripts/oracle/feel.mjs [--only shift|send|panel]
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, mkdirSync } from 'node:fs';
 import { connect } from './cdp.mjs';
 import { run, activeBot, ORACLE_BOT, RECIPES } from './recipes.mjs';
 import { path } from '../lib/data.mjs';
 
+const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : null;
+if (process.argv.includes('--only') && !['shift', 'send', 'panel'].includes(only)) {
+  console.error('Usage: ORACLE_BOT=Oracle node scripts/oracle/feel.mjs [--only shift|send|panel]');
+  process.exit(2);
+}
 const page = await connect();
 const bot = await activeBot(page);
 if (bot !== ORACLE_BOT) throw new Error(`refusing: the open bot is "${bot}", not "${ORACLE_BOT}"`);
-const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : null;
 const want = (k) => !only || only === k;
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const out = { id: `${new Date().toISOString().slice(0, 10)}-feel`, bot, captured: new Date().toISOString(), engine: 'electron', viewport: await page.evaluate(() => [innerWidth, innerHeight]) };
@@ -83,6 +87,7 @@ if (want('panel')) {
   if (out.panel.endWidth !== startWidth) throw new Error(`panel left at ${out.panel.endWidth}, was ${startWidth}`);
 }
 
+mkdirSync(path('traces'), { recursive: true });
 writeFileSync(path('traces', `${out.id}${only ? `-${only}` : ''}.json`), JSON.stringify(out, null, 1) + '\n');
 console.log(JSON.stringify(out, null, 1));
 page.close();
