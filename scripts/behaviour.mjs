@@ -1509,6 +1509,45 @@ else {
   check('once its text streams the line says Typing…, and a status after that is ignored', late === 'Typing…', { late });
   say('item_completed', textItem); say('turn_completed');
 
+  // Scroll while a reply lands (QUALITY.md's budget row): the oracle stays 0 pt from the bottom for
+  // every frame of a long reply. Ours pins in Transcript.tsx's layout effect; a reader scrolled up stays put.
+  console.log('Behaviour · the transcript stays pinned to its end while a reply lands (the live page, against the stand-in Barkpark)');
+  {
+    const PIN_ROWS = Array.from({ length: 30 }, (_, i) => ({ seq: i + 1, role: i % 2 ? 'assistant' : 'user', source_markdown: `Stored row ${i + 1}: words enough to wrap the column at least once, so thirty of them overflow the transcript by far.` }));
+    const scroll = () => ev(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => { const el = document.querySelector('.transcript'); ok(el ? { gap: el.scrollHeight - el.scrollTop - el.clientHeight, top: el.scrollTop, height: el.scrollHeight, client: el.clientHeight } : null); }))));
+    // Says a long reply as text blocks in deltas (a block lands as its bubble when it ends); after
+    // each one lands, reads where the transcript sits.
+    const land = async (tag) => {
+      const seen = [];
+      say('turn_started');
+      for (let i = 1; i <= 8; i++) {
+        say('item_started', textItem);
+        say('text_delta', { native: { delta: `${tag} part ${i}: a long reply goes on, ` } });
+        say('text_delta', { native: { delta: 'a sentence long enough to wrap the column more than once as it lands.' } });
+        say('item_completed', textItem);
+        await until(async () => (await replies()).some((t) => t.includes(`${tag} part ${i}:`)), 3000, `${tag} part ${i}`).catch(() => {});
+        seen.push(await scroll());
+      }
+      return seen;
+    };
+    const fresh = async () => { stub.fleet = null; stub.rows = PIN_ROWS.map((r) => ({ ...r })); await open(`${base}/`); await until(() => stub.streams.length > 0, 30000, 'the fresh page to open its stream').catch(() => {}); await until(async () => (await ev(() => document.querySelectorAll('.bubble').length)) >= 30, 8000, 'the stored rows').catch(() => {}); await wait(300); };
+    const end = () => say('turn_completed');
+    await fresh();
+    const before = await scroll();
+    precondition('the stored rows overflow the transcript, pinned to its end', !!before && before.height - before.client > 400 && before.gap < 1, before);
+    const pinnedSeen = await land('Pinned');
+    end();
+    check('a long reply, said in text deltas, lands block by block: after each landing the transcript sits under 1 pt from its end, and it grew', pinnedSeen.length === 8 && pinnedSeen.every((s) => s && s.gap < 1) && pinnedSeen.at(-1).height - before.height > 200, { before, pinnedSeen });
+    // Control: scrolled up first, the same reply does not pull the reader down.
+    await wait(800); await fresh();
+    await ev(() => { document.querySelector('.transcript').scrollTop = 0; }); await wait(300);
+    const up = await scroll();
+    const upSeen = await land('Up');
+    end();
+    check('scrolled up first, the same reply leaves the reader where they were (control)', !!up && up.top < 1 && upSeen.length === 8 && upSeen.every((s) => s && s.top < 1) && upSeen.at(-1).gap - up.gap > 200, { up, upSeen });
+    await wait(800); stub.rows = [];
+  }
+
   // ── A send that fails keeps its words; the Main Bot is the Main Bot whatever the host id's case
   // (task-2f356974eb9722b6) ──────────────────────────────────────────────────────────────────────
   console.log('Behaviour · a failed send keeps its words; the host id\'s case (the live page, against the stand-in Barkpark)');
