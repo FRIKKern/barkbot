@@ -72,8 +72,9 @@ const OPEN_MS = 10000
 const NOT_OPENED = 'This message was not sent: its conversation did not open in time. Send it again.'
 // The line when its conversation was already open but its stream is reconnecting: it exists, it is not listening now.
 const NOT_LISTENING = 'This message was not sent: its conversation is not listening right now, while it reconnects. Send it again.'
-// The line when that stream has given up for good (useConversation's `stopped`): only a reload hears it again.
+// The line when a send finds no computer enrolled: nothing went, and its words stay.
 const NO_COMPUTER = 'This message was not sent: the bot has no computer. Enroll one, then send it again.'
+// The line when that stream has given up for good (useConversation's `stopped`): only a reload hears it again.
 const STOPPED_LISTENING = 'This message was not sent: its conversation stopped listening. Reload the page, then send it again.'
 // Its key goes with it (useConversation's giveBack): sent again as it is, it runs at most once.
 const MAYBE_SENT = `This message was on its way when you left and had no answer yet, so it may have been sent, but ${SAFE_AGAIN}`
