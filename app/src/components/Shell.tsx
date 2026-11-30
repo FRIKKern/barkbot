@@ -12,6 +12,7 @@ import {Transcript, fromScene, type SceneRow} from './Transcript'
 import {scenePicture} from './Cards'
 import {OpenViewer, Viewer, type Viewing} from './Viewer'
 import type {LookField} from '../chat/looks'
+import type {Voice, VoiceField} from '../chat/voice'
 import type {Bubble} from '../chat/useConversation'
 
 /** A bot as the page knows it: by its id; the name is only its label, so two bots may share one.
@@ -58,6 +59,7 @@ export type Scene = {
 // `onPickBot` tells the page which bot (its id) is now active, so it can load that bot's conversation.
 // `onRenameBot` tells it a bot's id and new name (for a composer the page passes in, and for saving it).
 // `onSaveLook` saves a shape or colour picked in the avatar editor to that bot; it rejects when not kept.
+// `onVoice` hears a Voice chat pick for the open bot: which value, and the card as it now reads.
 // The details panel stays open however narrow the window: 1.2.3 holds the conversation column at
 // 424 and narrows the panel instead (208 at 720: oracle-main-720, -790). 0.79.3 closed it under 800.
 // No state was captured under 720.
@@ -70,7 +72,7 @@ const voiceRows: Record<string, keyof NonNullable<Scene['voice']>> = {'voice-pic
 // page's; a gate scene gives none, so its Library stays empty as captured).
 // `unreadBots`: ids of bots the page itself marks unread; Shell adds its own by the oracle's rule
 // (useUnread below).
-export function Shell({scene: start, transcript, composer, onPickBot, onRenameBot, onSaveLook, onCreateBot, workingBots = [], unreadBots = [], picked: pageActive, library}: {scene: Scene; library?: {bubbles: Bubble[]; picture?: (id: string) => string | null}; transcript?: ReactNode; composer?: ReactNode; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onSaveLook?: (id: string, field: LookField, value: string) => Promise<unknown>; onCreateBot?: CreateBot; workingBots?: string[]; unreadBots?: string[]}) {
+export function Shell({scene: start, transcript, composer, onPickBot, onRenameBot, onSaveLook, onVoice, onCreateBot, workingBots = [], unreadBots = [], picked: pageActive, library}: {scene: Scene; library?: {bubbles: Bubble[]; picture?: (id: string) => string | null}; transcript?: ReactNode; composer?: ReactNode; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onSaveLook?: (id: string, field: LookField, value: string) => Promise<unknown>; onVoice?: (id: string, field: VoiceField, value: string | number, now: Voice) => void; onCreateBot?: CreateBot; workingBots?: string[]; unreadBots?: string[]}) {
   const [wanted, setWanted] = useState(start.panelOpen)
   // Grok 1.3.0 (decision 0011): below 792 the panel is not drawn (oracle-main-720, -790: no panel;
   // measured open at 800..792, gone at 791), and it comes back at 792. A press on View
@@ -179,7 +181,10 @@ export function Shell({scene: start, transcript, composer, onPickBot, onRenameBo
         }} onClose={() => setPanelOpen(() => false)} bubbles={library?.bubbles} picture={library?.picture} />
         <Overlay name={scene.overlay} scene={scene} onOpenChange={setOpened} onCreateBot={onCreateBot} look={{pick: pickLook, note: lookNote}} onChoose={(overlay, value) => {
           const key = voiceRows[overlay]
-          if (key) setVoice((v) => v && {...v, [key]: value})
+          if (!key || !voice) return
+          const now = {...voice, [key]: value}
+          setVoice(now)
+          if (active) onVoice?.(active, key, value, now)
         }} />
         {viewing && <Viewer key={`${viewing.ids.join()} ${viewing.at}`} viewing={viewing} onClose={closeViewer} />}
       </div>

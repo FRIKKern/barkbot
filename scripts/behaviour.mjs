@@ -35,6 +35,7 @@ import { railMain } from './lib/rail-main.mjs';
 import { railPreview } from './lib/rail-preview.mjs';
 import { botLooks } from './lib/bot-looks.mjs';
 import { avatarSave } from './lib/avatar-save.mjs';
+import { voiceKept } from './lib/voice-kept.mjs';
 import { renameReach } from './lib/rename-reach.mjs';
 import { nameLength } from './lib/name-length.mjs';
 import { createOnce } from './lib/create-once.mjs';
@@ -1051,6 +1052,8 @@ else {
   await cmdSwitch({ check, precondition, ev, open, base, until, wait, page, second: ADA, third: BEA });
   // Words typed for Ada wait in her box while Bea is open; a sent message is not kept (draft-kept.mjs).
   await draftKept({ check, precondition, ev, open, base, until, wait, page, key, click, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
+  // Eve at 1.5x picked for Ada is read back after a reload; Bea still reads Helix 1.0x; a failed save says so (voice-kept.mjs).
+  await voiceKept({ check, precondition, ev, open, base, until, wait, page, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
   // The fleet stream refused on its first connect (404): EventSource gives up for good on a non-200,
   // so the page opens it again after a delay, and a later flip still marks the tile, with no reload.
   stub.refuseFleet = 1; const refused0 = stub.fleetRefused, opens0 = stub.fleetOpens;

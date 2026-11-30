@@ -8,6 +8,7 @@ import {CreateRetry} from '../chat/create-unsure'
 import {saveLook} from '../chat/looks'
 import {lastMessage, oneLine} from '../chat/previews'
 import {loadSettings, saveSetting, type Prefs} from '../chat/settings'
+import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '../chat/voice'
 import {barkpark, besideOthers, SAFE_AGAIN, useConversation, type BotState, type Outgoing, type Transport} from '../chat/useConversation'
 import {useFleet} from '../chat/useFleet'
 
@@ -19,13 +20,16 @@ import {useFleet} from '../chat/useFleet'
 export const Route = createFileRoute('/')({
   validateSearch: (s: Record<string, unknown>): {bot?: string} => (typeof s.bot === 'string' ? {bot: s.bot} : {}),
   loaderDeps: ({search}) => ({bot: search.bot ?? null}),
-  // The account's kept Settings switches are read with the page (chat/settings.ts).
+  // The account's kept Settings switches are read with the page (chat/settings.ts), and so is the
+  // open bot's Voice chat card (chat/voice.ts): the asked-for bot's at once, else once it is known.
   loader: async ({deps}) => {
+    const asked = deps.bot ? loadVoice({data: deps.bot}).catch(() => ({...DEFAULT_VOICE})) : null
     const [chat, settings] = await Promise.all([loadChat({data: deps.bot}), loadSettings()])
-    return {...chat, settings}
+    const voice = asked && chat.botId === deps.bot ? await asked : await loadVoice({data: chat.botId}).catch(() => ({...DEFAULT_VOICE}))
+    return {...chat, settings, voice}
   },
   component: function Page() {
-    const {settings, ...chat} = Route.useLoaderData()
+    const {settings, voice, ...chat} = Route.useLoaderData()
     // The switches as flipped on this page; each flip is saved for the account (a reload reads it back).
     const [prefs, setPrefs] = useState<Prefs>(settings)
     const setPref = (field: keyof Prefs, on: boolean) => {
@@ -46,6 +50,8 @@ export const Route = createFileRoute('/')({
     // names a conversation of its own (another tab saved one): the record wins. Only a reload,
     // which reads the record, may not open it (the line said so).
     const [unsaved, setUnsaved] = useState<Record<string, Started>>({})
+    // Voice chat values picked on this page, by bot id: picking away and back shows them, saved or not.
+    const [voices, setVoices] = useState<Record<string, Voice>>({})
     const sessions = {...chat.sessions, ...opened}
     const of = (id: string) => fleet(sessions[id] ?? null)
     const working = chat.bots.filter((b) => sessions[b.id] && of(b.id) === 'working').map((b) => b.id)
@@ -55,6 +61,8 @@ export const Route = createFileRoute('/')({
       <Home
         key={botId}
         chat={chat}
+        voice={voices[botId] ?? voice}
+        onVoice={(id, v) => setVoices((m) => ({...m, [id]: v}))}
         prefs={prefs}
         onPref={setPref}
         state={of(botId)}
@@ -78,10 +86,6 @@ export const Route = createFileRoute('/')({
 // The conversation's own events and sends; the bot's state comes from the page's fleet stream.
 const live: Transport = {...barkpark, fleet: undefined}
 
-// The Voice card's values until Barkpark has a voice setting: what the oracle's fresh bot shows
-// (fixtures/states: Helix 1.0x, Auto-detect).
-const VOICE = {voice: 'Helix', speed: 1, language: 'Auto-detect'}
-
 // How many bots' last messages are read at once, and at most, for the rail's preview cards.
 const PREVIEW_AT_ONCE = 4
 const PREVIEW_CAP = 50
@@ -104,9 +108,12 @@ const STOPPED_LISTENING = 'This message was not sent: its conversation stopped l
 const MAYBE_SENT = `This message was on its way when you left and had no answer yet, so it may have been sent, but ${SAFE_AGAIN}`
 
 type Started = {sessionId: string; startedAt: string}
-type HomeProps = {chat: Chat; state: BotState; working: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void}
+type HomeProps = {chat: Chat; state: BotState; working: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; voice: Voice; onVoice: (botId: string, voice: Voice) => void}
 
-function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref}: HomeProps) {
+// The line when a Voice chat pick could not be saved: the pick stays on the card, this line says so.
+const VOICE_NOT_KEPT = 'The voice pick was not saved, so a reload will not keep it'
+
+function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, voice, onVoice}: HomeProps) {
   const router = useRouter()
   const navigate = useNavigate()
   // Picked another bot (`target`): its page is loading, and this one's rows are not shown under the
@@ -244,6 +251,18 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
   // Plain lines when the name or the conversation was not saved (the page goes on). Kept apart, so a
   // saved name clears only its own line; either is shown in the same place.
   const [renameNote, setRenameNote] = useState<string | null>(null)
+  // A Voice chat pick shows at once and is saved to the bot's own pref; only the newest pick's
+  // failure says it was not kept (an older answer landing late says nothing).
+  const [voiceNote, setVoiceNote] = useState<string | null>(null)
+  const voiceTurn = useRef(0)
+  const pickVoice = (id: string, field: VoiceField, value: string | number, now: Voice) => {
+    const n = ++voiceTurn.current
+    onVoice(id, now)
+    setVoiceNote(null)
+    saveVoice({data: {id, field, value}}).catch((e: Error) => {
+      if (voiceTurn.current === n) setVoiceNote(`${VOICE_NOT_KEPT}: ${e.message}`)
+    })
+  }
   const [unsavedNote, setUnsavedNote] = useState<string | null>(null)
   // A name is saved only to the bot it was typed for: `id` is the bot whose name the panel shows.
   // While a pick loads that is the picked bot, not this page's, and nothing is written.
@@ -412,9 +431,10 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
   const computer = leaving ? '' : !online ? 'Unreachable' : state === 'working' ? 'Working' : 'Asleep'
   return (
     <Shell
-      scene={{bots: chat.bots, active: chat.botId, panelOpen: true, computer, seen: chat.host ? seen : null, voice: VOICE, previews: openLine ? {...previews, [chat.botId]: openLine} : previews, prefs, onPref}}
+      scene={{bots: chat.bots, active: chat.botId, panelOpen: true, computer, seen: chat.host ? seen : null, voice, previews: openLine ? {...previews, [chat.botId]: openLine} : previews, prefs, onPref}}
       onRenameBot={rename}
       onSaveLook={(id, field, value) => saveLook({data: {id, field, value}})}
+      onVoice={pickVoice}
       onCreateBot={create}
       onPickBot={pick}
       picked={target ?? chat.botId}
@@ -425,7 +445,7 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
         leaving ? (
           <div className="transcript" />
         ) : chat.host ? (
-          <Transcript bot={name} startedAt={startedAt} bubbles={convo.bubbles} working={convo.working} error={convo.error ?? failedLine ?? renameNote ?? unsavedNote ?? chat.notice ?? offline} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} of={{botId: chat.botId, hostId: chat.host.id}} />
+          <Transcript bot={name} startedAt={startedAt} bubbles={convo.bubbles} working={convo.working} error={convo.error ?? failedLine ?? renameNote ?? voiceNote ?? unsavedNote ?? chat.notice ?? offline} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} of={{botId: chat.botId, hostId: chat.host.id}} />
         ) : (
           <div className="transcript">
             <p className="chat-note">
