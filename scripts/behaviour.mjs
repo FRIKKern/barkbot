@@ -31,6 +31,7 @@ import { connectFilter } from './lib/connect-filter.mjs';
 import { panelNarrow } from './lib/panel-narrow.mjs';
 import { popupOpens } from './lib/popup-opens.mjs';
 import { railMain } from './lib/rail-main.mjs';
+import { railPreview } from './lib/rail-preview.mjs';
 import { renameReach } from './lib/rename-reach.mjs';
 import { createOnce } from './lib/create-once.mjs';
 import { createLost } from './lib/create-lost.mjs';
@@ -206,7 +207,9 @@ await new Promise((ok) => httpServer((req, res) => {
       // `holdShow`: a read of that session that Barkpark never answers (released by destroying it).
       if (stub.holdShow.has(id)) return void stub.heldShows.push(res);
       if (stub.failShow.has(id) || stub.failShow.has('*')) return json(stub.failShow.get(id) ?? stub.failShow.get('*'), { error: { code: 'internal', message: 'the stand-in fails this read' } });
-      return x ? json(200, { archived_at: null, bot_folder: null, created_by: OURS, ...x, messages: [] }) : json(404, { error: { code: 'not_found', message: 'chat session not found' } });
+      // Its stored rows after ?since= (rowsBy): none for no since or one past every row (NO_MESSAGES).
+      const since = Number(new URL(req.url, 'http://stand-in').searchParams.get('since') ?? NaN);
+      return x ? json(200, { archived_at: null, bot_folder: null, created_by: OURS, ...x, messages: (stub.rowsBy.get(id) ?? []).filter((r) => r.seq > since) }) : json(404, { error: { code: 'not_found', message: 'chat session not found' } });
     }
     // A new conversation on a computer, as Barkpark. `createDelay` holds the answer (Create's Creating…).
     if (req.url === '/v1/chat/sessions' && req.method === 'POST') {
@@ -1028,6 +1031,8 @@ else {
   await windowFocus(true);
   check('control: the window getting focus clears the dot', JSON.stringify(await labels()) === JSON.stringify(['BarkBot, Main Bot', 'Ada', 'Bea']), await labels());
   await railMain({ check, ev, mainName: 'BarkBot', pinned: ['Ada', 'Bea'], open: 'Ada' });
+  // Hovering Bea's tile shows her stored last reply; the Main Bot has no conversation, so no line (rail-preview.mjs).
+  await railPreview({ check, precondition, ev, mouse, wait, until, tileOf, second: { name: 'Bea', line: 'Here are the bananas.' }, none: 'BarkBot' });
   // ⌘2 opens the second bot (Ada) from Bea's page; ⌘5 and a bare 2 change nothing (cmd-switch.mjs).
   await cmdSwitch({ check, precondition, ev, open, base, until, wait, page, second: ADA, third: BEA });
   // The fleet stream refused on its first connect (404): EventSource gives up for good on a non-200,

@@ -5,6 +5,7 @@ import {Transcript} from '../components/Transcript'
 import {Composer, placeholderFor, type ComposerStart, type Picture, type WaitingFile} from '../components/Composer'
 import {computerOnline, createBot, loadChat, renameBot, startChat, type Chat} from '../chat/api'
 import {CreateRetry} from '../chat/create-unsure'
+import {lastMessage, oneLine} from '../chat/previews'
 import {barkpark, besideOthers, SAFE_AGAIN, useConversation, type BotState, type Outgoing, type Transport} from '../chat/useConversation'
 import {useFleet} from '../chat/useFleet'
 
@@ -61,6 +62,10 @@ const live: Transport = {...barkpark, fleet: undefined}
 // The Voice card's values until Barkpark has a voice setting: what the oracle's fresh bot shows
 // (fixtures/states: Helix 1.0x, Auto-detect).
 const VOICE = {voice: 'Helix', speed: 1, language: 'Auto-detect'}
+
+// How many bots' last messages are read at once, and at most, for the rail's preview cards.
+const PREVIEW_AT_ONCE = 4
+const PREVIEW_CAP = 50
 
 // How long a pick waits for a first message still opening its conversation (Home's pick).
 const PICK_HOLD_MS = 6000
@@ -359,6 +364,27 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
     }, 5000)
     return () => { live = false; clearInterval(t) }
   }, [chat.host])
+  // Each other bot's last message, for its tile's preview card: read once per page, only for the
+  // conversations loadChat checked as the caller's own (chat.sessions), a few at a time. A read that
+  // fails leaves that line empty. The open bot's line is its newest bubble, so a reply lands in it.
+  const [previews, setPreviews] = useState<Record<string, string>>({})
+  useEffect(() => {
+    let on = true
+    const todo = chat.bots.filter((b) => b.id !== chat.botId && chat.sessions[b.id]).slice(0, PREVIEW_CAP)
+    let next = 0
+    const reader = async () => {
+      while (on && next < todo.length) {
+        const b = todo[next++]
+        try {
+          const line = await lastMessage({data: {id: chat.sessions[b.id]}})
+          if (on && line) setPreviews((p) => ({...p, [b.id]: line}))
+        } catch {}
+      }
+    }
+    for (let i = 0; i < PREVIEW_AT_ONCE; i++) void reader()
+    return () => { on = false }
+  }, [])
+  const openLine = oneLine([...convo.bubbles].reverse().find((b) => oneLine(b.text))?.text ?? '')
   const offline = chat.host && !online ? `${name}'s computer is unreachable. Messages wait until it is back. Start it with: npm run host` : null
   // While a pick loads, this page still holds the bot it is leaving, but the panel already names the
   // picked one: say nothing about a computer until the picked bot's own page knows its own.
@@ -367,7 +393,7 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
   const computer = leaving ? '' : !online ? 'Unreachable' : state === 'working' ? 'Working' : 'Asleep'
   return (
     <Shell
-      scene={{bots: chat.bots, active: chat.botId, panelOpen: true, computer, seen: chat.host ? seen : null, voice: VOICE}}
+      scene={{bots: chat.bots, active: chat.botId, panelOpen: true, computer, seen: chat.host ? seen : null, voice: VOICE, previews: openLine ? {...previews, [chat.botId]: openLine} : previews}}
       onRenameBot={rename}
       onCreateBot={create}
       onPickBot={pick}
