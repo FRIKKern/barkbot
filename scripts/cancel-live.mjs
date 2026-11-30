@@ -17,6 +17,25 @@ import { barkparkLive } from './lib/barkpark-live.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : null);
+// Only the flags in the header above, each with its value: '--session --ssh x' must not take '--ssh' as the id.
+{
+  const VALUED = ['session', 'ssh', 'ssh-key'];
+  const usage = (why) => {
+    console.error(`Live cancel: ${why}`);
+    console.error('usage: node scripts/cancel-live.mjs --session <id> --ssh <user@ip> [--ssh-key <file>]');
+    process.exit(2);
+  };
+  const seenFlags = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    const k = a.startsWith('--') ? a.slice(2) : null;
+    if (k === null || !VALUED.includes(k)) usage(`unknown argument ${a}`);
+    if (seenFlags.includes(k)) usage(`--${k} given twice`);
+    seenFlags.push(k);
+    const v = args[++i];
+    if (v === undefined || v.startsWith('--')) usage(`--${k} needs a value`);
+  }
+}
 const SESSION = opt('session'), SSH = opt('ssh'), KEY = opt('ssh-key');
 const HOST = process.env.BARKBOT_HOST_NAME || 'BarkBot Mac';
 const LIVE = process.env.BARKBOT_LIVE_DIR ? ['parity', 'live', process.env.BARKBOT_LIVE_DIR] : ['parity', 'live'];
