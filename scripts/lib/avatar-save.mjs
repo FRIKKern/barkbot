@@ -3,7 +3,8 @@
 // is a made bot with no looks in its record; `writes()` is every pref write the stand-in Barkpark
 // took. Control first: opening the editor and closing it again writes nothing. Then a press on Blue
 // writes one PATCH set colour Blue on that bot's record, the avatar turns Blue at once, and a
-// reload opens the editor on Blue.
+// reload opens the editor on Blue. The avatar's colour is its face's (svg.face-looks or span.face),
+// never the pencil icon's path beside it.
 const BLUE = 'rgb(24, 132, 252)';
 
 export async function avatarSave({ check, precondition, ev, open, base, until, wait, click, writes, id, name }) {
@@ -15,7 +16,7 @@ export async function avatarSave({ check, precondition, ev, open, base, until, w
     const on = (sel) => ed?.querySelector(`${sel}[aria-pressed=true]`)?.getAttribute('aria-label') ?? null;
     return { open: !!ed, colour: on('.swatch'), shape: on('.shape-btn') };
   });
-  const avatarFill = () => ev(() => { const a = document.querySelector('.who-face'); const p = a?.querySelector('svg path'), s = a?.querySelector('span.face'); return p ? getComputedStyle(p).fill : s ? getComputedStyle(s).backgroundColor : null; });
+  const avatarFill = () => ev(() => { const a = document.querySelector('.who-face'); const p = a?.querySelector('svg.face-looks path'), s = a?.querySelector('span.face'); return p ? getComputedStyle(p).fill : s ? getComputedStyle(s).backgroundColor : null; });
   const load = async () => {
     await open(`${base}/?bot=${id}`);
     await until(async () => (await ev((n) => document.querySelector('.bot-pill [role=heading]')?.textContent === n, name)) && !!(await face()), 15000, `${name}'s page`).catch(() => {});
