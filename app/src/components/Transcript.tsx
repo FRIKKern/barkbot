@@ -193,8 +193,9 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
                 <div role="article" className={`turn turn-${b.role} turn-attached${change}`} data-role={b.role}>
                   {b.files && b.files.length > 0 && (
                     <div className="file-stack">
+                      {/* The card reads the numbered name; the download keeps the name as sent, so note.txt (2) still saves as note.txt. */}
                       {numberSame(b.files).map((f, j) => (
-                        <FileCard key={j} name={f.name} size={f.size} href={f.id && picture ? opened(picture(f.id), f.name) : null} />
+                        <FileCard key={j} name={f.name} size={f.size} href={f.id && picture ? opened(picture(f.id), b.files![j].name) : null} />
                       ))}
                     </div>
                   )}
