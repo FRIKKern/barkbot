@@ -80,7 +80,7 @@ export function NewBotDialog({onClose, onCreate, pick}: {onClose?: () => void; o
             <span className="new-bot-preview" style={{color: fill}}>
               <Shape name={shape} size={96} />
             </span>
-            <input aria-label="Bot name" className="new-bot-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} />
+            <input aria-label="Bot name" className="new-bot-name" autoFocus maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
             <CharacterLooks shape={shape} colour={colour} onShape={setShape} onColour={setColour} />
           </div>
         </div>
