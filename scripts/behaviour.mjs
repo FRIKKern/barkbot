@@ -2122,6 +2122,13 @@ else {
     stub.fail.set('PATCH barkbot.bots', 502); const gate = await viaDialog('Yra'); stub.fail.clear();
     const kept502 = { gate, listed: listed(), dangling: dangling(), records: [...stub.prefs.keys()].filter((k) => k.startsWith('barkbot.bot.') && !keys0.includes(k)).map((k) => stub.prefs.get(k)?.name), before: ids0 };
     check("a gateway answers Create's list add 502: the record is kept, no id is left without a record, and the dialog says Barkpark did not say whether the bot was made, never \"not made\", with Create off", JSON.stringify(kept502.records) === JSON.stringify(['Yra']) && kept502.dangling.length === 0 && JSON.stringify(kept502.listed) === JSON.stringify(ids0) && gate.line === UNSURE && gate.createOff === true, kept502);
+    // The page's own call to its server is lost after the stand-in made the bot (fetch rejects): the
+    // bot may well be made, so the dialog says so, never "not made", and its Create is off.
+    await fresh(); ids0 = [...listed()];
+    await ev(() => { const real = window.fetch; window.fetch = async (u, init) => { const r = await real(u, init); if (window.__lose && typeof init?.body === 'string' && init.body.includes(window.__lose)) { window.__lose = null; throw new TypeError('Failed to fetch'); } return r; }; window.__lose = 'Zia'; });
+    const own = await viaDialog('Zia');
+    const ownMade = { own, listed: listed(), dangling: dangling(), records: [...stub.prefs].filter(([k, v]) => k.startsWith('barkbot.bot.') && v?.name === 'Zia').length, before: ids0 };
+    check("the page's own call to Create is lost after the stand-in made the bot: the dialog says Barkpark did not say whether the bot was made, never \"not made\", with Create off", ownMade.records === 1 && ownMade.listed.length === ids0.length + 1 && ownMade.dangling.length === 0 && own.line === UNSURE && own.createOff === true, ownMade);
   }
 
   // ── A slow but working Barkpark: a rename is saved (task-80e76dcfeebc7a1a) ──

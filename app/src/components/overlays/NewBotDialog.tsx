@@ -55,10 +55,13 @@ export function NewBotDialog({onClose, onCreate, pick}: {onClose?: () => void; o
       await onCreate({name: name.trim(), shape, colour, ...(retry && {retry})})
       onClose?.()
     } catch (e) {
+      // A TypeError is the page's own call to its server lost (fetch rejects, "Failed to fetch"): the
+      // bot may well be made all the same, so it is as unsure as a lost list add.
       const why = (e as Error).message
+      const lost = e instanceof TypeError || why.includes(CREATE_UNSURE)
       if (e instanceof CreateRetry) setRetry(e.retry)
-      if (why.includes(CREATE_UNSURE)) setUnsure(true)
-      setFailed(e instanceof CreateRetry ? why : why.includes(CREATE_UNSURE) ? CREATE_UNSURE : `The bot was not made: ${why}`)
+      if (lost) setUnsure(true)
+      setFailed(e instanceof CreateRetry ? why : lost ? CREATE_UNSURE : `The bot was not made: ${why}`)
       setCreating(false)
     }
   }
