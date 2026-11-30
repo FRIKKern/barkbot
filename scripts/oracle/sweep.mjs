@@ -4,6 +4,19 @@
 // Nothing here sends, shares, connects, creates, approves or wakes a computer (O1, O3).
 //
 //   node scripts/oracle/sweep.mjs [--only <id>] [--hovers] [--followups] [--list] [--settle <ms>] [--pin]
+//     [--ids a,b,c] [--out <dir>] [--shots <dir>] [--views] [--settings-tabs]
+//
+//   --only <id>        one recipe by id
+//   --ids a,b,c        several recipes by id (a re-capture after a Grok update)
+//   --hovers           only the hover recipes
+//   --followups        only the follow-up recipes (start, end, named, hover)
+//   --views            only the second-level views (Connect apps, avatar, Settings, mobile)
+//   --settings-tabs    only the Settings tabs
+//   --list             print every recipe id and stop
+//   --settle <ms>      how long a changed screen sits before the capture (600)
+//   --pin              wheel the transcript up and back after each width step
+//   --out <dir>        write the states to <dir>, not fixtures/states/
+//   --shots <dir>      also save a screenshot of each state to <dir>
 //
 // Personal data never lands in a fixture (O2): any text that looks like an e-mail address,
 // and everything in the account menu that is not a menu item, is kept as a length only.
