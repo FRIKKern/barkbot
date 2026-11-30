@@ -32,6 +32,11 @@ const shotAt = valued('--shot');
 const hover = valued('--hover');
 const nth = args.includes('--nth') ? Number(args[args.indexOf('--nth') + 1]) : 0;
 if (!Number.isInteger(nth) || nth < 0) refuse(`--nth wants a whole number, got "${args[args.indexOf('--nth') + 1] ?? ''}"`);
+// Every word after the id is one of the flags or its value: a misspelt flag would capture the parked state under the id.
+for (let i = 1; i < args.length; i += 2) {
+  if (!['--shot', '--hover', '--nth'].includes(args[i])) refuse(`unknown argument "${args[i]}"`);
+}
+if (args.includes('--nth') && !hover) refuse('--nth picks among --hover matches, and no --hover was given');
 
 const page = await connect();
 const bot = await activeBot(page);
