@@ -234,7 +234,9 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose}: {nam
       {render({
         picked: shown.picked,
         scene,
-        close: () => !held && close(true),
+        // Bound to the overlay it was rendered for: a Create that lands after its dialog was closed
+        // (Escape or Cancel while it read Creating…) leaves whatever opened since alone.
+        close: () => !held && openNow.current === shown && close(true),
         choose: (value: string) => {
           onChoose?.(shown.name, value)
           if (!held) close(true)

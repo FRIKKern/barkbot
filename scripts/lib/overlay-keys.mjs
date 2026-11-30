@@ -184,4 +184,27 @@ export async function overlayKeys({ check, precondition, ev, open, base, click, 
   await press('Escape'); gm.escape = await focused(); gm.after = await shown();
   check('Get mobile from the account menu: its row opens the Get mobile dialog, focus inside it; Escape closes it and gives focus back to the account menu\'s button (control: the account menu opened and the row was there)',
     gm.menu === 'account-menu' && gm.row && gm.shown === 'get-mobile' && gm.open.endsWith('(overlay)') && gm.escape.startsWith('button Open account menu') && gm.after === null, gm);
+
+  // A Create that lands after its dialog was closed: Escape on New Bot while it reads Creating…, then
+  // Connect apps. The late success closes only the dialog it was made for, so Connect apps stays
+  // open with its focus. The Shell is mounted on its own (gate/behaviour.tsx) with a Create held
+  // until the rule lets it land.
+  await fresh();
+  await ev(async () => {
+    const m = await import('/src/gate/behaviour.tsx');
+    document.body.innerHTML = '<div id="t"></div>'; window.__land = null;
+    m.mount(document.getElementById('t'), undefined, {}, () => new Promise((r) => { window.__land = r; }));
+  });
+  await wait(300);
+  await clickOn('button[aria-label="New Bot"]');
+  await ev(() => document.querySelector('.new-bot-name')?.focus());
+  await page.send('Input.insertText', { text: 'Pip' }); await wait(100);
+  await clickOn('.dialog.new-bot .pill.primary');
+  const lc = { creating: await ev(() => document.querySelector('.dialog.new-bot .pill.primary')?.textContent.trim() ?? null), held: await ev(() => typeof window.__land === 'function') };
+  await press('Escape'); lc.closed = await shown();
+  await clickOn('button[aria-label="Connect apps"]'); lc.open = await shown(); lc.focusOpen = await focused();
+  await ev(() => window.__land?.()); await wait(300);
+  lc.after = await shown(); lc.focus = await focused();
+  check('a Create that lands after its dialog was closed (Escape while it read Creating…) leaves Connect apps, opened since, open with its focus (control: Create was in flight, Escape closed the dialog, Connect apps opened)',
+    lc.creating === 'Creating…' && lc.held && lc.closed === null && lc.open === 'connect-apps' && lc.focusOpen === 'dialog Connect apps (overlay)' && lc.after === 'connect-apps' && lc.focus === lc.focusOpen, lc);
 }
