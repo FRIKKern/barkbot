@@ -100,7 +100,7 @@ function Inline({text}: {text: string}) {
   )
 }
 
-type Block = {kind: 'p' | 'pre'; text: string} | {kind: 'ul' | 'ol'; start: number; items: string[]}
+type Block = {kind: 'p'; text: string} | {kind: 'pre'; text: string} | {kind: 'ul' | 'ol'; start: number; items: string[]}
 const ITEM = {ul: /^\s*[-*+] (.*)$/, ol: /^\s*(\d+)[.)] (.*)$/}
 // Paragraphs part at a blank line; a run of "- " or "1. " lines is a list; a ``` fence keeps its lines.
 function blocks(text: string): Block[] {
