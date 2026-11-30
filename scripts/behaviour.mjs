@@ -20,7 +20,7 @@ import { path } from './lib/data.mjs';
 import { queueProbe } from './lib/queue-probe.mjs';
 import { overlayKeys } from './lib/overlay-keys.mjs';
 import { panelCurve } from './lib/panel-curve.mjs';
-import { cmdHints } from './lib/cmd-hints.mjs';
+import { cmdHints, cmdHintsTen } from './lib/cmd-hints.mjs';
 import { newBotHides } from './lib/new-bot-hides.mjs';
 import { blankNames } from './lib/blank-name.mjs';
 import { pickerPick } from './lib/picker-pick.mjs';
@@ -742,6 +742,10 @@ else {
   s = await showing('Kept Name');
   const recordReads = stub.readKeys.slice(r0).filter((k) => k.startsWith('barkbot.bot.')).length, tiles = s.tiles.filter((t) => t === 'Kept Name, Main Bot' || /^Bot \d+$/.test(t));
   check('one page load reads at most 50 bot records: the first 50 in the list are shown, the rest stay in the list untouched', recordReads === 50 && tiles.length === 50 && tiles.at(-1) === 'Bot 48' && ids().length === 61 && since(w0).length === 0, { recordReads, tiles: tiles.length, last: tiles.at(-1), ids: ids().length, writes: since(w0) });
+  // Ten bots on the live rail: Meta held shows hints on the first nine only (cmd-hints.mjs).
+  stub.prefs.set('barkbot.bots', { ids: [main, ...many.slice(0, 9)] });
+  await showing('Kept Name');
+  await cmdHintsTen({ check, precondition, ev, wait, windowFocus, page });
   stub.sessions = []; freshStore(); stub.fail.clear(); stub.sent = []; stub.to = []; stub.made = []; stub.shown = []; stub.bodies = [];
 
   // The bot's computer stops and comes back while the page is open (seen live 2026-11-11: a

@@ -23,7 +23,8 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
   const others = scene.bots.filter((b) => !b.main)
   const held = useCommandHeld()
   // ⌘1 on the main bot, ⌘2 on the first pinned bot, and so on (trace say-hi; only two bots captured).
-  const hint = (i: number) => (held ? `⌘${i + 1}` : undefined)
+  // Only ⌘1 to ⌘9: no key presses ⌘10, and it does not fit the hint box.
+  const hint = (i: number) => (held && i < 9 ? `⌘${i + 1}` : undefined)
   return (
     <aside className="rail" aria-label="Bots">
       <div className="rail-main">

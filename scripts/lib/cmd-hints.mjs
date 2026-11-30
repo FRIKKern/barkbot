@@ -95,3 +95,20 @@ export async function cmdHints({ check, precondition, ev, open, base, wait, unti
   check('Meta let go: the hints are gone, and Oracle is still the open bot (the trace: the active bot stayed Oracle)',
     after.length === 0 && heldActive === was && afterActive === was, { after, heldActive, afterActive });
 }
+
+// A live rail with ten bots (behaviour.mjs puts them there): Meta held shows ⌘1 to ⌘9 on the first
+// nine tiles and nothing on the tenth; no key presses ⌘10, and it would not fit the 26.5 pt box.
+export async function cmdHintsTen({ check, precondition, ev, wait, windowFocus, page }) {
+  await windowFocus(true);
+  const tiles = await ev(() => document.querySelectorAll('.rail-main .rail-tile, .rail-list .rail-tile').length);
+  precondition('the live rail shows ten bots, and no hint shows', tiles === 10, { tiles });
+  const texts = () => ev(() => [...document.querySelectorAll('.rail .rail-hint')].map((h) => h.textContent.trim()));
+  await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Meta', code: 'MetaLeft', windowsVirtualKeyCode: 91, modifiers: 4 });
+  await wait(150);
+  const held = await texts();
+  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Meta', code: 'MetaLeft', windowsVirtualKeyCode: 91, modifiers: 0 });
+  await wait(150);
+  const want = Array.from({ length: 9 }, (_, i) => `⌘${i + 1}`);
+  check('Meta held on a rail of ten bots: nine hints, ⌘1 to ⌘9, and no ⌘10 (control: the first nine tiles each show one)',
+    JSON.stringify(held) === JSON.stringify(want), { held, want });
+}
