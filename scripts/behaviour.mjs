@@ -26,6 +26,7 @@ import { blankNames } from './lib/blank-name.mjs';
 import { pickerPick } from './lib/picker-pick.mjs';
 import { avatarPencil } from './lib/avatar-pencil.mjs';
 import { librarySearch } from './lib/library-search.mjs';
+import { connectFilter } from './lib/connect-filter.mjs';
 import { panelNarrow } from './lib/panel-narrow.mjs';
 import { popupOpens } from './lib/popup-opens.mjs';
 import { railMain } from './lib/rail-main.mjs';
@@ -537,6 +538,10 @@ await avatarPencil({ check, precondition, ev, open, base, click, wait, until, wi
 // ── Library's header shows Search, Activity's does not (oracle-library 1.3.0) ──
 console.log("Behaviour · Library's Search shows on its tab only (oracle-library)");
 await librarySearch({ check, precondition, ev, open, base, until, click, key, type });
+
+// ── Connect apps: the search and a category narrow the apps shown (oracle-connect-apps) ──
+console.log('Behaviour · Connect apps search and categories narrow the list (oracle-connect-apps)');
+await connectFilter({ check, precondition, ev, open, base, until, key, type });
 
 // ── Below 800 no panel is drawn; a press still opens it (oracle-main-720, -790, -800 on 1.3.0) ──
 console.log('Behaviour · below 800 the panel is not drawn until pressed open (oracle-main-720)');

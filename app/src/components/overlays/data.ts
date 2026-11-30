@@ -105,20 +105,22 @@ export const weeklyUsage = '–% used'
 // oracle-connect-apps (Grok Bot 1.3.0): the filters and the sections on screen when captured. App names are
 // third-party product names: text only, never their logos (a tile of the captured colour stands in).
 // This Mac's apps carry a line under the name, and Location's action is Open settings.
+// Each app carries one of the filters' categories (This Mac's are Mac); the capture shows no app's
+// category, so these are the plain fit, and only narrow the list when a filter is pressed.
 export const appCategories = ['All', 'Mac', 'Password managers', 'Productivity', 'Communication', 'Design & media', 'Developer tools']
-export type App = {name: string; tile?: string; desc?: string; action?: string}
+export type App = {name: string; category: string; tile?: string; desc?: string; action?: string}
 export type AppSection = {title: string; viewAll: boolean; mac?: boolean; apps: App[]}
 export const appSections: AppSection[] = [
   {
     title: 'Recommended for you',
     viewAll: true,
     apps: [
-      {name: 'Google Drive', tile: 'rgb(255, 255, 255)'},
-      {name: 'Google Calendar', tile: 'rgb(255, 255, 255)'},
-      {name: 'Notion', tile: 'rgb(255, 255, 255)'},
-      {name: 'Slack', tile: 'rgb(245, 245, 245)'},
-      {name: 'Granola', tile: 'rgb(178, 194, 72)'},
-      {name: 'Firecrawl', tile: 'rgb(255, 255, 255)'},
+      {name: 'Google Drive', category: 'Productivity', tile: 'rgb(255, 255, 255)'},
+      {name: 'Google Calendar', category: 'Productivity', tile: 'rgb(255, 255, 255)'},
+      {name: 'Notion', category: 'Productivity', tile: 'rgb(255, 255, 255)'},
+      {name: 'Slack', category: 'Communication', tile: 'rgb(245, 245, 245)'},
+      {name: 'Granola', category: 'Productivity', tile: 'rgb(178, 194, 72)'},
+      {name: 'Firecrawl', category: 'Developer tools', tile: 'rgb(255, 255, 255)'},
     ],
   },
   {
@@ -126,18 +128,26 @@ export const appSections: AppSection[] = [
     viewAll: false,
     mac: true,
     apps: [
-      {name: 'Messages', desc: 'Read and reply to texts', tile: 'linear-gradient(rgb(76, 206, 109) 0%, rgb(48, 183, 82) 100%)'},
-      {name: 'Notes', desc: 'Find and save notes', tile: 'linear-gradient(rgb(255, 210, 31) 0%, rgb(235, 188, 0) 100%)'},
-      {name: 'Reminders', desc: 'Set and check reminders', tile: 'linear-gradient(rgb(255, 255, 255) 0%, rgb(235, 235, 235) 100%)'},
-      {name: 'Calendar', desc: 'See your day and add events', tile: 'linear-gradient(rgb(255, 255, 255) 0%, rgb(235, 235, 235) 100%)'},
-      {name: 'Location', desc: 'Find places near you', tile: 'linear-gradient(rgb(31, 138, 255) 0%, rgb(0, 112, 235) 100%)', action: 'Open settings'},
-      {name: 'Contacts', desc: 'Look up the people you ask about', tile: 'linear-gradient(rgb(184, 184, 187) 0%, rgb(160, 160, 164) 100%)'},
+      {name: 'Messages', category: 'Mac', desc: 'Read and reply to texts', tile: 'linear-gradient(rgb(76, 206, 109) 0%, rgb(48, 183, 82) 100%)'},
+      {name: 'Notes', category: 'Mac', desc: 'Find and save notes', tile: 'linear-gradient(rgb(255, 210, 31) 0%, rgb(235, 188, 0) 100%)'},
+      {name: 'Reminders', category: 'Mac', desc: 'Set and check reminders', tile: 'linear-gradient(rgb(255, 255, 255) 0%, rgb(235, 235, 235) 100%)'},
+      {name: 'Calendar', category: 'Mac', desc: 'See your day and add events', tile: 'linear-gradient(rgb(255, 255, 255) 0%, rgb(235, 235, 235) 100%)'},
+      {name: 'Location', category: 'Mac', desc: 'Find places near you', tile: 'linear-gradient(rgb(31, 138, 255) 0%, rgb(0, 112, 235) 100%)', action: 'Open settings'},
+      {name: 'Contacts', category: 'Mac', desc: 'Look up the people you ask about', tile: 'linear-gradient(rgb(184, 184, 187) 0%, rgb(160, 160, 164) 100%)'},
     ],
   },
   // Below the fold on 1.2.3 (only this title is on screen); its row is as 0.79.3 showed it.
-  {title: 'Password managers', viewAll: false, apps: [{name: '1Password', tile: 'rgb(48, 49, 54)'}]},
+  {title: 'Password managers', viewAll: false, apps: [{name: '1Password', category: 'Password managers', tile: 'rgb(48, 49, 54)'}]},
 ]
 export const labelledConnect = new Set(['1Password'])
+
+// The sections left by a query (any part of an app's name or line, case aside) and a category (All
+// keeps every app); a section with no app left is dropped. All with an empty query is the capture.
+export function filterSections(sections: AppSection[], query: string, category: string): AppSection[] {
+  const q = query.trim().toLowerCase()
+  const keep = (a: App) => (category === 'All' || a.category === category) && (!q || a.name.toLowerCase().includes(q) || (a.desc ?? '').toLowerCase().includes(q))
+  return sections.map((s) => ({...s, apps: s.apps.filter(keep)})).filter((s) => s.apps.length > 0)
+}
 
 // oracle-settings: the sections of the settings sidebar.
 export const settingsSections = ['General', 'Computer', 'Permissions', 'Vault', 'Usage & billing', 'Updates']
