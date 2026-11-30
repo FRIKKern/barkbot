@@ -61,4 +61,7 @@ export async function openFiles({ check, precondition, ev, open, base, until, st
   check('a file Barkpark fails to serve (its 500) answers 502 with no cache-control, and a file Barkpark does not have (its 404) answers 404', broken.status === 502 && broken.cache === null && missing.status === 404, { broken, missing });
   stub.rows = [];
   for (const id of [pdfId, htmlId, svgId, brokenId]) stub.pictures.delete(`${session}/${id}`);
+  // A card's size steps from KB to MB at 999,500 bytes, so it never reads 1000KB.
+  const sizes = await ev(async () => { const m = await import('/src/chat/useConversation.ts'); return [999, 999_499, 999_500, 1_000_000].map(m.fileSize); });
+  check('a file card\'s size reads 999B for 999 bytes, 999KB for 999,499, and 1.0MB from 999,500 on, never 1000KB', JSON.stringify(sizes) === JSON.stringify(['999B', '999KB', '1.0MB', '1.0MB']), { sizes });
 }
