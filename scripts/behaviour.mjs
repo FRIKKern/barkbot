@@ -1404,26 +1404,26 @@ else {
   // ask is the first whose answer carries OFF_AT (the stand-in's offline answer); every later status
   // answer passes, and the held one lands 500 ms after the first of them, or after 20 s at most.
   const OFF_AT = '2026-01-02T03:04:05.000Z', isAsk = (t) => t.length < 2000 && t.includes('lastSeenAt') && t.includes('online');
-  const asks = { on: true, held: null, offline: 0, after: 0 };
+  const heldAsk = { on: true, held: null, offline: 0, after: 0 };
   const pass = (requestId) => page.send('Fetch.continueResponse', { requestId }).catch(() => {});
   page.on('Fetch.requestPaused', async ({ requestId, request, responseHeaders = [] }) => {
-    if (!asks.on || request.method !== 'GET' || responseHeaders.some((h) => /^content-type$/i.test(h.name) && /event-stream/.test(h.value))) return pass(requestId);
+    if (!heldAsk.on || request.method !== 'GET' || responseHeaders.some((h) => /^content-type$/i.test(h.name) && /event-stream/.test(h.value))) return pass(requestId);
     const r = await page.send('Fetch.getResponseBody', { requestId }).catch(() => null);
     const t = r ? (r.base64Encoded ? Buffer.from(r.body, 'base64').toString() : r.body) : '';
     if (!isAsk(t)) return pass(requestId);
-    if (asks.held === null && t.includes(OFF_AT)) { asks.held = requestId; asks.offline++; stub.hosts = host(true); return void setTimeout(() => { if (asks.held === requestId && !asks.after) pass(requestId); }, 20000); }
-    if (asks.held !== null && !asks.after) { asks.after++; const held = asks.held; await pass(requestId); return void setTimeout(() => pass(held), 500); }
+    if (heldAsk.held === null && t.includes(OFF_AT)) { heldAsk.held = requestId; heldAsk.offline++; stub.hosts = host(true); return void setTimeout(() => { if (heldAsk.held === requestId && !heldAsk.after) pass(requestId); }, 20000); }
+    if (heldAsk.held !== null && !heldAsk.after) { heldAsk.after++; const held = heldAsk.held; await pass(requestId); return void setTimeout(() => pass(held), 500); }
     pass(requestId);
   });
   await page.send('Page.bringToFront'); await page.send('Page.setWebLifecycleState', { state: 'active' }); await windowFocus(true);
   await page.send('Fetch.enable', { patterns: [{ urlPattern: '*', resourceType: 'Fetch', requestStage: 'Response' }] });
   stub.hosts = [{ ...host(false)[0], last_seen_at: OFF_AT }];
-  await until(() => asks.held !== null, 15000, 'the slow status ask').catch(() => {});
+  await until(() => heldAsk.held !== null, 15000, 'the slow status ask').catch(() => {});
   const seenSlow = new Set();
   for (const end = Date.now() + 14000; Date.now() < end; await wait(200)) { const x = await computer(); seenSlow.add(`${x.state}|${x.alert === null ? 'no alert' : 'alert'}`); }
-  asks.on = false; await page.send('Fetch.disable').catch(() => {}); stub.hosts = host(true);
-  precondition('the page asked again while its slow offline status ask was held (a newer online ask overtook it)', asks.held !== null && asks.after === 1, { held: asks.offline, after: asks.after, seen: [...seenSlow], visible: await ev(() => [document.visibilityState, document.hasFocus()]) });
-  check('a slow status ask answering offline lands after a newer one that answered online: the card stays Asleep with no alert throughout', seenSlow.size === 1 && seenSlow.has('Asleep|no alert'), { held: asks.offline, after: asks.after, seen: [...seenSlow] });
+  heldAsk.on = false; await page.send('Fetch.disable').catch(() => {}); stub.hosts = host(true);
+  precondition('the page asked again while its slow offline status ask was held (a newer online ask overtook it)', heldAsk.held !== null && heldAsk.after === 1, { held: heldAsk.offline, after: heldAsk.after, seen: [...seenSlow], visible: await ev(() => [document.visibilityState, document.hasFocus()]) });
+  check('a slow status ask answering offline lands after a newer one that answered online: the card stays Asleep with no alert throughout', seenSlow.size === 1 && seenSlow.has('Asleep|no alert'), { held: heldAsk.offline, after: heldAsk.after, seen: [...seenSlow] });
 
   console.log('Behaviour · the Computer card says Working while the bot works (the live page, against the stand-in Barkpark)');
   await computerWorking({ check, precondition, ev, open, base, until, wait, stub, flip, host, session, freshStore });
