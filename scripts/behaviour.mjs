@@ -183,6 +183,7 @@ import { askLetters } from './lib/ask-letters.mjs';
 import { answerBound } from './lib/answer-bound.mjs';
 import { askArrows } from './lib/ask-arrows.mjs';
 import { askMissing } from './lib/ask-missing.mjs';
+import { askHeader } from './lib/ask-header.mjs';
 import { askPlan } from './lib/ask-plan.mjs';
 import { askDetail } from './lib/ask-detail.mjs';
 
@@ -1701,6 +1702,7 @@ else {
   await answerBound({ check, precondition, ev, wait, until, click, stub, choices, asks, say });
   await askArrows({ check, precondition, ev, wait, until, key, stub, choices, asks, say });
   await askMissing({ check, precondition, ev, wait, until, click, stub, choices, asks, say });
+  await askHeader({ check, precondition, ev, wait, until, choices, asks, say });
   asks('q-2', 'AskUserQuestion', { questions: [{ question: 'Which days?', multiSelect: true, options: ['Mon', 'Tue', 'Wed'] }, { question: 'Morning or evening?', multiSelect: false, options: ['Morning', 'Evening'] }] });
   await until(async () => (await choices()).length === 5, 5000, 'the second question card').catch(() => {});
   c2 = await choices();

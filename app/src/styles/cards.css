@@ -17,6 +17,8 @@
 .ask-question { margin: 0; padding: 0; border: 0; min-width: 0; }
 /* The question: 15/22 at 600, 14 from the top, 16 a side, 4 above the choices. Dimmed once answered. */
 .qcard-head { padding: 14px 16px 4px; }
+/* The bot's short tag for a question, above it (not read on the oracle): a small muted chip. */
+.qcard-tag { display: inline-block; margin-bottom: 4px; padding: 1px 6px; border-radius: 6px; background-color: var(--wash-04); color: var(--ink-54); font-size: 11px; font-weight: 500; line-height: 16px; letter-spacing: 0.11px; }
 .qcard-q { margin: 0; font-size: 15px; font-weight: 600; line-height: 22px; letter-spacing: 0.15px; }
 /* The stand-in face at 600 runs 2.2 narrower over the 25 letters of the captured question (191): +0.09 a letter. */
 .qcard-q span { letter-spacing: 0.24px; }
