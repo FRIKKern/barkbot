@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react'
+import {useEffect, useState, useSyncExternalStore} from 'react'
 import type {BotState} from './useConversation'
 import {shareFleet} from './fleet-share'
 
@@ -12,6 +12,22 @@ const read = (data: string): unknown => {
 }
 const ok = (x: unknown): x is Row =>
   typeof x === 'object' && x !== null && typeof (x as Row).session_id === 'string' && typeof (x as Row).agent_state === 'string'
+
+// Whether the fleet stream is closed and waiting to open again, for FleetNote, with no prop chain.
+// Said only after 3 s down, so a short blip shows nothing; the next snapshot clears it.
+let down = false
+const heard = new Set<() => void>()
+const setDown = (v: boolean) => {
+  if (down === v) return
+  down = v
+  heard.forEach((f) => f())
+}
+const hear = (f: () => void) => {
+  heard.add(f)
+  return () => void heard.delete(f)
+}
+/** True while the fleet stream has been down 3 s or more and not yet sent a snapshot again. */
+export const useFleetDown = (): boolean => useSyncExternalStore(hear, () => down, () => false)
 
 /** Every bot's state, from Barkpark's one fleet stream (/v1/chat/events: a snapshot, then a
  *  `state` flip per session). The browser opens one, whatever the number of bots or tabs (fleet-share.ts), and maps each bot
@@ -28,6 +44,7 @@ export function useFleet(url = '/api/chat/events'): (sessionId: string | null) =
     let timer: ReturnType<typeof setTimeout> | undefined
     let tries = 0
     let done = false
+    let downTimer: ReturnType<typeof setTimeout> | undefined
     // A frame that does not parse, or a session lacking its id or state, is skipped (logged once):
     // a throw here left states null, and null reads busy for every bot until a reconnect.
     let warned = false
@@ -40,6 +57,9 @@ export function useFleet(url = '/api/chat/events'): (sessionId: string | null) =
       es = s
       s.addEventListener('snapshot', (e) => {
         tries = 0
+        clearTimeout(downTimer)
+        downTimer = undefined
+        setDown(false)
         const f = read((e as MessageEvent).data) as {sessions?: unknown} | null
         if (typeof f !== 'object' || f === null || (f.sessions !== undefined && !Array.isArray(f.sessions))) return skip('snapshot')
         const all = (f.sessions ?? []) as unknown[]
@@ -55,6 +75,7 @@ export function useFleet(url = '/api/chat/events'): (sessionId: string | null) =
       s.onerror = () => {
         if (done || s.readyState !== EventSource.CLOSED) return
         s.close()
+        if (downTimer === undefined && !down) downTimer = setTimeout(() => setDown(true), 3000)
         timer = setTimeout(open, Math.min(1000 * 2 ** tries++, 15000))
       }
     }
@@ -73,6 +94,8 @@ export function useFleet(url = '/api/chat/events'): (sessionId: string | null) =
     return () => {
       done = true
       clearTimeout(timer)
+      clearTimeout(downTimer)
+      setDown(false)
       window.removeEventListener('online', wake)
       document.removeEventListener('visibilitychange', shown)
       es?.close()

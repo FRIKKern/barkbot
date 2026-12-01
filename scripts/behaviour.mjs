@@ -175,6 +175,7 @@ import { speakTable } from './lib/speak-table.mjs';
 import { botAddress } from './lib/bot-address.mjs';
 import { fleetFrames } from './lib/fleet-frames.mjs';
 import { fleetRetry } from './lib/fleet-retry.mjs';
+import { fleetDownLine } from './lib/fleet-down-line.mjs';
 import { fleetNotEvents } from './lib/fleet-not-events.mjs';
 import { fleetWake } from './lib/fleet-wake.mjs';
 import { fleetTabs } from './lib/fleet-tabs.mjs';
@@ -1355,6 +1356,8 @@ else {
   const reWorking = await labels();
   check("the fleet stream refused (404) on its first connect: it opens again, and a later flip marks Bea's tile Working with no reload", reFleet.refused === 1 && reFleet.opens === 1 && reWorking.includes('Bea, Working'), { ...reFleet, labels: reWorking });
   stub.refuseFleet = 0; flip(SB, 'idle'); await until(async () => !(await labels()).includes('Bea, Working'), 5000, "Bea's Working to go").catch(() => {});
+  // Refused three times, the stream is down about 7 s: a line above the composer says live status is reconnecting, and the next snapshot takes it away (fleet-down-line.mjs).
+  await fleetDownLine({ check, stub, ev, open, base, until, wait, live, bot: { name: 'Ada', id: ADA } });
   // A fleet frame that does not parse, or lacks session_id or agent_state, is skipped; the next good one applies (fleet-frames.mjs).
   await fleetFrames({ check, stub, ev, open, base, until, wait, page, key, live, labels, flip, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } });
   // A dropped fleet stream connects again within about 1 s ('retry: 1000' first) and its next snapshot reaches the rail (fleet-retry.mjs).

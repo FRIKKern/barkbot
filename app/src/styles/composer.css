@@ -5,7 +5,7 @@
 .picture-refused { font-size: 13px; line-height: 28px; color: rgb(255 140 120); }
 .composer-refused { position: absolute; left: 28px; right: 28px; bottom: calc(100% + 6px); display: flex; justify-content: center; pointer-events: none; }
 /* Scrolled up, Jump to latest (32 round, 12 above the box: transcript.css) takes that spot: the line sits 8 above it. */
-.jump-dock + .composer-wrap > .composer-refused { bottom: calc(100% + 52px); }
+.jump-dock ~ .composer-wrap > .composer-refused { bottom: calc(100% + 52px); }
 /* A long draft grows the box with its words (one line keeps it 44: 0.5 + 7.5 + 28 + 7.5 + 0.5) up to
    about 40% of the window; past that Prompt scrolls, the caret kept in view. */
 /* One row: the + (28), the words, the mic, the voice button, 8 apart and 8 in (turn-1040: 112.5, 148.5, 631.5, 667.5). */

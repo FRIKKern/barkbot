@@ -5,6 +5,7 @@ import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 
 import {flushSync} from 'react-dom'
 import {Composer, Icon, placeholderFor, type ComposerStart} from './Composer'
 import {Rail} from './Rail'
+import {FleetNote} from './FleetNote'
 import {Details} from './Details'
 import {FacePicture, type Looks} from './parts'
 import {Overlay, type CreateBot} from './overlays'
@@ -231,6 +232,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
             ) : (
               <div className="transcript" role="log" aria-label="Conversation transcript" tabIndex={0} />
             ))}
+          <FleetNote />
           {composer ?? <Composer placeholder={placeholderFor(shown, talk?.ask)} start={start.composer} />}
         </main>
 
