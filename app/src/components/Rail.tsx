@@ -1,5 +1,5 @@
 // The rail: the main bot, the pinned bots, New Bot, Connect apps, the account (fixture rail, 0..88).
-import {useEffect, useRef, useState, type KeyboardEvent, type ReactNode} from 'react'
+import {useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode} from 'react'
 import type {Scene} from './Shell'
 import {Icon} from './Composer'
 import {Face, type Looks} from './parts'
@@ -32,7 +32,7 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
   // the rail in one step. Down and Up move the focus to the next and previous tile, Home and End to
   // the first and last, no wrap; they open nothing. Enter or Space opens the focused bot as a press does.
   const stop = order.includes(active) ? active : order[0]
-  const walk = (e: KeyboardEvent<HTMLElement>) => {
+  const walk = (e: ReactKeyboardEvent<HTMLElement>) => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.nativeEvent.isComposing) return
     const tiles = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('.rail-tile:not(.rail-me)')]
     const at = tiles.indexOf(e.target as HTMLButtonElement)
