@@ -2,7 +2,8 @@
 // Excel and Google Sheets put the cells on the clipboard twice: as text/plain and as a rendered PNG.
 // Before, any file on the clipboard won, so the cells waited as a picture and their words were dropped.
 // Controls: a PNG alone still waits as a picture, and a file whose words are only its own name (a file
-// copied in Finder) still waits as a file. Run on the live page against the stand-in Barkpark.
+// copied in Finder) still waits as a file, and a picture copied in a browser with its web address as
+// text/plain waits as a picture, not as the address. Run on the live page against the stand-in Barkpark.
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
 export async function pasteCells({ check, precondition, ev, open, base, until, stub }) {
@@ -20,9 +21,10 @@ export async function pasteCells({ check, precondition, ev, open, base, until, s
     const p = document.querySelector('.convo > .composer-wrap .prompt');
     p.focus();
     const dt = new DataTransfer();
-    const png = () => new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'cells.png', { type: 'image/png' });
+    const png = (name = 'cells.png') => new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], name, { type: 'image/png' });
     if (k === 'cells') { dt.setData('text/plain', 'a\tb'); dt.items.add(png()); }
     else if (k === 'png') dt.items.add(png());
+    else if (k === 'url') { dt.setData('text/plain', 'https://example.com/cat.png'); dt.items.add(png('image.png')); }
     else { dt.setData('text/plain', 'notes.txt'); dt.items.add(new File(['some notes'], 'notes.txt', { type: 'text/plain' })); }
     const e = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt });
     p.dispatchEvent(e);
@@ -56,11 +58,23 @@ export async function pasteCells({ check, precondition, ev, open, base, until, s
   check('control: a file whose text/plain is its own name waits as a file, and its name is not put in Prompt',
     fileTaken && file.files.length === 1 && /notes\.txt/.test(file.files[0] ?? '') && file.words === 'a\tb', { file });
 
-  // Leave the box empty for what runs next.
-  await ev(() => {
+  // Empty the box and its chips.
+  const clear = () => ev(() => {
     document.querySelectorAll('.convo > .composer-wrap .attach-pic-remove, .convo > .composer-wrap .attach-file-remove').forEach((b) => b.click());
     document.querySelector('.convo > .composer-wrap .prompt').focus();
     document.execCommand('selectAll');
     document.execCommand('delete');
   });
+
+  await clear();
+  await until(async () => { const s = await seen(); return !s.words && !s.pictures.length && !s.files.length; }, 5000, 'the emptied composer').catch(() => {});
+  const urlTaken = await paste('url');
+  await until(async () => (await seen()).pictures.length === 1, 5000, 'the pasted picture with its address').catch(() => {});
+  await new Promise((r) => setTimeout(r, 300));
+  const url = await seen();
+  check('a paste carrying text/plain "https://example.com/cat.png" and a PNG named image.png waits as one picture and leaves Prompt empty',
+    urlTaken && url.pictures.length === 1 && /image\.png/.test(url.pictures[0] ?? '') && url.files.length === 0 && !url.words.trim(), { url });
+
+  // Leave the box empty for what runs next.
+  await clear();
 }
