@@ -172,6 +172,7 @@ import { voiceChat } from './lib/voice-chat.mjs';
 import { voiceChatVoice } from './lib/voice-chat-voice.mjs';
 import { speakEmoji } from './lib/speak-emoji.mjs';
 import { speakTable } from './lib/speak-table.mjs';
+import { speakLinks } from './lib/speak-links.mjs';
 import { botAddress } from './lib/bot-address.mjs';
 import { fleetFrames } from './lib/fleet-frames.mjs';
 import { fleetRetry } from './lib/fleet-retry.mjs';
@@ -1953,6 +1954,7 @@ else {
   await voiceChat({ check, precondition, ev, open, base, until, wait, stub, say });
   await voiceChatVoice({ check, precondition, ev, open, base, until, wait, stub, say });
   await speakTable({ check, precondition, ev, open, base, until, wait, stub, say });
+  await speakLinks({ check, precondition, ev, open, base, until, wait, stub, say });
   await speakEmoji({ check, precondition, ev, open, base, until, wait, stub, say });
   await openWork({ check, precondition, ev, open, base, until, stub });
   await openWorkRefs({ check, precondition, ev, open, base, until, stub });
