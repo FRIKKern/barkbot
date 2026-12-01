@@ -3,9 +3,11 @@
 // tile opens the third, "3 / 5"). It covers everything right of the rail. Over the pictures: the
 // picture's name in a pill, Mark up, Download and Back to chat; under it the name and place, a strip
 // of all the message's pictures, and a composer about this picture: Enter sends its words with this
-// picture, by id, as one message, and the viewer closes. Mark up is drawn only (A2).
+// picture, by id, as one message, and the viewer closes. Mark up draws on the shown picture
+// (MarkUp.tsx); Done puts the marked copy in the conversation's composer, waiting, and closes.
 import {createContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent} from 'react'
-import {Composer, Icon} from './Composer'
+import {ATTACH_FILES_EVENT, Composer, Icon} from './Composer'
+import {MarkUp} from './MarkUp'
 
 /** What is open: the message's pictures by id, name and media type (`kinds`, where known), which
  *  one, how each loads, and the tile pressed, which gets focus back when the viewer closes. `waiting`: pictures still in the composer,
@@ -46,6 +48,11 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   const [failed, setFailed] = useState<string | null>(null)
   const broken = !!src && failed === src
   const zoomed = zoomable && zoomAt === at
+  // Mark up, held for the picture it was started on: stepping to another picture leaves it.
+  const [marking, setMarking] = useState<number | null>(null)
+  const marks = marking === at && !!src && !broken
+  const markingNow = useRef(false)
+  markingNow.current = marks
   // A picture that no longer outgrows the stage lets go of its zoom too.
   const measure = (img: HTMLImageElement) => {
     const stage = img.parentElement
@@ -103,7 +110,7 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
         // Left and Right step through the pictures, stopping at the ends; Home and End go to the
         // first and the last. Focus stays where it is. Not with a modifier, and not while the
         // focused Prompt holds words: there they move the caret.
-        if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+        if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || markingNow.current) return
         const on = document.activeElement
         if (on instanceof HTMLElement && on.closest('.prompt') && (on.closest('.prompt') as HTMLElement).innerText.trim()) return
         e.preventDefault()
@@ -156,6 +163,18 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
     a.download = saveName(name, viewing.kinds?.[at])
     a.click()
   }
+  // Done: the marked copy goes to the conversation's composer (its four-at-most and 3 MB refusals
+  // apply there) and the viewer closes.
+  // Escape in mark-up leaves it, and focus goes back to Mark up (the pen it was on is gone).
+  const leaveMarkUp = () => {
+    setMarking(null)
+    root.current?.querySelector<HTMLElement>('[aria-label="Mark up image"]')?.focus()
+  }
+  const marked = (f: File) => {
+    if (!open.current) return
+    window.dispatchEvent(new CustomEvent<File[]>(ATTACH_FILES_EVENT, {detail: [f]}))
+    shut()
+  }
   return (
     <div className="viewer" role="dialog" aria-modal="true" aria-labelledby="viewer-name" ref={root} onKeyDown={wrap}>
       <div className="viewer-top">
@@ -163,7 +182,7 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
           <span id="viewer-name">{name}</span>
         </span>
         <div className="viewer-actions">
-          <button className="viewer-round" aria-label="Mark up image" aria-disabled="true">
+          <button className="viewer-round" aria-label="Mark up image" onClick={() => { setZoomAt(null); setMarking(marks ? null : at) }} disabled={broken}>
             <Icon d="M10.5 3l2.5 2.5-7 7H3.5V10zM9 4.5L11.5 7" />
           </button>
           <button className="viewer-round" aria-label="Download media" onClick={download} disabled={broken}>
@@ -178,6 +197,8 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
         <div className={`viewer-stage${zoomed ? ' zoomed' : ''}`} ref={stageRef}>
           {broken ? (
             <p className="viewer-broken">This picture could not be loaded</p>
+          ) : marks && src ? (
+            <MarkUp key={src} src={src} name={name} onDone={marked} onLeave={leaveMarkUp} />
           ) : src && (
             <img
               src={src}
