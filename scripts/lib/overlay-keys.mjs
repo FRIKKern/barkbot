@@ -162,6 +162,18 @@ export async function overlayKeys({ check, precondition, ev, open, base, click, 
   check('language picker (keys trace, on the same listbox): open focuses and highlights the picked option, Auto-detect; ArrowDown goes to English, then Arabic (Egypt); ArrowUp back to English; Escape closes it without choosing and gives focus back to the Language box, still Auto-detect (control: it read Auto-detect before)',
     lp.was === 'Auto-detect' && lp.open === 'option Auto-detect [highlighted] (overlay)' && lp.down === 'option English [highlighted] (overlay)' && lp.down2 === 'option Arabic (Egypt) [highlighted] (overlay)' && lp.up === 'option English [highlighted] (overlay)' && lp.escape === 'combobox Language' && lp.after === null && lp.value === 'Auto-detect', lp);
 
+  // Down arrow on the closed Language row opens its list as a click does, on the picked option;
+  // Escape gives focus back to the row. The control: ArrowDown on the page with nothing focused
+  // opens nothing.
+  await fresh();
+  await press('ArrowDown'); const kd = { page: await shown() };
+  await ev(() => document.querySelector('[role=combobox][aria-label="Language"]')?.focus());
+  kd.row = await focused();
+  await press('ArrowDown'); kd.shown = await shown(); kd.open = await focused();
+  await press('Escape'); kd.escape = await focused(); kd.after = await shown(); kd.value = await value('Language');
+  check('Language row by key: with focus on the closed row, ArrowDown opens the Language list with the picked option, Auto-detect, focused and highlighted; Escape closes it and the row has focus again, still Auto-detect (control: ArrowDown with nothing focused opened nothing)',
+    kd.page === null && kd.row === 'combobox Language' && kd.shown === 'language-picker' && kd.open === 'option Auto-detect [highlighted] (overlay)' && kd.escape === 'combobox Language' && kd.after === null && kd.value === 'Auto-detect', kd);
+
   // The Voice dialog (1.2.3): open focuses the checked voice (the voice-picker trace); Escape closes it
   // without choosing and gives focus back to the Voice button, still Helix 1.0x (ours, as the other overlays).
   await fresh();

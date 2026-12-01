@@ -165,6 +165,16 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
         setOpen({name: 'settings', back: was, before: was})
         return
       }
+      // Down arrow (or Alt+Down) on a closed picker row opens its list as a click does.
+      if (e.key === 'ArrowDown' && !e.isComposing && !openNow.current && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+        const t = e.target as Element | null
+        const next = t?.matches?.('[role=combobox]') ? triggered(t) : null
+        if (!next) return
+        e.preventDefault()
+        next.back = next.before = next.trigger
+        setOpen(next)
+        return
+      }
       if (e.key !== 'Escape' || e.isComposing || !openNow.current) return
       e.preventDefault()
       close(true)
