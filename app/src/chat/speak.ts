@@ -5,10 +5,13 @@
 const api = () => (typeof window === 'undefined' || !window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined' ? null : window.speechSynthesis)
 
 /** The words a reader hears in a markdown reply: marks dropped, a link as its words, code blocks as "code block",
- *  emoji left out (a speech engine would read each one's long name). */
+ *  a table row as its cells ("Name, Size."), task boxes left out, emoji left out (a speech engine would read each one's long name). */
 export function plainWords(markdown: string) {
   return markdown
     .replace(/```[\s\S]*?(```|$)/g, '\ncode block.\n')
+    .replace(/^[ \t]*\|?[ \t:-]*-[ \t:-]*\|[ \t:|-]*$/gm, '')
+    .replace(/^[ \t]*\|(.*)$/gm, (_, row: string) => tableRow(row))
+    .replace(/^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[[ xX]\][ \t]+/gm, '$1')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/`([^`]*)`/g, '$1')
@@ -20,6 +23,14 @@ export function plainWords(markdown: string) {
     .replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, '')
     .replace(/[ \t]+/g, ' ')
     .trim()
+}
+
+/** A table row's cells joined with commas, ending in a full stop: "| note | 25B |" is "note, 25B.". */
+function tableRow(row: string) {
+  const cells = row.split(/(?<!\\)\|/).map((c) => c.replace(/\\\|/g, '|').trim()).filter(Boolean)
+  if (!cells.length) return ''
+  const line = cells.join(', ')
+  return /[.!?…:]$/.test(line) ? line : `${line}.`
 }
 
 /** Splits plain words into sentence-sized pieces: at . ! ? followed by a space, and at line ends. */
