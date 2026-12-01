@@ -6,6 +6,7 @@ import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'reac
 import {Keys, Tooltip, useHover} from './tips'
 import {Attachments, type Picture, type WaitingFile} from './Attachments'
 import {fileSize} from '../chat/useConversation'
+import {SVG_TYPE, svgPicture} from '../chat/svg-picture'
 
 export type {Picture, WaitingFile} from './Attachments'
 const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
@@ -61,7 +62,7 @@ const languageName = (tag: string) => {
  *  first met, so no refusal of a pick hides another. */
 const REASONS = {
   kind: ['is not a picture, a text file or a PDF', 'are not pictures, text files or PDFs'],
-  // A HEIC or SVG is a picture, just not one BarkBot sends: said so, never "not a picture".
+  // A HEIC (or an SVG that cannot be drawn) is a picture, just not one BarkBot sends: said so, never "not a picture".
   picture: ['is a picture BarkBot cannot send: PNG, JPEG, GIF or WebP only', 'are pictures BarkBot cannot send: PNG, JPEG, GIF or WebP only'],
   big: ['is over 3 MB', 'are over 3 MB'],
   empty: ['is empty', 'are empty'],
@@ -290,7 +291,16 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
       if (!named.includes(name)) refusals.current.set(r, [...named, name])
       setNote(noteOf(refusals.current))
     }
-    for (const f of picked) {
+    for (const one of picked) {
+      // An SVG waits as a PNG drawing of it (name.png), then meets the limits below as the PNG it is;
+      // one that cannot be drawn (broken, or no size) is refused as a picture BarkBot cannot send.
+      let f = one
+      if (one.type === SVG_TYPE) {
+        if (one.size > MAX_BYTES) { refuse('big', one.name); continue }
+        const png = await svgPicture(one)
+        if (!png) { refuse('picture', one.name); continue }
+        f = png
+      }
       const picture = PICTURE_TYPES.includes(f.type)
       if (!picture && f.type.startsWith('image/')) refuse('picture', f.name)
       else if (!picture && !FILE_TYPES.test(f.type) && !isTextName(f.name)) refuse('kind', f.name)
@@ -467,7 +477,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
           <span className="picture-refused" role="alert">{shown}</span>
         </div>
       )}
-      <input ref={chooser} type="file" accept={[...PICTURE_TYPES, 'text/*', 'application/pdf', '.pdf', ...TEXT_EXTENSIONS.map((x) => `.${x}`)].join(',')} multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = '' }} />
+      <input ref={chooser} type="file" accept={[...PICTURE_TYPES, SVG_TYPE, 'text/*', 'application/pdf', '.pdf', ...TEXT_EXTENSIONS.map((x) => `.${x}`)].join(',')} multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = '' }} />
       <div
         className={`composer${waiting ? ' waiting' : ''}`}
         // A picture or file dropped on the box waits as a picked one does.
