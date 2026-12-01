@@ -115,6 +115,7 @@ import { copyCode } from './lib/copy-code.mjs';
 import { touchCopy } from './lib/touch-copy.mjs';
 import { copyNoNames } from './lib/copy-no-names.mjs';
 import { jumpLatest } from './lib/jump-latest.mjs';
+import { printAll } from './lib/print-all.mjs';
 import { lineOverJump } from './lib/line-over-jump.mjs';
 import { fileNumbers } from './lib/file-numbers.mjs';
 import { fileNumbersTaken } from './lib/file-numbers-taken.mjs';
@@ -1893,6 +1894,7 @@ else {
   await libraryItems({ check, precondition, ev, open, base, until, stub, click, page, session: SESSION });
   await libraryArrows({ check, precondition, ev, open, base, until, stub, click, key, page, session: SESSION });
   await shareCopy({ check, precondition, ev, open, base, until, stub, session: SESSION });
+  await printAll({ check, precondition, ev, open, base, until, wait, stub, page });
   await shareStatus({ check, precondition, ev, open, base, until, stub });
   await shareRich({ check, precondition, ev, open, base, until, stub });
   await headerThrough({ check, precondition, ev, open, base, until, stub });
