@@ -3,7 +3,7 @@
 import {createElement, Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
 import type {Answers, Ask, Bubble, Working} from '../chat/useConversation'
 import {filler} from '../chat/turn'
-import {AnsweredCard, FileCard, PictureTiles, QuestionCard, scenePictureName} from './Cards'
+import {AnsweredCard, AskDiff, FileCard, PictureTiles, QuestionCard, scenePictureName} from './Cards'
 import {numberSame} from './fileNumbers'
 
 /** A message as lengths only (O2): what a gate scene holds (gate/transcripts.ts). */
@@ -498,8 +498,11 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
             <p className="ask-what">
               {bot} asks to {ask.what}
             </p>
-            {/* A plan reads as a reply does (headings, lists, marks); a command or file's text stays as sent. */}
-            {ask.detail &&
+            {/* A plan reads as a reply does (headings, lists, marks); a file change shows what it takes out
+                and puts in; a command or file's text stays as sent. */}
+            {ask.diff ? (
+              <AskDiff diff={ask.diff} />
+            ) : ask.detail &&
               (ask.markdown ? (
                 <div className="ask-detail ask-plan bubble-text">
                   <Rich text={ask.detail} />

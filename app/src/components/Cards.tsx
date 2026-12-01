@@ -239,3 +239,30 @@ export const scenePicture = (id: string) => {
   return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 8 8"><rect width="8" height="8" fill="${COLOURS[n % COLOURS.length][0]}"/></svg>`)}`
 }
 export const scenePictureName = (n: number) => `${COLOURS[n % COLOURS.length][1]}.png`
+
+/** A file change on an Allow/Deny ask: each edit's old lines marked - on a red wash, then its new
+ *  lines marked + on a green wash, scrolling in the ask's 220-high box. The marks carry the
+ *  meaning where colours are forced. */
+export function AskDiff({diff}: {diff: {old: string; new: string}[]}) {
+  const lines = (v: string) => (v === '' ? [] : v.replace(/\n$/, '').split('\n'))
+  return (
+    <div className="ask-detail ask-diff">
+      {diff.map((e, i) => (
+        <div className="ask-diff-edit" key={i}>
+          {lines(e.old).map((l, j) => (
+            <div className="ask-diff-line ask-diff-del" key={`d${j}`}>
+              <span className="ask-diff-mark">-</span>
+              {l}
+            </div>
+          ))}
+          {lines(e.new).map((l, j) => (
+            <div className="ask-diff-line ask-diff-add" key={`a${j}`}>
+              <span className="ask-diff-mark">+</span>
+              {l}
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  )
+}
