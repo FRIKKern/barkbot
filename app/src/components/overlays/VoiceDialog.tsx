@@ -178,7 +178,8 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, onPick, on
 
 // The slider: a track (4% wash) filled in blue up to the thumb's right edge, and a 20 pt thumb with
 // a 2 pt ring holding the range input itself (input 16 x 16, labelled Speed). Keys go to the input
-// (arrows step it); a press or drag on the track moves the thumb under the pointer.
+// (arrows step it); a press or drag on the track moves the thumb under the pointer. A double-click on
+// the track or thumb, or 0 on the input, puts the speed back to 1.0x.
 // `onChange` hears a step (0..15).
 function Slider({speed, onChange}: {speed: number; onChange: (step: number) => void}) {
   const track = useRef<HTMLDivElement>(null)
@@ -203,6 +204,7 @@ function Slider({speed, onChange}: {speed: number; onChange: (step: number) => v
           at(e)
         }}
         onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && at(e)}
+        onDoubleClick={() => onChange(SPEED.step(1))}
       >
         <div className="slider-wash">
           <span className="slider-fill" style={{width: `calc((100% - ${THUMB}px) * ${frac} + ${THUMB}px)`}} />
@@ -218,6 +220,11 @@ function Slider({speed, onChange}: {speed: number; onChange: (step: number) => v
             step={1}
             value={value}
             onChange={(e) => onChange(Number(e.target.value))}
+            onKeyDown={(e) => {
+              if (e.key !== '0' || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return
+              e.preventDefault()
+              onChange(SPEED.step(1))
+            }}
           />
         </div>
       </div>

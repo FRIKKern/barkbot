@@ -32,6 +32,7 @@ import { newBotHides } from './lib/new-bot-hides.mjs';
 import { modalTab } from './lib/modal-tab.mjs';
 import { blankNames } from './lib/blank-name.mjs';
 import { pickerPick } from './lib/picker-pick.mjs';
+import { speedReset } from './lib/speed-reset.mjs';
 import { languagePage } from './lib/language-page.mjs';
 import { voiceArrows } from './lib/voice-arrows.mjs';
 import { avatarPencil } from './lib/avatar-pencil.mjs';
@@ -686,6 +687,10 @@ await blankNames({ check, precondition, ev, open, base, click, key, type, wait, 
 // ── A pick in the Voice chat card's pickers changes its row (task-d2fde20bf4539af1, item N4) ──
 console.log("Behaviour · a picker's pick changes its row");
 await pickerPick({ check, precondition, ev, open, base, click, wait, until, windowFocus, page });
+
+// ── A double-click or 0 on the Voice dialog's Speed slider puts it back to 1.0x (lib/speed-reset.mjs) ──
+console.log("Behaviour · a double-click or 0 on the Speed slider puts it back to 1.0x");
+await speedReset({ check, precondition, ev, open, base, click, wait, until, windowFocus, page });
 
 // ── Page Up and Page Down move a screenful through the Language list (lib/language-page.mjs) ──
 console.log('Behaviour · Page Up and Page Down move a page through the Language list');
