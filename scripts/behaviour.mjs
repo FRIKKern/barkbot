@@ -55,6 +55,7 @@ import { settingsEmpty } from './lib/settings-empty.mjs';
 import { settingsArrows } from './lib/settings-arrows.mjs';
 import { forcedColors } from './lib/forced-colors.mjs';
 import { connectFilter } from './lib/connect-filter.mjs';
+import { connectCount } from './lib/connect-count.mjs';
 import { connectCategorySearch } from './lib/connect-category-search.mjs';
 import { connectEscape } from './lib/connect-escape.mjs';
 import { connectCats } from './lib/connect-cats.mjs';
@@ -783,6 +784,8 @@ await tipEscape({ check, precondition, ev, open, base, wait, until, key, windowF
 // ── Connect apps: the search and a category narrow the apps shown (oracle-connect-apps) ──
 console.log('Behaviour · Connect apps search and categories narrow the list (oracle-connect-apps)');
 await connectFilter({ check, precondition, ev, open, base, until, key, type });
+console.log('Behaviour · Connect apps tells a screen reader how many apps its search leaves, silent on open');
+await connectCount({ check, precondition, ev, open, base, until, type, wait });
 console.log('Behaviour · Connect apps search also reads an app\'s category: mac lists This Mac\'s apps');
 await connectCategorySearch({ check, precondition, ev, open, base, until, type });
 console.log('Behaviour · Connect apps categories: one Tab stop, arrows, Home and End walk and press them');

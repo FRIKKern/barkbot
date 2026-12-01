@@ -7,7 +7,7 @@
 // passes the captured day (Scene.apps), the live page shows today. The capture had Calendar's and
 // Contacts' Connect under way (a spinner, faded); ours draws no under-way look, since Connect does
 // nothing yet (0005) and a scene may only show what the live page can draw.
-import {useRef, useState, type KeyboardEvent} from 'react'
+import {useEffect, useRef, useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
 import {appCategories, appSections, filterSections, labelledConnect, type App} from './data'
 import {APP, CATEGORY, SECTION, fit} from './fit'
@@ -94,6 +94,19 @@ export function ConnectApps({onClose, today}: {onClose?: () => void; today?: str
   }
   const sections = filterSections(appSections, query, category)
   const day = today ? new Date(`${today}T12:00:00`) : new Date()
+  // A screen reader hears how many apps are left (or that none is) once the typing or a category
+  // press has settled for 400 ms, so each letter is not read. Silent on open: the capture's state
+  // says nothing until the search or category first changes.
+  const count = sections.reduce((n, s) => n + s.apps.length, 0)
+  const said = count === 0 ? (query.trim() ? `No apps match \u201c${query.trim()}\u201d` : `No apps in ${category}`) : `${count} ${count === 1 ? 'app' : 'apps'}`
+  const opening = useRef<string | null>(`${query}\u0000${category}`)
+  const [status, setStatus] = useState('')
+  useEffect(() => {
+    if (opening.current === `${query}\u0000${category}`) return
+    opening.current = null
+    const t = setTimeout(() => setStatus(said), 400)
+    return () => clearTimeout(t)
+  }, [query, category, said])
   return (
     <>
       <div className="scrim" />
@@ -144,6 +157,7 @@ export function ConnectApps({onClose, today}: {onClose?: () => void; today?: str
                   <span className="ca-templates-chev">{chevronDown}</span>
                 </button>
               </div>
+              <span className="sr-only ca-count" role="status" aria-live="polite">{status}</span>
               <div role="group" aria-label="Plugin categories" className="ca-cats">
                 {appCategories.map((c, i) => (
                   <button key={c} ref={(b) => { cats.current[i] = b }} aria-pressed={c === category} tabIndex={c === category ? 0 : -1} className="ca-cat" style={fit(CATEGORY, c)} onClick={() => setCategory(c)} onKeyDown={(e) => walk(e, i)}>
