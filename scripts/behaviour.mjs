@@ -43,6 +43,7 @@ import { focusTips } from './lib/focus-tips.mjs';
 import { tipEscape } from './lib/tip-escape.mjs';
 import { settingsOpens } from './lib/settings-opens.mjs';
 import { settingsEmpty } from './lib/settings-empty.mjs';
+import { settingsArrows } from './lib/settings-arrows.mjs';
 import { forcedColors } from './lib/forced-colors.mjs';
 import { connectFilter } from './lib/connect-filter.mjs';
 import { connectEscape } from './lib/connect-escape.mjs';
@@ -439,7 +440,7 @@ const precondition = (what, ok, detail) => { if (!ok) { console.error(`Behaviour
 // Real input, as a person gives it.
 const mouse = (type, x, y) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
 const click = async (x, y) => { await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y); await mouse('mouseReleased', x, y); await wait(60); };
-const KEYS = { Escape: [27, ''], Enter: [13, '\r'], Backspace: [8, ''], End: [35, ''], ArrowLeft: [37, ''], ArrowRight: [39, ''], ArrowDown: [40, ''], Home: [36, ''] };
+const KEYS = { Escape: [27, ''], Enter: [13, '\r'], Backspace: [8, ''], End: [35, ''], ArrowLeft: [37, ''], ArrowRight: [39, ''], ArrowDown: [40, ''], ArrowUp: [38, ''], Home: [36, ''] };
 const key = async (k) => { const [vk, text] = KEYS[k]; await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k, windowsVirtualKeyCode: vk, text }); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: vk }); await wait(30); };
 const type = async (t) => { await page.send('Input.insertText', { text: t }); await wait(30); };
 // The window's focus. CDP focus emulation flips document.hasFocus() and fires real window blur/focus.
@@ -688,6 +689,10 @@ await settingsOpens({ check, precondition, ev, open, base, until, key, wait, pag
 // ── Settings' Vault and Usage & billing show their own heading and a not-in-BarkBot-yet line ──
 console.log("Behaviour · Settings' Vault and Usage & billing show their own heading and a plain line");
 await settingsEmpty({ check, precondition, ev, open, base, until, key, wait, page });
+
+// ── Settings' sidebar answers Up, Down, Home and End and keeps one Tab stop (lib/settings-arrows.mjs) ──
+console.log("Behaviour · Settings' sidebar sections answer Up, Down, Home and End");
+await settingsArrows({ check, precondition, ev, open, base, until, key, wait, page });
 
 // ── In forced colours, switches show their state and picks are outlined (lib/forced-colors.mjs) ──
 console.log('Behaviour · switches and picks stay visible in forced-colours mode');

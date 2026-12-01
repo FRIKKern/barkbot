@@ -3,7 +3,7 @@
 // The owner's name, e-mail, photo and promo copy are lengths only in the fixtures, so they show as
 // plain placeholders of the captured size, never text. Vault and Usage & billing are never captured
 // (O2): their tabs show their own heading and one plain line that they are not in BarkBot yet.
-import {useState} from 'react'
+import {useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
 import {settingsSections} from './data'
 import {SETTINGS, fit} from './fit'
@@ -129,14 +129,28 @@ export function Settings({page = 'General', seen, computerName, prefs, onPref, o
   // A section with no page of its own (Vault, Usage & billing) shows its name and a plain line.
   const shown = settingsSections.includes(section) ? section : 'General'
   const Page = pages[shown] ?? (shown === 'General' ? GeneralPage : null)
+  // The sidebar answers the keys a Mac settings sidebar does: Down and Up the next and previous
+  // section, Home and End the first and last, each shown and focused. Only the shown one is a Tab stop.
+  const walk = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.nativeEvent.isComposing) return
+    const tabs = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('.set-tab')]
+    const at = tabs.indexOf(e.target as HTMLButtonElement)
+    if (at < 0) return
+    const last = settingsSections.length - 1
+    const to = ({ArrowDown: Math.min(last, at + 1), ArrowUp: Math.max(0, at - 1), Home: 0, End: last} as Record<string, number>)[e.key]
+    if (to === undefined) return
+    e.preventDefault()
+    setSection(settingsSections[to])
+    tabs[to]?.focus()
+  }
   return (
     <>
       <div className="scrim" />
       <div role="dialog" tabIndex={-1} aria-modal="true" aria-label="Grok Bot settings" className="view settings">
         <div className="set-wrap">
-          <nav aria-label="Settings sections" className="set-nav">
+          <nav aria-label="Settings sections" className="set-nav" onKeyDown={walk}>
             {settingsSections.map((s) => (
-              <button key={s} aria-current={s === section ? 'page' : undefined} className="set-tab" onClick={() => setSection(s)}>
+              <button key={s} aria-current={s === section ? 'page' : undefined} tabIndex={s === shown ? 0 : -1} className="set-tab" onClick={() => setSection(s)}>
                 <Icon d={sectionIcons[s]} />
                 <span style={fit(SETTINGS, s)}>{s}</span>
               </button>
