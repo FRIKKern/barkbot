@@ -47,7 +47,19 @@ export function Viewer({viewing, onClose}: {viewing: Viewing; onClose: () => voi
     behind.current = el?.parentElement ? [...el.parentElement.children].filter((c) => c !== el && !c.classList.contains('overlay') && !c.hasAttribute('inert')) : []
     behind.current.forEach((c) => c.setAttribute('inert', ''))
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented) return // an input method's Escape drops its word only
+      if (e.isComposing || e.defaultPrevented) return // an input method's Escape drops its word only
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        // Left and Right step through the pictures, stopping at the ends; focus stays where it is.
+        // Not with a modifier, and not while the focused Prompt holds words: there they move the caret.
+        if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+        const on = document.activeElement
+        if (on instanceof HTMLElement && on.closest('.prompt') && (on.closest('.prompt') as HTMLElement).innerText.trim()) return
+        e.preventDefault()
+        const step = e.key === 'ArrowRight' ? 1 : -1
+        setAt((i) => Math.min(Math.max(i + step, 0), viewing.ids.length - 1))
+        return
+      }
+      if (e.key !== 'Escape') return
       e.preventDefault()
       shut()
     }
@@ -57,6 +69,12 @@ export function Viewer({viewing, onClose}: {viewing: Viewing; onClose: () => voi
       letGo()
     }
   }, [])
+  // The strip's current thumb stays in view as the arrows move it (not on open: nothing moved yet).
+  const moved = useRef(false)
+  useEffect(() => {
+    if (!moved.current) { moved.current = true; return }
+    root.current?.querySelector('.viewer-thumb.on')?.scrollIntoView({block: 'nearest', inline: 'nearest'})
+  }, [at])
   const wrap = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'Tab' || !root.current) return
     const all = [...root.current.querySelectorAll<HTMLElement>('button, [href], input, textarea, select, [contenteditable=true], [tabindex]')].filter((x) => x.tabIndex >= 0 && !x.hasAttribute('disabled') && x.getClientRects().length > 0)

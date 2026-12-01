@@ -123,6 +123,20 @@ export async function pictureViewer({ check, precondition, ev, open, base, until
   await new Promise((ok) => setTimeout(ok, 50));
   const afterComposing = await seen();
   check('an Escape that ends an input method\'s word in the viewer\'s box (isComposing) leaves the viewer open (it closed before)', composed === true && afterComposing.open, { composed, afterComposing });
+  // Left and Right step through the pictures (opened at the second), stopping at the ends, focus
+  // kept; with words in the viewer's box they move the caret only (the control: nothing moved before).
+  const steps = [];
+  for (const k of ['ArrowRight', 'ArrowRight', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft']) { await key(k); steps.push(await seen()); }
+  const shows = (s, n) => s.open && s.pill === NAMES[n - 1] && s.line === `${NAMES[n - 1]} · ${n} / 5` && s.img === route(ids[n - 1]) && s.strip[n - 1]?.[1] === 'true' && s.strip.filter(([, c]) => c === 'true').length === 1 && s.focus === 'Prompt';
+  check('Right twice from the second picture shows "four.png · 4 / 5" (pill, picture and strip follow, focus kept in the Prompt); Left from there reaches 1 / 5 and stays at 1 / 5 (no wrap)',
+    [3, 4, 3, 2, 1, 1].every((n, j) => shows(steps[j], n)), { steps });
+  await ev(() => document.querySelector('[role=dialog].viewer .prompt')?.focus());
+  await page.send('Input.insertText', { text: 'words' });
+  await key('ArrowRight');
+  const typed = await seen();
+  const boxWords = await ev(() => document.querySelector('[role=dialog].viewer .prompt')?.innerText.trim());
+  check('control: Right with words in the viewer\'s box keeps the picture at 1 / 5 (the caret moves, not the picture)', boxWords === 'words' && shows(typed, 1), { boxWords, typed });
+  await ev(() => { const b = document.querySelector('[role=dialog].viewer .prompt'); if (b) { b.replaceChildren(); b.dispatchEvent(new Event('input', { bubbles: true })); } });
   await key('Escape');
   v = await seen();
   check('Escape closes the viewer: focus is back on the tile pressed and the main composer shows again', wasOpen && !v.open && v.tile === 1 && v.main === 'visible', { v });
