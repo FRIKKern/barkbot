@@ -93,9 +93,13 @@ const COLOURS = new Set(colours.map(([c]) => c))
 export const validShape = (v: unknown): v is string => typeof v === 'string' && SHAPES.has(v)
 export const validColour = (v: unknown): v is string => typeof v === 'string' && COLOURS.has(v)
 
+/** One key's value. Only Barkpark's prefs answer for this very key and dataset with a value field
+ *  counts (as readListed checks); anything else (200 {}, another key or dataset) throws as a failed
+ *  read, so it is never taken as "unset" and no default is saved over what is there. */
 async function read<T>(key: string): Promise<T | null> {
-  const {value} = await bp<{value: T | null}>(prefs(key))
-  return value
+  const a = await bp<{key?: unknown; dataset?: unknown; value?: T | null} | null>(prefs(key))
+  if (!a || typeof a !== 'object' || a.key !== key || a.dataset !== conf().dataset || !('value' in a)) throw new Error(`Barkpark's answer for ${key} was not its preference`)
+  return a.value ?? null
 }
 
 /** How many records one page load reads. The rest stay in the list, untouched, and are not shown. */
