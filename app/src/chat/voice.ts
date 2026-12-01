@@ -2,10 +2,13 @@
 // pref per bot, read with the page and written one field at a time on a pick:
 //
 //   barkbot.voice.<bot id>    {voice: string, speed: number, language: string}   PATCH set, one field
+//   barkbot.voice.default     the same shape: every pick on any bot is also set here
 //
-// A read that fails, or a field holding an unknown voice or language or a speed outside 0.5-2,
-// shows that field's default (the oracle's fresh bot: Helix 1.0x, Auto-detect); the page goes on.
-// A failed read also names why (readFailed), so the page can say the defaults are shown.
+// A bot's field with no valid pick of its own reads the account's default's (so a new bot starts on
+// the last voice, speed and language picked), else the oracle's fresh bot: Helix 1.0x, Auto-detect.
+// A field holding an unknown voice or language or a speed outside 0.5-2 counts as no pick. A failed
+// read of the default reads as no default; a failed read of the bot's own shows Helix 1.0x
+// Auto-detect and names why (readFailed), so the page can say the defaults are shown.
 import {createServerFn} from '@tanstack/react-start'
 import {bp} from '../server/barkpark'
 import {prefs, write} from '../server/bots'
@@ -15,6 +18,7 @@ export type Voice = {voice: string; speed: number; language: string}
 export type VoiceField = keyof Voice
 export const DEFAULT_VOICE: Voice = {voice: 'Helix', speed: 1, language: 'Auto-detect'}
 export const voiceKey = (id: string) => `barkbot.voice.${id}`
+export const VOICE_DEFAULT_KEY = 'barkbot.voice.default'
 const BOT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 const NAMES = new Set(voices.map(([name]) => name))
@@ -26,11 +30,17 @@ const valid: Record<VoiceField, (v: unknown) => boolean> = {
 }
 const FIELDS = Object.keys(DEFAULT_VOICE) as VoiceField[]
 
-/** The kept values, each the saved one when it is valid, else its default. */
-export function readVoice(v: unknown): Voice {
-  const o = v && typeof v === 'object' ? (v as Record<string, unknown>) : {}
+/** The kept values, each the bot's saved one when it is valid, else the account default's when that
+ *  is valid, else DEFAULT_VOICE's. */
+export function readVoice(v: unknown, fallback?: unknown): Voice {
+  const record = (x: unknown) => (x && typeof x === 'object' ? (x as Record<string, unknown>) : {})
+  const own = record(v)
+  const usual = record(fallback)
   const out: Record<string, unknown> = {...DEFAULT_VOICE}
-  for (const f of FIELDS) if (valid[f](o[f])) out[f] = f === 'speed' ? Math.round((o[f] as number) * 10) / 10 : o[f]
+  for (const f of FIELDS) {
+    const pick = valid[f](own[f]) ? own[f] : valid[f](usual[f]) ? usual[f] : undefined
+    if (pick !== undefined) out[f] = f === 'speed' ? Math.round((pick as number) * 10) / 10 : pick
+  }
   return out as Voice
 }
 
@@ -40,16 +50,21 @@ export const loadVoice = createServerFn({method: 'GET'})
   .validator((id: unknown) => (typeof id === 'string' ? id : ''))
   .handler(async ({data: id}): Promise<Voice & {readFailed?: string}> => {
     if (!BOT_ID.test(id)) return {...DEFAULT_VOICE}
+    const usual = bp<{value: unknown}>(prefs(VOICE_DEFAULT_KEY)).then(
+      (r) => r?.value,
+      (e: Error) => console.warn(`barkbot: could not read the voice default (${e.message})`),
+    )
     try {
       const {value} = await bp<{value: unknown}>(prefs(voiceKey(id)))
-      return readVoice(value)
+      return readVoice(value, await usual)
     } catch (e) {
       console.warn(`barkbot: could not read a bot's voice (${(e as Error).message})`)
       return {...DEFAULT_VOICE, readFailed: (e as Error).message}
     }
   })
 
-/** One of a bot's voice values saved for the account. Throws if it is not one, or the write fails. */
+/** One of a bot's voice values saved for the account, and as the account's voice default. Throws if
+ *  it is not one, or the bot's write fails; a failed default write is only warned. */
 export const saveVoice = createServerFn({method: 'POST'})
   .validator((d: {id: unknown; field: unknown; value: unknown}) => {
     if (typeof d?.id !== 'string' || !BOT_ID.test(d.id)) throw new Error('which bot is not said')
@@ -57,5 +72,11 @@ export const saveVoice = createServerFn({method: 'POST'})
     return {id: d.id, field: d.field as VoiceField, value: d.value as string | number}
   })
   .handler(async ({data}): Promise<void> => {
-    await write((signal) => bp(prefs(voiceKey(data.id)), {method: 'PATCH', json: {op: 'set', field: data.field, item: data.value}, signal}))
+    const set = (key: string) => write((signal) => bp(prefs(key), {method: 'PATCH', json: {op: 'set', field: data.field, item: data.value}, signal}))
+    const usual = set(VOICE_DEFAULT_KEY).catch((e: Error) => console.warn(`barkbot: could not keep the voice default (${e.message})`))
+    try {
+      await set(voiceKey(data.id))
+    } finally {
+      await usual // a pick's answer comes once both writes have landed, so picks stay in order
+    }
   })
