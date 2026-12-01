@@ -106,6 +106,7 @@ import { settingsDevice } from './lib/settings-device.mjs';
 import { settingsAgo } from './lib/settings-ago.mjs';
 import { PINNED_VERSION } from './lib/pinned-version.mjs';
 import { timeRows } from './lib/time-rows.mjs';
+import { timeWords } from './lib/time-words.mjs';
 import { replyMarkdown } from './lib/reply-markdown.mjs';
 import { replyTable } from './lib/reply-table.mjs';
 import { replyHeadings } from './lib/reply-headings.mjs';
@@ -1936,6 +1937,7 @@ else {
   await fileNumbersEverywhere({ check, precondition, ev, open, base, until, stub, session: SESSION });
   await fileNameSafe({ check, base, stub, session: SESSION });
   await timeRows({ check, precondition, ev, open, base, until, wait, stub, page });
+  await timeWords({ check, precondition, ev, open, base, until, stub });
   await replyMarkdown({ check, precondition, ev, open, base, until, stub });
   await replyTable({ check, precondition, ev, open, base, until, stub });
   await replyHeadings({ check, precondition, ev, open, base, until, stub });

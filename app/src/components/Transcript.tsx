@@ -3,6 +3,7 @@
 import {createElement, Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
 import type {Answers, Ask, Bubble, Working} from '../chat/useConversation'
 import {filler} from '../chat/turn'
+import {dayWord} from '../chat/when'
 import {AnsweredCard, FileCard, PictureTiles, QuestionCard, scenePictureName} from './Cards'
 import {numberSame} from './fileNumbers'
 
@@ -346,12 +347,8 @@ export const laterRow = (before: Bubble | undefined, b: Bubble): string | null =
 const timeOf = (iso: string): string | null => {
   const d = new Date(iso)
   if (!Number.isFinite(d.getTime())) return null
-  const now = new Date()
-  const today = now.toDateString() === d.toDateString()
-  // A date outside this year names its year ("Dec 30, 2025 8:21 PM"); this year's reads "Nov 30 8:21 PM".
-  const year = d.getFullYear() !== now.getFullYear() ? {year: 'numeric' as const} : {}
   const t = d.toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'})
-  return `${today ? 'Today' : d.toLocaleDateString('en-US', {month: 'short', day: 'numeric', ...year})} ${t}`
+  return `${dayWord(d, new Date())} ${t}`
 }
 
 // `lift` (gate scenes): where the captured oracle state left its scroll: below 0, the transcript is
