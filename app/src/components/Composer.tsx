@@ -503,13 +503,16 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
             // A pasted picture or file is attached; pasted words go in as plain words at the caret, never
             // with the copied page's fonts, colours, links or pictures, so the box shows what is sent.
             // Copied spreadsheet cells carry their words and a picture of the cells: the words go in. A
-            // file copied in Finder carries only its name as words, so it is still attached.
+            // file copied in Finder carries only its name as words, so it is still attached. A browser's Copy
+            // Image may carry the picture's web address as words: one address beside a picture attaches it.
             e.preventDefault()
             const files = [...e.clipboardData.files]
             const text = e.clipboardData.getData('text/plain')
             const names = files.map((f) => f.name)
-            const justNames = text.split(/\r\n|\r|\n/).every((l) => !l.trim() || names.some((n) => l.trim() === n || l.trim().endsWith(`/${n}`)))
-            if (files.length && justNames) { void add(files); return }
+            const lines = text.split(/\r\n|\r|\n/).map((l) => l.trim()).filter(Boolean)
+            const justNames = lines.every((l) => names.some((n) => l === n || l.endsWith(`/${n}`)))
+            const pictureAddress = lines.length === 1 && /^https?:\/\/\S+$/i.test(lines[0]) && files.some((f) => f.type.startsWith('image/'))
+            if (files.length && (justNames || pictureAddress)) { void add(files); return }
             if (text) document.execCommand('insertText', false, text)
           }}
           onKeyDown={(e) => {
