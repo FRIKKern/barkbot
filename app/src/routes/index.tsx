@@ -265,6 +265,13 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
   // The bot's name as renamed in the details panel: the composer and the transcript follow it at
   // once, and it is saved to Barkpark, so a reload shows it too (loadChat reads it back).
   const [name, setName] = useState(chat.bot)
+  // The browser tab names the open bot, with how many other bots have a reply not yet read (the
+  // rail's dots): '(2) Oracle · BarkBot'. Leaving the page puts the plain title back.
+  const others = unread.filter((id) => id !== chat.botId).length
+  useEffect(() => {
+    document.title = `${others ? `(${others}) ` : ''}${name} · BarkBot`
+  }, [name, others])
+  useEffect(() => () => void (document.title = 'BarkBot'), [])
   // Plain lines when the name or the conversation was not saved (the page goes on). Kept apart, so a
   // saved name clears only its own line; either is shown in the same place.
   const [renameNote, setRenameNote] = useState<string | null>(null)
