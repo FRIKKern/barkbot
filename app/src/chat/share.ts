@@ -16,6 +16,9 @@ const when = (iso?: string): string | null => {
   return d.toLocaleString('en-US', {year, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'})
 }
 
+// An answered Allow/Deny ask, as its card says it.
+const decided = (a: NonNullable<Bubble['answered']>) => `You ${a.decision === 'allow' ? 'allowed' : 'denied'}: ${a.question}`
+
 export function shareText(bubbles: Bubble[], bot: string): string {
   return bubbles
     .map((b) => {
@@ -23,6 +26,7 @@ export function shareText(bubbles: Bubble[], bot: string): string {
       const t = when(b.at)
       const names = [...(b.images ?? []).map((_, i) => b.imageNames?.[i] || 'picture'), ...(b.files ?? []).map((f) => f.name)]
       const a = b.answered
+      if (a?.decision) return `${head('You', t)}\n${decided(a)}`
       const lines = [...names.map((n) => `[${n}]`), ...(a ? [a.question] : []), ...(b.text.trim() ? [b.text.trim()] : [])]
       const own = lines.length ? `${head(who, t)}\n${lines.join('\n')}` : ''
       return a ? [own, `${head('You', t)}\n${a.letter}. ${a.label}`].filter(Boolean).join('\n\n') : own
@@ -85,6 +89,7 @@ export function shareHtml(bubbles: Bubble[], bot: string): string {
       const t = when(b.at)
       const names = [...(b.images ?? []).map((_, i) => b.imageNames?.[i] || 'picture'), ...(b.files ?? []).map((f) => f.name)]
       const q = b.answered
+      if (q?.decision) return `<p><strong>${esc(head('You', t))}</strong></p><p>${lines(decided(q))}</p>`
       const top = [...names.map((n) => `[${n}]`), ...(q ? [q.question] : [])]
       const text = b.text.trim()
       if (!top.length && !text) return ''
