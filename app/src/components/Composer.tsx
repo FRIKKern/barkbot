@@ -6,6 +6,7 @@ import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'reac
 import {Keys, Tooltip, useHover} from './tips'
 import {Attachments, type Picture, type WaitingFile} from './Attachments'
 import {fileSize} from '../chat/useConversation'
+import {DropZone} from './DropZone'
 
 export type {Picture, WaitingFile} from './Attachments'
 const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
@@ -461,6 +462,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
   const waiting = pictures.length > 0 || files.length > 0
   return (
     <div className="composer-wrap" ref={wrap}>
+      {!wordsOnly && <DropZone held={pictures.length + files.length} max={MAX_ATTACHMENTS} />}
       {shown && (
         // Why a file was not taken, above the box so the box itself never moves.
         <div className="composer-refused">

@@ -48,3 +48,8 @@
   .turn .bubble-assistant { background: rgb(17 17 17 / 0.03); }
   .turn .bubble-user { background: rgb(17 17 17 / 0.08); }
 }
+
+/* Files dragged over the conversation (DropZone.tsx): a dashed outline over all of it, one line in
+   the middle. It takes no pointer events, so the drop lands on what is under it. */
+.drop-zone { position: absolute; inset: 8px; z-index: 3; display: grid; place-items: center; border: 2px dashed var(--ink-40); border-radius: 16px; background: var(--wash-04); pointer-events: none; }
+.drop-zone > span { padding: 8px 14px; border-radius: 9999px; background: var(--bg-raised); color: var(--ink-90); font-size: 14px; line-height: 20px; letter-spacing: 0.14px; }
