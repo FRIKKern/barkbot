@@ -66,6 +66,7 @@ import { railMany } from './lib/rail-many.mjs';
 import { pillLongName } from './lib/pill-long-name.mjs';
 import { railReads } from './lib/rail-reads.mjs';
 import { tabTitle } from './lib/tab-title.mjs';
+import { railWaiting } from './lib/rail-waiting.mjs';
 import { railPreview } from './lib/rail-preview.mjs';
 import { previewTable } from './lib/preview-table.mjs';
 import { previewTail } from './lib/preview-tail.mjs';
@@ -1286,6 +1287,8 @@ else {
   await railMain({ check, ev, mainName: 'BarkBot', pinned: ['Ada', 'Bea'], open: 'Ada' });
   // The tab names the open bot and counts the others with unread replies (tab-title.mjs).
   await tabTitle({ check, precondition, ev, open, base, until, wait, windowFocus, flip, live, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } });
+  // Bea's fleet flips to blocked while Ada is open: her tile reads Bea, Waiting for you, one alert shows with no focus, idle takes it away; Ada blocked on her own page adds nothing (rail-waiting.mjs).
+  await railWaiting({ check, precondition, ev, open, base, until, wait, live, flip, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } });
   // Bea's record holds the looks Create stores (a blue heart): her tile, pill and avatar draw them after a reload; Ada has none (bot-looks.mjs).
   const beaRec = stub.prefs.get(`barkbot.bot.${BEA}`);
   stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, shape: 'heart', colour: 'Blue' });

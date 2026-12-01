@@ -79,3 +79,9 @@ export function notifyAsk(bot: string, ask: {what: string; questions?: {question
   const q = ask.questions?.[0]?.question
   show(bot, `${bot} is waiting for you`, q ? oneLine(q) : `Asks to ${ask.what}`, onOpen, true)
 }
+
+/** A bot that is not open halting to ask (the fleet says blocked): '<bot> is waiting for you'.
+ *  Shown when away as a reply is; the page calls it once per wait. */
+export function notifyWaiting(bot: string, onOpen: () => void) {
+  show(bot, `${bot} is waiting for you`, 'It stopped to ask you something.', onOpen, true)
+}
