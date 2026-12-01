@@ -8,7 +8,7 @@ import {CreateRetry} from '../chat/create-unsure'
 import {saveLook} from '../chat/looks'
 import {lastMessage, plainLine} from '../chat/previews'
 import {askToNotify, notifyAsk, notifyReply} from '../chat/notify'
-import {hush, speak} from '../chat/speak'
+import {askWords, hush, speak} from '../chat/speak'
 import {loadSettings, saveSetting, type Prefs} from '../chat/settings'
 import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '../chat/voice'
 import {inOrder} from '../chat/in-order'
@@ -520,9 +520,28 @@ function Home({chat, previews, state, working, unread, onOpened, unsaved, onPick
       if (!first && voiceChat && b.seq === undefined && !b.answered) speak(b.text, voice.speed, languageTags[voice.language], voice.voice)
     }
   }, [convo.bubbles])
+  // An ask heard live while voice chat is on is read once, in the same voice ("<bot> asks: ..."); a
+  // stored one read on load never is. Answering it (or the ask going) stops it, as a second press does.
+  const heardAsks = useRef(new Set<string>())
+  const spokenAsk = useRef<string | null>(null)
+  useEffect(() => {
+    const a = convo.ask
+    if (spokenAsk.current && (!a || a.id !== spokenAsk.current || a.answering)) {
+      spokenAsk.current = null
+      hush()
+    }
+    if (!a || heardAsks.current.has(a.id)) return
+    heardAsks.current.add(a.id)
+    if (!voiceChat || a.stored) return
+    spokenAsk.current = a.id
+    speak(askWords(name, a), voice.speed, languageTags[voice.language], voice.voice)
+  }, [convo.ask])
   useEffect(() => () => hush(), [])
   const toggleVoiceChat = () => {
-    if (voiceChat) hush()
+    if (voiceChat) {
+      spokenAsk.current = null
+      hush()
+    }
     setVoiceChat(!voiceChat)
   }
   // Its stream gives up for good while the message waits: it can never go, so it is answered at once

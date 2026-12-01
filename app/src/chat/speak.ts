@@ -26,6 +26,18 @@ export function plainWords(markdown: string) {
     .trim()
 }
 
+/** What a reader hears for an ask the bot halts on: a question card as "<bot> asks: <question>. A,
+ *  <choice>. B, <choice>." (each question in turn, its choices lettered as on the card), an Allow/Deny
+ *  ask as "<bot> asks to <what>.". Each part in plain words, as a reply is. */
+export function askWords(bot: string, ask: {what: string; questions?: {question: string; options: {label: string}[]}[]}) {
+  const end = (s: string) => (/[.!?…:]$/.test(s) ? s : `${s}.`)
+  const who = plainWords(bot)
+  if (!ask.questions?.length) return end(`${who} asks to ${plainWords(ask.what)}`)
+  return ask.questions
+    .map((q, i) => [end(`${i ? '' : `${who} asks: `}${plainWords(q.question)}`), ...q.options.map((o, j) => end(`${String.fromCharCode(65 + (j % 26))}, ${plainWords(o.label)}`))].join(' '))
+    .join(' ')
+}
+
 /** A table row's cells joined with commas, ending in a full stop: "| note | 25B |" is "note, 25B.". */
 function tableRow(row: string) {
   const cells = row.split(/(?<!\\)\|/).map((c) => c.replace(/\\\|/g, '|').trim()).filter(Boolean)
