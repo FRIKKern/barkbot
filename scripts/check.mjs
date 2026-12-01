@@ -20,6 +20,7 @@ import { CASES as DOOR_CASES } from './lib/session-doors-cases.mjs';
 import { CASES as KEY_CASES, transcriptKeysOf, transcriptReds } from './lib/transcript-keys.mjs';
 import { holds as panelHolds } from './lib/panel-curve.mjs';
 import { VIEWER, dropPicked, labelPressAllowed, markPicked, pickedName, underPoint } from './lib/press-guard.mjs';
+import { timeoutStop } from './lib/cancel-owner.mjs';
 
 const fails = [];
 const ran = {};
@@ -862,8 +863,32 @@ for (const [name, c, want] of [
   }
 }
 
+// cancel-live's interrupt when no text came in time: a stand-in turn with turn_started and no
+// delta. Another client's user row landing while the check waited is not ours, so no interrupt is
+// posted; the control (only the check's own row added) shows the case can fail.
+{
+  const MSG = 'the check\'s message', ours = { role: 'user', content: MSG }, theirs = { role: 'user', content: 'someone else' };
+  const seen = [[10, 'turn_started']];
+  for (const [name, rows, ended, want] of [
+    ['a second user row that is not the message', [ours, theirs], null, 0],
+    ['another row instead of the message', [theirs], null, 0],
+    ['the turn already ended', [ours], { type: 'turn_completed' }, 0],
+    ['only the check\'s own row (control)', [ours], null, 1],
+  ]) {
+    rule('cancel owner', 1);
+    let posts = 0;
+    const got = await timeoutStop({ seen, ended, users0: 0, userRows: async () => rows, message: MSG, post: async () => { posts++; } });
+    if (posts !== want) fail(`cancel owner: ${name}: ${posts} interrupt(s) posted, want ${want} (${got})`);
+  }
+  // cancel-live posts its interrupt in exactly two places, the timeout one only through timeoutStop.
+  rule('cancel owner', 1);
+  const src = read('scripts/cancel-live.mjs');
+  const posts = src.split('\n').filter((l) => l.includes('/interrupt`'));
+  if (posts.length !== 2 || !posts.some((l) => /timeoutStop\(/.test(l))) fail(`cancel owner: scripts/cancel-live.mjs posts the interrupt on ${posts.length} line(s), want 2, one inside timeoutStop`);
+}
+
 // No skip-pass: every rule must have checked something.
-for (const name of ['own session', 'transcript keys', 'doc caps', 'links', 'items', 'journeys covered', 'fresh pictures', 'secrets', 'controls tracked', 'one oracle version', 'gate records', 'turn records', 'host guard', 'scene cards', 'scene spacers', 'gate b hosted', 'hover label', 'press guard', 'unscored boxes', 'box cases']) {
+for (const name of ['own session', 'transcript keys', 'doc caps', 'links', 'items', 'journeys covered', 'fresh pictures', 'secrets', 'controls tracked', 'one oracle version', 'gate records', 'turn records', 'host guard', 'scene cards', 'scene spacers', 'gate b hosted', 'hover label', 'press guard', 'unscored boxes', 'box cases', 'cancel owner']) {
   if (!ran[name]) fail(`${name}: checked nothing`);
 }
 
