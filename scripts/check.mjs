@@ -12,6 +12,7 @@ import { boxCases, boxElements } from './lib/box-cases.mjs';
 import { turnTraces } from './lib/turn-traces.mjs';
 import { EXCEPTIONS, exception, judged } from './lib/versions.mjs';
 import { guardBeforeSend } from './lib/host-guard.mjs';
+import { interruptIfOurs } from './lib/cancel-owner.mjs';
 import { cardCases, sceneCard } from './lib/cards.mjs';
 import { hostedNote, CLOCKS } from './lib/gate-b-hosted.mjs';
 import { pickByLabel } from './lib/hover-label.mjs';
@@ -225,6 +226,39 @@ for (const [name, seen, bubbles, w, expect] of [
     rule('host guard', 1);
     if (!(i > from && i < to)) fail(`host guard: scripts/turn-live.mjs:${i + 1} sends by ${hit[0]} outside sendText, so no check before the send guards it`);
   });
+}
+
+// cancel-live interrupts only its own turn (scripts/lib/cancel-owner.mjs), on either path: a stand-in
+// conversation that had 2 user rows. Another client's row landing with turn_started and no text
+// before TEXT_MS gets no interrupt POST; the check's own row alone does. And every interrupt POST in
+// cancel-live.mjs is the interrupt callback handed to interruptIfOurs, so none skips the test.
+{
+  const MSG = 'Count from 1 to 400', row = (content) => ({ role: 'user', content });
+  const STARTED = [[10, 'turn_started']];
+  for (const [name, seen, ended, rows, posts] of [
+    ['another client\'s row, turn_started, no delta', STARTED, null, [row('a'), row('b'), row('someone else')], 0],
+    ['its own row and another client\'s after it', STARTED, null, [row('a'), row('b'), row(MSG), row('someone else')], 0],
+    ['another client\'s row after its own', STARTED, null, [row('a'), row('b'), row('someone else'), row(MSG)], 0],
+    ['its own row, but the turn already ended', STARTED, { type: 'turn_completed' }, [row('a'), row('b'), row(MSG)], 0],
+    ['its own row, no turn_started', [], null, [row('a'), row('b'), row(MSG)], 0],
+    ['its own row alone, turn_started', STARTED, null, [row('a'), row('b'), row(MSG)], 1],
+  ]) {
+    rule('cancel owner', 1);
+    let n = 0;
+    const r = await interruptIfOurs({ seen, ended, users0: 2, message: MSG, rows: async () => rows, interrupt: async () => { n++; return 'its turn interrupted'; } });
+    if (n !== posts) fail(`cancel owner: ${name}: ${n} interrupt POST(s), not ${posts}`);
+    if (!posts && !r.why) fail(`cancel owner: ${name}: no reason given for not interrupting`);
+  }
+  const lines = read('scripts/cancel-live.mjs').split('\n');
+  let posts = 0;
+  lines.forEach((l, i) => {
+    if (/^\s*\/\//.test(l) || !/\/interrupt`/.test(l)) return;
+    posts++;
+    rule('cancel owner', 1);
+    if (!/^\s*interrupt: \(\) =>/.test(l) || !/interruptIfOurs\(/.test(lines[i - 1] ?? '')) fail(`cancel owner: scripts/cancel-live.mjs:${i + 1} posts an interrupt outside interruptIfOurs, so no ownership test guards it`);
+  });
+  // Its two interrupts: once text streams, and when none came in TEXT_MS. Fewer means this read nothing.
+  if (posts !== 2) fail(`cancel owner: scripts/cancel-live.mjs has ${posts} interrupt POST line(s), not 2 (once text streams, and on the timeout)`);
 }
 
 // A question card as a gate scene keeps its choices however the card is cut (scripts/lib/cards.mjs
@@ -863,7 +897,7 @@ for (const [name, c, want] of [
 }
 
 // No skip-pass: every rule must have checked something.
-for (const name of ['own session', 'transcript keys', 'doc caps', 'links', 'items', 'journeys covered', 'fresh pictures', 'secrets', 'controls tracked', 'one oracle version', 'gate records', 'turn records', 'host guard', 'scene cards', 'scene spacers', 'gate b hosted', 'hover label', 'press guard', 'unscored boxes', 'box cases']) {
+for (const name of ['own session', 'transcript keys', 'doc caps', 'links', 'items', 'journeys covered', 'fresh pictures', 'secrets', 'controls tracked', 'one oracle version', 'gate records', 'turn records', 'host guard', 'cancel owner', 'scene cards', 'scene spacers', 'gate b hosted', 'hover label', 'press guard', 'unscored boxes', 'box cases']) {
   if (!ran[name]) fail(`${name}: checked nothing`);
 }
 
