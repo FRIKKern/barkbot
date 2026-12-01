@@ -8,7 +8,8 @@
 // the chosen voice; a pick changes the row at once ("Helios 1.0x") and leaves the dialog open; the
 // slider is a range 0..15 in steps of 0.1x (data.ts SPEED). The voices answer a radio group's keys:
 // Right and Left the next and previous voice (round the ends), Down and Up a row (two to a row,
-// stopping at the ends), each picking as a click does; only the checked voice is a Tab stop. Not
+// stopping at the ends), each picking as a click does; only the checked voice is a Tab stop. Home, End
+// and typed letters pick as the menus and Language list answer them (not traced on the oracle). Not
 // traced, so not built: the look of the slider's focus ring (the browser's own stands in), and the value's rolling digits (the old digit stays
 // at opacity 0, which no Gate A case can see).
 import {useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent} from 'react'
@@ -94,14 +95,41 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, onPick, on
     setVoice(name)
     if (name !== voice) onPick?.(name)
   }
-  // Arrows on a voice move to and pick the next one, as a radio group's do.
+  // Arrows on a voice move to and pick the next one, as a radio group's do; Home and End the first
+  // and last voice; letters typed within 500 ms make one prefix and pick the next voice it starts
+  // (a first or repeated letter searches after the focused voice, a longer run from it, round the end),
+  // as the overlay host's typeahead does for menus and lists.
   const moves: Record<string, number> = {ArrowRight: 1, ArrowLeft: -1, ArrowDown: 2, ArrowUp: -2}
+  const typed = useRef({text: '', at: 0})
   const onArrow = (e: KeyboardEvent<HTMLDivElement>) => {
-    const d = moves[e.key]
     const at = voices.findIndex(([n]) => n === (e.target as Element).closest('[role=radio]')?.querySelector('.voice-name')?.textContent)
-    if (!d || at < 0 || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return
-    e.preventDefault()
-    const to = Math.abs(d) === 1 ? (at + d + voices.length) % voices.length : at + d
+    if (at < 0 || e.altKey || e.metaKey || e.ctrlKey || e.nativeEvent.isComposing) return
+    const d = moves[e.key]
+    let to = -1
+    if (d) {
+      if (e.shiftKey) return
+      e.preventDefault()
+      to = Math.abs(d) === 1 ? (at + d + voices.length) % voices.length : at + d
+    } else if (e.key === 'Home' || e.key === 'End') {
+      if (e.shiftKey) return
+      e.preventDefault()
+      to = e.key === 'Home' ? 0 : voices.length - 1
+    } else if (e.key.length === 1 && e.key !== ' ') {
+      e.preventDefault()
+      const now = Date.now()
+      const run = now - typed.current.at < 500 ? typed.current.text + e.key.toLowerCase() : e.key.toLowerCase()
+      typed.current = {text: run, at: now}
+      const find = (prefix: string, from: number) => {
+        for (let i = 0; i < voices.length; i++) {
+          const j = (from + i) % voices.length
+          if (voices[j][0].toLowerCase().startsWith(prefix)) return j
+        }
+        return -1
+      }
+      const same = [...run].every((c) => c === run[0])
+      to = run.length > 1 ? find(run, at) : find(run, at + 1)
+      if (to < 0 && same) to = find(run[0], at + 1)
+    } else return
     if (to < 0 || to >= voices.length) return
     pick(voices[to][0])
     grid.current?.querySelectorAll<HTMLElement>('[role=radio]')[to]?.focus()
