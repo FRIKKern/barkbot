@@ -3,7 +3,8 @@
 // wash all vanish. A @media (forced-colors: active) block (settings.css, overlays.css, voice.css)
 // gives the switch a rule and a text-colour knob, and outlines the picked swatch, shape and voice.
 // Control: with no forced colours the switch has no border and the picks no outline, as captured.
-// The pages are the oracle scenes /gate/oracle-settings, -new-bot-dialog and -voice-picker.
+// The composer (composer.css) keeps a border on its round buttons and a waiting file card.
+// The pages are the oracle scenes /gate/oracle-settings, -new-bot-dialog, -voice-picker and -file-waiting.
 export async function forcedColors({ check, precondition, ev, open, base, until, wait, page }) {
   const forced = (on) => page.send('Emulation.setEmulatedMedia', { media: '', features: [{ name: 'forced-colors', value: on ? 'active' : 'none' }] });
   const switches = () => ev(() => {
@@ -64,6 +65,37 @@ export async function forcedColors({ check, precondition, ev, open, base, until,
     await wait(150);
     const v1 = { picked: await outline(VOICE), other: await outline(".voice-card[aria-checked='false']") };
     check('forced colours: the picked voice card is outlined, an unpicked one is not', v1.picked?.forced && shown(v1.picked) && !!v1.other && !shown(v1.other), v1);
+
+    // The composer (oracle-file-waiting): its round buttons and a waiting file card keep an edge, a pressed mic a Highlight one.
+    const composer = () => ev(() => {
+      const edge = (e) => { if (!e) return null; const cs = getComputedStyle(e); return { width: parseFloat(cs.borderTopWidth), style: cs.borderTopStyle, color: cs.borderTopColor }; };
+      const probe = document.createElement('span');
+      probe.style.color = 'Highlight';
+      document.body.append(probe);
+      const highlight = getComputedStyle(probe).color;
+      probe.remove();
+      return { forced: matchMedia('(forced-colors: active)').matches, highlight,
+        rounds: ['act', 'mic', 'send'].map((a) => edge(document.querySelector(`.composer .round-${a}`))),
+        file: edge(document.querySelector('.attach-file-box')) };
+    });
+    const edged = (b) => !!b && b.width >= 1 && b.style !== 'none';
+    await forced(false);
+    await open(`${base}/gate/oracle-file-waiting`);
+    await until(async () => { const c = await composer(); return c.rounds.every(Boolean) && !!c.file; }, 15000, 'the composer with a waiting file').catch(() => {});
+    const c0 = await composer();
+    precondition('the composer is up with its three round buttons and a waiting file card', c0.rounds.every(Boolean) && !!c0.file && !c0.forced, c0);
+    check('control: with no forced colours the round buttons have no border', c0.rounds.every((b) => !edged(b)), c0);
+    await forced(true);
+    await wait(150);
+    const c1 = await composer();
+    precondition('forced colours are emulated on the composer', c1.forced, c1);
+    check("forced colours: the composer's three round buttons and a waiting file card each have a visible border",
+      c1.rounds.every(edged) && edged(c1.file), c1);
+    await ev(() => document.querySelector('.composer .round-mic')?.setAttribute('aria-pressed', 'true'));
+    await wait(50);
+    const c2 = await composer();
+    check('forced colours: a pressed mic has a Highlight border, an unpressed button does not',
+      edged(c2.rounds[1]) && c2.rounds[1].color === c2.highlight && c2.rounds[0].color !== c2.highlight, c2);
   } finally {
     await page.send('Emulation.setEmulatedMedia', { media: '', features: [] });
   }

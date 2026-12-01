@@ -43,3 +43,10 @@
 /* Hover (oracle-hover-composer-actions, -start-voice-input, -start-voice-chat). */
 .round:hover { background: var(--wash-08); color: var(--ink); }
 .round.voice:hover { background: rgb(219 219 219); color: var(--bg); }
+
+/* Forced colours drop fills and inset shadows, leaving the round buttons bare icons and a waiting
+   file card without an edge: each keeps a 1 px text-colour border, and a pressed one a Highlight one. */
+@media (forced-colors: active) {
+  .round, .attach-pic, .attach-file-box { border: 1px solid CanvasText; }
+  .round[aria-pressed='true'] { border-color: Highlight; }
+}
