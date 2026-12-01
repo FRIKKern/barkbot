@@ -72,6 +72,7 @@ import { replyTasks } from './lib/reply-tasks.mjs';
 import { copyCode } from './lib/copy-code.mjs';
 import { jumpLatest } from './lib/jump-latest.mjs';
 import { fileNumbers } from './lib/file-numbers.mjs';
+import { sourceFiles } from './lib/source-files.mjs';
 import { openFiles } from './lib/open-files.mjs';
 import { ownSessionDoors, ownSessionComposer, ownFleet } from './lib/own-session.mjs';
 import { hostsUnread } from './lib/hosts-unread.mjs';
@@ -1672,6 +1673,7 @@ else {
   await pictureZoom({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
   await waitingViewer({ check, precondition, ev, open, base, until, key, stub, click });
   await dropAnywhere({ check, precondition, ev, open, base, until, stub });
+  await sourceFiles({ check, precondition, ev, open, base, until, stub });
   await libraryItems({ check, precondition, ev, open, base, until, stub, click, page, session: SESSION });
   await shareCopy({ check, precondition, ev, open, base, until, stub, session: SESSION });
   await fileNumbers({ check, precondition, ev, open, base, until, key, stub, page, click, path, port: CHROME_PORT, session: SESSION });

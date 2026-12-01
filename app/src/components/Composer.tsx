@@ -12,6 +12,10 @@ const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
 // A text file or PDF. Barkpark reads the type from the bytes (UTF-8 text or a PDF), so a file the
 // browser cannot name ('' or octet-stream) is let through for Barkpark to judge at the send.
 const FILE_TYPES = /^(text\/.+|application\/(pdf|json|xml|javascript|x-yaml|yaml|toml|x-sh|sql|octet-stream)|)$/
+// Source files the chooser offers and the box takes as text whatever type the browser guessed (a .ts
+// arrives as video/mp2t, a .rs or .go often as ''): Barkpark still judges the bytes at the send.
+const TEXT_EXTENSIONS = ['txt', 'md', 'csv', 'json', 'log', 'yaml', 'yml', 'toml', 'sh', 'sql', 'xml', 'js', 'mjs', 'cjs', 'jsx', 'ts', 'tsx', 'py', 'go', 'rs', 'rb', 'java', 'kt', 'swift', 'c', 'h', 'cpp', 'hpp', 'cs', 'php', 'html', 'css', 'scss']
+const isTextName = (name: string) => TEXT_EXTENSIONS.includes(/\.([^.]+)$/.exec(name)?.[1]?.toLowerCase() ?? '')
 const MAX_ATTACHMENTS = 4 // Barkpark takes four a message, pictures and files together
 const MAX_BYTES = 3_000_000 // and 3 MB each
 // A name Barkpark refuses rather than cleans: no / or \, no control or format character, 255 bytes at most.
@@ -277,7 +281,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
     for (const f of picked) {
       const picture = PICTURE_TYPES.includes(f.type)
       if (!picture && f.type.startsWith('image/')) refuse('picture', f.name)
-      else if (!picture && !FILE_TYPES.test(f.type)) refuse('kind', f.name)
+      else if (!picture && !FILE_TYPES.test(f.type) && !isTextName(f.name)) refuse('kind', f.name)
       else if (f.size > MAX_BYTES) refuse('big', f.name)
       else if (!f.size) refuse('empty', f.name)
       else if (full()) refuse('four', f.name)
@@ -446,7 +450,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
           <span className="picture-refused" role="alert">{shown}</span>
         </div>
       )}
-      <input ref={chooser} type="file" accept={[...PICTURE_TYPES, 'text/*', 'application/pdf', '.txt', '.md', '.csv', '.json', '.log', '.pdf', '.yaml', '.yml', '.toml', '.sh', '.sql', '.xml', '.js'].join(',')} multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = '' }} />
+      <input ref={chooser} type="file" accept={[...PICTURE_TYPES, 'text/*', 'application/pdf', '.pdf', ...TEXT_EXTENSIONS.map((x) => `.${x}`)].join(',')} multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = '' }} />
       <div
         className={`composer${waiting ? ' waiting' : ''}`}
         // A picture or file dropped on the box waits as a picked one does.
