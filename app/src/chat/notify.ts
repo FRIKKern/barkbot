@@ -19,10 +19,12 @@ export function askToNotify() {
   } catch {}
 }
 
-// Shown only while the page is hidden and permission is granted; a click brings the tab forward.
-function show(title: string, body: string, onOpen: () => void) {
+// Shown only while the page is away and permission is granted; a click brings the tab forward.
+// Away is a hidden page, or (unfocused set) a window without focus: the rail's Unread rule.
+function show(title: string, body: string, onOpen: () => void, unfocused = false) {
   const N = api()
-  if (!N || N.permission !== 'granted' || typeof document === 'undefined' || !document.hidden) return
+  if (!N || N.permission !== 'granted' || typeof document === 'undefined') return
+  if (!document.hidden && !(unfocused && !document.hasFocus())) return
   try {
     const n = new N(title, {body})
     n.onclick = () => {
@@ -33,10 +35,11 @@ function show(title: string, body: string, onOpen: () => void) {
   } catch {}
 }
 
-/** One reply heard live: the bot's name over the reply's first line. */
+/** One reply heard live: the bot's name over the reply's first line. Shown on a hidden page, or a
+ *  visible one whose window lacks focus (BarkBot behind another app). */
 export function notifyReply(bot: string, text: string, onOpen: () => void) {
   const first = text.split('\n').map(oneLine).find(Boolean)
-  if (first) show(bot, first, onOpen)
+  if (first) show(bot, first, onOpen, true)
 }
 
 /** One ask heard live (the bot halts until someone answers): its question, or what it asks to do. */
