@@ -29,6 +29,7 @@ import { newBotHides } from './lib/new-bot-hides.mjs';
 import { blankNames } from './lib/blank-name.mjs';
 import { pickerPick } from './lib/picker-pick.mjs';
 import { avatarPencil } from './lib/avatar-pencil.mjs';
+import { avatarFocus } from './lib/avatar-focus.mjs';
 import { looksGroups } from './lib/looks-groups.mjs';
 import { librarySearch } from './lib/library-search.mjs';
 import { detailsTabs } from './lib/details-tabs.mjs';
@@ -617,6 +618,10 @@ await pickerPick({ check, precondition, ev, open, base, click, wait, until, wind
 // ── The avatar pencil stays lit while the avatar editor is open (oracle-edit-avatar) ──
 console.log('Behaviour · the avatar pencil follows the open editor (oracle-edit-avatar)');
 await avatarPencil({ check, precondition, ev, open, base, click, wait, until, windowFocus, page });
+
+// ── Enter on Edit Bot avatar puts the focus on the editor's picked shape; Escape gives it back (lib/avatar-focus.mjs) ──
+console.log("Behaviour · opening the avatar editor from the keyboard focuses the bot's picked shape");
+await avatarFocus({ check, precondition, ev, open, base, until, key });
 await looksGroups({ check, precondition, ev, open, base, until });
 
 // ── Library's header shows Search, Activity's does not (oracle-library 1.3.0) ──

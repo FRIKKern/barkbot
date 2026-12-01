@@ -218,10 +218,14 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
       if (open.back !== undefined) back.current = open.back
       returnFocus.current = true
       if (el.contains(document.activeElement)) return
+      // A non-modal dialog (the avatar editor) takes it on its picked shape, so its keys work at once:
+      // it sits last in the page's order, and Tab would walk the whole panel to reach it.
       const first =
         el.querySelector<HTMLElement>('[role=dialog]') && modal
           ? el.querySelector<HTMLElement>('[role=dialog]')
-          : (el.querySelector<HTMLElement>('[role=option][aria-selected=true], [role=radio][aria-checked=true]') ?? el.querySelector<HTMLElement>('[role=menu]'))
+          : (el.querySelector<HTMLElement>('[role=option][aria-selected=true], [role=radio][aria-checked=true]') ??
+            el.querySelector<HTMLElement>('[role=dialog] .shape-btn[aria-pressed=true]') ??
+            el.querySelector<HTMLElement>('[role=menu]'))
       first?.focus()
       return
     }
