@@ -60,6 +60,7 @@ import { connectEscape } from './lib/connect-escape.mjs';
 import { connectCats } from './lib/connect-cats.mjs';
 import { panelNarrow } from './lib/panel-narrow.mjs';
 import { popupOpens } from './lib/popup-opens.mjs';
+import { mobileCode } from './lib/mobile-code.mjs';
 import { railMain } from './lib/rail-main.mjs';
 import { prefsShape } from './lib/prefs-shape.mjs';
 import { railMany } from './lib/rail-many.mjs';
@@ -797,6 +798,13 @@ await panelNarrow({ check, precondition, ev, open, base, click, wait, until, pag
 // ── A control that says it opens something opens it (aria-haspopup, task-b4c296c9fce46e06) ──
 console.log('Behaviour · every aria-haspopup control opens what it names');
 await popupOpens({ check, precondition, ev, open, base, click, key, wait, until });
+
+// ── Get mobile on the live page draws a real code of its own address and copies it (lib/mobile-code.mjs) ──
+if (opt('url')) console.log('Behaviour · Get mobile code: not run with --url (it needs the stand-in Barkpark)');
+else {
+  console.log("Behaviour · Get mobile draws a code of the page's address and Copy link copies it");
+  await mobileCode({ check, precondition, ev, open, base, click, until, wait });
+}
 
 // ── Rename persists: the live page (/) saves the name to Barkpark (task-c3e0bc88ce28833d) ─────
 // Grok keeps a renamed bot's name across a restart. Ours saves it as a Barkpark pref on Enter or

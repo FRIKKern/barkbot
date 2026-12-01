@@ -57,6 +57,8 @@ export type Scene = {
   /** The account's kept Settings switches and how a flip saves one (the live page; chat/settings.ts). */
   prefs?: Prefs
   onPref?: (field: keyof Prefs, on: boolean) => void
+  /** This BarkBot's own address (the live page's origin), drawn as Get mobile's code; gate scenes give none. */
+  address?: string
 }
 
 // The scene is where the page starts; what the person does from there (panel, tab, the bot they

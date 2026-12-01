@@ -9,7 +9,9 @@
    so the padding runs 24 + 50 + 20 = 94 to the 224 frame (white, radius 18, a 0.5 ring; 12 in, the 200 code), 19, the title
    15/20 at 500, 8, the line 13/18 in 54% ink, 4, the note 12/16 in 54% ink: all centred. */
 .mobile-body { height: 403px; padding-top: 94px; display: flex; flex-direction: column; align-items: center; line-height: 18px; letter-spacing: -0.08px; }
-.mobile-code { width: 224px; height: 224px; flex: none; border-radius: 18px; background: rgb(255 255 255); box-shadow: rgb(245 245 245 / 0.06) 0 0 0 0.5px, rgb(245 245 245 / 0) 0 2px 8px 0; }
+.mobile-code { width: 224px; height: 224px; flex: none; border-radius: 18px; background: rgb(255 255 255); box-shadow: rgb(245 245 245 / 0.06) 0 0 0 0.5px, rgb(245 245 245 / 0) 0 2px 8px 0; display: grid; place-items: center; }
+/* The live page's code (GetMobile.tsx): 200 square in the frame's middle. */
+.mobile-code > svg { display: block; }
 .mobile-body h2 { margin: 19px 0 0; font-size: 15px; font-weight: 500; line-height: 20px; letter-spacing: 0.15px; }
 .mobile-body p { margin: 8px 0 0; color: var(--ink-54); line-height: 18px; letter-spacing: 0.195px; }
 .mobile-note { margin-top: 4px; color: var(--ink-54); font-size: 12px; line-height: 16px; letter-spacing: 0.12px; }
