@@ -127,7 +127,9 @@ async function inRecord(id: string, host: string, hosts: OwnComputer[]): Promise
  *  and this server made or proved it (madeHere, ownSession), or a bot record names it there. Our
  *  computers and the records are read when first asked and again on any frame once 10 s have gone
  *  by, so a conversation saved later is heard, and a revoked computer's stop going out on an open
- *  stream within 10 s (rev299 on #324). A read that fails names nothing. */
+ *  stream within 10 s (rev299 on #324). A read that fails keeps the last good one and is tried
+ *  again on the next frame, so a turn's end that arrives meanwhile is not dropped; only a read that
+ *  works replaces it. */
 export function ourSessions(): (id: string) => Promise<boolean> {
   let named = new Map<string, string>()
   let hosts = new Set<string>()
@@ -136,14 +138,13 @@ export function ourSessions(): (id: string) => Promise<boolean> {
   const read = () => (reading ??= (async () => {
     try {
       const own = await ownHosts()
+      const nextNamed = new Map(await namedByRecords(own))
       hosts = new Set(own.map((h) => h.id))
-      named = new Map(await namedByRecords(own))
+      named = nextNamed
+      at = Date.now()
     } catch (e) {
-      hosts = new Set()
-      named = new Map()
       console.warn(`barkbot: could not read your bots for the fleet stream (${(e as Error).message})`)
     } finally {
-      at = Date.now()
       reading = null
     }
   })())
