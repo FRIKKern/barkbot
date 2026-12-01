@@ -114,6 +114,7 @@ import { replyQuote } from './lib/reply-quote.mjs';
 import { replyEmphasis } from './lib/reply-emphasis.mjs';
 import { replyNestedList } from './lib/reply-nested-list.mjs';
 import { replyTasks } from './lib/reply-tasks.mjs';
+import { findBar } from './lib/find-bar.mjs';
 import { copyCode } from './lib/copy-code.mjs';
 import { touchCopy } from './lib/touch-copy.mjs';
 import { copyNoNames } from './lib/copy-no-names.mjs';
@@ -1944,6 +1945,7 @@ else {
   await replyEmphasis({ check, precondition, ev, open, base, until, stub });
   await replyNestedList({ check, precondition, ev, open, base, until, stub });
   await replyTasks({ check, precondition, ev, open, base, until, stub });
+  await findBar({ check, precondition, ev, open, base, until, wait, stub, page, key });
   await copyCode({ check, precondition, ev, open, base, until, stub, key });
   await touchCopy({ check, precondition, ev, open, base, until, wait, stub, page });
   await copyNoNames({ check, precondition, ev, open, base, until, stub });

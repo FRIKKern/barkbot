@@ -17,6 +17,7 @@ import type {Voice, VoiceField} from '../chat/voice'
 import type {Bubble} from '../chat/useConversation'
 import {copyText, shareHtml, shareText} from '../chat/share'
 import {Tooltip} from './tips'
+import {FindBar} from './FindBar'
 
 /** A bot as the page knows it: by its id; the name is only its label, so two bots may share one.
  *  `shape` and `colour`: the looks it was made with, drawn on its tile, pill and avatar (parts.tsx Face). */
@@ -225,6 +226,8 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
               {shareNote?.text}
             </div>
           </header>
+          {/* Command+F: find in the conversation (FindBar.tsx); nothing is drawn until it opens. */}
+          <FindBar />
           {transcript ??
             (talk ? (
               <Transcript bot={shown} startedAt={scene.transcript?.time ?? null} bubbles={talk.bubbles} working={null} error={null} ask={talk.ask} picture={scenePicture} lift={scene.transcript?.lift} />

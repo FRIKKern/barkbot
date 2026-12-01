@@ -29,6 +29,18 @@
   .share-icon { display: grid; }
 }
 
+/* Find in the conversation (FindBar.tsx, Command+F): a small bar under the header's right end.
+   Every match is washed; the current one is solid, with dark ink on it. */
+.find-bar { position: absolute; top: 56px; right: 12px; z-index: 2; height: 36px; padding: 0 4px 0 12px; display: flex; align-items: center; gap: 2px; border-radius: 9999px; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--wash-06); font-size: 14px; line-height: 20px; }
+.find-field { width: 160px; min-width: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; }
+.find-count { min-width: 48px; padding: 0 6px; color: var(--ink-54); font-size: 12px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.find-step { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 9999px; }
+.find-step:hover:not(:disabled) { background: var(--wash-06); }
+.find-step:disabled { opacity: 0.4; }
+.find-bar:focus-within { box-shadow: inset 0 0 0 1px var(--wash-10); }
+::highlight(find-match) { background-color: rgb(255 200 0 / 0.35); }
+::highlight(find-current) { background-color: rgb(255 170 0); color: rgb(17 17 17); }
+
 /* Printing (Command+P): the whole transcript, dark ink on white, on as many pages as it needs.
    On screen the transcript is a window-tall scroll box, so a print held one screen of it framed by
    the app's chrome. The rail, the details panel, the header's fade, the composer and Jump to latest
@@ -39,7 +51,7 @@
     --bg: rgb(255 255 255); --bg-rail: rgb(255 255 255); --bg-raised: rgb(242 242 242); }
   html, body { height: auto; }
   .app { display: block; height: auto; }
-  .rail, .details, .convo-head, .convo > .composer-wrap, .jump-dock, .tip-wrap, .preview-wrap { display: none; }
+  .rail, .details, .convo-head, .find-bar, .convo > .composer-wrap, .jump-dock, .tip-wrap, .preview-wrap { display: none; }
   .convo { display: block; }
   .convo > .transcript { contain: none; overflow: visible; height: auto; flex: none; padding: 0 16px; }
   .turn { break-inside: avoid; }
