@@ -206,7 +206,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
             {active && (
               <button ref={pillRef} className="bot-pill" aria-label="View conversation details" aria-expanded={panelOpen} onClick={() => setPanelOpen((o) => !o)}>
                 <FacePicture size={24} shape={openBot?.shape} colour={openBot?.colour} />
-                <span role="heading" aria-level={1}>
+                <span role="heading" aria-level={1} title={shown}>
                   {shown}
                 </span>
               </button>

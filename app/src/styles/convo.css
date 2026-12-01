@@ -6,6 +6,13 @@
 /* Centred 2 pt left of the column's middle (pill 52: x 353, w 98 in a 632 column at 88). */
 .bot-pill { position: absolute; top: 10px; left: 50%; transform: translateX(calc(-50% - 2px)); height: 40px; padding: 0 14px 0 8px; display: flex; align-items: center; gap: 8px; border-radius: 9999px; background: var(--bg-raised); box-shadow: inset 0 0 0 0.5px var(--wash-06); font-size: 16px; line-height: normal; letter-spacing: 0.24px; }
 .bot-pill > span[role='heading'] { font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: 0.14px; }
+/* A long name stops short of Share, with the same room on its left so the pill stays centred, and
+   ends in an ellipsis (a name may be 200 characters). --share-room: Share's right inset, its width
+   and a 16 gap; the -4 keeps the 2 pt left shift inside the room. */
+.convo-head { --share-room: 104px; }
+.bot-pill { max-width: calc(100% - 2 * var(--share-room) - 4px); }
+.bot-pill > * { flex-shrink: 0; }
+.bot-pill > span[role='heading'] { flex-shrink: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .share { position: absolute; top: 12px; right: 12px; height: 36px; padding: 0 17px; display: flex; align-items: center; border-radius: 9999px; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--wash-06); font-size: 14px; line-height: 20px; letter-spacing: 0.14px; }
 
 
@@ -18,5 +25,6 @@
 @container convo (max-width: 591.98px) {
   .share { padding: 0 9px; }
   .share-label { display: none; }
+  .convo-head { --share-room: 64px; }
   .share-icon { display: grid; }
 }
