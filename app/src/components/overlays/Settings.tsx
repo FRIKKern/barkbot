@@ -10,6 +10,8 @@ import {SETTINGS, fit} from './fit'
 import {Bar, GroupHead, PlainRow, Select, SettingRow, Switch, SwitchState, chevronDown, info, x} from './SettingsParts'
 import {pages} from './SettingsPages'
 import type {Prefs} from '../../chat/settings'
+import type {SceneBot} from '../Shell'
+import {RailBots} from './RailBots'
 
 // The General switches that act, by label: their positions are the account's kept ones (prefs) and
 // a flip saves one (onPref). The rest only flip, for the dialog's life.
@@ -118,7 +120,8 @@ function GeneralPage() {
 
 // `seen`: when Barkpark last heard from the bot's computer (Scene.seen), and `computerName`, its name
 // (Scene.computerName), for the Computer page. `onApps`: Permissions' Open apps (Connect apps in its place).
-export function Settings({page = 'General', seen, computerName, prefs, onPref, onClose, onApps}: {page?: string; seen?: string | null; computerName?: string | null; prefs?: Prefs; onPref?: (field: keyof Prefs, on: boolean) => void; onClose?: () => void; onApps?: () => void}) {
+// `bots`: General's last group, Bots in the rail (RailBots).
+export function Settings({page = 'General', seen, computerName, prefs, bots, onPref, onClose, onApps}: {page?: string; seen?: string | null; computerName?: string | null; prefs?: Prefs; bots?: SceneBot[]; onPref?: (field: keyof Prefs, on: boolean) => void; onClose?: () => void; onApps?: () => void}) {
   const [section, setSection] = useState(page)
   // The switches' positions for the whole dialog, so a tab change keeps a flipped one (SwitchState).
   const [flipped, setFlipped] = useState<Record<string, boolean>>(() => (prefs ? Object.fromEntries(Object.entries(kept).map(([label, field]) => [label, prefs[field]])) : {}))
@@ -170,6 +173,7 @@ export function Settings({page = 'General', seen, computerName, prefs, onPref, o
               <div className="set-body">
                 <SwitchState.Provider value={{flipped, flip}}>
                   {Page ? <Page seen={seen} computerName={computerName} onApps={onApps} /> : <p className="set-empty">{shown} is not in BarkBot yet</p>}
+                  {shown === 'General' && <RailBots bots={bots} />}
                 </SwitchState.Provider>
               </div>
             </div>
