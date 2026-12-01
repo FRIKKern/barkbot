@@ -32,6 +32,10 @@
 .tabs { display: flex; gap: 2px; height: 26px; }
 .tab { height: 26px; padding: 0 8px; border-radius: 9999px; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; color: var(--ink-66); }
 .tab[aria-selected='true'] { background: var(--wash-04); color: var(--ink); }
+/* Library's count after its name ("Library 7"), and a 6 pt dot at its top right for new items. */
+.tab[data-count]::after { content: '\00a0' attr(data-count); }
+.tab[data-new] { position: relative; }
+.tab[data-new]::before { content: ''; position: absolute; top: 3px; right: 1px; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
 .tabpanel { padding: 10px 16px 16px; display: flex; flex-direction: column; gap: 22px; }
 .section-title span { display: inline-block; }
 .section-title { height: 18px; padding: 0 12px; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; color: var(--ink-66); margin-bottom: 10px; }
