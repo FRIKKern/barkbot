@@ -152,6 +152,7 @@ import { openWork } from './lib/open-work.mjs';
 import { openWorkRefs } from './lib/open-work-refs.mjs';
 import { openWorkOne } from './lib/open-work-one.mjs';
 import { streamReopen } from './lib/stream-reopen.mjs';
+import { streamNotEvents } from './lib/stream-not-events.mjs';
 import { computerWorking } from './lib/computer-working.mjs';
 import { suggestedHide } from './lib/suggested-hide.mjs';
 import { replyNotify } from './lib/reply-notify.mjs';
@@ -1718,6 +1719,8 @@ else {
 
   // A refused conversation stream opens again (lib/stream-reopen.mjs).
   await streamReopen({ check, stub, ev, open, base, until, wait, page, key });
+  // A conversation stream answered 200 with JSON reaches the browser as 502 and opens again (lib/stream-not-events.mjs).
+  await streamNotEvents({ check, stub, ev, open, base, until, wait });
   // A closed fleet stream opens again at once on an online event or the tab shown (lib/fleet-wake.mjs).
   await fleetWake({ check, stub, ev, open, base, until, wait });
 
