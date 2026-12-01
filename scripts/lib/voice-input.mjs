@@ -3,7 +3,8 @@
 // (Page.addScriptToEvaluateOnNewDocument): pressed, it hears "hello" (interim) then "hello there"
 // (final). A press shows hello there in Prompt with the button pressed; a second press stops the fake
 // and leaves the words as a draft, unsent. Control: with no recognizer at all, the press puts nothing
-// in Prompt and the line says voice input is not available.
+// in Prompt and the line says voice input is not available. Escape in Prompt while listening stops it as
+// a second press does and is taken, so the details panel stays open; control: Escape with it off closes it.
 
 const SID = '00000000-0000-4000-8000-0000000005e2';
 
@@ -25,7 +26,7 @@ const FAKE = `(() => {
 })()`;
 const NONE = 'window.SpeechRecognition = undefined; window.webkitSpeechRecognition = undefined;';
 
-export async function voiceInput({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore }) {
+export async function voiceInput({ check, precondition, ev, open, base, page, wait, until, stub, click, key, clearPrompt, host, session, freshStore }) {
   const read = () => ev(() => {
     const b = document.querySelector('main [role=textbox][aria-label="Prompt"]');
     const m = document.querySelector('main button[aria-label="Start voice input"]');
@@ -56,6 +57,25 @@ export async function voiceInput({ check, precondition, ev, open, base, page, wa
   const off = { ...(await read()), sent: stub.sent.slice(s0).map((m) => m.content) };
   check('a second press stops the recognizer, unpresses the button and leaves hello there in Prompt as an unsent draft', off.voice?.stopped >= 1 && off.pressed !== 'true' && off.prompt === 'hello there' && off.sent.length === 0, off);
   await clearPrompt();
+
+  // Escape in Prompt while listening: stops it, keeps the words, and the details panel stays open.
+  const panel = () => ev(() => document.querySelector('.app')?.getAttribute('data-panel') ?? null);
+  if ((await panel()) !== 'open') await ev(() => document.querySelector('button[aria-label="View conversation details"]')?.click());
+  await until(async () => (await panel()) === 'open', 3000, 'the details panel').catch(() => {});
+  const focusPrompt = () => ev(() => document.querySelector('main [role=textbox][aria-label="Prompt"]')?.focus());
+  await focusPrompt();
+  await press();
+  await until(async () => (await read()).prompt === 'hello there', 3000, 'the heard words').catch(() => {});
+  const heard = { ...(await read()), panel: await panel() };
+  await focusPrompt(); await key('Escape'); await wait(300);
+  const esc = { ...(await read()), panel: await panel(), heard };
+  check('Escape in Prompt while listening stops the recognizer, unpresses Start voice input, keeps hello there and leaves the details panel open (control: it was listening with the panel open)',
+    heard.pressed === 'true' && heard.panel === 'open' && esc.voice?.stopped >= 2 && esc.pressed !== 'true' && esc.prompt === 'hello there' && esc.panel === 'open', esc);
+  await clearPrompt();
+  await focusPrompt(); await key('Escape');
+  await until(async () => (await panel()) === 'closed', 3000, 'the panel to close').catch(() => {});
+  const shut = { panel: await panel(), pressed: (await read()).pressed };
+  check('control: Escape in Prompt with Start voice input off closes the details panel', shut.panel === 'closed' && shut.pressed !== 'true', shut);
   await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: fake });
 
   // Control: no recognizer in the browser.

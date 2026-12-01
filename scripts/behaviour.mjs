@@ -3230,7 +3230,7 @@ else {
 
   // ── Start voice input dictates into Prompt (a fake recognizer put in before the page loads) ──
   console.log('Behaviour · Start voice input types what is heard into Prompt (the live page)');
-  await voiceInput({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore });
+  await voiceInput({ check, precondition, ev, open, base, page, wait, until, stub, click, key, clearPrompt, host, session, freshStore });
 
   console.log('Behaviour · Start voice input listens in the Voice chat card\'s language (a fake recognizer, the live page)');
   await voiceLanguage({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore });

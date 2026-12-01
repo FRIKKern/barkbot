@@ -470,6 +470,13 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
           }}
           onKeyDown={(e) => {
             if (wordsOnly && note === WORDS_ONLY) setNote(null)
+            // Escape while dictating stops listening as a second press does (the words stay) and is
+            // taken, so Shell's Escape leaves the details panel open.
+            if (e.key === 'Escape' && !e.nativeEvent.isComposing && recognizer.current) {
+              e.preventDefault()
+              stopVoice()
+              return
+            }
             // Shift+Enter always adds a line; with Send with ⌘↵ on, so does a plain Enter.
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (!sendWithCmd || e.metaKey)) {
               e.preventDefault()
