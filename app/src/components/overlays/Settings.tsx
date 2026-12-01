@@ -8,7 +8,8 @@ import {Icon} from '../Composer'
 import {settingsSections} from './data'
 import {SETTINGS, fit} from './fit'
 import {Bar, GroupHead, PlainRow, Select, SettingRow, Switch, SwitchState, chevronDown, info, x} from './SettingsParts'
-import {pages} from './SettingsPages'
+import {MicTest} from './MicTest'
+import {pages, type PageProps} from './SettingsPages'
 import type {Prefs} from '../../chat/settings'
 
 // The General switches that act, by label: their positions are the account's kept ones (prefs) and
@@ -25,7 +26,7 @@ const sectionIcons: Record<string, string> = {
   Updates: 'M13 8a5 5 0 1 1-1.5-3.55M13 2.5v2.5h-2.5',
 }
 
-function GeneralPage() {
+function GeneralPage({live}: PageProps) {
   return (
     <>
       <section className="set-promo">
@@ -107,9 +108,16 @@ function GeneralPage() {
       <section>
         <GroupHead title="System" />
         <div className="set-card">
-          <SettingRow label="Microphone">
-            <Select label="Microphone" value="System Default" />
-          </SettingRow>
+          {/* Test (ours, MicTest.tsx) on the live page only; a gate scene keeps the captured row. */}
+          {live ? (
+            <MicTest>
+              <Select label="Microphone" value="System Default" />
+            </MicTest>
+          ) : (
+            <SettingRow label="Microphone">
+              <Select label="Microphone" value="System Default" />
+            </SettingRow>
+          )}
         </div>
       </section>
     </>
@@ -169,7 +177,7 @@ export function Settings({page = 'General', seen, computerName, prefs, onPref, o
             <div className="view-scroll">
               <div className="set-body">
                 <SwitchState.Provider value={{flipped, flip}}>
-                  {Page ? <Page seen={seen} computerName={computerName} onApps={onApps} /> : <p className="set-empty">{shown} is not in BarkBot yet</p>}
+                  {Page ? <Page seen={seen} computerName={computerName} onApps={onApps} live={!!onPref} /> : <p className="set-empty">{shown} is not in BarkBot yet</p>}
                 </SwitchState.Provider>
               </div>
             </div>
