@@ -1,10 +1,11 @@
 // A reply that lands while the page is hidden shows one desktop notification, titled with the bot's
 // name, the reply's first line as its body (app/src/chat/notify.ts). A stub Notification (granted)
 // and a stub document.hidden are put in after the page loads. Control: the same kind of reply on a
-// visible page shows none. Run inside the stand-in's open conversation (behaviour.mjs, after copyCode).
+// visible page shows none. An ask the bot halts on (approval_requested) on a hidden page shows one,
+// '<bot> is waiting for you' over its question; control: a stored pending ask on load shows none. Run inside the stand-in's open conversation (behaviour.mjs, after copyCode).
 const textItem = { native: { params: { item: { type: 'text' } } } };
 
-export async function replyNotify({ check, precondition, ev, open, base, until, wait, stub, say }) {
+export async function replyNotify({ check, precondition, ev, open, base, until, wait, stub, say, page }) {
   const replies = () => ev(() => document.querySelectorAll('.bubble[data-role="assistant"]').length);
   const stubs = (hidden) => ev((h) => {
     window.__notes = [];
@@ -42,5 +43,35 @@ export async function replyNotify({ check, precondition, ev, open, base, until, 
   const hidden = { bot, replies: await replies(), notes: await notes() };
   check('stub Notification granted and document.hidden true: a stand-in reply makes one notification titled with the bot\'s name, its first line as the body',
     hidden.replies === 3 && hidden.notes?.length === 1 && hidden.notes[0].title === bot && hidden.notes[0].body === 'The report is ready.', hidden);
+
+  // An ask on a hidden page. The stubs go in before the page loads, so a stored ask read on load is
+  // heard too: it shows nothing (control). Then a live ask shows one, '<bot> is waiting for you'.
+  const FAKE = `window.__notes = []; Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    class Note { constructor(title, o = {}) { window.__notes.push({ title, body: o.body ?? null }); } close() {} }
+    Note.permission = 'granted'; Note.requestPermission = () => Promise.resolve('granted');
+    Object.defineProperty(window, 'Notification', { configurable: true, writable: true, value: Note });`;
+  const fleet = stub.fleet;
+  const card = () => ev(() => document.querySelector('.ask')?.textContent ?? null);
+  await page.send('Page.enable');
+  const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source: FAKE });
+  stub.fleet = 'blocked';
+  stub.rows = [{ seq: 1, role: 'user', source_markdown: 'please', metadata: {} }, { seq: 2, role: 'approval', source_markdown: 'Write', metadata: { request_id: 'ask-stored', tool_name: 'Write', input: { file_path: '/bot/home/a.txt', content: 'x' }, approval_status: 'pending' } }];
+  await open(`${base}/`);
+  await until(() => stub.streams.length > 0, 30000, 'the page to open its stream').catch(() => {});
+  await until(async () => /a\.txt/.test((await card()) ?? ''), 10000, 'the stored ask').catch(() => {});
+  await wait(800);
+  const stored = { card: await card(), notes: await notes() };
+  precondition('a hidden page with the stub Notification shows the stored ask\'s card', /a\.txt/.test(stored.card ?? '') && Array.isArray(stored.notes), stored);
+  check('control: a stored pending ask read on load, page hidden, shows no notification', stored.notes.length === 0, stored);
+
+  say('approval_requested', { approval_id: 'ask-live', native: { kind: 'approval_requested', approval_id: 'ask-live', tool_name: 'AskUserQuestion', input: { questions: [{ question: 'Which fruit?', multiSelect: false, options: [{ label: 'apple' }, { label: 'pear' }] }] } } });
+  await until(async () => /Which fruit\?/.test((await card()) ?? ''), 5000, 'the live ask').catch(() => {});
+  await wait(300);
+  const live = { bot, card: await card(), notes: await notes() };
+  check('an approval_requested on a hidden page makes one notification, \'<bot> is waiting for you\' over the ask\'s question',
+    /Which fruit\?/.test(live.card ?? '') && live.notes?.length === 1 && live.notes[0].title === `${bot} is waiting for you` && live.notes[0].body === 'Which fruit?', live);
+  say('turn_completed');
+  await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  stub.fleet = fleet;
   stub.rows = [];
 }

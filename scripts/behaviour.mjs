@@ -1631,7 +1631,7 @@ else {
   await replyHeadings({ check, precondition, ev, open, base, until, stub });
   await replyNestedList({ check, precondition, ev, open, base, until, stub });
   await copyCode({ check, precondition, ev, open, base, until, stub });
-  await replyNotify({ check, precondition, ev, open, base, until, wait, stub, say });
+  await replyNotify({ check, precondition, ev, open, base, until, wait, stub, say, page });
   await voiceChat({ check, precondition, ev, open, base, until, wait, stub, say });
   await openWork({ check, precondition, ev, open, base, until, stub });
   [notePath, zipPath, binPath].forEach((x) => rmSync(x, { force: true }));

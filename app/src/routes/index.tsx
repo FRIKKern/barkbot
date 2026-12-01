@@ -7,7 +7,7 @@ import {computerOnline, createBot, loadChat, renameBot, startChat, type Chat} fr
 import {CreateRetry} from '../chat/create-unsure'
 import {saveLook} from '../chat/looks'
 import {lastMessage, oneLine} from '../chat/previews'
-import {askToNotify, notifyReply} from '../chat/notify'
+import {askToNotify, notifyAsk, notifyReply} from '../chat/notify'
 import {hush, speak} from '../chat/speak'
 import {loadSettings, saveSetting, type Prefs} from '../chat/settings'
 import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '../chat/voice'
@@ -452,6 +452,15 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
       if (b.seq === undefined && !b.answered) notifyReply(name, b.text, () => void navigate({to: '/', search: {bot: chat.botId}}))
     }
   }, [convo.bubbles])
+  // An ask heard live (a question card or Allow/Deny: the bot halts until someone answers) while the
+  // page is hidden says so once per ask; one read back from storage on load never does.
+  const toldAsks = useRef(new Set<string>())
+  useEffect(() => {
+    const a = convo.ask
+    if (!a || a.stored || toldAsks.current.has(a.id)) return
+    toldAsks.current.add(a.id)
+    notifyAsk(name, a, () => void navigate({to: '/', search: {bot: chat.botId}}))
+  }, [convo.ask])
   // Voice chat (Start voice chat, pressed): each reply heard live from then on is read aloud once,
   // at the bot's kept speed and language (chat/speak.ts); stored rows and replays never are. A
   // second press, another bot (Home is keyed by bot) or a reload turns it off and stops the speaking.
