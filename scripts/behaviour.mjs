@@ -98,6 +98,7 @@ import { pastePlain } from './lib/paste-plain.mjs';
 import { libraryItems } from './lib/library-items.mjs';
 import { shareCopy } from './lib/share-copy.mjs';
 import { openWork } from './lib/open-work.mjs';
+import { openWorkRefs } from './lib/open-work-refs.mjs';
 import { streamReopen } from './lib/stream-reopen.mjs';
 import { computerWorking } from './lib/computer-working.mjs';
 import { suggestedHide } from './lib/suggested-hide.mjs';
@@ -1746,6 +1747,7 @@ else {
   await askNotifyFocus({ check, precondition, ev, open, base, until, wait, stub, say, page });
   await voiceChat({ check, precondition, ev, open, base, until, wait, stub, say });
   await openWork({ check, precondition, ev, open, base, until, stub });
+  await openWorkRefs({ check, precondition, ev, open, base, until, stub });
   [notePath, zipPath, binPath].forEach((x) => rmSync(x, { force: true }));
 
   // A reload in the middle of a reply: the fresh page hears only the rest of the turn (Barkpark
