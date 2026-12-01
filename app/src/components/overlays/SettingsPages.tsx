@@ -1,7 +1,7 @@
 // Settings pages beside General (item F14: oracle-settings-computer, -permissions, -updates, Grok Bot 1.3.0, decision 0011; first built on 1.2.3).
 // Look only: the switches toggle; the selects, Update, Reset, Add rule, Open apps and Check for
 // Updates do nothing yet (0005). Nothing here installs, updates or resets anything.
-import type {ReactNode} from 'react'
+import {useEffect, useState, type ReactNode} from 'react'
 import {Icon} from '../Composer'
 import {SETTINGS, fit} from './fit'
 import {ago} from './ago'
@@ -12,7 +12,24 @@ export type PageProps = {seen?: string | null}
 
 // The device's line: "Computer · Last opened 13 minutes ago" from the computer's last_seen_at. With no
 // computer, or one never heard from, the time is a placeholder of the captured length, never made up.
+// With Settings left open the line moves on: one timer re-reads it at each minute boundary of the
+// time since `seen` (13 minutes, 14 minutes, ... 1 hour), cleared when the page goes.
 function DeviceState({seen}: PageProps) {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const t = seen ? Date.parse(seen) : NaN
+    if (Number.isNaN(t)) return
+    let id: ReturnType<typeof setTimeout>
+    const next = () => {
+      const into = (((Date.now() - t) % 60_000) + 60_000) % 60_000
+      id = setTimeout(() => {
+        tick((n) => n + 1)
+        next()
+      }, 60_000 - into + 20)
+    }
+    next()
+    return () => clearTimeout(id)
+  }, [seen])
   const when = ago(seen)
   const text = when ? `Computer · Last opened ${when}` : null
   return (

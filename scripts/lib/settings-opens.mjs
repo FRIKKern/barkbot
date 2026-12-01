@@ -78,4 +78,28 @@ export async function settingsOpens({ check, precondition, ev, open, base, until
   await ev(() => document.querySelector('.overlay [role=dialog] button[aria-label="Close dialog"]')?.click());
   const closed = await settle((l) => !l.open);
   check("Close dialog closes Settings and gives focus back to the Bot's computer card", !closed.open && /^button computer\b/.test(closed.focus ?? ''), closed);
+
+  // Last opened keeps counting while Settings stays open. The scene's computer was last seen 13
+  // minutes ago (read from the line's own props); the page's clock is moved so that is 1 min 58 s.
+  const line = () => ev(() => document.querySelector('.overlay .set-device-state')?.textContent.replace(/\s+/g, ' ').trim() ?? null);
+  await ev((s) => document.querySelector(s)?.click(), CARD);
+  await settle((l) => l.open && l.current === 'Computer');
+  await until(async () => !!(await line()), 3000, 'the Last opened line').catch(() => {});
+  const first = await ev(() => {
+    const e = document.querySelector('.overlay .set-device-state');
+    const k = e && Object.keys(e).find((x) => x.startsWith('__reactFiber$'));
+    return { text: e?.textContent.replace(/\s+/g, ' ').trim() ?? null, seen: k ? e[k].return?.memoizedProps?.seen ?? null : null };
+  });
+  precondition('Settings > Computer reads Last opened 13 minutes ago with the time it was drawn from', first.text === 'Computer · Last opened 13 minutes ago' && !!first.seen, first);
+  await ev(() => document.querySelector('.overlay [role=dialog] button[aria-label="Close dialog"]')?.click());
+  await settle((l) => !l.open);
+  await ev((seen) => { const real = Date.now.bind(Date); const off = Date.parse(seen) + 118_000 - real(); Date.now = () => real() + off; }, first.seen);
+  await ev((s) => document.querySelector(s)?.click(), CARD);
+  await settle((l) => l.open && l.current === 'Computer');
+  const early = await line();
+  await until(async () => (await line()) === 'Computer · Last opened 2 minutes ago', 5000, 'the line to move on').catch(() => {});
+  const later = await line();
+  check('Settings > Computer with the computer last seen 1 min 58 s ago reads 1 minute ago, and within 5 s reads 2 minutes ago without a reopen', early === 'Computer · Last opened 1 minute ago' && later === 'Computer · Last opened 2 minutes ago', { early, later });
+  await key('Escape');
+  await settle((l) => !l.open);
 }
