@@ -78,6 +78,7 @@ import { settingsApply } from './lib/settings-apply.mjs';
 import { settingsCoalesce } from './lib/settings-coalesce.mjs';
 import { quietStream } from './lib/quiet-stream.mjs';
 import { turnEnds } from './lib/turn-ends.mjs';
+import { toolWords } from './lib/tool-words.mjs';
 import { settingsLive } from './lib/settings-live.mjs';
 import { settingsDevice } from './lib/settings-device.mjs';
 import { settingsAgo } from './lib/settings-ago.mjs';
@@ -1897,6 +1898,7 @@ else {
   const nbLine = await line();
   check('an item_started NotebookEdit with notebook_path /x/plot.ipynb shows Editing plot.ipynb on the working line', nbLine === 'Editing plot.ipynb', { nbLine });
   say('turn_completed');
+  await toolWords({ check, ev, say, until, wait, line });
   await turnEnds({ check, ev, say, until, wait, line, replies });
 
   // Scroll while a reply lands (QUALITY.md's budget row): the oracle stays 0 pt from the bottom for
