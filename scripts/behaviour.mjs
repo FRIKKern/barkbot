@@ -93,6 +93,7 @@ import { openFiles } from './lib/open-files.mjs';
 import { ownSessionDoors, ownSessionComposer, ownFleet } from './lib/own-session.mjs';
 import { fleetCursor } from './lib/fleet-cursor.mjs';
 import { fnShapes } from './lib/fn-shapes.mjs';
+import { unreachableLine } from './lib/unreachable-line.mjs';
 import { createShape } from './lib/create-shape.mjs';
 import { uploadShape } from './lib/upload-shape.mjs';
 import { hostsUnread } from './lib/hosts-unread.mjs';
@@ -1735,6 +1736,7 @@ else {
   await openFiles({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION, note: NOTE, noteId });
   await ownSessionDoors({ check, precondition, ev, base, stub, session: SESSION, hostId: HOST_ID, otherHost: OTHER_HOST, note: NOTE, noteId, rec });
   await fnShapes({ check, precondition, ev, stub, session: SESSION, hostId: HOST_ID });
+  await unreachableLine({ check, precondition, ev, stub, session: SESSION });
   await createShape({ check, precondition, ev, stub });
   await uploadShape({ check, precondition, ev, stub, session: SESSION });
   await ownSessionComposer({ check, precondition, ev, open, base, until, key, page, wait, stub, hostId: HOST_ID });

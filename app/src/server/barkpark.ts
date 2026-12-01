@@ -57,7 +57,8 @@ export class BarkparkError extends Error {
 export const READ_MS = 8000
 
 /** One JSON call. A refusal throws with Barkpark's own code and message; a read past READ_MS throws a
- *  plain Error (not a BarkparkError: Barkpark did not answer). */
+ *  plain Error (not a BarkparkError: Barkpark did not answer); so does a connection that fails before
+ *  any answer (refused, reset, DNS, closed mid-read): 'Barkpark could not be reached (<code>)'. */
 export async function bp<T>(path: string, init: {method?: string; json?: unknown; unbounded?: boolean; signal?: AbortSignal; headers?: Record<string, string>; answered?: (res: Response) => void} = {}): Promise<T> {
   const c = conf()
   const method = init.method ?? 'GET'
@@ -74,6 +75,9 @@ export async function bp<T>(path: string, init: {method?: string; json?: unknown
     text = await res.text()
   } catch (e) {
     if (bounded && (e as Error)?.name === 'TimeoutError') throw new Error(`Barkpark did not answer a read within ${READ_MS / 1000} s`)
+    // undici's bare 'fetch failed' (or 'terminated' mid-read) carries the real cause: name it.
+    const code = (e as {cause?: {code?: unknown}})?.cause?.code
+    if (e instanceof TypeError && typeof code === 'string' && !init.signal?.aborted) throw new Error(`Barkpark could not be reached (${code})`)
     throw e
   }
   init.answered?.(res)
