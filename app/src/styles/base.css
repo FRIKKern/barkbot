@@ -58,3 +58,5 @@ ul { list-style: none; margin: 0; padding: 0; }
 .preview-face { width: 16px; height: 16px; border-radius: 5px; background: var(--face); }
 .preview-name { font-weight: 500; letter-spacing: 0.195px; }
 .preview-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--ink-66); letter-spacing: 0.195px; overflow: hidden; }
+/* The fleet stream down (Shell.tsx FleetNote): one quiet line just above the composer. */
+.fleet-note { align-self: center; max-width: 960px; padding: 0 16px 6px; color: var(--ink-66); font-size: 12px; line-height: 16px; text-align: center; }
