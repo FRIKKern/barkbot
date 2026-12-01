@@ -40,10 +40,12 @@ export const Route = createFileRoute('/api/chat/$id/attachments/$aid')({
   server: {
     handlers: {
       GET: async ({params, request}) => {
+        // A malformed file id is refused first, for any conversation, before Barkpark is asked: it
+        // names no file anywhere, so the answer says nothing about whose conversation this is.
+        if (!SHA.test(params.aid)) return new Response('bad id', {status: 400})
         // One of BarkBot's own conversations only (server/own-session.ts): any other id, a malformed one
         // too, is not found.
         await requireOwnSessionRoute(params.id)
-        if (!SHA.test(params.aid)) return new Response('bad id', {status: 400})
         try {
           // A picture's bytes are not bounded (barkpark.ts READ_MS): a slow link is not a hang.
           const {attachment} = await bp<{attachment: {media_type: string; data: string}}>(`/v1/chat/sessions/${params.id}/attachments/${params.aid}`, {unbounded: true})
