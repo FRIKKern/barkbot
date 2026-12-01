@@ -75,7 +75,7 @@ const block = (b: Block): string =>
           : b.kind === 'pre'
             ? `<pre><code>${esc(b.text)}</code></pre>`
             : b.kind === 'table'
-              ? `<table><thead><tr>${b.head.map((t) => `<th>${inline(t)}</th>`).join('')}</tr></thead><tbody>${b.rows.map((r) => `<tr>${r.map((t) => `<td>${inline(t)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+              ? `<table><thead><tr>${b.head.map((t, j) => `<th align="${b.align[j]}">${inline(t)}</th>`).join('')}</tr></thead><tbody>${b.rows.map((r) => `<tr>${r.map((t, j) => `<td align="${b.align[j]}">${inline(t)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
               : list(b)
 
 export function shareHtml(bubbles: Bubble[], bot: string): string {
