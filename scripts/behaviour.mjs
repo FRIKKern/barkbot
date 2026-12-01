@@ -46,6 +46,7 @@ import { createOnce } from './lib/create-once.mjs';
 import { createLost } from './lib/create-lost.mjs';
 import { retryAdopt } from './lib/retry-adopt.mjs';
 import { shiftEnter } from './lib/shift-enter.mjs';
+import { longDraft } from './lib/long-draft.mjs';
 import { voiceInput } from './lib/voice-input.mjs';
 import { voicePreview } from './lib/voice-preview.mjs';
 import { voiceLanguage } from './lib/voice-language.mjs';
@@ -3211,6 +3212,9 @@ else {
   // ── Shift+Enter in Prompt (traces/2026-11-08-feel-shift.json, task-d0b878e32a2cd243, item T4) ──
   console.log('Behaviour · Shift+Enter in Prompt (traces/2026-11-08-feel-shift.json, the live page)');
   await shiftEnter({ check, precondition, ev, open, base, page, wait, until, stub, key, clearPrompt, host, session, freshStore });
+
+  console.log('Behaviour · A long draft grows the composer up to a limit, then Prompt scrolls (the live page)');
+  await longDraft({ check, precondition, ev, open, base, page, wait, until, stub, clearPrompt, host, session, freshStore });
 
   // ── Start voice input dictates into Prompt (a fake recognizer put in before the page loads) ──
   console.log('Behaviour · Start voice input types what is heard into Prompt (the live page)');
