@@ -4,7 +4,7 @@
 // sits inside the box above the words (Attachments.tsx; oracle 1.0.3, oracle-*-waiting).
 import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
 import {Keys, Tooltip, useHover} from './tips'
-import {Attachments, type Picture, type WaitingFile} from './Attachments'
+import {Attachments, type Picture, type Removed, type WaitingFile} from './Attachments'
 import {fileSize} from '../chat/useConversation'
 
 export type {Picture, WaitingFile} from './Attachments'
@@ -187,6 +187,30 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
       if (m !== undefined && m < n) at = i + 1
     })
     return [...now.slice(0, at), ...sent, ...now.slice(at)]
+  }
+  // The item a remove button took out last, for 5 s: a line says so with an Undo that puts it back
+  // where it stood (so does Command+Z in Prompt before anything is typed there since). A send or
+  // another remove ends it; Undo is refused with the four-at-most line while four wait.
+  const [removed, setRemoved] = useState<Removed | null>(null)
+  const typedSince = useRef(false)
+  useEffect(() => {
+    if (!removed) return
+    const t = setTimeout(() => setRemoved(null), 5000)
+    return () => clearTimeout(t)
+  }, [removed])
+  const undoable = (r: Removed) => {
+    typedSince.current = false
+    setRemoved(r)
+  }
+  const undo = () => {
+    const r = removed
+    if (!r) return
+    if (held.current >= MAX_ATTACHMENTS) return setNote(FOUR_AT_MOST)
+    held.current++
+    setRemoved(null)
+    const put = <T,>(now: T[], x: T) => [...now.slice(0, r.at), x, ...now.slice(r.at)]
+    if (r.kind === 'picture') setPictures((now) => put(now, r.item))
+    else setFiles((now) => put(now, r.item))
   }
   const ready = draft || pictures.length > 0 || files.length > 0
   // A scene's words, as the oracle's editor holds them: a paragraph in the box.
@@ -434,6 +458,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
     setWords('')
     say(null)
     unsay()
+    setRemoved(null)
     el.focus()
     const why = await onSend(text, sent.pictures, sent.files)
     if (why === null || why === undefined) return
@@ -467,6 +492,22 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
           <span className="picture-refused" role="alert">{shown}</span>
         </div>
       )}
+      {removed && (
+        <div className="composer-removed" role="status">
+          <span>Removed {removed.item.name}</span>
+          <button
+            className="composer-undo"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={(e) => {
+              const keyed = document.activeElement === e.currentTarget
+              undo()
+              if (keyed) box.current?.focus()
+            }}
+          >
+            Undo
+          </button>
+        </div>
+      )}
       <input ref={chooser} type="file" accept={[...PICTURE_TYPES, 'text/*', 'application/pdf', '.pdf', ...TEXT_EXTENSIONS.map((x) => `.${x}`)].join(',')} multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = '' }} />
       <div
         className={`composer${waiting ? ' waiting' : ''}`}
@@ -477,7 +518,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
           if (dropped.length) { e.preventDefault(); void add(dropped) }
         }}
       >
-        {waiting && <Attachments pictures={pictures} files={files} onRemovePicture={(i) => setPictures((all) => all.filter((_, j) => j !== i))} onRemoveFile={(i) => setFiles((all) => all.filter((_, j) => j !== i))} />}
+        {waiting && <Attachments pictures={pictures} files={files} onRemovePicture={(i) => setPictures((all) => all.filter((_, j) => j !== i))} onRemoveFile={(i) => setFiles((all) => all.filter((_, j) => j !== i))} onUndoable={undoable} />}
         <Round label="Composer actions" area="act" popup="menu">
           <Icon d="M8 3v10M3 8h10" />
         </Round>
@@ -495,6 +536,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
             const el = e.currentTarget
             // An emptied box keeps a stray <br>: clear it so the placeholder comes back.
             if (!el.innerText.trim()) el.replaceChildren()
+            typedSince.current = true
             setDraft(!!el.innerText.trim())
             setWords(read(el))
           }}
@@ -525,6 +567,11 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (!sendWithCmd || e.metaKey)) {
               e.preventDefault()
               submit()
+            }
+            // Command+Z with nothing typed since the remove puts the removed item back; else it undoes typing.
+            if (removed && !typedSince.current && e.key.toLowerCase() === 'z' && e.metaKey && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              undo()
             }
             // Up in an empty box with nothing waiting brings back the last sent words, caret at the end;
             // a box holding words moves the caret as before.
