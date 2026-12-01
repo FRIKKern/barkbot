@@ -358,24 +358,31 @@ export function useConversation(sessionId: string | null, transport: Transport =
     const on = (type: string, f: (e: Event) => void) => heard.push([type, f])
     let es: EventSource | null = null
     let retry: ReturnType<typeof setTimeout> | undefined
+    // A drop not healed within 2 s says so on the conversation's line, and the next open takes it back.
+    let down: ReturnType<typeof setTimeout> | undefined
     let tries = 0
     let gone = false
     let asleep = false // gave up: the browser coming back online, or the tab being shown, tries once more
     const STOPPED = 'The conversation stopped listening for replies. Reload the page to hear them.'
+    const RECONNECTING = 'Reconnecting to the conversation… replies will show once it is back'
     const open = () => {
       const s = (es = new EventSource(transport.events(sessionId)))
       for (const [type, f] of heard) s.addEventListener(type, f)
       s.onopen = () => {
         tries = 0
+        clearTimeout(down)
+        down = undefined
         setReady(true)
         setStopped(false)
-        setError((e) => (e === STOPPED ? null : e))
+        setError((e) => (e === STOPPED || e === RECONNECTING ? null : e))
       }
       s.onerror = () => {
         setReady(false)
-        if (gone || s.readyState !== EventSource.CLOSED) return
+        if (gone) return
+        if (!down) down = setTimeout(() => setError(RECONNECTING), 2000)
+        if (s.readyState !== EventSource.CLOSED) return
         s.close()
-        if (tries >= 5) return (asleep = true), setStopped(true), setError(STOPPED)
+        if (tries >= 5) return clearTimeout(down), (asleep = true), setStopped(true), setError(STOPPED)
         retry = setTimeout(open, 1000 * 2 ** tries++)
       }
     }
@@ -576,6 +583,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     return () => {
       gone = true
       clearTimeout(retry)
+      clearTimeout(down)
       window.removeEventListener('online', wake)
       document.removeEventListener('visibilitychange', shown)
       es?.close()

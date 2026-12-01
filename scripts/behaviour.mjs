@@ -162,6 +162,7 @@ import { openWorkMore } from './lib/open-work-more.mjs';
 import { streamReopen } from './lib/stream-reopen.mjs';
 import { streamNotEvents } from './lib/stream-not-events.mjs';
 import { streamRetry } from './lib/stream-retry.mjs';
+import { streamReconnecting } from './lib/stream-reconnecting.mjs';
 import { computerWorking } from './lib/computer-working.mjs';
 import { statusHidden } from './lib/status-hidden.mjs';
 import { suggestedHide } from './lib/suggested-hide.mjs';
@@ -1750,6 +1751,8 @@ else {
   await streamNotEvents({ check, stub, ev, open, base, until, wait });
   // A dropped conversation stream opens again within about a second (lib/stream-retry.mjs).
   await streamRetry({ check, stub, ev, open, base, until, wait });
+  // A dropped conversation stream not open again within 2 s says Reconnecting until it is (lib/stream-reconnecting.mjs).
+  await streamReconnecting({ check, stub, ev, open, base, wait });
   // A closed fleet stream opens again at once on an online event or the tab shown (lib/fleet-wake.mjs).
   await fleetWake({ check, stub, ev, open, base, until, wait });
 
