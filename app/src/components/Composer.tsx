@@ -360,6 +360,31 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
       window.removeEventListener('keyup', up)
     }
   }, [])
+  // A letter typed while no field has the focus (the page, the transcript, a button) starts writing in
+  // the main Prompt: the focus moves there, caret at the end, and the key's character lands in it. Space,
+  // Enter, arrows and Escape keep their own work; a field, a dialog, a menu or a list, and ⌘, Ctrl or
+  // Option held, leave the key alone. The picture viewer's box (wordsOnly) is not this box.
+  const typeHere = !!onSend && !wordsOnly
+  useEffect(() => {
+    if (!typeHere) return
+    const down = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || e.defaultPrevented || [...e.key].length !== 1 || e.key === ' ') return
+      const el = box.current
+      const at = document.activeElement
+      if (!el || at === el || (at instanceof HTMLElement && (at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName)))) return
+      if (document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
+      el.focus()
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      range.collapse(false)
+      const sel = window.getSelection()
+      sel?.removeAllRanges()
+      sel?.addRange(range)
+      // No preventDefault: the browser puts the key's character where the focus now is.
+    }
+    window.addEventListener('keydown', down)
+    return () => window.removeEventListener('keydown', down)
+  }, [typeHere])
   const startVoice = () => {
     const el = box.current
     if (!el || !onSend || disabled) return
