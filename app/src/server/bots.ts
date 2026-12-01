@@ -158,14 +158,32 @@ export async function sessionOf(bot: Bot, listed: OwnSession[] = []): Promise<Se
   }
 }
 
+/** How many of a load's record reads, and then its session checks, are in flight at once: 50 in
+ *  one burst can draw a 429 from Barkpark and leave bots unread. */
+export const READ_POOL = 8
+
+/** `each` over `items`, at most `size` at a time; the answers keep the items' order. */
+export async function pooled<T, R>(items: T[], size: number, each: (item: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length)
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++
+      out[i] = await each(items[i])
+    }
+  }
+  await Promise.all(Array.from({length: Math.min(size, items.length)}, worker))
+  return out
+}
+
 /** The first READ_CAP records in the list, in order: the trusted ones with their session checks,
  *  and how many could not be read. An unread record is not shown this time and is not touched. */
 export async function readBots(ids: string[], hosts: OwnHost[], listed: OwnSession[]): Promise<{bots: {bot: Bot; session: SessionCheck}[]; unread: number}> {
   const some = ids.slice(0, READ_CAP)
   let unread = 0
-  const raws = await Promise.all(some.map((id) => read<unknown>(botKey(id)).catch(() => (unread++, null))))
+  const raws = await pooled(some, READ_POOL, (id) => read<unknown>(botKey(id)).catch(() => (unread++, null)))
   const kept = some.map((id, i) => trusted(id, raws[i], hosts)).filter((b): b is Bot => b !== null)
-  const checks = await Promise.all(kept.map((b) => sessionOf(b, listed)))
+  const checks = await pooled(kept, READ_POOL, (b) => sessionOf(b, listed))
   return {bots: kept.map((bot, i) => ({bot, session: checks[i]})).filter((x) => x.session.is !== 'foreign'), unread}
 }
 
