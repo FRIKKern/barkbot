@@ -48,3 +48,9 @@
   .turn .bubble-assistant { background: rgb(17 17 17 / 0.03); }
   .turn .bubble-user { background: rgb(17 17 17 / 0.08); }
 }
+
+/* Files dragged over the conversation (DropZone.tsx): a dashed outline over it, one line in the middle.
+   Presses and the drop itself pass through to what is under it. */
+.drop-zone { position: absolute; inset: 8px; z-index: 3; display: grid; place-items: center; border: 2px dashed var(--ink-40); border-radius: 16px; background-color: color-mix(in srgb, var(--bg) 70%, transparent); pointer-events: none; }
+.drop-zone-line { margin: 0; padding: 8px 16px; border-radius: 9999px; background: var(--bg-raised); box-shadow: inset 0 0 0 0.5px var(--wash-06); font-size: 14px; line-height: 20px; letter-spacing: 0.14px; }
+.drop-zone-room { margin-left: 6px; color: var(--ink-54); }
