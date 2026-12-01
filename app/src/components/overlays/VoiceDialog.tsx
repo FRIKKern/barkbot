@@ -32,6 +32,19 @@ function systemVoice(s: SpeechSynthesis, name: string) {
   const own = s.getVoices().filter((v) => v.lang.toLowerCase().split(/[-_]/)[0] === lang)
   return own.length ? own[voices.findIndex(([n]) => n === name) % own.length] : null
 }
+// Chrome lists no voices until its first voiceschanged: wait for it (a second at most) so the first
+// preview after a load takes the same voice as every later one.
+function voicesReady(s: SpeechSynthesis) {
+  return new Promise<void>((done) => {
+    const end = () => {
+      clearTimeout(t)
+      s.removeEventListener('voiceschanged', end)
+      done()
+    }
+    const t = setTimeout(end, 1000)
+    s.addEventListener('voiceschanged', end)
+  })
+}
 
 type Props = {
   picked?: string
@@ -55,7 +68,14 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, onPick, on
     speech()?.cancel()
   }
   // Closing the dialog stops a preview.
-  useEffect(() => () => void (said.current && speech()?.cancel()), [])
+  useEffect(
+    () => () => {
+      if (!said.current) return
+      said.current = null
+      speech()?.cancel()
+    },
+    [],
+  )
   const play = (name: string) => {
     const s = speech()
     if (!s || typeof SpeechSynthesisUtterance === 'undefined') return
@@ -63,8 +83,6 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, onPick, on
     s.cancel()
     const u = new SpeechSynthesisUtterance(`Hi, I'm ${name}.`)
     u.rate = speed
-    const v = systemVoice(s, name)
-    if (v) u.voice = v
     u.onend = u.onerror = () => {
       if (said.current !== u) return
       said.current = null
@@ -72,7 +90,14 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, onPick, on
     }
     said.current = u
     setPlaying(name)
-    s.speak(u)
+    const say = () => {
+      if (said.current !== u) return
+      const v = systemVoice(s, name)
+      if (v) u.voice = v
+      s.speak(u)
+    }
+    if (s.getVoices().length) say()
+    else void voicesReady(s).then(say)
   }
   // Open with the picked voice's row OPEN_AT under the grid's top, clamped at both ends.
   useLayoutEffect(() => {
