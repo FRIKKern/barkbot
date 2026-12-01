@@ -365,6 +365,25 @@ const timeOf = (iso: string): string | null => {
 // (routes/api/chat.$id.attachments.$aid.ts takes a name only when it is plainly safe).
 export const opened = (url: string | null, name: string) => (url ? `${url}?name=${encodeURIComponent(name)}` : null)
 
+/** How long the bot's turn has run, after the working line's words: nothing under 10 s (every
+ *  recorded trace's first label comes sooner), then 12s, 1m 05s, ticking each second. Its own
+ *  element, so the label's text and the screen-reader status stay as they were. */
+function Elapsed() {
+  const [start] = useState(() => Date.now())
+  const [now, setNow] = useState(start)
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [])
+  const s = Math.floor((now - start) / 1000)
+  if (s < 10) return null
+  return (
+    <span className="work-time" aria-hidden="true">
+      {s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`}
+    </span>
+  )
+}
+
 export function Transcript({bot, startedAt, bubbles, working, error, picture, ask, onAnswer, onChoose, lift = 0, of}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; error: string | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; lift?: number; of?: {botId: string; hostId: string}}) {
   const box = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
@@ -482,8 +501,11 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
                 <span className="work-tilt" />
               </span>
             </span>
-            <span className={`work-label${working.first ? ' first' : ''}`} key={working.label}>
-              {working.label}
+            <span className="work-words">
+              <span className={`work-label${working.first ? ' first' : ''}`} key={working.label}>
+                {working.label}
+              </span>
+              <Elapsed key={working.since} />
             </span>
           </div>
         )}
