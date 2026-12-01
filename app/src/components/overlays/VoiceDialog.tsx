@@ -6,10 +6,12 @@
 //
 // The voice-picker trace (fixtures/oracle-1.2.3/traces/2026-11-19-voice-picker.json): focus opens on
 // the chosen voice; a pick changes the row at once ("Helios 1.0x") and leaves the dialog open; the
-// slider is a range 0..15 in steps of 0.1x (data.ts SPEED). Not traced, so not built: keys inside the
-// dialog beyond Escape, the look of the slider's focus ring (the browser's own stands in), and the value's rolling digits (the old digit stays
+// slider is a range 0..15 in steps of 0.1x (data.ts SPEED). The voices answer a radio group's keys:
+// Right and Left the next and previous voice (round the ends), Down and Up a row (two to a row,
+// stopping at the ends), each picking as a click does; only the checked voice is a Tab stop. Not
+// traced, so not built: the look of the slider's focus ring (the browser's own stands in), and the value's rolling digits (the old digit stays
 // at opacity 0, which no Gate A case can see).
-import {useEffect, useLayoutEffect, useRef, useState, type PointerEvent} from 'react'
+import {useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent} from 'react'
 import {Icon} from '../Composer'
 import {fit} from '../parts'
 import {SPEED, markedVoices, speedText, voices} from './data'
@@ -105,6 +107,22 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, onPick, on
     const card = g?.querySelector<HTMLElement>('[role=radio][aria-checked=true]')?.parentElement
     if (g && card) g.scrollTop = Math.min(g.scrollHeight - g.clientHeight, Math.max(0, card.offsetTop - OPEN_AT))
   }, [])
+  const pick = (name: string) => {
+    setVoice(name)
+    if (name !== voice) onPick?.(name)
+  }
+  // Arrows on a voice move to and pick the next one, as a radio group's do.
+  const moves: Record<string, number> = {ArrowRight: 1, ArrowLeft: -1, ArrowDown: 2, ArrowUp: -2}
+  const onArrow = (e: KeyboardEvent<HTMLDivElement>) => {
+    const d = moves[e.key]
+    const at = voices.findIndex(([n]) => n === (e.target as Element).closest('[role=radio]')?.querySelector('.voice-name')?.textContent)
+    if (!d || at < 0 || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return
+    e.preventDefault()
+    const to = Math.abs(d) === 1 ? (at + d + voices.length) % voices.length : at + d
+    if (to < 0 || to >= voices.length) return
+    pick(voices[to][0])
+    grid.current?.querySelectorAll<HTMLElement>('[role=radio]')[to]?.focus()
+  }
   const setTo = (step: number) => {
     const next = SPEED.at(clamp(step))
     if (next === speed) return
@@ -129,17 +147,15 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, onPick, on
             </span>
           </span>
         </div>
-        <div ref={grid} role="radiogroup" aria-label="Voice" className="voice-grid">
+        <div ref={grid} role="radiogroup" aria-label="Voice" className="voice-grid" onKeyDown={onArrow}>
           {voices.map(([name, line]) => (
             <div key={name} className="voice">
               <button
                 role="radio"
                 aria-checked={name === voice}
+                tabIndex={name === voice ? 0 : -1}
                 className="voice-card"
-                onClick={() => {
-                  setVoice(name)
-                  if (name !== voice) onPick?.(name)
-                }}
+                onClick={() => pick(name)}
               >
                 <span className="voice-name">{name}</span>
                 <span className="voice-line">{line}</span>

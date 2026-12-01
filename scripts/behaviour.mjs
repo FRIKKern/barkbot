@@ -28,6 +28,7 @@ import { wordsReload } from './lib/words-reload.mjs';
 import { newBotHides } from './lib/new-bot-hides.mjs';
 import { blankNames } from './lib/blank-name.mjs';
 import { pickerPick } from './lib/picker-pick.mjs';
+import { voiceArrows } from './lib/voice-arrows.mjs';
 import { avatarPencil } from './lib/avatar-pencil.mjs';
 import { avatarFocus } from './lib/avatar-focus.mjs';
 import { looksGroups } from './lib/looks-groups.mjs';
@@ -623,6 +624,10 @@ await blankNames({ check, precondition, ev, open, base, click, key, type, wait, 
 // ── A pick in the Voice chat card's pickers changes its row (task-d2fde20bf4539af1, item N4) ──
 console.log("Behaviour · a picker's pick changes its row");
 await pickerPick({ check, precondition, ev, open, base, click, wait, until, windowFocus, page });
+
+// ── Arrow keys walk the Voice dialog's voices and pick one, as a radio group's do (lib/voice-arrows.mjs) ──
+console.log("Behaviour · arrows in the Voice dialog move through the voices and pick one");
+await voiceArrows({ check, precondition, ev, open, base, click, key, wait, until, windowFocus });
 
 // ── The avatar pencil stays lit while the avatar editor is open (oracle-edit-avatar) ──
 console.log('Behaviour · the avatar pencil follows the open editor (oracle-edit-avatar)');
