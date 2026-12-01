@@ -433,8 +433,16 @@ try {
     await new Promise((ok) => process.stdin.once('data', ok));
     process.stdin.pause();
     const downMs = Date.now() - down;
-    await until(async () => (await computer()) !== 'Unreachable', 120000, 'the computer to be reachable again');
     await open(); // the person comes back later: a fresh page
+    // Only a Computer card that says something other than Unreachable counts: a page with no card
+    // (null) would pass at once and leave the second turn to fail 90 s later, blaming the host.
+    let card = null;
+    try {
+      await until(async () => { card = (await computer())?.trim() ?? null; return !!card && card !== 'Unreachable'; }, 120000, 'the computer to be reachable again');
+    } catch (e) {
+      if (!card) stopWith('the Computer card is not on screen, so the page cannot say the computer is reachable');
+      throw e;
+    }
     await until(async () => { const s = await seen(); return s.user === first.after.user && s.bot >= first.after.bot; }, 20000, 'the reloaded page to show the conversation again');
     const second = await turn('What was the code I asked you to remember? Reply with the code only.');
     const knows = await page.evaluate((c) => [...document.querySelectorAll('.bubble[data-role="assistant"] .bubble-text')].at(-1)?.textContent.includes(c) ?? false, code);
