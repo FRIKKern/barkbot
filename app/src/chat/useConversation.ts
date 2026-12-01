@@ -329,21 +329,34 @@ export function useConversation(sessionId: string | null, transport: Transport =
     let retry: ReturnType<typeof setTimeout> | undefined
     let tries = 0
     let gone = false
+    let asleep = false // gave up: the browser coming back online, or the tab being shown, tries once more
+    const STOPPED = 'The conversation stopped listening for replies. Reload the page to hear them.'
     const open = () => {
       const s = (es = new EventSource(transport.events(sessionId)))
       for (const [type, f] of heard) s.addEventListener(type, f)
       s.onopen = () => {
         tries = 0
         setReady(true)
+        setStopped(false)
+        setError((e) => (e === STOPPED ? null : e))
       }
       s.onerror = () => {
         setReady(false)
         if (gone || s.readyState !== EventSource.CLOSED) return
         s.close()
-        if (tries >= 5) return setStopped(true), setError('The conversation stopped listening for replies. Reload the page to hear them.')
+        if (tries >= 5) return (asleep = true), setStopped(true), setError(STOPPED)
         retry = setTimeout(open, 1000 * 2 ** tries++)
       }
     }
+    // A laptop that slept through the five tries: one more when it is back (a refusal stops again at once).
+    const wake = () => {
+      if (!asleep || gone) return
+      asleep = false
+      open()
+    }
+    const shown = () => document.visibilityState === 'visible' && wake()
+    window.addEventListener('online', wake)
+    document.addEventListener('visibilitychange', shown)
     const row = (e: Event) => {
       const m = JSON.parse((e as MessageEvent).data) as {seq: number; role: string; source_markdown?: string; inserted_at?: string; metadata?: Frame; attachments?: {id: string; media_type?: string; byte_size?: number | null; name?: string}[]}
       // A stored row names its pictures by id, and its text files and PDFs by id, type, size and name.
@@ -520,6 +533,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
     return () => {
       gone = true
       clearTimeout(retry)
+      window.removeEventListener('online', wake)
+      document.removeEventListener('visibilitychange', shown)
       es?.close()
       again?.close()
       fleet?.close()
