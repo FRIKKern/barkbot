@@ -91,6 +91,11 @@ const seen = []; // [ms, event type]
 let textChars = 0, ended = null, onText, onEnd;
 const textOnce = new Promise((ok) => { onText = ok; });
 const endOnce = new Promise((ok) => { onEnd = ok; });
+// When the stream ends or fails (Barkpark closed it), an open wait stops naming that, not the turn.
+let closedAt = null, onClosed;
+const closedOnce = new Promise((ok) => { onClosed = ok; }).then(() => 'closed');
+const kinds = () => [...new Set(seen.map((s) => s[1]))].join(', ') || 'none';
+const closedLine = () => `Barkpark closed the event stream after ${(closedAt / 1000).toFixed(1)} s (event kinds: ${kinds()})`;
 let t0 = 0;
 (async () => {
   const dec = new TextDecoder(); let buf = '';
@@ -110,13 +115,15 @@ let t0 = 0;
         if (/turn_completed|turn_failed|turn_interrupted|^error$/.test(type)) { const n = data?.native ?? {}; ended = { type, terminal_state: data?.terminal_state ?? n.terminal_state ?? n.params?.terminal_state ?? null }; onEnd(); }
       }
     }
-  } catch {}
+  } catch {} finally { closedAt = Date.now() - t0; onClosed(); }
 })();
 
 t0 = Date.now();
 await call(`/v1/chat/sessions/${encodeURIComponent(SESSION)}/messages`, { method: 'POST', body: JSON.stringify({ content: MESSAGE }) });
 const timeout = (ms) => new Promise((ok) => setTimeout(() => ok('timeout'), ms));
-if (await Promise.race([textOnce, timeout(TEXT_MS)]) === 'timeout') stopWith(`no text within ${TEXT_MS / 1000} s (event kinds: ${[...new Set(seen.map((s) => s[1]))].join(', ')})`);
+const textWait = await Promise.race([textOnce, closedOnce, timeout(TEXT_MS)]);
+if (textWait === 'closed') stopWith(closedLine());
+if (textWait === 'timeout') stopWith(`no text within ${TEXT_MS / 1000} s (event kinds: ${kinds()})`);
 await new Promise((ok) => setTimeout(ok, 1500)); // let the reply run a little
 const busy = children();
 // Ours to stop: a turn started since the send and none ended, and the conversation's newest user
@@ -128,7 +135,9 @@ if (starts < 1 || ended) stopWith(`the running turn may not be ours: ${starts} t
 if (users.length !== users0 + 1 || (newest?.content ?? newest?.source_markdown) !== MESSAGE) stopWith(`the running turn may not be ours: ${users.length - users0} user message(s) added since the check began, the newest ${newest ? 'not' : 'none'} this check's`);
 const textBefore = textChars, sentAt = Date.now();
 await call(`/v1/chat/sessions/${encodeURIComponent(SESSION)}/interrupt`, { method: 'POST', body: '{}' });
-if (await Promise.race([endOnce, timeout(END_MS)]) === 'timeout') stopWith(`the turn did not end within ${END_MS / 1000} s of the interrupt (events after: ${seen.filter((s) => s[0] >= sentAt - t0).map((s) => s[1]).join(', ')})`);
+const endWait = await Promise.race([endOnce, closedOnce, timeout(END_MS)]);
+if (endWait === 'closed') stopWith(closedLine());
+if (endWait === 'timeout') stopWith(`the turn did not end within ${END_MS / 1000} s of the interrupt (events after: ${seen.filter((s) => s[0] >= sentAt - t0).map((s) => s[1]).join(', ')})`);
 const endMs = Date.now() - sentAt;
 await new Promise((ok) => setTimeout(ok, SETTLE_MS));
 const textAfterEnd = textChars - textBefore;
