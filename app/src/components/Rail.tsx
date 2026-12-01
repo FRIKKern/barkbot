@@ -20,7 +20,8 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
   const active = scene.active ?? ''
   const busy = (id: string, label: string) => [label, unread.includes(id) && 'Unread activity', working.includes(id) && id !== active && 'Working'].filter(Boolean).join(', ')
   const main = scene.bots.find((b) => b.main)
-  const others = scene.bots.filter((b) => !b.main)
+  const [others, move, said] = useRailOrder(scene.bots.filter((b) => !b.main), shown)
+  const [drag, setDrag] = useState<{id: string; over?: string}>()
   const held = useCommandHeld()
   // ⌘1 on the main bot, ⌘2 on the first pinned bot, and so on (trace say-hi; only two bots captured).
   // Only ⌘1 to ⌘9: no key presses ⌘10, and it does not fit the hint box.
@@ -33,6 +34,14 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
   // the first and last, no wrap; they open nothing. Enter or Space opens the focused bot as a press does.
   const stop = order.includes(active) ? active : order[0]
   const walk = (e: KeyboardEvent<HTMLElement>) => {
+    // Option+Up or Option+Down moves a focused pinned bot one place; the focus stays on its tile.
+    const pinned = (e.target as HTMLElement).closest?.('.rail-list [data-bot]')?.getAttribute('data-bot')
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && pinned && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      e.preventDefault()
+      const at = others.findIndex((b) => b.id === pinned)
+      move(pinned, at + (e.key === 'ArrowUp' ? -1 : 1))
+      return
+    }
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.nativeEvent.isComposing) return
     const tiles = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('.rail-tile:not(.rail-me)')]
     const at = tiles.indexOf(e.target as HTMLButtonElement)
@@ -56,13 +65,36 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
       <div className="rail-rule" />
       <div className="rail-list" role="list" aria-label="Pinned Bots">
         {others.map((b, i) => (
-          <div role="listitem" key={b.id}>
+          <div
+            role="listitem"
+            key={b.id}
+            draggable
+            // The drop look: a line where the dragged bot lands, above this tile or, dragged down, below it.
+            className={drag?.over === b.id && drag.id !== b.id ? (others.findIndex((o) => o.id === drag.id) < i ? 'rail-drop rail-drop-after' : 'rail-drop') : undefined}
+            onDragStart={(e) => {
+              e.dataTransfer.effectAllowed = 'move'
+              e.dataTransfer.setData('text/plain', b.id)
+              setDrag({id: b.id})
+            }}
+            onDragOver={(e) => {
+              if (!drag) return
+              e.preventDefault()
+              if (drag.over !== b.id) setDrag({...drag, over: b.id})
+            }}
+            onDrop={(e) => {
+              e.preventDefault()
+              if (drag) move(drag.id, i, false)
+              setDrag(undefined)
+            }}
+            onDragEnd={() => setDrag(undefined)}
+          >
             <Tile id={b.id} shown={shown(b)} label={busy(b.id, shown(b))} current={b.id === active} line={scene.previews?.[b.id]} onPick={onPick} unread={unread.includes(b.id)} hint={hint(main ? i + 1 : i)} stop={b.id === stop} looks={{shape: b.shape, colour: b.colour}}>
               <Face size={34} shape={b.shape} colour={b.colour} />
             </Tile>
           </div>
         ))}
       </div>
+      <span className="sr-only" aria-live="polite">{said}</span>
       <div className="rail-foot">
         <div className="rail-slot">
           <IconTip label="New Bot">
@@ -99,6 +131,7 @@ function Tile({id, shown, label, current, line, onPick, unread, hint, stop, look
     <>
       <button
         ref={ref}
+        data-bot={id}
         className="rail-tile"
         aria-label={label}
         aria-current={current ? 'page' : undefined}
@@ -121,6 +154,45 @@ function Tile({id, shown, label, current, line, onPick, unread, hint, stop, look
       <Preview box={h.box} name={shown} line={line ?? ''} looks={looks} />
     </>
   )
+}
+
+// The pinned bots in the order the person gave them, kept in this browser by bot id: a bot not in
+// it (just made) goes last, a removed one is dropped. Read after mount, so the server's first draw
+// and the page's agree. `move` puts a bot at a place and says the new place for screen readers;
+// a keyboard move keeps the focus on the moved tile (a reorder can move its node and drop focus).
+const ORDER_KEY = 'barkbot.railOrder'
+function useRailOrder<B extends {id: string; name: string}>(bots: B[], shown: (b: B) => string) {
+  const [kept, setKept] = useState<string[]>([])
+  const [said, setSaid] = useState('')
+  const refocus = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    try {
+      const got = JSON.parse(window.localStorage.getItem(ORDER_KEY) ?? '[]')
+      if (Array.isArray(got)) setKept(got.filter((x): x is string => typeof x === 'string'))
+    } catch {}
+  }, [])
+  const place = (id: string) => (kept.includes(id) ? kept.indexOf(id) : kept.length)
+  const sorted = bots.map((b, i) => ({b, i})).sort((x, y) => place(x.b.id) - place(y.b.id) || x.i - y.i).map((x) => x.b)
+  useEffect(() => {
+    const id = refocus.current
+    refocus.current = undefined
+    if (id) document.querySelector<HTMLElement>(`.rail-list [data-bot="${CSS.escape(id)}"]`)?.focus()
+  })
+  const move = (id: string, to: number, focus = true) => {
+    const ids = sorted.map((b) => b.id)
+    const from = ids.indexOf(id)
+    if (from < 0 || to < 0 || to >= ids.length || to === from) return
+    ids.splice(from, 1)
+    ids.splice(to, 0, id)
+    setKept(ids)
+    try {
+      window.localStorage.setItem(ORDER_KEY, JSON.stringify(ids))
+    } catch {}
+    if (focus) refocus.current = id
+    const b = sorted[from]
+    setSaid(`${shown(b)}, place ${to + 1} of ${ids.length} in Pinned Bots`)
+  }
+  return [sorted, move, said] as const
 }
 
 // New Bot, Connect apps: a round icon whose name shows above it on hover (oracle-hover-new-bot, -connect-apps).

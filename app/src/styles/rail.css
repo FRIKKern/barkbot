@@ -31,3 +31,8 @@
    41.3,133.5, i.e. 24.5 from the tile's left and 5 from its top. Fixed size so the stand-in font
    cannot move the box (1 + 16 + 1 + border = 19). */
 .rail-hint { position: absolute; left: 24.5px; top: 5px; box-sizing: border-box; width: 26.5px; height: 19px; padding: 1px 4px; display: grid; place-items: center; border: 0.5px solid var(--wash-04); border-radius: 4px; background: var(--bg-rail); box-shadow: 0 0 0 2px var(--bg-rail); color: var(--ink-66); font-size: 11px; font-weight: 425; line-height: 16px; letter-spacing: 0.11px; white-space: nowrap; pointer-events: none; }
+
+/* A pinned bot dragged over another's place: a line where it will land. */
+.rail-list [role='listitem'] { position: relative; }
+.rail-drop::before { content: ''; position: absolute; left: 6px; right: 6px; top: -5px; height: 2px; border-radius: 1px; background: var(--ink-64); pointer-events: none; }
+.rail-drop-after::before { top: auto; bottom: -5px; }
