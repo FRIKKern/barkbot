@@ -23,6 +23,7 @@ import { panelCurve } from './lib/panel-curve.mjs';
 import { panelStill } from './lib/panel-still.mjs';
 import { cmdHints, cmdHintsTen } from './lib/cmd-hints.mjs';
 import { cmdSwitch } from './lib/cmd-switch.mjs';
+import { newBotSameName } from './lib/new-bot-same-name.mjs';
 import { railNewTab } from './lib/rail-new-tab.mjs';
 import { railArrows } from './lib/rail-arrows.mjs';
 import { panelKept } from './lib/panel-kept.mjs';
@@ -1307,6 +1308,8 @@ else {
   await open(`${base}/?bot=${ADA}`); await until(async () => (await live()).header === 'Ada' && !!(await tileOf('Bea')), 15000, "Ada's page with eight bots").catch(() => {}); await wait(300);
   await previewEdge({ check, precondition, ev, mouse, wait, until, page, second: 'Ada', last: 'Bea' });
   PLAIN.forEach((id) => stub.prefs.delete(`barkbot.bot.${id}`)); stub.prefs.set('barkbot.bots', pairKept);
+  // Typing ada in Create new Bot with Ada in the rail says she is there already, and Create stays on; Ada2 clears it (new-bot-same-name.mjs).
+  await newBotSameName({ check, precondition, ev, open, base, until, wait, click, key, page, id: BEA });
   // ⌘2 opens the second bot (Ada) from Bea's page; ⌘5 and a bare 2 change nothing (cmd-switch.mjs).
   await cmdSwitch({ check, precondition, ev, open, base, until, wait, page, second: ADA, third: BEA });
   // A Command-click, a Ctrl-click or a middle click on Bea's tile from Ada's page opens one new tab for her ?bot=, and Ada stays here; a plain click picks Bea (rail-new-tab.mjs).

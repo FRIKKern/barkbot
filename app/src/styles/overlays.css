@@ -67,6 +67,8 @@
 .new-bot-preview { align-self: center; width: 96px; height: 96px; display: grid; place-items: center; }
 .shape { fill: currentColor; }
 .new-bot-name { height: 35px; width: 100%; padding: 0 12px; border: 0.5px solid var(--wash-10); border-radius: 8px; font-size: 13px; line-height: 18px; outline: none; }
+/* A typed name another bot already has: a quiet line under the field (ours; the oracle has none). */
+.new-bot-same { margin-top: -8px; font-size: 12px; line-height: 16px; color: var(--ink-64); }
 .new-bot-looks { display: flex; flex-direction: column; gap: 12px; }
 .shapes { padding: 6px 0; display: flex; flex-direction: column; gap: 8px; }
 .shape-row { display: flex; justify-content: center; gap: 8px; }

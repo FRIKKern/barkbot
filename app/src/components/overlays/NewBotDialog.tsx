@@ -25,8 +25,12 @@ const BLANK = {name: '', shape: 'hex', colour: 'Blue'}
 let draft = BLANK
 
 // `pick`: the shape and colour it opens on (a gate scene passes its capture's, which wins over a draft).
-export function NewBotDialog({onClose, onCreate, pick}: {onClose?: () => void; onCreate?: CreateBot; pick?: {shape: string; colour: string}}) {
+// `names`: the names of the bots already in the rail. A typed name that is one of them (trimmed, case
+// aside) says so in a quiet line under the field; Create stays on, as two bots may share a name.
+export function NewBotDialog({onClose, onCreate, pick, names = []}: {onClose?: () => void; onCreate?: CreateBot; pick?: {shape: string; colour: string}; names?: string[]}) {
   const [name, setName] = useState(draft.name)
+  const typed = name.trim().toLowerCase()
+  const same = typed ? names.find((n) => n.trim().toLowerCase() === typed) : undefined
   const keep = (d: Partial<typeof draft>) => (draft = {...draft, ...d})
   const [creating, setCreating] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
@@ -80,6 +84,7 @@ export function NewBotDialog({onClose, onCreate, pick}: {onClose?: () => void; o
               className="new-bot-name"
               autoFocus
               maxLength={200}
+              aria-describedby={same ? 'new-bot-same' : undefined}
               readOnly={!!retry}
               value={name}
               onChange={(e) => {
@@ -92,6 +97,11 @@ export function NewBotDialog({onClose, onCreate, pick}: {onClose?: () => void; o
                 void create()
               }}
             />
+            {same && (
+              <span id="new-bot-same" className="new-bot-same" aria-live="polite">
+                You already have a bot named {same.trim()}
+              </span>
+            )}
             <CharacterLooks
               shape={shape}
               colour={colour}
