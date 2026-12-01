@@ -1,6 +1,6 @@
 // The details panel (aside "Conversation details", 720..1040): the bot, its tabs, and the
 // Activity cards: Suggested, Computer, Voice chat, and Open work (the pull requests the bot linked). Library lists the conversation's pictures and
-// files (newest first, by name) or its empty state, and has a Search button in its header (1.3.0).
+// files and the web pages the bot linked (newest first, by name) or its empty state, and has a Search button in its header (1.3.0).
 // Grok 1.2.3 (decision 0010): Suggested holds Create a routine only (Add to Slack is gone), and
 // Voice chat has two rows: Voice, a button reading "<voice> <speed>" that opens the Voice dialog
 // with its Speed slider, and Language.
@@ -10,6 +10,7 @@ import type {Bubble} from '../chat/useConversation'
 import {opened} from './Transcript'
 import {numberSame} from './fileNumbers'
 import {openWork} from '../chat/openWork'
+import {webLinks} from '../chat/links'
 import {OpenViewer} from './Viewer'
 import {Icon} from './Composer'
 import {Face, Pick, Row, Section, VoicePick, blankName, fit} from './parts'
@@ -73,11 +74,11 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
   // Library's arrows: Down in the search field moves to the first match; Up and Down walk the items
   // (a disabled one is skipped), and Up from the first goes back to the field, its words kept.
   const list = useRef<HTMLUListElement>(null)
-  const items = () => [...(list.current?.querySelectorAll<HTMLButtonElement>('.library-item:not(:disabled)') ?? [])]
+  const items = () => [...(list.current?.querySelectorAll<HTMLElement>('.library-item:not(:disabled)') ?? [])]
   const listKey = (e: KeyboardEvent<HTMLUListElement>) => {
     if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
     const all = items()
-    const at = all.indexOf(e.target as HTMLButtonElement)
+    const at = all.indexOf(e.target as HTMLElement)
     if (at < 0) return
     e.preventDefault()
     if (e.key === 'ArrowUp' && at === 0) field.current?.focus()
@@ -156,7 +157,9 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
         {library ? (
           <div role="tabpanel" aria-labelledby={`${ids}-library`} className="tabpanel library">
             {(() => {
-              const shown = libraryItems(bubbles).filter((it) => it.name.toLowerCase().includes(query.trim().toLowerCase()))
+              // A link matches by its name or its address.
+              const q = query.trim().toLowerCase()
+              const shown = libraryItems(bubbles).filter((it) => it.name.toLowerCase().includes(q) || !!it.href?.toLowerCase().includes(q))
               if (shown.length === 0)
                 return (
                   <div className="library-empty">
@@ -170,6 +173,18 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
               return (
                 <ul ref={list} className="library-items" onKeyDown={listKey}>
                   {shown.map((it) => {
+                    // A link is a link: it opens its page in a new tab with no opener.
+                    if (it.href)
+                      return (
+                        <li key={it.key}>
+                          <a className="library-item" href={it.href} target="_blank" rel="noopener noreferrer" aria-label={`Open ${it.name}`} title={it.href}>
+                            <span className="library-thumb" aria-hidden="true">
+                              <Icon d="M7 9a2.5 2.5 0 0 0 3.5 0l2-2a2.5 2.5 0 0 0-3.5-3.5l-.5.5M9 7a2.5 2.5 0 0 0-3.5 0l-2 2A2.5 2.5 0 0 0 7 12.5l.5-.5" />
+                            </span>
+                            <bdi className="library-name">{it.name}</bdi>
+                          </a>
+                        </li>
+                      )
                     // A picture opens in the viewer at its place in its message; a file as its card opens it.
                     const src = it.picture && picture?.(it.id ?? '')
                     const href = !it.picture && it.id && picture ? opened(picture(it.id), it.sent) : null
@@ -259,21 +274,30 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
   )
 }
 
-// The conversation's pictures and files, newest first: later messages first, and within a message
-// its last item first. A picture is named as it was sent ("image" when it has no name). Files of one
-// message that share a name read numbered, as their cards do (fileNumbers.ts); `sent` is the name
+// The conversation's pictures, files and the bot's web links (links.ts), newest first: later messages
+// first, and within a message its last item first (a reply's links after its pictures and files).
+// A picture is named as it was sent ("image" when it has no name). Files of one message that share
+// a name read numbered, as their cards do (fileNumbers.ts); `sent` is the name
 // as sent, which the file still opens and downloads under.
-type LibraryItem = {key: string; name: string; sent: string; id?: string; picture: boolean; bubble: Bubble; at: number}
+// A link has `href` (its page) and no `id`.
+type LibraryItem = {key: string; name: string; sent: string; id?: string; href?: string; picture: boolean; bubble: Bubble; at: number}
 function libraryItems(bubbles: Bubble[]): LibraryItem[] {
+  const links = new Map<number, LibraryItem[]>()
+  // webLinks is newest first, so putting each in front puts a reply's links back in the order it wrote them.
+  for (const l of webLinks(bubbles)) {
+    const b = bubbles[l.at]
+    links.set(l.at, [{key: `${b.key} l ${l.key}`, name: l.name, sent: l.name, href: l.href, picture: false, bubble: b, at: 0}, ...(links.get(l.at) ?? [])])
+  }
   const all: LibraryItem[] = []
-  for (const b of bubbles) {
+  bubbles.forEach((b, n) => {
     ;(b.images ?? []).forEach((id, i) => {
       const name = b.imageNames?.[i] || 'image'
       all.push({key: `${b.key} p${i}`, name, sent: name, id, picture: true, bubble: b, at: i})
     })
     const files = b.files ?? []
     numberSame(files).forEach((f, i) => all.push({key: `${b.key} f${i}`, name: f.name, sent: files[i].name, id: f.id, picture: false, bubble: b, at: i}))
-  }
+    all.push(...(links.get(n) ?? []))
+  })
   return all.reverse()
 }
 

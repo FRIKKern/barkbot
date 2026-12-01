@@ -8,6 +8,10 @@ export type OpenWork = {key: string; label: string; href: string}
 // the row's href below is always the https://github.com/ form.
 const WORK = /https?:\/\/(?:www\.)?github\.com\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)\/(pull|issues)\/(\d+)/gi
 
+// Whether a whole URL is one of Open work's pull requests or issues (Library's links leave those to it).
+const WHOLE = new RegExp(`^${WORK.source}(?:[/?#].*)?$`, 'i')
+export const isOpenWork = (url: string) => WHOLE.test(url)
+
 // GitHub's short form, owner/repo#123, as the bot writes in summaries. Not inside a word, a path or
 // a URL, and not a bare #123 (no repo to open it in).
 const REF = /(?<![\w./:@#-])([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)#(\d+)(?![\w-])/g
