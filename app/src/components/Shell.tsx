@@ -15,7 +15,7 @@ import {OpenViewer, Viewer, type Viewing} from './Viewer'
 import type {LookField} from '../chat/looks'
 import type {Voice, VoiceField} from '../chat/voice'
 import type {Bubble} from '../chat/useConversation'
-import {shareText} from '../chat/share'
+import {copyText, shareText} from '../chat/share'
 import {Tooltip} from './tips'
 
 /** A bot as the page knows it: by its id; the name is only its label, so two bots may share one.
@@ -172,8 +172,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
       shareTimer.current = setTimeout(() => setShareNote(null), 1500)
     }
     if (!text) return say('Nothing to share yet')
-    if (!navigator.clipboard) return say('Could not copy')
-    navigator.clipboard.writeText(text).then(() => say('Copied'), () => say('Could not copy'))
+    void copyText(text).then((ok) => say(ok ? 'Copied' : 'Could not copy'))
   }
   const pick = (id: string) => {
     setPicked(id)
