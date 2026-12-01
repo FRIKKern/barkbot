@@ -1,7 +1,8 @@
 // The picture viewer: a press on a message's picture tile opens it over the conversation, at that
 // picture (fixtures/states/oracle-picture-viewer.json: the second tile, "2 / 5"; -rest.json: the +3
 // tile opens the third, "3 / 5"). It covers everything right of the rail. Over the pictures: the
-// picture's name in a pill, Mark up, Download and Back to chat; under it the name and place, a strip
+// picture's name in a pill, Copy image (ours: the picture on the clipboard as PNG), Mark up, Download
+// and Back to chat; under it the name and place, a strip
 // of all the message's pictures, and a composer about this picture: Enter sends its words with this
 // picture, by id, as one message, and the viewer closes. Mark up is drawn only (A2).
 import {createContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent} from 'react'
@@ -45,6 +46,8 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   // the picture shown only: stepping away and back asks for it again.
   const [failed, setFailed] = useState<string | null>(null)
   const broken = !!src && failed === src
+  // What Copy image last said (Copied, Could not copy), shown on it for 2 s; null: its own name.
+  const [copied, setCopied] = useState<string | null>(null)
   const zoomed = zoomable && zoomAt === at
   // A picture that no longer outgrows the stage lets go of its zoom too.
   const measure = (img: HTMLImageElement) => {
@@ -132,6 +135,7 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   useEffect(() => {
     setZoomAt((z) => (z === at ? z : null))
     setFailed(null)
+    setCopied(null)
     if (!moved.current) { moved.current = true; return }
     setSaid(`${name}, ${at + 1} of ${total}`)
     root.current?.querySelector('.viewer-thumb.on')?.scrollIntoView({block: 'nearest', inline: 'nearest'})
@@ -156,6 +160,40 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
     a.download = saveName(name, viewing.kinds?.[at])
     a.click()
   }
+  // Copy image: the picture by the same route, as PNG (the clipboard takes image/png), drawn to PNG
+  // first when it is another type. The bytes go to ClipboardItem as a promise, so the press still
+  // counts as the person's own. Copied (or Could not copy, where the browser refuses) shows on the
+  // button for 2 s and is said through the viewer's polite status.
+  const copyTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(copyTimer.current), [])
+  const copy = async () => {
+    if (!src || broken) return
+    const shown = (word: string) => {
+      setCopied(word)
+      setSaid(word)
+      clearTimeout(copyTimer.current)
+      copyTimer.current = setTimeout(() => setCopied(null), 2000)
+    }
+    try {
+      const png = (async () => {
+        const res = await fetch(src)
+        if (!res.ok) throw new Error(`picture ${res.status}`)
+        const blob = await res.blob()
+        if (blob.type === 'image/png') return blob
+        const bmp = await createImageBitmap(blob)
+        const c = document.createElement('canvas')
+        c.width = bmp.width
+        c.height = bmp.height
+        c.getContext('2d')?.drawImage(bmp, 0, 0)
+        return await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('no png'))), 'image/png'))
+      })()
+      await navigator.clipboard.write([new ClipboardItem({'image/png': png})])
+      await png
+      shown('Copied')
+    } catch {
+      shown('Could not copy')
+    }
+  }
   return (
     <div className="viewer" role="dialog" aria-modal="true" aria-labelledby="viewer-name" ref={root} onKeyDown={wrap}>
       <div className="viewer-top">
@@ -163,6 +201,10 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
           <span id="viewer-name">{name}</span>
         </span>
         <div className="viewer-actions">
+          {/* Left of Mark up, so the oracle's three rounds keep their places (the row grows left). */}
+          <button className="viewer-round viewer-copy" aria-label={copied ?? 'Copy image'} title={copied ?? 'Copy image'} onClick={copy} disabled={broken}>
+            <Icon d={copied === 'Copied' ? 'M3.5 8.5l3 3 6-7' : 'M5.5 5.5h7v7h-7zM3.5 10.5v-7h7'} />
+          </button>
           <button className="viewer-round" aria-label="Mark up image" aria-disabled="true">
             <Icon d="M10.5 3l2.5 2.5-7 7H3.5V10zM9 4.5L11.5 7" />
           </button>
