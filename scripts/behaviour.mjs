@@ -31,6 +31,7 @@ import { pickerPick } from './lib/picker-pick.mjs';
 import { avatarPencil } from './lib/avatar-pencil.mjs';
 import { librarySearch } from './lib/library-search.mjs';
 import { panelEscape } from './lib/panel-escape.mjs';
+import { previewKeys } from './lib/preview-keys.mjs';
 import { settingsOpens } from './lib/settings-opens.mjs';
 import { connectFilter } from './lib/connect-filter.mjs';
 import { panelNarrow } from './lib/panel-narrow.mjs';
@@ -609,6 +610,10 @@ await panelEscape({ check, precondition, ev, open, base, until, key, wait });
 // ── Settings opens from Command+comma and from the Bot's computer card (items F4, F13, F14) ──
 console.log("Behaviour · Settings opens from Command+comma and from the Bot's computer card");
 await settingsOpens({ check, precondition, ev, open, base, until, key, wait, page });
+
+// ── Escape and Command+comma still work while a bot's chat preview is up (tips.tsx Preview) ──
+console.log("Behaviour · Escape and Command+comma work while a bot's chat preview is up");
+await previewKeys({ check, precondition, ev, open, base, until, key, wait, page, mouse });
 
 // ── Connect apps: the search and a category narrow the apps shown (oracle-connect-apps) ──
 console.log('Behaviour · Connect apps search and categories narrow the list (oracle-connect-apps)');

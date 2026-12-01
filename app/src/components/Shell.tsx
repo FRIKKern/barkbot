@@ -93,7 +93,8 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
-      if (document.querySelector('[role=dialog], [role=menu], [role=listbox]')) return
+      // A bot's chat preview (the pointer on its rail tile) is a dialog that takes no keys.
+      if (document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
       if (narrow) setNarrowOpen(false)
       else setWanted(false)
     }

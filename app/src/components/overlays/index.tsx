@@ -154,11 +154,12 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
     // stays open; with nothing open here it is left for the page. An Escape that ends an input
     // method's composition drops the candidate word only.
     // Command+comma opens Settings on General, as a Mac app's Settings… does; not while a dialog,
-    // menu or list is open (here or elsewhere, the picture viewer) or an input method is composing.
+    // menu or list is open (here or elsewhere, the picture viewer; a bot's chat preview is none) or an
+    // input method is composing.
     // Close dialog or Escape gives focus back to what had it.
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key === ',' && e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
-        if (e.isComposing || openNow.current || document.querySelector('[role=dialog], [role=menu], [role=listbox]')) return
+        if (e.isComposing || openNow.current || document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
         e.preventDefault()
         const had = document.activeElement as HTMLElement | null
         const was = had && had !== document.body ? had : null
