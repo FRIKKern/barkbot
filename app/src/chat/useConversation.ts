@@ -6,6 +6,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {answerApproval, answerQuestion, sendMessage, uploadAttachment, type AttachmentRef} from './api'
 import {NOT_OWN} from './notOwn'
+import type {ToolSeen} from './turns'
 
 export type Bubble = {
   key: string
@@ -262,6 +263,9 @@ export const barkpark: Transport = {
  *  conversation opens no fleet stream of its own; left out, it opens `transport.fleet` (Gate B). */
 export function useConversation(sessionId: string | null, transport: Transport = barkpark, fleetState?: BotState) {
   const [bubbles, setBubbles] = useState<Bubble[]>([])
+  // Each tool the working line named in this conversation, while the page was open (Activity's Turns card).
+  const [tools, setTools] = useState<ToolSeen[]>([])
+  const used = useCallback((name: string) => setTools((t) => [...t, {name, at: Date.now()}]), [])
   const [working, setWorking] = useState<Working>(null)
   const [error, setError] = useState<string | null>(null)
   const [ask, setAsk] = useState<Ask | null>(null)
@@ -344,6 +348,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
 
   useEffect(() => {
     setBubbles([])
+    setTools([])
     setWorking(null)
     setAsk(null)
     answered.current = null // another conversation: an answer given in the last one stays there
@@ -443,7 +448,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         return
       }
       if (f.type === 'assistant') {
-        for (const c of (f.message?.content ?? []) as Frame[]) if (c.type === 'tool_use') show(toolLabel(c.name, c.input))
+        for (const c of (f.message?.content ?? []) as Frame[]) if (c.type === 'tool_use') used(String(c.name)), show(toolLabel(c.name, c.input))
         return
       }
       if (f.type === 'result') {
@@ -515,7 +520,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         case 'item_started': {
           const it = ev.native?.params?.item
           part()
-          if (it?.type !== 'text' && typeof it?.name === 'string') show(toolLabel(it.name, it.input))
+          if (it?.type !== 'text' && typeof it?.name === 'string') used(it.name), show(toolLabel(it.name, it.input))
           return
         }
         case 'item_completed': {
@@ -585,7 +590,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       if (leave.current) clearTimeout(leave.current)
       if (typing.current !== null) cancelAnimationFrame(typing.current), (typing.current = null)
     }
-  }, [sessionId, transport, land, show, resume, typingSoon, end, outside, take])
+  }, [sessionId, transport, land, show, resume, typingSoon, end, outside, take, used])
   // The page's fleet stream says this bot's state changed.
   useEffect(() => {
     if (outside && sessionId) take(fleetState ?? null)
@@ -760,5 +765,5 @@ export function useConversation(sessionId: string | null, transport: Transport =
 
   const picture = useCallback((id: string) => (sessionId && transport.picture ? transport.picture(sessionId, id) : null), [sessionId, transport])
 
-  return {bubbles, working, botState, error, ready, stopped, send, giveBack, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
+  return {bubbles, tools, working, botState, error, ready, stopped, send, giveBack, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
 }

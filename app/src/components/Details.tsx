@@ -1,5 +1,5 @@
 // The details panel (aside "Conversation details", 720..1040): the bot, its tabs, and the
-// Activity cards: Suggested, Computer, Voice chat, and Open work (the pull requests the bot linked). Library lists the conversation's pictures and
+// Activity cards: Suggested, Computer, Voice chat, Open work (the pull requests the bot linked), and Turns. Library lists the conversation's pictures and
 // files (newest first, by name) or its empty state, and has a Search button in its header (1.3.0).
 // Grok 1.2.3 (decision 0010): Suggested holds Create a routine only (Add to Slack is gone), and
 // Voice chat has two rows: Voice, a button reading "<voice> <speed>" that opens the Voice dialog
@@ -10,6 +10,8 @@ import type {Bubble} from '../chat/useConversation'
 import {opened} from './Transcript'
 import {numberSame} from './fileNumbers'
 import {openWork} from '../chat/openWork'
+import type {ToolSeen} from '../chat/turns'
+import {Turns} from './Turns'
 import {OpenViewer} from './Viewer'
 import {Icon} from './Composer'
 import {Face, Pick, Row, Section, VoicePick, blankName, fit} from './parts'
@@ -21,7 +23,7 @@ import {Tooltip, useHover} from './tips'
 // scene passes none, so its Library keeps the captured empty state).
 // `suggestedHidden`, `onHide`: whether the account hid the Suggested card, and how Hide saves that
 // (the live page's kept pref; a gate scene passes neither, so every captured state keeps the card).
-export function Details({scene, name, between, onRename, onClose, bubbles = [], picture, suggestedHidden, onHide}: {scene: Scene; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; bubbles?: Bubble[]; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
+export function Details({scene, name, between, onRename, onClose, bubbles = [], tools, picture, suggestedHidden, onHide}: {scene: Scene; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; bubbles?: Bubble[]; tools?: ToolSeen[]; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
   const active = scene.active ?? ''
   const openBot = scene.bots.find((b) => b.id === active)
   const view = useContext(OpenViewer)
@@ -252,6 +254,7 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
                 </Section>
               )
             })()}
+            <Turns bubbles={bubbles} tools={tools} />
           </div>
         )}
       </div>
