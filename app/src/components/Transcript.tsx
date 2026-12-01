@@ -1,6 +1,6 @@
 // The conversation: a time row, the bubbles, and the working line, pinned to the bottom while
 // anything lands (measured on the oracle: 0 pt from the bottom on every frame).
-import {Fragment, useLayoutEffect, useRef, type ReactNode} from 'react'
+import {Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
 import type {Answers, Ask, Bubble, Working} from '../chat/useConversation'
 import {filler} from '../chat/turn'
 import {AnsweredCard, FileCard, PictureTiles, QuestionCard, scenePictureName} from './Cards'
@@ -133,6 +133,43 @@ function blocks(text: string): Block[] {
   return out.length ? out : [{kind: 'p', text: ''}]
 }
 
+// A reply's code block, with a Copy button at its top right, shown on hover or focus (styles/transcript.css):
+// a press puts the block's own text on the clipboard (no fences, newlines kept) and reads Copied for 2 s.
+function CodeBlock({text}: {text: string}) {
+  const [copied, setCopied] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text)
+    } catch {
+      // No clipboard API (an insecure page) or it was refused: a hidden textarea and the old copy command.
+      const area = document.createElement('textarea')
+      area.value = text
+      area.setAttribute('readonly', '')
+      area.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none'
+      document.body.append(area)
+      area.select()
+      const ok = document.execCommand('copy')
+      area.remove()
+      if (!ok) return
+    }
+    setCopied(true)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setCopied(false), 2000)
+  }
+  return (
+    <div className="code-box">
+      <pre>
+        <code>{text}</code>
+      </pre>
+      <button type="button" className="code-copy" aria-label="Copy code" onClick={copy}>
+        {copied ? 'Copied' : 'Copy'}
+      </button>
+    </div>
+  )
+}
+
 // A reply's paragraphs, lists and code blocks, with its marks. Your own message stays as typed.
 // A gate scene holds only paragraphs, so its heights still fall one to a paragraph.
 function Rich({text, heights}: {text: string; heights?: number[]}) {
@@ -144,9 +181,7 @@ function Rich({text, heights}: {text: string; heights?: number[]}) {
             <Inline text={b.text} />
           </p>
         ) : b.kind === 'pre' ? (
-          <pre key={i}>
-            <code>{b.text}</code>
-          </pre>
+          <CodeBlock key={i} text={b.text} />
         ) : b.kind === 'ul' ? (
           <ul key={i}>
             {b.items.map((t, j) => (
