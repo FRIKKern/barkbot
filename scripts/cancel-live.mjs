@@ -43,7 +43,7 @@ const SESSION = opt('session'), SSH = opt('ssh'), KEY = opt('ssh-key');
 const HOST = process.env.BARKBOT_HOST_NAME || 'BarkBot Mac';
 const LIVE = process.env.BARKBOT_LIVE_DIR ? ['parity', 'live', process.env.BARKBOT_LIVE_DIR] : ['parity', 'live'];
 const MESSAGE = 'Count from 1 to 400, one number per line, each followed by one word that rhymes with it. No tools.';
-const TEXT_MS = 90000, END_MS = 2000, SETTLE_MS = 3000;
+const TEXT_MS = Number(process.env.BARKBOT_CANCEL_TEXT_MS) || 90000, END_MS = 2000, SETTLE_MS = 3000;
 const stopWith = (why) => { console.error(`Live cancel: failed: ${why}`); process.exit(1); };
 if (!SESSION || !SSH) stopWith('needs --session <id> and --ssh <user@ip>');
 
@@ -120,15 +120,23 @@ let t0 = 0;
 
 t0 = Date.now();
 await call(`/v1/chat/sessions/${encodeURIComponent(SESSION)}/messages`, { method: 'POST', body: JSON.stringify({ content: MESSAGE }) });
+// Ours: this check's message is the conversation's newest user row and the only one added since
+// it began (null), else why not. Both the timeout below and the interrupt after text ask it.
+const notOurs = (users) => {
+  const newest = users.at(-1);
+  return users.length === users0 + 1 && (newest?.content ?? newest?.source_markdown) === MESSAGE ? null
+    : `${users.length - users0} user message(s) added since the check began, the newest ${newest ? 'not' : 'none'} this check's`;
+};
 const timeout = (ms) => new Promise((ok) => setTimeout(() => ok('timeout'), ms));
 const textWait = await Promise.race([textOnce, closedOnce, timeout(TEXT_MS)]);
 if (textWait === 'closed') stopWith(closedLine());
 if (textWait === 'timeout') {
-  // A turn that started after the send is this check's own (the conversation was idle before it):
-  // stop it, or it keeps counting on the computer and the next run finds the conversation busy.
+  // A turn that started after the send and runs this check's message is its own: stop it, or it keeps
+  // counting on the computer. Another client's message sent in the gap runs a turn that is not ours.
   let stopped = ended ? `the turn already ended (${ended.type}), nothing to interrupt` : 'no turn started, nothing to interrupt';
   if (seen.some((s) => s[1] === 'turn_started') && !ended) {
-    stopped = await bp.call(`/v1/chat/sessions/${encodeURIComponent(SESSION)}/interrupt`, { method: 'POST', body: '{}' })
+    const notMine = notOurs(await userRows());
+    stopped = notMine ? `not interrupted: the running turn may not be ours (${notMine})` : await bp.call(`/v1/chat/sessions/${encodeURIComponent(SESSION)}/interrupt`, { method: 'POST', body: '{}' })
       .then(() => 'its turn interrupted', (e) => `its turn could not be interrupted: ${e.message}`);
   }
   stopWith(`no text within ${TEXT_MS / 1000} s (event kinds: ${kinds()}); ${stopped}`);
@@ -138,10 +146,9 @@ const busy = children();
 // Ours to stop: a turn started since the send and none ended, and the conversation's newest user
 // row is this check's message, the only one added since it began.
 const starts = seen.filter((x) => x[1] === 'turn_started').length;
-const users = await userRows();
-const newest = users.at(-1);
 if (starts < 1 || ended) stopWith(`the running turn may not be ours: ${starts} turn_started since the send, ${ended ? 'and a turn already ended' : 'none ended'}`);
-if (users.length !== users0 + 1 || (newest?.content ?? newest?.source_markdown) !== MESSAGE) stopWith(`the running turn may not be ours: ${users.length - users0} user message(s) added since the check began, the newest ${newest ? 'not' : 'none'} this check's`);
+const notMine = notOurs(await userRows());
+if (notMine) stopWith(`the running turn may not be ours: ${notMine}`);
 const textBefore = textChars, sentAt = Date.now();
 await call(`/v1/chat/sessions/${encodeURIComponent(SESSION)}/interrupt`, { method: 'POST', body: '{}' });
 const endWait = await Promise.race([endOnce, closedOnce, timeout(END_MS)]);

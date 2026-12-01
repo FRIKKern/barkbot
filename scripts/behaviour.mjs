@@ -18,6 +18,7 @@ import { createHash } from 'node:crypto';
 import { connect } from './oracle/cdp.mjs';
 import { path } from './lib/data.mjs';
 import { queueProbe } from './lib/queue-probe.mjs';
+import { cancelOwn } from './lib/cancel-own.mjs';
 import { overlayKeys } from './lib/overlay-keys.mjs';
 import { panelCurve } from './lib/panel-curve.mjs';
 import { panelStill } from './lib/panel-still.mjs';
@@ -1992,8 +1993,8 @@ else {
   // The failure line goes once the bot starts its next turn (a send from another tab, a retry that works).
   say('turn_started'); say('item_started', textItem); say('text_delta', { native: { delta: 'It works now.' } }); say('item_completed', textItem); say('turn_completed');
   await until(async () => (await replies()).length > 3, 5000, 'the next turn\'s reply').catch(() => {});
-  const after = { replies: await replies(), line: await ev(() => document.querySelector('.chat-error')?.textContent ?? null) };
-  check('an error event then a turn_started and a reply leave no failure line (control: the line showed before, and a refused answer\'s line stays)', /failed on purpose/.test(cutShort.line ?? '') && after.replies.length === 4 && after.replies[3] === 'It works now.' && after.line === null, after);
+  const recovered = { replies: await replies(), line: await ev(() => document.querySelector('.chat-error')?.textContent ?? null) };
+  check('an error event then a turn_started and a reply leave no failure line (control: the line showed before, and a refused answer\'s line stays)', /failed on purpose/.test(cutShort.line ?? '') && recovered.replies.length === 4 && recovered.replies[3] === 'It works now.' && recovered.line === null, recovered);
 
   // The bot's own summary of the turn (Barkpark #26296: event runtime, kind status, once a turn
   // after turn_started and before the first text): the working line says it, as plain words.
@@ -3598,6 +3599,9 @@ else {
 
 console.log('Behaviour · the bot-record queue on its own (the app\'s bots.ts in this Node process, task-2ad4f1be48ff7f4d)');
 await queueProbe({ check, path });
+
+console.log('Behaviour · cancel-live interrupts only its own turn when no text comes (a stand-in Barkpark and ssh, no page)');
+await cancelOwn({ check });
 
 console.log(failed ? `Behaviour: ${failed} of ${ran} rules fail` : `Behaviour: all ${ran} rules hold`);
 process.exit(failed ? 1 : 0);
