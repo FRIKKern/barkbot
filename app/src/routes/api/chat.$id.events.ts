@@ -2,7 +2,7 @@ import {createFileRoute} from '@tanstack/react-router'
 import {bpStream, historyCursor, StreamOpenTimeout} from '../../server/barkpark'
 import {requireOwnSessionRoute} from '../../server/own-session'
 
-const OPEN = new TextEncoder().encode(': open\n\n')
+const OPEN = new TextEncoder().encode(': open\nretry: 1000\n\n')
 
 // GET /api/chat/<session>/events: Barkpark's event stream for one conversation, passed through
 // with the server's token. History first (event: message, id = seq), then the live run: a bot's
@@ -36,6 +36,8 @@ export const Route = createFileRoute('/api/chat/$id/events')({
         // later on a conversation with no rows, and a passed-through body reaches the browser only
         // with its first chunk: the page's stream opened 30 s late, and a first message gave up at
         // OPEN_MS (task-7ec7bb04a1125c4d). A comment line first opens it now; EventSource ignores it.
+        // Its retry line: a dropped stream (a deploy, a reset link) opens again about 1 s later with
+        // its Last-Event-ID, not after the browser's default of about 3 s.
         const body = up.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({start: (c) => c.enqueue(OPEN)}))
         return new Response(body, {headers: {'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive'}})
       },

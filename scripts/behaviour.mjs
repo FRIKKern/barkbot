@@ -161,6 +161,7 @@ import { openWorkOne } from './lib/open-work-one.mjs';
 import { openWorkMore } from './lib/open-work-more.mjs';
 import { streamReopen } from './lib/stream-reopen.mjs';
 import { streamNotEvents } from './lib/stream-not-events.mjs';
+import { streamRetry } from './lib/stream-retry.mjs';
 import { computerWorking } from './lib/computer-working.mjs';
 import { statusHidden } from './lib/status-hidden.mjs';
 import { suggestedHide } from './lib/suggested-hide.mjs';
@@ -384,7 +385,7 @@ await new Promise((ok) => httpServer((req, res) => {
           if (stub.fleet) res.write(`event: snapshot\ndata: ${JSON.stringify({ sessions: stub.sessions.map((x) => ({ session_id: x.id, agent_state: stub.stateBy.get(x.id) ?? stub.fleet, ts: null, title: x.title ?? null })) })}\n\n`);
         }
         else if (!quiet && req.headers['last-event-id'] !== undefined) (stub.rowsBy.get(req.url.split('/')[4]) ?? stub.rows).forEach((r) => res.write(`id: ${r.seq}\nevent: message\ndata: ${JSON.stringify(r)}\n\n`));
-        if (req.url !== '/v1/chat/events') { stub.opened.push(req.url.split('/')[4]); stub.streams.push(res); res.on('close', () => stub.streams.splice(stub.streams.indexOf(res), 1)); }
+        if (req.url !== '/v1/chat/events') { stub.opened.push(req.url.split('/')[4]); (stub.lastIds ??= []).push(req.headers['last-event-id'] ?? null); stub.streams.push(res); res.on('close', () => stub.streams.splice(stub.streams.indexOf(res), 1)); }
       };
       const sid = req.url.split('/')[4];
       // `holdHeaders`: that many connects to a conversation's stream send their headers only 10 s late, counted in headersHeld.
@@ -1747,6 +1748,8 @@ else {
   await streamReopen({ check, stub, ev, open, base, until, wait, page, key });
   // A conversation stream answered 200 with JSON reaches the browser as 502 and opens again (lib/stream-not-events.mjs).
   await streamNotEvents({ check, stub, ev, open, base, until, wait });
+  // A dropped conversation stream opens again within about a second (lib/stream-retry.mjs).
+  await streamRetry({ check, stub, ev, open, base, until, wait });
   // A closed fleet stream opens again at once on an online event or the tab shown (lib/fleet-wake.mjs).
   await fleetWake({ check, stub, ev, open, base, until, wait });
 
