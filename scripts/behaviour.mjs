@@ -53,6 +53,7 @@ import { settingsOpens } from './lib/settings-opens.mjs';
 import { settingsOpenApps } from './lib/settings-open-apps.mjs';
 import { settingsEmpty } from './lib/settings-empty.mjs';
 import { settingsArrows } from './lib/settings-arrows.mjs';
+import { settingsLast } from './lib/settings-last.mjs';
 import { forcedColors } from './lib/forced-colors.mjs';
 import { connectFilter } from './lib/connect-filter.mjs';
 import { connectCategorySearch } from './lib/connect-category-search.mjs';
@@ -766,6 +767,10 @@ await settingsEmpty({ check, precondition, ev, open, base, until, key, wait, pag
 // ── Settings' sidebar answers Up, Down, Home and End and keeps one Tab stop (lib/settings-arrows.mjs) ──
 console.log("Behaviour · Settings' sidebar sections answer Up, Down, Home and End");
 await settingsArrows({ check, precondition, ev, open, base, until, key, wait, page });
+
+// ── Settings reopens on the section it was left on until a reload (lib/settings-last.mjs) ──
+console.log('Behaviour · Settings reopens on the section it was left on, until a reload');
+await settingsLast({ check, precondition, ev, open, base, until, key, wait, page });
 
 // ── In forced colours, switches show their state, picks are outlined and bubbles keep an edge (lib/forced-colors.mjs) ──
 console.log('Behaviour · switches, picks and the conversation stay visible in forced-colours mode');
