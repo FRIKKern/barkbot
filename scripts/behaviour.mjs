@@ -79,6 +79,7 @@ import { quietStream } from './lib/quiet-stream.mjs';
 import { turnEnds } from './lib/turn-ends.mjs';
 import { settingsLive } from './lib/settings-live.mjs';
 import { settingsDevice } from './lib/settings-device.mjs';
+import { settingsAgo } from './lib/settings-ago.mjs';
 import { PINNED_VERSION } from './lib/pinned-version.mjs';
 import { timeRows } from './lib/time-rows.mjs';
 import { replyMarkdown } from './lib/reply-markdown.mjs';
@@ -1470,6 +1471,9 @@ else {
   // mode asks for its plan, then for each step). Nothing may be answered until the person presses.
   console.log("Behaviour · Settings shows the live page's own computer and build (the live page, against the stand-in Barkpark)");
   await settingsLive({ check, precondition, ev, open, base, click, wait, until, stub, host });
+
+  console.log('Behaviour · Settings > Computer names months for a computer not heard from in weeks (the live page, against the stand-in Barkpark)');
+  await settingsAgo({ check, precondition, ev, open, base, click, wait, until, stub, host });
 
   console.log("Behaviour · Settings > Computer names the bot's computer (the live page, against the stand-in Barkpark)");
   await settingsDevice({ check, precondition, ev, open, base, click, wait, until, stub, host });
