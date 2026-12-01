@@ -78,6 +78,7 @@ import { suggestedHide } from './lib/suggested-hide.mjs';
 import { replyNotify } from './lib/reply-notify.mjs';
 import { voiceChat } from './lib/voice-chat.mjs';
 import { botAddress } from './lib/bot-address.mjs';
+import { fleetFrames } from './lib/fleet-frames.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : null);
@@ -1113,6 +1114,8 @@ else {
   const reWorking = await labels();
   check("the fleet stream refused (404) on its first connect: it opens again, and a later flip marks Bea's tile Working with no reload", reFleet.refused === 1 && reFleet.opens === 1 && reWorking.includes('Bea, Working'), { ...reFleet, labels: reWorking });
   stub.refuseFleet = 0; flip(SB, 'idle'); await until(async () => !(await labels()).includes('Bea, Working'), 5000, "Bea's Working to go").catch(() => {});
+  // A fleet frame that does not parse, or lacks session_id or agent_state, is skipped; the next good one applies (fleet-frames.mjs).
+  await fleetFrames({ check, stub, ev, open, base, until, wait, page, key, live, labels, flip, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } });
   // A first message still opening its conversation, then a pick (task-f954370021fb60fb): the
   // message goes once, to the bot it was written to, and never to the bot picked.
   const CLEO = 'c3d4e5f6-a7b8-4c9d-8e0f-1a2b3c4d5e6f';
