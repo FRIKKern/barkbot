@@ -1,6 +1,7 @@
 // Share in the top bar copies the open conversation as plain text: each message as '<who>, <time>:'
 // then its words, a sent file as its name in brackets; a 'Copied' tooltip shows under Share. An
-// answered question copies as its question and the chosen letter and label; a stored picture with no
+// answered question copies as its question under the bot, then 'You, <time>:' over the chosen letter
+// and label (a plain reply still copies under the bot alone); a stored picture with no
 // name copies as [picture]. A message from an earlier year names its year in the time; this year's
 // messages name none.
 // Control: an empty conversation copies nothing and says 'Nothing to share yet'.
@@ -71,10 +72,11 @@ export async function shareCopy({ check, precondition, ev, open, base, until, st
   await until(async () => (await look()).copied?.length === 1, 3000, 'the copy').catch(() => {});
   const asked = await look();
   const qBlocks = (asked.copied?.[0] ?? '').split('\n\n');
-  check('Share of a conversation with an answered question and a nameless stored picture copies the choice line and [picture]',
-    asked.copied?.length === 1 && qBlocks.length === 2
+  check('a stored answered question copies as <bot>, <time>: then its question, and You, <time>: then B. pear (with a nameless stored picture as [picture])',
+    asked.copied?.length === 1 && qBlocks.length === 3
       && /^You, .+:\n\[picture\]\npick one$/.test(qBlocks[0])
-      && /^.+, .+:\nWhich fruit\?\nB\. pear$/.test(qBlocks[1]) && !qBlocks[1].startsWith('You'),
+      && /^.+, .+:\nWhich fruit\?$/.test(qBlocks[1]) && !qBlocks[1].startsWith('You')
+      && /^You, .+:\nB\. pear$/.test(qBlocks[2]),
     { asked, qBlocks });
 
   // A conversation across New Year: last year's row names its year, this year's names none.

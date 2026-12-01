@@ -1,11 +1,13 @@
 // Share's text: the open conversation as plain text, one block per message. Each block opens with
 // '<who>, <time>:' (the time names its year only when that is not this year; only '<who>:' when the
 // row has no readable time), then each sent picture or file as its name in brackets ('[picture]' for
-// a picture with no name), then its words. An answered question's card gives its question and the
-// chosen letter and label. An empty conversation gives '' (Share copies nothing).
+// a picture with no name), then its words. An answered question's card gives its question under the
+// bot, then a 'You, <time>:' block with the chosen letter and label, so a paste shows who chose. An
+// empty conversation gives '' (Share copies nothing).
 import type {Bubble} from './useConversation'
 import {blocks, MARK} from '../components/Transcript'
 
+const head = (who: string, t: string | null) => `${who}${t ? `, ${t}` : ''}:`
 const when = (iso?: string): string | null => {
   if (!iso) return null
   const d = new Date(iso)
@@ -21,8 +23,9 @@ export function shareText(bubbles: Bubble[], bot: string): string {
       const t = when(b.at)
       const names = [...(b.images ?? []).map((_, i) => b.imageNames?.[i] || 'picture'), ...(b.files ?? []).map((f) => f.name)]
       const a = b.answered
-      const lines = [...names.map((n) => `[${n}]`), ...(a ? [a.question, `${a.letter}. ${a.label}`] : []), ...(b.text.trim() ? [b.text.trim()] : [])]
-      return lines.length ? `${who}${t ? `, ${t}` : ''}:\n${lines.join('\n')}` : ''
+      const lines = [...names.map((n) => `[${n}]`), ...(a ? [a.question] : []), ...(b.text.trim() ? [b.text.trim()] : [])]
+      const own = lines.length ? `${head(who, t)}\n${lines.join('\n')}` : ''
+      return a ? [own, `${head('You', t)}\n${a.letter}. ${a.label}`].filter(Boolean).join('\n\n') : own
     })
     .filter(Boolean)
     .join('\n\n')
@@ -82,11 +85,12 @@ export function shareHtml(bubbles: Bubble[], bot: string): string {
       const t = when(b.at)
       const names = [...(b.images ?? []).map((_, i) => b.imageNames?.[i] || 'picture'), ...(b.files ?? []).map((f) => f.name)]
       const q = b.answered
-      const top = [...names.map((n) => `[${n}]`), ...(q ? [q.question, `${q.letter}. ${q.label}`] : [])]
+      const top = [...names.map((n) => `[${n}]`), ...(q ? [q.question] : [])]
       const text = b.text.trim()
       if (!top.length && !text) return ''
       const words = !text ? '' : b.role === 'user' ? `<p>${lines(text)}</p>` : blocks(text).map(block).join('')
-      return `<p><strong>${esc(`${who}${t ? `, ${t}` : ''}:`)}</strong></p>${top.length ? `<p>${lines(top.join('\n'))}</p>` : ''}${words}`
+      const chose = q ? `<p><strong>${esc(head('You', t))}</strong></p><p>${lines(`${q.letter}. ${q.label}`)}</p>` : ''
+      return `<p><strong>${esc(head(who, t))}</strong></p>${top.length ? `<p>${lines(top.join('\n'))}</p>` : ''}${words}${chose}`
     })
     .join('')
 }
