@@ -5,15 +5,21 @@
 // (Transcript.tsx), the Library (Details.tsx) and the files waiting in the composer (Attachments.tsx);
 // each still opens and downloads under the name as sent. The live page and the gate scenes both
 // number here, so a scene carries the names as sent (scripts/transcript-scenes.mjs) and draws only
-// what the live page draws.
+// what the live page draws. A number another file of the message already reads is skipped: note.txt,
+// note.txt and a file sent as "note.txt (1)" read "note.txt (2)", "note.txt (3)" and "note.txt (1)",
+// so no two cards share a label or an Open name.
 export function numberSame<T extends {name: string}>(files: T[]): T[] {
   const count = new Map<string, number>()
   for (const f of files) count.set(f.name, (count.get(f.name) ?? 0) + 1)
+  const taken = new Set(files.map((f) => f.name))
   const seen = new Map<string, number>()
   return files.map((f) => {
     if ((count.get(f.name) ?? 0) < 2) return f
-    const k = (seen.get(f.name) ?? 0) + 1
+    let k = (seen.get(f.name) ?? 0) + 1
+    while (taken.has(`${f.name} (${k})`)) k++
     seen.set(f.name, k)
-    return {...f, name: `${f.name} (${k})`}
+    const name = `${f.name} (${k})`
+    taken.add(name)
+    return {...f, name}
   })
 }
