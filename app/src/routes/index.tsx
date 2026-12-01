@@ -12,6 +12,7 @@ import {hush, speak} from '../chat/speak'
 import {loadSettings, saveSetting, type Prefs} from '../chat/settings'
 import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '../chat/voice'
 import {inOrder} from '../chat/in-order'
+import {setTabIcon} from '../chat/tab-icon'
 import {languageTags} from '../components/overlays/data'
 import {barkpark, besideOthers, SAFE_AGAIN, useConversation, type BotState, type Outgoing, type Transport} from '../chat/useConversation'
 import {useFleet} from '../chat/useFleet'
@@ -359,12 +360,20 @@ function Home({chat, previews, state, working, unread, onOpened, unsaved, onPick
   // once, and it is saved to Barkpark, so a reload shows it too (loadChat reads it back).
   const [name, setName] = useState(chat.bot)
   // The browser tab names the open bot, with how many other bots have a reply not yet read (the
-  // rail's dots): '(2) Oracle · BarkBot'. Leaving the page puts the plain title back.
+  // rail's dots): '(2) Oracle · BarkBot'; its icon gains the rail's dot while that count is above 0
+  // (chat/tab-icon.ts). Leaving the page puts the plain title and icon back.
   const others = unread.filter((id) => id !== chat.botId).length
   useEffect(() => {
     document.title = `${others ? `(${others}) ` : ''}${name} · BarkBot`
   }, [name, others])
-  useEffect(() => () => void (document.title = 'BarkBot'), [])
+  useEffect(() => setTabIcon(others > 0), [others])
+  useEffect(
+    () => () => {
+      document.title = 'BarkBot'
+      setTabIcon(false)
+    },
+    [],
+  )
   // Plain lines when the name or the conversation was not saved (the page goes on). Kept apart, so a
   // saved name clears only its own line; either is shown in the same place.
   const [renameNote, setRenameNote] = useState<string | null>(null)
