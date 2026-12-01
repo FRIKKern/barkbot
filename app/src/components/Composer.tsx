@@ -483,9 +483,13 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
           }}
           onBlur={() => stopVoice()}
           onPaste={(e) => {
-            // A pasted picture or file is attached; pasted words go in as words.
+            // A pasted picture or file is attached; pasted words go in as plain words at the caret, never
+            // with the copied page's fonts, colours, links or pictures, so the box shows what is sent.
+            e.preventDefault()
             const files = [...e.clipboardData.files]
-            if (files.length) { e.preventDefault(); void add(files) }
+            if (files.length) { void add(files); return }
+            const text = e.clipboardData.getData('text/plain')
+            if (text) document.execCommand('insertText', false, text)
           }}
           onKeyDown={(e) => {
             if (wordsOnly && note === WORDS_ONLY) setNote(null)
