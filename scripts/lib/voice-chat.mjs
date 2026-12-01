@@ -65,6 +65,23 @@ export async function voiceChat({ check, precondition, ev, open, base, until, wa
   const saidAgain = (again.spoken ?? []).filter((s) => typeof s === 'object');
   check('a second press on Start voice chat stops the speaking and the next reply is not read', again.pressed !== 'true' && again.spoken?.includes('cancel') && saidAgain.length === 1 + md.length, again);
 
+  // Chrome lists no voices before its first voiceschanged; a speech object with no addEventListener
+  // still speaks the reply, in the browser's own voice, not nothing.
+  await ev(() => {
+    const synth = { speak: (u) => window.__spoken.push({ text: u.text, rate: u.rate, lang: u.lang }), cancel: () => window.__spoken.push('cancel'), speaking: false, pending: false, getVoices: () => [] };
+    Object.defineProperty(window, 'speechSynthesis', { configurable: true, get: () => synth });
+    window.__spoken = [];
+  });
+  await press();
+  await wait(200);
+  await reply('No voices yet. Still read aloud.');
+  const early = { pressed: await pressed(), spoken: await spoken() };
+  const saidEarly = (early.spoken ?? []).filter((s) => typeof s === 'object');
+  check('voice chat on with a kept voice while getVoices lists no voices yet (no addEventListener): the reply is still spoken, two utterances',
+    early.pressed === 'true' && saidEarly.length === 2 && saidEarly[0].text === 'No voices yet.' && saidEarly[1].text === 'Still read aloud.', early);
+  await press();
+  await wait(200);
+
   before.forEach((v, k) => (v === undefined ? stub.prefs.delete(k) : stub.prefs.set(k, v)));
   stub.rows = [];
 }
