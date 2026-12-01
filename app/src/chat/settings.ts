@@ -6,7 +6,7 @@
 //   barkbot.settings    {sendWithCmdEnter: boolean, spellCheck: boolean, suggestedHidden: boolean}   PATCH set, one field
 //
 // A read that fails or holds anything else shows the defaults (Grok's: off, on, and the card shown);
-// the page goes on.
+// the page goes on. A failed read also names why (readFailed), so the page can say so in one line.
 import {createServerFn} from '@tanstack/react-start'
 import {bp} from '../server/barkpark'
 import {prefs, write} from '../server/bots'
@@ -24,14 +24,14 @@ export function readPrefs(v: unknown): Prefs {
   return out
 }
 
-/** The account's switches; the defaults when the read fails. Never throws. */
-export const loadSettings = createServerFn({method: 'GET'}).handler(async (): Promise<Prefs> => {
+/** The account's switches; the defaults, with why, when the read fails. Never throws. */
+export const loadSettings = createServerFn({method: 'GET'}).handler(async (): Promise<Prefs & {readFailed?: string}> => {
   try {
     const {value} = await bp<{value: unknown}>(prefs(SETTINGS_KEY))
     return readPrefs(value)
   } catch (e) {
     console.warn(`barkbot: could not read the settings (${(e as Error).message})`)
-    return {...DEFAULT_PREFS}
+    return {...DEFAULT_PREFS, readFailed: (e as Error).message}
   }
 })
 

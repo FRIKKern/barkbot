@@ -50,10 +50,22 @@ export const Route = createFileRoute('/')({
     const {settings, voice, asked, ...chat} = Route.useLoaderData()
     // The switches as flipped on this page; each flip is saved for the account (a reload reads it back).
     // Flips of one switch are saved in order (chat/in-order.ts), so the last flip is the one kept.
-    const [prefs, setPrefs] = useState<Prefs>(settings)
+    // A switch whose save fails, or switches that could not be read, say so in one line where a
+    // Voice pick's does; only the newest flip's answer sets or clears it.
+    const {readFailed, ...read} = settings
+    const [prefs, setPrefs] = useState<Prefs>(read)
+    const [prefsNote, setPrefsNote] = useState<string | null>(readFailed ? `${SETTINGS_NOT_READ}: ${readFailed}` : null)
+    const flips = useRef(0)
     const setPref = (field: keyof Prefs, on: boolean) => {
+      const n = ++flips.current
       setPrefs((p) => ({...p, [field]: on}))
-      inOrder(`setting:${field}`, () => saveSetting({data: {field, on}})).catch((e) => console.warn(`barkbot: could not save a setting (${(e as Error).message})`))
+      inOrder(`setting:${field}`, () => saveSetting({data: {field, on}})).then(
+        () => void (flips.current === n && setPrefsNote(null)),
+        (e: Error) => {
+          console.warn(`barkbot: could not save a setting (${e.message})`)
+          if (flips.current === n) setPrefsNote(`${SETTING_NOT_KEPT}: ${e.message}`)
+        },
+      )
     }
     const navigate = useNavigate()
     const fleet = useFleet()
@@ -89,6 +101,7 @@ export const Route = createFileRoute('/')({
         onVoice={(id, v) => setVoices((m) => ({...m, [id]: v}))}
         prefs={prefs}
         onPref={setPref}
+        prefsNote={prefsNote}
         state={of(botId)}
         working={working}
         unread={unread}
@@ -132,7 +145,7 @@ const STOPPED_LISTENING = 'This message was not sent: its conversation stopped l
 const MAYBE_SENT = `This message was on its way when you left and had no answer yet, so it may have been sent, but ${SAFE_AGAIN}`
 
 type Started = {sessionId: string; startedAt: string}
-type HomeProps = {chat: Chat; state: BotState; working: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; voice: Voice; onVoice: (botId: string, voice: Voice) => void}
+type HomeProps = {chat: Chat; state: BotState; working: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: string | null; voice: Voice; onVoice: (botId: string, voice: Voice) => void}
 
 // Words typed but not sent, kept in this browser by bot id, so a reload or a restart finds them in
 // Prompt. Pictures and files are not kept: their bytes are stored only by a send. Blocked storage
@@ -154,8 +167,11 @@ function keepWords(botId: string, words: string) {
 
 // The line when a Voice chat pick could not be saved: the pick stays on the card, this line says so.
 const VOICE_NOT_KEPT = 'The voice pick was not saved, so a reload will not keep it'
+// The lines when a Settings switch could not be saved, or the switches could not be read.
+const SETTING_NOT_KEPT = 'The setting was not saved, so a reload will not keep it'
+const SETTINGS_NOT_READ = 'Your settings could not be read, so the defaults are shown'
 
-function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, voice, onVoice}: HomeProps) {
+function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, onVoice}: HomeProps) {
   const router = useRouter()
   const navigate = useNavigate()
   // Picked another bot (`target`): its page is loading, and this one's rows are not shown under the
@@ -538,7 +554,7 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
         leaving ? (
           <div className="transcript" />
         ) : chat.host ? (
-          <Transcript bot={name} startedAt={startedAt} bubbles={convo.bubbles} working={convo.working} error={convo.error ?? failedLine ?? renameNote ?? voiceNote ?? unsavedNote ?? chat.notice ?? offline} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} of={{botId: chat.botId, hostId: chat.host.id}} />
+          <Transcript bot={name} startedAt={startedAt} bubbles={convo.bubbles} working={convo.working} error={convo.error ?? failedLine ?? renameNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? chat.notice ?? offline} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} of={{botId: chat.botId, hostId: chat.host.id}} />
         ) : (
           <div className="transcript">
             <p className="chat-note">
