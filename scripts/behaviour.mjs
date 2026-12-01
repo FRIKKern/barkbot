@@ -80,6 +80,7 @@ import { ownSessionDoors, ownSessionComposer, ownFleet } from './lib/own-session
 import { fnShapes } from './lib/fn-shapes.mjs';
 import { hostsUnread } from './lib/hosts-unread.mjs';
 import { pictureViewer, pictureTwice, pictureLongName, pictureNoName, pictureZoom } from './lib/picture-viewer.mjs';
+import { pictureName } from './lib/picture-name.mjs';
 import { waitingViewer } from './lib/waiting-viewer.mjs';
 import { dropAnywhere } from './lib/drop-anywhere.mjs';
 import { pastePlain } from './lib/paste-plain.mjs';
@@ -1680,6 +1681,7 @@ else {
   await pictureViewer({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
   await pictureLongName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
   await pictureNoName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
+  await pictureName({ check, base, stub, session: SESSION });
   await pictureZoom({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
   await waitingViewer({ check, precondition, ev, open, base, until, key, stub, click });
   await dropAnywhere({ check, precondition, ev, open, base, until, stub });

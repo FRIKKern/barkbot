@@ -22,7 +22,7 @@ const disposition = (kind: string, name: string | null) => {
 // GET /api/chat/<session>/attachments/<id>[?name=<file name>]: one picture, text file or PDF of a
 // conversation. Barkpark answers the bytes as base64 in JSON with the type it read from them
 // (HTML, SVG and script are stored as text/plain), and the bytes go out only as one of these:
-//   a picture: inline, as itself (an <img>, or a new tab);
+//   a picture: inline, as itself (an <img>, or a new tab), saved under its sent name when it has one;
 //   a text file: text/plain; charset=utf-8, as a download;
 //   a PDF: application/pdf, as a download, never drawn here. Chrome's PDF viewer runs a PDF's own
 //     script (dialogs) under this origin and does not apply a CSP sandbox to it (rev299 on #317),
@@ -47,7 +47,12 @@ export const Route = createFileRoute('/api/chat/$id/attachments/$aid')({
           const named = (kind: string) => disposition(kind, name)
           const bytes = Buffer.from(attachment.data, 'base64')
           const common = {'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=31536000, immutable'}
-          if (PICTURES.has(type)) return new Response(bytes, {headers: {...common, 'content-type': type}})
+          // A picture still draws inline; its sent name, when the header may carry it, is what a
+          // Save Image As in its own tab offers, never the 64-hex id. No name: no disposition, as before.
+          if (PICTURES.has(type)) {
+            const inline = named('inline')
+            return new Response(bytes, {headers: {...common, 'content-type': type, ...(inline === 'inline' ? {} : {'content-disposition': inline})}})
+          }
           if (type === 'text/plain') return new Response(bytes, {headers: {...common, 'content-type': 'text/plain; charset=utf-8', 'content-disposition': named('attachment'), 'content-security-policy': 'sandbox'}})
           if (type === 'application/pdf') return new Response(bytes, {headers: {...common, 'content-type': 'application/pdf', 'content-disposition': named('attachment'), 'content-security-policy': 'sandbox'}})
           return new Response('not a picture, a text file or a PDF', {status: 415})
