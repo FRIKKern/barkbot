@@ -106,6 +106,7 @@ import { replyNotify } from './lib/reply-notify.mjs';
 import { askNotifyFocus } from './lib/ask-notify-focus.mjs';
 import { notifyCloseFocus } from './lib/notify-close-focus.mjs';
 import { voiceChat } from './lib/voice-chat.mjs';
+import { speakEmoji } from './lib/speak-emoji.mjs';
 import { botAddress } from './lib/bot-address.mjs';
 import { fleetFrames } from './lib/fleet-frames.mjs';
 import { fleetWake } from './lib/fleet-wake.mjs';
@@ -1746,6 +1747,7 @@ else {
   await notifyCloseFocus({ check, precondition, ev, open, base, until, wait, stub, say, page });
   await askNotifyFocus({ check, precondition, ev, open, base, until, wait, stub, say, page });
   await voiceChat({ check, precondition, ev, open, base, until, wait, stub, say });
+  await speakEmoji({ check, precondition, ev, open, base, until, wait, stub, say });
   await openWork({ check, precondition, ev, open, base, until, stub });
   await openWorkRefs({ check, precondition, ev, open, base, until, stub });
   [notePath, zipPath, binPath].forEach((x) => rmSync(x, { force: true }));

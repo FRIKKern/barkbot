@@ -4,7 +4,8 @@
 // Read when called, not at load: the API may be missing (an older browser, a server render).
 const api = () => (typeof window === 'undefined' || !window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined' ? null : window.speechSynthesis)
 
-/** The words a reader hears in a markdown reply: marks dropped, a link as its words, code blocks as "code block". */
+/** The words a reader hears in a markdown reply: marks dropped, a link as its words, code blocks as "code block",
+ *  emoji left out (a speech engine would read each one's long name). */
 export function plainWords(markdown: string) {
   return markdown
     .replace(/```[\s\S]*?(```|$)/g, '\ncode block.\n')
@@ -16,6 +17,7 @@ export function plainWords(markdown: string) {
     .replace(/(\*\*|__|\*|~~)(?=\S)([\s\S]*?\S)\1/g, '$2')
     .replace(/(^|\W)_(?=\S)([^_]*?\S)_(?=\W|$)/g, '$1$2')
     .replace(/<[^>]+>/g, '')
+    .replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, '')
     .replace(/[ \t]+/g, ' ')
     .trim()
 }

@@ -1,0 +1,46 @@
+// Voice chat leaves emoji out of what it speaks: a speech engine would read each one's long name
+// ("check mark button") mid-answer (app/src/chat/speak.ts plainWords). A stub speechSynthesis
+// counts the utterances, as in voice-chat.mjs. Control: an accented letter is kept. Run inside the
+// stand-in's open conversation (behaviour.mjs, right after voiceChat).
+const textItem = { native: { params: { item: { type: 'text' } } } };
+const BUTTON = 'button[aria-label="Start voice chat"]';
+
+export async function speakEmoji({ check, precondition, ev, open, base, until, wait, stub, say }) {
+  const replies = () => ev(() => document.querySelectorAll('.bubble[data-role="assistant"]').length);
+  const said = async () => ((await ev(() => window.__spoken ?? null)) ?? []).filter((s) => typeof s === 'object').map((s) => s.text);
+  const pressed = () => ev((s) => document.querySelector(s)?.getAttribute('aria-pressed') ?? null, BUTTON);
+  const reply = async (words) => {
+    const n0 = await replies();
+    say('turn_started'); say('item_started', textItem); say('text_delta', { native: { delta: words } }); say('item_completed', textItem); say('turn_completed');
+    await until(async () => (await replies()) > n0, 5000, 'the stand-in reply').catch(() => {});
+    await wait(300);
+  };
+
+  stub.rows = [];
+  await open(`${base}/`);
+  await until(() => stub.streams.length > 0, 30000, 'the page to open its stream').catch(() => {});
+  await ev(() => {
+    window.__spoken = [];
+    const synth = { speak: (u) => window.__spoken.push({ text: u.text }), cancel: () => window.__spoken.push('cancel'), speaking: false, pending: false, getVoices: () => [] };
+    Object.defineProperty(window, 'speechSynthesis', { configurable: true, get: () => synth });
+    window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; this.rate = 1; this.lang = ''; } };
+  });
+  await ev((s) => document.querySelector(s)?.click(), BUTTON);
+  await wait(200);
+  precondition('the live page has voice chat on with a stub speechSynthesis', (await pressed()) === 'true', { pressed: await pressed() });
+
+  await reply('✅ Done 🎉');
+  const one = await said();
+  check('with voice chat on, a reply "✅ Done 🎉" speaks one utterance "Done"', one.length === 1 && one[0] === 'Done', { one });
+
+  await reply('👍');
+  const none = await said();
+  check('with voice chat on, a reply of only 👍 speaks no utterance', none.length === 1, { none });
+
+  await reply('Le café est prêt.');
+  const words = await said();
+  check('control: a reply in words with an é is spoken with its é kept', words.length === 2 && words[1] === 'Le café est prêt.', { words });
+
+  await ev((s) => document.querySelector(s)?.click(), BUTTON);
+  await wait(200);
+}
