@@ -57,13 +57,21 @@ export async function voiceChat({ check, precondition, ev, open, base, until, wa
   check('a markdown reply is spoken without its marks, one utterance per sentence: "**Done**, see [the page](https://x)" is "Done, see the page."',
     md.map((s) => s.text).join('|') === 'Done, see the page.|Then run this:|code block.|It takes a minute!' && md.every((s) => s.rate === 1.5 && s.lang === 'da-DK'), { md });
 
+  // Before the voices load (Chrome's first reply after a load) a reply in the kept voice is still
+  // spoken, one utterance per sentence, even where the speech object has no voiceschanged to wait on.
+  await ev(() => { window.speechSynthesis.getVoices = () => []; });
+  await reply('Voices are loading. Still read.');
+  const early = (await spoken() ?? []).filter((s) => typeof s === 'object').slice(1 + md.length);
+  check('with no voices loaded yet, a reply in the kept voice is still spoken: "Voices are loading. Still read." is two utterances',
+    early.map((s) => s.text).join('|') === 'Voices are loading.|Still read.' && early.every((s) => s.rate === 1.5 && s.lang === 'da-DK'), { early });
+
   // A second press turns it off: it stops speaking, and the next reply is not read.
   await press();
   await wait(200);
   await reply('Quiet again.');
   const again = { pressed: await pressed(), spoken: await spoken() };
   const saidAgain = (again.spoken ?? []).filter((s) => typeof s === 'object');
-  check('a second press on Start voice chat stops the speaking and the next reply is not read', again.pressed !== 'true' && again.spoken?.includes('cancel') && saidAgain.length === 1 + md.length, again);
+  check('a second press on Start voice chat stops the speaking and the next reply is not read', again.pressed !== 'true' && again.spoken?.includes('cancel') && saidAgain.length === 1 + md.length + early.length, again);
 
   before.forEach((v, k) => (v === undefined ? stub.prefs.delete(k) : stub.prefs.set(k, v)));
   stub.rows = [];
