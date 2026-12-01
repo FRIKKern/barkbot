@@ -21,7 +21,8 @@
 //             A view opened from a menu's row (account menu > Settings): what had it before the
 //             menu opened (the trace: Connect apps, not the account menu's button)
 //   outside   a click outside closes it and leaves focus on the page (body)
-// Enter on a highlighted row clicks it; the oracle probe pressed no Enter, so that one is ours.
+// Enter or Space on a highlighted row clicks it; Home, End and typeahead (a letter, or a quick run of
+// letters as a prefix) move focus as a listbox's do. The oracle probe pressed none of these: ours.
 import {useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode} from 'react'
 import type {Scene} from '../Shell'
 import {AccountMenu, ComposerMenu} from './Menus'
@@ -230,19 +231,45 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
       if (returnFocus.current && to?.isConnected) to.focus()
     }
   }, [open, modal, held])
-  // Arrows walk the rows of a menu or list; the focused row carries data-highlighted.
+  // Arrows walk the rows of a menu or list (no wrap); Home and End go to the first and last row; a
+  // typed letter goes to the next row whose label starts with it; Space picks as Enter does. The
+  // focused row carries data-highlighted.
+  const typed = useRef({text: '', at: 0})
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const box = (e.target as Element).closest('[role=menu], [role=listbox]')
     if (!box) return
     const items = [...box.querySelectorAll<HTMLElement>(rows)]
     const at = items.indexOf(e.target as HTMLElement)
+    if (e.target !== box && at < 0) return
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
       const to = at < 0 ? (e.key === 'ArrowDown' ? 0 : items.length - 1) : Math.max(0, Math.min(items.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))
       items[to]?.focus()
-    } else if (e.key === 'Enter' && at >= 0) {
+    } else if (e.key === 'Home' || e.key === 'End') {
+      e.preventDefault()
+      items[e.key === 'Home' ? 0 : items.length - 1]?.focus()
+    } else if ((e.key === 'Enter' || e.key === ' ') && at >= 0) {
       e.preventDefault()
       items[at].click()
+    } else if (e.key.length === 1 && e.key !== ' ' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.nativeEvent.isComposing) {
+      // Typeahead: letters typed within 500 ms make one prefix; the search starts at the focused row
+      // for a run, after it for a first letter (or the same letter again), and wraps.
+      e.preventDefault()
+      const now = Date.now()
+      const prev = typed.current
+      const run = now - prev.at < 500 ? prev.text + e.key.toLowerCase() : e.key.toLowerCase()
+      typed.current = {text: run, at: now}
+      const same = [...run].every((c) => c === run[0])
+      const find = (prefix: string, from: number) => {
+        for (let i = 0; i < items.length; i++) {
+          const row = items[(from + i) % items.length]
+          if ((row.textContent ?? '').trim().toLowerCase().startsWith(prefix)) return row
+        }
+        return undefined
+      }
+      const start = at < 0 ? 0 : at
+      const hit = run.length > 1 ? (find(run, start) ?? (same ? find(run[0], start + 1) : undefined)) : find(run, start + 1)
+      hit?.focus()
     }
   }
   const onFocus = (e: FocusEvent<HTMLDivElement>) => {

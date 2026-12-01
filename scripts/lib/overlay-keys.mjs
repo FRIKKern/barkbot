@@ -6,13 +6,21 @@
 // these rules nothing drove a key on an overlay, so a regression passed every gate.
 // The page is the oracle scene (/gate/oracle-turn-1040): the real Shell, overlays opened from
 // their triggers, nothing held open by the scene.
-const KEYS = { Tab: 9, Escape: 27, ArrowDown: 40, ArrowUp: 38 };
+const KEYS = { Tab: 9, Escape: 27, ArrowDown: 40, ArrowUp: 38, Home: 36, End: 35, ' ': 32 };
 
 export async function overlayKeys({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }) {
   const press = async (k) => {
     await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code: k, windowsVirtualKeyCode: KEYS[k] });
     await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: KEYS[k] });
     await wait(120);
+  };
+  // A typed letter or Space: a keyDown that carries its text, as a real key press does.
+  const type = async (c, pause = 120) => {
+    const code = c === ' ' ? 'Space' : `Key${c.toUpperCase()}`;
+    const vk = c === ' ' ? 32 : c.toUpperCase().charCodeAt(0);
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: c, code, text: c, unmodifiedText: c, windowsVirtualKeyCode: vk });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: c, code, windowsVirtualKeyCode: vk });
+    await wait(pause);
   };
   // What has focus, as the trace names it: "<role> <label>", "[highlighted]" when the row carries
   // data-highlighted, "(overlay)" when it is inside the open overlay (the panel has a Bot name field
@@ -161,6 +169,20 @@ export async function overlayKeys({ check, precondition, ev, open, base, click, 
   await press('Escape'); lp.escape = await focused(); lp.after = await shown(); lp.value = await value('Language');
   check('language picker (keys trace, on the same listbox): open focuses and highlights the picked option, Auto-detect; ArrowDown goes to English, then Arabic (Egypt); ArrowUp back to English; Escape closes it without choosing and gives focus back to the Language box, still Auto-detect (control: it read Auto-detect before)',
     lp.was === 'Auto-detect' && lp.open === 'option Auto-detect [highlighted] (overlay)' && lp.down === 'option English [highlighted] (overlay)' && lp.down2 === 'option Arabic (Egypt) [highlighted] (overlay)' && lp.up === 'option English [highlighted] (overlay)' && lp.escape === 'combobox Language' && lp.after === null && lp.value === 'Auto-detect', lp);
+
+  // Home, End, typeahead and Space in the open Language list (ours: the oracle probe pressed none).
+  // End goes to the last option, Home to the first; s then w typed quickly make the prefix "sw", so
+  // focus passes Spanish (Mexico) and lands on Swedish; Space picks it as Enter does.
+  await fresh();
+  await clickOn('[role=combobox][aria-label="Language"]');
+  const tk = { shown: await shown(), open: await focused() };
+  await press('End'); tk.end = await focused();
+  await press('Home'); tk.home = await focused();
+  await type('s', 60); tk.s = await focused();
+  await type('w'); tk.sw = await focused();
+  await type(' '); await wait(150); tk.after = await shown(); tk.focus = await focused(); tk.value = await value('Language');
+  check('Language list keys (ours): End focuses the last option, Vietnamese, Home the first, Auto-detect; typing s goes to Spanish (Mexico) and sw to Swedish; Space picks it, the list closes and the Language row reads Swedish (control: the list was open on Auto-detect)',
+    tk.shown === 'language-picker' && tk.open === 'option Auto-detect [highlighted] (overlay)' && tk.end === 'option Vietnamese [highlighted] (overlay)' && tk.home === 'option Auto-detect [highlighted] (overlay)' && tk.s === 'option Spanish (Mexico) [highlighted] (overlay)' && tk.sw === 'option Swedish [highlighted] (overlay)' && tk.after === null && tk.value === 'Swedish', tk);
 
   // Down arrow on the closed Language row opens its list as a click does, on the picked option;
   // Escape gives focus back to the row. The control: ArrowDown on the page with nothing focused
