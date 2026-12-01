@@ -8,8 +8,9 @@ import {createContext, useEffect, useRef, useState, type KeyboardEvent as ReactK
 import {Composer, Icon} from './Composer'
 
 /** What is open: the message's pictures by id and name, which one, how each loads, and the tile
- *  pressed, which gets focus back when the viewer closes. */
-export type Viewing = {ids: string[]; names: string[]; at: number; picture: (id: string) => string | null; from?: HTMLElement | null}
+ *  pressed, which gets focus back when the viewer closes. `waiting`: pictures still in the composer,
+ *  not sent, so there is nothing to message about: the viewer's own message box is not shown. */
+export type Viewing = {ids: string[]; names: string[]; at: number; picture: (id: string) => string | null; from?: HTMLElement | null; waiting?: boolean}
 
 /** Opens the viewer: Shell provides it, a picture tile calls it. Outside a Shell a tile opens nothing. */
 export const OpenViewer = createContext<((v: Viewing) => void) | null>(null)
@@ -65,7 +66,7 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   })
   useEffect(() => {
     const el = root.current
-    el?.querySelector<HTMLElement>('.prompt')?.focus()
+    ;(el?.querySelector<HTMLElement>('.prompt') ?? el?.querySelector<HTMLElement>('[aria-label="Back to chat"]'))?.focus()
     behind.current = el?.parentElement ? [...el.parentElement.children].filter((c) => c !== el && !c.classList.contains('overlay') && !c.hasAttribute('inert')) : []
     behind.current.forEach((c) => c.setAttribute('inert', ''))
     const key = (e: KeyboardEvent) => {
@@ -170,11 +171,13 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
           })}
         </div>
       </div>
-      <div className="viewer-composer">
-        <div className="viewer-compose" role="group" aria-label={`Message about “${name}”`}>
-          <Composer placeholder={`Message about ${name}`} onSend={send} disabled={!send} wordsOnly />
+      {!viewing.waiting && (
+        <div className="viewer-composer">
+          <div className="viewer-compose" role="group" aria-label={`Message about “${name}”`}>
+            <Composer placeholder={`Message about ${name}`} onSend={send} disabled={!send} wordsOnly />
+          </div>
         </div>
-      </div>
+      )}
     </div>
   )
 }

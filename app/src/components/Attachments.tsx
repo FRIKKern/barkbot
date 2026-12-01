@@ -2,7 +2,9 @@
 // square thumbnails (a remove button on hover), a file as a card with its name and size.
 // Read on the oracle 1.0.3 (fixtures/states/oracle-pictures-waiting, -file-waiting); numbers in
 // styles/composer.css.
+import {useContext} from 'react'
 import {FileName, PageMark} from './Cards'
+import {OpenViewer} from './Viewer'
 
 /** A picture waiting: its name, its bytes as base64 for the send, and what draws its thumbnail. */
 export type Picture = {name: string; data: string; src?: string}
@@ -20,6 +22,11 @@ function Cross() {
 }
 
 export function Attachments({pictures, files, onRemovePicture, onRemoveFile}: {pictures: Picture[]; files: WaitingFile[]; onRemovePicture: (i: number) => void; onRemoveFile: (i: number) => void}) {
+  // A press on a waiting picture opens the viewer on the waiting pictures at that one, from their
+  // data URLs, by place; nothing is sent or removed, and closing gives focus back to the thumbnail.
+  const view = useContext(OpenViewer)
+  const open = (i: number, from: HTMLElement) =>
+    view?.({ids: pictures.map((_, j) => String(j)), names: pictures.map((p) => p.name), at: i, picture: (id) => pictures[Number(id)]?.src ?? null, from, waiting: true})
   return (
     <div className="composer-attachments" role="list" aria-label="Attachments">
       {files.map((f, i) => (
@@ -44,7 +51,7 @@ export function Attachments({pictures, files, onRemovePicture, onRemoveFile}: {p
       ))}
       {pictures.map((p, i) => (
         <div className="attach-pic" role="listitem" aria-label={p.name} key={`p-${p.name}-${i}`}>
-          <button className="attach-pic-open" aria-label="Open image full screen" onMouseDown={(e) => e.preventDefault()}>
+          <button className="attach-pic-open" aria-label="Open image full screen" onMouseDown={(e) => e.preventDefault()} onClick={view && p.src ? (e) => open(i, e.currentTarget) : undefined}>
             {p.src && <img src={p.src} alt="" />}
           </button>
           <button className="attach-pic-remove" aria-label={`Remove ${p.name}`} onMouseDown={(e) => e.preventDefault()} onClick={() => onRemovePicture(i)}>

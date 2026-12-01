@@ -2,6 +2,7 @@
 // oracle state fixtures/states/oracle-turn-1040.json (see styles.css). The bots' faces are
 // plain stand-ins of the same size (O2): never the oracle's mascot art.
 import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 'react'
+import {flushSync} from 'react-dom'
 import {Composer, Icon, placeholderFor, type ComposerStart} from './Composer'
 import {Rail} from './Rail'
 import {Details} from './Details'
@@ -120,12 +121,13 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
     const b = start.viewer && talk?.bubbles.find((x) => x.images?.length)
     return b && start.viewer ? {ids: b.images!, names: b.imageNames ?? [], at: start.viewer.at, picture: scenePicture} : null
   })
-  // Closing gives focus back to the tile that opened it.
+  // Closing gives focus back to the tile that opened it. The close is drawn first: a waiting
+  // picture's thumbnail sits in the main composer, hidden while the viewer is open.
   const shownViewer = useRef(viewing)
   shownViewer.current = viewing
   const closeViewer = useCallback(() => {
     const from = shownViewer.current?.from
-    setViewing(null)
+    flushSync(() => setViewing(null))
     from?.focus()
   }, [])
   const active = scene.active ?? ''
