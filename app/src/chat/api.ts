@@ -350,6 +350,20 @@ export const computerOnline = createServerFn({method: 'GET'})
     return {online: h?.online ?? false, lastSeenAt: h?.lastSeenAt ?? null}
   })
 
+/** A body a page did not send (an id that is not a string, content that is not words, an attachment
+ *  or answer of another shape) is refused with this plain line before anything reaches Barkpark: a
+ *  number for a bot id once reached botFolder's toLowerCase and answered a bare 500. */
+const MALFORMED = 'This request was not in the shape BarkBot sends, so nothing was sent.'
+const isStr = (v: unknown): v is string => typeof v === 'string'
+const isRef = (v: unknown): v is AttachmentRef => isStr(v) || (typeof v === 'object' && v !== null && isStr((v as {id?: unknown}).id) && isStr((v as {name?: unknown}).name))
+const isAnswers = (v: unknown): v is Record<string, string | string[]> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) && Object.values(v).every((x) => isStr(x) || (Array.isArray(x) && x.every(isStr)))
+/** Throws MALFORMED unless every listed field holds a string. */
+function strings<T>(d: T, ...keys: (keyof T)[]): T {
+  if (typeof d !== 'object' || d === null || !keys.every((k) => isStr(d[k]))) throw new Error(MALFORMED)
+  return d
+}
+
 /** A new conversation on the bot's computer, kept in the bot's record so a reload opens it again.
  *  Claude starts in plan mode (the host's default). Only a record that is the caller's own, on that
  *  computer, whose session is none or gone, is written; a session Barkpark could not be asked about
@@ -358,7 +372,10 @@ export const computerOnline = createServerFn({method: 'GET'})
  *  when the record already names a conversation (another tab saved one), or when a read or the
  *  write failed: the page says so in one line. */
 export const startChat = createServerFn({method: 'POST'})
-  .validator((d: {hostId: string; botId: string}) => d)
+  .validator((d: {hostId: string; botId: string}) => {
+    const {hostId, botId} = strings(d, 'hostId', 'botId')
+    return {hostId, botId}
+  })
   .handler(async ({data}) => {
     // A bot made with Create works in its own folder on the computer; the Main Bot in the shared root.
     const folder = botFolder(data.botId, data.hostId)
@@ -437,7 +454,12 @@ const IN_USE_TRIES = 8
  *  first used for other words and ran nothing for these: they go once more under a new key. The
  *  answer names the key it is under, so the page keeps that one with the words. */
 export const sendMessage = createServerFn({method: 'POST'})
-  .validator((d: {id: string; content: string; attachments?: AttachmentRef[]; key?: string}) => d)
+  .validator((d: {id: string; content: string; attachments?: AttachmentRef[]; key?: string}) => {
+    const {id, content, attachments, key} = strings(d, 'id', 'content')
+    if (attachments != null && !(Array.isArray(attachments) && attachments.every(isRef))) throw new Error(MALFORMED)
+    if (key != null && !isStr(key)) throw new Error(MALFORMED)
+    return {id, content, attachments: attachments?.map((a) => (isStr(a) ? a : {id: a.id, name: a.name})), key: key ?? undefined}
+  })
   .handler(async ({data}): Promise<{accepted: true; key?: string; replay?: boolean} | {refused: string} | {failed: string} | {unsure: string; again: 'safe' | 'look'; key?: string}> => {
     // A stranger's: nothing goes. The page reads its NOT_OWN as a sure no and keeps the words (useConversation barkpark.send).
     await requireOwnSessionFn(data.id)
@@ -509,6 +531,7 @@ async function answerOnce(path: string, json: unknown): Promise<{answered: true}
  *  an allow lets exactly the asked step go on, a deny tells the bot no. */
 export const answerApproval = createServerFn({method: 'POST'})
   .validator((d: {id: string; requestId: string; decision: 'allow' | 'deny'}) => {
+    strings(d, 'id', 'requestId')
     if (d.decision !== 'allow' && d.decision !== 'deny') throw new Error('An answer is allow or deny')
     return d
   })
@@ -520,7 +543,11 @@ export const answerApproval = createServerFn({method: 'POST'})
 /** The person's choice for a question the bot asked. Barkpark checks every choice against what
  *  the bot offered and rebuilds the answer itself, so only an offered choice can get through. */
 export const answerQuestion = createServerFn({method: 'POST'})
-  .validator((d: {id: string; requestId: string; answers: Record<string, string | string[]>}) => d)
+  .validator((d: {id: string; requestId: string; answers: Record<string, string | string[]>}) => {
+    const {id, requestId, answers} = strings(d, 'id', 'requestId')
+    if (!isAnswers(answers)) throw new Error(MALFORMED)
+    return {id, requestId, answers}
+  })
   .handler(async ({data}) => {
     await requireOwnSessionFn(data.id)
     return answerOnce(`/v1/chat/sessions/${encodeURIComponent(data.id)}/answer`, {request_id: data.requestId, answers: data.answers})
@@ -531,6 +558,7 @@ const NOT_KEPT = 'This bot is not saved yet, so its name is not kept'
  *  the old name back); this refuses one anyway, so no path can save a blank bot. */
 export const renameBot = createServerFn({method: 'POST'})
   .validator((d: {id: string; name: unknown}) => {
+    strings(d, 'id')
     if (!validName(d.name)) throw new Error('A bot name is 1 to 200 characters')
     return {id: d.id, name: d.name.trim()}
   })
