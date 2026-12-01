@@ -51,6 +51,7 @@ function toolWords(name: string, input: Frame | undefined): string {
   switch (name) {
     case 'Read': return `Reading ${file(input?.file_path)}`
     case 'Write': case 'Edit': case 'MultiEdit': return `Editing ${file(input?.file_path)}`
+    case 'NotebookEdit': return `Editing ${file(input?.notebook_path)}`
     case 'Grep': case 'Glob': return 'Searching files'
     case 'WebSearch': return 'Searching the web'
     case 'WebFetch': return 'Reading the web'

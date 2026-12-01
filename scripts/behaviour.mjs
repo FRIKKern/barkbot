@@ -1713,6 +1713,13 @@ else {
   check('a Bash description of 200 characters with a line break shows as one line of at most 60, ending inside the transcript (control: the input was 200)',
     LONG.length === 200 && !!tool && tool.text.length > 0 && tool.text.length <= 60 && !/\n/.test(tool.text) && tool.right <= tool.edge, { tool });
   say('turn_completed');
+  // NotebookEdit names its file notebook_path, not file_path: the line says the notebook's name.
+  await until(async () => !(await ev(() => !!document.querySelector('.working'))), 3000, 'the line to go').catch(() => {});
+  say('turn_started'); say('item_started', { native: { params: { item: { type: 'tool', name: 'NotebookEdit', input: { notebook_path: '/x/plot.ipynb', new_source: 'plot(x)' } } } } });
+  await until(async () => ((await line()) ?? '').startsWith('Editing'), 3000, 'the notebook label').catch(() => {});
+  const nbLine = await line();
+  check('an item_started NotebookEdit with notebook_path /x/plot.ipynb shows Editing plot.ipynb on the working line', nbLine === 'Editing plot.ipynb', { nbLine });
+  say('turn_completed');
 
   // Scroll while a reply lands (QUALITY.md's budget row): the oracle stays 0 pt from the bottom for
   // every frame of a long reply. Ours pins in Transcript.tsx's layout effect; a reader scrolled up stays put.
