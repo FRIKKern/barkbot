@@ -22,6 +22,8 @@ const MAX_BYTES = 3_000_000 // and 3 MB each
 const sendableName = (name: string) => name !== '.' && name !== '..' && !/[\/\\\p{Cc}\p{Cf}]/u.test(name) && new TextEncoder().encode(name).length <= 255
 /** The composer menu's "Attach files" asks the composer to open its file chooser. */
 export const ATTACH_EVENT = 'barkbot:attach'
+/** A Quote press (QuoteSelection.tsx) hands Prompt the selected reply words as '> ' lines. */
+export const QUOTE_EVENT = 'barkbot:quote'
 
 const FOUR_AT_MOST = 'A message takes four pictures and files at most'
 // The picture viewer's box, given a picture or file by a drop or paste: it sends words alone.
@@ -359,6 +361,30 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
     }
+  }, [])
+  // A Quote press puts the quote lines after what is typed, an empty line under them for the answer,
+  // and moves the focus there. The picture viewer's box and a box that cannot send take none.
+  const quoteTo = useRef(false)
+  quoteTo.current = !!onSend && !disabled && !wordsOnly
+  useEffect(() => {
+    const quote = (e: Event) => {
+      const el = box.current
+      const lines = (e as CustomEvent<string[]>).detail
+      if (!el || !quoteTo.current || !Array.isArray(lines) || !lines.length) return
+      const said = document.createElement('p')
+      lines.forEach((l, i) => said.append(...(i ? [document.createElement('br')] : []), l))
+      const answer = document.createElement('p')
+      answer.append(document.createElement('br'))
+      if (el.innerText.trim()) el.append(said, answer)
+      else el.replaceChildren(said, answer)
+      el.focus()
+      const sel = window.getSelection()
+      sel?.collapse(answer, 0)
+      setDraft(true)
+      setWords(read(el))
+    }
+    window.addEventListener(QUOTE_EVENT, quote)
+    return () => window.removeEventListener(QUOTE_EVENT, quote)
   }, [])
   const startVoice = () => {
     const el = box.current

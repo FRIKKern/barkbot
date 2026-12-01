@@ -129,6 +129,9 @@
 .jump-latest:hover { filter: brightness(1.25); }
 .jump-latest:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }
 .jump-dot { position: absolute; top: 1px; right: 1px; width: 8px; height: 8px; border-radius: 50%; background: rgb(90 160 255); }
+/* Quote, over words selected in a reply (QuoteSelection.tsx): our own, not the oracle's; the live page only. */
+.quote-selection { position: fixed; z-index: 3; transform: translateX(-50%); height: 28px; padding: 0 10px; border-radius: 14px; font: inherit; font-size: 13px; color: var(--ink); background: var(--bg-raised); border: 1px solid var(--wash-04); box-shadow: 0 2px 8px rgb(0 0 0 / 0.35); cursor: pointer; }
+.quote-selection:hover { filter: brightness(1.25); }
 
 @media (prefers-reduced-motion: reduce) {
   .bubble, .working, .work-mark, .work-squash, .work-tilt, .work-label { animation: none !important; }
