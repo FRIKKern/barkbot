@@ -1,6 +1,6 @@
 // Start voice chat (Prompt empty) turns on reading the bot's replies aloud: each reply that lands
-// from then on is one utterance holding its text at the bot's kept speed and language (the Voice
-// chat card; app/src/chat/speak.ts). A stub speechSynthesis counts the utterances. Control: off, a
+// from then on is spoken at the bot's kept speed and language, as its plain words, one utterance
+// per sentence (the Voice chat card; app/src/chat/speak.ts). A stub speechSynthesis counts the utterances. Control: off, a
 // reply speaks nothing. Run inside the stand-in's open conversation (behaviour.mjs, after replyNotify).
 const textItem = { native: { params: { item: { type: 'text' } } } };
 const BUTTON = 'button[aria-label="Start voice chat"]';
@@ -50,13 +50,20 @@ export async function voiceChat({ check, precondition, ev, open, base, until, wa
   check('stub speechSynthesis: voice chat on, a stand-in reply lands and one utterance holds its text at the bot\'s rate and language',
     on.replies === 3 && on.pressed === 'true' && said.length === 1 && said[0].text === 'Hej, the report is ready.' && said[0].rate === 1.5 && said[0].lang === 'da-DK', on);
 
+  // Markdown is read as its plain words, one utterance per sentence: marks and link targets are not
+  // said, a code block is said as "code block".
+  await reply('**Done**, see [the page](https://x). Then run this:\n```sh\nnpm run go\n```\nIt takes *a minute*!');
+  const md = (await spoken() ?? []).filter((s) => typeof s === 'object').slice(1);
+  check('a markdown reply is spoken without its marks, one utterance per sentence: "**Done**, see [the page](https://x)" is "Done, see the page."',
+    md.map((s) => s.text).join('|') === 'Done, see the page.|Then run this:|code block.|It takes a minute!' && md.every((s) => s.rate === 1.5 && s.lang === 'da-DK'), { md });
+
   // A second press turns it off: it stops speaking, and the next reply is not read.
   await press();
   await wait(200);
   await reply('Quiet again.');
   const again = { pressed: await pressed(), spoken: await spoken() };
   const saidAgain = (again.spoken ?? []).filter((s) => typeof s === 'object');
-  check('a second press on Start voice chat stops the speaking and the next reply is not read', again.pressed !== 'true' && again.spoken?.includes('cancel') && saidAgain.length === 1, again);
+  check('a second press on Start voice chat stops the speaking and the next reply is not read', again.pressed !== 'true' && again.spoken?.includes('cancel') && saidAgain.length === 1 + md.length, again);
 
   before.forEach((v, k) => (v === undefined ? stub.prefs.delete(k) : stub.prefs.set(k, v)));
   stub.rows = [];
