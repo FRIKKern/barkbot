@@ -36,6 +36,7 @@ import { voiceArrows } from './lib/voice-arrows.mjs';
 import { avatarPencil } from './lib/avatar-pencil.mjs';
 import { avatarFocus } from './lib/avatar-focus.mjs';
 import { looksGroups } from './lib/looks-groups.mjs';
+import { looksArrows } from './lib/looks-arrows.mjs';
 import { librarySearch } from './lib/library-search.mjs';
 import { detailsTabs } from './lib/details-tabs.mjs';
 import { panelEscape } from './lib/panel-escape.mjs';
@@ -681,6 +682,10 @@ await avatarPencil({ check, precondition, ev, open, base, click, wait, until, wi
 console.log("Behaviour · opening the avatar editor from the keyboard focuses the bot's picked shape");
 await avatarFocus({ check, precondition, ev, open, base, until, key });
 await looksGroups({ check, precondition, ev, open, base, until });
+
+// ── Arrow keys walk the character shapes and colours and pick them (lib/looks-arrows.mjs) ──
+console.log('Behaviour · arrows in Create new Bot walk the character shapes and colours');
+await looksArrows({ check, precondition, ev, open, base, until, key, wait });
 
 // ── Library's header shows Search, Activity's does not (oracle-library 1.3.0) ──
 console.log("Behaviour · Library's Search shows on its tab only (oracle-library)");

@@ -4,7 +4,7 @@
 // oracle's character art (O2). Create makes the bot (onCreate): it reads Creating… while that is
 // in flight, as the oracle's does (traces/2026-11-08-create-oracle.json: at 349 ms), and the
 // dialog closes once the bot is made. In a gate scene there is no onCreate, and Create does nothing.
-import {useState} from 'react'
+import {useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
 import {colours, shapes, shapeRows} from './data'
 import {blankName, fit} from '../parts'
@@ -121,6 +121,33 @@ export function NewBotDialog({onClose, onCreate, pick}: {onClose?: () => void; o
   )
 }
 
+// Arrow keys in a looks group (rows of names, as laid out): Left and Right step to the previous and
+// next name, Up and Down to the same column a row away (the last in a shorter row); no wrap. The
+// step picks that name and moves the focus to it; only the picked button is a Tab stop.
+function walk(rows: string[][], at: string, k: string): string | undefined {
+  const flat = rows.flat()
+  const i = flat.indexOf(at)
+  if (i < 0) return undefined
+  if (k === 'ArrowLeft' || k === 'ArrowRight') return flat[i + (k === 'ArrowRight' ? 1 : -1)]
+  if (k !== 'ArrowUp' && k !== 'ArrowDown') return undefined
+  const r = rows.findIndex((row) => row.includes(at))
+  const row = rows[r + (k === 'ArrowDown' ? 1 : -1)]
+  return row?.[Math.min(rows[r].indexOf(at), row.length - 1)]
+}
+const colourRows = [colours.slice(0, 6).map(([c]) => c), colours.slice(6).map(([c]) => c)]
+
+function arrows(rows: string[][], at: string, pick: (s: string) => void, disabled?: boolean) {
+  return (e: KeyboardEvent<HTMLDivElement>) => {
+    if (disabled || e.altKey || e.ctrlKey || e.metaKey) return
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return
+    const next = walk(rows, at, e.key)
+    e.preventDefault()
+    if (!next) return
+    pick(next)
+    e.currentTarget.querySelectorAll('button')[rows.flat().indexOf(next)]?.focus()
+  }
+}
+
 // The 13 shapes and 11 colours, shared by Create new Bot and the avatar editor (oracle-edit-avatar):
 // both lay them out the same way, rows of 5, 5, 3 and 6, 5.
 export function CharacterLooks({
@@ -138,11 +165,11 @@ export function CharacterLooks({
 }) {
   return (
     <div className="new-bot-looks">
-      <div role="group" aria-label="Character shape" className="shapes">
+      <div role="group" aria-label="Character shape" className="shapes" onKeyDown={arrows(shapeRows, shape, onShape, disabled)}>
         {shapeRows.map((row) => (
           <div key={row[0]} className="shape-row">
             {row.map((s) => (
-              <button key={s} aria-label={`${s} character shape`} aria-pressed={s === shape} className="shape-btn" disabled={disabled} onClick={() => onShape(s)}>
+              <button key={s} aria-label={`${s} character shape`} aria-pressed={s === shape} className="shape-btn" tabIndex={s === shape ? 0 : -1} disabled={disabled} onClick={() => onShape(s)}>
                 <span>
                   <Shape name={s} size={36} />
                 </span>
@@ -152,9 +179,9 @@ export function CharacterLooks({
           </div>
         ))}
       </div>
-      <div role="group" aria-label="Character color" className="swatches">
+      <div role="group" aria-label="Character color" className="swatches" onKeyDown={arrows(colourRows, colour, onColour, disabled)}>
         {colours.map(([c, rgb]) => (
-          <button key={c} aria-label={`${c} character color`} aria-pressed={c === colour} className="swatch" disabled={disabled} onClick={() => onColour(c)}>
+          <button key={c} aria-label={`${c} character color`} aria-pressed={c === colour} className="swatch" tabIndex={c === colour ? 0 : -1} disabled={disabled} onClick={() => onColour(c)}>
             <span style={{background: rgb}} />
           </button>
         ))}
