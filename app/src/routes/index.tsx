@@ -540,6 +540,8 @@ function Home({chat, previews, state, working, unread, onOpened, unsaved, onPick
   // A failed ask keeps the last answer (the page may be the thing that is offline). A read can take
   // longer than the 5 s between asks: each ask is numbered, and an answer older than one already
   // applied (or from a computer the page has left) is dropped, so a slow answer never sets it back.
+  // A hidden tab does not ask (a call to Barkpark every 5 s for nobody); shown again it asks at once
+  // and every 5 s from then, so Unreachable and Last opened are fresh on return.
   const [online, setOnline] = useState(chat.host?.online ?? false)
   const [seen, setSeen] = useState(chat.host?.lastSeenAt ?? null)
   useEffect(() => {
@@ -550,7 +552,7 @@ function Home({chat, previews, state, working, unread, onOpened, unsaved, onPick
     let asked = 0
     let applied = 0
     let live = true
-    const t = setInterval(() => {
+    const ask = () => {
       const n = ++asked
       void computerOnline({data: {hostId}}).then((h) => {
         if (!live || n <= applied) return
@@ -558,8 +560,18 @@ function Home({chat, previews, state, working, unread, onOpened, unsaved, onPick
         setOnline(h.online)
         setSeen(h.lastSeenAt)
       }, () => {})
-    }, 5000)
-    return () => { live = false; clearInterval(t) }
+    }
+    let t: ReturnType<typeof setInterval> | null = null
+    const stop = () => { if (t !== null) clearInterval(t); t = null }
+    const shown = () => {
+      if (document.hidden) return stop()
+      if (t !== null) return
+      ask()
+      t = setInterval(ask, 5000)
+    }
+    if (!document.hidden) t = setInterval(ask, 5000)
+    document.addEventListener('visibilitychange', shown)
+    return () => { live = false; stop(); document.removeEventListener('visibilitychange', shown) }
   }, [chat.host])
   const openLine = plainLine([...convo.bubbles].reverse().find((b) => plainLine(b.text))?.text ?? '')
   const offline = chat.host && !online ? `${name}'s computer is unreachable. Messages wait until it is back. Start it with: npm run host` : null

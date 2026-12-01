@@ -157,6 +157,7 @@ import { openWorkMore } from './lib/open-work-more.mjs';
 import { streamReopen } from './lib/stream-reopen.mjs';
 import { streamNotEvents } from './lib/stream-not-events.mjs';
 import { computerWorking } from './lib/computer-working.mjs';
+import { statusHidden } from './lib/status-hidden.mjs';
 import { suggestedHide } from './lib/suggested-hide.mjs';
 import { replyNotify } from './lib/reply-notify.mjs';
 import { askNotifyFocus } from './lib/ask-notify-focus.mjs';
@@ -1570,6 +1571,9 @@ else {
 
   console.log('Behaviour · the Computer card says Working while the bot works (the live page, against the stand-in Barkpark)');
   await computerWorking({ check, precondition, ev, open, base, until, wait, stub, flip, host, session, freshStore });
+
+  console.log('Behaviour · the computer status ask pauses while the tab is hidden (the live page, against the stand-in Barkpark)');
+  await statusHidden({ check, precondition, ev, open, base, until, wait, stub, host });
 
   // The bot asks leave before it acts (Barkpark's approval_requested, seen live 2026-11-13: plan
   // mode asks for its plan, then for each step). Nothing may be answered until the person presses.
