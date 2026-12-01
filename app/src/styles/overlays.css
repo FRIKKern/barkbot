@@ -35,6 +35,10 @@
 
 /* Account: its foot 4 pt above the account button (698 -> 694), left 17, 228 wide (oracle-account-menu, 1.2.3). */
 .account-menu { left: 17px; bottom: 66px; width: 228px; }
+/* Support's submenu: 4 pt right of the account menu, its first row level with Support (top set
+   inline from the row); the menu's own surface and radius. Not in any capture (ours). */
+.support-menu { position: absolute; left: calc(100% + 4px); width: 200px; background: var(--bg-raised); border-radius: 16px; }
+.support-menu .menu-trail { color: var(--ink-54); }
 
 /* ── Pickers: 4 pt above the row's button, right edges aligned; 14/20 (Grok Bot 1.3.0, 1.2.3: 13/18). The Voice dialog: styles/voice.css ── */
 .picker { right: 23.5px; width: 200px; transform: translateY(-100%); font-size: 14px; font-weight: 425; line-height: 20px; letter-spacing: 0.14px; }

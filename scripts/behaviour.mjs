@@ -50,6 +50,7 @@ import { previewKeys } from './lib/preview-keys.mjs';
 import { focusTips } from './lib/focus-tips.mjs';
 import { tipEscape } from './lib/tip-escape.mjs';
 import { settingsOpens } from './lib/settings-opens.mjs';
+import { accountSupport } from './lib/account-support.mjs';
 import { settingsOpenApps } from './lib/settings-open-apps.mjs';
 import { settingsEmpty } from './lib/settings-empty.mjs';
 import { settingsArrows } from './lib/settings-arrows.mjs';
@@ -754,6 +755,10 @@ await panelFocus({ check, precondition, ev, open, base, until, key, wait });
 // ── Settings opens from Command+comma and from the Bot's computer card (items F4, F13, F14) ──
 console.log("Behaviour · Settings opens from Command+comma and from the Bot's computer card");
 await settingsOpens({ check, precondition, ev, open, base, until, key, wait, page });
+
+// ── The account menu's Support opens a submenu: Report a problem, Copy version (lib/account-support.mjs) ──
+console.log("Behaviour · Support in the account menu opens Report a problem and Copy version");
+await accountSupport({ check, precondition, ev, open, base, until, key, wait });
 
 // ── Settings > Permissions' Open apps opens Connect apps (lib/settings-open-apps.mjs) ──
 console.log("Behaviour · Settings > Permissions' Open apps opens Connect apps");
