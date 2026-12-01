@@ -105,6 +105,7 @@ import { createShape } from './lib/create-shape.mjs';
 import { uploadShape } from './lib/upload-shape.mjs';
 import { hostsUnread } from './lib/hosts-unread.mjs';
 import { pictureViewer, pictureTwice, pictureLongName, pictureNoName, pictureZoom } from './lib/picture-viewer.mjs';
+import { zoomMiddle } from './lib/zoom-middle.mjs';
 import { pictureName } from './lib/picture-name.mjs';
 import { waitingViewer } from './lib/waiting-viewer.mjs';
 import { viewerEnds } from './lib/viewer-ends.mjs';
@@ -1777,6 +1778,7 @@ else {
   await pictureNoName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
   await pictureName({ check, base, stub, session: SESSION });
   await pictureZoom({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
+  await zoomMiddle({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
   await waitingViewer({ check, precondition, ev, open, base, until, key, stub, click });
   await waitingFileOpen({ check, precondition, ev, open, base, until, stub, click });
   await dropAnywhere({ check, precondition, ev, open, base, until, stub });
