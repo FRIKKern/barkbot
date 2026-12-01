@@ -3,9 +3,11 @@
 // tile opens the third, "3 / 5"). It covers everything right of the rail. Over the pictures: the
 // picture's name in a pill, Mark up, Download and Back to chat; under it the name and place, a strip
 // of all the message's pictures, and a composer about this picture: Enter sends its words with this
-// picture, by id, as one message, and the viewer closes. Mark up is drawn only (A2).
+// picture, by id, as one message, and the viewer closes. Mark up draws on the picture (MarkUp.tsx):
+// Done puts the marked copy in the conversation's composer as a waiting picture and closes the viewer.
 import {createContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent} from 'react'
-import {Composer, Icon} from './Composer'
+import {ATTACH_FILES_EVENT, Composer, Icon} from './Composer'
+import {MarkUp} from './MarkUp'
 
 /** What is open: the message's pictures by id, name and media type (`kinds`, where known), which
  *  one, how each loads, and the tile pressed, which gets focus back when the viewer closes. `waiting`: pictures still in the composer,
@@ -45,7 +47,11 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   // the picture shown only: stepping away and back asks for it again.
   const [failed, setFailed] = useState<string | null>(null)
   const broken = !!src && failed === src
-  const zoomed = zoomable && zoomAt === at
+  // Mark up: the stage is a drawing surface over the shown picture until Done, Escape or another picture.
+  const [marking, setMarking] = useState(false)
+  const markingNow = useRef(false)
+  markingNow.current = marking
+  const zoomed = zoomable && zoomAt === at && !marking
   // A picture that no longer outgrows the stage lets go of its zoom too.
   const measure = (img: HTMLImageElement) => {
     const stage = img.parentElement
@@ -99,6 +105,13 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
     behind.current.forEach((c) => c.setAttribute('inert', ''))
     const key = (e: KeyboardEvent) => {
       if (e.isComposing || e.defaultPrevented) return // an input method's Escape drops its word only
+      // While marking up, Escape leaves mark-up first, the viewer stays; the arrows step nowhere.
+      if (markingNow.current) {
+        if (e.key !== 'Escape') return
+        e.preventDefault()
+        setMarking(false)
+        return
+      }
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') {
         // Left and Right step through the pictures, stopping at the ends; Home and End go to the
         // first and the last. Focus stays where it is. Not with a modifier, and not while the
@@ -132,6 +145,7 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   useEffect(() => {
     setZoomAt((z) => (z === at ? z : null))
     setFailed(null)
+    setMarking(false)
     if (!moved.current) { moved.current = true; return }
     setSaid(`${name}, ${at + 1} of ${total}`)
     root.current?.querySelector('.viewer-thumb.on')?.scrollIntoView({block: 'nearest', inline: 'nearest'})
@@ -156,6 +170,13 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
     a.download = saveName(name, viewing.kinds?.[at])
     a.click()
   }
+  // Done: the marked copy goes to the conversation's composer (its usual refusals: four at most, 3 MB)
+  // and the viewer closes.
+  const markedUp = (file: File) => {
+    if (!open.current) return
+    window.dispatchEvent(new CustomEvent<File[]>(ATTACH_FILES_EVENT, {detail: [file]}))
+    shut()
+  }
   return (
     <div className="viewer" role="dialog" aria-modal="true" aria-labelledby="viewer-name" ref={root} onKeyDown={wrap}>
       <div className="viewer-top">
@@ -163,7 +184,7 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
           <span id="viewer-name">{name}</span>
         </span>
         <div className="viewer-actions">
-          <button className="viewer-round" aria-label="Mark up image" aria-disabled="true">
+          <button className="viewer-round" aria-label="Mark up image" aria-pressed={marking} onClick={() => src && !broken && setMarking((m) => !m)}>
             <Icon d="M10.5 3l2.5 2.5-7 7H3.5V10zM9 4.5L11.5 7" />
           </button>
           <button className="viewer-round" aria-label="Download media" onClick={download} disabled={broken}>
@@ -175,8 +196,10 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
         </div>
       </div>
       <div className="viewer-media" role="group" aria-label={`Media ${at + 1} of ${total}`}>
-        <div className={`viewer-stage${zoomed ? ' zoomed' : ''}`} ref={stageRef}>
-          {broken ? (
+        <div className={`viewer-stage${zoomed ? ' zoomed' : ''}`} ref={stageRef} style={marking ? {position: 'relative'} : undefined}>
+          {marking && src && !broken ? (
+            <MarkUp src={src} name={name} onDone={markedUp} />
+          ) : broken ? (
             <p className="viewer-broken">This picture could not be loaded</p>
           ) : src && (
             <img

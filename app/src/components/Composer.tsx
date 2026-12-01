@@ -22,6 +22,8 @@ const MAX_BYTES = 3_000_000 // and 3 MB each
 const sendableName = (name: string) => name !== '.' && name !== '..' && !/[\/\\\p{Cc}\p{Cf}]/u.test(name) && new TextEncoder().encode(name).length <= 255
 /** The composer menu's "Attach files" asks the composer to open its file chooser. */
 export const ATTACH_EVENT = 'barkbot:attach'
+/** Files handed to the composer to wait in it (the viewer's Mark up, Done): detail is File[]. */
+export const ATTACH_FILES_EVENT = 'barkbot:attach-files'
 
 const FOUR_AT_MOST = 'A message takes four pictures and files at most'
 // The picture viewer's box, given a picture or file by a drop or paste: it sends words alone.
@@ -243,6 +245,17 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
   const wrap = useRef<HTMLDivElement>(null)
   const dropped = useRef<(files: File[]) => void>(() => {})
   dropped.current = (files) => void add(files)
+  // Files handed over by another part of the page (the viewer's marked copy) wait here as a drop's do,
+  // with the same refusals; the viewer's own box takes none.
+  useEffect(() => {
+    if (disabled || wordsOnly) return
+    const take = (e: Event) => {
+      const files = (e as CustomEvent<unknown>).detail
+      if (Array.isArray(files) && files.length && files.every((f) => f instanceof File)) dropped.current(files)
+    }
+    window.addEventListener(ATTACH_FILES_EVENT, take)
+    return () => window.removeEventListener(ATTACH_FILES_EVENT, take)
+  }, [disabled, wordsOnly])
   useEffect(() => {
     const ignore = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault() }
     const drop = (e: DragEvent) => {
