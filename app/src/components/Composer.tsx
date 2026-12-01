@@ -166,6 +166,8 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
   // before what came back from a later one, so two sends on their way at once read back in the order
   // they were sent, whichever answer comes first; what was typed or attached since stays after them.
   const sends = useRef(0)
+  // The words of the last message sent from this box: Up in an empty box brings them back to edit.
+  const lastSent = useRef('')
   const unsentFrom = useRef(new WeakMap<object, number>())
   const back = <T extends object>(now: T[], sent: T[], n: number): T[] => {
     sent.forEach((x) => unsentFrom.current.set(x, n))
@@ -412,6 +414,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
     setDraft(false)
     const sent = {pictures, files}
     const n = ++sends.current
+    if (text) lastSent.current = text
     setPictures([])
     setFiles([])
     setWords('')
@@ -508,6 +511,21 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (!sendWithCmd || e.metaKey)) {
               e.preventDefault()
               submit()
+            }
+            // Up in an empty box with nothing waiting brings back the last sent words, caret at the end;
+            // a box holding words moves the caret as before.
+            if (e.key === 'ArrowUp' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.nativeEvent.isComposing && !recognizer.current &&
+              lastSent.current && !pictures.length && !files.length && !e.currentTarget.innerText.trim()) {
+              e.preventDefault()
+              const el = e.currentTarget
+              const p = document.createElement('p')
+              p.textContent = lastSent.current
+              el.replaceChildren(p)
+              setDraft(true)
+              setWords(read(el))
+              const sel = window.getSelection()
+              sel?.selectAllChildren(el)
+              sel?.collapseToEnd()
             }
           }}
         />
