@@ -74,7 +74,7 @@ export function Attachments({pictures, files, onRemovePicture, onRemoveFile}: {p
               <PageMark />
               <span className="file-text">
                 <FileName name={shown[i].name} />
-                <span className="file-size">{f.size}</span>
+                <p className="file-size">{f.size}</p>
               </span>
             </button>
             <div className="attach-file-actions">
