@@ -1,5 +1,5 @@
 // Small pieces shared by the panes. The bot's face is a plain stand-in (O2), never the oracle's art.
-import type {ReactNode} from 'react'
+import {useId, type ReactNode} from 'react'
 import {Icon} from './Composer'
 import {colourFill, shapes, speedText} from './overlays/data'
 
@@ -65,17 +65,19 @@ export function Pick({label, value, open = false}: {label: string; value: string
   )
 }
 
-// The Voice row on 1.2.3: a plain button (no label of its own, so named by its row) reading the
-// voice and its speed, "Helix 1.0x", that opens the Voice dialog (overlays/VoiceDialog.tsx).
+// The Voice row on 1.2.3: a plain button (no aria-label of its own) reading the voice and its
+// speed, "Helix 1.0x", that opens the Voice dialog (overlays/VoiceDialog.tsx). aria-labelledby
+// names it by its row and its value, "Voice Helix 1.0x", as the Language row is named by its label.
 export function VoicePick({voice, speed, open = false}: {voice: string; speed: number; open?: boolean}) {
   const value = `${voice} ${speedText(speed)}`
+  const ids = useId()
   return (
     <li className="pick">
-      <span className="pick-label">
+      <span className="pick-label" id={`${ids}-label`}>
         <span>Voice</span>
       </span>
-      <button aria-haspopup="dialog" aria-expanded={open} data-picker="voice-picker" className="pick-value">
-        <span className="pick-line" style={fit(value)}>
+      <button aria-haspopup="dialog" aria-expanded={open} aria-labelledby={`${ids}-label ${ids}-value`} data-picker="voice-picker" className="pick-value">
+        <span className="pick-line" id={`${ids}-value`} style={fit(value)}>
           {value}
         </span>
         <Icon d="M4.5 6.5L8 10l3.5-3.5" />
