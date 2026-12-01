@@ -2,7 +2,8 @@
 // name, the reply's first line as its body (app/src/chat/notify.ts). A stub Notification (granted)
 // and a stub document.hidden are put in after the page loads. Control: the same kind of reply on a
 // visible, focused page shows none; a visible page whose window lacks focus (document.hasFocus
-// stubbed false) shows one. An ask the bot halts on (approval_requested) on a hidden page shows one,
+// stubbed false) shows one. Two replies while hidden leave one open (one tag per bot), and the page
+// coming back closes it. An ask the bot halts on (approval_requested) on a hidden page shows one,
 // '<bot> is waiting for you' over its question; control: a stored pending ask on load shows none. Run inside the stand-in's open conversation (behaviour.mjs, after copyCode).
 const textItem = { native: { params: { item: { type: 'text' } } } };
 
@@ -14,7 +15,15 @@ export async function replyNotify({ check, precondition, ev, open, base, until, 
     window.__focused = f;
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => window.__hidden });
     document.hasFocus = () => window.__focused;
-    class Note { constructor(title, o = {}) { window.__notes.push({ title, body: o.body ?? null }); } close() {} }
+    // As a browser: a new note with a tag closes the open one with that tag; close() closes it.
+    class Note {
+      constructor(title, o = {}) {
+        for (const r of window.__notes) if (o.tag && r.tag === o.tag) r.closed = true;
+        this.rec = { title, body: o.body ?? null, tag: o.tag ?? null, closed: false };
+        window.__notes.push(this.rec);
+      }
+      close() { this.rec.closed = true; }
+    }
     Note.permission = 'granted';
     Note.requestPermission = () => Promise.resolve('granted');
     Object.defineProperty(window, 'Notification', { configurable: true, writable: true, value: Note });
@@ -63,6 +72,18 @@ export async function replyNotify({ check, precondition, ev, open, base, until, 
   const bold = { bot, notes: await notes() };
   check('a hidden page: a reply opening with a ```ts fence notifies its first code line, and a **Ready** reply notifies its words without marks',
     fenced.notes?.length === 1 && fenced.notes[0].body === 'const ready = true' && bold.notes?.length === 1 && bold.notes[0].body === 'Ready to ship.', { fenced, bold });
+
+  // Two replies while hidden: the second, tagged with the bot, replaces the first; showing the page closes it.
+  await stubs(true);
+  await reply('First of two.');
+  await reply('Second of two.');
+  const two = await notes();
+  const stillOpen = (two ?? []).filter((r) => !r.closed);
+  await ev(() => { window.__hidden = false; document.dispatchEvent(new Event('visibilitychange')); });
+  await wait(100);
+  const shown = await notes();
+  check('two replies while hidden leave one notification of that bot open, and showing the page closes it',
+    two?.length === 2 && !!two[0].tag && two[0].tag === two[1].tag && stillOpen.length === 1 && stillOpen[0].body === 'Second of two.' && shown?.every((r) => r.closed), { two, shown });
 
   // An ask on a hidden page. The stubs go in before the page loads, so a stored ask read on load is
   // heard too: it shows nothing (control). Then a live ask shows one, '<bot> is waiting for you'.

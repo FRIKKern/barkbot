@@ -19,18 +19,43 @@ export function askToNotify() {
   } catch {}
 }
 
+// The open notification of each bot, by tag. A newer one of the same tag replaces the older (the
+// browser does that); the page coming back to the front closes them all.
+const openNotes = new Map<string, Notification>()
+let watching = false
+
+function closeOnReturn() {
+  if (watching) return
+  watching = true
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return
+    for (const n of openNotes.values()) {
+      try {
+        n.close()
+      } catch {}
+    }
+    openNotes.clear()
+  })
+}
+
 // Shown only while the page is away and permission is granted; a click brings the tab forward.
 // Away is a hidden page, or (unfocused set) a window without focus: the rail's Unread rule.
-function show(title: string, body: string, onOpen: () => void, unfocused = false) {
+function show(bot: string, title: string, body: string, onOpen: () => void, unfocused = false) {
   const N = api()
   if (!N || N.permission !== 'granted' || typeof document === 'undefined') return
   if (!document.hidden && !(unfocused && !document.hasFocus())) return
+  closeOnReturn()
+  const tag = `barkbot:${bot}`
   try {
-    const n = new N(title, {body})
+    const n = new N(title, {body, tag})
+    openNotes.set(tag, n)
     n.onclick = () => {
       window.focus()
       n.close()
       onOpen()
+    }
+    n.onclose = () => {
+      if (openNotes.get(tag) === n) openNotes.delete(tag)
     }
   } catch {}
 }
@@ -40,11 +65,11 @@ function show(title: string, body: string, onOpen: () => void, unfocused = false
  *  visible one whose window lacks focus (BarkBot behind another app). */
 export function notifyReply(bot: string, text: string, onOpen: () => void) {
   const first = plainText(text).split('\n').map(oneLine).find(Boolean)
-  if (first) show(bot, first, onOpen, true)
+  if (first) show(bot, bot, first, onOpen, true)
 }
 
 /** One ask heard live (the bot halts until someone answers): its question, or what it asks to do. */
 export function notifyAsk(bot: string, ask: {what: string; questions?: {question: string}[]}, onOpen: () => void) {
   const q = ask.questions?.[0]?.question
-  show(`${bot} is waiting for you`, q ? oneLine(q) : `Asks to ${ask.what}`, onOpen)
+  show(bot, `${bot} is waiting for you`, q ? oneLine(q) : `Asks to ${ask.what}`, onOpen)
 }
