@@ -247,10 +247,34 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
   const pinned = useRef(true)
   const below = Math.max(0, -lift)
   const pin = (el: HTMLDivElement) => (el.scrollTop = el.scrollHeight - el.clientHeight - below)
+  // Jump to latest: the live page only (a gate scene's captured state never changes), drawn while
+  // the reader is scrolled up; a dot when a reply lands meanwhile. `jumping` holds it gone while a
+  // smooth scroll is on its way down.
+  const live = !!of && lift === 0
+  const [atEnd, setAtEnd] = useState(true)
+  const [fresh, setFresh] = useState(false)
+  const seen = useRef<string | undefined>(undefined)
+  const jumping = useRef(false)
   useLayoutEffect(() => {
     const el = box.current
     if (el && pinned.current) pin(el)
   }, [bubbles, working, error, ask])
+  useEffect(() => {
+    const last = bubbles.at(-1)
+    if (pinned.current) seen.current = last?.key
+    else if (last?.role === 'assistant' && last.key !== seen.current) setFresh(true)
+  }, [bubbles])
+  const jump = () => {
+    const el = box.current
+    if (!el) return
+    const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+    jumping.current = true
+    pinned.current = true
+    setAtEnd(true)
+    setFresh(false)
+    seen.current = bubbles.at(-1)?.key
+    el.scrollTo({top: el.scrollHeight - el.clientHeight, behavior: still ? 'auto' : 'smooth'})
+  }
   // Pinned also when the words reflow (a font arrives, a panel opens or closes, the window resizes).
   useLayoutEffect(() => {
     const el = box.current
@@ -264,9 +288,15 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
     return () => ro.disconnect()
   }, [])
   return (
-    <div className="transcript" role="log" aria-label="Conversation transcript" tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onScroll={(e) => {
+    <>
+    <div className="transcript" role="log" aria-label="Conversation transcript" tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onWheel={() => (jumping.current = false)} onTouchStart={() => (jumping.current = false)} onScroll={(e) => {
       const el = e.currentTarget
-      pinned.current = Math.abs(el.scrollHeight - el.scrollTop - el.clientHeight - below) < 2
+      const end = Math.abs(el.scrollHeight - el.scrollTop - el.clientHeight - below) < 2
+      if (jumping.current && !end) return
+      jumping.current = false
+      pinned.current = end
+      setAtEnd(end)
+      if (end) setFresh(false)
     }}>
       <div className="column">
         {startedAt && timeOf(startedAt) && (
@@ -367,5 +397,17 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
         </div>
       </div>
     </div>
+    {/* A dock of no height between the transcript and the composer: the button floats above the composer. */}
+    {live && !atEnd && (
+      <div className="jump-dock">
+        <button type="button" className="jump-latest" aria-label="Jump to latest" title="Jump to latest" data-fresh={fresh ? '' : undefined} onClick={jump}>
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <path d="M8 3v10M3.5 8.5 8 13l4.5-4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          {fresh && <span className="jump-dot" aria-hidden="true" />}
+        </button>
+      </div>
+    )}
+    </>
   )
 }

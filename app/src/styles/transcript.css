@@ -90,6 +90,15 @@
 /* The conversation's live status, out of sight at the window's corner as the oracle's (1.0.3: div 290 at -1,-1, 1 x 1; its span in 16 pt type). */
 .sr-status { position: fixed; left: -1px; top: -1px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; font-size: 16px; line-height: normal; letter-spacing: 0.1px; }   /* the stand-in face, 0.1 a letter narrower at 16 (296.2 for the 39 of "Oracle asked: ...") */
 
+/* Jump to latest (live page only, Transcript.tsx): a round button centred 12 above the composer
+   while the reader is scrolled up; a dot when a reply landed meanwhile. Its dock has no height,
+   so the transcript keeps every pixel it had. */
+.jump-dock { position: relative; height: 0; flex: none; z-index: 2; }
+.jump-latest { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--ink); background: var(--bg-raised); border: 1px solid var(--wash-04); box-shadow: 0 2px 8px rgb(0 0 0 / 0.35); cursor: pointer; }
+.jump-latest:hover { filter: brightness(1.25); }
+.jump-latest:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }
+.jump-dot { position: absolute; top: 1px; right: 1px; width: 8px; height: 8px; border-radius: 50%; background: rgb(90 160 255); }
+
 @media (prefers-reduced-motion: reduce) {
   .bubble, .working, .work-mark, .work-squash, .work-tilt, .work-label { animation: none !important; }
   .work-label { background: none; color: var(--ink-66); }
