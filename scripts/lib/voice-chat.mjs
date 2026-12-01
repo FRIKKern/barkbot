@@ -65,6 +65,23 @@ export async function voiceChat({ check, precondition, ev, open, base, until, wa
   const saidAgain = (again.spoken ?? []).filter((s) => typeof s === 'object');
   check('a second press on Start voice chat stops the speaking and the next reply is not read', again.pressed !== 'true' && again.spoken?.includes('cancel') && saidAgain.length === 1 + md.length, again);
 
+  // Voices not loaded yet (Chrome's first reply after a load): getVoices lists none and the speech
+  // object has no events; the reply still speaks, one utterance per sentence, after the wait.
+  await ev(() => {
+    window.__spoken = [];
+    const synth = { speak: (u) => window.__spoken.push({ text: u.text, rate: u.rate, lang: u.lang }), cancel: () => {}, speaking: false, pending: false, getVoices: () => [] };
+    Object.defineProperty(window, 'speechSynthesis', { configurable: true, get: () => synth });
+  });
+  await press();
+  await wait(200);
+  await reply('First words. Then more.');
+  await until(async () => ((await spoken()) ?? []).length >= 2, 3000, 'the reply after the voices wait').catch(() => {});
+  const late = { pressed: await pressed(), spoken: await spoken() };
+  check('voices not loaded yet (getVoices lists none, no voiceschanged events): voice chat on, a two-sentence reply is still spoken as 2 utterances',
+    late.pressed === 'true' && late.spoken?.length === 2 && late.spoken.map((s) => s.text).join('|') === 'First words.|Then more.', late);
+  await press();
+  await wait(200);
+
   before.forEach((v, k) => (v === undefined ? stub.prefs.delete(k) : stub.prefs.set(k, v)));
   stub.rows = [];
 }
