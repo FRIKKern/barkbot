@@ -14,6 +14,8 @@ import {OpenViewer, Viewer, type Viewing} from './Viewer'
 import type {LookField} from '../chat/looks'
 import type {Voice, VoiceField} from '../chat/voice'
 import type {Bubble} from '../chat/useConversation'
+import {shareText} from '../chat/share'
+import {Tooltip} from './tips'
 
 /** A bot as the page knows it: by its id; the name is only its label, so two bots may share one.
  *  `shape` and `colour`: the looks it was made with, drawn on its tile, pill and avatar (parts.tsx Face). */
@@ -136,6 +138,22 @@ export function Shell({scene: start, transcript, composer, onPickBot, onRenameBo
       setLookNote(`The new look was not saved, so the old one is back: ${e.message}`)
     })
   }
+  // Share: the open conversation as text on the clipboard (chat/share.ts), and a short line under
+  // the button saying what happened. With no message yet nothing is copied.
+  const [shareNote, setShareNote] = useState<{box: DOMRect; text: string} | null>(null)
+  const shareTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(shareTimer.current), [])
+  const share = (button: HTMLElement) => {
+    const text = shareText(library?.bubbles ?? talk?.bubbles ?? [], shown)
+    const say = (note: string) => {
+      clearTimeout(shareTimer.current)
+      setShareNote({box: button.getBoundingClientRect(), text: note})
+      shareTimer.current = setTimeout(() => setShareNote(null), 1500)
+    }
+    if (!text) return say('Nothing to share yet')
+    if (!navigator.clipboard) return say('Could not copy')
+    navigator.clipboard.writeText(text).then(() => say('Copied'), () => say('Could not copy'))
+  }
   const pick = (id: string) => {
     setPicked(id)
     onPickBot?.(id)
@@ -157,12 +175,15 @@ export function Shell({scene: start, transcript, composer, onPickBot, onRenameBo
                 </span>
               </button>
             )}
-            <button className="share" aria-label="Share">
+            <button className="share" aria-label="Share" onClick={(e) => share(e.currentTarget)}>
               <span className="share-label">Share</span>
               <span className="share-icon">
                 <Icon d="M8 10V2.5M5 5.5l3-3 3 3M3 9v3.5h10V9" />
               </span>
             </button>
+            <Tooltip box={shareNote?.box ?? null} side="bottom">
+              {shareNote?.text}
+            </Tooltip>
           </header>
           {transcript ??
             (talk ? (

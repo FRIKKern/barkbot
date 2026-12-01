@@ -55,6 +55,7 @@ import { ownSessionDoors, ownSessionComposer, ownFleet } from './lib/own-session
 import { hostsUnread } from './lib/hosts-unread.mjs';
 import { pictureViewer, pictureTwice, pictureLongName } from './lib/picture-viewer.mjs';
 import { libraryItems } from './lib/library-items.mjs';
+import { shareCopy } from './lib/share-copy.mjs';
 import { openWork } from './lib/open-work.mjs';
 import { streamReopen } from './lib/stream-reopen.mjs';
 import { computerWorking } from './lib/computer-working.mjs';
@@ -1572,6 +1573,7 @@ else {
   await pictureViewer({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
   await pictureLongName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
   await libraryItems({ check, precondition, ev, open, base, until, stub, click, page, session: SESSION });
+  await shareCopy({ check, precondition, ev, open, base, until, stub, session: SESSION });
   await fileNumbers({ check, precondition, ev, open, base, until, key, stub, page, click, path, port: CHROME_PORT, session: SESSION });
   await timeRows({ check, precondition, ev, open, base, until, wait, stub, page });
   await replyMarkdown({ check, precondition, ev, open, base, until, stub });
