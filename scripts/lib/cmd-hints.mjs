@@ -94,6 +94,27 @@ export async function cmdHints({ check, precondition, ev, open, base, wait, unti
     held.length === 2 && off.length === 0, off);
   check('Meta let go: the hints are gone, and Oracle is still the open bot (the trace: the active bot stayed Oracle)',
     after.length === 0 && heldActive === was && afterActive === was, { after, heldActive, afterActive });
+
+  // With a dialog open ⌘ and a digit do nothing (Rail.tsx useCommandDigit), so no hint shows: ⌘
+  // held, then ⌘, opens Settings with ⌘ still down, then ⌘ pressed again while Settings is open.
+  const settings = () => ev(() => !!document.querySelector('.overlay [role=dialog][aria-label="Grok Bot settings"]'));
+  const comma = { key: ',', code: 'Comma', windowsVirtualKeyCode: 188, modifiers: 4 };
+  await meta('down');
+  const ctl = (await hints()).map((h) => h.text);
+  await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...comma });
+  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...comma });
+  await until(settings, 3000, 'Settings').catch(() => {});
+  await wait(150);
+  const opened = { settings: await settings(), hints: (await hints()).length };
+  await meta('up');
+  await meta('down');
+  const again = { settings: await settings(), hints: (await hints()).length };
+  await meta('up');
+  await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await wait(150);
+  check('Command held with Settings open shows no .rail-hint, whether Settings opened under the held key (⌘,) or before it (control: Command held with nothing open shows ⌘1)',
+    ctl[0] === '⌘1' && opened.settings && opened.hints === 0 && again.settings && again.hints === 0, { ctl, opened, again });
 }
 
 // A live rail with ten bots (behaviour.mjs puts them there): Meta held shows ⌘1 to ⌘9 on the first

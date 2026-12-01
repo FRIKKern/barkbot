@@ -96,19 +96,33 @@ function IconTip({label, children}: {label: string; children: ReactNode}) {
   )
 }
 
+// A dialog, menu or list is open: ⌘ and a digit do nothing then, so no hint shows either.
+const BLOCKED = '[role=dialog]:not(.preview), [role=menu], [role=listbox]'
+const blocked = () => !!document.querySelector(BLOCKED)
+
 // While ⌘ is held the bot tiles show their shortcut; letting go, or the window losing focus, hides
 // them in the same frame (trace say-hi: added at 7129.1 and 9990.2 ms, removed at 8752.9 and
 // 11214.1, opacity 1 from the first sample, no fade). The keys themselves: useCommandDigit.
+// Not while a dialog, menu or list is open; a ⌘ key that opens one (⌘, opens Settings) with ⌘
+// still held hides them once it is drawn.
 function useCommandHeld() {
   const [held, setHeld] = useState(false)
   useEffect(() => {
-    const down = (e: KeyboardEvent) => e.key === 'Meta' && setHeld(true)
+    let frame = 0
+    const down = (e: KeyboardEvent) => {
+      if (e.key === 'Meta') setHeld(!blocked())
+      else if (e.metaKey) {
+        cancelAnimationFrame(frame)
+        frame = requestAnimationFrame(() => blocked() && setHeld(false))
+      }
+    }
     const up = (e: KeyboardEvent) => e.key === 'Meta' && setHeld(false)
     const off = () => setHeld(false)
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
     window.addEventListener('blur', off)
     return () => {
+      cancelAnimationFrame(frame)
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
       window.removeEventListener('blur', off)
@@ -127,7 +141,7 @@ function useCommandDigit(ids: string[], onPick?: (id: string) => void) {
     const down = (e: KeyboardEvent) => {
       if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.isComposing || e.defaultPrevented) return
       if (!/^[1-9]$/.test(e.key)) return
-      if (document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
+      if (blocked()) return
       const {ids, onPick} = now.current
       const id = ids[Number(e.key) - 1]
       if (!id || !onPick) return
