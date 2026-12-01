@@ -57,13 +57,22 @@ export async function voiceChat({ check, precondition, ev, open, base, until, wa
   check('a markdown reply is spoken without its marks, one utterance per sentence: "**Done**, see [the page](https://x)" is "Done, see the page."',
     md.map((s) => s.text).join('|') === 'Done, see the page.|Then run this:|code block.|It takes a minute!' && md.every((s) => s.rate === 1.5 && s.lang === 'da-DK'), { md });
 
+  // Voices not loaded yet (Chrome's first reply after a load), and a speech object with no events:
+  // the reply waits for the voices at most a second, then is still spoken, one utterance per sentence.
+  await ev(() => { window.speechSynthesis.getVoices = () => []; });
+  await reply('Still read. Without voices.');
+  await until(async () => ((await spoken()) ?? []).filter((s) => typeof s === 'object').length >= 1 + md.length + 2, 3000, 'the reply spoken without voices').catch(() => {});
+  const late = (await spoken() ?? []).filter((s) => typeof s === 'object').slice(1 + md.length);
+  check('voices not loaded yet and no voiceschanged event: a reply with a kept voice is still spoken, two sentences as two utterances',
+    late.map((s) => s.text).join('|') === 'Still read.|Without voices.', { late });
+
   // A second press turns it off: it stops speaking, and the next reply is not read.
   await press();
   await wait(200);
   await reply('Quiet again.');
   const again = { pressed: await pressed(), spoken: await spoken() };
   const saidAgain = (again.spoken ?? []).filter((s) => typeof s === 'object');
-  check('a second press on Start voice chat stops the speaking and the next reply is not read', again.pressed !== 'true' && again.spoken?.includes('cancel') && saidAgain.length === 1 + md.length, again);
+  check('a second press on Start voice chat stops the speaking and the next reply is not read', again.pressed !== 'true' && again.spoken?.includes('cancel') && saidAgain.length === 1 + md.length + late.length, again);
 
   before.forEach((v, k) => (v === undefined ? stub.prefs.delete(k) : stub.prefs.set(k, v)));
   stub.rows = [];
