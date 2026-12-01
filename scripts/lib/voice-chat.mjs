@@ -57,13 +57,24 @@ export async function voiceChat({ check, precondition, ev, open, base, until, wa
   check('a markdown reply is spoken without its marks, one utterance per sentence: "**Done**, see [the page](https://x)" is "Done, see the page."',
     md.map((s) => s.text).join('|') === 'Done, see the page.|Then run this:|code block.|It takes a minute!' && md.every((s) => s.rate === 1.5 && s.lang === 'da-DK'), { md });
 
+  // Voices not loaded yet (Chrome's first reply after a load) with a voice kept: the reply is still
+  // spoken, one utterance per sentence, even by a speech object with no voiceschanged event to wait on.
+  await ev(() => {
+    const synth = { speak: (u) => window.__spoken.push({ text: u.text, rate: u.rate, lang: u.lang }), cancel: () => window.__spoken.push('cancel'), speaking: false, pending: false, getVoices: () => [] };
+    Object.defineProperty(window, 'speechSynthesis', { configurable: true, get: () => synth });
+  });
+  await reply('No voices yet. Still read.');
+  const late = (await spoken() ?? []).filter((s) => typeof s === 'object').slice(1 + md.length);
+  check('no voices loaded yet and a voice kept: the reply is still spoken, two sentences as two utterances',
+    late.map((s) => s.text).join('|') === 'No voices yet.|Still read.' && late.every((s) => s.rate === 1.5 && s.lang === 'da-DK'), { late });
+
   // A second press turns it off: it stops speaking, and the next reply is not read.
   await press();
   await wait(200);
   await reply('Quiet again.');
   const again = { pressed: await pressed(), spoken: await spoken() };
   const saidAgain = (again.spoken ?? []).filter((s) => typeof s === 'object');
-  check('a second press on Start voice chat stops the speaking and the next reply is not read', again.pressed !== 'true' && again.spoken?.includes('cancel') && saidAgain.length === 1 + md.length, again);
+  check('a second press on Start voice chat stops the speaking and the next reply is not read', again.pressed !== 'true' && again.spoken?.includes('cancel') && saidAgain.length === 1 + md.length + late.length, again);
 
   before.forEach((v, k) => (v === undefined ? stub.prefs.delete(k) : stub.prefs.set(k, v)));
   stub.rows = [];
