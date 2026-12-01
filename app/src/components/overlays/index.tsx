@@ -32,6 +32,7 @@ import {NewBotDialog} from './NewBotDialog'
 import {ConnectApps} from './ConnectApps'
 import {AvatarEditor, Settings, type PickLook} from './Views'
 import {GetMobile} from './GetMobile'
+import {Shortcuts} from './Shortcuts'
 import {colourFill} from './data'
 
 // `before`: what had focus before the trigger was pressed (a click on a button moves focus to it
@@ -58,6 +59,7 @@ const overlays: Record<string, Render> = {
   'new-bot-dialog': ({close, create, scene}) => <NewBotDialog onClose={close} onCreate={create} pick={scene?.newBot} names={scene?.bots.map((b) => b.name)} />,
   'connect-apps': ({close, scene}) => <ConnectApps onClose={close} today={scene?.apps?.today} />,
   'get-mobile': ({close}) => <GetMobile onClose={close} />,
+  shortcuts: ({close, scene}) => <Shortcuts sendWithCmdEnter={scene?.prefs?.sendWithCmdEnter} onClose={close} />,
   // The open bot's own looks (scene.bots, with Shell's picks in them); a gate scene's bots have none.
   'edit-avatar': ({scene, look}) => {
     const bot = scene?.bots.find((b) => b.id === scene.active)
@@ -72,7 +74,7 @@ const overlays: Record<string, Render> = {
   'settings-updates': ({scene, close, go}) => <Settings page="Updates" seen={scene?.seen} computerName={scene?.computerName} prefs={scene?.prefs} onPref={scene?.onPref} onClose={close} onApps={() => go('connect-apps')} />,
 }
 
-const modals = new Set(['new-bot-dialog', 'connect-apps', 'get-mobile', 'settings', 'settings-computer', 'settings-permissions', 'settings-updates'])
+const modals = new Set(['new-bot-dialog', 'connect-apps', 'get-mobile', 'shortcuts', 'settings', 'settings-computer', 'settings-permissions', 'settings-updates'])
 const rows = '[role=menuitem], [role=option]'
 
 // A combobox opens its list by its label; 1.2.3's Voice row is a plain button that names the
@@ -160,14 +162,19 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
     // Command+comma opens Settings on General, as a Mac app's Settings… does; not while a dialog,
     // menu or list is open (here or elsewhere, the picture viewer; a bot's chat preview is none) or an
     // input method is composing.
+    // Command+/ (or ?, typed outside a text field) opens Keyboard shortcuts, with the same guards.
     // Close dialog or Escape gives focus back to what had it.
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === ',' && e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+      const settings = e.key === ',' && e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey
+      const t = e.target as HTMLElement | null
+      const typing = !!t?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable=true], [role=textbox]')
+      const keys = (e.key === '/' && e.metaKey && !e.ctrlKey && !e.altKey) || (e.key === '?' && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !typing)
+      if (settings || keys) {
         if (e.isComposing || openNow.current || document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
         e.preventDefault()
         const had = document.activeElement as HTMLElement | null
         const was = had && had !== document.body ? had : null
-        setOpen({name: 'settings', back: was, before: was})
+        setOpen({name: settings ? 'settings' : 'shortcuts', back: was, before: was})
         return
       }
       // Down arrow (or Alt+Down) on a closed picker row opens its list as a click does.
