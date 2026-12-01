@@ -36,6 +36,7 @@ import { detailsTabs } from './lib/details-tabs.mjs';
 import { panelEscape } from './lib/panel-escape.mjs';
 import { previewKeys } from './lib/preview-keys.mjs';
 import { focusTips } from './lib/focus-tips.mjs';
+import { tipEscape } from './lib/tip-escape.mjs';
 import { settingsOpens } from './lib/settings-opens.mjs';
 import { forcedColors } from './lib/forced-colors.mjs';
 import { connectFilter } from './lib/connect-filter.mjs';
@@ -651,6 +652,7 @@ await previewKeys({ check, precondition, ev, open, base, until, key, wait, page,
 // ── Tooltips show while the keyboard has their control, not only under the pointer (lib/focus-tips.mjs) ──
 console.log('Behaviour · Tab to a rail or composer control shows its tooltip');
 await focusTips({ check, precondition, ev, open, base, click, wait, until, windowFocus, page });
+await tipEscape({ check, precondition, ev, open, base, wait, until, key, windowFocus, page });
 
 // ── Connect apps: the search and a category narrow the apps shown (oracle-connect-apps) ──
 console.log('Behaviour · Connect apps search and categories narrow the list (oracle-connect-apps)');

@@ -7,23 +7,42 @@
 //             last message at 66% ink, two lines at most (1.2.3, oracle-hover-bot-tile-2: 78 tall,
 //             12 above the tile; 0.79.3 showed one line, 60 tall, 3 above), kept 8 inside the
 //             window top and bottom
-import {useLayoutEffect, useRef, useState, type ReactNode} from 'react'
+import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
 import {createPortal} from 'react-dom'
 
 type Box = {left: number; top: number; right: number; bottom: number; width: number}
 
 // Spread `on` onto the control; `box` is its rectangle while the pointer is over it. With `focus`,
 // also while the keyboard has it (:focus-visible, so a click that focuses brings nothing extra);
-// a bot tile's preview stays on the pointer only.
+// a bot tile's preview stays on the pointer only. Escape hides a tooltip the focus brought up and
+// is taken (Shell's Escape skips a taken one), so the panel stays open and the focus stays put.
 export function useHover({focus = false}: {focus?: boolean} = {}) {
   const [box, setBox] = useState<Box | null>(null)
+  const [byFocus, setByFocus] = useState(false)
   const show = (e: {currentTarget: Element}) => setBox(e.currentTarget.getBoundingClientRect())
-  const hide = () => setBox(null)
+  const hide = () => {
+    setBox(null)
+    setByFocus(false)
+  }
+  useEffect(() => {
+    if (!box || !byFocus) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
+      e.preventDefault()
+      hide()
+    }
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
+  }, [box, byFocus])
   const on = {
     onMouseEnter: show,
     onMouseLeave: hide,
     ...(focus && {
-      onFocus: (e: {currentTarget: Element}) => e.currentTarget.matches(':focus-visible') && show(e),
+      onFocus: (e: {currentTarget: Element}) => {
+        if (!e.currentTarget.matches(':focus-visible')) return
+        show(e)
+        setByFocus(true)
+      },
       onBlur: hide,
     }),
   }
