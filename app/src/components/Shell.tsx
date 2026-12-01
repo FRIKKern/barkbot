@@ -90,6 +90,15 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   useEffect(() => setNarrowOpen(false), [narrow])
   const panelOpen = narrow ? narrowOpen : wanted
   const setPanelOpen = (open: (o: boolean) => boolean) => (narrow ? setNarrowOpen : setWanted)(open)
+  // A close while the focus is in the panel (a tab, the Bot name field, Close) puts the focus on the
+  // pill, where the panel opens again; the panel turns inert and would drop it on the body.
+  const pillRef = useRef<HTMLButtonElement>(null)
+  const closePanel = useCallback(() => {
+    const inPanel = !!document.activeElement?.closest('aside.details')
+    if (narrow) setNarrowOpen(false)
+    else setWanted(false)
+    if (inPanel) pillRef.current?.focus()
+  }, [narrow])
   // Escape closes the details panel as a press on the pill does (Grok 1.0.3; parity/items/C1.json),
   // wherever the focus is. An Escape something already took (a menu, picker or dialog, the picture
   // viewer, the Library search, the Bot name field) or an input method's Escape closes nothing more.
@@ -98,12 +107,11 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
       if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
       // A bot's chat preview (the pointer on its rail tile) is a dialog that takes no keys.
       if (document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
-      if (narrow) setNarrowOpen(false)
-      else setWanted(false)
+      closePanel()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [narrow])
+  }, [closePanel])
   // The Voice chat card's values as the person picked them (a pick in its picker changes the row).
   const [voice, setVoice] = useState(start.voice)
   const [picked, setPicked] = useState<string | undefined>(undefined)
@@ -188,7 +196,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
         <main className="convo">
           <header className="convo-head">
             {active && (
-              <button className="bot-pill" aria-label="View conversation details" aria-expanded={panelOpen} onClick={() => setPanelOpen((o) => !o)}>
+              <button ref={pillRef} className="bot-pill" aria-label="View conversation details" aria-expanded={panelOpen} onClick={() => setPanelOpen((o) => !o)}>
                 <FacePicture size={24} shape={openBot?.shape} colour={openBot?.colour} />
                 <span role="heading" aria-level={1}>
                   {shown}
@@ -219,7 +227,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
           if (between) return
           setNames((m) => ({...m, [active]: n}))
           onRenameBot?.(active, n)
-        }} onClose={() => setPanelOpen(() => false)} bubbles={library?.bubbles} picture={library?.picture} suggestedHidden={scene.prefs?.suggestedHidden} onHide={scene.onPref && (() => scene.onPref?.('suggestedHidden', true))} />
+        }} onClose={closePanel} bubbles={library?.bubbles} picture={library?.picture} suggestedHidden={scene.prefs?.suggestedHidden} onHide={scene.onPref && (() => scene.onPref?.('suggestedHidden', true))} />
         <Overlay name={scene.overlay} scene={scene} onOpenChange={setOpened} onCreateBot={onCreateBot} look={{pick: pickLook, note: lookNote}} onChoose={(overlay, value) => {
           const key = voiceRows[overlay]
           if (!key || !voice) return

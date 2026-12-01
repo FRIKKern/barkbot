@@ -35,6 +35,7 @@ import { looksGroups } from './lib/looks-groups.mjs';
 import { librarySearch } from './lib/library-search.mjs';
 import { detailsTabs } from './lib/details-tabs.mjs';
 import { panelEscape } from './lib/panel-escape.mjs';
+import { panelFocus } from './lib/panel-focus.mjs';
 import { previewKeys } from './lib/preview-keys.mjs';
 import { focusTips } from './lib/focus-tips.mjs';
 import { tipEscape } from './lib/tip-escape.mjs';
@@ -661,6 +662,10 @@ await detailsTabs({ check, precondition, ev, open, base, until, key });
 // ── Escape closes the details panel; the pill reopens it (Grok 1.0.3, parity/items/C1.json) ──
 console.log('Behaviour · Escape closes the details panel; the pill reopens it');
 await panelEscape({ check, precondition, ev, open, base, until, key, wait });
+
+// ── Closing the panel from inside it puts the focus on the name pill (lib/panel-focus.mjs) ──
+console.log("Behaviour · closing the details panel from inside it focuses the bot's name pill");
+await panelFocus({ check, precondition, ev, open, base, until, key, wait });
 
 // ── Settings opens from Command+comma and from the Bot's computer card (items F4, F13, F14) ──
 console.log("Behaviour · Settings opens from Command+comma and from the Bot's computer card");
