@@ -185,6 +185,7 @@ import { askArrows } from './lib/ask-arrows.mjs';
 import { askMissing } from './lib/ask-missing.mjs';
 import { askPlan } from './lib/ask-plan.mjs';
 import { askDetail } from './lib/ask-detail.mjs';
+import { askDiff } from './lib/ask-diff.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : null);
@@ -1617,7 +1618,7 @@ else {
   precondition('the live page has a conversation open and shows no card', stub.streams.length > 0 && !k.shown && stub.answers.length === 0, { streams: stub.streams.length, k, other: stub.other, page: await ev(() => ({ state: document.querySelector('.computer-state')?.textContent, note: document.querySelector('.chat-note')?.textContent ?? null, err: document.querySelector('.chat-error')?.textContent ?? null })) });
   say('turn_started');
   // Claude's NotebookEdit names its file notebook_path and its new text new_source; MultiEdit sends
-  // its new text inside edits[]. Each new ask takes the card's place.
+  // its old and new text inside edits[], drawn as - and + lines. Each new ask takes the card's place.
   asks('ask-nb', 'NotebookEdit', { notebook_path: '/bot/home/plot.ipynb', new_source: 'plot(x)' });
   await until(async () => /plot\.ipynb/.test((await card()).what ?? ''), 5000, 'the notebook card').catch(() => {});
   const kNb = await card();
@@ -1628,7 +1629,7 @@ else {
   await until(async () => /notes\.txt/.test((await card()).what ?? ''), 5000, 'the card').catch(() => {});
   await wait(600);
   k = await card();
-  check('the bot asks: a card says what for and what with, and nothing is answered (control: no card before the ask); a notebook edit names its notebook and shows its new source, a multi-edit shows each new text', k.shown && /asks to write notes\.txt/.test(k.what ?? '') && k.detail === 'hi' && /asks to change plot\.ipynb/.test(kNb.what ?? '') && kNb.detail === 'plot(x)' && /asks to change a\.py/.test(kMe.what ?? '') && kMe.detail === 'one\n\ntwo' && stub.answers.length === 0, { k, kNb, kMe, answers: stub.answers });
+  check('the bot asks: a card says what for and what with, and nothing is answered (control: no card before the ask); a notebook edit names its notebook and shows its new source, a multi-edit shows each edit's old and new lines in turn', k.shown && /asks to write notes\.txt/.test(k.what ?? '') && k.detail === 'hi' && /asks to change plot\.ipynb/.test(kNb.what ?? '') && kNb.detail === 'plot(x)' && /asks to change a\.py/.test(kMe.what ?? '') && kMe.detail === '-a+one-b+two' && stub.answers.length === 0, { k, kNb, kMe, answers: stub.answers });
   if (k.allow) { await click(...k.allow); await until(() => stub.answers.length > 0, 5000, 'the answer to reach the stand-in').catch(() => {}); await click(...k.allow); await wait(300); }
   k = await card();
   check('Allow: answers that ask once, with allow; a second press sends nothing; the card stays until the bot\'s computer has it', stub.answers.length === 1 && stub.answers[0].request_id === 'ask-1' && stub.answers[0].decision === 'allow' && k.shown && k.locked, { k, answers: stub.answers });
@@ -1643,6 +1644,7 @@ else {
   check('Deny: answers the new ask with deny', /asks to run a command/.test(k.what ?? '') && stub.answers.length === 2 && stub.answers[1].request_id === 'ask-2' && stub.answers[1].decision === 'deny', { k, answers: stub.answers });
   await askPlan({ check, ev, until, asks, say, card });
   await askDetail({ check, until, asks, say, card });
+  await askDiff({ check, ev, until, asks, say, card });
   // An answer that gets no sure reply: a gateway's 502 may come after Barkpark passed it on; only a 4xx is a sure no.
   const errorLine = () => ev(() => document.querySelector('.chat-error')?.textContent ?? null);
   say('control_completed', { native: { kind: 'control_completed', operation: 'answer_approval' } });

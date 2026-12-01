@@ -239,3 +239,30 @@ export const scenePicture = (id: string) => {
   return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 8 8"><rect width="8" height="8" fill="${COLOURS[n % COLOURS.length][0]}"/></svg>`)}`
 }
 export const scenePictureName = (n: number) => `${COLOURS[n % COLOURS.length][1]}.png`
+
+/** A file change asked leave for: each edit in turn, the lines it takes out (- on red) then the
+ *  lines it puts in (+ on green), in the ask's 220-high scrolling box. The marks carry it where
+ *  colours are dropped (forced colours). */
+export function AskDiff({diff}: {diff: {old: string; new: string}[]}) {
+  const lines = (text: string) => (text ? text.replace(/\n$/, '').split('\n') : [])
+  return (
+    <div className="ask-detail ask-diff">
+      {diff.map((edit, i) => (
+        <div className="ask-diff-edit" key={i}>
+          {lines(edit.old).map((line, j) => (
+            <div className="ask-diff-line ask-diff-del" key={`d${j}`}>
+              <span className="ask-diff-mark">-</span>
+              <span className="ask-diff-text">{line}</span>
+            </div>
+          ))}
+          {lines(edit.new).map((line, j) => (
+            <div className="ask-diff-line ask-diff-add" key={`a${j}`}>
+              <span className="ask-diff-mark">+</span>
+              <span className="ask-diff-text">{line}</span>
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  )
+}
