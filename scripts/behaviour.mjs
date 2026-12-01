@@ -69,6 +69,7 @@ import { ownSessionDoors, ownSessionComposer, ownFleet } from './lib/own-session
 import { hostsUnread } from './lib/hosts-unread.mjs';
 import { pictureViewer, pictureTwice, pictureLongName, pictureNoName, pictureZoom } from './lib/picture-viewer.mjs';
 import { waitingViewer } from './lib/waiting-viewer.mjs';
+import { dropAnywhere } from './lib/drop-anywhere.mjs';
 import { libraryItems } from './lib/library-items.mjs';
 import { shareCopy } from './lib/share-copy.mjs';
 import { openWork } from './lib/open-work.mjs';
@@ -1626,6 +1627,7 @@ else {
   await pictureNoName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
   await pictureZoom({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
   await waitingViewer({ check, precondition, ev, open, base, until, key, stub, click });
+  await dropAnywhere({ check, precondition, ev, open, base, until, stub });
   await libraryItems({ check, precondition, ev, open, base, until, stub, click, page, session: SESSION });
   await shareCopy({ check, precondition, ev, open, base, until, stub, session: SESSION });
   await fileNumbers({ check, precondition, ev, open, base, until, key, stub, page, click, path, port: CHROME_PORT, session: SESSION });

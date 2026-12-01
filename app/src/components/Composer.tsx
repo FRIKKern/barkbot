@@ -219,15 +219,30 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
     window.addEventListener(ATTACH_EVENT, open)
     return () => window.removeEventListener(ATTACH_EVENT, open)
   }, [disabled, wordsOnly])
-  // A file dropped beside the box is ignored: the browser would otherwise open it in the tab and
-  // leave the page, losing the draft and the open conversation.
+  // A file dropped anywhere on the conversation (main.convo: transcript, header) waits here as one
+  // dropped on the box does, with the same refusals. Elsewhere (rail, details panel, picture viewer)
+  // it is ignored: the browser would otherwise open it in the tab and leave the page, losing the
+  // draft and the open conversation. The box's own drop (React, at the document) runs first and
+  // marks the event taken, so a drop on the box is added once.
+  const wrap = useRef<HTMLDivElement>(null)
+  const dropped = useRef<(files: File[]) => void>(() => {})
+  dropped.current = (files) => void add(files)
   useEffect(() => {
     const ignore = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault() }
+    const drop = (e: DragEvent) => {
+      if (!e.dataTransfer?.types.includes('Files')) return
+      const taken = e.defaultPrevented
+      e.preventDefault()
+      const convo = wrap.current?.closest('main.convo')
+      if (taken || !convo || !(e.target instanceof Node) || !convo.contains(e.target)) return
+      const files = [...e.dataTransfer.files]
+      if (files.length) dropped.current(files)
+    }
     window.addEventListener('dragover', ignore)
-    window.addEventListener('drop', ignore)
+    window.addEventListener('drop', drop)
     return () => {
       window.removeEventListener('dragover', ignore)
-      window.removeEventListener('drop', ignore)
+      window.removeEventListener('drop', drop)
     }
   }, [])
   // Pictures, text files and PDFs: what Barkpark stores for a conversation. Anything else is
@@ -424,7 +439,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
   }
   const waiting = pictures.length > 0 || files.length > 0
   return (
-    <div className="composer-wrap">
+    <div className="composer-wrap" ref={wrap}>
       {shown && (
         // Why a file was not taken, above the box so the box itself never moves.
         <div className="composer-refused">
