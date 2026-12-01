@@ -193,11 +193,13 @@ export const appSections: AppSection[] = [
 ]
 export const labelledConnect = new Set(['1Password'])
 
-// The sections left by a query (any part of an app's name or line, case aside) and a category (All
-// keeps every app); a section with no app left is dropped. All with an empty query is the capture.
+// The sections left by a query (any part of an app's name, line or category, case aside, so 'mac'
+// lists This Mac's apps) and a category (All keeps every app); a section with no app left is
+// dropped. All with an empty query is the capture.
 export function filterSections(sections: AppSection[], query: string, category: string): AppSection[] {
   const q = query.trim().toLowerCase()
-  const keep = (a: App) => (category === 'All' || a.category === category) && (!q || a.name.toLowerCase().includes(q) || (a.desc ?? '').toLowerCase().includes(q))
+  const holds = (a: App) => [a.name, a.desc ?? '', a.category].some((t) => t.toLowerCase().includes(q))
+  const keep = (a: App) => (category === 'All' || a.category === category) && (!q || holds(a))
   return sections.map((s) => ({...s, apps: s.apps.filter(keep)})).filter((s) => s.apps.length > 0)
 }
 
