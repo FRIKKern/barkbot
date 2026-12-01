@@ -59,6 +59,7 @@ import { connectCategorySearch } from './lib/connect-category-search.mjs';
 import { connectEscape } from './lib/connect-escape.mjs';
 import { connectCats } from './lib/connect-cats.mjs';
 import { panelNarrow } from './lib/panel-narrow.mjs';
+import { panelPhone } from './lib/panel-phone.mjs';
 import { popupOpens } from './lib/popup-opens.mjs';
 import { railMain } from './lib/rail-main.mjs';
 import { prefsShape } from './lib/prefs-shape.mjs';
@@ -793,6 +794,8 @@ await connectEscape({ check, precondition, ev, open, base, click, until, key, ty
 // ── Below 800 no panel is drawn; a press still opens it (oracle-main-720, -790, -800 on 1.3.0) ──
 console.log('Behaviour · below 800 the panel is not drawn until pressed open (oracle-main-720)');
 await panelNarrow({ check, precondition, ev, open, base, click, wait, until, page });
+console.log('Behaviour · under 600 the panel pressed open is a full-width sheet that Close shuts');
+await panelPhone({ check, precondition, ev, open, base, wait, until, page });
 
 // ── A control that says it opens something opens it (aria-haspopup, task-b4c296c9fce46e06) ──
 console.log('Behaviour · every aria-haspopup control opens what it names');
@@ -1992,8 +1995,8 @@ else {
   // The failure line goes once the bot starts its next turn (a send from another tab, a retry that works).
   say('turn_started'); say('item_started', textItem); say('text_delta', { native: { delta: 'It works now.' } }); say('item_completed', textItem); say('turn_completed');
   await until(async () => (await replies()).length > 3, 5000, 'the next turn\'s reply').catch(() => {});
-  const after = { replies: await replies(), line: await ev(() => document.querySelector('.chat-error')?.textContent ?? null) };
-  check('an error event then a turn_started and a reply leave no failure line (control: the line showed before, and a refused answer\'s line stays)', /failed on purpose/.test(cutShort.line ?? '') && after.replies.length === 4 && after.replies[3] === 'It works now.' && after.line === null, after);
+  const retried = { replies: await replies(), line: await ev(() => document.querySelector('.chat-error')?.textContent ?? null) };
+  check('an error event then a turn_started and a reply leave no failure line (control: the line showed before, and a refused answer\'s line stays)', /failed on purpose/.test(cutShort.line ?? '') && retried.replies.length === 4 && retried.replies[3] === 'It works now.' && retried.line === null, retried);
 
   // The bot's own summary of the turn (Barkpark #26296: event runtime, kind status, once a turn
   // after turn_started and before the first text): the working line says it, as plain words.
