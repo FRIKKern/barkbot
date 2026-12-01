@@ -150,6 +150,7 @@ import { pastePlain } from './lib/paste-plain.mjs';
 import { pasteCells } from './lib/paste-cells.mjs';
 import { libraryItems } from './lib/library-items.mjs';
 import { libraryArrows } from './lib/library-arrows.mjs';
+import { libraryCount } from './lib/library-count.mjs';
 import { shareCopy } from './lib/share-copy.mjs';
 import { shareStatus } from './lib/share-status.mjs';
 import { shareRich } from './lib/share-rich.mjs';
@@ -1925,6 +1926,7 @@ else {
   await waitingRows({ check, precondition, ev, open, base, until, stub });
   await libraryItems({ check, precondition, ev, open, base, until, stub, click, page, session: SESSION });
   await libraryArrows({ check, precondition, ev, open, base, until, stub, click, key, page, session: SESSION });
+  await libraryCount({ check, precondition, ev, open, base, until, stub, session: SESSION });
   await shareCopy({ check, precondition, ev, open, base, until, stub, session: SESSION });
   await printAll({ check, precondition, ev, open, base, until, wait, stub, page });
   await shareStatus({ check, precondition, ev, open, base, until, stub });

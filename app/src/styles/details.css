@@ -32,6 +32,11 @@
 .tabs { display: flex; gap: 2px; height: 26px; }
 .tab { height: 26px; padding: 0 8px; border-radius: 9999px; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; color: var(--ink-66); }
 .tab[aria-selected='true'] { background: var(--wash-04); color: var(--ink); }
+/* Library's count and new-items dot are drawn, not written, so the tab's text stays "Library"
+   (its accessible name carries both: "Library, 7 items, 2 new"). */
+.tab { position: relative; }
+.tab[data-count]::after { content: attr(data-count); margin-left: 4px; color: var(--ink-54); }
+.tab[data-new]::before { content: ''; position: absolute; top: 2px; right: 2px; width: 6px; height: 6px; border-radius: 50%; background: var(--unread); }
 .tabpanel { padding: 10px 16px 16px; display: flex; flex-direction: column; gap: 22px; }
 .section-title span { display: inline-block; }
 .section-title { height: 18px; padding: 0 12px; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; color: var(--ink-66); margin-bottom: 10px; }

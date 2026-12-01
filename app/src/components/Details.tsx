@@ -9,6 +9,7 @@ import type {Scene} from './Shell'
 import type {Bubble} from '../chat/useConversation'
 import {opened} from './Transcript'
 import {numberSame} from './fileNumbers'
+import {libraryCount, markSeen, unseen} from './libraryCount'
 import {openWork} from '../chat/openWork'
 import {OpenViewer} from './Viewer'
 import {Icon} from './Composer'
@@ -28,6 +29,13 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
   const [tab, setTab] = useState(scene.tab ?? 'activity')
   const library = tab === 'library'
   const avatar = useHover()
+  // The Library tab reads its item count (none when empty), and a dot marks it while items came
+  // since it was last on show for this bot; opening it marks them seen (libraryCount.ts).
+  const count = libraryCount(bubbles)
+  const fresh = library ? 0 : unseen(active, count)
+  useEffect(() => {
+    if (library) markSeen(active, count)
+  }, [library, active, count])
   // Library's search (Grok 1.3.0, measured 2026-11-29: task-5ead377f77510a2d). A press on Search puts
   // a field in its place with the focus in it, and a Close search button; what is typed filters the
   // Library live, and with no match it says so. Close search or Escape closes it and gives the focus
@@ -147,7 +155,17 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
             <button role="tab" id={`${ids}-activity`} aria-selected={!library} tabIndex={library ? -1 : 0} className="tab" onClick={() => pick('activity')}>
               Activity
             </button>
-            <button role="tab" id={`${ids}-library`} aria-selected={library} tabIndex={library ? 0 : -1} className="tab" onClick={() => pick('library')}>
+            <button
+              role="tab"
+              id={`${ids}-library`}
+              aria-selected={library}
+              tabIndex={library ? 0 : -1}
+              className="tab"
+              data-count={count || undefined}
+              data-new={fresh > 0 || undefined}
+              aria-label={count ? `Library, ${count} ${count === 1 ? 'item' : 'items'}${fresh ? `, ${fresh} new` : ''}` : undefined}
+              onClick={() => pick('library')}
+            >
               Library
             </button>
           </div>
