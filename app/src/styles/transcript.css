@@ -111,7 +111,8 @@
 .chat-note { max-width: 600px; margin: 0 auto; font-size: 13px; line-height: 18px; color: var(--ink-66); }
 .chat-note code { font-size: 12px; }
 .link { text-decoration: underline; color: var(--ink); }
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* The speaker's name is for screen readers only: unselectable, so a copy across bubbles takes the words alone. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; user-select: none; }
 /* The conversation's live status, out of sight at the window's corner as the oracle's (1.0.3: div 290 at -1,-1, 1 x 1; its span in 16 pt type). */
 .sr-status { position: fixed; left: -1px; top: -1px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; font-size: 16px; line-height: normal; letter-spacing: 0.1px; }   /* the stand-in face, 0.1 a letter narrower at 16 (296.2 for the 39 of "Oracle asked: ...") */
 
