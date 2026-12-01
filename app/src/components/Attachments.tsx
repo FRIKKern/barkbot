@@ -12,6 +12,8 @@ import {numberSame} from './fileNumbers'
 export type Picture = {name: string; data: string; src?: string}
 /** A text file or PDF waiting, by name and size, and its bytes as base64 for the send (a gate scene's has none). */
 export type WaitingFile = {name: string; size: string; data?: string}
+/** A waiting item just taken out by its remove button, and the place it had in its row, for an Undo. */
+export type Removed = {kind: 'picture'; item: Picture; at: number} | {kind: 'file'; item: WaitingFile; at: number}
 
 function Cross() {
   return (
@@ -35,7 +37,8 @@ function openWaiting(name: string, data: string) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
-export function Attachments({pictures, files, onRemovePicture, onRemoveFile}: {pictures: Picture[]; files: WaitingFile[]; onRemovePicture: (i: number) => void; onRemoveFile: (i: number) => void}) {
+// `onUndoable`: told what a remove button took out and where it was, so the composer can offer it back.
+export function Attachments({pictures, files, onRemovePicture, onRemoveFile, onUndoable}: {pictures: Picture[]; files: WaitingFile[]; onRemovePicture: (i: number) => void; onRemoveFile: (i: number) => void; onUndoable?: (r: Removed) => void}) {
   // A press on a waiting picture opens the viewer on the waiting pictures at that one, from their
   // data URLs, by place; nothing is sent or removed, and closing gives focus back to the thumbnail.
   const view = useContext(OpenViewer)
@@ -55,7 +58,7 @@ export function Attachments({pictures, files, onRemovePicture, onRemoveFile}: {p
     next.current = null
     row.current?.querySelectorAll<HTMLElement>('.attach-file-remove, .attach-pic-remove')[at]?.focus()
   })
-  const remove = (e: MouseEvent<HTMLButtonElement>, drop: () => void) => {
+  const remove = (e: MouseEvent<HTMLButtonElement>, drop: () => void, gone: Removed) => {
     const b = e.currentTarget
     if (document.activeElement === b) {
       const all = [...(row.current?.querySelectorAll('.attach-file-remove, .attach-pic-remove') ?? [])]
@@ -64,6 +67,7 @@ export function Attachments({pictures, files, onRemovePicture, onRemoveFile}: {p
       else b.closest('.composer')?.querySelector<HTMLElement>('.prompt')?.focus()
     }
     drop()
+    onUndoable?.(gone)
   }
   return (
     <div className="composer-attachments" role="list" aria-label="Attachments" ref={row}>
@@ -78,7 +82,7 @@ export function Attachments({pictures, files, onRemovePicture, onRemoveFile}: {p
               </span>
             </button>
             <div className="attach-file-actions">
-              <button className="attach-file-remove" aria-label={`Remove ${f.name}`} onMouseDown={(e) => e.preventDefault()} onClick={(e) => remove(e, () => onRemoveFile(i))}>
+              <button className="attach-file-remove" aria-label={`Remove ${f.name}`} onMouseDown={(e) => e.preventDefault()} onClick={(e) => remove(e, () => onRemoveFile(i), {kind: 'file', item: f, at: i})}>
                 <span className="attach-file-x">
                   <svg className="icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
                     <path d="M4 4l8 8M12 4l-8 8" />
@@ -94,7 +98,7 @@ export function Attachments({pictures, files, onRemovePicture, onRemoveFile}: {p
           <button className="attach-pic-open" aria-label="Open image full screen" onMouseDown={(e) => e.preventDefault()} onClick={view && p.src ? (e) => open(i, e.currentTarget) : undefined}>
             {p.src && <img src={p.src} alt="" />}
           </button>
-          <button className="attach-pic-remove" aria-label={`Remove ${p.name}`} onMouseDown={(e) => e.preventDefault()} onClick={(e) => remove(e, () => onRemovePicture(i))}>
+          <button className="attach-pic-remove" aria-label={`Remove ${p.name}`} onMouseDown={(e) => e.preventDefault()} onClick={(e) => remove(e, () => onRemovePicture(i), {kind: 'picture', item: p, at: i})}>
             <Cross />
           </button>
         </div>
