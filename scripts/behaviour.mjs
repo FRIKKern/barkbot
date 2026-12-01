@@ -145,6 +145,7 @@ import { speakEmoji } from './lib/speak-emoji.mjs';
 import { speakTable } from './lib/speak-table.mjs';
 import { botAddress } from './lib/bot-address.mjs';
 import { fleetFrames } from './lib/fleet-frames.mjs';
+import { fleetRetry } from './lib/fleet-retry.mjs';
 import { fleetNotEvents } from './lib/fleet-not-events.mjs';
 import { fleetWake } from './lib/fleet-wake.mjs';
 import { fleetTabs } from './lib/fleet-tabs.mjs';
@@ -1289,6 +1290,8 @@ else {
   stub.refuseFleet = 0; flip(SB, 'idle'); await until(async () => !(await labels()).includes('Bea, Working'), 5000, "Bea's Working to go").catch(() => {});
   // A fleet frame that does not parse, or lacks session_id or agent_state, is skipped; the next good one applies (fleet-frames.mjs).
   await fleetFrames({ check, stub, ev, open, base, until, wait, page, key, live, labels, flip, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } });
+  // A dropped fleet stream connects again within about 1 s ('retry: 1000' first) and its next snapshot reaches the rail (fleet-retry.mjs).
+  await fleetRetry({ check, stub, open, base, until, wait, live, labels, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } });
   // A fleet connect answered 200 with JSON reaches the browser as 502; the next connect brings a snapshot (fleet-not-events.mjs).
   await fleetNotEvents({ check, stub, ev, open, base, until, wait, page, key, live, labels, flip, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } });
   // Three tabs share one fleet stream; closing the tab that holds it hands it on within 2 s (fleet-tabs.mjs).

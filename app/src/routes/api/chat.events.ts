@@ -2,6 +2,8 @@ import {createFileRoute} from '@tanstack/react-router'
 import {bpStream, StreamOpenTimeout} from '../../server/barkpark'
 import {ourFleet} from '../../server/fleet'
 
+const RETRY = new TextEncoder().encode('retry: 1000\n\n')
+
 // GET /api/chat/events: Barkpark's fleet stream, read with the server's token and cut to our own
 // sessions' {session_id, agent_state}: a snapshot (event: snapshot), then each flip (event: state).
 // Barkpark's carries every session the token sees, with titles; none of that goes out
@@ -24,7 +26,10 @@ export const Route = createFileRoute('/api/chat/events')({
         // 200 with a body that is not an event stream (a JSON error, a gateway's HTML page): ourFleet finds no
         // frame in it and the page never gets a snapshot. 502 in one plain line, and the page opens it again.
         if (!(up.headers.get('content-type') ?? '').toLowerCase().trimStart().startsWith('text/event-stream')) { await up.body.cancel(); return new Response('Barkpark sent something other than the fleet stream', {status: 502, headers: {'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff'}}) }
-        return new Response(ourFleet(up.body), {headers: {'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive'}})
+        // Barkpark drops the stream now and then; the browser's own reconnect waited its default, about
+        // 3 s in Chrome, with Working tiles stale meanwhile. 'retry: 1000' first makes it about 1 s.
+        const body = ourFleet(up.body).pipeThrough(new TransformStream<Uint8Array, Uint8Array>({start: (c) => c.enqueue(RETRY)}))
+        return new Response(body, {headers: {'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive'}})
       },
     },
   },
