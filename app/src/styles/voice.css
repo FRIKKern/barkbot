@@ -2,8 +2,9 @@
    fixtures/states/oracle-voice-picker.json, -start.json and -end.json (1040 x 760 pt). */
 
 /* Its foot 4 pt above the Voice row's button (480.5 -> 476.5), right edges aligned (1016.5).
-   The layer (div 262) is clear with a 14 pt radius; the dialog (264) is the raised sheet. */
-.voice-picker { top: 476.5px; right: 23.5px; width: 300px; transform: translateY(-100%); background: none; border-radius: 14px; }
+   The layer (div 262) is clear with a 14 pt radius; the dialog (264) is the raised sheet.
+   On a window too short for that foot it stops 8 inside the window's bottom (not measured). */
+.voice-picker { top: min(476.5px, 100vh - 8px); right: 23.5px; width: 300px; transform: translateY(-100%); background: none; border-radius: 14px; }
 /* 6 pt in at the top and sides; at the foot the grid runs to the edge (its own 6 pt is inside it). */
 .voice-dialog { padding: 6px 6px 0; border-radius: 16px; background: var(--bg-raised); font-size: 14px; font-weight: 425; line-height: 20px; letter-spacing: 0.14px; }
 
@@ -29,8 +30,9 @@
 
 /* The voices (radiogroup 346): 288 x 322, 16.5 under the Speed row, down to the dialog's foot; two
    138 x 84 cards to a row, 8 apart, 2 in from each side. It scrolls, its bar hidden, and its last
-   row ends 6 above its foot (oracle-voice-picker-end). */
-.voice-grid { position: relative; height: 322px; margin-top: 16.5px; padding: 0 2px 6px; overflow-y: auto; scrollbar-width: none; display: grid; grid-template-columns: 138px 138px; grid-auto-rows: 84px; gap: 8px; }
+   row ends 6 above its foot (oracle-voice-picker-end). On a short window it takes what is left
+   above the clamped foot, 8 under the window's top (62.5 of Speed row and gaps over it). */
+.voice-grid { position: relative; height: min(322px, 100vh - 78.5px); margin-top: 16.5px; padding: 0 2px 6px; overflow-y: auto; scrollbar-width: none; display: grid; grid-template-columns: 138px 138px; grid-auto-rows: 84px; gap: 8px; }
 .voice-grid::-webkit-scrollbar { display: none; }
 .voice { position: relative; }
 /* A card: 1 pt rule at 10%, 12 radius; the name (14/18) and its line (12/16, 66%) sit at its foot,
