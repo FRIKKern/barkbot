@@ -159,7 +159,7 @@ const key = () => `local-${++n}`
 
 /** What goes with a message, as base64: a picture, or a text file or PDF (`file`, named by its name).
  *  `id`: a picture this conversation already stored (the picture viewer's): named by it, not stored again. */
-export type Outgoing = {data: string; name: string; file?: boolean; id?: string}
+export type Outgoing = {data: string; name: string; file?: boolean; id?: string; size?: string}
 /** One stored attachment, as Barkpark answers the upload. */
 type Stored = {id: string; media_type: string; byte_size: number}
 const isPicture = (mediaType?: string) => !mediaType || mediaType.startsWith('image/')
@@ -264,6 +264,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
   const [bubbles, setBubbles] = useState<Bubble[]>([])
   const [working, setWorking] = useState<Working>(null)
   const [error, setError] = useState<string | null>(null)
+  const [failedRun, setFailedRun] = useState<string | null>(null) // the line of a run that failed: Send again sits beside it
   const [ask, setAsk] = useState<Ask | null>(null)
   const answered = useRef<{id: string; cards: NonNullable<Bubble['answered']>[]} | null>(null) // an answer given, until its card goes
   const [ready, setReady] = useState(false) // the live stream is open: a send now cannot miss its run
@@ -346,6 +347,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     setBubbles([])
     setWorking(null)
     setAsk(null)
+    setFailedRun(null)
     answered.current = null // another conversation: an answer given in the last one stays there
     setReady(false)
     setStopped(false)
@@ -488,6 +490,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
             const was = failure
             failure = null
             setError((e) => (e === was ? null : e))
+            setFailedRun(null)
           }
           started = true
           return message()
@@ -556,6 +559,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
           setAsk(null)
           failure = typeof ev.error === 'string' ? ev.error : typeof ev.native?.error === 'string' ? ev.native.error : ev.error?.result ?? 'The run failed on the bot\'s computer'
           setError(failure)
+          setFailedRun(failure)
           return end()
       }
     })
@@ -636,8 +640,10 @@ export function useConversation(sessionId: string | null, transport: Transport =
         flying.current = {e, n}
         try {
           for (const o of outgoing) {
+            // Already stored (Send again): a file goes by its id and name, a picture by its id.
             if (o.id) {
-              e.refs.push(o.id), e.images.push(o.id), e.imageNames.push(o.name)
+              if (o.file) e.refs.push({id: o.id, name: o.name}), e.files.push({id: o.id, name: o.name, size: o.size ?? ''})
+              else e.refs.push(o.id), e.images.push(o.id), e.imageNames.push(o.name)
               continue
             }
             if (!transport.upload) throw new Error('This conversation cannot take pictures or files')
@@ -701,6 +707,15 @@ export function useConversation(sessionId: string | null, transport: Transport =
     },
     [sessionId, transport, land],
   )
+  /** Send again, after a run that failed: the person's last message goes once more as a new message,
+   *  its pictures and files by their stored ids, so nothing is uploaded twice. */
+  const sendAgain = useCallback(() => {
+    const last = [...shown.current].reverse().find((b) => b.role === 'user')
+    if (!last) return
+    const pictures: Outgoing[] = (last.images ?? []).map((id, i) => ({data: '', name: last.imageNames?.[i] ?? '', id}))
+    const files: Outgoing[] = (last.files ?? []).flatMap((f) => (f.id ? [{data: '', name: f.name, id: f.id, file: true, size: f.size}] : []))
+    void send(last.text, [...pictures, ...files])
+  }, [send])
 
   // One answer per ask: the buttons lock while it is on its way, and open again if it fails. Only
   // Barkpark's 4xx (thrown) is a sure no; an `unsure` answer may have reached the bot.
@@ -760,5 +775,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
 
   const picture = useCallback((id: string) => (sessionId && transport.picture ? transport.picture(sessionId, id) : null), [sessionId, transport])
 
-  return {bubbles, working, botState, error, ready, stopped, send, giveBack, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
+  // Offered only while the failed run's own line shows, and only when there is a message to send again.
+  const retry = error !== null && error === failedRun && bubbles.some((b) => b.role === 'user') ? sendAgain : undefined
+
+  return {bubbles, working, botState, error, ready, stopped, send, retry, giveBack, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
 }

@@ -100,6 +100,7 @@ import { settingsApply } from './lib/settings-apply.mjs';
 import { settingsCoalesce } from './lib/settings-coalesce.mjs';
 import { quietStream } from './lib/quiet-stream.mjs';
 import { turnEnds } from './lib/turn-ends.mjs';
+import { sendAgain } from './lib/send-again.mjs';
 import { toolWords } from './lib/tool-words.mjs';
 import { settingsLive } from './lib/settings-live.mjs';
 import { settingsDevice } from './lib/settings-device.mjs';
@@ -2051,6 +2052,7 @@ else {
   say('turn_completed');
   await toolWords({ check, ev, say, until, wait, line });
   await turnEnds({ check, ev, say, until, wait, line, replies });
+  await sendAgain({ check, ev, say, until, wait, stub, open, base });
 
   // Scroll while a reply lands (QUALITY.md's budget row): the oracle stays 0 pt from the bottom for
   // every frame of a long reply. Ours pins in Transcript.tsx's layout effect; a reader scrolled up stays put.
