@@ -54,6 +54,7 @@ import { railPreview } from './lib/rail-preview.mjs';
 import { otherBotNotify } from './lib/other-bot-notify.mjs';
 import { previewEdge } from './lib/preview-edge.mjs';
 import { botLooks } from './lib/bot-looks.mjs';
+import { previewFace } from './lib/preview-face.mjs';
 import { avatarSave } from './lib/avatar-save.mjs';
 import { voiceKept } from './lib/voice-kept.mjs';
 import { renameReach } from './lib/rename-reach.mjs';
@@ -1172,6 +1173,8 @@ else {
   const beaRec = stub.prefs.get(`barkbot.bot.${BEA}`);
   stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, shape: 'heart', colour: 'Blue' });
   await botLooks({ check, precondition, ev, open, base, until, wait, id: BEA, name: 'Bea', mainName: 'BarkBot', plain: 'Ada' });
+  // Hovering Bea's tile shows her preview with the blue heart for a face; Ada's keeps the plain face (preview-face.mjs).
+  await previewFace({ check, ev, mouse, wait, until, tileOf, name: 'Bea', plain: 'Ada' });
   stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
   // Picking Blue in Bea's avatar editor writes one PATCH set colour, and a reload opens it on Blue; opening and closing it writes nothing (avatar-save.mjs).
   await avatarSave({ check, precondition, ev, open, base, until, wait, click, writes: () => stub.writes, id: BEA, name: 'Bea' });

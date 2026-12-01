@@ -2,7 +2,7 @@
 import {useEffect, useRef, useState, type ReactNode} from 'react'
 import type {Scene} from './Shell'
 import {Icon} from './Composer'
-import {Face} from './parts'
+import {Face, type Looks} from './parts'
 import {Preview, Tooltip, useHover} from './tips'
 
 // A working bot's tile says so in its name, last: "Oracle, Working", "Oracle, Unread activity,
@@ -41,7 +41,7 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
       <div className="rail-list" role="list" aria-label="Pinned Bots">
         {others.map((b, i) => (
           <div role="listitem" key={b.id}>
-            <Tile id={b.id} shown={shown(b)} label={busy(b.id, shown(b))} current={b.id === active} line={scene.previews?.[b.id]} onPick={onPick} unread={unread.includes(b.id)} hint={hint(main ? i + 1 : i)}>
+            <Tile id={b.id} shown={shown(b)} label={busy(b.id, shown(b))} current={b.id === active} line={scene.previews?.[b.id]} onPick={onPick} unread={unread.includes(b.id)} hint={hint(main ? i + 1 : i)} looks={{shape: b.shape, colour: b.colour}}>
               <Face size={34} shape={b.shape} colour={b.colour} />
             </Tile>
           </div>
@@ -69,7 +69,7 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
 }
 
 // A bot's tile; the pointer on it brings up the bot's chat preview (oracle-hover-bot-tile-2).
-function Tile({id, shown, label, current, line, onPick, unread, hint, children}: {id: string; shown: string; label: string; current?: boolean; line?: string; onPick?: (id: string) => void; unread?: boolean; hint?: string; children: ReactNode}) {
+function Tile({id, shown, label, current, line, onPick, unread, hint, looks, children}: {id: string; shown: string; label: string; current?: boolean; line?: string; onPick?: (id: string) => void; unread?: boolean; hint?: string; looks?: Looks; children: ReactNode}) {
   const h = useHover()
   const ref = useRef<HTMLButtonElement>(null)
   // With many bots the list scrolls: the open bot's tile is brought into view, as after ⌘ and a digit.
@@ -83,7 +83,7 @@ function Tile({id, shown, label, current, line, onPick, unread, hint, children}:
         {unread && <span className="unread" role="status" aria-label="Unread activity" />}
         {hint && <span className="rail-hint">{hint}</span>}
       </button>
-      <Preview box={h.box} name={shown} line={line ?? ''} />
+      <Preview box={h.box} name={shown} line={line ?? ''} looks={looks} />
     </>
   )
 }
