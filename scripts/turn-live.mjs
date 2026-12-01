@@ -133,9 +133,15 @@ if (RESUME && !process.stdin.isTTY) stopWith('--resume needs a terminal to press
 let base = opt('url')?.replace(/\/$/, '');
 if (!base) {
   base = `http://localhost:${APP_PORT}`;
-  kids.push(spawn('pnpm', ['-s', 'dev', '--port', String(APP_PORT), '--strictPort'], { cwd: path('app'), stdio: 'ignore' })
-    .once('error', (e) => stopWith(e.code === 'ENOENT' ? 'no pnpm on PATH (or pass --url to an app already running)' : `pnpm: ${e.message}`)));
+  const app = spawn('pnpm', ['-s', 'dev', '--port', String(APP_PORT), '--strictPort'], { cwd: path('app'), stdio: 'ignore' })
+    .once('error', (e) => stopWith(e.code === 'ENOENT' ? 'no pnpm on PATH (or pass --url to an app already running)' : `pnpm: ${e.message}`));
+  kids.push(app);
+  // An app that starts and dies (a missing dependency, a port race, a build error) stops us now, not
+  // after the whole wait; the listener goes once the app answers, so the stop at the end is quiet.
+  const died = (code, signal) => stopWith(`the app exited with ${code === null ? `signal ${signal}` : `code ${code}`} before it answered (cd app && pnpm dev to see why)`);
+  app.once('exit', died);
   await until(async () => (await fetch(base)).status > 0, 90000, `the app on ${base}`);
+  app.off('exit', died);
 }
 mkdirSync(PROFILE, { recursive: true });
 kids.push(spawn(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${CHROME_PORT}`, `--user-data-dir=${PROFILE}`, '--window-size=1040,760', 'about:blank'], { stdio: 'ignore' })
