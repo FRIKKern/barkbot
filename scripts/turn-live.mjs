@@ -146,7 +146,8 @@ const page = await connect(undefined, CHROME_PORT);
 await page.send('Page.enable'); // without it the script below never runs (probed 2026-11-19)
 await page.send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__streams = []; { const E = window.EventSource; window.EventSource = class extends E { constructor(u, o) { super(u, o); window.__streams.push(String(u)); } }; }' });
 
-// What the page shows, as counts: bubbles by speaker, the newest bot bubble's length, an error line.
+// What the page shows, as counts: bubbles by speaker, the newest bot bubble's length; and the
+// words of the page's error line or the composer's refusal line ('' when neither shows).
 const seen = () => page.evaluate(() => {
   const b = [...document.querySelectorAll('.bubble')];
   const bot = b.filter((x) => x.dataset.role === 'assistant');
@@ -157,7 +158,7 @@ const seen = () => page.evaluate(() => {
     lastBot: bot.at(-1)?.querySelector('.bubble-text')?.textContent.length ?? 0,
     working: !!document.querySelector('.working'),
     asking: !!document.querySelector('.ask'),
-    error: !!document.querySelector('.chat-error'),
+    error: (document.querySelector('.chat-error')?.textContent || document.querySelector('.composer-refused')?.textContent || '').trim(),
     noComputer: /has no computer yet/.test(document.body.textContent),
     prompt: !!prompt,
   };
@@ -182,13 +183,16 @@ const turn = async (text, { allow = false } = {}) => {
   const before = await settled();
   if (before.noComputer) stopWith('the bot has no computer enrolled (npm run host:enroll, then npm run host)');
   const t0 = await sendText(text, before);
-  await until(async () => (await seen()).user === before.user + 1, 10000, 'our own message to show as a bubble');
+  // A line the page shows after the send, and not before it, is why the send failed: stop on it at
+  // once, not after the wait's whole time-out with the host blamed.
+  const refusedBy = (s) => { if (s.error && s.error !== before.error) stopWith(`the page said: ${s.error}`); return s; };
+  await until(async () => refusedBy(await seen()).user === before.user + 1, 10000, 'our own message to show as a bubble');
   let after;
   const replyMs = allow ? REPLY_MS * 2 : REPLY_MS;
   await until(async () => {
     // --approve: press Allow on each card the bot shows, as a person would.
     if (allow && await page.evaluate(() => { const b = document.querySelector('.ask-allow:not(:disabled)'); if (b) b.click(); return !!b; })) { allowed++; await wait(500); }
-    after = await seen();
+    after = refusedBy(await seen());
     return after.bot > before.bot && after.lastBot > 0 && !after.working && !after.asking;
   }, replyMs, `a reply within ${replyMs / 1000} s (is npm run host running?)`);
   await onHost();
@@ -402,7 +406,7 @@ try {
     await open();
     if (await done()) stopWith('the reply was already whole when the fresh page came up: nothing was tested');
     try { await until(async () => (await done()) && !(await seen()).working, REPLY_MS, 'the reply to finish on the reloaded page'); }
-    catch (e) { const s = await seen(); stopWith(`${e.message} (whole reply shown: ${await done()}, still working: ${s.working}, bubbles ${s.user - before.user} + ${s.bot - before.bot} new, newest reply ${s.lastBot} characters, error line: ${s.error})`); }
+    catch (e) { const s = await seen(); stopWith(`${e.message} (whole reply shown: ${await done()}, still working: ${s.working}, bubbles ${s.user - before.user} + ${s.bot - before.bot} new, newest reply ${s.lastBot} characters, error line: ${s.error ? `"${s.error}"` : 'none'})`); }
     const after = await settled();
     if (after.user !== before.user + 1) stopWith(`our message shows ${after.user - before.user} times after the reload, not once`);
     if (after.bot <= before.bot) stopWith('no reply bubble on the reloaded page');
