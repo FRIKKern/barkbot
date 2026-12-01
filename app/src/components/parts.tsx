@@ -31,10 +31,10 @@ export function Section({title, action, children}: {title: string; action?: Reac
   )
 }
 
-export function Row({icon, label}: {icon: ReactNode; label: string}) {
+export function Row({icon, label, onClick}: {icon: ReactNode; label: string; onClick?: () => void}) {
   return (
     <li>
-      <button className="row">
+      <button className="row" onClick={onClick}>
         <span className="row-icon">{icon}</span>
         <span className="row-label">
           <span>{label}</span>

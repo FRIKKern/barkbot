@@ -1,5 +1,5 @@
 // The details panel (aside "Conversation details", 720..1040): the bot, its tabs, and the
-// Activity cards: Suggested, Computer, Voice chat. Library lists the conversation's pictures and
+// Activity cards: Suggested, Computer, Voice chat, and Open work (the pull requests the bot linked). Library lists the conversation's pictures and
 // files (newest first, by name) or its empty state, and has a Search button in its header (1.3.0).
 // Grok 1.2.3 (decision 0010): Suggested holds Create a routine only (Add to Slack is gone), and
 // Voice chat has two rows: Voice, a button reading "<voice> <speed>" that opens the Voice dialog
@@ -8,6 +8,7 @@ import {useContext, useEffect, useRef, useState, type MouseEvent} from 'react'
 import type {Scene} from './Shell'
 import type {Bubble} from '../chat/useConversation'
 import {opened} from './Transcript'
+import {openWork} from '../chat/openWork'
 import {OpenViewer} from './Viewer'
 import {Icon} from './Composer'
 import {Face, Pick, Row, Section, VoicePick, blankName, fit} from './parts'
@@ -184,6 +185,18 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
                 <Pick label="Language" value={scene.voice.language} open={scene.overlay === 'language-picker'} />
               </Section>
             )}
+            {(() => {
+              // The pull requests the bot linked here, newest first; none, no card (a gate scene passes no bubbles).
+              const work = openWork(bubbles)
+              if (work.length === 0) return null
+              return (
+                <Section title="Open work">
+                  {work.map((w) => (
+                    <Row key={w.key} icon={<Icon d="M4.5 3v10M11.5 9v4M4.5 3a1.5 1.5 0 1 1 0 .01M11.5 9V6a2 2 0 0 0-2-2H7" />} label={w.label} onClick={() => window.open(w.href, '_blank', 'noopener,noreferrer')} />
+                  ))}
+                </Section>
+              )
+            })()}
           </div>
         )}
       </div>

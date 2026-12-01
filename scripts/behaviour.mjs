@@ -55,6 +55,7 @@ import { ownSessionDoors, ownSessionComposer, ownFleet } from './lib/own-session
 import { hostsUnread } from './lib/hosts-unread.mjs';
 import { pictureViewer, pictureTwice, pictureLongName } from './lib/picture-viewer.mjs';
 import { libraryItems } from './lib/library-items.mjs';
+import { openWork } from './lib/open-work.mjs';
 import { streamReopen } from './lib/stream-reopen.mjs';
 import { computerWorking } from './lib/computer-working.mjs';
 
@@ -1574,6 +1575,7 @@ else {
   await fileNumbers({ check, precondition, ev, open, base, until, key, stub, page, click, path, port: CHROME_PORT, session: SESSION });
   await timeRows({ check, precondition, ev, open, base, until, wait, stub, page });
   await replyMarkdown({ check, precondition, ev, open, base, until, stub });
+  await openWork({ check, precondition, ev, open, base, until, stub });
   [notePath, zipPath, binPath].forEach((x) => rmSync(x, { force: true }));
 
   // A reload in the middle of a reply: the fresh page hears only the rest of the turn (Barkpark
