@@ -5,6 +5,8 @@
 /* Close and open: width 320 <-> 0 in 300 ms on cubic-bezier(.2,0,0,1) (traces/2026-11-08-feel-panel.json);
    the content keeps its 320 and is cut, and a closed panel is hidden once the width reaches 0. */
 .app[data-panel='closed'] .details { width: 0; visibility: hidden; transition: width 300ms var(--ease-panel), visibility 0s 300ms; }
+/* Reduced motion asked for: the panel opens and closes at once, with no width transition (scripts/lib/panel-still.mjs). */
+@media (prefers-reduced-motion: reduce) { .details, .app[data-panel='closed'] .details { transition: none; } }
 /* Grok 1.3.0 (decision 0011): below 792 no panel is drawn (oracle-main-720, -790) unless it was opened
    there (Shell useNarrow). Measured stepping down by 1 (task-5ead377f77510a2d): open at 800..792,
    gone at 791. The narrowest panel drawn is 280, at 792 (--panel's rule). */

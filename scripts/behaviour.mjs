@@ -20,6 +20,7 @@ import { path } from './lib/data.mjs';
 import { queueProbe } from './lib/queue-probe.mjs';
 import { overlayKeys } from './lib/overlay-keys.mjs';
 import { panelCurve } from './lib/panel-curve.mjs';
+import { panelStill } from './lib/panel-still.mjs';
 import { cmdHints, cmdHintsTen } from './lib/cmd-hints.mjs';
 import { cmdSwitch } from './lib/cmd-switch.mjs';
 import { draftKept } from './lib/draft-kept.mjs';
@@ -569,6 +570,10 @@ await overlayKeys({ check, precondition, ev, open, base, click, wait, until, win
 // ── The details panel's close and open curve (traces/2026-11-08-feel-panel.json, task-aa111a74d3a95bb4) ──
 console.log("Behaviour · the details panel's close and open curve (traces/2026-11-08-feel-panel.json)");
 await panelCurve({ check, precondition, ev, open, base, click, wait, until, windowFocus });
+
+// ── With reduced motion asked for, the panel opens and closes at once (details.css's reduce block) ──
+console.log('Behaviour · with reduced motion the details panel opens and closes at once');
+await panelStill({ check, precondition, ev, open, base, until, page });
 
 // ── The rail's command-key hints (traces/2026-11-09-cmd-hints.json, task-22996e1edb3434d3) ──
 console.log("Behaviour · the rail's command-key hints (traces/2026-11-09-cmd-hints.json)");
