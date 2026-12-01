@@ -4,6 +4,7 @@ import type {Scene} from './Shell'
 import {Icon} from './Composer'
 import {Face, type Looks} from './parts'
 import {Preview, Tooltip, useHover} from './tips'
+import {useHasWords} from '../chat/drafts'
 
 // A working bot's tile says so in its name, last: "Oracle, Working", "Oracle, Unread activity,
 // Working" (traces say-hi, storage). Nothing else on the tile changes while it works.
@@ -85,9 +86,13 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
 }
 
 // A bot's tile; the pointer on it brings up the bot's chat preview (oracle-hover-bot-tile-2).
+// A bot that is not open and has words waiting in its Prompt shows a pencil at the tile's top-left
+// corner, and its name ends ", Draft", after Unread activity and Working. Only words: pictures and
+// files are not kept across a reload.
 function Tile({id, shown, label, current, line, onPick, unread, hint, stop, looks, children}: {id: string; shown: string; label: string; current?: boolean; line?: string; onPick?: (id: string) => void; unread?: boolean; hint?: string; stop?: boolean; looks?: Looks; children: ReactNode}) {
   const h = useHover()
   const ref = useRef<HTMLButtonElement>(null)
+  const draft = useHasWords(id, !!current)
   // With many bots the list scrolls: the open bot's tile is brought into view, as after ⌘ and a digit.
   useEffect(() => {
     if (current) ref.current?.scrollIntoView({block: 'nearest'})
@@ -100,7 +105,7 @@ function Tile({id, shown, label, current, line, onPick, unread, hint, stop, look
       <button
         ref={ref}
         className="rail-tile"
-        aria-label={label}
+        aria-label={draft ? `${label}, Draft` : label}
         aria-current={current ? 'page' : undefined}
         tabIndex={stop ? 0 : -1}
         onClick={(e) => {
@@ -117,6 +122,13 @@ function Tile({id, shown, label, current, line, onPick, unread, hint, stop, look
         {children}
         {unread && <span className="unread" role="status" aria-label="Unread activity" />}
         {hint && <span className="rail-hint">{hint}</span>}
+        {draft && (
+          <span className="rail-draft" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="8" height="8">
+              <path d="M10.5 2.5l3 3-8 8h-3v-3z" />
+            </svg>
+          </span>
+        )}
       </button>
       <Preview box={h.box} name={shown} line={line ?? ''} looks={looks} />
     </>
