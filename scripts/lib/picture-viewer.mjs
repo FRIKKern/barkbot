@@ -89,9 +89,12 @@ export async function pictureViewer({ check, precondition, ev, open, base, until
   check('Attach files with the viewer open clicks one file input, the main composer\'s, never the viewer\'s (both were clicked before), and the viewer stays open',
     !!attachAt && chosen.length === 1 && chosen[0] === true && afterAttach.open, { attachAt, chosen, afterAttach });
   // A PNG dropped on the viewer's box and one pasted in its prompt are taken by neither box: the
-  // viewer's cannot send (it showed a chip before), and the main composer gains no chip either.
+  // viewer's cannot send (it showed a chip before), and the main composer gains no chip either. The
+  // viewer's box says why in its alert line (the picture went silently before); a keystroke clears it.
+  const WORDS_ONLY = 'This box sends words about the open picture only';
   const chips = () => ev(() => ({
-    viewer: document.querySelectorAll('[role=dialog].viewer .composer-attachments, [role=dialog].viewer .composer-refused').length,
+    viewer: document.querySelectorAll('[role=dialog].viewer .composer-attachments').length,
+    alert: document.querySelector('[role=dialog].viewer .composer-refused [role=alert]')?.textContent ?? null,
     main: document.querySelectorAll('.convo > .composer-wrap .composer-attachments > *').length,
   }));
   const chips0 = await chips();
@@ -110,8 +113,13 @@ export async function pictureViewer({ check, precondition, ev, open, base, until
   }, PNG.toString('base64'));
   await new Promise((ok) => setTimeout(ok, 300));
   const chips1 = await chips();
-  check('a PNG dropped on the viewer\'s box and one pasted in its prompt add no chip and no refusal line there, and the main composer gains no chip (the viewer\'s box showed a chip before)',
-    !!given && given.files === 1 && chips1.viewer === 0 && chips1.main === chips0.main && (await seen()).open, { chips0, given, chips1 });
+  check('a PNG dropped on the viewer\'s box and one pasted in its prompt add no chip there and raise the words-only alert line, and the main composer gains no chip (the viewer\'s box showed a chip before; then the picture went silently)',
+    !!given && given.files === 1 && chips0.alert === null && chips1.viewer === 0 && chips1.alert === WORDS_ONLY && chips1.main === chips0.main && (await seen()).open, { chips0, given, chips1 });
+  await ev(() => document.querySelector('[role=dialog].viewer .prompt')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', code: 'KeyA', bubbles: true, cancelable: true })));
+  await new Promise((ok) => setTimeout(ok, 100));
+  const chips2 = await chips();
+  check('one keystroke in the viewer\'s prompt clears the words-only alert line',
+    chips1.alert === WORDS_ONLY && chips2.alert === null && chips2.viewer === 0 && (await seen()).open, { chips1, chips2 });
   // An Escape that ends an input method's word in the viewer's box drops the word only; the plain
   // Escape below closing the viewer is the control.
   const composed = await ev(() => {

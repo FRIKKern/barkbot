@@ -20,6 +20,8 @@ const sendableName = (name: string) => name !== '.' && name !== '..' && !/[\/\\\
 export const ATTACH_EVENT = 'barkbot:attach'
 
 const FOUR_AT_MOST = 'A message takes four pictures and files at most'
+// The picture viewer's box, given a picture or file by a drop or paste: it sends words alone.
+const WORDS_ONLY = 'This box sends words about the open picture only'
 
 // Start voice input dictates with the browser's own speech recognition: words heard so far show in
 // Prompt as they come (interim), final ones stay. Each event carries every result of the session.
@@ -232,7 +234,9 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
   // refused here, with the reason, instead of failing after the send.
   const add = async (picked: File[]) => {
     // A box that cannot send files (the picture viewer's) takes none from a drop or paste either, as
-    // it takes no Attach files: a chip or refusal there could never be sent. The event is still stopped.
+    // it takes no Attach files: a chip there could never be sent. The event is still stopped, so the
+    // line says why nothing was added (cleared by the next keystroke).
+    if (wordsOnly && !disabled && picked.length) return setNote(WORDS_ONLY)
     if (disabled || wordsOnly || !onSend) return
     // A send's line stays, and turns (the box changes); a refusal from an earlier pick goes, once
     // no pick is still being read.
@@ -465,6 +469,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
             if (files.length) { e.preventDefault(); void add(files) }
           }}
           onKeyDown={(e) => {
+            if (wordsOnly && note === WORDS_ONLY) setNote(null)
             // Shift+Enter always adds a line; with Send with ⌘↵ on, so does a plain Enter.
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (!sendWithCmd || e.metaKey)) {
               e.preventDefault()
