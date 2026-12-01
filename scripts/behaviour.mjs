@@ -94,7 +94,7 @@ process.on('SIGINT', () => process.exit(130));
 // sessions, the per-account prefs that hold the bots) and keeps every write, so the rules can count them.
 // stub.sessions is every session Barkpark holds; its list answers fewer (below). stub.fail makes one
 // pref call fail: 'GET barkbot.bots' → 500; stub.failShow (session id, or '*' for every one → status) makes a session's own read fail. stub.to is the session each message or answer went to.
-const stub = { tokenId: 'tok-ours', failToken: 0, tokenReads: 0, failHosts: false, hostsDelay: 0, hostsHeld: 0, hostsServed: 0, hostsOvertaken: null, bodies: [], quiet: false, quietOpened: [], quietBytes: new Map(), noFolders: false, unsupported: false, prefs: new Map(), reads: 0, writes: [], opened: [], other: [], hosts: [], sessions: [], answers: [], choices: [], streams: [], rows: [], rowsBy: new Map(), fleet: null, stateBy: new Map(), fleets: [], fleetOpens: 0, refuseFleet: 0, fleetRefused: 0, uploads: [], sent: [], pictures: new Map(), refused: [], noFiles: false, createDelay: 0, holdSend: false, heldSends: [], holdAnswer: false, heldAnswers: [], idem: new Map(), keyed: [], replays: 0, inUse: 0, reuseNext: false, holdTake: false, holdDrop: false, holdUpload: false, heldUploads: [], failUpload: 0, uploadFailures: 0, slowNew: false, slow: new Set(), readDelay: 0, failCreate: false, failSend: false, failedSends: [], dropAnswer: false, failApproval: 0, afterTake: null, deafNew: false, deaf: new Set(), refuseStreams: 0, streamRefusals: 0, fail: new Map(), failShow: new Map(), hangPut: null, hung: [], readAs: new Map(), slowReads: 0, dropPatch: null, failAfterPatch: null, latePatch: null, holdShow: new Set(), heldShows: [], shown: [], made: [], to: [], readKeys: [] };
+const stub = { tokenId: 'tok-ours', failToken: 0, tokenReads: 0, failHosts: false, bodies: [], quiet: false, quietOpened: [], quietBytes: new Map(), noFolders: false, unsupported: false, prefs: new Map(), reads: 0, writes: [], opened: [], other: [], hosts: [], sessions: [], answers: [], choices: [], streams: [], rows: [], rowsBy: new Map(), fleet: null, stateBy: new Map(), fleets: [], fleetOpens: 0, refuseFleet: 0, fleetRefused: 0, uploads: [], sent: [], pictures: new Map(), refused: [], noFiles: false, createDelay: 0, holdSend: false, heldSends: [], holdAnswer: false, heldAnswers: [], idem: new Map(), keyed: [], replays: 0, inUse: 0, reuseNext: false, holdTake: false, holdDrop: false, holdUpload: false, heldUploads: [], failUpload: 0, uploadFailures: 0, slowNew: false, slow: new Set(), readDelay: 0, failCreate: false, failSend: false, failedSends: [], dropAnswer: false, failApproval: 0, afterTake: null, deafNew: false, deaf: new Set(), refuseStreams: 0, streamRefusals: 0, fail: new Map(), failShow: new Map(), hangPut: null, hung: [], readAs: new Map(), slowReads: 0, dropPatch: null, failAfterPatch: null, latePatch: null, holdShow: new Set(), heldShows: [], shown: [], made: [], to: [], readKeys: [] };
 // What Barkpark writes as created_by for a session this token makes (`madeBy` names another).
 const OURS = `api_token:${stub.tokenId}`;
 // The stand-in's side of a conversation's event stream: say an event to every open page.
@@ -208,23 +208,9 @@ await new Promise((ok) => httpServer((req, res) => {
         return got();
       }
     }
-    // `failHosts`: Barkpark cannot list the computers (500). `hostsDelay` (ms): the next read answers
-    // the computers as they are now, late (one read only; stub.hostsHeld counts them): 500 ms after a
-    // later read was answered, or after `hostsDelay` ms at most. A fixed hold raced the page's next ask
-    // on a busy runner; stub.hostsOvertaken says whether a later read did answer first.
+    // `failHosts`: Barkpark cannot list the computers (500).
     if (req.url.startsWith('/w/default/v1/chat-hosts')) {
       if (stub.failHosts) return json(500, { error: { code: 'internal', message: 'the stand-in fails this read' } });
-      if (stub.hostsDelay) {
-        const hosts = stub.hosts, by = Date.now() + stub.hostsDelay, served0 = stub.hostsServed;
-        stub.hostsDelay = 0; stub.hostsHeld++; stub.hostsOvertaken = null;
-        const tick = () => {
-          if (stub.hostsServed > served0) { stub.hostsOvertaken = true; return void setTimeout(() => json(200, { hosts }), 500); }
-          if (Date.now() >= by) { stub.hostsOvertaken = false; return json(200, { hosts }); }
-          setTimeout(tick, 50);
-        };
-        return void tick();
-      }
-      stub.hostsServed++;
       return json(200, { hosts: stub.hosts });
     }
     // As Barkpark (studio_chat.ex list_sessions): the list leaves out archived sessions and holds
@@ -1310,18 +1296,32 @@ else {
   check('the computer comes back: the alert goes and the card is as before, its screen drawn again', c.state === 'Asleep' && c.alert === null && c.screen, c);
   // A status read can outlast the 5 s between asks: a slow ask that answers offline lands after a later
   // ask that answered online. The card keeps the newer answer the whole time (no Unreachable, no alert).
-  // The page's 5 s ask is a timer: a page Chrome counts hidden or in the background throttles it, and
-  // no newer ask comes while the slow one is held. Bring it to the front, active and focused, first.
+  // The page's own ask is held in the browser, at its answer (DevTools Fetch, response stage): the app
+  // server and the stand-in answer it at once, so no server read bound (READ_MS, 8 s) races the hold.
+  // A hold at the stand-in did: on a slow runner the held ask failed instead of landing late. The held
+  // ask is the first whose answer carries OFF_AT (the stand-in's offline answer); every later status
+  // answer passes, and the held one lands 500 ms after the first of them, or after 20 s at most.
+  const OFF_AT = '2026-01-02T03:04:05.000Z', isAsk = (t) => t.length < 2000 && t.includes('lastSeenAt') && t.includes('online');
+  const asks = { on: true, held: null, offline: 0, after: 0 };
+  const pass = (requestId) => page.send('Fetch.continueResponse', { requestId }).catch(() => {});
+  page.on('Fetch.requestPaused', async ({ requestId, request, responseHeaders = [] }) => {
+    if (!asks.on || request.method !== 'GET' || responseHeaders.some((h) => /^content-type$/i.test(h.name) && /event-stream/.test(h.value))) return pass(requestId);
+    const r = await page.send('Fetch.getResponseBody', { requestId }).catch(() => null);
+    const t = r ? (r.base64Encoded ? Buffer.from(r.body, 'base64').toString() : r.body) : '';
+    if (!isAsk(t)) return pass(requestId);
+    if (asks.held === null && t.includes(OFF_AT)) { asks.held = requestId; asks.offline++; stub.hosts = host(true); return void setTimeout(() => { if (asks.held === requestId && !asks.after) pass(requestId); }, 20000); }
+    if (asks.held !== null && !asks.after) { asks.after++; const held = asks.held; await pass(requestId); return void setTimeout(() => pass(held), 500); }
+    pass(requestId);
+  });
   await page.send('Page.bringToFront'); await page.send('Page.setWebLifecycleState', { state: 'active' }); await windowFocus(true);
-  const held0 = stub.hostsHeld;
-  stub.hosts = host(false); stub.hostsDelay = 7500; // held until the next ask has answered, under READ_MS (8 s)
-  await until(() => stub.hostsHeld > held0, 10000, 'the slow status ask').catch(() => {});
-  stub.hosts = host(true);
+  await page.send('Fetch.enable', { patterns: [{ urlPattern: '*', resourceType: 'Fetch', requestStage: 'Response' }] });
+  stub.hosts = [{ ...host(false)[0], last_seen_at: OFF_AT }];
+  await until(() => asks.held !== null, 15000, 'the slow status ask').catch(() => {});
   const seenSlow = new Set();
   for (const end = Date.now() + 14000; Date.now() < end; await wait(200)) { const x = await computer(); seenSlow.add(`${x.state}|${x.alert === null ? 'no alert' : 'alert'}`); }
-  precondition('the page asked again while the slow status ask was held (a newer ask overtook it)', stub.hostsHeld === held0 + 1 && stub.hostsOvertaken === true, { held: stub.hostsHeld - held0, overtaken: stub.hostsOvertaken, seen: [...seenSlow], visible: await ev(() => [document.visibilityState, document.hasFocus()]) });
-  check('a slow status ask answering offline lands after a newer one that answered online: the card stays Asleep with no alert throughout', seenSlow.size === 1 && seenSlow.has('Asleep|no alert'), { held: stub.hostsHeld - held0, overtaken: stub.hostsOvertaken, seen: [...seenSlow] });
-  stub.hostsDelay = 0;
+  asks.on = false; await page.send('Fetch.disable').catch(() => {}); stub.hosts = host(true);
+  precondition('the page asked again while its slow offline status ask was held (a newer online ask overtook it)', asks.held !== null && asks.after === 1, { held: asks.offline, after: asks.after, seen: [...seenSlow], visible: await ev(() => [document.visibilityState, document.hasFocus()]) });
+  check('a slow status ask answering offline lands after a newer one that answered online: the card stays Asleep with no alert throughout', seenSlow.size === 1 && seenSlow.has('Asleep|no alert'), { held: asks.offline, after: asks.after, seen: [...seenSlow] });
 
   console.log('Behaviour · the Computer card says Working while the bot works (the live page, against the stand-in Barkpark)');
   await computerWorking({ check, precondition, ev, open, base, until, wait, stub, flip, host, session, freshStore });
