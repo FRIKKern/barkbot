@@ -63,6 +63,7 @@ import { popupOpens } from './lib/popup-opens.mjs';
 import { railMain } from './lib/rail-main.mjs';
 import { prefsShape } from './lib/prefs-shape.mjs';
 import { railMany } from './lib/rail-many.mjs';
+import { railUnreadEdge } from './lib/rail-unread-edge.mjs';
 import { pillLongName } from './lib/pill-long-name.mjs';
 import { railReads } from './lib/rail-reads.mjs';
 import { tabTitle } from './lib/tab-title.mjs';
@@ -1323,6 +1324,12 @@ else {
   await open(`${base}/?bot=${ADA}`); await until(async () => (await live()).header === 'Ada' && !!(await tileOf('Bea')), 15000, "Ada's page with eight bots").catch(() => {}); await wait(300);
   await previewEdge({ check, precondition, ev, mouse, wait, until, page, second: 'Ada', last: 'Bea' });
   PLAIN.forEach((id) => stub.prefs.delete(`barkbot.bot.${id}`)); stub.prefs.set('barkbot.bots', pairKept);
+  // Twenty bots at 1040x720, Bea last: her turn ending unseen raises Unread below, a press brings her tile into the list; Ada unread on screen raises none (rail-unread-edge.mjs).
+  const FILL = Array.from({ length: 17 }, (_, i) => `d0000000-0000-4000-8000-0000000000${i.toString(16).padStart(2, '0')}`);
+  FILL.forEach((id, i) => stub.prefs.set(`barkbot.bot.${id}`, rec(`Fill ${i + 1}`, HOST_ID, null)));
+  await railUnreadEdge({ check, precondition, ev, wait, until, page, windowFocus, flip, first: { name: 'Ada', session: SA }, last: { name: 'Bea', session: SB },
+    show: async () => { stub.prefs.set('barkbot.bots', { ids: [ADA, ...FILL, BEA] }); await open(`${base}/?bot=${ADA}`); await until(async () => (await live()).header === 'Ada' && !!(await tileOf('Bea')), 15000, "Ada's page with twenty bots").catch(() => {}); await wait(300); } });
+  FILL.forEach((id) => stub.prefs.delete(`barkbot.bot.${id}`)); stub.prefs.set('barkbot.bots', pairKept); stub.stateBy.set(SA, 'idle'); stub.stateBy.set(SB, 'idle');
   // Typing ada in Create new Bot with Ada in the rail says she is there already, and Create stays on; Ada2 clears it (new-bot-same-name.mjs).
   await newBotSameName({ check, precondition, ev, open, base, until, wait, click, key, page, id: BEA });
   // ⌘2 opens the second bot (Ada) from Bea's page; ⌘5 and a bare 2 change nothing (cmd-switch.mjs).
