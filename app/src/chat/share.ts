@@ -63,6 +63,8 @@ const list = (l: List): string => {
   const items = l.items.map((t) => `<li>${t.done === undefined ? '' : t.done ? '\u2611 ' : '\u2610 '}${inline(t.text)}${t.lists.map(list).join('')}</li>`).join('')
   return l.kind === 'ul' ? `<ul>${items}</ul>` : `<ol start="${l.start}">${items}</ol>`
 }
+// A centre or right column keeps its alignment in the paste; a left one needs none.
+const al = (a: string | undefined) => (a ? ` align="${a}"` : '')
 const block = (b: Block): string =>
   b.kind === 'p'
     ? `<p>${inline(b.text)}</p>`
@@ -75,7 +77,7 @@ const block = (b: Block): string =>
           : b.kind === 'pre'
             ? `<pre><code>${esc(b.text)}</code></pre>`
             : b.kind === 'table'
-              ? `<table><thead><tr>${b.head.map((t) => `<th>${inline(t)}</th>`).join('')}</tr></thead><tbody>${b.rows.map((r) => `<tr>${r.map((t) => `<td>${inline(t)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+              ? `<table><thead><tr>${b.head.map((t, j) => `<th${al(b.align[j])}>${inline(t)}</th>`).join('')}</tr></thead><tbody>${b.rows.map((r) => `<tr>${r.map((t, j) => `<td${al(b.align[j])}>${inline(t)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
               : list(b)
 
 export function shareHtml(bubbles: Bubble[], bot: string): string {
