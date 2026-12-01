@@ -1,17 +1,19 @@
 // Settings > General's two switches that act: Send with ⌘↵ (Enter adds a line, Command+Enter
-// sends) and Check spelling while typing (off: Prompt is not spell checked). Both are kept for the
-// account in one per-account pref, read with the page and written one field at a time on a flip:
+// sends) and Check spelling while typing (off: Prompt is not spell checked); and whether Hide was
+// pressed on Activity's Suggested card. All are kept for the account in one per-account pref, read
+// with the page and written one field at a time on a change:
 //
-//   barkbot.settings    {sendWithCmdEnter: boolean, spellCheck: boolean}   PATCH set, one field
+//   barkbot.settings    {sendWithCmdEnter: boolean, spellCheck: boolean, suggestedHidden: boolean}   PATCH set, one field
 //
-// A read that fails or holds anything else shows the defaults (Grok's: off and on); the page goes on.
+// A read that fails or holds anything else shows the defaults (Grok's: off, on, and the card shown);
+// the page goes on.
 import {createServerFn} from '@tanstack/react-start'
 import {bp} from '../server/barkpark'
 import {prefs, write} from '../server/bots'
 
-export type Prefs = {sendWithCmdEnter: boolean; spellCheck: boolean}
+export type Prefs = {sendWithCmdEnter: boolean; spellCheck: boolean; suggestedHidden: boolean}
 export const SETTINGS_KEY = 'barkbot.settings'
-export const DEFAULT_PREFS: Prefs = {sendWithCmdEnter: false, spellCheck: true}
+export const DEFAULT_PREFS: Prefs = {sendWithCmdEnter: false, spellCheck: true, suggestedHidden: false}
 const FIELDS = Object.keys(DEFAULT_PREFS) as (keyof Prefs)[]
 
 /** The kept switches, each the saved boolean or its default. */

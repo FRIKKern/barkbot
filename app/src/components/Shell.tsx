@@ -199,7 +199,7 @@ export function Shell({scene: start, transcript, composer, onPickBot, onRenameBo
           if (between) return
           setNames((m) => ({...m, [active]: n}))
           onRenameBot?.(active, n)
-        }} onClose={() => setPanelOpen(() => false)} bubbles={library?.bubbles} picture={library?.picture} />
+        }} onClose={() => setPanelOpen(() => false)} bubbles={library?.bubbles} picture={library?.picture} suggestedHidden={scene.prefs?.suggestedHidden} onHide={scene.onPref && (() => scene.onPref?.('suggestedHidden', true))} />
         <Overlay name={scene.overlay} scene={scene} onOpenChange={setOpened} onCreateBot={onCreateBot} look={{pick: pickLook, note: lookNote}} onChoose={(overlay, value) => {
           const key = voiceRows[overlay]
           if (!key || !voice) return

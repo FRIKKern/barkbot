@@ -18,7 +18,9 @@ import {Tooltip, useHover} from './tips'
 // inert. The tab starts on the scene's and follows clicks.
 // `bubbles`, `picture`: the open conversation and how its pictures load (the live page's; a gate
 // scene passes none, so its Library keeps the captured empty state).
-export function Details({scene, name, between, onRename, onClose, bubbles = [], picture}: {scene: Scene; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; bubbles?: Bubble[]; picture?: (id: string) => string | null}) {
+// `suggestedHidden`, `onHide`: whether the account hid the Suggested card, and how Hide saves that
+// (the live page's kept pref; a gate scene passes neither, so every captured state keeps the card).
+export function Details({scene, name, between, onRename, onClose, bubbles = [], picture, suggestedHidden, onHide}: {scene: Scene; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; bubbles?: Bubble[]; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
   const active = scene.active ?? ''
   const openBot = scene.bots.find((b) => b.id === active)
   const view = useContext(OpenViewer)
@@ -154,9 +156,11 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
           </div>
         ) : (
           <div role="tabpanel" className="tabpanel">
-            <Section title="Suggested" action={<button className="section-hide">Hide</button>}>
-              <Row icon={<Icon d="M8 2.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM8 5v3l2 1.25" />} label="Create a routine" />
-            </Section>
+            {!suggestedHidden && (
+              <Section title="Suggested" action={<button className="section-hide" onClick={onHide}>Hide</button>}>
+                <Row icon={<Icon d="M8 2.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM8 5v3l2 1.25" />} label="Create a routine" />
+              </Section>
+            )}
             {scene.computer !== undefined && (
               <Section title="Computer">
                 <li>
