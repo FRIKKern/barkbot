@@ -73,6 +73,7 @@ import { computerWorking } from './lib/computer-working.mjs';
 import { suggestedHide } from './lib/suggested-hide.mjs';
 import { replyNotify } from './lib/reply-notify.mjs';
 import { voiceChat } from './lib/voice-chat.mjs';
+import { botAddress } from './lib/bot-address.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : null);
@@ -1095,6 +1096,8 @@ else {
   await wordsReload({ check, precondition, ev, open, reload, base, until, wait, page, key, stub, bot: { name: 'Ada', id: ADA } });
   // Eve at 1.5x picked for Ada is read back after a reload; Bea still reads Helix 1.0x; a failed save says so (voice-kept.mjs).
   await voiceKept({ check, precondition, ev, open, base, until, wait, page, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
+  // A ?bot= naming no listed bot opens Ada, the rail's first, and the address becomes Ada's ?bot=, in place (bot-address.mjs).
+  await botAddress({ check, precondition, ev, open, base, until, wait, live, first: { name: 'Ada', id: ADA }, other: { name: 'Bea', id: BEA } });
   // The fleet stream refused on its first connect (404): EventSource gives up for good on a non-200,
   // so the page opens it again after a delay, and a later flip still marks the tile, with no reload.
   stub.refuseFleet = 1; const refused0 = stub.fleetRefused, opens0 = stub.fleetOpens;

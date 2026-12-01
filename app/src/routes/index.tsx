@@ -30,7 +30,7 @@ export const Route = createFileRoute('/')({
     const asked = deps.bot ? loadVoice({data: deps.bot}).catch(() => ({...DEFAULT_VOICE})) : null
     const [chat, settings] = await Promise.all([loadChat({data: deps.bot}), loadSettings()])
     const voice = asked && chat.botId === deps.bot ? await asked : await loadVoice({data: chat.botId}).catch(() => ({...DEFAULT_VOICE}))
-    return {...chat, settings, voice}
+    return {...chat, settings, voice, asked: deps.bot}
   },
   // A load that throws (Barkpark cannot list the computers, or the conversations) says so in one
   // plain line, with Check again, as the no-computer note does; never the framework's error box.
@@ -47,7 +47,7 @@ export const Route = createFileRoute('/')({
     )
   },
   component: function Page() {
-    const {settings, voice, ...chat} = Route.useLoaderData()
+    const {settings, voice, asked, ...chat} = Route.useLoaderData()
     // The switches as flipped on this page; each flip is saved for the account (a reload reads it back).
     // Flips of one switch are saved in order (chat/in-order.ts), so the last flip is the one kept.
     const [prefs, setPrefs] = useState<Prefs>(settings)
@@ -76,6 +76,11 @@ export const Route = createFileRoute('/')({
     const working = chat.bots.filter((b) => sessions[b.id] && of(b.id) === 'working').map((b) => b.id)
     const unread = useUnread(working)
     const botId = chat.botId
+    // A ?bot= naming no bot in the rail opened the first one: the address is put right, in place
+    // (no new history entry), so a reload or a copied link names the bot that is open.
+    useEffect(() => {
+      if (asked && chat.host && asked !== botId) navigate({to: '/', search: {bot: botId}, replace: true})
+    }, [asked, botId])
     return (
       <Home
         key={botId}
