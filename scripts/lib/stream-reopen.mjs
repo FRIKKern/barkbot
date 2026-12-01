@@ -5,6 +5,7 @@
 // stub.refuseStreams: that many connects to a conversation's stream answer 404; stub.streamRefusals counts them.
 // A message parked on the stream during its last wait is answered with the stop line once it gives up.
 // A stopped stream opens once more when the browser comes back online (or the tab is shown).
+// stub.holdHeaders: that many connects send their headers 10 s late; the route answers 504 at 8 s and the page opens again.
 export async function streamReopen({ check, stub, ev, open, base, until, wait, page, key }) {
   const said = (t) => ev((x) => [...document.querySelectorAll('.bubble')].some((b) => b.textContent.includes(x)), t);
   const line = () => ev(() => document.querySelector('.chat-error')?.textContent ?? null);
@@ -47,4 +48,16 @@ export async function streamReopen({ check, stub, ev, open, base, until, wait, p
   const plain = await ev(async (u) => { const r = await fetch(u); return { status: r.status, type: r.headers.get('content-type'), sniff: r.headers.get('x-content-type-options'), text: await r.text() }; }, `/api/chat/${sid}/events`);
   stub.refuseStreams = 0; delete stub.refuseStatus;
   check('a conversation stream Barkpark refuses 403 with JSON answers 403 text/plain nosniff in one line with no { and none of its text (control: the stand-in refused exactly this connect)', stub.streamRefusals - r2 === 1 && plain.status === 403 && /^text\/plain/.test(plain.type ?? '') && plain.sniff === 'nosniff' && plain.text.length > 0 && !plain.text.includes('{') && !plain.text.includes('\n') && !/req-stand-in|not_found/.test(plain.text), { sid, ...plain });
+  // Headers held 10 s: the route gives up at 8 s with a 504 in one plain line, and the page opens again.
+  const h0 = stub.headersHeld; stub.holdHeaders = 1;
+  const late = await ev(async (u) => { const t = Date.now(); const r = await fetch(u); return { status: r.status, type: r.headers.get('content-type'), text: await r.text(), ms: Date.now() - t }; }, `/api/chat/${sid}/events`);
+  check('a conversation stream whose headers Barkpark holds 10 s answers 504 text/plain in one line after about 8 s (control: the stand-in held exactly this connect)', stub.headersHeld - h0 === 1 && late.status === 504 && /^text\/plain/.test(late.type ?? '') && late.text.length > 0 && !late.text.includes('\n') && late.ms >= 7500 && late.ms < 9900, late);
+  stub.rows = [{ seq: 1, role: 'user', source_markdown: 'are you there', metadata: {} }]; stub.holdHeaders = 1; const h1 = stub.headersHeld;
+  await open(`${base}/`);
+  await until(() => stub.headersHeld > h1, 10000, 'the held connect').catch(() => {});
+  stub.rows = [...stub.rows, { seq: 2, role: 'assistant', source_markdown: 'Late but here.', metadata: {} }];
+  await wait(5000); const held = { reply: await said('Late but here.') };
+  await until(() => said('Late but here.'), 15000, 'the reply after the 504').catch(() => {}); await wait(300);
+  const opened = { ...held, held: stub.headersHeld - h1, after: await said('Late but here.'), line: await line() };
+  check('a stand-in that holds the events headers 10 s gets a 504 and the page opens on the next try: a stored reply lands without a reload and no line shows (control: one connect held, nothing heard while held)', opened.held === 1 && !opened.reply && opened.after && opened.line === null, opened);
 }

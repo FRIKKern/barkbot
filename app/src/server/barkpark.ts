@@ -51,8 +51,8 @@ export class BarkparkError extends Error {
  *  Not bounded: anything that is not a GET (a message send, an upload, an answer, a pref write),
  *  since one with no answer may have been done and is judged so (a long turn is normal), unless its
  *  caller bounds it with its own signal: startChat's create is the one write with a time bound (past
- *  READ_MS it says 'Send it again', and may leave an empty conversation behind); the event
- *  streams (bpStream); and a picture's bytes (`unbounded`): up to 3 MB on a slow link is not a hang,
+ *  READ_MS it says 'Send it again', and may leave an empty conversation behind); an event
+ *  stream's body (bpStream bounds only its headers); and a picture's bytes (`unbounded`): up to 3 MB on a slow link is not a hang,
  *  and it holds only that picture. */
 export const READ_MS = 8000
 
@@ -82,13 +82,27 @@ export async function bp<T>(path: string, init: {method?: string; json?: unknown
   return body as T
 }
 
-/** A Barkpark event stream, passed through as it arrives. */
-export function bpStream(path: string, signal: AbortSignal, lastEventId?: string | null): Promise<Response> {
+/** An event stream whose headers did not come within READ_MS; the routes answer it 504. */
+export class StreamOpenTimeout extends Error {}
+
+/** A Barkpark event stream, passed through as it arrives. Its headers must come within READ_MS, else
+ *  it throws StreamOpenTimeout: an open with no headers left the page's EventSource connecting for
+ *  ever, and a 504 makes the page try again. Once headers come, the body is not bounded. */
+export async function bpStream(path: string, signal: AbortSignal, lastEventId?: string | null): Promise<Response> {
   const c = conf()
-  return fetch(c.url + path, {
-    headers: {authorization: `Bearer ${c.token}`, accept: 'text/event-stream', ...(lastEventId ? {'last-event-id': lastEventId} : {})},
-    signal,
-  })
+  const late = new AbortController()
+  const timer = setTimeout(() => late.abort(), READ_MS)
+  try {
+    return await fetch(c.url + path, {
+      headers: {authorization: `Bearer ${c.token}`, accept: 'text/event-stream', ...(lastEventId ? {'last-event-id': lastEventId} : {})},
+      signal: AbortSignal.any([signal, late.signal]),
+    })
+  } catch (e) {
+    if (late.signal.aborted && !signal.aborted) throw new StreamOpenTimeout(`Barkpark did not open the stream within ${READ_MS / 1000} s`)
+    throw e
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 /** The history cursor a conversation's stream is opened with. Barkpark replays stored rows only

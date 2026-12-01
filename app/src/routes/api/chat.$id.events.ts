@@ -1,5 +1,5 @@
 import {createFileRoute} from '@tanstack/react-router'
-import {bpStream, historyCursor} from '../../server/barkpark'
+import {bpStream, historyCursor, StreamOpenTimeout} from '../../server/barkpark'
 import {requireOwnSessionRoute} from '../../server/own-session'
 
 const OPEN = new TextEncoder().encode(': open\n\n')
@@ -21,7 +21,9 @@ export const Route = createFileRoute('/api/chat/$id/events')({
         let up: Response
         try {
           up = await bpStream(`/v1/chat/sessions/${params.id}/events`, request.signal, historyCursor(request))
-        } catch {
+        } catch (e) {
+          // No headers within READ_MS: 504, and the page opens it again.
+          if (e instanceof StreamOpenTimeout) return new Response('Barkpark did not open this conversation in time', {status: 504, headers: {'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff'}})
           return new Response('Barkpark could not open this conversation just now', {status: 502, headers: {'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff'}})
         }
         // Refused (401, 403, 429…): the same status, the fleet retry reads it, in one plain line;
