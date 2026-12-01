@@ -103,6 +103,7 @@ import { turnEnds } from './lib/turn-ends.mjs';
 import { toolWords } from './lib/tool-words.mjs';
 import { settingsLive } from './lib/settings-live.mjs';
 import { settingsDevice } from './lib/settings-device.mjs';
+import { whatsNew } from './lib/whats-new.mjs';
 import { settingsAgo } from './lib/settings-ago.mjs';
 import { PINNED_VERSION } from './lib/pinned-version.mjs';
 import { timeRows } from './lib/time-rows.mjs';
@@ -1603,6 +1604,9 @@ else {
 
   console.log("Behaviour · Settings > Computer names the bot's computer (the live page, against the stand-in Barkpark)");
   await settingsDevice({ check, precondition, ev, open, base, click, wait, until, stub, host });
+
+  console.log("Behaviour · Settings > Updates' notes mark opens What's new (the oracle-settings-updates scene)");
+  await whatsNew({ check, precondition, ev, open, base, click, key, wait, until });
 
   console.log('Behaviour · the bot asks leave (the live page, against the stand-in Barkpark)');
   const SESSION = '00000000-0000-4000-8000-0000000000aa';

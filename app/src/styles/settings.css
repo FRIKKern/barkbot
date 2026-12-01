@@ -103,5 +103,9 @@
 .set-add > span { display: block; }
 .set-uptodate { display: block; color: var(--ink-66); line-height: 18px; letter-spacing: 0.195px; }
 .set-notes { margin: 0 1.5px 0 2px; } /* the line runs 1.5 past its last icon on the oracle */
+/* What's new: the notes mark's list, laid over the page under the Version line (out of its flow). */
+.set-label { position: relative; }
+.whats-new { position: absolute; top: calc(100% + 6px); left: 0; z-index: 2; width: 420px; max-height: 280px; overflow-y: auto; margin: 0; padding: 8px 12px; list-style: none; border-radius: 12px; background: var(--bg-raised); color: var(--ink); box-shadow: var(--wash-08) 0 0 0 1px; font-size: 12px; line-height: 18px; letter-spacing: 0.12px; }
+.whats-new li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Check for updates, Update, Open apps: 30 tall, 13/18. */
 .set-pill { height: 30px; padding: 0 12px; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; box-shadow: var(--wash-04) 0 0 0 0.5px inset; }

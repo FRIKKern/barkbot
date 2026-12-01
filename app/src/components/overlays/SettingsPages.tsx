@@ -5,6 +5,7 @@ import {useEffect, useState, type ReactNode} from 'react'
 import {Icon} from '../Composer'
 import {SETTINGS, fit} from './fit'
 import {ago} from './ago'
+import {WhatsNew} from './WhatsNew'
 import {Bar, DescRow, Group, PillButton, PlainRow, Select, Switch, info} from './SettingsParts'
 
 /** What a page draws from the live page: `seen`, when Barkpark last heard from the bot's computer;
@@ -163,9 +164,7 @@ function UpdatesPage() {
               Version <bdi>{__BARKBOT_VERSION__ ?? <Bar w={34} />}</bdi>
             </span>
             <span className="set-info">{info}</span>
-            <span className="set-info set-notes">
-              <Icon d="M4 2.5h6l2.5 2.5v8.5H4zM6 8h4.5M6 10.5h4.5" />
-            </span>
+            <WhatsNew changes={__BARKBOT_CHANGES__} />
           </div>
           {/* Grok says "You're up to date" here. Nothing checks for updates yet (0005), so nothing may
               claim it: a placeholder of the captured length. */}
