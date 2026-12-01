@@ -122,6 +122,7 @@ import { speakEmoji } from './lib/speak-emoji.mjs';
 import { botAddress } from './lib/bot-address.mjs';
 import { fleetFrames } from './lib/fleet-frames.mjs';
 import { fleetWake } from './lib/fleet-wake.mjs';
+import { fleetTabs } from './lib/fleet-tabs.mjs';
 import { askLetters } from './lib/ask-letters.mjs';
 import { askPlan } from './lib/ask-plan.mjs';
 
@@ -1227,6 +1228,8 @@ else {
   stub.refuseFleet = 0; flip(SB, 'idle'); await until(async () => !(await labels()).includes('Bea, Working'), 5000, "Bea's Working to go").catch(() => {});
   // A fleet frame that does not parse, or lacks session_id or agent_state, is skipped; the next good one applies (fleet-frames.mjs).
   await fleetFrames({ check, stub, ev, open, base, until, wait, page, key, live, labels, flip, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } });
+  // Three tabs share one fleet stream; closing the tab that holds it hands it on within 2 s (fleet-tabs.mjs).
+  await fleetTabs({ check, precondition, stub, connect, port: CHROME_PORT, page, ev, open, base, until, wait, flip, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } });
   // A first message still opening its conversation, then a pick (task-f954370021fb60fb): the
   // message goes once, to the bot it was written to, and never to the bot picked.
   const CLEO = 'c3d4e5f6-a7b8-4c9d-8e0f-1a2b3c4d5e6f';

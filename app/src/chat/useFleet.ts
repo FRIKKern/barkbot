@@ -1,5 +1,6 @@
 import {useEffect, useState} from 'react'
 import type {BotState} from './useConversation'
+import {shareFleet} from './fleet-share'
 
 type Row = {session_id: string; agent_state: BotState}
 const read = (data: string): unknown => {
@@ -13,7 +14,7 @@ const ok = (x: unknown): x is Row =>
   typeof x === 'object' && x !== null && typeof (x as Row).session_id === 'string' && typeof (x as Row).agent_state === 'string'
 
 /** Every bot's state, from Barkpark's one fleet stream (/v1/chat/events: a snapshot, then a
- *  `state` flip per session). The page opens one, whatever the number of bots, and maps each bot
+ *  `state` flip per session). The browser opens one, whatever the number of bots or tabs (fleet-share.ts), and maps each bot
  *  to its session. Barkpark scopes the stream by workspace, not by a list fixed at connect, so a
  *  conversation started later is heard on it too.
  *  Answers a session's state: null until the snapshot (busy, as useConversation reads null), and
@@ -35,7 +36,7 @@ export function useFleet(url = '/api/chat/events'): (sessionId: string | null) =
       warned = true
     }
     const open = () => {
-      const s = new EventSource(url)
+      const s = shareFleet(url)
       es = s
       s.addEventListener('snapshot', (e) => {
         tries = 0
