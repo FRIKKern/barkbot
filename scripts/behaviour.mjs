@@ -58,6 +58,7 @@ import { connectFilter } from './lib/connect-filter.mjs';
 import { connectCategorySearch } from './lib/connect-category-search.mjs';
 import { connectEscape } from './lib/connect-escape.mjs';
 import { connectCats } from './lib/connect-cats.mjs';
+import { connectCount } from './lib/connect-count.mjs';
 import { panelNarrow } from './lib/panel-narrow.mjs';
 import { popupOpens } from './lib/popup-opens.mjs';
 import { railMain } from './lib/rail-main.mjs';
@@ -785,6 +786,8 @@ console.log('Behaviour · Connect apps search and categories narrow the list (or
 await connectFilter({ check, precondition, ev, open, base, until, key, type });
 console.log('Behaviour · Connect apps search also reads an app\'s category: mac lists This Mac\'s apps');
 await connectCategorySearch({ check, precondition, ev, open, base, until, type });
+console.log('Behaviour · Connect apps tells a screen reader how many apps are left: 1 app, then No apps match');
+await connectCount({ check, precondition, ev, open, base, until, type });
 console.log('Behaviour · Connect apps categories: one Tab stop, arrows, Home and End walk and press them');
 await connectCats({ check, precondition, ev, open, base, until, key, windowFocus });
 console.log('Behaviour · Escape in Connect apps search empties it first; a second Escape closes the view');
