@@ -84,6 +84,7 @@ import { replyNestedList } from './lib/reply-nested-list.mjs';
 import { replyTasks } from './lib/reply-tasks.mjs';
 import { copyCode } from './lib/copy-code.mjs';
 import { jumpLatest } from './lib/jump-latest.mjs';
+import { lineOverJump } from './lib/line-over-jump.mjs';
 import { fileNumbers } from './lib/file-numbers.mjs';
 import { sourceFiles } from './lib/source-files.mjs';
 import { openFiles } from './lib/open-files.mjs';
@@ -1892,6 +1893,7 @@ else {
     await wait(800); stub.rows = [];
   }
   await jumpLatest({ check, precondition, ev, open, base, until, wait, stub });
+  await lineOverJump({ check, precondition, ev, open, base, until, wait, stub });
 
   // ── A send that fails keeps its words; the Main Bot is the Main Bot whatever the host id's case
   // (task-2f356974eb9722b6) ──────────────────────────────────────────────────────────────────────
