@@ -63,6 +63,7 @@ import { botLooks } from './lib/bot-looks.mjs';
 import { previewFace } from './lib/preview-face.mjs';
 import { avatarSave } from './lib/avatar-save.mjs';
 import { voiceKept } from './lib/voice-kept.mjs';
+import { voiceUnread } from './lib/voice-unread.mjs';
 import { voiceShort } from './lib/voice-short.mjs';
 import { renameReach } from './lib/rename-reach.mjs';
 import { nameLength } from './lib/name-length.mjs';
@@ -1243,6 +1244,8 @@ else {
   await wordsReload({ check, precondition, ev, open, reload, base, until, wait, page, key, stub, bot: { name: 'Ada', id: ADA } });
   // Eve at 1.5x picked for Ada is read back after a reload; Bea still reads Helix 1.0x; a failed save says so (voice-kept.mjs).
   await voiceKept({ check, precondition, ev, open, base, until, wait, page, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
+  // A failed read of Ada's voice shows Helix 1.0x and says the defaults are shown; a good read shows Aurora 1.5x and no line (voice-unread.mjs).
+  await voiceUnread({ check, precondition, ev, open, base, until, wait, stub, bot: { name: 'Ada', id: ADA } });
   // At 1040x420 the Voice dialog ends inside the window and its grid scrolls to Zenith; at 1040x760 the grid is 322 and the foot 476.5 (voice-short.mjs).
   await voiceShort({ check, precondition, ev, open, base, wait, until, page });
   // A ?bot= naming no listed bot opens Ada, the rail's first, and the address becomes Ada's ?bot=, in place (bot-address.mjs).

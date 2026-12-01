@@ -26,11 +26,13 @@ export const Route = createFileRoute('/')({
   loaderDeps: ({search}) => ({bot: search.bot ?? null}),
   // The account's kept Settings switches are read with the page (chat/settings.ts), and so is the
   // open bot's Voice chat card (chat/voice.ts): the asked-for bot's at once, else once it is known.
+  // A voice that could not be read shows the defaults, and the page says so (voiceReadFailed).
   loader: async ({deps}) => {
-    const asked = deps.bot ? loadVoice({data: deps.bot}).catch(() => ({...DEFAULT_VOICE})) : null
+    const unread = (e: Error) => ({...DEFAULT_VOICE, readFailed: e.message})
+    const asked = deps.bot ? loadVoice({data: deps.bot}).catch(unread) : null
     const [chat, settings] = await Promise.all([loadChat({data: deps.bot}), loadSettings()])
-    const voice = asked && chat.botId === deps.bot ? await asked : await loadVoice({data: chat.botId}).catch(() => ({...DEFAULT_VOICE}))
-    return {...chat, settings, voice, asked: deps.bot}
+    const {readFailed: voiceReadFailed, ...voice} = asked && chat.botId === deps.bot ? await asked : await loadVoice({data: chat.botId}).catch(unread)
+    return {...chat, settings, voice, voiceReadFailed, asked: deps.bot}
   },
   // A load that throws (Barkpark cannot list the computers, or the conversations) says so in one
   // plain line, with Check again, as the no-computer note does; never the framework's error box.
@@ -47,7 +49,7 @@ export const Route = createFileRoute('/')({
     )
   },
   component: function Page() {
-    const {settings, voice, asked, ...chat} = Route.useLoaderData()
+    const {settings, voice, voiceReadFailed, asked, ...chat} = Route.useLoaderData()
     // The switches as flipped on this page; each flip is saved for the account (a reload reads it back).
     // Flips of one switch are saved in order (chat/in-order.ts), so the last flip is the one kept.
     // A switch whose save fails, or switches that could not be read, say so in one line where a
@@ -137,6 +139,7 @@ export const Route = createFileRoute('/')({
         chat={chat}
         previews={previews}
         voice={voices[botId] ?? voice}
+        voiceUnread={voices[botId] ? undefined : voiceReadFailed}
         onVoice={(id, v) => setVoices((m) => ({...m, [id]: v}))}
         prefs={prefs}
         onPref={setPref}
@@ -184,7 +187,7 @@ const STOPPED_LISTENING = 'This message was not sent: its conversation stopped l
 const MAYBE_SENT = `This message was on its way when you left and had no answer yet, so it may have been sent, but ${SAFE_AGAIN}`
 
 type Started = {sessionId: string; startedAt: string}
-type HomeProps = {chat: Chat; previews: Record<string, string>; state: BotState; working: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: string | null; voice: Voice; onVoice: (botId: string, voice: Voice) => void}
+type HomeProps = {chat: Chat; previews: Record<string, string>; state: BotState; working: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: string | null; voice: Voice; voiceUnread?: string; onVoice: (botId: string, voice: Voice) => void}
 
 // Words typed but not sent, kept in this browser by bot id, so a reload or a restart finds them in
 // Prompt. Pictures and files are not kept: their bytes are stored only by a send. Blocked storage
@@ -206,11 +209,13 @@ function keepWords(botId: string, words: string) {
 
 // The line when a Voice chat pick could not be saved: the pick stays on the card, this line says so.
 const VOICE_NOT_KEPT = 'The voice pick was not saved, so a reload will not keep it'
+// The line when a bot's kept voice, speed and language could not be read: the card shows the defaults.
+const VOICE_NOT_READ = 'Your voice settings could not be read, so the defaults are shown'
 // The lines when a Settings switch could not be saved, or the switches could not be read.
 const SETTING_NOT_KEPT = 'The setting was not saved, so a reload will not keep it'
 const SETTINGS_NOT_READ = 'Your settings could not be read, so the defaults are shown'
 
-function Home({chat, previews, state, working, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, onVoice}: HomeProps) {
+function Home({chat, previews, state, working, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice}: HomeProps) {
   const router = useRouter()
   const navigate = useNavigate()
   // Picked another bot (`target`): its page is loading, and this one's rows are not shown under the
@@ -366,7 +371,8 @@ function Home({chat, previews, state, working, unread, onOpened, unsaved, onPick
   // A Voice chat pick shows at once and is saved to the bot's own pref; only the newest pick's
   // failure says it was not kept (an older answer landing late says nothing). Picks of one field
   // are saved in order (chat/in-order.ts), so the last pick is the one kept.
-  const [voiceNote, setVoiceNote] = useState<string | null>(null)
+  // A voice that could not be read says so from the start, until a pick replaces it.
+  const [voiceNote, setVoiceNote] = useState<string | null>(voiceUnread ? `${VOICE_NOT_READ}: ${voiceUnread}` : null)
   const voiceTurn = useRef(0)
   const pickVoice = (id: string, field: VoiceField, value: string | number, now: Voice) => {
     const n = ++voiceTurn.current

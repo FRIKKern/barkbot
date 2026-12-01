@@ -5,6 +5,7 @@
 //
 // A read that fails, or a field holding an unknown voice or language or a speed outside 0.5-2,
 // shows that field's default (the oracle's fresh bot: Helix 1.0x, Auto-detect); the page goes on.
+// A failed read also names why (readFailed), so the page can say the defaults are shown.
 import {createServerFn} from '@tanstack/react-start'
 import {bp} from '../server/barkpark'
 import {prefs, write} from '../server/bots'
@@ -33,17 +34,18 @@ export function readVoice(v: unknown): Voice {
   return out as Voice
 }
 
-/** One bot's kept voice; the defaults when the id is not a bot's or the read fails. Never throws. */
+/** One bot's kept voice; the defaults when the id is not a bot's or the read fails (then with
+ *  readFailed, why). Never throws. */
 export const loadVoice = createServerFn({method: 'GET'})
   .validator((id: unknown) => (typeof id === 'string' ? id : ''))
-  .handler(async ({data: id}): Promise<Voice> => {
+  .handler(async ({data: id}): Promise<Voice & {readFailed?: string}> => {
     if (!BOT_ID.test(id)) return {...DEFAULT_VOICE}
     try {
       const {value} = await bp<{value: unknown}>(prefs(voiceKey(id)))
       return readVoice(value)
     } catch (e) {
       console.warn(`barkbot: could not read a bot's voice (${(e as Error).message})`)
-      return {...DEFAULT_VOICE}
+      return {...DEFAULT_VOICE, readFailed: (e as Error).message}
     }
   })
 
