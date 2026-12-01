@@ -133,6 +133,7 @@ import { fleetCursor } from './lib/fleet-cursor.mjs';
 import { fnShapes } from './lib/fn-shapes.mjs';
 import { unreachableLine } from './lib/unreachable-line.mjs';
 import { createShape } from './lib/create-shape.mjs';
+import { createComputer } from './lib/create-computer.mjs';
 import { uploadShape } from './lib/upload-shape.mjs';
 import { hostsUnread } from './lib/hosts-unread.mjs';
 import { pictureViewer, pictureTwice, pictureLongName, pictureNoName, pictureZoom } from './lib/picture-viewer.mjs';
@@ -1109,6 +1110,8 @@ else {
   await enterCreates({ check, ev, stub, ids, until, wait, key, openDialog, typeName, dialog });
   await newBotDraft({ check, precondition, ev, stub, until, wait, key, openDialog, typeName, press, dialog });
   await quietStream({ check, stub, ev, page, live, until, wait, key, openDialog, typeName, press });
+  // Create new Bot names its computer, says when it is unreachable now, and still makes the bot (create-computer.mjs).
+  await createComputer({ check, precondition, ev, stub, host, until, wait, key, openDialog, typeName, press, dialog });
   // A made bot's folder comes from its id: an id that gives none makes no conversation (never the
   // shared root in its place); upper-case hex is read as lower.
   const folderMade0 = stub.made.length;

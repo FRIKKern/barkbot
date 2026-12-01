@@ -55,7 +55,7 @@ const overlays: Record<string, Render> = {
     <VoiceDialog picked={scene?.voice?.voice} speed={scene?.voice?.speed} onPick={(v) => change('voice-picker', v)} onSpeed={(n) => change('voice-speed', n)} />
   ),
   'language-picker': ({picked, scene, choose}) => <LanguagePicker picked={picked ?? scene?.voice?.language} onPick={choose} />,
-  'new-bot-dialog': ({close, create, scene}) => <NewBotDialog onClose={close} onCreate={create} pick={scene?.newBot} names={scene?.bots.map((b) => b.name)} />,
+  'new-bot-dialog': ({close, create, scene}) => <NewBotDialog onClose={close} onCreate={create} pick={scene?.newBot} names={scene?.bots.map((b) => b.name)} computerName={scene?.computerName} computer={scene?.computer} />,
   'connect-apps': ({close, scene}) => <ConnectApps onClose={close} today={scene?.apps?.today} />,
   'get-mobile': ({close}) => <GetMobile onClose={close} />,
   // The open bot's own looks (scene.bots, with Shell's picks in them); a gate scene's bots have none.

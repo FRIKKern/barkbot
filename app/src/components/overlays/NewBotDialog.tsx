@@ -27,7 +27,11 @@ let draft = BLANK
 // `pick`: the shape and colour it opens on (a gate scene passes its capture's, which wins over a draft).
 // `names`: the names of the bots already in the rail. A typed name that is one of them (trimmed, case
 // aside) says so in a quiet line under the field; Create stays on, as two bots may share a name.
-export function NewBotDialog({onClose, onCreate, pick, names = []}: {onClose?: () => void; onCreate?: CreateBot; pick?: {shape: string; colour: string}; names?: string[]}) {
+// `computerName`, `computer`: the computer the bot will run on, as Barkpark lists it, and the page's
+// word for it ('Unreachable' while the page's check cannot reach it). A quiet line above Create names
+// it, and says when it is unreachable now, so a bot made then is not left silent with no hint why.
+// A gate scene has no computerName, so the captured dialog shows no line.
+export function NewBotDialog({onClose, onCreate, pick, names = [], computerName, computer}: {onClose?: () => void; onCreate?: CreateBot; pick?: {shape: string; colour: string}; names?: string[]; computerName?: string | null; computer?: string}) {
   const [name, setName] = useState(draft.name)
   const typed = name.trim().toLowerCase()
   const same = typed ? names.find((n) => n.trim().toLowerCase() === typed) : undefined
@@ -117,6 +121,12 @@ export function NewBotDialog({onClose, onCreate, pick, names = []}: {onClose?: (
             />
           </div>
         </div>
+        {computerName && (
+          <p className="new-bot-computer" aria-live="polite">
+            Runs on {computerName}
+            {computer === 'Unreachable' && ', unreachable now: messages wait until it is back'}
+          </p>
+        )}
         <div className="dialog-foot">
           <button className="pill" onClick={onClose}>
             <span style={fit('Cancel')}>Cancel</span>

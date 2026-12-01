@@ -83,6 +83,8 @@
 @media (forced-colors: active) {
   .swatch[aria-pressed='true'], .shape-btn[aria-pressed='true'] { outline: 2px solid Highlight; outline-offset: 1px; }
 }
+/* The computer a new bot runs on, and whether it is unreachable now: a quiet line above Create (ours). */
+.new-bot-computer { margin: 0; padding: 0 16px 12px; text-align: right; font-size: 12px; line-height: 16px; color: var(--ink-64); }
 .dialog-foot { border-top: 0.5px solid var(--wash-10); padding: 12px; display: flex; justify-content: flex-end; gap: 8px; }
 .pill { height: 32px; padding: 0 12px; border-radius: 9999px; font-size: 14px; line-height: 20px; letter-spacing: 0.14px; background: var(--wash-04); color: var(--ink); box-shadow: color(srgb 0.960784 0.960784 0.960784 / 0.15) 0 0 0 0.5px inset; }
 .pill.primary:disabled { background: rgb(245 245 245 / 0.13); color: color(srgb 0.960784 0.960784 0.960784 / 0.3); box-shadow: color(srgb 0.960784 0.960784 0.960784 / 0.045) 0 0 0 0.5px inset; }
