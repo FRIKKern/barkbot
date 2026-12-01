@@ -56,6 +56,12 @@
 .set-switch[aria-checked='false'] { background: var(--wash-04); }
 .set-switch > span { position: absolute; top: 2px; left: 14px; width: 16px; height: 16px; border-radius: 50%; background: var(--ink); }
 .set-switch[aria-checked='false'] > span { left: 2px; }
+/* Forced colours drop the wash and the blue: a rule draws the switch and its knob stays in text colour,
+   so on and off still read by where the knob sits. */
+@media (forced-colors: active) {
+  .set-switch { border: 1px solid CanvasText; }
+  .set-switch > span { forced-color-adjust: none; background: CanvasText; }
+}
 
 /* A row with a description: 10 pt over and under, the control 20 pt clear of the words. */
 .set-drow { min-height: 58px; padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }

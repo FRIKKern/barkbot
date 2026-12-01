@@ -1,0 +1,70 @@
+// In forced-colours mode (Windows contrast themes) backgrounds and shadows are dropped, so a Settings
+// switch's on and off, the picked swatch's ring, the picked shape's wash and the picked voice card's
+// wash all vanish. A @media (forced-colors: active) block (settings.css, overlays.css, voice.css)
+// gives the switch a rule and a text-colour knob, and outlines the picked swatch, shape and voice.
+// Control: with no forced colours the switch has no border and the picks no outline, as captured.
+// The pages are the oracle scenes /gate/oracle-settings, -new-bot-dialog and -voice-picker.
+export async function forcedColors({ check, precondition, ev, open, base, until, wait, page }) {
+  const forced = (on) => page.send('Emulation.setEmulatedMedia', { media: '', features: [{ name: 'forced-colors', value: on ? 'active' : 'none' }] });
+  const switches = () => ev(() => {
+    const one = (checked) => {
+      const s = document.querySelector(`.set-switch[aria-checked='${checked}']`), k = s?.querySelector('span');
+      if (!s || !k) return null;
+      const cs = getComputedStyle(s), ks = getComputedStyle(k);
+      return { border: parseFloat(cs.borderTopWidth), style: cs.borderTopStyle, knobX: k.getBoundingClientRect().left - s.getBoundingClientRect().left, knob: ks.backgroundColor };
+    };
+    return { forced: matchMedia('(forced-colors: active)').matches, on: one('true'), off: one('false') };
+  });
+  const outline = (sel) => ev((sel) => {
+    const e = document.querySelector(sel);
+    if (!e) return null;
+    const cs = getComputedStyle(e);
+    return { forced: matchMedia('(forced-colors: active)').matches, style: cs.outlineStyle, width: parseFloat(cs.outlineWidth) };
+  }, sel);
+  const shown = (v) => !!v && v.style !== 'none' && v.width > 0;
+  const seen = (c) => !!c && c !== 'transparent' && !/rgba\(.*,\s*0\)$/.test(c);
+  const PICKS = { swatch: ".swatch[aria-pressed='true']", shape: ".shape-btn[aria-pressed='true']" };
+  const VOICE = ".voice-card[aria-checked='true']";
+
+  try {
+    // Control: no forced colours, nothing changes.
+    await forced(false);
+    await open(`${base}/gate/oracle-settings`);
+    await until(async () => { const s = await switches(); return !!s.on && !!s.off; }, 15000, 'Settings switches').catch(() => {});
+    const plain = await switches();
+    precondition('Settings is up with an on and an off switch', !!plain.on && !!plain.off && !plain.forced, plain);
+    check('control: with no forced colours a switch has no border', plain.on.border === 0 && plain.off.border === 0, plain);
+
+    await forced(true);
+    await wait(150);
+    const sw = await switches();
+    precondition('forced colours are emulated', sw.forced, sw);
+    check('forced colours: an on and an off switch each have a visible border and a visible knob, and their knobs sit apart',
+      sw.on.border >= 1 && sw.on.style !== 'none' && sw.off.border >= 1 && sw.off.style !== 'none' && seen(sw.on.knob) && seen(sw.off.knob) && Math.abs(sw.on.knobX - sw.off.knobX) >= 8, sw);
+
+    await forced(false);
+    await open(`${base}/gate/oracle-new-bot-dialog`);
+    await until(async () => !!(await outline(PICKS.swatch)) && !!(await outline(PICKS.shape)), 15000, 'Create new Bot').catch(() => {});
+    const before = { swatch: await outline(PICKS.swatch), shape: await outline(PICKS.shape) };
+    precondition('Create new Bot is up with a picked swatch and shape', !!before.swatch && !!before.shape, before);
+    check('control: with no forced colours the picked swatch and shape have no outline', !shown(before.swatch) && !shown(before.shape), before);
+    await forced(true);
+    await wait(150);
+    const after = { swatch: await outline(PICKS.swatch), shape: await outline(PICKS.shape), other: await outline(".swatch[aria-pressed='false']") };
+    check('forced colours: the picked swatch and shape are outlined, an unpicked swatch is not',
+      after.swatch?.forced && shown(after.swatch) && shown(after.shape) && !!after.other && !shown(after.other), after);
+
+    await forced(false);
+    await open(`${base}/gate/oracle-voice-picker`);
+    await until(async () => !!(await outline(VOICE)), 15000, 'the voice picker').catch(() => {});
+    const v0 = await outline(VOICE);
+    precondition('the voice picker is up with a picked voice', !!v0, v0);
+    check('control: with no forced colours the picked voice card has no outline', !shown(v0), v0);
+    await forced(true);
+    await wait(150);
+    const v1 = { picked: await outline(VOICE), other: await outline(".voice-card[aria-checked='false']") };
+    check('forced colours: the picked voice card is outlined, an unpicked one is not', v1.picked?.forced && shown(v1.picked) && !!v1.other && !shown(v1.other), v1);
+  } finally {
+    await page.send('Emulation.setEmulatedMedia', { media: '', features: [] });
+  }
+}

@@ -37,6 +37,10 @@
    12 in. The picked one washes 8% with a 38% rule. */
 .voice-card { width: 138px; height: 84px; padding: 12px; border: 1px solid var(--wash-10); border-radius: 12px; display: flex; flex-direction: column; justify-content: flex-end; text-align: left; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
 .voice-card[aria-checked='true'] { background: var(--wash-08); border-color: rgb(245 245 245 / 0.38); }
+/* Forced colours drop the picked card's wash: it is outlined instead. */
+@media (forced-colors: active) {
+  .voice-card[aria-checked='true'] { outline: 2px solid Highlight; outline-offset: 1px; }
+}
 .voice-name { display: block; font-size: 14px; line-height: 18px; letter-spacing: 0.14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .voice-line { display: block; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-66); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Over the card's top, 12 in (div 351, 114 x 24): the mark at its left, the preview button at its right. */
