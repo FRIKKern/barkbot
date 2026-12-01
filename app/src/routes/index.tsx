@@ -93,13 +93,21 @@ export const Route = createFileRoute('/')({
     // for a bot whose turn ends (the fleet stream says working, then idle), so a reply made in the
     // background shows. A read that fails leaves that line as it was; only a bot's newest read lands.
     // The open bot's line is its newest bubble (Home), so a reply lands in it as it comes.
+    // A turn-end read for a bot that is not open (tell) that brings a new line also shows a desktop
+    // notification while BarkBot is away (chat/notify.ts: one per bot); a click opens that bot.
     const [previews, setPreviews] = useState<Record<string, string>>({})
     const previewReads = useRef<Record<string, number>>({})
-    const readPreview = async (id: string, sessionId: string) => {
+    const lines = useRef<Record<string, string>>({})
+    const readPreview = async (id: string, sessionId: string, tell = false) => {
       const n = (previewReads.current[id] = (previewReads.current[id] ?? 0) + 1)
       try {
         const line = await lastMessage({data: {id: sessionId}})
-        if (previewReads.current[id] === n && line) setPreviews((p) => ({...p, [id]: line}))
+        if (previewReads.current[id] !== n || !line) return
+        const before = lines.current[id]
+        lines.current[id] = line
+        setPreviews((p) => ({...p, [id]: line}))
+        const name = chat.bots.find((b) => b.id === id)?.name
+        if (tell && name && line !== before) notifyReply(name, line, () => void navigate({to: '/', search: {bot: id}}))
       } catch {}
     }
     useEffect(() => {
@@ -115,7 +123,7 @@ export const Route = createFileRoute('/')({
     }, [])
     const wasWorking = useRef<string[]>([])
     useEffect(() => {
-      for (const id of wasWorking.current) if (!working.includes(id) && of(id) === 'idle' && sessions[id]) void readPreview(id, sessions[id])
+      for (const id of wasWorking.current) if (!working.includes(id) && of(id) === 'idle' && sessions[id]) void readPreview(id, sessions[id], id !== botId)
       wasWorking.current = working
     }, [working.join(' ')])
     // A ?bot= naming no bot in the rail opened the first one: the address is put right, in place

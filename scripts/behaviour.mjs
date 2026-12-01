@@ -43,6 +43,7 @@ import { railMain } from './lib/rail-main.mjs';
 import { railMany } from './lib/rail-many.mjs';
 import { tabTitle } from './lib/tab-title.mjs';
 import { railPreview } from './lib/rail-preview.mjs';
+import { otherBotNotify } from './lib/other-bot-notify.mjs';
 import { previewEdge } from './lib/preview-edge.mjs';
 import { botLooks } from './lib/bot-looks.mjs';
 import { avatarSave } from './lib/avatar-save.mjs';
@@ -1140,6 +1141,8 @@ else {
   await open(`${base}/?bot=${ADA}`); await until(async () => (await live()).header === 'Ada', 15000, "Ada's page").catch(() => {});
   await railPreview({ check, precondition, ev, mouse, click, wait, until, tileOf, live, flip, stub, second: { name: 'Bea', id: BEA, session: SB, line: 'Here are the bananas.', stored: marked }, none: 'BarkBot' });
   stub.rowsBy.set(SB, beaRows);
+  // Ada open, Bea ends a turn in the background: with the window focused no notification; without focus one, titled Bea over her new reply; a click opens Bea (other-bot-notify.mjs).
+  await otherBotNotify({ check, precondition, ev, open, base, until, wait, live, flip, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } });
   // Eight bots, Bea last, at 1040x560: her card stays 8 inside the window's bottom; Ada's, on the second tile, is centred on it (preview-edge.mjs).
   const pairKept = stub.prefs.get('barkbot.bots'), PLAIN = [1, 2, 3, 4, 5].map((i) => `c0000000-0000-4000-8000-00000000000${i}`);
   PLAIN.forEach((id, i) => stub.prefs.set(`barkbot.bot.${id}`, rec(`Plain ${i + 1}`, HOST_ID, null)));
