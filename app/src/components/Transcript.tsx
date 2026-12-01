@@ -76,9 +76,10 @@ const words = (n: number, before: boolean, after: boolean) => {
 // A gate scene's paragraph is as tall as the oracle's, whatever its placeholder words do.
 const heightStyle = (h?: number) => (h ? {height: h, overflow: 'hidden' as const} : undefined)
 
-// A reply's marks: **bold**, `code`, and links ([words](url) or a bare http(s) address) that open
-// in a new tab; any other scheme (javascript:, data:) stays text.
-const MARK = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]\n]+\]\([^)\s]+\)|https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])/
+// A reply's marks: **bold**, `code`, and links ([words](url), <url> or a bare http(s) address) that
+// open in a new tab; any other scheme (javascript:, data:) stays text. A backslash before a
+// punctuation mark (\*, \_) shows the mark alone.
+const MARK = /(\\[!-\/:-@\[-`{-~]|\*\*[^*]+\*\*|`[^`]+`|\[[^\]\n]+\]\([^)\s]+\)|<https?:\/\/[^\s<>]+>|https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])/
 const web = (url: string) => /^https?:\/\//i.test(url)
 const link = (href: string, words: string, key: number) => (
   <a key={key} href={href} target="_blank" rel="noopener noreferrer">
@@ -89,6 +90,9 @@ function Inline({text}: {text: string}) {
   return (
     <>
       {text.split(MARK).map((part, j): ReactNode => {
+        if (/^\\[!-\/:-@\[-`{-~]$/.test(part)) return <Fragment key={j}>{part.slice(1)}</Fragment>
+        const auto = /^<(https?:\/\/[^\s<>]+)>$/i.exec(part)
+        if (auto) return link(auto[1], auto[1], j)
         if (part.startsWith('**') && part.endsWith('**') && part.length > 4) return <strong key={j}>{part.slice(2, -2)}</strong>
         if (part.startsWith('`') && part.endsWith('`') && part.length > 2) return <code key={j}>{part.slice(1, -1)}</code>
         const md = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(part)

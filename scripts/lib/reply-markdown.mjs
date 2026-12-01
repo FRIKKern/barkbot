@@ -18,6 +18,8 @@ export async function replyMarkdown({ check, precondition, ev, open, base, until
     '```',
     '',
     'Not this [one](javascript:alert(1)) either.',
+    '',
+    'a \\*star\\* and <https://example.com/x>',
   ].join('\n');
   stub.rows = [
     { seq: 1, role: 'user', source_markdown: '- my own line\n[mine](https://example.com/mine)' },
@@ -34,6 +36,7 @@ export async function replyMarkdown({ check, precondition, ev, open, base, until
       ol: a ? [...a.querySelectorAll('ol > li')].map((x) => x.textContent) : [],
       pre: a ? [...a.querySelectorAll('pre')].map((x) => x.textContent) : [],
       text: a?.textContent ?? '',
+      em: a ? a.querySelectorAll('em').length : 0,
       mine: u ? { text: u.textContent, links: u.querySelectorAll('a').length, items: u.querySelectorAll('li').length } : null,
     };
   });
@@ -42,11 +45,13 @@ export async function replyMarkdown({ check, precondition, ev, open, base, until
   precondition('the live page shows the stored message and reply', r.shown, { r });
   const web = r.links.filter((l) => /^https:/.test(l.href));
   check('a stored reply with a link, a list and a code block shows an a[target=_blank], li items and a pre with its newlines',
-    JSON.stringify(web.map((l) => [l.href, l.text])) === JSON.stringify([['https://example.com/docs', 'the docs'], ['https://example.com/faq', 'https://example.com/faq']])
+    JSON.stringify(web.map((l) => [l.href, l.text])) === JSON.stringify([['https://example.com/docs', 'the docs'], ['https://example.com/faq', 'https://example.com/faq'], ['https://example.com/x', 'https://example.com/x']])
       && web.every((l) => l.target === '_blank' && l.rel === 'noopener noreferrer')
       && JSON.stringify(r.ul) === '["first point","second point"]' && JSON.stringify(r.ol) === '["step one","step two"]'
       && JSON.stringify(r.pre) === JSON.stringify(['line one\n  line two']) && !r.text.includes('```'), { r });
-  check('control: a javascript: link stays text, no link', r.links.length === 2 && !r.links.some((l) => /^javascript:/i.test(l.href ?? '')) && r.text.includes('[one](javascript:alert(1))'), { r });
+  check('control: a javascript: link stays text, no link', r.links.length === 3 && !r.links.some((l) => /^javascript:/i.test(l.href ?? '')) && r.text.includes('[one](javascript:alert(1))'), { r });
+  check('an escaped mark shows without its backslash and an <https://...> link without its brackets',
+    r.text.includes('a *star* and https://example.com/x') && !r.text.includes('\\') && !r.text.includes('<https') && r.em === 0, { r });
   check('control: your own message stays as typed (no list, no link)', r.mine?.links === 0 && r.mine?.items === 0 && r.mine?.text === '- my own line\n[mine](https://example.com/mine)', { r });
   stub.rows = [];
 }
