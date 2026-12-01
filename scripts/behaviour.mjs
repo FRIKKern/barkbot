@@ -115,7 +115,7 @@ process.on('SIGINT', () => process.exit(130));
 // sessions, the per-account prefs that hold the bots) and keeps every write, so the rules can count them.
 // stub.sessions is every session Barkpark holds; its list answers fewer (below). stub.fail makes one
 // pref call fail: 'GET barkbot.bots' → 500; stub.failShow (session id, or '*' for every one → status) makes a session's own read fail. stub.to is the session each message or answer went to.
-const stub = { tokenId: 'tok-ours', failToken: 0, tokenReads: 0, failHosts: false, hostReads: 0, bodies: [], quiet: false, quietOpened: [], quietBytes: new Map(), noFolders: false, unsupported: false, prefs: new Map(), reads: 0, writes: [], opened: [], other: [], hosts: [], sessions: [], answers: [], choices: [], streams: [], rows: [], rowsBy: new Map(), fleet: null, stateBy: new Map(), fleets: [], fleetOpens: 0, refuseFleet: 0, fleetRefused: 0, uploads: [], sent: [], pictures: new Map(), refused: [], noFiles: false, createDelay: 0, holdSend: false, heldSends: [], holdAnswer: false, heldAnswers: [], idem: new Map(), keyed: [], replays: 0, inUse: 0, reuseNext: false, holdTake: false, holdDrop: false, holdUpload: false, heldUploads: [], failUpload: 0, uploadFailures: 0, slowNew: false, slow: new Set(), readDelay: 0, failCreate: false, failSend: false, failedSends: [], dropAnswer: false, failApproval: 0, afterTake: null, deafNew: false, deaf: new Set(), refuseStreams: 0, streamRefusals: 0, holdHeaders: 0, headersHeld: 0, fail: new Map(), failShow: new Map(), hangPut: null, hung: [], readAs: new Map(), slowReads: 0, slowLists: 0, dropPatch: null, failAfterPatch: null, latePatch: null, holdShow: new Set(), heldShows: [], shown: [], made: [], to: [], readKeys: [] };
+const stub = { tokenId: 'tok-ours', failToken: 0, tokenReads: 0, failHosts: false, hostReads: 0, bodies: [], quiet: false, quietOpened: [], quietBytes: new Map(), noFolders: false, unsupported: false, prefs: new Map(), reads: 0, writes: [], opened: [], other: [], hosts: [], sessions: [], answers: [], choices: [], streams: [], rows: [], rowsBy: new Map(), fleet: null, stateBy: new Map(), fleets: [], fleetOpens: 0, refuseFleet: 0, fleetRefused: 0, uploads: [], sent: [], pictures: new Map(), refused: [], noFiles: false, createDelay: 0, holdSend: false, heldSends: [], holdAnswer: false, heldAnswers: [], idem: new Map(), keyed: [], replays: 0, inUse: 0, reuseNext: false, holdTake: false, holdDrop: false, holdUpload: false, heldUploads: [], failUpload: 0, uploadFailures: 0, slowNew: false, slow: new Set(), readDelay: 0, failCreate: false, failSend: false, failedSends: [], dropAnswer: false, failApproval: 0, afterTake: null, deafNew: false, deaf: new Set(), refuseStreams: 0, streamRefusals: 0, holdHeaders: 0, headersHeld: 0, fail: new Map(), failShow: new Map(), hangPut: null, hung: [], readAs: new Map(), slowReads: 0, slowLists: 0, dropPatch: null, failAfterPatch: null, latePatch: null, holdShow: new Set(), heldShows: [], shown: [], fullReads: [], made: [], to: [], readKeys: [] };
 // What Barkpark writes as created_by for a session this token makes (`madeBy` names another).
 const OURS = `api_token:${stub.tokenId}`;
 // The stand-in's side of a conversation's event stream: say an event to every open page.
@@ -249,7 +249,8 @@ await new Promise((ok) => httpServer((req, res) => {
     if (req.url === '/v1/auth/token' && req.method === 'GET') { stub.tokenReads++; if (stub.failToken > 0) { stub.failToken--; return json(500, { error: { code: 'internal', message: 'the stand-in fails this read' } }); } return json(200, { id: stub.tokenId, name: 'stand-in', kind: 'personal', permissions: ['admin'] }); }
     if (req.url === '/v1/chat/sessions' && req.method === 'GET') return stub.slowLists ? void setTimeout(() => json(200, { sessions: listed() }), stub.slowLists) : json(200, { sessions: listed() });
     if (/^\/v1\/chat\/sessions\/[^/?]+(\?.*)?$/.test(req.url) && req.method === 'GET') {
-      const id = decodeURIComponent(req.url.split('?')[0].split('/')[4]); stub.shown.push(id); const x = stub.sessions.find((y) => y.id === id);
+      const id = decodeURIComponent(req.url.split('?')[0].split('/')[4]); stub.shown.push(id); if (new URL(req.url, 'http://stand-in').searchParams.get('since') === '0') stub.fullReads.push(id); const x = stub.sessions.find((y) => y.id === id);
+      // A read of every row (?since=0, a preview card's last message) goes to stub.fullReads too.
       // `holdShow`: a read of that session that Barkpark never answers (released by destroying it).
       if (stub.holdShow.has(id)) return void stub.heldShows.push(res);
       if (stub.failShow.has(id) || stub.failShow.has('*')) return json(stub.failShow.get(id) ?? stub.failShow.get('*'), { error: { code: 'internal', message: 'the stand-in fails this read' } });
@@ -1127,11 +1128,11 @@ else {
   // Picking Blue in Bea's avatar editor writes one PATCH set colour, and a reload opens it on Blue; opening and closing it writes nothing (avatar-save.mjs).
   await avatarSave({ check, precondition, ev, open, base, until, wait, click, writes: () => stub.writes, id: BEA, name: 'Bea' });
   stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
-  // Hovering Bea's tile shows her stored last reply in plain words; the Main Bot has no conversation, so no line (rail-preview.mjs).
+  // Hovering Bea's tile shows her stored last reply in plain words; the Main Bot has no conversation, so no line; a turn Bea ends in the background shows its new reply, and a pick reads no preview again (rail-preview.mjs).
   const beaRows = stub.rowsBy.get(SB), marked = '**Here** are the `bananas`.';
   stub.rowsBy.set(SB, [beaRows[0], { ...beaRows[1], source_markdown: marked }]);
   await open(`${base}/?bot=${ADA}`); await until(async () => (await live()).header === 'Ada', 15000, "Ada's page").catch(() => {});
-  await railPreview({ check, precondition, ev, mouse, wait, until, tileOf, second: { name: 'Bea', line: 'Here are the bananas.', stored: marked }, none: 'BarkBot' });
+  await railPreview({ check, precondition, ev, mouse, click, wait, until, tileOf, live, flip, stub, second: { name: 'Bea', id: BEA, session: SB, line: 'Here are the bananas.', stored: marked }, none: 'BarkBot' });
   stub.rowsBy.set(SB, beaRows);
   // Eight bots, Bea last, at 1040x560: her card stays 8 inside the window's bottom; Ada's, on the second tile, is centred on it (preview-edge.mjs).
   const pairKept = stub.prefs.get('barkbot.bots'), PLAIN = [1, 2, 3, 4, 5].map((i) => `c0000000-0000-4000-8000-00000000000${i}`);

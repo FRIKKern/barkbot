@@ -88,6 +88,36 @@ export const Route = createFileRoute('/')({
     const working = chat.bots.filter((b) => sessions[b.id] && of(b.id) === 'working').map((b) => b.id)
     const unread = useUnread(working)
     const botId = chat.botId
+    // Each bot's last message, for its tile's preview card: read once per page (a pick keeps them),
+    // only for the conversations loadChat checked as the caller's own, a few at a time, and read again
+    // for a bot whose turn ends (the fleet stream says working, then idle), so a reply made in the
+    // background shows. A read that fails leaves that line as it was; only a bot's newest read lands.
+    // The open bot's line is its newest bubble (Home), so a reply lands in it as it comes.
+    const [previews, setPreviews] = useState<Record<string, string>>({})
+    const previewReads = useRef<Record<string, number>>({})
+    const readPreview = async (id: string, sessionId: string) => {
+      const n = (previewReads.current[id] = (previewReads.current[id] ?? 0) + 1)
+      try {
+        const line = await lastMessage({data: {id: sessionId}})
+        if (previewReads.current[id] === n && line) setPreviews((p) => ({...p, [id]: line}))
+      } catch {}
+    }
+    useEffect(() => {
+      const todo = chat.bots.filter((b) => chat.sessions[b.id]).slice(0, PREVIEW_CAP)
+      let next = 0
+      const reader = async () => {
+        while (next < todo.length) {
+          const b = todo[next++]
+          await readPreview(b.id, chat.sessions[b.id])
+        }
+      }
+      for (let i = 0; i < PREVIEW_AT_ONCE; i++) void reader()
+    }, [])
+    const wasWorking = useRef<string[]>([])
+    useEffect(() => {
+      for (const id of wasWorking.current) if (!working.includes(id) && of(id) === 'idle' && sessions[id]) void readPreview(id, sessions[id])
+      wasWorking.current = working
+    }, [working.join(' ')])
     // A ?bot= naming no bot in the rail opened the first one: the address is put right, in place
     // (no new history entry), so a reload or a copied link names the bot that is open.
     useEffect(() => {
@@ -97,6 +127,7 @@ export const Route = createFileRoute('/')({
       <Home
         key={botId}
         chat={chat}
+        previews={previews}
         voice={voices[botId] ?? voice}
         onVoice={(id, v) => setVoices((m) => ({...m, [id]: v}))}
         prefs={prefs}
@@ -145,7 +176,7 @@ const STOPPED_LISTENING = 'This message was not sent: its conversation stopped l
 const MAYBE_SENT = `This message was on its way when you left and had no answer yet, so it may have been sent, but ${SAFE_AGAIN}`
 
 type Started = {sessionId: string; startedAt: string}
-type HomeProps = {chat: Chat; state: BotState; working: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: string | null; voice: Voice; onVoice: (botId: string, voice: Voice) => void}
+type HomeProps = {chat: Chat; previews: Record<string, string>; state: BotState; working: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: string | null; voice: Voice; onVoice: (botId: string, voice: Voice) => void}
 
 // Words typed but not sent, kept in this browser by bot id, so a reload or a restart finds them in
 // Prompt. Pictures and files are not kept: their bytes are stored only by a send. Blocked storage
@@ -171,7 +202,7 @@ const VOICE_NOT_KEPT = 'The voice pick was not saved, so a reload will not keep 
 const SETTING_NOT_KEPT = 'The setting was not saved, so a reload will not keep it'
 const SETTINGS_NOT_READ = 'Your settings could not be read, so the defaults are shown'
 
-function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, onVoice}: HomeProps) {
+function Home({chat, previews, state, working, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, onVoice}: HomeProps) {
   const router = useRouter()
   const navigate = useNavigate()
   // Picked another bot (`target`): its page is loading, and this one's rows are not shown under the
@@ -516,26 +547,6 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
     }, 5000)
     return () => { live = false; clearInterval(t) }
   }, [chat.host])
-  // Each other bot's last message, for its tile's preview card: read once per page, only for the
-  // conversations loadChat checked as the caller's own (chat.sessions), a few at a time. A read that
-  // fails leaves that line empty. The open bot's line is its newest bubble, so a reply lands in it.
-  const [previews, setPreviews] = useState<Record<string, string>>({})
-  useEffect(() => {
-    let on = true
-    const todo = chat.bots.filter((b) => b.id !== chat.botId && chat.sessions[b.id]).slice(0, PREVIEW_CAP)
-    let next = 0
-    const reader = async () => {
-      while (on && next < todo.length) {
-        const b = todo[next++]
-        try {
-          const line = await lastMessage({data: {id: chat.sessions[b.id]}})
-          if (on && line) setPreviews((p) => ({...p, [b.id]: line}))
-        } catch {}
-      }
-    }
-    for (let i = 0; i < PREVIEW_AT_ONCE; i++) void reader()
-    return () => { on = false }
-  }, [])
   const openLine = plainLine([...convo.bubbles].reverse().find((b) => plainLine(b.text))?.text ?? '')
   const offline = chat.host && !online ? `${name}'s computer is unreachable. Messages wait until it is back. Start it with: npm run host` : null
   // While a pick loads, this page still holds the bot it is leaving, but the panel already names the
