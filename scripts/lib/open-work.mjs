@@ -1,4 +1,4 @@
-// Activity's Open work card (app/src/chat/openWork.ts): one row per GitHub pull request the bot's
+// Activity's Open work card (app/src/chat/openWork.ts): one row per GitHub pull request or issue the bot's
 // replies in the open conversation linked, newest first, each once; a press opens it in a new tab.
 // Control: a conversation whose replies link none shows no Open work card.
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, the stored-rows section).
@@ -73,6 +73,38 @@ export async function openWork({ check, precondition, ev, open, base, until, stu
   });
   const respelled = await ev(() => window.__opened);
   check('a press on the row from those spellings opens https://github.com/acme/app/pull/12', respelled.length === 1 && respelled[0][0] === 'https://github.com/acme/app/pull/12', { opened: respelled });
+
+  // Control: an issue only the person typed lists nothing.
+  stub.rows = [
+    { seq: 1, role: 'user', source_markdown: 'see https://github.com/acme/app/issues/3' },
+    { seq: 2, role: 'assistant', source_markdown: 'Looking at it now.' },
+  ];
+  await open(`${base}/`);
+  await until(async () => (await look()).reply, 30000, 'the typed-issue reply').catch(() => {});
+  await toActivity();
+  const typed = await look();
+  precondition('the typed-issue reply is on the page with Activity open', typed.reply && typed.tab === 'Activity', typed);
+  check('control: an issue URL in the person\'s own message shows no Open work card', !typed.card && typed.rows.length === 0, typed);
+
+  // A reply citing one pull request and one issue: two rows, the issue newest-first and labelled as an issue.
+  stub.rows = [
+    { seq: 1, role: 'user', source_markdown: 'fix it' },
+    { seq: 2, role: 'assistant', source_markdown: 'Opened https://github.com/acme/app/pull/12 for https://github.com/acme/app/issues/9.' },
+  ];
+  await open(`${base}/`);
+  await until(async () => (await look()).reply, 30000, 'the issue reply').catch(() => {});
+  await toActivity();
+  await until(async () => (await look()).card, 5000, 'the Open work card').catch(() => {});
+  const both = await look();
+  precondition('the issue reply is on the page with Activity open', both.reply && both.tab === 'Activity', both);
+  check('a reply citing acme/app/pull/12 and acme/app/issues/9 shows two rows, the issue labelled acme/app issue #9', both.card && JSON.stringify(both.rows) === JSON.stringify(['acme/app issue #9', 'acme/app #12']), both);
+  await ev(() => { window.__opened = []; window.open = (...a) => { window.__opened.push(a); return null; }; });
+  await ev(() => {
+    const card = [...document.querySelectorAll('aside.details .tabpanel .section')].find((s) => s.querySelector('.section-title span')?.textContent === 'Open work');
+    card?.querySelector('button.row')?.click();
+  });
+  const issueOpened = await ev(() => window.__opened);
+  check('a press on acme/app issue #9 opens https://github.com/acme/app/issues/9 in a new tab', issueOpened.length === 1 && issueOpened[0][0] === 'https://github.com/acme/app/issues/9' && issueOpened[0][1] === '_blank', { opened: issueOpened });
 
   stub.rows = [];
 }

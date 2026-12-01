@@ -191,7 +191,7 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
               </Section>
             )}
             {(() => {
-              // The pull requests the bot linked here, newest first; none, no card (a gate scene passes no bubbles).
+              // The pull requests and issues the bot linked here, newest first; none, no card (a gate scene passes no bubbles).
               const work = openWork(bubbles)
               if (work.length === 0) return null
               return (
