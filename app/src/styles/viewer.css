@@ -16,6 +16,11 @@
 .viewer-media { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; padding: 72px 0 76px; background: rgb(0 0 0 / 0.95); }
 .viewer-stage { flex: 1; min-height: 0; width: 100%; display: grid; place-items: center; }
 .viewer-stage img { display: block; max-width: 100%; max-height: 100%; border-radius: 8px; }
+/* A picture larger than the stage zooms on a press (A2): at its own pixel size, the stage scrolling
+   round it; the fitted look above is unchanged. */
+.viewer-stage img[role=button] { cursor: zoom-in; }
+.viewer-stage.zoomed { display: block; overflow: auto; }
+.viewer-stage.zoomed img { max-width: none; max-height: none; margin: auto; cursor: zoom-out; }
 .viewer-caption { margin-top: 16px; padding: 8px 0; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-54); white-space: nowrap; max-width: calc(100% - 32px); overflow: hidden; text-overflow: ellipsis; }
 /* The strip: 48 squares 8 apart, radius 8 (326-335). The others at half opacity with a 0.5 ring at
    10%; the one shown with a 2 ink ring and the picture 2 inside it, radius 4. */

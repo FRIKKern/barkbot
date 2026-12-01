@@ -5,6 +5,7 @@
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, after openFiles): a stored row
 // with five pictures, each named as it was sent.
 import { createHash } from 'node:crypto';
+import { deflateSync } from 'node:zlib';
 
 const NAMES = ['one.png', 'two.png', 'three.png', 'four.png', 'five.png'];
 
@@ -221,4 +222,70 @@ export async function pictureLongName({ check, precondition, ev, open, base, unt
   await key('Escape');
   stub.rows = [];
   stub.pictures.delete(`${session}/${id}`);
+}
+
+// A press on a picture larger than the stage zooms it (A2): a 2000x1500 picture shows at its own
+// pixel size in a stage that scrolls, a second press fits it again, and moving to another picture
+// lets go of the zoom. Control: a 100x100 picture is no button and a press leaves it as it was.
+// (Pictures did not zoom before: the img stayed fitted and the stage did not scroll.)
+export async function pictureZoom({ check, precondition, ev, open, base, until, key, stub, click, session }) {
+  const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (b) => { let c = 0xffffffff; for (const x of b) c = crcTable[(c ^ x) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
+  const png = (w, h) => {
+    const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 2;
+    const rows = Buffer.alloc((w * 3 + 1) * h, 0x80); for (let y = 0; y < h; y++) rows[y * (w * 3 + 1)] = 0;
+    return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', head), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
+  };
+  const pics = [['large.png', png(2000, 1500)], ['small.png', png(100, 100)]];
+  const ids = pics.map(([n]) => createHash('sha256').update(`viewer zoom ${n}`).digest('hex'));
+  pics.forEach(([, b], i) => stub.pictures.set(`${session}/${ids[i]}`, { data: b.toString('base64'), media_type: 'image/png' }));
+  stub.rows = [{ seq: 1, role: 'user', source_markdown: 'a large and a small picture', attachments: pics.map(([name, b], i) => ({ id: ids[i], media_type: 'image/png', byte_size: b.length, url: `/v1/chat/sessions/${session}/attachments/${ids[i]}`, name })) }];
+  await open(`${base}/`);
+  const tile = () => ev(() => { const r = document.querySelector('.turn-attached .picture-tiles .tile-open')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
+  await until(tile, 30000, 'the tiles').catch(() => {});
+  const at = await tile();
+  if (at) await click(...at);
+  // The picture shown: its drawn and own size, its button, and whether the stage scrolls; the stage's middle to press.
+  const seen = () => ev(() => {
+    const st = document.querySelector('[role=dialog].viewer .viewer-stage');
+    const img = st?.querySelector('img');
+    if (!st || !img || !img.complete || !img.naturalWidth) return null;
+    const s = st.getBoundingClientRect();
+    return { alt: img.alt, width: Math.round(img.getBoundingClientRect().width), natural: img.naturalWidth, role: img.getAttribute('role'), label: img.getAttribute('aria-label'), scrolls: st.scrollWidth > st.clientWidth || st.scrollHeight > st.clientHeight, mid: [s.x + s.width / 2, s.y + s.height / 2] };
+  });
+  const settle = (name) => until(async () => { const v = await seen(); return v && v.alt === name && (name === 'small.png' || v.role === 'button'); }, 5000, name).catch(() => {});
+  await settle('large.png');
+  const fitted = await seen();
+  precondition('the viewer opens at the 2000x1500 picture, fitted smaller than its own size', !!fitted && fitted.alt === 'large.png' && fitted.natural === 2000 && fitted.width < 2000 && !fitted.scrolls, { fitted });
+  if (fitted) await click(...fitted.mid);
+  await new Promise((ok) => setTimeout(ok, 100));
+  const zoomed = await seen();
+  if (zoomed) await click(...zoomed.mid);
+  await new Promise((ok) => setTimeout(ok, 100));
+  const back = await seen();
+  check('a 2000x1500 picture: "Zoom in" is a button; a press shows it at its own 2000 width in a stage that scrolls, labelled "Zoom out"; a second press fits it again (it stayed fitted before)',
+    fitted?.role === 'button' && fitted.label === 'Zoom in' && zoomed?.width === 2000 && zoomed.scrolls && zoomed.label === 'Zoom out' && back?.width === fitted.width && !back.scrolls && back.label === 'Zoom in', { fitted, zoomed, back });
+  // Zoomed, then the strip's second thumb: the small picture; back to the first: fitted again.
+  if (back) await click(...back.mid);
+  await new Promise((ok) => setTimeout(ok, 100));
+  const left = await seen();
+  const thumb = (n) => ev((l) => { const r = [...document.querySelectorAll('[role=dialog] .viewer-thumb')].find((x) => x.getAttribute('aria-label') === l)?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; }, `View media ${n} of 2`);
+  const t2 = await thumb(2);
+  if (t2) await click(...t2);
+  await settle('small.png');
+  const small = await seen();
+  if (small) await click(...small.mid);
+  await new Promise((ok) => setTimeout(ok, 100));
+  const smallAfter = await seen();
+  check('control: a 100x100 picture is no button and a press leaves it at 100 wide, the stage not scrolling',
+    small?.alt === 'small.png' && small.role === null && small.width === 100 && !small.scrolls && smallAfter?.width === 100 && !smallAfter.scrolls && smallAfter.role === null, { small, smallAfter });
+  const t1 = await thumb(1);
+  if (t1) await click(...t1);
+  await settle('large.png');
+  const again = await seen();
+  check('the large picture, zoomed when the strip moved away, shows fitted on coming back to it', left?.width === 2000 && again?.alt === 'large.png' && again.width < 2000 && !again.scrolls && again.label === 'Zoom in', { left, again });
+  await key('Escape');
+  stub.rows = [];
+  ids.forEach((id) => stub.pictures.delete(`${session}/${id}`));
 }

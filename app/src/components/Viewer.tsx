@@ -25,6 +25,20 @@ export function Viewer({viewing, onClose}: {viewing: Viewing; onClose: () => voi
   const total = viewing.ids.length
   const name = nameOf(viewing, at)
   const src = viewing.picture(viewing.ids[at])
+  // A press on a picture larger than the stage shows it at its own pixel size, the stage scrolling
+  // round it; another press fits it back. Both are kept by picture, so another picture opens fitted.
+  // A picture that fits the stage already is not a button and does not zoom.
+  const [large, setLarge] = useState<string | null>(null)
+  const [zoomAt, setZoomAt] = useState<number | null>(null)
+  const zoomable = !!src && large === src
+  const zoomed = zoomable && zoomAt === at
+  const measure = (img: HTMLImageElement) => {
+    const stage = img.parentElement
+    setLarge(stage && (img.naturalWidth > stage.clientWidth || img.naturalHeight > stage.clientHeight) ? img.getAttribute('src') : null)
+  }
+  const zoom = () => {
+    if (zoomable) setZoomAt(zoomed ? null : at)
+  }
   // The oracle's viewer opens with its composer's Prompt focused (the box's border is the focused
   // 0.22, oracle-picture-viewer 340). Escape closes from anywhere in it, as Back to chat does, but
   // not an Escape something else already took (the composer menu closes alone: overlays/index.tsx).
@@ -71,7 +85,9 @@ export function Viewer({viewing, onClose}: {viewing: Viewing; onClose: () => voi
   }, [])
   // The strip's current thumb stays in view as the arrows move it (not on open: nothing moved yet).
   const moved = useRef(false)
+  // Leaving a picture lets go of its zoom, so coming back to it shows it fitted.
   useEffect(() => {
+    setZoomAt((z) => (z === at ? z : null))
     if (!moved.current) { moved.current = true; return }
     root.current?.querySelector('.viewer-thumb.on')?.scrollIntoView({block: 'nearest', inline: 'nearest'})
   }, [at])
@@ -114,7 +130,26 @@ export function Viewer({viewing, onClose}: {viewing: Viewing; onClose: () => voi
         </div>
       </div>
       <div className="viewer-media" role="group" aria-label={`Media ${at + 1} of ${total}`}>
-        <div className="viewer-stage">{src && <img src={src} alt={name} />}</div>
+        <div className={`viewer-stage${zoomed ? ' zoomed' : ''}`}>
+          {src && (
+            <img
+              src={src}
+              alt={name}
+              onLoad={(e) => measure(e.currentTarget)}
+              {...(zoomable ? {
+                role: 'button',
+                tabIndex: 0,
+                'aria-label': zoomed ? 'Zoom out' : 'Zoom in',
+                onClick: zoom,
+                onKeyDown: (e: ReactKeyboardEvent<HTMLImageElement>) => {
+                  if (e.key !== 'Enter' && e.key !== ' ') return
+                  e.preventDefault()
+                  zoom()
+                },
+              } : {})}
+            />
+          )}
+        </div>
         <span className="viewer-caption">{`${name} · ${at + 1} / ${total}`}</span>
         <div className="viewer-strip">
           {viewing.ids.map((id, i) => {
