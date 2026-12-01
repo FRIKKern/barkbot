@@ -142,6 +142,7 @@ import { zoomMiddle } from './lib/zoom-middle.mjs';
 import { pictureName } from './lib/picture-name.mjs';
 import { waitingViewer } from './lib/waiting-viewer.mjs';
 import { removeFocus } from './lib/remove-focus.mjs';
+import { removeUndo } from './lib/remove-undo.mjs';
 import { viewerEnds } from './lib/viewer-ends.mjs';
 import { viewerAnnounce } from './lib/viewer-announce.mjs';
 import { waitingFileOpen } from './lib/waiting-file-open.mjs';
@@ -1917,6 +1918,7 @@ else {
   await zoomMiddle({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
   await waitingViewer({ check, precondition, ev, open, base, until, key, stub, click });
   await removeFocus({ check, precondition, ev, open, base, until, key, stub });
+  await removeUndo({ check, precondition, ev, open, base, until, wait, stub });
   await waitingFileOpen({ check, precondition, ev, open, base, until, stub, click });
   await dropAnywhere({ check, precondition, ev, open, base, until, stub });
   await pastePlain({ check, precondition, ev, open, base, until, stub });

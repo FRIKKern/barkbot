@@ -4,6 +4,7 @@
 .composer-wrap { padding: 0 16px 16px; display: flex; justify-content: center; position: relative; }
 .picture-refused { font-size: 13px; line-height: 28px; color: rgb(255 140 120); }
 .composer-refused { position: absolute; left: 28px; right: 28px; bottom: calc(100% + 6px); display: flex; justify-content: center; pointer-events: none; }
+.removed-undo { pointer-events: auto; margin-left: 8px; padding: 0 4px; border: 0; background: none; font: inherit; font-size: 13px; line-height: 28px; color: rgb(255 140 120); text-decoration: underline; cursor: pointer; }
 /* Scrolled up, Jump to latest (32 round, 12 above the box: transcript.css) takes that spot: the line sits 8 above it. */
 .jump-dock + .composer-wrap > .composer-refused { bottom: calc(100% + 52px); }
 /* A long draft grows the box with its words (one line keeps it 44: 0.5 + 7.5 + 28 + 7.5 + 0.5) up to
