@@ -66,8 +66,10 @@ export type Question = {question: string; header: string | null; multi: boolean;
 /** `questions`: the bot asks the person to choose (claude's AskUserQuestion), not for leave.
  *  `stored`: read back from Barkpark's stored rows on a fresh page, not heard live. Such a row
  *  stays "pending" for ever if its turn was stopped, so it is shown only while the bot's state
- *  says it is waiting on the person (blocked). */
-export type Ask = {id: string; what: string; detail: string | null; answering: 'allow' | 'deny' | 'choice' | null; questions?: Question[]; stored?: boolean}
+ *  says it is waiting on the person (blocked).
+ *  `markdown`: the detail is the bot's own writing (a plan), drawn as a reply is; else it is a
+ *  command, a file's text or a URL, shown as sent. */
+export type Ask = {id: string; what: string; detail: string | null; markdown?: boolean; answering: 'allow' | 'deny' | 'choice' | null; questions?: Question[]; stored?: boolean}
 export type Answers = Record<string, string | string[]>
 // The bot's questions as it sent them; a choice given as a bare word is a label with no note.
 function questionsOf(input: Frame | undefined): Question[] {
@@ -93,7 +95,7 @@ export function askOf(id: string, tool: string, input: Frame | undefined): Ask {
   const questions = tool === 'AskUserQuestion' ? questionsOf(input) : []
   if (questions.length) return {...base, what: 'ask you something', detail: null, questions}
   switch (tool) {
-    case 'ExitPlanMode': return {...base, what: 'start on this plan', detail: text(input?.plan)}
+    case 'ExitPlanMode': return {...base, what: 'start on this plan', detail: text(input?.plan), markdown: true}
     case 'Write': return {...base, what: `write ${file ?? 'a file'}`, detail: text(input?.content)}
     case 'Edit': return {...base, what: `change ${file ?? 'a file'}`, detail: text(input?.new_string)}
     case 'NotebookEdit': return {...base, what: `change ${file ?? 'a file'}`, detail: text(input?.new_source)}

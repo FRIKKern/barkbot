@@ -99,6 +99,8 @@
 .ask-leave { margin-top: 14px; max-width: 560px; padding: 12px 14px; border-radius: 18px; background: rgb(255 255 255 / 0.04); }
 .ask-leave .ask-what { margin: 0; font-size: 15px; line-height: 22px; }
 .ask-detail { margin: 8px 0 0; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/18px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink-66); }
+/* A plan (ExitPlanMode): the reply's own type and marks (.bubble-text), still scrolling inside the 220. */
+.ask-detail.ask-plan { font: inherit; letter-spacing: 0.15px; font-size: 15px; line-height: 22px; color: var(--ink); }
 .ask-buttons { margin-top: 12px; display: flex; justify-content: flex-end; gap: 8px; }
 .ask-buttons button { height: 32px; padding: 0 14px; border-radius: 16px; font-size: 13px; line-height: 18px; }
 .ask-deny { background: rgb(255 255 255 / 0.08); color: var(--ink); }

@@ -498,7 +498,15 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
             <p className="ask-what">
               {bot} asks to {ask.what}
             </p>
-            {ask.detail && <pre className="ask-detail">{ask.detail}</pre>}
+            {/* A plan reads as a reply does (headings, lists, marks); a command or file's text stays as sent. */}
+            {ask.detail &&
+              (ask.markdown ? (
+                <div className="ask-detail ask-plan bubble-text">
+                  <Rich text={ask.detail} />
+                </div>
+              ) : (
+                <pre className="ask-detail">{ask.detail}</pre>
+              ))}
             <div className="ask-buttons">
               <button className="ask-deny" disabled={!!ask.answering} onClick={() => onAnswer?.('deny')}>
                 Deny
