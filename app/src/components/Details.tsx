@@ -35,6 +35,9 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
   // press on Library while on it changes nothing.
   const [searching, setSearching] = useState(false)
   const [query, setQuery] = useState('')
+  // Open work shows its five newest links; a last row opens the rest in place. Kept per bot, so
+  // another bot's card starts folded.
+  const [allWork, setAllWork] = useState<Record<string, boolean>>({})
   const searchButton = useRef<HTMLButtonElement>(null)
   const field = useRef<HTMLInputElement>(null)
   const back = useRef(false)
@@ -229,11 +232,23 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
               // The pull requests and issues the bot linked here, newest first; none, no card (a gate scene passes no bubbles).
               const work = openWork(bubbles)
               if (work.length === 0) return null
+              // Past five, the rest fold behind a last row: "Show N more", and "Show less" once open.
+              const all = !!allWork[active]
+              const shown = all ? work : work.slice(0, 5)
               return (
                 <Section title="Open work">
-                  {work.map((w) => (
+                  {shown.map((w) => (
                     <Row key={w.key} icon={<Icon d="M4.5 3v10M11.5 9v4M4.5 3a1.5 1.5 0 1 1 0 .01M11.5 9V6a2 2 0 0 0-2-2H7" />} label={w.label} onClick={() => window.open(w.href, '_blank', 'noopener,noreferrer')} />
                   ))}
+                  {work.length > 5 && (
+                    <li>
+                      <button className="row work-more" aria-expanded={all} onClick={() => setAllWork((m) => ({...m, [active]: !all}))}>
+                        <span className="row-label">
+                          <span>{all ? 'Show less' : `Show ${work.length - 5} more`}</span>
+                        </span>
+                      </button>
+                    </li>
+                  )}
                 </Section>
               )
             })()}
