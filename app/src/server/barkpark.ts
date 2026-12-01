@@ -48,10 +48,11 @@ export class BarkparkError extends Error {
  *  load waits on a few reads in a row (computers, sessions, bot records, the Main Bot's move-in): a
  *  read that hangs costs it 8 s once, not the whole load, and is then a failed read on the caller's
  *  own failed-read path (the move-in takes nothing).
- *  Not bounded: anything that is not a GET (a message send, an upload, an answer, a pref write),
+ *  Not bounded: anything that is not a GET (a message send, an upload, a pref write),
  *  since one with no answer may have been done and is judged so (a long turn is normal), unless its
- *  caller bounds it with its own signal: startChat's create is the one write with a time bound (past
- *  READ_MS it says 'Send it again', and may leave an empty conversation behind); an event
+ *  caller bounds it with its own signal: startChat's create (past
+ *  READ_MS it says 'Send it again', and may leave an empty conversation behind), and an answer to an
+ *  ask (api.ts answerOnce: past 15 s it is unsure, and the page says it may have reached the bot); an event
  *  stream's body (bpStream bounds only its headers); and a picture's bytes (`unbounded`): up to 3 MB on a slow link is not a hang,
  *  and it holds only that picture. */
 export const READ_MS = 8000

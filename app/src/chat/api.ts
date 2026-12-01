@@ -528,15 +528,21 @@ export const uploadAttachment = createServerFn({method: 'POST'})
     }
   })
 
+/** How long an answer waits for Barkpark: 15 s. An answer is passed on at once, never a turn. */
+const ANSWER_MS = 15_000
+
 /** Posts an answer to the bot. Only Barkpark's 4xx is a sure no, and it is thrown; anything else (a
  *  gateway's 502 or 504, a 5xx, no answer) may come after Barkpark passed the answer on, so it is
- *  answered as `unsure`, the same rule as a send (refusedBeforeSending). */
+ *  answered as `unsure`, the same rule as a send (refusedBeforeSending). No reply within ANSWER_MS
+ *  is ended and `unsure` too: the page says it may have reached the bot and the card opens again,
+ *  where before it stayed locked with no line for as long as the link stayed up. */
 async function answerOnce(path: string, json: unknown): Promise<{answered: true} | {unsure: string}> {
   try {
-    await bp(path, {method: 'POST', json})
+    await bp(path, {method: 'POST', json, signal: AbortSignal.timeout(ANSWER_MS)})
     return {answered: true}
   } catch (e) {
     if (e instanceof BarkparkError && e.status >= 400 && e.status < 500) throw e
+    if ((e as Error)?.name === 'TimeoutError') return {unsure: `Barkpark did not answer within ${ANSWER_MS / 1000} s`}
     return {unsure: e instanceof Error ? e.message : String(e)}
   }
 }
