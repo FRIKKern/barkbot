@@ -238,6 +238,12 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const box = (e.target as Element).closest('[role=menu], [role=listbox]')
     if (!box) return
+    // Tab and Shift+Tab are held in an open menu or list, as the oracle's Radix menus do: nothing
+    // makes the page inert for these, so Tab would walk out and leave the menu open behind.
+    if (e.key === 'Tab') {
+      e.preventDefault()
+      return
+    }
     const items = [...box.querySelectorAll<HTMLElement>(rows)]
     const at = items.indexOf(e.target as HTMLElement)
     if (e.target !== box && at < 0) return

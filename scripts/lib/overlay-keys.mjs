@@ -155,6 +155,18 @@ export async function overlayKeys({ check, precondition, ev, open, base, click, 
   check('composer menu (keys trace): open puts focus on the menu with no row highlighted; ArrowDown focuses and highlights Attach files, then Teach a task; ArrowUp goes back to Attach files, the one row highlighted; Escape closes it and gives focus back to Composer actions',
     cm.open === 'menu Composer actions (overlay)' && cm.lit === 0 && cm.down === 'menuitem Attach files [highlighted] (overlay)' && cm.down2 === 'menuitem Teach a task [highlighted] (overlay)' && cm.up === 'menuitem Attach files [highlighted] (overlay)' && cm.litAfter === 1 && cm.escape === 'button Composer actions' && cm.after === null, cm);
 
+  // Tab in an open menu is held (the oracle's menus are Radix-style, parity item F7): with the
+  // account menu open and a row focused, Tab leaves focus on a row and the menu open. Control:
+  // Escape still closes it and gives focus back to its button.
+  await fresh();
+  await clickOn('button[aria-label^="Open account menu"]');
+  const tm = { shown: await shown() };
+  await press('ArrowDown'); tm.row = await focused();
+  await press('Tab'); tm.tab = await focused(); tm.afterTab = await shown();
+  await press('Escape'); tm.escape = await focused(); tm.after = await shown();
+  check('account menu: with a row focused, Tab leaves the focus on a menuitem and the menu open; Escape still closes it and gives focus back to the account menu\'s button (control: the menu opened and ArrowDown focused a row)',
+    tm.shown === 'account-menu' && tm.row.startsWith('menuitem ') && tm.row.endsWith('(overlay)') && tm.tab.startsWith('menuitem ') && tm.tab.endsWith('(overlay)') && tm.afterTab === 'account-menu' && tm.escape.startsWith('button Open account menu') && tm.after === null, tm);
+
   // Language picker (Grok 1.2.3 has no Speed list; the keys trace measured these keys on 0.79.3's Speed
   // list, and Language is the same listbox): its picked option on open, highlighted; arrows walk;
   // Escape picks nothing and goes back to the box.
