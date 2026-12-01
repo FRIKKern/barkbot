@@ -164,7 +164,8 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
             {scene.computer !== undefined && (
               <Section title="Computer">
                 <li>
-                  <button className="computer">
+                  {/* A press opens Settings on its Computer page (data-picker names the overlay, as the Voice row does). */}
+                  <button className="computer" data-picker="settings-computer">
                     <span className="computer-text">
                       <span className="computer-name">
                         <bdi style={fit("Bot's computer")}>Bot's computer</bdi>

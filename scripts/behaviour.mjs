@@ -29,6 +29,7 @@ import { pickerPick } from './lib/picker-pick.mjs';
 import { avatarPencil } from './lib/avatar-pencil.mjs';
 import { librarySearch } from './lib/library-search.mjs';
 import { panelEscape } from './lib/panel-escape.mjs';
+import { settingsOpens } from './lib/settings-opens.mjs';
 import { connectFilter } from './lib/connect-filter.mjs';
 import { panelNarrow } from './lib/panel-narrow.mjs';
 import { popupOpens } from './lib/popup-opens.mjs';
@@ -581,6 +582,10 @@ await librarySearch({ check, precondition, ev, open, base, until, click, key, ty
 // ── Escape closes the details panel; the pill reopens it (Grok 1.0.3, parity/items/C1.json) ──
 console.log('Behaviour · Escape closes the details panel; the pill reopens it');
 await panelEscape({ check, precondition, ev, open, base, until, key, wait });
+
+// ── Settings opens from Command+comma and from the Bot's computer card (items F4, F13, F14) ──
+console.log("Behaviour · Settings opens from Command+comma and from the Bot's computer card");
+await settingsOpens({ check, precondition, ev, open, base, until, key, wait, page });
 
 // ── Connect apps: the search and a category narrow the apps shown (oracle-connect-apps) ──
 console.log('Behaviour · Connect apps search and categories narrow the list (oracle-connect-apps)');
