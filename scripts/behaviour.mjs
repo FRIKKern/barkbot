@@ -104,6 +104,7 @@ import { replyEmphasis } from './lib/reply-emphasis.mjs';
 import { replyNestedList } from './lib/reply-nested-list.mjs';
 import { replyTasks } from './lib/reply-tasks.mjs';
 import { copyCode } from './lib/copy-code.mjs';
+import { touchCopy } from './lib/touch-copy.mjs';
 import { copyNoNames } from './lib/copy-no-names.mjs';
 import { jumpLatest } from './lib/jump-latest.mjs';
 import { lineOverJump } from './lib/line-over-jump.mjs';
@@ -1858,6 +1859,7 @@ else {
   await replyNestedList({ check, precondition, ev, open, base, until, stub });
   await replyTasks({ check, precondition, ev, open, base, until, stub });
   await copyCode({ check, precondition, ev, open, base, until, stub, key });
+  await touchCopy({ check, precondition, ev, open, base, until, wait, stub, page });
   await copyNoNames({ check, precondition, ev, open, base, until, stub });
   await replyNotify({ check, precondition, ev, open, base, until, wait, stub, say, page });
   await notifyCloseFocus({ check, precondition, ev, open, base, until, wait, stub, say, page });
