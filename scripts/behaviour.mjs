@@ -90,6 +90,7 @@ import { shiftEnter } from './lib/shift-enter.mjs';
 import { promptRecall } from './lib/prompt-recall.mjs';
 import { longDraft } from './lib/long-draft.mjs';
 import { voiceInput } from './lib/voice-input.mjs';
+import { dictateMarks } from './lib/dictate-marks.mjs';
 import { voiceErrors } from './lib/voice-errors.mjs';
 import { voicePreview } from './lib/voice-preview.mjs';
 import { voicePlaying } from './lib/voice-playing.mjs';
@@ -3567,6 +3568,9 @@ else {
   // ── Start voice input dictates into Prompt (a fake recognizer put in before the page loads) ──
   console.log('Behaviour · Start voice input types what is heard into Prompt (the live page)');
   await voiceInput({ check, precondition, ev, open, base, page, wait, until, stub, click, key, clearPrompt, host, session, freshStore });
+
+  console.log('Behaviour · English dictation writes comma, period and new line as marks and a line break; Danish leaves them as heard (a fake recognizer, the live page)');
+  await dictateMarks({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore });
 
   console.log('Behaviour · Dictation that ends on a network, no-speech or language error says why (a fake recognizer, the live page)');
   await voiceErrors({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore });

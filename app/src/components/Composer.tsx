@@ -6,6 +6,7 @@ import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'reac
 import {Keys, Tooltip, useHover} from './tips'
 import {Attachments, type Picture, type WaitingFile} from './Attachments'
 import {fileSize} from '../chat/useConversation'
+import {dictationWords} from '../chat/dictation-words'
 
 export type {Picture, WaitingFile} from './Attachments'
 const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
@@ -373,7 +374,10 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
     const fresh = into ? null : document.createElement('p')
     const gap = into && !/\s$/.test(into.textContent ?? '') ? ' ' : ''
     const spoken = document.createTextNode('')
-    ;(into ?? (fresh as HTMLElement)).appendChild(spoken)
+    const host = into ?? (fresh as HTMLElement)
+    host.appendChild(spoken)
+    // A spoken line break goes in as a paragraph of its own after the first line's.
+    let lines: HTMLParagraphElement[] = []
     let placed = !!into
     const r = new Rec()
     r.continuous = true
@@ -388,7 +392,17 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
         placed = true
       }
       if (!el.contains(spoken)) return // the words were sent or taken out meanwhile
-      spoken.data = heard ? gap + heard : ''
+      const [first, ...rest] = dictationWords(heard, r.lang).split('\n')
+      spoken.data = first ? gap + first : ''
+      for (const p of lines) p.remove()
+      lines = rest.map((line) => {
+        const p = document.createElement('p')
+        if (line) p.textContent = line
+        else p.appendChild(document.createElement('br'))
+        return p
+      })
+      if (host === el) el.append(...lines)
+      else host.after(...lines)
       setDraft(!!el.innerText.trim())
       setWords(read(el))
     }
