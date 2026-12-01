@@ -46,6 +46,16 @@ const recognizerClass = () => {
 }
 const NO_VOICE = 'Voice input is not available in this browser'
 const VOICE_REFUSED = 'Voice input needs the microphone, and it was refused'
+const VOICE_OFFLINE = 'Voice input could not reach the speech service'
+const VOICE_SILENT = 'Voice input heard nothing'
+// The language a recognizer was asked for, by its English name ('Danish'), else its tag as given.
+const languageName = (tag: string) => {
+  try {
+    return new Intl.DisplayNames(['en'], {type: 'language'}).of(tag) ?? tag
+  } catch {
+    return tag
+  }
+}
 
 /** Why a pick was not all taken: one sentence per reason, naming every file it refused, in the order
  *  first met, so no refusal of a pick hides another. */
@@ -383,7 +393,11 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
       setWords(read(el))
     }
     r.onerror = (e) => {
+      // Each reason the browser gives says why listening ended; 'aborted' is a stop we asked for.
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed' || e.error === 'audio-capture') setVoiceLine(VOICE_REFUSED)
+      else if (e.error === 'network') setVoiceLine(VOICE_OFFLINE)
+      else if (e.error === 'no-speech') setVoiceLine(VOICE_SILENT)
+      else if (e.error === 'language-not-supported') setVoiceLine(`Voice input cannot listen in ${languageName(r.lang)} in this browser`)
     }
     r.onend = () => {
       if (recognizer.current !== r) return
