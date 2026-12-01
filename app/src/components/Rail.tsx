@@ -92,9 +92,28 @@ function Tile({id, shown, label, current, line, onPick, unread, hint, stop, look
   useEffect(() => {
     if (current) ref.current?.scrollIntoView({block: 'nearest'})
   }, [current])
+  // Command (or Ctrl) and a click, or a middle click, opens the bot's page in a new tab as a link
+  // would, and this tab stays on the bot it shows: two bots can be watched side by side.
+  const away = () => window.open(`/?bot=${encodeURIComponent(id)}`, '_blank', 'noopener')
   return (
     <>
-      <button ref={ref} className="rail-tile" aria-label={label} aria-current={current ? 'page' : undefined} tabIndex={stop ? 0 : -1} onClick={() => onPick?.(id)} {...h.on}>
+      <button
+        ref={ref}
+        className="rail-tile"
+        aria-label={label}
+        aria-current={current ? 'page' : undefined}
+        tabIndex={stop ? 0 : -1}
+        onClick={(e) => {
+          if (e.metaKey || e.ctrlKey) away()
+          else onPick?.(id)
+        }}
+        // A middle press starts no autoscroll on the tile; its auxclick opens the new tab.
+        onMouseDown={(e) => e.button === 1 && e.preventDefault()}
+        onAuxClick={(e) => {
+          if (e.button === 1) away()
+        }}
+        {...h.on}
+      >
         {children}
         {unread && <span className="unread" role="status" aria-label="Unread activity" />}
         {hint && <span className="rail-hint">{hint}</span>}
