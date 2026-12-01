@@ -21,7 +21,7 @@ export async function settingsOpens({ check, precondition, ev, open, base, until
       heading: d?.querySelector('h2')?.textContent.trim() ?? null,
       inDialog: !!d && d.contains(f),
       focus: f && f !== document.body ? `${f.tagName.toLowerCase()} ${f.getAttribute('aria-label') ?? f.className}`.trim() : null,
-      card: (() => { const c = document.querySelector('aside.details button.computer'); return c ? { name: c.textContent.replace(/\s+/g, ' ').trim(), picker: c.dataset.picker ?? null } : null; })(),
+      card: (() => { const c = document.querySelector('aside.details button.computer'); return c ? { name: c.innerText.replace(/\s+/g, ' ').trim(), picker: c.dataset.picker ?? null } : null; })(),
     };
   });
   const settle = async (want) => { await until(async () => want(await look()), 3000, 'Settings').catch(() => {}); await wait(100); return look(); };
