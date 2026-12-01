@@ -16,6 +16,10 @@
 .viewer-media { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; padding: 72px 0 76px; background: rgb(0 0 0 / 0.95); }
 .viewer-stage { flex: 1; min-height: 0; width: 100%; display: grid; place-items: center; }
 .viewer-stage img { display: block; max-width: 100%; max-height: 100%; border-radius: 8px; }
+/* Fitted, the stage's one cell is the stage itself, so the picture's 100% caps resolve against it.
+   On auto tracks the row grew with the picture: a 2000x1500 one drew 952x714 in a 500-tall stage,
+   over the caption and the strip. Zoomed (below) the tracks stay auto and grow with it. */
+.viewer-stage:not(.zoomed) { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 /* A picture that could not be loaded: one plain muted line in the stage's middle, no broken-image mark. */
 .viewer-broken { margin: 0; font-size: 14px; line-height: 20px; color: var(--ink-54); }
 /* Download for it is disabled: dimmed, no pointer. */

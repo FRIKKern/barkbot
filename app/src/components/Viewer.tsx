@@ -84,9 +84,14 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
     letGo()
     close.current()
   }
-  // A send that answers after the viewer closed (Escape meanwhile) closes nothing more.
+  // A send that answers after the viewer closed (Escape meanwhile) closes nothing more. Set again on
+  // each mount: React's strict mode (the dev page) runs the cleanup once right after the first mount,
+  // which left this false for good, so a send never closed the viewer.
   const open = useRef(true)
-  useEffect(() => () => void (open.current = false), [])
+  useEffect(() => {
+    open.current = true
+    return () => void (open.current = false)
+  }, [])
   const send = onSend && (async (text: string) => {
     const why = await onSend(text, viewing.ids[at], name)
     if (why === null && open.current) shut()
@@ -124,7 +129,9 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
     }
   }, [])
   // The strip's current thumb stays in view as the arrows move it (not on open: nothing moved yet).
-  const moved = useRef(false)
+  // Kept as the picture last shown, not a first-run flag: strict mode runs the effect twice on
+  // mount, and the second run said the opening picture as if it were a move.
+  const shownAt = useRef(at)
   // Each move is said once, politely, out of sight: "<name>, 3 of 5". Opening says nothing more than
   // the dialog's name does; the caption and the group's label change silently for a screen reader.
   const [said, setSaid] = useState('')
@@ -132,7 +139,8 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   useEffect(() => {
     setZoomAt((z) => (z === at ? z : null))
     setFailed(null)
-    if (!moved.current) { moved.current = true; return }
+    if (shownAt.current === at) return
+    shownAt.current = at
     setSaid(`${name}, ${at + 1} of ${total}`)
     root.current?.querySelector('.viewer-thumb.on')?.scrollIntoView({block: 'nearest', inline: 'nearest'})
   }, [at])
