@@ -71,8 +71,18 @@ export function QuestionCard({bot, questions, locked, onChoose}: {bot: string; q
   }
   // A choice's letter pressed with the focus in a question presses that choice, as a click does
   // (no modifier, not composing, not held). Prompt is outside the card, so its keys never reach here.
-  const letterKey = (q: Question) => (e: KeyboardEvent) => {
-    if (locked || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat || e.nativeEvent.isComposing || e.defaultPrevented) return
+  // Up and Down move the focus to the previous and next choice (no wrap), Home and End to the first
+  // and last, when the focus is on one of the question's choices.
+  const letterKey = (q: Question) => (e: KeyboardEvent<HTMLFieldSetElement>) => {
+    if (locked || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.nativeEvent.isComposing || e.defaultPrevented) return
+    const all = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('.ask-choice')]
+    const at = all.indexOf(e.target as HTMLButtonElement)
+    const to = at < 0 ? undefined : ({ArrowDown: Math.min(all.length - 1, at + 1), ArrowUp: Math.max(0, at - 1), Home: 0, End: all.length - 1} as Record<string, number>)[e.key]
+    if (to !== undefined) {
+      e.preventDefault()
+      return all[to]?.focus()
+    }
+    if (e.repeat) return
     const i = e.key.length === 1 ? LETTERS.indexOf(e.key.toUpperCase()) : -1
     const o = q.options[i]
     if (!o) return
