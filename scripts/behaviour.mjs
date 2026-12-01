@@ -93,6 +93,7 @@ import { voiceInput } from './lib/voice-input.mjs';
 import { voiceErrors } from './lib/voice-errors.mjs';
 import { voicePreview } from './lib/voice-preview.mjs';
 import { voicePlaying } from './lib/voice-playing.mjs';
+import { speedReplay } from './lib/speed-replay.mjs';
 import { voicePreviewVoice } from './lib/voice-preview-voice.mjs';
 import { voiceLanguage } from './lib/voice-language.mjs';
 import { dictateKeys } from './lib/dictate-keys.mjs';
@@ -3579,6 +3580,9 @@ else {
 
   console.log('Behaviour · A voice preview that is playing shows its Play button pressed, with a stop mark (a stub speechSynthesis, the live page)');
   await voicePlaying({ check, precondition, ev, open, base, page, wait, until, stub, host, session, freshStore });
+
+  console.log('Behaviour · Moving Speed while a voice preview plays says it again at the new speed, once settled (a stub speechSynthesis, the live page)');
+  await speedReplay({ check, precondition, ev, open, base, page, wait, until, stub, host, session, freshStore });
 
   console.log('Behaviour · The first voice preview after a load speaks in the voice later ones use (a stub speechSynthesis with no voices until voiceschanged, the live page)');
   await voicePreviewVoice({ check, precondition, ev, open, base, page, wait, until, stub, host, session, freshStore });

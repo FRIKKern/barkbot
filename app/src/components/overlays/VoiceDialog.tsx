@@ -84,6 +84,27 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, onPick, on
     if (s.getVoices().length) say()
     else void voicesReady(s).then(say)
   }
+  // A speed change while a preview plays, once settled (250 ms with no further move), says that
+  // preview again at the new speed: stop() now, play() on the next render, where speed is new and
+  // playing is clear, so play() speaks rather than toggling off. Closing clears the timer.
+  const playingNow = useRef(playing)
+  playingNow.current = playing
+  const [again, setAgain] = useState<string | null>(null)
+  useEffect(() => {
+    if (!playingNow.current) return
+    const t = setTimeout(() => {
+      const name = playingNow.current
+      if (!name || !said.current) return
+      stop()
+      setAgain(name)
+    }, 250)
+    return () => clearTimeout(t)
+  }, [speed])
+  useLayoutEffect(() => {
+    if (!again) return
+    setAgain(null)
+    play(again)
+  }, [again])
   // Open with the picked voice's row OPEN_AT under the grid's top, clamped at both ends.
   useLayoutEffect(() => {
     const g = grid.current
