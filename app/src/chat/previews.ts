@@ -24,20 +24,46 @@ export function plainText(markdown: string) {
 /** A markdown message's plain words on one line. */
 export const plainLine = (markdown: string) => oneLine(plainText(markdown))
 
-type Row = {role?: unknown; source_markdown?: unknown}
+type Row = {seq?: unknown; role?: unknown; source_markdown?: unknown}
+
+/** Rows before a conversation's newest a repeat preview read asks for again. */
+const TAIL = 20
+/** Conversations whose newest seq is remembered; past this the oldest is dropped. */
+const KEPT = 500
+/** Each conversation's newest seq as its last preview read saw it. */
+const newest = new Map<string, number>()
+
+/** One read of a conversation's rows after `since`: its last message with words ('' when none),
+ *  and its newest seq (null when it answered no row with a seq). */
+async function readAfter(id: string, since: number): Promise<{line: string; top: number | null}> {
+  const s = await bp<{messages?: Row[]}>(`/v1/chat/sessions/${encodeURIComponent(id)}?since=${since}`)
+  const rows = Array.isArray(s?.messages) ? s.messages : []
+  let top: number | null = null
+  for (const r of rows) if (typeof r?.seq === 'number' && Number.isFinite(r.seq) && (top === null || r.seq > top)) top = r.seq
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const r = rows[i]
+    if ((r.role === 'user' || r.role === 'assistant') && typeof r.source_markdown === 'string' && plainLine(r.source_markdown)) return {line: plainLine(r.source_markdown), top}
+  }
+  return {line: '', top}
+}
 
 /** The last message with words in one of BarkBot's own conversations (yours or the bot's), its
- *  plain words on one line; '' when it has none. A stranger's conversation, or a read that fails or
- *  does not answer within READ_MS, throws: the page then leaves the line empty. */
+ *  plain words on one line; '' when it has none. A repeat read asks only for the rows after its
+ *  last newest seq minus TAIL; only when none of those has words, or none is remembered, from 0.
+ *  A stranger's conversation, or a read that fails or does not answer within READ_MS, throws: the
+ *  page then leaves the line empty. */
 export const lastMessage = createServerFn({method: 'GET'})
   .validator((d: {id: string}) => ({id: typeof d?.id === 'string' ? d.id : ''}))
   .handler(async ({data}): Promise<string> => {
     await requireOwnSessionFn(data.id)
-    const s = await bp<{messages?: Row[]}>(`/v1/chat/sessions/${encodeURIComponent(data.id)}?since=0`)
-    const rows = Array.isArray(s?.messages) ? s.messages : []
-    for (let i = rows.length - 1; i >= 0; i--) {
-      const r = rows[i]
-      if ((r.role === 'user' || r.role === 'assistant') && typeof r.source_markdown === 'string' && plainLine(r.source_markdown)) return plainLine(r.source_markdown)
+    const had = newest.get(data.id)
+    const from = had === undefined ? 0 : Math.max(0, had - TAIL)
+    let got = await readAfter(data.id, from)
+    if (!got.line && from > 0) got = await readAfter(data.id, 0)
+    newest.delete(data.id)
+    if (got.top !== null) {
+      newest.set(data.id, got.top)
+      if (newest.size > KEPT) newest.delete(newest.keys().next().value as string)
     }
-    return ''
+    return got.line
   })

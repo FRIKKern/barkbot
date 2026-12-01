@@ -4,7 +4,7 @@
 // (granted) and a stub document.hasFocus go in after the page loads. `second` gains a stored reply,
 // then the fleet stream says working, then idle. Control first: the window focused, a new reply,
 // no notification. Then the window without focus: one, titled with `second`'s name over the reply's
-// words; a click on it opens `second`. Its preview reads (?since=0) are counted at the stand-in.
+// words; a click on it opens `second`. Its preview reads (any ?since= that asks for rows) are counted at the stand-in.
 export async function otherBotNotify({ check, precondition, ev, open, base, until, wait, live, flip, stub, first, second }) {
   const stubs = (focused) => ev((f) => {
     window.__notes = [];
@@ -24,7 +24,7 @@ export async function otherBotNotify({ check, precondition, ev, open, base, unti
   }, focused);
   const notes = () => ev(() => window.__notes ?? null);
   const kept = stub.rowsBy.get(second.session);
-  const reads = () => stub.fullReads.filter((id) => id === second.session).length;
+  const reads = () => stub.rowReads.filter((r) => r.id === second.session).length;
   const endTurn = async (words) => {
     const rows = stub.rowsBy.get(second.session);
     stub.rowsBy.set(second.session, [...rows, { ...rows.at(-1), seq: Math.max(...rows.map((r) => r.seq)) + 1, role: 'assistant', source_markdown: words }]);
