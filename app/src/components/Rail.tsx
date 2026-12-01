@@ -20,7 +20,31 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
   const active = scene.active ?? ''
   const busy = (id: string, label: string) => [label, unread.includes(id) && 'Unread activity', working.includes(id) && id !== active && 'Working'].filter(Boolean).join(', ')
   const main = scene.bots.find((b) => b.main)
-  const others = scene.bots.filter((b) => !b.main)
+  const pinned = scene.bots.filter((b) => !b.main)
+  // The pinned bots in the order the person gave them (Option+Up/Down or a drag), kept in this
+  // browser by bot id; a bot not in it (just made) goes last, a removed one is not shown.
+  const [kept, keep] = useKeptOrder()
+  const place = (id: string) => (kept.includes(id) ? kept.indexOf(id) : kept.length)
+  const others = pinned.map((b, i) => ({b, i})).sort((x, y) => place(x.b.id) - place(y.b.id) || x.i - y.i).map((x) => x.b)
+  const [said, say] = useState('')
+  const [dragged, setDragged] = useState<string | null>(null)
+  const [over, setOver] = useState<string | null>(null)
+  const refocus = useRef<string | null>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const id = refocus.current
+    refocus.current = null
+    if (id) listRef.current?.querySelector<HTMLButtonElement>(`.rail-tile[data-bot="${CSS.escape(id)}"]`)?.focus()
+  })
+  // Moves a pinned bot to place `to` (0 the first pinned) and says its new place for screen readers.
+  const move = (id: string, to: number) => {
+    const ids = others.map((b) => b.id).filter((x) => x !== id)
+    const at = Math.max(0, Math.min(ids.length, to))
+    ids.splice(at, 0, id)
+    keep(ids)
+    const b = others.find((x) => x.id === id)
+    if (b) say(`${shown(b)}, place ${at + 1} of ${ids.length} in Pinned Bots`)
+  }
   const held = useCommandHeld()
   // ⌘1 on the main bot, ⌘2 on the first pinned bot, and so on (trace say-hi; only two bots captured).
   // Only ⌘1 to ⌘9: no key presses ⌘10, and it does not fit the hint box.
@@ -33,6 +57,18 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
   // the first and last, no wrap; they open nothing. Enter or Space opens the focused bot as a press does.
   const stop = order.includes(active) ? active : order[0]
   const walk = (e: KeyboardEvent<HTMLElement>) => {
+    // Option+Up and Option+Down move the focused pinned bot one place; the focus stays on it.
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.nativeEvent.isComposing && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      const id = (e.target as HTMLElement).closest?.('.rail-list .rail-tile')?.getAttribute('data-bot')
+      const at = others.findIndex((b) => b.id === id)
+      if (!id || at < 0) return
+      e.preventDefault()
+      const to = at + (e.key === 'ArrowUp' ? -1 : 1)
+      if (to < 0 || to >= others.length) return
+      refocus.current = id
+      move(id, to)
+      return
+    }
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.nativeEvent.isComposing) return
     const tiles = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('.rail-tile:not(.rail-me)')]
     const at = tiles.indexOf(e.target as HTMLButtonElement)
@@ -54,15 +90,45 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
         )}
       </div>
       <div className="rail-rule" />
-      <div className="rail-list" role="list" aria-label="Pinned Bots">
+      <div className="rail-list" role="list" aria-label="Pinned Bots" ref={listRef}>
         {others.map((b, i) => (
-          <div role="listitem" key={b.id}>
-            <Tile id={b.id} shown={shown(b)} label={busy(b.id, shown(b))} current={b.id === active} line={scene.previews?.[b.id]} onPick={onPick} unread={unread.includes(b.id)} hint={hint(main ? i + 1 : i)} stop={b.id === stop} looks={{shape: b.shape, colour: b.colour}}>
+          <div
+            role="listitem"
+            key={b.id}
+            className={[dragged === b.id && 'rail-dragged', over === b.id && dragged && dragged !== b.id && (others.findIndex((x) => x.id === dragged) < i ? 'rail-drop-after' : 'rail-drop-before')].filter(Boolean).join(' ') || undefined}
+            draggable
+            onDragStart={(e) => {
+              e.dataTransfer.effectAllowed = 'move'
+              e.dataTransfer.setData('application/x-barkbot-bot', b.id)
+              setDragged(b.id)
+            }}
+            onDragOver={(e) => {
+              if (!dragged) return
+              e.preventDefault()
+              e.dataTransfer.dropEffect = 'move'
+              if (over !== b.id) setOver(b.id)
+            }}
+            onDrop={(e) => {
+              if (!dragged) return
+              e.preventDefault()
+              if (dragged !== b.id) move(dragged, i)
+              setDragged(null)
+              setOver(null)
+            }}
+            onDragEnd={() => {
+              setDragged(null)
+              setOver(null)
+            }}
+          >
+            <Tile pinned id={b.id} shown={shown(b)} label={busy(b.id, shown(b))} current={b.id === active} line={scene.previews?.[b.id]} onPick={onPick} unread={unread.includes(b.id)} hint={hint(main ? i + 1 : i)} stop={b.id === stop} looks={{shape: b.shape, colour: b.colour}}>
               <Face size={34} shape={b.shape} colour={b.colour} />
             </Tile>
           </div>
         ))}
       </div>
+      <span className="rail-said" role="status" aria-live="polite">
+        {said}
+      </span>
       <div className="rail-foot">
         <div className="rail-slot">
           <IconTip label="New Bot">
@@ -85,7 +151,7 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
 }
 
 // A bot's tile; the pointer on it brings up the bot's chat preview (oracle-hover-bot-tile-2).
-function Tile({id, shown, label, current, line, onPick, unread, hint, stop, looks, children}: {id: string; shown: string; label: string; current?: boolean; line?: string; onPick?: (id: string) => void; unread?: boolean; hint?: string; stop?: boolean; looks?: Looks; children: ReactNode}) {
+function Tile({pinned, id, shown, label, current, line, onPick, unread, hint, stop, looks, children}: {pinned?: boolean; id: string; shown: string; label: string; current?: boolean; line?: string; onPick?: (id: string) => void; unread?: boolean; hint?: string; stop?: boolean; looks?: Looks; children: ReactNode}) {
   const h = useHover()
   const ref = useRef<HTMLButtonElement>(null)
   // With many bots the list scrolls: the open bot's tile is brought into view, as after ⌘ and a digit.
@@ -100,6 +166,7 @@ function Tile({id, shown, label, current, line, onPick, unread, hint, stop, look
       <button
         ref={ref}
         className="rail-tile"
+        data-bot={pinned ? id : undefined}
         aria-label={label}
         aria-current={current ? 'page' : undefined}
         tabIndex={stop ? 0 : -1}
@@ -134,6 +201,26 @@ function IconTip({label, children}: {label: string; children: ReactNode}) {
       <Tooltip box={h.box}>{label}</Tooltip>
     </>
   )
+}
+
+// The pinned bots' order, kept in this browser by bot id. Read after the first paint, so the server's
+// page and the first client render agree; blocked storage keeps the order for the page's life only.
+const ORDER_KEY = 'barkbot.rail.order'
+function useKeptOrder(): [string[], (ids: string[]) => void] {
+  const [ids, setIds] = useState<string[]>([])
+  useEffect(() => {
+    try {
+      const got = JSON.parse(window.localStorage.getItem(ORDER_KEY) ?? '[]')
+      if (Array.isArray(got)) setIds(got.filter((x): x is string => typeof x === 'string'))
+    } catch {}
+  }, [])
+  const keep = (next: string[]) => {
+    setIds(next)
+    try {
+      window.localStorage.setItem(ORDER_KEY, JSON.stringify(next))
+    } catch {}
+  }
+  return [ids, keep]
 }
 
 // A dialog, menu or list is open: ⌘ and a digit do nothing then, so no hint shows either.

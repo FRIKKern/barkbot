@@ -26,6 +26,7 @@ import { cmdSwitch } from './lib/cmd-switch.mjs';
 import { newBotSameName } from './lib/new-bot-same-name.mjs';
 import { railNewTab } from './lib/rail-new-tab.mjs';
 import { railArrows } from './lib/rail-arrows.mjs';
+import { railOrder } from './lib/rail-order.mjs';
 import { panelKept } from './lib/panel-kept.mjs';
 import { draftKept } from './lib/draft-kept.mjs';
 import { wordsReload } from './lib/words-reload.mjs';
@@ -1331,6 +1332,8 @@ else {
   await railNewTab({ check, precondition, ev, open, base, until, wait, page, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
   // Down from Ada's tile focuses Bea's, Up Ada's, Home the Main Bot's; one Tab stop; the arrows open nothing (rail-arrows.mjs).
   await railArrows({ check, precondition, ev, open, base, until, wait, key, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
+  // With Bea's tile focused, Option+Up gives BarkBot, Bea, Ada; ⌘2 opens Bea; a reload keeps the order; Up alone only moves the focus (rail-order.mjs).
+  await railOrder({ check, precondition, ev, open, base, until, wait, page, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
   // Escape on Ada's page keeps the panel closed on Bea's; opened, it stays open back on Ada's; a reload starts open (panel-kept.mjs).
   await panelKept({ check, precondition, ev, open, reload, base, until, wait, key, click, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
   // Words typed for Ada wait in her box while Bea is open; a sent message is not kept (draft-kept.mjs).
@@ -1992,8 +1995,8 @@ else {
   // The failure line goes once the bot starts its next turn (a send from another tab, a retry that works).
   say('turn_started'); say('item_started', textItem); say('text_delta', { native: { delta: 'It works now.' } }); say('item_completed', textItem); say('turn_completed');
   await until(async () => (await replies()).length > 3, 5000, 'the next turn\'s reply').catch(() => {});
-  const after = { replies: await replies(), line: await ev(() => document.querySelector('.chat-error')?.textContent ?? null) };
-  check('an error event then a turn_started and a reply leave no failure line (control: the line showed before, and a refused answer\'s line stays)', /failed on purpose/.test(cutShort.line ?? '') && after.replies.length === 4 && after.replies[3] === 'It works now.' && after.line === null, after);
+  const cleared = { replies: await replies(), line: await ev(() => document.querySelector('.chat-error')?.textContent ?? null) };
+  check('an error event then a turn_started and a reply leave no failure line (control: the line showed before, and a refused answer\'s line stays)', /failed on purpose/.test(cutShort.line ?? '') && cleared.replies.length === 4 && cleared.replies[3] === 'It works now.' && cleared.line === null, cleared);
 
   // The bot's own summary of the turn (Barkpark #26296: event runtime, kind status, once a turn
   // after turn_started and before the first text): the working line says it, as plain words.
