@@ -100,7 +100,9 @@ function Inline({text}: {text: string}) {
   )
 }
 
-type Block = {kind: 'p'; text: string} | {kind: 'pre'; text: string} | {kind: 'h'; level: 1 | 2 | 3; text: string} | {kind: 'hr'} | {kind: 'ul' | 'ol'; start: number; items: string[]} | {kind: 'table'; head: string[]; rows: string[][]}
+type Block = {kind: 'p'; text: string} | {kind: 'pre'; text: string} | {kind: 'h'; level: 1 | 2 | 3; text: string} | {kind: 'hr'} | List | {kind: 'table'; head: string[]; rows: string[][]}
+// A list item holds its words and the lists indented under it ("1. step" then "   - detail").
+type List = {kind: 'ul' | 'ol'; start: number; items: {text: string; lists: List[]}[]}
 const ITEM = {ul: /^\s*[-*+] (.*)$/, ol: /^\s*(\d+)[.)] (.*)$/}
 // A table: "| a | b |" lines, the first with a "|---|---|" line under it; without that line they stay text.
 const ROW = /^\s*\|.*\|\s*$/
@@ -114,6 +116,8 @@ function blocks(text: string): Block[] {
   const out: Block[] = []
   const lines = text.split('\n')
   let para: {kind: 'p'; text: string} | null = null
+  // The open lists, outermost first, with each one's indent; any line but a list item or a blank one closes them.
+  let open: {indent: number; list: List; add: (l: List) => void}[] = []
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
     const kind = /^\s*```/.test(line) ? 'pre' : HEAD.test(line) ? 'h' : HR.test(line) ? 'hr' : ROW.test(line) && RULE.test(lines[i + 1] ?? '') ? 'table' : ITEM.ul.test(line) ? 'ul' : ITEM.ol.test(line) ? 'ol' : line === '' ? 'gap' : 'p'
@@ -123,6 +127,7 @@ function blocks(text: string): Block[] {
       continue
     }
     para = null
+    if (kind !== 'ul' && kind !== 'ol' && kind !== 'gap') open = []
     if (kind === 'h') {
       const m = HEAD.exec(line)!
       out.push({kind: 'h', level: m[1].length as 1 | 2 | 3, text: m[2]})
@@ -144,10 +149,24 @@ function blocks(text: string): Block[] {
       i--
     } else if (kind === 'ul' || kind === 'ol') {
       const m = ITEM[kind].exec(line)!
-      const last = out.at(-1)
-      const words = kind === 'ul' ? m[1] : m[2]
-      if (last && 'items' in last && last.kind === kind) last.items.push(words)
-      else out.push({kind, start: kind === 'ol' ? Number(m[1]) : 1, items: [words]})
+      const item: List['items'][number] = {text: kind === 'ul' ? m[1] : m[2], lists: []}
+      const list: List = {kind, start: kind === 'ol' ? Number(m[1]) : 1, items: [item]}
+      const indent = /^\s*/.exec(line)![0].length
+      while (open.length > 1 && open.at(-1)!.indent > indent) open.pop()
+      const top = open.at(-1)
+      if (top && top.indent > indent) top.indent = indent
+      if (!top) {
+        out.push(list)
+        open = [{indent, list, add: (l) => out.push(l)}]
+      } else if (top.indent < indent) {
+        const parent = top.list.items.at(-1)!
+        parent.lists.push(list)
+        open.push({indent, list, add: (l) => parent.lists.push(l)})
+      } else if (top.list.kind === kind) top.list.items.push(item)
+      else {
+        top.add(list)
+        top.list = list
+      }
     }
   }
   // An empty reply is one empty paragraph, as it always was (a gate scene may hold one).
@@ -191,6 +210,19 @@ function CodeBlock({text}: {text: string}) {
   )
 }
 
+// A list, with the lists indented under an item drawn inside that item.
+function ListView({list}: {list: List}) {
+  const items = list.items.map((t, j) => (
+    <li key={j}>
+      <Inline text={t.text} />
+      {t.lists.map((l, k) => (
+        <ListView key={k} list={l} />
+      ))}
+    </li>
+  ))
+  return list.kind === 'ul' ? <ul>{items}</ul> : <ol start={list.start}>{items}</ol>
+}
+
 // A reply's paragraphs, headings, rules, lists, tables and code blocks, with its marks. Your own message stays as typed.
 // A gate scene holds only paragraphs, so its heights still fall one to a paragraph.
 function Rich({text, heights}: {text: string; heights?: number[]}) {
@@ -232,22 +264,8 @@ function Rich({text, heights}: {text: string; heights?: number[]}) {
               </tbody>
             </table>
           </div>
-        ) : b.kind === 'ul' ? (
-          <ul key={i}>
-            {b.items.map((t, j) => (
-              <li key={j}>
-                <Inline text={t} />
-              </li>
-            ))}
-          </ul>
         ) : (
-          <ol key={i} start={b.start}>
-            {b.items.map((t, j) => (
-              <li key={j}>
-                <Inline text={t} />
-              </li>
-            ))}
-          </ol>
+          <ListView key={i} list={b} />
         ),
       )}
     </>
