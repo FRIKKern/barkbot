@@ -126,8 +126,9 @@ const withNew = (all: Bubble[], more: Bubble[]) => {
 let n = 0
 const key = () => `local-${++n}`
 
-/** What goes with a message, as base64: a picture, or a text file or PDF (`file`, named by its name). */
-export type Outgoing = {data: string; name: string; file?: boolean}
+/** What goes with a message, as base64: a picture, or a text file or PDF (`file`, named by its name).
+ *  `id`: a picture this conversation already stored (the picture viewer's): named by it, not stored again. */
+export type Outgoing = {data: string; name: string; file?: boolean; id?: string}
 /** One stored attachment, as Barkpark answers the upload. */
 type Stored = {id: string; media_type: string; byte_size: number}
 const isPicture = (mediaType?: string) => !mediaType || mediaType.startsWith('image/')
@@ -184,7 +185,7 @@ const hashOf = (data: string) => {
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909)
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)
 }
-const sigOf = (outgoing: Outgoing[]) => JSON.stringify(outgoing.map((o) => [o.name, !!o.file, o.data.length, hashOf(o.data)]))
+const sigOf = (outgoing: Outgoing[]) => JSON.stringify(outgoing.map((o) => [o.name, !!o.file, o.id ?? '', o.data.length, hashOf(o.data)]))
 /** Entries past KEY_MS are never used again: each send lets them go, in every conversation. */
 const prune = () => {
   const now = Date.now()
@@ -577,6 +578,10 @@ export function useConversation(sessionId: string | null, transport: Transport =
         flying.current = {e, n}
         try {
           for (const o of outgoing) {
+            if (o.id) {
+              e.refs.push(o.id), e.images.push(o.id), e.imageNames.push(o.name)
+              continue
+            }
             if (!transport.upload) throw new Error('This conversation cannot take pictures or files')
             // An upload that throws (a gateway's 502, a dropped link) names its file: nothing was sent.
             let r: Stored | {refused: string}

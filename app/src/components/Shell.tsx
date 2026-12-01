@@ -74,7 +74,9 @@ const voiceRows: Record<string, keyof NonNullable<Scene['voice']>> = {'voice-pic
 // page's; a gate scene gives none, so its Library stays empty as captured).
 // `unreadBots`: ids of bots the page itself marks unread; Shell adds its own by the oracle's rule
 // (useUnread below).
-export function Shell({scene: start, transcript, composer, onPickBot, onRenameBot, onSaveLook, onVoice, onCreateBot, workingBots = [], unreadBots = [], picked: pageActive, library}: {scene: Scene; library?: {bubbles: Bubble[]; picture?: (id: string) => string | null}; transcript?: ReactNode; composer?: ReactNode; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onSaveLook?: (id: string, field: LookField, value: string) => Promise<unknown>; onVoice?: (id: string, field: VoiceField, value: string | number, now: Voice) => void; onCreateBot?: CreateBot; workingBots?: string[]; unreadBots?: string[]}) {
+// `onSendAbout`: sends words about the picture open in the viewer (its id and name); answers why
+// not, as a send does. Without it (gate scenes) the viewer's box is drawn only, as captured.
+export function Shell({scene: start, transcript, composer, onSendAbout, onPickBot, onRenameBot, onSaveLook, onVoice, onCreateBot, workingBots = [], unreadBots = [], picked: pageActive, library}: {scene: Scene; library?: {bubbles: Bubble[]; picture?: (id: string) => string | null}; transcript?: ReactNode; composer?: ReactNode; onSendAbout?: (text: string, id: string, name: string) => Promise<string | null>; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onSaveLook?: (id: string, field: LookField, value: string) => Promise<unknown>; onVoice?: (id: string, field: VoiceField, value: string | number, now: Voice) => void; onCreateBot?: CreateBot; workingBots?: string[]; unreadBots?: string[]}) {
   const [wanted, setWanted] = useState(start.panelOpen)
   // Grok 1.3.0 (decision 0011): below 792 the panel is not drawn (oracle-main-720, -790: no panel;
   // measured open at 800..792, gone at 791), and it comes back at 792. A press on View
@@ -220,7 +222,7 @@ export function Shell({scene: start, transcript, composer, onPickBot, onRenameBo
           setVoice(now)
           if (active) onVoice?.(active, key, value, now)
         }} />
-        {viewing && <Viewer key={`${viewing.ids.join()} ${viewing.at}`} viewing={viewing} onClose={closeViewer} />}
+        {viewing && <Viewer key={`${viewing.ids.join()} ${viewing.at}`} viewing={viewing} onClose={closeViewer} onSend={onSendAbout} />}
       </div>
     </OpenViewer.Provider>
   )

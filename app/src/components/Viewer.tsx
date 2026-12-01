@@ -2,8 +2,8 @@
 // picture (fixtures/states/oracle-picture-viewer.json: the second tile, "2 / 5"; -rest.json: the +3
 // tile opens the third, "3 / 5"). It covers everything right of the rail. Over the pictures: the
 // picture's name in a pill, Mark up, Download and Back to chat; under it the name and place, a strip
-// of all the message's pictures, and a composer about this picture.
-// Mark up and this composer's send are drawn only: neither was captured working (A2).
+// of all the message's pictures, and a composer about this picture: Enter sends its words with this
+// picture, by id, as one message, and the viewer closes. Mark up is drawn only (A2).
 import {createContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent} from 'react'
 import {Composer, Icon} from './Composer'
 
@@ -17,7 +17,7 @@ export const OpenViewer = createContext<((v: Viewing) => void) | null>(null)
 /** A picture's name as the viewer shows it: the name it was sent with, else "image". */
 const nameOf = (v: Viewing, i: number) => v.names[i] || 'image'
 
-export function Viewer({viewing, onClose}: {viewing: Viewing; onClose: () => void}) {
+export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: () => void; onSend?: (text: string, id: string, name: string) => Promise<string | null>}) {
   const [at, setAt] = useState(viewing.at)
   const root = useRef<HTMLDivElement>(null)
   const close = useRef(onClose)
@@ -55,6 +55,14 @@ export function Viewer({viewing, onClose}: {viewing: Viewing; onClose: () => voi
     letGo()
     close.current()
   }
+  // A send that answers after the viewer closed (Escape meanwhile) closes nothing more.
+  const open = useRef(true)
+  useEffect(() => () => void (open.current = false), [])
+  const send = onSend && (async (text: string) => {
+    const why = await onSend(text, viewing.ids[at], name)
+    if (why === null && open.current) shut()
+    return why
+  })
   useEffect(() => {
     const el = root.current
     el?.querySelector<HTMLElement>('.prompt')?.focus()
@@ -164,7 +172,7 @@ export function Viewer({viewing, onClose}: {viewing: Viewing; onClose: () => voi
       </div>
       <div className="viewer-composer">
         <div className="viewer-compose" role="group" aria-label={`Message about “${name}”`}>
-          <Composer placeholder={`Message about ${name}`} disabled />
+          <Composer placeholder={`Message about ${name}`} onSend={send} disabled={!send} wordsOnly />
         </div>
       </div>
     </div>

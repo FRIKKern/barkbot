@@ -155,6 +155,25 @@ export async function pictureViewer({ check, precondition, ev, open, base, until
   v = await seen();
   check('Back to chat closes the viewer, and focus is back on the +3 tile', pressed && !v.open && v.tile === 2 && v.main === 'visible', { v });
 
+  // The viewer's box sends (A2; it was drawn only before): Enter posts one message naming the open
+  // picture by its id, nothing stored again, and the viewer closes; its tile shows above the bubble.
+  // Control: Enter in the empty box sends nothing and the viewer stays open.
+  await click(...t[1].at);
+  await until(async () => (await seen()).open, 3000, 'the viewer').catch(() => {});
+  const sent0 = stub.sent.length, up0 = stub.uploads.length;
+  await ev(() => document.querySelector('[role=dialog].viewer .prompt')?.focus());
+  await key('Enter');
+  await new Promise((ok) => setTimeout(ok, 300));
+  const empty = { sent: stub.sent.length - sent0, ...(await seen()) };
+  await page.send('Input.insertText', { text: 'about this one' });
+  await key('Enter');
+  await until(() => stub.sent.length > sent0, 10000, 'the message about the picture').catch(() => {});
+  await until(async () => !(await seen()).open, 3000, 'the viewer to close').catch(() => {});
+  await new Promise((ok) => setTimeout(ok, 300));
+  const about = { sent: stub.sent.slice(sent0), uploads: stub.uploads.length - up0, ...(await seen()), last: await ev(() => ({ tiles: [...([...document.querySelectorAll('.turn-attached')].at(-1)?.querySelectorAll('.picture-tiles img') ?? [])].map((i) => i.getAttribute('src')), text: [...document.querySelectorAll('.bubble-user .bubble-text')].at(-1)?.textContent })) };
+  check('Enter in the viewer box posts one message whose attachments name the open picture\'s id (stored once already: no upload) and closes the viewer, its tile above the new bubble; control: an empty box sends nothing and the viewer stays open (the box was drawn only before)',
+    empty.sent === 0 && empty.open && about.sent.length === 1 && about.sent[0].content === 'about this one' && JSON.stringify(about.sent[0].attachments) === JSON.stringify([ids[1]]) && about.uploads === 0 && !about.open && about.last.tiles.length === 1 && about.last.tiles[0] === route(ids[1]) && about.last.text === 'about this one', { empty, about });
+
   stub.rows = [];
   ids.forEach((id) => stub.pictures.delete(`${session}/${id}`));
 }

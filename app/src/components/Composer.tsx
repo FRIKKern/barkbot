@@ -88,7 +88,8 @@ const holds = (a: Held, b: Held) => a.text === b.text && sameAll(a.pictures, b.p
  *  `onWords`: told the box's words each time they change ('' once sent or emptied). */
 // `sendWithCmd` (Settings > General, Send with ⌘↵): Enter adds a line and Command+Enter sends.
 // `spellCheck` false (Check spelling while typing off): Prompt is not spell checked.
-export function Composer({placeholder, onSend, disabled, start, beside, onDraft, onWords, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat}: {placeholder: string; onSend?: OnSend; disabled?: boolean; start?: ComposerStart; beside?: (why: string) => string; onDraft?: (draft: ComposerStart | null) => void; onWords?: (words: string) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean}) {
+// `wordsOnly` (the picture viewer's box): it sends words alone, so it takes no picture or file.
+export function Composer({placeholder, onSend, disabled, wordsOnly, start, beside, onDraft, onWords, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat}: {placeholder: string; onSend?: OnSend; disabled?: boolean; wordsOnly?: boolean; start?: ComposerStart; beside?: (why: string) => string; onDraft?: (draft: ComposerStart | null) => void; onWords?: (words: string) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean}) {
   const box = useRef<HTMLDivElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState(!!start?.draft)
@@ -209,13 +210,13 @@ export function Composer({placeholder, onSend, disabled, start, beside, onDraft,
       el.removeEventListener('input', after)
     }
   }, [])
-  // A disabled box (the picture viewer's) never takes Attach files: only the box that can send does.
+  // The picture viewer's box never takes Attach files: only the box that can send them does.
   useEffect(() => {
-    if (disabled) return
+    if (disabled || wordsOnly) return
     const open = () => chooser.current?.click()
     window.addEventListener(ATTACH_EVENT, open)
     return () => window.removeEventListener(ATTACH_EVENT, open)
-  }, [disabled])
+  }, [disabled, wordsOnly])
   // A file dropped beside the box is ignored: the browser would otherwise open it in the tab and
   // leave the page, losing the draft and the open conversation.
   useEffect(() => {
@@ -230,9 +231,9 @@ export function Composer({placeholder, onSend, disabled, start, beside, onDraft,
   // Pictures, text files and PDFs: what Barkpark stores for a conversation. Anything else is
   // refused here, with the reason, instead of failing after the send.
   const add = async (picked: File[]) => {
-    // A box that cannot send (the picture viewer's) takes no file from a drop or paste either, as it
-    // takes no Attach files: a chip or refusal there could never be sent. The event is still stopped.
-    if (disabled || !onSend) return
+    // A box that cannot send files (the picture viewer's) takes none from a drop or paste either, as
+    // it takes no Attach files: a chip or refusal there could never be sent. The event is still stopped.
+    if (disabled || wordsOnly || !onSend) return
     // A send's line stays, and turns (the box changes); a refusal from an earlier pick goes, once
     // no pick is still being read.
     if (!reading.current) unsay()

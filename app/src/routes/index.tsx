@@ -331,12 +331,13 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
     }
   }
 
-  // Answers why nothing was sent, if so (the composer then keeps the draft).
-  const send = async (text: string, pictures: Picture[] = [], files: WaitingFile[] = []): Promise<string | null> => {
+  // Answers why nothing was sent, if so (the composer then keeps the draft). `stored`: pictures this
+  // conversation already holds (the picture viewer's), named by id ahead of the rest.
+  const send = async (text: string, pictures: Picture[] = [], files: WaitingFile[] = [], stored: Outgoing[] = []): Promise<string | null> => {
     if (!chat.host) return NO_COMPUTER
     askToNotify()
     setFailedLine(null)
-    const outgoing: Outgoing[] = [...pictures.map((p) => ({data: p.data, name: p.name})), ...files.filter((f) => f.data).map((f) => ({data: f.data!, name: f.name, file: true}))]
+    const outgoing: Outgoing[] = [...stored, ...pictures.map((p) => ({data: p.data, name: p.name})), ...files.filter((f) => f.data).map((f) => ({data: f.data!, name: f.name, file: true}))]
     if (sessionId && convo.ready) return convo.send(text, outgoing)
     // A stream that gave up never opens again: answer at once, not after OPEN_MS as if reconnecting.
     if (sessionId && convo.stopped) return STOPPED_LISTENING
@@ -509,6 +510,9 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
   // While the open bot's turn runs (the fleet stream says working) the card reads Working; an
   // unreachable computer reads Unreachable whatever the stream last said.
   const computer = leaving ? '' : !online ? 'Unreachable' : state === 'working' ? 'Working' : 'Asleep'
+  // The picture viewer's box: its words go as one message with the open picture, by its id, through
+  // the same send (and its lines); not while the main box could not send either.
+  const sendAbout = !chat.host || waiting || leaving ? undefined : (text: string, id: string, called: string) => send(text, [], [], [{data: '', name: called, id}])
   return (
     <Shell
       scene={{bots: chat.bots, active: chat.botId, panelOpen: true, computer, seen: chat.host ? seen : null, voice, previews: openLine ? {...previews, [chat.botId]: openLine} : previews, prefs, onPref}}
@@ -521,6 +525,7 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
       workingBots={working}
       unreadBots={unread}
       library={leaving ? undefined : {bubbles: convo.bubbles, picture: convo.picture}}
+      onSendAbout={sendAbout}
       transcript={
         leaving ? (
           <div className="transcript" />
