@@ -39,3 +39,11 @@
 /* The conversation's own composer is not shown while the viewer is open (none in either capture);
    it keeps its room, so the conversation behind does not move. */
 .app[data-viewing] .convo > .composer-wrap { visibility: hidden; }
+/* Forced colours drop opacity and fills: the shown thumb differed only by those and its ring, so the
+   strip read as alike squares and the rounds as bare icons. The shown thumb gets a 2 Highlight outline,
+   the others a 1 text-colour edge, and the three rounds keep a 1 text-colour border. */
+@media (forced-colors: active) {
+  .viewer-round { border: 1px solid CanvasText; }
+  .viewer-thumb { border: 1px solid CanvasText; }
+  .viewer-thumb.on { outline: 2px solid Highlight; outline-offset: 1px; }
+}

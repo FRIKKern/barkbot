@@ -4,7 +4,8 @@
 // gives the switch a rule and a text-colour knob, and outlines the picked swatch, shape and voice.
 // Control: with no forced colours the switch has no border and the picks no outline, as captured.
 // The composer (composer.css) keeps a border on its round buttons and a waiting file card.
-// The pages are the oracle scenes /gate/oracle-settings, -new-bot-dialog, -voice-picker and -file-waiting.
+// The picture viewer (viewer.css) outlines its shown thumb and keeps a border on its round buttons.
+// The pages are the oracle scenes /gate/oracle-settings, -new-bot-dialog, -voice-picker, -file-waiting and -picture-viewer.
 export async function forcedColors({ check, precondition, ev, open, base, until, wait, page }) {
   const forced = (on) => page.send('Emulation.setEmulatedMedia', { media: '', features: [{ name: 'forced-colors', value: on ? 'active' : 'none' }] });
   const switches = () => ev(() => {
@@ -96,6 +97,27 @@ export async function forcedColors({ check, precondition, ev, open, base, until,
     const c2 = await composer();
     check('forced colours: a pressed mic has a Highlight border, an unpressed button does not',
       edged(c2.rounds[1]) && c2.rounds[1].color === c2.highlight && c2.rounds[0].color !== c2.highlight, c2);
+
+    // The picture viewer (oracle-picture-viewer, at 2 of 5; viewer.css): the shown thumb is outlined, the
+    // others are not, and Mark up, Download and Back to chat keep a border.
+    const viewer = () => ev(() => {
+      const line = (e) => { if (!e) return null; const cs = getComputedStyle(e); return { style: cs.outlineStyle, width: parseFloat(cs.outlineWidth) }; };
+      const edge = (e) => { const cs = getComputedStyle(e); return { width: parseFloat(cs.borderTopWidth), style: cs.borderTopStyle }; };
+      return { forced: matchMedia('(forced-colors: active)').matches, on: line(document.querySelector('.viewer-thumb.on')),
+        other: line(document.querySelector('.viewer-thumb:not(.on)')), rounds: [...document.querySelectorAll('.viewer-round')].map(edge) };
+    });
+    await forced(false);
+    await open(`${base}/gate/oracle-picture-viewer`);
+    await until(async () => { const v = await viewer(); return !!v.on && !!v.other && v.rounds.length === 3; }, 15000, 'the picture viewer').catch(() => {});
+    const p0 = await viewer();
+    precondition('the picture viewer is up with a shown thumb, another thumb and three round buttons', !!p0.on && !!p0.other && p0.rounds.length === 3 && !p0.forced, p0);
+    check('control: with no forced colours the shown thumb has no outline', !shown(p0.on), p0);
+    await forced(true);
+    await wait(150);
+    const p1 = await viewer();
+    precondition('forced colours are emulated on the viewer', p1.forced, p1);
+    check("forced colours: the viewer's shown thumb has an outline the others lack, and its three round buttons a visible border",
+      shown(p1.on) && !!p1.other && !shown(p1.other) && p1.rounds.length === 3 && p1.rounds.every(edged), p1);
   } finally {
     await page.send('Emulation.setEmulatedMedia', { media: '', features: [] });
   }
