@@ -21,6 +21,8 @@
 /* The stand-in face at 600 runs 2.2 narrower over the 25 letters of the captured question (191): +0.09 a letter. */
 .qcard-q span { letter-spacing: 0.24px; }
 .qcard-q.answered span { color: var(--ink-54); }
+/* Not read on the oracle: the bot's short tag for a question (its header), a muted chip above it. */
+.qcard-tag { display: inline-block; margin: 0 0 6px; padding: 1px 8px; border-radius: 8px; background-color: var(--wash-04); color: var(--ink-54); font-size: 11px; font-weight: 500; line-height: 16px; letter-spacing: 0.11px; }
 /* The choices: 8 around them, a row each, 40 tall and 1 apart (508, 549, 590), radius 16. */
 .qcard-rows { margin: 0; padding: 8px; display: flex; flex-direction: column; gap: 1px; }
 .ask-choice, .qcard-row { display: flex; align-items: flex-start; gap: 4px; min-height: 40px; padding: 7px; border: 1px solid transparent; border-radius: 16px; text-align: left; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; color: var(--ink); }
