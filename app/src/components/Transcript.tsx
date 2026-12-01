@@ -105,7 +105,7 @@ function Inline({text}: {text: string}) {
   )
 }
 
-type Block = {kind: 'p'; text: string} | {kind: 'pre'; text: string; lang?: string} | {kind: 'h'; level: 1 | 2 | 3; text: string} | {kind: 'hr'} | List | {kind: 'table'; head: string[]; rows: string[][]}
+type Block = {kind: 'p'; text: string} | {kind: 'pre'; text: string; lang?: string} | {kind: 'h'; level: 1 | 2 | 3; text: string} | {kind: 'hr'} | {kind: 'quote'; text: string} | List | {kind: 'table'; head: string[]; rows: string[][]}
 // A list item holds its words and the lists indented under it ("1. step" then "   - detail");
 // a "- [ ] " or "- [x] " item is a task, open or done ("[ ]" anywhere else stays text).
 type List = {kind: 'ul' | 'ol'; start: number; items: {text: string; lists: List[]; done?: boolean}[]}
@@ -117,6 +117,8 @@ const RULE = /^\s*\|(\s*:?-+:?\s*\|)+\s*$/
 // A "# ", "## " or "### " line is a heading; a line of only --- or *** is a rule.
 const HEAD = /^\s*(#{1,3}) +(.*?)\s*$/
 const HR = /^\s*(-{3,}|\*{3,})\s*$/
+// A run of "> " lines (or a bare ">") is one quote, its lines kept without the marks; a ">" mid-line stays text.
+const QUOTE = /^\s*>(?: (.*))?$/
 const cells = (line: string) => line.trim().slice(1, -1).split('|').map((c) => c.trim())
 // Paragraphs part at a blank line; a run of "- " or "1. " lines is a list; a ``` fence keeps its lines.
 function blocks(text: string): Block[] {
@@ -127,7 +129,7 @@ function blocks(text: string): Block[] {
   let open: {indent: number; list: List; add: (l: List) => void}[] = []
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
-    const kind = /^\s*```/.test(line) ? 'pre' : HEAD.test(line) ? 'h' : HR.test(line) ? 'hr' : ROW.test(line) && RULE.test(lines[i + 1] ?? '') ? 'table' : ITEM.ul.test(line) ? 'ul' : ITEM.ol.test(line) ? 'ol' : line === '' ? 'gap' : 'p'
+    const kind = /^\s*```/.test(line) ? 'pre' : HEAD.test(line) ? 'h' : HR.test(line) ? 'hr' : QUOTE.test(line) ? 'quote' : ROW.test(line) && RULE.test(lines[i + 1] ?? '') ? 'table' : ITEM.ul.test(line) ? 'ul' : ITEM.ol.test(line) ? 'ol' : line === '' ? 'gap' : 'p'
     if (kind === 'p') {
       if (para) para.text += `\n${line}`
       else out.push((para = {kind: 'p', text: line}))
@@ -140,6 +142,11 @@ function blocks(text: string): Block[] {
       out.push({kind: 'h', level: m[1].length as 1 | 2 | 3, text: m[2]})
     } else if (kind === 'hr') {
       out.push({kind: 'hr'})
+    } else if (kind === 'quote') {
+      const quoted: string[] = []
+      for (; i < lines.length && QUOTE.test(lines[i]); i++) quoted.push(QUOTE.exec(lines[i])![1] ?? '')
+      out.push({kind: 'quote', text: quoted.join('\n')})
+      i--
     } else if (kind === 'pre') {
       const end = lines.findIndex((l, j) => j > i && /^\s*```\s*$/.test(l))
       const stop = end < 0 ? lines.length : end
@@ -237,7 +244,7 @@ function ListView({list}: {list: List}) {
   return list.kind === 'ul' ? <ul>{items}</ul> : <ol start={list.start}>{items}</ol>
 }
 
-// A reply's paragraphs, headings, rules, lists, tables and code blocks, with its marks. Your own message stays as typed.
+// A reply's paragraphs, headings, rules, quotes, lists, tables and code blocks, with its marks. Your own message stays as typed.
 // A gate scene holds only paragraphs, so its heights still fall one to a paragraph.
 function Rich({text, heights}: {text: string; heights?: number[]}) {
   return (
@@ -251,6 +258,10 @@ function Rich({text, heights}: {text: string; heights?: number[]}) {
           createElement(`h${b.level}`, {key: i}, <Inline text={b.text} />)
         ) : b.kind === 'hr' ? (
           <hr key={i} />
+        ) : b.kind === 'quote' ? (
+          <blockquote key={i}>
+            <Inline text={b.text} />
+          </blockquote>
         ) : b.kind === 'pre' ? (
           <CodeBlock key={i} text={b.text} lang={b.lang} />
         ) : b.kind === 'table' ? (

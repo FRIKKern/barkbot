@@ -35,12 +35,14 @@
 .bubble-text p { margin: 0; }
 .bubble-text p + p { margin-top: 10px; }
 /* A reply's lists and code blocks keep the paragraphs' 10 apart; links open in a new tab (Transcript.tsx Rich). */
-.bubble-text :is(p, ul, ol, pre, .code-box, .table-box, h1, h2, h3, hr) + :is(p, ul, ol, pre, .code-box, .table-box, h1, h2, h3, hr) { margin-top: 10px; }
+.bubble-text :is(p, ul, ol, pre, .code-box, .table-box, h1, h2, h3, hr, blockquote) + :is(p, ul, ol, pre, .code-box, .table-box, h1, h2, h3, hr, blockquote) { margin-top: 10px; }
 /* A reply's # lines are bold headings a size step apart; a --- line is a thin rule. */
 .bubble-text :is(h1, h2, h3) { margin: 0; font-weight: 600; }
 .bubble-text h1 { font-size: 20px; line-height: 26px; }
 .bubble-text h2 { font-size: 18px; line-height: 24px; }
 .bubble-text h3 { font-size: 16px; line-height: 22px; }
+/* A reply's "> " lines: one quote, indented behind a thin left bar, in muted ink. */
+.bubble-text blockquote { margin: 0; padding-left: 10px; border-left: 2px solid rgb(245 245 245 / 0.24); color: var(--ink-66); }
 .bubble-text hr { margin: 0; border: 0; border-top: 0.5px solid rgb(245 245 245 / 0.16); }
 /* A reply's table scrolls inside the bubble: a wide one never widens it. */
 .bubble-text .table-box { max-width: 100%; overflow-x: auto; }
