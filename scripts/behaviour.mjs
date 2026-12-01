@@ -116,6 +116,7 @@ import { viewerEnds } from './lib/viewer-ends.mjs';
 import { waitingFileOpen } from './lib/waiting-file-open.mjs';
 import { dropAnywhere } from './lib/drop-anywhere.mjs';
 import { pastePlain } from './lib/paste-plain.mjs';
+import { pasteCells } from './lib/paste-cells.mjs';
 import { libraryItems } from './lib/library-items.mjs';
 import { shareCopy } from './lib/share-copy.mjs';
 import { headerThrough } from './lib/header-through.mjs';
@@ -1798,6 +1799,7 @@ else {
   await waitingFileOpen({ check, precondition, ev, open, base, until, stub, click });
   await dropAnywhere({ check, precondition, ev, open, base, until, stub });
   await pastePlain({ check, precondition, ev, open, base, until, stub });
+  await pasteCells({ check, precondition, ev, open, base, until, stub });
   await sourceFiles({ check, precondition, ev, open, base, until, stub });
   await waitingRows({ check, precondition, ev, open, base, until, stub });
   await libraryItems({ check, precondition, ev, open, base, until, stub, click, page, session: SESSION });
