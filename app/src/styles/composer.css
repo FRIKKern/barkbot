@@ -1,7 +1,8 @@
 /* Composer: the main column less 16 each side, up to 960 (600 at 1040, 840 at 1280, 920 panel
    closed, 960 at 1600: fixtures/states/oracle-{turn-1040,main-1280,panel-closed,main-1600}.json);
-   at least 44 high, radius 22, 16 from the bottom; border .1 -> .22 on focus in 150 ms. */
-.composer-wrap { padding: 0 16px 16px; display: flex; justify-content: center; position: relative; }
+   at least 44 high, radius 22, 16 from the bottom; border .1 -> .22 on focus in 150 ms. On a phone the
+   home bar's inset is added under it (env is 0 on a computer; scripts/lib/phone-height.mjs). */
+.composer-wrap { padding: 0 16px 16px; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); display: flex; justify-content: center; position: relative; }
 .picture-refused { font-size: 13px; line-height: 28px; color: rgb(255 140 120); }
 .composer-refused { position: absolute; left: 28px; right: 28px; bottom: calc(100% + 6px); display: flex; justify-content: center; pointer-events: none; }
 /* Scrolled up, Jump to latest (32 round, 12 above the box: transcript.css) takes that spot: the line sits 8 above it. */
