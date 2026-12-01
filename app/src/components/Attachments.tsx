@@ -6,6 +6,7 @@
 import {useContext} from 'react'
 import {FileName, PageMark} from './Cards'
 import {OpenViewer} from './Viewer'
+import {numberSame} from './fileNumbers'
 
 /** A picture waiting: its name, its bytes as base64 for the send, and what draws its thumbnail. */
 export type Picture = {name: string; data: string; src?: string}
@@ -40,15 +41,18 @@ export function Attachments({pictures, files, onRemovePicture, onRemoveFile}: {p
   const view = useContext(OpenViewer)
   const open = (i: number, from: HTMLElement) =>
     view?.({ids: pictures.map((_, j) => String(j)), names: pictures.map((p) => p.name), at: i, picture: (id) => pictures[Number(id)]?.src ?? null, from, waiting: true})
+  // Two waiting files of one name read numbered, as their cards will once sent (fileNumbers.ts);
+  // the remove button and the open keep the name as picked.
+  const shown = numberSame(files)
   return (
     <div className="composer-attachments" role="list" aria-label="Attachments">
       {files.map((f, i) => (
-        <div className="attach-file" role="listitem" aria-label={f.name} key={`f-${f.name}-${i}`}>
+        <div className="attach-file" role="listitem" aria-label={shown[i].name} key={`f-${f.name}-${i}`}>
           <section className="attach-file-box">
-            <button className="attach-file-open" aria-label={`Open ${f.name}`} onMouseDown={(e) => e.preventDefault()} onClick={() => f.data && openWaiting(f.name, f.data)}>
+            <button className="attach-file-open" aria-label={`Open ${shown[i].name}`} onMouseDown={(e) => e.preventDefault()} onClick={() => f.data && openWaiting(f.name, f.data)}>
               <PageMark />
               <span className="file-text">
-                <FileName name={f.name} />
+                <FileName name={shown[i].name} />
                 <span className="file-size">{f.size}</span>
               </span>
             </button>

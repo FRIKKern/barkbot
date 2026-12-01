@@ -95,6 +95,7 @@ import { copyCode } from './lib/copy-code.mjs';
 import { jumpLatest } from './lib/jump-latest.mjs';
 import { lineOverJump } from './lib/line-over-jump.mjs';
 import { fileNumbers } from './lib/file-numbers.mjs';
+import { fileNumbersEverywhere } from './lib/file-numbers-everywhere.mjs';
 import { sourceFiles } from './lib/source-files.mjs';
 import { waitingRows } from './lib/waiting-rows.mjs';
 import { openFiles } from './lib/open-files.mjs';
@@ -1791,6 +1792,7 @@ else {
   await headerThrough({ check, precondition, ev, open, base, until, stub });
   await shareFallback({ check, precondition, ev, open, base, until, stub });
   await fileNumbers({ check, precondition, ev, open, base, until, key, stub, page, click, path, port: CHROME_PORT, session: SESSION });
+  await fileNumbersEverywhere({ check, precondition, ev, open, base, until, stub, session: SESSION });
   await timeRows({ check, precondition, ev, open, base, until, wait, stub, page });
   await replyMarkdown({ check, precondition, ev, open, base, until, stub });
   await replyTable({ check, precondition, ev, open, base, until, stub });

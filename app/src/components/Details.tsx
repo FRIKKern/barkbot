@@ -8,6 +8,7 @@ import {useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type
 import type {Scene} from './Shell'
 import type {Bubble} from '../chat/useConversation'
 import {opened} from './Transcript'
+import {numberSame} from './fileNumbers'
 import {openWork} from '../chat/openWork'
 import {OpenViewer} from './Viewer'
 import {Icon} from './Composer'
@@ -147,7 +148,7 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
                   {shown.map((it) => {
                     // A picture opens in the viewer at its place in its message; a file as its card opens it.
                     const src = it.picture && picture?.(it.id ?? '')
-                    const href = !it.picture && it.id && picture ? opened(picture(it.id), it.name) : null
+                    const href = !it.picture && it.id && picture ? opened(picture(it.id), it.sent) : null
                     const press = it.picture
                       ? src && view && picture ? (e: MouseEvent<HTMLButtonElement>) => view({ids: it.bubble.images!, names: it.bubble.imageNames ?? [], kinds: it.bubble.imageKinds, at: it.at, picture, from: e.currentTarget}) : undefined
                       : href ? () => window.open(href, '_blank', 'noopener,noreferrer') : undefined
@@ -223,13 +224,19 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
 }
 
 // The conversation's pictures and files, newest first: later messages first, and within a message
-// its last item first. A picture is named as it was sent ("image" when it has no name).
-type LibraryItem = {key: string; name: string; id?: string; picture: boolean; bubble: Bubble; at: number}
+// its last item first. A picture is named as it was sent ("image" when it has no name). Files of one
+// message that share a name read numbered, as their cards do (fileNumbers.ts); `sent` is the name
+// as sent, which the file still opens and downloads under.
+type LibraryItem = {key: string; name: string; sent: string; id?: string; picture: boolean; bubble: Bubble; at: number}
 function libraryItems(bubbles: Bubble[]): LibraryItem[] {
   const all: LibraryItem[] = []
   for (const b of bubbles) {
-    ;(b.images ?? []).forEach((id, i) => all.push({key: `${b.key} p${i}`, name: b.imageNames?.[i] || 'image', id, picture: true, bubble: b, at: i}))
-    ;(b.files ?? []).forEach((f, i) => all.push({key: `${b.key} f${i}`, name: f.name, id: f.id, picture: false, bubble: b, at: i}))
+    ;(b.images ?? []).forEach((id, i) => {
+      const name = b.imageNames?.[i] || 'image'
+      all.push({key: `${b.key} p${i}`, name, sent: name, id, picture: true, bubble: b, at: i})
+    })
+    const files = b.files ?? []
+    numberSame(files).forEach((f, i) => all.push({key: `${b.key} f${i}`, name: f.name, sent: files[i].name, id: f.id, picture: false, bubble: b, at: i}))
   }
   return all.reverse()
 }
