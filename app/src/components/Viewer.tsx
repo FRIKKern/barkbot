@@ -40,6 +40,11 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   const [large, setLarge] = useState<string | null>(null)
   const [zoomAt, setZoomAt] = useState<number | null>(null)
   const zoomable = !!src && large === src
+  // A picture whose bytes did not load (the route answered 404 or 502, the link dropped) shows one
+  // plain line in the stage, not the browser's broken-image mark, and cannot be downloaded. Held for
+  // the picture shown only: stepping away and back asks for it again.
+  const [failed, setFailed] = useState<string | null>(null)
+  const broken = !!src && failed === src
   const zoomed = zoomable && zoomAt === at
   // A picture that no longer outgrows the stage lets go of its zoom too.
   const measure = (img: HTMLImageElement) => {
@@ -126,6 +131,7 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   // Leaving a picture lets go of its zoom, so coming back to it shows it fitted.
   useEffect(() => {
     setZoomAt((z) => (z === at ? z : null))
+    setFailed(null)
     if (!moved.current) { moved.current = true; return }
     setSaid(`${name}, ${at + 1} of ${total}`)
     root.current?.querySelector('.viewer-thumb.on')?.scrollIntoView({block: 'nearest', inline: 'nearest'})
@@ -144,7 +150,7 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   // Download: the picture by the same route its <img> loads (routes/api/chat.$id.attachments.$aid.ts),
   // saved under its name. The route serves only the four picture types, as themselves, nosniff.
   const download = () => {
-    if (!src) return
+    if (!src || broken) return
     const a = document.createElement('a')
     a.href = src
     a.download = saveName(name, viewing.kinds?.[at])
@@ -160,7 +166,7 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
           <button className="viewer-round" aria-label="Mark up image" aria-disabled="true">
             <Icon d="M10.5 3l2.5 2.5-7 7H3.5V10zM9 4.5L11.5 7" />
           </button>
-          <button className="viewer-round" aria-label="Download media" onClick={download}>
+          <button className="viewer-round" aria-label="Download media" onClick={download} disabled={broken}>
             <Icon d="M8 2.5V10M5 7l3 3 3-3M3 12.5h10" />
           </button>
           <button className="viewer-round" aria-label="Back to chat" onClick={shut}>
@@ -170,11 +176,14 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
       </div>
       <div className="viewer-media" role="group" aria-label={`Media ${at + 1} of ${total}`}>
         <div className={`viewer-stage${zoomed ? ' zoomed' : ''}`} ref={stageRef}>
-          {src && (
+          {broken ? (
+            <p className="viewer-broken">This picture could not be loaded</p>
+          ) : src && (
             <img
               src={src}
               alt={name}
               onLoad={(e) => measure(e.currentTarget)}
+              onError={() => setFailed(src)}
               {...(zoomable ? {
                 role: 'button',
                 tabIndex: 0,

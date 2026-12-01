@@ -16,6 +16,10 @@
 .viewer-media { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; padding: 72px 0 76px; background: rgb(0 0 0 / 0.95); }
 .viewer-stage { flex: 1; min-height: 0; width: 100%; display: grid; place-items: center; }
 .viewer-stage img { display: block; max-width: 100%; max-height: 100%; border-radius: 8px; }
+/* A picture that could not be loaded: one plain muted line in the stage's middle, no broken-image mark. */
+.viewer-broken { margin: 0; font-size: 14px; line-height: 20px; color: var(--ink-54); }
+/* Download for it is disabled: dimmed, no pointer. */
+.viewer-round:disabled { opacity: 0.4; cursor: default; }
 /* A picture's see-through parts show on a soft grey checkerboard (8 squares), clipped to its own box
    and radius, so dark lines on clear stay visible; an opaque picture covers it whole. */
 .viewer-stage img, .viewer-thumb img { background: repeating-conic-gradient(rgb(204 204 204) 0 25%, rgb(240 240 240) 0 50%) 0 0 / 16px 16px; }

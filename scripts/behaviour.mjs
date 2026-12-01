@@ -134,6 +134,7 @@ import { uploadShape } from './lib/upload-shape.mjs';
 import { hostsUnread } from './lib/hosts-unread.mjs';
 import { pictureViewer, pictureTwice, pictureLongName, pictureNoName, pictureZoom } from './lib/picture-viewer.mjs';
 import { viewerChecker } from './lib/viewer-checker.mjs';
+import { viewerBroken } from './lib/viewer-broken.mjs';
 import { zoomMiddle } from './lib/zoom-middle.mjs';
 import { pictureName } from './lib/picture-name.mjs';
 import { waitingViewer } from './lib/waiting-viewer.mjs';
@@ -1884,6 +1885,7 @@ else {
   await pictureViewer({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
   await viewerAnnounce({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
   await viewerEnds({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
+  await viewerBroken({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
   await pictureLongName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
   await pictureNoName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
   await pictureName({ check, base, stub, session: SESSION });
