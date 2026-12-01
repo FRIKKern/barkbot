@@ -289,6 +289,8 @@ const lost = (e: unknown) => !(e instanceof BarkparkError) || [502, 503, 504].in
  *  works in (freshId). */
 export const createBot = createServerFn({method: 'POST'})
   .validator((d: {name: unknown; shape?: unknown; colour?: unknown; retry?: unknown}) => {
+    // A null body read d.name and threw a TypeError, a bare 500; any non-object body is the shape line.
+    if (typeof d !== 'object' || d === null || Array.isArray(d)) throw new Error(MALFORMED)
     if (!validName(d.name)) throw new Error('a bot name is 1 to 200 characters')
     if (d.shape !== undefined && !validShape(d.shape)) throw new Error('that shape is not one of the shapes')
     if (d.colour !== undefined && !validColour(d.colour)) throw new Error('that colour is not one of the colours')
