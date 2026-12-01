@@ -18,7 +18,8 @@
 .composer.waiting .prompt { margin: 0 4px; }
 .composer.waiting .round { margin-top: 3px; }
 .prompt p { margin: 0; }
-.composer-attachments { grid-area: list; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+/* More than fit one row (a third file) wrap to a second row inside the box, never out of sight past its edge. */
+.composer-attachments { grid-area: list; display: flex; flex-wrap: wrap; gap: 8px; overflow-x: auto; scrollbar-width: none; }
 /* A picture: a 56 square on rgb 31, a 0.5 ring at 10%, radius 10; the picture fills it inside
    the ring. Its remove button shows with the pointer on it: 20 round, ink on the 2.5 corner. */
 .attach-pic { position: relative; flex: none; width: 56px; height: 56px; border-radius: 10px; border: 0.5px solid var(--wash-10); background-color: var(--bg-raised); }

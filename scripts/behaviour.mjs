@@ -91,6 +91,7 @@ import { jumpLatest } from './lib/jump-latest.mjs';
 import { lineOverJump } from './lib/line-over-jump.mjs';
 import { fileNumbers } from './lib/file-numbers.mjs';
 import { sourceFiles } from './lib/source-files.mjs';
+import { waitingRows } from './lib/waiting-rows.mjs';
 import { openFiles } from './lib/open-files.mjs';
 import { ownSessionDoors, ownSessionComposer, ownFleet } from './lib/own-session.mjs';
 import { fleetCursor } from './lib/fleet-cursor.mjs';
@@ -1763,6 +1764,7 @@ else {
   await dropAnywhere({ check, precondition, ev, open, base, until, stub });
   await pastePlain({ check, precondition, ev, open, base, until, stub });
   await sourceFiles({ check, precondition, ev, open, base, until, stub });
+  await waitingRows({ check, precondition, ev, open, base, until, stub });
   await libraryItems({ check, precondition, ev, open, base, until, stub, click, page, session: SESSION });
   await shareCopy({ check, precondition, ev, open, base, until, stub, session: SESSION });
   await shareFallback({ check, precondition, ev, open, base, until, stub });
