@@ -68,6 +68,7 @@ import { voiceLanguage } from './lib/voice-language.mjs';
 import { dictateKeys } from './lib/dictate-keys.mjs';
 import { settingsApply } from './lib/settings-apply.mjs';
 import { quietStream } from './lib/quiet-stream.mjs';
+import { turnEnds } from './lib/turn-ends.mjs';
 import { settingsLive } from './lib/settings-live.mjs';
 import { settingsDevice } from './lib/settings-device.mjs';
 import { PINNED_VERSION } from './lib/pinned-version.mjs';
@@ -1834,6 +1835,7 @@ else {
   const nbLine = await line();
   check('an item_started NotebookEdit with notebook_path /x/plot.ipynb shows Editing plot.ipynb on the working line', nbLine === 'Editing plot.ipynb', { nbLine });
   say('turn_completed');
+  await turnEnds({ check, ev, say, until, wait, line, replies });
 
   // Scroll while a reply lands (QUALITY.md's budget row): the oracle stays 0 pt from the bottom for
   // every frame of a long reply. Ours pins in Transcript.tsx's layout effect; a reader scrolled up stays put.

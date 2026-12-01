@@ -507,7 +507,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
           // The bot's computer has the answer: the card goes, the turn goes on.
           if (ev.native?.operation === 'answer_approval') setAsk(null)
           return
-        case 'turn_completed': {
+        case 'turn_completed':
+        case 'turn_interrupted': {
+          // A Stop from another client or the API ends the turn too: the line goes, its text lands.
           whole()
           text.current = null
           if (tail) rows()
@@ -518,12 +520,13 @@ export function useConversation(sessionId: string | null, transport: Transport =
         case 'error':
         case 'process_failed':
         case 'protocol_error':
+        case 'turn_failed':
           // Text the bot wrote before the failure lands, as it does before an ask; then the line.
           whole()
           text.current = null
           started = tail = spoke = false
           setAsk(null)
-          failure = typeof ev.error === 'string' ? ev.error : ev.error?.result ?? 'The run failed on the bot\'s computer'
+          failure = typeof ev.error === 'string' ? ev.error : typeof ev.native?.error === 'string' ? ev.native.error : ev.error?.result ?? 'The run failed on the bot\'s computer'
           setError(failure)
           return end()
       }
