@@ -15,6 +15,7 @@ import {inOrder} from '../chat/in-order'
 import {languageTags} from '../components/overlays/data'
 import {barkpark, besideOthers, SAFE_AGAIN, useConversation, type BotState, type Outgoing, type Transport} from '../chat/useConversation'
 import {useFleet} from '../chat/useFleet'
+import {TAB_ICON, TAB_ICON_UNREAD} from '../chat/tab-icon'
 
 // The bot, live: its computer and conversation come from Barkpark (loadChat). No made-up data:
 // with no computer enrolled, the page says so (D11).
@@ -359,12 +360,19 @@ function Home({chat, previews, state, working, unread, onOpened, unsaved, onPick
   // once, and it is saved to Barkpark, so a reload shows it too (loadChat reads it back).
   const [name, setName] = useState(chat.bot)
   // The browser tab names the open bot, with how many other bots have a reply not yet read (the
-  // rail's dots): '(2) Oracle · BarkBot'. Leaving the page puts the plain title back.
+  // rail's dots): '(2) Oracle · BarkBot', and its icon gains a dot. Leaving the page puts both back.
   const others = unread.filter((id) => id !== chat.botId).length
   useEffect(() => {
     document.title = `${others ? `(${others}) ` : ''}${name} · BarkBot`
   }, [name, others])
-  useEffect(() => () => void (document.title = 'BarkBot'), [])
+  useEffect(() => tabIcon(others ? TAB_ICON_UNREAD : TAB_ICON), [others])
+  useEffect(
+    () => () => {
+      document.title = 'BarkBot'
+      tabIcon(TAB_ICON)
+    },
+    [],
+  )
   // Plain lines when the name or the conversation was not saved (the page goes on). Kept apart, so a
   // saved name clears only its own line; either is shown in the same place.
   const [renameNote, setRenameNote] = useState<string | null>(null)
@@ -615,3 +623,6 @@ function Home({chat, previews, state, working, unread, onOpened, unsaved, onPick
   )
 }
 
+function tabIcon(href: string) {
+  document.querySelector<HTMLLinkElement>('link[rel=icon]')?.setAttribute('href', href)
+}
