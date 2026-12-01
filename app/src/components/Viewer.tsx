@@ -41,10 +41,25 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   const [zoomAt, setZoomAt] = useState<number | null>(null)
   const zoomable = !!src && large === src
   const zoomed = zoomable && zoomAt === at
+  // A picture that no longer outgrows the stage lets go of its zoom too.
   const measure = (img: HTMLImageElement) => {
     const stage = img.parentElement
-    setLarge(stage && (img.naturalWidth > stage.clientWidth || img.naturalHeight > stage.clientHeight) ? img.getAttribute('src') : null)
+    const fits = !stage || (img.naturalWidth <= stage.clientWidth && img.naturalHeight <= stage.clientHeight)
+    setLarge(fits ? null : img.getAttribute('src'))
+    if (fits) setZoomAt(null)
   }
+  // The stage follows the window, so a resize asks again whether the shown picture outgrows it.
+  const stageRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const stage = stageRef.current
+    if (!stage || typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(() => {
+      const img = stage.querySelector('img')
+      if (img?.complete && img.naturalWidth) measure(img)
+    })
+    watch.observe(stage)
+    return () => watch.disconnect()
+  }, [])
   const zoom = () => {
     if (zoomable) setZoomAt(zoomed ? null : at)
   }
@@ -147,7 +162,7 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
         </div>
       </div>
       <div className="viewer-media" role="group" aria-label={`Media ${at + 1} of ${total}`}>
-        <div className={`viewer-stage${zoomed ? ' zoomed' : ''}`}>
+        <div className={`viewer-stage${zoomed ? ' zoomed' : ''}`} ref={stageRef}>
           {src && (
             <img
               src={src}

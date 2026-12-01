@@ -281,7 +281,7 @@ export async function pictureNoName({ check, precondition, ev, open, base, until
 // pixel size in a stage that scrolls, a second press fits it again, and moving to another picture
 // lets go of the zoom. Control: a 100x100 picture is no button and a press leaves it as it was.
 // (Pictures did not zoom before: the img stayed fitted and the stage did not scroll.)
-export async function pictureZoom({ check, precondition, ev, open, base, until, key, stub, click, session }) {
+export async function pictureZoom({ check, precondition, ev, open, base, until, key, stub, click, session, page }) {
   const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
   const crc = (b) => { let c = 0xffffffff; for (const x of b) c = crcTable[(c ^ x) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
   const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
@@ -338,6 +338,23 @@ export async function pictureZoom({ check, precondition, ev, open, base, until, 
   await settle('large.png');
   const again = await seen();
   check('the large picture, zoomed when the strip moved away, shows fitted on coming back to it', left?.width === 2000 && again?.alt === 'large.png' && again.width < 2000 && !again.scrolls && again.label === 'Zoom in', { left, again });
+  // A resize asks again: at 1600 wide the 2000x1500 picture outgrows the stage (Zoom in); at 2400x2000
+  // the stage (2312 x about 1740) holds it, so it is no button; narrowed back, Zoom in returns.
+  // (It was measured once, on load: the button stayed at 2400.)
+  const size = (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: false });
+  const resized = (want) => until(async () => { const v = await seen(); return v && want(v); }, 3000, 'the resize').catch(() => {}).then(seen);
+  try {
+    await size(1600, 900);
+    const at1600 = await resized((v) => v.role === 'button');
+    await size(2400, 2000);
+    const wide = await resized((v) => v.role === null);
+    await size(1600, 900);
+    const narrow = await resized((v) => v.role === 'button');
+    check('a resize: the 2000x1500 picture is "Zoom in" at 1600 wide, no button at 2400x2000 where it fits, and "Zoom in" again back at 1600',
+      at1600?.alt === 'large.png' && at1600.label === 'Zoom in' && wide?.alt === 'large.png' && wide.role === null && wide.label === null && wide.width === 2000 && narrow?.label === 'Zoom in' && narrow.width < 2000, { at1600, wide, narrow });
+  } finally {
+    await page.send('Emulation.clearDeviceMetricsOverride');
+  }
   await key('Escape');
   stub.rows = [];
   ids.forEach((id) => stub.pictures.delete(`${session}/${id}`));

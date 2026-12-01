@@ -1621,7 +1621,7 @@ else {
   await pictureViewer({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
   await pictureLongName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
   await pictureNoName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
-  await pictureZoom({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
+  await pictureZoom({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
   await waitingViewer({ check, precondition, ev, open, base, until, key, stub, click });
   await libraryItems({ check, precondition, ev, open, base, until, stub, click, page, session: SESSION });
   await shareCopy({ check, precondition, ev, open, base, until, stub, session: SESSION });
