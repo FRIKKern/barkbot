@@ -20,22 +20,27 @@ export function askToNotify() {
 }
 
 // The open notification of each bot, by tag. A newer one of the same tag replaces the older (the
-// browser does that); the page coming back to the front closes them all.
+// browser does that); the page coming back to the front closes them all: a hidden tab shown again,
+// or a window that stayed visible behind another app taking the focus back.
 const openNotes = new Map<string, Notification>()
 let watching = false
+
+function closeAll() {
+  for (const n of openNotes.values()) {
+    try {
+      n.close()
+    } catch {}
+  }
+  openNotes.clear()
+}
 
 function closeOnReturn() {
   if (watching) return
   watching = true
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) return
-    for (const n of openNotes.values()) {
-      try {
-        n.close()
-      } catch {}
-    }
-    openNotes.clear()
+    if (!document.hidden) closeAll()
   })
+  window.addEventListener('focus', closeAll)
 }
 
 // Shown only while the page is away and permission is granted; a click brings the tab forward.
