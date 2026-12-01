@@ -34,6 +34,9 @@ export type Scene = {
   /** The bot's computer's name as Barkpark lists it, for Settings > Computer's device row (the live
    *  page; gate scenes give none and keep the captured placeholder). */
   computerName?: string | null
+  /** This BarkBot's own address (the live page's origin), which Get mobile draws as a code to scan;
+   *  gate scenes give none and keep the plain frame. */
+  address?: string
   /** The Voice chat card: the voice and its speed (one row on 1.2.3, "Helix 1.0x"), the language. */
   voice?: {voice: string; speed: number; language: string}
   tab?: 'activity' | 'library'

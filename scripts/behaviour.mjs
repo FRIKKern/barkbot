@@ -60,6 +60,7 @@ import { connectEscape } from './lib/connect-escape.mjs';
 import { connectCats } from './lib/connect-cats.mjs';
 import { panelNarrow } from './lib/panel-narrow.mjs';
 import { popupOpens } from './lib/popup-opens.mjs';
+import { mobileCode } from './lib/mobile-code.mjs';
 import { railMain } from './lib/rail-main.mjs';
 import { prefsShape } from './lib/prefs-shape.mjs';
 import { railMany } from './lib/rail-many.mjs';
@@ -797,6 +798,7 @@ await panelNarrow({ check, precondition, ev, open, base, click, wait, until, pag
 // ── A control that says it opens something opens it (aria-haspopup, task-b4c296c9fce46e06) ──
 console.log('Behaviour · every aria-haspopup control opens what it names');
 await popupOpens({ check, precondition, ev, open, base, click, key, wait, until });
+// Get mobile's code of this BarkBot's address is checked on the live page, so with the stand-in: mobileCode (lib/mobile-code.mjs), beside copyCode.
 
 // ── Rename persists: the live page (/) saves the name to Barkpark (task-c3e0bc88ce28833d) ─────
 // Grok keeps a renamed bot's name across a restart. Ours saves it as a Barkpark pref on Enter or
@@ -1947,6 +1949,8 @@ else {
   await copyCode({ check, precondition, ev, open, base, until, stub, key });
   await touchCopy({ check, precondition, ev, open, base, until, wait, stub, page });
   await copyNoNames({ check, precondition, ev, open, base, until, stub });
+  console.log("Behaviour · Get mobile draws a QR code of the page's address and Copy link copies it; the gate scene keeps the plain frame");
+  await mobileCode({ check, precondition, ev, open, base, until, click });
   await replyNotify({ check, precondition, ev, open, base, until, wait, stub, say, page });
   await notifyCloseFocus({ check, precondition, ev, open, base, until, wait, stub, say, page });
   await askNotifyFocus({ check, precondition, ev, open, base, until, wait, stub, say, page });
