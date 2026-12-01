@@ -12,6 +12,7 @@ import { boxCases, boxElements } from './lib/box-cases.mjs';
 import { turnTraces } from './lib/turn-traces.mjs';
 import { EXCEPTIONS, exception, judged } from './lib/versions.mjs';
 import { guardBeforeSend } from './lib/host-guard.mjs';
+import { notOurs } from './lib/cancel-own.mjs';
 import { cardCases, sceneCard } from './lib/cards.mjs';
 import { hostedNote, CLOCKS } from './lib/gate-b-hosted.mjs';
 import { pickByLabel } from './lib/hover-label.mjs';
@@ -224,6 +225,33 @@ for (const [name, seen, bubbles, w, expect] of [
     if (!hit) return;
     rule('host guard', 1);
     if (!(i > from && i < to)) fail(`host guard: scripts/turn-live.mjs:${i + 1} sends by ${hit[0]} outside sendText, so no check before the send guards it`);
+  });
+}
+
+// The live cancel check interrupts only its own turn (scripts/lib/cancel-own.mjs): another client's
+// message sent while it waited, with a turn started and no text yet, is not its to stop. Every
+// interrupt POST in cancel-live.mjs follows that test within two lines, the no-text branch too.
+{
+  const M = 'the check message', other = { role: 'user', content: 'another client' }, own = { role: 'user', content: M };
+  const before = [{ role: 'user', content: 'old' }];
+  for (const [name, a, ours] of [
+    ['its message alone, a turn started', { starts: 1, ended: null, users: [...before, own] }, true],
+    ['its message by source_markdown', { starts: 1, ended: null, users: [...before, { role: 'user', source_markdown: M }] }, true],
+    ['another client sent after it, a turn started, no text', { starts: 1, ended: null, users: [...before, own, other] }, false],
+    ['another client sent before it, a turn started, no text', { starts: 1, ended: null, users: [...before, other, own] }, false],
+    ['another client sent instead of it', { starts: 1, ended: null, users: [...before, other] }, false],
+    ['no turn started', { starts: 0, ended: null, users: [...before, own] }, false],
+    ['a turn already ended', { starts: 1, ended: { type: 'turn_completed' }, users: [...before, own] }, false],
+  ]) {
+    rule('cancel owns its turn', 1);
+    const why = notOurs({ ...a, users0: before.length, message: M });
+    if ((why === null) !== ours) fail(`cancel owns its turn: ${name}: ${why === null ? 'ours' : `not ours (${why})`}, not ${ours ? 'ours' : 'not ours'}`);
+  }
+  const lines = read('scripts/cancel-live.mjs').split('\n');
+  lines.forEach((l, i) => {
+    if (/^\s*\/\//.test(l) || !/\/interrupt`/.test(l)) return;
+    rule('cancel owns its turn', 1);
+    if (!lines.slice(Math.max(0, i - 2), i + 1).some((x) => /await whyNotOurs\(\)/.test(x))) fail(`cancel owns its turn: scripts/cancel-live.mjs:${i + 1} posts an interrupt with no whyNotOurs() test just before it`);
   });
 }
 

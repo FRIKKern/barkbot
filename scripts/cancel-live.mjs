@@ -14,6 +14,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { path } from './lib/data.mjs';
 import { barkparkLive } from './lib/barkpark-live.mjs';
+import { notOurs } from './lib/cancel-own.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : null);
@@ -120,28 +121,27 @@ let t0 = 0;
 
 t0 = Date.now();
 await call(`/v1/chat/sessions/${encodeURIComponent(SESSION)}/messages`, { method: 'POST', body: JSON.stringify({ content: MESSAGE }) });
+// Ours to stop: a turn started since the send and none ended, and the conversation's newest user
+// row is this check's message, the only one added since it began. Both interrupts below ask first.
+const whyNotOurs = async () => notOurs({ starts: seen.filter((x) => x[1] === 'turn_started').length, ended, users0, users: await userRows(), message: MESSAGE });
 const timeout = (ms) => new Promise((ok) => setTimeout(() => ok('timeout'), ms));
 const textWait = await Promise.race([textOnce, closedOnce, timeout(TEXT_MS)]);
 if (textWait === 'closed') stopWith(closedLine());
 if (textWait === 'timeout') {
-  // A turn that started after the send is this check's own (the conversation was idle before it):
-  // stop it, or it keeps counting on the computer and the next run finds the conversation busy.
+  // This check's own turn, by the same test as below, is stopped, or it keeps counting on the
+  // computer and the next run finds the conversation busy; a turn another client sent is left alone.
   let stopped = ended ? `the turn already ended (${ended.type}), nothing to interrupt` : 'no turn started, nothing to interrupt';
   if (seen.some((s) => s[1] === 'turn_started') && !ended) {
-    stopped = await bp.call(`/v1/chat/sessions/${encodeURIComponent(SESSION)}/interrupt`, { method: 'POST', body: '{}' })
+    const why = await whyNotOurs();
+    stopped = why ? `not interrupted, the running turn may not be ours: ${why}` : await bp.call(`/v1/chat/sessions/${encodeURIComponent(SESSION)}/interrupt`, { method: 'POST', body: '{}' })
       .then(() => 'its turn interrupted', (e) => `its turn could not be interrupted: ${e.message}`);
   }
   stopWith(`no text within ${TEXT_MS / 1000} s (event kinds: ${kinds()}); ${stopped}`);
 }
 await new Promise((ok) => setTimeout(ok, 1500)); // let the reply run a little
 const busy = children();
-// Ours to stop: a turn started since the send and none ended, and the conversation's newest user
-// row is this check's message, the only one added since it began.
-const starts = seen.filter((x) => x[1] === 'turn_started').length;
-const users = await userRows();
-const newest = users.at(-1);
-if (starts < 1 || ended) stopWith(`the running turn may not be ours: ${starts} turn_started since the send, ${ended ? 'and a turn already ended' : 'none ended'}`);
-if (users.length !== users0 + 1 || (newest?.content ?? newest?.source_markdown) !== MESSAGE) stopWith(`the running turn may not be ours: ${users.length - users0} user message(s) added since the check began, the newest ${newest ? 'not' : 'none'} this check's`);
+const why = await whyNotOurs();
+if (why) stopWith(`the running turn may not be ours: ${why}`);
 const textBefore = textChars, sentAt = Date.now();
 await call(`/v1/chat/sessions/${encodeURIComponent(SESSION)}/interrupt`, { method: 'POST', body: '{}' });
 const endWait = await Promise.race([endOnce, closedOnce, timeout(END_MS)]);
