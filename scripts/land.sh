@@ -63,5 +63,9 @@ node scripts/build-check.mjs   # a production build carries no test hook (BARKBO
 npm run -s check
 [ "${DRY:-}" = 1 ] && { echo "land: dry run, rebased and checked; not pushed"; exit 0; }
 git push -q --force-with-lease -u origin "$branch"
-gh pr view "$branch" >/dev/null 2>&1 || gh pr create --fill --base main --head "$branch" >/dev/null
-echo "land: $branch is on origin/main + pushed; PR: $(gh pr view "$branch" --json url -q .url)"
+# gh pr view also finds an earlier landing's merged or closed PR: only an OPEN one is reused.
+state=$(gh pr view "$branch" --json state -q .state 2>/dev/null || true)
+[ "$state" = OPEN ] || gh pr create --fill --base main --head "$branch" >/dev/null
+url=$(gh pr list --head "$branch" --state open --json url -q '.[0].url')
+[ -n "$url" ] || { echo "land: $branch is pushed but has no open pull request" >&2; exit 1; }
+echo "land: $branch is on origin/main + pushed; PR: $url"
