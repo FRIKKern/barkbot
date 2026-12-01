@@ -88,6 +88,7 @@ import { createLost } from './lib/create-lost.mjs';
 import { retryAdopt } from './lib/retry-adopt.mjs';
 import { shiftEnter } from './lib/shift-enter.mjs';
 import { promptRecall } from './lib/prompt-recall.mjs';
+import { promptHistory } from './lib/prompt-history.mjs';
 import { longDraft } from './lib/long-draft.mjs';
 import { voiceInput } from './lib/voice-input.mjs';
 import { voiceErrors } from './lib/voice-errors.mjs';
@@ -498,10 +499,11 @@ const windowFocus = async (on) => { await page.send('Emulation.setFocusEmulation
 // Loaded is not live: a cold dev server can take seconds more to hydrate (seen 2026-11-14: 3.4 s
 // after load on a first page), and a page read before React owns it fails on what it never ran.
 const hydrated = (what) => until(() => ev(() => { const a = document.querySelector('.app'); return document.readyState === 'complete' && !!a && Object.keys(a).some((k) => k.startsWith('__reactFiber$')); }), 30000, what);
-// Unsent words are kept in the browser (barkbot.draft.<bot id>): each open starts with none, so one
-// check's unsent words never wait in a later check's Prompt. reload() keeps them (words-reload.mjs).
+// Unsent words (barkbot.draft.<bot id>) and sent ones (barkbot.sent.<bot id>, what Up brings back) are
+// kept in the browser: each open starts with none, so one check's words never wait in a later check's
+// Prompt. reload() keeps them (words-reload.mjs, prompt-history.mjs).
 async function open(url) {
-  await ev(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.draft.')) localStorage.removeItem(k); } catch {} }).catch(() => {});
+  await ev(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.draft.') || k.startsWith('barkbot.sent.')) localStorage.removeItem(k); } catch {} }).catch(() => {});
   await page.send('Page.navigate', { url });
   await hydrated(url);
   await wait(500);
@@ -1992,8 +1994,8 @@ else {
   // The failure line goes once the bot starts its next turn (a send from another tab, a retry that works).
   say('turn_started'); say('item_started', textItem); say('text_delta', { native: { delta: 'It works now.' } }); say('item_completed', textItem); say('turn_completed');
   await until(async () => (await replies()).length > 3, 5000, 'the next turn\'s reply').catch(() => {});
-  const after = { replies: await replies(), line: await ev(() => document.querySelector('.chat-error')?.textContent ?? null) };
-  check('an error event then a turn_started and a reply leave no failure line (control: the line showed before, and a refused answer\'s line stays)', /failed on purpose/.test(cutShort.line ?? '') && after.replies.length === 4 && after.replies[3] === 'It works now.' && after.line === null, after);
+  const recovered = { replies: await replies(), line: await ev(() => document.querySelector('.chat-error')?.textContent ?? null) };
+  check('an error event then a turn_started and a reply leave no failure line (control: the line showed before, and a refused answer\'s line stays)', /failed on purpose/.test(cutShort.line ?? '') && recovered.replies.length === 4 && recovered.replies[3] === 'It works now.' && recovered.line === null, recovered);
 
   // The bot's own summary of the turn (Barkpark #26296: event runtime, kind status, once a turn
   // after turn_started and before the first text): the working line says it, as plain words.
@@ -3560,6 +3562,9 @@ else {
 
   console.log('Behaviour · Up in an empty Prompt brings back the last sent message (the live page)');
   await promptRecall({ check, precondition, ev, open, base, page, wait, until, stub, key, clearPrompt, host, session, freshStore });
+
+  console.log('Behaviour · Up and Down in an empty Prompt walk the messages sent to that bot, kept after a reload (the live page)');
+  await promptHistory({ check, precondition, ev, open, reload, base, page, wait, until, stub, key, clearPrompt, host, session, freshStore });
 
   console.log('Behaviour · A long draft grows the composer up to a limit, then Prompt scrolls (the live page)');
   await longDraft({ check, precondition, ev, open, base, page, wait, until, stub, clearPrompt, host, session, freshStore });

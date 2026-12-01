@@ -610,7 +610,7 @@ function Home({chat, previews, state, working, unread, onOpened, unsaved, onPick
           </div>
         )
       }
-      composer={<Composer placeholder={placeholderFor(name, convo.ask)} onSend={send} disabled={!chat.host || !!waiting || leaving} key={stored === null ? 'page' : 'stored'} start={kept ?? draft ?? (stored === null ? undefined : {draft: stored, focus: true})} onDraft={(d) => onDraft(chat.botId, d)} onWords={(w) => keepWords(chat.botId, w)} beside={besideOthers} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} onVoiceChat={toggleVoiceChat} voiceChat={voiceChat} />}
+      composer={<Composer placeholder={placeholderFor(name, convo.ask)} onSend={send} disabled={!chat.host || !!waiting || leaving} key={stored === null ? 'page' : 'stored'} start={kept ?? draft ?? (stored === null ? undefined : {draft: stored, focus: true})} onDraft={(d) => onDraft(chat.botId, d)} onWords={(w) => keepWords(chat.botId, w)} historyKey={chat.botId} beside={besideOthers} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} onVoiceChat={toggleVoiceChat} voiceChat={voiceChat} />}
     />
   )
 }

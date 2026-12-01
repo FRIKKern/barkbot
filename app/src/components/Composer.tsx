@@ -6,6 +6,7 @@ import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'reac
 import {Keys, Tooltip, useHover} from './tips'
 import {Attachments, type Picture, type WaitingFile} from './Attachments'
 import {fileSize} from '../chat/useConversation'
+import {addSent, readSent} from '../chat/sent-history'
 
 export type {Picture, WaitingFile} from './Attachments'
 const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
@@ -105,7 +106,7 @@ const holds = (a: Held, b: Held) => a.text === b.text && sameAll(a.pictures, b.p
 // `sendWithCmd` (Settings > General, Send with ⌘↵): Enter adds a line and Command+Enter sends.
 // `spellCheck` false (Check spelling while typing off): Prompt is not spell checked.
 // `wordsOnly` (the picture viewer's box): it sends words alone, so it takes no picture or file.
-export function Composer({placeholder, onSend, disabled, wordsOnly, start, beside, onDraft, onWords, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat}: {placeholder: string; onSend?: OnSend; disabled?: boolean; wordsOnly?: boolean; start?: ComposerStart; beside?: (why: string) => string; onDraft?: (draft: ComposerStart | null) => void; onWords?: (words: string) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean}) {
+export function Composer({placeholder, onSend, disabled, wordsOnly, start, beside, onDraft, onWords, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey}: {placeholder: string; onSend?: OnSend; disabled?: boolean; wordsOnly?: boolean; start?: ComposerStart; beside?: (why: string) => string; onDraft?: (draft: ComposerStart | null) => void; onWords?: (words: string) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
   const box = useRef<HTMLDivElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState(!!start?.draft)
@@ -176,8 +177,11 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
   // before what came back from a later one, so two sends on their way at once read back in the order
   // they were sent, whichever answer comes first; what was typed or attached since stays after them.
   const sends = useRef(0)
-  // The words of the last message sent from this box: Up in an empty box brings them back to edit.
-  const lastSent = useRef('')
+  // The messages sent from this box, newest first (kept in the browser by historyKey, else for the
+  // page's life): Up in an empty box brings back older ones, Down newer ones, as a shell's history does.
+  // `walk` is the place in that list the box shows; typing anything else leaves the walk.
+  const sentKept = useRef<Record<string, string[]>>({})
+  const walk = useRef<number | null>(null)
   const unsentFrom = useRef(new WeakMap<object, number>())
   const back = <T extends object>(now: T[], sent: T[], n: number): T[] => {
     sent.forEach((x) => unsentFrom.current.set(x, n))
@@ -428,7 +432,8 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
     setDraft(false)
     const sent = {pictures, files}
     const n = ++sends.current
-    if (text) lastSent.current = text
+    walk.current = null
+    if (text) sentKept.current[historyKey ?? ''] = addSent(historyKey, sentKept.current[historyKey ?? ''] ?? [], text)
     setPictures([])
     setFiles([])
     setWords('')
@@ -526,20 +531,34 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
               e.preventDefault()
               submit()
             }
-            // Up in an empty box with nothing waiting brings back the last sent words, caret at the end;
-            // a box holding words moves the caret as before.
-            if (e.key === 'ArrowUp' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.nativeEvent.isComposing && !recognizer.current &&
-              lastSent.current && !pictures.length && !files.length && !e.currentTarget.innerText.trim()) {
-              e.preventDefault()
+            // Up in an empty box with nothing waiting brings back the last sent words, caret at the end,
+            // and Up again the one sent before; Down walks back to newer ones and then to an empty box.
+            // A box holding words of its own moves the caret as before.
+            if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.nativeEvent.isComposing && !recognizer.current &&
+              !pictures.length && !files.length) {
               const el = e.currentTarget
-              const p = document.createElement('p')
-              p.textContent = lastSent.current
-              el.replaceChildren(p)
-              setDraft(true)
-              setWords(read(el))
-              const sel = window.getSelection()
-              sel?.selectAllChildren(el)
-              sel?.collapseToEnd()
+              const list = readSent(historyKey, sentKept.current[historyKey ?? ''] ?? [])
+              const now = read(el)
+              const at = walk.current !== null && list[walk.current] === now ? walk.current : !now ? -1 : null
+              const to = at === null ? null : e.key === 'ArrowUp' ? (at + 1 < list.length ? at + 1 : null) : at >= 0 ? at - 1 : null
+              if (to !== null) {
+                e.preventDefault()
+                walk.current = to >= 0 ? to : null
+                if (to < 0) {
+                  el.replaceChildren()
+                  setDraft(false)
+                  setWords('')
+                } else {
+                  const p = document.createElement('p')
+                  p.textContent = list[to]
+                  el.replaceChildren(p)
+                  setDraft(true)
+                  setWords(read(el))
+                  const sel = window.getSelection()
+                  sel?.selectAllChildren(el)
+                  sel?.collapseToEnd()
+                }
+              } else if (at !== null && at >= 0) e.preventDefault() // the oldest kept: Up stays on it
             }
           }}
         />
