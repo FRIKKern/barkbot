@@ -1,6 +1,6 @@
 // Connect apps, look only (fixtures/states/oracle-connect-apps.json, Grok Bot 1.3.0, decision 0011; first built on 1.2.3). Nothing here acts
-// outside the page (0005): Open and Connect do nothing yet, Close and Escape close the view, the
-// search and a category narrow the apps shown (All with an empty query is the capture), with one
+// outside the page (0005): Open and Connect do nothing yet, Close and Escape close the view (an Escape in a
+// search with words empties it first, the view open), the search and a category narrow the apps shown (All with an empty query is the capture), with one
 // line when none is left. The connected count is a length only in the fixture (O2), so a placeholder bar.
 //
 // `today` is the day the Calendar tile shows (the oracle's tile shows the current day): a scene
@@ -112,7 +112,17 @@ export function ConnectApps({onClose, today}: {onClose?: () => void; today?: str
               <div className="ca-search-row">
                 <div className="ca-search">
                   <Icon d="M7 2.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zM10.25 10.25L13.5 13.5" />
-                  <input role="combobox" aria-expanded="false" aria-label="Search across apps and skills" placeholder="Search across apps and skills" value={query} onChange={(e) => setQuery(e.target.value)} />
+                  <input role="combobox" aria-expanded="false" aria-label="Search across apps and skills" placeholder="Search across apps and skills" value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      // Escape empties a search first and keeps the view; on an empty field it closes the view
+                      // (the overlay host's Escape). An input method's Escape drops its word only.
+                      if (e.key !== 'Escape' || e.nativeEvent.isComposing || query === '') return
+                      e.preventDefault()
+                      e.stopPropagation()
+                      setQuery('')
+                    }}
+                  />
                 </div>
                 <button className="ca-templates">
                   <span className="ca-templates-icon">

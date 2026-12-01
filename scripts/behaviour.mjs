@@ -41,6 +41,7 @@ import { settingsOpens } from './lib/settings-opens.mjs';
 import { settingsEmpty } from './lib/settings-empty.mjs';
 import { forcedColors } from './lib/forced-colors.mjs';
 import { connectFilter } from './lib/connect-filter.mjs';
+import { connectEscape } from './lib/connect-escape.mjs';
 import { panelNarrow } from './lib/panel-narrow.mjs';
 import { popupOpens } from './lib/popup-opens.mjs';
 import { railMain } from './lib/rail-main.mjs';
@@ -662,6 +663,8 @@ await tipEscape({ check, precondition, ev, open, base, wait, until, key, windowF
 // ── Connect apps: the search and a category narrow the apps shown (oracle-connect-apps) ──
 console.log('Behaviour · Connect apps search and categories narrow the list (oracle-connect-apps)');
 await connectFilter({ check, precondition, ev, open, base, until, key, type });
+console.log('Behaviour · Escape in Connect apps search empties it first; a second Escape closes the view');
+await connectEscape({ check, precondition, ev, open, base, click, until, key, type, wait, windowFocus });
 
 // ── Below 800 no panel is drawn; a press still opens it (oracle-main-720, -790, -800 on 1.3.0) ──
 console.log('Behaviour · below 800 the panel is not drawn until pressed open (oracle-main-720)');
