@@ -2,7 +2,7 @@
 // sent, the pictures sent. Read on the oracle 1.0.3 (fixtures/states/oracle-ask-choice,
 // -choice-answered, -file-sent, -pictures-sent; Gate A card cases, scripts/lib/cards.mjs).
 // Numbers in styles/cards.css.
-import {useContext, useState} from 'react'
+import {useContext, useState, type KeyboardEvent} from 'react'
 import {OpenViewer} from './Viewer'
 import type {Answers, Question} from '../chat/useConversation'
 
@@ -67,6 +67,16 @@ export function QuestionCard({bot, questions, locked, onChoose}: {bot: string; q
       return {...p, [q.question]: q.multi ? (had.includes(label) ? had.filter((x) => x !== label) : [...had, label]) : [label]}
     })
   }
+  // A choice's letter pressed with the focus in a question presses that choice, as a click does
+  // (no modifier, not composing, not held). Prompt is outside the card, so its keys never reach here.
+  const letterKey = (q: Question) => (e: KeyboardEvent) => {
+    if (locked || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat || e.nativeEvent.isComposing || e.defaultPrevented) return
+    const i = e.key.length === 1 ? LETTERS.indexOf(e.key.toUpperCase()) : -1
+    const o = q.options[i]
+    if (!o) return
+    e.preventDefault()
+    press(q, o.label)
+  }
   const chosen = direct && locked ? picked[questions[0].question]?.[0] : undefined
   if (chosen) {
     const i = questions[0].options.findIndex((o) => o.label === chosen)
@@ -76,7 +86,7 @@ export function QuestionCard({bot, questions, locked, onChoose}: {bot: string; q
     <div className="ask qcard" role="group" aria-label={`${bot} asks you something`}>
       <section className="qcard-box">
         {questions.map((q) => (
-          <fieldset className="ask-question" key={q.question} disabled={locked} aria-label={q.question}>
+          <fieldset className="ask-question" key={q.question} disabled={locked} aria-label={q.question} onKeyDown={letterKey(q)}>
             <Head question={q.question} />
             <form className="qcard-rows" aria-label={q.question} onSubmit={(e) => e.preventDefault()}>
               {q.options.map((o, i) => {
