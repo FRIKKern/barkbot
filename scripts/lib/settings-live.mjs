@@ -58,7 +58,7 @@ export async function settingsLive({ check, precondition, ev, open, base, click,
   // Updates shows this build, and claims nothing it cannot know.
   // The app runs with BARKBOT_VERSION pinned (behaviour.mjs), so the page must show that value.
   const build = PINNED_VERSION;
-  check("Settings > Updates on the live page shows the app's own build as its version (BARKBOT_VERSION, pinned here to 0000000), not Grok's 1.2.3, and does not say \"You're up to date\" (nothing checks)", updates.head === 'Updates' && updates.version === build && !/up to date/i.test(updates.status ?? ''), { ...updates, build });
+  check("Settings > Updates on the live page shows the app's own build as its version (BARKBOT_VERSION, pinned here to 0000000), not Grok's 1.2.3, and does not say \"You're up to date\" before Check for updates is pressed (updates-check.mjs)", updates.head === 'Updates' && updates.version === build && !/up to date/i.test(updates.status ?? ''), { ...updates, build });
 
   // A computer Barkpark never heard from: no time is made up.
   const never = await page(null);

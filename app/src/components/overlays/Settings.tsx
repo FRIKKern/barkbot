@@ -11,9 +11,9 @@ import {Bar, GroupHead, PlainRow, Select, SettingRow, Switch, SwitchState, chevr
 import {pages} from './SettingsPages'
 import type {Prefs} from '../../chat/settings'
 
-// The General switches that act, by label: their positions are the account's kept ones (prefs) and
+// The switches that act (General's two, Updates' Automatic updates), by label: their positions are the account's kept ones (prefs) and
 // a flip saves one (onPref). The rest only flip, for the dialog's life.
-const kept: Record<string, keyof Prefs> = {'Send with ⌘↵': 'sendWithCmdEnter', 'Check spelling while typing': 'spellCheck'}
+const kept: Record<string, keyof Prefs> = {'Send with ⌘↵': 'sendWithCmdEnter', 'Check spelling while typing': 'spellCheck', 'Automatic updates': 'autoUpdates'}
 
 const sectionIcons: Record<string, string> = {
   General:

@@ -1,10 +1,12 @@
 // Settings pages beside General (item F14: oracle-settings-computer, -permissions, -updates, Grok Bot 1.3.0, decision 0011; first built on 1.2.3).
-// Look only: the switches toggle; the selects, Update, Reset, Add rule and Check for Updates do
-// nothing yet (0005). Open apps opens Connect apps (onApps). Nothing here installs, updates or resets anything.
+// Look only: the switches toggle; the selects, Update, Reset and Add rule do nothing yet (0005).
+// Open apps opens Connect apps (onApps); Check for updates asks the server which build it runs
+// (chat/version.ts). Nothing here installs, updates or resets anything.
 import {useEffect, useState, type ReactNode} from 'react'
 import {Icon} from '../Composer'
 import {SETTINGS, fit} from './fit'
 import {ago} from './ago'
+import {checkForUpdate, updateWords, type Update} from '../../chat/version'
 import {Bar, DescRow, Group, PillButton, PlainRow, Select, Switch, info} from './SettingsParts'
 
 /** What a page draws from the live page: `seen`, when Barkpark last heard from the bot's computer;
@@ -150,6 +152,14 @@ function PermissionsPage({onApps}: PageProps) {
 }
 
 function UpdatesPage() {
+  // Before a check, a placeholder of the captured length (a gate scene keeps it); then Checking…
+  // while the server is asked, then its answer: up to date, or a newer build with Reload.
+  const [update, setUpdate] = useState<Update | 'checking' | null>(null)
+  const check = () => {
+    if (update === 'checking') return
+    setUpdate('checking')
+    void checkForUpdate().then(setUpdate)
+  }
   return (
     <Group title="Grok Bot updates">
       <DescRow label="Automatic updates" desc={{width: 312.2}}>
@@ -167,14 +177,28 @@ function UpdatesPage() {
               <Icon d="M4 2.5h6l2.5 2.5v8.5H4zM6 8h4.5M6 10.5h4.5" />
             </span>
           </div>
-          {/* Grok says "You're up to date" here. Nothing checks for updates yet (0005), so nothing may
-              claim it: a placeholder of the captured length. */}
           <span className="set-uptodate">
-            <Bar w={105} />
+            {update === null ? (
+              <Bar w={105} />
+            ) : update === 'checking' ? (
+              'Checking…'
+            ) : (
+              <>
+                {updateWords(update)}
+                {update.state === 'newer' && (
+                  <>
+                    {' '}
+                    <button className="link" onClick={() => location.reload()}>
+                      Reload
+                    </button>
+                  </>
+                )}
+              </>
+            )}
           </span>
         </div>
         <div>
-          <PillButton text="Check for updates" />
+          <PillButton text="Check for updates" onClick={check} />
         </div>
       </div>
     </Group>
