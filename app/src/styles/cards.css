@@ -22,6 +22,10 @@
 .qcard-q span { letter-spacing: 0.24px; }
 .qcard-q.answered span { color: var(--ink-54); }
 /* The choices: 8 around them, a row each, 40 tall and 1 apart (508, 549, 590), radius 16. */
+/* An Allow/Deny answered: one row, its detail's first line muted under it (not read on the oracle). */
+.decided-box { padding: 10px 16px; }
+.decided-what { margin: 0; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; color: var(--ink-66); }
+.decided-detail { margin: 0; font-size: 13px; line-height: 18px; color: var(--ink-54); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qcard-rows { margin: 0; padding: 8px; display: flex; flex-direction: column; gap: 1px; }
 .ask-choice, .qcard-row { display: flex; align-items: flex-start; gap: 4px; min-height: 40px; padding: 7px; border: 1px solid transparent; border-radius: 16px; text-align: left; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; color: var(--ink); }
 /* Not read on the oracle: a press shows where it lands. */

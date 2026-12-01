@@ -32,8 +32,19 @@ function Choice({letter, label, note, picked}: {letter: string; label: string; n
   )
 }
 
-/** An answered question: the question dimmed, only the chosen row, its square filled (oracle-choice-answered). */
-export function AnsweredCard({question, letter, label}: {question: string; letter: string; label: string}) {
+/** An answered question: the question dimmed, only the chosen row, its square filled (oracle-choice-answered).
+ *  With `decision`, an Allow/Deny the person answered: one row, "You allowed: run a command", the first
+ *  line of its detail muted under it (not read on the oracle). */
+export function AnsweredCard({question, letter, label, decision, detail}: {question: string; letter: string; label: string; decision?: 'allowed' | 'denied'; detail?: string | null}) {
+  if (decision)
+    return (
+      <div className="qcard decided-card" role="group" aria-label={`You ${decision}: ${question}`}>
+        <section className="qcard-box decided-box">
+          <p className="decided-what">{`You ${decision}: ${question}`}</p>
+          {detail && <p className="decided-detail">{detail}</p>}
+        </section>
+      </div>
+    )
   return (
     <div className="qcard" role="group" aria-label={question}>
       <section className="qcard-box">

@@ -23,8 +23,9 @@ export type Bubble = {
   /** Text files and PDFs sent with the message, by name and size: shown as a file card above its words.
    *  `id`: Barkpark's attachment id, so the card opens the file (a gate scene's cards have none). */
   files?: {id?: string; name: string; size: string}[]
-  /** A question the person answered, shown as its card in place of a bubble (gate scenes; the live page clears an ask once answered). */
-  answered?: {question: string; letter: string; label: string}
+  /** A question the person answered, shown as its card in place of a bubble. With `decision`, an
+   *  Allow/Deny answered: `question` is what was asked for, `detail` its first line (no letter or label). */
+  answered?: {question: string; letter: string; label: string; decision?: 'allowed' | 'denied'; detail?: string | null}
   /** When the message was written (ISO): Barkpark's inserted_at for a stored row, the page's clock for
    *  one it shows before its row comes. The transcript draws a time row by it (Transcript.tsx laterRow). */
   at?: string
@@ -149,6 +150,9 @@ function answeredCards(questions: Question[], answers: Record<string, unknown>):
 // Each answered card is keyed by its ask and its place, so the live answer and Barkpark's stored
 // row of it (replayed on every stream open) are one card, never two.
 const answeredBubbles = (id: string, cards: NonNullable<Bubble['answered']>[], at: string): Bubble[] => cards.map((c, i) => ({key: `answered-${id}-${i}`, role: 'assistant', text: '', answered: c, at}))
+// An Allow/Deny answered, as one card: what was asked for and the first line of its detail.
+const decidedCard = (ask: Ask, decision: 'allowed' | 'denied'): NonNullable<Bubble['answered']> =>
+  ({question: ask.what, letter: '', label: '', decision, detail: ask.detail?.split('\n').find((l) => l.trim())?.trim() ?? null})
 const withNew = (all: Bubble[], more: Bubble[]) => {
   const fresh = more.filter((b) => !all.some((x) => x.key === b.key))
   return fresh.length ? [...all, ...fresh] : all
@@ -410,6 +414,13 @@ export function useConversation(sessionId: string | null, transport: Transport =
         const cards = answeredCards(questionsOf(meta.input), meta.answers as Record<string, unknown>)
         const at = typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? m.inserted_at : new Date().toISOString()
         if (cards.length) setBubbles((all) => withNew(all, answeredBubbles(meta.request_id as string, cards, at)))
+        return
+      }
+      // An Allow/Deny already answered: its card, once, by the same key as the live answer's.
+      if (['approval', 'plan'].includes(m.role) && (meta?.approval_status === 'allowed' || meta?.approval_status === 'denied') && typeof meta.request_id === 'string' && meta.tool_name !== 'AskUserQuestion') {
+        const at = typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? m.inserted_at : new Date().toISOString()
+        const card = decidedCard(askOf(meta.request_id, String(meta.tool_name ?? 'a tool'), meta.input), meta.approval_status)
+        setBubbles((all) => withNew(all, answeredBubbles(meta.request_id as string, [card], at)))
         return
       }
       if (['approval', 'plan', 'question'].includes(m.role) && meta?.approval_status === 'pending' && typeof meta.request_id === 'string')
@@ -711,12 +722,15 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const id = ask.id
       setAsk((a) => (a?.id === id ? {...a, answering: decision} : a))
       setError(null)
+      // Once the bot's computer has it, the ask leaves one card saying what was let through or refused.
+      answered.current = {id, cards: [decidedCard(ask, decision === 'allow' ? 'allowed' : 'denied')]}
       try {
         const r = (await transport.answer(sessionId, id, decision)) as {unsure?: string} | undefined
         if (typeof r?.unsure !== 'string') return
         setAsk((a) => (a?.id === id ? {...a, answering: null} : a))
         setError(mayHaveReached(r.unsure))
       } catch (e) {
+        if (answered.current?.id === id) answered.current = null
         setAsk((a) => (a?.id === id ? {...a, answering: null} : a))
         setError(`Your answer did not reach the bot: ${e instanceof Error ? e.message : String(e)}`)
       }
