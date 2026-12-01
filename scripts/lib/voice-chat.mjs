@@ -57,13 +57,23 @@ export async function voiceChat({ check, precondition, ev, open, base, until, wa
   check('a markdown reply is spoken without its marks, one utterance per sentence: "**Done**, see [the page](https://x)" is "Done, see the page."',
     md.map((s) => s.text).join('|') === 'Done, see the page.|Then run this:|code block.|It takes a minute!' && md.every((s) => s.rate === 1.5 && s.lang === 'da-DK'), { md });
 
+  // The voices not loaded yet (Chrome's first reply after a load) and a speech object with no
+  // voiceschanged event: the reply is still spoken, one utterance per sentence.
+  await ev(() => { const s = window.speechSynthesis; s.getVoices = () => []; delete s.addEventListener; });
+  await reply('Voices are loading. Still spoken.');
+  await until(async () => (await spoken() ?? []).filter((s) => typeof s === 'object').length >= 1 + md.length + 2, 3000, 'the reply spoken without voices').catch(() => {});
+  const early = (await spoken() ?? []).filter((s) => typeof s === 'object').slice(1 + md.length);
+  check('with no voices loaded yet and a kept voice, a reply is still spoken: two sentences are two utterances at the bot\'s rate and language',
+    early.map((s) => s.text).join('|') === 'Voices are loading.|Still spoken.' && early.every((s) => s.rate === 1.5 && s.lang === 'da-DK'), { early });
+  await ev(() => { window.speechSynthesis.getVoices = () => [{ name: 'Alpha', lang: 'en-US' }]; });
+
   // A second press turns it off: it stops speaking, and the next reply is not read.
   await press();
   await wait(200);
   await reply('Quiet again.');
   const again = { pressed: await pressed(), spoken: await spoken() };
   const saidAgain = (again.spoken ?? []).filter((s) => typeof s === 'object');
-  check('a second press on Start voice chat stops the speaking and the next reply is not read', again.pressed !== 'true' && again.spoken?.includes('cancel') && saidAgain.length === 1 + md.length, again);
+  check('a second press on Start voice chat stops the speaking and the next reply is not read', again.pressed !== 'true' && again.spoken?.includes('cancel') && saidAgain.length === 1 + md.length + early.length, again);
 
   before.forEach((v, k) => (v === undefined ? stub.prefs.delete(k) : stub.prefs.set(k, v)));
   stub.rows = [];
