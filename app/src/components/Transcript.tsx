@@ -77,10 +77,11 @@ const words = (n: number, before: boolean, after: boolean) => {
 const heightStyle = (h?: number) => (h ? {height: h, overflow: 'hidden' as const} : undefined)
 
 // A reply's marks: **bold**, `code`, and links ([words](url), <url> or a bare http(s) address) that
-// open in a new tab; any other scheme (javascript:, data:) stays text. A backslash before a
+// open in a new tab; a picture ![alt](url) is a link of its alt words ('image' when empty), never an
+// img. Any other scheme (javascript:, data:) stays text. A backslash before a
 // punctuation mark (\*, \_) shows the mark alone. A bare address keeps a (...) pair inside it
 // (wiki/Bash_(Unix_shell)) but ends before a ) it did not open, as in "(see https://example.com/a)".
-const MARK = /(\\[!-\/:-@\[-`{-~]|\*\*[^*]+\*\*|`[^`]+`|\[[^\]\n]+\]\([^)\s]+\)|<https?:\/\/[^\s<>]+>|https?:\/\/(?:[^\s<>()]|\([^\s<>()]*\))*(?:[^\s<>().,;:!?'"]|\([^\s<>()]*\)))/
+const MARK = /(\\[!-\/:-@\[-`{-~]|\*\*[^*]+\*\*|`[^`]+`|!\[[^\]\n]*\]\([^)\s]+\)|\[[^\]\n]+\]\([^)\s]+\)|<https?:\/\/[^\s<>]+>|https?:\/\/(?:[^\s<>()]|\([^\s<>()]*\))*(?:[^\s<>().,;:!?'"]|\([^\s<>()]*\)))/
 const web = (url: string) => /^https?:\/\//i.test(url)
 const link = (href: string, words: string, key: number) => (
   <a key={key} href={href} target="_blank" rel="noopener noreferrer">
@@ -96,8 +97,8 @@ function Inline({text}: {text: string}) {
         if (auto) return link(auto[1], auto[1], j)
         if (part.startsWith('**') && part.endsWith('**') && part.length > 4) return <strong key={j}>{part.slice(2, -2)}</strong>
         if (part.startsWith('`') && part.endsWith('`') && part.length > 2) return <code key={j}>{part.slice(1, -1)}</code>
-        const md = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(part)
-        if (md && web(md[2])) return link(md[2], md[1], j)
+        const md = /^!?\[([^\]]*)\]\(([^)\s]+)\)$/.exec(part)
+        if (md && web(md[2])) return link(md[2], md[1] || 'image', j)
         if (!md && web(part)) return link(part, part, j)
         return <Fragment key={j}>{part}</Fragment>
       })}

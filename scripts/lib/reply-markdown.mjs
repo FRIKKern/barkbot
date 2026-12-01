@@ -26,6 +26,8 @@ export async function replyMarkdown({ check, precondition, ev, open, base, until
     'a \\*star\\* and <https://example.com/x>',
     '',
     'Read https://en.wikipedia.org/wiki/Bash_(Unix_shell) (see https://example.com/a).',
+    '',
+    'A picture: ![diagram](https://example.com/d.png) and ![](https://example.com/e.png).',
   ].join('\n');
   stub.rows = [
     { seq: 1, role: 'user', source_markdown: '- my own line\n[mine](https://example.com/mine)' },
@@ -45,6 +47,7 @@ export async function replyMarkdown({ check, precondition, ev, open, base, until
       pre: a ? [...a.querySelectorAll('pre')].map((x) => x.textContent) : [],
       text: a?.textContent ?? '',
       em: a ? a.querySelectorAll('em').length : 0,
+      imgs: a ? a.querySelectorAll('img').length : 0,
       mine: u ? { text: u.textContent, links: u.querySelectorAll('a').length, items: u.querySelectorAll('li').length } : null,
     };
   });
@@ -58,13 +61,16 @@ export async function replyMarkdown({ check, precondition, ev, open, base, until
       && JSON.stringify(r.ul) === '["first point","second point"]' && JSON.stringify(r.ol) === '["step one","step two"]'
       && JSON.stringify(r.pre) === JSON.stringify(['line one\n  line two']) && !r.text.includes('```'), { r });
   check('a bare link keeps a (...) pair inside it, and one wrapped in parentheses ends before the )',
-    JSON.stringify(web.slice(3).map((l) => l.href)) === JSON.stringify(['https://en.wikipedia.org/wiki/Bash_(Unix_shell)', 'https://example.com/a'])
+    JSON.stringify(web.slice(3, 5).map((l) => l.href)) === JSON.stringify(['https://en.wikipedia.org/wiki/Bash_(Unix_shell)', 'https://example.com/a'])
       && r.text.includes('(see https://example.com/a).'), { r });
   check('a stored reply of - a / indented continuation / - b is one ul of 2 li, the first holding both lines',
     JSON.stringify(r.uls.slice(1)) === JSON.stringify([['a\nwhich goes on here', 'b']]) && !r.paras.some((t) => t.includes('which goes on here')), { r });
-  check('control: a javascript: link stays text, no link', r.links.length === 5 && !r.links.some((l) => /^javascript:/i.test(l.href ?? '')) && r.text.includes('[one](javascript:alert(1))'), { r });
+  check('control: a javascript: link stays text, no link', r.links.length === 7 && !r.links.some((l) => /^javascript:/i.test(l.href ?? '')) && r.text.includes('[one](javascript:alert(1))'), { r });
   check('an escaped mark shows without its backslash and an <https://...> link without its brackets',
     r.text.includes('a *star* and https://example.com/x') && !r.text.includes('\\') && !r.text.includes('<https') && r.em === 0, { r });
+  check('a picture ![alt](url) shows as a link of its alt words (image when empty), no ! and no img',
+    JSON.stringify(web.slice(5).map((l) => [l.href, l.text])) === JSON.stringify([['https://example.com/d.png', 'diagram'], ['https://example.com/e.png', 'image']])
+      && r.text.includes('A picture: diagram and image.') && !r.text.includes('!') && r.imgs === 0, { r });
   check('control: your own message stays as typed (no list, no link)', r.mine?.links === 0 && r.mine?.items === 0 && r.mine?.text === '- my own line\n[mine](https://example.com/mine)', { r });
   stub.rows = [];
 }
