@@ -101,9 +101,11 @@ function Inline({text}: {text: string}) {
 }
 
 type Block = {kind: 'p'; text: string} | {kind: 'pre'; text: string} | {kind: 'h'; level: 1 | 2 | 3; text: string} | {kind: 'hr'} | List | {kind: 'table'; head: string[]; rows: string[][]}
-// A list item holds its words and the lists indented under it ("1. step" then "   - detail").
-type List = {kind: 'ul' | 'ol'; start: number; items: {text: string; lists: List[]}[]}
+// A list item holds its words and the lists indented under it ("1. step" then "   - detail");
+// a "- [ ] " or "- [x] " item is a task, open or done ("[ ]" anywhere else stays text).
+type List = {kind: 'ul' | 'ol'; start: number; items: {text: string; lists: List[]; done?: boolean}[]}
 const ITEM = {ul: /^\s*[-*+] (.*)$/, ol: /^\s*(\d+)[.)] (.*)$/}
+const TASK = /^\[([ xX])\] (.*)$/
 // A table: "| a | b |" lines, the first with a "|---|---|" line under it; without that line they stay text.
 const ROW = /^\s*\|.*\|\s*$/
 const RULE = /^\s*\|(\s*:?-+:?\s*\|)+\s*$/
@@ -149,7 +151,8 @@ function blocks(text: string): Block[] {
       i--
     } else if (kind === 'ul' || kind === 'ol') {
       const m = ITEM[kind].exec(line)!
-      const item: List['items'][number] = {text: kind === 'ul' ? m[1] : m[2], lists: []}
+      const task = kind === 'ul' ? TASK.exec(m[1]) : null
+      const item: List['items'][number] = task ? {text: task[2], lists: [], done: task[1] !== ' '} : {text: kind === 'ul' ? m[1] : m[2], lists: []}
       const list: List = {kind, start: kind === 'ol' ? Number(m[1]) : 1, items: [item]}
       const indent = /^\s*/.exec(line)![0].length
       while (open.length > 1 && open.at(-1)!.indent > indent) open.pop()
@@ -210,10 +213,12 @@ function CodeBlock({text}: {text: string}) {
   )
 }
 
-// A list, with the lists indented under an item drawn inside that item.
+// A list, with the lists indented under an item drawn inside that item. A task item draws its box
+// (not an input: the bot's list is not the person's to tick).
 function ListView({list}: {list: List}) {
   const items = list.items.map((t, j) => (
-    <li key={j}>
+    <li key={j} className={t.done === undefined ? undefined : 'task'}>
+      {t.done !== undefined && <span className="task-box" role="img" aria-label={t.done ? 'Done' : 'Not done'} data-done={t.done || undefined} />}
       <Inline text={t.text} />
       {t.lists.map((l, k) => (
         <ListView key={k} list={l} />

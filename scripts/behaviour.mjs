@@ -60,6 +60,7 @@ import { replyMarkdown } from './lib/reply-markdown.mjs';
 import { replyTable } from './lib/reply-table.mjs';
 import { replyHeadings } from './lib/reply-headings.mjs';
 import { replyNestedList } from './lib/reply-nested-list.mjs';
+import { replyTasks } from './lib/reply-tasks.mjs';
 import { copyCode } from './lib/copy-code.mjs';
 import { jumpLatest } from './lib/jump-latest.mjs';
 import { fileNumbers } from './lib/file-numbers.mjs';
@@ -1630,6 +1631,7 @@ else {
   await replyTable({ check, precondition, ev, open, base, until, stub });
   await replyHeadings({ check, precondition, ev, open, base, until, stub });
   await replyNestedList({ check, precondition, ev, open, base, until, stub });
+  await replyTasks({ check, precondition, ev, open, base, until, stub });
   await copyCode({ check, precondition, ev, open, base, until, stub });
   await replyNotify({ check, precondition, ev, open, base, until, wait, stub, say, page });
   await voiceChat({ check, precondition, ev, open, base, until, wait, stub, say });

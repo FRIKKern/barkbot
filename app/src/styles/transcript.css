@@ -48,6 +48,11 @@
 .bubble-text :is(th, td) { padding: 4px 10px; border: 0.5px solid rgb(245 245 245 / 0.16); text-align: left; vertical-align: top; }
 .bubble-text th { font-weight: 600; }
 .bubble-text :is(ul, ol) { margin: 0; padding-left: 22px; }
+/* A task item ("- [ ]", "- [x]"): a drawn box where its bullet was, ticked when done (Transcript.tsx ListView). */
+.bubble-text li.task { list-style: none; }
+.bubble-text .task-box { display: inline-block; position: relative; box-sizing: border-box; width: 14px; height: 14px; margin: 0 8px 0 -22px; vertical-align: -2px; border: 1px solid rgb(245 245 245 / 0.4); border-radius: 4px; }
+.bubble-text .task-box[data-done] { background: rgb(245 245 245 / 0.16); }
+.bubble-text .task-box[data-done]::after { content: ''; position: absolute; left: 4px; top: 1px; width: 3px; height: 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
 .bubble-text a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .bubble-text pre { margin: 0; padding: 8px 10px; border-radius: 8px; background: rgb(245 245 245 / 0.04); overflow-x: auto; white-space: pre; }
 .bubble-text pre code { padding: 0; background: none; border-radius: 0; }
