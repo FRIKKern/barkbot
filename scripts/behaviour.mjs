@@ -62,6 +62,7 @@ import { openWork } from './lib/open-work.mjs';
 import { streamReopen } from './lib/stream-reopen.mjs';
 import { computerWorking } from './lib/computer-working.mjs';
 import { suggestedHide } from './lib/suggested-hide.mjs';
+import { replyNotify } from './lib/reply-notify.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : null);
@@ -1582,6 +1583,7 @@ else {
   await timeRows({ check, precondition, ev, open, base, until, wait, stub, page });
   await replyMarkdown({ check, precondition, ev, open, base, until, stub });
   await copyCode({ check, precondition, ev, open, base, until, stub });
+  await replyNotify({ check, precondition, ev, open, base, until, wait, stub, say });
   await openWork({ check, precondition, ev, open, base, until, stub });
   [notePath, zipPath, binPath].forEach((x) => rmSync(x, { force: true }));
 

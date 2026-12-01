@@ -7,6 +7,7 @@ import {computerOnline, createBot, loadChat, renameBot, startChat, type Chat} fr
 import {CreateRetry} from '../chat/create-unsure'
 import {saveLook} from '../chat/looks'
 import {lastMessage, oneLine} from '../chat/previews'
+import {askToNotify, notifyReply} from '../chat/notify'
 import {loadSettings, saveSetting, type Prefs} from '../chat/settings'
 import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '../chat/voice'
 import {languageTags} from '../components/overlays/data'
@@ -299,6 +300,7 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
   // Answers why nothing was sent, if so (the composer then keeps the draft).
   const send = async (text: string, pictures: Picture[] = [], files: WaitingFile[] = []): Promise<string | null> => {
     if (!chat.host) return NO_COMPUTER
+    askToNotify()
     setFailedLine(null)
     const outgoing: Outgoing[] = [...pictures.map((p) => ({data: p.data, name: p.name})), ...files.filter((f) => f.data).map((f) => ({data: f.data!, name: f.name, file: true}))]
     if (sessionId && convo.ready) return convo.send(text, outgoing)
@@ -381,6 +383,16 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
       })
     }
   }, [waiting, convo.ready, convo.send])
+  // A reply heard live (no seq: not a stored row, not a replay) while the page is hidden shows a
+  // desktop notification, once per bubble (chat/notify.ts); a click comes back to this bot.
+  const told = useRef(new Set<string>())
+  useEffect(() => {
+    for (const b of convo.bubbles) {
+      if (b.role !== 'assistant' || told.current.has(b.key)) continue
+      told.current.add(b.key)
+      if (b.seq === undefined && !b.answered) notifyReply(name, b.text, () => void navigate({to: '/', search: {bot: chat.botId}}))
+    }
+  }, [convo.bubbles])
   // Its stream gives up for good while the message waits: it can never go, so it is answered at once
   // with the stop line (as a send after the stop is), not after OPEN_MS as if still reconnecting.
   // A held pick is taken back, as for any other reason it was not sent: this page shows the line.
