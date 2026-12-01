@@ -241,6 +241,21 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
   const typed = useRef({text: '', at: 0})
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const box = (e.target as Element).closest('[role=menu], [role=listbox]')
+    // In a modal, Tab from its last control goes to its first and Shift+Tab from its first (or the
+    // dialog itself) to its last: the rest of the window is inert, so Tab would leave for the
+    // browser's own bar. The controls are found as Viewer.tsx's wrap finds them.
+    if (!box && modal && e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      const dialog = (e.target as Element).closest<HTMLElement>('[role=dialog]')
+      if (!dialog) return
+      const all = [...dialog.querySelectorAll<HTMLElement>('button, [href], input, textarea, select, [contenteditable=true], [tabindex]')].filter((x) => x.tabIndex >= 0 && !x.hasAttribute('disabled') && x.getClientRects().length > 0)
+      if (all.length === 0) return
+      const at = e.target as HTMLElement
+      if (e.shiftKey ? at === all[0] || at === dialog : at === all[all.length - 1]) {
+        e.preventDefault()
+        ;(e.shiftKey ? all[all.length - 1] : all[0]).focus()
+      }
+      return
+    }
     if (!box) return
     // Tab and Shift+Tab are held in an open menu or list, as the oracle's Radix menus do: nothing
     // makes the page inert for these, so Tab would walk out and leave the menu open behind.
