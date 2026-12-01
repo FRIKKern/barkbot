@@ -30,6 +30,13 @@
 .viewer-stage img[role=button] { cursor: zoom-in; }
 .viewer-stage.zoomed { overflow: auto; }
 .viewer-stage.zoomed img { max-width: none; max-height: none; margin: auto; cursor: zoom-out; }
+/* Any picture zooms in steps (+ - 0, Command+scroll, a pinch): drawn at its fitted size times the
+   step, the stage scrolling round it the same way; a zoomed picture pans by drag. A short pill over
+   the stage's top says the size for a second after each step. */
+.viewer-stage.scaled { overflow: auto; }
+.viewer-stage.scaled img { max-width: none; max-height: none; margin: auto; }
+.viewer-stage.pans, .viewer-stage.pans img { cursor: grab; }
+.viewer-zoom { position: absolute; top: 84px; left: 50%; transform: translateX(-50%); padding: 4px 10px; border-radius: 9999px; background: var(--bg-raised); border: 0.5px solid var(--wash-06); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; pointer-events: none; }
 .viewer-caption { margin-top: 16px; padding: 8px 0; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-54); white-space: nowrap; max-width: calc(100% - 32px); overflow: hidden; text-overflow: ellipsis; }
 /* The strip: 48 squares 8 apart, radius 8 (326-335). The others at half opacity with a 0.5 ring at
    10%; the one shown with a 2 ink ring and the picture 2 inside it, radius 4. */
