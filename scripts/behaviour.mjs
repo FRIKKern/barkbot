@@ -72,6 +72,7 @@ import { voiceShort } from './lib/voice-short.mjs';
 import { renameReach } from './lib/rename-reach.mjs';
 import { nameLength } from './lib/name-length.mjs';
 import { createOnce, enterCreates } from './lib/create-once.mjs';
+import { newBotDraft } from './lib/new-bot-draft.mjs';
 import { createLost } from './lib/create-lost.mjs';
 import { retryAdopt } from './lib/retry-adopt.mjs';
 import { shiftEnter } from './lib/shift-enter.mjs';
@@ -963,7 +964,8 @@ else {
   const dialog = () => ev(() => !!document.querySelector('.dialog.new-bot'));
   const openDialog = async () => { const at = await ev(() => { const r = document.querySelector('button[aria-label="New Bot"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }); await click(...at); await until(dialog, 5000, 'the New Bot dialog').catch(() => {}); };
   const press = async (label) => { const at = await ev((l) => { const b = [...document.querySelectorAll('.dialog.new-bot button')].find((x) => x.textContent.trim() === l || x.getAttribute('aria-label') === l); const r = b?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; }, label); if (at) await click(...at); };
-  const typeName = async (t) => { await ev(() => document.querySelector('.new-bot-name').focus()); await page.send('Input.insertText', { text: t }); await wait(30); };
+  // A kept draft is selected first, so the typed name replaces it.
+  const typeName = async (t) => { await ev(() => { const i = document.querySelector('.new-bot-name'); i.focus(); i.select(); }); await page.send('Input.insertText', { text: t }); await wait(30); };
   const w1 = stub.writes.length, c1 = stub.made.length, railBefore = await pinned();
   await openDialog(); await key('Escape'); await wait(200);
   await openDialog(); await press('Close dialog'); await wait(200);
@@ -1040,6 +1042,7 @@ else {
   check('Create refuses a shape or colour that is not one of the dialog\'s own, and writes nothing', odd.length === 2 && odd.every((x) => x !== 'made') && ![...stub.prefs].some(([k, v]) => k.startsWith('barkbot.bot.') && v?.name === 'Odd'), { odd });
   await createLost({ check, ev, stub, ids, live, until, wait, key, openDialog, typeName, press, failLine, dialog });
   await enterCreates({ check, ev, stub, ids, until, wait, key, openDialog, typeName, dialog });
+  await newBotDraft({ check, precondition, ev, stub, until, wait, key, openDialog, typeName, press, dialog });
   await quietStream({ check, stub, ev, page, live, until, wait, key, openDialog, typeName, press });
   // A made bot's folder comes from its id: an id that gives none makes no conversation (never the
   // shared root in its place); upper-case hex is read as lower.

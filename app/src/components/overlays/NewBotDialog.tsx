@@ -19,9 +19,15 @@ export function Shape({name, size}: {name: string; size: number}) {
   )
 }
 
-// `pick`: the shape and colour it opens on (a gate scene passes its capture's; else hex and Blue).
+// A half-made bot: what was typed and picked before Cancel, Close or Escape, kept for the page's
+// life so the next open carries on; a Create that lands clears it.
+const BLANK = {name: '', shape: 'hex', colour: 'Blue'}
+let draft = BLANK
+
+// `pick`: the shape and colour it opens on (a gate scene passes its capture's, which wins over a draft).
 export function NewBotDialog({onClose, onCreate, pick}: {onClose?: () => void; onCreate?: CreateBot; pick?: {shape: string; colour: string}}) {
-  const [name, setName] = useState('')
+  const [name, setName] = useState(draft.name)
+  const keep = (d: Partial<typeof draft>) => (draft = {...draft, ...d})
   const [creating, setCreating] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
   // Barkpark did not say whether the bot was made: the line says so as it is, and Create stays off
@@ -36,6 +42,7 @@ export function NewBotDialog({onClose, onCreate, pick}: {onClose?: () => void; o
     setFailed(null)
     try {
       await onCreate({name: name.trim(), shape, colour, ...(retry && {retry})})
+      draft = BLANK
       onClose?.()
     } catch (e) {
       // A TypeError is the page's own call to its server lost (fetch rejects, "Failed to fetch"): the
@@ -48,8 +55,8 @@ export function NewBotDialog({onClose, onCreate, pick}: {onClose?: () => void; o
       setCreating(false)
     }
   }
-  const [shape, setShape] = useState(pick?.shape ?? 'hex')
-  const [colour, setColour] = useState(pick?.colour ?? 'Blue')
+  const [shape, setShape] = useState(pick?.shape ?? draft.shape)
+  const [colour, setColour] = useState(pick?.colour ?? draft.colour)
   const fill = colours.find(([c]) => c === colour)?.[1]
   return (
     <>
@@ -75,14 +82,29 @@ export function NewBotDialog({onClose, onCreate, pick}: {onClose?: () => void; o
               maxLength={200}
               readOnly={!!retry}
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value)
+                keep({name: e.target.value})
+              }}
               onKeyDown={(e) => {
                 if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
                 e.preventDefault()
                 void create()
               }}
             />
-            <CharacterLooks shape={shape} colour={colour} onShape={setShape} onColour={setColour} disabled={!!retry} />
+            <CharacterLooks
+              shape={shape}
+              colour={colour}
+              onShape={(s) => {
+                setShape(s)
+                keep({shape: s})
+              }}
+              onColour={(c) => {
+                setColour(c)
+                keep({colour: c})
+              }}
+              disabled={!!retry}
+            />
           </div>
         </div>
         <div className="dialog-foot">
