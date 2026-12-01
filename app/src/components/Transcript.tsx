@@ -1,6 +1,6 @@
 // The conversation: a time row, the bubbles, and the working line, pinned to the bottom while
 // anything lands (measured on the oracle: 0 pt from the bottom on every frame).
-import {Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
+import {createElement, Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
 import type {Answers, Ask, Bubble, Working} from '../chat/useConversation'
 import {filler} from '../chat/turn'
 import {AnsweredCard, FileCard, PictureTiles, QuestionCard, scenePictureName} from './Cards'
@@ -100,11 +100,14 @@ function Inline({text}: {text: string}) {
   )
 }
 
-type Block = {kind: 'p'; text: string} | {kind: 'pre'; text: string} | {kind: 'ul' | 'ol'; start: number; items: string[]} | {kind: 'table'; head: string[]; rows: string[][]}
+type Block = {kind: 'p'; text: string} | {kind: 'pre'; text: string} | {kind: 'h'; level: 1 | 2 | 3; text: string} | {kind: 'hr'} | {kind: 'ul' | 'ol'; start: number; items: string[]} | {kind: 'table'; head: string[]; rows: string[][]}
 const ITEM = {ul: /^\s*[-*+] (.*)$/, ol: /^\s*(\d+)[.)] (.*)$/}
 // A table: "| a | b |" lines, the first with a "|---|---|" line under it; without that line they stay text.
 const ROW = /^\s*\|.*\|\s*$/
 const RULE = /^\s*\|(\s*:?-+:?\s*\|)+\s*$/
+// A "# ", "## " or "### " line is a heading; a line of only --- or *** is a rule.
+const HEAD = /^\s*(#{1,3}) +(.*?)\s*$/
+const HR = /^\s*(-{3,}|\*{3,})\s*$/
 const cells = (line: string) => line.trim().slice(1, -1).split('|').map((c) => c.trim())
 // Paragraphs part at a blank line; a run of "- " or "1. " lines is a list; a ``` fence keeps its lines.
 function blocks(text: string): Block[] {
@@ -113,14 +116,19 @@ function blocks(text: string): Block[] {
   let para: {kind: 'p'; text: string} | null = null
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
-    const kind = /^\s*```/.test(line) ? 'pre' : ROW.test(line) && RULE.test(lines[i + 1] ?? '') ? 'table' : ITEM.ul.test(line) ? 'ul' : ITEM.ol.test(line) ? 'ol' : line === '' ? 'gap' : 'p'
+    const kind = /^\s*```/.test(line) ? 'pre' : HEAD.test(line) ? 'h' : HR.test(line) ? 'hr' : ROW.test(line) && RULE.test(lines[i + 1] ?? '') ? 'table' : ITEM.ul.test(line) ? 'ul' : ITEM.ol.test(line) ? 'ol' : line === '' ? 'gap' : 'p'
     if (kind === 'p') {
       if (para) para.text += `\n${line}`
       else out.push((para = {kind: 'p', text: line}))
       continue
     }
     para = null
-    if (kind === 'pre') {
+    if (kind === 'h') {
+      const m = HEAD.exec(line)!
+      out.push({kind: 'h', level: m[1].length as 1 | 2 | 3, text: m[2]})
+    } else if (kind === 'hr') {
+      out.push({kind: 'hr'})
+    } else if (kind === 'pre') {
       const end = lines.findIndex((l, j) => j > i && /^\s*```\s*$/.test(l))
       const stop = end < 0 ? lines.length : end
       out.push({kind: 'pre', text: lines.slice(i + 1, stop).join('\n')})
@@ -183,7 +191,7 @@ function CodeBlock({text}: {text: string}) {
   )
 }
 
-// A reply's paragraphs, lists, tables and code blocks, with its marks. Your own message stays as typed.
+// A reply's paragraphs, headings, rules, lists, tables and code blocks, with its marks. Your own message stays as typed.
 // A gate scene holds only paragraphs, so its heights still fall one to a paragraph.
 function Rich({text, heights}: {text: string; heights?: number[]}) {
   return (
@@ -193,6 +201,10 @@ function Rich({text, heights}: {text: string; heights?: number[]}) {
           <p key={i} style={heightStyle(heights?.[i])}>
             <Inline text={b.text} />
           </p>
+        ) : b.kind === 'h' ? (
+          createElement(`h${b.level}`, {key: i}, <Inline text={b.text} />)
+        ) : b.kind === 'hr' ? (
+          <hr key={i} />
         ) : b.kind === 'pre' ? (
           <CodeBlock key={i} text={b.text} />
         ) : b.kind === 'table' ? (

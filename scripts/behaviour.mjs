@@ -57,6 +57,7 @@ import { PINNED_VERSION } from './lib/pinned-version.mjs';
 import { timeRows } from './lib/time-rows.mjs';
 import { replyMarkdown } from './lib/reply-markdown.mjs';
 import { replyTable } from './lib/reply-table.mjs';
+import { replyHeadings } from './lib/reply-headings.mjs';
 import { copyCode } from './lib/copy-code.mjs';
 import { jumpLatest } from './lib/jump-latest.mjs';
 import { fileNumbers } from './lib/file-numbers.mjs';
@@ -1618,6 +1619,7 @@ else {
   await timeRows({ check, precondition, ev, open, base, until, wait, stub, page });
   await replyMarkdown({ check, precondition, ev, open, base, until, stub });
   await replyTable({ check, precondition, ev, open, base, until, stub });
+  await replyHeadings({ check, precondition, ev, open, base, until, stub });
   await copyCode({ check, precondition, ev, open, base, until, stub });
   await replyNotify({ check, precondition, ev, open, base, until, wait, stub, say });
   await voiceChat({ check, precondition, ev, open, base, until, wait, stub, say });
