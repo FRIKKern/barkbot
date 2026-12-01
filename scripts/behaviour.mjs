@@ -68,6 +68,7 @@ import { replyMarkdown } from './lib/reply-markdown.mjs';
 import { replyTable } from './lib/reply-table.mjs';
 import { replyHeadings } from './lib/reply-headings.mjs';
 import { replyQuote } from './lib/reply-quote.mjs';
+import { replyEmphasis } from './lib/reply-emphasis.mjs';
 import { replyNestedList } from './lib/reply-nested-list.mjs';
 import { replyTasks } from './lib/reply-tasks.mjs';
 import { copyCode } from './lib/copy-code.mjs';
@@ -1690,6 +1691,7 @@ else {
   await replyTable({ check, precondition, ev, open, base, until, stub });
   await replyHeadings({ check, precondition, ev, open, base, until, stub });
   await replyQuote({ check, precondition, ev, open, base, until, stub });
+  await replyEmphasis({ check, precondition, ev, open, base, until, stub });
   await replyNestedList({ check, precondition, ev, open, base, until, stub });
   await replyTasks({ check, precondition, ev, open, base, until, stub });
   await copyCode({ check, precondition, ev, open, base, until, stub, key });
