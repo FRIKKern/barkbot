@@ -18,7 +18,7 @@ export async function popupOpens({ check, precondition, ev, open, base, click, k
   const t0 = Date.now();
   const { routes, unrouted } = await overlayRoutes();
   precondition('the overlay registry (app/src/components/overlays/index.tsx) lists layers', routes.length + unrouted.length > 0, { routes, unrouted });
-  check('every layer in the overlay registry has a way in from the live page (a trigger, a picker, a data-picker button, a row that goes to it, or a page tab)', unrouted.length === 0, { unrouted });
+  check('every layer in the overlay registry has a way in from the live page (a trigger, a picker, a data-picker button, a row that goes to it, a page tab, or a Command key)', unrouted.length === 0, { unrouted });
 
   let loads = 0, loadMs = 0;
   const fresh = async () => {
@@ -43,10 +43,15 @@ export async function popupOpens({ check, precondition, ev, open, base, click, k
   const layerUp = (name) => ev((n) => [...document.querySelectorAll(`.overlay[data-overlay="${n}"] > *`)].some((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })), name);
   const tabCurrent = (sel, key) => ev(([s, k]) => [...document.querySelectorAll(s)].some((e) => e.textContent.trim() === k && e.getAttribute('aria-current') === 'page'), [sel, key]);
   // One step of a route: press, then wait for what it opens. 'ok', 'missing' (not on the page) or 'not shown'.
+  // A keyed step presses Command and its key where the focus is (the layer's own listener is on document).
   const step = async (s) => {
-    const at = await centre(s.press, s.name);
-    if (!at) return 'missing';
-    await click(...at);
+    if (s.key) {
+      await ev((k) => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: k, metaKey: true, bubbles: true, cancelable: true })), s.key);
+    } else {
+      const at = await centre(s.press, s.name);
+      if (!at) return 'missing';
+      await click(...at);
+    }
     const done = s.current ? () => tabCurrent(s.press, s.name) : () => layerUp(s.opens);
     return (await until(done, SHOWN_MS, s.opens ?? s.name).then(() => true, () => false)) ? 'ok' : 'not shown';
   };

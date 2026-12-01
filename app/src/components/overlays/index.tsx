@@ -32,6 +32,7 @@ import {NewBotDialog} from './NewBotDialog'
 import {ConnectApps} from './ConnectApps'
 import {AvatarEditor, Settings, type PickLook} from './Views'
 import {GetMobile} from './GetMobile'
+import {Shortcuts} from './Shortcuts'
 import {colourFill} from './data'
 
 // `before`: what had focus before the trigger was pressed (a click on a button moves focus to it
@@ -58,6 +59,7 @@ const overlays: Record<string, Render> = {
   'new-bot-dialog': ({close, create, scene}) => <NewBotDialog onClose={close} onCreate={create} pick={scene?.newBot} names={scene?.bots.map((b) => b.name)} />,
   'connect-apps': ({close, scene}) => <ConnectApps onClose={close} today={scene?.apps?.today} />,
   'get-mobile': ({close}) => <GetMobile onClose={close} />,
+  shortcuts: ({close, scene}) => <Shortcuts cmdSends={scene?.prefs?.sendWithCmdEnter} onClose={close} />,
   // The open bot's own looks (scene.bots, with Shell's picks in them); a gate scene's bots have none.
   'edit-avatar': ({scene, look}) => {
     const bot = scene?.bots.find((b) => b.id === scene.active)
@@ -72,7 +74,7 @@ const overlays: Record<string, Render> = {
   'settings-updates': ({scene, close, go}) => <Settings page="Updates" seen={scene?.seen} computerName={scene?.computerName} prefs={scene?.prefs} onPref={scene?.onPref} onClose={close} onApps={() => go('connect-apps')} />,
 }
 
-const modals = new Set(['new-bot-dialog', 'connect-apps', 'get-mobile', 'settings', 'settings-computer', 'settings-permissions', 'settings-updates'])
+const modals = new Set(['new-bot-dialog', 'connect-apps', 'get-mobile', 'shortcuts', 'settings', 'settings-computer', 'settings-permissions', 'settings-updates'])
 const rows = '[role=menuitem], [role=option]'
 
 // A combobox opens its list by its label; 1.2.3's Voice row is a plain button that names the
@@ -87,6 +89,13 @@ const triggers: Record<string, string> = {
   'New Bot': 'new-bot-dialog',
   'Connect apps': 'connect-apps',
   'Edit Bot avatar': 'edit-avatar',
+}
+
+// Command and a key opens a layer anywhere (onKey below; scripts/lib/overlay-routes.mjs reads these
+// as a way in): Command+comma Settings, as a Mac app's Settings… does; Command+/ Keyboard shortcuts.
+const keyed: Record<string, string> = {
+  ',': 'settings',
+  '/': 'shortcuts',
 }
 
 // Which overlay a clicked trigger opens, by the trigger's label (a label's tail after a comma is a
@@ -160,14 +169,18 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
     // Command+comma opens Settings on General, as a Mac app's Settings… does; not while a dialog,
     // menu or list is open (here or elsewhere, the picture viewer; a bot's chat preview is none) or an
     // input method is composing.
+    // Command+/ (or ?, Shift+/, outside a text field) opens Keyboard shortcuts, with the same guards.
     // Close dialog or Escape gives focus back to what had it.
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === ',' && e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+      const typing = !!(e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable=false])')
+      const cmd = e.metaKey && !e.ctrlKey && !e.altKey
+      const name = cmd && !e.shiftKey && Object.hasOwn(keyed, e.key) ? keyed[e.key] : e.key === '?' && !e.metaKey && !e.ctrlKey && !e.altKey && !typing ? 'shortcuts' : undefined
+      if (name) {
         if (e.isComposing || openNow.current || document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
         e.preventDefault()
         const had = document.activeElement as HTMLElement | null
         const was = had && had !== document.body ? had : null
-        setOpen({name: 'settings', back: was, before: was})
+        setOpen({name, back: was, before: was})
         return
       }
       // Down arrow (or Alt+Down) on a closed picker row opens its list as a click does.

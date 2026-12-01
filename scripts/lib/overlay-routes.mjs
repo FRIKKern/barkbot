@@ -10,6 +10,8 @@
 //              (account-menu's onSettings -> settings; the row is the Item whose onPick is that prop)
 //   page       the same view as another layer, on a page its tabs reach (settings-computer is
 //              <Settings page="Computer">: settings, then its Computer tab)
+//   keyed      Command and the key the `keyed` map names ('/' -> shortcuts), for a layer with no
+//              control of its own (step `{key: '/'}`: Command+/ pressed on the page)
 // Each step says what it presses and how the rule knows it worked: `opens` (a visible
 // .overlay[data-overlay=...]) or `current` (the pressed tab is the current page).
 // The registry's keys come from a parse of the file (vite's parseAst, as the app's own build reads
@@ -64,6 +66,7 @@ export async function overlayRoutes({ index = readFileSync(`${OVERLAYS}/index.ts
   const entries = props.filter((p) => p.name !== null);
   const triggers = pairs(block(index, 'triggers'));
   const pickers = pairs(block(index, 'pickers'));
+  const keyed = pairs(block(index, 'keyed'));
   const component = (e) => e.text.match(/=>\s*\(?\s*<(\w+)/)?.[1] ?? null;
   const page = (e) => e.text.match(/\bpage="([^"]+)"/)?.[1] ?? null;
 
@@ -95,6 +98,8 @@ export async function overlayRoutes({ index = readFileSync(`${OVERLAYS}/index.ts
       const up = home && route(home.name, seen);
       if (up) r = { layer: up.layer, steps: [...up.steps, { press: `.overlay[data-overlay="${up.layer}"] button`, name: page(e), current: true }] };
     }
+    const k = r ? null : Object.keys(keyed).find((x) => keyed[x] === name);
+    if (k) r = { layer: name, steps: [{ press: 'key', key: k, name: `Command+${k}`, opens: name }] };
     memo.set(name, r);
     return r;
   };

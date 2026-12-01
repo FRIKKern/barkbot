@@ -50,6 +50,7 @@ import { previewKeys } from './lib/preview-keys.mjs';
 import { focusTips } from './lib/focus-tips.mjs';
 import { tipEscape } from './lib/tip-escape.mjs';
 import { settingsOpens } from './lib/settings-opens.mjs';
+import { shortcutSheet } from './lib/shortcut-sheet.mjs';
 import { settingsOpenApps } from './lib/settings-open-apps.mjs';
 import { settingsEmpty } from './lib/settings-empty.mjs';
 import { settingsArrows } from './lib/settings-arrows.mjs';
@@ -754,6 +755,10 @@ await panelFocus({ check, precondition, ev, open, base, until, key, wait });
 // ── Settings opens from Command+comma and from the Bot's computer card (items F4, F13, F14) ──
 console.log("Behaviour · Settings opens from Command+comma and from the Bot's computer card");
 await settingsOpens({ check, precondition, ev, open, base, until, key, wait, page });
+
+// ── Command+/ opens Keyboard shortcuts, listing the app's keys (lib/shortcut-sheet.mjs) ──
+console.log('Behaviour · Command+/ opens Keyboard shortcuts; / typed in Prompt opens nothing');
+await shortcutSheet({ check, precondition, ev, open, base, until, key, wait, page });
 
 // ── Settings > Permissions' Open apps opens Connect apps (lib/settings-open-apps.mjs) ──
 console.log("Behaviour · Settings > Permissions' Open apps opens Connect apps");
