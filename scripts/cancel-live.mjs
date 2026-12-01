@@ -123,7 +123,16 @@ await call(`/v1/chat/sessions/${encodeURIComponent(SESSION)}/messages`, { method
 const timeout = (ms) => new Promise((ok) => setTimeout(() => ok('timeout'), ms));
 const textWait = await Promise.race([textOnce, closedOnce, timeout(TEXT_MS)]);
 if (textWait === 'closed') stopWith(closedLine());
-if (textWait === 'timeout') stopWith(`no text within ${TEXT_MS / 1000} s (event kinds: ${kinds()})`);
+if (textWait === 'timeout') {
+  // A turn that started after the send is this check's own (the conversation was idle before it):
+  // stop it, or it keeps counting on the computer and the next run finds the conversation busy.
+  let stopped = ended ? `the turn already ended (${ended.type}), nothing to interrupt` : 'no turn started, nothing to interrupt';
+  if (seen.some((s) => s[1] === 'turn_started') && !ended) {
+    stopped = await bp.call(`/v1/chat/sessions/${encodeURIComponent(SESSION)}/interrupt`, { method: 'POST', body: '{}' })
+      .then(() => 'its turn interrupted', (e) => `its turn could not be interrupted: ${e.message}`);
+  }
+  stopWith(`no text within ${TEXT_MS / 1000} s (event kinds: ${kinds()}); ${stopped}`);
+}
 await new Promise((ok) => setTimeout(ok, 1500)); // let the reply run a little
 const busy = children();
 // Ours to stop: a turn started since the send and none ended, and the conversation's newest user
