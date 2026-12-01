@@ -66,6 +66,7 @@ import { streamReopen } from './lib/stream-reopen.mjs';
 import { computerWorking } from './lib/computer-working.mjs';
 import { suggestedHide } from './lib/suggested-hide.mjs';
 import { replyNotify } from './lib/reply-notify.mjs';
+import { voiceChat } from './lib/voice-chat.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : null);
@@ -1591,6 +1592,7 @@ else {
   await replyMarkdown({ check, precondition, ev, open, base, until, stub });
   await copyCode({ check, precondition, ev, open, base, until, stub });
   await replyNotify({ check, precondition, ev, open, base, until, wait, stub, say });
+  await voiceChat({ check, precondition, ev, open, base, until, wait, stub, say });
   await openWork({ check, precondition, ev, open, base, until, stub });
   [notePath, zipPath, binPath].forEach((x) => rmSync(x, { force: true }));
 

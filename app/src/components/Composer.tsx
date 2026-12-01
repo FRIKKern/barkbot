@@ -86,7 +86,7 @@ const holds = (a: Held, b: Held) => a.text === b.text && sameAll(a.pictures, b.p
  *  `onDraft`: told what the box holds when it goes (another bot picked), or null if it is empty. */
 // `sendWithCmd` (Settings > General, Send with ⌘↵): Enter adds a line and Command+Enter sends.
 // `spellCheck` false (Check spelling while typing off): Prompt is not spell checked.
-export function Composer({placeholder, onSend, disabled, start, beside, onDraft, sendWithCmd, spellCheck, lang}: {placeholder: string; onSend?: OnSend; disabled?: boolean; start?: ComposerStart; beside?: (why: string) => string; onDraft?: (draft: ComposerStart | null) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string}) {
+export function Composer({placeholder, onSend, disabled, start, beside, onDraft, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat}: {placeholder: string; onSend?: OnSend; disabled?: boolean; start?: ComposerStart; beside?: (why: string) => string; onDraft?: (draft: ComposerStart | null) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean}) {
   const box = useRef<HTMLDivElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState(!!start?.draft)
@@ -468,8 +468,9 @@ export function Composer({placeholder, onSend, disabled, start, beside, onDraft,
         >
           <Icon d="M8 2.5a2 2 0 0 1 2 2v3a2 2 0 0 1-4 0v-3a2 2 0 0 1 2-2zM4.5 7.5a3.5 3.5 0 0 0 7 0M8 11v2" />
         </Round>
-        {/* "Send message" while there is something to send (0.79.3 traces: the label flips at 35 ms; 1.0.3 the same). */}
-        <Round label={ready ? 'Send message' : 'Start voice chat'} area="send" tip={ready ? undefined : 'Start voice chat'} voice onClick={ready ? submit : undefined}>
+        {/* "Send message" while there is something to send (0.79.3 traces: the label flips at 35 ms; 1.0.3 the same).
+            Start voice chat (`onVoiceChat`) turns reading the bot's replies aloud on and off; `voiceChat`: on. */}
+        <Round label={ready ? 'Send message' : 'Start voice chat'} area="send" tip={ready ? undefined : 'Start voice chat'} voice pressed={!ready && voiceChat ? true : undefined} onClick={ready ? submit : onVoiceChat}>
           <span className={`swap${ready ? ' on' : ''}`}>
             <Icon d="M3 6.5v3M5.5 4.5v7M8 3v10M10.5 5v6M13 6.5v3" />
             <Icon d="M8 13V3M3.5 7.5L8 3l4.5 4.5" />

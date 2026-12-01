@@ -8,6 +8,7 @@ import {CreateRetry} from '../chat/create-unsure'
 import {saveLook} from '../chat/looks'
 import {lastMessage, oneLine} from '../chat/previews'
 import {askToNotify, notifyReply} from '../chat/notify'
+import {hush, speak} from '../chat/speak'
 import {loadSettings, saveSetting, type Prefs} from '../chat/settings'
 import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '../chat/voice'
 import {languageTags} from '../components/overlays/data'
@@ -393,6 +394,25 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
       if (b.seq === undefined && !b.answered) notifyReply(name, b.text, () => void navigate({to: '/', search: {bot: chat.botId}}))
     }
   }, [convo.bubbles])
+  // Voice chat (Start voice chat, pressed): each reply heard live from then on is read aloud once,
+  // at the bot's kept speed and language (chat/speak.ts); stored rows and replays never are. A
+  // second press, another bot (Home is keyed by bot) or a reload turns it off and stops the speaking.
+  const [voiceChat, setVoiceChat] = useState(false)
+  const heard = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    const first = heard.current === null
+    heard.current ??= new Set()
+    for (const b of convo.bubbles) {
+      if (b.role !== 'assistant' || heard.current.has(b.key)) continue
+      heard.current.add(b.key)
+      if (!first && voiceChat && b.seq === undefined && !b.answered) speak(b.text, voice.speed, languageTags[voice.language])
+    }
+  }, [convo.bubbles])
+  useEffect(() => () => hush(), [])
+  const toggleVoiceChat = () => {
+    if (voiceChat) hush()
+    setVoiceChat(!voiceChat)
+  }
   // Its stream gives up for good while the message waits: it can never go, so it is answered at once
   // with the stop line (as a send after the stop is), not after OPEN_MS as if still reconnecting.
   // A held pick is taken back, as for any other reason it was not sent: this page shows the line.
@@ -482,7 +502,7 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
           </div>
         )
       }
-      composer={<Composer placeholder={placeholderFor(name, convo.ask)} onSend={send} disabled={!chat.host || !!waiting || leaving} start={kept ?? draft} onDraft={(d) => onDraft(chat.botId, d)} beside={besideOthers} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} />}
+      composer={<Composer placeholder={placeholderFor(name, convo.ask)} onSend={send} disabled={!chat.host || !!waiting || leaving} start={kept ?? draft} onDraft={(d) => onDraft(chat.botId, d)} beside={besideOthers} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} onVoiceChat={toggleVoiceChat} voiceChat={voiceChat} />}
     />
   )
 }
