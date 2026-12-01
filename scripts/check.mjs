@@ -12,6 +12,7 @@ import { boxCases, boxElements } from './lib/box-cases.mjs';
 import { turnTraces } from './lib/turn-traces.mjs';
 import { EXCEPTIONS, exception, judged } from './lib/versions.mjs';
 import { guardBeforeSend } from './lib/host-guard.mjs';
+import { interruptIfOurs } from './lib/cancel-own.mjs';
 import { cardCases, sceneCard } from './lib/cards.mjs';
 import { hostedNote, CLOCKS } from './lib/gate-b-hosted.mjs';
 import { pickByLabel } from './lib/hover-label.mjs';
@@ -183,6 +184,32 @@ for (const [name, seen, bubbles, w, expect] of [
   const got = g.refuse ? 'refuse' : g.fresh ? 'fresh' : g.sid === SID ? 'sid' : JSON.stringify(g);
   if (got !== expect) fail(`host guard: ${name}: ${got}, not ${expect}`);
   if (s.sent.length) fail(`host guard: ${name}: the guard sent ${s.sent.length} CDP call(s)`);
+}
+// The live cancel check stops a turn only when it is its own (scripts/lib/cancel-own.mjs), on the
+// no-text time-out as on the main path: another client's message that lands while it waits for
+// words keeps its turn. A stand-in posts nothing; it counts the interrupts asked for.
+{
+  const MSG = 'the check message', mine = { role: 'user', content: MSG }, other = { role: 'user', content: 'someone else' };
+  for (const [name, starts, ended, users0, users, expect] of [
+    ['another user row lands with turn_started and no delta', 1, null, 2, [mine, mine, mine, other], 'kept'],
+    ['ours, then another user row after it', 2, null, 2, [mine, mine, mine, other], 'kept'],
+    ['another user row in place of ours', 1, null, 2, [mine, mine, other], 'kept'],
+    ['no turn started', 0, null, 2, [mine, mine, mine], 'kept'],
+    ['the turn already ended', 1, { type: 'turn_completed' }, 2, [mine, mine, mine], 'kept'],
+    ['only our row, our turn running', 1, null, 2, [other, other, mine], 'interrupted'],
+  ]) {
+    rule('cancel own', 1);
+    let posts = 0;
+    const r = await interruptIfOurs({ starts, ended, users0, users, message: MSG, interrupt: async () => { posts++; return 'done'; } });
+    const got = r.notOurs ? 'kept' : r.interrupted === 'done' ? 'interrupted' : JSON.stringify(r);
+    if (got !== expect || posts !== (expect === 'interrupted' ? 1 : 0)) fail(`cancel own: ${name}: ${got} with ${posts} interrupt(s), not ${expect}`);
+  }
+  // And cancel-live posts the interrupt only as the interrupt: given to interruptIfOurs.
+  const lines = read('scripts/cancel-live.mjs').split('\n');
+  const doors = lines.map((l, i) => [l.trim(), i + 1]).filter(([l]) => !l.startsWith('//') && l.includes('/interrupt'));
+  rule('cancel own', 1);
+  if (!doors.length) fail('cancel own: scripts/cancel-live.mjs posts no interrupt');
+  for (const [l, n] of doors) if (!l.startsWith('interrupt: ')) fail(`cancel own: scripts/cancel-live.mjs:${n} posts an interrupt outside interruptIfOurs`);
 }
 // And turn-live sends only through sendText, whose first step is onHost({ before }). Outside its
 // body no line may send by any other door (rev288b, task-908564cd6e7e80a3): a CDP Input.* call, a
@@ -863,7 +890,7 @@ for (const [name, c, want] of [
 }
 
 // No skip-pass: every rule must have checked something.
-for (const name of ['own session', 'transcript keys', 'doc caps', 'links', 'items', 'journeys covered', 'fresh pictures', 'secrets', 'controls tracked', 'one oracle version', 'gate records', 'turn records', 'host guard', 'scene cards', 'scene spacers', 'gate b hosted', 'hover label', 'press guard', 'unscored boxes', 'box cases']) {
+for (const name of ['own session', 'transcript keys', 'doc caps', 'links', 'items', 'journeys covered', 'fresh pictures', 'secrets', 'controls tracked', 'one oracle version', 'gate records', 'turn records', 'host guard', 'cancel own', 'scene cards', 'scene spacers', 'gate b hosted', 'hover label', 'press guard', 'unscored boxes', 'box cases']) {
   if (!ran[name]) fail(`${name}: checked nothing`);
 }
 
