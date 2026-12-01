@@ -2,7 +2,7 @@
 // button, right edges aligned (fixtures/states/oracle-{voice,language}-picker.json).
 // Language: a list that scrolls inside 360 pt with a 7 pt gutter; the picked option carries a check.
 // Voice: a dialog, the Speed slider over a grid of voices (VoiceDialog.tsx).
-import {useState} from 'react'
+import {useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
 import {languages} from './data'
 import {LANGUAGE, fit} from './fit'
@@ -26,10 +26,23 @@ function Picker({
   onPick?: (value: string) => void
 }) {
   const [value, setValue] = useState(picked)
+  // Page Up and Page Down move the focus a screenful (the rows the scroll box shows, less one), to
+  // the first or last row when nearer; focus() keeps the row in view. The host's other keys stay.
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'PageDown' && e.key !== 'PageUp') return
+    const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('[role=option]')]
+    const at = rows.indexOf(e.target as HTMLElement)
+    if (at < 0) return
+    e.preventDefault()
+    const view = e.currentTarget.closest('.picker-scroll')?.clientHeight ?? 0
+    const row = rows[at].offsetHeight || 1
+    const page = Math.max(1, Math.floor(view / row) - 1)
+    rows[Math.max(0, Math.min(rows.length - 1, at + (e.key === 'PageDown' ? page : -page)))]?.focus()
+  }
   return (
     <div role="presentation" className={`pop picker ${kind}`}>
       <div className="picker-scroll">
-        <div role="listbox" aria-label={label} className="listbox">
+        <div role="listbox" aria-label={label} className="listbox" onKeyDown={onKeyDown}>
           {options.map((o) => (
             <div
               key={o}
