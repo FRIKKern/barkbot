@@ -27,6 +27,7 @@ import { newBotSameName } from './lib/new-bot-same-name.mjs';
 import { railNewTab } from './lib/rail-new-tab.mjs';
 import { railArrows } from './lib/rail-arrows.mjs';
 import { panelKept } from './lib/panel-kept.mjs';
+import { panelWidth } from './lib/panel-width.mjs';
 import { draftKept } from './lib/draft-kept.mjs';
 import { wordsReload } from './lib/words-reload.mjs';
 import { newBotHides } from './lib/new-bot-hides.mjs';
@@ -1333,6 +1334,8 @@ else {
   await railArrows({ check, precondition, ev, open, base, until, wait, key, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
   // Escape on Ada's page keeps the panel closed on Bea's; opened, it stays open back on Ada's; a reload starts open (panel-kept.mjs).
   await panelKept({ check, precondition, ev, open, reload, base, until, wait, key, click, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
+  // At 1280 the panel's edge dragged 100 left makes it 420, kept after a reload; a double-click gives 320, Left 336; a drag on the transcript changes nothing (panel-width.mjs).
+  await panelWidth({ check, precondition, ev, open, reload, base, until, wait, page, key, bot: { name: 'Ada', id: ADA } });
   // Words typed for Ada wait in her box while Bea is open; a sent message is not kept (draft-kept.mjs).
   await draftKept({ check, precondition, ev, open, base, until, wait, page, key, click, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
   // Words typed for Ada and not sent are in her Prompt after a reload; sent, a reload shows it empty (words-reload.mjs).

@@ -4,7 +4,7 @@
 // Grok 1.2.3 (decision 0010): Suggested holds Create a routine only (Add to Slack is gone), and
 // Voice chat has two rows: Voice, a button reading "<voice> <speed>" that opens the Voice dialog
 // with its Speed slider, and Language.
-import {useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent} from 'react'
+import {useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent} from 'react'
 import type {Scene} from './Shell'
 import type {Bubble} from '../chat/useConversation'
 import {opened} from './Transcript'
@@ -21,7 +21,7 @@ import {Tooltip, useHover} from './tips'
 // scene passes none, so its Library keeps the captured empty state).
 // `suggestedHidden`, `onHide`: whether the account hid the Suggested card, and how Hide saves that
 // (the live page's kept pref; a gate scene passes neither, so every captured state keeps the card).
-export function Details({scene, name, between, onRename, onClose, bubbles = [], picture, suggestedHidden, onHide}: {scene: Scene; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; bubbles?: Bubble[]; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
+export function Details({scene, name, between, onRename, onClose, bubbles = [], picture, suggestedHidden, onHide, width}: {scene: Scene; width?: PanelWidth; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; bubbles?: Bubble[]; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
   const active = scene.active ?? ''
   const openBot = scene.bots.find((b) => b.id === active)
   const view = useContext(OpenViewer)
@@ -85,6 +85,7 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
   }
   return (
     <aside className="details" aria-label="Conversation details" inert={!scene.panelOpen}>
+      {width && <PanelEdge width={width} />}
       <header className="details-head">
         {/* Grok 1.3.0 (decision 0011, oracle-library): Library's header gains a Search button at its
             left, drawn as Close is. Pressed, the field takes its place (760,13 194x34 in a 320 panel)
@@ -327,6 +328,60 @@ function BotName({name, readOnly, onRename}: {name: string; readOnly?: boolean; 
       onBlur={(e) => {
         if (cancelled.current) cancelled.current = false
         else save(e.currentTarget)
+      }}
+    />
+  )
+}
+
+/** The panel's width as Shell holds it: `set` clamps it to 280..560 and, with `save`, keeps it;
+ *  `drag` says a drag is on (no width transition meanwhile). */
+export type PanelWidth = {now: number; set: (w: number, save: boolean) => void; drag: (on: boolean) => void}
+
+// The panel's left edge: a vertical separator that draws nothing until hovered or focused
+// (styles/details.css). Dragging it left widens the panel, right narrows it; Left and Right move it
+// 16 at a time, and a double-click puts back 320.
+function PanelEdge({width}: {width: PanelWidth}) {
+  const from = useRef<{x: number; w: number; now: number} | null>(null)
+  const move = (e: PointerEvent<HTMLDivElement>) => {
+    const d = from.current
+    if (!d) return
+    d.now = d.w + (d.x - e.clientX)
+    width.set(d.now, false)
+  }
+  const end = (e: PointerEvent<HTMLDivElement>) => {
+    const d = from.current
+    if (!d) return
+    from.current = null
+    e.currentTarget.releasePointerCapture?.(e.pointerId)
+    width.drag(false)
+    width.set(d.now, true)
+  }
+  return (
+    <div
+      className="details-edge"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Panel width"
+      aria-valuenow={width.now}
+      aria-valuemin={280}
+      aria-valuemax={560}
+      tabIndex={0}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return
+        e.preventDefault()
+        e.currentTarget.setPointerCapture?.(e.pointerId)
+        from.current = {x: e.clientX, w: width.now, now: width.now}
+        width.drag(true)
+      }}
+      onPointerMove={move}
+      onPointerUp={end}
+      onPointerCancel={end}
+      onDoubleClick={() => width.set(320, true)}
+      onKeyDown={(e) => {
+        const by = e.key === 'ArrowLeft' ? 16 : e.key === 'ArrowRight' ? -16 : 0
+        if (!by || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+        e.preventDefault()
+        width.set(width.now + by, true)
       }}
     />
   )

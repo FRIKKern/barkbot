@@ -587,6 +587,7 @@ function Home({chat, previews, state, working, unread, onOpened, unsaved, onPick
     <Shell
       scene={{bots: chat.bots, active: chat.botId, panelOpen: true, computer, seen: chat.host ? seen : null, computerName: chat.host?.name ?? null, voice, previews: openLine ? {...previews, [chat.botId]: openLine} : previews, prefs, onPref}}
       onRenameBot={rename}
+      keepWidth
       onSaveLook={(id, field, value) => saveLook({data: {id, field, value}})}
       onVoice={pickVoice}
       onCreateBot={create}
