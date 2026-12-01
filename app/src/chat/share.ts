@@ -121,3 +121,19 @@ export async function copyText(text: string, html?: string): Promise<boolean> {
     }
   }
 }
+
+// On a phone or tablet (the main pointer is coarse) where the browser has a share sheet, hands the
+// text to it, titled after the bot, so it goes straight into Messages, Mail or Notes. Answers null
+// where there is no sheet to use (Share copies instead), else whether the sheet shared, was closed
+// by the person ('cancelled') or failed. Called inside the press, so the sheet may open.
+export function shareSheet(text: string, title: string): Promise<'shared' | 'cancelled' | 'failed'> | null {
+  if (typeof navigator.share !== 'function' || !window.matchMedia?.('(pointer: coarse)').matches) return null
+  try {
+    return navigator.share({title, text}).then(
+      () => 'shared' as const,
+      (e: unknown) => ((e as {name?: string} | null)?.name === 'AbortError' ? ('cancelled' as const) : ('failed' as const)),
+    )
+  } catch {
+    return Promise.resolve('failed' as const)
+  }
+}

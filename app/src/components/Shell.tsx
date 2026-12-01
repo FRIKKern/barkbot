@@ -15,7 +15,7 @@ import {OpenViewer, Viewer, type Viewing} from './Viewer'
 import type {LookField} from '../chat/looks'
 import type {Voice, VoiceField} from '../chat/voice'
 import type {Bubble} from '../chat/useConversation'
-import {copyText, shareHtml, shareText} from '../chat/share'
+import {copyText, shareHtml, shareSheet, shareText} from '../chat/share'
 import {Tooltip} from './tips'
 
 /** A bot as the page knows it: by its id; the name is only its label, so two bots may share one.
@@ -175,7 +175,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
     })
   }
   // Share: the open conversation as text, and as formatted text beside it, on the clipboard
-  // (chat/share.ts), and a short line under the button saying what happened, also read out by a screen reader. With no message yet nothing is copied.
+  // (chat/share.ts), or on a phone to the system share sheet (shareSheet), and a short line under the button saying what happened, also read out by a screen reader. With no message yet nothing is copied.
   const [shareNote, setShareNote] = useState<{box: DOMRect; text: string} | null>(null)
   const shareTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(shareTimer.current), [])
@@ -188,7 +188,13 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
       shareTimer.current = setTimeout(() => setShareNote(null), 1500)
     }
     if (!text) return say('Nothing to share yet')
-    void copyText(text, shareHtml(said, shown)).then((ok) => say(ok ? 'Copied' : 'Could not copy'))
+    const copy = () => void copyText(text, shareHtml(said, shown)).then((ok) => say(ok ? 'Copied' : 'Could not copy'))
+    // On a phone the system share sheet; a closed sheet says nothing, a failed one copies instead.
+    const sheet = shareSheet(text, shown || 'Bot')
+    if (sheet) return void sheet.then((r) => {
+      if (r === 'failed') copy()
+    })
+    copy()
   }
   const pick = (id: string) => {
     setPicked(id)
