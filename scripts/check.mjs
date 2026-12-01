@@ -1,7 +1,9 @@
 // npm run check: the repo's own rules. Every rule counts what it checked,
 // and a rule that checked nothing fails (no skip-pass).
-import { readFileSync, existsSync, readdirSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { readFileSync, existsSync, readdirSync, mkdtempSync, writeFileSync, chmodSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { path, read, items, journeys, slices } from './lib/data.mjs';
 import { roadmapSvg } from './generate-roadmap.mjs';
@@ -862,8 +864,50 @@ for (const [name, c, want] of [
   }
 }
 
+// cancel-live stops only its own turn, on the no-words timeout path too: a stand-in Barkpark whose
+// send starts a turn that never streams words. Another client's message landing with this check's:
+// no interrupt. Only this check's message: the interrupt follows (the control: it can interrupt).
+{
+  const shim = mkdtempSync(join(tmpdir(), 'cancel-ours-'));
+  writeFileSync(join(shim, 'ssh'), '#!/bin/sh\necho 0\n'); chmodSync(join(shim, 'ssh'), 0o755);
+  const MESSAGE = read('scripts/cancel-live.mjs').match(/^const MESSAGE = '([^']*)';$/m)?.[1];
+  if (!MESSAGE) fail('cancel ours: scripts/cancel-live.mjs has no `const MESSAGE = \'...\';` line');
+  for (const [name, other, want] of [['another message lands with this check\'s', true, 0], ['only this check\'s message lands', false, 1]]) {
+    rule('cancel ours', 1);
+    const rows = [{ role: 'user', content: 'earlier' }], streams = [];
+    let interrupts = 0;
+    const server = createServer((req, res) => {
+      const json = (body) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
+      const u = req.url;
+      if (u.endsWith('/v1/chat-hosts')) return json({ hosts: [{ id: 'h', name: 'BarkBot Mac', enrolled: true, revoked: false, online: true }] });
+      if (u.endsWith('/events')) { res.writeHead(200, { 'content-type': 'text/event-stream' }); res.write(': open\n\n'); streams.push(res); return; }
+      if (u.endsWith('/interrupt')) { interrupts++; return json({}); }
+      if (u.endsWith('/messages')) {
+        rows.push({ role: 'user', content: MESSAGE });
+        if (other) rows.push({ role: 'user', content: 'from another tab' });
+        json({ accepted: true });
+        for (const s of streams) s.write('event: runtime\ndata: {"kind":"turn_started"}\n\n');
+        return;
+      }
+      if (u.includes('?since=0')) return json({ messages: rows });
+      return json({ execution_host_id: 'h', agent_state: 'idle', messages: [] });
+    });
+    await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+    const env = { ...process.env, PATH: `${shim}:${process.env.PATH}`, BARKPARK_URL: `http://127.0.0.1:${server.address().port}`, BARKPARK_TOKEN: 'stand-in', BARKPARK_WORKSPACE: 'default', BARKBOT_HOST_NAME: 'BarkBot Mac', BARKBOT_CANCEL_TEXT_MS: '400' };
+    let said = '';
+    const code = await new Promise((ok) => {
+      const p = spawn(process.execPath, [path('scripts', 'cancel-live.mjs'), '--session', 's', '--ssh', 'x@stand-in'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
+      p.stderr.on('data', (d) => { said += d; });
+      const kill = setTimeout(() => p.kill(), 15000);
+      p.on('exit', (c) => { clearTimeout(kill); ok(c); });
+    });
+    server.closeAllConnections(); server.close();
+    if (code !== 1 || interrupts !== want) fail(`cancel ours: ${name}: exit ${code}, ${interrupts} interrupt(s), want exit 1 and ${want} (${said.trim().slice(0, 200)})`);
+  }
+}
+
 // No skip-pass: every rule must have checked something.
-for (const name of ['own session', 'transcript keys', 'doc caps', 'links', 'items', 'journeys covered', 'fresh pictures', 'secrets', 'controls tracked', 'one oracle version', 'gate records', 'turn records', 'host guard', 'scene cards', 'scene spacers', 'gate b hosted', 'hover label', 'press guard', 'unscored boxes', 'box cases']) {
+for (const name of ['own session', 'transcript keys', 'doc caps', 'links', 'items', 'journeys covered', 'fresh pictures', 'secrets', 'controls tracked', 'one oracle version', 'gate records', 'turn records', 'host guard', 'scene cards', 'scene spacers', 'gate b hosted', 'hover label', 'press guard', 'unscored boxes', 'box cases', 'cancel ours']) {
   if (!ran[name]) fail(`${name}: checked nothing`);
 }
 
