@@ -23,7 +23,7 @@
 //   outside   a click outside closes it and leaves focus on the page (body)
 // Enter or Space on a highlighted row clicks it; Home, End and typeahead (a letter, or a quick run of
 // letters as a prefix) move focus as a listbox's do. The oracle probe pressed none of these: ours.
-import {useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode} from 'react'
+import {useEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type ReactNode} from 'react'
 import type {Scene} from '../Shell'
 import {AccountMenu, ComposerMenu} from './Menus'
 import {LanguagePicker} from './Pickers'
@@ -32,6 +32,7 @@ import {NewBotDialog} from './NewBotDialog'
 import {ConnectApps} from './ConnectApps'
 import {AvatarEditor, Settings, type PickLook} from './Views'
 import {GetMobile} from './GetMobile'
+import {colourFill} from './data'
 
 // `before`: what had focus before the trigger was pressed (a click on a button moves focus to it
 // first). A view opened from a menu's row gives focus back there on close: the keys trace's
@@ -309,8 +310,11 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
   const shown = held ? {name} : open
   const render = shown ? overlays[shown.name] : undefined
   if (!shown || !render) return null
+  // Accent reads Bot color: the open bot's colour draws Settings' on switches and the Speed fill
+  // (--accent); a bot with no colour, as every gate scene's, keeps the blue the styles fall back to.
+  const accent = colourFill(scene?.bots.find((b) => b.id === scene.active)?.colour)
   return (
-    <div ref={layer} className="overlay" data-overlay={shown.name} onKeyDown={onKeyDown} onFocus={onFocus}>
+    <div ref={layer} className="overlay" data-overlay={shown.name} onKeyDown={onKeyDown} onFocus={onFocus} style={accent ? ({'--accent': accent} as CSSProperties) : undefined}>
       {render({
         picked: shown.picked,
         scene,
