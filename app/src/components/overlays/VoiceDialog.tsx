@@ -31,6 +31,24 @@ const OPEN_AT = 96
 // (chat/speak.ts systemVoice), waiting for Chrome's first voiceschanged (voicesReady).
 const speech = () => (typeof window !== 'undefined' && 'speechSynthesis' in window && window.speechSynthesis) || null
 
+// What each name is spoken with on this computer: its system voice ('Samantha · en-US') and the
+// earlier name that already lands on that voice, if one does (28 names share however many voices
+// there are). None with no speech synthesis or no voices yet: the cards look as captured.
+type Heard = Map<string, {says: string; like?: string}>
+function hear(s: SpeechSynthesis): Heard | null {
+  if (!s.getVoices().length) return null
+  const first = new Map<string, string>()
+  const heard: Heard = new Map()
+  for (const [name] of voices) {
+    const v = systemVoice(s, name)
+    if (!v) continue
+    const id = `${v.voiceURI || v.name}\n${v.lang}`
+    heard.set(name, {says: `${v.name} · ${v.lang}`, like: first.get(id)})
+    if (!first.has(id)) first.set(id, name)
+  }
+  return heard.size ? heard : null
+}
+
 type Props = {
   picked?: string
   speed?: number
@@ -47,6 +65,16 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, onPick, on
   // The preview speaking now: its name (the button shows pressed) and its utterance.
   const [playing, setPlaying] = useState<string | null>(null)
   const said = useRef<SpeechSynthesisUtterance | null>(null)
+  // Read once open and again on each voiceschanged (Chrome lists none until its first).
+  const [heard, setHeard] = useState<Heard | null>(null)
+  useEffect(() => {
+    const s = speech()
+    if (!s) return
+    const read = () => setHeard(hear(s))
+    read()
+    s.addEventListener('voiceschanged', read)
+    return () => s.removeEventListener('voiceschanged', read)
+  }, [])
   const stop = () => {
     said.current = null
     setPlaying(null)
@@ -131,28 +159,36 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, onPick, on
           </span>
         </div>
         <div ref={grid} role="radiogroup" aria-label="Voice" className="voice-grid" onKeyDown={onArrow}>
-          {voices.map(([name, line]) => (
-            <div key={name} className="voice">
-              <button
-                role="radio"
-                aria-checked={name === voice}
-                tabIndex={name === voice ? 0 : -1}
-                className="voice-card"
-                onClick={() => pick(name)}
-              >
-                <span className="voice-name">{name}</span>
-                <span className="voice-line">{line}</span>
-              </button>
-              <div className="voice-top">
-                {markedVoices.has(name) && <span className="voice-mark" role="img" aria-hidden="true" />}
-                <button aria-label={`Play the ${name} preview`} aria-pressed={playing === name || undefined} className="play" onClick={() => play(name)}>
-                  <span>
-                    <Icon d={playing === name ? 'M4.5 4.5h7v7h-7z' : 'M5.5 3.5v9l7-4.5z'} />
-                  </span>
+          {voices.map(([name, line]) => {
+            const h = heard?.get(name)
+            return (
+              <div key={name} className="voice">
+                <button
+                  role="radio"
+                  aria-checked={name === voice}
+                  tabIndex={name === voice ? 0 : -1}
+                  className={h ? `voice-card heard${h.like ? ' alike' : ''}` : 'voice-card'}
+                  onClick={() => pick(name)}
+                >
+                  <span className="voice-name">{name}</span>
+                  <span className="voice-line">{line}</span>
+                  {h && (
+                    <span className="voice-system" title={h.says}>
+                      {h.like ? `sounds like ${h.like}` : h.says}
+                    </span>
+                  )}
                 </button>
+                <div className="voice-top">
+                  {markedVoices.has(name) && <span className="voice-mark" role="img" aria-hidden="true" />}
+                  <button aria-label={`Play the ${name} preview`} aria-pressed={playing === name || undefined} className="play" onClick={() => play(name)}>
+                    <span>
+                      <Icon d={playing === name ? 'M4.5 4.5h7v7h-7z' : 'M5.5 3.5v9l7-4.5z'} />
+                    </span>
+                  </button>
+                </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
       </div>
     </div>

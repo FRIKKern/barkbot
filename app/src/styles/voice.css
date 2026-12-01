@@ -45,6 +45,12 @@
 }
 .voice-name { display: block; font-size: 14px; line-height: 18px; letter-spacing: 0.14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .voice-line { display: block; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-66); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Not on the oracle: the computer's own voice the name is spoken with (10/12, 40%) as a third line,
+   the foot's padding 6 so the three lines stay clear of the play row. A name that sounds like an
+   earlier one is dimmed. With no system voices the card is as captured. */
+.voice-card.heard { padding-bottom: 6px; }
+.voice-system { display: block; font-size: 10px; line-height: 12px; color: var(--ink-40); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.voice-card.alike .voice-name, .voice-card.alike .voice-line { opacity: 0.5; }
 /* Over the card's top, 12 in (div 351, 114 x 24): the mark at its left, the preview button at its right. */
 .voice-top { position: absolute; left: 12px; top: 12px; width: 114px; height: 24px; display: flex; align-items: center; pointer-events: none; }
 .voice-top > * { pointer-events: auto; }
