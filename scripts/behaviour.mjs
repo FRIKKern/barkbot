@@ -39,6 +39,7 @@ import { railMain } from './lib/rail-main.mjs';
 import { railMany } from './lib/rail-many.mjs';
 import { tabTitle } from './lib/tab-title.mjs';
 import { railPreview } from './lib/rail-preview.mjs';
+import { previewEdge } from './lib/preview-edge.mjs';
 import { botLooks } from './lib/bot-looks.mjs';
 import { avatarSave } from './lib/avatar-save.mjs';
 import { voiceKept } from './lib/voice-kept.mjs';
@@ -1109,6 +1110,13 @@ else {
   await open(`${base}/?bot=${ADA}`); await until(async () => (await live()).header === 'Ada', 15000, "Ada's page").catch(() => {});
   // Hovering Bea's tile shows her stored last reply; the Main Bot has no conversation, so no line (rail-preview.mjs).
   await railPreview({ check, precondition, ev, mouse, wait, until, tileOf, second: { name: 'Bea', line: 'Here are the bananas.' }, none: 'BarkBot' });
+  // Eight bots, Bea last, at 1040x560: her card stays 8 inside the window's bottom; Ada's, on the second tile, is centred on it (preview-edge.mjs).
+  const pairKept = stub.prefs.get('barkbot.bots'), PLAIN = [1, 2, 3, 4, 5].map((i) => `c0000000-0000-4000-8000-00000000000${i}`);
+  PLAIN.forEach((id, i) => stub.prefs.set(`barkbot.bot.${id}`, rec(`Plain ${i + 1}`, HOST_ID, null)));
+  stub.prefs.set('barkbot.bots', { ids: [ADA, ...PLAIN, BEA] });
+  await open(`${base}/?bot=${ADA}`); await until(async () => (await live()).header === 'Ada' && !!(await tileOf('Bea')), 15000, "Ada's page with eight bots").catch(() => {}); await wait(300);
+  await previewEdge({ check, precondition, ev, mouse, wait, until, page, second: 'Ada', last: 'Bea' });
+  PLAIN.forEach((id) => stub.prefs.delete(`barkbot.bot.${id}`)); stub.prefs.set('barkbot.bots', pairKept);
   // ⌘2 opens the second bot (Ada) from Bea's page; ⌘5 and a bare 2 change nothing (cmd-switch.mjs).
   await cmdSwitch({ check, precondition, ev, open, base, until, wait, page, second: ADA, third: BEA });
   // Words typed for Ada wait in her box while Bea is open; a sent message is not kept (draft-kept.mjs).

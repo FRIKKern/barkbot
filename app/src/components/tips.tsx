@@ -5,7 +5,8 @@
 //             kept 8 inside the window (Connect apps: x 8, not centred)
 //   preview   260 wide, 8 right of the bot's tile and centred on it: face 16, name 13/500, the bot's
 //             last message at 66% ink, two lines at most (1.2.3, oracle-hover-bot-tile-2: 78 tall,
-//             12 above the tile; 0.79.3 showed one line, 60 tall, 3 above)
+//             12 above the tile; 0.79.3 showed one line, 60 tall, 3 above), kept 8 inside the
+//             window top and bottom
 import {useLayoutEffect, useRef, useState, type ReactNode} from 'react'
 import {createPortal} from 'react-dom'
 
@@ -60,10 +61,20 @@ export function Keys({keys}: {keys: string[]}) {
   )
 }
 
+// Centred on the tile, as Tooltip is on its control, and kept 8 inside the window top and bottom:
+// the wrap's top is the card's middle (translateY(-50%), base.css).
 export function Preview({box, name, line}: {box: Box | null; name: string; line: string}) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [mid, setMid] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    if (!box || !ref.current) return setMid(null)
+    const h = ref.current.getBoundingClientRect().height
+    const centred = (box.top + box.bottom) / 2
+    setMid(Math.max(EDGE + h / 2, Math.min(centred, window.innerHeight - EDGE - h / 2)))
+  }, [box, line])
   if (!box) return null
   return createPortal(
-    <div className="preview-wrap" role="presentation" style={{left: box.right + 8, top: (box.top + box.bottom) / 2}}>
+    <div ref={ref} className="preview-wrap" role="presentation" style={{left: box.right + 8, top: mid ?? (box.top + box.bottom) / 2, visibility: mid === null ? 'hidden' : undefined}}>
       <div className="preview" role="dialog" aria-label={`${name} chat preview`}>
         <div className="preview-body">
           <div className="preview-head">
