@@ -2,7 +2,9 @@
 // avatar editor): in Create new Bot with hex picked, Left picks house, moves the focus there, and the
 // preview draws house; in the colour group on Blue, Right picks Violet. Only the picked shape and the
 // picked colour are Tab stops. Control: arrows in the name field pick nothing.
-// The page is the oracle scene /gate/oracle-new-bot-dialog (it opens on hex and Blue).
+// The page is the oracle scene /gate/oracle-new-bot-dialog. It opens on its capture's pick
+// (gate/transcripts.ts newBots: sparkle and Blue since the #357 recapture), so hex is clicked first
+// and the walk starts from hex and Blue whatever the capture shows.
 const SEL = ".overlay[data-overlay='new-bot-dialog']";
 
 export async function looksArrows({ check, precondition, ev, open, base, until, key, wait }) {
@@ -29,6 +31,8 @@ export async function looksArrows({ check, precondition, ev, open, base, until, 
   await open(`${base}/gate/oracle-new-bot-dialog`);
   await until(async () => (await look()).shapes === 13, 15000, 'Create new Bot').catch(() => {});
   await wait(300);
+  await ev(([s, l]) => document.querySelector(s)?.querySelector(`[aria-label="${l}"]`)?.click(), [SEL, 'hex character shape']);
+  await wait(200);
   await focus('hex character shape');
   const start = await look();
   precondition('Create new Bot is up on hex and Blue with the focus on hex', start.shapes === 13 && start.swatches === 11
