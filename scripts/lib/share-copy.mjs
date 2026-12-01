@@ -1,7 +1,8 @@
 // Share in the top bar copies the open conversation as plain text: each message as '<who>, <time>:'
 // then its words, a sent file as its name in brackets; a 'Copied' tooltip shows under Share. An
 // answered question copies as its question and the chosen letter and label; a stored picture with no
-// name copies as [picture].
+// name copies as [picture]. A message from an earlier year names its year in the time; this year's
+// messages name none.
 // Control: an empty conversation copies nothing and says 'Nothing to share yet'.
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, after the Library).
 import { createHash } from 'node:crypto';
@@ -75,6 +76,26 @@ export async function shareCopy({ check, precondition, ev, open, base, until, st
       && /^You, .+:\n\[picture\]\npick one$/.test(qBlocks[0])
       && /^.+, .+:\nWhich fruit\?\nB\. pear$/.test(qBlocks[1]) && !qBlocks[1].startsWith('You'),
     { asked, qBlocks });
+
+  // A conversation across New Year: last year's row names its year, this year's names none.
+  const Y = new Date().getFullYear();
+  stub.rows = [
+    { seq: 1, role: 'user', source_markdown: 'last year line', inserted_at: `${Y - 1}-06-15T12:00:00Z` },
+    { seq: 2, role: 'assistant', source_markdown: 'this year line', inserted_at: `${Y}-06-15T12:00:00Z` },
+  ];
+  await open(`${base}/`);
+  await until(async () => /this year line/.test(await ev(() => document.body.innerText)), 30000, 'the two-year rows').catch(() => {});
+  precondition('the two-year rows are on the page', /this year line/.test(await ev(() => document.body.innerText)), {});
+  await stubClipboard();
+  await press();
+  await until(async () => (await look()).copied?.length === 1, 3000, 'the copy').catch(() => {});
+  const years = await look();
+  const yBlocks = (years.copied?.[0] ?? '').split('\n\n');
+  check("Share of a conversation across New Year: last year's message names its year, this year's names none",
+    years.copied?.length === 1 && yBlocks.length === 2
+      && new RegExp(`^You, [A-Z][a-z]{2} \\d+, ${Y - 1}, .+:\\nlast year line$`).test(yBlocks[0])
+      && /^.+, [A-Z][a-z]{2} \d+, \d+:\d{2}\s[AP]M:\nthis year line$/.test(yBlocks[1]),
+    { years, yBlocks });
 
   stub.rows = [];
   stub.pictures.delete(`${session}/${fileId}`);
