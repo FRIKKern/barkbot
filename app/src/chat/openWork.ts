@@ -4,7 +4,9 @@ import type {Bubble} from './useConversation'
 
 export type OpenWork = {key: string; label: string; href: string}
 
-const PULL = /https:\/\/github\.com\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)\/pull\/(\d+)/g
+// http or https, www. or not, the host in any case: each opens the same pull request, and the
+// row's href below is always the https://github.com/ form.
+const PULL = /https?:\/\/(?:www\.)?github\.com\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)\/pull\/(\d+)/gi
 
 // Later replies first, and within a reply its last link first; a pull request named again keeps
 // its newest place only. The bot's replies only: a link the person typed is not the bot's work.

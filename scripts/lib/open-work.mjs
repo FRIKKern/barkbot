@@ -53,5 +53,26 @@ export async function openWork({ check, precondition, ev, open, base, until, stu
   const opened = await ev(() => window.__opened);
   check('a press on acme/app #12 opens https://github.com/acme/app/pull/12 in a new tab', opened.length === 1 && opened[0][0] === 'https://github.com/acme/app/pull/12' && opened[0][1] === '_blank' && opened[0][2] === 'noopener,noreferrer', { opened });
 
+  // One pull request written with http, www and a capitalised host lists once, its href https://github.com/.
+  stub.rows = [
+    { seq: 1, role: 'user', source_markdown: 'open a pull request' },
+    { seq: 2, role: 'assistant', source_markdown: 'Opened http://github.com/acme/app/pull/12 for you.' },
+    { seq: 3, role: 'assistant', source_markdown: 'Also at https://www.github.com/acme/app/pull/12 and https://GitHub.com/acme/app/pull/12.' },
+  ];
+  await open(`${base}/`);
+  await until(async () => (await look()).reply, 30000, 'the spelled replies').catch(() => {});
+  await toActivity();
+  await until(async () => (await look()).card, 5000, 'the Open work card').catch(() => {});
+  const spelled = await look();
+  precondition('the spelled replies are on the page with Activity open', spelled.reply && spelled.tab === 'Activity', spelled);
+  check('replies linking acme/app/pull/12 as http://, https://www. and https://GitHub.com show one row acme/app #12', spelled.card && JSON.stringify(spelled.rows) === JSON.stringify(['acme/app #12']), spelled);
+  await ev(() => { window.__opened = []; window.open = (...a) => { window.__opened.push(a); return null; }; });
+  await ev(() => {
+    const card = [...document.querySelectorAll('aside.details .tabpanel .section')].find((s) => s.querySelector('.section-title span')?.textContent === 'Open work');
+    card?.querySelector('button.row')?.click();
+  });
+  const respelled = await ev(() => window.__opened);
+  check('a press on the row from those spellings opens https://github.com/acme/app/pull/12', respelled.length === 1 && respelled[0][0] === 'https://github.com/acme/app/pull/12', { opened: respelled });
+
   stub.rows = [];
 }
