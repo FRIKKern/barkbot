@@ -115,6 +115,7 @@ import { lineOverJump } from './lib/line-over-jump.mjs';
 import { fileNumbers } from './lib/file-numbers.mjs';
 import { fileNumbersTaken } from './lib/file-numbers-taken.mjs';
 import { fileNumbersEverywhere } from './lib/file-numbers-everywhere.mjs';
+import { fileNameSafe } from './lib/file-name-safe.mjs';
 import { sourceFiles } from './lib/source-files.mjs';
 import { waitingRows } from './lib/waiting-rows.mjs';
 import { openFiles } from './lib/open-files.mjs';
@@ -1873,6 +1874,7 @@ else {
   await fileNumbers({ check, precondition, ev, open, base, until, key, stub, page, click, path, port: CHROME_PORT, session: SESSION });
   await fileNumbersTaken({ check, precondition, ev, open, base, until, stub, session: SESSION });
   await fileNumbersEverywhere({ check, precondition, ev, open, base, until, stub, session: SESSION });
+  await fileNameSafe({ check, base, stub, session: SESSION });
   await timeRows({ check, precondition, ev, open, base, until, wait, stub, page });
   await replyMarkdown({ check, precondition, ev, open, base, until, stub });
   await replyTable({ check, precondition, ev, open, base, until, stub });
