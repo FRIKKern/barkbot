@@ -105,7 +105,7 @@ function Inline({text}: {text: string}) {
   )
 }
 
-type Block = {kind: 'p'; text: string} | {kind: 'pre'; text: string} | {kind: 'h'; level: 1 | 2 | 3; text: string} | {kind: 'hr'} | List | {kind: 'table'; head: string[]; rows: string[][]}
+type Block = {kind: 'p'; text: string} | {kind: 'pre'; text: string; lang?: string} | {kind: 'h'; level: 1 | 2 | 3; text: string} | {kind: 'hr'} | List | {kind: 'table'; head: string[]; rows: string[][]}
 // A list item holds its words and the lists indented under it ("1. step" then "   - detail");
 // a "- [ ] " or "- [x] " item is a task, open or done ("[ ]" anywhere else stays text).
 type List = {kind: 'ul' | 'ol'; start: number; items: {text: string; lists: List[]; done?: boolean}[]}
@@ -143,7 +143,9 @@ function blocks(text: string): Block[] {
     } else if (kind === 'pre') {
       const end = lines.findIndex((l, j) => j > i && /^\s*```\s*$/.test(l))
       const stop = end < 0 ? lines.length : end
-      out.push({kind: 'pre', text: lines.slice(i + 1, stop).join('\n')})
+      // The fence's first word names the snippet's language ("```ts"); a bare fence names none.
+      const lang = /^\s*```\s*([^\s`]+)/.exec(line)?.[1]
+      out.push({kind: 'pre', text: lines.slice(i + 1, stop).join('\n'), ...(lang ? {lang} : {})})
       i = stop
     } else if (kind === 'table') {
       const head = cells(line)
@@ -183,7 +185,8 @@ function blocks(text: string): Block[] {
 
 // A reply's code block, with a Copy button at its top right, shown on hover or focus (styles/transcript.css):
 // a press puts the block's own text on the clipboard (no fences, newlines kept) and reads Copied for 2 s.
-function CodeBlock({text}: {text: string}) {
+// A fence's language word ("```ts") shows as a muted caption at its top left, never copied.
+function CodeBlock({text, lang}: {text: string; lang?: string}) {
   const [copied, setCopied] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
@@ -207,7 +210,8 @@ function CodeBlock({text}: {text: string}) {
     timer.current = setTimeout(() => setCopied(false), 2000)
   }
   return (
-    <div className="code-box">
+    <div className="code-box" data-lang={lang}>
+      {lang && <span className="code-lang">{lang}</span>}
       <pre>
         <code>{text}</code>
       </pre>
@@ -248,7 +252,7 @@ function Rich({text, heights}: {text: string; heights?: number[]}) {
         ) : b.kind === 'hr' ? (
           <hr key={i} />
         ) : b.kind === 'pre' ? (
-          <CodeBlock key={i} text={b.text} />
+          <CodeBlock key={i} text={b.text} lang={b.lang} />
         ) : b.kind === 'table' ? (
           <div key={i} className="table-box">
             <table>

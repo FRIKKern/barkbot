@@ -60,6 +60,9 @@
 .bubble-text .code-box { position: relative; }
 .bubble-text .code-copy { position: absolute; top: 4px; right: 4px; padding: 2px 8px; border: 0; border-radius: 6px; font: inherit; font-size: 12px; line-height: 18px; color: var(--ink-66); background: rgb(245 245 245 / 0.08); cursor: pointer; opacity: 0; }
 .bubble-text .code-box:is(:hover, :focus-within) .code-copy { opacity: 1; }
+/* A fence's language word: a muted caption at the top left, opposite Copy; the code starts under it. */
+.bubble-text .code-lang { position: absolute; top: 6px; left: 10px; font-size: 11px; line-height: 14px; color: var(--ink-66); opacity: 0.7; pointer-events: none; user-select: none; }
+.bubble-text .code-box[data-lang] pre { padding-top: 24px; }
 .bubble-text strong { font-weight: 600; }
 /* Code: 4 a side (1.0.3, oracle-ask-choice code 96: 224.2 around 216.2). Our monospace runs 0.25 a letter
    narrower than the oracle's (8.40 against 8.65 at 13.95): the spacing makes it up, at 10 letters (0.79.3, 94.5) and 25. */
