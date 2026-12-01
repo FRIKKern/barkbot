@@ -55,6 +55,17 @@ export function plainText(markdown: string) {
 /** A markdown message's plain words on one line. */
 export const plainLine = (markdown: string) => oneLine(plainText(markdown))
 
+/** The most characters a hover preview's line carries; the card shows one line, so more is never seen. */
+const PREVIEW_MAX = 200
+
+/** A preview's line cut at PREVIEW_MAX characters, at a whole code point (never half an emoji),
+ *  ending in an ellipsis; a line of PREVIEW_MAX or fewer comes back whole. */
+export function previewCut(line: string) {
+  if (line.length <= PREVIEW_MAX) return line
+  const chars = Array.from(line)
+  return chars.length <= PREVIEW_MAX ? line : chars.slice(0, PREVIEW_MAX).join('') + '\u2026'
+}
+
 type Row = {seq?: unknown; role?: unknown; source_markdown?: unknown}
 
 /** Rows before a conversation's newest a repeat preview read asks for again. */
@@ -79,8 +90,8 @@ async function readAfter(id: string, since: number): Promise<{line: string; top:
 }
 
 /** The last message with words in one of BarkBot's own conversations (yours or the bot's), its
- *  plain words on one line; '' when it has none. A repeat read asks only for the rows after its
- *  last newest seq minus TAIL; only when none of those has words, or none is remembered, from 0.
+ *  plain words on one line, cut at PREVIEW_MAX characters (previewCut); '' when it has none. A
+ *  repeat read asks only for the rows after its last newest seq minus TAIL; only when none of those has words, or none is remembered, from 0.
  *  A stranger's conversation, or a read that fails or does not answer within READ_MS, throws: the
  *  page then leaves the line empty. */
 export const lastMessage = createServerFn({method: 'GET'})
@@ -96,5 +107,5 @@ export const lastMessage = createServerFn({method: 'GET'})
       newest.set(data.id, got.top)
       if (newest.size > KEPT) newest.delete(newest.keys().next().value as string)
     }
-    return got.line
+    return previewCut(got.line)
   })
