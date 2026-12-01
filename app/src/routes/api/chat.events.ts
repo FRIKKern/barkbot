@@ -21,6 +21,9 @@ export const Route = createFileRoute('/api/chat/events')({
         }
         // Refused (401, 403, 429…): the same status in one plain line; Barkpark's own body stays here.
         if (!up.ok || !up.body) { await up.body?.cancel(); return new Response('Barkpark did not open the fleet stream', {status: up.status, headers: {'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff'}}) }
+        // 200 with a body that is not an event stream (a JSON error, a gateway's HTML page): ourFleet finds no
+        // frame in it and the page never gets a snapshot. 502 in one plain line, and the page opens it again.
+        if (!(up.headers.get('content-type') ?? '').toLowerCase().trimStart().startsWith('text/event-stream')) { await up.body.cancel(); return new Response('Barkpark sent something other than the fleet stream', {status: 502, headers: {'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff'}}) }
         return new Response(ourFleet(up.body), {headers: {'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive'}})
       },
     },
