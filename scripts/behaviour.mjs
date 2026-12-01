@@ -65,6 +65,7 @@ import { dictateKeys } from './lib/dictate-keys.mjs';
 import { settingsApply } from './lib/settings-apply.mjs';
 import { quietStream } from './lib/quiet-stream.mjs';
 import { settingsLive } from './lib/settings-live.mjs';
+import { settingsDevice } from './lib/settings-device.mjs';
 import { PINNED_VERSION } from './lib/pinned-version.mjs';
 import { timeRows } from './lib/time-rows.mjs';
 import { replyMarkdown } from './lib/reply-markdown.mjs';
@@ -1413,6 +1414,9 @@ else {
   // mode asks for its plan, then for each step). Nothing may be answered until the person presses.
   console.log("Behaviour · Settings shows the live page's own computer and build (the live page, against the stand-in Barkpark)");
   await settingsLive({ check, precondition, ev, open, base, click, wait, until, stub, host });
+
+  console.log("Behaviour · Settings > Computer names the bot's computer (the live page, against the stand-in Barkpark)");
+  await settingsDevice({ check, precondition, ev, open, base, click, wait, until, stub, host });
 
   console.log('Behaviour · the bot asks leave (the live page, against the stand-in Barkpark)');
   const SESSION = '00000000-0000-4000-8000-0000000000aa';

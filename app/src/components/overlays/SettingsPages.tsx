@@ -7,8 +7,9 @@ import {SETTINGS, fit} from './fit'
 import {ago} from './ago'
 import {Bar, DescRow, Group, PillButton, PlainRow, Select, Switch, info} from './SettingsParts'
 
-/** What a page draws from the live page: `seen`, when Barkpark last heard from the bot's computer. */
-export type PageProps = {seen?: string | null}
+/** What a page draws from the live page: `seen`, when Barkpark last heard from the bot's computer;
+ *  `computerName`, the name Barkpark lists for that computer. */
+export type PageProps = {seen?: string | null; computerName?: string | null}
 
 // The device's line: "Computer · Last opened 13 minutes ago" from the computer's last_seen_at. With no
 // computer, or one never heard from, the time is a placeholder of the captured length, never made up.
@@ -46,7 +47,7 @@ function DeviceState({seen}: PageProps) {
   )
 }
 
-function ComputerPage({seen}: PageProps) {
+function ComputerPage({seen, computerName}: PageProps) {
   return (
     <>
       <Group title="Your computer">
@@ -65,10 +66,9 @@ function ComputerPage({seen}: PageProps) {
           <div>
             <div>
               <div className="set-device-name">
-                {/* The device is the owner's Mac: the captures redact its name, so it is a placeholder of the captured length. */}
-                <span>
-                  <Bar w={64.9} />
-                </span>
+                {/* The live page names the bot's computer as Barkpark lists it. The captures redact the owner's
+                    Mac, so a gate scene (no name) keeps a placeholder of the captured length. */}
+                <span>{computerName ? computerName : <Bar w={64.9} />}</span>
                 <span className="set-device-info">
                   <Icon d="M8 2.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM8 7.25V11M8 5v.25" />
                 </span>

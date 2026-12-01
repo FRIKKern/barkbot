@@ -116,8 +116,9 @@ function GeneralPage() {
   )
 }
 
-// `seen`: when Barkpark last heard from the bot's computer (Scene.seen), for the Computer page.
-export function Settings({page = 'General', seen, prefs, onPref, onClose}: {page?: string; seen?: string | null; prefs?: Prefs; onPref?: (field: keyof Prefs, on: boolean) => void; onClose?: () => void}) {
+// `seen`: when Barkpark last heard from the bot's computer (Scene.seen), and `computerName`, its name
+// (Scene.computerName), for the Computer page.
+export function Settings({page = 'General', seen, computerName, prefs, onPref, onClose}: {page?: string; seen?: string | null; computerName?: string | null; prefs?: Prefs; onPref?: (field: keyof Prefs, on: boolean) => void; onClose?: () => void}) {
   const [section, setSection] = useState(page)
   // The switches' positions for the whole dialog, so a tab change keeps a flipped one (SwitchState).
   const [flipped, setFlipped] = useState<Record<string, boolean>>(() => (prefs ? Object.fromEntries(Object.entries(kept).map(([label, field]) => [label, prefs[field]])) : {}))
@@ -153,7 +154,7 @@ export function Settings({page = 'General', seen, prefs, onPref, onClose}: {page
             <div className="view-scroll">
               <div className="set-body">
                 <SwitchState.Provider value={{flipped, flip}}>
-                  <Page seen={seen} />
+                  <Page seen={seen} computerName={computerName} />
                 </SwitchState.Provider>
               </div>
             </div>
