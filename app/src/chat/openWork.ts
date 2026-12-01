@@ -15,8 +15,9 @@ const REF = /(?<![\w./:@#-])([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)#(\d+)(?![\w-])/g
 // Later replies first, and within a reply its last link or ref first; one named again keeps its
 // newest place only. The bot's replies only: a link the person typed is not the bot's work. An
 // issue's label says "issue" so it never reads like a pull request. A short ref does not say which
-// it is, so its href is /issues/ (GitHub forwards a pull request's number there), and it is one row
-// with a full link to the same number.
+// it is, so its href is /issues/ (GitHub forwards a pull request's number there). GitHub numbers a
+// repository's issues and pull requests from one counter, so the key is repository and number alone:
+// /issues/12, /pull/12 and #12 there are one row, labelled and linked as its newest place says.
 export function openWork(bubbles: Bubble[]): OpenWork[] {
   const seen = new Set<string>()
   const out: OpenWork[] = []
@@ -28,19 +29,14 @@ export function openWork(bubbles: Bubble[]): OpenWork[] {
     ].sort((x, y) => y.at - x.at)
     for (const {owner, repo, kind, n} of found) {
       const num = Number(n)
-      const pullKey = `${owner}/${repo}#${num}`.toLowerCase()
-      const issueKey = `${owner}/${repo}/issues#${num}`.toLowerCase()
+      const key = `${owner}/${repo}#${num}`.toLowerCase()
+      if (seen.has(key)) continue
+      seen.add(key)
       if (kind === 'ref') {
-        if (seen.has(pullKey) || seen.has(issueKey)) continue
-        seen.add(pullKey)
-        seen.add(issueKey)
-        out.push({key: pullKey, label: `${owner}/${repo} #${num}`, href: `https://github.com/${owner}/${repo}/issues/${num}`})
+        out.push({key, label: `${owner}/${repo} #${num}`, href: `https://github.com/${owner}/${repo}/issues/${num}`})
         continue
       }
       const issue = kind === 'issues'
-      const key = issue ? issueKey : pullKey
-      if (seen.has(key)) continue
-      seen.add(key)
       out.push({
         key,
         label: `${owner}/${repo} ${issue ? 'issue ' : ''}#${num}`,
