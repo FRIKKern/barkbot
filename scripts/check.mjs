@@ -12,6 +12,7 @@ import { boxCases, boxElements } from './lib/box-cases.mjs';
 import { turnTraces } from './lib/turn-traces.mjs';
 import { EXCEPTIONS, exception, judged } from './lib/versions.mjs';
 import { guardBeforeSend } from './lib/host-guard.mjs';
+import { stopOnTimeout } from './lib/cancel-own.mjs';
 import { cardCases, sceneCard } from './lib/cards.mjs';
 import { hostedNote, CLOCKS } from './lib/gate-b-hosted.mjs';
 import { pickByLabel } from './lib/hover-label.mjs';
@@ -225,6 +226,25 @@ for (const [name, seen, bubbles, w, expect] of [
     rule('host guard', 1);
     if (!(i > from && i < to)) fail(`host guard: scripts/turn-live.mjs:${i + 1} sends by ${hit[0]} outside sendText, so no check before the send guards it`);
   });
+}
+
+// The live cancel check, when no text comes, interrupts only a turn its own message started
+// (scripts/lib/cancel-own.mjs): a stand-in Barkpark's rows and events, counting the interrupts.
+{
+  const MSG = 'the check\'s message', mine = { role: 'user', content: MSG }, other = { role: 'user', content: 'another client' }, old = { role: 'user', content: 'before' };
+  for (const [name, seen, ended, rows, want] of [
+    ['another client\'s message started the turn, no text', [[5, 'turn_started']], null, [old, other], 0],
+    ['the check\'s message and then another client\'s', [[5, 'turn_started']], null, [old, mine, other], 0],
+    ['two rows added, the newest the check\'s', [[5, 'turn_started']], null, [old, other, mine], 0],
+    ['no turn started', [], null, [old, mine], 0],
+    ['the turn already ended', [[5, 'turn_started'], [9, 'turn_completed']], { type: 'turn_completed' }, [old, mine], 0],
+    ['the check\'s own turn, no text', [[5, 'turn_started']], null, [old, mine], 1],
+  ]) {
+    rule('cancel ownership', 1);
+    let posts = 0;
+    const said = await stopOnTimeout({ seen, ended, users0: 1, userRows: async () => rows, message: MSG, interrupt: async () => { posts++; } });
+    if (posts !== want) fail(`cancel ownership: ${name}: ${posts} interrupt POST(s), not ${want} (${said})`);
+  }
 }
 
 // A question card as a gate scene keeps its choices however the card is cut (scripts/lib/cards.mjs
@@ -863,7 +883,7 @@ for (const [name, c, want] of [
 }
 
 // No skip-pass: every rule must have checked something.
-for (const name of ['own session', 'transcript keys', 'doc caps', 'links', 'items', 'journeys covered', 'fresh pictures', 'secrets', 'controls tracked', 'one oracle version', 'gate records', 'turn records', 'host guard', 'scene cards', 'scene spacers', 'gate b hosted', 'hover label', 'press guard', 'unscored boxes', 'box cases']) {
+for (const name of ['own session', 'transcript keys', 'doc caps', 'links', 'items', 'journeys covered', 'fresh pictures', 'secrets', 'controls tracked', 'one oracle version', 'gate records', 'turn records', 'host guard', 'cancel ownership', 'scene cards', 'scene spacers', 'gate b hosted', 'hover label', 'press guard', 'unscored boxes', 'box cases']) {
   if (!ran[name]) fail(`${name}: checked nothing`);
 }
 
