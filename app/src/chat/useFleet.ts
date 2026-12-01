@@ -57,10 +57,23 @@ export function useFleet(url = '/api/chat/events'): (sessionId: string | null) =
         timer = setTimeout(open, Math.min(1000 * 2 ** tries++, 15000))
       }
     }
+    // The browser back online, or the tab shown (a laptop that slept through the back-off): a closed
+    // stream opens again at once and the back-off starts over. An open stream is left alone.
+    const wake = () => {
+      if (done || es?.readyState !== EventSource.CLOSED) return
+      clearTimeout(timer)
+      tries = 0
+      open()
+    }
+    const shown = () => document.visibilityState === 'visible' && wake()
+    window.addEventListener('online', wake)
+    document.addEventListener('visibilitychange', shown)
     open()
     return () => {
       done = true
       clearTimeout(timer)
+      window.removeEventListener('online', wake)
+      document.removeEventListener('visibilitychange', shown)
       es?.close()
     }
   }, [url])

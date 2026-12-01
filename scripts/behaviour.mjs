@@ -101,6 +101,7 @@ import { notifyCloseFocus } from './lib/notify-close-focus.mjs';
 import { voiceChat } from './lib/voice-chat.mjs';
 import { botAddress } from './lib/bot-address.mjs';
 import { fleetFrames } from './lib/fleet-frames.mjs';
+import { fleetWake } from './lib/fleet-wake.mjs';
 import { askLetters } from './lib/ask-letters.mjs';
 
 const args = process.argv.slice(2);
@@ -1550,6 +1551,8 @@ else {
 
   // A refused conversation stream opens again (lib/stream-reopen.mjs).
   await streamReopen({ check, stub, ev, open, base, until, wait, page, key });
+  // A closed fleet stream opens again at once on an online event or the tab shown (lib/fleet-wake.mjs).
+  await fleetWake({ check, stub, ev, open, base, until, wait });
 
   // A picture goes with a message (Barkpark: store it for the conversation, then name it by id).
   console.log('Behaviour · a picture with a message (the live page, against the stand-in Barkpark)');
