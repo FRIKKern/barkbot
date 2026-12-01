@@ -35,6 +35,7 @@ import { pickerPick } from './lib/picker-pick.mjs';
 import { languagePage } from './lib/language-page.mjs';
 import { voiceArrows } from './lib/voice-arrows.mjs';
 import { avatarPencil } from './lib/avatar-pencil.mjs';
+import { avatarTabs } from './lib/avatar-tabs.mjs';
 import { avatarFocus } from './lib/avatar-focus.mjs';
 import { looksGroups } from './lib/looks-groups.mjs';
 import { looksArrows } from './lib/looks-arrows.mjs';
@@ -687,6 +688,10 @@ await voiceArrows({ check, precondition, ev, open, base, click, key, wait, until
 // ── The avatar pencil stays lit while the avatar editor is open (oracle-edit-avatar) ──
 console.log('Behaviour · the avatar pencil follows the open editor (oracle-edit-avatar)');
 await avatarPencil({ check, precondition, ev, open, base, click, wait, until, windowFocus, page });
+
+// ── Each avatar editor tab shows its own panel; Bot brings the shapes back (lib/avatar-tabs.mjs) ──
+console.log('Behaviour · the avatar editor shows a panel per tab');
+await avatarTabs({ check, precondition, ev, open, base, until, wait });
 
 // ── Enter on Edit Bot avatar puts the focus on the editor's picked shape; Escape gives it back (lib/avatar-focus.mjs) ──
 console.log("Behaviour · opening the avatar editor from the keyboard focuses the bot's picked shape");
