@@ -17,6 +17,10 @@ export async function replyMarkdown({ check, precondition, ev, open, base, until
     '  line two',
     '```',
     '',
+    '- a',
+    '  which goes on here',
+    '- b',
+    '',
     'Not this [one](javascript:alert(1)) either.',
     '',
     'a \\*star\\* and <https://example.com/x>',
@@ -34,7 +38,9 @@ export async function replyMarkdown({ check, precondition, ev, open, base, until
     return {
       shown: !!a && !!u,
       links: a ? [...a.querySelectorAll('a')].map((x) => ({ href: x.getAttribute('href'), target: x.target, rel: x.rel, text: x.textContent })) : [],
-      ul: a ? [...a.querySelectorAll('ul > li')].map((x) => x.textContent) : [],
+      ul: a ? [...(a.querySelector('ul')?.children ?? [])].map((x) => x.textContent) : [],
+      uls: a ? [...a.querySelectorAll('ul')].map((u) => [...u.children].map((x) => x.textContent)) : [],
+      paras: a ? [...a.querySelectorAll('p')].map((x) => x.textContent) : [],
       ol: a ? [...a.querySelectorAll('ol > li')].map((x) => x.textContent) : [],
       pre: a ? [...a.querySelectorAll('pre')].map((x) => x.textContent) : [],
       text: a?.textContent ?? '',
@@ -54,6 +60,8 @@ export async function replyMarkdown({ check, precondition, ev, open, base, until
   check('a bare link keeps a (...) pair inside it, and one wrapped in parentheses ends before the )',
     JSON.stringify(web.slice(3).map((l) => l.href)) === JSON.stringify(['https://en.wikipedia.org/wiki/Bash_(Unix_shell)', 'https://example.com/a'])
       && r.text.includes('(see https://example.com/a).'), { r });
+  check('a stored reply of - a / indented continuation / - b is one ul of 2 li, the first holding both lines',
+    JSON.stringify(r.uls.slice(1)) === JSON.stringify([['a\nwhich goes on here', 'b']]) && !r.paras.some((t) => t.includes('which goes on here')), { r });
   check('control: a javascript: link stays text, no link', r.links.length === 5 && !r.links.some((l) => /^javascript:/i.test(l.href ?? '')) && r.text.includes('[one](javascript:alert(1))'), { r });
   check('an escaped mark shows without its backslash and an <https://...> link without its brackets',
     r.text.includes('a *star* and https://example.com/x') && !r.text.includes('\\') && !r.text.includes('<https') && r.em === 0, { r });

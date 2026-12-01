@@ -125,12 +125,21 @@ function blocks(text: string): Block[] {
   const out: Block[] = []
   const lines = text.split('\n')
   let para: {kind: 'p'; text: string} | null = null
-  // The open lists, outermost first, with each one's indent; any line but a list item or a blank one closes them.
+  // The open lists, outermost first, with each one's indent; any line but a list item, a blank one or an item's indented next line closes them.
   let open: {indent: number; list: List; add: (l: List) => void}[] = []
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
     const kind = /^\s*```/.test(line) ? 'pre' : HEAD.test(line) ? 'h' : HR.test(line) ? 'hr' : QUOTE.test(line) ? 'quote' : ROW.test(line) && RULE.test(lines[i + 1] ?? '') ? 'table' : ITEM.ul.test(line) ? 'ul' : ITEM.ol.test(line) ? 'ol' : line === '' ? 'gap' : 'p'
     if (kind === 'p') {
+      // An indented line right under a list item goes on with that item's words, on a line of its own,
+      // in the deepest open item it sits further in than; any other line closes the lists.
+      const indent = /^\s*/.exec(line)![0].length
+      const host = indent > 0 && lines[i - 1] !== '' ? [...open].reverse().find((o) => o.indent < indent) : undefined
+      if (host) {
+        host.list.items.at(-1)!.text += `\n${line.trim()}`
+        continue
+      }
+      open = []
       if (para) para.text += `\n${line}`
       else out.push((para = {kind: 'p', text: line}))
       continue
