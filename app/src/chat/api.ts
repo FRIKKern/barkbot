@@ -498,12 +498,24 @@ export const sendMessage = createServerFn({method: 'POST'})
     return {accepted: true, key, ...(replay ? {replay} : {})}
   })
 
+/** Barkpark takes 3 MB a file (the Composer's MAX_BYTES). */
+const UPLOAD_MAX = 3_000_000
+/** The bytes a base64 string holds, read from its length alone. */
+const base64Bytes = (s: string) => (s.length / 4) * 3 - (s.endsWith('==') ? 2 : s.endsWith('=') ? 1 : 0)
+
 /** Stores one picture, text file or PDF for a conversation and answers its id and type. Barkpark
  *  reads the type from the bytes themselves, never from the file's name: png, jpeg, gif, webp,
- *  PDF or UTF-8 text, up to 3 MB. Anything else is answered as `refused` (its 400), not thrown. */
+ *  PDF or UTF-8 text, up to 3 MB. Anything else is answered as `refused` (its 400), not thrown.
+ *  An id or data that is not a string, or data that is not base64, is refused as MALFORMED; more
+ *  than 3 MB is answered as `refused` here, so a big paste is never shipped to Barkpark whole. */
 export const uploadAttachment = createServerFn({method: 'POST'})
-  .validator((d: {id: string; data: string}) => d)
+  .validator((d: {id: string; data: string}) => {
+    const {id, data} = strings(d, 'id', 'data')
+    if (data.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)) throw new Error(MALFORMED)
+    return {id, data}
+  })
   .handler(async ({data}): Promise<{id: string; media_type: string; byte_size: number} | {refused: string}> => {
+    if (base64Bytes(data.data) > UPLOAD_MAX) return {refused: 'it is over 3 MB'}
     await requireOwnSessionFn(data.id)
     try {
       const r = await bp<{attachment: {id: string; media_type: string; byte_size: number}}>(`/v1/chat/sessions/${encodeURIComponent(data.id)}/attachments`, {method: 'POST', json: {data: data.data}})
