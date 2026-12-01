@@ -10,6 +10,7 @@ import {lastMessage, plainLine} from '../chat/previews'
 import {askToNotify, notifyAsk, notifyReply} from '../chat/notify'
 import {hush, speak} from '../chat/speak'
 import {loadSettings, saveSetting, type Prefs} from '../chat/settings'
+import {applyTextSize, readTextSize} from '../chat/text-size'
 import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '../chat/voice'
 import {inOrder} from '../chat/in-order'
 import {languageTags} from '../components/overlays/data'
@@ -69,6 +70,11 @@ export const Route = createFileRoute('/')({
         },
       )
     }
+    // Settings' Text size, kept in this browser: applied on load, put back to Default on leaving.
+    useEffect(() => {
+      applyTextSize(readTextSize())
+      return () => applyTextSize('default')
+    }, [])
     const navigate = useNavigate()
     const fleet = useFleet()
     // A conversation opened on this page (the first message), by bot id, until a reload reads it back.

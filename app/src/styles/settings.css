@@ -51,6 +51,11 @@
 .set-label > span:first-child bdi { letter-spacing: 0.195px; }
 .set-select { height: 28px; display: flex; align-items: center; gap: 4px; padding: 0 5px 0 7px; border: 1px solid var(--wash-04); border-radius: 10px; letter-spacing: -0.08px; }
 .set-select > span { display: block; }
+/* Text size (ours): three buttons in one 28-tall outline like the select's; the picked one washed. */
+.set-seg { height: 28px; display: flex; padding: 2px; gap: 2px; box-sizing: border-box; border: 1px solid var(--wash-04); border-radius: 10px; }
+.set-seg > button { padding: 0 8px; border-radius: 7px; font-size: 13px; line-height: 18px; color: var(--ink-66); }
+.set-seg > button[aria-checked='true'] { background: var(--wash-08); color: var(--ink); }
+.set-seg > button:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 1px; }
 .set-select .icon { width: 10px; height: 10px; color: var(--ink-64); }
 /* A switch: the accent on (the open bot's colour, else blue), a 4% wash off, its 16 pt knob 2 pt in. */
 .set-switch { position: relative; flex: none; width: 32px; height: 20px; border-radius: 9999px; background: var(--accent, rgb(17 109 210)); color: rgb(255 255 255); font-size: 0; line-height: 0; box-shadow: var(--wash-04) 0 0 0 0.5px inset; }

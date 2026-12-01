@@ -97,6 +97,7 @@ import { voicePreviewVoice } from './lib/voice-preview-voice.mjs';
 import { voiceLanguage } from './lib/voice-language.mjs';
 import { dictateKeys } from './lib/dictate-keys.mjs';
 import { settingsApply } from './lib/settings-apply.mjs';
+import { textSize } from './lib/text-size.mjs';
 import { settingsCoalesce } from './lib/settings-coalesce.mjs';
 import { quietStream } from './lib/quiet-stream.mjs';
 import { turnEnds } from './lib/turn-ends.mjs';
@@ -3588,6 +3589,9 @@ else {
 
   console.log('Behaviour · Send with Command+Enter and spell check act on Prompt and are kept (Settings > General, the live page)');
   await settingsApply({ check, precondition, ev, open, base, page, click, wait, until, stub, key, clearPrompt, host, session, freshStore });
+
+  console.log('Behaviour · Text size Large makes the conversation and Prompt 18px, a reload keeps it, Default puts them back (Settings > General, the live page)');
+  await textSize({ check, precondition, ev, open, base, click, wait, until, stub, clearPrompt, host, session, freshStore });
 
   console.log('Behaviour · quick flips of a Settings switch write the first and the last, and keep the last (Settings > General, the live page)');
   await settingsCoalesce({ check, precondition, ev, open, base, click, wait, until, stub, clearPrompt, host, session, freshStore });
