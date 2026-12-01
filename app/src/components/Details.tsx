@@ -10,6 +10,7 @@ import type {Bubble} from '../chat/useConversation'
 import {opened} from './Transcript'
 import {numberSame} from './fileNumbers'
 import {openWork} from '../chat/openWork'
+import {reveal} from './reveal'
 import {OpenViewer} from './Viewer'
 import {Icon} from './Composer'
 import {Face, Pick, Row, Section, VoicePick, blankName, fit} from './parts'
@@ -177,12 +178,16 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
                       ? src && view && picture ? (e: MouseEvent<HTMLButtonElement>) => view({ids: it.bubble.images!, names: it.bubble.imageNames ?? [], kinds: it.bubble.imageKinds, at: it.at, picture, from: e.currentTarget}) : undefined
                       : href ? () => window.open(href, '_blank', 'noopener,noreferrer') : undefined
                     return (
-                      <li key={it.key}>
+                      <li key={it.key} className="library-row">
                         <button className="library-item" aria-label={`Open ${it.name}`} disabled={!press} onClick={press}>
                           <span className="library-thumb" aria-hidden="true">
                             {src ? <img src={src} alt="" loading="lazy" /> : <Icon d="M4 2.5h5l3 3v8H4zM9 2.5v3h3" />}
                           </span>
                           <bdi className="library-name">{it.name}</bdi>
+                        </button>
+                        {/* Show in conversation (reveal.ts): scrolls to the message it came with and marks it. */}
+                        <button className="library-reveal" aria-label={`Show ${it.name} in conversation`} onClick={() => reveal(it.bubble.key)}>
+                          <Icon d="M2.5 8h8M7.5 5l3 3-3 3M13.5 3v10" />
                         </button>
                       </li>
                     )

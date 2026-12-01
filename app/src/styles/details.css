@@ -81,6 +81,15 @@
 .library-thumb { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 8px; overflow: hidden; background: var(--wash-04); }
 .library-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .library-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Show in conversation (reveal.ts): a small second button at the row's right end. */
+.library-row { display: flex; align-items: center; gap: 4px; }
+.library-row .library-item { flex: 1; min-width: 0; }
+.library-reveal { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border: 0; border-radius: 9999px; background: none; color: var(--ink-64); cursor: pointer; }
+.library-reveal:hover { background: var(--wash-04); color: var(--ink-90); }
+/* The message it came with, outlined for about 1.5 s; reduced motion draws no outline (reveal.ts). */
+.transcript .revealed { outline: 2px solid var(--ink-54); outline-offset: 2px; border-radius: 12px; animation: revealed 1500ms ease-out forwards; }
+@keyframes revealed { 0%, 70% { outline-color: var(--ink-54); } 100% { outline-color: transparent; } }
+@media (prefers-reduced-motion: reduce) { .transcript .revealed { outline: none; animation: none; } }
 
 /* Hover (oracle-hover-*): rows, the computer card, pickers and the unselected tab wash 4%, the name 8%.
    An open picker keeps the 4% wash (oracle-{voice,language}-picker: only the open one). */
