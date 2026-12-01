@@ -58,6 +58,7 @@ import { connectFilter } from './lib/connect-filter.mjs';
 import { connectCategorySearch } from './lib/connect-category-search.mjs';
 import { connectEscape } from './lib/connect-escape.mjs';
 import { connectCats } from './lib/connect-cats.mjs';
+import { connectNotYet } from './lib/connect-not-yet.mjs';
 import { panelNarrow } from './lib/panel-narrow.mjs';
 import { popupOpens } from './lib/popup-opens.mjs';
 import { railMain } from './lib/rail-main.mjs';
@@ -789,6 +790,8 @@ console.log('Behaviour · Connect apps categories: one Tab stop, arrows, Home an
 await connectCats({ check, precondition, ev, open, base, until, key, windowFocus });
 console.log('Behaviour · Escape in Connect apps search empties it first; a second Escape closes the view');
 await connectEscape({ check, precondition, ev, open, base, click, until, key, type, wait, windowFocus });
+console.log("Behaviour · a press on an app's Connect or name in Connect apps says it can't be connected from BarkBot yet");
+await connectNotYet({ check, precondition, ev, open, base, click, until, wait });
 
 // ── Below 800 no panel is drawn; a press still opens it (oracle-main-720, -790, -800 on 1.3.0) ──
 console.log('Behaviour · below 800 the panel is not drawn until pressed open (oracle-main-720)');
