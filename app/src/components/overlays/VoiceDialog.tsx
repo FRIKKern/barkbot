@@ -164,7 +164,7 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, onPick, on
                 {markedVoices.has(name) && <span className="voice-mark" role="img" aria-hidden="true" />}
                 <button aria-label={`Play the ${name} preview`} aria-pressed={playing === name || undefined} className="play" onClick={() => play(name)}>
                   <span>
-                    <Icon d="M5.5 3.5v9l7-4.5z" />
+                    <Icon d={playing === name ? 'M4.5 4.5h7v7h-7z' : 'M5.5 3.5v9l7-4.5z'} />
                   </span>
                 </button>
               </div>

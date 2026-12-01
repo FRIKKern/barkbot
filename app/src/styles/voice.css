@@ -52,3 +52,5 @@
 .play { margin-left: auto; width: 24px; height: 24px; border-radius: 9999px; background: var(--wash-04); color: var(--ink-64); display: grid; place-items: center; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
 .play > span { width: 18px; height: 18px; display: grid; place-items: center; }
 .play .icon { width: 14px; height: 14px; fill: currentColor; }
+/* Playing (not measured on the oracle): filled in ink with a square stop mark; a press stops it. */
+.play[aria-pressed='true'] { background: var(--ink); color: var(--bg-raised); }
