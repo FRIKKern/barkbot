@@ -72,6 +72,10 @@ export type Scene = {
 // Which Voice chat value each picker changes (the Voice dialog's slider says 'voice-speed').
 const voiceRows: Record<string, keyof NonNullable<Scene['voice']>> = {'voice-picker': 'voice', 'voice-speed': 'speed', 'language-picker': 'language'}
 
+// The details panel's open or closed choice made on this page (pill, Close, Escape); undefined until
+// one is made, so a fresh load starts from the scene's value.
+let keptPanel: boolean | undefined
+
 // `workingBots`: the ids of the bots whose run is in progress, from the chat stream (the same signal as the
 // transcript's working row; both flip at the same ms in traces say-hi, say-hi-2, storage).
 // `library`: the open conversation's bubbles and picture route, which the Library tab lists (the live
@@ -81,7 +85,10 @@ const voiceRows: Record<string, keyof NonNullable<Scene['voice']>> = {'voice-pic
 // `onSendAbout`: sends words about the picture open in the viewer (its id and name); answers why
 // not, as a send does. Without it (gate scenes) the viewer's box is drawn only, as captured.
 export function Shell({scene: start, transcript, composer, onSendAbout, onPickBot, onRenameBot, onSaveLook, onVoice, onCreateBot, workingBots = [], unreadBots = [], picked: pageActive, library}: {scene: Scene; library?: {bubbles: Bubble[]; picture?: (id: string) => string | null}; transcript?: ReactNode; composer?: ReactNode; onSendAbout?: (text: string, id: string, name: string) => Promise<string | null>; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onSaveLook?: (id: string, field: LookField, value: string) => Promise<unknown>; onVoice?: (id: string, field: VoiceField, value: string | number, now: Voice) => void; onCreateBot?: CreateBot; workingBots?: string[]; unreadBots?: string[]}) {
-  const [wanted, setWanted] = useState(start.panelOpen)
+  // A pick remounts this Shell with the scene's panelOpen; the open or closed choice made on this
+  // page wins over it until the page is loaded again (keptPanel, set wherever `wanted` changes).
+  const [wanted, setWantedState] = useState(() => keptPanel ?? start.panelOpen)
+  const setWanted = (open: boolean | ((o: boolean) => boolean)) => setWantedState((o) => (keptPanel = typeof open === 'function' ? open(o) : open))
   // Grok 1.3.0 (decision 0011): below 792 the panel is not drawn (oracle-main-720, -790: no panel;
   // measured open at 800..792, gone at 791), and it comes back at 792. A press on View
   // conversation details there still opens it, until the window is widened or narrowed again.
