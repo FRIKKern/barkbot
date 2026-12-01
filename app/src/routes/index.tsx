@@ -6,6 +6,7 @@ import {Composer, placeholderFor, type ComposerStart, type Picture, type Waiting
 import {computerOnline, createBot, loadChat, renameBot, startChat, type Chat} from '../chat/api'
 import {CreateRetry} from '../chat/create-unsure'
 import {saveLook} from '../chat/looks'
+import {loadAvatars, saveAvatar} from '../chat/avatars'
 import {lastMessage, plainLine} from '../chat/previews'
 import {askToNotify, notifyAsk, notifyReply} from '../chat/notify'
 import {hush, speak} from '../chat/speak'
@@ -27,12 +28,13 @@ export const Route = createFileRoute('/')({
   // The account's kept Settings switches are read with the page (chat/settings.ts), and so is the
   // open bot's Voice chat card (chat/voice.ts): the asked-for bot's at once, else once it is known.
   // A voice that could not be read shows the defaults, and the page says so (voiceReadFailed).
+  // The bots' uploaded pictures (chat/avatars.ts) come with the settings; none when unread.
   loader: async ({deps}) => {
     const unread = (e: Error) => ({...DEFAULT_VOICE, readFailed: e.message})
     const asked = deps.bot ? loadVoice({data: deps.bot}).catch(unread) : null
-    const [chat, settings] = await Promise.all([loadChat({data: deps.bot}), loadSettings()])
+    const [chat, settings, avatars] = await Promise.all([loadChat({data: deps.bot}), loadSettings(), loadAvatars().catch((): Record<string, string> => ({}))])
     const {readFailed: voiceReadFailed, ...voice} = asked && chat.botId === deps.bot ? await asked : await loadVoice({data: chat.botId}).catch(unread)
-    return {...chat, settings, voice, voiceReadFailed, asked: deps.bot}
+    return {...chat, settings, avatars, voice, voiceReadFailed, asked: deps.bot}
   },
   // A load that throws (Barkpark cannot list the computers, or the conversations) says so in one
   // plain line, with Check again, as the no-computer note does; never the framework's error box.
@@ -49,7 +51,7 @@ export const Route = createFileRoute('/')({
     )
   },
   component: function Page() {
-    const {settings, voice, voiceReadFailed, asked, ...chat} = Route.useLoaderData()
+    const {settings, avatars, voice, voiceReadFailed, asked, ...chat} = Route.useLoaderData()
     // The switches as flipped on this page; each flip is saved for the account (a reload reads it back).
     // Flips of one switch are saved in order (chat/in-order.ts), so the last flip is the one kept.
     // A switch whose save fails, or switches that could not be read, say so in one line where a
@@ -137,6 +139,7 @@ export const Route = createFileRoute('/')({
       <Home
         key={botId}
         chat={chat}
+        avatars={avatars}
         previews={previews}
         voice={voices[botId] ?? voice}
         voiceUnread={voices[botId] ? undefined : voiceReadFailed}
@@ -187,7 +190,7 @@ const STOPPED_LISTENING = 'This message was not sent: its conversation stopped l
 const MAYBE_SENT = `This message was on its way when you left and had no answer yet, so it may have been sent, but ${SAFE_AGAIN}`
 
 type Started = {sessionId: string; startedAt: string}
-type HomeProps = {chat: Chat; previews: Record<string, string>; state: BotState; working: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: string | null; voice: Voice; voiceUnread?: string; onVoice: (botId: string, voice: Voice) => void}
+type HomeProps = {chat: Chat; avatars: Record<string, string>; previews: Record<string, string>; state: BotState; working: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: string | null; voice: Voice; voiceUnread?: string; onVoice: (botId: string, voice: Voice) => void}
 
 // Words typed but not sent, kept in this browser by bot id, so a reload or a restart finds them in
 // Prompt. Pictures and files are not kept: their bytes are stored only by a send. Blocked storage
@@ -215,7 +218,7 @@ const VOICE_NOT_READ = 'Your voice settings could not be read, so the defaults a
 const SETTING_NOT_KEPT = 'The setting was not saved, so a reload will not keep it'
 const SETTINGS_NOT_READ = 'Your settings could not be read, so the defaults are shown'
 
-function Home({chat, previews, state, working, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice}: HomeProps) {
+function Home({chat, avatars, previews, state, working, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice}: HomeProps) {
   const router = useRouter()
   const navigate = useNavigate()
   // Picked another bot (`target`): its page is loading, and this one's rows are not shown under the
@@ -585,9 +588,10 @@ function Home({chat, previews, state, working, unread, onOpened, unsaved, onPick
   const sendAbout = !chat.host || waiting || leaving ? undefined : (text: string, id: string, called: string) => send(text, [], [], [{data: '', name: called, id}])
   return (
     <Shell
-      scene={{bots: chat.bots, active: chat.botId, panelOpen: true, computer, seen: chat.host ? seen : null, computerName: chat.host?.name ?? null, voice, previews: openLine ? {...previews, [chat.botId]: openLine} : previews, prefs, onPref}}
+      scene={{bots: chat.bots.map((b) => (avatars[b.id] ? {...b, picture: avatars[b.id]} : b)), active: chat.botId, panelOpen: true, computer, seen: chat.host ? seen : null, computerName: chat.host?.name ?? null, voice, previews: openLine ? {...previews, [chat.botId]: openLine} : previews, prefs, onPref}}
       onRenameBot={rename}
       onSaveLook={(id, field, value) => saveLook({data: {id, field, value}})}
+      onSavePicture={(id, picture) => saveAvatar({data: {id, picture}})}
       onVoice={pickVoice}
       onCreateBot={create}
       onPickBot={pick}

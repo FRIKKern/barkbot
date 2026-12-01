@@ -46,7 +46,7 @@ export type Choose = (overlay: string, value: string | number) => void
 // `choose` picks and closes (a list); `change` hands a value on and leaves the overlay open (the Voice dialog).
 type Render = (o: {picked?: string; scene?: Scene; close: () => void; choose: (value: string) => void; change: (overlay: string, value: string | number) => void; go: (name: string) => void; create?: CreateBot; look?: Look}) => ReactNode
 /** The avatar editor's pick for the open bot (Shell), and why its last one was not kept. */
-export type Look = {pick: PickLook; note: string | null}
+export type Look = {pick: PickLook; picture?: (picture: string) => void; note: string | null}
 
 const overlays: Record<string, Render> = {
   'composer-menu': ({close}) => <ComposerMenu onPick={close} />,
@@ -61,7 +61,7 @@ const overlays: Record<string, Render> = {
   // The open bot's own looks (scene.bots, with Shell's picks in them); a gate scene's bots have none.
   'edit-avatar': ({scene, look}) => {
     const bot = scene?.bots.find((b) => b.id === scene.active)
-    return <AvatarEditor shape={bot?.shape} colour={bot?.colour} onPick={look?.pick} note={look?.note} />
+    return <AvatarEditor shape={bot?.shape} colour={bot?.colour} picture={bot?.picture} onPick={look?.pick} onPicture={look?.picture} note={look?.note} />
   },
   settings: ({scene, close, go}) => <Settings seen={scene?.seen} computerName={scene?.computerName} prefs={scene?.prefs} onPref={scene?.onPref} onClose={close} onApps={() => go('connect-apps')} />,
   // Permissions' Open apps: Settings gives way to Connect apps (go), whose close gives focus back to

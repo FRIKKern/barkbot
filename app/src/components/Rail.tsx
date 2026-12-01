@@ -47,8 +47,8 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
     <aside className="rail" aria-label="Bots" onKeyDown={walk}>
       <div className="rail-main">
         {main && (
-          <Tile id={main.id} shown={shown(main)} label={busy(main.id, `${shown(main)}, Main Bot`)} current={main.id === active} line={scene.previews?.[main.id]} onPick={onPick} unread={unread.includes(main.id)} hint={hint(0)} stop={main.id === stop}>
-            <span className="face face-main" />
+          <Tile id={main.id} shown={shown(main)} label={busy(main.id, `${shown(main)}, Main Bot`)} current={main.id === active} line={scene.previews?.[main.id]} onPick={onPick} unread={unread.includes(main.id)} hint={hint(0)} stop={main.id === stop} looks={main.picture ? {picture: main.picture} : undefined}>
+            {main.picture ? <Face size={34} picture={main.picture} /> : <span className="face face-main" />}
             <span className="badge" role="img" aria-label="Main Bot" />
           </Tile>
         )}
@@ -57,8 +57,8 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
       <div className="rail-list" role="list" aria-label="Pinned Bots">
         {others.map((b, i) => (
           <div role="listitem" key={b.id}>
-            <Tile id={b.id} shown={shown(b)} label={busy(b.id, shown(b))} current={b.id === active} line={scene.previews?.[b.id]} onPick={onPick} unread={unread.includes(b.id)} hint={hint(main ? i + 1 : i)} stop={b.id === stop} looks={{shape: b.shape, colour: b.colour}}>
-              <Face size={34} shape={b.shape} colour={b.colour} />
+            <Tile id={b.id} shown={shown(b)} label={busy(b.id, shown(b))} current={b.id === active} line={scene.previews?.[b.id]} onPick={onPick} unread={unread.includes(b.id)} hint={hint(main ? i + 1 : i)} stop={b.id === stop} looks={{shape: b.shape, colour: b.colour, picture: b.picture}}>
+              <Face size={34} shape={b.shape} colour={b.colour} picture={b.picture} />
             </Tile>
           </div>
         ))}

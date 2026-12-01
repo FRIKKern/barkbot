@@ -86,8 +86,12 @@ export function VoicePick({voice, speed, open = false}: {voice: string; speed: n
   )
 }
 
-/** The shape and colour a bot was made with in Create new Bot (server/bots.ts trusted). */
-export type Looks = {shape?: string; colour?: string}
+/** The shape and colour a bot was made with in Create new Bot (server/bots.ts trusted), and the
+ *  picture uploaded for it in the avatar editor (chat/avatars.ts), which wins over both. */
+export type Looks = {shape?: string; colour?: string; picture?: string}
+
+// A bot with an uploaded picture: that picture, square, in place of its shape.
+const Picture = ({size, picture, className}: {size: number; picture: string; className: string}) => <img className={className} src={picture} width={size} height={size} alt="" style={{display: 'block', borderRadius: size * 0.22, objectFit: 'cover'}} />
 
 // A bot made with a shape: that shape, in its colour (grey with none), as the New Bot dialog draws
 // it (O2 stand-in glyphs, never the oracle's art). Null with no shape, so today's face stays.
@@ -103,7 +107,8 @@ function LooksFace({size, shape, colour, className}: Looks & {size: number; clas
 
 // The bot's face: a plain tilted rounded square (O2 stand-in for the oracle's mascot), in the bot's
 // colour when it has one; a bot made with a shape shows that shape.
-export function Face({size, shape, colour}: {size: number} & Looks) {
+export function Face({size, shape, colour, picture}: {size: number} & Looks) {
+  if (picture) return <Picture size={size} picture={picture} className="face-img" />
   const fill = colourFill(colour)
   return LooksFace({size, shape, colour, className: 'face-looks'}) ?? <span className="face" style={{width: size, height: size * 0.88, ...(fill && {background: fill})}} />
 }
@@ -112,7 +117,8 @@ export function Face({size, shape, colour}: {size: number} & Looks) {
 // 24 x 24 (oracle-main-1280 i55) with the tilt inside the image, not a CSS rotate on the box. The face
 // is scaled so its tilted corners stay inside the square.
 const TILT = 14, TALL = 0.88
-export function FacePicture({size, shape, colour}: {size: number} & Looks) {
+export function FacePicture({size, shape, colour, picture}: {size: number} & Looks) {
+  if (picture) return <Picture size={size} picture={picture} className="face-picture face-img" />
   const looks = LooksFace({size, shape, colour, className: 'face-picture face-looks'})
   if (looks) return looks
   const r = (TILT * Math.PI) / 180

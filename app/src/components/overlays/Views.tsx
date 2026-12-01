@@ -1,10 +1,11 @@
 // The avatar editor, a captured view over the main screen (oracle-edit-avatar.json): its shape and
-// colour picks change the open bot's face and are saved; Generate and Upload each show their own
-// panel with one line saying the source is not in BarkBot yet (0005).
+// colour picks change the open bot's face and are saved; Upload takes a picture that becomes its face
+// (AvatarUpload.tsx), and Remove picture on Bot puts the shape back; Generate says it is not in BarkBot yet (0005).
 // Connect apps and Settings have their own files (ConnectApps.tsx, Settings.tsx); Settings is
 // re-exported here.
 import {useId, useState} from 'react'
 import {CharacterLooks} from './NewBotDialog'
+import {AvatarUpload} from './AvatarUpload'
 import type {LookField} from '../../chat/looks'
 
 // The avatar editor opens under the details panel's avatar, centred on it (avatar 848..912 ->
@@ -14,7 +15,8 @@ import type {LookField} from '../../chat/looks'
 // Create new Bot's default back (NewBotDialog: hex and Blue). `note`: why the last pick was not kept.
 export const DEFAULT_LOOKS = {shape: 'hex', colour: 'Blue'}
 export type PickLook = (field: LookField, value: string) => void
-export function AvatarEditor({shape = 'square', colour = 'Gray', onPick, note}: {shape?: string; colour?: string; onPick?: PickLook; note?: string | null}) {
+// `picture`: the bot's uploaded one; `onPicture` hears a new one, or '' for Remove picture.
+export function AvatarEditor({shape = 'square', colour = 'Gray', picture, onPick, onPicture, note}: {shape?: string; colour?: string; picture?: string; onPick?: PickLook; onPicture?: (picture: string) => void; note?: string | null}) {
   const [tab, setTab] = useState('Bot')
   const ids = useId()
   const shown = {shape, colour}
@@ -40,9 +42,18 @@ export function AvatarEditor({shape = 'square', colour = 'Gray', onPick, note}: 
       </div>
       <div className="avatar-body" role="tabpanel" id={`${ids}-panel-${tab}`} aria-labelledby={`${ids}-tab-${tab}`}>
         {tab === 'Bot' ? (
-          <CharacterLooks shape={shape} colour={colour} onShape={(s) => pick('shape', s)} onColour={(c) => pick('colour', c)} />
+          <>
+            {picture && (
+              <button className="upload-btn avatar-remove" onClick={() => onPicture?.('')}>
+                Remove picture
+              </button>
+            )}
+            <CharacterLooks shape={shape} colour={colour} onShape={(s) => pick('shape', s)} onColour={(c) => pick('colour', c)} />
+          </>
+        ) : tab === 'Upload' ? (
+          <AvatarUpload onUse={(p) => (onPicture?.(p), setTab('Bot'))} />
         ) : (
-          <p className="avatar-none">{tab === 'Generate' ? 'Generating' : 'Uploading'} an avatar is not in BarkBot yet</p>
+          <p className="avatar-none">Generating an avatar is not in BarkBot yet</p>
         )}
         {note && <p className="avatar-failed" role="alert">{note}</p>}
       </div>

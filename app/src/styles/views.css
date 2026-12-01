@@ -81,3 +81,13 @@
 .avatar-body { padding: 12px; }
 .avatar-failed { margin: 8px 0 0; color: var(--ink-66); }
 .avatar-none { margin: 0; color: var(--ink-66); }
+
+/* ── Avatar editor: Upload (a square frame to place the picture, a zoom slider) ── */
+.avatar-upload { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.upload-zone { width: 100%; height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 1px dashed var(--wash-06); border-radius: 12px; color: var(--ink-66); }
+.upload-frame { position: relative; overflow: hidden; border-radius: 12px; cursor: grab; touch-action: none; }
+.upload-frame img { position: absolute; max-width: none; user-select: none; }
+.upload-zoom { width: 192px; }
+.upload-actions { display: flex; gap: 8px; }
+.upload-btn { height: 26px; padding: 0 10px; border-radius: 9999px; background: var(--wash-04); color: var(--ink); }
+.avatar-remove { margin-bottom: 10px; }

@@ -107,7 +107,7 @@ export function Preview({box, name, line, looks}: {box: Box | null; name: string
       <div className="preview" role="dialog" aria-label={`${name} chat preview`}>
         <div className="preview-body">
           <div className="preview-head">
-            {looks?.shape || looks?.colour ? <Face size={16} shape={looks.shape} colour={looks.colour} /> : <span className="preview-face" />}
+            {looks?.shape || looks?.colour || looks?.picture ? <Face size={16} shape={looks.shape} colour={looks.colour} picture={looks.picture} /> : <span className="preview-face" />}
             <span className="preview-name">{name}</span>
           </div>
           <span className="preview-line">{line}</span>

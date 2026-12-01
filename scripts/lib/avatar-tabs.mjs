@@ -1,5 +1,5 @@
 // Each avatar editor tab shows its own panel: Bot holds the shape and colour groups and Reset;
-// Generate and Upload hold one line saying that source is not in BarkBot yet. Tab and panel are
+// Generate holds one line saying that source is not in BarkBot yet; Upload holds Choose picture. Tab and panel are
 // tied by aria-controls and aria-labelledby. Before, a press on Upload only moved the selected
 // look and the shape grid stayed under it.
 // Control: the editor opens on Bot with the groups (oracle-edit-avatar is unchanged).
@@ -33,9 +33,9 @@ export async function avatarTabs({ check, precondition, ev, open, base, until, w
 
   await press('Upload');
   const upload = await look();
-  check('in the avatar editor a press on Upload hides the Character shape group and shows the uploading line, tab tied to panel',
+  check('in the avatar editor a press on Upload hides the Character shape group and shows Choose picture, tab tied to panel',
     upload.tab === 'Upload' && !upload.shapes && !upload.colours && !upload.reset && upload.tied
-      && upload.text === 'Uploading an avatar is not in BarkBot yet', upload);
+      && upload.text.startsWith('Choose picture'), upload);
 
   await press('Generate');
   const generate = await look();

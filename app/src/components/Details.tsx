@@ -130,7 +130,7 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
       <div className={library ? 'details-body lib' : 'details-body'}>
         <div className="who">
           <button className="who-face" aria-label="Edit Bot avatar" data-editing={scene.overlay === 'edit-avatar' || undefined} {...avatar.on}>
-            <Face size={52} shape={openBot?.shape} colour={openBot?.colour} />
+            <Face size={52} shape={openBot?.shape} colour={openBot?.colour} picture={openBot?.picture} />
             {/* The pencil's 14 pt box sits at the face's centre in every capture; it draws on
                 hover and while the avatar editor is open (oracle-edit-avatar). */}
             <i className="who-pencil" aria-hidden="true">

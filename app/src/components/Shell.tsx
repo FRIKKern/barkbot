@@ -19,8 +19,9 @@ import {copyText, shareHtml, shareText} from '../chat/share'
 import {Tooltip} from './tips'
 
 /** A bot as the page knows it: by its id; the name is only its label, so two bots may share one.
- *  `shape` and `colour`: the looks it was made with, drawn on its tile, pill and avatar (parts.tsx Face). */
-export type SceneBot = {id: string; name: string; main?: boolean; shape?: string; colour?: string}
+ *  `shape` and `colour`: the looks it was made with, drawn on its tile, pill and avatar (parts.tsx Face);
+ *  `picture`: one uploaded for it (chat/avatars.ts), drawn there instead. */
+export type SceneBot = {id: string; name: string; main?: boolean; shape?: string; colour?: string; picture?: string}
 
 export type Scene = {
   bots: SceneBot[]
@@ -65,6 +66,7 @@ export type Scene = {
 // `onPickBot` tells the page which bot (its id) is now active, so it can load that bot's conversation.
 // `onRenameBot` tells it a bot's id and new name (for a composer the page passes in, and for saving it).
 // `onSaveLook` saves a shape or colour picked in the avatar editor to that bot; it rejects when not kept.
+// `onSavePicture` saves a picture from its Upload tab ('' removes it), the same way.
 // `onVoice` hears a Voice chat pick for the open bot: which value, and the card as it now reads.
 // The details panel stays open however narrow the window: 1.2.3 holds the conversation column at
 // 424 and narrows the panel instead (208 at 720: oracle-main-720, -790). 0.79.3 closed it under 800.
@@ -84,7 +86,7 @@ let keptPanel: boolean | undefined
 // (useUnread below).
 // `onSendAbout`: sends words about the picture open in the viewer (its id and name); answers why
 // not, as a send does. Without it (gate scenes) the viewer's box is drawn only, as captured.
-export function Shell({scene: start, transcript, composer, onSendAbout, onPickBot, onRenameBot, onSaveLook, onVoice, onCreateBot, workingBots = [], unreadBots = [], picked: pageActive, library}: {scene: Scene; library?: {bubbles: Bubble[]; picture?: (id: string) => string | null}; transcript?: ReactNode; composer?: ReactNode; onSendAbout?: (text: string, id: string, name: string) => Promise<string | null>; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onSaveLook?: (id: string, field: LookField, value: string) => Promise<unknown>; onVoice?: (id: string, field: VoiceField, value: string | number, now: Voice) => void; onCreateBot?: CreateBot; workingBots?: string[]; unreadBots?: string[]}) {
+export function Shell({scene: start, transcript, composer, onSendAbout, onPickBot, onRenameBot, onSaveLook, onSavePicture, onVoice, onCreateBot, workingBots = [], unreadBots = [], picked: pageActive, library}: {scene: Scene; library?: {bubbles: Bubble[]; picture?: (id: string) => string | null}; transcript?: ReactNode; composer?: ReactNode; onSendAbout?: (text: string, id: string, name: string) => Promise<string | null>; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onSaveLook?: (id: string, field: LookField, value: string) => Promise<unknown>; onSavePicture?: (id: string, picture: string) => Promise<unknown>; onVoice?: (id: string, field: VoiceField, value: string | number, now: Voice) => void; onCreateBot?: CreateBot; workingBots?: string[]; unreadBots?: string[]}) {
   // A pick remounts this Shell with the scene's panelOpen; the open or closed choice made on this
   // page wins over it until the page is loaded again (keptPanel, set wherever `wanted` changes).
   const [wanted, setWantedState] = useState(() => keptPanel ?? start.panelOpen)
@@ -161,19 +163,22 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   const shown = names[active] ?? openBot?.name ?? ''
   // Each pick of one look of one bot is numbered: only the newest one's failure puts back the look
   // it replaced and says so, so an older answer landing late never undoes a later pick.
-  const pickLook = (field: LookField, value: string) => {
+  // A picture is one more look: '' (Remove picture) draws the shape again.
+  const change = (field: keyof Looks, value: string | undefined, save?: Promise<unknown>) => {
     const id = active
     const was = openBot?.[field]
     const turn = `${id} ${field}`
     const n = (lookTurns.current[turn] = (lookTurns.current[turn] ?? 0) + 1)
     setLooks((m) => ({...m, [id]: {...m[id], [field]: value}}))
     setLookNote(null)
-    void onSaveLook?.(id, field, value).catch((e: Error) => {
+    void save?.catch((e: Error) => {
       if (lookTurns.current[turn] !== n) return
       setLooks((m) => ({...m, [id]: {...m[id], [field]: was}}))
       setLookNote(`The new look was not saved, so the old one is back: ${e.message}`)
     })
   }
+  const pickLook = (field: LookField, value: string) => change(field, value, onSaveLook?.(active, field, value))
+  const pickPicture = (picture: string) => change('picture', picture || undefined, onSavePicture?.(active, picture))
   // Share: the open conversation as text, and as formatted text beside it, on the clipboard
   // (chat/share.ts), and a short line under the button saying what happened, also read out by a screen reader. With no message yet nothing is copied.
   const [shareNote, setShareNote] = useState<{box: DOMRect; text: string} | null>(null)
@@ -205,7 +210,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
           <header className="convo-head">
             {active && (
               <button ref={pillRef} className="bot-pill" aria-label="View conversation details" aria-expanded={panelOpen} onClick={() => setPanelOpen((o) => !o)}>
-                <FacePicture size={24} shape={openBot?.shape} colour={openBot?.colour} />
+                <FacePicture size={24} shape={openBot?.shape} colour={openBot?.colour} picture={openBot?.picture} />
                 <span role="heading" aria-level={1} title={shown}>
                   {shown}
                 </span>
@@ -240,7 +245,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
           setNames((m) => ({...m, [active]: n}))
           onRenameBot?.(active, n)
         }} onClose={closePanel} bubbles={library?.bubbles} picture={library?.picture} suggestedHidden={scene.prefs?.suggestedHidden} onHide={scene.onPref && (() => scene.onPref?.('suggestedHidden', true))} />
-        <Overlay name={scene.overlay} scene={scene} onOpenChange={setOpened} onCreateBot={onCreateBot} look={{pick: pickLook, note: lookNote}} onChoose={(overlay, value) => {
+        <Overlay name={scene.overlay} scene={scene} onOpenChange={setOpened} onCreateBot={onCreateBot} look={{pick: pickLook, picture: pickPicture, note: lookNote}} onChoose={(overlay, value) => {
           const key = voiceRows[overlay]
           if (!key || !voice) return
           const now = {...voice, [key]: value}
