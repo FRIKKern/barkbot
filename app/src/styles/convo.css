@@ -16,6 +16,17 @@
 .share { position: absolute; top: 12px; right: 12px; height: 36px; padding: 0 17px; display: flex; align-items: center; border-radius: 9999px; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--wash-06); font-size: 14px; line-height: 20px; letter-spacing: 0.14px; }
 
 
+/* Find in the conversation (FindBar.tsx, Command+F): a bar under the header's right end, drawn only
+   while open. Matches are CSS highlights, the current one solid. */
+.find-bar { position: absolute; top: 56px; right: 12px; z-index: 2; display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 4px 0 12px; border-radius: 9999px; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--wash-06); font-size: 14px; line-height: 20px; }
+.find-bar > input { width: 160px; border: 0; outline: 0; background: none; color: inherit; font: inherit; }
+.find-count { min-width: 52px; padding: 0 6px; color: var(--ink-54); font-size: 12px; text-align: right; white-space: nowrap; }
+.find-bar > button { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9999px; color: var(--ink-66); }
+.find-bar > button:hover:not(:disabled) { background: var(--wash-08); color: var(--ink); }
+.find-bar > button:disabled { opacity: 0.4; }
+::highlight(find-match) { background-color: rgb(246 148 18 / 0.32); }
+::highlight(find-current) { background-color: rgb(246 148 18); color: rgb(18 18 18); }
+
 /* A conversation column under 592 shows Share as its icon alone, 36 x 36 with an 18 pt icon:
    measured on the oracle (oracle-main-980: column 572, icon; oracle-main-1000: column 592, label). */
 .convo { container: convo / inline-size; }
@@ -39,7 +50,7 @@
     --bg: rgb(255 255 255); --bg-rail: rgb(255 255 255); --bg-raised: rgb(242 242 242); }
   html, body { height: auto; }
   .app { display: block; height: auto; }
-  .rail, .details, .convo-head, .convo > .composer-wrap, .jump-dock, .tip-wrap, .preview-wrap { display: none; }
+  .rail, .details, .convo-head, .find-bar, .convo > .composer-wrap, .jump-dock, .tip-wrap, .preview-wrap { display: none; }
   .convo { display: block; }
   .convo > .transcript { contain: none; overflow: visible; height: auto; flex: none; padding: 0 16px; }
   .turn { break-inside: avoid; }
