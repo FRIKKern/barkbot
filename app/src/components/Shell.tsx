@@ -175,7 +175,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
     })
   }
   // Share: the open conversation as text, and as formatted text beside it, on the clipboard
-  // (chat/share.ts), and a short line under the button saying what happened. With no message yet nothing is copied.
+  // (chat/share.ts), and a short line under the button saying what happened, also read out by a screen reader. With no message yet nothing is copied.
   const [shareNote, setShareNote] = useState<{box: DOMRect; text: string} | null>(null)
   const shareTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(shareTimer.current), [])
@@ -220,6 +220,10 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
             <Tooltip box={shareNote?.box ?? null} side="bottom">
               {shareNote?.text}
             </Tooltip>
+            {/* The same words in a polite live region, so a screen reader says what Share did. */}
+            <div className="share-status" role="status" aria-live="polite">
+              {shareNote?.text}
+            </div>
           </header>
           {transcript ??
             (talk ? (
