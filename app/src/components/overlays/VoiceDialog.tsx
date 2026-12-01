@@ -9,7 +9,7 @@
 // slider is a range 0..15 in steps of 0.1x (data.ts SPEED). Not traced, so not built: keys inside the
 // dialog beyond Escape, the look of the slider's focus ring (the browser's own stands in), and the value's rolling digits (the old digit stays
 // at opacity 0, which no Gate A case can see).
-import {useLayoutEffect, useRef, useState, type PointerEvent} from 'react'
+import {useEffect, useLayoutEffect, useRef, useState, type PointerEvent} from 'react'
 import {Icon} from '../Composer'
 import {fit} from '../parts'
 import {SPEED, markedVoices, speedText, voices} from './data'
@@ -24,6 +24,15 @@ const clamp = (step: number) => Math.min(SPEED.max, Math.max(SPEED.min, Math.rou
 // at 232). Not a centring, which would put the card at 119 (1.2.3's open, task-2fc2ce2fe6b03d54).
 const OPEN_AT = 96
 
+// A preview is spoken by the computer's own speech voice (N4): each name takes the system voice at
+// its index among the voices in the page's language, so a name always sounds the same on one computer.
+const speech = () => (typeof window !== 'undefined' && 'speechSynthesis' in window && window.speechSynthesis) || null
+function systemVoice(s: SpeechSynthesis, name: string) {
+  const lang = (document.documentElement.lang || navigator.language || 'en').toLowerCase().split('-')[0]
+  const own = s.getVoices().filter((v) => v.lang.toLowerCase().split(/[-_]/)[0] === lang)
+  return own.length ? own[voices.findIndex(([n]) => n === name) % own.length] : null
+}
+
 type Props = {
   picked?: string
   speed?: number
@@ -37,6 +46,34 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, onPick, on
   const [voice, setVoice] = useState(picked)
   const [speed, setSpeed] = useState(startSpeed)
   const grid = useRef<HTMLDivElement>(null)
+  // The preview speaking now: its name (the button shows pressed) and its utterance.
+  const [playing, setPlaying] = useState<string | null>(null)
+  const said = useRef<SpeechSynthesisUtterance | null>(null)
+  const stop = () => {
+    said.current = null
+    setPlaying(null)
+    speech()?.cancel()
+  }
+  // Closing the dialog stops a preview.
+  useEffect(() => () => void (said.current && speech()?.cancel()), [])
+  const play = (name: string) => {
+    const s = speech()
+    if (!s || typeof SpeechSynthesisUtterance === 'undefined') return
+    if (playing === name) return stop()
+    s.cancel()
+    const u = new SpeechSynthesisUtterance(`Hi, I'm ${name}.`)
+    u.rate = speed
+    const v = systemVoice(s, name)
+    if (v) u.voice = v
+    u.onend = u.onerror = () => {
+      if (said.current !== u) return
+      said.current = null
+      setPlaying(null)
+    }
+    said.current = u
+    setPlaying(name)
+    s.speak(u)
+  }
   // Open with the picked voice's row OPEN_AT under the grid's top, clamped at both ends.
   useLayoutEffect(() => {
     const g = grid.current
@@ -84,8 +121,7 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, onPick, on
               </button>
               <div className="voice-top">
                 {markedVoices.has(name) && <span className="voice-mark" role="img" aria-hidden="true" />}
-                {/* Plays nothing: there is no voice source (N4). */}
-                <button aria-label={`Play the ${name} preview`} className="play">
+                <button aria-label={`Play the ${name} preview`} aria-pressed={playing === name || undefined} className="play" onClick={() => play(name)}>
                   <span>
                     <Icon d="M5.5 3.5v9l7-4.5z" />
                   </span>

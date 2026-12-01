@@ -45,6 +45,7 @@ import { createLost } from './lib/create-lost.mjs';
 import { retryAdopt } from './lib/retry-adopt.mjs';
 import { shiftEnter } from './lib/shift-enter.mjs';
 import { voiceInput } from './lib/voice-input.mjs';
+import { voicePreview } from './lib/voice-preview.mjs';
 import { voiceLanguage } from './lib/voice-language.mjs';
 import { dictateKeys } from './lib/dictate-keys.mjs';
 import { settingsApply } from './lib/settings-apply.mjs';
@@ -3179,6 +3180,9 @@ else {
 
   console.log('Behaviour · Start voice input listens in the Voice chat card\'s language (a fake recognizer, the live page)');
   await voiceLanguage({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore });
+
+  console.log('Behaviour · Play on a voice in the Voice dialog speaks a sample at its Speed (a stub speechSynthesis, the live page)');
+  await voicePreview({ check, precondition, ev, open, base, page, wait, until, stub, host, session, freshStore });
 
   console.log('Behaviour · Command+D starts and stops voice input, and held it listens until let go (a fake recognizer, the live page)');
   await dictateKeys({ check, precondition, ev, open, base, page, wait, until, stub, clearPrompt, host, session, freshStore });
