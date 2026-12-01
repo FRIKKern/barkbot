@@ -185,6 +185,7 @@ import { askArrows } from './lib/ask-arrows.mjs';
 import { askMissing } from './lib/ask-missing.mjs';
 import { askPlan } from './lib/ask-plan.mjs';
 import { askDetail } from './lib/ask-detail.mjs';
+import { askAnsweredCard } from './lib/ask-answered-card.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : null);
@@ -1643,12 +1644,14 @@ else {
   check('Deny: answers the new ask with deny', /asks to run a command/.test(k.what ?? '') && stub.answers.length === 2 && stub.answers[1].request_id === 'ask-2' && stub.answers[1].decision === 'deny', { k, answers: stub.answers });
   await askPlan({ check, ev, until, asks, say, card });
   await askDetail({ check, until, asks, say, card });
+  await askAnsweredCard({ check, precondition, ev, open, base, until, wait, click, stub, say, card });
   // An answer that gets no sure reply: a gateway's 502 may come after Barkpark passed it on; only a 4xx is a sure no.
   const errorLine = () => ev(() => document.querySelector('.chat-error')?.textContent ?? null);
   say('control_completed', { native: { kind: 'control_completed', operation: 'answer_approval' } });
   await until(async () => !(await card()).shown, 5000, 'the deny card to go').catch(() => {});
   asks('ask-3', 'Bash', { command: 'pwd' });
   await until(async () => (await card()).shown, 5000, 'the third card').catch(() => {});
+  const answers3 = stub.answers.length;
   stub.failApproval = 502; k = await card();
   if (k.allow) { await click(...k.allow); await until(async () => /reach/.test((await errorLine()) ?? ''), 5000, 'a line on the lost answer').catch(() => {}); }
   const on502 = await errorLine(), k502 = await card();
@@ -1656,7 +1659,7 @@ else {
   if (k502.allow) { await click(...k502.allow); await until(async () => /did not reach/.test((await errorLine()) ?? ''), 5000, 'a line on the refused answer').catch(() => {}); }
   const on403 = await errorLine();
   stub.failApproval = 0;
-  check('an Allow whose answer gets a 502 says it may have reached the bot and to wait for the card to go; a 4xx still says it did not reach the bot', /may have reached the bot/.test(on502 ?? '') && /Wait for the card to go/.test(on502 ?? '') && !/did not reach/.test(on502 ?? '') && k502.shown && !k502.locked && /did not reach the bot/.test(on403 ?? '') && stub.answers.length === 2, { on502, on403, k502, answers: stub.answers.length });
+  check('an Allow whose answer gets a 502 says it may have reached the bot and to wait for the card to go; a 4xx still says it did not reach the bot', /may have reached the bot/.test(on502 ?? '') && /Wait for the card to go/.test(on502 ?? '') && !/did not reach/.test(on502 ?? '') && k502.shown && !k502.locked && /did not reach the bot/.test(on403 ?? '') && stub.answers.length === answers3, { on502, on403, k502, answers: stub.answers.length });
   // Only a run failure's line goes when the next turn starts: a line about the person's own answer stays.
   say('turn_started'); await wait(400);
   const keptLine = await errorLine();

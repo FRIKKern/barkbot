@@ -23,8 +23,9 @@ export type Bubble = {
   /** Text files and PDFs sent with the message, by name and size: shown as a file card above its words.
    *  `id`: Barkpark's attachment id, so the card opens the file (a gate scene's cards have none). */
   files?: {id?: string; name: string; size: string}[]
-  /** A question the person answered, shown as its card in place of a bubble (gate scenes; the live page clears an ask once answered). */
-  answered?: {question: string; letter: string; label: string}
+  /** A question the person answered, shown as its card in place of a bubble. With `decision`, an
+   *  Allow/Deny ask answered: `question` is what it asked to do, `detail` its detail's first line. */
+  answered?: {question: string; letter: string; label: string; decision?: 'allow' | 'deny'; detail?: string | null}
   /** When the message was written (ISO): Barkpark's inserted_at for a stored row, the page's clock for
    *  one it shows before its row comes. The transcript draws a time row by it (Transcript.tsx laterRow). */
   at?: string
@@ -145,6 +146,12 @@ function answeredCards(questions: Question[], answers: Record<string, unknown>):
     const i = q.options.findIndex((o) => o.label === label)
     return !q.multi && typeof label === 'string' && i >= 0 ? [{question: q.question, letter: LETTERS[i] ?? '·', label}] : []
   })
+}
+// An Allow/Deny ask answered: one card saying what was let through or refused, with the first line
+// of its detail (a plan's heading marks dropped). Not read on the oracle.
+function decisionCard(ask: Ask, decision: 'allow' | 'deny'): NonNullable<Bubble['answered']> {
+  const line = ask.detail?.split('\n').map((l) => l.replace(/^#+\s*/, '').trim()).find(Boolean)
+  return {question: ask.what, letter: '', label: '', decision, detail: line ? line.slice(0, 200) : null}
 }
 // Each answered card is keyed by its ask and its place, so the live answer and Barkpark's stored
 // row of it (replayed on every stream open) are one card, never two.
@@ -406,10 +413,16 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const meta = m.metadata
       // A question already answered: Barkpark's row keeps the chosen answers (metadata.answers,
       // Barkpark #28852), so after a reload its card is back, answered, where it was asked.
+      const at = typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? m.inserted_at : new Date().toISOString()
       if (m.role === 'question' && meta?.approval_status === 'allowed' && typeof meta.request_id === 'string' && meta.answers && typeof meta.answers === 'object' && !Array.isArray(meta.answers)) {
         const cards = answeredCards(questionsOf(meta.input), meta.answers as Record<string, unknown>)
-        const at = typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? m.inserted_at : new Date().toISOString()
         if (cards.length) setBubbles((all) => withNew(all, answeredBubbles(meta.request_id as string, cards, at)))
+        return
+      }
+      // An Allow or Deny already given: its card is back, keyed as the live answer's, so once.
+      if ((m.role === 'approval' || m.role === 'plan') && (meta?.approval_status === 'allowed' || meta?.approval_status === 'denied') && typeof meta.request_id === 'string') {
+        const card = decisionCard(askOf(meta.request_id, String(meta.tool_name ?? 'a tool'), meta.input), meta.approval_status === 'allowed' ? 'allow' : 'deny')
+        setBubbles((all) => withNew(all, answeredBubbles(meta.request_id as string, [card], at)))
         return
       }
       if (['approval', 'plan', 'question'].includes(m.role) && meta?.approval_status === 'pending' && typeof meta.request_id === 'string')
@@ -711,12 +724,16 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const id = ask.id
       setAsk((a) => (a?.id === id ? {...a, answering: decision} : a))
       setError(null)
+      // Once the bot has it, the ask leaves a card saying what was allowed or denied (set before the
+      // reply, as a choice's is: the bot can confirm over the stream first).
+      answered.current = {id, cards: [decisionCard(ask, decision)]}
       try {
         const r = (await transport.answer(sessionId, id, decision)) as {unsure?: string} | undefined
         if (typeof r?.unsure !== 'string') return
         setAsk((a) => (a?.id === id ? {...a, answering: null} : a))
         setError(mayHaveReached(r.unsure))
       } catch (e) {
+        if (answered.current?.id === id) answered.current = null
         setAsk((a) => (a?.id === id ? {...a, answering: null} : a))
         setError(`Your answer did not reach the bot: ${e instanceof Error ? e.message : String(e)}`)
       }

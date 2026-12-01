@@ -4,7 +4,7 @@
 // Numbers in styles/cards.css.
 import {useContext, useState, type KeyboardEvent} from 'react'
 import {OpenViewer} from './Viewer'
-import type {Answers, Question} from '../chat/useConversation'
+import type {Answers, Bubble, Question} from '../chat/useConversation'
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
@@ -32,8 +32,19 @@ function Choice({letter, label, note, picked}: {letter: string; label: string; n
   )
 }
 
-/** An answered question: the question dimmed, only the chosen row, its square filled (oracle-choice-answered). */
-export function AnsweredCard({question, letter, label}: {question: string; letter: string; label: string}) {
+/** An answered question: the question dimmed, only the chosen row, its square filled (oracle-choice-answered).
+ *  An Allow/Deny answered: one row, You allowed or You denied and what, its detail's first line muted
+ *  under it (not read on the oracle). */
+export function AnsweredCard({question, letter, label, decision, detail}: NonNullable<Bubble['answered']>) {
+  if (decision) {
+    const said = `You ${decision === 'allow' ? 'allowed' : 'denied'}:`
+    return (
+      <div className={`dcard dcard-${decision}`} role="group" aria-label={`${said} ${question}`}>
+        <p className="dcard-what"><span className="dcard-said">{said}</span> {question}</p>
+        {detail && <p className="dcard-detail">{detail}</p>}
+      </div>
+    )
+  }
   return (
     <div className="qcard" role="group" aria-label={question}>
       <section className="qcard-box">
