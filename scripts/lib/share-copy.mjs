@@ -1,5 +1,7 @@
 // Share in the top bar copies the open conversation as plain text: each message as '<who>, <time>:'
-// then its words, a sent file as its name in brackets; a 'Copied' tooltip shows under Share.
+// then its words, a sent file as its name in brackets; a 'Copied' tooltip shows under Share. An
+// answered question copies as its question and the chosen letter and label; a stored picture with no
+// name copies as [picture].
 // Control: an empty conversation copies nothing and says 'Nothing to share yet'.
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, after the Library).
 import { createHash } from 'node:crypto';
@@ -51,6 +53,30 @@ export async function shareCopy({ check, precondition, ev, open, base, until, st
       && /^.+, .+:\nread it, all good$/.test(blocks[1]) && !blocks[1].startsWith('You'),
     { done, blocks });
 
+  // An answered question (Barkpark keeps the chosen answers on its stored row) and a stored
+  // picture whose row has no name. Control: the question's card is on the page.
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+  const picId = createHash('sha256').update('share nameless picture').digest('hex');
+  stub.pictures.set(`${session}/${picId}`, { data: PNG.toString('base64'), media_type: 'image/png' });
+  stub.rows = [
+    { seq: 1, role: 'user', source_markdown: 'pick one', inserted_at: '2026-11-30T11:00:00Z', attachments: [{ id: picId, media_type: 'image/png', byte_size: PNG.length, url: `/v1/chat/sessions/${session}/attachments/${picId}` }] },
+    { seq: 2, role: 'question', source_markdown: 'AskUserQuestion', inserted_at: '2026-11-30T11:01:00Z', metadata: { request_id: 'q-share', tool_name: 'AskUserQuestion', approval_status: 'allowed', input: { questions: [{ question: 'Which fruit?', multiSelect: false, options: [{ label: 'apple' }, { label: 'pear' }, { label: 'plum' }] }] }, answers: { 'Which fruit?': 'pear' } } },
+  ];
+  await open(`${base}/`);
+  await until(async () => !!(await ev(() => document.querySelector('[aria-label="Your answer"]'))), 30000, 'the answered card').catch(() => {});
+  precondition('the answered question card is on the page', !!(await ev(() => document.querySelector('[aria-label="Your answer"]'))), {});
+  await stubClipboard();
+  await press();
+  await until(async () => (await look()).copied?.length === 1, 3000, 'the copy').catch(() => {});
+  const asked = await look();
+  const qBlocks = (asked.copied?.[0] ?? '').split('\n\n');
+  check('Share of a conversation with an answered question and a nameless stored picture copies the choice line and [picture]',
+    asked.copied?.length === 1 && qBlocks.length === 2
+      && /^You, .+:\n\[picture\]\npick one$/.test(qBlocks[0])
+      && /^.+, .+:\nWhich fruit\?\nB\. pear$/.test(qBlocks[1]) && !qBlocks[1].startsWith('You'),
+    { asked, qBlocks });
+
   stub.rows = [];
   stub.pictures.delete(`${session}/${fileId}`);
+  stub.pictures.delete(`${session}/${picId}`);
 }
