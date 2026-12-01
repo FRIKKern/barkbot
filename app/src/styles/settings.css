@@ -90,8 +90,14 @@
 .set-device-info .icon { width: 14px; height: 14px; }
 .set-device-state { display: block; height: 19.5px; padding-top: 1.5px; color: var(--ink-66); line-height: 18px; letter-spacing: 0.195px; }
 .set-device-state > span { display: block; height: 18px; }
-/* Last opened a while ago: a grey dot (1.2.3; 0.79.3's Online now was green). */
+/* Last opened a while ago: a grey dot (1.2.3; 0.79.3's Online now was green, .on). */
 .set-dot { display: inline-block; vertical-align: top; margin: 6px 6px 0 0; width: 6px; height: 6px; border-radius: 50%; background: rgb(245 245 245 / 0.5); }
+/* The live page: Online now is green; Unreachable keeps the grey dot and says how to start it. */
+.set-dot.on { background: rgb(52 199 89); }
+.set-device:has(.set-device-start), .set-device:has(.set-device-start) > div { height: auto; }
+.set-device-start { display: flex; align-items: center; gap: 6px; margin-top: 4px; color: var(--ink-66); line-height: 18px; letter-spacing: 0.195px; }
+.set-device-start code { font-size: 12px; }
+.set-device-copy { padding: 2px 8px; border-radius: 6px; font-size: 12px; line-height: 16px; color: var(--ink-66); background: var(--wash-04); }
 .set-danger { height: 30px; padding: 0 12px; border-radius: 9999px; background: rgb(207 43 53); line-height: 18px; letter-spacing: 0.195px; }
 .set-danger > span { display: block; }
 .set-rules { display: flex; flex-direction: column; gap: 24px; }

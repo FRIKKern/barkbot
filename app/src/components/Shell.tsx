@@ -34,6 +34,10 @@ export type Scene = {
   /** The bot's computer's name as Barkpark lists it, for Settings > Computer's device row (the live
    *  page; gate scenes give none and keep the captured placeholder). */
   computerName?: string | null
+  /** Whether the page's 5 s check finds the bot's computer reachable (the live page only; the same
+   *  answer as the Unreachable line). Settings > Computer reads Online now or Unreachable from it;
+   *  gate scenes give none and keep the captured Last opened line. */
+  online?: boolean
   /** The Voice chat card: the voice and its speed (one row on 1.2.3, "Helix 1.0x"), the language. */
   voice?: {voice: string; speed: number; language: string}
   tab?: 'activity' | 'library'

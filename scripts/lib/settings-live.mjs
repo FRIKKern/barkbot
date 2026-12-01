@@ -31,10 +31,11 @@ export async function settingsLive({ check, precondition, ev, open, base, click,
       readTexts: d?.querySelector('[role=switch][aria-label="Read texts"]')?.getAttribute('aria-checked') ?? null,
     };
   });
+  // The computer is off here: a reachable one reads Online now (settings-online.mjs), not Last opened.
   const page = async (seen) => {
-    stub.hosts = host(true).map((h) => ({ ...h, last_seen_at: seen }));
+    stub.hosts = host(false).map((h) => ({ ...h, last_seen_at: seen }));
     await open(`${base}/`);
-    await until(async () => (await ev(() => !!document.querySelector('button[aria-label^="Open account menu"]') && document.querySelector('.computer-state')?.textContent === 'Asleep')), 30000, 'the live page with its computer').catch(() => {});
+    await until(async () => (await ev(() => !!document.querySelector('button[aria-label^="Open account menu"]') && document.querySelector('.computer-state')?.textContent === 'Unreachable')), 30000, 'the live page with its computer off').catch(() => {});
     await wait(300);
     await settings(); await tab('Computer');
     return read();
@@ -43,7 +44,7 @@ export async function settingsLive({ check, precondition, ev, open, base, click,
   // Last heard from 2 hours ago.
   const two = await page(new Date(Date.now() - 2 * 3600_000).toISOString());
   precondition('Settings opened on the live page and its Computer tab is up', two.head === 'Computer', two);
-  check("Settings > Computer on the live page says when Barkpark last heard from the computer: last_seen_at 2 hours ago reads 'Computer · Last opened 2 hours ago', never the capture's 13 minutes", two.device === 'Computer · Last opened 2 hours ago', two);
+  check("Settings > Computer on the live page says when Barkpark last heard from the computer: last_seen_at 2 hours ago reads 'Unreachable · Last opened 2 hours ago', never the capture's 13 minutes", two.device === 'Unreachable · Last opened 2 hours ago', two);
 
   // A flipped switch stays flipped when its page is left and opened again.
   const before = two.readTexts;
@@ -62,21 +63,21 @@ export async function settingsLive({ check, precondition, ev, open, base, click,
 
   // A computer Barkpark never heard from: no time is made up.
   const never = await page(null);
-  check("Settings > Computer with no last_seen_at shows a placeholder after 'Computer ·', no time (control: the same page said 2 hours above)", never.head === 'Computer' && never.device === 'Computer ·' && two.device !== never.device, never);
+  check("Settings > Computer with no last_seen_at shows a placeholder after 'Unreachable ·', no time (control: the same page said 2 hours above)", never.head === 'Computer' && never.device === 'Unreachable ·' && two.device !== never.device, never);
 
-  // The computer comes back while Settings is open: "Last opened" follows Barkpark's last_seen_at
-  // with no reload (the page asks every 5 s), not the time the page loaded with.
+  // The computer comes back while Settings is open: the line follows the page's 5 s ask with no
+  // reload, from Last opened to Online now, not what the page loaded with.
   stub.hosts = host(false).map((h) => ({ ...h, last_seen_at: new Date(Date.now() - 3 * 3600_000).toISOString() }));
   await open(`${base}/`);
   await until(async () => (await ev(() => !!document.querySelector('button[aria-label^="Open account menu"]') && document.querySelector('.computer-state')?.textContent === 'Unreachable')), 30000, 'the live page with its computer off').catch(() => {});
   await wait(300);
   await settings(); await tab('Computer');
   const stale = await read();
-  precondition('Settings > Computer opened with the computer off, last heard from 3 hours ago', stale.head === 'Computer' && stale.device === 'Computer · Last opened 3 hours ago', stale);
+  precondition('Settings > Computer opened with the computer off, last heard from 3 hours ago', stale.head === 'Computer' && stale.device === 'Unreachable · Last opened 3 hours ago', stale);
   stub.hosts = host(true).map((h) => ({ ...h, last_seen_at: new Date().toISOString() }));
-  await until(async () => (await read()).device === 'Computer · Last opened 1 minute ago', 15000, 'Settings to follow the computer').catch(() => {});
+  await until(async () => (await read()).device === 'Online now', 15000, 'Settings to follow the computer').catch(() => {});
   const fresh = { ...(await read()), state: await ev(() => document.querySelector('.computer-state')?.textContent ?? null) };
-  check("the computer comes back while Settings is open (last_seen_at 3 hours ago, then now): within 15 s and with no reload, Settings > Computer reads 'Computer · Last opened 1 minute ago' (control: it read 3 hours before, and the header now says Asleep)", fresh.head === 'Computer' && fresh.device === 'Computer · Last opened 1 minute ago' && fresh.state === 'Asleep', { stale, fresh });
+  check("the computer comes back while Settings is open (last_seen_at 3 hours ago, then now): within 15 s and with no reload, Settings > Computer reads 'Online now' (control: it read 3 hours before, and the header now says Asleep)", fresh.head === 'Computer' && fresh.device === 'Online now' && fresh.state === 'Asleep', { stale, fresh });
 
   // A switch whose save Barkpark refuses says so in one line, where a Voice pick's does; a save that
   // works (the control) says nothing, and clears it.

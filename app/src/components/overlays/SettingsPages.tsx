@@ -5,19 +5,27 @@ import {useEffect, useState, type ReactNode} from 'react'
 import {Icon} from '../Composer'
 import {SETTINGS, fit} from './fit'
 import {ago} from './ago'
+import {copyText} from '../../chat/share'
 import {Bar, DescRow, Group, PillButton, PlainRow, Select, Switch, info} from './SettingsParts'
 
 /** What a page draws from the live page: `seen`, when Barkpark last heard from the bot's computer;
- *  `computerName`, the name Barkpark lists for that computer; `onApps`, Permissions' Open apps
- *  (Settings closes and Connect apps opens). */
-export type PageProps = {seen?: string | null; computerName?: string | null; onApps?: () => void}
+ *  `computerName`, the name Barkpark lists for that computer; `online`, whether the page's 5 s check
+ *  finds it reachable now (the live page only); `onApps`, Permissions' Open apps (Settings closes and
+ *  Connect apps opens). */
+export type PageProps = {seen?: string | null; computerName?: string | null; online?: boolean; onApps?: () => void}
+
+const START = 'npm run host'
 
 // The device's line: "Computer · Last opened 13 minutes ago" from the computer's last_seen_at. With no
 // computer, or one never heard from, the time is a placeholder of the captured length, never made up.
+// On the live page (`online` given) it follows the same check as the conversation's unreachable line:
+// "Online now" with a green dot while reachable, else "Unreachable · Last opened ..." with a grey dot
+// and how to start it (npm run host, with Copy); the exact Last opened time shows on hover.
 // With Settings left open the line moves on: one timer re-reads it at each minute boundary of the
 // time since `seen` (13 minutes, 14 minutes, ... 1 hour), cleared when the page goes.
-function DeviceState({seen}: PageProps) {
+function DeviceState({seen, online}: PageProps) {
   const [, tick] = useState(0)
+  const [copied, setCopied] = useState(false)
   useEffect(() => {
     const t = seen ? Date.parse(seen) : NaN
     if (Number.isNaN(t)) return
@@ -32,23 +40,48 @@ function DeviceState({seen}: PageProps) {
     next()
     return () => clearTimeout(id)
   }, [seen])
+  useEffect(() => {
+    if (!copied) return
+    const id = setTimeout(() => setCopied(false), 2000)
+    return () => clearTimeout(id)
+  }, [copied])
   const when = ago(seen)
-  const text = when ? `Computer · Last opened ${when}` : null
+  // The hover time only on the live page (opened in the browser), never in a server-drawn gate scene.
+  const at = online !== undefined && seen && when ? new Date(seen).toLocaleString('en', {dateStyle: 'medium', timeStyle: 'short'}) : undefined
+  const head = online === false ? 'Unreachable' : 'Computer'
+  const text = when ? `${head} · Last opened ${when}` : null
   return (
-    <span className="set-device-state">
-      <span>
-        <span className="set-dot" />
-        {text ?? (
-          <>
-            Computer · <Bar w={160} />
-          </>
+    <>
+      <span className="set-device-state">
+        {online ? (
+          <span>
+            <span className="set-dot on" />
+            Online now
+          </span>
+        ) : (
+          <span title={at}>
+            <span className="set-dot" />
+            {text ?? (
+              <>
+                {head} · <Bar w={160} />
+              </>
+            )}
+          </span>
         )}
       </span>
-    </span>
+      {online === false && (
+        <span className="set-device-start">
+          Start it with <code>{START}</code>
+          <button type="button" className="set-device-copy" aria-label={`Copy ${START}`} onClick={() => void copyText(START).then(setCopied)}>
+            {copied ? 'Copied' : 'Copy'}
+          </button>
+        </span>
+      )}
+    </>
   )
 }
 
-function ComputerPage({seen, computerName}: PageProps) {
+function ComputerPage({seen, computerName, online}: PageProps) {
   return (
     <>
       <Group title="Your computer">
@@ -74,7 +107,7 @@ function ComputerPage({seen, computerName}: PageProps) {
                   <Icon d="M8 2.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM8 7.25V11M8 5v.25" />
                 </span>
               </div>
-              <DeviceState seen={seen} />
+              <DeviceState seen={seen} online={online} />
             </div>
           </div>
         </div>
