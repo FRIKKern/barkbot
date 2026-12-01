@@ -1,6 +1,7 @@
 // The details panel (aside "Conversation details", 720..1040): the bot, its tabs, and the
 // Activity cards: Suggested, Computer, Voice chat, and Open work (the pull requests the bot linked). Library lists the conversation's pictures and
-// files (newest first, by name) or its empty state, and has a Search button in its header (1.3.0).
+// files (newest first, by name) or its empty state, and has a Search button in its header (1.3.0),
+// beside it our Download all, which saves them as one zip (chat/zip.ts).
 // Grok 1.2.3 (decision 0010): Suggested holds Create a routine only (Add to Slack is gone), and
 // Voice chat has two rows: Voice, a button reading "<voice> <speed>" that opens the Voice dialog
 // with its Speed slider, and Language.
@@ -10,6 +11,7 @@ import type {Bubble} from '../chat/useConversation'
 import {opened} from './Transcript'
 import {numberSame} from './fileNumbers'
 import {openWork} from '../chat/openWork'
+import {save, zip, type ZipEntry} from '../chat/zip'
 import {OpenViewer} from './Viewer'
 import {Icon} from './Composer'
 import {Face, Pick, Row, Section, VoicePick, blankName, fit} from './parts'
@@ -38,6 +40,34 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
   // Open work shows its five newest links; a last row opens the rest in place. Kept per bot, so
   // another bot's card starts folded.
   const [allWork, setAllWork] = useState<Record<string, boolean>>({})
+  // Download all: every listed picture and file, fetched by our route (which checks the conversation
+  // is the caller's), saved as one '<bot> files.zip' under the names Library shows; a name two items
+  // share is numbered as fileNumbers does. What could not be fetched is left out and counted.
+  const [zipping, setZipping] = useState(false)
+  const [zipNote, setZipNote] = useState<string | null>(null)
+  const everything = libraryItems(bubbles)
+  const downloadAll = async () => {
+    if (!picture || zipping) return
+    setZipping(true)
+    setZipNote(null)
+    const named = numberSame(everything)
+    const got = await Promise.all(
+      named.map(async (it) => {
+        const url = it.id ? picture(it.id) : null
+        if (!url) return null
+        try {
+          const r = await fetch(url)
+          return r.ok ? {name: it.name, data: new Uint8Array(await r.arrayBuffer())} : null
+        } catch {
+          return null
+        }
+      }),
+    )
+    const entries = got.filter((e): e is ZipEntry => e !== null)
+    if (entries.length > 0) save(zip(entries), `${name?.trim() || 'Bot'} files.zip`)
+    setZipNote(entries.length < named.length ? `Could not fetch ${named.length - entries.length} of ${named.length}` : null)
+    setZipping(false)
+  }
   const searchButton = useRef<HTMLButtonElement>(null)
   const field = useRef<HTMLInputElement>(null)
   const back = useRef(false)
@@ -56,6 +86,7 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
     setTab(t)
     setSearching(false)
     setQuery('')
+    setZipNote(null)
   }
   // The tab list's keys, as a tab list's are: Left and Right move to the other tab and show it,
   // Home and End to the first and last; only the selected tab is a Tab stop.
@@ -92,6 +123,11 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
         {library && !searching && (
           <button ref={searchButton} className="close lib-search" aria-label="Search" onClick={() => setSearching(true)}>
             <Icon d="M7 2.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9M10.5 10.5l3 3" />
+          </button>
+        )}
+        {library && !searching && picture && everything.length > 0 && (
+          <button className="close lib-all" aria-label="Download all" disabled={zipping} onClick={downloadAll}>
+            <Icon d="M8 2.5v8M4.5 7l3.5 3.5L11.5 7M3 13.5h10" />
           </button>
         )}
         {library && searching && (
@@ -155,8 +191,13 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
         </div>
         {library ? (
           <div role="tabpanel" aria-labelledby={`${ids}-library`} className="tabpanel library">
+            {zipNote && (
+              <p className="library-note" role="status">
+                {zipNote}
+              </p>
+            )}
             {(() => {
-              const shown = libraryItems(bubbles).filter((it) => it.name.toLowerCase().includes(query.trim().toLowerCase()))
+              const shown = everything.filter((it) => it.name.toLowerCase().includes(query.trim().toLowerCase()))
               if (shown.length === 0)
                 return (
                   <div className="library-empty">
