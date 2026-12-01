@@ -128,6 +128,7 @@ import { sourceFiles } from './lib/source-files.mjs';
 import { waitingRows } from './lib/waiting-rows.mjs';
 import { openFiles } from './lib/open-files.mjs';
 import { ownSessionDoors, ownSessionComposer, ownFleet } from './lib/own-session.mjs';
+import { fileBadId } from './lib/file-bad-id.mjs';
 import { fleetCursor } from './lib/fleet-cursor.mjs';
 import { fnShapes } from './lib/fn-shapes.mjs';
 import { unreachableLine } from './lib/unreachable-line.mjs';
@@ -1889,6 +1890,7 @@ else {
   stub.rows = [];
   await openFiles({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION, note: NOTE, noteId });
   await ownSessionDoors({ check, precondition, ev, base, stub, session: SESSION, hostId: HOST_ID, otherHost: OTHER_HOST, note: NOTE, noteId, rec });
+  await fileBadId({ check, base, session: SESSION, noteId });
   await fnShapes({ check, precondition, ev, stub, session: SESSION, hostId: HOST_ID });
   await unreachableLine({ check, precondition, ev, stub, session: SESSION });
   await createShape({ check, precondition, ev, stub });
