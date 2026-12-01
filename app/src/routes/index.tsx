@@ -60,7 +60,7 @@ export const Route = createFileRoute('/')({
     // A first message given up on when a held pick went through: its words wait in that bot's box.
     const [kept, setKept] = useState<Record<string, ComposerStart>>({})
     // What each bot's box held when the page left it (Composer's onDraft): it waits there on return.
-    // A given-up line wins over it. Page state only: a reload starts empty.
+    // A given-up line wins over it. Its words are also kept in this browser (Home's stored words).
     const [drafts, setDrafts] = useState<Record<string, ComposerStart>>({})
     // A conversation opened on this page that could not be saved to its bot (startChat's kept:
     // false): picking away and back opens it again, for this page's life, unless the bot's record
@@ -127,6 +127,24 @@ const MAYBE_SENT = `This message was on its way when you left and had no answer 
 type Started = {sessionId: string; startedAt: string}
 type HomeProps = {chat: Chat; state: BotState; working: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; voice: Voice; onVoice: (botId: string, voice: Voice) => void}
 
+// Words typed but not sent, kept in this browser by bot id, so a reload or a restart finds them in
+// Prompt. Pictures and files are not kept: their bytes are stored only by a send. Blocked storage
+// changes nothing: the words are then kept for the page's life only, as before.
+const wordsKey = (botId: string) => `barkbot.draft.${botId}`
+function readWords(botId: string): string | null {
+  try {
+    return window.localStorage.getItem(wordsKey(botId))
+  } catch {
+    return null
+  }
+}
+function keepWords(botId: string, words: string) {
+  try {
+    if (words) window.localStorage.setItem(wordsKey(botId), words)
+    else window.localStorage.removeItem(wordsKey(botId))
+  } catch {}
+}
+
 // The line when a Voice chat pick could not be saved: the pick stays on the card, this line says so.
 const VOICE_NOT_KEPT = 'The voice pick was not saved, so a reload will not keep it'
 
@@ -147,6 +165,14 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
   //   sending them again is safe)
   const [target, setTarget] = useState<string | null>(null)
   const leaving = target !== null
+  // This bot's stored words, read once after the page is up (the server has no storage). They start
+  // the box only when this page holds nothing of its own for it; the box then starts again with them.
+  const [stored, setStored] = useState<string | null>(null)
+  useEffect(() => {
+    if (kept || draft) return
+    const words = readWords(chat.botId)
+    if (words) setStored(words)
+  }, [])
   const pendingPick = useRef<string | null>(null)
   const parked = useRef(false)
   const sending = useRef(false)
@@ -509,7 +535,7 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
           </div>
         )
       }
-      composer={<Composer placeholder={placeholderFor(name, convo.ask)} onSend={send} disabled={!chat.host || !!waiting || leaving} start={kept ?? draft} onDraft={(d) => onDraft(chat.botId, d)} beside={besideOthers} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} onVoiceChat={toggleVoiceChat} voiceChat={voiceChat} />}
+      composer={<Composer placeholder={placeholderFor(name, convo.ask)} onSend={send} disabled={!chat.host || !!waiting || leaving} key={stored === null ? 'page' : 'stored'} start={kept ?? draft ?? (stored === null ? undefined : {draft: stored, focus: true})} onDraft={(d) => onDraft(chat.botId, d)} onWords={(w) => keepWords(chat.botId, w)} beside={besideOthers} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} onVoiceChat={toggleVoiceChat} voiceChat={voiceChat} />}
     />
   )
 }

@@ -23,6 +23,7 @@ import { panelCurve } from './lib/panel-curve.mjs';
 import { cmdHints, cmdHintsTen } from './lib/cmd-hints.mjs';
 import { cmdSwitch } from './lib/cmd-switch.mjs';
 import { draftKept } from './lib/draft-kept.mjs';
+import { wordsReload } from './lib/words-reload.mjs';
 import { newBotHides } from './lib/new-bot-hides.mjs';
 import { blankNames } from './lib/blank-name.mjs';
 import { pickerPick } from './lib/picker-pick.mjs';
@@ -382,11 +383,21 @@ const type = async (t) => { await page.send('Input.insertText', { text: t }); aw
 // The window's focus. CDP focus emulation flips document.hasFocus() and fires real window blur/focus.
 const windowFocus = async (on) => { await page.send('Emulation.setFocusEmulationEnabled', { enabled: on }); await wait(300); };
 
+// Loaded is not live: a cold dev server can take seconds more to hydrate (seen 2026-11-14: 3.4 s
+// after load on a first page), and a page read before React owns it fails on what it never ran.
+const hydrated = (what) => until(() => ev(() => { const a = document.querySelector('.app'); return document.readyState === 'complete' && !!a && Object.keys(a).some((k) => k.startsWith('__reactFiber$')); }), 30000, what);
+// Unsent words are kept in the browser (barkbot.draft.<bot id>): each open starts with none, so one
+// check's unsent words never wait in a later check's Prompt. reload() keeps them (words-reload.mjs).
 async function open(url) {
+  await ev(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.draft.')) localStorage.removeItem(k); } catch {} }).catch(() => {});
   await page.send('Page.navigate', { url });
-  // Loaded is not live: a cold dev server can take seconds more to hydrate (seen 2026-11-14: 3.4 s
-  // after load on a first page), and a page read before React owns it fails on what it never ran.
-  await until(() => ev(() => { const a = document.querySelector('.app'); return document.readyState === 'complete' && !!a && Object.keys(a).some((k) => k.startsWith('__reactFiber$')); }), 30000, url);
+  await hydrated(url);
+  await wait(500);
+}
+async function reload() {
+  await page.send('Page.reload', {});
+  await wait(300);
+  await hydrated('the reload');
   await wait(500);
 }
 
@@ -1088,6 +1099,8 @@ else {
   await cmdSwitch({ check, precondition, ev, open, base, until, wait, page, second: ADA, third: BEA });
   // Words typed for Ada wait in her box while Bea is open; a sent message is not kept (draft-kept.mjs).
   await draftKept({ check, precondition, ev, open, base, until, wait, page, key, click, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
+  // Words typed for Ada and not sent are in her Prompt after a reload; sent, a reload shows it empty (words-reload.mjs).
+  await wordsReload({ check, precondition, ev, open, reload, base, until, wait, page, key, stub, bot: { name: 'Ada', id: ADA } });
   // Eve at 1.5x picked for Ada is read back after a reload; Bea still reads Helix 1.0x; a failed save says so (voice-kept.mjs).
   await voiceKept({ check, precondition, ev, open, base, until, wait, page, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
   // The fleet stream refused on its first connect (404): EventSource gives up for good on a non-200,

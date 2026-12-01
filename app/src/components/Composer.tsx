@@ -68,8 +68,9 @@ const base64 = (f: File) =>
  *  composer while oracle-ask-choice waits; a placeholder is drawn, not read by Gate A); else whom you write to. */
 export const placeholderFor = (bot: string, ask?: {questions?: unknown[]} | null) => (ask?.questions?.length ? 'Type your answer, or talk about something else' : bot ? `Message ${bot}` : 'Message')
 
-/** Where a gate scene's composer starts: words typed, and what waits to go with them. */
-export type ComposerStart = {draft?: string; pictures?: Picture[]; files?: WaitingFile[]; line?: string}
+/** Where a gate scene's composer starts: words typed, and what waits to go with them.
+ *  `focus`: the box takes focus with the caret after the words (unsent words read back after a reload). */
+export type ComposerStart = {draft?: string; pictures?: Picture[]; files?: WaitingFile[]; line?: string; focus?: boolean}
 
 /** Sends what the box holds. It may answer why nothing was sent (a file refused, a computer that cannot take
  *  files): the box then shows that in a plain line and gets its draft back. An empty answer ('') says nothing
@@ -83,10 +84,11 @@ const holds = (a: Held, b: Held) => a.text === b.text && sameAll(a.pictures, b.p
 
 /** `beside`: the line a send's line becomes while the box holds anything but what that send was
  *  (its words, pictures and files, exactly): Enter would then send something else.
- *  `onDraft`: told what the box holds when it goes (another bot picked), or null if it is empty. */
+ *  `onDraft`: told what the box holds when it goes (another bot picked), or null if it is empty.
+ *  `onWords`: told the box's words each time they change ('' once sent or emptied). */
 // `sendWithCmd` (Settings > General, Send with ⌘↵): Enter adds a line and Command+Enter sends.
 // `spellCheck` false (Check spelling while typing off): Prompt is not spell checked.
-export function Composer({placeholder, onSend, disabled, start, beside, onDraft, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat}: {placeholder: string; onSend?: OnSend; disabled?: boolean; start?: ComposerStart; beside?: (why: string) => string; onDraft?: (draft: ComposerStart | null) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean}) {
+export function Composer({placeholder, onSend, disabled, start, beside, onDraft, onWords, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat}: {placeholder: string; onSend?: OnSend; disabled?: boolean; start?: ComposerStart; beside?: (why: string) => string; onDraft?: (draft: ComposerStart | null) => void; onWords?: (words: string) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean}) {
   const box = useRef<HTMLDivElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState(!!start?.draft)
@@ -120,6 +122,15 @@ export function Composer({placeholder, onSend, disabled, start, beside, onDraft,
     },
     [],
   )
+  // Each change of the words, never the start's own: a box that starts empty tells nothing.
+  const toldWords = useRef(words)
+  const tellWords = useRef(onWords)
+  tellWords.current = onWords
+  useEffect(() => {
+    if (words === toldWords.current) return
+    toldWords.current = words
+    tellWords.current?.(words)
+  }, [words])
   const said = refused && about && beside && !holds(about, {text: words, pictures, files}) ? beside(refused) : refused
   // Why the last pick was not all taken (a file refused, four at most). It is said beside a send's
   // line, never in its place: after a send with no answer that line is the only word that it may have
@@ -166,6 +177,11 @@ export function Composer({placeholder, onSend, disabled, start, beside, onDraft,
     const p = document.createElement('p')
     p.textContent = start.draft
     el.replaceChildren(p)
+    if (!start.focus) return
+    el.focus()
+    const sel = window.getSelection()
+    sel?.selectAllChildren(el)
+    sel?.collapseToEnd()
   }, [])
   // A restored paragraph split by an edit inside it (a typed or pasted line break, a pasted paragraph)
   // gives the paragraphs that edit makes its send's number, so the words that came back from one send
