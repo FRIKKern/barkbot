@@ -77,6 +77,7 @@ import { fileNumbers } from './lib/file-numbers.mjs';
 import { sourceFiles } from './lib/source-files.mjs';
 import { openFiles } from './lib/open-files.mjs';
 import { ownSessionDoors, ownSessionComposer, ownFleet } from './lib/own-session.mjs';
+import { fleetCursor } from './lib/fleet-cursor.mjs';
 import { fnShapes } from './lib/fn-shapes.mjs';
 import { hostsUnread } from './lib/hosts-unread.mjs';
 import { pictureViewer, pictureTwice, pictureLongName, pictureNoName, pictureZoom } from './lib/picture-viewer.mjs';
@@ -1676,6 +1677,7 @@ else {
   await fnShapes({ check, precondition, ev, stub, session: SESSION, hostId: HOST_ID });
   await ownSessionComposer({ check, precondition, ev, open, base, until, key, page, wait, stub, hostId: HOST_ID });
   await ownFleet({ check, precondition, base, stub, session: SESSION, hostId: HOST_ID });
+  await fleetCursor({ check, precondition, base, stub, session: SESSION });
   await hostsUnread({ check, ev, base, until, wait, stub, page });
   await pictureTwice({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
   await pictureViewer({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
