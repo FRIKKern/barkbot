@@ -2,7 +2,7 @@
 // and the pages beside it (F14, SettingsPages.tsx). Look only (0005): nothing here acts outside the page.
 // The owner's name, e-mail, photo and promo copy are lengths only in the fixtures, so they show as
 // plain placeholders of the captured size, never text. Vault and Usage & billing are never captured
-// (O2): their tabs highlight but show General.
+// (O2): their tabs show their own heading and one plain line that they are not in BarkBot yet.
 import {useState} from 'react'
 import {Icon} from '../Composer'
 import {settingsSections} from './data'
@@ -126,8 +126,9 @@ export function Settings({page = 'General', seen, computerName, prefs, onPref, o
     setFlipped((f) => ({...f, [label]: on}))
     if (kept[label]) onPref?.(kept[label], on)
   }
-  const shown = pages[section] ? section : 'General'
-  const Page = pages[section] ?? GeneralPage
+  // A section with no page of its own (Vault, Usage & billing) shows its name and a plain line.
+  const shown = settingsSections.includes(section) ? section : 'General'
+  const Page = pages[shown] ?? (shown === 'General' ? GeneralPage : null)
   return (
     <>
       <div className="scrim" />
@@ -154,7 +155,7 @@ export function Settings({page = 'General', seen, computerName, prefs, onPref, o
             <div className="view-scroll">
               <div className="set-body">
                 <SwitchState.Provider value={{flipped, flip}}>
-                  <Page seen={seen} computerName={computerName} />
+                  {Page ? <Page seen={seen} computerName={computerName} /> : <p className="set-empty">{shown} is not in BarkBot yet</p>}
                 </SwitchState.Provider>
               </div>
             </div>

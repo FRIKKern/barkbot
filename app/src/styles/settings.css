@@ -19,6 +19,7 @@
 .set-info { width: 16px; height: 16px; flex: none; display: grid; place-items: center; color: var(--ink-64); }
 .set-info .icon { width: 12px; height: 12px; }
 .set-body { padding: 22px 32px 32px; display: flex; flex-direction: column; gap: 28px; }
+.set-empty { margin: 0; font-size: 13px; line-height: 20px; color: var(--ink-66); }
 .set-promo { padding: 16px; display: flex; justify-content: space-between; border-radius: 12px; box-shadow: var(--wash-04) 0 0 0 1px; }
 .set-promo-text { width: 340px; }
 .set-promo-text p { margin: 0; font-weight: 510; line-height: 21px; width: fit-content; }
