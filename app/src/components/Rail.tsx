@@ -12,13 +12,16 @@ import {Preview, Tooltip, useHover} from './tips'
 // open: that label comes from the 0.79.2 traces of 2026-11-08 and waits for a re-record.
 // A bot with unread activity gets a dot on its face and ", Unread activity" in its name
 // (trace say-hi-2 at 5071.6 ms). Where "Main Bot" goes in that order is not captured; it stays first.
+// A bot that is not open and halts to ask (fleet state blocked) ends its label ', Waiting for you'
+// and shows a mark on its face until it is idle or working again. Not captured on the oracle.
 // Every bot is known by its id: picking, the current tile, Working and Unread. `names`: bots the
 // person renamed (details panel), by id, shown in place of their own name (rename trace: the tile
 // label follows on Enter). Two bots may share a name and stay two bots.
-export function Rail({scene, onPick, working = [], unread = [], names = {}}: {scene: Scene; onPick?: (id: string) => void; working?: string[]; unread?: string[]; names?: Record<string, string>}) {
+export function Rail({scene, onPick, working = [], waiting = [], unread = [], names = {}}: {scene: Scene; onPick?: (id: string) => void; working?: string[]; waiting?: string[]; unread?: string[]; names?: Record<string, string>}) {
   const shown = (b: {id: string; name: string}) => names[b.id] ?? b.name
   const active = scene.active ?? ''
-  const busy = (id: string, label: string) => [label, unread.includes(id) && 'Unread activity', working.includes(id) && id !== active && 'Working'].filter(Boolean).join(', ')
+  const asking = (id: string) => waiting.includes(id) && id !== active
+  const busy = (id: string, label: string) => [label, unread.includes(id) && 'Unread activity', working.includes(id) && id !== active && 'Working', asking(id) && 'Waiting for you'].filter(Boolean).join(', ')
   const main = scene.bots.find((b) => b.main)
   const others = scene.bots.filter((b) => !b.main)
   const held = useCommandHeld()
@@ -47,7 +50,7 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
     <aside className="rail" aria-label="Bots" onKeyDown={walk}>
       <div className="rail-main">
         {main && (
-          <Tile id={main.id} shown={shown(main)} label={busy(main.id, `${shown(main)}, Main Bot`)} current={main.id === active} line={scene.previews?.[main.id]} onPick={onPick} unread={unread.includes(main.id)} hint={hint(0)} stop={main.id === stop}>
+          <Tile id={main.id} shown={shown(main)} label={busy(main.id, `${shown(main)}, Main Bot`)} current={main.id === active} line={scene.previews?.[main.id]} onPick={onPick} unread={unread.includes(main.id)} waiting={asking(main.id)} hint={hint(0)} stop={main.id === stop}>
             <span className="face face-main" />
             <span className="badge" role="img" aria-label="Main Bot" />
           </Tile>
@@ -57,7 +60,7 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
       <div className="rail-list" role="list" aria-label="Pinned Bots">
         {others.map((b, i) => (
           <div role="listitem" key={b.id}>
-            <Tile id={b.id} shown={shown(b)} label={busy(b.id, shown(b))} current={b.id === active} line={scene.previews?.[b.id]} onPick={onPick} unread={unread.includes(b.id)} hint={hint(main ? i + 1 : i)} stop={b.id === stop} looks={{shape: b.shape, colour: b.colour}}>
+            <Tile id={b.id} shown={shown(b)} label={busy(b.id, shown(b))} current={b.id === active} line={scene.previews?.[b.id]} onPick={onPick} unread={unread.includes(b.id)} waiting={asking(b.id)} hint={hint(main ? i + 1 : i)} stop={b.id === stop} looks={{shape: b.shape, colour: b.colour}}>
               <Face size={34} shape={b.shape} colour={b.colour} />
             </Tile>
           </div>
@@ -85,7 +88,7 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
 }
 
 // A bot's tile; the pointer on it brings up the bot's chat preview (oracle-hover-bot-tile-2).
-function Tile({id, shown, label, current, line, onPick, unread, hint, stop, looks, children}: {id: string; shown: string; label: string; current?: boolean; line?: string; onPick?: (id: string) => void; unread?: boolean; hint?: string; stop?: boolean; looks?: Looks; children: ReactNode}) {
+function Tile({id, shown, label, current, line, onPick, unread, waiting, hint, stop, looks, children}: {id: string; shown: string; label: string; current?: boolean; line?: string; onPick?: (id: string) => void; unread?: boolean; waiting?: boolean; hint?: string; stop?: boolean; looks?: Looks; children: ReactNode}) {
   const h = useHover()
   const ref = useRef<HTMLButtonElement>(null)
   // With many bots the list scrolls: the open bot's tile is brought into view, as after ⌘ and a digit.
@@ -116,6 +119,7 @@ function Tile({id, shown, label, current, line, onPick, unread, hint, stop, look
       >
         {children}
         {unread && <span className="unread" role="status" aria-label="Unread activity" />}
+        {waiting && <span className="waiting" aria-hidden="true" />}
         {hint && <span className="rail-hint">{hint}</span>}
       </button>
       <Preview box={h.box} name={shown} line={line ?? ''} looks={looks} />
