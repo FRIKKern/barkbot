@@ -71,6 +71,7 @@ import { previewTable } from './lib/preview-table.mjs';
 import { previewTail } from './lib/preview-tail.mjs';
 import { previewCut } from './lib/preview-cut.mjs';
 import { otherBotNotify } from './lib/other-bot-notify.mjs';
+import { notifySameName } from './lib/notify-same-name.mjs';
 import { previewEdge } from './lib/preview-edge.mjs';
 import { botLooks } from './lib/bot-looks.mjs';
 import { accentColour } from './lib/accent-colour.mjs';
@@ -1316,6 +1317,8 @@ else {
   await previewTable({ check, precondition, ev, open, base, mouse, wait, until, tileOf, live, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB } });
   // Ada open, Bea ends a turn in the background: with the window focused no notification; without focus one, titled Bea over her new reply; a click opens Bea (other-bot-notify.mjs).
   await otherBotNotify({ check, precondition, ev, open, base, until, wait, live, flip, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } });
+  // Bea renamed Ada, BarkBot open, no window focus: both Adas end a turn and keep a notification each (tagged by id), a click on each opens its own; a second reply from one carries its first's tag (notify-same-name.mjs).
+  await notifySameName({ check, precondition, ev, open, base, until, wait, live, flip, stub, click, tileOf, main: 'BarkBot', first: { name: 'Ada', id: ADA, session: SA }, second: { id: BEA, session: SB } });
   // Eight bots, Bea last, at 1040x560: her card stays 8 inside the window's bottom; Ada's, on the second tile, is centred on it (preview-edge.mjs).
   const pairKept = stub.prefs.get('barkbot.bots'), PLAIN = [1, 2, 3, 4, 5].map((i) => `c0000000-0000-4000-8000-00000000000${i}`);
   PLAIN.forEach((id, i) => stub.prefs.set(`barkbot.bot.${id}`, rec(`Plain ${i + 1}`, HOST_ID, null)));

@@ -19,8 +19,8 @@ export function askToNotify() {
   } catch {}
 }
 
-// The open notification of each bot, by tag. A newer one of the same tag replaces the older (the
-// browser does that); the page coming back to the front closes them all: a hidden tab shown again,
+// The open notification of each bot, by tag: the bot's id, as two bots may share a name. A newer
+// one of the same tag replaces the older (the browser does that); the page coming back to the front closes them all: a hidden tab shown again,
 // or a window that stayed visible behind another app taking the focus back.
 const openNotes = new Map<string, Notification>()
 let watching = false
@@ -45,12 +45,12 @@ function closeOnReturn() {
 
 // Shown only while the page is away and permission is granted; a click brings the tab forward.
 // Away is a hidden page, or (unfocused set) a window without focus: the rail's Unread rule.
-function show(bot: string, title: string, body: string, onOpen: () => void, unfocused = false) {
+function show(id: string, title: string, body: string, onOpen: () => void, unfocused = false) {
   const N = api()
   if (!N || N.permission !== 'granted' || typeof document === 'undefined') return
   if (!document.hidden && !(unfocused && !document.hasFocus())) return
   closeOnReturn()
-  const tag = `barkbot:${bot}`
+  const tag = `barkbot:${id}`
   try {
     const n = new N(title, {body, tag})
     openNotes.set(tag, n)
@@ -68,14 +68,14 @@ function show(bot: string, title: string, body: string, onOpen: () => void, unfo
 /** One reply heard live: the bot's name over the reply's first line of plain words (a reply that
  *  opens with a code fence: its first code line). Shown on a hidden page, or a
  *  visible one whose window lacks focus (BarkBot behind another app). */
-export function notifyReply(bot: string, text: string, onOpen: () => void) {
+export function notifyReply(id: string, bot: string, text: string, onOpen: () => void) {
   const first = plainText(text).split('\n').map(oneLine).find(Boolean)
-  if (first) show(bot, bot, first, onOpen, true)
+  if (first) show(id, bot, first, onOpen, true)
 }
 
 /** One ask heard live (the bot halts until someone answers): its question, or what it asks to do.
  *  Shown when away as a reply is: a hidden page, or a visible one whose window lacks focus. */
-export function notifyAsk(bot: string, ask: {what: string; questions?: {question: string}[]}, onOpen: () => void) {
+export function notifyAsk(id: string, bot: string, ask: {what: string; questions?: {question: string}[]}, onOpen: () => void) {
   const q = ask.questions?.[0]?.question
-  show(bot, `${bot} is waiting for you`, q ? oneLine(q) : `Asks to ${ask.what}`, onOpen, true)
+  show(id, `${bot} is waiting for you`, q ? oneLine(q) : `Asks to ${ask.what}`, onOpen, true)
 }
