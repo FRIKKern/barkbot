@@ -31,6 +31,7 @@ import { pickerPick } from './lib/picker-pick.mjs';
 import { avatarPencil } from './lib/avatar-pencil.mjs';
 import { looksGroups } from './lib/looks-groups.mjs';
 import { librarySearch } from './lib/library-search.mjs';
+import { detailsTabs } from './lib/details-tabs.mjs';
 import { panelEscape } from './lib/panel-escape.mjs';
 import { previewKeys } from './lib/preview-keys.mjs';
 import { focusTips } from './lib/focus-tips.mjs';
@@ -401,7 +402,7 @@ const precondition = (what, ok, detail) => { if (!ok) { console.error(`Behaviour
 // Real input, as a person gives it.
 const mouse = (type, x, y) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
 const click = async (x, y) => { await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y); await mouse('mouseReleased', x, y); await wait(60); };
-const KEYS = { Escape: [27, ''], Enter: [13, '\r'], Backspace: [8, ''], End: [35, ''], ArrowLeft: [37, ''], ArrowRight: [39, ''] };
+const KEYS = { Escape: [27, ''], Enter: [13, '\r'], Backspace: [8, ''], End: [35, ''], ArrowLeft: [37, ''], ArrowRight: [39, ''], ArrowDown: [40, ''], Home: [36, ''] };
 const key = async (k) => { const [vk, text] = KEYS[k]; await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k, windowsVirtualKeyCode: vk, text }); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: vk }); await wait(30); };
 const type = async (t) => { await page.send('Input.insertText', { text: t }); await wait(30); };
 // The window's focus. CDP focus emulation flips document.hasFocus() and fires real window blur/focus.
@@ -618,6 +619,10 @@ await looksGroups({ check, precondition, ev, open, base, until });
 // ── Library's header shows Search, Activity's does not (oracle-library 1.3.0) ──
 console.log("Behaviour · Library's Search shows on its tab only (oracle-library)");
 await librarySearch({ check, precondition, ev, open, base, until, click, key, type });
+
+// ── Left and Right move between the details panel's tabs, as a tab list's keys do (lib/details-tabs.mjs) ──
+console.log("Behaviour · Left and Right move between the details panel's Activity and Library tabs");
+await detailsTabs({ check, precondition, ev, open, base, until, key });
 
 // ── Escape closes the details panel; the pill reopens it (Grok 1.0.3, parity/items/C1.json) ──
 console.log('Behaviour · Escape closes the details panel; the pill reopens it');

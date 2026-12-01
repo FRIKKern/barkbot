@@ -4,7 +4,7 @@
 // Grok 1.2.3 (decision 0010): Suggested holds Create a routine only (Add to Slack is gone), and
 // Voice chat has two rows: Voice, a button reading "<voice> <speed>" that opens the Voice dialog
 // with its Speed slider, and Language.
-import {useContext, useEffect, useRef, useState, type MouseEvent} from 'react'
+import {useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent} from 'react'
 import type {Scene} from './Shell'
 import type {Bubble} from '../chat/useConversation'
 import {opened} from './Transcript'
@@ -52,6 +52,19 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
     setTab(t)
     setSearching(false)
     setQuery('')
+  }
+  // The tab list's keys, as a tab list's are: Left and Right move to the other tab and show it,
+  // Home and End to the first and last; only the selected tab is a Tab stop.
+  const ids = useId()
+  const tabs = useRef<HTMLDivElement>(null)
+  const tabKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const order = ['activity', 'library'] as const
+    const at = order.indexOf(library ? 'library' : 'activity')
+    const to = {ArrowRight: (at + 1) % 2, ArrowLeft: (at + 1) % 2, Home: 0, End: 1}[e.key]
+    if (to === undefined) return
+    e.preventDefault()
+    pick(order[to])
+    tabs.current?.querySelectorAll<HTMLButtonElement>('[role=tab]')[to]?.focus()
   }
   return (
     <aside className="details" aria-label="Conversation details" inert={!scene.panelOpen}>
@@ -105,18 +118,18 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
           <BotName key={active} name={name ?? ''} readOnly={between} onRename={onRename} />
         </div>
         <div className="tabs-row">
-          <div role="tablist" aria-label="Conversation details" className="tabs">
-            <button role="tab" aria-selected={!library} className="tab" onClick={() => pick('activity')}>
+          <div ref={tabs} role="tablist" aria-label="Conversation details" className="tabs" onKeyDown={tabKey}>
+            <button role="tab" id={`${ids}-activity`} aria-selected={!library} tabIndex={library ? -1 : 0} className="tab" onClick={() => pick('activity')}>
               Activity
             </button>
-            <button role="tab" aria-selected={library} className="tab" onClick={() => pick('library')}>
+            <button role="tab" id={`${ids}-library`} aria-selected={library} tabIndex={library ? 0 : -1} className="tab" onClick={() => pick('library')}>
               Library
             </button>
           </div>
           <span className="tabs-fade" />
         </div>
         {library ? (
-          <div role="tabpanel" className="tabpanel library">
+          <div role="tabpanel" aria-labelledby={`${ids}-library`} className="tabpanel library">
             {(() => {
               const shown = libraryItems(bubbles).filter((it) => it.name.toLowerCase().includes(query.trim().toLowerCase()))
               if (shown.length === 0)
@@ -155,7 +168,7 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
             <div className="library-end" />
           </div>
         ) : (
-          <div role="tabpanel" className="tabpanel">
+          <div role="tabpanel" aria-labelledby={`${ids}-activity`} className="tabpanel">
             {!suggestedHidden && (
               <Section title="Suggested" action={<button className="section-hide" onClick={onHide}>Hide</button>}>
                 <Row icon={<Icon d="M8 2.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM8 5v3l2 1.25" />} label="Create a routine" />
