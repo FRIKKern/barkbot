@@ -1,4 +1,4 @@
-// A sent file opens from its card (A1, task-71ee600273461306). The card opens the file in a new tab
+// A sent file opens from its card (A1, task-71ee600273461306). A PDF's card opens the file in a new tab
 // at our route (app/src/routes/api/chat.$id.attachments.$aid.ts), and the route's headers decide what
 // the tab does with it, never the page: a text file and a PDF both download (a PDF is never drawn
 // here: Chrome's viewer runs its script under this origin, rev299 on #317), with nosniff and a CSP
@@ -23,15 +23,15 @@ export async function openFiles({ check, precondition, ev, open, base, until, st
   const shown = await cards();
   precondition('the stored row shows its two file cards', shown.length === 2 && shown[0][0] === 'Open note.txt' && shown[1][0] === 'Open report.pdf', { shown });
 
-  // A press on the first card, Enter on the second: each opens its file at our route, with its name.
+  // A press on the PDF's card opens it at our route, with its name (a text file opens in the reader
+  // instead, text-reader.mjs).
   await ev(() => { window.__opened = []; window.open = (...a) => { window.__opened.push(a); return null; }; });
-  const at = await ev(() => { const r = document.querySelector('.turn-attached .file-card')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
+  const at = await ev(() => { const r = document.querySelectorAll('.turn-attached .file-card')[1]?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
   if (at) await click(...at);
   await ev(() => document.querySelectorAll('.turn-attached .file-card')[1]?.focus());
-  for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
   const opened = await ev(() => window.__opened);
   const url = (id, name) => `/api/chat/${session}/attachments/${id}?name=${encodeURIComponent(name)}`;
-  check('a press on a sent file\'s card opens it in a new tab at our route, by its name and with no opener, and so does Enter on the next card (both were disabled before)', opened.length === 2 && opened[0][0] === url(noteId, 'note.txt') && opened[1][0] === url(pdfId, 'report.pdf') && opened.every((o) => o[1] === '_blank' && o[2] === 'noopener,noreferrer') && shown.every((c) => c[1] === null && c[2] === 0), { opened, shown });
+  check('a press on a sent PDF\'s card opens it in a new tab at our route, by its name and with no opener (both cards were disabled before)', opened.length === 1 && opened[0][0] === url(pdfId, 'report.pdf') && opened.every((o) => o[1] === '_blank' && o[2] === 'noopener,noreferrer') && shown.every((c) => c[1] === null && c[2] === 0), { opened, shown });
 
   // A held Enter repeats its keydown; the card opens once, as a button does, never a tab per repeat.
   await ev(() => { window.__opened = []; });

@@ -2,7 +2,9 @@
 // sent, the pictures sent. Read on the oracle 1.0.3 (fixtures/states/oracle-ask-choice,
 // -choice-answered, -file-sent, -pictures-sent; Gate A card cases, scripts/lib/cards.mjs).
 // Numbers in styles/cards.css.
-import {useContext, useState, type KeyboardEvent} from 'react'
+import {useContext, useRef, useState, type KeyboardEvent} from 'react'
+import {createPortal, flushSync} from 'react-dom'
+import {TextFile} from './TextFile'
 import {OpenViewer} from './Viewer'
 import type {Answers, Question} from '../chat/useConversation'
 
@@ -172,13 +174,27 @@ export function FileName({name}: {name: string}) {
 }
 
 /** A text file or PDF sent with a message: a card with a page mark, the name and the size, above its
- *  bubble (oracle-file-sent, article 131: 300 x 72, radius 22, on rgb 37). `href`: where the file opens,
- *  in a new tab with no opener; a text file and a PDF both download (the route's headers decide,
- *  never this page). A held key opens it once, as a button does. A gate scene's card has none and stays disabled. */
+ *  bubble (oracle-file-sent, article 131: 300 x 72, radius 22, on rgb 37). `href`: where the file is.
+ *  A PDF opens there in a new tab with no opener, and downloads (the route's headers decide, never
+ *  this page); any other file, text or code, opens in the reader over the conversation (TextFile.tsx),
+ *  which gives focus back to the card when it closes. A held key opens it once, as a button does.
+ *  A gate scene's card has none and stays disabled. */
 export function FileCard({name, size, href = null}: {name: string; size: string; href?: string | null}) {
-  const open = href ? () => window.open(href, '_blank', 'noopener,noreferrer') : undefined
+  const [reading, setReading] = useState(false)
+  const card = useRef<HTMLDivElement>(null)
+  const pdf = /\.pdf(?: \(\d+\))?$/i.test(name)
+  const open = href ? (pdf ? () => window.open(href, '_blank', 'noopener,noreferrer') : () => setReading(true)) : undefined
+  const stopReading = () => {
+    flushSync(() => setReading(false))
+    card.current?.focus()
+  }
+  // The reader is drawn over the whole app, beside the rail and the conversation it makes inert.
+  const host = reading && href && typeof document !== 'undefined' ? document.querySelector('.app') ?? document.body : null
   return (
+    <>
+    {host && href && createPortal(<TextFile name={name} size={size} href={href} onClose={stopReading} />, host)}
     <div
+      ref={card}
       className="file-card"
       role="button"
       aria-label={`Open ${name}`}
@@ -198,6 +214,7 @@ export function FileCard({name, size, href = null}: {name: string; size: string;
         </div>
       </section>
     </div>
+    </>
   )
 }
 
