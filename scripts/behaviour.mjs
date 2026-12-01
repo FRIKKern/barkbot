@@ -254,8 +254,8 @@ await new Promise((ok) => httpServer((req, res) => {
       if (stub.deaf.has(req.url.split('/')[4])) { res.writeHead(503, { 'content-type': 'text/plain' }); return res.end('unavailable'); }
       // `refuseFleet`: that many fleet connects are answered 404 (the route passes the status on).
       if (req.url === '/v1/chat/events' && stub.refuseFleet > 0) { stub.refuseFleet--; stub.fleetRefused++; return json(404, { error: { code: 'not_found', message: 'the stand-in refused the fleet stream' } }); }
-      // `refuseStreams`: that many connects to a conversation's stream are refused (404), counted in streamRefusals.
-      if (req.url !== '/v1/chat/events' && stub.refuseStreams > 0) { stub.refuseStreams--; stub.streamRefusals++; return json(404, { error: { code: 'not_found', message: 'chat session not found' } }); }
+      // `refuseStreams`: that many connects to a conversation's stream are refused (404, or `refuseStatus`), counted in streamRefusals.
+      if (req.url !== '/v1/chat/events' && stub.refuseStreams > 0) { stub.refuseStreams--; stub.streamRefusals++; return json(stub.refuseStatus ?? 404, { error: { code: 'not_found', message: 'chat session not found', request_id: 'req-stand-in' } }); }
       // `slowNew`: a conversation made meanwhile opens its stream only when the rule takes its id out of stub.slow.
       const go = () => {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });

@@ -24,7 +24,9 @@ export const Route = createFileRoute('/api/chat/$id/events')({
         } catch {
           return new Response('Barkpark could not open this conversation just now', {status: 502, headers: {'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff'}})
         }
-        if (!up.ok || !up.body) return new Response(await up.text(), {status: up.status})
+        // Refused (401, 403, 429…): the same status, the fleet retry reads it, in one plain line;
+        // Barkpark's own body (its JSON, request ids) stays here.
+        if (!up.ok || !up.body) { await up.body?.cancel(); return new Response('Barkpark did not open this conversation', {status: up.status, headers: {'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff'}}) }
         // Barkpark sends the headers at once but its first body bytes only with a keepalive, 30 s
         // later on a conversation with no rows, and a passed-through body reaches the browser only
         // with its first chunk: the page's stream opened 30 s late, and a first message gave up at

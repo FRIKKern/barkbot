@@ -41,4 +41,10 @@ export async function streamReopen({ check, stub, ev, open, base, until, wait, p
   check('a stream refused six times stops, then an online event opens it again and a stored reply lands (control: nothing heard before the event, no new refusal, the stop line goes)', !woke.reply && woke.refused === 6 && woke.after && woke.line === null && woke.refusedAfter === 6, woke);
   check('a conversation stream refused six times in a row (the first connect and five retries): the line says it stopped listening and asks for a reload, and nothing tries again', gone.refused === 6 && /stopped listening for replies\. Reload the page/.test(gone.line ?? ''), gone);
   check('a message parked during the last retries is answered with the stop line as soon as the stream gives up, not later with the reconnecting line (control: sent after the fifth refusal, before the sixth)', told.parkedAt === 5 && told.refused === 6 && /stopped listening\. Reload the page/.test(told.refusedLine ?? '') && !/while it reconnects/.test(told.refusedLine ?? ''), told);
+  // Refused with a JSON body (403): the route answers the same status in one plain line, none of Barkpark's text.
+  const sid = stub.opened.at(-1), r2 = stub.streamRefusals;
+  stub.refuseStreams = 1; stub.refuseStatus = 403;
+  const plain = await ev(async (u) => { const r = await fetch(u); return { status: r.status, type: r.headers.get('content-type'), sniff: r.headers.get('x-content-type-options'), text: await r.text() }; }, `/api/chat/${sid}/events`);
+  stub.refuseStreams = 0; delete stub.refuseStatus;
+  check('a conversation stream Barkpark refuses 403 with JSON answers 403 text/plain nosniff in one line with no { and none of its text (control: the stand-in refused exactly this connect)', stub.streamRefusals - r2 === 1 && plain.status === 403 && /^text\/plain/.test(plain.type ?? '') && plain.sniff === 'nosniff' && plain.text.length > 0 && !plain.text.includes('{') && !plain.text.includes('\n') && !/req-stand-in|not_found/.test(plain.text), { sid, ...plain });
 }

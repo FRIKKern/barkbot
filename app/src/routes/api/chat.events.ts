@@ -17,7 +17,8 @@ export const Route = createFileRoute('/api/chat/events')({
         } catch {
           return new Response('Barkpark could not open the fleet stream just now', {status: 502, headers: {'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff'}})
         }
-        if (!up.ok || !up.body) return new Response(await up.text(), {status: up.status})
+        // Refused (401, 403, 429…): the same status in one plain line; Barkpark's own body stays here.
+        if (!up.ok || !up.body) { await up.body?.cancel(); return new Response('Barkpark did not open the fleet stream', {status: up.status, headers: {'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff'}}) }
         return new Response(ourFleet(up.body), {headers: {'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive'}})
       },
     },
