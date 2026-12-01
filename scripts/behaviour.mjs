@@ -103,7 +103,7 @@ process.on('SIGINT', () => process.exit(130));
 // sessions, the per-account prefs that hold the bots) and keeps every write, so the rules can count them.
 // stub.sessions is every session Barkpark holds; its list answers fewer (below). stub.fail makes one
 // pref call fail: 'GET barkbot.bots' → 500; stub.failShow (session id, or '*' for every one → status) makes a session's own read fail. stub.to is the session each message or answer went to.
-const stub = { tokenId: 'tok-ours', failToken: 0, tokenReads: 0, failHosts: false, bodies: [], quiet: false, quietOpened: [], quietBytes: new Map(), noFolders: false, unsupported: false, prefs: new Map(), reads: 0, writes: [], opened: [], other: [], hosts: [], sessions: [], answers: [], choices: [], streams: [], rows: [], rowsBy: new Map(), fleet: null, stateBy: new Map(), fleets: [], fleetOpens: 0, refuseFleet: 0, fleetRefused: 0, uploads: [], sent: [], pictures: new Map(), refused: [], noFiles: false, createDelay: 0, holdSend: false, heldSends: [], holdAnswer: false, heldAnswers: [], idem: new Map(), keyed: [], replays: 0, inUse: 0, reuseNext: false, holdTake: false, holdDrop: false, holdUpload: false, heldUploads: [], failUpload: 0, uploadFailures: 0, slowNew: false, slow: new Set(), readDelay: 0, failCreate: false, failSend: false, failedSends: [], dropAnswer: false, failApproval: 0, afterTake: null, deafNew: false, deaf: new Set(), refuseStreams: 0, streamRefusals: 0, fail: new Map(), failShow: new Map(), hangPut: null, hung: [], readAs: new Map(), slowReads: 0, slowLists: 0, dropPatch: null, failAfterPatch: null, latePatch: null, holdShow: new Set(), heldShows: [], shown: [], made: [], to: [], readKeys: [] };
+const stub = { tokenId: 'tok-ours', failToken: 0, tokenReads: 0, failHosts: false, hostReads: 0, bodies: [], quiet: false, quietOpened: [], quietBytes: new Map(), noFolders: false, unsupported: false, prefs: new Map(), reads: 0, writes: [], opened: [], other: [], hosts: [], sessions: [], answers: [], choices: [], streams: [], rows: [], rowsBy: new Map(), fleet: null, stateBy: new Map(), fleets: [], fleetOpens: 0, refuseFleet: 0, fleetRefused: 0, uploads: [], sent: [], pictures: new Map(), refused: [], noFiles: false, createDelay: 0, holdSend: false, heldSends: [], holdAnswer: false, heldAnswers: [], idem: new Map(), keyed: [], replays: 0, inUse: 0, reuseNext: false, holdTake: false, holdDrop: false, holdUpload: false, heldUploads: [], failUpload: 0, uploadFailures: 0, slowNew: false, slow: new Set(), readDelay: 0, failCreate: false, failSend: false, failedSends: [], dropAnswer: false, failApproval: 0, afterTake: null, deafNew: false, deaf: new Set(), refuseStreams: 0, streamRefusals: 0, fail: new Map(), failShow: new Map(), hangPut: null, hung: [], readAs: new Map(), slowReads: 0, slowLists: 0, dropPatch: null, failAfterPatch: null, latePatch: null, holdShow: new Set(), heldShows: [], shown: [], made: [], to: [], readKeys: [] };
 // What Barkpark writes as created_by for a session this token makes (`madeBy` names another).
 const OURS = `api_token:${stub.tokenId}`;
 // The stand-in's side of a conversation's event stream: say an event to every open page.
@@ -221,9 +221,10 @@ await new Promise((ok) => httpServer((req, res) => {
         return got();
       }
     }
-    // `failHosts`: Barkpark cannot list the computers (500). `slowLists`: the computers and the
+    // `failHosts`: Barkpark cannot list the computers (500); `hostReads` counts the reads. `slowLists`: the computers and the
     // conversations lists each answer that many ms late (every other read answers at once).
     if (req.url.startsWith('/w/default/v1/chat-hosts')) {
+      stub.hostReads++;
       if (stub.failHosts) return json(500, { error: { code: 'internal', message: 'the stand-in fails this read' } });
       return stub.slowLists ? void setTimeout(() => json(200, { hosts: stub.hosts }), stub.slowLists) : json(200, { hosts: stub.hosts });
     }
