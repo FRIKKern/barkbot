@@ -434,6 +434,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     let started = false
     let tail = false
     let spoke = false // the turn has sent text: a summary label that comes after it is too late
+    let failure: string | null = null // the line a run failure set, which the next turn clears
     const part = () => {
       if (!started) tail = true
     }
@@ -454,6 +455,12 @@ export function useConversation(sessionId: string | null, transport: Transport =
           // An older host sends one per model message (message_start), so a second one in a
           // turn means the text before it is a whole message: it lands now, not lost (Gate B,
           // storage: a sentence, a tool, then the answer are two bubbles).
+          // A run failure's line goes once the bot starts again; any other line stays.
+          if (failure !== null) {
+            const was = failure
+            failure = null
+            setError((e) => (e === was ? null : e))
+          }
           started = true
           return message()
         case 'status': {
@@ -516,7 +523,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
           text.current = null
           started = tail = spoke = false
           setAsk(null)
-          setError(typeof ev.error === 'string' ? ev.error : ev.error?.result ?? 'The run failed on the bot\'s computer')
+          failure = typeof ev.error === 'string' ? ev.error : ev.error?.result ?? 'The run failed on the bot\'s computer'
+          setError(failure)
           return end()
       }
     })

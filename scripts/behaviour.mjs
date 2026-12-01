@@ -1437,6 +1437,11 @@ else {
   const on403 = await errorLine();
   stub.failApproval = 0;
   check('an Allow whose answer gets a 502 says it may have reached the bot and to wait for the card to go; a 4xx still says it did not reach the bot', /may have reached the bot/.test(on502 ?? '') && /Wait for the card to go/.test(on502 ?? '') && !/did not reach/.test(on502 ?? '') && k502.shown && !k502.locked && /did not reach the bot/.test(on403 ?? '') && stub.answers.length === 2, { on502, on403, k502, answers: stub.answers.length });
+  // Only a run failure's line goes when the next turn starts: a line about the person's own answer stays.
+  say('turn_started'); await wait(400);
+  const keptLine = await errorLine();
+  say('turn_completed');
+  check('a turn that starts after a line on a refused answer leaves that line as it is (control for the failure line that goes)', keptLine === on403 && /did not reach the bot/.test(keptLine ?? ''), { keptLine, on403 });
 
   // The bot asks the person to choose (claude's AskUserQuestion, seen live 2026-11-13).
   console.log('Behaviour · the bot asks a question (the live page, against the stand-in Barkpark)');
@@ -1710,6 +1715,11 @@ else {
   await until(async () => (await replies()).length > 2, 5000, 'the cut-short reply').catch(() => {});
   const cutShort = { replies: await replies(), line: await ev(() => document.querySelector('.chat-error')?.textContent ?? null) };
   check('text then an error: the words land as a bubble and the error line shows (control: the line alone was all before)', cutShort.replies.length === 3 && cutShort.replies[2] === 'half an answer' && /failed on purpose/.test(cutShort.line ?? ''), cutShort);
+  // The failure line goes once the bot starts its next turn (a send from another tab, a retry that works).
+  say('turn_started'); say('item_started', textItem); say('text_delta', { native: { delta: 'It works now.' } }); say('item_completed', textItem); say('turn_completed');
+  await until(async () => (await replies()).length > 3, 5000, 'the next turn\'s reply').catch(() => {});
+  const after = { replies: await replies(), line: await ev(() => document.querySelector('.chat-error')?.textContent ?? null) };
+  check('an error event then a turn_started and a reply leave no failure line (control: the line showed before, and a refused answer\'s line stays)', /failed on purpose/.test(cutShort.line ?? '') && after.replies.length === 4 && after.replies[3] === 'It works now.' && after.line === null, after);
 
   // The bot's own summary of the turn (Barkpark #26296: event runtime, kind status, once a turn
   // after turn_started and before the first text): the working line says it, as plain words.
