@@ -29,6 +29,21 @@
   .share-icon { display: grid; }
 }
 
+/* While you were away (Away.tsx): a card over the top of the conversation, under the header's pill,
+   listing each bot that replied or is waiting; a row opens that bot. */
+.away { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 5; width: min(420px, calc(100vw - 32px)); padding: 12px; border-radius: 16px; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--wash-06), 0 8px 24px rgb(0 0 0 / 0.24); }
+.away-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px 8px; }
+.away-head > h2 { margin: 0; font-size: 14px; font-weight: 500; line-height: 20px; }
+.away-dismiss { padding: 4px 10px; border-radius: 9999px; font-size: 13px; line-height: 18px; color: var(--ink-66); }
+.away-dismiss:hover, .away-bot:hover { background: var(--wash-06); }
+.away > ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+.away-bot { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 10px; text-align: left; }
+.away-text { min-width: 0; display: grid; gap: 2px; }
+.away-line { font-size: 14px; line-height: 20px; }
+.away-line > strong { font-weight: 500; }
+.away-preview { font-size: 13px; line-height: 18px; color: var(--ink-66); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@media print { .away { display: none; } }
+
 /* Printing (Command+P): the whole transcript, dark ink on white, on as many pages as it needs.
    On screen the transcript is a window-tall scroll box, so a print held one screen of it framed by
    the app's chrome. The rail, the details panel, the header's fade, the composer and Jump to latest
