@@ -139,6 +139,7 @@ import { pictureViewer, pictureTwice, pictureLongName, pictureNoName, pictureZoo
 import { viewerChecker } from './lib/viewer-checker.mjs';
 import { viewerBroken } from './lib/viewer-broken.mjs';
 import { zoomMiddle } from './lib/zoom-middle.mjs';
+import { viewerZoomSteps } from './lib/viewer-zoom-steps.mjs';
 import { pictureName } from './lib/picture-name.mjs';
 import { waitingViewer } from './lib/waiting-viewer.mjs';
 import { removeFocus } from './lib/remove-focus.mjs';
@@ -1915,6 +1916,7 @@ else {
   await pictureZoom({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
   await viewerChecker({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
   await zoomMiddle({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
+  await viewerZoomSteps({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
   await waitingViewer({ check, precondition, ev, open, base, until, key, stub, click });
   await removeFocus({ check, precondition, ev, open, base, until, key, stub });
   await waitingFileOpen({ check, precondition, ev, open, base, until, stub, click });

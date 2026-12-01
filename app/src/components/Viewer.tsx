@@ -4,7 +4,7 @@
 // picture's name in a pill, Mark up, Download and Back to chat; under it the name and place, a strip
 // of all the message's pictures, and a composer about this picture: Enter sends its words with this
 // picture, by id, as one message, and the viewer closes. Mark up is drawn only (A2).
-import {createContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent} from 'react'
+import {createContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent} from 'react'
 import {Composer, Icon} from './Composer'
 
 /** What is open: the message's pictures by id, name and media type (`kinds`, where known), which
@@ -45,16 +45,52 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   // the picture shown only: stepping away and back asks for it again.
   const [failed, setFailed] = useState<string | null>(null)
   const broken = !!src && failed === src
-  const zoomed = zoomable && zoomAt === at
+  // Any picture also zooms in steps: + and = by 25% of its fitted size up to 400%, - back down to fit,
+  // 0 fits it; Command+scroll and a pinch zoom about the pointer. A '150%' pill shows for a second.
+  const stageRef = useRef<HTMLDivElement>(null)
+  const [scale, setScale] = useState(1)
+  const k = useRef(1)
+  const [fit, setFit] = useState<{src: string; w: number; h: number} | null>(null)
+  const scaled = scale > 1 && !broken && !!src && fit?.src === src
+  const zoomed = zoomable && zoomAt === at && !scaled
   // A picture that no longer outgrows the stage lets go of its zoom too.
   const measure = (img: HTMLImageElement) => {
     const stage = img.parentElement
     const fits = !stage || (img.naturalWidth <= stage.clientWidth && img.naturalHeight <= stage.clientHeight)
     setLarge(fits ? null : img.getAttribute('src'))
     if (fits) setZoomAt(null)
+    const f = stage ? Math.min(1, stage.clientWidth / img.naturalWidth, stage.clientHeight / img.naturalHeight) : 1
+    setFit({src: img.getAttribute('src') ?? '', w: img.naturalWidth * f, h: img.naturalHeight * f})
   }
+  const [pill, setPill] = useState<string | null>(null)
+  const pillTimer = useRef<number | undefined>(undefined)
+  // The point under the pointer (or the stage's middle) stays put as the picture grows or shrinks.
+  const anchor = useRef<{fx: number; fy: number; x: number; y: number} | null>(null)
+  const scaleTo = (next: number, at?: {x: number; y: number}) => {
+    const stage = stageRef.current
+    const img = stage?.querySelector('img')
+    if (!stage || !img || !img.naturalWidth) return
+    next = Math.min(4, Math.max(1, next))
+    const r = img.getBoundingClientRect(), s = stage.getBoundingClientRect()
+    const x = at?.x ?? s.left + s.width / 2, y = at?.y ?? s.top + s.height / 2
+    const part = (v: number) => Math.min(1, Math.max(0, v))
+    anchor.current = {fx: part((x - r.left) / (r.width || 1)), fy: part((y - r.top) / (r.height || 1)), x, y}
+    setZoomAt(null)
+    k.current = next
+    setScale(next)
+    setPill(`${Math.round(next * 100)}%`)
+    window.clearTimeout(pillTimer.current)
+    pillTimer.current = window.setTimeout(() => setPill(null), 1000)
+  }
+  useLayoutEffect(() => {
+    const stage = stageRef.current, img = stage?.querySelector('img'), a = anchor.current
+    anchor.current = null
+    if (!stage || !img || !a) return
+    const r = img.getBoundingClientRect()
+    stage.scrollLeft += r.left + a.fx * r.width - a.x
+    stage.scrollTop += r.top + a.fy * r.height - a.y
+  }, [scale])
   // The stage follows the window, so a resize asks again whether the shown picture outgrows it.
-  const stageRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const stage = stageRef.current
     if (!stage || typeof ResizeObserver === 'undefined') return
@@ -63,9 +99,25 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
       if (img?.complete && img.naturalWidth) measure(img)
     })
     watch.observe(stage)
-    return () => watch.disconnect()
+    // Command+scroll, and a trackpad pinch (a wheel with ctrlKey), zoom about the pointer.
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return
+      e.preventDefault()
+      scaleTo(k.current * Math.exp(-e.deltaY * 0.01), {x: e.clientX, y: e.clientY})
+    }
+    stage.addEventListener('wheel', wheel, {passive: false})
+    return () => {
+      watch.disconnect()
+      stage.removeEventListener('wheel', wheel)
+      window.clearTimeout(pillTimer.current)
+    }
   }, [])
+  // A zoomed picture pans by drag as well as scroll; a drag is not a press, so it does not zoom out.
+  const drag = useRef<{x: number; y: number; left: number; top: number; id: number} | null>(null)
+  const dragged = useRef(false)
   const zoom = () => {
+    if (dragged.current) { dragged.current = false; return }
+    if (scaled) { k.current = 1; setScale(1); return }
     if (zoomable) setZoomAt(zoomed ? null : at)
   }
   // The oracle's viewer opens with its composer's Prompt focused (the box's border is the focused
@@ -113,6 +165,17 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
         setAt((i) => Math.min(Math.max(i + step, 0), last))
         return
       }
+      if (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '0') {
+        // + and = zoom in a step, - out a step, 0 fits back. Not with Command, Control or Option (the
+        // browser's own zoom), and not while the focused Prompt holds words: there they are typed.
+        if (e.altKey || e.ctrlKey || e.metaKey) return
+        const on = document.activeElement
+        if (on instanceof HTMLElement && on.closest('.prompt') && (on.closest('.prompt') as HTMLElement).innerText.trim()) return
+        e.preventDefault()
+        const q = k.current * 4
+        scaleTo(e.key === '0' ? 1 : e.key === '-' ? Math.ceil(q - 1e-6) / 4 - 0.25 : Math.floor(q + 1e-6) / 4 + 0.25)
+        return
+      }
       if (e.key !== 'Escape') return
       e.preventDefault()
       shut()
@@ -131,6 +194,7 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   // Leaving a picture lets go of its zoom, so coming back to it shows it fitted.
   useEffect(() => {
     setZoomAt((z) => (z === at ? z : null))
+    if (k.current !== 1) { k.current = 1; setScale(1) }
     setFailed(null)
     if (!moved.current) { moved.current = true; return }
     setSaid(`${name}, ${at + 1} of ${total}`)
@@ -175,7 +239,25 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
         </div>
       </div>
       <div className="viewer-media" role="group" aria-label={`Media ${at + 1} of ${total}`}>
-        <div className={`viewer-stage${zoomed ? ' zoomed' : ''}`} ref={stageRef}>
+        <div
+          className={`viewer-stage${zoomed || scaled ? ' zoomed' : ''}`}
+          ref={stageRef}
+          onPointerDown={(e) => {
+            dragged.current = false
+            if ((zoomed || scaled) && e.button === 0) drag.current = {x: e.clientX, y: e.clientY, left: e.currentTarget.scrollLeft, top: e.currentTarget.scrollTop, id: e.pointerId}
+          }}
+          onPointerMove={(e) => {
+            const d = drag.current
+            if (!d || d.id !== e.pointerId) return
+            const dx = e.clientX - d.x, dy = e.clientY - d.y
+            if (!dragged.current && Math.abs(dx) + Math.abs(dy) < 4) return
+            if (!dragged.current) { dragged.current = true; e.currentTarget.setPointerCapture(e.pointerId) }
+            e.currentTarget.scrollLeft = d.left - dx
+            e.currentTarget.scrollTop = d.top - dy
+          }}
+          onPointerUp={() => void (drag.current = null)}
+          onPointerCancel={() => void (drag.current = null)}
+        >
           {broken ? (
             <p className="viewer-broken">This picture could not be loaded</p>
           ) : src && (
@@ -184,10 +266,12 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
               alt={name}
               onLoad={(e) => measure(e.currentTarget)}
               onError={() => setFailed(src)}
+              draggable={false}
+              style={scaled && fit ? {width: fit.w * scale, height: fit.h * scale} : undefined}
               {...(zoomable ? {
                 role: 'button',
                 tabIndex: 0,
-                'aria-label': zoomed ? 'Zoom out' : 'Zoom in',
+                'aria-label': zoomed || scaled ? 'Zoom out' : 'Zoom in',
                 onClick: zoom,
                 onKeyDown: (e: ReactKeyboardEvent<HTMLImageElement>) => {
                   if (e.key !== 'Enter' && e.key !== ' ') return
@@ -198,6 +282,7 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
             />
           )}
         </div>
+        {pill && <span className="viewer-zoom">{pill}</span>}
         <span className="viewer-caption">{`${name} · ${at + 1} / ${total}`}</span>
         <span className="sr-only viewer-said" role="status" aria-live="polite">{said}</span>
         <div className="viewer-strip">
