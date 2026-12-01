@@ -71,9 +71,14 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
 // A bot's tile; the pointer on it brings up the bot's chat preview (oracle-hover-bot-tile-2).
 function Tile({id, shown, label, current, line, onPick, unread, hint, children}: {id: string; shown: string; label: string; current?: boolean; line?: string; onPick?: (id: string) => void; unread?: boolean; hint?: string; children: ReactNode}) {
   const h = useHover()
+  const ref = useRef<HTMLButtonElement>(null)
+  // With many bots the list scrolls: the open bot's tile is brought into view, as after ⌘ and a digit.
+  useEffect(() => {
+    if (current) ref.current?.scrollIntoView({block: 'nearest'})
+  }, [current])
   return (
     <>
-      <button className="rail-tile" aria-label={label} aria-current={current ? 'page' : undefined} onClick={() => onPick?.(id)} {...h.on}>
+      <button ref={ref} className="rail-tile" aria-label={label} aria-current={current ? 'page' : undefined} onClick={() => onPick?.(id)} {...h.on}>
         {children}
         {unread && <span className="unread" role="status" aria-label="Unread activity" />}
         {hint && <span className="rail-hint">{hint}</span>}

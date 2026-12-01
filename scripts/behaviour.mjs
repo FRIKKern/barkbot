@@ -36,6 +36,7 @@ import { connectFilter } from './lib/connect-filter.mjs';
 import { panelNarrow } from './lib/panel-narrow.mjs';
 import { popupOpens } from './lib/popup-opens.mjs';
 import { railMain } from './lib/rail-main.mjs';
+import { railMany } from './lib/rail-many.mjs';
 import { tabTitle } from './lib/tab-title.mjs';
 import { railPreview } from './lib/rail-preview.mjs';
 import { botLooks } from './lib/bot-looks.mjs';
@@ -823,6 +824,8 @@ else {
   stub.prefs.set('barkbot.bots', { ids: [main, ...many.slice(0, 9)] });
   await showing('Kept Name');
   await cmdHintsTen({ check, precondition, ev, wait, windowFocus, page });
+  // Fourteen bots in a 720-tall window: the list scrolls and the foot stays on screen; three draw as captured (rail-many.mjs).
+  await railMany({ check, precondition, ev, wait, until, page, show: async (n) => { stub.prefs.set('barkbot.bots', { ids: [main, ...many.slice(0, n - 1)] }); await showing('Kept Name'); } });
   stub.sessions = []; freshStore(); stub.fail.clear(); stub.sent = []; stub.to = []; stub.made = []; stub.shown = []; stub.bodies = [];
 
   // The bot's computer stops and comes back while the page is open (seen live 2026-11-11: a
