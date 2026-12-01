@@ -92,7 +92,10 @@
 .work-tilt { animation: tilt 3.8s cubic-bezier(0.65, 0, 0.35, 1) 0.67s infinite; }
 @keyframes squash { 0% { transform: scale(1); } 10.5% { transform: scale(0.33); } 25%, 100% { transform: scale(1); } }
 @keyframes tilt { 0%, 50% { transform: rotate(0); } 57.9%, 63.2% { transform: rotate(-15deg); } 72.4%, 100% { transform: rotate(0); } }
-.work-label { position: absolute; left: 45px; top: 6px; font-size: 15px; line-height: 22px; letter-spacing: 0.15px; white-space: nowrap;
+/* The label and, past 10 s, the turn's running time after it (Transcript.tsx Elapsed), in muted small type. */
+.work-words { position: absolute; left: 45px; top: 6px; display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
+.work-time { font-size: 13px; line-height: 22px; color: var(--ink-40); font-variant-numeric: tabular-nums; }
+.work-label { font-size: 15px; line-height: 22px; letter-spacing: 0.15px; white-space: nowrap;
   background: linear-gradient(90deg, var(--ink-40) 0%, var(--ink-40) 25%, var(--ink) 60%, var(--ink-40) 75%, var(--ink-40) 100%) 0 0 / 200% 100%;
   -webkit-background-clip: text; background-clip: text; color: transparent;
   animation: label-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both, shimmer 2.2s steps(60) infinite; }
