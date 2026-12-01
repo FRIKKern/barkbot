@@ -119,8 +119,21 @@ export function askOf(id: string, tool: string, input: Frame | undefined): Ask {
     case 'Bash': return {...base, what: 'run a command', detail: text(input?.command)}
     case 'WebFetch': return {...base, what: 'read a web page', detail: text(input?.url)}
     case 'WebSearch': return {...base, what: 'search the web', detail: text(input?.query)}
-    default: return {...base, what: `use ${tool}`, detail: null}
+    case 'Read': return {...base, what: `read ${file ?? 'a file'}`, detail: inputOf(input)}
+    case 'Grep': case 'Glob': return {...base, what: typeof input?.pattern === 'string' && input.pattern.trim() ? `search files for ${input.pattern.trim()}` : 'search files', detail: inputOf(input)}
+    case 'LS': {
+      const dir = typeof input?.path === 'string' ? input.path.replace(/\/+$/, '').split('/').pop() : null
+      return {...base, what: dir ? `list files in ${dir}` : 'list files', detail: inputOf(input)}
+    }
+    default: return {...base, what: `use ${tool}`, detail: inputOf(input)}
   }
+}
+// What a tool with no words of its own would get, so its ask is never approved blind: each key
+// on its own line with its value as compact JSON, 2000 characters at most.
+function inputOf(input: Frame | undefined): string | null {
+  if (!input || typeof input !== 'object') return null
+  const lines = Object.entries(input).map(([k, v]) => `${k}: ${JSON.stringify(v) ?? String(v)}`)
+  return lines.length ? lines.join('\n').slice(0, 2000) : null
 }
 
 // The answered card of each single-choice question that has its chosen label among its options,
