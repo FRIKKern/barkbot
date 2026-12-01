@@ -84,9 +84,10 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
   )
 }
 
-// A bot's tile; the pointer on it brings up the bot's chat preview (oracle-hover-bot-tile-2).
+// A bot's tile; the pointer on it brings up the bot's chat preview (oracle-hover-bot-tile-2), and
+// so does the keyboard's focus (Tab or the arrows; not a click), which Escape hides.
 function Tile({id, shown, label, current, line, onPick, unread, hint, stop, looks, children}: {id: string; shown: string; label: string; current?: boolean; line?: string; onPick?: (id: string) => void; unread?: boolean; hint?: string; stop?: boolean; looks?: Looks; children: ReactNode}) {
-  const h = useHover()
+  const h = useHover({focus: true})
   const ref = useRef<HTMLButtonElement>(null)
   // With many bots the list scrolls: the open bot's tile is brought into view, as after ⌘ and a digit.
   useEffect(() => {
