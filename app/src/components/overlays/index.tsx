@@ -63,11 +63,13 @@ const overlays: Record<string, Render> = {
     const bot = scene?.bots.find((b) => b.id === scene.active)
     return <AvatarEditor shape={bot?.shape} colour={bot?.colour} onPick={look?.pick} note={look?.note} />
   },
-  settings: ({scene, close}) => <Settings seen={scene?.seen} computerName={scene?.computerName} prefs={scene?.prefs} onPref={scene?.onPref} onClose={close} />,
+  settings: ({scene, close, go}) => <Settings seen={scene?.seen} computerName={scene?.computerName} prefs={scene?.prefs} onPref={scene?.onPref} onClose={close} onApps={() => go('connect-apps')} />,
+  // Permissions' Open apps: Settings gives way to Connect apps (go), whose close gives focus back to
+  // what had it before Settings opened.
   // A scene can open Settings on another page (oracle-settings-computer, ...); the tabs switch it.
-  'settings-computer': ({scene, close}) => <Settings page="Computer" seen={scene?.seen} computerName={scene?.computerName} prefs={scene?.prefs} onPref={scene?.onPref} onClose={close} />,
-  'settings-permissions': ({scene, close}) => <Settings page="Permissions" seen={scene?.seen} computerName={scene?.computerName} prefs={scene?.prefs} onPref={scene?.onPref} onClose={close} />,
-  'settings-updates': ({scene, close}) => <Settings page="Updates" seen={scene?.seen} computerName={scene?.computerName} prefs={scene?.prefs} onPref={scene?.onPref} onClose={close} />,
+  'settings-computer': ({scene, close, go}) => <Settings page="Computer" seen={scene?.seen} computerName={scene?.computerName} prefs={scene?.prefs} onPref={scene?.onPref} onClose={close} onApps={() => go('connect-apps')} />,
+  'settings-permissions': ({scene, close, go}) => <Settings page="Permissions" seen={scene?.seen} computerName={scene?.computerName} prefs={scene?.prefs} onPref={scene?.onPref} onClose={close} onApps={() => go('connect-apps')} />,
+  'settings-updates': ({scene, close, go}) => <Settings page="Updates" seen={scene?.seen} computerName={scene?.computerName} prefs={scene?.prefs} onPref={scene?.onPref} onClose={close} onApps={() => go('connect-apps')} />,
 }
 
 const modals = new Set(['new-bot-dialog', 'connect-apps', 'get-mobile', 'settings', 'settings-computer', 'settings-permissions', 'settings-updates'])

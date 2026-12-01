@@ -1,6 +1,6 @@
 // Settings pages beside General (item F14: oracle-settings-computer, -permissions, -updates, Grok Bot 1.3.0, decision 0011; first built on 1.2.3).
-// Look only: the switches toggle; the selects, Update, Reset, Add rule, Open apps and Check for
-// Updates do nothing yet (0005). Nothing here installs, updates or resets anything.
+// Look only: the switches toggle; the selects, Update, Reset, Add rule and Check for Updates do
+// nothing yet (0005). Open apps opens Connect apps (onApps). Nothing here installs, updates or resets anything.
 import {useEffect, useState, type ReactNode} from 'react'
 import {Icon} from '../Composer'
 import {SETTINGS, fit} from './fit'
@@ -8,8 +8,9 @@ import {ago} from './ago'
 import {Bar, DescRow, Group, PillButton, PlainRow, Select, Switch, info} from './SettingsParts'
 
 /** What a page draws from the live page: `seen`, when Barkpark last heard from the bot's computer;
- *  `computerName`, the name Barkpark lists for that computer. */
-export type PageProps = {seen?: string | null; computerName?: string | null}
+ *  `computerName`, the name Barkpark lists for that computer; `onApps`, Permissions' Open apps
+ *  (Settings closes and Connect apps opens). */
+export type PageProps = {seen?: string | null; computerName?: string | null; onApps?: () => void}
 
 // The device's line: "Computer · Last opened 13 minutes ago" from the computer's last_seen_at. With no
 // computer, or one never heard from, the time is a placeholder of the captured length, never made up.
@@ -123,7 +124,7 @@ function Rule({title, width}: {title: string; width: number}) {
   )
 }
 
-function PermissionsPage() {
+function PermissionsPage({onApps}: PageProps) {
   return (
     <>
       <section>
@@ -140,7 +141,7 @@ function PermissionsPage() {
       <section>
         <div className="set-card flush">
           <PlainRow label="App permissions" width={437.5}>
-            <PillButton text="Open apps" />
+            <PillButton text="Open apps" onClick={onApps} />
           </PlainRow>
         </div>
       </section>
