@@ -203,8 +203,21 @@ function blocks(text: string): Block[] {
 // A reply's code block, with a Copy button at its top right, shown on hover or focus (styles/transcript.css):
 // a press puts the block's own text on the clipboard (no fences, newlines kept) and reads Copied for 2 s.
 // A fence's language word ("```ts") shows as a muted caption at its top left, never copied.
+// A block wider than the bubble takes the keyboard focus (arrow keys scroll it); one that fits stays out of the tab order.
 function CodeBlock({text, lang}: {text: string; lang?: string}) {
   const [copied, setCopied] = useState(false)
+  const [wide, setWide] = useState(false)
+  const pre = useRef<HTMLPreElement>(null)
+  useLayoutEffect(() => {
+    const el = pre.current
+    if (!el) return
+    const measure = () => setWide(el.scrollWidth > el.clientWidth)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(measure)
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [text])
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
   const copy = async () => {
@@ -229,7 +242,7 @@ function CodeBlock({text, lang}: {text: string; lang?: string}) {
   return (
     <div className="code-box" data-lang={lang}>
       {lang && <span className="code-lang">{lang}</span>}
-      <pre>
+      <pre ref={pre} {...(wide ? {tabIndex: 0, 'aria-label': 'Code'} : {})}>
         <code>{text}</code>
       </pre>
       <button type="button" className="code-copy" aria-label="Copy code" onClick={copy}>

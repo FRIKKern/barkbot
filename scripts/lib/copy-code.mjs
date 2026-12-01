@@ -2,7 +2,7 @@
 // puts the block's inner text on the clipboard (no fences, newlines kept) and the button reads Copied.
 // The fence's language word (```ts) is a .code-lang caption on its box and never copied; a bare fence
 // has no caption. Control: a paragraph has none. Run inside the stand-in's open conversation (behaviour.mjs, after replyMarkdown).
-export async function copyCode({ check, precondition, ev, open, base, until, stub }) {
+export async function copyCode({ check, precondition, ev, open, base, until, stub, key }) {
   stub.rows = [
     { seq: 1, role: 'user', source_markdown: 'show me' },
     { seq: 2, role: 'assistant', source_markdown: ['Here it is:', '', '```ts', 'const a = 1', '  return a', '```', '', 'And a `chip` too.', '', '```', 'plain', '```'].join('\n') },
@@ -35,5 +35,22 @@ export async function copyCode({ check, precondition, ev, open, base, until, stu
   check("a fence's language word: a ```ts block shows a 'ts' caption, a bare fence none, and Copy leaves the word out",
     JSON.stringify(before.langs) === JSON.stringify([['ts'], []]) && after.copied.length === 1 && !after.copied[0].includes('ts'), { before, after });
   check('control: a paragraph has no Copy code (nor an inline code chip)', before.paras === 2 && before.paraButtons === 0 && before.buttons.every((b) => !b.inP), { before });
+  // A block wider than the bubble takes the keyboard focus and scrolls with the arrow keys; one that fits stays out of the tab order.
+  stub.rows = [
+    { seq: 1, role: 'user', source_markdown: 'a long one' },
+    { seq: 2, role: 'assistant', source_markdown: ['```', `const line = '${'x'.repeat(300)}'`, '```', '', '```', 'short', '```'].join('\n') },
+  ];
+  await open(`${base}/`);
+  const pres = () => ev(() => [...document.querySelectorAll('.bubble[data-role="assistant"] .bubble-text pre')].map((p) => ({ tab: p.getAttribute('tabindex'), label: p.getAttribute('aria-label'), wide: p.scrollWidth > p.clientWidth })));
+  await until(async () => { const p = await pres(); return p.length === 2 && p[0].tab === '0'; }, 30000, 'the wide code block').catch(() => {});
+  const wide = await pres();
+  precondition('the live page shows the stored reply with a wide and a short code block', wide.length === 2 && wide[0].wide && !wide[1].wide, { wide });
+  await ev(() => { const p = document.querySelector('.bubble[data-role="assistant"] .bubble-text pre'); p.scrollLeft = 0; p.focus(); });
+  await key('ArrowRight');
+  await until(async () => (await ev(() => document.querySelector('.bubble[data-role="assistant"] .bubble-text pre').scrollLeft)) > 0, 2000, 'scrolled').catch(() => {});
+  const moved = await ev(() => { const p = document.querySelector('.bubble[data-role="assistant"] .bubble-text pre'); return { focused: document.activeElement === p, left: p.scrollLeft }; });
+  check("a 300-character code line: its pre takes the focus (tabindex 0, labelled 'Code') and ArrowRight scrolls it sideways",
+    wide[0].tab === '0' && wide[0].label === 'Code' && moved.focused && moved.left > 0, { wide, moved });
+  check('control: a code block that fits has no tabindex and no label', wide[1].tab === null && wide[1].label === null, { wide });
   stub.rows = [];
 }

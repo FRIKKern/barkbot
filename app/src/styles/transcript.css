@@ -58,6 +58,8 @@
 .bubble-text a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .bubble-text pre { margin: 0; padding: 8px 10px; border-radius: 8px; background: rgb(245 245 245 / 0.04); overflow-x: auto; white-space: pre; }
 .bubble-text pre code { padding: 0; background: none; border-radius: 0; }
+/* A wide code block takes the keyboard focus to scroll (Transcript.tsx CodeBlock): a visible ring when it has it. */
+.bubble-text pre:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }
 /* A code block's Copy button: top right, hidden until the block is hovered or holds focus (Transcript.tsx CodeBlock). */
 .bubble-text .code-box { position: relative; }
 .bubble-text .code-copy { position: absolute; top: 4px; right: 4px; padding: 2px 8px; border: 0; border-radius: 6px; font: inherit; font-size: 12px; line-height: 18px; color: var(--ink-66); background: rgb(245 245 245 / 0.08); cursor: pointer; opacity: 0; }

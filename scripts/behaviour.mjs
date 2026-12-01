@@ -1691,7 +1691,7 @@ else {
   await replyQuote({ check, precondition, ev, open, base, until, stub });
   await replyNestedList({ check, precondition, ev, open, base, until, stub });
   await replyTasks({ check, precondition, ev, open, base, until, stub });
-  await copyCode({ check, precondition, ev, open, base, until, stub });
+  await copyCode({ check, precondition, ev, open, base, until, stub, key });
   await replyNotify({ check, precondition, ev, open, base, until, wait, stub, say, page });
   await voiceChat({ check, precondition, ev, open, base, until, wait, stub, say });
   await openWork({ check, precondition, ev, open, base, until, stub });
