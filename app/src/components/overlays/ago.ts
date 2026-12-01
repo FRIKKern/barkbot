@@ -13,6 +13,7 @@ export function ago(iso: string | null | undefined, now = Date.now()): string | 
   if (h < 24) return rel.format(-h, 'hour')
   const d = Math.floor(h / 24)
   if (d < 30) return rel.format(-d, 'day')
-  if (d < 365) return rel.format(-Math.floor(d / 30), 'month')
-  return rel.format(-Math.floor(d / 365), 'year')
+  // Months stop at 11: from day 360 a 30-day month count would read "12 months ago", so it reads a year.
+  if (d < 360) return rel.format(-Math.floor(d / 30), 'month')
+  return rel.format(-Math.max(1, Math.floor(d / 365)), 'year')
 }
