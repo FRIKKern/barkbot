@@ -116,7 +116,7 @@ export function CharacterLooks({
 }) {
   return (
     <div className="new-bot-looks">
-      <div aria-label="Character shape" className="shapes">
+      <div role="group" aria-label="Character shape" className="shapes">
         {shapeRows.map((row) => (
           <div key={row[0]} className="shape-row">
             {row.map((s) => (
@@ -130,7 +130,7 @@ export function CharacterLooks({
           </div>
         ))}
       </div>
-      <div aria-label="Character color" className="swatches">
+      <div role="group" aria-label="Character color" className="swatches">
         {colours.map(([c, rgb]) => (
           <button key={c} aria-label={`${c} character color`} aria-pressed={c === colour} className="swatch" disabled={disabled} onClick={() => onColour(c)}>
             <span style={{background: rgb}} />
