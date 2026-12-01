@@ -48,16 +48,17 @@ export function systemVoice(s: SpeechSynthesis, name: string) {
   return own.length ? own[voices.findIndex(([n]) => n === name) % own.length] : null
 }
 // Chrome lists no voices until its first voiceschanged: wait for it (a second at most) so the first
-// thing spoken after a load takes the same voice as every later one.
+// thing spoken after a load takes the same voice as every later one. A speech object with no
+// addEventListener waits out the second instead of never speaking.
 export function voicesReady(s: SpeechSynthesis) {
   return new Promise<void>((done) => {
     const end = () => {
       clearTimeout(t)
-      s.removeEventListener('voiceschanged', end)
+      s.removeEventListener?.('voiceschanged', end)
       done()
     }
     const t = setTimeout(end, 1000)
-    s.addEventListener('voiceschanged', end)
+    s.addEventListener?.('voiceschanged', end)
   })
 }
 
