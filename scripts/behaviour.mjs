@@ -77,6 +77,7 @@ import { voiceKept } from './lib/voice-kept.mjs';
 import { voiceUnread } from './lib/voice-unread.mjs';
 import { voiceShort } from './lib/voice-short.mjs';
 import { renameReach } from './lib/rename-reach.mjs';
+import { renameCleanup } from './lib/rename-cleanup.mjs';
 import { nameLength } from './lib/name-length.mjs';
 import { createOnce, enterCreates } from './lib/create-once.mjs';
 import { newBotDraft } from './lib/new-bot-draft.mjs';
@@ -2545,6 +2546,9 @@ else {
 
   console.log("Behaviour · Home's own rename save, reached past the panel (the live page, task-42a9dd8ec9408de2)");
   await renameReach({ check, ev, open, live, until, wait, stub, base, nameIn, freshStore, host, rec, HOST_ID, click, key, page });
+
+  console.log('Behaviour · a rename whose half-made record cannot be removed still says the name is not kept');
+  await renameCleanup({ check, ev, open, live, until, wait, stub, base, freshStore, host, rec, HOST_ID });
 
   console.log("Behaviour · a bot name's 200-character limit, counted trimmed (Create, Rename, both fields)");
   await nameLength({ check, ev, open, live, until, wait, stub, base, freshStore, host, rec, HOST_ID, openDialog, press });

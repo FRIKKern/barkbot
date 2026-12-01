@@ -291,12 +291,14 @@ export async function putBot(bot: Bot, signal?: AbortSignal): Promise<void> {
  *  to another field at the same moment stays. Answers the record as it is now. A set on a key that
  *  is gone creates it with that one field: that half record is removed again at once, and the
  *  answer is null. (A record always holds more than one field, so only a set that made the key
- *  answers just its own.) `signal` calls the write off, as putBot's does. */
+ *  answers just its own.) `signal` calls the write off, as putBot's does. The clean-up runs under
+ *  the same signal, and a clean-up that fails or is called off is logged, not thrown: the answer is
+ *  still null (not kept). A half record left behind is never shown: it fails `trusted`. */
 export async function setBotField(id: string, field: 'name' | 'session_id' | 'shape' | 'colour', item: string, signal?: AbortSignal): Promise<Record<string, unknown> | null> {
   signal?.throwIfAborted()
   const {value} = await bp<{value: Record<string, unknown> | null}>(prefs(botKey(id)), {method: 'PATCH', json: {op: 'set', field, item}, signal})
   if (!value || (Object.keys(value).length === 1 && field in value)) {
-    await bp(prefs(botKey(id)), {method: 'DELETE'})
+    await bp(prefs(botKey(id)), {method: 'DELETE', signal}).catch((e) => console.warn(`barkbot: could not remove a half-made bot record (${(e as Error).message})`))
     return null
   }
   return value
