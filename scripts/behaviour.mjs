@@ -59,6 +59,7 @@ import { connectCategorySearch } from './lib/connect-category-search.mjs';
 import { connectEscape } from './lib/connect-escape.mjs';
 import { connectCats } from './lib/connect-cats.mjs';
 import { panelNarrow } from './lib/panel-narrow.mjs';
+import { panelPhone } from './lib/panel-phone.mjs';
 import { popupOpens } from './lib/popup-opens.mjs';
 import { railMain } from './lib/rail-main.mjs';
 import { prefsShape } from './lib/prefs-shape.mjs';
@@ -793,6 +794,10 @@ await connectEscape({ check, precondition, ev, open, base, click, until, key, ty
 // ── Below 800 no panel is drawn; a press still opens it (oracle-main-720, -790, -800 on 1.3.0) ──
 console.log('Behaviour · below 800 the panel is not drawn until pressed open (oracle-main-720)');
 await panelNarrow({ check, precondition, ev, open, base, click, wait, until, page });
+
+// ── On a phone-width window the pressed-open panel is a full-width sheet, not 0 wide ──
+console.log('Behaviour · at 390 the pill opens the details panel full width; Close shuts it');
+await panelPhone({ check, precondition, ev, open, base, click, wait, until, page });
 
 // ── A control that says it opens something opens it (aria-haspopup, task-b4c296c9fce46e06) ──
 console.log('Behaviour · every aria-haspopup control opens what it names');
