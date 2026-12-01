@@ -55,6 +55,7 @@ import { railMany } from './lib/rail-many.mjs';
 import { railReads } from './lib/rail-reads.mjs';
 import { tabTitle } from './lib/tab-title.mjs';
 import { railPreview } from './lib/rail-preview.mjs';
+import { previewTable } from './lib/preview-table.mjs';
 import { previewTail } from './lib/preview-tail.mjs';
 import { otherBotNotify } from './lib/other-bot-notify.mjs';
 import { previewEdge } from './lib/preview-edge.mjs';
@@ -1220,6 +1221,8 @@ else {
   // A repeat preview of a 60-row conversation asks only for its newest rows (preview-tail.mjs).
   await previewTail({ check, precondition, ev, stub, session: SB });
   stub.rowsBy.set(SB, beaRows);
+  // Bea's last reply a table, then a task list: her card shows their plain words, no | --- or [x] (preview-table.mjs).
+  await previewTable({ check, precondition, ev, open, base, mouse, wait, until, tileOf, live, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB } });
   // Ada open, Bea ends a turn in the background: with the window focused no notification; without focus one, titled Bea over her new reply; a click opens Bea (other-bot-notify.mjs).
   await otherBotNotify({ check, precondition, ev, open, base, until, wait, live, flip, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } });
   // Eight bots, Bea last, at 1040x560: her card stays 8 inside the window's bottom; Ada's, on the second tile, is centred on it (preview-edge.mjs).

@@ -7,15 +7,46 @@ import {requireOwnSessionFn} from '../server/own-session'
 /** A message's words on one line: runs of white space are one space. */
 export const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 
+/** A table's separator line: only | - : and spaces, with at least one | and one -. */
+const TABLE_RULE = /^(?=[^\n]*\|)(?=[^\n]*-)[ \t|:-]+$/
+
+/** A message's tables as words: each table's separator line dropped and its rows' pipes turned
+ *  into spaces (an escaped \| kept as |). A table is a row with a | over a separator line, and
+ *  the rows with a | after it; lines inside a code fence are left alone. */
+function tableWords(markdown: string) {
+  const lines = markdown.split('\n')
+  let fenced = false
+  let inTable = false
+  const cells = (l: string) => l.replace(/\\\|/g, '\u0000').replace(/\|/g, ' ').replace(/\u0000/g, '|')
+  const out: string[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i]
+    if (/^\s{0,3}(```|~~~)/.test(l)) { fenced = !fenced; inTable = false; out.push(l); continue }
+    if (fenced) { out.push(l); continue }
+    if (inTable && l.includes('|')) { out.push(cells(l)); continue }
+    inTable = false
+    if (l.includes('|') && !TABLE_RULE.test(l) && i + 1 < lines.length && TABLE_RULE.test(lines[i + 1])) {
+      out.push(cells(l))
+      i++
+      inTable = true
+      continue
+    }
+    out.push(l)
+  }
+  return out.join('\n')
+}
+
 /** A markdown message's plain words, line by line, for a preview or a notification: marks dropped,
- *  a link as its words, a code fence's ``` lines dropped but its code kept. */
+ *  a link as its words, a code fence's ``` lines dropped but its code kept, a table as its cells'
+ *  words, a task list's [ ] and [x] boxes dropped. */
 export function plainText(markdown: string) {
-  return markdown
+  return tableWords(markdown)
     .replace(/^\s{0,3}(```|~~~).*$/gm, '')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/`([^`]*)`/g, '$1')
     .replace(/^\s*([-*_]\s*){3,}$/gm, '')
+    .replace(/^(\s{0,3}(?:[-*+]|\d+[.)])\s+)\[[ xX]\]\s+/gm, '$1')
     .replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/gm, '')
     .replace(/(\*\*|__|\*|~~)(?=\S)([^\n]*?\S)\1/g, '$2')
     .replace(/(^|\W)_(?=\S)([^_\n]*?\S)_(?=\W|$)/g, '$1$2')
