@@ -81,8 +81,9 @@ export type Question = {question: string; header: string | null; multi: boolean;
  *  stays "pending" for ever if its turn was stopped, so it is shown only while the bot's state
  *  says it is waiting on the person (blocked).
  *  `markdown`: the detail is the bot's own writing (a plan), drawn as a reply is; else it is a
- *  command, a file's text or a URL, shown as sent. */
-export type Ask = {id: string; what: string; detail: string | null; markdown?: boolean; answering: 'allow' | 'deny' | 'choice' | null; questions?: Question[]; stored?: boolean}
+ *  command, a file's text or a URL, shown as sent.
+ *  `diff`: a change to a file, each edit's old and new text, drawn as removed and added lines. */
+export type Ask = {id: string; what: string; detail: string | null; markdown?: boolean; answering: 'allow' | 'deny' | 'choice' | null; questions?: Question[]; stored?: boolean; diff?: {old: string; new: string}[]}
 export type Answers = Record<string, string | string[]>
 // The bot's questions as it sent them; a choice given as a bare word is a label with no note.
 function questionsOf(input: Frame | undefined): Question[] {
@@ -110,11 +111,12 @@ export function askOf(id: string, tool: string, input: Frame | undefined): Ask {
   switch (tool) {
     case 'ExitPlanMode': return {...base, what: 'start on this plan', detail: text(input?.plan), markdown: true}
     case 'Write': return {...base, what: `write ${file ?? 'a file'}`, detail: text(input?.content)}
-    case 'Edit': return {...base, what: `change ${file ?? 'a file'}`, detail: text(input?.new_string)}
-    case 'NotebookEdit': return {...base, what: `change ${file ?? 'a file'}`, detail: text(input?.new_source)}
+    case 'Edit': return {...base, what: `change ${file ?? 'a file'}`, detail: text(input?.new_string), ...diffOf([[input?.old_string, input?.new_string]])}
+    // A notebook cell's old text is sent only sometimes (old_source); without it, the new text alone.
+    case 'NotebookEdit': return {...base, what: `change ${file ?? 'a file'}`, detail: text(input?.new_source), ...diffOf([[input?.old_source, input?.new_source]])}
     case 'MultiEdit': {
       const edits = Array.isArray(input?.edits) ? (input!.edits as Frame[]) : []
-      return {...base, what: `change ${file ?? 'a file'}`, detail: text(edits.map((e) => e?.new_string).filter((v): v is string => typeof v === 'string').join('\n\n'))}
+      return {...base, what: `change ${file ?? 'a file'}`, detail: text(edits.map((e) => e?.new_string).filter((v): v is string => typeof v === 'string').join('\n\n')), ...diffOf(edits.map((e): [unknown, unknown] => [e?.old_string, e?.new_string]))}
     }
     case 'Bash': return {...base, what: 'run a command', detail: text(input?.command)}
     case 'WebFetch': return {...base, what: 'read a web page', detail: text(input?.url)}
@@ -127,6 +129,12 @@ export function askOf(id: string, tool: string, input: Frame | undefined): Ask {
     }
     default: return {...base, what: `use ${tool}`, detail: inputOf(input)}
   }
+}
+// Each edit whose old and new text both came as text, so the person sees what a change takes out
+// as well as what it puts in; none such, no diff (the card shows the new text as before).
+function diffOf(pairs: [unknown, unknown][]): {diff?: {old: string; new: string}[]} {
+  const diff = pairs.filter((p): p is [string, string] => typeof p[0] === 'string' && typeof p[1] === 'string').map(([o, n]) => ({old: o, new: n}))
+  return diff.length ? {diff} : {}
 }
 // What a tool with no words of its own would get, so its ask is never approved blind: each key
 // on its own line with its value as compact JSON, 2000 characters at most.
