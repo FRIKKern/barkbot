@@ -11,6 +11,9 @@ export async function wordsReload({ check, precondition, ev, open, reload, base,
     if (end) { end.selectNodeContents(p); end.collapse(false); }
     return {
       bot: new URLSearchParams(location.search).get('bot'),
+      // Where the page is, and the address this document was loaded from (a reload loads its own).
+      href: location.pathname + location.search,
+      loaded: (() => { const n = performance.getEntriesByType('navigation')[0]; return n ? `${n.type} ${new URL(n.name).pathname}${new URL(n.name).search}` : null; })(),
       header: document.querySelector('.convo-head [role=heading]')?.textContent.trim() ?? null,
       prompt: p?.innerText.trim() ?? null,
       focused: !!p && document.activeElement === p,
