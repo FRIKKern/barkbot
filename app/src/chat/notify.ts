@@ -1,7 +1,7 @@
 // A reply that lands while BarkBot is in the background shows a desktop notification: the bot's
 // name over the reply's first line (an ask the bot halts on: '<bot> is waiting for you'); a click
 // brings the tab forward on that bot. Permission is asked once, on the person's first send (never on load). Denied, or no Notification API: nothing happens.
-import {oneLine} from './previews'
+import {oneLine, plainText} from './previews'
 
 // Read when called, not at load: the API may be missing (an older browser, a server render).
 const api = () => (typeof Notification === 'undefined' ? null : Notification)
@@ -35,10 +35,11 @@ function show(title: string, body: string, onOpen: () => void, unfocused = false
   } catch {}
 }
 
-/** One reply heard live: the bot's name over the reply's first line. Shown on a hidden page, or a
+/** One reply heard live: the bot's name over the reply's first line of plain words (a reply that
+ *  opens with a code fence: its first code line). Shown on a hidden page, or a
  *  visible one whose window lacks focus (BarkBot behind another app). */
 export function notifyReply(bot: string, text: string, onOpen: () => void) {
-  const first = text.split('\n').map(oneLine).find(Boolean)
+  const first = plainText(text).split('\n').map(oneLine).find(Boolean)
   if (first) show(bot, first, onOpen, true)
 }
 

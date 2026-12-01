@@ -54,6 +54,16 @@ export async function replyNotify({ check, precondition, ev, open, base, until, 
   check('stub Notification granted and document.hidden true: a stand-in reply makes one notification titled with the bot\'s name, its first line as the body',
     hidden.replies === 4 && hidden.notes?.length === 1 && hidden.notes[0].title === bot && hidden.notes[0].body === 'The report is ready.', hidden);
 
+  // A reply that opens with a code fence: its first code line, not the ``` fence; a **bold** line: its words.
+  await stubs(true);
+  await reply('```ts\nconst ready = true\n```\nMore below.');
+  const fenced = { bot, notes: await notes() };
+  await stubs(true);
+  await reply('**Ready** to ship.');
+  const bold = { bot, notes: await notes() };
+  check('a hidden page: a reply opening with a ```ts fence notifies its first code line, and a **Ready** reply notifies its words without marks',
+    fenced.notes?.length === 1 && fenced.notes[0].body === 'const ready = true' && bold.notes?.length === 1 && bold.notes[0].body === 'Ready to ship.', { fenced, bold });
+
   // An ask on a hidden page. The stubs go in before the page loads, so a stored ask read on load is
   // heard too: it shows nothing (control). Then a live ask shows one, '<bot> is waiting for you'.
   const FAKE = `window.__notes = []; Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });

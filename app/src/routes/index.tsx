@@ -6,7 +6,7 @@ import {Composer, placeholderFor, type ComposerStart, type Picture, type Waiting
 import {computerOnline, createBot, loadChat, renameBot, startChat, type Chat} from '../chat/api'
 import {CreateRetry} from '../chat/create-unsure'
 import {saveLook} from '../chat/looks'
-import {lastMessage, oneLine} from '../chat/previews'
+import {lastMessage, plainLine} from '../chat/previews'
 import {askToNotify, notifyAsk, notifyReply} from '../chat/notify'
 import {hush, speak} from '../chat/speak'
 import {loadSettings, saveSetting, type Prefs} from '../chat/settings'
@@ -536,7 +536,7 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
     for (let i = 0; i < PREVIEW_AT_ONCE; i++) void reader()
     return () => { on = false }
   }, [])
-  const openLine = oneLine([...convo.bubbles].reverse().find((b) => oneLine(b.text))?.text ?? '')
+  const openLine = plainLine([...convo.bubbles].reverse().find((b) => plainLine(b.text))?.text ?? '')
   const offline = chat.host && !online ? `${name}'s computer is unreachable. Messages wait until it is back. Start it with: npm run host` : null
   // While a pick loads, this page still holds the bot it is leaving, but the panel already names the
   // picked one: say nothing about a computer until the picked bot's own page knows its own.
