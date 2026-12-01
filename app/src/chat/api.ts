@@ -517,8 +517,8 @@ export const uploadAttachment = createServerFn({method: 'POST'})
     return {id, data}
   })
   .handler(async ({data}): Promise<{id: string; media_type: string; byte_size: number} | {refused: string}> => {
-    if (base64Bytes(data.data) > UPLOAD_MAX) return {refused: 'it is over 3 MB'}
     await requireOwnSessionFn(data.id)
+    if (base64Bytes(data.data) > UPLOAD_MAX) return {refused: 'it is over 3 MB'}
     try {
       const r = await bp<{attachment: {id: string; media_type: string; byte_size: number}}>(`/v1/chat/sessions/${encodeURIComponent(data.id)}/attachments`, {method: 'POST', json: {data: data.data}})
       return {id: r.attachment.id, media_type: r.attachment.media_type, byte_size: r.attachment.byte_size}
