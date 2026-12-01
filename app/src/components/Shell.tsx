@@ -100,6 +100,14 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   // A close while the focus is in the panel (a tab, the Bot name field, Close) puts the focus on the
   // pill, where the panel opens again; the panel turns inert and would drop it on the body.
   const pillRef = useRef<HTMLButtonElement>(null)
+  // On a phone (styles/phone.css, under 600) the rail is a drawer the Bots button opens; a pick, a
+  // press on the backdrop or Escape closes it, and the focus goes back to the button.
+  const [railOpen, setRailOpen] = useState(false)
+  const botsRef = useRef<HTMLButtonElement>(null)
+  const closeRail = useCallback(() => {
+    setRailOpen(false)
+    if (document.activeElement?.closest('aside.rail')) botsRef.current?.focus()
+  }, [])
   const closePanel = useCallback(() => {
     const inPanel = !!document.activeElement?.closest('aside.details')
     if (narrow) setNarrowOpen(false)
@@ -114,11 +122,13 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
       if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
       // A bot's chat preview (the pointer on its rail tile) is a dialog that takes no keys.
       if (document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
+      // An open rail drawer is what Escape closes first.
+      if (railOpen && matchMedia(PHONE).matches) return closeRail()
       closePanel()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [closePanel])
+  }, [closePanel, closeRail, railOpen])
   // The Voice chat card's values as the person picked them (a pick in its picker changes the row).
   const [voice, setVoice] = useState(start.voice)
   const [picked, setPicked] = useState<string | undefined>(undefined)
@@ -135,6 +145,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   const scene: Scene = {...start, bots, panelOpen, voice, active: pageActive ?? picked ?? start.active}
   const talk = useMemo(() => (start.transcript ? fromScene(start.transcript.bubbles) : null), [start.transcript])
   const unread = useUnread(workingBots)
+  const allUnread = [...new Set([...unreadBots, ...unread])]
   // The picture viewer, opened by a tile press (Cards.tsx PictureTiles) or open in the scene.
   const [viewing, setViewing] = useState<Viewing | null>(() => {
     const b = start.viewer && talk?.bubbles.find((x) => x.images?.length)
@@ -191,18 +202,24 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
     void copyText(text, shareHtml(said, shown)).then((ok) => say(ok ? 'Copied' : 'Could not copy'))
   }
   const pick = (id: string) => {
+    setRailOpen(false)
     setPicked(id)
     onPickBot?.(id)
   }
   return (
     <OpenViewer.Provider value={setViewing}>
-      <div className="app" data-panel={panelOpen ? 'open' : 'closed'} data-narrow-open={narrow && narrowOpen ? '' : undefined} data-viewing={viewing ? '' : undefined}>
-        <Rail scene={scene} onPick={pick} working={workingBots} unread={[...new Set([...unreadBots, ...unread])]} names={names} />
+      <div className="app" data-panel={panelOpen ? 'open' : 'closed'} data-narrow-open={narrow && narrowOpen ? '' : undefined} data-viewing={viewing ? '' : undefined} data-rail-open={railOpen ? '' : undefined}>
+        <Rail scene={scene} onPick={pick} working={workingBots} unread={allUnread} names={names} />
+        <div className="rail-scrim" onClick={closeRail} />
 
         {/* The transcript (Transcript.tsx) is the oracle's role=log, named "Conversation transcript" and
             focusable (tabindex 0); <main> is unnamed, as on the oracle (oracle-main-1280: main i46, log i64). */}
         <main className="convo">
           <header className="convo-head">
+            <button ref={botsRef} className="rail-toggle" aria-label={allUnread.length ? 'Bots, Unread activity' : 'Bots'} aria-expanded={railOpen} onClick={() => setRailOpen((o) => !o)}>
+              <Icon d="M3 4.5h10M3 8h10M3 11.5h10" />
+              {allUnread.length > 0 && <span className="bots-dot" />}
+            </button>
             {active && (
               <button ref={pillRef} className="bot-pill" aria-label="View conversation details" aria-expanded={panelOpen} onClick={() => setPanelOpen((o) => !o)}>
                 <FacePicture size={24} shape={openBot?.shape} colour={openBot?.colour} />
@@ -281,6 +298,8 @@ export function useUnread(working: string[]) {
 // from 800 (task-5ead377f77510a2d, 2026-11-29): the panel is open at 800..792 and closes itself at
 // 791. The panel's width rule (styles/base.css --panel) gives 280 at 792.
 const NARROW = '(max-width: 791.98px)'
+// The width below which the rail is a drawer (styles/phone.css).
+const PHONE = '(max-width: 599.98px)'
 function useNarrow() {
   // The first render is the server's, which has no window: the panel's look below 792 is the CSS
   // rule's (styles/details.css), and this only brings the open state (aria-expanded, inert) in line.
