@@ -188,6 +188,10 @@ await new Promise((ok) => httpServer((req, res) => {
         }
         land(); got(); h.pending?.(); return;
       }
+      // `slowSet` {key, field, ms}: the first set of `field` at `key` lands and is answered `ms` later
+      // (a slow first save); a set sent meanwhile, not waiting for it, lands first and is written over.
+      const ss = stub.slowSet;
+      if (isSet && ss?.key === key && !ss.taken && b.field === ss.field) { ss.taken = true; return void setTimeout(() => { land(); ss.landed = true; got(); }, ss.ms); }
       // A set is held by `createDelay` as a PUT is (both are record writes).
       if (isSet) { land(); return stub.createDelay ? setTimeout(got, stub.createDelay) : got(); }
       if (req.method === 'PUT') { stub.prefs.set(key, b.value); return stub.createDelay ? setTimeout(got, stub.createDelay) : got(); }

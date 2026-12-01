@@ -11,6 +11,7 @@ import {askToNotify, notifyReply} from '../chat/notify'
 import {hush, speak} from '../chat/speak'
 import {loadSettings, saveSetting, type Prefs} from '../chat/settings'
 import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '../chat/voice'
+import {inOrder} from '../chat/in-order'
 import {languageTags} from '../components/overlays/data'
 import {barkpark, besideOthers, SAFE_AGAIN, useConversation, type BotState, type Outgoing, type Transport} from '../chat/useConversation'
 import {useFleet} from '../chat/useFleet'
@@ -48,10 +49,11 @@ export const Route = createFileRoute('/')({
   component: function Page() {
     const {settings, voice, ...chat} = Route.useLoaderData()
     // The switches as flipped on this page; each flip is saved for the account (a reload reads it back).
+    // Flips of one switch are saved in order (chat/in-order.ts), so the last flip is the one kept.
     const [prefs, setPrefs] = useState<Prefs>(settings)
     const setPref = (field: keyof Prefs, on: boolean) => {
       setPrefs((p) => ({...p, [field]: on}))
-      saveSetting({data: {field, on}}).catch((e) => console.warn(`barkbot: could not save a setting (${(e as Error).message})`))
+      inOrder(`setting:${field}`, () => saveSetting({data: {field, on}})).catch((e) => console.warn(`barkbot: could not save a setting (${(e as Error).message})`))
     }
     const navigate = useNavigate()
     const fleet = useFleet()
@@ -302,14 +304,15 @@ function Home({chat, state, working, unread, onOpened, unsaved, onPick, kept, on
   // saved name clears only its own line; either is shown in the same place.
   const [renameNote, setRenameNote] = useState<string | null>(null)
   // A Voice chat pick shows at once and is saved to the bot's own pref; only the newest pick's
-  // failure says it was not kept (an older answer landing late says nothing).
+  // failure says it was not kept (an older answer landing late says nothing). Picks of one field
+  // are saved in order (chat/in-order.ts), so the last pick is the one kept.
   const [voiceNote, setVoiceNote] = useState<string | null>(null)
   const voiceTurn = useRef(0)
   const pickVoice = (id: string, field: VoiceField, value: string | number, now: Voice) => {
     const n = ++voiceTurn.current
     onVoice(id, now)
     setVoiceNote(null)
-    saveVoice({data: {id, field, value}}).catch((e: Error) => {
+    inOrder(`voice:${id}:${field}`, () => saveVoice({data: {id, field, value}})).catch((e: Error) => {
       if (voiceTurn.current === n) setVoiceNote(`${VOICE_NOT_KEPT}: ${e.message}`)
     })
   }

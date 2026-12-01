@@ -88,6 +88,27 @@ export async function settingsApply({ check, precondition, ev, open, base, page,
   const cmd = { sent: sentSince(m0), prompt: await prompt() };
   check('with Send with ⌘↵ on, Command+Enter sends the words once and clears the box', cmd.sent.length === 1 && cmd.sent[0].trim() === WORDS && cmd.prompt?.chars === 0, cmd);
 
+  // Two quick flips of one switch, the stand-in answering the first save slower: the second save
+  // waits for the first, so the kept pref is the last flip (off), not the first (on) landing late.
+  await clearPrompt();
+  freshStore();
+  await load();
+  await openSettings();
+  const start = await switches();
+  precondition('a fresh account: Settings > General opens with Send with ⌘↵ off', start[SEND] === 'false', start);
+  const w0 = stub.writes.length;
+  stub.slowSet = { key: 'barkbot.settings', field: 'sendWithCmdEnter', ms: 1500 };
+  await clickOn(`.overlay [role=switch][aria-label="${SEND}"]`);
+  await clickOn(`.overlay [role=switch][aria-label="${SEND}"]`);
+  const twice = await switches();
+  const sendWrites = () => stub.writes.slice(w0).filter((w) => w.key === 'barkbot.settings' && w.body?.field === 'sendWithCmdEnter').map((w) => w.body.item);
+  await until(() => !!stub.slowSet.landed && sendWrites().length >= 2, 10000, 'both saves to be written').catch(() => {});
+  await wait(1000);
+  const quick = { shown: twice[SEND], taken: !!stub.slowSet.taken, landed: !!stub.slowSet.landed, writes: sendWrites(), kept: stub.prefs.get('barkbot.settings')?.sendWithCmdEnter ?? null };
+  stub.slowSet = null;
+  await clickOn('.overlay button[aria-label="Close dialog"]');
+  check("two quick flips of Send with ⌘↵, the stand-in answering the first save slower, leave the kept pref at the second (off), not the first landing late (control: both saves were written, on then off, and the first was held)", quick.shown === 'false' && quick.taken && quick.landed && JSON.stringify(quick.writes) === JSON.stringify([true, false]) && quick.kept === false, quick);
+
   await clearPrompt();
   stub.sessions = []; freshStore();
 }
