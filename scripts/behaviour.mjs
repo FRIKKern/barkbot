@@ -747,8 +747,8 @@ await settingsEmpty({ check, precondition, ev, open, base, until, key, wait, pag
 console.log("Behaviour · Settings' sidebar sections answer Up, Down, Home and End");
 await settingsArrows({ check, precondition, ev, open, base, until, key, wait, page });
 
-// ── In forced colours, switches show their state and picks are outlined (lib/forced-colors.mjs) ──
-console.log('Behaviour · switches and picks stay visible in forced-colours mode');
+// ── In forced colours, switches show their state, picks are outlined and bubbles keep an edge (lib/forced-colors.mjs) ──
+console.log('Behaviour · switches, picks and the conversation stay visible in forced-colours mode');
 await forcedColors({ check, precondition, ev, open, base, until, wait, page });
 
 // ── Escape and Command+comma still work while a bot's chat preview is up (tips.tsx Preview) ──

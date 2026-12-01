@@ -5,7 +5,8 @@
 // Control: with no forced colours the switch has no border and the picks no outline, as captured.
 // The composer (composer.css) keeps a border on its round buttons and a waiting file card.
 // The picture viewer (viewer.css) outlines its shown thumb and keeps a border on its round buttons.
-// The pages are the oracle scenes /gate/oracle-settings, -new-bot-dialog, -voice-picker, -file-waiting and -picture-viewer.
+// The transcript (transcript.css) keeps an edge on each bubble, yours a Highlight one, and the working line's words a colour.
+// The pages are the oracle scenes /gate/oracle-settings, -new-bot-dialog, -voice-picker, -file-waiting, -picture-viewer and -turn-1040.
 export async function forcedColors({ check, precondition, ev, open, base, until, wait, page }) {
   const forced = (on) => page.send('Emulation.setEmulatedMedia', { media: '', features: [{ name: 'forced-colors', value: on ? 'active' : 'none' }] });
   const switches = () => ev(() => {
@@ -118,6 +119,34 @@ export async function forcedColors({ check, precondition, ev, open, base, until,
     precondition('forced colours are emulated on the viewer', p1.forced, p1);
     check("forced colours: the viewer's shown thumb has an outline the others lack, and its three round buttons a visible border",
       shown(p1.on) && !!p1.other && !shown(p1.other) && p1.rounds.length === 3 && p1.rounds.every(edged), p1);
+
+    // The transcript (oracle-turn-1040; transcript.css): a reply bubble and yours keep edges of two colours,
+    // and a working line's label (put in the column here; the live line needs a running turn) a colour of its own.
+    const talk = () => ev(() => {
+      const edge = (e) => { if (!e) return null; const cs = getComputedStyle(e); return { width: parseFloat(cs.borderTopWidth), style: cs.borderTopStyle, color: cs.borderTopColor }; };
+      const col = document.querySelector('.column');
+      let label = null;
+      if (col) {
+        const row = document.createElement('div'); row.className = 'working'; row.dataset.probe = '';
+        const l = document.createElement('span'); l.className = 'work-label'; l.textContent = 'Thinking';
+        row.append(l); col.append(row);
+        label = getComputedStyle(l).color;
+        row.remove();
+      }
+      return { forced: matchMedia('(forced-colors: active)').matches, bot: edge(document.querySelector('.bubble[data-role="assistant"]')), you: edge(document.querySelector('.bubble[data-role="user"]')), label };
+    });
+    await forced(false);
+    await open(`${base}/gate/oracle-turn-1040`);
+    await until(async () => { const t = await talk(); return !!t.bot && !!t.you; }, 15000, 'a reply bubble and yours').catch(() => {});
+    const t0 = await talk();
+    precondition('the transcript is up with a reply bubble and yours', !!t0.bot && !!t0.you && !!t0.label && !t0.forced, t0);
+    check('control: with no forced colours the bubbles have no border', !edged(t0.bot) && !edged(t0.you), t0);
+    await forced(true);
+    await wait(150);
+    const t1 = await talk();
+    precondition('forced colours are emulated on the transcript', t1.forced, t1);
+    check("forced colours: a reply bubble and yours have a visible border of different colours, and a working line's label a non-transparent colour",
+      edged(t1.bot) && edged(t1.you) && t1.bot.color !== t1.you.color && seen(t1.label), t1);
   } finally {
     await page.send('Emulation.setEmulatedMedia', { media: '', features: [] });
   }

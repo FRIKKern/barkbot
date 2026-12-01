@@ -134,3 +134,12 @@
   .bubble, .working, .work-mark, .work-squash, .work-tilt, .work-label { animation: none !important; }
   .work-label { background: none; color: var(--ink-66); }
 }
+
+/* Forced colours (Windows contrast themes) drop the bubbles' fills, so the two speakers run together,
+   and the shimmer's clipped text leaves the working line blank: each bubble keeps a 1 px edge (yours a
+   Highlight one), code blocks and Jump to latest keep theirs, and the label shows in plain text colour. */
+@media (forced-colors: active) {
+  .bubble, .bubble-text pre, .jump-latest { border: 1px solid CanvasText; }
+  .bubble-user { border-color: Highlight; }
+  .work-label { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: CanvasText; }
+}
