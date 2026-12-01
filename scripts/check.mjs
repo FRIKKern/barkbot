@@ -20,6 +20,7 @@ import { CASES as DOOR_CASES } from './lib/session-doors-cases.mjs';
 import { CASES as KEY_CASES, transcriptKeysOf, transcriptReds } from './lib/transcript-keys.mjs';
 import { holds as panelHolds } from './lib/panel-curve.mjs';
 import { VIEWER, dropPicked, labelPressAllowed, markPicked, pickedName, underPoint } from './lib/press-guard.mjs';
+import { notOurs } from './lib/cancel-ours.mjs';
 
 const fails = [];
 const ran = {};
@@ -862,8 +863,32 @@ for (const [name, c, want] of [
   }
 }
 
+// Cancel ownership (lib/cancel-ours.mjs): cancel-live interrupts only its own turn. A stand-in where
+// another client's message lands after the idle check, starts a turn and streams no text is not ours,
+// so no interrupt may follow, on the timeout path as on the main one: each interrupt call in
+// cancel-live.mjs asks notOurs within the three lines above it.
+{
+  const M = 'Count to 400.', old = [{ role: 'user', content: 'earlier' }];
+  for (const [name, c, ours] of [
+    ['another client\'s message, a turn started, no text', { starts: 1, ended: null, users: [...old, { role: 'user', content: 'from another client' }] }, false],
+    ['ours and another client\'s', { starts: 1, ended: null, users: [...old, { role: 'user', content: M }, { role: 'user', content: 'from another client' }] }, false],
+    ['ours, but a turn already ended', { starts: 1, ended: { type: 'turn_completed' }, users: [...old, { role: 'user', content: M }] }, false],
+    ['ours alone, a turn started', { starts: 1, ended: null, users: [...old, { role: 'user', content: M }] }, true],
+  ]) {
+    rule('cancel ownership', 1);
+    const why = notOurs({ ...c, users0: old.length, message: M });
+    if ((why === null) !== ours) fail(`cancel ownership: ${name}: ${why === null ? 'taken as ours' : `not ours (${why})`}, want ${ours ? 'ours' : 'not ours'}`);
+  }
+  const lines = read('scripts/cancel-live.mjs').split('\n');
+  lines.forEach((l, i) => {
+    if (/^\s*\/\//.test(l) || !l.includes('/interrupt`')) return;
+    rule('cancel ownership', 1);
+    if (!lines.slice(Math.max(0, i - 3), i + 1).some((x) => x.includes('notOurs('))) fail(`cancel ownership: scripts/cancel-live.mjs:${i + 1} posts interrupt with no notOurs test in the three lines above it`);
+  });
+}
+
 // No skip-pass: every rule must have checked something.
-for (const name of ['own session', 'transcript keys', 'doc caps', 'links', 'items', 'journeys covered', 'fresh pictures', 'secrets', 'controls tracked', 'one oracle version', 'gate records', 'turn records', 'host guard', 'scene cards', 'scene spacers', 'gate b hosted', 'hover label', 'press guard', 'unscored boxes', 'box cases']) {
+for (const name of ['own session', 'transcript keys', 'doc caps', 'links', 'items', 'journeys covered', 'fresh pictures', 'secrets', 'controls tracked', 'one oracle version', 'gate records', 'turn records', 'host guard', 'scene cards', 'scene spacers', 'gate b hosted', 'hover label', 'press guard', 'unscored boxes', 'box cases', 'cancel ownership']) {
   if (!ran[name]) fail(`${name}: checked nothing`);
 }
 
