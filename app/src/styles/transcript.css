@@ -16,6 +16,9 @@
 .time-row { margin-bottom: 10px; display: flex; justify-content: center; }
 .time-later { margin-top: 16px; }   /* between messages: 16 under the row above (1.2.3, oracle-file-sent: article 67 ends 386, time 402) */
 .time-row time { display: block; height: 28px; padding: 6px 0; box-sizing: border-box; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-66); }
+/* The New line over the first reply you had not seen (chat/seen.ts): a thin rule, its word in the middle. */
+.new-line { display: flex; align-items: center; gap: 8px; margin: 12px 0 6px; user-select: none; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-66); }
+.new-line::before, .new-line::after { content: ''; flex: 1; border-top: 1px solid var(--ink-40); }
 .turn { padding: 2px 0; display: flex; }
 .turn-user { justify-content: flex-end; }
 .turn-change { padding-top: 14px; }

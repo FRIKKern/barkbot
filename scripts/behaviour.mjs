@@ -106,6 +106,7 @@ import { settingsDevice } from './lib/settings-device.mjs';
 import { settingsAgo } from './lib/settings-ago.mjs';
 import { PINNED_VERSION } from './lib/pinned-version.mjs';
 import { timeRows } from './lib/time-rows.mjs';
+import { newLine } from './lib/new-line.mjs';
 import { replyMarkdown } from './lib/reply-markdown.mjs';
 import { replyTable } from './lib/reply-table.mjs';
 import { replyHeadings } from './lib/reply-headings.mjs';
@@ -500,8 +501,10 @@ const windowFocus = async (on) => { await page.send('Emulation.setFocusEmulation
 const hydrated = (what) => until(() => ev(() => { const a = document.querySelector('.app'); return document.readyState === 'complete' && !!a && Object.keys(a).some((k) => k.startsWith('__reactFiber$')); }), 30000, what);
 // Unsent words are kept in the browser (barkbot.draft.<bot id>): each open starts with none, so one
 // check's unsent words never wait in a later check's Prompt. reload() keeps them (words-reload.mjs).
+// So is what was seen of a conversation (barkbot.seen.<id>): each open starts with none, so no check
+// meets a New line another check's rows left (new-line.mjs sets its own and reloads).
 async function open(url) {
-  await ev(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.draft.')) localStorage.removeItem(k); } catch {} }).catch(() => {});
+  await ev(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.draft.') || k.startsWith('barkbot.seen.')) localStorage.removeItem(k); } catch {} }).catch(() => {});
   await page.send('Page.navigate', { url });
   await hydrated(url);
   await wait(500);
@@ -1936,6 +1939,7 @@ else {
   await fileNumbersEverywhere({ check, precondition, ev, open, base, until, stub, session: SESSION });
   await fileNameSafe({ check, base, stub, session: SESSION });
   await timeRows({ check, precondition, ev, open, base, until, wait, stub, page });
+  await newLine({ check, precondition, ev, open, reload, base, until, wait, stub, page });
   await replyMarkdown({ check, precondition, ev, open, base, until, stub });
   await replyTable({ check, precondition, ev, open, base, until, stub });
   await replyHeadings({ check, precondition, ev, open, base, until, stub });

@@ -5,6 +5,7 @@ import type {Answers, Ask, Bubble, Working} from '../chat/useConversation'
 import {filler} from '../chat/turn'
 import {AnsweredCard, FileCard, PictureTiles, QuestionCard, scenePictureName} from './Cards'
 import {numberSame} from './fileNumbers'
+import {useNewLine} from '../chat/seen'
 
 /** A message as lengths only (O2): what a gate scene holds (gate/transcripts.ts). */
 export type SceneBubble = {role: 'user' | 'assistant'; paras: {len: number; height?: number; marks?: {tag: 'strong' | 'code'; len: number}[]}[]}
@@ -361,11 +362,12 @@ const timeOf = (iso: string): string | null => {
 // `of`: the live page's bot and the computer its next new conversation is made on (index.tsx's
 // chat.host.id, which startChat sends), as data-bot-id / data-host-id. scripts/turn-live.mjs reads
 // them before a first message, which no stream can check yet (V1).
+// `conversation`: the live page's conversation id, for the New line over replies you have not seen (chat/seen.ts).
 // A sent file opens at the route its id names, with its shown name for the download's header
 // (routes/api/chat.$id.attachments.$aid.ts takes a name only when it is plainly safe).
 export const opened = (url: string | null, name: string) => (url ? `${url}?name=${encodeURIComponent(name)}` : null)
 
-export function Transcript({bot, startedAt, bubbles, working, error, picture, ask, onAnswer, onChoose, lift = 0, of}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; error: string | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; lift?: number; of?: {botId: string; hostId: string}}) {
+export function Transcript({bot, startedAt, bubbles, working, error, picture, ask, onAnswer, onChoose, lift = 0, of, conversation}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; error: string | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; lift?: number; of?: {botId: string; hostId: string}; conversation?: string}) {
   const box = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   const below = Math.max(0, -lift)
@@ -382,6 +384,22 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
     const el = box.current
     if (el && pinned.current) pin(el)
   }, [bubbles, working, error, ask])
+  // The New line over the first reply you had not seen: when the replies from it on are taller than
+  // the window, the transcript opens with the line near its top instead of at its end.
+  const line = useNewLine(live ? conversation : undefined, bubbles)
+  const placed = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!line) placed.current = null
+    if (!el || !line || placed.current === line || !pinned.current) return
+    const rule = el.querySelector<HTMLElement>('.new-line')
+    if (!rule) return
+    const top = rule.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop
+    if (el.scrollHeight - top <= el.clientHeight) return
+    placed.current = line
+    pinned.current = false
+    el.scrollTop = Math.max(0, top - 16)
+  }, [bubbles, line])
   useEffect(() => {
     const last = bubbles.at(-1)
     if (pinned.current) seen.current = last?.key
@@ -442,6 +460,11 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
           const attached = hasAttachments(b)
           return (
             <Fragment key={b.key}>
+              {b.key === line && (
+                <div className="new-line" role="separator" aria-label="New messages">
+                  <span>New</span>
+                </div>
+              )}
               {time && (
                 <div className="time-row time-later">
                   <time dateTime={time}>{timeOf(time)}</time>
