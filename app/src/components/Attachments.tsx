@@ -3,7 +3,7 @@
 // the name opens the file in a new tab.
 // Read on the oracle 1.0.3 (fixtures/states/oracle-pictures-waiting, -file-waiting); numbers in
 // styles/composer.css.
-import {useContext} from 'react'
+import {useContext, useLayoutEffect, useRef, type MouseEvent} from 'react'
 import {FileName, PageMark} from './Cards'
 import {OpenViewer} from './Viewer'
 import {numberSame} from './fileNumbers'
@@ -44,8 +44,29 @@ export function Attachments({pictures, files, onRemovePicture, onRemoveFile}: {p
   // Two waiting files of one name read numbered, as their cards will once sent (fileNumbers.ts);
   // the remove button and the open keep the name as picked.
   const shown = numberSame(files)
+  // A remove pressed from the keyboard (its button had focus) leaves the focus on the next waiting
+  // item's remove button, the one before when it was the last, or in Prompt when none is left; a
+  // pointer press never takes focus (mousedown is prevented), so Prompt keeps it.
+  const row = useRef<HTMLDivElement>(null)
+  const next = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    if (next.current === null) return
+    const at = next.current
+    next.current = null
+    row.current?.querySelectorAll<HTMLElement>('.attach-file-remove, .attach-pic-remove')[at]?.focus()
+  })
+  const remove = (e: MouseEvent<HTMLButtonElement>, drop: () => void) => {
+    const b = e.currentTarget
+    if (document.activeElement === b) {
+      const all = [...(row.current?.querySelectorAll('.attach-file-remove, .attach-pic-remove') ?? [])]
+      const left = all.length - 1
+      if (left > 0) next.current = Math.min(all.indexOf(b), left - 1)
+      else b.closest('.composer')?.querySelector<HTMLElement>('.prompt')?.focus()
+    }
+    drop()
+  }
   return (
-    <div className="composer-attachments" role="list" aria-label="Attachments">
+    <div className="composer-attachments" role="list" aria-label="Attachments" ref={row}>
       {files.map((f, i) => (
         <div className="attach-file" role="listitem" aria-label={shown[i].name} key={`f-${f.name}-${i}`}>
           <section className="attach-file-box">
@@ -57,7 +78,7 @@ export function Attachments({pictures, files, onRemovePicture, onRemoveFile}: {p
               </span>
             </button>
             <div className="attach-file-actions">
-              <button className="attach-file-remove" aria-label={`Remove ${f.name}`} onMouseDown={(e) => e.preventDefault()} onClick={() => onRemoveFile(i)}>
+              <button className="attach-file-remove" aria-label={`Remove ${f.name}`} onMouseDown={(e) => e.preventDefault()} onClick={(e) => remove(e, () => onRemoveFile(i))}>
                 <span className="attach-file-x">
                   <svg className="icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
                     <path d="M4 4l8 8M12 4l-8 8" />
@@ -73,7 +94,7 @@ export function Attachments({pictures, files, onRemovePicture, onRemoveFile}: {p
           <button className="attach-pic-open" aria-label="Open image full screen" onMouseDown={(e) => e.preventDefault()} onClick={view && p.src ? (e) => open(i, e.currentTarget) : undefined}>
             {p.src && <img src={p.src} alt="" />}
           </button>
-          <button className="attach-pic-remove" aria-label={`Remove ${p.name}`} onMouseDown={(e) => e.preventDefault()} onClick={() => onRemovePicture(i)}>
+          <button className="attach-pic-remove" aria-label={`Remove ${p.name}`} onMouseDown={(e) => e.preventDefault()} onClick={(e) => remove(e, () => onRemovePicture(i))}>
             <Cross />
           </button>
         </div>
