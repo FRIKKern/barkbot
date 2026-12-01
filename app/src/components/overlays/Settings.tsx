@@ -3,7 +3,7 @@
 // The owner's name, e-mail, photo and promo copy are lengths only in the fixtures, so they show as
 // plain placeholders of the captured size, never text. Vault and Usage & billing are never captured
 // (O2): their tabs show their own heading and one plain line that they are not in BarkBot yet.
-import {useState, type KeyboardEvent} from 'react'
+import {useEffect, useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
 import {settingsSections} from './data'
 import {SETTINGS, fit} from './fit'
@@ -13,7 +13,7 @@ import type {Prefs} from '../../chat/settings'
 
 // The General switches that act, by label: their positions are the account's kept ones (prefs) and
 // a flip saves one (onPref). The rest only flip, for the dialog's life.
-const kept: Record<string, keyof Prefs> = {'Send with ⌘↵': 'sendWithCmdEnter', 'Check spelling while typing': 'spellCheck'}
+const kept: Record<string, keyof Prefs> = {'Send with ⌘↵': 'sendWithCmdEnter', 'Check spelling while typing': 'spellCheck', 'Desktop notifications': 'notify'}
 
 const sectionIcons: Record<string, string> = {
   General:
@@ -23,6 +23,27 @@ const sectionIcons: Record<string, string> = {
   Vault: 'M3 6.5h10v7H3zM5 6.5V5a3 3 0 0 1 6 0v1.5',
   'Usage & billing': 'M2.5 4h11v8h-11zM2.5 7h11',
   Updates: 'M13 8a5 5 0 1 1-1.5-3.55M13 2.5v2.5h-2.5',
+}
+
+// Desktop notifications (chat/notify.ts), kept for the account. When the browser has blocked
+// notifications for the site the switch cannot bring them back, so one quiet line says so. The
+// permission is read after mount: a server render has no Notification.
+function NotifyRow() {
+  const [blocked, setBlocked] = useState(false)
+  useEffect(() => setBlocked(typeof Notification !== 'undefined' && Notification.permission === 'denied'), [])
+  return (
+    <div className="set-prow">
+      <div>
+        <div className="set-plabel">
+          <span>Desktop notifications</span>
+        </div>
+        {blocked && <span className="set-uptodate set-notify-blocked">Blocked for BarkBot in this browser's site settings</span>}
+      </div>
+      <div>
+        <Switch label="Desktop notifications" />
+      </div>
+    </div>
+  )
 }
 
 function GeneralPage() {
@@ -110,6 +131,7 @@ function GeneralPage() {
           <SettingRow label="Microphone">
             <Select label="Microphone" value="System Default" />
           </SettingRow>
+          <NotifyRow />
         </div>
       </section>
     </>

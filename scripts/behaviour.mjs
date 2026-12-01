@@ -167,6 +167,7 @@ import { statusHidden } from './lib/status-hidden.mjs';
 import { suggestedHide } from './lib/suggested-hide.mjs';
 import { replyNotify } from './lib/reply-notify.mjs';
 import { askNotifyFocus } from './lib/ask-notify-focus.mjs';
+import { settingsNotify } from './lib/settings-notify.mjs';
 import { notifyCloseFocus } from './lib/notify-close-focus.mjs';
 import { voiceChat } from './lib/voice-chat.mjs';
 import { voiceChatVoice } from './lib/voice-chat-voice.mjs';
@@ -1950,6 +1951,7 @@ else {
   await replyNotify({ check, precondition, ev, open, base, until, wait, stub, say, page });
   await notifyCloseFocus({ check, precondition, ev, open, base, until, wait, stub, say, page });
   await askNotifyFocus({ check, precondition, ev, open, base, until, wait, stub, say, page });
+  await settingsNotify({ check, precondition, ev, open, base, click, until, wait, stub, say, page });
   await voiceChat({ check, precondition, ev, open, base, until, wait, stub, say });
   await voiceChatVoice({ check, precondition, ev, open, base, until, wait, stub, say });
   await speakTable({ check, precondition, ev, open, base, until, wait, stub, say });
