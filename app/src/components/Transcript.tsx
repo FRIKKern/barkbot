@@ -110,7 +110,7 @@ function Inline({text}: {text: string}) {
   )
 }
 
-type Block = {kind: 'p'; text: string} | {kind: 'pre'; text: string; lang?: string} | {kind: 'h'; level: 1 | 2 | 3; text: string} | {kind: 'hr'} | {kind: 'quote'; text: string} | List | {kind: 'table'; head: string[]; rows: string[][]}
+type Block = {kind: 'p'; text: string} | {kind: 'pre'; text: string; lang?: string} | {kind: 'h'; level: 1 | 2 | 3 | 4 | 5 | 6; text: string} | {kind: 'hr'} | {kind: 'quote'; text: string} | List | {kind: 'table'; head: string[]; rows: string[][]}
 // A list item holds its words and the lists indented under it ("1. step" then "   - detail");
 // a "- [ ] " or "- [x] " item is a task, open or done ("[ ]" anywhere else stays text).
 type List = {kind: 'ul' | 'ol'; start: number; items: {text: string; lists: List[]; done?: boolean}[]}
@@ -119,8 +119,8 @@ const TASK = /^\[([ xX])\] (.*)$/
 // A table: "| a | b |" lines, the first with a "|---|---|" line under it; without that line they stay text.
 const ROW = /^\s*\|.*\|\s*$/
 const RULE = /^\s*\|(\s*:?-+:?\s*\|)+\s*$/
-// A "# ", "## " or "### " line is a heading; a line of only --- or *** is a rule.
-const HEAD = /^\s*(#{1,3}) +(.*?)\s*$/
+// A "# " to "###### " line is a heading (seven marks stay text); a line of only --- or *** is a rule.
+const HEAD = /^\s*(#{1,6}) +(.*?)\s*$/
 const HR = /^\s*(-{3,}|\*{3,})\s*$/
 // A run of "> " lines (or a bare ">") is one quote, its lines kept without the marks; a ">" mid-line stays text.
 const QUOTE = /^\s*>(?: (.*))?$/
@@ -153,7 +153,7 @@ export function blocks(text: string): Block[] {
     if (kind !== 'ul' && kind !== 'ol' && kind !== 'gap') open = []
     if (kind === 'h') {
       const m = HEAD.exec(line)!
-      out.push({kind: 'h', level: m[1].length as 1 | 2 | 3, text: m[2]})
+      out.push({kind: 'h', level: m[1].length as 1 | 2 | 3 | 4 | 5 | 6, text: m[2]})
     } else if (kind === 'hr') {
       out.push({kind: 'hr'})
     } else if (kind === 'quote') {

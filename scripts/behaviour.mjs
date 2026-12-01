@@ -103,6 +103,7 @@ import { timeRows } from './lib/time-rows.mjs';
 import { replyMarkdown } from './lib/reply-markdown.mjs';
 import { replyTable } from './lib/reply-table.mjs';
 import { replyHeadings } from './lib/reply-headings.mjs';
+import { replyDeepHeadings } from './lib/reply-deep-headings.mjs';
 import { replyQuote } from './lib/reply-quote.mjs';
 import { replyEmphasis } from './lib/reply-emphasis.mjs';
 import { replyNestedList } from './lib/reply-nested-list.mjs';
@@ -1881,6 +1882,7 @@ else {
   await replyMarkdown({ check, precondition, ev, open, base, until, stub });
   await replyTable({ check, precondition, ev, open, base, until, stub });
   await replyHeadings({ check, precondition, ev, open, base, until, stub });
+  await replyDeepHeadings({ check, precondition, ev, open, base, until, stub });
   await replyQuote({ check, precondition, ev, open, base, until, stub });
   await replyEmphasis({ check, precondition, ev, open, base, until, stub });
   await replyNestedList({ check, precondition, ev, open, base, until, stub });
