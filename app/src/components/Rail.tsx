@@ -4,6 +4,7 @@ import type {Scene} from './Shell'
 import {Icon} from './Composer'
 import {Face, type Looks} from './parts'
 import {Preview, Tooltip, useHover} from './tips'
+import {useHidden} from '../chat/hidden'
 
 // A working bot's tile says so in its name, last: "Oracle, Working", "Oracle, Unread activity,
 // Working" (traces say-hi, storage). Nothing else on the tile changes while it works.
@@ -20,7 +21,11 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
   const active = scene.active ?? ''
   const busy = (id: string, label: string) => [label, unread.includes(id) && 'Unread activity', working.includes(id) && id !== active && 'Working'].filter(Boolean).join(', ')
   const main = scene.bots.find((b) => b.main)
-  const others = scene.bots.filter((b) => !b.main)
+  // A bot switched off in Settings > General > Bots in the rail has no tile and no ⌘ digit (chat/hidden.ts);
+  // its unread activity shows as a dot on the account button instead.
+  const hidden = useHidden()
+  const others = scene.bots.filter((b) => !b.main && !hidden.has(b.id))
+  const hiddenUnread = scene.bots.some((b) => !b.main && hidden.has(b.id) && unread.includes(b.id))
   const held = useCommandHeld()
   // ⌘1 on the main bot, ⌘2 on the first pinned bot, and so on (trace say-hi; only two bots captured).
   // Only ⌘1 to ⌘9: no key presses ⌘10, and it does not fit the hint box.
@@ -77,6 +82,7 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
         <div className="rail-account">
           <button className="rail-tile rail-me" aria-label="Open account menu" aria-haspopup="menu">
             <span className="me" />
+            {hiddenUnread && <span className="unread" role="status" aria-label="Unread activity in a bot hidden from the rail" />}
           </button>
         </div>
       </div>

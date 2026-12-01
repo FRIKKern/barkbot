@@ -8,8 +8,10 @@ import {Icon} from '../Composer'
 import {settingsSections} from './data'
 import {SETTINGS, fit} from './fit'
 import {Bar, GroupHead, PlainRow, Select, SettingRow, Switch, SwitchState, chevronDown, info, x} from './SettingsParts'
-import {pages} from './SettingsPages'
+import {pages, type PageProps} from './SettingsPages'
 import type {Prefs} from '../../chat/settings'
+import type {SceneBot} from '../Shell'
+import {RailBots} from './RailBots'
 
 // The General switches that act, by label: their positions are the account's kept ones (prefs) and
 // a flip saves one (onPref). The rest only flip, for the dialog's life.
@@ -25,7 +27,7 @@ const sectionIcons: Record<string, string> = {
   Updates: 'M13 8a5 5 0 1 1-1.5-3.55M13 2.5v2.5h-2.5',
 }
 
-function GeneralPage() {
+function GeneralPage({bots}: PageProps) {
   return (
     <>
       <section className="set-promo">
@@ -112,13 +114,15 @@ function GeneralPage() {
           </SettingRow>
         </div>
       </section>
+      <RailBots bots={bots} />
     </>
   )
 }
 
 // `seen`: when Barkpark last heard from the bot's computer (Scene.seen), and `computerName`, its name
 // (Scene.computerName), for the Computer page. `onApps`: Permissions' Open apps (Connect apps in its place).
-export function Settings({page = 'General', seen, computerName, prefs, onPref, onClose, onApps}: {page?: string; seen?: string | null; computerName?: string | null; prefs?: Prefs; onPref?: (field: keyof Prefs, on: boolean) => void; onClose?: () => void; onApps?: () => void}) {
+// `bots`: the page's bots (Scene.bots), for General's Bots in the rail.
+export function Settings({page = 'General', seen, computerName, bots, prefs, onPref, onClose, onApps}: {page?: string; seen?: string | null; computerName?: string | null; bots?: SceneBot[]; prefs?: Prefs; onPref?: (field: keyof Prefs, on: boolean) => void; onClose?: () => void; onApps?: () => void}) {
   const [section, setSection] = useState(page)
   // The switches' positions for the whole dialog, so a tab change keeps a flipped one (SwitchState).
   const [flipped, setFlipped] = useState<Record<string, boolean>>(() => (prefs ? Object.fromEntries(Object.entries(kept).map(([label, field]) => [label, prefs[field]])) : {}))
@@ -169,7 +173,7 @@ export function Settings({page = 'General', seen, computerName, prefs, onPref, o
             <div className="view-scroll">
               <div className="set-body">
                 <SwitchState.Provider value={{flipped, flip}}>
-                  {Page ? <Page seen={seen} computerName={computerName} onApps={onApps} /> : <p className="set-empty">{shown} is not in BarkBot yet</p>}
+                  {Page ? <Page seen={seen} computerName={computerName} bots={bots} onApps={onApps} /> : <p className="set-empty">{shown} is not in BarkBot yet</p>}
                 </SwitchState.Provider>
               </div>
             </div>
