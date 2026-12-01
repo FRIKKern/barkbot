@@ -34,7 +34,9 @@
 .ask-label { display: inline-block; vertical-align: top; font-size: 14px; line-height: 20px; letter-spacing: 0.14px; }
 .ask-note { display: block; font-size: 13px; line-height: 18px; color: var(--ink-66); }
 .ask-question:disabled .ask-choice { opacity: 0.5; }
-.qcard .ask-buttons { margin: 0; padding: 0 16px 14px; }
+.qcard .ask-buttons { margin: 0; padding: 0 16px 14px; align-items: center; }
+/* Not read on the oracle: beside a grey Send, how many questions still need a choice. */
+.ask-missing { margin: 0; font-size: 13px; line-height: 18px; color: var(--ink-54); }
 
 /* What a message carries sits in a row of its own above its bubble, 2 above it (oracle-file-sent:
    card 442-514, bubble 518; -pictures-sent: tiles 398-554, bubble 558); the bubble stays round. */

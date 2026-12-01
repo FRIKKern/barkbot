@@ -51,12 +51,14 @@ export function AnsweredCard({question, letter, label}: {question: string; lette
 // The bot's question, its choices lettered. One single-choice question answers on a press, and
 // shows the answered form while the answer is on its way; more than one question, or a
 // pick-several, is sent with Send once every question has a choice (not read on the oracle:
-// the same card, a filled square for each pick).
+// the same card, a filled square for each pick). Beside a grey Send, a line counts the questions
+// still without a choice (not read on the oracle).
 export function QuestionCard({bot, questions, locked, onChoose}: {bot: string; questions: Question[]; locked: boolean; onChoose?: (answers: Answers) => void}) {
   const [picked, setPicked] = useState<Record<string, string[]>>({})
   const direct = questions.length === 1 && !questions[0].multi
   const answers = (p: Record<string, string[]>): Answers => Object.fromEntries(questions.map((q) => [q.question, q.multi ? p[q.question] ?? [] : (p[q.question] ?? [])[0]]))
-  const complete = questions.every((q) => (picked[q.question] ?? []).length > 0)
+  const missing = questions.filter((q) => (picked[q.question] ?? []).length === 0).length
+  const complete = missing === 0
   const press = (q: Question, label: string) => {
     if (direct) {
       setPicked({[q.question]: [label]})
@@ -102,6 +104,11 @@ export function QuestionCard({bot, questions, locked, onChoose}: {bot: string; q
         ))}
         {!direct && (
           <div className="ask-buttons">
+            {!complete && (
+              <p className="ask-missing" aria-live="polite">
+                {missing === 1 ? '1 question still needs a choice' : `${missing} questions still need a choice`}
+              </p>
+            )}
             <button className="ask-allow" disabled={locked || !complete} onClick={() => onChoose?.(answers(picked))}>
               Send
             </button>

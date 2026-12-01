@@ -152,6 +152,7 @@ import { fleetNotEvents } from './lib/fleet-not-events.mjs';
 import { fleetWake } from './lib/fleet-wake.mjs';
 import { fleetTabs } from './lib/fleet-tabs.mjs';
 import { askLetters } from './lib/ask-letters.mjs';
+import { askMissing } from './lib/ask-missing.mjs';
 import { askPlan } from './lib/ask-plan.mjs';
 
 const args = process.argv.slice(2);
@@ -1631,6 +1632,7 @@ else {
   const kb = await kept();
   check('the bot confirms a choice before its answer comes back: the card still stays answered, the question and only B green (control: the answer was held when the bot confirmed)', heldB === 1 && stub.choices.length === chb0 + 1 && JSON.stringify(stub.choices.at(-1)?.answers) === '{"Which colour?":"green"}' && kb.length === 2 && kb[1].q === 'Which colour?' && kb[1].letter === 'B' && kb[1].label === 'green' && kb[1].rows === 1 && (await choices()).length === 0, { heldB, kb, choices: stub.choices.slice(chb0) });
   await askLetters({ check, precondition, ev, page, wait, until, stub, choices, asks, say, clearPrompt });
+  await askMissing({ check, precondition, ev, wait, until, click, stub, choices, asks, say });
   asks('q-2', 'AskUserQuestion', { questions: [{ question: 'Which days?', multiSelect: true, options: ['Mon', 'Tue', 'Wed'] }, { question: 'Morning or evening?', multiSelect: false, options: ['Morning', 'Evening'] }] });
   await until(async () => (await choices()).length === 5, 5000, 'the second question card').catch(() => {});
   c2 = await choices();
