@@ -78,8 +78,9 @@ const heightStyle = (h?: number) => (h ? {height: h, overflow: 'hidden' as const
 
 // A reply's marks: **bold**, `code`, and links ([words](url), <url> or a bare http(s) address) that
 // open in a new tab; any other scheme (javascript:, data:) stays text. A backslash before a
-// punctuation mark (\*, \_) shows the mark alone.
-const MARK = /(\\[!-\/:-@\[-`{-~]|\*\*[^*]+\*\*|`[^`]+`|\[[^\]\n]+\]\([^)\s]+\)|<https?:\/\/[^\s<>]+>|https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])/
+// punctuation mark (\*, \_) shows the mark alone. A bare address keeps a (...) pair inside it
+// (wiki/Bash_(Unix_shell)) but ends before a ) it did not open, as in "(see https://example.com/a)".
+const MARK = /(\\[!-\/:-@\[-`{-~]|\*\*[^*]+\*\*|`[^`]+`|\[[^\]\n]+\]\([^)\s]+\)|<https?:\/\/[^\s<>]+>|https?:\/\/(?:[^\s<>()]|\([^\s<>()]*\))*(?:[^\s<>().,;:!?'"]|\([^\s<>()]*\)))/
 const web = (url: string) => /^https?:\/\//i.test(url)
 const link = (href: string, words: string, key: number) => (
   <a key={key} href={href} target="_blank" rel="noopener noreferrer">
