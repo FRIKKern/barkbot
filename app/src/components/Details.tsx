@@ -11,6 +11,7 @@ import {opened} from './Transcript'
 import {numberSame} from './fileNumbers'
 import {openWork} from '../chat/openWork'
 import {OpenViewer} from './Viewer'
+import {reveal} from './reveal'
 import {Icon} from './Composer'
 import {Face, Pick, Row, Section, VoicePick, blankName, fit} from './parts'
 import {Tooltip, useHover} from './tips'
@@ -183,6 +184,10 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
                             {src ? <img src={src} alt="" loading="lazy" /> : <Icon d="M4 2.5h5l3 3v8H4zM9 2.5v3h3" />}
                           </span>
                           <bdi className="library-name">{it.name}</bdi>
+                        </button>
+                        {/* Show in conversation: scrolls the transcript to the message it came with and marks it (reveal.ts). */}
+                        <button className="library-reveal" aria-label="Show in conversation" title="Show in conversation" onClick={() => reveal(it.bubble.key)}>
+                          <Icon d="M2.5 3.5h11v7.5h-6l-3 2.5V11h-2zM5.5 7.25h5" />
                         </button>
                       </li>
                     )
