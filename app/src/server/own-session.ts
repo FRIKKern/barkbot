@@ -129,7 +129,9 @@ async function inRecord(id: string, host: string, hosts: OwnComputer[]): Promise
  *  by, so a conversation saved later is heard, and a revoked computer's stop going out on an open
  *  stream within 10 s (rev299 on #324). A read that fails keeps the last good one and is tried
  *  again on the next frame, so a turn's end that arrives meanwhile is not dropped; only a read that
- *  works replaces it. */
+ *  works replaces it. A kept read is used for at most STALE (10 s and one retry): past that, with every
+ *  read failing, nothing is ours, so a computer revoked just before reads fail stops going out. */
+const STALE = 15_000
 export function ourSessions(): (id: string) => Promise<boolean> {
   let named = new Map<string, string>()
   let hosts = new Set<string>()
@@ -150,6 +152,7 @@ export function ourSessions(): (id: string) => Promise<boolean> {
   })())
   return async (id) => {
     if (Date.now() - at >= 10_000) await read()
+    if (Date.now() - at >= STALE) return false
     const host = known.get(id) ?? named.get(id)
     return host !== undefined && hosts.has(host)
   }

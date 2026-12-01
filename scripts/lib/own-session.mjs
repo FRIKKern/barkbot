@@ -161,7 +161,7 @@ export async function ownFleet({ check, precondition, base, stub, session, hostI
   mine.title = OURS; stub.fleet = 'idle';
   stub.sessions.push({ id: MATE, execution_target: 'registered_host', execution_host_id: hostId, inserted_at: '2026-11-13T10:00:00Z', status: 'active', title: TITLE });
   const ODD = 'words that are not a state';
-  const hosts0 = stub.hosts; let odd = '', revoked = '', failedOnce = '';
+  const hosts0 = stub.hosts; let odd = '', revoked = '', failedOnce = '', stale = '';
   const ac = new AbortController(); let text = '';
   try {
     const r = await fetch(`${base}/api/chat/events`, { signal: ac.signal });
@@ -201,6 +201,17 @@ export async function ownFleet({ check, precondition, base, stub, session, hostI
     send(`id: 9:8\nevent: state\ndata: ${JSON.stringify({ session_id: session, agent_state: 'idle', ts: null, title: null })}\n\n`);
     await readUntil(() => text.includes('9:8'), 8000);
     failedOnce = text.slice(atFail);
+    // Our computer is revoked just after a good read (9:8), and from then on every read fails: the
+    // kept read is not used past its bound, so 20 s on, our conversation no longer goes out.
+    stub.hosts = hosts0.map((h) => (h.id === hostId ? { ...h, revoked: true } : h));
+    stub.failHosts = true;
+    await new Promise((ok) => setTimeout(ok, 20500));
+    const atStale = text.length;
+    send(`id: 9:9\nevent: state\ndata: ${JSON.stringify({ session_id: session, agent_state: 'working', ts: null, title: null })}\n\n`);
+    send(': ping\n\n');
+    await readUntil(() => text.slice(atStale).includes(': keepalive'), 8000);
+    stale = text.slice(atStale);
+    stub.failHosts = false;
     // Our computer is revoked while the stream is open: within 10 s it stops naming our session.
     // A keepalive after the flip shows the flip was read.
     stub.hosts = hosts0.map((h) => (h.id === hostId ? { ...h, revoked: true } : h));
@@ -214,6 +225,7 @@ export async function ownFleet({ check, precondition, base, stub, session, hostI
   stub.sessions = stub.sessions.filter((x) => x.id !== MATE); mine.title = t0; stub.fleet = f0;
   check("the fleet stream: a state that is not one of Barkpark's four words (an object carrying text, an unknown word) never goes out; idle after them does (control)", !/9:3\nevent/.test(odd) && !/9:4\nevent/.test(odd) && !odd.includes(ODD) && /id: 9:5\nevent: state\ndata: \{"session_id":"[^"]+","agent_state":"idle"\}\n\n/.test(odd), { odd: odd.slice(0, 400) });
   check('the fleet stream: with the chat-hosts read failing once during a turn, the idle flip still reaches the page and the tile leaves Working', /id: 9:7\nevent: state\ndata: \{"session_id":"[^"]+","agent_state":"working"\}\n\n/.test(failedOnce) && /id: 9:8\nevent: state\ndata: \{"session_id":"[^"]+","agent_state":"idle"\}\n\n/.test(failedOnce), { failedOnce: failedOnce.slice(0, 400) });
+  check('the fleet stream: with every read failing after our computer is revoked, an open stream stops naming our conversation within 20 s (a keepalive after its flip shows the flip was read)', stale.includes(': keepalive') && !/9:9\nevent/.test(stale) && !stale.includes(session), { stale: stale.slice(0, 300) });
   check('the fleet stream: once our computer is revoked, an open stream stops naming our conversation within 10 s (a keepalive after its flip shows the flip was read)', revoked.includes(': keepalive') && !/9:6\nevent/.test(revoked) && !revoked.includes(session), { revoked: revoked.slice(0, 300) });
   const snap = /event: snapshot\ndata: (.*)\n/.exec(text)?.[1];
   let entries = null; try { entries = JSON.parse(snap).sessions; } catch {}
