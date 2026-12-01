@@ -50,3 +50,25 @@ export async function createOnce({ check, ev, stub, freshStore, showing, alertLi
   check("the Main Bot's move-in whose key another writer filled with a record that is not a whole Main Bot of this computer: that record is kept, no id is added, and the page says it was saved from another tab or device", JSON.stringify(foreign.record) === JSON.stringify(odd) && foreign.ids.length === 0 && foreign.writes.join() === `PUT ${KEY}` && /another tab or device/.test(foreign.alert ?? '') && !/could not be saved/.test(foreign.alert ?? ''), foreign);
   freshStore();
 }
+
+// Enter in Create new Bot's name field is a press on Create, with its guards: a blank name makes
+// none, and an input method's Enter (isComposing, built in the page as CDP cannot set it) only
+// confirms its word. A plain Enter with a name makes one bot and closes the dialog.
+export async function enterCreates({ check, ev, stub, ids, until, wait, key, openDialog, typeName, dialog }) {
+  const named = (n) => [...stub.prefs].filter(([k, v]) => k.startsWith('barkbot.bot.') && v?.name === n).length;
+  const puts = (w) => stub.writes.slice(w).filter((x) => x.method === 'PUT' && x.key.startsWith('barkbot.bot.')).length;
+  let w = stub.writes.length, n = ids().length;
+  await openDialog(); await typeName('   '); await key('Enter'); await wait(300);
+  const blank = { open: await dialog(), writes: stub.writes.slice(w).map((x) => `${x.method} ${x.key}`), listed: ids().length - n };
+  await key('Escape'); await wait(200);
+  w = stub.writes.length; n = ids().length;
+  await openDialog(); await typeName('Wren');
+  await ev(() => document.querySelector('.new-bot-name').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', isComposing: true, bubbles: true, cancelable: true })));
+  await wait(300);
+  const ime = { open: await dialog(), writes: stub.writes.slice(w).length, wren: named('Wren') };
+  await key('Enter');
+  await until(async () => !(await dialog()), 10000, 'Enter to make Wren').catch(() => {}); await wait(300);
+  const made = { open: await dialog(), puts: puts(w), wren: named('Wren'), listed: ids().length - n };
+  check("Enter in the name field with a name makes one bot and closes the dialog; Enter with a blank name makes none; an input method's Enter makes none",
+    blank.open && blank.writes.length === 0 && blank.listed === 0 && ime.open && ime.writes === 0 && ime.wren === 0 && !made.open && made.puts === 1 && made.wren === 1 && made.listed === 1, { blank, ime, made });
+}

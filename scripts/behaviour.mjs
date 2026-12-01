@@ -44,7 +44,7 @@ import { avatarSave } from './lib/avatar-save.mjs';
 import { voiceKept } from './lib/voice-kept.mjs';
 import { renameReach } from './lib/rename-reach.mjs';
 import { nameLength } from './lib/name-length.mjs';
-import { createOnce } from './lib/create-once.mjs';
+import { createOnce, enterCreates } from './lib/create-once.mjs';
 import { createLost } from './lib/create-lost.mjs';
 import { retryAdopt } from './lib/retry-adopt.mjs';
 import { shiftEnter } from './lib/shift-enter.mjs';
@@ -919,6 +919,7 @@ else {
   const odd = await ev(async (id) => { const m = await import('/src/chat/api.ts'); const out = []; for (const d of [{ name: 'Odd', shape: '<svg onload=x>' }, { name: 'Odd', colour: 'url(javascript:x)' }]) { try { await m.createBot({ data: d }); out.push('made'); } catch (e) { out.push(String(e?.message ?? e)); } } return out; });
   check('Create refuses a shape or colour that is not one of the dialog\'s own, and writes nothing', odd.length === 2 && odd.every((x) => x !== 'made') && ![...stub.prefs].some(([k, v]) => k.startsWith('barkbot.bot.') && v?.name === 'Odd'), { odd });
   await createLost({ check, ev, stub, ids, live, until, wait, key, openDialog, typeName, press, failLine, dialog });
+  await enterCreates({ check, ev, stub, ids, until, wait, key, openDialog, typeName, dialog });
   await quietStream({ check, stub, ev, page, live, until, wait, key, openDialog, typeName, press });
   // A made bot's folder comes from its id: an id that gives none makes no conversation (never the
   // shared root in its place); upper-case hex is read as lower.

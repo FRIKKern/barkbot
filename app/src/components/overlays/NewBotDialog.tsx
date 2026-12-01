@@ -67,7 +67,21 @@ export function NewBotDialog({onClose, onCreate, pick}: {onClose?: () => void; o
               <Shape name={shape} size={96} />
             </span>
             {/* While `retry` is kept, a landed record is adopted as first saved: the name and looks stay as sent. */}
-            <input aria-label="Bot name" className="new-bot-name" autoFocus maxLength={200} readOnly={!!retry} value={name} onChange={(e) => setName(e.target.value)} />
+            {/* Enter here is a press on Create (same guards); an input method's Enter only confirms its word. */}
+            <input
+              aria-label="Bot name"
+              className="new-bot-name"
+              autoFocus
+              maxLength={200}
+              readOnly={!!retry}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+                e.preventDefault()
+                void create()
+              }}
+            />
             <CharacterLooks shape={shape} colour={colour} onShape={setShape} onColour={setColour} disabled={!!retry} />
           </div>
         </div>
