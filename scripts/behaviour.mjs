@@ -160,6 +160,7 @@ import { replyNotify } from './lib/reply-notify.mjs';
 import { askNotifyFocus } from './lib/ask-notify-focus.mjs';
 import { notifyCloseFocus } from './lib/notify-close-focus.mjs';
 import { voiceChat } from './lib/voice-chat.mjs';
+import { voiceChatVoice } from './lib/voice-chat-voice.mjs';
 import { speakEmoji } from './lib/speak-emoji.mjs';
 import { speakTable } from './lib/speak-table.mjs';
 import { botAddress } from './lib/bot-address.mjs';
@@ -1915,6 +1916,7 @@ else {
   await notifyCloseFocus({ check, precondition, ev, open, base, until, wait, stub, say, page });
   await askNotifyFocus({ check, precondition, ev, open, base, until, wait, stub, say, page });
   await voiceChat({ check, precondition, ev, open, base, until, wait, stub, say });
+  await voiceChatVoice({ check, precondition, ev, open, base, until, wait, stub, say });
   await speakTable({ check, precondition, ev, open, base, until, wait, stub, say });
   await speakEmoji({ check, precondition, ev, open, base, until, wait, stub, say });
   await openWork({ check, precondition, ev, open, base, until, stub });

@@ -14,6 +14,7 @@
 import {useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent} from 'react'
 import {Icon} from '../Composer'
 import {fit} from '../parts'
+import {systemVoice, voicesReady} from '../../chat/speak'
 import {SPEED, markedVoices, speedText, voices} from './data'
 
 // The thumb is 20 wide; its left runs 0 .. track - 20 as the step runs 0 .. 15.
@@ -26,27 +27,9 @@ const clamp = (step: number) => Math.min(SPEED.max, Math.max(SPEED.min, Math.rou
 // at 232). Not a centring, which would put the card at 119 (1.2.3's open, task-2fc2ce2fe6b03d54).
 const OPEN_AT = 96
 
-// A preview is spoken by the computer's own speech voice (N4): each name takes the system voice at
-// its index among the voices in the page's language, so a name always sounds the same on one computer.
+// A preview is spoken by the computer's own speech voice (N4), by the rule voice chat uses
+// (chat/speak.ts systemVoice), waiting for Chrome's first voiceschanged (voicesReady).
 const speech = () => (typeof window !== 'undefined' && 'speechSynthesis' in window && window.speechSynthesis) || null
-function systemVoice(s: SpeechSynthesis, name: string) {
-  const lang = (document.documentElement.lang || navigator.language || 'en').toLowerCase().split('-')[0]
-  const own = s.getVoices().filter((v) => v.lang.toLowerCase().split(/[-_]/)[0] === lang)
-  return own.length ? own[voices.findIndex(([n]) => n === name) % own.length] : null
-}
-// Chrome lists no voices until its first voiceschanged: wait for it (a second at most) so the first
-// preview after a load takes the same voice as every later one.
-function voicesReady(s: SpeechSynthesis) {
-  return new Promise<void>((done) => {
-    const end = () => {
-      clearTimeout(t)
-      s.removeEventListener('voiceschanged', end)
-      done()
-    }
-    const t = setTimeout(end, 1000)
-    s.addEventListener('voiceschanged', end)
-  })
-}
 
 type Props = {
   picked?: string

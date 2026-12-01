@@ -507,7 +507,7 @@ function Home({chat, previews, state, working, unread, onOpened, unsaved, onPick
     notifyAsk(name, a, () => void navigate({to: '/', search: {bot: chat.botId}}))
   }, [convo.ask])
   // Voice chat (Start voice chat, pressed): each reply heard live from then on is read aloud once,
-  // at the bot's kept speed and language (chat/speak.ts); stored rows and replays never are. A
+  // in the bot's kept voice, speed and language (chat/speak.ts); stored rows and replays never are. A
   // second press, another bot (Home is keyed by bot) or a reload turns it off and stops the speaking.
   const [voiceChat, setVoiceChat] = useState(false)
   const heard = useRef<Set<string> | null>(null)
@@ -517,7 +517,7 @@ function Home({chat, previews, state, working, unread, onOpened, unsaved, onPick
     for (const b of convo.bubbles) {
       if (b.role !== 'assistant' || heard.current.has(b.key)) continue
       heard.current.add(b.key)
-      if (!first && voiceChat && b.seq === undefined && !b.answered) speak(b.text, voice.speed, languageTags[voice.language])
+      if (!first && voiceChat && b.seq === undefined && !b.answered) speak(b.text, voice.speed, languageTags[voice.language], voice.voice)
     }
   }, [convo.bubbles])
   useEffect(() => () => hush(), [])

@@ -29,7 +29,7 @@ export async function voiceChat({ check, precondition, ev, open, base, until, wa
   await until(async () => (await replies()) === 1, 8000, 'the stored reply').catch(() => {});
   await ev(() => {
     window.__spoken = [];
-    const synth = { speak: (u) => window.__spoken.push({ text: u.text, rate: u.rate, lang: u.lang }), cancel: () => window.__spoken.push('cancel'), speaking: false, pending: false, getVoices: () => [] };
+    const synth = { speak: (u) => window.__spoken.push({ text: u.text, rate: u.rate, lang: u.lang }), cancel: () => window.__spoken.push('cancel'), speaking: false, pending: false, getVoices: () => [{ name: 'Alpha', lang: 'en-US' }] };
     Object.defineProperty(window, 'speechSynthesis', { configurable: true, get: () => synth });
     window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; this.rate = 1; this.lang = ''; } };
   });

@@ -21,7 +21,7 @@ export async function speakEmoji({ check, precondition, ev, open, base, until, w
   await until(() => stub.streams.length > 0, 30000, 'the page to open its stream').catch(() => {});
   await ev(() => {
     window.__spoken = [];
-    const synth = { speak: (u) => window.__spoken.push({ text: u.text }), cancel: () => window.__spoken.push('cancel'), speaking: false, pending: false, getVoices: () => [] };
+    const synth = { speak: (u) => window.__spoken.push({ text: u.text }), cancel: () => window.__spoken.push('cancel'), speaking: false, pending: false, getVoices: () => [{ name: 'Alpha', lang: 'en-US' }] };
     Object.defineProperty(window, 'speechSynthesis', { configurable: true, get: () => synth });
     window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; this.rate = 1; this.lang = ''; } };
   });

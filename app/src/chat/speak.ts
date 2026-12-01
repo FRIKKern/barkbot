@@ -1,5 +1,6 @@
 // Voice chat reads the bot's replies aloud with the browser's speech synthesis, at the bot's kept
-// speed and in its language (the Voice chat card). No speechSynthesis: nothing is spoken.
+// speed and in its language, in the picked voice (the Voice chat card). No speechSynthesis: nothing is spoken.
+import {voices} from '../components/overlays/data'
 
 // Read when called, not at load: the API may be missing (an older browser, a server render).
 const api = () => (typeof window === 'undefined' || !window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined' ? null : window.speechSynthesis)
@@ -38,23 +39,64 @@ export function sentences(words: string) {
   return words.split(/(?<=[.!?…])\s+|\n+/).map((x) => x.trim()).filter(Boolean)
 }
 
+// A voice name is spoken by the computer's own speech voice (N4): each name takes the system voice at
+// its index among the voices in the page's language, so a name always sounds the same on one computer,
+// in the Voice dialog's preview and in voice chat alike.
+export function systemVoice(s: SpeechSynthesis, name: string) {
+  const lang = (document.documentElement.lang || navigator.language || 'en').toLowerCase().split('-')[0]
+  const own = s.getVoices().filter((v) => v.lang.toLowerCase().split(/[-_]/)[0] === lang)
+  return own.length ? own[voices.findIndex(([n]) => n === name) % own.length] : null
+}
+// Chrome lists no voices until its first voiceschanged: wait for it (a second at most) so the first
+// thing spoken after a load takes the same voice as every later one.
+export function voicesReady(s: SpeechSynthesis) {
+  return new Promise<void>((done) => {
+    const end = () => {
+      clearTimeout(t)
+      s.removeEventListener('voiceschanged', end)
+      done()
+    }
+    const t = setTimeout(end, 1000)
+    s.addEventListener('voiceschanged', end)
+  })
+}
+
+// Counts hush() calls: words still waiting for the voices when hushed are never spoken.
+let hushes = 0
+
 /** Queues `text` (markdown) to be read aloud, one utterance per sentence, at `rate` (0.5-2);
- *  `lang` a BCP-47 tag, none keeps the browser's. Chrome cuts one long utterance short. */
-export function speak(text: string, rate: number, lang?: string) {
+ *  `lang` a BCP-47 tag, none keeps the browser's; `voice` a voice name (Helix), spoken by its
+ *  system voice, none keeps the browser's. Chrome cuts one long utterance short. */
+export function speak(text: string, rate: number, lang?: string, voice?: string) {
   const s = api()
   if (!s) return
+  const said: SpeechSynthesisUtterance[] = []
   for (const words of sentences(plainWords(text))) {
     try {
       const u = new SpeechSynthesisUtterance(words)
       u.rate = rate
       if (lang) u.lang = lang
-      s.speak(u)
+      said.push(u)
     } catch {}
   }
+  const at = hushes
+  const go = () => {
+    if (at !== hushes) return
+    const v = voice ? systemVoice(s, voice) : null
+    for (const u of said) {
+      try {
+        if (v) u.voice = v
+        s.speak(u)
+      } catch {}
+    }
+  }
+  if (!voice || s.getVoices().length) go()
+  else void voicesReady(s).then(go)
 }
 
 /** Stops what is being read and drops what waits. */
 export function hush() {
+  hushes++
   try {
     api()?.cancel()
   } catch {}
