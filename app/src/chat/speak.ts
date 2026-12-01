@@ -40,12 +40,55 @@ export function sentences(words: string) {
 }
 
 // A voice name is spoken by the computer's own speech voice (N4): each name takes the system voice at
-// its index among the voices in the page's language, so a name always sounds the same on one computer,
-// in the Voice dialog's preview and in voice chat alike.
-export function systemVoice(s: SpeechSynthesis, name: string) {
-  const lang = (document.documentElement.lang || navigator.language || 'en').toLowerCase().split('-')[0]
-  const own = s.getVoices().filter((v) => v.lang.toLowerCase().split(/[-_]/)[0] === lang)
+// its index among the voices of `lang` (a BCP-47 tag: the bot's language, or the reply's script on
+// Auto-detect), those of its exact region first; with none of that language, or no `lang`, among the
+// page's. So a name always sounds the same in one language on one computer, in the Voice dialog's
+// preview and in voice chat alike.
+export function systemVoice(s: SpeechSynthesis, name: string, lang?: string) {
+  const all = s.getVoices()
+  const tag = (x: string) => x.toLowerCase().replace(/_/g, '-')
+  const base = (x: string) => tag(x).split('-')[0]
+  const page = base(document.documentElement.lang || navigator.language || 'en')
+  const exact = lang ? all.filter((v) => tag(v.lang) === tag(lang)) : []
+  const same = lang ? all.filter((v) => base(v.lang) === base(lang)) : []
+  const own = exact.length ? exact : same.length ? same : all.filter((v) => base(v.lang) === page)
   return own.length ? own[voices.findIndex(([n]) => n === name) % own.length] : null
+}
+
+// Auto-detect: the language of the script most of a reply's letters are written in, when that is not
+// Latin. Kana makes Han Japanese; Han alone is Chinese. None (Latin, or no letters): undefined.
+const scripts: [RegExp, string][] = [
+  [/[\p{Script=Hiragana}\p{Script=Katakana}]/gu, 'ja-JP'],
+  [/\p{Script=Hangul}/gu, 'ko-KR'],
+  [/\p{Script=Han}/gu, 'zh-CN'],
+  [/\p{Script=Cyrillic}/gu, 'ru-RU'],
+  [/\p{Script=Arabic}/gu, 'ar-SA'],
+  [/\p{Script=Thai}/gu, 'th-TH'],
+  [/\p{Script=Devanagari}/gu, 'hi-IN'],
+  [/\p{Script=Bengali}/gu, 'bn-IN'],
+]
+export function scriptLang(words: string) {
+  const letters = (words.match(/\p{L}/gu) ?? []).length
+  if (!letters) return undefined
+  const count = (re: RegExp) => (words.match(re) ?? []).length
+  const [kana, han] = [count(scripts[0][0]), count(scripts[2][0])]
+  if (kana && kana + han > letters / 2) return 'ja-JP'
+  const top = scripts.slice(1).map(([re, t]) => [count(re), t] as const).sort((a, b) => b[0] - a[0])[0]
+  return top[0] > letters / 2 ? top[1] : undefined
+}
+
+// The Voice dialog's Play greets in the bot's language (by its tag's first part); English otherwise.
+const greetings: Record<string, (n: string) => string> = {
+  ar: (n) => `مرحبًا، أنا ${n}.`, bn: (n) => `নমস্কার, আমি ${n}।`, ca: (n) => `Hola, sóc ${n}.`, zh: (n) => `你好，我是${n}。`,
+  da: (n) => `Hej, jeg er ${n}.`, nl: (n) => `Hallo, ik ben ${n}.`, fi: (n) => `Hei, olen ${n}.`, fr: (n) => `Bonjour, je suis ${n}.`,
+  de: (n) => `Hallo, ich bin ${n}.`, hi: (n) => `नमस्ते, मैं ${n} हूँ।`, hu: (n) => `Szia, ${n} vagyok.`, id: (n) => `Halo, saya ${n}.`,
+  it: (n) => `Ciao, sono ${n}.`, ja: (n) => `こんにちは、${n}です。`, ko: (n) => `안녕하세요, 저는 ${n}입니다.`, pl: (n) => `Cześć, jestem ${n}.`,
+  pt: (n) => `Olá, eu sou ${n}.`, ru: (n) => `Привет, я ${n}.`, es: (n) => `Hola, soy ${n}.`, sv: (n) => `Hej, jag är ${n}.`,
+  th: (n) => `สวัสดี ฉันชื่อ ${n}`, tr: (n) => `Merhaba, ben ${n}.`, vi: (n) => `Xin chào, tôi là ${n}.`,
+}
+export function greeting(name: string, lang?: string) {
+  const say = lang ? greetings[lang.toLowerCase().split(/[-_]/)[0]] : undefined
+  return say ? say(name) : `Hi, I'm ${name}.`
 }
 // Chrome lists no voices until its first voiceschanged: wait for it (a second at most) so the first
 // thing spoken after a load takes the same voice as every later one.
@@ -65,13 +108,15 @@ export function voicesReady(s: SpeechSynthesis) {
 let hushes = 0
 
 /** Queues `text` (markdown) to be read aloud, one utterance per sentence, at `rate` (0.5-2);
- *  `lang` a BCP-47 tag, none keeps the browser's; `voice` a voice name (Helix), spoken by its
- *  system voice, none keeps the browser's. Chrome cuts one long utterance short. */
+ *  `lang` a BCP-47 tag, none (Auto-detect) takes the reply's script's language (scriptLang) or keeps
+ *  the browser's; `voice` a voice name (Helix), spoken by its system voice of that language, none keeps the browser's. Chrome cuts one long utterance short. */
 export function speak(text: string, rate: number, lang?: string, voice?: string) {
   const s = api()
   if (!s) return
   const said: SpeechSynthesisUtterance[] = []
-  for (const words of sentences(plainWords(text))) {
+  const plain = plainWords(text)
+  lang ??= scriptLang(plain)
+  for (const words of sentences(plain)) {
     try {
       const u = new SpeechSynthesisUtterance(words)
       u.rate = rate
@@ -82,7 +127,7 @@ export function speak(text: string, rate: number, lang?: string, voice?: string)
   const at = hushes
   const go = () => {
     if (at !== hushes) return
-    const v = voice ? systemVoice(s, voice) : null
+    const v = voice ? systemVoice(s, voice, lang) : null
     for (const u of said) {
       try {
         if (v) u.voice = v

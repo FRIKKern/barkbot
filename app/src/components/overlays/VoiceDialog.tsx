@@ -14,8 +14,8 @@
 import {useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent} from 'react'
 import {Icon} from '../Composer'
 import {fit} from '../parts'
-import {systemVoice, voicesReady} from '../../chat/speak'
-import {SPEED, markedVoices, speedText, voices} from './data'
+import {greeting, systemVoice, voicesReady} from '../../chat/speak'
+import {SPEED, languageTags, markedVoices, speedText, voices} from './data'
 
 // The thumb is 20 wide; its left runs 0 .. track - 20 as the step runs 0 .. 15.
 const THUMB = 20
@@ -34,13 +34,16 @@ const speech = () => (typeof window !== 'undefined' && 'speechSynthesis' in wind
 type Props = {
   picked?: string
   speed?: number
+  /** The open bot's language (Japanese): Play greets in it, in a voice of it. Auto-detect: English, the page's voices. */
+  language?: string
   /** A voice picked: the row takes it. */
   onPick?: (voice: string) => void
   /** The slider moved: the row takes the new speed. */
   onSpeed?: (speed: number) => void
 }
 
-export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, onPick, onSpeed}: Props) {
+export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, onPick, onSpeed}: Props) {
+  const lang = language ? languageTags[language] : undefined
   const [voice, setVoice] = useState(picked)
   const [speed, setSpeed] = useState(startSpeed)
   const grid = useRef<HTMLDivElement>(null)
@@ -66,8 +69,9 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, onPick, on
     if (!s || typeof SpeechSynthesisUtterance === 'undefined') return
     if (playing === name) return stop()
     s.cancel()
-    const u = new SpeechSynthesisUtterance(`Hi, I'm ${name}.`)
+    const u = new SpeechSynthesisUtterance(greeting(name, lang))
     u.rate = speed
+    if (lang) u.lang = lang
     u.onend = u.onerror = () => {
       if (said.current !== u) return
       said.current = null
@@ -77,7 +81,7 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, onPick, on
     setPlaying(name)
     const say = () => {
       if (said.current !== u) return
-      const v = systemVoice(s, name)
+      const v = systemVoice(s, name, lang)
       if (v) u.voice = v
       s.speak(u)
     }
