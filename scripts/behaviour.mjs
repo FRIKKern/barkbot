@@ -45,6 +45,7 @@ import { retryAdopt } from './lib/retry-adopt.mjs';
 import { shiftEnter } from './lib/shift-enter.mjs';
 import { voiceInput } from './lib/voice-input.mjs';
 import { voiceLanguage } from './lib/voice-language.mjs';
+import { dictateKeys } from './lib/dictate-keys.mjs';
 import { settingsApply } from './lib/settings-apply.mjs';
 import { quietStream } from './lib/quiet-stream.mjs';
 import { settingsLive } from './lib/settings-live.mjs';
@@ -3171,6 +3172,9 @@ else {
 
   console.log('Behaviour · Start voice input listens in the Voice chat card\'s language (a fake recognizer, the live page)');
   await voiceLanguage({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore });
+
+  console.log('Behaviour · Command+D starts and stops voice input, and held it listens until let go (a fake recognizer, the live page)');
+  await dictateKeys({ check, precondition, ev, open, base, page, wait, until, stub, clearPrompt, host, session, freshStore });
 
   console.log('Behaviour · Send with Command+Enter and spell check act on Prompt and are kept (Settings > General, the live page)');
   await settingsApply({ check, precondition, ev, open, base, page, click, wait, until, stub, key, clearPrompt, host, session, freshStore });

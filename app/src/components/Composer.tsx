@@ -276,6 +276,38 @@ export function Composer({placeholder, onSend, disabled, start, beside, onDraft,
     r[how]()
   }
   useEffect(() => () => recognizer.current?.abort(), [])
+  // ⌘D does what a press on Start voice input does; held past half a second it listens until let go
+  // (push to talk). Repeats, an input method's keys, an open dialog, menu or list, and a box that
+  // cannot send do nothing. A Mac sends no D keyup while ⌘ is down, so letting go of ⌘ ends it too.
+  const voiceKeys = useRef<{startVoice: () => void; stopVoice: () => void; can: boolean}>({startVoice: () => {}, stopVoice: () => {}, can: false})
+  voiceKeys.current = {startVoice: () => startVoice(), stopVoice: () => stopVoice(), can: !!onSend && !disabled}
+  useEffect(() => {
+    let heldSince: number | null = null
+    const isD = (e: KeyboardEvent) => e.code === 'KeyD' || e.key.toLowerCase() === 'd'
+    const down = (e: KeyboardEvent) => {
+      if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.isComposing || e.defaultPrevented || !isD(e)) return
+      const v = voiceKeys.current
+      if (!v.can || document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
+      e.preventDefault() // the browser's bookmark shortcut never runs
+      if (e.repeat) return
+      heldSince = null
+      if (recognizer.current) return v.stopVoice()
+      v.startVoice()
+      if (recognizer.current) heldSince = performance.now()
+    }
+    const up = (e: KeyboardEvent) => {
+      if (heldSince === null || !(isD(e) || e.key === 'Meta')) return
+      const long = performance.now() - heldSince > 500
+      heldSince = null
+      if (long) voiceKeys.current.stopVoice()
+    }
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+    }
+  }, [])
   const startVoice = () => {
     const el = box.current
     if (!el || !onSend || disabled) return
