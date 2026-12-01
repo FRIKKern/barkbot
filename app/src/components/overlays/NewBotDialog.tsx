@@ -24,14 +24,27 @@ export function Shape({name, size}: {name: string; size: number}) {
 const BLANK = {name: '', shape: 'hex', colour: 'Blue'}
 let draft = BLANK
 
+// Looks no bot in the rail has, so a new bot is told apart at a glance: hex and Blue when free, else the
+// first free shape and colour pair in the grid's order; with every pair taken, the least used one.
+export function freshLooks(looks: {shape?: string; colour?: string}[]): {shape: string; colour: string} {
+  const used = new Map<string, number>()
+  for (const l of looks) if (l.shape && l.colour) used.set(`${l.shape} ${l.colour}`, (used.get(`${l.shape} ${l.colour}`) ?? 0) + 1)
+  const pairs = [{shape: BLANK.shape, colour: BLANK.colour}, ...shapeRows.flat().flatMap((shape) => colours.map(([colour]) => ({shape, colour})))]
+  let best = pairs[0]
+  for (const p of pairs) if ((used.get(`${p.shape} ${p.colour}`) ?? 0) < (used.get(`${best.shape} ${best.colour}`) ?? 0)) best = p
+  return best
+}
+
 // `pick`: the shape and colour it opens on (a gate scene passes its capture's, which wins over a draft).
 // `names`: the names of the bots already in the rail. A typed name that is one of them (trimmed, case
 // aside) says so in a quiet line under the field; Create stays on, as two bots may share a name.
-export function NewBotDialog({onClose, onCreate, pick, names = []}: {onClose?: () => void; onCreate?: CreateBot; pick?: {shape: string; colour: string}; names?: string[]}) {
+// `looks`: those bots' shapes and colours; a fresh open (no draft, no `pick`) starts on freshLooks.
+export function NewBotDialog({onClose, onCreate, pick, names = [], looks = []}: {onClose?: () => void; onCreate?: CreateBot; pick?: {shape: string; colour: string}; names?: string[]; looks?: {shape?: string; colour?: string}[]}) {
   const [name, setName] = useState(draft.name)
   const typed = name.trim().toLowerCase()
   const same = typed ? names.find((n) => n.trim().toLowerCase() === typed) : undefined
-  const keep = (d: Partial<typeof draft>) => (draft = {...draft, ...d})
+  // The draft holds what is on screen, so a name typed on a fresh open keeps its fresh looks too.
+  const keep = (d: Partial<typeof draft>) => (draft = {name, shape, colour, ...d})
   const [creating, setCreating] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
   // Barkpark did not say whether the bot was made: the line says so as it is, and Create stays off
@@ -59,8 +72,9 @@ export function NewBotDialog({onClose, onCreate, pick, names = []}: {onClose?: (
       setCreating(false)
     }
   }
-  const [shape, setShape] = useState(pick?.shape ?? draft.shape)
-  const [colour, setColour] = useState(pick?.colour ?? draft.colour)
+  const [start] = useState(() => pick ?? (draft === BLANK ? freshLooks(looks) : draft))
+  const [shape, setShape] = useState(start.shape)
+  const [colour, setColour] = useState(start.colour)
   const fill = colours.find(([c]) => c === colour)?.[1]
   return (
     <>

@@ -16,7 +16,7 @@ export async function createLost({ check, ev, stub, ids, live, until, wait, key,
     const sent = await looks();
     await typeName('X'); await press('star character shape'); await press('Red character color'); await wait(100);
     const tried = await looks();
-    check(`with the line shown after a record write with no answer (${when === 'after' ? 'it landed' : 'it never landed'}), typing into Bot name and pressing a shape or colour change nothing`, sent.name === name && sent.shape === 'hex character shape' && sent.colour === 'Blue character color' && JSON.stringify(tried) === JSON.stringify(sent), { sent, tried });
+    check(`with the line shown after a record write with no answer (${when === 'after' ? 'it landed' : 'it never landed'}), typing into Bot name and pressing a shape or colour change nothing`, sent.name === name && !!sent.shape && !!sent.colour && JSON.stringify(tried) === JSON.stringify(sent), { sent, tried });
     stub.dropPut = null;
     await press('Create');
     await until(async () => !(await dialog()), 10000, `${name}'s second Create`).catch(() => {});
