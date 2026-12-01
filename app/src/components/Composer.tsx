@@ -26,6 +26,11 @@ export const ATTACH_EVENT = 'barkbot:attach'
 const FOUR_AT_MOST = 'A message takes four pictures and files at most'
 // The picture viewer's box, given a picture or file by a drop or paste: it sends words alone.
 const WORDS_ONLY = 'This box sends words about the open picture only'
+// A paste of more words than this waits as a text file, so a long log does not flood Prompt.
+// Shift+Command+V pastes them as words anyway.
+const LONG_PASTE = 4000
+const PASTED_NAME = 'Pasted text.txt'
+const PASTED_AS_FILE = 'The pasted text waits as a file'
 
 // Start voice input dictates with the browser's own speech recognition: words heard so far show in
 // Prompt as they come (interim), final ones stay. Each event carries every result of the session.
@@ -178,6 +183,8 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
   const sends = useRef(0)
   // The words of the last message sent from this box: Up in an empty box brings them back to edit.
   const lastSent = useRef('')
+  // The last key pressed in Prompt was Shift+Command+V: its paste is taken as words.
+  const pasteAsWords = useRef(false)
   const unsentFrom = useRef(new WeakMap<object, number>())
   const back = <T extends object>(now: T[], sent: T[], n: number): T[] => {
     sent.forEach((x) => unsentFrom.current.set(x, n))
@@ -510,9 +517,21 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
             const names = files.map((f) => f.name)
             const justNames = text.split(/\r\n|\r|\n/).every((l) => !l.trim() || names.some((n) => l.trim() === n || l.trim().endsWith(`/${n}`)))
             if (files.length && justNames) { void add(files); return }
+            const asWords = pasteAsWords.current
+            pasteAsWords.current = false
+            if (text.length > LONG_PASTE && !asWords && onSend && !disabled && !wordsOnly) {
+              // add() reads, sizes and refuses it as any picked file; the line says where the words went.
+              const before = held.current
+              void add([new File([text], PASTED_NAME, {type: 'text/plain'})]).then(() => {
+                if (held.current > before) setNote((n) => [n, PASTED_AS_FILE].filter(Boolean).join('. '))
+              })
+              return
+            }
             if (text) document.execCommand('insertText', false, text)
           }}
           onKeyDown={(e) => {
+            // Shift+Command+V (Shift+Ctrl+V): the paste it starts goes in as words, however long.
+            pasteAsWords.current = e.shiftKey && (e.metaKey || e.ctrlKey) && !e.altKey && e.code === 'KeyV'
             if (wordsOnly && note === WORDS_ONLY) setNote(null)
             // Escape while dictating stops listening as a second press does (the words stay) and is
             // taken, so Shell's Escape leaves the details panel open.
