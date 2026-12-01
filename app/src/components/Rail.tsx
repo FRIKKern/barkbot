@@ -1,5 +1,5 @@
 // The rail: the main bot, the pinned bots, New Bot, Connect apps, the account (fixture rail, 0..88).
-import {useEffect, useRef, useState, type ReactNode} from 'react'
+import {useEffect, useRef, useState, type KeyboardEvent, type ReactNode} from 'react'
 import type {Scene} from './Shell'
 import {Icon} from './Composer'
 import {Face, type Looks} from './parts'
@@ -26,12 +26,28 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
   // Only ⌘1 to ⌘9: no key presses ⌘10, and it does not fit the hint box.
   const hint = (i: number) => (held && i < 9 ? `⌘${i + 1}` : undefined)
   // ⌘1 to ⌘9 pick the bot whose hint they are, in the hints' own order.
-  useCommandDigit([...(main ? [main] : []), ...others].map((b) => b.id), onPick)
+  const order = [...(main ? [main] : []), ...others].map((b) => b.id)
+  useCommandDigit(order, onPick)
+  // One Tab stop among the bot tiles, the open bot's (the first tile if none is open), so Tab leaves
+  // the rail in one step. Down and Up move the focus to the next and previous tile, Home and End to
+  // the first and last, no wrap; they open nothing. Enter or Space opens the focused bot as a press does.
+  const stop = order.includes(active) ? active : order[0]
+  const walk = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.nativeEvent.isComposing) return
+    const tiles = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('.rail-tile:not(.rail-me)')]
+    const at = tiles.indexOf(e.target as HTMLButtonElement)
+    if (at < 0) return
+    const last = tiles.length - 1
+    const to = ({ArrowDown: Math.min(last, at + 1), ArrowUp: Math.max(0, at - 1), Home: 0, End: last} as Record<string, number>)[e.key]
+    if (to === undefined) return
+    e.preventDefault()
+    tiles[to]?.focus()
+  }
   return (
-    <aside className="rail" aria-label="Bots">
+    <aside className="rail" aria-label="Bots" onKeyDown={walk}>
       <div className="rail-main">
         {main && (
-          <Tile id={main.id} shown={shown(main)} label={busy(main.id, `${shown(main)}, Main Bot`)} current={main.id === active} line={scene.previews?.[main.id]} onPick={onPick} unread={unread.includes(main.id)} hint={hint(0)}>
+          <Tile id={main.id} shown={shown(main)} label={busy(main.id, `${shown(main)}, Main Bot`)} current={main.id === active} line={scene.previews?.[main.id]} onPick={onPick} unread={unread.includes(main.id)} hint={hint(0)} stop={main.id === stop}>
             <span className="face face-main" />
             <span className="badge" role="img" aria-label="Main Bot" />
           </Tile>
@@ -41,7 +57,7 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
       <div className="rail-list" role="list" aria-label="Pinned Bots">
         {others.map((b, i) => (
           <div role="listitem" key={b.id}>
-            <Tile id={b.id} shown={shown(b)} label={busy(b.id, shown(b))} current={b.id === active} line={scene.previews?.[b.id]} onPick={onPick} unread={unread.includes(b.id)} hint={hint(main ? i + 1 : i)} looks={{shape: b.shape, colour: b.colour}}>
+            <Tile id={b.id} shown={shown(b)} label={busy(b.id, shown(b))} current={b.id === active} line={scene.previews?.[b.id]} onPick={onPick} unread={unread.includes(b.id)} hint={hint(main ? i + 1 : i)} stop={b.id === stop} looks={{shape: b.shape, colour: b.colour}}>
               <Face size={34} shape={b.shape} colour={b.colour} />
             </Tile>
           </div>
@@ -69,7 +85,7 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
 }
 
 // A bot's tile; the pointer on it brings up the bot's chat preview (oracle-hover-bot-tile-2).
-function Tile({id, shown, label, current, line, onPick, unread, hint, looks, children}: {id: string; shown: string; label: string; current?: boolean; line?: string; onPick?: (id: string) => void; unread?: boolean; hint?: string; looks?: Looks; children: ReactNode}) {
+function Tile({id, shown, label, current, line, onPick, unread, hint, stop, looks, children}: {id: string; shown: string; label: string; current?: boolean; line?: string; onPick?: (id: string) => void; unread?: boolean; hint?: string; stop?: boolean; looks?: Looks; children: ReactNode}) {
   const h = useHover()
   const ref = useRef<HTMLButtonElement>(null)
   // With many bots the list scrolls: the open bot's tile is brought into view, as after ⌘ and a digit.
@@ -78,7 +94,7 @@ function Tile({id, shown, label, current, line, onPick, unread, hint, looks, chi
   }, [current])
   return (
     <>
-      <button ref={ref} className="rail-tile" aria-label={label} aria-current={current ? 'page' : undefined} onClick={() => onPick?.(id)} {...h.on}>
+      <button ref={ref} className="rail-tile" aria-label={label} aria-current={current ? 'page' : undefined} tabIndex={stop ? 0 : -1} onClick={() => onPick?.(id)} {...h.on}>
         {children}
         {unread && <span className="unread" role="status" aria-label="Unread activity" />}
         {hint && <span className="rail-hint">{hint}</span>}
