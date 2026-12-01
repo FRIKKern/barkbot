@@ -64,9 +64,13 @@ async function keep(f: Frame, ours: (id: string) => Promise<boolean>): Promise<s
   return ''
 }
 
+// One judge for every open fleet stream, made on first use: the bot records it reads are read once
+// per 10 s however many streams (tabs, reconnects) are open, not again on each one's first frame.
+let judge: ((id: string) => Promise<boolean>) | null = null
+
 /** Barkpark's fleet stream, cut as above. */
 export function ourFleet(up: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
-  const ours = ourSessions()
+  const ours = (judge ??= ourSessions())
   const dec = new TextDecoder()
   const enc = new TextEncoder()
   let rest = ''

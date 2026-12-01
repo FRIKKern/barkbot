@@ -177,6 +177,7 @@ import { fleetRetry } from './lib/fleet-retry.mjs';
 import { fleetNotEvents } from './lib/fleet-not-events.mjs';
 import { fleetWake } from './lib/fleet-wake.mjs';
 import { fleetTabs } from './lib/fleet-tabs.mjs';
+import { fleetOneRead } from './lib/fleet-one-read.mjs';
 import { askLetters } from './lib/ask-letters.mjs';
 import { answerBound } from './lib/answer-bound.mjs';
 import { askArrows } from './lib/ask-arrows.mjs';
@@ -1892,8 +1893,13 @@ else {
   await createShape({ check, precondition, ev, stub });
   await uploadShape({ check, precondition, ev, stub, session: SESSION });
   await ownSessionComposer({ check, precondition, ev, open, base, until, key, page, wait, stub, hostId: HOST_ID });
-  await ownFleet({ check, precondition, base, stub, session: SESSION, hostId: HOST_ID });
+  // Every fleet stream shares one judge (server/fleet.ts): fleetOneRead first, on a judge left
+  // stale; fleetCursor next, on a fresh good read; ownFleet last, and its last read (our computer
+  // revoked) is let go stale before the pages after it open fleet streams of their own.
+  await fleetOneRead({ check, precondition, base, stub, session: SESSION });
   await fleetCursor({ check, precondition, base, stub, session: SESSION });
+  await ownFleet({ check, precondition, base, stub, session: SESSION, hostId: HOST_ID });
+  await wait(10500);
   await hostsUnread({ check, ev, base, until, wait, stub, page });
   await pictureTwice({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
   await pictureViewer({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
