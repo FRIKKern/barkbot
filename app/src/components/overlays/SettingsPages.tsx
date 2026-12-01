@@ -9,8 +9,8 @@ import {Bar, DescRow, Group, PillButton, PlainRow, Select, Switch, info} from '.
 
 /** What a page draws from the live page: `seen`, when Barkpark last heard from the bot's computer;
  *  `computerName`, the name Barkpark lists for that computer; `onApps`, Permissions' Open apps
- *  (Settings closes and Connect apps opens). */
-export type PageProps = {seen?: string | null; computerName?: string | null; onApps?: () => void}
+ *  (Settings closes and Connect apps opens); `live`, true on the live page (not a gate scene). */
+export type PageProps = {seen?: string | null; computerName?: string | null; onApps?: () => void; live?: boolean}
 
 // The device's line: "Computer · Last opened 13 minutes ago" from the computer's last_seen_at. With no
 // computer, or one never heard from, the time is a placeholder of the captured length, never made up.
