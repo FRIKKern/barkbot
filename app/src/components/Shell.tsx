@@ -94,6 +94,9 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   // conversation details there still opens it, until the window is widened or narrowed again.
   const narrow = useNarrow()
   const [narrowOpen, setNarrowOpen] = useState(false)
+  // Under 600 the rail is a drawer (styles/phone.css): the Bots button opens it; a pick, the
+  // backdrop or Escape closes it. 600 and up never draw the button, so this stays false there.
+  const [railOpen, setRailOpen] = useState(false)
   useEffect(() => setNarrowOpen(false), [narrow])
   const panelOpen = narrow ? narrowOpen : wanted
   const setPanelOpen = (open: (o: boolean) => boolean) => (narrow ? setNarrowOpen : setWanted)(open)
@@ -114,11 +117,15 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
       if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
       // A bot's chat preview (the pointer on its rail tile) is a dialog that takes no keys.
       if (document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
+      if (railOpen) {
+        setRailOpen(false)
+        return
+      }
       closePanel()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [closePanel])
+  }, [closePanel, railOpen])
   // The Voice chat card's values as the person picked them (a pick in its picker changes the row).
   const [voice, setVoice] = useState(start.voice)
   const [picked, setPicked] = useState<string | undefined>(undefined)
@@ -191,18 +198,25 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
     void copyText(text, shareHtml(said, shown)).then((ok) => say(ok ? 'Copied' : 'Could not copy'))
   }
   const pick = (id: string) => {
+    setRailOpen(false)
     setPicked(id)
     onPickBot?.(id)
   }
+  const railUnread = [...new Set([...unreadBots, ...unread])]
   return (
     <OpenViewer.Provider value={setViewing}>
-      <div className="app" data-panel={panelOpen ? 'open' : 'closed'} data-narrow-open={narrow && narrowOpen ? '' : undefined} data-viewing={viewing ? '' : undefined}>
-        <Rail scene={scene} onPick={pick} working={workingBots} unread={[...new Set([...unreadBots, ...unread])]} names={names} />
+      <div className="app" data-panel={panelOpen ? 'open' : 'closed'} data-narrow-open={narrow && narrowOpen ? '' : undefined} data-viewing={viewing ? '' : undefined} data-rail-open={railOpen ? '' : undefined}>
+        <Rail scene={scene} onPick={pick} working={workingBots} unread={railUnread} names={names} />
+        {railOpen && <div className="rail-backdrop" onClick={() => setRailOpen(false)} />}
 
         {/* The transcript (Transcript.tsx) is the oracle's role=log, named "Conversation transcript" and
             focusable (tabindex 0); <main> is unnamed, as on the oracle (oracle-main-1280: main i46, log i64). */}
         <main className="convo">
           <header className="convo-head">
+            <button className="bots-button" aria-label={railUnread.length ? 'Bots, Unread activity' : 'Bots'} aria-expanded={railOpen} onClick={() => setRailOpen((o) => !o)}>
+              <Icon d="M2.5 4h11M2.5 8h11M2.5 12h11" />
+              {railUnread.length > 0 && <span className="bots-dot" />}
+            </button>
             {active && (
               <button ref={pillRef} className="bot-pill" aria-label="View conversation details" aria-expanded={panelOpen} onClick={() => setPanelOpen((o) => !o)}>
                 <FacePicture size={24} shape={openBot?.shape} colour={openBot?.colour} />

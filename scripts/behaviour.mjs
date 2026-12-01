@@ -63,6 +63,7 @@ import { popupOpens } from './lib/popup-opens.mjs';
 import { railMain } from './lib/rail-main.mjs';
 import { prefsShape } from './lib/prefs-shape.mjs';
 import { railMany } from './lib/rail-many.mjs';
+import { railPhone } from './lib/rail-phone.mjs';
 import { pillLongName } from './lib/pill-long-name.mjs';
 import { railReads } from './lib/rail-reads.mjs';
 import { tabTitle } from './lib/tab-title.mjs';
@@ -1008,6 +1009,8 @@ else {
   await cmdHintsTen({ check, precondition, ev, wait, windowFocus, page });
   // Fourteen bots in a 720-tall window: the list scrolls and the foot stays on screen; three draw as captured (rail-many.mjs).
   await railMany({ check, precondition, ev, wait, until, page, show: async (n) => { stub.prefs.set('barkbot.bots', { ids: [main, ...many.slice(0, n - 1)] }); await showing('Kept Name'); } });
+  // A 390-wide phone: the rail folds behind the Bots button; a press opens it, a tile press picks and folds it (rail-phone.mjs).
+  await railPhone({ check, precondition, ev, click, wait, until, page, show: async (n) => { stub.prefs.set('barkbot.bots', { ids: [main, ...many.slice(0, n - 1)] }); await showing('Kept Name'); } });
   // A 120-character bot name: the pill stops short of Share and the name ends in an ellipsis (pill-long-name.mjs).
   const mainRecord = stub.prefs.get(KEY);
   stub.prefs.set('barkbot.bots', { ids: [main] });
@@ -1992,8 +1995,8 @@ else {
   // The failure line goes once the bot starts its next turn (a send from another tab, a retry that works).
   say('turn_started'); say('item_started', textItem); say('text_delta', { native: { delta: 'It works now.' } }); say('item_completed', textItem); say('turn_completed');
   await until(async () => (await replies()).length > 3, 5000, 'the next turn\'s reply').catch(() => {});
-  const after = { replies: await replies(), line: await ev(() => document.querySelector('.chat-error')?.textContent ?? null) };
-  check('an error event then a turn_started and a reply leave no failure line (control: the line showed before, and a refused answer\'s line stays)', /failed on purpose/.test(cutShort.line ?? '') && after.replies.length === 4 && after.replies[3] === 'It works now.' && after.line === null, after);
+  const retried = { replies: await replies(), line: await ev(() => document.querySelector('.chat-error')?.textContent ?? null) };
+  check('an error event then a turn_started and a reply leave no failure line (control: the line showed before, and a refused answer\'s line stays)', /failed on purpose/.test(cutShort.line ?? '') && retried.replies.length === 4 && retried.replies[3] === 'It works now.' && retried.line === null, retried);
 
   // The bot's own summary of the turn (Barkpark #26296: event runtime, kind status, once a turn
   // after turn_started and before the first text): the working line says it, as plain words.

@@ -1,0 +1,15 @@
+/* A phone (under 600): the conversation takes the whole width. The rail is a drawer over its left
+   edge, opened by the round Bots button at the header's left (Shell.tsx railOpen, data-rail-open)
+   over a dimmed backdrop. Not captured on the oracle (no state under 720); 600 and up are untouched. */
+.bots-button, .rail-backdrop { display: none; }
+@media (max-width: 599.98px) {
+  .app { grid-template-columns: minmax(0, 1fr) auto; }
+  .rail { position: fixed; z-index: 15; top: 0; bottom: 0; left: 0; width: var(--rail); transform: translateX(-100%); visibility: hidden; transition: transform 200ms var(--ease-panel), visibility 0s 200ms; }
+  .app[data-rail-open] .rail { transform: none; visibility: visible; transition: transform 200ms var(--ease-panel); }
+  .app[data-rail-open] .rail-backdrop { display: block; position: fixed; z-index: 14; inset: 0; background: rgb(0 0 0 / 0.5); }
+  .bots-button { position: absolute; top: 12px; left: 12px; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 9999px; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--wash-06); color: var(--ink); pointer-events: auto; }
+  .bots-dot { position: absolute; top: 2px; right: 2px; width: 8px; height: 8px; border-radius: 9999px; background: var(--unread); }
+  .viewer { left: 0; }
+  .composer-menu { left: 15.5px; }
+}
+@media (prefers-reduced-motion: reduce) { .rail, .app[data-rail-open] .rail { transition: none; } }
