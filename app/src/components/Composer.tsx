@@ -86,7 +86,7 @@ const holds = (a: Held, b: Held) => a.text === b.text && sameAll(a.pictures, b.p
  *  `onDraft`: told what the box holds when it goes (another bot picked), or null if it is empty. */
 // `sendWithCmd` (Settings > General, Send with ⌘↵): Enter adds a line and Command+Enter sends.
 // `spellCheck` false (Check spelling while typing off): Prompt is not spell checked.
-export function Composer({placeholder, onSend, disabled, start, beside, onDraft, sendWithCmd, spellCheck}: {placeholder: string; onSend?: OnSend; disabled?: boolean; start?: ComposerStart; beside?: (why: string) => string; onDraft?: (draft: ComposerStart | null) => void; sendWithCmd?: boolean; spellCheck?: boolean}) {
+export function Composer({placeholder, onSend, disabled, start, beside, onDraft, sendWithCmd, spellCheck, lang}: {placeholder: string; onSend?: OnSend; disabled?: boolean; start?: ComposerStart; beside?: (why: string) => string; onDraft?: (draft: ComposerStart | null) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string}) {
   const box = useRef<HTMLDivElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState(!!start?.draft)
@@ -294,7 +294,8 @@ export function Composer({placeholder, onSend, disabled, start, beside, onDraft,
     const r = new Rec()
     r.continuous = true
     r.interimResults = true
-    r.lang = navigator.language
+    // The open bot's Voice chat language (its BCP-47 tag); none (Auto-detect) keeps the browser's.
+    r.lang = lang || navigator.language
     r.onresult = (e) => {
       const heard = Array.from(e.results, (x) => x[0]?.transcript ?? '').join('').trim()
       if (!placed && fresh && heard) {

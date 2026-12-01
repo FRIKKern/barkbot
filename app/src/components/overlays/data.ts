@@ -76,6 +76,39 @@ export const languages = [
   'Vietnamese',
 ]
 
+// Each language's BCP-47 tag, as Start voice input asks the speech recognizer for it. Auto-detect has
+// none: the recognizer keeps the browser's own language.
+export const languageTags: Record<string, string> = {
+  English: 'en-US',
+  'Arabic (Egypt)': 'ar-EG',
+  'Arabic (Saudi Arabia)': 'ar-SA',
+  'Arabic (United Arab Emirates)': 'ar-AE',
+  Bengali: 'bn-IN',
+  Catalan: 'ca-ES',
+  'Chinese (Simplified)': 'zh-CN',
+  Danish: 'da-DK',
+  Dutch: 'nl-NL',
+  Finnish: 'fi-FI',
+  French: 'fr-FR',
+  German: 'de-DE',
+  Hindi: 'hi-IN',
+  Hungarian: 'hu-HU',
+  Indonesian: 'id-ID',
+  Italian: 'it-IT',
+  Japanese: 'ja-JP',
+  Korean: 'ko-KR',
+  Polish: 'pl-PL',
+  'Portuguese (Brazil)': 'pt-BR',
+  'Portuguese (Portugal)': 'pt-PT',
+  Russian: 'ru-RU',
+  'Spanish (Mexico)': 'es-MX',
+  'Spanish (Spain)': 'es-ES',
+  Swedish: 'sv-SE',
+  Thai: 'th-TH',
+  Turkish: 'tr-TR',
+  Vietnamese: 'vi-VN',
+}
+
 // oracle-new-bot-dialog: 13 shapes in rows of 5, 5, 3; 11 colours in rows of 6, 5. The oracle
 // opened with hex and Blue picked. Swatch colours are the captured backgrounds (Black shows white
 // on the dark sheet).
