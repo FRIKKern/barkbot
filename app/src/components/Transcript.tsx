@@ -5,6 +5,7 @@ import type {Answers, Ask, Bubble, Working} from '../chat/useConversation'
 import {filler} from '../chat/turn'
 import {AnsweredCard, FileCard, PictureTiles, QuestionCard, scenePictureName} from './Cards'
 import {numberSame} from './fileNumbers'
+import {markSeen, readSeen} from '../chat/seen'
 
 /** A message as lengths only (O2): what a gate scene holds (gate/transcripts.ts). */
 export type SceneBubble = {role: 'user' | 'assistant'; paras: {len: number; height?: number; marks?: {tag: 'strong' | 'code'; len: number}[]}[]}
@@ -361,11 +362,13 @@ const timeOf = (iso: string): string | null => {
 // `of`: the live page's bot and the computer its next new conversation is made on (index.tsx's
 // chat.host.id, which startChat sends), as data-bot-id / data-host-id. scripts/turn-live.mjs reads
 // them before a first message, which no stream can check yet (V1).
+// `conversation`: the live page's conversation id. Replies stored after the last row you saw there
+// (chat/seen.ts) get a New line above the first of them, until you send or pick another bot.
 // A sent file opens at the route its id names, with its shown name for the download's header
 // (routes/api/chat.$id.attachments.$aid.ts takes a name only when it is plainly safe).
 export const opened = (url: string | null, name: string) => (url ? `${url}?name=${encodeURIComponent(name)}` : null)
 
-export function Transcript({bot, startedAt, bubbles, working, error, picture, ask, onAnswer, onChoose, lift = 0, of}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; error: string | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; lift?: number; of?: {botId: string; hostId: string}}) {
+export function Transcript({bot, startedAt, bubbles, working, error, picture, ask, onAnswer, onChoose, lift = 0, of, conversation}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; error: string | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; lift?: number; of?: {botId: string; hostId: string}; conversation?: string | null}) {
   const box = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   const below = Math.max(0, -lift)
@@ -378,10 +381,60 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
   const [fresh, setFresh] = useState(false)
   const seen = useRef<string | undefined>(undefined)
   const jumping = useRef(false)
+  // The New line: `before` is the seq kept as seen when this conversation opened (read once, before
+  // this page marks any); `line` the key of the first stored reply past it. A reply that comes while
+  // the page is open is a live bubble the row only claims (its key is not seq-…), so it gets none.
+  const before = useRef<number | null>(null)
+  const sent = useRef(false)
+  const placed = useRef(false)
+  const [line, setLine] = useState<string | null>(null)
+  const latest = useRef(bubbles)
+  latest.current = bubbles
+  useEffect(() => {
+    before.current = conversation ? readSeen(conversation) : null
+    sent.current = false
+    placed.current = false
+    setLine(null)
+    if (!conversation) return
+    const shown = () => {
+      const top = Math.max(-1, ...latest.current.map((b) => b.seq ?? -1))
+      if (top >= 0) markSeen(conversation, top)
+    }
+    document.addEventListener('visibilitychange', shown)
+    return () => document.removeEventListener('visibilitychange', shown)
+  }, [conversation])
+  useEffect(() => {
+    if (!conversation) return
+    // A message you sent from this page (a bubble of yours not from a stored row): the line goes.
+    if (!sent.current && bubbles.some((b) => b.role === 'user' && !b.key.startsWith('seq-'))) {
+      sent.current = true
+      setLine(null)
+    }
+    if (!sent.current && before.current !== null) {
+      const from = before.current
+      const first = bubbles.find((b) => b.role === 'assistant' && !b.answered && b.key.startsWith('seq-') && (b.seq ?? -1) > from)
+      if (first) setLine((l) => l ?? first.key)
+    }
+    const top = Math.max(-1, ...bubbles.map((b) => b.seq ?? -1))
+    if (top >= 0) markSeen(conversation, top)
+  }, [bubbles, conversation])
   useLayoutEffect(() => {
     const el = box.current
-    if (el && pinned.current) pin(el)
-  }, [bubbles, working, error, ask])
+    if (!el || !pinned.current) return
+    // New replies taller than the window: open with the New line near the top, not at the end.
+    const rule = line && !placed.current ? el.querySelector<HTMLElement>('.new-line') : null
+    if (rule) {
+      const top = el.scrollTop + rule.getBoundingClientRect().top - el.getBoundingClientRect().top
+      if (el.scrollHeight - top > el.clientHeight) {
+        placed.current = true
+        pinned.current = false
+        el.scrollTop = Math.max(0, top - 12)
+        setAtEnd(false)
+        return
+      }
+    }
+    pin(el)
+  }, [bubbles, working, error, ask, line])
   useEffect(() => {
     const last = bubbles.at(-1)
     if (pinned.current) seen.current = last?.key
@@ -442,6 +495,11 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
           const attached = hasAttachments(b)
           return (
             <Fragment key={b.key}>
+              {b.key === line && (
+                <div className="new-line" role="separator" aria-label="New messages">
+                  <span>New</span>
+                </div>
+              )}
               {time && (
                 <div className="time-row time-later">
                   <time dateTime={time}>{timeOf(time)}</time>
