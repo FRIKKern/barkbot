@@ -33,6 +33,7 @@ import { looksGroups } from './lib/looks-groups.mjs';
 import { librarySearch } from './lib/library-search.mjs';
 import { panelEscape } from './lib/panel-escape.mjs';
 import { previewKeys } from './lib/preview-keys.mjs';
+import { focusTips } from './lib/focus-tips.mjs';
 import { settingsOpens } from './lib/settings-opens.mjs';
 import { forcedColors } from './lib/forced-colors.mjs';
 import { connectFilter } from './lib/connect-filter.mjs';
@@ -623,6 +624,10 @@ await forcedColors({ check, precondition, ev, open, base, until, wait, page });
 // ── Escape and Command+comma still work while a bot's chat preview is up (tips.tsx Preview) ──
 console.log("Behaviour · Escape and Command+comma work while a bot's chat preview is up");
 await previewKeys({ check, precondition, ev, open, base, until, key, wait, page, mouse });
+
+// ── Tooltips show while the keyboard has their control, not only under the pointer (lib/focus-tips.mjs) ──
+console.log('Behaviour · Tab to a rail or composer control shows its tooltip');
+await focusTips({ check, precondition, ev, open, base, click, wait, until, windowFocus, page });
 
 // ── Connect apps: the search and a category narrow the apps shown (oracle-connect-apps) ──
 console.log('Behaviour · Connect apps search and categories narrow the list (oracle-connect-apps)');

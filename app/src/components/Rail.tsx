@@ -90,7 +90,7 @@ function Tile({id, shown, label, current, line, onPick, unread, hint, children}:
 
 // New Bot, Connect apps: a round icon whose name shows above it on hover (oracle-hover-new-bot, -connect-apps).
 function IconTip({label, children}: {label: string; children: ReactNode}) {
-  const h = useHover()
+  const h = useHover({focus: true})
   return (
     <>
       <button className="rail-icon" aria-label={label} {...h.on}>

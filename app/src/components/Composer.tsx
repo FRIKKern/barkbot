@@ -530,7 +530,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
 }
 
 function Round({label, area, tip, voice, popup, pressed, onClick, children}: {label: string; area: string; tip?: ReactNode; voice?: boolean; popup?: 'menu'; pressed?: boolean; onClick?: () => void; children: ReactNode}) {
-  const h = useHover()
+  const h = useHover({focus: true})
   return (
     <>
       <button className={`round round-${area}${voice ? ' voice' : ''}`} aria-label={label} aria-haspopup={popup} aria-pressed={pressed} onMouseDown={(e) => e.preventDefault()} onClick={onClick} {...h.on}>

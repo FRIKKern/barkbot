@@ -12,12 +12,20 @@ import {createPortal} from 'react-dom'
 
 type Box = {left: number; top: number; right: number; bottom: number; width: number}
 
-// Spread `on` onto the control; `box` is its rectangle while the pointer is over it.
-export function useHover() {
+// Spread `on` onto the control; `box` is its rectangle while the pointer is over it. With `focus`,
+// also while the keyboard has it (:focus-visible, so a click that focuses brings nothing extra);
+// a bot tile's preview stays on the pointer only.
+export function useHover({focus = false}: {focus?: boolean} = {}) {
   const [box, setBox] = useState<Box | null>(null)
+  const show = (e: {currentTarget: Element}) => setBox(e.currentTarget.getBoundingClientRect())
+  const hide = () => setBox(null)
   const on = {
-    onMouseEnter: (e: {currentTarget: Element}) => setBox(e.currentTarget.getBoundingClientRect()),
-    onMouseLeave: () => setBox(null),
+    onMouseEnter: show,
+    onMouseLeave: hide,
+    ...(focus && {
+      onFocus: (e: {currentTarget: Element}) => e.currentTarget.matches(':focus-visible') && show(e),
+      onBlur: hide,
+    }),
   }
   return {box, on}
 }
