@@ -68,8 +68,9 @@ export function notifyReply(bot: string, text: string, onOpen: () => void) {
   if (first) show(bot, bot, first, onOpen, true)
 }
 
-/** One ask heard live (the bot halts until someone answers): its question, or what it asks to do. */
+/** One ask heard live (the bot halts until someone answers): its question, or what it asks to do.
+ *  Shown when away as a reply is: a hidden page, or a visible one whose window lacks focus. */
 export function notifyAsk(bot: string, ask: {what: string; questions?: {question: string}[]}, onOpen: () => void) {
   const q = ask.questions?.[0]?.question
-  show(bot, `${bot} is waiting for you`, q ? oneLine(q) : `Asks to ${ask.what}`, onOpen)
+  show(bot, `${bot} is waiting for you`, q ? oneLine(q) : `Asks to ${ask.what}`, onOpen, true)
 }

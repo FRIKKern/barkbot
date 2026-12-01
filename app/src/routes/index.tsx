@@ -484,7 +484,7 @@ function Home({chat, previews, state, working, unread, onOpened, unsaved, onPick
     }
   }, [convo.bubbles])
   // An ask heard live (a question card or Allow/Deny: the bot halts until someone answers) while the
-  // page is hidden says so once per ask; one read back from storage on load never does.
+  // page is away (hidden, or its window lacks focus) says so once per ask; a stored one read on load never does.
   const toldAsks = useRef(new Set<string>())
   useEffect(() => {
     const a = convo.ask
