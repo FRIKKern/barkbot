@@ -1,0 +1,50 @@
+// Share puts two forms on the clipboard as one item: the plain text (chat/share.ts shareText) and an
+// HTML form in which a reply's markdown is drawn as the transcript draws it, so a paste into Mail or
+// Docs keeps its bold, lists and code. A reply holding '<script>' pastes as words, never a tag.
+// Control: with no ClipboardItem in the page, Share writes the text alone, the same text.
+// Run on the live page against the stand-in Barkpark (behaviour.mjs, right after shareCopy).
+export async function shareRich({ check, precondition, ev, open, base, until, stub }) {
+  stub.rows = [
+    { seq: 1, role: 'user', source_markdown: 'rich question', inserted_at: '2026-11-30T10:00:00Z' },
+    { seq: 2, role: 'assistant', source_markdown: 'a **b** word\n\n- one\n- two\n\nrun `c` now\n\nnot a <script>alert(1)</script> tag', inserted_at: '2026-11-30T10:01:00Z' },
+  ];
+  // A stub clipboard: write() records each item's types and their text; writeText() records the text.
+  const stubClipboard = (rich) => ev(async (r) => {
+    window.__items = [];
+    window.__texts = [];
+    if (!r) Object.defineProperty(window, 'ClipboardItem', { configurable: true, writable: true, value: undefined });
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      write: async (items) => { window.__items.push(await Promise.all(items.map(async (it) => Object.fromEntries(await Promise.all(it.types.map(async (t) => [t, await (await it.getType(t)).text()])))))); },
+      writeText: (t) => { window.__texts.push(t); return Promise.resolve(); },
+    } });
+    return typeof window.ClipboardItem;
+  }, rich);
+  const press = () => ev(() => document.querySelector('header.convo-head button.share')?.click());
+  const look = () => ev(() => ({ items: window.__items ?? null, texts: window.__texts ?? null, tip: document.querySelector('.tip[role=tooltip]')?.textContent ?? null }));
+  const run = async (rich) => {
+    await open(`${base}/`);
+    await until(async () => /not a <script>/.test(await ev(() => document.body.innerText)), 30000, 'the stored rows').catch(() => {});
+    precondition('the stored rows are on the page', /not a <script>/.test(await ev(() => document.body.innerText)), {});
+    const kind = await stubClipboard(rich);
+    if (rich) precondition('the page has ClipboardItem', kind === 'function', { kind });
+    await press();
+    await until(async () => (await look()).tip !== null, 3000, 'the share note').catch(() => {});
+    return look();
+  };
+
+  const rich = await run(true);
+  const plain = await run(false);
+  const item = rich.items?.[0]?.[0] ?? {};
+  const html = item['text/html'] ?? '';
+  const text = plain.texts?.[0] ?? null;
+  check('Share writes one item with text/plain equal to the text alone and text/html holding <strong>, <li> and <code>, the names in bold, and no <script> for a reply holding one',
+    rich.items?.length === 1 && rich.items[0].length === 1 && rich.texts?.length === 0 && rich.tip === 'Copied'
+      && typeof text === 'string' && item['text/plain'] === text
+      && html.includes('<strong>b</strong>') && html.includes('<li>one</li>') && html.includes('<code>c</code>')
+      && /<strong>You, [^<]+:<\/strong>/.test(html) && !/<script/i.test(html) && html.includes('&lt;script&gt;'),
+    { rich, html, text });
+  check('control: with no ClipboardItem, Share writes the text alone and shows Copied',
+    plain.items?.length === 0 && plain.texts?.length === 1 && /^You, .+:\nrich question\n\n.+, .+:\na \*\*b\*\* word/.test(text ?? '') && plain.tip === 'Copied', plain);
+
+  stub.rows = [];
+}

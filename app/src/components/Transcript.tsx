@@ -83,7 +83,7 @@ const heightStyle = (h?: number) => (h ? {height: h, overflow: 'hidden' as const
 // (wiki/Bash_(Unix_shell)) but ends before a ) it did not open, as in "(see https://example.com/a)".
 // An italic or struck mark needs a word edge outside it and no space just inside, so snake_case_name,
 // a_b_c and the lone * in "2 * 3" stay text.
-const MARK = /(\\[!-\/:-@\[-`{-~]|\*\*[^*]+\*\*|(?<![\w*])\*[^*\s](?:[^*\n]*[^*\s])?\*(?![\w*])|(?<!\w)_[^_\s](?:[^_\n]*[^_\s])?_(?!\w)|(?<![\w~])~~[^~\s](?:[^~\n]*[^~\s])?~~(?![\w~])|`[^`]+`|!\[[^\]\n]*\]\([^)\s]+\)|\[[^\]\n]+\]\([^)\s]+\)|<https?:\/\/[^\s<>]+>|https?:\/\/(?:[^\s<>()]|\([^\s<>()]*\))*(?:[^\s<>().,;:!?'"]|\([^\s<>()]*\)))/
+export const MARK = /(\\[!-\/:-@\[-`{-~]|\*\*[^*]+\*\*|(?<![\w*])\*[^*\s](?:[^*\n]*[^*\s])?\*(?![\w*])|(?<!\w)_[^_\s](?:[^_\n]*[^_\s])?_(?!\w)|(?<![\w~])~~[^~\s](?:[^~\n]*[^~\s])?~~(?![\w~])|`[^`]+`|!\[[^\]\n]*\]\([^)\s]+\)|\[[^\]\n]+\]\([^)\s]+\)|<https?:\/\/[^\s<>]+>|https?:\/\/(?:[^\s<>()]|\([^\s<>()]*\))*(?:[^\s<>().,;:!?'"]|\([^\s<>()]*\)))/
 const web = (url: string) => /^https?:\/\//i.test(url)
 const link = (href: string, words: string, key: number) => (
   <a key={key} href={href} target="_blank" rel="noopener noreferrer">
@@ -126,7 +126,7 @@ const HR = /^\s*(-{3,}|\*{3,})\s*$/
 const QUOTE = /^\s*>(?: (.*))?$/
 const cells = (line: string) => line.trim().slice(1, -1).split('|').map((c) => c.trim())
 // Paragraphs part at a blank line; a run of "- " or "1. " lines is a list; a ``` fence keeps its lines.
-function blocks(text: string): Block[] {
+export function blocks(text: string): Block[] {
   const out: Block[] = []
   const lines = text.split('\n')
   let para: {kind: 'p'; text: string} | null = null

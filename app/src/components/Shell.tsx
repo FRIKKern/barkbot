@@ -15,7 +15,7 @@ import {OpenViewer, Viewer, type Viewing} from './Viewer'
 import type {LookField} from '../chat/looks'
 import type {Voice, VoiceField} from '../chat/voice'
 import type {Bubble} from '../chat/useConversation'
-import {copyText, shareText} from '../chat/share'
+import {copyText, shareHtml, shareText} from '../chat/share'
 import {Tooltip} from './tips'
 
 /** A bot as the page knows it: by its id; the name is only its label, so two bots may share one.
@@ -174,20 +174,21 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
       setLookNote(`The new look was not saved, so the old one is back: ${e.message}`)
     })
   }
-  // Share: the open conversation as text on the clipboard (chat/share.ts), and a short line under
-  // the button saying what happened. With no message yet nothing is copied.
+  // Share: the open conversation as text, and as formatted text beside it, on the clipboard
+  // (chat/share.ts), and a short line under the button saying what happened. With no message yet nothing is copied.
   const [shareNote, setShareNote] = useState<{box: DOMRect; text: string} | null>(null)
   const shareTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(shareTimer.current), [])
   const share = (button: HTMLElement) => {
-    const text = shareText(library?.bubbles ?? talk?.bubbles ?? [], shown)
+    const said = library?.bubbles ?? talk?.bubbles ?? []
+    const text = shareText(said, shown)
     const say = (note: string) => {
       clearTimeout(shareTimer.current)
       setShareNote({box: button.getBoundingClientRect(), text: note})
       shareTimer.current = setTimeout(() => setShareNote(null), 1500)
     }
     if (!text) return say('Nothing to share yet')
-    void copyText(text).then((ok) => say(ok ? 'Copied' : 'Could not copy'))
+    void copyText(text, shareHtml(said, shown)).then((ok) => say(ok ? 'Copied' : 'Could not copy'))
   }
   const pick = (id: string) => {
     setPicked(id)

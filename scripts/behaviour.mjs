@@ -123,6 +123,7 @@ import { pastePlain } from './lib/paste-plain.mjs';
 import { pasteCells } from './lib/paste-cells.mjs';
 import { libraryItems } from './lib/library-items.mjs';
 import { shareCopy } from './lib/share-copy.mjs';
+import { shareRich } from './lib/share-rich.mjs';
 import { headerThrough } from './lib/header-through.mjs';
 import { shareFallback } from './lib/share-fallback.mjs';
 import { openWork } from './lib/open-work.mjs';
@@ -1815,6 +1816,7 @@ else {
   await waitingRows({ check, precondition, ev, open, base, until, stub });
   await libraryItems({ check, precondition, ev, open, base, until, stub, click, page, session: SESSION });
   await shareCopy({ check, precondition, ev, open, base, until, stub, session: SESSION });
+  await shareRich({ check, precondition, ev, open, base, until, stub });
   await headerThrough({ check, precondition, ev, open, base, until, stub });
   await shareFallback({ check, precondition, ev, open, base, until, stub });
   await fileNumbers({ check, precondition, ev, open, base, until, key, stub, page, click, path, port: CHROME_PORT, session: SESSION });
