@@ -8,6 +8,7 @@ import {CreateRetry} from '../chat/create-unsure'
 import {saveLook} from '../chat/looks'
 import {lastMessage, plainLine} from '../chat/previews'
 import {askToNotify, notifyAsk, notifyReply} from '../chat/notify'
+import {isMuted} from '../chat/mute'
 import {hush, speak} from '../chat/speak'
 import {loadSettings, saveSetting, type Prefs} from '../chat/settings'
 import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '../chat/voice'
@@ -109,7 +110,7 @@ export const Route = createFileRoute('/')({
         lines.current[id] = line
         setPreviews((p) => ({...p, [id]: line}))
         const name = chat.bots.find((b) => b.id === id)?.name
-        if (tell && name && line !== before) notifyReply(name, line, () => void navigate({to: '/', search: {bot: id}}))
+        if (tell && name && line !== before && !isMuted(id)) notifyReply(name, line, () => void navigate({to: '/', search: {bot: id}}))
       } catch {}
     }
     useEffect(() => {
@@ -494,7 +495,7 @@ function Home({chat, previews, state, working, unread, onOpened, unsaved, onPick
     for (const b of convo.bubbles) {
       if (b.role !== 'assistant' || told.current.has(b.key)) continue
       told.current.add(b.key)
-      if (b.seq === undefined && !b.answered) notifyReply(name, b.text, () => void navigate({to: '/', search: {bot: chat.botId}}))
+      if (b.seq === undefined && !b.answered && !isMuted(chat.botId)) notifyReply(name, b.text, () => void navigate({to: '/', search: {bot: chat.botId}}))
     }
   }, [convo.bubbles])
   // An ask heard live (a question card or Allow/Deny: the bot halts until someone answers) while the
@@ -504,7 +505,7 @@ function Home({chat, previews, state, working, unread, onOpened, unsaved, onPick
     const a = convo.ask
     if (!a || a.stored || toldAsks.current.has(a.id)) return
     toldAsks.current.add(a.id)
-    notifyAsk(name, a, () => void navigate({to: '/', search: {bot: chat.botId}}))
+    if (!isMuted(chat.botId)) notifyAsk(name, a, () => void navigate({to: '/', search: {bot: chat.botId}}))
   }, [convo.ask])
   // Voice chat (Start voice chat, pressed): each reply heard live from then on is read aloud once,
   // in the bot's kept voice, speed and language (chat/speak.ts); stored rows and replays never are. A
@@ -585,7 +586,7 @@ function Home({chat, previews, state, working, unread, onOpened, unsaved, onPick
   const sendAbout = !chat.host || waiting || leaving ? undefined : (text: string, id: string, called: string) => send(text, [], [], [{data: '', name: called, id}])
   return (
     <Shell
-      scene={{bots: chat.bots, active: chat.botId, panelOpen: true, computer, seen: chat.host ? seen : null, computerName: chat.host?.name ?? null, voice, previews: openLine ? {...previews, [chat.botId]: openLine} : previews, prefs, onPref}}
+      scene={{bots: chat.bots, active: chat.botId, panelOpen: true, computer, seen: chat.host ? seen : null, computerName: chat.host?.name ?? null, voice, previews: openLine ? {...previews, [chat.botId]: openLine} : previews, prefs, onPref, alerts: true}}
       onRenameBot={rename}
       onSaveLook={(id, field, value) => saveLook({data: {id, field, value}})}
       onVoice={pickVoice}

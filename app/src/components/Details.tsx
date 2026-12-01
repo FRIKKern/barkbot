@@ -1,5 +1,5 @@
 // The details panel (aside "Conversation details", 720..1040): the bot, its tabs, and the
-// Activity cards: Suggested, Computer, Voice chat, and Open work (the pull requests the bot linked). Library lists the conversation's pictures and
+// Activity cards: Suggested, Computer, Voice chat, Notifications (the live page), and Open work (the pull requests the bot linked). Library lists the conversation's pictures and
 // files (newest first, by name) or its empty state, and has a Search button in its header (1.3.0).
 // Grok 1.2.3 (decision 0010): Suggested holds Create a routine only (Add to Slack is gone), and
 // Voice chat has two rows: Voice, a button reading "<voice> <speed>" that opens the Voice dialog
@@ -11,6 +11,7 @@ import {opened} from './Transcript'
 import {numberSame} from './fileNumbers'
 import {openWork} from '../chat/openWork'
 import {OpenViewer} from './Viewer'
+import {Alerts} from './Alerts'
 import {Icon} from './Composer'
 import {Face, Pick, Row, Section, VoicePick, blankName, fit} from './parts'
 import {Tooltip, useHover} from './tips'
@@ -228,6 +229,8 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
                 <Pick label="Language" value={scene.voice.language} open={scene.overlay === 'language-picker'} />
               </Section>
             )}
+            {/* The live page's per-bot desktop alerts switch (Alerts.tsx); gate scenes have none. */}
+            {scene.alerts && active && <Alerts key={active} bot={active} />}
             {(() => {
               // The pull requests and issues the bot linked here, newest first; none, no card (a gate scene passes no bubbles).
               const work = openWork(bubbles)

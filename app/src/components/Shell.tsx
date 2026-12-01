@@ -57,6 +57,8 @@ export type Scene = {
   /** The account's kept Settings switches and how a flip saves one (the live page; chat/settings.ts). */
   prefs?: Prefs
   onPref?: (field: keyof Prefs, on: boolean) => void
+  /** Activity's Notifications card, the open bot's desktop alerts switch (the live page; chat/mute.ts). */
+  alerts?: boolean
 }
 
 // The scene is where the page starts; what the person does from there (panel, tab, the bot they
