@@ -4,7 +4,7 @@
 // sits inside the box above the words (Attachments.tsx; oracle 1.0.3, oracle-*-waiting).
 import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
 import {Keys, Tooltip, useHover} from './tips'
-import {Attachments, type Picture, type WaitingFile} from './Attachments'
+import {Attachments, type Picture, type Removed, type WaitingFile} from './Attachments'
 import {fileSize} from '../chat/useConversation'
 
 export type {Picture, WaitingFile} from './Attachments'
@@ -115,6 +115,29 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
   const held = useRef(0)
   held.current = pictures.length + files.length
   const [refused, setRefused] = useState<string | null>(start?.line ?? null)
+  // The waiting item last taken out, offered back for 5 s ('Removed notes.txt', Undo); a send or
+  // another remove ends the offer. `editedSince`: Prompt was edited after it, so ⌘Z is the words'.
+  const [removed, setRemoved] = useState<Removed | null>(null)
+  const editedSince = useRef(false)
+  useEffect(() => {
+    if (!removed) return
+    const t = setTimeout(() => setRemoved(null), 5000)
+    return () => clearTimeout(t)
+  }, [removed])
+  const removable = (r: Removed) => {
+    editedSince.current = false
+    setRemoved(r)
+  }
+  // Undo puts the item back at its old place, unless the box holds four already.
+  const undo = () => {
+    if (!removed) return
+    setRemoved(null)
+    if (held.current >= MAX_ATTACHMENTS) return setNote(FOUR_AT_MOST)
+    held.current++
+    const put = <T,>(now: T[], x: T) => [...now.slice(0, removed.at), x, ...now.slice(removed.at)]
+    if ('picture' in removed) setPictures((now) => put(now, removed.picture))
+    else setFiles((now) => put(now, removed.file))
+  }
   // What a send's line is about: that send's words, pictures and files. The line is shown as it is
   // only while the box holds exactly that; any change, by any path (typing, a paste, a picture or
   // file added or taken out, another send's words coming back), shows `beside` of it. Another line
@@ -171,7 +194,8 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
   // four at most, still saying what it said before, and Enter sends nothing until some are taken out.
   const over = pictures.length + files.length > MAX_ATTACHMENTS
   // Four at most (once, if the note does not say it already), then the pick's note, then the send's line.
-  const shown = [over && !note?.includes(FOUR_AT_MOST) ? FOUR_AT_MOST : null, voiceLine, note, said].filter(Boolean).join('. ') || null
+  const gone = removed && ('picture' in removed ? removed.picture : removed.file).name
+  const shown = [over && !note?.includes(FOUR_AT_MOST) ? FOUR_AT_MOST : null, voiceLine, note, said, gone && `Removed ${gone}`].filter(Boolean).join('. ') || null
   // Each send's number. What comes back unsent goes after what came back from an earlier send and
   // before what came back from a later one, so two sends on their way at once read back in the order
   // they were sent, whichever answer comes first; what was typed or attached since stays after them.
@@ -434,6 +458,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
     setWords('')
     say(null)
     unsay()
+    setRemoved(null)
     el.focus()
     const why = await onSend(text, sent.pictures, sent.files)
     if (why === null || why === undefined) return
@@ -465,6 +490,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
         // Why a file was not taken, above the box so the box itself never moves.
         <div className="composer-refused">
           <span className="picture-refused" role="alert">{shown}</span>
+          {removed && <button className="removed-undo" onMouseDown={(e) => e.preventDefault()} onClick={() => { undo(); box.current?.focus() }}>Undo</button>}
         </div>
       )}
       <input ref={chooser} type="file" accept={[...PICTURE_TYPES, 'text/*', 'application/pdf', '.pdf', ...TEXT_EXTENSIONS.map((x) => `.${x}`)].join(',')} multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = '' }} />
@@ -477,7 +503,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
           if (dropped.length) { e.preventDefault(); void add(dropped) }
         }}
       >
-        {waiting && <Attachments pictures={pictures} files={files} onRemovePicture={(i) => setPictures((all) => all.filter((_, j) => j !== i))} onRemoveFile={(i) => setFiles((all) => all.filter((_, j) => j !== i))} />}
+        {waiting && <Attachments pictures={pictures} files={files} onRemovePicture={(i) => setPictures((all) => all.filter((_, j) => j !== i))} onRemoveFile={(i) => setFiles((all) => all.filter((_, j) => j !== i))} onUndoable={removable} />}
         <Round label="Composer actions" area="act" popup="menu">
           <Icon d="M8 3v10M3 8h10" />
         </Round>
@@ -497,6 +523,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
             if (!el.innerText.trim()) el.replaceChildren()
             setDraft(!!el.innerText.trim())
             setWords(read(el))
+            editedSince.current = true
           }}
           onBlur={() => stopVoice()}
           onPaste={(e) => {
@@ -514,6 +541,12 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
           }}
           onKeyDown={(e) => {
             if (wordsOnly && note === WORDS_ONLY) setNote(null)
+            // ⌘Z with no edit in Prompt since a remove puts the removed item back, as Undo does.
+            if (removed && !editedSince.current && e.metaKey && !e.shiftKey && !e.altKey && !e.ctrlKey && e.key.toLowerCase() === 'z' && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              undo()
+              return
+            }
             // Escape while dictating stops listening as a second press does (the words stay) and is
             // taken, so Shell's Escape leaves the details panel open.
             if (e.key === 'Escape' && !e.nativeEvent.isComposing && recognizer.current) {
