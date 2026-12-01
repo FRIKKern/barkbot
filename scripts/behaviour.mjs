@@ -99,6 +99,7 @@ import { hostsUnread } from './lib/hosts-unread.mjs';
 import { pictureViewer, pictureTwice, pictureLongName, pictureNoName, pictureZoom } from './lib/picture-viewer.mjs';
 import { pictureName } from './lib/picture-name.mjs';
 import { waitingViewer } from './lib/waiting-viewer.mjs';
+import { viewerEnds } from './lib/viewer-ends.mjs';
 import { waitingFileOpen } from './lib/waiting-file-open.mjs';
 import { dropAnywhere } from './lib/drop-anywhere.mjs';
 import { pastePlain } from './lib/paste-plain.mjs';
@@ -1742,6 +1743,7 @@ else {
   await hostsUnread({ check, ev, base, until, wait, stub, page });
   await pictureTwice({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
   await pictureViewer({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
+  await viewerEnds({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
   await pictureLongName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
   await pictureNoName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
   await pictureName({ check, base, stub, session: SESSION });

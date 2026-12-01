@@ -94,15 +94,18 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
     behind.current.forEach((c) => c.setAttribute('inert', ''))
     const key = (e: KeyboardEvent) => {
       if (e.isComposing || e.defaultPrevented) return // an input method's Escape drops its word only
-      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-        // Left and Right step through the pictures, stopping at the ends; focus stays where it is.
-        // Not with a modifier, and not while the focused Prompt holds words: there they move the caret.
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') {
+        // Left and Right step through the pictures, stopping at the ends; Home and End go to the
+        // first and the last. Focus stays where it is. Not with a modifier, and not while the
+        // focused Prompt holds words: there they move the caret.
         if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
         const on = document.activeElement
         if (on instanceof HTMLElement && on.closest('.prompt') && (on.closest('.prompt') as HTMLElement).innerText.trim()) return
         e.preventDefault()
+        const last = viewing.ids.length - 1
+        if (e.key === 'Home' || e.key === 'End') { setAt(e.key === 'Home' ? 0 : last); return }
         const step = e.key === 'ArrowRight' ? 1 : -1
-        setAt((i) => Math.min(Math.max(i + step, 0), viewing.ids.length - 1))
+        setAt((i) => Math.min(Math.max(i + step, 0), last))
         return
       }
       if (e.key !== 'Escape') return
