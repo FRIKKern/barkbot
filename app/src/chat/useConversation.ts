@@ -16,6 +16,8 @@ export type Bubble = {
   images?: string[]
   /** Each picture's name as it was sent, in the order of `images` (the viewer's pill and line). */
   imageNames?: string[]
+  /** Each picture's media type, in the order of `images`, where known (a stored row): Download names a nameless one by it. */
+  imageKinds?: string[]
   /** Gate scenes only: each paragraph's height on the oracle, kept whatever the placeholder words do. */
   heights?: number[]
   /** Text files and PDFs sent with the message, by name and size: shown as a file card above its words.
@@ -273,7 +275,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
   const land = useCallback((given: Omit<Bubble, 'key'>) => {
     // A message the page shows before Barkpark's row comes is timed by the page's clock; the row's own time replaces it when it claims the bubble.
     const b = given.at || given.seq !== undefined ? given : {...given, at: new Date().toISOString()}
-    const claim = (x: Bubble): Bubble => ({...x, seq: b.seq, ...(b.at ? {at: b.at} : {})})
+    const claim = (x: Bubble): Bubble => ({...x, seq: b.seq, ...(b.at ? {at: b.at} : {}), ...(b.imageKinds ? {imageKinds: b.imageKinds} : {})})
     if (b.role === 'assistant' && typing.current !== null) cancelAnimationFrame(typing.current), (typing.current = null)
     setBubbles((all) => {
       // A history row (event: message, replayed on every connect) that matches what we already
@@ -364,9 +366,10 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const pictures = held.filter((a) => isPicture(a.media_type))
       const images = pictures.map((a) => a.id)
       const imageNames = pictures.map((a) => a.name ?? '')
+      const imageKinds = pictures.map((a) => a.media_type ?? '')
       const files = held.filter((a) => !isPicture(a.media_type)).map((a) => ({id: a.id, name: a.name || 'file', size: typeof a.byte_size === 'number' ? fileSize(a.byte_size) : ''}))
       if ((m.role === 'user' || m.role === 'assistant') && (m.source_markdown || held.length)) {
-        land({role: m.role, text: m.source_markdown ?? '', seq: m.seq, ...(typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? {at: m.inserted_at} : {}), ...(images.length ? {images, imageNames} : {}), ...(files.length ? {files} : {})})
+        land({role: m.role, text: m.source_markdown ?? '', seq: m.seq, ...(typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? {at: m.inserted_at} : {}), ...(images.length ? {images, imageNames, imageKinds} : {}), ...(files.length ? {files} : {})})
         // A row after a stored ask: that ask is over.
         return setAsk((a) => (a?.stored ? null : a))
       }

@@ -403,7 +403,7 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
                       ))}
                     </div>
                   )}
-                  {b.images && b.images.length > 0 && <PictureTiles ids={b.images} names={b.imageNames} picture={picture} />}
+                  {b.images && b.images.length > 0 && <PictureTiles ids={b.images} names={b.imageNames} kinds={b.imageKinds} picture={picture} />}
                 </div>
               )}
               {(b.text || !attached) && (

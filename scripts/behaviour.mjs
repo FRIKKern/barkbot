@@ -66,7 +66,7 @@ import { fileNumbers } from './lib/file-numbers.mjs';
 import { openFiles } from './lib/open-files.mjs';
 import { ownSessionDoors, ownSessionComposer, ownFleet } from './lib/own-session.mjs';
 import { hostsUnread } from './lib/hosts-unread.mjs';
-import { pictureViewer, pictureTwice, pictureLongName, pictureZoom } from './lib/picture-viewer.mjs';
+import { pictureViewer, pictureTwice, pictureLongName, pictureNoName, pictureZoom } from './lib/picture-viewer.mjs';
 import { waitingViewer } from './lib/waiting-viewer.mjs';
 import { libraryItems } from './lib/library-items.mjs';
 import { shareCopy } from './lib/share-copy.mjs';
@@ -1619,6 +1619,7 @@ else {
   await pictureTwice({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
   await pictureViewer({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
   await pictureLongName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
+  await pictureNoName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
   await pictureZoom({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
   await waitingViewer({ check, precondition, ev, open, base, until, key, stub, click });
   await libraryItems({ check, precondition, ev, open, base, until, stub, click, page, session: SESSION });

@@ -180,8 +180,8 @@ const MAX_TILES = 3
  *  is dimmed and says how many more (oracle-pictures-sent, article 128: 156 squares 6 apart, "+3" for five).
  *  A press opens the picture viewer (Viewer.tsx) at the tile's picture; the +N tile opens the first
  *  picture it stands for, the third (oracle-picture-viewer-rest: "3 / 5"). `names`: each picture's
- *  name as sent, in the order of `ids`. */
-export function PictureTiles({ids, names = [], picture}: {ids: string[]; names?: string[]; picture?: (id: string) => string | null}) {
+ *  name as sent, in the order of `ids`; `kinds`: each one's media type, where known. */
+export function PictureTiles({ids, names = [], kinds, picture}: {ids: string[]; names?: string[]; kinds?: string[]; picture?: (id: string) => string | null}) {
   const view = useContext(OpenViewer)
   const shown = ids.slice(0, MAX_TILES)
   const more = ids.length - MAX_TILES + 1
@@ -192,7 +192,7 @@ export function PictureTiles({ids, names = [], picture}: {ids: string[]; names?:
         const src = picture?.(id)
         return (
           <div className="tile" key={i}>
-            <button className="tile-open" aria-label={rest ? `Open the remaining ${more} images full screen` : 'Open image full screen'} onClick={src && view && picture ? (e) => view({ids, names, at: i, picture, from: e.currentTarget}) : undefined}>
+            <button className="tile-open" aria-label={rest ? `Open the remaining ${more} images full screen` : 'Open image full screen'} onClick={src && view && picture ? (e) => view({ids, names, kinds, at: i, picture, from: e.currentTarget}) : undefined}>
               {src && <img src={src} alt="" loading="lazy" />}
             </button>
             {rest && <span className="tile-more" aria-hidden="true">+{more}</span>}

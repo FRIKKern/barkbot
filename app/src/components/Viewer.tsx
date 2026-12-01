@@ -7,16 +7,24 @@
 import {createContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent} from 'react'
 import {Composer, Icon} from './Composer'
 
-/** What is open: the message's pictures by id and name, which one, how each loads, and the tile
- *  pressed, which gets focus back when the viewer closes. `waiting`: pictures still in the composer,
+/** What is open: the message's pictures by id, name and media type (`kinds`, where known), which
+ *  one, how each loads, and the tile pressed, which gets focus back when the viewer closes. `waiting`: pictures still in the composer,
  *  not sent, so there is nothing to message about: the viewer's own message box is not shown. */
-export type Viewing = {ids: string[]; names: string[]; at: number; picture: (id: string) => string | null; from?: HTMLElement | null; waiting?: boolean}
+export type Viewing = {ids: string[]; names: string[]; kinds?: string[]; at: number; picture: (id: string) => string | null; from?: HTMLElement | null; waiting?: boolean}
 
 /** Opens the viewer: Shell provides it, a picture tile calls it. Outside a Shell a tile opens nothing. */
 export const OpenViewer = createContext<((v: Viewing) => void) | null>(null)
 
 /** A picture's name as the viewer shows it: the name it was sent with, else "image". */
 const nameOf = (v: Viewing, i: number) => v.names[i] || 'image'
+
+/** The name Download saves a picture under: its shown name, with the extension of its media type
+ *  added when the name has no picture extension, so a nameless picture saves as image.jpg, not "image". */
+const EXT: Record<string, string> = {'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp'}
+const saveName = (name: string, kind?: string) => {
+  const ext = kind && EXT[kind]
+  return ext && !/\.(png|jpe?g|gif|webp)$/i.test(name) ? `${name}.${ext}` : name
+}
 
 export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: () => void; onSend?: (text: string, id: string, name: string) => Promise<string | null>}) {
   const [at, setAt] = useState(viewing.at)
@@ -117,7 +125,7 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
     if (!src) return
     const a = document.createElement('a')
     a.href = src
-    a.download = name
+    a.download = saveName(name, viewing.kinds?.[at])
     a.click()
   }
   return (

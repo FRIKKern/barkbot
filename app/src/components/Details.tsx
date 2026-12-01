@@ -136,7 +136,7 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
                     const src = it.picture && picture?.(it.id ?? '')
                     const href = !it.picture && it.id && picture ? opened(picture(it.id), it.name) : null
                     const press = it.picture
-                      ? src && view && picture ? (e: MouseEvent<HTMLButtonElement>) => view({ids: it.bubble.images!, names: it.bubble.imageNames ?? [], at: it.at, picture, from: e.currentTarget}) : undefined
+                      ? src && view && picture ? (e: MouseEvent<HTMLButtonElement>) => view({ids: it.bubble.images!, names: it.bubble.imageNames ?? [], kinds: it.bubble.imageKinds, at: it.at, picture, from: e.currentTarget}) : undefined
                       : href ? () => window.open(href, '_blank', 'noopener,noreferrer') : undefined
                     return (
                       <li key={it.key}>

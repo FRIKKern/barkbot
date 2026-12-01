@@ -243,6 +243,32 @@ export async function pictureLongName({ check, precondition, ev, open, base, unt
   stub.pictures.delete(`${session}/${id}`);
 }
 
+// A picture stored with no name (A2): the pill says "image", and Download saves it as image.jpg by its
+// media type, not as "image" with no extension (it saved as "image" before).
+export async function pictureNoName({ check, precondition, ev, open, base, until, click, key, stub, session }) {
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  const id = createHash('sha256').update('viewer no name').digest('hex');
+  stub.pictures.set(`${session}/${id}`, { data: PNG.toString('base64'), media_type: 'image/jpeg' });
+  stub.rows = [{ seq: 1, role: 'user', source_markdown: 'no name', attachments: [{ id, media_type: 'image/jpeg', byte_size: PNG.length, url: `/v1/chat/sessions/${session}/attachments/${id}` }] }];
+  await open(`${base}/`);
+  const tile = () => ev(() => { const r = document.querySelector('.turn-attached .picture-tiles .tile-open')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
+  await until(tile, 30000, 'the tile').catch(() => {});
+  const at = await tile();
+  precondition('the stored row with a nameless jpeg shows its tile', !!at, { at });
+  if (at) await click(...at);
+  await until(async () => !!(await ev(() => document.querySelector('[role=dialog].viewer'))), 3000, 'the viewer').catch(() => {});
+  await ev(() => { window.__saved = []; HTMLAnchorElement.prototype.click = function () { window.__saved.push([this.getAttribute('href'), this.download]); }; });
+  const pill = await ev(() => document.querySelector('[role=dialog].viewer #viewer-name')?.textContent ?? null);
+  const b = await ev(() => { const r = document.querySelector('[role=dialog].viewer [aria-label="Download media"]')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
+  if (b) await click(...b);
+  const saved = await ev(() => window.__saved);
+  check('a nameless stored jpeg: the pill says "image" and Download saves it by our route as image.jpg (it saved as "image", no extension, before)',
+    pill === 'image' && saved.length === 1 && saved[0][0] === `/api/chat/${session}/attachments/${id}` && saved[0][1] === 'image.jpg', { pill, saved });
+  await key('Escape');
+  stub.rows = [];
+  stub.pictures.delete(`${session}/${id}`);
+}
+
 // A press on a picture larger than the stage zooms it (A2): a 2000x1500 picture shows at its own
 // pixel size in a stage that scrolls, a second press fits it again, and moving to another picture
 // lets go of the zoom. Control: a 100x100 picture is no button and a press leaves it as it was.
