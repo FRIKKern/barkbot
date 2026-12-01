@@ -69,6 +69,8 @@
 .new-bot-name { height: 35px; width: 100%; padding: 0 12px; border: 0.5px solid var(--wash-10); border-radius: 8px; font-size: 13px; line-height: 18px; outline: none; }
 /* A typed name another bot already has: a quiet line under the field (ours; the oracle has none). */
 .new-bot-same { margin-top: -8px; font-size: 12px; line-height: 16px; color: var(--ink-64); }
+/* First message (ours): two lines, growing to four, then it scrolls. */
+.new-bot-first { width: 100%; min-height: calc(2lh + 16px); max-height: calc(4lh + 16px); field-sizing: content; resize: none; padding: 8px 12px; border: 0.5px solid var(--wash-10); border-radius: 8px; font: inherit; font-size: 13px; line-height: 18px; outline: none; }
 .new-bot-looks { display: flex; flex-direction: column; gap: 12px; }
 .shapes { padding: 6px 0; display: flex; flex-direction: column; gap: 8px; }
 .shape-row { display: flex; justify-content: center; gap: 8px; }

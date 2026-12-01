@@ -334,7 +334,9 @@ function Home({chat, previews, state, working, unread, onOpened, unsaved, onPick
   // Create in the New Bot dialog: the bot is made (its record, then its id in the list), and the
   // page opens it, with its empty conversation; the rail shows it at the end of the pinned bots.
   // A record write with no answer comes back as `retry`: the dialog keeps that id (CreateRetry).
-  const create = async (b: {name: string; shape: string; colour: string; retry?: string}) => {
+  // A first message typed in the dialog starts the new bot's box with send: it goes as the bot opens,
+  // as if typed in its Prompt; a send that fails leaves the words there with the usual line.
+  const create = async ({first, ...b}: {name: string; shape: string; colour: string; retry?: string; first?: string}) => {
     const made = await createBot({data: b})
     if ('retry' in made) throw new CreateRetry(made.retry)
     const {id} = made
@@ -343,6 +345,7 @@ function Home({chat, previews, state, working, unread, onOpened, unsaved, onPick
       pendingPick.current = null
       unhold()
     }
+    if (first) onDraft(id, {draft: first, send: true})
     await navigate({to: '/', search: {bot: id}})
   }
   // `started`: the conversation this page's own first message opened. Then the record's (the loader

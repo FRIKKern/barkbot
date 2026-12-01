@@ -39,8 +39,9 @@ import {colourFill} from './data'
 // Settings (account menu > Settings) gave it to Connect apps, focused before the menu opened.
 type Open = {name: string; picked?: string; trigger?: HTMLElement; back?: HTMLElement | null; before?: HTMLElement | null}
 /** Create in the New Bot dialog: makes the bot; the dialog closes once it is made. `retry`: the id of
- *  a bot whose record write got no answer (CreateRetry), which this Create finishes. */
-export type CreateBot = (b: {name: string; shape: string; colour: string; retry?: string}) => Promise<void>
+ *  a bot whose record write got no answer (CreateRetry), which this Create finishes. `first`: words the
+ *  new bot is sent as its first message as it opens, as if typed in its Prompt. */
+export type CreateBot = (b: {name: string; shape: string; colour: string; retry?: string; first?: string}) => Promise<void>
 /** A picker's pick: which picker (its overlay name; 'voice-speed' for the Voice dialog's slider) and the value. */
 export type Choose = (overlay: string, value: string | number) => void
 // `choose` picks and closes (a list); `change` hands a value on and leaves the overlay open (the Voice dialog).
