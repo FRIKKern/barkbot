@@ -63,6 +63,7 @@ import { popupOpens } from './lib/popup-opens.mjs';
 import { railMain } from './lib/rail-main.mjs';
 import { prefsShape } from './lib/prefs-shape.mjs';
 import { railMany } from './lib/rail-many.mjs';
+import { railUnreadEdge } from './lib/rail-unread-edge.mjs';
 import { pillLongName } from './lib/pill-long-name.mjs';
 import { railReads } from './lib/rail-reads.mjs';
 import { tabTitle } from './lib/tab-title.mjs';
@@ -1323,6 +1324,13 @@ else {
   await open(`${base}/?bot=${ADA}`); await until(async () => (await live()).header === 'Ada' && !!(await tileOf('Bea')), 15000, "Ada's page with eight bots").catch(() => {}); await wait(300);
   await previewEdge({ check, precondition, ev, mouse, wait, until, page, second: 'Ada', last: 'Bea' });
   PLAIN.forEach((id) => stub.prefs.delete(`barkbot.bot.${id}`)); stub.prefs.set('barkbot.bots', pairKept);
+  // Twenty bots, Bea last, at 1040x720: Bea turning unread with no focus raises Unread below, a press brings her tile into view; on screen, no pill (rail-unread-edge.mjs).
+  // Here, not beside railMany: Bea is the bot with a session the fleet stream can flip.
+  const MORE = Array.from({ length: 17 }, (_, i) => `c0000000-0000-4000-8000-0000000001${i.toString(16).padStart(2, '0')}`);
+  MORE.forEach((id, i) => stub.prefs.set(`barkbot.bot.${id}`, rec(`More ${i + 1}`, HOST_ID, null)));
+  stub.prefs.set('barkbot.bots', { ids: [ADA, ...MORE, BEA] });
+  await railUnreadEdge({ check, precondition, ev, wait, until, page, windowFocus, flip, name: 'Bea', session: SB, load: async () => { await open(`${base}/?bot=${ADA}`); await until(async () => (await live()).header === 'Ada', 15000, "Ada's page with twenty bots").catch(() => {}); } });
+  MORE.forEach((id) => stub.prefs.delete(`barkbot.bot.${id}`)); stub.prefs.set('barkbot.bots', pairKept);
   // Typing ada in Create new Bot with Ada in the rail says she is there already, and Create stays on; Ada2 clears it (new-bot-same-name.mjs).
   await newBotSameName({ check, precondition, ev, open, base, until, wait, click, key, page, id: BEA });
   // ⌘2 opens the second bot (Ada) from Bea's page; ⌘5 and a bare 2 change nothing (cmd-switch.mjs).

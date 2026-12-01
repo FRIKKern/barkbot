@@ -4,6 +4,7 @@ import type {Scene} from './Shell'
 import {Icon} from './Composer'
 import {Face, type Looks} from './parts'
 import {Preview, Tooltip, useHover} from './tips'
+import {RailEdges} from './railEdges'
 
 // A working bot's tile says so in its name, last: "Oracle, Working", "Oracle, Unread activity,
 // Working" (traces say-hi, storage). Nothing else on the tile changes while it works.
@@ -32,6 +33,7 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
   // the rail in one step. Down and Up move the focus to the next and previous tile, Home and End to
   // the first and last, no wrap; they open nothing. Enter or Space opens the focused bot as a press does.
   const stop = order.includes(active) ? active : order[0]
+  const listRef = useRef<HTMLDivElement>(null)
   const walk = (e: KeyboardEvent<HTMLElement>) => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.nativeEvent.isComposing) return
     const tiles = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('.rail-tile:not(.rail-me)')]
@@ -54,14 +56,18 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
         )}
       </div>
       <div className="rail-rule" />
-      <div className="rail-list" role="list" aria-label="Pinned Bots">
-        {others.map((b, i) => (
-          <div role="listitem" key={b.id}>
-            <Tile id={b.id} shown={shown(b)} label={busy(b.id, shown(b))} current={b.id === active} line={scene.previews?.[b.id]} onPick={onPick} unread={unread.includes(b.id)} hint={hint(main ? i + 1 : i)} stop={b.id === stop} looks={{shape: b.shape, colour: b.colour}}>
-              <Face size={34} shape={b.shape} colour={b.colour} />
-            </Tile>
-          </div>
-        ))}
+      {/* An unread bot scrolled out of the list raises Unread above or below at that edge (railEdges.tsx). */}
+      <div className="rail-edges">
+        <div className="rail-list" role="list" aria-label="Pinned Bots" ref={listRef}>
+          {others.map((b, i) => (
+            <div role="listitem" key={b.id} data-bot={b.id}>
+              <Tile id={b.id} shown={shown(b)} label={busy(b.id, shown(b))} current={b.id === active} line={scene.previews?.[b.id]} onPick={onPick} unread={unread.includes(b.id)} hint={hint(main ? i + 1 : i)} stop={b.id === stop} looks={{shape: b.shape, colour: b.colour}}>
+                <Face size={34} shape={b.shape} colour={b.colour} />
+              </Tile>
+            </div>
+          ))}
+        </div>
+        <RailEdges list={listRef} unread={unread.filter((id) => others.some((b) => b.id === id))} order={others.map((b) => b.id)} />
       </div>
       <div className="rail-foot">
         <div className="rail-slot">
