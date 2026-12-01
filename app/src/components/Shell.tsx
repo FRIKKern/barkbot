@@ -84,6 +84,19 @@ export function Shell({scene: start, transcript, composer, onPickBot, onRenameBo
   useEffect(() => setNarrowOpen(false), [narrow])
   const panelOpen = narrow ? narrowOpen : wanted
   const setPanelOpen = (open: (o: boolean) => boolean) => (narrow ? setNarrowOpen : setWanted)(open)
+  // Escape closes the details panel as a press on the pill does (Grok 1.0.3; parity/items/C1.json),
+  // wherever the focus is. An Escape something already took (a menu, picker or dialog, the picture
+  // viewer, the Library search, the Bot name field) or an input method's Escape closes nothing more.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
+      if (document.querySelector('[role=dialog], [role=menu], [role=listbox]')) return
+      if (narrow) setNarrowOpen(false)
+      else setWanted(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [narrow])
   // The Voice chat card's values as the person picked them (a pick in its picker changes the row).
   const [voice, setVoice] = useState(start.voice)
   const [picked, setPicked] = useState<string | undefined>(undefined)

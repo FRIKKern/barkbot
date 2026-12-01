@@ -28,6 +28,7 @@ import { blankNames } from './lib/blank-name.mjs';
 import { pickerPick } from './lib/picker-pick.mjs';
 import { avatarPencil } from './lib/avatar-pencil.mjs';
 import { librarySearch } from './lib/library-search.mjs';
+import { panelEscape } from './lib/panel-escape.mjs';
 import { connectFilter } from './lib/connect-filter.mjs';
 import { panelNarrow } from './lib/panel-narrow.mjs';
 import { popupOpens } from './lib/popup-opens.mjs';
@@ -571,6 +572,10 @@ await avatarPencil({ check, precondition, ev, open, base, click, wait, until, wi
 // ── Library's header shows Search, Activity's does not (oracle-library 1.3.0) ──
 console.log("Behaviour · Library's Search shows on its tab only (oracle-library)");
 await librarySearch({ check, precondition, ev, open, base, until, click, key, type });
+
+// ── Escape closes the details panel; the pill reopens it (Grok 1.0.3, parity/items/C1.json) ──
+console.log('Behaviour · Escape closes the details panel; the pill reopens it');
+await panelEscape({ check, precondition, ev, open, base, until, key, wait });
 
 // ── Connect apps: the search and a category narrow the apps shown (oracle-connect-apps) ──
 console.log('Behaviour · Connect apps search and categories narrow the list (oracle-connect-apps)');

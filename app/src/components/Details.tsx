@@ -255,6 +255,7 @@ function BotName({name, readOnly, onRename}: {name: string; readOnly?: boolean; 
         if (e.nativeEvent.isComposing) return // Enter or Escape here confirms or drops an input method's word
         if (e.key === 'Enter') e.currentTarget.blur()
         if (e.key === 'Escape') {
+          e.preventDefault() // taken: it puts the old name back, and the panel stays open
           // Put the old name in the field itself before leaving it. blur() fires the native change
           // event, and React raises onChange from it whenever its own record of the value is behind
           // the field; with the typed text still in the field, that onChange re-applied it after
