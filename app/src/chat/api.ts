@@ -126,6 +126,10 @@ const got = <T,>(p: Promise<T>, what: string): Promise<{ok: true; v: T} | {ok: f
 export const loadChat = createServerFn({method: 'GET'})
   .validator((botId: string | null | undefined) => (typeof botId === 'string' ? botId : null))
   .handler(async ({data: want}): Promise<Chat> => {
+  // The conversations are read beside the computers, not after them: one round trip, not two.
+  // With no computer they are not used, so a failed read then fails nothing (the catch); with one it does, as before.
+  const reading = ownSessions()
+  reading.catch(() => {})
   const [hosts, ids, legacy] = await Promise.all([ownHosts(), got(listIds(), 'read the bots'), got(legacyName(), 'read the saved bot name')])
   const host = hosts.find((h) => h.name === HOST_NAME()) ?? null
   // Today's name: the legacy pref, else BARKBOT_NAME. If the read failed it is not known, so it is shown, never saved.
@@ -134,7 +138,7 @@ export const loadChat = createServerFn({method: 'GET'})
     // No computer: no record can be made (a bot names its computer). Today's name, nothing written.
     return {bots: [{id: 'no-computer', name: todays, main: true}], botId: 'no-computer', bot: todays, host: null, sessionId: null, startedAt: null, notice: null, sessions: {}, wants: HOST_NAME()}
   }
-  const sessions = await ownSessions()
+  const sessions = await reading
   const onHost = sessions.filter((s) => s.execution_host_id === host.id).sort((a, b) => b.inserted_at.localeCompare(a.inserted_at))
   // The list as read, or null when the read failed. Empty: the store was never made (today's state).
   const listed = ids.ok ? (ids.v ?? []) : null
