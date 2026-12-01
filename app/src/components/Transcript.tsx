@@ -100,8 +100,12 @@ function Inline({text}: {text: string}) {
   )
 }
 
-type Block = {kind: 'p'; text: string} | {kind: 'pre'; text: string} | {kind: 'ul' | 'ol'; start: number; items: string[]}
+type Block = {kind: 'p'; text: string} | {kind: 'pre'; text: string} | {kind: 'ul' | 'ol'; start: number; items: string[]} | {kind: 'table'; head: string[]; rows: string[][]}
 const ITEM = {ul: /^\s*[-*+] (.*)$/, ol: /^\s*(\d+)[.)] (.*)$/}
+// A table: "| a | b |" lines, the first with a "|---|---|" line under it; without that line they stay text.
+const ROW = /^\s*\|.*\|\s*$/
+const RULE = /^\s*\|(\s*:?-+:?\s*\|)+\s*$/
+const cells = (line: string) => line.trim().slice(1, -1).split('|').map((c) => c.trim())
 // Paragraphs part at a blank line; a run of "- " or "1. " lines is a list; a ``` fence keeps its lines.
 function blocks(text: string): Block[] {
   const out: Block[] = []
@@ -109,7 +113,7 @@ function blocks(text: string): Block[] {
   let para: {kind: 'p'; text: string} | null = null
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
-    const kind = /^\s*```/.test(line) ? 'pre' : ITEM.ul.test(line) ? 'ul' : ITEM.ol.test(line) ? 'ol' : line === '' ? 'gap' : 'p'
+    const kind = /^\s*```/.test(line) ? 'pre' : ROW.test(line) && RULE.test(lines[i + 1] ?? '') ? 'table' : ITEM.ul.test(line) ? 'ul' : ITEM.ol.test(line) ? 'ol' : line === '' ? 'gap' : 'p'
     if (kind === 'p') {
       if (para) para.text += `\n${line}`
       else out.push((para = {kind: 'p', text: line}))
@@ -121,6 +125,15 @@ function blocks(text: string): Block[] {
       const stop = end < 0 ? lines.length : end
       out.push({kind: 'pre', text: lines.slice(i + 1, stop).join('\n')})
       i = stop
+    } else if (kind === 'table') {
+      const head = cells(line)
+      const rows: string[][] = []
+      for (i += 2; i < lines.length && ROW.test(lines[i]); i++) {
+        const row = cells(lines[i])
+        rows.push(head.map((_, j) => row[j] ?? ''))
+      }
+      out.push({kind: 'table', head, rows})
+      i--
     } else if (kind === 'ul' || kind === 'ol') {
       const m = ITEM[kind].exec(line)!
       const last = out.at(-1)
@@ -170,7 +183,7 @@ function CodeBlock({text}: {text: string}) {
   )
 }
 
-// A reply's paragraphs, lists and code blocks, with its marks. Your own message stays as typed.
+// A reply's paragraphs, lists, tables and code blocks, with its marks. Your own message stays as typed.
 // A gate scene holds only paragraphs, so its heights still fall one to a paragraph.
 function Rich({text, heights}: {text: string; heights?: number[]}) {
   return (
@@ -182,6 +195,31 @@ function Rich({text, heights}: {text: string; heights?: number[]}) {
           </p>
         ) : b.kind === 'pre' ? (
           <CodeBlock key={i} text={b.text} />
+        ) : b.kind === 'table' ? (
+          <div key={i} className="table-box">
+            <table>
+              <thead>
+                <tr>
+                  {b.head.map((t, j) => (
+                    <th key={j}>
+                      <Inline text={t} />
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {b.rows.map((row, r) => (
+                  <tr key={r}>
+                    {row.map((t, j) => (
+                      <td key={j}>
+                        <Inline text={t} />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : b.kind === 'ul' ? (
           <ul key={i}>
             {b.items.map((t, j) => (

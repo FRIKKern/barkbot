@@ -35,7 +35,12 @@
 .bubble-text p { margin: 0; }
 .bubble-text p + p { margin-top: 10px; }
 /* A reply's lists and code blocks keep the paragraphs' 10 apart; links open in a new tab (Transcript.tsx Rich). */
-.bubble-text :is(p, ul, ol, pre, .code-box) + :is(p, ul, ol, pre, .code-box) { margin-top: 10px; }
+.bubble-text :is(p, ul, ol, pre, .code-box, .table-box) + :is(p, ul, ol, pre, .code-box, .table-box) { margin-top: 10px; }
+/* A reply's table scrolls inside the bubble: a wide one never widens it. */
+.bubble-text .table-box { max-width: 100%; overflow-x: auto; }
+.bubble-text table { border-collapse: collapse; white-space: normal; overflow-wrap: normal; }
+.bubble-text :is(th, td) { padding: 4px 10px; border: 0.5px solid rgb(245 245 245 / 0.16); text-align: left; vertical-align: top; }
+.bubble-text th { font-weight: 600; }
 .bubble-text :is(ul, ol) { margin: 0; padding-left: 22px; }
 .bubble-text a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .bubble-text pre { margin: 0; padding: 8px 10px; border-radius: 8px; background: rgb(245 245 245 / 0.04); overflow-x: auto; white-space: pre; }
