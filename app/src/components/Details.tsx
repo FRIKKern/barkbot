@@ -67,6 +67,19 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
     pick(order[to])
     tabs.current?.querySelectorAll<HTMLButtonElement>('[role=tab]')[to]?.focus()
   }
+  // Library's arrows: Down in the search field moves to the first match; Up and Down walk the items
+  // (a disabled one is skipped), and Up from the first goes back to the field, its words kept.
+  const list = useRef<HTMLUListElement>(null)
+  const items = () => [...(list.current?.querySelectorAll<HTMLButtonElement>('.library-item:not(:disabled)') ?? [])]
+  const listKey = (e: KeyboardEvent<HTMLUListElement>) => {
+    if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+    const all = items()
+    const at = all.indexOf(e.target as HTMLButtonElement)
+    if (at < 0) return
+    e.preventDefault()
+    if (e.key === 'ArrowUp' && at === 0) field.current?.focus()
+    else all[Math.max(0, Math.min(all.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))]?.focus()
+  }
   return (
     <aside className="details" aria-label="Conversation details" inert={!scene.panelOpen}>
       <header className="details-head">
@@ -88,6 +101,14 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
+                if (e.key === 'ArrowDown' && !e.nativeEvent.isComposing && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+                  const first = items()[0]
+                  if (first) {
+                    e.preventDefault()
+                    first.focus()
+                  }
+                  return
+                }
                 if (e.key !== 'Escape' || e.nativeEvent.isComposing) return // an input method's Escape drops its word only
                 e.preventDefault()
                 e.stopPropagation()
@@ -144,7 +165,7 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
                   </div>
                 )
               return (
-                <ul className="library-items">
+                <ul ref={list} className="library-items" onKeyDown={listKey}>
                   {shown.map((it) => {
                     // A picture opens in the viewer at its place in its message; a file as its card opens it.
                     const src = it.picture && picture?.(it.id ?? '')
