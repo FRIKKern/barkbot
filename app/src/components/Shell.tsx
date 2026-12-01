@@ -119,6 +119,25 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [closePanel])
+  // Command+\ opens and closes the panel as a press on the pill does, wherever the focus is, so the
+  // panel comes back without a Tab walk to the pill. A close from inside the panel goes through
+  // closePanel (focus to the pill); an open leaves the focus where it was. Not over a dialog, menu
+  // or list, nor during an input method's word.
+  const panelShown = useRef(panelOpen)
+  panelShown.current = panelOpen
+  const togglePanel = useRef(() => {})
+  togglePanel.current = () => (panelShown.current ? closePanel() : setPanelOpen(() => true))
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.key !== '\\' && e.code !== 'Backslash') || !e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+      if (e.defaultPrevented || e.isComposing || e.repeat) return
+      if (document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
+      e.preventDefault()
+      togglePanel.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   // The Voice chat card's values as the person picked them (a pick in its picker changes the row).
   const [voice, setVoice] = useState(start.voice)
   const [picked, setPicked] = useState<string | undefined>(undefined)
