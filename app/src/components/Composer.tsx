@@ -85,8 +85,9 @@ const base64 = (f: File) =>
 export const placeholderFor = (bot: string, ask?: {questions?: unknown[]} | null) => (ask?.questions?.length ? 'Type your answer, or talk about something else' : bot ? `Message ${bot}` : 'Message')
 
 /** Where a gate scene's composer starts: words typed, and what waits to go with them.
- *  `focus`: the box takes focus with the caret after the words (unsent words read back after a reload). */
-export type ComposerStart = {draft?: string; pictures?: Picture[]; files?: WaitingFile[]; line?: string; focus?: boolean}
+ *  `focus`: the box takes focus with the caret after the words (unsent words read back after a reload).
+ *  `send`: the box sends them as it opens, as Enter would (Create new Bot's First message). */
+export type ComposerStart = {draft?: string; pictures?: Picture[]; files?: WaitingFile[]; line?: string; focus?: boolean; send?: boolean}
 
 /** Sends what the box holds. It may answer why nothing was sent (a file refused, a computer that cannot take
  *  files): the box then shows that in a plain line and gets its draft back. An empty answer ('') says nothing
@@ -458,6 +459,13 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
       setWords(read(el))
     }
   }
+  // A start that asks to be sent goes once, as the box opens (a second effect run sends nothing).
+  const sentStart = useRef(false)
+  useEffect(() => {
+    if (!start?.send || !start.draft || sentStart.current) return
+    sentStart.current = true
+    void submit()
+  }, [])
   const waiting = pictures.length > 0 || files.length > 0
   return (
     <div className="composer-wrap" ref={wrap}>
