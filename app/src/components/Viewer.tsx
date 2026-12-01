@@ -120,10 +120,14 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   }, [])
   // The strip's current thumb stays in view as the arrows move it (not on open: nothing moved yet).
   const moved = useRef(false)
+  // Each move is said once, politely, out of sight: "<name>, 3 of 5". Opening says nothing more than
+  // the dialog's name does; the caption and the group's label change silently for a screen reader.
+  const [said, setSaid] = useState('')
   // Leaving a picture lets go of its zoom, so coming back to it shows it fitted.
   useEffect(() => {
     setZoomAt((z) => (z === at ? z : null))
     if (!moved.current) { moved.current = true; return }
+    setSaid(`${name}, ${at + 1} of ${total}`)
     root.current?.querySelector('.viewer-thumb.on')?.scrollIntoView({block: 'nearest', inline: 'nearest'})
   }, [at])
   const wrap = (e: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -186,6 +190,7 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
           )}
         </div>
         <span className="viewer-caption">{`${name} · ${at + 1} / ${total}`}</span>
+        <span className="sr-only viewer-said" role="status" aria-live="polite">{said}</span>
         <div className="viewer-strip">
           {viewing.ids.map((id, i) => {
             const thumb = viewing.picture(id)
