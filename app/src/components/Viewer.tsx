@@ -3,9 +3,11 @@
 // tile opens the third, "3 / 5"). It covers everything right of the rail. Over the pictures: the
 // picture's name in a pill, Mark up, Download and Back to chat; under it the name and place, a strip
 // of all the message's pictures, and a composer about this picture: Enter sends its words with this
-// picture, by id, as one message, and the viewer closes. Mark up is drawn only (A2).
+// picture, by id, as one message, and the viewer closes. Mark up draws on the picture (MarkUp.tsx); its
+// Done puts the marked copy in the conversation's composer, waiting, and closes the viewer.
 import {createContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent} from 'react'
-import {Composer, Icon} from './Composer'
+import {ATTACH_FILES_EVENT, Composer, Icon} from './Composer'
+import {MarkUp} from './MarkUp'
 
 /** What is open: the message's pictures by id, name and media type (`kinds`, where known), which
  *  one, how each loads, and the tile pressed, which gets focus back when the viewer closes. `waiting`: pictures still in the composer,
@@ -46,6 +48,9 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   const [failed, setFailed] = useState<string | null>(null)
   const broken = !!src && failed === src
   const zoomed = zoomable && zoomAt === at
+  // Mark up turns the stage into a drawing surface over the shown picture, until Escape or Done.
+  const [marking, setMarking] = useState(false)
+  const markUpButton = useRef<HTMLButtonElement>(null)
   // A picture that no longer outgrows the stage lets go of its zoom too.
   const measure = (img: HTMLImageElement) => {
     const stage = img.parentElement
@@ -132,6 +137,7 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   useEffect(() => {
     setZoomAt((z) => (z === at ? z : null))
     setFailed(null)
+    setMarking(false)
     if (!moved.current) { moved.current = true; return }
     setSaid(`${name}, ${at + 1} of ${total}`)
     root.current?.querySelector('.viewer-thumb.on')?.scrollIntoView({block: 'nearest', inline: 'nearest'})
@@ -163,7 +169,7 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
           <span id="viewer-name">{name}</span>
         </span>
         <div className="viewer-actions">
-          <button className="viewer-round" aria-label="Mark up image" aria-disabled="true">
+          <button className="viewer-round" aria-label="Mark up image" ref={markUpButton} onClick={() => src && !broken && setMarking(true)}>
             <Icon d="M10.5 3l2.5 2.5-7 7H3.5V10zM9 4.5L11.5 7" />
           </button>
           <button className="viewer-round" aria-label="Download media" onClick={download} disabled={broken}>
@@ -176,7 +182,18 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
       </div>
       <div className="viewer-media" role="group" aria-label={`Media ${at + 1} of ${total}`}>
         <div className={`viewer-stage${zoomed ? ' zoomed' : ''}`} ref={stageRef}>
-          {broken ? (
+          {marking && src && !broken ? (
+            <MarkUp
+              src={src}
+              name={name}
+              onLeave={() => { setMarking(false); markUpButton.current?.focus() }}
+              onDone={(file) => {
+                // The conversation's composer takes it as a picture dropped there, with the same refusals.
+                window.dispatchEvent(new CustomEvent<File[]>(ATTACH_FILES_EVENT, {detail: [file]}))
+                shut()
+              }}
+            />
+          ) : broken ? (
             <p className="viewer-broken">This picture could not be loaded</p>
           ) : src && (
             <img
