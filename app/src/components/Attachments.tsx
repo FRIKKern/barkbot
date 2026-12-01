@@ -1,5 +1,6 @@
 // What waits in the composer to go with the next message, in a row above the words: pictures as
-// square thumbnails (a remove button on hover), a file as a card with its name and size.
+// square thumbnails (a remove button on hover), a file as a card with its name and size; a press on
+// the name opens the file in a new tab.
 // Read on the oracle 1.0.3 (fixtures/states/oracle-pictures-waiting, -file-waiting); numbers in
 // styles/composer.css.
 import {useContext} from 'react'
@@ -21,6 +22,18 @@ function Cross() {
   )
 }
 
+// A press on a waiting file's name opens its own bytes in a new tab before it is sent: a PDF in the
+// browser's PDF view, anything else as plain text, never sniffed or drawn as HTML. The bytes are the
+// person's own pick from their disk, not a file someone else sent (those download: the attachments route).
+function openWaiting(name: string, data: string) {
+  const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+  const type = /\.pdf$/i.test(name) ? 'application/pdf' : 'text/plain;charset=utf-8'
+  const url = URL.createObjectURL(new Blob([bytes], {type}))
+  const tab = window.open(url, '_blank')
+  if (tab) tab.opener = null
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
 export function Attachments({pictures, files, onRemovePicture, onRemoveFile}: {pictures: Picture[]; files: WaitingFile[]; onRemovePicture: (i: number) => void; onRemoveFile: (i: number) => void}) {
   // A press on a waiting picture opens the viewer on the waiting pictures at that one, from their
   // data URLs, by place; nothing is sent or removed, and closing gives focus back to the thumbnail.
@@ -32,11 +45,13 @@ export function Attachments({pictures, files, onRemovePicture, onRemoveFile}: {p
       {files.map((f, i) => (
         <div className="attach-file" role="listitem" aria-label={f.name} key={`f-${f.name}-${i}`}>
           <section className="attach-file-box">
-            <PageMark />
-            <div className="file-text">
-              <FileName name={f.name} />
-              <p className="file-size">{f.size}</p>
-            </div>
+            <button className="attach-file-open" aria-label={`Open ${f.name}`} onMouseDown={(e) => e.preventDefault()} onClick={() => f.data && openWaiting(f.name, f.data)}>
+              <PageMark />
+              <span className="file-text">
+                <FileName name={f.name} />
+                <span className="file-size">{f.size}</span>
+              </span>
+            </button>
             <div className="attach-file-actions">
               <button className="attach-file-remove" aria-label={`Remove ${f.name}`} onMouseDown={(e) => e.preventDefault()} onClick={() => onRemoveFile(i)}>
                 <span className="attach-file-x">

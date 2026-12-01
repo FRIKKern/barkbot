@@ -32,6 +32,9 @@
    8, the name and size, 8, a 32 round remove in a 36 slot, 8 (oracle-file-waiting 161-180). */
 .attach-file { flex: none; width: calc((100% - 8px) / 2); }
 .attach-file-box { height: 56px; padding: 0 8px; display: flex; align-items: center; gap: 8px; border-radius: 10px; background-color: rgb(37, 37, 37); box-shadow: rgba(245, 245, 245, 0.12) 0 0 0 0.5px, rgba(245, 245, 245, 0) 0 1px 4px 0, rgba(245, 245, 245, 0) 0 6px 12px 0; }
+/* The file's mark and name are the button that opens it; it keeps the card's look, a ring on focus only. */
+.attach-file-open { flex: 1; min-width: 0; height: 40px; display: flex; align-items: center; gap: 8px; text-align: start; border-radius: 8px; }
+.attach-file-open:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }
 .attach-file-actions { flex: none; width: 36px; height: 40px; }
 .attach-file-remove { width: 32px; height: 32px; margin-top: 4px; display: grid; place-items: center; border-radius: 9999px; color: var(--ink-64); }
 .attach-file-x { width: 20px; height: 20px; display: grid; place-items: center; }
