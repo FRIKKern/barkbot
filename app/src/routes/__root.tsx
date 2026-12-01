@@ -3,6 +3,7 @@ import type {QueryClient} from '@tanstack/react-query'
 import {HeadContent, Outlet, Scripts, createRootRouteWithContext} from '@tanstack/react-router'
 import appCss from '../styles.css?url'
 import inter from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url'
+import {themeScript} from '../theme'
 
 export const Route = createRootRouteWithContext<{queryClient: QueryClient}>()({
   head: () => ({
@@ -22,8 +23,11 @@ export const Route = createRootRouteWithContext<{queryClient: QueryClient}>()({
 
 function Document({children}: {children: ReactNode}) {
   return (
-    <html lang="en">
+    // The kept theme is set on <html> by the head's script before the first paint (theme.ts): React
+    // did not render that attribute, so hydration leaves it be.
+    <html lang="en" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{__html: themeScript}} />
         <HeadContent />
       </head>
       <body>

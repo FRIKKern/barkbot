@@ -3,13 +3,14 @@
 // The owner's name, e-mail, photo and promo copy are lengths only in the fixtures, so they show as
 // plain placeholders of the captured size, never text. Vault and Usage & billing are never captured
 // (O2): their tabs show their own heading and one plain line that they are not in BarkBot yet.
-import {useState, type KeyboardEvent} from 'react'
+import {useEffect, useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
 import {settingsSections} from './data'
 import {SETTINGS, fit} from './fit'
 import {Bar, GroupHead, PlainRow, Select, SettingRow, Switch, SwitchState, chevronDown, info, x} from './SettingsParts'
 import {pages} from './SettingsPages'
 import type {Prefs} from '../../chat/settings'
+import {keptTheme, pickTheme, themes, type Theme} from '../../theme'
 
 // The General switches that act, by label: their positions are the account's kept ones (prefs) and
 // a flip saves one (onPref). The rest only flip, for the dialog's life.
@@ -25,7 +26,13 @@ const sectionIcons: Record<string, string> = {
   Updates: 'M13 8a5 5 0 1 1-1.5-3.55M13 2.5v2.5h-2.5',
 }
 
-function GeneralPage() {
+// `live`: the live page (Settings has the account's prefs). Only there does Theme open its list and
+// show the pick kept in this browser; a gate scene keeps the captured row.
+function GeneralPage({live}: {live?: boolean}) {
+  const [theme, setTheme] = useState<Theme>('Follow system')
+  useEffect(() => {
+    if (live) setTheme(keptTheme())
+  }, [live])
   return (
     <>
       <section className="set-promo">
@@ -84,7 +91,15 @@ function GeneralPage() {
         <GroupHead title="Appearance" />
         <div className="set-card">
           <SettingRow label="Theme">
-            <Select label="Theme" value="Follow system" />
+            <Select
+              label="Theme"
+              value={theme}
+              options={live ? themes : undefined}
+              onPick={(t) => {
+                setTheme(t as Theme)
+                pickTheme(t as Theme)
+              }}
+            />
           </SettingRow>
           <SettingRow label="Accent">
             <Select label="Accent" value="Bot color" />
@@ -169,7 +184,7 @@ export function Settings({page = 'General', seen, computerName, prefs, onPref, o
             <div className="view-scroll">
               <div className="set-body">
                 <SwitchState.Provider value={{flipped, flip}}>
-                  {Page ? <Page seen={seen} computerName={computerName} onApps={onApps} /> : <p className="set-empty">{shown} is not in BarkBot yet</p>}
+                  {Page ? <Page seen={seen} computerName={computerName} onApps={onApps} live={!!prefs} /> : <p className="set-empty">{shown} is not in BarkBot yet</p>}
                 </SwitchState.Provider>
               </div>
             </div>

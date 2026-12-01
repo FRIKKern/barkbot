@@ -52,6 +52,10 @@
 .set-select { height: 28px; display: flex; align-items: center; gap: 4px; padding: 0 5px 0 7px; border: 1px solid var(--wash-04); border-radius: 10px; letter-spacing: -0.08px; }
 .set-select > span { display: block; }
 .set-select .icon { width: 10px; height: 10px; color: var(--ink-64); }
+/* A row's list (Theme): 4 pt under its button, right edges aligned, rows as the Language list's. Ours. */
+.set-select-wrap { position: relative; display: flex; }
+.pop.set-list { position: absolute; top: calc(100% + 4px); right: 0; z-index: 30; width: max-content; min-width: 160px; font-size: 14px; line-height: 20px; letter-spacing: 0.14px; box-shadow: rgb(245 245 245 / 0.1) 0 0 0 0.5px, rgb(0 0 0 / 0.4) 0 6px 16px; }
+.set-list .option[data-highlighted], .set-list .option:hover { background: var(--wash-06); }
 /* A switch: the accent on (the open bot's colour, else blue), a 4% wash off, its 16 pt knob 2 pt in. */
 .set-switch { position: relative; flex: none; width: 32px; height: 20px; border-radius: 9999px; background: var(--accent, rgb(17 109 210)); color: rgb(255 255 255); font-size: 0; line-height: 0; box-shadow: var(--wash-04) 0 0 0 0.5px inset; }
 .set-switch[aria-checked='false'] { background: var(--wash-04); }

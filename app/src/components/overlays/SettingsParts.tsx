@@ -1,11 +1,12 @@
 // The pieces every Settings page is built from (fixtures/states/oracle-settings*.json, Grok Bot 1.3.0, decision 0011; first built on 1.2.3).
 // Long descriptions are kept as lengths in the fixtures, so they are placeholders of the captured
 // size: a wrapped one fills its row (lines: 2), a one-line one has its measured width.
-import {createContext, useContext, useState, type ReactNode} from 'react'
+import {createContext, useContext, useEffect, useRef, useState, type ReactNode} from 'react'
 import {Icon} from '../Composer'
 import {SETTINGS, fit} from './fit'
 
 export const x = <Icon d="M4 4l8 8M12 4l-8 8" />
+const tick = <Icon d="M3.5 8.5l3 3 6-7" />
 export const chevronDown = <Icon d="M4.5 6.5L8 10l3.5-3.5" />
 export const info = <Icon d="M8 2.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM8 7.25V11M8 5v.25" />
 export const Bar = ({w, h = 10}: {w: number | string; h?: number}) => <span className="ph" style={{width: w, height: h}} />
@@ -87,14 +88,72 @@ export function SettingRow({label, short, children}: {label: string; short?: boo
   )
 }
 
-export function Select({label, value}: {label: string; value: string}) {
-  return (
-    <button role="combobox" aria-expanded="false" aria-label={label} className="set-select">
+// A row's list. With `options` the button opens them below it, a listbox the overlay host walks as
+// it walks the Language list (arrows, Home, End, typeahead, Enter and Space); a pick, Escape or a
+// click outside closes it and gives focus back to the button. Without, it opens nothing (look only).
+export function Select({label, value, options, onPick}: {label: string; value: string; options?: readonly string[]; onPick?: (value: string) => void}) {
+  const [open, setOpen] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const shut = () => {
+    setOpen(false)
+    button.current?.focus()
+  }
+  useEffect(() => {
+    if (!open) return
+    list.current?.querySelector<HTMLElement>('[role=option][aria-selected=true]')?.focus()
+    const away = (e: PointerEvent) => {
+      if (!list.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', away, true)
+    return () => document.removeEventListener('pointerdown', away, true)
+  }, [open])
+  const choose = (o: string) => {
+    shut()
+    onPick?.(o)
+  }
+  const shown = (
+    <button ref={button} role="combobox" aria-expanded={open} aria-label={label} className="set-select" onClick={() => options && setOpen(!open)}>
       <span>
         <span style={fit(SETTINGS, value)}>{value}</span>
       </span>
       {chevronDown}
     </button>
+  )
+  // A look-only row keeps the captured markup: the button alone.
+  if (!options) return shown
+  return (
+    <div className="set-select-wrap">
+      {shown}
+      {open && (
+        <div role="presentation" className="pop set-list">
+          <div
+            ref={list}
+            role="listbox"
+            aria-label={label}
+            className="listbox"
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape' || e.nativeEvent.isComposing) return
+              // Escape shuts the list only; Settings stays open. React listens on the document, as the
+              // overlay host's Escape does, so the host's listener is stopped on that same node.
+              e.preventDefault()
+              e.stopPropagation()
+              e.nativeEvent.stopImmediatePropagation()
+              shut()
+            }}
+          >
+            {options.map((o) => (
+              <div key={o} role="option" aria-selected={o === value} tabIndex={-1} className="option" onClick={() => choose(o)}>
+                <span className="option-text">
+                  <span>{o}</span>
+                </span>
+                {o === value && <span className="option-check">{tick}</span>}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
   )
 }
 
