@@ -14,6 +14,7 @@ import {loadSettings, saveSetting, type Prefs} from '../chat/settings'
 import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '../chat/voice'
 import {inOrder} from '../chat/in-order'
 import {setTabIcon} from '../chat/tab-icon'
+import {keepWords, readWords} from '../chat/drafts'
 import {languageTags} from '../components/overlays/data'
 import {barkpark, besideOthers, SAFE_AGAIN, useConversation, type BotState, type Outgoing, type Transport} from '../chat/useConversation'
 import {useFleet} from '../chat/useFleet'
@@ -198,24 +199,6 @@ const MAYBE_SENT = `This message was on its way when you left and had no answer 
 
 type Started = {sessionId: string; startedAt: string}
 type HomeProps = {chat: Chat; previews: Record<string, string>; state: BotState; working: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: string | null; voice: Voice; voiceUnread?: string; onVoice: (botId: string, voice: Voice) => void}
-
-// Words typed but not sent, kept in this browser by bot id, so a reload or a restart finds them in
-// Prompt. Pictures and files are not kept: their bytes are stored only by a send. Blocked storage
-// changes nothing: the words are then kept for the page's life only, as before.
-const wordsKey = (botId: string) => `barkbot.draft.${botId}`
-function readWords(botId: string): string | null {
-  try {
-    return window.localStorage.getItem(wordsKey(botId))
-  } catch {
-    return null
-  }
-}
-function keepWords(botId: string, words: string) {
-  try {
-    if (words) window.localStorage.setItem(wordsKey(botId), words)
-    else window.localStorage.removeItem(wordsKey(botId))
-  } catch {}
-}
 
 // The line when a Voice chat pick could not be saved: the pick stays on the card, this line says so.
 const VOICE_NOT_KEPT = 'The voice pick was not saved, so a reload will not keep it'
