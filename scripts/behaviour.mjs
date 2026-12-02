@@ -119,6 +119,7 @@ import { replyTableAlign } from './lib/reply-table-align.mjs';
 import { replyHeadings } from './lib/reply-headings.mjs';
 import { replyDeepHeadings } from './lib/reply-deep-headings.mjs';
 import { replyQuote } from './lib/reply-quote.mjs';
+import { replyQuoteBlocks } from './lib/reply-quote-blocks.mjs';
 import { replyEmphasis } from './lib/reply-emphasis.mjs';
 import { replyNestedList } from './lib/reply-nested-list.mjs';
 import { replyTasks } from './lib/reply-tasks.mjs';
@@ -1976,6 +1977,7 @@ else {
   await replyHeadings({ check, precondition, ev, open, base, until, stub });
   await replyDeepHeadings({ check, precondition, ev, open, base, until, stub });
   await replyQuote({ check, precondition, ev, open, base, until, stub });
+  await replyQuoteBlocks({ check, precondition, ev, open, base, until, stub });
   await replyEmphasis({ check, precondition, ev, open, base, until, stub });
   await replyNestedList({ check, precondition, ev, open, base, until, stub });
   await replyTasks({ check, precondition, ev, open, base, until, stub });

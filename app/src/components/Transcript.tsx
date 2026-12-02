@@ -302,6 +302,7 @@ function ListView({list}: {list: List}) {
 }
 
 // A reply's paragraphs, headings, rules, quotes, lists, tables and code blocks, with its marks. Your own message stays as typed.
+// A quote's lines are read the same way, so a list, code block, heading or quote inside it shows formatted.
 // A gate scene holds only paragraphs, so its heights still fall one to a paragraph.
 function Rich({text, heights}: {text: string; heights?: number[]}) {
   return (
@@ -317,7 +318,7 @@ function Rich({text, heights}: {text: string; heights?: number[]}) {
           <hr key={i} />
         ) : b.kind === 'quote' ? (
           <blockquote key={i}>
-            <Inline text={b.text} />
+            <Rich text={b.text} />
           </blockquote>
         ) : b.kind === 'pre' ? (
           <CodeBlock key={i} text={b.text} lang={b.lang} />
