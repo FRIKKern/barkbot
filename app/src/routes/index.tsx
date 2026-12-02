@@ -631,7 +631,7 @@ function Home({chat, previews, previewTimes, state, working, unread, onOpened, u
       picked={target ?? chat.botId}
       workingBots={working}
       unreadBots={unread}
-      library={leaving ? undefined : {bubbles: convo.bubbles, picture: convo.picture}}
+      library={leaving ? undefined : {bubbles: convo.bubbles, picture: convo.picture, tools: convo.tools}}
       onSendAbout={sendAbout}
       transcript={
         leaving ? (
