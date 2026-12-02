@@ -138,3 +138,17 @@ export async function copyText(text: string, html?: string): Promise<boolean> {
     }
   }
 }
+
+// The system share sheet (Messages, Mail, Notes), where a phone or tablet offers one: the browser has
+// navigator.share and the main pointer is coarse. Answers 'shared', 'cancelled' (the person closed the
+// sheet; Share then says nothing) or 'none' (a computer, no sheet here, or the sheet failed), when
+// Share copies instead.
+export async function shareSheet(text: string, title: string): Promise<'shared' | 'cancelled' | 'none'> {
+  if (typeof navigator.share !== 'function' || !window.matchMedia('(pointer: coarse)').matches) return 'none'
+  try {
+    await navigator.share({title, text})
+    return 'shared'
+  } catch (e) {
+    return e instanceof DOMException && e.name === 'AbortError' ? 'cancelled' : 'none'
+  }
+}

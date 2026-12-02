@@ -180,6 +180,7 @@ import { shareStatus } from './lib/share-status.mjs';
 import { shareRich } from './lib/share-rich.mjs';
 import { headerThrough } from './lib/header-through.mjs';
 import { shareFallback } from './lib/share-fallback.mjs';
+import { shareSheet } from './lib/share-sheet.mjs';
 import { openWork } from './lib/open-work.mjs';
 import { openWorkRefs } from './lib/open-work-refs.mjs';
 import { openWorkOne } from './lib/open-work-one.mjs';
@@ -1994,6 +1995,7 @@ else {
   await shareRich({ check, precondition, ev, open, base, until, stub });
   await headerThrough({ check, precondition, ev, open, base, until, stub });
   await shareFallback({ check, precondition, ev, open, base, until, stub });
+  await shareSheet({ check, precondition, ev, open, base, until, stub, page });
   await fileNumbers({ check, precondition, ev, open, base, until, key, stub, page, click, path, port: CHROME_PORT, session: SESSION });
   await fileNumbersTaken({ check, precondition, ev, open, base, until, stub, session: SESSION });
   await fileNumbersEverywhere({ check, precondition, ev, open, base, until, stub, session: SESSION });
