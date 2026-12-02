@@ -3,10 +3,13 @@
 // the first frame after the press. Control: without the emulation the duration is the trace's 0.3s
 // and the first frame still shows the panel near 320 (panel-curve.mjs holds the curve itself).
 // The page is the oracle scene (/gate/oracle-turn-1040): the real Shell, panel open, 1040x760.
+// The control emulates no-preference: an empty value only drops the emulation, and the hosted macOS
+// runner itself reports reduce (run 46767472137: reduce true, 0s, on the control).
 const PILL = 'button[aria-label="View conversation details"]';
 
 export async function panelStill({ check, precondition, ev, open, base, until, page }) {
-  const emulate = (reduce) => page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: reduce ? 'reduce' : '' }] });
+  const motion = (value) => page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
+  const emulate = (reduce) => motion(reduce ? 'reduce' : 'no-preference');
   // Press the pill (a real click() through React), then read the panel's width on the next frame.
   // The document's bubbling listener runs after React's root handler has flushed the new state.
   const press = () => ev((sel) => new Promise((done) => {
@@ -37,6 +40,6 @@ export async function panelStill({ check, precondition, ev, open, base, until, p
     check('control: without reduced motion the panel keeps its 0.3s transition, and on the first frame after the press it is still near 320',
       !moving.reduce && moving.duration.split(', ').includes('0.3s') && moving.panel === 'closed' && moving.width > 160, moving);
   } finally {
-    await emulate(false).catch(() => {});
+    await motion('').catch(() => {});
   }
 }

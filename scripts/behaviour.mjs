@@ -679,7 +679,7 @@ await overlayKeys({ check, precondition, ev, open, base, click, wait, until, win
 
 // ── The details panel's close and open curve (traces/2026-11-08-feel-panel.json, task-aa111a74d3a95bb4) ──
 console.log("Behaviour · the details panel's close and open curve (traces/2026-11-08-feel-panel.json)");
-await panelCurve({ check, precondition, ev, open, base, click, wait, until, windowFocus });
+await panelCurve({ check, precondition, ev, open, base, click, wait, until, windowFocus, page });
 
 // ── With reduced motion asked for, the panel opens and closes at once (details.css's reduce block) ──
 console.log('Behaviour · with reduced motion the details panel opens and closes at once');

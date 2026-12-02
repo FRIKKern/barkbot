@@ -10,7 +10,20 @@ export async function pillLongName({ check, precondition, ev, wait, page, show }
     const span = document.querySelector('.bot-pill [role=heading]');
     return {
       pill: box(document.querySelector('.bot-pill')), share: box(document.querySelector('.convo-head .share')), column: box(document.querySelector('main.convo')),
-      max: parseFloat(getComputedStyle(document.querySelector('.bot-pill') ?? document.body).maxWidth) || null,
+      max: (() => {
+        // max-width comes back as its calc() (a percentage of the header), not in px: lay a probe that
+        // wide in the pill's place and read its box.
+        const pill = document.querySelector('.bot-pill');
+        const m = pill && getComputedStyle(pill).maxWidth;
+        if (!m || m === 'none') return null;
+        const probe = document.createElement('div');
+        probe.style.cssText = 'position:absolute;visibility:hidden;height:0;padding:0;border:0';
+        probe.style.width = m;
+        pill.parentElement.append(probe);
+        const w = probe.getBoundingClientRect().width;
+        probe.remove();
+        return w || null;
+      })(),
       text: span?.textContent ?? null, title: span?.getAttribute('title') ?? null, scroll: span?.scrollWidth ?? 0, client: span?.clientWidth ?? 0,
     };
   });
