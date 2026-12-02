@@ -17,6 +17,7 @@ import type {Voice, VoiceField} from '../chat/voice'
 import type {Bubble} from '../chat/useConversation'
 import {copyText, shareHtml, shareText} from '../chat/share'
 import {Tooltip} from './tips'
+import {FleetNote} from './FleetNote'
 
 /** A bot as the page knows it: by its id; the name is only its label, so two bots may share one.
  *  `shape` and `colour`: the looks it was made with, drawn on its tile, pill and avatar (parts.tsx Face). */
@@ -231,6 +232,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
             ) : (
               <div className="transcript" role="log" aria-label="Conversation transcript" tabIndex={0} />
             ))}
+          <FleetNote />
           {composer ?? <Composer placeholder={placeholderFor(shown, talk?.ask)} start={start.composer} />}
         </main>
 
