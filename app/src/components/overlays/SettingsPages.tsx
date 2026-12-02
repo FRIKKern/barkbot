@@ -9,15 +9,19 @@ import {Bar, DescRow, Group, PillButton, PlainRow, Select, Switch, info} from '.
 import {WhatsNew} from './WhatsNew'
 
 /** What a page draws from the live page: `seen`, when Barkpark last heard from the bot's computer;
- *  `computerName`, the name Barkpark lists for that computer; `onApps`, Permissions' Open apps
- *  (Settings closes and Connect apps opens); `live`, the live page (it saves prefs), not a gate scene. */
-export type PageProps = {seen?: string | null; computerName?: string | null; onApps?: () => void; live?: boolean}
+ *  `computerName`, the name Barkpark lists for that computer; `computer`, the page's card word from
+ *  its 5 s check (Unreachable, Asleep, Working); `onApps`, Permissions' Open apps (Settings closes and
+ *  Connect apps opens); `live`, the live page (it saves prefs), not a gate scene. */
+export type PageProps = {seen?: string | null; computerName?: string | null; computer?: string; onApps?: () => void; live?: boolean}
 
 // The device's line: "Computer · Last opened 13 minutes ago" from the computer's last_seen_at. With no
 // computer, or one never heard from, the time is a placeholder of the captured length, never made up.
+// The live page (a named computer and a card word) says whether it is reachable now, by the same check
+// as the conversation's unreachable line: "Online now" on a green dot, or "Unreachable · Last opened
+// 3 hours ago" on the grey one; the exact time it was last opened shows on hover.
 // With Settings left open the line moves on: one timer re-reads it at each minute boundary of the
 // time since `seen` (13 minutes, 14 minutes, ... 1 hour), cleared when the page goes.
-function DeviceState({seen}: PageProps) {
+function DeviceState({seen, computerName, computer}: PageProps) {
   const [, tick] = useState(0)
   useEffect(() => {
     const t = seen ? Date.parse(seen) : NaN
@@ -34,6 +38,18 @@ function DeviceState({seen}: PageProps) {
     return () => clearTimeout(id)
   }, [seen])
   const when = ago(seen)
+  if (computerName && computer) {
+    const on = computer !== 'Unreachable'
+    const t = seen ? Date.parse(seen) : NaN
+    return (
+      <span className="set-device-state" title={Number.isNaN(t) ? undefined : `Last opened ${new Date(t).toLocaleString()}`}>
+        <span>
+          <span className={on ? 'set-dot on' : 'set-dot'} />
+          {on ? 'Online now' : when ? `Unreachable · Last opened ${when}` : 'Unreachable'}
+        </span>
+      </span>
+    )
+  }
   const text = when ? `Computer · Last opened ${when}` : null
   return (
     <span className="set-device-state">
@@ -49,7 +65,23 @@ function DeviceState({seen}: PageProps) {
   )
 }
 
-function ComputerPage({seen, computerName}: PageProps) {
+// An unreachable computer on the live page: how to start it, with Copy for the command.
+function StartHint() {
+  const [copied, setCopied] = useState(false)
+  return (
+    <div className="set-device-hint">
+      <span>
+        Start it with <code>npm run host</code>
+      </span>
+      <button aria-label="Copy npm run host" onClick={() => void navigator.clipboard?.writeText('npm run host').then(() => setCopied(true), () => {})}>
+        <span>{copied ? 'Copied' : 'Copy'}</span>
+      </button>
+    </div>
+  )
+}
+
+function ComputerPage({seen, computerName, computer}: PageProps) {
+  const hint = !!computerName && computer === 'Unreachable'
   return (
     <>
       <Group title="Your computer">
@@ -61,7 +93,7 @@ function ComputerPage({seen, computerName}: PageProps) {
         </DescRow>
       </Group>
       <Group title="Manage devices">
-        <div className="set-device">
+        <div className={hint ? 'set-device with-hint' : 'set-device'}>
           <span className="set-device-icon">
             <Icon d="M2.5 3.5h11v7h-11zM6 13.5h4M8 10.5v3" />
           </span>
@@ -75,7 +107,8 @@ function ComputerPage({seen, computerName}: PageProps) {
                   <Icon d="M8 2.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM8 7.25V11M8 5v.25" />
                 </span>
               </div>
-              <DeviceState seen={seen} />
+              <DeviceState seen={seen} computerName={computerName} computer={computer} />
+              {hint && <StartHint />}
             </div>
           </div>
         </div>
