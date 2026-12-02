@@ -3,7 +3,7 @@
 // The owner's name, e-mail, photo and promo copy are lengths only in the fixtures, so they show as
 // plain placeholders of the captured size, never text. Vault and Usage & billing are never captured
 // (O2): their tabs show their own heading and one plain line that they are not in BarkBot yet.
-import {useState, type KeyboardEvent} from 'react'
+import {useEffect, useRef, useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
 import {settingsSections} from './data'
 import {SETTINGS, fit} from './fit'
@@ -25,6 +25,16 @@ const sectionIcons: Record<string, string> = {
   'Usage & billing': 'M2.5 4h11v8h-11zM2.5 7h11',
   Updates: 'M13 8a5 5 0 1 1-1.5-3.55M13 2.5v2.5h-2.5',
 }
+
+// Search settings (the live page only): the rows each page draws, by the label it draws them with
+// (SettingsPages.tsx, GeneralPage below). A match ignores case and accents.
+const searchRows: [string, string[]][] = [
+  ['General', ['Theme', 'Accent', 'Language', 'Check spelling while typing', 'Send with ⌘↵', 'Microphone']],
+  ['Computer', ['Execution on this computer', 'Route traffic through this computer', 'Read texts', 'Send texts', "Update Bot's computer", "Reset Bot's Computer"]],
+  ['Permissions', ['Approvals', 'App permissions']],
+  ['Updates', ['Automatic updates', 'Version']],
+]
+const fold = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
 function GeneralPage({live}: PageProps) {
   return (
@@ -134,6 +144,30 @@ export function Settings({page = 'General', seen, computerName, prefs, onPref, o
     setFlipped((f) => ({...f, [label]: on}))
     if (kept[label]) onPref?.(kept[label], on)
   }
+  // Search settings: the matching rows; Enter or a click shows the row's page, then focuses its
+  // control and marks the row a moment (found, once the page is drawn).
+  const [query, setQuery] = useState('')
+  const [active, setActive] = useState(0)
+  const [found, setFound] = useState<{page: string; label: string} | null>(null)
+  const dialog = useRef<HTMLDivElement>(null)
+  const field = useRef<HTMLInputElement>(null)
+  const q = fold(query.trim())
+  const hits = q ? searchRows.flatMap(([p, labels]) => labels.filter((l) => fold(l).includes(q)).map((label) => ({page: p, label}))) : []
+  const pick = (hit: {page: string; label: string}) => {
+    setSection(hit.page)
+    setQuery('')
+    setFound(hit)
+  }
+  useEffect(() => {
+    if (!found) return
+    const row = [...(dialog.current?.querySelectorAll<HTMLElement>('.set-row, .set-drow, .set-prow') ?? [])].find((r) => (r.firstElementChild?.textContent ?? '').trim().startsWith(found.label))
+    setFound(null)
+    if (!row) return
+    row.scrollIntoView({block: 'nearest'})
+    row.lastElementChild?.querySelector<HTMLElement>('button')?.focus()
+    row.classList.add('set-found')
+    setTimeout(() => row.classList.remove('set-found'), 1200)
+  }, [found])
   // A section with no page of its own (Vault, Usage & billing) shows its name and a plain line.
   const shown = settingsSections.includes(section) ? section : 'General'
   const Page = pages[shown] ?? (shown === 'General' ? GeneralPage : null)
@@ -154,9 +188,66 @@ export function Settings({page = 'General', seen, computerName, prefs, onPref, o
   return (
     <>
       <div className="scrim" />
-      <div role="dialog" tabIndex={-1} aria-modal="true" aria-label="Grok Bot settings" className="view settings">
+      <div
+        ref={dialog}
+        role="dialog"
+        tabIndex={-1}
+        onKeyDown={(e) => {
+          // Command+F inside Settings goes to Search settings (the live page only).
+          if (e.key.toLowerCase() !== 'f' || !e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !field.current) return
+          e.preventDefault()
+          field.current.focus()
+          field.current.select()
+        }}
+        aria-modal="true"
+        aria-label="Grok Bot settings"
+        className="view settings"
+      >
         <div className="set-wrap">
           <nav aria-label="Settings sections" className="set-nav" onKeyDown={walk}>
+            {/* A gate scene keeps the captured sidebar: the field is the live page's only. */}
+            {onPref && (
+              <div className="set-search">
+                <input
+                  ref={field}
+                  role="combobox"
+                  aria-label="Search settings"
+                  placeholder="Search settings"
+                  aria-expanded={hits.length > 0}
+                  aria-controls={hits.length ? 'set-search-list' : undefined}
+                  aria-activedescendant={hits.length ? `set-hit-${Math.min(active, hits.length - 1)}` : undefined}
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value)
+                    setActive(0)
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing) return
+                    // Escape empties the field first; on an empty one it closes Settings (the overlay host's).
+                    if (e.key === 'Escape' && query !== '') {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      setQuery('')
+                    } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && hits.length) {
+                      e.preventDefault()
+                      setActive((a) => Math.max(0, Math.min(hits.length - 1, a + (e.key === 'ArrowDown' ? 1 : -1))))
+                    } else if (e.key === 'Enter' && hits.length) {
+                      e.preventDefault()
+                      pick(hits[Math.min(active, hits.length - 1)])
+                    }
+                  }}
+                />
+                {hits.length > 0 && (
+                  <div id="set-search-list" role="listbox" aria-label="Matching settings" className="set-search-list">
+                    {hits.map((h, i) => (
+                      <div key={`${h.page}/${h.label}`} id={`set-hit-${i}`} role="option" aria-selected={i === Math.min(active, hits.length - 1)} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(h)}>
+                        {`${h.label} · ${h.page}`}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
             {settingsSections.map((s) => (
               <button key={s} aria-current={s === section ? 'page' : undefined} tabIndex={s === shown ? 0 : -1} className="set-tab" onClick={() => setSection(s)}>
                 <Icon d={sectionIcons[s]} />
