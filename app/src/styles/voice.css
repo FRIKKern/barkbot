@@ -46,9 +46,9 @@
 .voice-name { display: block; font-size: 14px; line-height: 18px; letter-spacing: 0.14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .voice-line { display: block; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-66); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* The system voice a name is spoken with here (VoiceDialog's third line, only with speech voices):
-   smaller, and 6 into the card's foot padding so the name stays clear of the mark row. A name that
-   sounds like an earlier one is dimmed. */
-.voice-system { display: block; margin-bottom: -6px; font-size: 11px; line-height: 13px; letter-spacing: 0.11px; color: var(--ink-54); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+   smaller, laid over the card's 12 foot padding (out of flow, on .voice) so the name and its line
+   stay where the oracle draws them. A name that sounds like an earlier one is dimmed. */
+.voice-system { position: absolute; left: 13px; right: 13px; bottom: 1px; font-size: 11px; line-height: 12px; letter-spacing: 0.11px; color: var(--ink-54); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .voice-system[data-alike] { color: var(--ink-40); }
 .voice-card:has(.voice-system[data-alike]) .voice-name { color: var(--ink-66); }
 /* Over the card's top, 12 in (div 351, 114 x 24): the mark at its left, the preview button at its right. */
