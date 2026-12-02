@@ -139,6 +139,7 @@ import { fleetCursor } from './lib/fleet-cursor.mjs';
 import { fnShapes } from './lib/fn-shapes.mjs';
 import { unreachableLine } from './lib/unreachable-line.mjs';
 import { createShape } from './lib/create-shape.mjs';
+import { createComputer } from './lib/create-computer.mjs';
 import { uploadShape } from './lib/upload-shape.mjs';
 import { hostsUnread } from './lib/hosts-unread.mjs';
 import { pictureViewer, pictureTwice, pictureLongName, pictureNoName, pictureZoom } from './lib/picture-viewer.mjs';
@@ -1118,6 +1119,8 @@ else {
   check('Create refuses a shape or colour that is not one of the dialog\'s own, and writes nothing', odd.length === 2 && odd.every((x) => x !== 'made') && ![...stub.prefs].some(([k, v]) => k.startsWith('barkbot.bot.') && v?.name === 'Odd'), { odd });
   await createLost({ check, ev, stub, ids, live, until, wait, key, openDialog, typeName, press, failLine, dialog });
   await enterCreates({ check, ev, stub, ids, until, wait, key, openDialog, typeName, dialog });
+  // Create new Bot names its computer, and says when it is unreachable now (create-computer.mjs).
+  await createComputer({ check, precondition, ev, stub, host, ids, until, wait, key, openDialog, typeName, press, dialog });
   await newBotDraft({ check, precondition, ev, stub, until, wait, key, openDialog, typeName, press, dialog });
   await quietStream({ check, stub, ev, page, live, until, wait, key, openDialog, typeName, press });
   // A made bot's folder comes from its id: an id that gives none makes no conversation (never the
