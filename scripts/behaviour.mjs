@@ -60,6 +60,7 @@ import { settingsArrows } from './lib/settings-arrows.mjs';
 import { forcedColors } from './lib/forced-colors.mjs';
 import { connectFilter } from './lib/connect-filter.mjs';
 import { connectCategorySearch } from './lib/connect-category-search.mjs';
+import { connectWords } from './lib/connect-words.mjs';
 import { connectEscape } from './lib/connect-escape.mjs';
 import { connectCats } from './lib/connect-cats.mjs';
 import { panelNarrow } from './lib/panel-narrow.mjs';
@@ -828,6 +829,8 @@ console.log('Behaviour · Connect apps search and categories narrow the list (or
 await connectFilter({ check, precondition, ev, open, base, until, key, type });
 console.log('Behaviour · Connect apps search also reads an app\'s category: mac lists This Mac\'s apps');
 await connectCategorySearch({ check, precondition, ev, open, base, until, type });
+console.log('Behaviour · Connect apps search matches each word in any order: cal google lists Google Calendar');
+await connectWords({ check, precondition, ev, open, base, until, type });
 console.log('Behaviour · Connect apps categories: one Tab stop, arrows, Home and End walk and press them');
 await connectCats({ check, precondition, ev, open, base, until, key, windowFocus });
 console.log('Behaviour · Escape in Connect apps search empties it first; a second Escape closes the view');
