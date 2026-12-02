@@ -9,6 +9,7 @@ import {DropZone} from './DropZone'
 import {fileSize} from '../chat/useConversation'
 import {shrink} from '../chat/shrink'
 import {QUOTE_EVENT, quoted} from './QuoteSelection'
+import {addSent, sentList} from '../chat/sent-history'
 
 export type {Picture, WaitingFile} from './Attachments'
 const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
@@ -110,7 +111,7 @@ const holds = (a: Held, b: Held) => a.text === b.text && sameAll(a.pictures, b.p
 // `sendWithCmd` (Settings > General, Send with ⌘↵): Enter adds a line and Command+Enter sends.
 // `spellCheck` false (Check spelling while typing off): Prompt is not spell checked.
 // `wordsOnly` (the picture viewer's box): it sends words alone, so it takes no picture or file.
-export function Composer({placeholder, onSend, disabled, wordsOnly, start, beside, onDraft, onWords, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat}: {placeholder: string; onSend?: OnSend; disabled?: boolean; wordsOnly?: boolean; start?: ComposerStart; beside?: (why: string) => string; onDraft?: (draft: ComposerStart | null) => void; onWords?: (words: string) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean}) {
+export function Composer({placeholder, onSend, disabled, wordsOnly, start, beside, onDraft, onWords, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; wordsOnly?: boolean; start?: ComposerStart; beside?: (why: string) => string; onDraft?: (draft: ComposerStart | null) => void; onWords?: (words: string) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
   const box = useRef<HTMLDivElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState(!!start?.draft)
@@ -181,8 +182,12 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
   // before what came back from a later one, so two sends on their way at once read back in the order
   // they were sent, whichever answer comes first; what was typed or attached since stays after them.
   const sends = useRef(0)
-  // The words of the last message sent from this box: Up in an empty box brings them back to edit.
-  const lastSent = useRef('')
+  // Where Up and Down stand in the sent messages (sent-history.ts): the place shown, or null when the
+  // box shows none of them.
+  const place = useRef<number | null>(null)
+  useEffect(() => {
+    place.current = null
+  }, [historyKey])
   const unsentFrom = useRef(new WeakMap<object, number>())
   const back = <T extends object>(now: T[], sent: T[], n: number): T[] => {
     sent.forEach((x) => unsentFrom.current.set(x, n))
@@ -462,7 +467,8 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
     setDraft(false)
     const sent = {pictures, files}
     const n = ++sends.current
-    if (text) lastSent.current = text
+    addSent(historyKey, text)
+    place.current = null
     setPictures([])
     setFiles([])
     setWords('')
@@ -563,15 +569,27 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
               submit()
             }
             // Up in an empty box with nothing waiting brings back the last sent words, caret at the end;
-            // a box holding words moves the caret as before.
-            if (e.key === 'ArrowUp' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.nativeEvent.isComposing && !recognizer.current &&
-              lastSent.current && !pictures.length && !files.length && !e.currentTarget.innerText.trim()) {
-              e.preventDefault()
+            // Up again goes to the one sent before, Down to a newer one and past the newest to an empty
+            // box, as a shell's history does. A box holding other words moves the caret as before.
+            if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.nativeEvent.isComposing && !recognizer.current &&
+              !pictures.length && !files.length) {
               const el = e.currentTarget
-              const p = document.createElement('p')
-              p.textContent = lastSent.current
-              el.replaceChildren(p)
-              setDraft(true)
+              const list = sentList(historyKey)
+              const at = place.current ?? -1
+              const walking = at >= 0 && at < list.length && read(el) === list[at]
+              const up = e.key === 'ArrowUp'
+              if (!walking && (!up || !list.length || el.innerText.trim())) return
+              e.preventDefault()
+              const next = walking ? at + (up ? -1 : 1) : list.length - 1
+              if (next < 0) return
+              place.current = next < list.length ? next : null
+              if (place.current === null) el.replaceChildren()
+              else {
+                const p = document.createElement('p')
+                p.textContent = list[next]
+                el.replaceChildren(p)
+              }
+              setDraft(place.current !== null)
               setWords(read(el))
               const sel = window.getSelection()
               sel?.selectAllChildren(el)
