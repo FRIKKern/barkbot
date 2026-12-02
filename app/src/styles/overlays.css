@@ -98,3 +98,16 @@
 .pill.primary:enabled { background: var(--ink); color: rgb(18 18 18); box-shadow: color(srgb 0.0705882 0.0705882 0.0705882 / 0.15) 0 0 0 0.5px inset; }
 /* A menu, list or dialog that holds focus itself shows no ring (the oracle's capture has none). */
 .menu:focus, .dialog:focus, .view:focus, .listbox:focus { outline: none; }
+
+/* ── Keyboard shortcuts (⌘/, Shortcuts.tsx; ours, the oracle has none): 420 wide, centred over the scrim as Get Grok Bot for mobile; a short window scrolls its rows ── */
+.keys { position: fixed; z-index: 31; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 420px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); background: var(--bg); border-radius: 14px; font-size: 13px; line-height: 18px; color: var(--ink); display: flex; flex-direction: column; }
+.keys:focus { outline: none; }
+.keys h2 { margin: 0; padding: 20px 20px 4px; font-size: 15px; font-weight: 500; line-height: 20px; letter-spacing: 0.15px; }
+.keys-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 20px; }
+.keys h3 { margin: 16px 0 6px; font-size: 12px; font-weight: 500; line-height: 16px; color: var(--ink-54); }
+.keys dl { margin: 0; }
+.keys-row { display: flex; align-items: baseline; gap: 12px; padding: 4px 0; }
+.keys-row dt { flex: none; width: 88px; }
+.keys-row dd { margin: 0; flex: 1; min-width: 0; color: var(--ink-64); }
+.keys kbd { font: inherit; white-space: nowrap; padding: 1px 6px; border-radius: 6px; background: var(--wash-04); box-shadow: color(srgb 0.960784 0.960784 0.960784 / 0.15) 0 0 0 0.5px inset; }
+.keys-foot { flex: none; padding: 16px 20px; display: flex; justify-content: flex-end; }
