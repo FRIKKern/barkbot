@@ -53,3 +53,16 @@
    middle. It never takes the drag itself, so the drop lands where it is aimed. */
 .drop-zone { position: absolute; inset: 8px; z-index: 3; display: grid; place-items: center; border: 2px dashed var(--ink-40); border-radius: 16px; background: var(--wash-04); pointer-events: none; font-size: 14px; line-height: 20px; color: var(--ink-90); }
 .drop-zone-room { color: var(--ink-54); }
+
+/* While you were away (Away.tsx): a card over the top of the conversation naming each other bot that
+   replied or is waiting, one press each; Dismiss or Escape closes it. */
+.away { position: fixed; z-index: 4; top: 60px; left: calc(var(--rail) + 16px); width: min(400px, calc(100vw - var(--rail) - 32px)); padding: 12px; border-radius: 16px; background: var(--bg-raised); box-shadow: inset 0 0 0 0.5px var(--wash-10), 0 8px 24px rgb(0 0 0 / 0.4); color: var(--ink); }
+.away-title { margin: 0 4px 8px; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--ink-66); }
+.away-list { margin: 0; padding: 0; list-style: none; }
+.away-bot { display: grid; grid-template-columns: 20px auto 1fr; column-gap: 8px; align-items: center; width: 100%; padding: 6px 4px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; font-size: 14px; line-height: 20px; text-align: left; cursor: pointer; }
+.away-bot:hover, .away-bot:focus-visible { background: var(--wash-06); }
+.away-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 160px; }
+.away-did { color: var(--ink-54); }
+.away-line { grid-column: 2 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-66); font-size: 13px; line-height: 18px; }
+.away-dismiss { margin: 8px 4px 0; padding: 4px 10px; border: 0; border-radius: 8px; background: var(--wash-08); color: var(--ink-90); font: inherit; font-size: 13px; line-height: 18px; cursor: pointer; }
+@media print { .away { display: none; } }

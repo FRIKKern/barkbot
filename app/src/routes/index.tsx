@@ -2,6 +2,7 @@ import {createFileRoute, useNavigate, useRouter} from '@tanstack/react-router'
 import {useEffect, useRef, useState} from 'react'
 import {Shell, useUnread} from '../components/Shell'
 import {Transcript} from '../components/Transcript'
+import {Away} from '../components/Away'
 import {Composer, placeholderFor, type ComposerStart, type Picture, type WaitingFile} from '../components/Composer'
 import {computerOnline, createBot, loadChat, renameBot, startChat, type Chat} from '../chat/api'
 import {CreateRetry} from '../chat/create-unsure'
@@ -133,31 +134,36 @@ export const Route = createFileRoute('/')({
     useEffect(() => {
       if (asked && chat.host && asked !== botId) navigate({to: '/', search: {bot: botId}, replace: true})
     }, [asked, botId])
+    // Each bot with a conversation, as the fleet stream says now: the away card (Away.tsx) reads its flips.
+    const states = Object.fromEntries(chat.bots.filter((b) => sessions[b.id]).map((b) => [b.id, of(b.id)]))
     return (
-      <Home
-        key={botId}
-        chat={chat}
-        previews={previews}
-        voice={voices[botId] ?? voice}
-        voiceUnread={voices[botId] ? undefined : voiceReadFailed}
-        onVoice={(id, v) => setVoices((m) => ({...m, [id]: v}))}
-        prefs={prefs}
-        onPref={setPref}
-        prefsNote={prefsNote}
-        state={of(botId)}
-        working={working}
-        unread={unread}
-        onOpened={(made) => {
-          setOpened((o) => ({...o, [botId]: made.sessionId}))
-          if (!made.kept) setUnsaved((u) => ({...u, [botId]: {sessionId: made.sessionId, startedAt: made.startedAt}}))
-        }}
-        unsaved={unsaved[botId]}
-        kept={kept[botId]}
-        onKeep={(id, start) => setKept(({[id]: _, ...k}) => (start ? {...k, [id]: start} : k))}
-        draft={drafts[botId]}
-        onDraft={(id, start) => setDrafts(({[id]: _, ...d}) => (start ? {...d, [id]: start} : d))}
-        onPick={(id) => navigate({to: '/', search: {bot: id}})}
-      />
+      <>
+        <Away bots={chat.bots} states={states} open={botId} previews={previews} onOpen={(id) => void navigate({to: '/', search: {bot: id}})} />
+        <Home
+          key={botId}
+          chat={chat}
+          previews={previews}
+          voice={voices[botId] ?? voice}
+          voiceUnread={voices[botId] ? undefined : voiceReadFailed}
+          onVoice={(id, v) => setVoices((m) => ({...m, [id]: v}))}
+          prefs={prefs}
+          onPref={setPref}
+          prefsNote={prefsNote}
+          state={of(botId)}
+          working={working}
+          unread={unread}
+          onOpened={(made) => {
+            setOpened((o) => ({...o, [botId]: made.sessionId}))
+            if (!made.kept) setUnsaved((u) => ({...u, [botId]: {sessionId: made.sessionId, startedAt: made.startedAt}}))
+          }}
+          unsaved={unsaved[botId]}
+          kept={kept[botId]}
+          onKeep={(id, start) => setKept(({[id]: _, ...k}) => (start ? {...k, [id]: start} : k))}
+          draft={drafts[botId]}
+          onDraft={(id, start) => setDrafts(({[id]: _, ...d}) => (start ? {...d, [id]: start} : d))}
+          onPick={(id) => navigate({to: '/', search: {bot: id}})}
+        />
+      </>
     )
   },
 })
