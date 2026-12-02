@@ -411,6 +411,32 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
       window.removeEventListener('keyup', up)
     }
   }, [])
+  // A letter typed while no field has the focus (the page, the transcript, a button) starts writing
+  // here: the focus comes to Prompt, caret at its end, and the key, left alone, lands in it. Space,
+  // Enter, arrows and Escape keep their own work; ⌘, Control or Option, a field, an open dialog, menu
+  // or list, and an inert box (a modal over it) do nothing. Only the main sending box does this.
+  const typing = !!onSend && !disabled && !wordsOnly
+  useEffect(() => {
+    if (!typing) return
+    const down = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || e.defaultPrevented) return
+      if ([...e.key].length !== 1 || e.key === ' ') return
+      const el = box.current
+      const at = e.target instanceof Element ? e.target : null
+      if (!el || !el.isConnected || el.closest('[inert]') || document.activeElement === el) return
+      if (at?.closest('input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox], [role=combobox], [role=dialog], [role=menu], [role=listbox]')) return
+      if (document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
+      el.focus()
+      const r = document.createRange()
+      r.selectNodeContents(el)
+      r.collapse(false)
+      const sel = window.getSelection()
+      sel?.removeAllRanges()
+      sel?.addRange(r)
+    }
+    window.addEventListener('keydown', down)
+    return () => window.removeEventListener('keydown', down)
+  }, [typing])
   // A Quote press on a reply's words (QuoteSelection.tsx): they go after what is typed as a paragraph
   // of '> ' lines, then an empty paragraph with the caret in it, and the focus comes here to answer.
   // Only the box that sends takes them (never the picture viewer's).

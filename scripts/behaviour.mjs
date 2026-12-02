@@ -111,6 +111,7 @@ import { createLost } from './lib/create-lost.mjs';
 import { retryAdopt } from './lib/retry-adopt.mjs';
 import { shiftEnter } from './lib/shift-enter.mjs';
 import { promptRecall } from './lib/prompt-recall.mjs';
+import { typeToPrompt } from './lib/type-to-prompt.mjs';
 import { promptHistory } from './lib/prompt-history.mjs';
 import { longDraft } from './lib/long-draft.mjs';
 import { voiceInput } from './lib/voice-input.mjs';
@@ -3729,6 +3730,9 @@ else {
 
   console.log('Behaviour · Up in an empty Prompt brings back the last sent message (the live page)');
   await promptRecall({ check, precondition, ev, open, base, page, wait, until, stub, key, clearPrompt, host, session, freshStore });
+
+  console.log('Behaviour · A letter typed with no field focused starts writing in Prompt (the live page)');
+  await typeToPrompt({ check, precondition, ev, open, base, page, wait, until, stub, clearPrompt, host, session, freshStore });
 
   console.log('Behaviour · Up and Down in an empty Prompt walk the sent messages, kept after a reload (the live page)');
   await promptHistory({ check, precondition, ev, open, reload: reloadPage, base, page, wait, until, stub, key, clearPrompt, host, session, freshStore });
