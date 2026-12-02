@@ -166,6 +166,7 @@ import { libraryItems } from './lib/library-items.mjs';
 import { libraryArrows } from './lib/library-arrows.mjs';
 import { shareCopy } from './lib/share-copy.mjs';
 import { saveMarkdown } from './lib/save-markdown.mjs';
+import { mobileCode } from './lib/mobile-code.mjs';
 import { shareStatus } from './lib/share-status.mjs';
 import { shareRich } from './lib/share-rich.mjs';
 import { headerThrough } from './lib/header-through.mjs';
@@ -1966,6 +1967,7 @@ else {
   await libraryArrows({ check, precondition, ev, open, base, until, stub, click, key, page, session: SESSION });
   await shareCopy({ check, precondition, ev, open, base, until, stub, session: SESSION });
   await saveMarkdown({ check, precondition, ev, open, base, until, stub, page });
+  await mobileCode({ check, precondition, ev, open, base, until });
   await printAll({ check, precondition, ev, open, base, until, wait, stub, page });
   await shareStatus({ check, precondition, ev, open, base, until, stub });
   await shareRich({ check, precondition, ev, open, base, until, stub });
