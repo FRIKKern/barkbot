@@ -68,6 +68,7 @@ import { popupOpens } from './lib/popup-opens.mjs';
 import { railMain } from './lib/rail-main.mjs';
 import { prefsShape } from './lib/prefs-shape.mjs';
 import { railMany } from './lib/rail-many.mjs';
+import { railUnreadEdge } from './lib/rail-unread-edge.mjs';
 import { pillLongName } from './lib/pill-long-name.mjs';
 import { railReads } from './lib/rail-reads.mjs';
 import { tabTitle } from './lib/tab-title.mjs';
@@ -1329,6 +1330,17 @@ else {
   await railMain({ check, ev, mainName: 'BarkBot', pinned: ['Ada', 'Bea'], open: 'Ada' });
   // The tab names the open bot and counts the others with unread replies (tab-title.mjs).
   await tabTitle({ check, precondition, ev, open, base, until, wait, windowFocus, flip, live, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } });
+  // Twenty bots, Bea the last: her reply while the window has no focus raises Unread below at the list's foot, and a press brings her tile into view (rail-unread-edge.mjs).
+  const edgeKept = stub.prefs.get('barkbot.bots'), crowd = many.slice(0, 17);
+  crowd.forEach((id, i) => stub.prefs.set(`barkbot.bot.${id}`, rec(`Bot ${i}`, HOST_ID, null)));
+  await railUnreadEdge({ check, precondition, ev, until, wait, windowFocus, flip, page, first: { name: 'Ada' }, last: { name: 'Bea', session: SB },
+    load: async (more) => {
+      stub.prefs.set('barkbot.bots', { ids: more ? [ADA, ...crowd, BEA, ...edgeKept.ids.filter((x) => x !== ADA && x !== BEA)] : edgeKept.ids });
+      await open(`${base}/?bot=${ADA}`);
+      await until(async () => { const l = await live(); return l.header === 'Ada' && l.tiles.some((t) => t.startsWith('Bea')); }, 15000, "Ada's page with Bea's tile").catch(() => {});
+      await wait(300);
+    } });
+  crowd.forEach((id) => stub.prefs.delete(`barkbot.bot.${id}`)); stub.prefs.set('barkbot.bots', edgeKept);
   // Bea's record holds the looks Create stores (a blue heart): her tile, pill and avatar draw them after a reload; Ada has none (bot-looks.mjs).
   const beaRec = stub.prefs.get(`barkbot.bot.${BEA}`);
   stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, shape: 'heart', colour: 'Blue' });
