@@ -126,6 +126,7 @@ import { settingsAgo } from './lib/settings-ago.mjs';
 import { PINNED_VERSION } from './lib/pinned-version.mjs';
 import { timeRows } from './lib/time-rows.mjs';
 import { replyMarkdown } from './lib/reply-markdown.mjs';
+import { ownMessageLinks } from './lib/own-message-links.mjs';
 import { replyTable } from './lib/reply-table.mjs';
 import { replyTableAlign } from './lib/reply-table-align.mjs';
 import { replyHeadings } from './lib/reply-headings.mjs';
@@ -2039,6 +2040,7 @@ else {
   await fileNameSafe({ check, base, stub, session: SESSION });
   await timeRows({ check, precondition, ev, open, base, until, wait, stub, page });
   await replyMarkdown({ check, precondition, ev, open, base, until, stub });
+  await ownMessageLinks({ check, precondition, ev, open, base, until, stub });
   await replyTable({ check, precondition, ev, open, base, until, stub });
   await replyTableAlign({ check, precondition, ev, open, base, until, stub });
   await replyHeadings({ check, precondition, ev, open, base, until, stub });
