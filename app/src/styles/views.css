@@ -49,7 +49,7 @@
 .ca-sec-head h3 { margin: 0; padding: 7px 12px; font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: 0.14px; }
 .ca-viewall { height: 20px; margin-right: 4px; padding: 0 6px; border-radius: 9999px; color: var(--ink-66); font-size: 12px; line-height: 16px; letter-spacing: 0.505px; } /* 0.18px in the oracle; the stand-in face runs 2.6 pt short */
 .ca-grid { margin-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
-.ca-app { height: 64px; padding: 12px; border-radius: 16px; display: flex; align-items: center; gap: 12px; }
+.ca-app { position: relative; height: 64px; padding: 12px; border-radius: 16px; display: flex; align-items: center; gap: 12px; }
 .ca-open { flex: 1; min-width: 0; height: 40px; display: flex; align-items: center; gap: 10px; border-radius: 6px; text-align: left; }
 .ca-tile { width: 40px; height: 40px; flex: none; border: 0.5px solid var(--wash-06); border-radius: 11px; background: rgb(59 59 59); }
 /* This Mac: square-cornered Open, a 9 pt tile with a white 24 pt glyph, the name over a line of 12/16. */
@@ -65,6 +65,8 @@
 .ca-name { flex: 1; min-width: 0; }
 .ca-name > span { display: block; }
 .ca-name > span > span { display: block; width: fit-content; max-width: 100%; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A press on Connect or Open: one line under the name, out of the flow so the row keeps its height. */
+.ca-note { position: absolute; left: 62px; right: 12px; bottom: 1px; margin: 0; font-size: 11px; line-height: 13px; color: var(--ink-54); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .ca-connect { height: 26px; padding: 4px 10px; border: 1px solid transparent; border-radius: 13px; background: var(--wash-04); font-size: 12px; line-height: 16px; letter-spacing: 0.18px; }
 /* The label sits centred in a slot of at least 74.9 pt, so Connect and its other states keep one
    width; a longer label (Location's Open settings) widens it. */
