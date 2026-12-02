@@ -2,13 +2,24 @@
 // the rail's account button). Measured on fixtures/states/oracle-{composer,account}-menu.json.
 // Attach files opens the sending composer's file chooser. Rows that would leave the app
 // (Teach a task, Log out ...) render 1:1 and do nothing yet (0005).
-import type {ReactNode} from 'react'
+import {useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type Ref} from 'react'
 import {ATTACH_EVENT, Icon} from '../Composer'
 import {weeklyUsage} from './data'
 
-function Item({icon, label, trail, onPick}: {icon: ReactNode; label: string; trail?: ReactNode; onPick?: () => void}) {
+// `popup`: the row opens a submenu (its id, and whether it is open now).
+function Item({icon, label, trail, onPick, popup, rowRef, onKeyDown}: {icon: ReactNode; label: string; trail?: ReactNode; onPick?: () => void; popup?: {id: string; open: boolean}; rowRef?: Ref<HTMLDivElement>; onKeyDown?: (e: KeyboardEvent<HTMLDivElement>) => void}) {
   return (
-    <div role="menuitem" tabIndex={-1} className="menu-item" onClick={onPick}>
+    <div
+      ref={rowRef}
+      role="menuitem"
+      tabIndex={-1}
+      className="menu-item"
+      onClick={onPick}
+      onKeyDown={onKeyDown}
+      aria-haspopup={popup ? 'menu' : undefined}
+      aria-expanded={popup ? popup.open : undefined}
+      aria-controls={popup?.open ? popup.id : undefined}
+    >
       <span className="menu-icon">{icon}</span>
       <div className="menu-label">
         <span>{label}</span>
@@ -47,14 +58,67 @@ export function ComposerMenu({onPick}: {onPick?: () => void}) {
   )
 }
 
+// Where Report a problem files an issue: BarkBot's own repository.
+const ISSUES_NEW = 'https://github.com/FRIKKern/barkbot/issues/new'
+
+/** A new issue's address, its body carrying the build, the browser and the window size. */
+function problemUrl(version: string | null, agent: string, width: number, height: number) {
+  const body = ['**What happened**', '', '', '**BarkBot**', '', `- Version: ${version ?? 'unknown'}`, `- Browser: ${agent}`, `- Window: ${width} x ${height}`].join('\n')
+  return `${ISSUES_NEW}?${new URLSearchParams({body})}`
+}
+
+// Support's submenu, to the right of the account menu: Report a problem opens a prefilled issue in a
+// new tab and closes the menu; Copy version puts the build on the clipboard and says Copied. On open
+// its first row has focus; Left or Escape closes it and gives focus back to Support (the overlay's
+// Escape is left alone: defaultPrevented).
+function SupportMenu({id, onBack, onPick}: {id: string; onBack: () => void; onPick?: () => void}) {
+  const box = useRef<HTMLDivElement>(null)
+  const [copied, setCopied] = useState(false)
+  useEffect(() => box.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus(), [])
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if ((e.key !== 'Escape' && e.key !== 'ArrowLeft') || e.nativeEvent.isComposing) return
+    e.preventDefault()
+    e.stopPropagation()
+    onBack()
+  }
+  const version = __BARKBOT_VERSION__
+  return (
+    <div ref={box} id={id} role="menu" tabIndex={-1} aria-label="Support" className="menu support-menu" onKeyDown={onKeyDown}>
+      <Item
+        icon={<Icon d="M8 2.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM8 5v3.5M8 10.75v.25" />}
+        label="Report a problem"
+        onPick={() => {
+          window.open(problemUrl(version, navigator.userAgent, window.innerWidth, window.innerHeight), '_blank', 'noopener,noreferrer')
+          onPick?.()
+        }}
+      />
+      <Item
+        icon={<Icon d="M5.5 5.5h7v7h-7zM3.5 10.5v-7h7" />}
+        label={copied ? 'Copied' : 'Copy version'}
+        onPick={() => {
+          void navigator.clipboard?.writeText(version ?? 'unknown').then(() => setCopied(true), () => {})
+        }}
+      />
+    </div>
+  )
+}
+
 // 1.2.3 (oracle-account-menu): three groups, Upgrade plan under Weekly usage, Support's trail a
-// chevron, 228 wide. The oracle's Support says aria-haspopup="menu", but no capture shows its
-// submenu, so ours does not say it (a control may only promise what it opens). The Upgrade plan glyph is a stand-in. Settings and
-// Get Grok Bot for mobile open their dialogs (go); every other row closes the menu.
+// chevron, 228 wide. The oracle's Support says aria-haspopup="menu"; no capture shows its submenu,
+// so ours (SupportMenu) is our own. The Upgrade plan glyph is a stand-in. Settings and Get Grok Bot
+// for mobile open their dialogs (go); Support opens its submenu (a press, Enter or Right); every
+// other row closes the menu. Focus on another row of the menu closes the submenu.
 export function AccountMenu({usage, onPick, onSettings, onMobile}: {usage?: string; onPick?: () => void; onSettings?: () => void; onMobile?: () => void}) {
+  const [sub, setSub] = useState(false)
+  const support = useRef<HTMLDivElement>(null)
+  const subId = useId()
+  const back = () => {
+    setSub(false)
+    support.current?.focus()
+  }
   return (
     <div role="presentation" className="pop menu-pop account-menu">
-      <div role="menu" tabIndex={-1} aria-label="Account" className="menu">
+      <div role="menu" tabIndex={-1} aria-label="Account" className="menu" onFocus={(e) => e.target !== support.current && setSub(false)}>
         <div role="group" className="menu-group">
           <Item
             icon={<Icon d="M8 2.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM8 2.5V8l3.9 3.9" />}
@@ -81,7 +145,14 @@ export function AccountMenu({usage, onPick, onSettings, onMobile}: {usage?: stri
           <Item
             icon={<Icon d="M8 2.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM6.5 6.5a1.5 1.5 0 1 1 2 1.4c-.4.2-.5.5-.5.9M8 10.75v.25" />}
             label="Support"
-            onPick={onPick}
+            rowRef={support}
+            popup={{id: subId, open: sub}}
+            onPick={() => setSub(true)}
+            onKeyDown={(e) => {
+              if (e.key !== 'ArrowRight') return
+              e.preventDefault()
+              setSub(true)
+            }}
             trail={
               <span className="menu-trail">
                 <span>{chevron}</span>
@@ -105,6 +176,7 @@ export function AccountMenu({usage, onPick, onSettings, onMobile}: {usage?: stri
           <Item icon={<Icon d="M6.5 13.5h-3v-11h3M10.5 11L13.5 8l-3-3M13.5 8h-7" />} label="Log out" onPick={onPick} />
         </div>
       </div>
+      {sub && <SupportMenu id={subId} onBack={back} onPick={onPick} />}
     </div>
   )
 }
