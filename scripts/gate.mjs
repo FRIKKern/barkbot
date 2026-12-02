@@ -48,7 +48,8 @@ async function until(fn, ms, what) {
 
 const ONLY = opt('only');
 const states = readdirSync(path('fixtures', 'states')).filter((f) => f.endsWith('.json') && (!ONLY || f === `${ONLY}.json`)).map((f) => judged(JSON.parse(readFileSync(path('fixtures', 'states', f), 'utf8'))));
-if (!states.length) { console.error('Gate A: no captured states in fixtures/states: nothing to compare is a failure'); process.exit(1); }
+// With --only, the filter matched nothing (a typo), not an empty fixtures/states: say which.
+if (!states.length) { console.error(ONLY ? `Gate A: --only ${ONLY} names no captured state in fixtures/states: nothing to compare is a failure` : 'Gate A: no captured states in fixtures/states: nothing to compare is a failure'); process.exit(1); }
 
 const kids = [];
 const stop = () => kids.forEach((k) => { try { k.kill('SIGTERM'); } catch {} });
