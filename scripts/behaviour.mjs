@@ -64,6 +64,7 @@ import { viewsSmall } from './lib/views-small.mjs';
 import { settingsArrows } from './lib/settings-arrows.mjs';
 import { forcedColors } from './lib/forced-colors.mjs';
 import { connectFilter } from './lib/connect-filter.mjs';
+import { connectCount } from './lib/connect-count.mjs';
 import { connectCategorySearch } from './lib/connect-category-search.mjs';
 import { connectWords } from './lib/connect-words.mjs';
 import { connectEscape } from './lib/connect-escape.mjs';
@@ -855,6 +856,8 @@ await tipEscape({ check, precondition, ev, open, base, wait, until, key, windowF
 // ── Connect apps: the search and a category narrow the apps shown (oracle-connect-apps) ──
 console.log('Behaviour · Connect apps search and categories narrow the list (oracle-connect-apps)');
 await connectFilter({ check, precondition, ev, open, base, until, key, type });
+console.log('Behaviour · Connect apps tells a screen reader how many apps are left: 1 app for slack, No apps match for zzz');
+await connectCount({ check, precondition, ev, open, base, until, type, wait });
 console.log('Behaviour · Connect apps search also reads an app\'s category: mac lists This Mac\'s apps');
 await connectCategorySearch({ check, precondition, ev, open, base, until, type });
 console.log('Behaviour · Connect apps search matches each word in any order: cal google lists Google Calendar');

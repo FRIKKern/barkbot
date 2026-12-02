@@ -2,7 +2,8 @@
 // outside the page (0005): Open and Connect act on nothing yet; a press on either says so in one quiet line under
 // the app's name (a polite status, gone after a few seconds or the next press), and Close and Escape close the view (an Escape in a
 // search with words empties it first, the view open), the search and a category narrow the apps shown (All with an empty query is the capture), with one
-// line when none is left. The connected count is a length only in the fixture (O2), so a placeholder bar.
+// line when none is left; a hidden polite status says how many apps are left (or that none is) about 400 ms after the
+// search or category last changed, so each letter is not read, and says nothing on open. The connected count is a length only in the fixture (O2), so a placeholder bar.
 //
 // `today` is the day the Calendar tile shows (the oracle's tile shows the current day): a scene
 // passes the captured day (Scene.apps), the live page shows today. The capture had Calendar's and
@@ -103,6 +104,19 @@ export function ConnectApps({onClose, today}: {onClose?: () => void; today?: str
     cats.current[to]?.focus()
   }
   const sections = filterSections(appSections, query, category)
+  const left = sections.reduce((n, s) => n + s.apps.length, 0)
+  const empty = query.trim() ? `No apps match \u201c${query.trim()}\u201d` : `No apps in ${category}`
+  const count = left === 0 ? empty : `${left} app${left === 1 ? '' : 's'}`
+  // Silent until the search or category changes from what the view opened on (a re-run with the same
+  // pair, as React's dev mount does, says nothing); then the count, once the changes stop for 400 ms.
+  const [said, setSaid] = useState('')
+  const shown = useRef({query, category})
+  useEffect(() => {
+    if (shown.current.query === query && shown.current.category === category) return
+    shown.current = {query, category}
+    const t = setTimeout(() => setSaid(count), 400)
+    return () => clearTimeout(t)
+  }, [query, category, count])
   const day = today ? new Date(`${today}T12:00:00`) : new Date()
   return (
     <>
@@ -154,6 +168,7 @@ export function ConnectApps({onClose, today}: {onClose?: () => void; today?: str
                   <span className="ca-templates-chev">{chevronDown}</span>
                 </button>
               </div>
+              <span role="status" aria-live="polite" className="sr-only ca-count">{said}</span>
               <div role="group" aria-label="Plugin categories" className="ca-cats">
                 {appCategories.map((c, i) => (
                   <button key={c} ref={(b) => { cats.current[i] = b }} aria-pressed={c === category} tabIndex={c === category ? 0 : -1} className="ca-cat" style={fit(CATEGORY, c)} onClick={() => setCategory(c)} onKeyDown={(e) => walk(e, i)}>
@@ -167,7 +182,7 @@ export function ConnectApps({onClose, today}: {onClose?: () => void; today?: str
               </div>
             </div>
             <div className="ca-sections">
-              {sections.length === 0 && <p className="ca-empty">{query.trim() ? `No apps match \u201c${query.trim()}\u201d` : `No apps in ${category}`}</p>}
+              {sections.length === 0 && <p className="ca-empty">{empty}</p>}
               {sections.map((s) => (
                 <section key={s.title}>
                   <div className="ca-sec-head">
