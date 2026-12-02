@@ -3,6 +3,7 @@ import type {QueryClient} from '@tanstack/react-query'
 import {HeadContent, Outlet, Scripts, createRootRouteWithContext} from '@tanstack/react-router'
 import appCss from '../styles.css?url'
 import {THEME_SCRIPT, applyTheme, readTheme} from '../chat/theme'
+import {TEXT_SCRIPT} from '../chat/text-size'
 import {TAB_ICON} from '../chat/tab-icon'
 import inter from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url'
 
@@ -26,10 +27,10 @@ function Document({children}: {children: ReactNode}) {
   // Follow system keeps following the computer's mode after the first paint.
   useEffect(() => applyTheme(readTheme()), [])
   return (
-    // data-theme is set by THEME_SCRIPT before React hydrates (Settings > General's Theme).
+    // data-theme and data-text are set by THEME_SCRIPT and TEXT_SCRIPT before React hydrates (Settings > General's Theme and Text size).
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{__html: THEME_SCRIPT}} />
+        <script dangerouslySetInnerHTML={{__html: THEME_SCRIPT + TEXT_SCRIPT}} />
         <HeadContent />
       </head>
       <body>

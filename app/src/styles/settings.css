@@ -130,3 +130,7 @@
 .set-select-wrap { position: relative; display: flex; }
 .set-list { position: absolute; top: calc(100% + 4px); right: 0; z-index: 2; width: 180px; border-radius: 16px; background: var(--bg-raised); box-shadow: var(--wash-08) 0 0 0 1px, rgb(0 0 0 / 0.35) 0 8px 24px; color: var(--ink); font-size: 14px; line-height: 20px; letter-spacing: 0.14px; }
 .set-list .option[data-highlighted], .set-list .option:hover { background: var(--wash-04); }
+/* Text size (Settings.tsx TextSizeRow): three pills, the picked one in full ink. */
+.set-sizes { display: flex; gap: 6px; }
+.set-sizes .pill { height: 28px; font-size: 13px; line-height: 18px; }
+.set-sizes .pill[aria-checked='true'] { background: var(--ink); color: var(--bg); }
