@@ -110,13 +110,16 @@ function Inline({text}: {text: string}) {
   )
 }
 
-type Block = {kind: 'p'; text: string} | {kind: 'pre'; text: string; lang?: string} | {kind: 'h'; level: 1 | 2 | 3 | 4 | 5 | 6; text: string} | {kind: 'hr'} | {kind: 'quote'; text: string} | List | {kind: 'table'; head: string[]; rows: string[][]}
+type Block = {kind: 'p'; text: string} | {kind: 'pre'; text: string; lang?: string} | {kind: 'h'; level: 1 | 2 | 3 | 4 | 5 | 6; text: string} | {kind: 'hr'} | {kind: 'quote'; text: string} | List | {kind: 'table'; head: string[]; rows: string[][]; align: Align[]}
 // A list item holds its words and the lists indented under it ("1. step" then "   - detail");
 // a "- [ ] " or "- [x] " item is a task, open or done ("[ ]" anywhere else stays text).
 type List = {kind: 'ul' | 'ol'; start: number; items: {text: string; lists: List[]; done?: boolean}[]}
 const ITEM = {ul: /^\s*[-*+] (.*)$/, ol: /^\s*(\d+)[.)] (.*)$/}
 const TASK = /^\[([ xX])\] (.*)$/
 // A table: "| a | b |" lines, the first with a "|---|---|" line under it; without that line they stay text.
+// A rule cell ":---:" centres its column and "---:" puts it right; "---" and ":---" leave it left.
+type Align = 'center' | 'right' | undefined
+const align = (cell: string): Align => (/-:$/.test(cell) ? (cell.startsWith(':') ? 'center' : 'right') : undefined)
 const ROW = /^\s*\|.*\|\s*$/
 const RULE = /^\s*\|(\s*:?-+:?\s*\|)+\s*$/
 // A "# " to "###### " line is a heading (seven marks stay text); a line of only --- or *** is a rule.
@@ -170,12 +173,13 @@ export function blocks(text: string): Block[] {
       i = stop
     } else if (kind === 'table') {
       const head = cells(line)
+      const rule = cells(lines[i + 1]).map(align)
       const rows: string[][] = []
       for (i += 2; i < lines.length && ROW.test(lines[i]); i++) {
         const row = cells(lines[i])
         rows.push(head.map((_, j) => row[j] ?? ''))
       }
-      out.push({kind: 'table', head, rows})
+      out.push({kind: 'table', head, rows, align: head.map((_, j) => rule[j])})
       i--
     } else if (kind === 'ul' || kind === 'ol') {
       const m = ITEM[kind].exec(line)!
@@ -320,7 +324,7 @@ function Rich({text, heights}: {text: string; heights?: number[]}) {
               <thead>
                 <tr>
                   {b.head.map((t, j) => (
-                    <th key={j}>
+                    <th key={j} style={b.align[j] ? {textAlign: b.align[j]} : undefined}>
                       <Inline text={t} />
                     </th>
                   ))}
@@ -330,7 +334,7 @@ function Rich({text, heights}: {text: string; heights?: number[]}) {
                 {b.rows.map((row, r) => (
                   <tr key={r}>
                     {row.map((t, j) => (
-                      <td key={j}>
+                      <td key={j} style={b.align[j] ? {textAlign: b.align[j]} : undefined}>
                         <Inline text={t} />
                       </td>
                     ))}
