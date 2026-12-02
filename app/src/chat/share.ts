@@ -88,7 +88,7 @@ const block = (b: Block): string =>
       : b.kind === 'hr'
         ? '<hr>'
         : b.kind === 'quote'
-          ? `<blockquote>${inline(b.text)}</blockquote>`
+          ? `<blockquote>${blocks(b.text).map(block).join('')}</blockquote>`
           : b.kind === 'pre'
             ? `<pre><code>${esc(b.text)}</code></pre>`
             : b.kind === 'table'
