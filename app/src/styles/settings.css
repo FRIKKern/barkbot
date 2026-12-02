@@ -94,6 +94,11 @@
 .set-device-state > span { display: block; height: 18px; }
 /* Last opened a while ago: a grey dot (1.2.3; 0.79.3's Online now was green). */
 .set-dot { display: inline-block; vertical-align: top; margin: 6px 6px 0 0; width: 6px; height: 6px; border-radius: 50%; background: rgb(245 245 245 / 0.5); }
+/* The live page: Online now is green; an unreachable computer's row grows a line saying how to start it. */
+.set-dot.on { background: rgb(52 199 89); }
+.set-device.hint, .set-device.hint > div { height: auto; min-height: 57.5px; }
+.set-device-hint { margin-top: 6px; display: flex; align-items: center; gap: 8px; color: var(--ink-66); line-height: 18px; letter-spacing: 0.195px; }
+.set-device-hint code { font-size: 12px; }
 .set-danger { height: 30px; padding: 0 12px; border-radius: 9999px; background: rgb(207 43 53); line-height: 18px; letter-spacing: 0.195px; }
 .set-danger > span { display: block; }
 .set-rules { display: flex; flex-direction: column; gap: 24px; }
