@@ -11,6 +11,7 @@ import {shrink} from '../chat/shrink'
 import {svgPicture} from '../chat/svg-picture'
 import {QUOTE_EVENT, quoted} from './QuoteSelection'
 import {addSent, sentList} from '../chat/sent-history'
+import {ATTACH_FILES_EVENT} from './MarkUp'
 
 export type {Picture, WaitingFile} from './Attachments'
 const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
@@ -268,8 +269,17 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
   useEffect(() => {
     if (disabled || wordsOnly) return
     const open = () => chooser.current?.click()
+    // The picture viewer's Done in Mark up hands its marked copy here, taken as a picked file.
+    const files = (e: Event) => {
+      const picked = (e as CustomEvent<unknown>).detail
+      if (Array.isArray(picked)) dropped.current(picked.filter((f): f is File => f instanceof File))
+    }
     window.addEventListener(ATTACH_EVENT, open)
-    return () => window.removeEventListener(ATTACH_EVENT, open)
+    window.addEventListener(ATTACH_FILES_EVENT, files)
+    return () => {
+      window.removeEventListener(ATTACH_EVENT, open)
+      window.removeEventListener(ATTACH_FILES_EVENT, files)
+    }
   }, [disabled, wordsOnly])
   // A file dropped anywhere on the conversation (main.convo: transcript, header) waits here as one
   // dropped on the box does, with the same refusals. Elsewhere (rail, details panel, picture viewer)

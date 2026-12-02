@@ -48,6 +48,15 @@
 .viewer-composer { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); width: 568px; max-width: 100%; padding: 0 4px; }
 .viewer-compose { border: 0.5px solid transparent; border-radius: 24px; padding: 4px; }
 .viewer-compose .composer-wrap { padding: 0; }
+/* Mark up (MarkUp.tsx): the picture's canvas fitted as the picture is, a crosshair on it, and its
+   tools in a pill at the stage's foot: three pen dots (the chosen one ringed), Undo and Done. */
+.viewer-stage { position: relative; }
+.viewer-stage .markup-surface { display: block; max-width: 100%; max-height: 100%; border-radius: 8px; cursor: crosshair; touch-action: none; background: repeating-conic-gradient(rgb(204 204 204) 0 25%, rgb(240 240 240) 0 50%) 0 0 / 16px 16px; }
+.markup-tools { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 9999px; background: var(--bg-raised); border: 1px solid var(--wash-06); }
+.markup-pen { width: 20px; height: 20px; border-radius: 9999px; border: 2px solid transparent; }
+.markup-pen[aria-pressed=true] { box-shadow: 0 0 0 2px var(--ink); }
+.markup-word { padding: 4px 10px; border-radius: 9999px; font-size: 13px; line-height: 18px; color: var(--ink-90); }
+.markup-word:disabled { opacity: 0.4; cursor: default; }
 /* The conversation's own composer is not shown while the viewer is open (none in either capture);
    it keeps its room, so the conversation behind does not move. */
 .app[data-viewing] .convo > .composer-wrap { visibility: hidden; }

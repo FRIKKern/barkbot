@@ -175,6 +175,7 @@ import { waitingViewer } from './lib/waiting-viewer.mjs';
 import { removeFocus } from './lib/remove-focus.mjs';
 import { removeUndo } from './lib/remove-undo.mjs';
 import { viewerEnds } from './lib/viewer-ends.mjs';
+import { viewerMarkup } from './lib/viewer-markup.mjs';
 import { viewerAnnounce } from './lib/viewer-announce.mjs';
 import { waitingFileOpen } from './lib/waiting-file-open.mjs';
 import { dropAnywhere } from './lib/drop-anywhere.mjs';
@@ -2013,6 +2014,7 @@ else {
   await pictureViewer({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
   await viewerAnnounce({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
   await viewerEnds({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
+  await viewerMarkup({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
   await viewerBroken({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
   await viewerCopy({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
   await pictureLongName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });

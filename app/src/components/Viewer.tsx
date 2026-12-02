@@ -3,9 +3,10 @@
 // tile opens the third, "3 / 5"). It covers everything right of the rail. Over the pictures: the
 // picture's name in a pill, Mark up, Download and Back to chat; under it the name and place, a strip
 // of all the message's pictures, and a composer about this picture: Enter sends its words with this
-// picture, by id, as one message, and the viewer closes. Mark up is drawn only (A2).
+// picture, by id, as one message, and the viewer closes. Mark up draws on the picture (MarkUp.tsx).
 import {createContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent} from 'react'
 import {Composer, Icon} from './Composer'
+import {ATTACH_FILES_EVENT, MarkUp} from './MarkUp'
 
 /** What is open: the message's pictures by id, name and media type (`kinds`, where known), which
  *  one, how each loads, and the tile pressed, which gets focus back when the viewer closes. `waiting`: pictures still in the composer,
@@ -48,6 +49,11 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   // Copy image's press said Copied: held 2 s, and let go when another picture is shown.
   const [copied, setCopied] = useState(false)
   const zoomed = zoomable && zoomAt === at
+  // Mark up turns the stage into a drawing surface; Escape leaves it first, then the viewer, and the
+  // arrows do not step pictures under it. Done puts the marked copy in the conversation's composer.
+  const [marking, setMarking] = useState(false)
+  const markingNow = useRef(false)
+  markingNow.current = marking
   // A picture that no longer outgrows the stage lets go of its zoom too.
   const measure = (img: HTMLImageElement) => {
     const stage = img.parentElement
@@ -106,6 +112,12 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
     behind.current.forEach((c) => c.setAttribute('inert', ''))
     const key = (e: KeyboardEvent) => {
       if (e.isComposing || e.defaultPrevented) return // an input method's Escape drops its word only
+      if (markingNow.current) {
+        if (e.key !== 'Escape') return
+        e.preventDefault()
+        setMarking(false)
+        return
+      }
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') {
         // Left and Right step through the pictures, stopping at the ends; Home and End go to the
         // first and the last. Focus stays where it is. Not with a modifier, and not while the
@@ -141,6 +153,7 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   useEffect(() => {
     setZoomAt((z) => (z === at ? z : null))
     setFailed(null)
+    setMarking(false)
     setCopied(false)
     if (shownAt.current === at) return
     shownAt.current = at
@@ -207,7 +220,7 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
           <button className="viewer-round" aria-label={copied ? 'Copied' : 'Copy image'} title={copied ? 'Copied' : 'Copy image'} onClick={copy} disabled={broken}>
             <Icon d={copied ? 'M3.5 8.5l3 3 6-7' : 'M5.5 5.5V3h7.5v7.5h-2.5M3 5.5h7.5V13H3z'} />
           </button>
-          <button className="viewer-round" aria-label="Mark up image" aria-disabled="true">
+          <button className="viewer-round" aria-label="Mark up image" aria-pressed={marking} onClick={() => setMarking((m) => !m)} disabled={broken}>
             <Icon d="M10.5 3l2.5 2.5-7 7H3.5V10zM9 4.5L11.5 7" />
           </button>
           <button className="viewer-round" aria-label="Download media" onClick={download} disabled={broken}>
@@ -220,7 +233,12 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
       </div>
       <div className="viewer-media" role="group" aria-label={`Media ${at + 1} of ${total}`}>
         <div className={`viewer-stage${zoomed ? ' zoomed' : ''}`} ref={stageRef}>
-          {broken ? (
+          {marking && src && !broken ? (
+            <MarkUp src={src} name={name} onDone={(file) => {
+              window.dispatchEvent(new CustomEvent<File[]>(ATTACH_FILES_EVENT, {detail: [file]}))
+              shut()
+            }} />
+          ) : broken ? (
             <p className="viewer-broken">This picture could not be loaded</p>
           ) : src && (
             <img
