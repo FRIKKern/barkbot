@@ -1,5 +1,5 @@
 // The details panel (aside "Conversation details", 720..1040): the bot, its tabs, and the
-// Activity cards: Suggested, Computer, Voice chat, and Open work (the pull requests the bot linked). Library lists the conversation's pictures,
+// Activity cards: Suggested, Computer, Voice chat, Open work (the pull requests the bot linked), and Turns (each turn's time and what the bot did). Library lists the conversation's pictures,
 // files and the web pages the bot linked (newest first, by name) or its empty state, and has a Search button in its header (1.3.0).
 // Grok 1.2.3 (decision 0010): Suggested holds Create a routine only (Add to Slack is gone), and
 // Voice chat has two rows: Voice, a button reading "<voice> <speed>" that opens the Voice dialog
@@ -10,6 +10,8 @@ import type {Bubble} from '../chat/useConversation'
 import {opened} from './Transcript'
 import {numberSame} from './fileNumbers'
 import {openWork} from '../chat/openWork'
+import type {ToolUse} from '../chat/turns'
+import {Turns} from './Turns'
 import {linksIn} from '../chat/links'
 import {OpenViewer} from './Viewer'
 import {Icon} from './Composer'
@@ -18,13 +20,13 @@ import {Tooltip, useHover} from './tips'
 
 // Always mounted: closing runs its width 320 -> 0 (styles/details.css), and a closed panel is
 // inert. The tab starts on the scene's and follows clicks.
-// `bubbles`, `picture`: the open conversation and how its pictures load (the live page's; a gate
+// `bubbles`, `picture`, `tools`: the open conversation, how its pictures load and the tool calls heard live (the live page's; a gate
 // scene passes none, so its Library keeps the captured empty state).
 // `suggestedHidden`, `onHide`: whether the account hid the Suggested card, and how Hide saves that
 // (the live page's kept pref; a gate scene passes neither, so every captured state keeps the card).
 // `resize`: the panel's width as Shell holds it, how a drag or key on the left edge sets it, and
 // whether a drag is on (no transition then). Without it no edge is drawn.
-export function Details({scene, name, between, onRename, onClose, resize, bubbles = [], picture, suggestedHidden, onHide}: {scene: Scene; resize?: {width: number; set: (w: number) => void; drag: (on: boolean) => void}; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; bubbles?: Bubble[]; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
+export function Details({scene, name, between, onRename, onClose, resize, bubbles = [], tools = [], picture, suggestedHidden, onHide}: {scene: Scene; resize?: {width: number; set: (w: number) => void; drag: (on: boolean) => void}; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; bubbles?: Bubble[]; tools?: ToolUse[]; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
   const active = scene.active ?? ''
   const openBot = scene.bots.find((b) => b.id === active)
   const view = useContext(OpenViewer)
@@ -269,6 +271,7 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
                 </Section>
               )
             })()}
+            <Turns bubbles={bubbles} tools={tools} />
           </div>
         )}
       </div>
