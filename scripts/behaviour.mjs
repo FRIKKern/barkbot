@@ -39,6 +39,7 @@ import { voiceName } from './lib/voice-name.mjs';
 import { speedReset } from './lib/speed-reset.mjs';
 import { languagePage } from './lib/language-page.mjs';
 import { voiceArrows } from './lib/voice-arrows.mjs';
+import { voiceLetters } from './lib/voice-letters.mjs';
 import { avatarPencil } from './lib/avatar-pencil.mjs';
 import { avatarTabs } from './lib/avatar-tabs.mjs';
 import { avatarFocus } from './lib/avatar-focus.mjs';
@@ -748,6 +749,10 @@ await languagePage({ check, precondition, ev, open, base, click, wait, until, wi
 // ── Arrow keys walk the Voice dialog's voices and pick one, as a radio group's do (lib/voice-arrows.mjs) ──
 console.log("Behaviour · arrows in the Voice dialog move through the voices and pick one");
 await voiceArrows({ check, precondition, ev, open, base, click, key, wait, until, windowFocus });
+
+// ── Letters, Home and End in the Voice dialog move to and pick a voice (lib/voice-letters.mjs) ──
+console.log("Behaviour · letters, Home and End in the Voice dialog pick a voice");
+await voiceLetters({ check, precondition, ev, open, base, click, key, wait, until, windowFocus, page });
 
 // ── The avatar pencil stays lit while the avatar editor is open (oracle-edit-avatar) ──
 console.log('Behaviour · the avatar pencil follows the open editor (oracle-edit-avatar)');
