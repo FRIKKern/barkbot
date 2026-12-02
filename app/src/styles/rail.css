@@ -27,6 +27,10 @@
 .unread { position: absolute; left: 35px; top: 35px; width: 8px; height: 8px; border-radius: 9999px; background: var(--unread); animation: unread-in 130ms cubic-bezier(0.22, 1, 0.36, 1); }
 @keyframes unread-in { from { opacity: 0; } }
 
+/* Draft (Rail.tsx, chat/drafts.ts): unsent words wait in this bot's Prompt. A 14×14 pencil disc at the
+   face's bottom-left, opposite the unread dot, ringed in the rail's colour. Not captured on the oracle. */
+.rail-draft { position: absolute; left: 1px; top: 31px; width: 14px; height: 14px; display: grid; place-items: center; border-radius: 9999px; background: var(--bg-rail); box-shadow: 0 0 0 1.5px var(--bg-rail); color: var(--ink-66); pointer-events: none; }
+
 /* ⌘ shortcut hint while ⌘ is held (trace 2026-11-09-cmd-hints, 0.79.3): 26.5×19 at 41.3,53 and
    41.3,133.5, i.e. 24.5 from the tile's left and 5 from its top. Fixed size so the stand-in font
    cannot move the box (1 + 16 + 1 + border = 19). */

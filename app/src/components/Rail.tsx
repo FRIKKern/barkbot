@@ -7,6 +7,7 @@ import {Preview, Tooltip, useHover} from './tips'
 import {RailEdges} from './railEdges'
 import {useTileMenu} from './TileMenu'
 import {useHidden} from '../chat/hidden'
+import {useHasWords} from '../chat/drafts'
 
 // A working bot's tile says so in its name, last: "Oracle, Working", "Oracle, Unread activity,
 // Working" (traces say-hi, storage). Nothing else on the tile changes while it works.
@@ -100,6 +101,9 @@ export function Rail({scene, onPick, onRename, working = [], unread = [], names 
 function Tile({id, shown, label, current, line, onPick, onRename, unread, hint, stop, looks, children}: {id: string; shown: string; label: string; current?: boolean; line?: string; onPick?: (id: string) => void; onRename?: (id: string) => void; unread?: boolean; hint?: string; stop?: boolean; looks?: Looks; children: ReactNode}) {
   const h = useHover({focus: true})
   const ref = useRef<HTMLButtonElement>(null)
+  // Words waiting unsent in this bot's Prompt (chat/drafts.ts) mark its tile with a pencil and end
+  // its name with ", Draft", after Unread activity and Working. Not the open bot's: its box is in view.
+  const draft = useHasWords(id) && !current
   // With many bots the list scrolls: the open bot's tile is brought into view, as after ⌘ and a digit.
   // Only the list moves. scrollIntoView also scrolls every scrollable ancestor, the page among them,
   // and moved the whole window up 40 pt on the oracle scene (the rail's hints and the panel's Close
@@ -124,7 +128,7 @@ function Tile({id, shown, label, current, line, onPick, onRename, unread, hint, 
       <button
         ref={ref}
         className="rail-tile"
-        aria-label={label}
+        aria-label={draft ? `${label}, Draft` : label}
         aria-current={current ? 'page' : undefined}
         tabIndex={stop ? 0 : -1}
         onClick={(e) => {
@@ -143,6 +147,13 @@ function Tile({id, shown, label, current, line, onPick, onRename, unread, hint, 
         {children}
         {unread && <span className="unread" role="status" aria-label="Unread activity" />}
         {hint && <span className="rail-hint">{hint}</span>}
+        {draft && (
+          <span className="rail-draft" aria-hidden="true">
+            <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M11 2.5l2.5 2.5L6 12.5 2.5 13.5 3.5 10z" />
+            </svg>
+          </span>
+        )}
       </button>
       <Preview box={menu.open ? null : h.box} name={shown} line={line ?? ''} looks={looks} />
       {menu.menu}
