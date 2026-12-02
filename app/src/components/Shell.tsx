@@ -59,6 +59,9 @@ export type Scene = {
   /** The account's kept Settings switches and how a flip saves one (the live page; chat/settings.ts). */
   prefs?: Prefs
   onPref?: (field: keyof Prefs, on: boolean) => void
+  /** This page's own address (location.origin), which Get mobile draws as a QR code (the live
+   *  page; gate scenes give none and keep the plain frame). */
+  address?: string
 }
 
 // The scene is where the page starts; what the person does from there (panel, tab, the bot they
