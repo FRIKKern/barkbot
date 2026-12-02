@@ -61,6 +61,13 @@
 .bubble-text a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .bubble-text pre { margin: 0; padding: 8px 10px; border-radius: 8px; background: rgb(245 245 245 / 0.04); overflow-x: auto; white-space: pre; }
 .bubble-text pre code { padding: 0; background: none; border-radius: 0; }
+/* A coloured code block (components/highlight.ts): four muted colours, each above 4.5:1 on the dark page; dark ink in print. */
+.bubble-text pre { --tok-kw: rgb(199 166 245); --tok-str: rgb(158 206 150); --tok-num: rgb(232 184 124); --tok-com: rgb(245 245 245 / 0.52); }
+.bubble-text .tok-kw { color: var(--tok-kw); }
+.bubble-text .tok-str { color: var(--tok-str); }
+.bubble-text .tok-num { color: var(--tok-num); }
+.bubble-text .tok-com { color: var(--tok-com); }
+@media print { .bubble-text pre { --tok-kw: rgb(102 51 170); --tok-str: rgb(30 110 45); --tok-num: rgb(160 80 0); --tok-com: rgb(17 17 17 / 0.6); } }
 /* A wide code block takes the keyboard focus to scroll (Transcript.tsx CodeBlock): a visible ring when it has it. */
 .bubble-text pre:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }
 /* A code block's Copy button: top right, hidden until the block is hovered or holds focus (Transcript.tsx CodeBlock). */
@@ -146,4 +153,5 @@
   .bubble-user { border-color: Highlight; }
   .work-label { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: CanvasText; }
   .work-time { color: GrayText; }
+  .bubble-text :is(.tok-kw, .tok-str, .tok-num, .tok-com) { color: CanvasText; }
 }
