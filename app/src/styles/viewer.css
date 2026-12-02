@@ -20,7 +20,7 @@
 /* Fitted, the stage's one cell is the stage itself, so the picture's 100% caps resolve against it.
    On auto tracks the row grew with the picture: a 2000x1500 one drew 952x714 in a 500-tall stage,
    over the caption and the strip. Zoomed (below) the tracks stay auto and grow with it. */
-.viewer-stage:not(.zoomed) { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.viewer-stage:not(.zoomed):not(.scaled) { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 /* A picture that could not be loaded: one plain muted line in the stage's middle, no broken-image mark. */
 .viewer-broken { margin: 0; font-size: 14px; line-height: 20px; color: var(--ink-54); }
 /* Download for it is disabled: dimmed, no pointer. */
@@ -35,6 +35,12 @@
 .viewer-stage img[role=button] { cursor: zoom-in; }
 .viewer-stage.zoomed { overflow: auto; }
 .viewer-stage.zoomed img { max-width: none; max-height: none; margin: auto; cursor: zoom-out; }
+/* Any picture zoomed in steps (+, -, a pinch): drawn at its scale of the fitted size, the stage
+   scrolling round it as above, and a drag pans it. A short pill under the bar says the scale. */
+.viewer-stage.scaled { overflow: auto; cursor: grab; }
+.viewer-stage.scaled img { max-width: none; max-height: none; margin: auto; }
+.viewer-stage.zoomed { cursor: grab; }
+.viewer-zoom { position: absolute; top: 84px; left: 50%; transform: translateX(-50%); padding: 4px 10px; border-radius: 9999px; background: var(--bg-raised); border: 0.5px solid var(--wash-06); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; pointer-events: none; }
 .viewer-caption { margin-top: 16px; padding: 8px 0; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-54); white-space: nowrap; max-width: calc(100% - 32px); overflow: hidden; text-overflow: ellipsis; }
 /* The strip: 48 squares 8 apart, radius 8 (326-335). The others at half opacity with a 0.5 ring at
    10%; the one shown with a 2 ink ring and the picture 2 inside it, radius 4. */
