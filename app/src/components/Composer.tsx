@@ -8,6 +8,7 @@ import {Attachments, type Picture, type Removed, type WaitingFile} from './Attac
 import {DropZone} from './DropZone'
 import {fileSize} from '../chat/useConversation'
 import {shrink} from '../chat/shrink'
+import {svgPicture} from '../chat/svg-picture'
 import {QUOTE_EVENT, quoted} from './QuoteSelection'
 
 export type {Picture, WaitingFile} from './Attachments'
@@ -64,7 +65,7 @@ const languageName = (tag: string) => {
  *  first met, so no refusal of a pick hides another. */
 const REASONS = {
   kind: ['is not a picture, a text file or a PDF', 'are not pictures, text files or PDFs'],
-  // A HEIC or SVG is a picture, just not one BarkBot sends: said so, never "not a picture".
+  // A HEIC (or an SVG that cannot be drawn) is a picture, just not one BarkBot sends: said so, never "not a picture".
   picture: ['is a picture BarkBot cannot send: PNG, JPEG, GIF or WebP only', 'are pictures BarkBot cannot send: PNG, JPEG, GIF or WebP only'],
   big: ['is over 3 MB', 'are over 3 MB'],
   // Not a refusal: a picture over 3 MB redrawn smaller (chat/shrink.ts) that waits.
@@ -321,6 +322,9 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
       setNote(noteOf(refusals.current))
     }
     for (let f of picked) {
+      // An SVG waits as a PNG drawing of it (chat/svg-picture.ts); one that cannot be drawn is refused below.
+      const drawn = f.type === 'image/svg+xml' ? await svgPicture(f) : null
+      if (drawn) f = drawn
       const picture = PICTURE_TYPES.includes(f.type)
       // A PNG, JPEG or WebP over 3 MB is redrawn smaller to fit; a GIF, or one that cannot be drawn, is still refused.
       const smaller = picture && f.size > MAX_BYTES ? await shrink(f, MAX_BYTES) : null
@@ -538,7 +542,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
           </span>
         </div>
       )}
-      <input ref={chooser} type="file" accept={[...PICTURE_TYPES, 'text/*', 'application/pdf', '.pdf', ...TEXT_EXTENSIONS.map((x) => `.${x}`)].join(',')} multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = '' }} />
+      <input ref={chooser} type="file" accept={[...PICTURE_TYPES, 'image/svg+xml', 'text/*', 'application/pdf', '.pdf', ...TEXT_EXTENSIONS.map((x) => `.${x}`)].join(',')} multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = '' }} />
       <div
         className={`composer${waiting ? ' waiting' : ''}`}
         // A picture or file dropped on the box waits as a picked one does.
