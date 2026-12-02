@@ -5,6 +5,7 @@ import {Icon} from './Composer'
 import {Face, type Looks} from './parts'
 import {Preview, Tooltip, useHover} from './tips'
 import {RailEdges} from './railEdges'
+import {readWords, wordsKey} from '../chat/drafts'
 
 // A working bot's tile says so in its name, last: "Oracle, Working", "Oracle, Unread activity,
 // Working" (traces say-hi, storage). Nothing else on the tile changes while it works.
@@ -108,12 +109,13 @@ function Tile({id, shown, label, current, line, onPick, unread, hint, stop, look
   // Command (or Ctrl) and a click, or a middle click, opens the bot's page in a new tab as a link
   // would, and this tab stays on the bot it shows: two bots can be watched side by side.
   const away = () => window.open(`/?bot=${encodeURIComponent(id)}`, '_blank', 'noopener')
+  const draft = useDraft(id, !!current)
   return (
     <>
       <button
         ref={ref}
         className="rail-tile"
-        aria-label={label}
+        aria-label={draft ? `${label}, Draft` : label}
         aria-current={current ? 'page' : undefined}
         tabIndex={stop ? 0 : -1}
         onClick={(e) => {
@@ -130,10 +132,30 @@ function Tile({id, shown, label, current, line, onPick, unread, hint, stop, look
         {children}
         {unread && <span className="unread" role="status" aria-label="Unread activity" />}
         {hint && <span className="rail-hint">{hint}</span>}
+        {draft && (
+          <svg className="rail-draft" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M10.5 2.5l3 3-7.5 7.5H3v-3z" />
+          </svg>
+        )}
       </button>
       <Preview box={h.box} name={shown} line={line ?? ''} looks={looks} />
     </>
   )
+}
+
+// Whether a bot that is not open has words waiting in its Prompt (chat/drafts, kept per bot in this
+// browser): read after the page is up (the server has no storage), again whenever the tile's open
+// state changes, and on a change made in another tab. Only words count: pictures are not kept.
+function useDraft(id: string, current: boolean) {
+  const [draft, setDraft] = useState(false)
+  useEffect(() => {
+    const look = () => setDraft(!current && !!readWords(id))
+    look()
+    const changed = (e: StorageEvent) => (e.key === null || e.key === wordsKey(id)) && look()
+    window.addEventListener('storage', changed)
+    return () => window.removeEventListener('storage', changed)
+  }, [id, current])
+  return draft
 }
 
 // New Bot, Connect apps: a round icon whose name shows above it on hover (oracle-hover-new-bot, -connect-apps).

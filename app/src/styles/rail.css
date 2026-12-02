@@ -31,6 +31,8 @@
    41.3,133.5, i.e. 24.5 from the tile's left and 5 from its top. Fixed size so the stand-in font
    cannot move the box (1 + 16 + 1 + border = 19). */
 .rail-hint { position: absolute; left: 24.5px; top: 5px; box-sizing: border-box; width: 26.5px; height: 19px; padding: 1px 4px; display: grid; place-items: center; border: 0.5px solid var(--wash-04); border-radius: 4px; background: var(--bg-rail); box-shadow: 0 0 0 2px var(--bg-rail); color: var(--ink-66); font-size: 11px; font-weight: 425; line-height: 16px; letter-spacing: 0.11px; white-space: nowrap; pointer-events: none; }
+/* A bot with unsent words in its Prompt: a small pencil at the face's lower left, opposite the unread dot. */
+.rail-draft { position: absolute; left: 8px; top: 33px; width: 12px; height: 12px; padding: 1px; box-sizing: border-box; border-radius: 9999px; background: var(--bg-rail); fill: none; stroke: var(--ink-66); stroke-width: 1.6; stroke-linejoin: round; pointer-events: none; }
 
 /* Unread above / Unread below (railEdges.tsx): a small blue pill at that edge of the list when an unread
    tile is scrolled out of sight, over the tiles, centred in the rail. Not captured on the oracle. */
