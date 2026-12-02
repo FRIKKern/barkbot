@@ -23,6 +23,7 @@ import { panelCurve } from './lib/panel-curve.mjs';
 import { panelStill } from './lib/panel-still.mjs';
 import { cmdHints, cmdHintsTen } from './lib/cmd-hints.mjs';
 import { cmdSwitch } from './lib/cmd-switch.mjs';
+import { botSwitcher } from './lib/bot-switcher.mjs';
 import { newBotSameName } from './lib/new-bot-same-name.mjs';
 import { railNewTab } from './lib/rail-new-tab.mjs';
 import { railArrows } from './lib/rail-arrows.mjs';
@@ -1354,6 +1355,8 @@ else {
   await newBotSameName({ check, precondition, ev, open, base, until, wait, click, key, page, id: BEA });
   // ⌘2 opens the second bot (Ada) from Bea's page; ⌘5 and a bare 2 change nothing (cmd-switch.mjs).
   await cmdSwitch({ check, precondition, ev, open, base, until, wait, page, second: ADA, third: BEA });
+  // ⌘K opens Go to bot listing BarkBot, Ada and Bea; typing be leaves Bea, and Enter opens her; a bare k and Escape open nothing (bot-switcher.mjs).
+  await botSwitcher({ check, precondition, ev, open, base, until, wait, page, mainName: 'BarkBot', first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
   // A Command-click, a Ctrl-click or a middle click on Bea's tile from Ada's page opens one new tab for her ?bot=, and Ada stays here; a plain click picks Bea (rail-new-tab.mjs).
   await railNewTab({ check, precondition, ev, open, base, until, wait, page, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
   // Down from Ada's tile focuses Bea's, Up Ada's, Home the Main Bot's; one Tab stop; the arrows open nothing (rail-arrows.mjs).
