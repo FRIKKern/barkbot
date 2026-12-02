@@ -36,12 +36,13 @@ import { RECIPES as recipes } from './oracle/recipes.mjs';
 import { path } from './lib/data.mjs';
 import { turnTraces } from './lib/turn-traces.mjs';
 import { hostedNote, sharedKeys } from './lib/gate-b-hosted.mjs';
+import { gateArgs } from './lib/gate-args.mjs';
 import { oracleTurn, replayScript, stateScript, filler, awayAtReply } from '../app/src/chat/turn.ts';
 
-const args = process.argv.slice(2);
-const opt = (k) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : null);
-const ACCEPT = args.includes('--accept');
-const CI = args.includes('--ci');
+// Read strictly, before the app or Chrome starts: an unknown or valueless flag exits 2 (lib/gate-args.mjs).
+const { opt, has } = gateArgs(process.argv.slice(2), { name: 'node scripts/gate-b.mjs', flags: ['ci', 'accept'], values: ['only', 'url', 'dump', 'shape'], numbers: ['port', 'chrome-port', 'show'] });
+const ACCEPT = has('accept');
+const CI = has('ci');
 const W = 150; // ms either side of the oracle's moment
 const FRAME = 1000 / 60;
 const freePort = () => new Promise((ok, no) => { const s = createServer().once('error', no).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
