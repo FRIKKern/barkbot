@@ -15,7 +15,7 @@ import {useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type P
 import {Icon} from '../Composer'
 import {fit} from '../parts'
 import {systemVoice, voicesReady} from '../../chat/speak'
-import {SPEED, markedVoices, speedText, voices} from './data'
+import {SPEED, languageTags, markedVoices, speedText, voices} from './data'
 
 // The thumb is 20 wide; its left runs 0 .. track - 20 as the step runs 0 .. 15.
 const THUMB = 20
@@ -31,16 +31,47 @@ const OPEN_AT = 96
 // (chat/speak.ts systemVoice), waiting for Chrome's first voiceschanged (voicesReady).
 const speech = () => (typeof window !== 'undefined' && 'speechSynthesis' in window && window.speechSynthesis) || null
 
+// Play greets in the open bot's language (its tag's first part), with that language's voice;
+// Auto-detect, or a language not here, greets in English.
+const greetings: Record<string, (name: string) => string> = {
+  en: (n) => `Hi, I'm ${n}.`,
+  ar: (n) => `مرحبا، أنا ${n}.`,
+  bn: (n) => `নমস্কার, আমি ${n}।`,
+  ca: (n) => `Hola, sóc ${n}.`,
+  zh: (n) => `你好，我是${n}。`,
+  da: (n) => `Hej, jeg er ${n}.`,
+  nl: (n) => `Hallo, ik ben ${n}.`,
+  fi: (n) => `Hei, olen ${n}.`,
+  fr: (n) => `Bonjour, je suis ${n}.`,
+  de: (n) => `Hallo, ich bin ${n}.`,
+  hi: (n) => `नमस्ते, मैं ${n} हूँ।`,
+  hu: (n) => `Szia, ${n} vagyok.`,
+  id: (n) => `Halo, saya ${n}.`,
+  it: (n) => `Ciao, sono ${n}.`,
+  ja: (n) => `こんにちは、${n}です。`,
+  ko: (n) => `안녕하세요, 저는 ${n}입니다.`,
+  pl: (n) => `Cześć, jestem ${n}.`,
+  pt: (n) => `Olá, eu sou ${n}.`,
+  ru: (n) => `Привет, я ${n}.`,
+  es: (n) => `Hola, soy ${n}.`,
+  sv: (n) => `Hej, jag är ${n}.`,
+  th: (n) => `สวัสดี ฉันชื่อ ${n}`,
+  tr: (n) => `Merhaba, ben ${n}.`,
+  vi: (n) => `Xin chào, tôi là ${n}.`,
+}
+
 type Props = {
   picked?: string
   speed?: number
+  /** The open bot's Voice chat language (data.ts languages): Play greets in it. */
+  language?: string
   /** A voice picked: the row takes it. */
   onPick?: (voice: string) => void
   /** The slider moved: the row takes the new speed. */
   onSpeed?: (speed: number) => void
 }
 
-export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, onPick, onSpeed}: Props) {
+export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, onPick, onSpeed}: Props) {
   const [voice, setVoice] = useState(picked)
   const [speed, setSpeed] = useState(startSpeed)
   const grid = useRef<HTMLDivElement>(null)
@@ -67,8 +98,10 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, onPick, on
     if (!s || typeof SpeechSynthesisUtterance === 'undefined') return
     if (playing === name && !again) return stop()
     s.cancel()
-    const u = new SpeechSynthesisUtterance(`Hi, I'm ${name}.`)
+    const tag = language ? languageTags[language] : undefined
+    const u = new SpeechSynthesisUtterance((greetings[tag?.split('-')[0] ?? ''] ?? greetings.en)(name))
     u.rate = speed
+    if (tag) u.lang = tag
     u.onend = u.onerror = () => {
       if (said.current !== u) return
       said.current = null
@@ -78,7 +111,7 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, onPick, on
     setPlaying(name)
     const say = () => {
       if (said.current !== u) return
-      const v = systemVoice(s, name)
+      const v = systemVoice(s, name, tag)
       if (v) u.voice = v
       s.speak(u)
     }

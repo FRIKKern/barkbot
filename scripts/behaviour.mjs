@@ -189,6 +189,7 @@ import { askNotifyFocus } from './lib/ask-notify-focus.mjs';
 import { notifyCloseFocus } from './lib/notify-close-focus.mjs';
 import { voiceChat } from './lib/voice-chat.mjs';
 import { voiceChatVoice } from './lib/voice-chat-voice.mjs';
+import { speakLanguageVoice } from './lib/speak-language-voice.mjs';
 import { speakEmoji } from './lib/speak-emoji.mjs';
 import { speakAsk } from './lib/speak-ask.mjs';
 import { speakTable } from './lib/speak-table.mjs';
@@ -2003,6 +2004,7 @@ else {
   await askNotifyFocus({ check, precondition, ev, open, base, until, wait, stub, say, page });
   await voiceChat({ check, precondition, ev, open, base, until, wait, stub, say });
   await voiceChatVoice({ check, precondition, ev, open, base, until, wait, stub, say });
+  await speakLanguageVoice({ check, precondition, ev, open, base, until, wait, stub, say });
   await speakTable({ check, precondition, ev, open, base, until, wait, stub, say });
   await speakEmoji({ check, precondition, ev, open, base, until, wait, stub, say });
   await speakAsk({ check, precondition, ev, open, base, until, wait, stub, say });
