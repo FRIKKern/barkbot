@@ -59,7 +59,9 @@ async function until(fn, ms, what) {
 const ONLY = opt('only');
 // The host the replay plays (app/src/chat/turn.ts, Shape): `items` is what a registered claude host
 // sends since Barkpark #25471 (1c4a128565). --shape legacy plays the older host; it compares only.
-const SHAPE = opt('shape') === 'legacy' ? 'legacy' : 'items';
+// Only the two shapes: any other value (a typo like legasy) quietly played items as if legacy were compared.
+if (opt('shape') !== null && !['items', 'legacy'].includes(opt('shape'))) { console.error(`Gate B: --shape takes items or legacy, not ${JSON.stringify(opt('shape'))}`); process.exit(2); }
+const SHAPE = opt('shape') ?? 'items';
 if (SHAPE !== 'items' && !CI) { console.error('Gate B: --shape legacy compares only; add --ci'); process.exit(2); }
 const all = turnTraces();
 if (all.unversioned.length) { console.error(`Gate B: ${all.unversioned.map((t) => t.id).join(', ')} name${all.unversioned.length > 1 ? '' : 's'} no oracle_version: nothing says which oracle was recorded. Re-record (scripts/oracle/record.mjs writes it)`); process.exit(1); }
