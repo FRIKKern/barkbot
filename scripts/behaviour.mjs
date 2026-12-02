@@ -125,6 +125,7 @@ import { sendAgain } from './lib/send-again.mjs';
 import { workTime } from './lib/work-time.mjs';
 import { toolWords } from './lib/tool-words.mjs';
 import { settingsLive } from './lib/settings-live.mjs';
+import { settingsSearch } from './lib/settings-search.mjs';
 import { settingsDevice } from './lib/settings-device.mjs';
 import { whatsNew } from './lib/whats-new.mjs';
 import { settingsAgo } from './lib/settings-ago.mjs';
@@ -1704,6 +1705,9 @@ else {
   // mode asks for its plan, then for each step). Nothing may be answered until the person presses.
   console.log("Behaviour · Settings shows the live page's own computer and build (the live page, against the stand-in Barkpark)");
   await settingsLive({ check, precondition, ev, open, base, click, wait, until, stub, host });
+
+  console.log("Behaviour · Settings' Search settings finds a row on any page and opens it focused (the live page, against the stand-in Barkpark)");
+  await settingsSearch({ check, precondition, ev, open, base, click, key, type, wait, until, stub, host, page });
 
   console.log('Behaviour · Settings > Computer names months for a computer not heard from in weeks (the live page, against the stand-in Barkpark)');
   await settingsAgo({ check, precondition, ev, open, base, click, wait, until, stub, host });
