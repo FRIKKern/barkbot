@@ -152,6 +152,7 @@ import { viewerEnds } from './lib/viewer-ends.mjs';
 import { viewerAnnounce } from './lib/viewer-announce.mjs';
 import { waitingFileOpen } from './lib/waiting-file-open.mjs';
 import { dropAnywhere } from './lib/drop-anywhere.mjs';
+import { dropZone } from './lib/drop-zone.mjs';
 import { pastePlain } from './lib/paste-plain.mjs';
 import { pasteCells } from './lib/paste-cells.mjs';
 import { libraryItems } from './lib/library-items.mjs';
@@ -1935,6 +1936,7 @@ else {
   await removeFocus({ check, precondition, ev, open, base, until, key, stub });
   await waitingFileOpen({ check, precondition, ev, open, base, until, stub, click });
   await dropAnywhere({ check, precondition, ev, open, base, until, stub });
+  await dropZone({ check, precondition, ev, open, base, until, stub });
   await pastePlain({ check, precondition, ev, open, base, until, stub });
   await pasteCells({ check, precondition, ev, open, base, until, stub });
   await sourceFiles({ check, precondition, ev, open, base, until, stub });
