@@ -18,6 +18,7 @@ import type {Bubble} from '../chat/useConversation'
 import {copyText, shareHtml, shareMarkdown, shareText} from '../chat/share'
 import {Keys, Tooltip, useHover} from './tips'
 import {FleetNote} from './FleetNote'
+import {Switcher} from './Switcher'
 
 /** A bot as the page knows it: by its id; the name is only its label, so two bots may share one.
  *  `shape` and `colour`: the looks it was made with, drawn on its tile, pill and avatar (parts.tsx Face). */
@@ -287,6 +288,8 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
           if (active) onVoice?.(active, key, value, now)
         }} />
         {viewing && <Viewer key={`${viewing.ids.join()} ${viewing.at}`} viewing={viewing} onClose={closeViewer} onSend={onSendAbout} />}
+        {/* ⌘K: Go to bot, a pick by typed name (Switcher.tsx). */}
+        <Switcher bots={scene.bots} names={names} onPick={pick} />
       </div>
     </OpenViewer.Provider>
   )
