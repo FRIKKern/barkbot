@@ -137,6 +137,7 @@ import { fileNameSafe } from './lib/file-name-safe.mjs';
 import { sourceFiles } from './lib/source-files.mjs';
 import { waitingRows } from './lib/waiting-rows.mjs';
 import { openFiles } from './lib/open-files.mjs';
+import { textReader } from './lib/text-reader.mjs';
 import { ownSessionDoors, ownSessionComposer, ownFleet } from './lib/own-session.mjs';
 import { fileBadId } from './lib/file-bad-id.mjs';
 import { fleetCursor } from './lib/fleet-cursor.mjs';
@@ -1920,6 +1921,7 @@ else {
   check('a reload: the stored row shows its file card by name and size, once (control: the row with no attachments shows none)', f.bubbles === 2 && f.cards.length === 1 && f.cards[0][0] === 'Open note.txt' && f.cards[0][1] === `${NOTE.length}B`, { f });
   stub.rows = [];
   await openFiles({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION, note: NOTE, noteId });
+  await textReader({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION });
   await ownSessionDoors({ check, precondition, ev, base, stub, session: SESSION, hostId: HOST_ID, otherHost: OTHER_HOST, note: NOTE, noteId, rec });
   await fileBadId({ check, base, session: SESSION, noteId });
   await fnShapes({ check, precondition, ev, stub, session: SESSION, hostId: HOST_ID });

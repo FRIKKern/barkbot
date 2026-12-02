@@ -2,8 +2,9 @@
 // sent, the pictures sent. Read on the oracle 1.0.3 (fixtures/states/oracle-ask-choice,
 // -choice-answered, -file-sent, -pictures-sent; Gate A card cases, scripts/lib/cards.mjs).
 // Numbers in styles/cards.css.
-import {useContext, useState, type KeyboardEvent} from 'react'
+import {useContext, useRef, useState, type KeyboardEvent} from 'react'
 import {OpenViewer} from './Viewer'
+import {TextFile} from './TextFile'
 import type {Answers, Question} from '../chat/useConversation'
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
@@ -185,32 +186,40 @@ export function FileName({name}: {name: string}) {
 }
 
 /** A text file or PDF sent with a message: a card with a page mark, the name and the size, above its
- *  bubble (oracle-file-sent, article 131: 300 x 72, radius 22, on rgb 37). `href`: where the file opens,
- *  in a new tab with no opener; a text file and a PDF both download (the route's headers decide,
- *  never this page). A held key opens it once, as a button does. A gate scene's card has none and stays disabled. */
+ *  bubble (oracle-file-sent, article 131: 300 x 72, radius 22, on rgb 37). `href`: the file at our route.
+ *  A PDF opens there in a new tab with no opener, where the route's headers make it a download; any
+ *  other file opens in the text reader over the conversation (TextFile.tsx), and the focus comes back
+ *  here when it closes. A held key opens it once, as a button does. A gate scene's card has none and stays disabled. */
 export function FileCard({name, size, href = null}: {name: string; size: string; href?: string | null}) {
-  const open = href ? () => window.open(href, '_blank', 'noopener,noreferrer') : undefined
+  const [reading, setReading] = useState(false)
+  const card = useRef<HTMLDivElement>(null)
+  const pdf = /\.pdf$/i.test(/^(.*?)(?: \(\d+\))?$/.exec(name)?.[1] ?? name)
+  const open = href ? () => (pdf ? window.open(href, '_blank', 'noopener,noreferrer') : setReading(true)) : undefined
   return (
-    <div
-      className="file-card"
-      role="button"
-      aria-label={`Open ${name}`}
-      aria-disabled={open ? undefined : 'true'}
-      tabIndex={open ? 0 : undefined}
-      onClick={open}
-      onKeyDown={open ? (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), e.repeat || open()) : undefined}
-    >
-      <section className="file-box">
-        <div className="file-body">
-          <PageMark />
-          <div className="file-text">
-            <FileName name={name} />
-            <p className="file-size">{size}</p>
+    <>
+      <div
+        ref={card}
+        className="file-card"
+        role="button"
+        aria-label={`Open ${name}`}
+        aria-disabled={open ? undefined : 'true'}
+        tabIndex={open ? 0 : undefined}
+        onClick={open}
+        onKeyDown={open ? (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), e.repeat || open()) : undefined}
+      >
+        <section className="file-box">
+          <div className="file-body">
+            <PageMark />
+            <div className="file-text">
+              <FileName name={name} />
+              <p className="file-size">{size}</p>
+            </div>
+            <div className="file-actions" />
           </div>
-          <div className="file-actions" />
-        </div>
-      </section>
-    </div>
+        </section>
+      </div>
+      {reading && href && <TextFile name={name} size={size} href={href} from={card.current} onClose={() => setReading(false)} />}
+    </>
   )
 }
 
