@@ -1,7 +1,8 @@
-import type {ReactNode} from 'react'
+import {useEffect, type ReactNode} from 'react'
 import type {QueryClient} from '@tanstack/react-query'
 import {HeadContent, Outlet, Scripts, createRootRouteWithContext} from '@tanstack/react-router'
 import appCss from '../styles.css?url'
+import {THEME_SCRIPT, applyTheme, readTheme} from '../chat/theme'
 import inter from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url'
 
 export const Route = createRootRouteWithContext<{queryClient: QueryClient}>()({
@@ -21,9 +22,13 @@ export const Route = createRootRouteWithContext<{queryClient: QueryClient}>()({
 })
 
 function Document({children}: {children: ReactNode}) {
+  // Follow system keeps following the computer's mode after the first paint.
+  useEffect(() => applyTheme(readTheme()), [])
   return (
-    <html lang="en">
+    // data-theme is set by THEME_SCRIPT before React hydrates (Settings > General's Theme).
+    <html lang="en" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{__html: THEME_SCRIPT}} />
         <HeadContent />
       </head>
       <body>
