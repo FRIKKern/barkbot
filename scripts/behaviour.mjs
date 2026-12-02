@@ -133,6 +133,7 @@ import { whatsNew } from './lib/whats-new.mjs';
 import { settingsAgo } from './lib/settings-ago.mjs';
 import { PINNED_VERSION } from './lib/pinned-version.mjs';
 import { timeRows } from './lib/time-rows.mjs';
+import { newLine } from './lib/new-line.mjs';
 import { timeWords } from './lib/time-words.mjs';
 import { replyMarkdown } from './lib/reply-markdown.mjs';
 import { ownMessageLinks } from './lib/own-message-links.mjs';
@@ -555,7 +556,7 @@ const hydrated = (what) => until(() => ev(() => { const a = document.querySelect
 // Unsent words (barkbot.draft.<bot id>) and sent ones (barkbot.sent.<bot id>) are kept in the
 // browser: each open starts with none, so one check's words never wait in a later check's Prompt. reloadPage() keeps them (words-reload.mjs).
 async function open(url) {
-  await ev(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.draft.') || k.startsWith('barkbot.sent.')) localStorage.removeItem(k); } catch {} }).catch(() => {});
+  await ev(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.draft.') || k.startsWith('barkbot.sent.') || k.startsWith('barkbot.seen.')) localStorage.removeItem(k); } catch {} }).catch(() => {});
   await page.send('Page.navigate', { url });
   await hydrated(url);
   await wait(500);
@@ -2066,6 +2067,8 @@ else {
   await fileNumbersEverywhere({ check, precondition, ev, open, base, until, stub, session: SESSION });
   await fileNameSafe({ check, base, stub, session: SESSION });
   await timeRows({ check, precondition, ev, open, base, until, wait, stub, page });
+  // Seen seq 2 kept, rows 1..4: one New separator right above row 3, gone after a send; seen 4: none; tall new replies open with it at the top (new-line.mjs).
+  await newLine({ check, precondition, ev, open, reload: reloadPage, base, until, wait, stub, page, session: SESSION });
   await timeWords({ check, precondition, ev, open, base, until, stub });
   await replyMarkdown({ check, precondition, ev, open, base, until, stub });
   await ownMessageLinks({ check, precondition, ev, open, base, until, stub });

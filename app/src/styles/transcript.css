@@ -176,3 +176,7 @@
   .diff-line { background: none; color: CanvasText; }
   .diff-mark { font-weight: 700; }
 }
+/* The New line (Transcript.tsx, chat/seen.ts): over the first reply stored after you last had the
+   conversation open and visible; a thin rule each side of its word, in the time row's type. */
+.new-line { display: flex; align-items: center; gap: 8px; margin: 16px 0 6px; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-66); }
+.new-line::before, .new-line::after { content: ''; flex: 1; height: 1px; background: var(--ink-40); }
