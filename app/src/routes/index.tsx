@@ -8,7 +8,7 @@ import {CreateRetry} from '../chat/create-unsure'
 import {saveLook} from '../chat/looks'
 import {lastMessage, plainLine} from '../chat/previews'
 import {askToNotify, notifyAsk, notifyReply} from '../chat/notify'
-import {hush, speak} from '../chat/speak'
+import {askWords, hush, speak} from '../chat/speak'
 import {loadSettings, saveSetting, type Prefs} from '../chat/settings'
 import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '../chat/voice'
 import {inOrder} from '../chat/in-order'
@@ -520,6 +520,22 @@ function Home({chat, previews, state, working, unread, onOpened, unsaved, onPick
       if (!first && voiceChat && b.seq === undefined && !b.answered) speak(b.text, voice.speed, languageTags[voice.language], voice.voice)
     }
   }, [convo.bubbles])
+  // An ask heard live (a question card or Allow/Deny) is read once too, its question and choices
+  // (askWords); a stored one read on load never is. Answering it, or the ask going, hushes it.
+  const heardAsks = useRef(new Set<string>())
+  const spokenAsk = useRef<string | null>(null)
+  useEffect(() => {
+    const a = convo.ask
+    if (spokenAsk.current && (!a || a.id !== spokenAsk.current || a.answering)) {
+      spokenAsk.current = null
+      hush()
+    }
+    if (!a || a.stored || a.answering || heardAsks.current.has(a.id)) return
+    heardAsks.current.add(a.id)
+    if (!voiceChat) return
+    spokenAsk.current = a.id
+    speak(askWords(name, a), voice.speed, languageTags[voice.language], voice.voice)
+  }, [convo.ask])
   useEffect(() => () => hush(), [])
   const toggleVoiceChat = () => {
     if (voiceChat) hush()
