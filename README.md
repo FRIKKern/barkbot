@@ -23,13 +23,13 @@ read · one gesture · read ─────► fixtures/ and traces/
 ## News
 
 <!-- news:start -->
+**Sunday 29 November.** 5 pull requests merged, one of them the News for Saturday. BarkBot went on following Grok Bot 1.3.0: Connect apps has its new categories and recommended apps, picture tiles and Create new Bot match it, and the Voice picker opens with the picked voice 96 under the grid's top, so its open state passes 158 of 158 cases. Gate A went from 2,877 of 3,049 cases to 2,993 of 3,046. [The full day](docs/news/2026-11-29.md)
+- **Connect apps:** Design &amp; media and Developer tools; Google Drive, Google Calendar, Notion, Slack, Granola and Firecrawl recommended ([#349](https://github.com/FRIKKern/barkbot/pull/349))
+- **Small offsets:** picture tiles sized as Grok's at each measured width, Create new Bot opens on the captured pick, Weekly usage laid out by its text's length ([#352](https://github.com/FRIKKern/barkbot/pull/352), [#353](https://github.com/FRIKKern/barkbot/pull/353))
+- **Voice picker:** opens with the picked voice 96 under the grid's top, clamped at both ends; 158 of 158 cases pass ([#354](https://github.com/FRIKKern/barkbot/pull/354))
+
 **Saturday 28 November.** One pull request merged: the News for Friday. Nothing in BarkBot itself changed on Saturday, and Gate A stays where Friday left it, at 2,877 of 3,049 cases. [The full day](docs/news/2026-11-28.md)
 - **News:** the page and README block for Friday 27 November ([#350](https://github.com/FRIKKern/barkbot/pull/350))
-
-**Friday 27 November.** 11 pull requests merged, one of them the News for Thursday. BarkBot's baseline moved to Grok Bot 1.3.0, with 48 states captured again, and seven PRs then made BarkBot follow it: labels in sentence case, a Search button on Library, no details panel below 800 wide, no screen face while Bot's computer is Unreachable, and the new sizes of the Voice picker, the Language list and Get mobile. Gate A went from 2,656 of 3,069 cases on the new baseline to 2,877 of 3,049. [The full day](docs/news/2026-11-27.md)
-- **Baseline Grok Bot 1.3.0:** 48 states captured again, pinned boxes scored, every moved case named; 2,656 of 3,069 pass ([#340](https://github.com/FRIKKern/barkbot/pull/340), [#339](https://github.com/FRIKKern/barkbot/pull/339))
-- **Following 1.3.0:** sentence-case labels, Library's Search button, no details panel below 800, no screen face while Unreachable ([#341](https://github.com/FRIKKern/barkbot/pull/341), [#342](https://github.com/FRIKKern/barkbot/pull/342), [#343](https://github.com/FRIKKern/barkbot/pull/343), [#344](https://github.com/FRIKKern/barkbot/pull/344))
-- **New sizes:** the Voice picker, the Language list and Get mobile match 1.3.0; Gate A ends at 2,877 of 3,049 ([#345](https://github.com/FRIKKern/barkbot/pull/345), [#346](https://github.com/FRIKKern/barkbot/pull/346), [#347](https://github.com/FRIKKern/barkbot/pull/347))
 <!-- news:end -->
 
 ## Where things live (one fact, one home)
