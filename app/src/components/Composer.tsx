@@ -7,6 +7,7 @@ import {Keys, Tooltip, useHover} from './tips'
 import {Attachments, type Picture, type WaitingFile} from './Attachments'
 import {DropZone} from './DropZone'
 import {fileSize} from '../chat/useConversation'
+import {shrink} from '../chat/shrink'
 import {QUOTE_EVENT, quoted} from './QuoteSelection'
 
 export type {Picture, WaitingFile} from './Attachments'
@@ -66,6 +67,8 @@ const REASONS = {
   // A HEIC or SVG is a picture, just not one BarkBot sends: said so, never "not a picture".
   picture: ['is a picture BarkBot cannot send: PNG, JPEG, GIF or WebP only', 'are pictures BarkBot cannot send: PNG, JPEG, GIF or WebP only'],
   big: ['is over 3 MB', 'are over 3 MB'],
+  // Not a refusal: a picture over 3 MB redrawn smaller (chat/shrink.ts) that waits.
+  smaller: ['was over 3 MB and was made smaller to fit', 'were over 3 MB and were made smaller to fit'],
   empty: ['is empty', 'are empty'],
   unread: ['could not be read', 'could not be read'],
   name: ['has a name that cannot be sent: no / or \\, no control or invisible format characters, 255 bytes at most', 'have names that cannot be sent: no / or \\, no control or invisible format characters, 255 bytes at most'],
@@ -292,8 +295,11 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
       if (!named.includes(name)) refusals.current.set(r, [...named, name])
       setNote(noteOf(refusals.current))
     }
-    for (const f of picked) {
+    for (let f of picked) {
       const picture = PICTURE_TYPES.includes(f.type)
+      // A PNG, JPEG or WebP over 3 MB is redrawn smaller to fit; a GIF, or one that cannot be drawn, is still refused.
+      const smaller = picture && f.size > MAX_BYTES ? await shrink(f, MAX_BYTES) : null
+      if (smaller) f = smaller
       if (!picture && f.type.startsWith('image/')) refuse('picture', f.name)
       else if (!picture && !FILE_TYPES.test(f.type) && !isTextName(f.name)) refuse('kind', f.name)
       else if (f.size > MAX_BYTES) refuse('big', f.name)
@@ -317,6 +323,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
         held.current++ // counted now: another read landing before the box is drawn again sees it
         if (picture) setPictures((now) => [...now, {name: f.name, data, src: `data:${f.type};base64,${data}`}])
         else setFiles((now) => [...now, {name: f.name, size: fileSize(f.size), data}])
+        if (smaller) refuse('smaller', f.name)
       }
     }
   }
