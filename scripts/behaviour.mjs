@@ -125,6 +125,7 @@ import { whatsNew } from './lib/whats-new.mjs';
 import { settingsAgo } from './lib/settings-ago.mjs';
 import { PINNED_VERSION } from './lib/pinned-version.mjs';
 import { timeRows } from './lib/time-rows.mjs';
+import { newLine } from './lib/new-line.mjs';
 import { replyMarkdown } from './lib/reply-markdown.mjs';
 import { ownMessageLinks } from './lib/own-message-links.mjs';
 import { replyTable } from './lib/reply-table.mjs';
@@ -2039,6 +2040,7 @@ else {
   await fileNumbersEverywhere({ check, precondition, ev, open, base, until, stub, session: SESSION });
   await fileNameSafe({ check, base, stub, session: SESSION });
   await timeRows({ check, precondition, ev, open, base, until, wait, stub, page });
+  await newLine({ check, precondition, ev, open, base, until, wait, stub, page, session: SESSION });
   await replyMarkdown({ check, precondition, ev, open, base, until, stub });
   await ownMessageLinks({ check, precondition, ev, open, base, until, stub });
   await replyTable({ check, precondition, ev, open, base, until, stub });

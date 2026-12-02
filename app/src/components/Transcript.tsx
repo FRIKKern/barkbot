@@ -1,8 +1,9 @@
 // The conversation: a time row, the bubbles, and the working line, pinned to the bottom while
 // anything lands (measured on the oracle: 0 pt from the bottom on every frame).
-import {createElement, Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
+import {createElement, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode} from 'react'
 import type {Answers, Ask, Bubble, Working} from '../chat/useConversation'
 import {filler} from '../chat/turn'
+import {markSeen, seenSeq} from '../chat/seen'
 import {AnsweredCard, AskDiff, FileCard, PictureTiles, QuestionCard, scenePictureName} from './Cards'
 import {numberSame} from './fileNumbers'
 import {OwnText, web} from './OwnText'
@@ -396,7 +397,7 @@ const timeOf = (iso: string): string | null => {
 // (routes/api/chat.$id.attachments.$aid.ts takes a name only when it is plainly safe).
 export const opened = (url: string | null, name: string) => (url ? `${url}?name=${encodeURIComponent(name)}` : null)
 
-export function Transcript({bot, startedAt, bubbles, working, error, picture, ask, onAnswer, onChoose, onRetry, lift = 0, of}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; error: string | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; lift?: number; of?: {botId: string; hostId: string}}) {
+export function Transcript({bot, startedAt, bubbles, working, error, picture, ask, onAnswer, onChoose, onRetry, lift = 0, of, conversation}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; error: string | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; lift?: number; of?: {botId: string; hostId: string}; conversation?: string | null}) {
   const box = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   const below = Math.max(0, -lift)
@@ -409,10 +410,49 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
   const [fresh, setFresh] = useState(false)
   const seen = useRef<string | undefined>(undefined)
   const jumping = useRef(false)
+  // The New line (live page): what was seen of this conversation when it opened (chat/seen.ts),
+  // read before this visit marks anything; the line sits above the first row past it, and goes once
+  // you send. `stale`: the last conversation's rows, still here for the render that switches.
+  const since = useMemo(() => seenSeq(conversation), [conversation])
+  const stale = useRef<{id: typeof conversation; bubbles: Bubble[]}>({id: conversation, bubbles: []})
+  if (stale.current.id !== conversation) stale.current = {id: conversation, bubbles}
+  const [sentIn, setSentIn] = useState<string | null>(null)
+  const newAt = since === null || !conversation || sentIn === conversation || bubbles === stale.current.bubbles ? -1 : bubbles.findIndex((b) => !b.answered && b.seq !== undefined && b.seq > since)
+  const newLine = useRef<HTMLDivElement>(null)
+  const holding = useRef(false) // the New line is held near the top, until you scroll or send
+  const heldFor = useRef<string | null | undefined>(undefined)
+  const top = useRef(0)
+  top.current = Math.max(0, ...bubbles.map((b) => b.seq ?? 0))
+  useEffect(() => {
+    if (!conversation || bubbles === stale.current.bubbles) return
+    if (bubbles.some((b) => b.role === 'user' && b.seq === undefined)) setSentIn(conversation)
+    markSeen(conversation, top.current || undefined)
+    const shown = () => markSeen(conversation, top.current || undefined)
+    document.addEventListener('visibilitychange', shown)
+    return () => document.removeEventListener('visibilitychange', shown)
+  }, [bubbles, conversation])
+  // Opened with new replies taller than the window: the line near the top, not the end, until you scroll.
+  const place = (el: HTMLDivElement) => {
+    const line = newLine.current
+    if (!holding.current || !line) return false
+    const want = el.scrollTop + line.getBoundingClientRect().top - el.getBoundingClientRect().top - 16
+    if (want >= el.scrollHeight - el.clientHeight - below) return false
+    pinned.current = false
+    el.scrollTop = want
+    return true
+  }
   useLayoutEffect(() => {
     const el = box.current
-    if (el && pinned.current) pin(el)
-  }, [bubbles, working, error, ask])
+    if (newAt >= 0 && heldFor.current !== conversation) {
+      heldFor.current = conversation
+      holding.current = true
+    } else if (newAt < 0 && holding.current) {
+      holding.current = false
+      pinned.current = true
+    }
+    if (el && !place(el) && pinned.current) pin(el)
+  }, [bubbles, working, error, ask, newAt])
+  const letGo = () => (holding.current = false)
   useEffect(() => {
     const last = bubbles.at(-1)
     if (pinned.current) seen.current = last?.key
@@ -423,6 +463,7 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
     if (!el) return
     const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
     jumping.current = true
+    holding.current = false
     pinned.current = true
     setAtEnd(true)
     setFresh(false)
@@ -434,7 +475,7 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
     const el = box.current
     if (!el || typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(() => {
-      if (pinned.current) pin(el)
+      if (!place(el) && pinned.current) pin(el)
     })
     el.dataset.hydrated = '' // the server's HTML is not scrolled; Gate A measures after this
     ro.observe(el)
@@ -443,7 +484,7 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
   }, [])
   return (
     <>
-    <div className="transcript" role="log" aria-label="Conversation transcript" tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onWheel={() => (jumping.current = false)} onTouchStart={() => (jumping.current = false)} onScroll={(e) => {
+    <div className="transcript" role="log" aria-label="Conversation transcript" tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onWheel={() => ((jumping.current = false), letGo())} onTouchStart={() => ((jumping.current = false), letGo())} onPointerDown={letGo} onKeyDown={letGo} onScroll={(e) => {
       const el = e.currentTarget
       const end = Math.abs(el.scrollHeight - el.scrollTop - el.clientHeight - below) < 2
       if (jumping.current && !end) return
@@ -473,6 +514,12 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
           const attached = hasAttachments(b)
           return (
             <Fragment key={b.key}>
+              {/* Replies past what you last saw here (chat/seen.ts): a labelled rule above the first. */}
+              {i === newAt && (
+                <div className="new-line" role="separator" aria-label="New messages" ref={newLine}>
+                  <span aria-hidden="true">New</span>
+                </div>
+              )}
               {time && (
                 <div className="time-row time-later">
                   <time dateTime={time}>{timeOf(time)}</time>
