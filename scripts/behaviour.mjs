@@ -1929,7 +1929,8 @@ else {
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
   const pngPath = path('.cache', `behaviour-picture-${CHROME_PORT}.png`); writeFileSync(pngPath, PNG);
   const pngId = createHash('sha256').update(PNG).digest('hex');
-  stub.rows = []; stub.fleet = 'idle';
+  // Earlier rules (waiting-reload.mjs) store pictures and files too; this section counts from none.
+  stub.rows = []; stub.fleet = 'idle'; stub.uploads = [];
   await open(`${base}/`);
   await until(() => stub.streams.length > 0, 30000, 'the conversation stream').catch(() => {});
   await page.send('DOM.enable');
