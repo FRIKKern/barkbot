@@ -4,6 +4,9 @@
 // With a fourth file the stand-in no longer holds, a line says 'Could not fetch 1 of 4' and the zip
 // still holds the other three. The download is caught in the page: each <a download> click is
 // recorded with its name and the bytes of the Blob behind it, and goes no further.
+// Twelve pictures: the page counts its item fetches in flight, and the most at once is 4 or fewer,
+// while the zip still names all twelve. Three items whose route says 2 GB each: the line says the
+// Library is too large and nothing is saved.
 // Control: an empty Library shows no Download all.
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, beside libraryItems).
 import { createHash } from 'node:crypto';
@@ -112,6 +115,52 @@ export async function libraryZip({ check, precondition, ev, open, base, until, s
     part.note === 'Could not fetch 1 of 4' && part.saved.length === 1 && JSON.stringify(kept) === JSON.stringify(['second.png', 'first.png', 'notes.txt']),
     { note: part.note, kept });
 
+  // Twelve pictures. The page's fetch is wrapped: each item fetch counts as in flight until it
+  // answers (held 40 ms, so fetches started together overlap), and `claim`, when given, is the
+  // Content-Length each answer says.
+  const watch = (claim) => ev((claim) => {
+    window.__most = 0;
+    let now = 0;
+    const real = window.__realFetch ?? (window.__realFetch = window.fetch);
+    window.fetch = async (input, init) => {
+      if (!String(input?.url ?? input).includes('/attachments/')) return real(input, init);
+      window.__most = Math.max(window.__most, ++now);
+      try {
+        await new Promise((r) => setTimeout(r, 40));
+        const r = await real(input, init);
+        return claim ? new Response(await r.arrayBuffer(), { status: r.status, headers: { 'content-length': String(claim) } }) : r;
+      } finally {
+        now--;
+      }
+    };
+  }, claim);
+  const many = Array.from({ length: 12 }, (_, i) => `pic-${String(i + 1).padStart(2, '0')}.png`);
+  const manyIds = many.map(id);
+  for (const p of manyIds) stub.pictures.set(`${session}/${p}`, { data: PNG.toString('base64'), media_type: 'image/png' });
+  stub.rows = many.map((n, i) => ({ seq: i + 1, role: 'user', source_markdown: n, attachments: [ref(manyIds[i], 'image/png', PNG, n)] }));
+  await open(`${base}/`);
+  await toLibrary(12);
+  await watch(0);
+  const dozen = await downloadAll();
+  const most = await ev(() => window.__most);
+  const dozenNames = (dozen.entries ?? []).map((e) => e.name);
+  check('twelve pictures: Download all has at most 4 item fetches in flight at once, and the zip names all twelve',
+    most > 0 && most <= 4 && dozen.saved.length === 1 && dozenNames.length === 12 && [...many].reverse().every((n, i) => dozenNames[i] === n) && dozen.note === null,
+    { most, names: dozenNames, note: dozen.note });
+
+  // Three pictures whose route says 2 GB each: past the zip's 4 GB, so a line says so and nothing is saved.
+  stub.rows = stub.rows.slice(0, 3);
+  await open(`${base}/`);
+  await toLibrary(3);
+  await watch(2000000000);
+  await catchDownloads();
+  await ev(() => document.querySelector('aside.details .details-head button[aria-label="Download all"]')?.click());
+  await until(async () => (await look()).note !== null, 10000, 'the too-large line').catch(() => {});
+  const huge = await look();
+  check("three items the route says are 2 GB each: Download all says 'Too large to save as one zip (over 4 GB)' and saves nothing",
+    huge.note === 'Too large to save as one zip (over 4 GB)' && huge.saved.length === 0,
+    { note: huge.note, saved: huge.saved.map((s) => s.name) });
+
   stub.rows = [];
-  for (const p of [fileId, firstId, secondId]) stub.pictures.delete(`${session}/${p}`);
+  for (const p of [fileId, firstId, secondId, ...manyIds]) stub.pictures.delete(`${session}/${p}`);
 }

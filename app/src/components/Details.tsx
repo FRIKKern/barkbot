@@ -20,6 +20,11 @@ import {Face, Pick, Row, Section, VoicePick, blankName, fit} from './parts'
 import {Tooltip, useHover} from './tips'
 import {BotAlerts} from './BotAlerts'
 
+// Download all: how many items it fetches at once, and the largest zip it writes (zip.ts's sizes
+// and offsets are 32-bit, with no zip64 record).
+const AT_ONCE = 4
+const ZIP_LIMIT = 0xffffffff
+
 // Always mounted: closing runs its width 320 -> 0 (styles/details.css), and a closed panel is
 // inert. The tab starts on the scene's and follows clicks.
 // `bubbles`, `picture`: the open conversation and how its pictures load (the live page's; a gate
@@ -50,6 +55,9 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
   // shows (same names numbered across the whole zip, as fileNumbers.ts does). Web links are pages, not
   // files: they stay out. When some cannot be fetched a line under the header says how many, and the
   // zip still holds the rest; when none can, nothing is saved. The line belongs to the bot it was for.
+  // At most AT_ONCE items are fetched at a time. A zip's sizes and offsets are 32-bit (zip.ts), so
+  // once the sizes the route reports, or the bytes already held, would take the zip past ZIP_LIMIT,
+  // the fetches stop, nothing is saved and the line says the Library is too large.
   const [saving, setSaving] = useState(false)
   const [zipNote, setZipNote] = useState<{bot: string; text: string} | null>(null)
   const keepable = picture ? libraryItems(bubbles).filter((it) => !it.href && it.id) : []
@@ -58,18 +66,40 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
     setSaving(true)
     setZipNote(null)
     const named = numberSame(keepable.map((it) => ({name: it.name.replace(/[/\\]/g, '-'), id: it.id!})))
-    const got = await Promise.all(
-      named.map(async (f): Promise<ZipEntry | null> => {
-        const url = picture(f.id)
-        if (!url) return null
+    const got: (ZipEntry | null)[] = named.map(() => null)
+    const enc = new TextEncoder()
+    const stop = new AbortController()
+    // The zip's size so far: by the lengths the route says, and by the bytes held. 22: the end record.
+    let said = 22
+    let held = 22
+    let next = 0
+    const one = async () => {
+      while (!stop.signal.aborted && next < named.length) {
+        const i = next++
+        const url = picture(named[i].id)
+        if (!url) continue
         try {
-          const r = await fetch(url)
-          return r.ok ? {name: f.name, bytes: new Uint8Array(await r.arrayBuffer())} : null
+          const r = await fetch(url, {signal: stop.signal})
+          if (!r.ok) continue
+          // A local header and a central record, each with the name.
+          const head = 76 + 2 * enc.encode(named[i].name).length
+          said += head + (Number(r.headers.get('content-length')) || 0)
+          if (said > ZIP_LIMIT) return stop.abort()
+          const bytes = new Uint8Array(await r.arrayBuffer())
+          held += head + bytes.length
+          if (held > ZIP_LIMIT) return stop.abort()
+          got[i] = {name: named[i].name, bytes}
         } catch {
-          return null
+          // Not fetched (or stopped): counted below.
         }
-      }),
-    )
+      }
+    }
+    await Promise.all(Array.from({length: Math.min(AT_ONCE, named.length)}, one))
+    if (stop.signal.aborted) {
+      setZipNote({bot: active, text: 'Too large to save as one zip (over 4 GB)'})
+      setSaving(false)
+      return
+    }
     const kept = got.filter((e): e is ZipEntry => !!e)
     if (kept.length < named.length) setZipNote({bot: active, text: `Could not fetch ${named.length - kept.length} of ${named.length}`})
     if (kept.length > 0) {
