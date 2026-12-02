@@ -305,12 +305,18 @@ export async function pictureZoom({ check, precondition, ev, open, base, until, 
     const img = st?.querySelector('img');
     if (!st || !img || !img.complete || !img.naturalWidth) return null;
     const s = st.getBoundingClientRect();
-    return { alt: img.alt, width: Math.round(img.getBoundingClientRect().width), natural: img.naturalWidth, role: img.getAttribute('role'), label: img.getAttribute('aria-label'), scrolls: st.scrollWidth > st.clientWidth || st.scrollHeight > st.clientHeight, mid: [s.x + s.width / 2, s.y + s.height / 2] };
+    const i = img.getBoundingClientRect();
+    const box = { img: [i.left, i.top, i.right, i.bottom].map(Math.round), stage: [s.left, s.top, s.right, s.bottom].map(Math.round) };
+    box.inside = i.left >= s.left - 0.5 && i.top >= s.top - 0.5 && i.right <= s.right + 0.5 && i.bottom <= s.bottom + 0.5;
+    return { box, alt: img.alt, width: Math.round(img.getBoundingClientRect().width), natural: img.naturalWidth, role: img.getAttribute('role'), label: img.getAttribute('aria-label'), scrolls: st.scrollWidth > st.clientWidth || st.scrollHeight > st.clientHeight, mid: [s.x + s.width / 2, s.y + s.height / 2] };
   });
   const settle = (name) => until(async () => { const v = await seen(); return v && v.alt === name && (name === 'small.png' || v.role === 'button'); }, 5000, name).catch(() => {});
   await settle('large.png');
   const fitted = await seen();
-  precondition('the viewer opens at the 2000x1500 picture, fitted smaller than its own size', !!fitted && fitted.alt === 'large.png' && fitted.natural === 2000 && fitted.width < 2000 && !fitted.scrolls, { fitted });
+  precondition('the viewer opens at the 2000x1500 picture', !!fitted && fitted.alt === 'large.png' && fitted.natural === 2000, { fitted });
+  // Narrower than 2000 alone held while it drew 952x714 in a 500-tall stage, over the caption and strip.
+  check('the 2000x1500 picture opens fitted: smaller than its own size, its box inside .viewer-stage\'s on every side (taller than the stage before), the stage not scrolling',
+    !!fitted && fitted.width < 2000 && fitted.box.inside && !fitted.scrolls, { fitted });
   if (fitted) await click(...fitted.mid);
   await new Promise((ok) => setTimeout(ok, 100));
   const zoomed = await seen();
