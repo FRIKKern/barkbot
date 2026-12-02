@@ -29,7 +29,7 @@ try {
     mkdirSync(join(mac, 'scripts'), { recursive: true }); mkdirSync(join(mac, '.cache', 'bin'), { recursive: true }); mkdirSync(join(mac, 'home'));
     copyFileSync(path('scripts', 'host.sh'), join(mac, 'scripts', 'host.sh'));
     host(join(mac, '.cache', 'bin', 'barkpark-chat-host'), join(mac, 'seen'));
-    execFileSync('sh', [join(mac, 'scripts', 'host.sh'), 'enroll'], { input, env: { ...process.env, HOME: join(mac, 'home'), BARKPARK_SRC: join(mac, 'no-barkpark') }, stdio: ['pipe', 'ignore', 'ignore'] });
+    execFileSync('sh', [join(mac, 'scripts', 'host.sh'), 'enroll'], { input, env: { ...process.env, HOME: join(mac, 'home'), BARKPARK_SRC: join(mac, 'no-barkpark') }, stdio: ['pipe', 'pipe', 'pipe'] });
     judge(name, seen(join(mac, 'seen')));
   }
   // A shallow Barkpark clone, built at its origin/main: the stdin reader's commit (9df5f9e192) is
@@ -76,7 +76,7 @@ try {
     if (!/already enrolled/.test(r.stderr) || !/--again/.test(r.stderr)) fails.push(`${name}: no already-enrolled line naming --again`);
     if (/One-time enrollment token/.test(r.stdout)) fails.push(`${name}: the code was asked for`);
     if (existsSync(join(mac, 'seen.argv'))) fails.push(`${name}: barkpark-chat-host was run`);
-    execFileSync('sh', [join(mac, 'scripts', 'host.sh'), 'enroll', '--again'], { input: `${CODE}\n`, env, stdio: ['pipe', 'ignore', 'ignore'] });
+    execFileSync('sh', [join(mac, 'scripts', 'host.sh'), 'enroll', '--again'], { input: `${CODE}\n`, env, stdio: ['pipe', 'pipe', 'pipe'] });
     judge(`${name}, --again`, seen(join(mac, 'seen')));
     // A host running on this enrollment (npm run host in a terminal): --again stops before the prompt, naming its pid.
     const state = join(mac, 'home', '.config', 'barkbot', 'chat-host.json');
@@ -99,7 +99,7 @@ try {
   mkdirSync(join(vm, 'bin'), { recursive: true }); mkdirSync(join(vm, 'home', 'BarkBot', 'home'), { recursive: true }); mkdirSync(join(vm, 'home', '.config', 'barkbot'), { recursive: true });
   host(join(vm, 'bin', 'barkpark-chat-host'), join(vm, 'seen'));
   stub(join(vm, 'bin', 'claude'), 'exit 0');
-  execFileSync('bash', [path('scripts', 'vm', 'barkbot-owner-setup')], { input: `${CODE}\n`, env: { ...process.env, HOME: join(vm, 'home'), PATH: `${join(vm, 'bin')}:${process.env.PATH}` }, stdio: ['pipe', 'ignore', 'ignore'] });
+  execFileSync('bash', [path('scripts', 'vm', 'barkbot-owner-setup')], { input: `${CODE}\n`, env: { ...process.env, HOME: join(vm, 'home'), PATH: `${join(vm, 'bin')}:${process.env.PATH}` }, stdio: ['pipe', 'pipe', 'pipe'] });
   judge('scripts/vm/barkbot-owner-setup', seen(join(vm, 'seen')));
   // The VM already enrolled (a non-empty state file): no code is asked for or spent over a working
   // enrollment, barkpark-chat-host never runs and the state file stays as it was.
@@ -155,7 +155,10 @@ try {
   if (existsSync(join(bare, 'home', '.config', 'barkbot', 'chat-host.json'))) fails.push(`${name}: a state file was written`);
   if (/Now sign Claude in/.test(r.stdout)) fails.push(`${name}: it went on to sign Claude in`);
 } catch (e) {
-  fails.push(`could not run the enrollment scripts: ${e.message.split('\n')[0]}`);
+  // The script's own last words: host.sh says why on stderr, barkbot-owner-setup on stdout.
+  const said = (x) => String(x ?? '').trim().split('\n').at(-1);
+  const why = said(e.stderr) || said(e.stdout);
+  fails.push(`could not run the enrollment scripts: ${e.message.split('\n')[0]}${why ? ` (${why})` : ''}`);
 } finally {
   rmSync(tmp, { recursive: true, force: true });
 }
