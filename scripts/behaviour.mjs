@@ -218,6 +218,7 @@ import { openWorkOne } from './lib/open-work-one.mjs';
 import { openWorkMore } from './lib/open-work-more.mjs';
 import { openWorkCommits } from './lib/open-work-commits.mjs';
 import { streamReopen } from './lib/stream-reopen.mjs';
+import { streamReconnecting } from './lib/stream-reconnecting.mjs';
 import { streamNotEvents } from './lib/stream-not-events.mjs';
 import { streamRetry } from './lib/stream-retry.mjs';
 import { computerWorking } from './lib/computer-working.mjs';
@@ -1889,6 +1890,8 @@ else {
 
   // A refused conversation stream opens again (lib/stream-reopen.mjs).
   await streamReopen({ check, stub, ev, open, base, until, wait, page, key });
+  // A stream down longer than 2 s says Reconnecting, and the line goes on the next open (lib/stream-reconnecting.mjs).
+  await streamReconnecting({ check, stub, ev, open, base, wait });
   // A conversation stream answered 200 with JSON reaches the browser as 502 and opens again (lib/stream-not-events.mjs).
   await streamNotEvents({ check, stub, ev, open, base, until, wait });
   // A dropped conversation stream opens again within about a second (lib/stream-retry.mjs).
