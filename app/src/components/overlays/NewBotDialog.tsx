@@ -20,17 +20,37 @@ export function Shape({name, size}: {name: string; size: number}) {
 }
 
 // A half-made bot: what was typed and picked before Cancel, Close or Escape, kept for the page's
-// life so the next open carries on; a Create that lands clears it.
-const BLANK = {name: '', shape: 'hex', colour: 'Blue'}
+// life so the next open carries on; a Create that lands clears it. Its shape and colour are kept
+// together, once either is picked; until then an open takes freshLooks.
+type Draft = {name: string; shape?: string; colour?: string}
+const BLANK: Draft = {name: ''}
 let draft = BLANK
 
+// The looks a fresh Create new Bot opens on, so a new bot is told apart from the rail at a glance:
+// hex and Blue (the oracle's own opening) when no bot has them, else the first shape and colour pair
+// in the grid's order (shapes as laid out, each through the colours) that no bot has; with every
+// pair taken, the least used. A bot made with no looks (its plain face) takes no pair.
+export function freshLooks(looks: {shape?: string; colour?: string}[]): {shape: string; colour: string} {
+  const used = new Map<string, number>()
+  for (const {shape, colour} of looks) if (shape && colour) used.set(`${shape} ${colour}`, (used.get(`${shape} ${colour}`) ?? 0) + 1)
+  const pairs = [{shape: 'hex', colour: 'Blue'}, ...shapeRows.flat().flatMap((shape) => colours.map(([colour]) => ({shape, colour})))]
+  let best = pairs[0]
+  let least = Infinity
+  for (const p of pairs) {
+    const n = used.get(`${p.shape} ${p.colour}`) ?? 0
+    if (n < least) [best, least] = [p, n]
+  }
+  return best
+}
+
 // `pick`: the shape and colour it opens on (a gate scene passes its capture's, which wins over a draft).
+// `looks`: the shape and colour of each bot in the rail; with no pick and no kept looks, freshLooks.
 // `names`: the names of the bots already in the rail. A typed name that is one of them (trimmed, case
 // aside) says so in a quiet line under the field; Create stays on, as two bots may share a name.
 // `computerName`: the computer Barkpark lists, which the bot will run on; `computer`: the page's card
 // word for it ('Unreachable' while the page's check cannot reach it). A quiet line above Create names
 // it, and says when it is unreachable now; Create stays on. A gate scene has neither, and no line.
-export function NewBotDialog({onClose, onCreate, pick, names = [], computerName, computer}: {onClose?: () => void; onCreate?: CreateBot; pick?: {shape: string; colour: string}; names?: string[]; computerName?: string | null; computer?: string}) {
+export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], computerName, computer}: {onClose?: () => void; onCreate?: CreateBot; pick?: {shape: string; colour: string}; names?: string[]; looks?: {shape?: string; colour?: string}[]; computerName?: string | null; computer?: string}) {
   const [name, setName] = useState(draft.name)
   const typed = name.trim().toLowerCase()
   const same = typed ? names.find((n) => n.trim().toLowerCase() === typed) : undefined
@@ -62,8 +82,9 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], computerName,
       setCreating(false)
     }
   }
-  const [shape, setShape] = useState(pick?.shape ?? draft.shape)
-  const [colour, setColour] = useState(pick?.colour ?? draft.colour)
+  const [start] = useState(() => pick ?? (draft.shape && draft.colour ? {shape: draft.shape, colour: draft.colour} : freshLooks(looks)))
+  const [shape, setShape] = useState(start.shape)
+  const [colour, setColour] = useState(start.colour)
   const fill = colours.find(([c]) => c === colour)?.[1]
   return (
     <>
@@ -110,11 +131,11 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], computerName,
               colour={colour}
               onShape={(s) => {
                 setShape(s)
-                keep({shape: s})
+                keep({shape: s, colour})
               }}
               onColour={(c) => {
                 setColour(c)
-                keep({colour: c})
+                keep({shape, colour: c})
               }}
               disabled={!!retry}
             />
