@@ -1,6 +1,7 @@
 // docs/images/roadmap.svg from docs/ROADMAP.md, parity/items/ and the
 // board snapshot. Never edit the picture by hand. `--stdout` prints instead
-// of writing, which is how `npm run check` tests freshness.
+// of writing, for a person to read; `npm run check` imports roadmapSvg and
+// compares it in-process for freshness.
 import { writeFileSync } from 'node:fs';
 import { slices, items, board, sliceStatus, path } from './lib/data.mjs';
 import { STYLE, esc, wrap } from './lib/svg.mjs';
