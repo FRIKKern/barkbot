@@ -3,6 +3,8 @@
 // "note.txt (3)". Before this the two note.txt read (1) and (2) beside the card already reading
 // note.txt (1), so two cards shared a label and an Open name. Each still opens under the name as sent.
 // Control: two note.txt alone still read (1) and (2). Run on the live page (behaviour.mjs, after fileNumbers).
+import { downloadAndClose } from './text-reader.mjs';
+
 export async function fileNumbersTaken({ check, precondition, ev, open, base, until, stub, session }) {
   const att = (id, name) => ({ id, media_type: 'text/plain', byte_size: 7, url: `/v1/chat/sessions/${session}/attachments/${id}`, name });
   stub.rows = [
@@ -27,8 +29,10 @@ export async function fileNumbersTaken({ check, precondition, ev, open, base, un
   // A press on "note.txt (3)" opens it under the name it was sent with.
   await ev(() => { window.__opened = []; window.open = (...a) => { window.__opened.push(a); return null; }; });
   await ev(() => [...document.querySelectorAll('.turn-attached .file-card')].find((c) => c.getAttribute('aria-label') === 'Open note.txt (3)')?.click());
+  await until(() => ev(() => !!document.querySelector('.text-reader')), 5000, 'the reader').catch(() => {});
+  await downloadAndClose(ev);
   const opened = await ev(() => window.__opened);
-  check('a press on the card note.txt (3) opens it at our route under the name as sent (name=note.txt)',
+  check('a press on the card note.txt (3) opens the reader, whose Download opens it at our route under the name as sent (name=note.txt)',
     opened.length === 1 && opened[0][0] === `/api/chat/${session}/attachments/${'3'.repeat(64)}?name=note.txt`, { opened });
   stub.rows = [];
 }
