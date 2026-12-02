@@ -37,6 +37,7 @@ import { path } from './lib/data.mjs';
 import { turnTraces } from './lib/turn-traces.mjs';
 import { hostedNote, sharedKeys } from './lib/gate-b-hosted.mjs';
 import { gateArgs } from './lib/gate-args.mjs';
+import { named } from './lib/spawn-named.mjs';
 import { oracleTurn, replayScript, stateScript, filler, awayAtReply } from '../app/src/chat/turn.ts';
 
 // Read strictly, before the app or Chrome starts: an unknown or valueless flag exits 2 (lib/gate-args.mjs).
@@ -84,7 +85,7 @@ let base = opt('url');
 if (!base) {
   base = `http://localhost:${APP_PORT}`;
   if (await fetch(base).then(() => true, () => false)) { console.error(`Gate B: port ${APP_PORT} is already in use. Pass another --port, or --url.`); process.exit(1); }
-  const app = spawn('pnpm', ['-s', 'dev', '--port', String(APP_PORT), '--strictPort'], { cwd: path('app'), stdio: ['ignore', 'pipe', 'pipe'] });
+  const app = named(spawn('pnpm', ['-s', 'dev', '--port', String(APP_PORT), '--strictPort'], { cwd: path('app'), stdio: ['ignore', 'pipe', 'pipe'] }), 'Gate B', 'no pnpm on PATH (install it, or pass --url to measure an app that is already running)');
   kids.push(app);
   let log = '';
   app.stdout.on('data', (d) => (log += d)); app.stderr.on('data', (d) => (log += d));
@@ -92,7 +93,7 @@ if (!base) {
   await until(async () => (await fetch(base)).status > 0, 90000, `the app on ${base}`);
 }
 mkdirSync(PROFILE, { recursive: true });
-const chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${CHROME_PORT}`, `--user-data-dir=${PROFILE}`, '--window-size=1040,760', 'about:blank'], { stdio: 'ignore' });
+const chrome = named(spawn(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${CHROME_PORT}`, `--user-data-dir=${PROFILE}`, '--window-size=1040,760', 'about:blank'], { stdio: 'ignore' }), 'Gate B', `no Chrome at ${CHROME} (set CHROME)`);
 kids.push(chrome);
 await until(async () => (await fetch(`http://127.0.0.1:${CHROME_PORT}/json/version`)).ok, 15000, 'headless Chrome');
 const page = await connect(undefined, CHROME_PORT);
