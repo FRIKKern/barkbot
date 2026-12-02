@@ -25,7 +25,7 @@ import { cardCases, cardKeys } from './lib/cards.mjs';
 import { gateArgs } from './lib/gate-args.mjs';
 
 // Read strictly, before the app or Chrome starts: an unknown or valueless flag exits 2 (lib/gate-args.mjs).
-const { opt, has } = gateArgs(process.argv.slice(2), { name: 'node scripts/gate.mjs', flags: ['ci', 'accept'], values: ['only', 'url'], numbers: ['port', 'chrome-port', 'state-ms', 'throttle', 'show'] });
+const { opt, has } = gateArgs(process.argv.slice(2), { name: 'node scripts/gate.mjs', flags: ['ci', 'accept'], values: ['only', 'url'], numbers: ['port', 'chrome-port', 'state-ms', 'show'], rates: ['throttle'] });
 const ACCEPT = has('accept');
 // --ci: compare against the recorded run, write nothing (a pull request's check).
 const CI = has('ci');
