@@ -863,24 +863,26 @@ for (const [name, c, want] of [
   }
 }
 
-// Scripts parse: a script that cannot load lands red here, not only in the macOS gate job (behaviour.mjs)
-// or in no CI job at all (turn-live.mjs, cancel-live.mjs, scripts/oracle/*.mjs). Every tracked
-// scripts/**/*.mjs goes through node --check, every shell script through sh -n, or bash -n when its
-// first line names bash (scripts/vm/barkbot-owner-setup). Eight at a time.
+// Scripts parse: a script that does not parse lands red here, not only in the macOS gate job
+// (behaviour.mjs) or in no CI job at all (turn-live.mjs, cancel-live.mjs, scripts/oracle/*.mjs). Parse
+// only: node --check resolves no import, so a missing module or export still passes. Every tracked
+// scripts/ .mjs, .js or .cjs file and any file whose shebang names node goes through node --check;
+// every .sh and any shebang naming sh through sh -n, or bash -n when it names bash
+// (scripts/vm/barkbot-owner-setup); any other shebang fails as unchecked. Eight at a time. CI's sh is
+// dash, stricter than macOS's bash 3.2, so CI is the authority on a shell script.
 {
   const run = promisify(execFile);
   const files = tracked.filter((f) => f.startsWith('scripts/') && existsSync(path(f)));
   const jobs = [];
   for (const f of files) {
-    if (f.endsWith('.mjs')) jobs.push([f, process.execPath, ['--check', path(f)]]);
-    else if (f.endsWith('.sh') || read(f).startsWith('#!')) {
-      const first = read(f).split('\n')[0];
-      if (/^#!.*\b(ba)?sh\b/.test(first) || f.endsWith('.sh')) jobs.push([f, /bash/.test(first) ? 'bash' : 'sh', ['-n', path(f)]]);
-    }
+    const first = read(f).split('\n')[0], bang = first.startsWith('#!') ? first : '';
+    if (/\.(mjs|js|cjs)$/.test(f) || /\bnode\b/.test(bang)) jobs.push([f, process.execPath, ['--check', path(f)]]);
+    else if (f.endsWith('.sh') || /\b(ba)?sh\b/.test(bang)) jobs.push([f, /\bbash\b/.test(bang) ? 'bash' : 'sh', ['-n', path(f)]]);
+    else if (bang) { rule('scripts parse', 1); fail(`scripts parse: ${f} starts ${bang}, which this rule cannot check: add its parser in check.mjs`); }
   }
   const one = async ([f, cmd, args]) => {
     rule('scripts parse', 1);
-    try { await run(cmd, args, { cwd: path() }); } catch (e) {
+    try { await run(cmd, args, { cwd: path(), timeout: 30000 }); } catch (e) {
       // node --check: the error line (SyntaxError: …) and where (file:line); sh -n: its first line.
       const lines = String(e.stderr ?? '').split('\n').map((l) => l.trim().replace(`${path(f)}: `, '')).filter(Boolean);
       const at = lines.find((l) => l.startsWith(path(f)))?.slice(path(f).length);
