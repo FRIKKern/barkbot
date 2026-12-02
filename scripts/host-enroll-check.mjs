@@ -47,7 +47,7 @@ try {
     try {
       execFileSync('sh', [join(mac, 'scripts', 'host.sh'), 'enroll'], { input: `${CODE}\n`, env: { ...process.env, HOME: join(mac, 'home'), BARKPARK_SRC: join(mac, 'barkpark') }, stdio: ['pipe', 'ignore', 'pipe'] });
       judge('scripts/host.sh enroll, a shallow Barkpark clone', seen(join(mac, 'seen')));
-    } catch (e) { fails.push(`scripts/host.sh enroll refuses a build in a shallow Barkpark clone: ${String(e.stderr ?? '').trim().split('\n').at(-1)}`); }
+    } catch (e) { fails.push(`scripts/host.sh enroll refuses a build in a shallow Barkpark clone: ${String(e.stderr ?? '').trim().split('\n').at(-1).replaceAll(CODE, '<code>')}`); }
   } catch (e) { fails.push(`host.sh enroll, shallow clone: could not set up the scratch clone: ${e.message.split('\n')[0]}`); }
 
   // An empty code (a bare Enter): host.sh enroll stops with its no-code line, before the host program runs.
@@ -155,8 +155,9 @@ try {
   if (existsSync(join(bare, 'home', '.config', 'barkbot', 'chat-host.json'))) fails.push(`${name}: a state file was written`);
   if (/Now sign Claude in/.test(r.stdout)) fails.push(`${name}: it went on to sign Claude in`);
 } catch (e) {
-  // The script's own last words: host.sh says why on stderr, barkbot-owner-setup on stdout.
-  const said = (x) => String(x ?? '').trim().split('\n').at(-1);
+  // The script's own last words: host.sh says why on stderr, barkbot-owner-setup on stdout. Never the
+  // code, even made up: a script that printed its input would otherwise carry it into the CI log.
+  const said = (x) => String(x ?? '').trim().split('\n').at(-1).replaceAll(CODE, '<code>');
   const why = said(e.stderr) || said(e.stdout);
   fails.push(`could not run the enrollment scripts: ${e.message.split('\n')[0]}${why ? ` (${why})` : ''}`);
 } finally {
