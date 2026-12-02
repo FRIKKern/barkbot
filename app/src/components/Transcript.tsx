@@ -3,7 +3,7 @@
 import {createElement, Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
 import type {Answers, Ask, Bubble, Working} from '../chat/useConversation'
 import {filler} from '../chat/turn'
-import {AnsweredCard, FileCard, PictureTiles, QuestionCard, scenePictureName} from './Cards'
+import {AnsweredCard, AskDiff, FileCard, PictureTiles, QuestionCard, scenePictureName} from './Cards'
 import {numberSame} from './fileNumbers'
 import {highlight} from './highlight'
 import {QuoteSelection} from './QuoteSelection'
@@ -530,15 +530,19 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
             <p className="ask-what">
               {bot} asks to {ask.what}
             </p>
-            {/* A plan reads as a reply does (headings, lists, marks); a command or file's text stays as sent. */}
-            {ask.detail &&
+            {/* A change to a file shows its lines out and in; a plan reads as a reply does (headings, lists, marks); a command or file's text stays as sent. */}
+            {ask.diff ? (
+              <AskDiff diff={ask.diff} />
+            ) : (
+              ask.detail &&
               (ask.markdown ? (
                 <div className="ask-detail ask-plan bubble-text">
                   <Rich text={ask.detail} />
                 </div>
               ) : (
                 <pre className="ask-detail">{ask.detail}</pre>
-              ))}
+              ))
+            )}
             <div className="ask-buttons">
               <button className="ask-deny" disabled={!!ask.answering} onClick={() => onAnswer?.('deny')}>
                 Deny
