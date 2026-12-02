@@ -82,6 +82,10 @@ const voiceRows: Record<string, keyof NonNullable<Scene['voice']>> = {'voice-pic
 // one is made, so a fresh load starts from the scene's value.
 let keptPanel: boolean | undefined
 
+// Rename on a bot tile's menu (TileMenu.tsx): the bot asked for, by id, until its Bot name field has
+// the focus. Kept here, as keptPanel is, across the remount of a pick.
+let renameNext: string | undefined
+
 // The details panel's width (--details), dragged on its left edge (Details.tsx): 280 to 560, 320 at
 // first. The live page (`keepWidth`) keeps it in this browser and reads it back on load; a gate
 // scene keeps none, so every captured state stays 320. keptWidth carries it across a pick's remount.
@@ -287,10 +291,35 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
     setPicked(id)
     onPickBot?.(id)
   }
+  // Rename opens the bot (a pick, unless it is open) and the details panel, then puts the focus in
+  // Bot name with its text selected, once the field is that bot's own: not while its pick loads.
+  // A pick that ends on another bot drops the ask.
+  const [renameAsk, setRenameAsk] = useState(0)
+  const renameFrom = (id: string) => {
+    renameNext = id
+    if (id === active) setRenameAsk((n) => n + 1)
+    else pick(id)
+  }
+  useEffect(() => {
+    const id = renameNext
+    if (!id || between) return
+    if (id !== active) {
+      renameNext = undefined
+      return
+    }
+    if (!panelOpen) {
+      setPanelOpen(() => true)
+      return
+    }
+    renameNext = undefined
+    const field = document.querySelector<HTMLInputElement>('aside.details .who-name')
+    field?.focus()
+    field?.select()
+  }, [active, between, panelOpen, renameAsk])
   return (
     <OpenViewer.Provider value={setViewing}>
       <div className="app" data-panel={panelOpen ? 'open' : 'closed'} data-narrow-open={narrow && narrowOpen ? '' : undefined} data-viewing={viewing ? '' : undefined} data-sizing={sizing ? '' : undefined} style={width === PANEL_WIDTH.start ? undefined : ({'--details': `${width}px`} as CSSProperties)}>
-        <Rail scene={scene} onPick={pick} working={workingBots} unread={[...new Set([...unreadBots, ...unread])]} names={names} />
+        <Rail scene={scene} onPick={pick} onRename={renameFrom} working={workingBots} unread={[...new Set([...unreadBots, ...unread])]} names={names} />
 
         {/* The transcript (Transcript.tsx) is the oracle's role=log, named "Conversation transcript" and
             focusable (tabindex 0); <main> is unnamed, as on the oracle (oracle-main-1280: main i46, log i64). */}
