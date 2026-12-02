@@ -81,6 +81,8 @@ const voiceRows: Record<string, keyof NonNullable<Scene['voice']>> = {'voice-pic
 // The details panel's open or closed choice made on this page (pill, Close, Escape); undefined until
 // one is made, so a fresh load starts from the scene's value.
 let keptPanel: boolean | undefined
+// The bot a tile menu's Rename asked for, until its Bot name field has the focus (renameFrom).
+let renameNext: string | null = null
 
 // `workingBots`: the ids of the bots whose run is in progress, from the chat stream (the same signal as the
 // transcript's working row; both flip at the same ms in traces say-hi, say-hi-2, storage).
@@ -255,13 +257,36 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   }, [])
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
   const pick = (id: string) => {
+    renameNext = null
     setPicked(id)
     onPickBot?.(id)
   }
+  // A tile menu's Rename (TileMenu.tsx): that bot opens, the panel too, and once its page is loaded
+  // the focus is in Bot name with the name selected. A pick remounts this Shell, so the ask outlives it;
+  // any other pick drops it.
+  const [renameTurn, setRenameTurn] = useState(0)
+  const renameFrom = (id: string) => {
+    if (id !== active) pick(id)
+    renameNext = id
+    setPanelOpen(() => true)
+    setRenameTurn((n) => n + 1)
+  }
+  useEffect(() => {
+    if (!renameNext || renameNext !== active || between) return
+    if (!panelOpen) {
+      setPanelOpen(() => true)
+      return
+    }
+    const field = document.querySelector<HTMLInputElement>('aside.details .who-name')
+    if (!field || field.readOnly) return
+    renameNext = null
+    field.focus()
+    field.select()
+  }, [active, between, panelOpen, renameTurn])
   return (
     <OpenViewer.Provider value={setViewing}>
       <div className="app" data-panel={panelOpen ? 'open' : 'closed'} data-narrow-open={narrow && narrowOpen ? '' : undefined} data-viewing={viewing ? '' : undefined}>
-        <Rail scene={scene} onPick={pick} working={workingBots} unread={[...new Set([...unreadBots, ...unread])]} names={names} />
+        <Rail scene={scene} onPick={pick} onRename={renameFrom} working={workingBots} unread={[...new Set([...unreadBots, ...unread])]} names={names} />
 
         {/* The transcript (Transcript.tsx) is the oracle's role=log, named "Conversation transcript" and
             focusable (tabindex 0); <main> is unnamed, as on the oracle (oracle-main-1280: main i46, log i64). */}

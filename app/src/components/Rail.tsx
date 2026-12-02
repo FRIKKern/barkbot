@@ -5,6 +5,7 @@ import {Icon} from './Composer'
 import {Face, type Looks} from './parts'
 import {Preview, Tooltip, useHover} from './tips'
 import {RailEdges} from './railEdges'
+import {TileMenu} from './TileMenu'
 
 // A working bot's tile says so in its name, last: "Oracle, Working", "Oracle, Unread activity,
 // Working" (traces say-hi, storage). Nothing else on the tile changes while it works.
@@ -15,8 +16,9 @@ import {RailEdges} from './railEdges'
 // (trace say-hi-2 at 5071.6 ms). Where "Main Bot" goes in that order is not captured; it stays first.
 // Every bot is known by its id: picking, the current tile, Working and Unread. `names`: bots the
 // person renamed (details panel), by id, shown in place of their own name (rename trace: the tile
-// label follows on Enter). Two bots may share a name and stay two bots.
-export function Rail({scene, onPick, working = [], unread = [], names = {}}: {scene: Scene; onPick?: (id: string) => void; working?: string[]; unread?: string[]; names?: Record<string, string>}) {
+// label follows on Enter). Two bots may share a name and stay two bots. `onRename`: the tile menu's
+// Rename (TileMenu.tsx), the bot's id.
+export function Rail({scene, onPick, onRename, working = [], unread = [], names = {}}: {scene: Scene; onPick?: (id: string) => void; onRename?: (id: string) => void; working?: string[]; unread?: string[]; names?: Record<string, string>}) {
   const shown = (b: {id: string; name: string}) => names[b.id] ?? b.name
   const active = scene.active ?? ''
   const busy = (id: string, label: string) => [label, unread.includes(id) && 'Unread activity', working.includes(id) && id !== active && 'Working'].filter(Boolean).join(', ')
@@ -49,7 +51,7 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
     <aside className="rail" aria-label="Bots" onKeyDown={walk}>
       <div className="rail-main">
         {main && (
-          <Tile id={main.id} shown={shown(main)} label={busy(main.id, `${shown(main)}, Main Bot`)} current={main.id === active} line={scene.previews?.[main.id]} onPick={onPick} unread={unread.includes(main.id)} hint={hint(0)} stop={main.id === stop}>
+          <Tile id={main.id} shown={shown(main)} label={busy(main.id, `${shown(main)}, Main Bot`)} current={main.id === active} line={scene.previews?.[main.id]} onPick={onPick} onRename={onRename} unread={unread.includes(main.id)} hint={hint(0)} stop={main.id === stop}>
             <span className="face face-main" />
             <span className="badge" role="img" aria-label="Main Bot" />
           </Tile>
@@ -59,7 +61,7 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
       <div className="rail-list" role="list" aria-label="Pinned Bots" ref={listRef}>
         {others.map((b, i) => (
           <div role="listitem" key={b.id}>
-            <Tile id={b.id} shown={shown(b)} label={busy(b.id, shown(b))} current={b.id === active} line={scene.previews?.[b.id]} onPick={onPick} unread={unread.includes(b.id)} hint={hint(main ? i + 1 : i)} stop={b.id === stop} looks={{shape: b.shape, colour: b.colour}}>
+            <Tile id={b.id} shown={shown(b)} label={busy(b.id, shown(b))} current={b.id === active} line={scene.previews?.[b.id]} onPick={onPick} onRename={onRename} unread={unread.includes(b.id)} hint={hint(main ? i + 1 : i)} stop={b.id === stop} looks={{shape: b.shape, colour: b.colour}}>
               <Face size={34} shape={b.shape} colour={b.colour} />
             </Tile>
           </div>
@@ -89,7 +91,7 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
 
 // A bot's tile; the pointer on it brings up the bot's chat preview (oracle-hover-bot-tile-2), and so
 // does the keyboard's focus (Tab into the rail, Up and Down along it); Escape hides it (useHover).
-function Tile({id, shown, label, current, line, onPick, unread, hint, stop, looks, children}: {id: string; shown: string; label: string; current?: boolean; line?: string; onPick?: (id: string) => void; unread?: boolean; hint?: string; stop?: boolean; looks?: Looks; children: ReactNode}) {
+function Tile({id, shown, label, current, line, onPick, onRename, unread, hint, stop, looks, children}: {id: string; shown: string; label: string; current?: boolean; line?: string; onPick?: (id: string) => void; onRename?: (id: string) => void; unread?: boolean; hint?: string; stop?: boolean; looks?: Looks; children: ReactNode}) {
   const h = useHover({focus: true})
   const ref = useRef<HTMLButtonElement>(null)
   // With many bots the list scrolls: the open bot's tile is brought into view, as after ⌘ and a digit.
@@ -108,6 +110,13 @@ function Tile({id, shown, label, current, line, onPick, unread, hint, stop, look
   // Command (or Ctrl) and a click, or a middle click, opens the bot's page in a new tab as a link
   // would, and this tab stays on the bot it shows: two bots can be watched side by side.
   const away = () => window.open(`/?bot=${encodeURIComponent(id)}`, '_blank', 'noopener')
+  // The tile's own menu (TileMenu.tsx): a right-click, Shift+F10 or the context-menu key. Closed with
+  // Escape or a pick, it gives the focus back to the tile.
+  const [menu, setMenu] = useState(false)
+  const closeMenu = (back: boolean) => {
+    setMenu(false)
+    if (back) ref.current?.focus()
+  }
   return (
     <>
       <button
@@ -125,13 +134,23 @@ function Tile({id, shown, label, current, line, onPick, unread, hint, stop, look
         onAuxClick={(e) => {
           if (e.button === 1) away()
         }}
+        onContextMenu={(e) => {
+          e.preventDefault()
+          setMenu(true)
+        }}
+        onKeyDown={(e) => {
+          if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey)) return
+          e.preventDefault()
+          setMenu(true)
+        }}
         {...h.on}
       >
         {children}
         {unread && <span className="unread" role="status" aria-label="Unread activity" />}
         {hint && <span className="rail-hint">{hint}</span>}
       </button>
-      <Preview box={h.box} name={shown} line={line ?? ''} looks={looks} />
+      <Preview box={menu ? null : h.box} name={shown} line={line ?? ''} looks={looks} />
+      {menu && ref.current && <TileMenu id={id} name={shown} tile={ref.current} onClose={closeMenu} acts={{open: () => onPick?.(id), away, rename: () => onRename?.(id)}} />}
     </>
   )
 }
