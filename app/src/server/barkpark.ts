@@ -42,6 +42,11 @@ export class BarkparkError extends Error {
   }
 }
 
+/** Barkpark's own 404 (its error envelope, e.g. not_found): the thing asked for is gone. A 404 whose
+ *  body is not Barkpark's (a gateway's page, an empty or foreign JSON body: code http_404) proves
+ *  nothing, so a caller that would write or answer 'gone' on a 404 asks this, not the status. */
+export const gone = (e: unknown): boolean => e instanceof BarkparkError && e.status === 404 && !e.code.startsWith('http_')
+
 /** How long a read (a GET) waits for Barkpark, answer and body: 8 s. A read answers in well under
  *  0.3 s; a slow one under load can take a few seconds and is still an answer (behaviour's slow
  *  page loads hold reads 3 to 4 s), so the bound is twice the slowest answer taken as normal. A page

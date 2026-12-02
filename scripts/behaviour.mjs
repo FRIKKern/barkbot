@@ -2536,6 +2536,8 @@ else {
     const H2 = '00000000-0000-4000-8000-0000000000b2', S_UNS = '00000000-0000-4000-8000-0000000002b9';
     const cases = [
       ['unsure', () => { stub.prefs.set(KEYP, rec('Pia', HOST_ID, S_UNS)); stub.failShow.set(S_UNS, 503); }, (r) => r?.session_id === S_UNS],
+      // A gateway's HTML 404 page for her conversation is not Barkpark saying it is gone: unsure, her pointer stays (review of #687).
+      ['gateway 404 page', () => { stub.prefs.set(KEYP, rec('Pia', HOST_ID, S_UNS)); stub.htmlShow.set(S_UNS, 404); }, (r) => r?.session_id === S_UNS],
       ['read fails', () => { stub.fail.set(`GET ${KEYP}`, 500); }, (r) => r?.session_id === null],
       ['write fails', () => { stub.fail.set(`PATCH ${KEYP}`, 500); }, (r) => r?.session_id === null],
       ['other computer', () => { stub.hosts = [...host(true), { id: H2, name: 'Other Mac', online: true, enrolled: true, revoked: false }]; stub.prefs.set(KEYP, rec('Pia', H2, null)); }, (r) => r?.host_id === H2 && r?.session_id === null],
@@ -2545,7 +2547,7 @@ else {
     for (const [what, meanwhile, recOk] of cases) {
       const t0 = stub.to.length;
       const r = await firstMessage(`first ${what}`, meanwhile);
-      stub.readDelay = 0; stub.fail.clear(); stub.failShow.clear();
+      stub.readDelay = 0; stub.fail.clear(); stub.failShow.clear(); stub.htmlShow.clear();
       await until(() => stub.to.length > t0, 12000, 'the first message').catch(() => {}); await wait(800);
       const lineNow = await line();
       const firstTo = stub.to.slice(t0); const sentFirst = stub.sent.slice(-1)[0]?.content ?? null; const box1 = await promptText();

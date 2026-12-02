@@ -3,7 +3,7 @@
 import {randomUUID} from 'node:crypto'
 import {readFileSync} from 'node:fs'
 import {createServerFn} from '@tanstack/react-start'
-import {bp, BarkparkError, READ_MS} from '../server/barkpark'
+import {bp, BarkparkError, gone, READ_MS} from '../server/barkpark'
 import {CREATE_UNSURE} from './create-unsure'
 import {madeHere, ourRef, ownHosts, requireOwnSessionFn} from '../server/own-session'
 import {addId, botFolder, dropBot, freshId, keyTaken, legacyName, listIds, mainBotId, NO_MESSAGES, oneAtATime, putBot, READ_CAP, readBot, readBots, readListed, removeId, sessionOf, setBotField, trusted, validColour, validName, validShape, write, type Bot, type OwnSession, type SessionCheck} from '../server/bots'
@@ -80,7 +80,7 @@ async function folderless<S extends {id: string}>(onHost: S[], taken: Set<string
         shown = {folder: !(read.bot_folder === null || read.bot_folder === undefined), by: read.created_by ?? null}
         remember(s.id, shown)
       } catch (e) {
-        if (e instanceof BarkparkError && e.status === 404) continue
+        if (gone(e)) continue
         console.warn(`barkbot: could not read a conversation for the Main Bot (${(e as Error).message})`)
         return undefined
       }
