@@ -61,6 +61,33 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, onPick, on
     },
     [],
   )
+  // Under each card's line, the system voice its name is spoken with here (systemVoice); a name that
+  // lands on the same system voice as an earlier one says so instead, dimmed. No speech synthesis or
+  // no voices: no line, the cards as captured.
+  const [heard, setHeard] = useState<Record<string, {voice: string; like?: string}> | null>(null)
+  useEffect(() => {
+    const s = speech()
+    if (!s) return
+    let gone = false
+    const read = () => {
+      if (gone || !s.getVoices().length) return
+      const first = new Map<string, string>()
+      const next: Record<string, {voice: string; like?: string}> = {}
+      for (const [name] of voices) {
+        const v = systemVoice(s, name)
+        if (!v) continue
+        const key = v.voiceURI || v.name
+        next[name] = {voice: `${v.name} · ${v.lang}`, like: first.get(key)}
+        if (!first.has(key)) first.set(key, name)
+      }
+      setHeard(Object.keys(next).length ? next : null)
+    }
+    if (s.getVoices().length) read()
+    else void voicesReady(s).then(read)
+    return () => {
+      gone = true
+    }
+  }, [])
   // `again` says the same preview once more (a speed change) where a press on it would stop it.
   const play = (name: string, again = false) => {
     const s = speech()
@@ -154,6 +181,11 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, onPick, on
               >
                 <span className="voice-name">{name}</span>
                 <span className="voice-line">{line}</span>
+                {heard?.[name] && (
+                  <span className="voice-system" data-alike={heard[name].like ? true : undefined} title={heard[name].voice}>
+                    {heard[name].like ? `sounds like ${heard[name].like}` : heard[name].voice}
+                  </span>
+                )}
               </button>
               <div className="voice-top">
                 {markedVoices.has(name) && <span className="voice-mark" role="img" aria-hidden="true" />}
