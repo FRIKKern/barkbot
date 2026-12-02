@@ -4,7 +4,7 @@
 // Numbers in styles/cards.css.
 import {useContext, useState, type KeyboardEvent} from 'react'
 import {OpenViewer} from './Viewer'
-import type {Answers, Question} from '../chat/useConversation'
+import type {Answers, Diff, Question} from '../chat/useConversation'
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
@@ -138,6 +138,30 @@ export function QuestionCard({bot, questions, locked, onChoose}: {bot: string; q
           </div>
         )}
       </section>
+    </div>
+  )
+}
+
+/** A file change in an Allow/Deny ask: each edit's old lines marked - on a red wash, then its new
+ *  lines marked + on a green wash, in the ask's 220-high scrolling box. The marks are text, so the
+ *  change still reads in forced colours, where the washes go. */
+export function AskDiff({diff}: {diff: Diff[]}) {
+  const lines = (text: string) => (text ? text.split('\n') : [])
+  const row = (kind: 'del' | 'ins', line: string, j: number) => (
+    <div key={`${kind}${j}`} className={`diff-line diff-${kind}`}>
+      <span className="diff-mark" aria-hidden="true">{kind === 'del' ? '-' : '+'}</span>
+      <span className="sr-only">{kind === 'del' ? 'removed: ' : 'added: '}</span>
+      <span className="diff-text">{line}</span>
+    </div>
+  )
+  return (
+    <div className="ask-detail ask-diff">
+      {diff.map((d, i) => (
+        <div key={i} className="diff-edit">
+          {lines(d.old).map((l, j) => row('del', l, j))}
+          {lines(d.new).map((l, j) => row('ins', l, j))}
+        </div>
+      ))}
     </div>
   )
 }

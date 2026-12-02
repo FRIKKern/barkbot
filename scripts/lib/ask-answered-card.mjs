@@ -5,7 +5,7 @@
 // comes once, keyed by the ask, however often the stream replays the row. Before, the ask card went
 // and nothing said what was let through or refused. Control: a pending stored row of the ask still
 // up leaves the live ask as it is and makes no card. Runs in behaviour.mjs's 'the bot asks leave'
-// section, after askDetail (whose last card, a Bash ask for ls -la, is still up), with its helpers.
+// section, after askDiff (whose last card, a Bash ask for ls -la, is still up), with its helpers.
 
 const decided = (ev) => ev(() => [...document.querySelectorAll('.turn-card .decided')].map((c) => ({ what: c.querySelector('.decided-what')?.textContent ?? null, detail: c.querySelector('.decided-detail')?.textContent ?? null })));
 

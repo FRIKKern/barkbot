@@ -84,7 +84,10 @@ export type Question = {question: string; header: string | null; multi: boolean;
  *  says it is waiting on the person (blocked).
  *  `markdown`: the detail is the bot's own writing (a plan), drawn as a reply is; else it is a
  *  command, a file's text or a URL, shown as sent. */
-export type Ask = {id: string; what: string; detail: string | null; markdown?: boolean; answering: 'allow' | 'deny' | 'choice' | null; questions?: Question[]; stored?: boolean}
+export type Ask = {id: string; what: string; detail: string | null; markdown?: boolean; diff?: Diff[]; answering: 'allow' | 'deny' | 'choice' | null; questions?: Question[]; stored?: boolean}
+/** A file change's text before and after (Edit, MultiEdit's each edit, NotebookEdit when it sends
+ *  old_source), drawn as removed and added lines so the person sees what the change replaces. */
+export type Diff = {old: string; new: string}
 export type Answers = Record<string, string | string[]>
 // The bot's questions as it sent them; a choice given as a bare word is a label with no note.
 function questionsOf(input: Frame | undefined): Question[] {
@@ -112,11 +115,11 @@ export function askOf(id: string, tool: string, input: Frame | undefined): Ask {
   switch (tool) {
     case 'ExitPlanMode': return {...base, what: 'start on this plan', detail: text(input?.plan), markdown: true}
     case 'Write': return {...base, what: `write ${file ?? 'a file'}`, detail: text(input?.content)}
-    case 'Edit': return {...base, what: `change ${file ?? 'a file'}`, detail: text(input?.new_string)}
-    case 'NotebookEdit': return {...base, what: `change ${file ?? 'a file'}`, detail: text(input?.new_source)}
+    case 'Edit': return {...base, what: `change ${file ?? 'a file'}`, detail: text(input?.new_string), ...diffOf([input])}
+    case 'NotebookEdit': return {...base, what: `change ${file ?? 'a file'}`, detail: text(input?.new_source), ...diffOf([input], 'old_source', 'new_source')}
     case 'MultiEdit': {
       const edits = Array.isArray(input?.edits) ? (input!.edits as Frame[]) : []
-      return {...base, what: `change ${file ?? 'a file'}`, detail: text(edits.map((e) => e?.new_string).filter((v): v is string => typeof v === 'string').join('\n\n'))}
+      return {...base, what: `change ${file ?? 'a file'}`, detail: text(edits.map((e) => e?.new_string).filter((v): v is string => typeof v === 'string').join('\n\n')), ...diffOf(edits)}
     }
     case 'Bash': return {...base, what: 'run a command', detail: text(input?.command)}
     case 'WebFetch': return {...base, what: 'read a web page', detail: text(input?.url)}
@@ -129,6 +132,11 @@ export function askOf(id: string, tool: string, input: Frame | undefined): Ask {
     }
     default: return {...base, what: `use ${tool}`, detail: inputOf(input)}
   }
+}
+// Each change that sends both its old and its new text; none sent, no diff (the card shows the new text).
+function diffOf(edits: (Frame | undefined)[], from = 'old_string', to = 'new_string'): {diff?: Diff[]} {
+  const diff = edits.filter((e) => typeof e?.[from] === 'string' && typeof e?.[to] === 'string').map((e) => ({old: e![from] as string, new: e![to] as string}))
+  return diff.length ? {diff} : {}
 }
 // What a tool with no words of its own would get, so its ask is never approved blind: each key
 // on its own line with its value as compact JSON, 2000 characters at most.
