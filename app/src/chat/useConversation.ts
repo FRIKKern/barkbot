@@ -385,9 +385,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
     let gone = false
     let asleep = false // gave up: the browser coming back online, or the tab being shown, tries once more
     const STOPPED = 'The conversation stopped listening for replies. Reload the page to hear them.'
-    // A drop not healed within 2 s says so; the next open takes the line away (a run failure said meanwhile stays).
+    // A drop not healed within 2 s says so; the next open puts back the line it covered (a run failure
+    // said before the drop), or takes it away. A line said meanwhile stays.
     const RECONNECTING = 'Reconnecting to the conversation… replies will show once it is back'
     let down: ReturnType<typeof setTimeout> | undefined
+    let covered: string | null = null // the line Reconnecting replaced
     const open = () => {
       const s = (es = new EventSource(transport.events(sessionId)))
       for (const [type, f] of heard) s.addEventListener(type, f)
@@ -396,11 +398,13 @@ export function useConversation(sessionId: string | null, transport: Transport =
         clearTimeout(down), (down = undefined)
         setReady(true)
         setStopped(false)
-        setError((e) => (e === STOPPED || e === RECONNECTING ? null : e))
+        const back = covered
+        covered = null
+        setError((e) => (e === STOPPED || e === RECONNECTING ? back : e))
       }
       s.onerror = () => {
         setReady(false)
-        if (!gone && down === undefined) down = setTimeout(() => setError(RECONNECTING), 2000)
+        if (!gone && down === undefined) down = setTimeout(() => setError((e) => { if (e !== RECONNECTING && e !== STOPPED) covered = e; return RECONNECTING }), 2000)
         if (gone || s.readyState !== EventSource.CLOSED) return
         s.close()
         if (tries >= 5) return clearTimeout(down), (asleep = true), setStopped(true), setError(STOPPED)
