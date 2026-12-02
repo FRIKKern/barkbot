@@ -72,6 +72,9 @@
 .new-bot-preview { align-self: center; width: 96px; height: 96px; display: grid; place-items: center; }
 .shape { fill: currentColor; }
 .new-bot-name { height: 35px; width: 100%; padding: 0 12px; border: 0.5px solid var(--wash-10); border-radius: 8px; font-size: 13px; line-height: 18px; outline: none; }
+/* The First message (ours): two lines, growing to four, then it scrolls. */
+.new-bot-first { width: 100%; min-height: 53px; max-height: 89px; padding: 8px 12px; border: 0.5px solid var(--wash-10); border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 13px; line-height: 18px; letter-spacing: inherit; resize: none; field-sizing: content; overflow-y: auto; outline: none; }
+.new-bot-first::placeholder { color: var(--ink-64); }
 /* A typed name another bot already has: a quiet line under the field (ours; the oracle has none). */
 .new-bot-same { margin-top: -8px; font-size: 12px; line-height: 16px; color: var(--ink-64); }
 /* The computer the bot will run on, and whether it is unreachable now: a quiet line above Create (ours). */

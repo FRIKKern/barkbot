@@ -4,6 +4,8 @@
 // oracle's character art (O2). Create makes the bot (onCreate): it reads Creating… while that is
 // in flight, as the oracle's does (traces/2026-11-08-create-oracle.json: at 349 ms), and the
 // dialog closes once the bot is made. In a gate scene there is no onCreate, and Create does nothing.
+// First message (ours; a gate scene has none, as it cannot create): words Create sends to the new bot
+// as it opens, as if typed in its Prompt. Two lines, growing to four; Command+Enter there is Create.
 import {useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
 import {colours, shapes, shapeRows} from './data'
@@ -20,9 +22,9 @@ export function Shape({name, size}: {name: string; size: number}) {
 }
 
 // A half-made bot: what was typed and picked before Cancel, Close or Escape, kept for the page's
-// life so the next open carries on; a Create that lands clears it. Each keep holds all three, so a
-// draft keeps the looks it opened on as well as those picked.
-const BLANK = {name: '', shape: 'hex', colour: 'Blue'}
+// life so the next open carries on; a Create that lands clears it. Each keep holds the name and
+// looks, so a draft keeps the looks it opened on as well as those picked; `first` is the First message.
+const BLANK = {name: '', shape: 'hex', colour: 'Blue', first: ''}
 let draft = BLANK
 
 // The looks a fresh dialog opens on, so a new bot is told apart from the rail at a glance: hex and
@@ -46,6 +48,7 @@ export function freshLooks(looks: {shape?: string; colour?: string}[]): {shape: 
 // it, and says when it is unreachable now; Create stays on. A gate scene has neither, and no line.
 export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], computerName, computer}: {onClose?: () => void; onCreate?: CreateBot; pick?: {shape: string; colour: string}; names?: string[]; looks?: {shape?: string; colour?: string}[]; computerName?: string | null; computer?: string}) {
   const [name, setName] = useState(draft.name)
+  const [first, setFirst] = useState(draft.first)
   const typed = name.trim().toLowerCase()
   const same = typed ? names.find((n) => n.trim().toLowerCase() === typed) : undefined
   const keep = (d: Partial<typeof draft>) => (draft = {...draft, ...d})
@@ -62,7 +65,7 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
     setCreating(true)
     setFailed(null)
     try {
-      await onCreate({name: name.trim(), shape, colour, ...(retry && {retry})})
+      await onCreate({name: name.trim(), shape, colour, ...(retry && {retry}), ...(first.trim() && {first})})
       draft = BLANK
       onClose?.()
     } catch (e) {
@@ -120,6 +123,24 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
               <span id="new-bot-same" className="new-bot-same" aria-live="polite">
                 You already have a bot named {same.trim()}
               </span>
+            )}
+            {onCreate && (
+              <textarea
+                aria-label="First message"
+                className="new-bot-first"
+                placeholder="First message (optional)"
+                rows={2}
+                value={first}
+                onChange={(e) => {
+                  setFirst(e.target.value)
+                  keep({name, shape, colour, first: e.target.value})
+                }}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' || !e.metaKey || e.nativeEvent.isComposing) return
+                  e.preventDefault()
+                  void create()
+                }}
+              />
             )}
             <CharacterLooks
               shape={shape}

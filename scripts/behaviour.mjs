@@ -108,6 +108,7 @@ import { renameCleanup } from './lib/rename-cleanup.mjs';
 import { nameLength } from './lib/name-length.mjs';
 import { createOnce, enterCreates } from './lib/create-once.mjs';
 import { newBotDraft } from './lib/new-bot-draft.mjs';
+import { createFirst } from './lib/create-first.mjs';
 import { createLost } from './lib/create-lost.mjs';
 import { retryAdopt } from './lib/retry-adopt.mjs';
 import { shiftEnter } from './lib/shift-enter.mjs';
@@ -1209,6 +1210,7 @@ else {
   // Create new Bot names its computer, and says when it is unreachable now (create-computer.mjs).
   await createComputer({ check, precondition, ev, stub, host, ids, until, wait, key, openDialog, typeName, press, dialog });
   await newBotDraft({ check, precondition, ev, stub, until, wait, key, openDialog, typeName, press, dialog });
+  await createFirst({ check, precondition, ev, stub, page, live, until, wait, key, openDialog, typeName, press, dialog });
   await quietStream({ check, stub, ev, page, live, until, wait, key, openDialog, typeName, press });
   // A made bot's folder comes from its id: an id that gives none makes no conversation (never the
   // shared root in its place); upper-case hex is read as lower.
