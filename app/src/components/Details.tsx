@@ -1,5 +1,5 @@
 // The details panel (aside "Conversation details", 720..1040): the bot, its tabs, and the
-// Activity cards: Suggested, Computer, Voice chat, and Open work (the pull requests the bot linked). Library lists the conversation's pictures,
+// Activity cards: Suggested, Computer, Voice chat, Notifications (live page: this bot's desktop alerts), and Open work (the pull requests the bot linked). Library lists the conversation's pictures,
 // files and the web pages the bot linked (newest first, by name) or its empty state, and has a Search button in its header (1.3.0)
 // and, while it holds a picture or file, Download all (one zip of them, chat/zip.ts).
 // Grok 1.2.3 (decision 0010): Suggested holds Create a routine only (Add to Slack is gone), and
@@ -18,6 +18,7 @@ import {reveal} from './reveal'
 import {Icon} from './Composer'
 import {Face, Pick, Row, Section, VoicePick, blankName, fit} from './parts'
 import {Tooltip, useHover} from './tips'
+import {BotAlerts} from './BotAlerts'
 
 // Always mounted: closing runs its width 320 -> 0 (styles/details.css), and a closed panel is
 // inert. The tab starts on the scene's and follows clicks.
@@ -299,6 +300,8 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
                 <Pick label="Language" value={scene.voice.language} open={scene.overlay === 'language-picker'} />
               </Section>
             )}
+            {/* The live page only (it saves prefs; a gate scene keeps the captured cards). */}
+            {scene.onPref && active && <BotAlerts id={active} />}
             {(() => {
               // The pull requests, issues and commits the bot linked here, newest first; none, no card (a gate scene passes no bubbles).
               const work = openWork(bubbles)
