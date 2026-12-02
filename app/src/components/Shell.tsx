@@ -1,11 +1,11 @@
 // The three panes: rail, conversation, details. Sizes and colours come from the captured
 // oracle state fixtures/states/oracle-turn-1040.json (see styles.css). The bots' faces are
 // plain stand-ins of the same size (O2): never the oracle's mascot art.
-import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 'react'
+import {useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode} from 'react'
 import {flushSync} from 'react-dom'
 import {Composer, Icon, placeholderFor, type ComposerStart} from './Composer'
 import {Rail} from './Rail'
-import {Details} from './Details'
+import {Details, PANEL_WIDTH} from './Details'
 import {FacePicture, type Looks} from './parts'
 import {Overlay, type CreateBot} from './overlays'
 import type {Prefs} from '../chat/settings'
@@ -82,6 +82,13 @@ const voiceRows: Record<string, keyof NonNullable<Scene['voice']>> = {'voice-pic
 // one is made, so a fresh load starts from the scene's value.
 let keptPanel: boolean | undefined
 
+// The details panel's width (--details), dragged on its left edge (Details.tsx): 280 to 560, 320 at
+// first. The live page (`keepWidth`) keeps it in this browser and reads it back on load; a gate
+// scene keeps none, so every captured state stays 320. keptWidth carries it across a pick's remount.
+const WIDTH_KEY = 'barkbot.details-width'
+const fitWidth = (w: number) => Math.round(Math.min(PANEL_WIDTH.max, Math.max(PANEL_WIDTH.min, w)))
+let keptWidth: number | undefined
+
 // `workingBots`: the ids of the bots whose run is in progress, from the chat stream (the same signal as the
 // transcript's working row; both flip at the same ms in traces say-hi, say-hi-2, storage).
 // `library`: the open conversation's bubbles and picture route, which the Library tab lists (the live
@@ -90,7 +97,7 @@ let keptPanel: boolean | undefined
 // (useUnread below).
 // `onSendAbout`: sends words about the picture open in the viewer (its id and name); answers why
 // not, as a send does. Without it (gate scenes) the viewer's box is drawn only, as captured.
-export function Shell({scene: start, transcript, composer, onSendAbout, onPickBot, onRenameBot, onSaveLook, onVoice, onCreateBot, workingBots = [], unreadBots = [], picked: pageActive, library}: {scene: Scene; library?: {bubbles: Bubble[]; picture?: (id: string) => string | null}; transcript?: ReactNode; composer?: ReactNode; onSendAbout?: (text: string, id: string, name: string) => Promise<string | null>; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onSaveLook?: (id: string, field: LookField, value: string) => Promise<unknown>; onVoice?: (id: string, field: VoiceField, value: string | number, now: Voice) => void; onCreateBot?: CreateBot; workingBots?: string[]; unreadBots?: string[]}) {
+export function Shell({scene: start, transcript, composer, onSendAbout, onPickBot, onRenameBot, onSaveLook, onVoice, onCreateBot, workingBots = [], unreadBots = [], picked: pageActive, library, keepWidth}: {scene: Scene; keepWidth?: boolean; library?: {bubbles: Bubble[]; picture?: (id: string) => string | null}; transcript?: ReactNode; composer?: ReactNode; onSendAbout?: (text: string, id: string, name: string) => Promise<string | null>; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onSaveLook?: (id: string, field: LookField, value: string) => Promise<unknown>; onVoice?: (id: string, field: VoiceField, value: string | number, now: Voice) => void; onCreateBot?: CreateBot; workingBots?: string[]; unreadBots?: string[]}) {
   // A pick remounts this Shell with the scene's panelOpen; the open or closed choice made on this
   // page wins over it until the page is loaded again (keptPanel, set wherever `wanted` changes).
   const [wanted, setWantedState] = useState(() => keptPanel ?? start.panelOpen)
@@ -102,6 +109,28 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   const [narrowOpen, setNarrowOpen] = useState(false)
   useEffect(() => setNarrowOpen(false), [narrow])
   const panelOpen = narrow ? narrowOpen : wanted
+  // `sizing`: no width transition while the edge is dragged or the kept width is first put in, so
+  // the panel follows the pointer; the open and close transition runs from whatever width it has.
+  const [width, setWidthState] = useState(() => (keepWidth && keptWidth) || PANEL_WIDTH.start)
+  const [sizing, setSizing] = useState(false)
+  const setWidth = useCallback((w: number) => {
+    const fit = fitWidth(w)
+    setWidthState(fit)
+    if (!keepWidth) return
+    keptWidth = fit
+    try { localStorage.setItem(WIDTH_KEY, String(fit)) } catch {}
+  }, [keepWidth])
+  useEffect(() => {
+    if (!keepWidth || keptWidth !== undefined) return
+    let read = NaN
+    try { read = parseFloat(localStorage.getItem(WIDTH_KEY) ?? '') } catch {}
+    if (!Number.isFinite(read)) return
+    keptWidth = fitWidth(read)
+    setSizing(true)
+    setWidthState(keptWidth)
+    // Not cancelled on cleanup: StrictMode's second run returns early, and must not leave it on.
+    requestAnimationFrame(() => requestAnimationFrame(() => setSizing(false)))
+  }, [keepWidth])
   const setPanelOpen = (open: (o: boolean) => boolean) => (narrow ? setNarrowOpen : setWanted)(open)
   // A close while the focus is in the panel (a tab, the Bot name field, Close) puts the focus on the
   // pill, where the panel opens again; the panel turns inert and would drop it on the body.
@@ -260,7 +289,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   }
   return (
     <OpenViewer.Provider value={setViewing}>
-      <div className="app" data-panel={panelOpen ? 'open' : 'closed'} data-narrow-open={narrow && narrowOpen ? '' : undefined} data-viewing={viewing ? '' : undefined}>
+      <div className="app" data-panel={panelOpen ? 'open' : 'closed'} data-narrow-open={narrow && narrowOpen ? '' : undefined} data-viewing={viewing ? '' : undefined} data-sizing={sizing ? '' : undefined} style={width === PANEL_WIDTH.start ? undefined : ({'--details': `${width}px`} as CSSProperties)}>
         <Rail scene={scene} onPick={pick} working={workingBots} unread={[...new Set([...unreadBots, ...unread])]} names={names} />
 
         {/* The transcript (Transcript.tsx) is the oracle's role=log, named "Conversation transcript" and
@@ -307,7 +336,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
           if (between) return
           setNames((m) => ({...m, [active]: n}))
           onRenameBot?.(active, n)
-        }} onClose={closePanel} bubbles={library?.bubbles} picture={library?.picture} suggestedHidden={scene.prefs?.suggestedHidden} onHide={scene.onPref && (() => scene.onPref?.('suggestedHidden', true))} />
+        }} onClose={closePanel} resize={{width, set: setWidth, drag: setSizing}} bubbles={library?.bubbles} picture={library?.picture} suggestedHidden={scene.prefs?.suggestedHidden} onHide={scene.onPref && (() => scene.onPref?.('suggestedHidden', true))} />
         <Overlay name={scene.overlay} scene={scene} onOpenChange={setOpened} onCreateBot={onCreateBot} look={{pick: pickLook, note: lookNote}} onChoose={(overlay, value) => {
           const key = voiceRows[overlay]
           if (!key || !voice) return
