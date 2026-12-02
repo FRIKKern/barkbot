@@ -244,10 +244,13 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
     return [...now.slice(0, at), ...sent, ...now.slice(at)]
   }
   const ready = draft || pictures.length > 0 || files.length > 0
-  // A scene's words, as the oracle's editor holds them: a paragraph in the box.
+  // A scene's words, as the oracle's editor holds them: a paragraph in the box. Once: StrictMode runs
+  // this again after a start that says send has emptied the box, which put the sent words back.
+  const filled = useRef(false)
   useLayoutEffect(() => {
     const el = box.current
-    if (!el || !start?.draft) return
+    if (!el || !start?.draft || filled.current) return
+    filled.current = true
     const p = document.createElement('p')
     p.textContent = start.draft
     el.replaceChildren(p)
