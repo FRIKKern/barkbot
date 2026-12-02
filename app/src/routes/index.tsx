@@ -59,6 +59,9 @@ export const Route = createFileRoute('/')({
     const [prefs, setPrefs] = useState<Prefs>(read)
     const [prefsNote, setPrefsNote] = useState<string | null>(readFailed ? `${SETTINGS_NOT_READ}: ${readFailed}` : null)
     const flips = useRef(0)
+    // Read by the turn-end preview reads, which may run from an older render's closure.
+    const notifyOn = useRef(prefs.notify)
+    notifyOn.current = prefs.notify
     const setPref = (field: keyof Prefs, on: boolean) => {
       const n = ++flips.current
       setPrefs((p) => ({...p, [field]: on}))
@@ -110,7 +113,7 @@ export const Route = createFileRoute('/')({
         lines.current[id] = line
         setPreviews((p) => ({...p, [id]: line}))
         const name = chat.bots.find((b) => b.id === id)?.name
-        if (tell && name && line !== before) notifyReply(id, name, line, () => void navigate({to: '/', search: {bot: id}}))
+        if (tell && name && line !== before && notifyOn.current) notifyReply(id, name, line, () => void navigate({to: '/', search: {bot: id}}))
       } catch {}
     }
     useEffect(() => {
@@ -410,7 +413,7 @@ function Home({chat, previews, state, working, unread, onOpened, unsaved, onPick
   // conversation already holds (the picture viewer's), named by id ahead of the rest.
   const send = async (text: string, pictures: Picture[] = [], files: WaitingFile[] = [], stored: Outgoing[] = []): Promise<string | null> => {
     if (!chat.host) return NO_COMPUTER
-    askToNotify()
+    if (prefs.notify) askToNotify()
     setFailedLine(null)
     const outgoing: Outgoing[] = [...stored, ...pictures.map((p) => ({data: p.data, name: p.name})), ...files.filter((f) => f.data).map((f) => ({data: f.data!, name: f.name, file: true}))]
     if (sessionId && convo.ready) return convo.send(text, outgoing)
@@ -500,7 +503,7 @@ function Home({chat, previews, state, working, unread, onOpened, unsaved, onPick
     for (const b of convo.bubbles) {
       if (b.role !== 'assistant' || told.current.has(b.key)) continue
       told.current.add(b.key)
-      if (b.seq === undefined && !b.answered) notifyReply(chat.botId, name, b.text, () => void navigate({to: '/', search: {bot: chat.botId}}))
+      if (b.seq === undefined && !b.answered && prefs.notify) notifyReply(chat.botId, name, b.text, () => void navigate({to: '/', search: {bot: chat.botId}}))
     }
   }, [convo.bubbles])
   // An ask heard live (a question card or Allow/Deny: the bot halts until someone answers) while the
@@ -510,7 +513,7 @@ function Home({chat, previews, state, working, unread, onOpened, unsaved, onPick
     const a = convo.ask
     if (!a || a.stored || toldAsks.current.has(a.id)) return
     toldAsks.current.add(a.id)
-    notifyAsk(chat.botId, name, a, () => void navigate({to: '/', search: {bot: chat.botId}}))
+    if (prefs.notify) notifyAsk(chat.botId, name, a, () => void navigate({to: '/', search: {bot: chat.botId}}))
   }, [convo.ask])
   // Voice chat (Start voice chat, pressed): each reply heard live from then on is read aloud once,
   // in the bot's kept voice, speed and language (chat/speak.ts); stored rows and replays never are. A

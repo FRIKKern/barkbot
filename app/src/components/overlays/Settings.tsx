@@ -14,7 +14,30 @@ import type {Prefs} from '../../chat/settings'
 
 // The General switches that act, by label: their positions are the account's kept ones (prefs) and
 // a flip saves one (onPref). The rest only flip, for the dialog's life.
-const kept: Record<string, keyof Prefs> = {'Send with ⌘↵': 'sendWithCmdEnter', 'Check spelling while typing': 'spellCheck'}
+const kept: Record<string, keyof Prefs> = {'Send with ⌘↵': 'sendWithCmdEnter', 'Check spelling while typing': 'spellCheck', 'Desktop notifications': 'notify'}
+
+// Desktop notifications (live page only, below the captured view): on, a reply or ask heard while
+// BarkBot is away notifies (chat/notify.ts); off, none does. Blocked by the browser, the switch
+// would pretend: the row says so in one quiet line instead.
+function NotifyRow() {
+  const blocked = typeof Notification !== 'undefined' && Notification.permission === 'denied'
+  return blocked ? (
+    <div className="set-prow">
+      <div>
+        <div className="set-plabel">
+          <span>Desktop notifications</span>
+        </div>
+        <span role="status" className="set-desc">
+          Blocked for BarkBot in this browser's site settings
+        </span>
+      </div>
+    </div>
+  ) : (
+    <SettingRow label="Desktop notifications" short>
+      <Switch label="Desktop notifications" />
+    </SettingRow>
+  )
+}
 
 const sectionIcons: Record<string, string> = {
   General:
@@ -118,6 +141,7 @@ function GeneralPage({live}: PageProps) {
               <Select label="Microphone" value="System Default" />
             </SettingRow>
           )}
+          {live && <NotifyRow />}
         </div>
       </section>
     </>
