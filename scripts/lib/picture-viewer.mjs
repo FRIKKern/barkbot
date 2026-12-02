@@ -239,13 +239,13 @@ export async function pictureLongName({ check, precondition, ev, open, base, unt
     const span = d.querySelector('#viewer-name');
     const cap = d.querySelector('.viewer-caption');
     return {
-      pill: box('.viewer-pill'), mark: box('[aria-label="Mark up image"]'), viewer: { left: d.getBoundingClientRect().left, right: d.getBoundingClientRect().right }, caption: box('.viewer-caption'),
+      pill: box('.viewer-pill'), mark: box('[aria-label="Mark up image"]'), copy: box('[aria-label="Copy image"]'), viewer: { left: d.getBoundingClientRect().left, right: d.getBoundingClientRect().right }, caption: box('.viewer-caption'),
       text: span?.textContent, cut: !!span && span.scrollWidth > span.clientWidth && getComputedStyle(span).textOverflow === 'ellipsis',
       capCut: !!cap && cap.scrollWidth > cap.clientWidth && getComputedStyle(cap).textOverflow === 'ellipsis',
     };
   });
-  check('a 200-character picture name: the viewer\'s pill keeps the whole name, ends in an ellipsis, and its right edge is left of Mark up; the caption ends in one inside the viewer (both ran on before)',
-    !!v && !!v.pill && !!v.mark && !!v.viewer && !!v.caption && v.text === name && v.cut && v.pill.right < v.mark.left && v.capCut && v.caption.left >= v.viewer.left && v.caption.right <= v.viewer.right, { v });
+  check('a 200-character picture name: the viewer\'s pill keeps the whole name, ends in an ellipsis, and its right edge is left of Copy image and Mark up; the caption ends in one inside the viewer (both ran on before)',
+    !!v && !!v.pill && !!v.mark && !!v.copy && !!v.viewer && !!v.caption && v.text === name && v.cut && v.pill.right < v.mark.left && v.pill.right < v.copy?.left && v.capCut && v.caption.left >= v.viewer.left && v.caption.right <= v.viewer.right, { v });
   await key('Escape');
   stub.rows = [];
   stub.pictures.delete(`${session}/${id}`);
