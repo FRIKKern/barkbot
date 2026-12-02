@@ -182,6 +182,7 @@ import { fileBadId } from './lib/file-bad-id.mjs';
 import { fleetCursor } from './lib/fleet-cursor.mjs';
 import { fnShapes } from './lib/fn-shapes.mjs';
 import { unreachableLine } from './lib/unreachable-line.mjs';
+import { htmlError } from './lib/html-error.mjs';
 import { createShape } from './lib/create-shape.mjs';
 import { createComputer } from './lib/create-computer.mjs';
 import { uploadShape } from './lib/upload-shape.mjs';
@@ -283,7 +284,7 @@ process.on('SIGINT', () => process.exit(130));
 // sessions, the per-account prefs that hold the bots) and keeps every write, so the rules can count them.
 // stub.sessions is every session Barkpark holds; its list answers fewer (below). stub.fail makes one
 // pref call fail: 'GET barkbot.bots' → 500; stub.failShow (session id, or '*' for every one → status) makes a session's own read fail. stub.to is the session each message or answer went to.
-const stub = { tokenId: 'tok-ours', failToken: 0, tokenReads: 0, failHosts: false, hostReads: 0, bodies: [], quiet: false, quietOpened: [], quietBytes: new Map(), noFolders: false, unsupported: false, prefs: new Map(), reads: 0, writes: [], opened: [], other: [], hosts: [], sessions: [], answers: [], choices: [], streams: [], rows: [], rowsBy: new Map(), fleet: null, stateBy: new Map(), fleets: [], fleetOpens: 0, refuseFleet: 0, fleetRefused: 0, jsonFleet: 0, fleetJsoned: 0, uploads: [], sent: [], pictures: new Map(), refused: [], noFiles: false, createDelay: 0, holdSend: false, heldSends: [], holdAnswer: false, heldAnswers: [], idem: new Map(), keyed: [], replays: 0, inUse: 0, reuseNext: false, holdTake: false, holdDrop: false, holdUpload: false, heldUploads: [], failUpload: 0, uploadFailures: 0, slowNew: false, slow: new Set(), readDelay: 0, failCreate: false, failSend: false, failedSends: [], dropAnswer: false, failApproval: 0, afterTake: null, deafNew: false, deaf: new Set(), refuseStreams: 0, streamRefusals: 0, holdHeaders: 0, headersHeld: 0, fail: new Map(), failShow: new Map(), hangPut: null, hung: [], readAs: new Map(), slowReads: 0, slowLists: 0, dropPatch: null, failAfterPatch: null, latePatch: null, holdShow: new Set(), heldShows: [], shown: [], fullReads: [], rowReads: [], made: [], to: [], readKeys: [] };
+const stub = { tokenId: 'tok-ours', failToken: 0, tokenReads: 0, failHosts: false, hostReads: 0, bodies: [], quiet: false, quietOpened: [], quietBytes: new Map(), noFolders: false, unsupported: false, prefs: new Map(), reads: 0, writes: [], opened: [], other: [], hosts: [], sessions: [], answers: [], choices: [], streams: [], rows: [], rowsBy: new Map(), fleet: null, stateBy: new Map(), fleets: [], fleetOpens: 0, refuseFleet: 0, fleetRefused: 0, jsonFleet: 0, fleetJsoned: 0, uploads: [], sent: [], pictures: new Map(), refused: [], noFiles: false, createDelay: 0, holdSend: false, heldSends: [], holdAnswer: false, heldAnswers: [], idem: new Map(), keyed: [], replays: 0, inUse: 0, reuseNext: false, holdTake: false, holdDrop: false, holdUpload: false, heldUploads: [], failUpload: 0, uploadFailures: 0, slowNew: false, slow: new Set(), readDelay: 0, failCreate: false, failSend: false, failedSends: [], dropAnswer: false, failApproval: 0, afterTake: null, deafNew: false, deaf: new Set(), refuseStreams: 0, streamRefusals: 0, holdHeaders: 0, headersHeld: 0, fail: new Map(), failShow: new Map(), hangPut: null, hung: [], readAs: new Map(), slowReads: 0, slowLists: 0, dropPatch: null, failAfterPatch: null, latePatch: null, holdShow: new Set(), heldShows: [], htmlShow: new Map(), shown: [], fullReads: [], rowReads: [], made: [], to: [], readKeys: [] };
 // What Barkpark writes as created_by for a session this token makes (`madeBy` names another).
 const OURS = `api_token:${stub.tokenId}`;
 // The stand-in's side of a conversation's event stream: say an event to every open page.
@@ -423,6 +424,8 @@ await new Promise((ok) => httpServer((req, res) => {
       // `holdShow`: a read of that session that Barkpark never answers (released by destroying it).
       if (stub.holdShow.has(id)) return void stub.heldShows.push(res);
       if (stub.failShow.has(id) || stub.failShow.has('*')) return json(stub.failShow.get(id) ?? stub.failShow.get('*'), { error: { code: 'internal', message: 'the stand-in fails this read' } });
+      // `htmlShow` (session id → status): a gateway in front of Barkpark answers its own HTML page, not JSON.
+      if (stub.htmlShow.has(id)) { res.writeHead(stub.htmlShow.get(id), { 'content-type': 'text/html' }); return res.end(`<html><body><h1>${stub.htmlShow.get(id)}</h1><p>nginx</p></body></html>`); }
       // Its stored rows after ?since= (rowsBy): none for no since or one past every row (NO_MESSAGES).
       const since = Number(new URL(req.url, 'http://stand-in').searchParams.get('since') ?? NaN);
       return x ? json(200, { archived_at: null, bot_folder: null, created_by: OURS, ...x, messages: (stub.rowsBy.get(id) ?? []).filter((r) => r.seq > since) }) : json(404, { error: { code: 'not_found', message: 'chat session not found' } });
@@ -2065,6 +2068,7 @@ else {
   await fileBadId({ check, base, session: SESSION, noteId });
   await fnShapes({ check, precondition, ev, stub, session: SESSION, hostId: HOST_ID });
   await unreachableLine({ check, precondition, ev, stub, session: SESSION });
+  await htmlError({ check, precondition, ev, stub, session: SESSION });
   await createShape({ check, precondition, ev, stub });
   await uploadShape({ check, precondition, ev, stub, session: SESSION });
   await ownSessionComposer({ check, precondition, ev, open, base, until, key, page, wait, stub, hostId: HOST_ID });
