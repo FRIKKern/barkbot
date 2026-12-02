@@ -1,6 +1,7 @@
 // The details panel (aside "Conversation details", 720..1040): the bot, its tabs, and the
 // Activity cards: Suggested, Computer, Voice chat, and Open work (the pull requests the bot linked). Library lists the conversation's pictures,
-// files and the web pages the bot linked (newest first, by name) or its empty state, and has a Search button in its header (1.3.0).
+// files and the web pages the bot linked (newest first, by name) or its empty state, and has a Search button in its header (1.3.0)
+// and, while it holds a picture or file, Download all (one zip of them, chat/zip.ts).
 // Grok 1.2.3 (decision 0010): Suggested holds Create a routine only (Add to Slack is gone), and
 // Voice chat has two rows: Voice, a button reading "<voice> <speed>" that opens the Voice dialog
 // with its Speed slider, and Language.
@@ -10,6 +11,7 @@ import type {Bubble} from '../chat/useConversation'
 import {opened} from './Transcript'
 import {numberSame} from './fileNumbers'
 import {openWork} from '../chat/openWork'
+import {zip, type ZipEntry} from '../chat/zip'
 import {linksIn} from '../chat/links'
 import {OpenViewer} from './Viewer'
 import {Icon} from './Composer'
@@ -41,6 +43,45 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
   // Open work shows its five newest links; a last row opens the rest in place. Kept per bot, so
   // another bot's card starts folded.
   const [allWork, setAllWork] = useState<Record<string, boolean>>({})
+  // Download all: every picture and file the Library lists, fetched by our route (which checks the
+  // conversation is the caller's own) and saved as one '<bot> files.zip', each under the name Library
+  // shows (same names numbered across the whole zip, as fileNumbers.ts does). Web links are pages, not
+  // files: they stay out. When some cannot be fetched a line under the header says how many, and the
+  // zip still holds the rest; when none can, nothing is saved. The line belongs to the bot it was for.
+  const [saving, setSaving] = useState(false)
+  const [zipNote, setZipNote] = useState<{bot: string; text: string} | null>(null)
+  const keepable = picture ? libraryItems(bubbles).filter((it) => !it.href && it.id) : []
+  const downloadAll = async () => {
+    if (!picture || saving || keepable.length === 0) return
+    setSaving(true)
+    setZipNote(null)
+    const named = numberSame(keepable.map((it) => ({name: it.name.replace(/[/\\]/g, '-'), id: it.id!})))
+    const got = await Promise.all(
+      named.map(async (f): Promise<ZipEntry | null> => {
+        const url = picture(f.id)
+        if (!url) return null
+        try {
+          const r = await fetch(url)
+          return r.ok ? {name: f.name, bytes: new Uint8Array(await r.arrayBuffer())} : null
+        } catch {
+          return null
+        }
+      }),
+    )
+    const kept = got.filter((e): e is ZipEntry => !!e)
+    if (kept.length < named.length) setZipNote({bot: active, text: `Could not fetch ${named.length - kept.length} of ${named.length}`})
+    if (kept.length > 0) {
+      const href = URL.createObjectURL(zip(kept))
+      const a = document.createElement('a')
+      a.href = href
+      a.download = `${(name || 'Bot').replace(/[/\\:]/g, '-')} files.zip`
+      document.body.append(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(href), 10000)
+    }
+    setSaving(false)
+  }
   const searchButton = useRef<HTMLButtonElement>(null)
   const field = useRef<HTMLInputElement>(null)
   const back = useRef(false)
@@ -96,6 +137,11 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
         {library && !searching && (
           <button ref={searchButton} className="close lib-search" aria-label="Search" onClick={() => setSearching(true)}>
             <Icon d="M7 2.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9M10.5 10.5l3 3" />
+          </button>
+        )}
+        {library && !searching && keepable.length > 0 && (
+          <button className="close lib-download" aria-label="Download all" aria-busy={saving || undefined} disabled={saving} onClick={downloadAll}>
+            <Icon d="M8 2.5v8M4.5 7l3.5 3.5L11.5 7M3 13.5h10" />
           </button>
         )}
         {library && searching && (
@@ -159,6 +205,11 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
         </div>
         {library ? (
           <div role="tabpanel" aria-labelledby={`${ids}-library`} className="tabpanel library">
+            {zipNote?.bot === active && (
+              <p className="library-note" role="status">
+                {zipNote.text}
+              </p>
+            )}
             {(() => {
               const q = query.trim().toLowerCase()
               const shown = libraryItems(bubbles).filter((it) => it.name.toLowerCase().includes(q) || !!it.href?.toLowerCase().includes(q))
