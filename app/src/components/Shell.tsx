@@ -42,6 +42,8 @@ export type Scene = {
   tab?: 'activity' | 'library'
   /** Each bot's last message by bot id, shown in its chat preview on hover. Placeholder text in scenes (O2). */
   previews?: Record<string, string>
+  /** When each bot's preview line was written (ISO), by bot id: the card's "5 min ago". */
+  previewTimes?: Record<string, string>
   /** The account menu's Weekly usage text. Placeholder text in scenes (O2). */
   usage?: string
   /** An open menu, picker or dialog, by name (components/overlays). */

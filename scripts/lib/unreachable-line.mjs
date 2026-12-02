@@ -5,7 +5,7 @@
 // (behaviour.mjs, beside fnShapes): `session` is our own, so a first read proves it and the held
 // read is the preview's own row read, which the stand-in drops by destroying its socket.
 export async function unreachableLine({ check, precondition, ev, stub, session }) {
-  const read = () => ev(async (id) => { const m = await import('/src/chat/previews.ts'); try { return { line: await m.lastMessage({ data: { id } }) }; } catch (e) { return { threw: String(e?.message ?? e) }; } }, session);
+  const read = () => ev(async (id) => { const m = await import('/src/chat/previews.ts'); try { return { line: (await m.lastMessage({ data: { id } })).line }; } catch (e) { return { threw: String(e?.message ?? e) }; } }, session);
   const ctl = await read();
   precondition('control: a hover preview read of our own conversation answers a line when the stand-in answers', typeof ctl.line === 'string', { ctl });
   const held0 = stub.heldShows.length;
