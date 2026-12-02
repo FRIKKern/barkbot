@@ -19,6 +19,7 @@ import {copyText, shareHtml, shareMarkdown, shareSheet, shareText} from '../chat
 import {Keys, Tooltip, useHover} from './tips'
 import {FleetNote} from './FleetNote'
 import {Switcher} from './Switcher'
+import {FindBar} from './FindBar'
 
 /** A bot as the page knows it: by its id; the name is only its label, so two bots may share one.
  *  `shape` and `colour`: the looks it was made with, drawn on its tile, pill and avatar (parts.tsx Face). */
@@ -289,6 +290,8 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
               {shareNote?.text}
             </div>
           </header>
+          {/* ⌘F: Find in the conversation (FindBar.tsx); not drawn until opened. */}
+          <FindBar />
           {transcript ??
             (talk ? (
               <Transcript bot={shown} startedAt={scene.transcript?.time ?? null} bubbles={talk.bubbles} working={null} error={null} ask={talk.ask} picture={scenePicture} lift={scene.transcript?.lift} />

@@ -135,6 +135,7 @@ import { replyQuoteBlocks } from './lib/reply-quote-blocks.mjs';
 import { replyEmphasis } from './lib/reply-emphasis.mjs';
 import { replyNestedList } from './lib/reply-nested-list.mjs';
 import { replyTasks } from './lib/reply-tasks.mjs';
+import { findBar } from './lib/find-bar.mjs';
 import { copyCode } from './lib/copy-code.mjs';
 import { codeColours } from './lib/code-colours.mjs';
 import { touchCopy } from './lib/touch-copy.mjs';
@@ -2047,6 +2048,7 @@ else {
   await replyEmphasis({ check, precondition, ev, open, base, until, stub });
   await replyNestedList({ check, precondition, ev, open, base, until, stub });
   await replyTasks({ check, precondition, ev, open, base, until, stub });
+  await findBar({ check, precondition, ev, open, base, until, stub, key, page });
   await copyCode({ check, precondition, ev, open, base, until, stub, key });
   await codeColours({ check, precondition, ev, open, base, until, stub });
   await touchCopy({ check, precondition, ev, open, base, until, wait, stub, page });
