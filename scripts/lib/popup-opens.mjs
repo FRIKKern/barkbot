@@ -5,7 +5,9 @@
 // Where it looks (task-f53de46036d37cdf): the live page (the oracle scene /gate/oracle-turn-1040,
 // the real Shell) and every layer the overlay registry can show, each opened as a person opens it
 // (scripts/lib/overlay-routes.mjs reads the ways in from the registry). A layer that has no way in,
-// or whose trigger is not on the page, fails: it is never skipped.
+// or whose trigger is not on the page, fails: it is never skipped. A layer whose way in is a key
+// (Keyboard shortcuts: Command+/) gets the key pressed as macOS sends it (shortcut-sheet.mjs), and a
+// control: the same key with no modifier, typed in Prompt, opens nothing.
 // What counts as opened: a new element with the named role that is visible and belongs to the
 // control: the control's aria-controls names it (or a box around it), or it sits within NEAR px of
 // the control. Each wait is for the thing itself (the layer shown, the element shown), not a timer.
@@ -13,12 +15,13 @@ import { overlayRoutes } from './overlay-routes.mjs';
 
 const NEAR = 32; // px between the control's box and the popup's: a popup opens at its control
 const SHOWN_MS = 5000; // a layer or popup that is not up in this long is not coming
+const CODES = { '/': ['Slash', 191], '?': ['Slash', 191], ',': ['Comma', 188] }; // a key's place, for CDP
 
-export async function popupOpens({ check, precondition, ev, open, base, click, key, until }) {
+export async function popupOpens({ check, precondition, ev, open, base, click, key, wait, until, page }) {
   const t0 = Date.now();
   const { routes, unrouted } = await overlayRoutes();
   precondition('the overlay registry (app/src/components/overlays/index.tsx) lists layers', routes.length + unrouted.length > 0, { routes, unrouted });
-  check('every layer in the overlay registry has a way in from the live page (a trigger, a picker, a data-picker button, a row that goes to it, or a page tab)', unrouted.length === 0, { unrouted });
+  check('every layer in the overlay registry has a way in from the live page (a trigger, a picker, a data-picker button, a row that goes to it, a page tab, or a key)', unrouted.length === 0, { unrouted });
 
   let loads = 0, loadMs = 0;
   const fresh = async () => {
@@ -42,11 +45,31 @@ export async function popupOpens({ check, precondition, ev, open, base, click, k
   // .overlay is display: contents (no box of its own): it is up when something in it shows.
   const layerUp = (name) => ev((n) => [...document.querySelectorAll(`.overlay[data-overlay="${n}"] > *`)].some((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })), name);
   const tabCurrent = (sel, key) => ev(([s, k]) => [...document.querySelectorAll(s)].some((e) => e.textContent.trim() === k && e.getAttribute('aria-current') === 'page'), [sel, key]);
+  // A key as macOS sends it: Command held, the key down with no text; with no Command, typed (text).
+  const send = (type, k, modifiers) => page.send('Input.dispatchKeyEvent', { type, modifiers, ...k });
+  const press = async (s) => {
+    const [code, vk] = CODES[s.key] ?? ['', 0];
+    const k = { key: s.key, code, windowsVirtualKeyCode: vk };
+    const mods = (s.meta ? 4 : 0) | (s.shift ? 8 : 0);
+    if (s.meta) {
+      await send('rawKeyDown', { key: 'Meta', code: 'MetaLeft', windowsVirtualKeyCode: 91 }, 4);
+      await send('rawKeyDown', k, mods);
+    } else await send('keyDown', { ...k, text: s.key }, mods);
+    await send('keyUp', k, mods);
+    if (s.meta) await send('keyUp', { key: 'Meta', code: 'MetaLeft', windowsVirtualKeyCode: 91 }, 0);
+    await wait(60);
+  };
   // One step of a route: press, then wait for what it opens. 'ok', 'missing' (not on the page) or 'not shown'.
   const step = async (s) => {
-    const at = await centre(s.press, s.name);
-    if (!at) return 'missing';
-    await click(...at);
+    if (s.press === 'key') {
+      // From the page, not a text field, when the handler asks for that (a ? typed in Prompt stays there).
+      if (s.outsideText) await ev(() => document.activeElement?.blur());
+      await press(s);
+    } else {
+      const at = await centre(s.press, s.name);
+      if (!at) return 'missing';
+      await click(...at);
+    }
     const done = s.current ? () => tabCurrent(s.press, s.name) : () => layerUp(s.opens);
     return (await until(done, SHOWN_MS, s.opens ?? s.name).then(() => true, () => false)) ? 'ok' : 'not shown';
   };
@@ -74,6 +97,23 @@ export async function popupOpens({ check, precondition, ev, open, base, click, k
       .filter((e) => (page ? !e.closest('.overlay') : true) && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
       .map((e) => ({ name: name(e), popup: e.getAttribute('aria-haspopup') }));
   }, [scope(r), !r]);
+
+  // Control for each key way in: the same key, no modifier, typed while Prompt has the focus, opens
+  // nothing and goes into Prompt (a rule that pressed nothing, or any key, would pass without it).
+  const prompt = () => ev(() => document.querySelector('.prompt')?.innerText ?? null);
+  const emptyPrompt = () => ev(() => { const p = document.querySelector('.prompt'); p?.replaceChildren(); p?.dispatchEvent(new InputEvent('input', { bubbles: true })); });
+  for (const r of routes) {
+    const s = r.steps[0];
+    if (s.press !== 'key') continue;
+    await bare();
+    await emptyPrompt();
+    const focused = await ev(() => { const p = document.querySelector('.prompt'); p?.focus(); return !!p && document.activeElement === p; });
+    await press({ key: s.key });
+    await wait(300);
+    const got = { focused, opened: await layerUp(s.opens), prompt: await prompt() };
+    check(`control: ${s.key} with no modifier, typed in Prompt, opens no ${r.overlay} and goes into Prompt`, focused && !got.opened && got.prompt?.trim() === s.key, got);
+    await emptyPrompt();
+  }
 
   const seen = [];
   for (const r of [null, ...routes]) {
