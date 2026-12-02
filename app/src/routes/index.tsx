@@ -16,6 +16,7 @@ import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '
 import {inOrder} from '../chat/in-order'
 import {setTabIcon} from '../chat/tab-icon'
 import {keepWords, readWords} from '../chat/drafts'
+import {keepWaiting, readWaiting} from '../chat/waiting-kept'
 import {languageTags} from '../components/overlays/data'
 import {barkpark, besideOthers, SAFE_AGAIN, useConversation, type BotState, type Outgoing, type Transport} from '../chat/useConversation'
 import {useFleet} from '../chat/useFleet'
@@ -235,13 +236,21 @@ function Home({chat, previews, previewTimes, state, working, unread, onOpened, u
   //   sending them again is safe)
   const [target, setTarget] = useState<string | null>(null)
   const leaving = target !== null
-  // This bot's stored words, read once after the page is up (the server has no storage). They start
-  // the box only when this page holds nothing of its own for it; the box then starts again with them.
-  const [stored, setStored] = useState<string | null>(null)
+  // This bot's stored words and waiting pictures and files (chat/waiting-kept.ts), read once after the
+  // page is up (the server has no storage). They start the box only when this page held nothing of its
+  // own for it at first; the box then starts again with them. The words are read once the pictures and
+  // files are, so any typed meanwhile (kept on each change) come back too.
+  const [stored, setStored] = useState<ComposerStart | null>(null)
   useEffect(() => {
     if (kept || draft) return
-    const words = readWords(chat.botId)
-    if (words) setStored(words)
+    let gone = false
+    void readWaiting(chat.botId).then((w) => {
+      const words = readWords(chat.botId)
+      if (!gone && (words || w)) setStored({draft: words || undefined, pictures: w?.pictures, files: w?.files, focus: true})
+    })
+    return () => {
+      gone = true
+    }
   }, [])
   const pendingPick = useRef<string | null>(null)
   const parked = useRef(false)
@@ -638,7 +647,7 @@ function Home({chat, previews, previewTimes, state, working, unread, onOpened, u
           </div>
         )
       }
-      composer={<Composer placeholder={placeholderFor(name, convo.ask)} onSend={send} disabled={!chat.host || !!waiting || leaving} key={stored === null ? 'page' : 'stored'} start={kept ?? draft ?? (stored === null ? undefined : {draft: stored, focus: true})} onDraft={(d) => onDraft(chat.botId, d)} onWords={(w) => keepWords(chat.botId, w)} historyKey={chat.botId} beside={besideOthers} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} onVoiceChat={toggleVoiceChat} voiceChat={voiceChat} />}
+      composer={<Composer placeholder={placeholderFor(name, convo.ask)} onSend={send} disabled={!chat.host || !!waiting || leaving} key={stored === null ? 'page' : 'stored'} start={kept ?? stored ?? draft} onDraft={(d) => onDraft(chat.botId, d)} onWords={(w) => keepWords(chat.botId, w)} onWaiting={(p, f) => void keepWaiting(chat.botId, p, f)} historyKey={chat.botId} beside={besideOthers} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} onVoiceChat={toggleVoiceChat} voiceChat={voiceChat} />}
     />
   )
 }

@@ -1,6 +1,6 @@
 // Words typed in a bot's Prompt but not sent, kept in this browser by bot id (barkbot.draft.<id>),
 // so a reload or a restart finds them in Prompt (routes/index.tsx) and the rail marks the bot's tile
-// (Rail.tsx). Pictures and files are not kept: their bytes are stored only by a send. Blocked
+// (Rail.tsx). Waiting pictures and files are kept beside them in chat/waiting-kept.ts. Blocked
 // storage changes nothing: the words are then kept for the page's life only, and no tile is marked.
 import {useSyncExternalStore} from 'react'
 
