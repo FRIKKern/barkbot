@@ -34,7 +34,7 @@
 /* Pictures and files sent with a message: in a row above its bubble, styles/cards.css. */
 .bubble-text p { margin: 0; }
 .bubble-text p + p { margin-top: 10px; }
-/* A reply's lists and code blocks keep the paragraphs' 10 apart; links open in a new tab (Transcript.tsx Rich). */
+/* A reply's lists and code blocks keep the paragraphs' 10 apart; links open in a new tab (Transcript.tsx Rich). Your own message's links and ``` block (OwnText.tsx) take the same rules. */
 .bubble-text :is(p, ul, ol, pre, .code-box, .table-box, h1, h2, h3, h4, h5, h6, hr, blockquote) + :is(p, ul, ol, pre, .code-box, .table-box, h1, h2, h3, h4, h5, h6, hr, blockquote) { margin-top: 10px; }
 /* A reply's # lines are bold headings a size step apart; a --- line is a thin rule. */
 .bubble-text :is(h1, h2, h3, h4, h5, h6) { margin: 0; font-weight: 600; }

@@ -5,6 +5,7 @@ import type {Answers, Ask, Bubble, Working} from '../chat/useConversation'
 import {filler} from '../chat/turn'
 import {AnsweredCard, FileCard, PictureTiles, QuestionCard, scenePictureName} from './Cards'
 import {numberSame} from './fileNumbers'
+import {OwnText} from './OwnText'
 import {highlight} from './highlight'
 import {QuoteSelection} from './QuoteSelection'
 
@@ -496,7 +497,7 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
                   <div role="article" className={`bubble bubble-${b.role}`} data-role={b.role}>
                     <span className="sr-only">{b.role === 'user' ? 'You' : bot}</span>
                     <div className="bubble-text">
-                      {b.role === 'assistant' ? <Rich text={b.text} heights={b.heights} /> : <p style={heightStyle(b.heights?.[0])}>{b.text}</p>}
+                      {b.role === 'assistant' ? <Rich text={b.text} heights={b.heights} /> : <OwnText text={b.text} style={heightStyle(b.heights?.[0])} />}
                     </div>
                   </div>
                 </div>
