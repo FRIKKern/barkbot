@@ -22,6 +22,8 @@
    and the span is as wide as they set (no width kept from a capture). */
 .menu-trail > .menu-usage { height: 20px; white-space: nowrap; color: var(--ink-54); }
 .menu-trail .icon { width: 14px; height: 14px; }
+/* A row BarkBot has no page for says so on one line under it, its text level with the labels (8 + 18 + 5). */
+.menu-note { margin: 2px 0 0; padding: 0 8px 4px 31px; font-size: 12px; line-height: 16px; color: var(--ink-54); }
 /* The groups are split by a rule the capture could not see (under 1 pt): 6 + 0.5 + 6. */
 .menu-group + .menu-group { margin-top: 6px; padding-top: 6px; border-top: 0.5px solid var(--wash-10); }
 
