@@ -192,6 +192,7 @@ import { computerWorking } from './lib/computer-working.mjs';
 import { statusHidden } from './lib/status-hidden.mjs';
 import { suggestedHide } from './lib/suggested-hide.mjs';
 import { replyNotify } from './lib/reply-notify.mjs';
+import { settingsNotify } from './lib/settings-notify.mjs';
 import { askNotifyFocus } from './lib/ask-notify-focus.mjs';
 import { notifyCloseFocus } from './lib/notify-close-focus.mjs';
 import { voiceChat } from './lib/voice-chat.mjs';
@@ -2014,6 +2015,7 @@ else {
   await copyNoNames({ check, precondition, ev, open, base, until, stub });
   await quoteSelection({ check, precondition, ev, open, base, until, wait, click, stub });
   await replyNotify({ check, precondition, ev, open, base, until, wait, stub, say, page });
+  await settingsNotify({ check, precondition, ev, open, base, until, wait, stub, say, click });
   await notifyCloseFocus({ check, precondition, ev, open, base, until, wait, stub, say, page });
   await askNotifyFocus({ check, precondition, ev, open, base, until, wait, stub, say, page });
   await voiceChat({ check, precondition, ev, open, base, until, wait, stub, say });
