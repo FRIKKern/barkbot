@@ -3,13 +3,14 @@ import type {QueryClient} from '@tanstack/react-query'
 import {HeadContent, Outlet, Scripts, createRootRouteWithContext} from '@tanstack/react-router'
 import appCss from '../styles.css?url'
 import {THEME_SCRIPT, applyTheme, readTheme} from '../chat/theme'
+import {TAB_ICON} from '../chat/tab-icon'
 import inter from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url'
 
 export const Route = createRootRouteWithContext<{queryClient: QueryClient}>()({
   head: () => ({
     meta: [{charSet: 'utf-8'}, {name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content'}, {title: 'BarkBot'}],
     links: [
-      {rel: 'icon', href: 'data:,'},
+      {rel: 'icon', type: 'image/svg+xml', href: TAB_ICON},
       {rel: 'preload', href: inter, as: 'font', type: 'font/woff2', crossOrigin: 'anonymous'},
       {rel: 'stylesheet', href: appCss},
     ],
