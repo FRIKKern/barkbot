@@ -21,7 +21,9 @@ const when = (iso?: string): string | null => {
   return d.toLocaleString('en-US', {year, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'})
 }
 
-export function shareText(bubbles: Bubble[], bot: string): string {
+// One block per message as shareText describes; `top` writes a block's '<who>, <time>' line and
+// `gap` comes between that line, each bracketed name, the question and the words.
+function plain(bubbles: Bubble[], bot: string, top: (who: string, t: string | null) => string, gap: string): string {
   return bubbles
     .map((b) => {
       const who = b.role === 'user' ? 'You' : bot || 'Bot'
@@ -29,12 +31,20 @@ export function shareText(bubbles: Bubble[], bot: string): string {
       const names = [...(b.images ?? []).map((_, i) => b.imageNames?.[i] || 'picture'), ...(b.files ?? []).map((f) => f.name)]
       const a = b.answered
       const lines = [...names.map((n) => `[${n}]`), ...asked(a), ...(b.text.trim() ? [b.text.trim()] : [])]
-      const own = lines.length ? `${head(who, t)}\n${lines.join('\n')}` : ''
-      return a ? [own, `${head('You', t)}\n${chose(a)}`].filter(Boolean).join('\n\n') : own
+      const own = lines.length ? [top(who, t), ...lines].join(gap) : ''
+      return a ? [own, [top('You', t), chose(a)].join(gap)].filter(Boolean).join('\n\n') : own
     })
     .filter(Boolean)
     .join('\n\n')
 }
+
+export const shareText = (bubbles: Bubble[], bot: string): string => plain(bubbles, bot, head, '\n')
+
+// Command+S's file: the same blocks, each opening '**<who>**, <time>' on a line of its own, every
+// part a paragraph of its own, a reply's markdown kept as the bot wrote it and your words as typed.
+// An empty conversation gives '' (nothing is saved).
+export const shareMarkdown = (bubbles: Bubble[], bot: string): string =>
+  plain(bubbles, bot, (who, t) => `**${who}**${t ? `, ${t}` : ''}`, '\n\n')
 
 // Share's formatted form: the same blocks as shareText, each '<who>, <time>:' line in bold, and each
 // reply's markdown drawn as the transcript draws it (components/Transcript.tsx blocks and MARK):
