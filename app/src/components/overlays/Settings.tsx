@@ -12,6 +12,7 @@ import {MicTest} from './MicTest'
 import {pages, type PageProps} from './SettingsPages'
 import type {Prefs} from '../../chat/settings'
 import {THEMES, pickTheme, readTheme, type Theme} from '../../chat/theme'
+import {TEXT_SIZES, pickTextSize, readTextSize, type TextSize} from '../../chat/text-size'
 
 // The General switches that act, by label: their positions are the account's kept ones (prefs) and
 // a flip saves one (onPref). The rest only flip, for the dialog's life.
@@ -66,6 +67,37 @@ function ThemeSelect() {
         pickTheme(t)
       }}
     />
+  )
+}
+
+// Text size (live page only): three buttons as one radio group, kept in this browser (chat/text-size.ts).
+// Left and Up pick the previous, Right and Down the next, Home and End the ends; only the picked one is a Tab stop.
+function TextSizeRow() {
+  const [size, setSize] = useState<TextSize>(() => (typeof window === 'undefined' ? 'default' : readTextSize()))
+  const pick = (s: TextSize) => {
+    setSize(s)
+    pickTextSize(s)
+  }
+  const keys = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+    const at = TEXT_SIZES.findIndex(([s]) => s === size)
+    const last = TEXT_SIZES.length - 1
+    const to = ({ArrowLeft: Math.max(0, at - 1), ArrowUp: Math.max(0, at - 1), ArrowRight: Math.min(last, at + 1), ArrowDown: Math.min(last, at + 1), Home: 0, End: last} as Record<string, number>)[e.key]
+    if (to === undefined) return
+    e.preventDefault()
+    pick(TEXT_SIZES[to][0])
+    e.currentTarget.querySelectorAll<HTMLButtonElement>('[role=radio]')[to]?.focus()
+  }
+  return (
+    <SettingRow label="Text size">
+      <div role="radiogroup" aria-label="Text size" className="set-sizes" onKeyDown={keys}>
+        {TEXT_SIZES.map(([s, name]) => (
+          <button key={s} role="radio" aria-checked={s === size} tabIndex={s === size ? 0 : -1} className="pill" onClick={() => pick(s)}>
+            <span>{name}</span>
+          </button>
+        ))}
+      </div>
+    </SettingRow>
   )
 }
 
@@ -140,6 +172,8 @@ function GeneralPage({live}: PageProps) {
               {chevronDown}
             </button>
           </SettingRow>
+          {/* The live page only: a gate scene keeps the captured rows. */}
+          {live && <TextSizeRow />}
           <SettingRow label="Check spelling while typing" short>
             <Switch label="Check spelling while typing" />
           </SettingRow>

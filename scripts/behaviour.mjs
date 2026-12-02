@@ -117,6 +117,7 @@ import { voiceLanguage } from './lib/voice-language.mjs';
 import { dictateKeys } from './lib/dictate-keys.mjs';
 import { settingsApply } from './lib/settings-apply.mjs';
 import { settingsTheme } from './lib/settings-theme.mjs';
+import { textSize } from './lib/text-size.mjs';
 import { settingsCoalesce } from './lib/settings-coalesce.mjs';
 import { quietStream } from './lib/quiet-stream.mjs';
 import { turnEnds } from './lib/turn-ends.mjs';
@@ -3733,6 +3734,9 @@ else {
 
   console.log('Behaviour · Settings > General\'s Theme opens Dark, Light and Follow system; Light turns the app light and a reload keeps it before the first paint (the live page)');
   await settingsTheme({ check, precondition, ev, open, base, page, click, wait, until, key, stub, host });
+
+  console.log('Behaviour · Settings > General\'s Text size: Large makes a reply 18px and Prompt 17px, a reload keeps it, Default puts 15px back, and the rail tile never changes (the live page)');
+  await textSize({ check, precondition, ev, open, base, page, click, wait, until, key, stub, host, session, freshStore });
 
   console.log('Behaviour · quick flips of a Settings switch write the first and the last, and keep the last (Settings > General, the live page)');
   await settingsCoalesce({ check, precondition, ev, open, base, click, wait, until, stub, clearPrompt, host, session, freshStore });
