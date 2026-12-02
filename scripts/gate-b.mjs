@@ -70,7 +70,8 @@ const notJudged = all.superseded.map(({ trace, by }) => `Gate B Â· ${trace.id} Â
 const old = all.superseded.find(({ trace }) => trace.id === ONLY);
 if (old) { console.error(`Gate B: ${ONLY} is superseded by ${old.by.map((t) => t.id).join(', ')} (oracle ${old.by[0].oracle_version}); it is not judged`); process.exit(1); }
 const traces = all.judged.filter((t) => !ONLY || t.id === ONLY);
-if (!traces.length) { console.error('Gate B: no recorded turns in traces/: nothing to compare is a failure'); process.exit(1); }
+// With --only, the filter matched nothing (a typo, or a trace Gate B does not judge), not an empty traces/: say which.
+if (!traces.length) { console.error(ONLY ? `Gate B: --only ${ONLY} names no judged turn in traces/: nothing to compare is a failure` : 'Gate B: no recorded turns in traces/: nothing to compare is a failure'); process.exit(1); }
 
 const PROFILE = path('.cache', `gate-b-chrome-${CHROME_PORT}`); // one Chrome profile per run
 const kids = [];
