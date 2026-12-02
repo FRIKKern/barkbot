@@ -57,6 +57,15 @@
 /* The conversation's own composer is not shown while the viewer is open (none in either capture);
    it keeps its room, so the conversation behind does not move. */
 .app[data-viewing] .convo > .composer-wrap { visibility: hidden; }
+/* Mark up (MarkUp.tsx): a canvas laid over the fitted picture, and a bar under the top row with the
+   three pens, Undo and Done, where the zoom pill shows (zoom is off while marking). */
+.markup-canvas { position: absolute; border-radius: 8px; cursor: crosshair; touch-action: none; }
+.markup-tools { position: absolute; top: 84px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 9999px; background: var(--bg-raised); border: 0.5px solid var(--wash-06); }
+.markup-pen { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 9999px; }
+.markup-pen > span { width: 16px; height: 16px; border-radius: 9999px; }
+.markup-pen[aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--ink); }
+.markup-word { height: 28px; padding: 0 12px; border-radius: 9999px; font-size: 13px; color: var(--ink-90); }
+.markup-word:disabled { opacity: 0.4; cursor: default; }
 /* Forced colours drop opacity and fills: the shown thumb differed only by those and its ring, so the
    strip read as alike squares and the rounds as bare icons. The shown thumb gets a 2 Highlight outline,
    the others a 1 text-colour edge, and the three rounds keep a 1 text-colour border. */
