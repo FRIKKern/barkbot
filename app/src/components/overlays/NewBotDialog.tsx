@@ -20,17 +20,31 @@ export function Shape({name, size}: {name: string; size: number}) {
 }
 
 // A half-made bot: what was typed and picked before Cancel, Close or Escape, kept for the page's
-// life so the next open carries on; a Create that lands clears it.
+// life so the next open carries on; a Create that lands clears it. Each keep holds all three, so a
+// draft keeps the looks it opened on as well as those picked.
 const BLANK = {name: '', shape: 'hex', colour: 'Blue'}
 let draft = BLANK
 
+// The looks a fresh dialog opens on, so a new bot is told apart from the rail at a glance: hex and
+// Blue while no bot has them, else the first shape and colour pair in the grid's order (shapes by
+// row, then colours) that no bot has; with every pair taken, the least used one. A bot with no looks
+// of its own takes no pair.
+export function freshLooks(looks: {shape?: string; colour?: string}[]): {shape: string; colour: string} {
+  const used = new Map<string, number>()
+  for (const l of looks) if (l.shape && l.colour) used.set(`${l.shape} ${l.colour}`, (used.get(`${l.shape} ${l.colour}`) ?? 0) + 1)
+  const pairs = [{shape: BLANK.shape, colour: BLANK.colour}, ...shapeRows.flat().flatMap((shape) => colours.map(([colour]) => ({shape, colour})))]
+  const count = (p: {shape: string; colour: string}) => used.get(`${p.shape} ${p.colour}`) ?? 0
+  return pairs.reduce((best, p) => (count(p) < count(best) ? p : best))
+}
+
 // `pick`: the shape and colour it opens on (a gate scene passes its capture's, which wins over a draft).
+// `looks`: the shape and colour of each bot in the rail; a blank draft opens on freshLooks(looks).
 // `names`: the names of the bots already in the rail. A typed name that is one of them (trimmed, case
 // aside) says so in a quiet line under the field; Create stays on, as two bots may share a name.
 // `computerName`: the computer Barkpark lists, which the bot will run on; `computer`: the page's card
 // word for it ('Unreachable' while the page's check cannot reach it). A quiet line above Create names
 // it, and says when it is unreachable now; Create stays on. A gate scene has neither, and no line.
-export function NewBotDialog({onClose, onCreate, pick, names = [], computerName, computer}: {onClose?: () => void; onCreate?: CreateBot; pick?: {shape: string; colour: string}; names?: string[]; computerName?: string | null; computer?: string}) {
+export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], computerName, computer}: {onClose?: () => void; onCreate?: CreateBot; pick?: {shape: string; colour: string}; names?: string[]; looks?: {shape?: string; colour?: string}[]; computerName?: string | null; computer?: string}) {
   const [name, setName] = useState(draft.name)
   const typed = name.trim().toLowerCase()
   const same = typed ? names.find((n) => n.trim().toLowerCase() === typed) : undefined
@@ -62,8 +76,10 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], computerName,
       setCreating(false)
     }
   }
-  const [shape, setShape] = useState(pick?.shape ?? draft.shape)
-  const [colour, setColour] = useState(pick?.colour ?? draft.colour)
+  // A kept draft carries on; a blank one opens on looks no bot has (a gate scene's pick wins over both).
+  const [opening] = useState(() => pick ?? (draft === BLANK ? freshLooks(looks) : draft))
+  const [shape, setShape] = useState(opening.shape)
+  const [colour, setColour] = useState(opening.colour)
   const fill = colours.find(([c]) => c === colour)?.[1]
   return (
     <>
@@ -92,7 +108,7 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], computerName,
               value={name}
               onChange={(e) => {
                 setName(e.target.value)
-                keep({name: e.target.value})
+                keep({name: e.target.value, shape, colour})
               }}
               onKeyDown={(e) => {
                 if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
@@ -110,11 +126,11 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], computerName,
               colour={colour}
               onShape={(s) => {
                 setShape(s)
-                keep({shape: s})
+                keep({shape: s, colour})
               }}
               onColour={(c) => {
                 setColour(c)
-                keep({colour: c})
+                keep({shape, colour: c})
               }}
               disabled={!!retry}
             />
