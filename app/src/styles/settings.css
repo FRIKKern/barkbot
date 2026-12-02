@@ -120,3 +120,13 @@
 .set-whatsnew-list h3 { margin: 0 0 6px; font-size: 13px; font-weight: 510; line-height: 18px; }
 .set-whatsnew-list ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
 .set-whatsnew-list li { font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-66); }
+/* Search settings (the live page only): a field over the sections, its matches under it, and the
+   picked row's short mark. */
+.set-search { position: relative; margin-bottom: 8px; }
+.set-search input { width: 100%; height: 30px; padding: 0 10px; border-radius: 8px; background: var(--bg-raised); border: 0.5px solid var(--wash-06); font-size: 13px; outline: none; }
+.set-search input::placeholder { color: var(--ink-40); }
+.set-hits { position: absolute; z-index: 1; top: 34px; left: 0; right: 0; padding: 4px; border-radius: 8px; background: var(--bg-raised); box-shadow: var(--wash-06) 0 0 0 1px; }
+.set-hit { padding: 6px 8px; border-radius: 6px; font-size: 13px; line-height: 18px; cursor: default; }
+.set-hit[aria-selected='true'] { background: var(--wash-08); }
+.set-found { animation: set-found 1.2s ease-out; }
+@keyframes set-found { from { background: var(--wash-08); } to { background: transparent; } }

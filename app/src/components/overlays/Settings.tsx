@@ -3,7 +3,7 @@
 // The owner's name, e-mail, photo and promo copy are lengths only in the fixtures, so they show as
 // plain placeholders of the captured size, never text. Vault and Usage & billing are never captured
 // (O2): their tabs show their own heading and one plain line that they are not in BarkBot yet.
-import {useState, type KeyboardEvent} from 'react'
+import {useEffect, useRef, useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
 import {settingsSections} from './data'
 import {SETTINGS, fit} from './fit'
@@ -25,6 +25,16 @@ const sectionIcons: Record<string, string> = {
   'Usage & billing': 'M2.5 4h11v8h-11zM2.5 7h11',
   Updates: 'M13 8a5 5 0 1 1-1.5-3.55M13 2.5v2.5h-2.5',
 }
+
+// Search settings' index: the rows each page draws, by the label it draws (SettingsPages.tsx, GeneralPage).
+const rowIndex: [label: string, page: string][] = [
+  ...['Theme', 'Accent', 'Language', 'Check spelling while typing', 'Send with ⌘↵', 'Microphone'].map((l): [string, string] => [l, 'General']),
+  ...['Execution on this computer', 'Route traffic through this computer', 'Read texts', 'Send texts', "Update Bot's computer", "Reset Bot's Computer"].map((l): [string, string] => [l, 'Computer']),
+  ...['Approvals', 'App permissions'].map((l): [string, string] => [l, 'Permissions']),
+  ...['Automatic updates', 'Version'].map((l): [string, string] => [l, 'Updates']),
+]
+// A match ignores case and accents: "Resume" finds "Résumé".
+const fold = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
 function GeneralPage({live}: PageProps) {
   return (
@@ -136,6 +146,57 @@ export function Settings({page = 'General', seen, computerName, prefs, onPref, o
   }
   // A section with no page of its own (Vault, Usage & billing) shows its name and a plain line.
   const shown = settingsSections.includes(section) ? section : 'General'
+  // Search settings (the live page only; a gate scene keeps the captured sidebar): the rows whose
+  // label matches, Up and Down walk them, Enter or a click shows that row's page with its control
+  // focused and briefly marked. Escape empties the field first; on an empty one it closes Settings.
+  const [query, setQuery] = useState('')
+  const [active, setActive] = useState(0)
+  const [found, setFound] = useState<{label: string; n: number} | null>(null)
+  const search = useRef<HTMLInputElement>(null)
+  const body = useRef<HTMLDivElement>(null)
+  const hits = query.trim() ? rowIndex.filter(([l]) => fold(l).includes(fold(query.trim()))) : []
+  const pick = (at: number) => {
+    const hit = hits[at]
+    if (!hit) return
+    setSection(hit[1])
+    setQuery('')
+    setFound((f) => ({label: hit[0], n: (f?.n ?? 0) + 1}))
+  }
+  useEffect(() => {
+    if (!found) return
+    const row = [...(body.current?.querySelectorAll<HTMLElement>('.set-row, .set-drow, .set-prow') ?? [])].find((r) => r.querySelector('.set-label > span, .set-plabel > span, .set-nested > span')?.textContent?.startsWith(found.label))
+    if (!row) return
+    const control = row.lastElementChild?.querySelector<HTMLElement>('button')
+    row.scrollIntoView({block: 'nearest'})
+    control?.focus()
+    row.classList.add('set-found')
+    const t = setTimeout(() => row.classList.remove('set-found'), 1200)
+    return () => {
+      clearTimeout(t)
+      row.classList.remove('set-found')
+    }
+  }, [found])
+  const searchKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing) return
+    if (e.key === 'Escape' && query !== '') {
+      // Taken, so the overlay host's Escape leaves Settings open (it reads defaultPrevented).
+      e.preventDefault()
+      setQuery('')
+    } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && hits.length) {
+      e.preventDefault()
+      setActive((a) => Math.max(0, Math.min(hits.length - 1, a + (e.key === 'ArrowDown' ? 1 : -1))))
+    } else if (e.key === 'Enter' && hits.length) {
+      e.preventDefault()
+      pick(Math.min(active, hits.length - 1))
+    }
+  }
+  // Command+F inside Settings focuses its search, not the browser's find.
+  const findKey = (e: KeyboardEvent<HTMLElement>) => {
+    if (!onPref || e.key.toLowerCase() !== 'f' || !e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.nativeEvent.isComposing) return
+    e.preventDefault()
+    search.current?.focus()
+    search.current?.select()
+  }
   const Page = pages[shown] ?? (shown === 'General' ? GeneralPage : null)
   // The sidebar answers the keys a Mac settings sidebar does: Down and Up the next and previous
   // section, Home and End the first and last, each shown and focused. Only the shown one is a Tab stop.
@@ -154,9 +215,29 @@ export function Settings({page = 'General', seen, computerName, prefs, onPref, o
   return (
     <>
       <div className="scrim" />
-      <div role="dialog" tabIndex={-1} aria-modal="true" aria-label="Grok Bot settings" className="view settings">
+      <div role="dialog" tabIndex={-1} aria-modal="true" aria-label="Grok Bot settings" className="view settings" onKeyDown={findKey}>
         <div className="set-wrap">
           <nav aria-label="Settings sections" className="set-nav" onKeyDown={walk}>
+            {onPref && (
+              <div className="set-search">
+                <input ref={search} role="combobox" aria-expanded={hits.length > 0} aria-controls="set-search-hits" aria-autocomplete="list" aria-activedescendant={hits.length ? `set-hit-${Math.min(active, hits.length - 1)}` : undefined} aria-label="Search settings" placeholder="Search settings" value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value)
+                    setActive(0)
+                  }}
+                  onKeyDown={searchKey}
+                />
+                {hits.length > 0 && (
+                  <div role="listbox" id="set-search-hits" aria-label="Matching settings" className="set-hits">
+                    {hits.map(([label, p], i) => (
+                      <div key={label} id={`set-hit-${i}`} role="option" aria-selected={i === Math.min(active, hits.length - 1)} className="set-hit" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(i)}>
+                        {label} · {p}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
             {settingsSections.map((s) => (
               <button key={s} aria-current={s === section ? 'page' : undefined} tabIndex={s === shown ? 0 : -1} className="set-tab" onClick={() => setSection(s)}>
                 <Icon d={sectionIcons[s]} />
@@ -175,7 +256,7 @@ export function Settings({page = 'General', seen, computerName, prefs, onPref, o
               </div>
             </header>
             <div className="view-scroll">
-              <div className="set-body">
+              <div className="set-body" ref={body}>
                 <SwitchState.Provider value={{flipped, flip}}>
                   {Page ? <Page seen={seen} computerName={computerName} onApps={onApps} live={!!onPref} /> : <p className="set-empty">{shown} is not in BarkBot yet</p>}
                 </SwitchState.Provider>
