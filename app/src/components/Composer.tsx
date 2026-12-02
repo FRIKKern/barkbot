@@ -6,6 +6,7 @@ import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'reac
 import {Keys, Tooltip, useHover} from './tips'
 import {Attachments, type Picture, type WaitingFile} from './Attachments'
 import {fileSize} from '../chat/useConversation'
+import {shrinkPicture} from '../chat/shrink'
 
 export type {Picture, WaitingFile} from './Attachments'
 const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
@@ -64,6 +65,8 @@ const REASONS = {
   // A HEIC or SVG is a picture, just not one BarkBot sends: said so, never "not a picture".
   picture: ['is a picture BarkBot cannot send: PNG, JPEG, GIF or WebP only', 'are pictures BarkBot cannot send: PNG, JPEG, GIF or WebP only'],
   big: ['is over 3 MB', 'are over 3 MB'],
+  // Not a refusal: a PNG, JPEG or WebP over 3 MB was redrawn smaller (chat/shrink.ts) and waits.
+  small: ['was made smaller to fit under 3 MB', 'were made smaller to fit under 3 MB'],
   empty: ['is empty', 'are empty'],
   unread: ['could not be read', 'could not be read'],
   name: ['has a name that cannot be sent: no / or \\, no control or invisible format characters, 255 bytes at most', 'have names that cannot be sent: no / or \\, no control or invisible format characters, 255 bytes at most'],
@@ -72,7 +75,7 @@ type Reason = keyof typeof REASONS | 'four'
 const listed = (n: string[]) => (n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0])
 const noteOf = (refused: Map<Reason, string[]>) => [...refused].map(([r, n]) => (r === 'four' ? FOUR_AT_MOST : `${listed(n)} ${REASONS[r][n.length > 1 ? 1 : 0]}`)).join('. ')
 
-const base64 = (f: File) =>
+const base64 = (f: Blob) =>
   new Promise<string>((ok, no) => {
     const r = new FileReader()
     r.onload = () => ok(String(r.result).split(',')[1] ?? '')
@@ -294,16 +297,28 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
       const picture = PICTURE_TYPES.includes(f.type)
       if (!picture && f.type.startsWith('image/')) refuse('picture', f.name)
       else if (!picture && !FILE_TYPES.test(f.type) && !isTextName(f.name)) refuse('kind', f.name)
-      else if (f.size > MAX_BYTES) refuse('big', f.name)
+      else if (f.size > MAX_BYTES && !picture) refuse('big', f.name)
       else if (!f.size) refuse('empty', f.name)
       else if (full()) refuse('four', f.name)
       else if (!picture && !sendableName(f.name)) refuse('name', f.name)
       else {
         // A read that fails (the file went, or cannot be opened) is said by name, with the pick's other
         // refusals; the rest of the pick is still added (task-f50dffe109dfda73).
+        // A picture over 3 MB is redrawn smaller first; one that cannot be (a GIF, or not drawable) is refused as over 3 MB.
         let data: string
+        let type = f.type
+        let small = false
         try {
-          data = await base64(f)
+          if (f.size > MAX_BYTES) {
+            const shrunk = await shrinkPicture(f, MAX_BYTES)
+            if (!shrunk) {
+              refuse('big', f.name)
+              continue
+            }
+            data = await base64(shrunk)
+            type = shrunk.type
+            small = true
+          } else data = await base64(f)
         } catch {
           refuse('unread', f.name)
           continue
@@ -313,8 +328,9 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
           continue
         }
         held.current++ // counted now: another read landing before the box is drawn again sees it
-        if (picture) setPictures((now) => [...now, {name: f.name, data, src: `data:${f.type};base64,${data}`}])
+        if (picture) setPictures((now) => [...now, {name: f.name, data, src: `data:${type};base64,${data}`}])
         else setFiles((now) => [...now, {name: f.name, size: fileSize(f.size), data}])
+        if (small) refuse('small', f.name)
       }
     }
   }

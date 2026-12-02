@@ -151,6 +151,7 @@ import { viewerEnds } from './lib/viewer-ends.mjs';
 import { viewerAnnounce } from './lib/viewer-announce.mjs';
 import { waitingFileOpen } from './lib/waiting-file-open.mjs';
 import { dropAnywhere } from './lib/drop-anywhere.mjs';
+import { pictureShrink } from './lib/picture-shrink.mjs';
 import { pastePlain } from './lib/paste-plain.mjs';
 import { pasteCells } from './lib/paste-cells.mjs';
 import { libraryItems } from './lib/library-items.mjs';
@@ -400,14 +401,14 @@ await new Promise((ok) => httpServer((req, res) => {
       if (stub.slow.has(sid)) { const t = setInterval(() => { if (!stub.slow.has(sid)) { clearInterval(t); go(); } }, 50); res.on('close', () => clearInterval(t)); return; }
       return go();
     }
-    // Pictures and files, as Barkpark: an upload's type is read from its bytes (png, PDF, UTF-8 text;
+    // Pictures and files, as Barkpark: an upload's type is read from its bytes (png, jpeg, webp, PDF, UTF-8 text;
     // anything else is a 400 and is not stored) and it answers the sha256 of its bytes; a message
     // names a picture by id and a file by {id, name}. A computer that cannot take files: 422.
     if (/^\/v1\/chat\/sessions\/[^/]+\/attachments$/.test(req.url) && req.method === 'POST') {
       // `holdUpload`: the upload is taken and answered only when the rule lets it (heldUploads).
       const take = () => {
         const { data } = JSON.parse(body); const bytes = Buffer.from(data, 'base64'); const id = createHash('sha256').update(bytes).digest('hex');
-        const media_type = bytes[0] === 0x89 && bytes.subarray(1, 4).toString() === 'PNG' ? 'image/png' : bytes.subarray(0, 5).toString() === '%PDF-' ? 'application/pdf' : bytes.length && !bytes.includes(0) && Buffer.from(bytes.toString('utf8'), 'utf8').equals(bytes) ? 'text/plain' : null;
+        const media_type = bytes[0] === 0x89 && bytes.subarray(1, 4).toString() === 'PNG' ? 'image/png' : bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff ? 'image/jpeg' : bytes.subarray(0, 4).toString() === 'RIFF' && bytes.subarray(8, 12).toString() === 'WEBP' ? 'image/webp' : bytes.subarray(0, 5).toString() === '%PDF-' ? 'application/pdf' : bytes.length && !bytes.includes(0) && Buffer.from(bytes.toString('utf8'), 'utf8').equals(bytes) ? 'text/plain' : null;
         if (!media_type) { stub.refused.push({ upload: id }); return json(400, { error: { code: 'invalid_request', message: 'attachment must be UTF-8 text, a PDF, or one of: image/png, image/jpeg, image/gif, image/webp' } }); }
         stub.uploads.push(id); stub.pictures.set(`${req.url.split('/')[4]}/${id}`, { data, media_type }); return json(201, { attachment: { id, media_type, byte_size: bytes.length, url: `/v1/chat/sessions/x/attachments/${id}` } });
       };
@@ -1931,6 +1932,7 @@ else {
   await removeFocus({ check, precondition, ev, open, base, until, key, stub });
   await waitingFileOpen({ check, precondition, ev, open, base, until, stub, click });
   await dropAnywhere({ check, precondition, ev, open, base, until, stub });
+  await pictureShrink({ check, precondition, ev, open, base, until, stub });
   await pastePlain({ check, precondition, ev, open, base, until, stub });
   await pasteCells({ check, precondition, ev, open, base, until, stub });
   await sourceFiles({ check, precondition, ev, open, base, until, stub });
