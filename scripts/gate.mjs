@@ -7,6 +7,10 @@
 //   npm run gate -- --only <state>   one state
 //   npm run gate -- --url http://localhost:3170   use an app that is already running
 //   Ports are free ones picked per run (--port, --chrome-port to fix them), so worktrees can gate in parallel.
+//   npm run gate -- --ci         compare with the recorded runs and write nothing (the CI gate job)
+//   --show <n>       failing cases listed per state (12 by default; land.sh passes 0)
+//   --state-ms <ms>  one state's budget, start to measured (120000 by default)
+//   --throttle <n>   slow this Chrome's CPU n times (1.5 too), to rehearse a slow CI runner
 //
 // A run with zero cases fails. A pass count lower than the recorded one fails (QUALITY.md);
 // --accept records a lower count on purpose, and says so.
