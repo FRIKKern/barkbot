@@ -14,6 +14,7 @@ import {openWork} from '../chat/openWork'
 import {zip, type ZipEntry} from '../chat/zip'
 import {linksIn} from '../chat/links'
 import {OpenViewer} from './Viewer'
+import {reveal} from './reveal'
 import {Icon} from './Composer'
 import {Face, Pick, Row, Section, VoicePick, blankName, fit} from './parts'
 import {Tooltip, useHover} from './tips'
@@ -236,6 +237,7 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
                             </span>
                             <bdi className="library-name">{it.name}</bdi>
                           </a>
+                          <ShowIn name={it.name} bubble={it.bubble.key} />
                         </li>
                       )
                     // A picture opens in the viewer at its place in its message; a file as its card opens it.
@@ -252,6 +254,7 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
                           </span>
                           <bdi className="library-name">{it.name}</bdi>
                         </button>
+                        <ShowIn name={it.name} bubble={it.bubble.key} />
                       </li>
                     )
                   })}
@@ -324,6 +327,15 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
         )}
       </div>
     </aside>
+  )
+}
+
+// A Library item's second button: the message the item came with, shown in the transcript (reveal.ts).
+function ShowIn({name, bubble}: {name: string; bubble: string}) {
+  return (
+    <button className="library-show" aria-label={`Show ${name} in conversation`} title="Show in conversation" onClick={() => reveal(bubble)}>
+      <Icon d="M2.5 3.5h11v7.5H7l-3 2.5V11H2.5z" />
+    </button>
   )
 }
 
