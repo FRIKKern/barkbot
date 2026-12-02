@@ -116,6 +116,13 @@
 .ask-detail { margin: 8px 0 0; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/18px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink-66); }
 /* A plan (ExitPlanMode): the reply's own type and marks (.bubble-text), still scrolling inside the 220. */
 .ask-detail.ask-plan { font: inherit; letter-spacing: 0.15px; font-size: 15px; line-height: 22px; color: var(--ink); }
+/* A change to a file (Cards.tsx AskDiff): lines taken out on a red wash, lines put in on a green one, each with its mark. */
+.ask-diff { white-space: normal; }
+.diff-edit + .diff-edit { margin-top: 8px; }
+.diff-line { white-space: pre-wrap; padding: 0 6px; }
+.diff-mark { display: inline-block; width: 1.5ch; user-select: none; }
+.diff-del { background: rgb(248 81 73 / 0.18); color: rgb(255 160 155); }
+.diff-add { background: rgb(63 185 80 / 0.18); color: rgb(150 225 160); }
 .ask-buttons { margin-top: 12px; display: flex; justify-content: flex-end; gap: 8px; }
 .ask-buttons button { height: 32px; padding: 0 14px; border-radius: 16px; font-size: 13px; line-height: 18px; }
 .ask-deny { background: rgb(255 255 255 / 0.08); color: var(--ink); }
@@ -160,4 +167,6 @@
   .work-label { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: CanvasText; }
   .work-time { color: GrayText; }
   .bubble-text :is(.tok-kw, .tok-str, .tok-num, .tok-com) { color: CanvasText; }
+  .diff-line { background: none; color: CanvasText; }
+  .diff-mark { font-weight: 700; }
 }

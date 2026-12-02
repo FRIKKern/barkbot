@@ -261,3 +261,26 @@ export const scenePicture = (id: string) => {
   return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 8 8"><rect width="8" height="8" fill="${COLOURS[n % COLOURS.length][0]}"/></svg>`)}`
 }
 export const scenePictureName = (n: number) => `${COLOURS[n % COLOURS.length][1]}.png`
+
+/** A change to a file, as the Allow/Deny ask shows it: each edit in turn, its old text's lines
+ *  marked - on a red wash, then its new text's lines marked + on a green wash (transcript.css),
+ *  in the ask's own 220-high scrolling box. Empty text has no lines. */
+export function AskDiff({diff}: {diff: {old: string; new: string}[]}) {
+  const lines = (v: string) => (v === '' ? [] : v.split('\n'))
+  const row = (kind: 'del' | 'add', line: string, j: number) => (
+    <div key={`${kind}-${j}`} className={`diff-line diff-${kind}`}>
+      <span className="diff-mark">{kind === 'del' ? '-' : '+'}</span>
+      {line}
+    </div>
+  )
+  return (
+    <div className="ask-detail ask-diff">
+      {diff.map((d, i) => (
+        <div key={i} className="diff-edit">
+          {lines(d.old).map((l, j) => row('del', l, j))}
+          {lines(d.new).map((l, j) => row('add', l, j))}
+        </div>
+      ))}
+    </div>
+  )
+}
