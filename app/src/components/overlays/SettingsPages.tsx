@@ -7,12 +7,14 @@ import {SETTINGS, fit} from './fit'
 import {ago} from './ago'
 import {Bar, DescRow, Group, PillButton, PlainRow, Select, Switch, info} from './SettingsParts'
 import {WhatsNew} from './WhatsNew'
+import type {SceneBot} from '../Shell'
 
 /** What a page draws from the live page: `seen`, when Barkpark last heard from the bot's computer;
  *  `computerName`, the name Barkpark lists for that computer; `computer`, the page's card word from
  *  its 5 s check (Unreachable, Asleep, Working); `onApps`, Permissions' Open apps (Settings closes and
- *  Connect apps opens); `live`, the live page (it saves prefs), not a gate scene. */
-export type PageProps = {seen?: string | null; computerName?: string | null; computer?: string; onApps?: () => void; live?: boolean}
+ *  Connect apps opens); `live`, the live page (it saves prefs), not a gate scene; `bots`, the rail's
+ *  bots, for General's Bots in the rail (RailBots.tsx). */
+export type PageProps = {seen?: string | null; computerName?: string | null; computer?: string; onApps?: () => void; live?: boolean; bots?: SceneBot[]}
 
 // The device's line: "Computer · Last opened 13 minutes ago" from the computer's last_seen_at. With no
 // computer, or one never heard from, the time is a placeholder of the captured length, never made up.
