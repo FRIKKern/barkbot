@@ -98,6 +98,9 @@
   animation: label-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both, shimmer 2.2s steps(60) infinite; }
 .work-label.first { animation-delay: 220ms, 0s; }
 @keyframes label-in { from { opacity: 0; transform: translateY(4px); } }
+/* A turn past 10 s: its running time, muted, after the label's words (a hidden copy of them sets where). */
+.work-time { position: absolute; left: 45px; top: 6px; font-size: 15px; line-height: 22px; letter-spacing: 0.15px; white-space: nowrap; color: var(--ink-40); font-variant-numeric: tabular-nums; pointer-events: none; }
+.work-time::before { content: attr(data-after); visibility: hidden; margin-right: 8px; }
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 
 /* The approval card. Not measured on the oracle yet (Q1 unread): plain, in the app's own inks. */
@@ -142,4 +145,5 @@
   .bubble, .bubble-text pre, .jump-latest { border: 1px solid CanvasText; }
   .bubble-user { border-color: Highlight; }
   .work-label { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: CanvasText; }
+  .work-time { color: GrayText; }
 }
