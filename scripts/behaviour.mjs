@@ -89,6 +89,7 @@ import { tabIcon } from './lib/tab-icon.mjs';
 import { railPreview } from './lib/rail-preview.mjs';
 import { previewTable } from './lib/preview-table.mjs';
 import { previewTail } from './lib/preview-tail.mjs';
+import { previewWhen } from './lib/preview-when.mjs';
 import { previewCut } from './lib/preview-cut.mjs';
 import { otherBotNotify } from './lib/other-bot-notify.mjs';
 import { awayCard } from './lib/away-card.mjs';
@@ -1415,6 +1416,8 @@ else {
   stub.rowsBy.set(SB, [beaRows[0], { ...beaRows[1], source_markdown: marked }]);
   await open(`${base}/?bot=${ADA}`); await until(async () => (await live()).header === 'Ada', 15000, "Ada's page").catch(() => {});
   await railPreview({ check, precondition, ev, mouse, click, wait, until, tileOf, live, flip, stub, second: { name: 'Bea', id: BEA, session: SB, line: 'Here are the bananas.', stored: marked }, none: 'BarkBot' });
+  // Bea's last row written 5 min ago, Ada open: her card says 5 min ago after her name; working, it reads Working...; idle again, her line (preview-when.mjs).
+  await previewWhen({ check, precondition, ev, open, base, mouse, wait, until, tileOf, live, flip, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB, line: 'Here are the bananas.' } });
   // A repeat preview of a 60-row conversation asks only for its newest rows (preview-tail.mjs).
   await previewTail({ check, precondition, ev, stub, session: SB });
   // A 20,000-character last reply answers a preview line of 200 characters and an ellipsis, an emoji at the cut whole; a 150-character one comes back whole (preview-cut.mjs).

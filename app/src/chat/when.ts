@@ -20,3 +20,20 @@ export const dayWord = (d: Date, now: Date): string => {
   const year = d.getFullYear() !== now.getFullYear() ? {year: 'numeric' as const} : {}
   return d.toLocaleDateString('en-US', {month: 'short', day: 'numeric', ...year})
 }
+
+// How long ago a bot's last message was written, for its hover preview: "now" under a minute,
+// "5 min ago" under an hour, "3 h ago" earlier the same day, "Yesterday" the day before, else the
+// month and day ("Nov 12", with the year when it is not now's year). A time after now is "now";
+// one that cannot be read is null (no word, never "Invalid Date").
+export const agoWord = (iso: string, now: Date): string | null => {
+  const d = new Date(iso)
+  if (!Number.isFinite(d.getTime())) return null
+  const mins = Math.floor((now.getTime() - d.getTime()) / 60000)
+  if (mins < 1) return 'now'
+  if (mins < 60) return `${mins} min ago`
+  const back = daysBack(d, now)
+  if (back <= 0) return `${Math.floor(mins / 60)} h ago`
+  if (back === 1) return 'Yesterday'
+  const year = d.getFullYear() !== now.getFullYear() ? {year: 'numeric' as const} : {}
+  return d.toLocaleDateString('en-US', {month: 'short', day: 'numeric', ...year})
+}

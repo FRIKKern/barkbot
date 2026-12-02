@@ -57,7 +57,7 @@ export function Rail({scene, onPick, onRename, working = [], unread = [], names 
     <aside className="rail" aria-label="Bots" onKeyDown={walk}>
       <div className="rail-main">
         {main && (
-          <Tile id={main.id} shown={shown(main)} label={busy(main.id, `${shown(main)}, Main Bot`)} current={main.id === active} line={scene.previews?.[main.id]} onPick={onPick} onRename={onRename} unread={unread.includes(main.id)} hint={hint(0)} stop={main.id === stop}>
+          <Tile id={main.id} shown={shown(main)} label={busy(main.id, `${shown(main)}, Main Bot`)} current={main.id === active} line={scene.previews?.[main.id]} when={scene.previewTimes?.[main.id]} working={working.includes(main.id)} onPick={onPick} onRename={onRename} unread={unread.includes(main.id)} hint={hint(0)} stop={main.id === stop}>
             <span className="face face-main" />
             <span className="badge" role="img" aria-label="Main Bot" />
           </Tile>
@@ -67,7 +67,7 @@ export function Rail({scene, onPick, onRename, working = [], unread = [], names 
       <div className="rail-list" role="list" aria-label="Pinned Bots" ref={listRef}>
         {others.map((b, i) => (
           <div role="listitem" key={b.id}>
-            <Tile id={b.id} shown={shown(b)} label={busy(b.id, shown(b))} current={b.id === active} line={scene.previews?.[b.id]} onPick={onPick} onRename={onRename} unread={unread.includes(b.id)} hint={hint(main ? i + 1 : i)} stop={b.id === stop} looks={{shape: b.shape, colour: b.colour}}>
+            <Tile id={b.id} shown={shown(b)} label={busy(b.id, shown(b))} current={b.id === active} line={scene.previews?.[b.id]} when={scene.previewTimes?.[b.id]} working={working.includes(b.id)} onPick={onPick} onRename={onRename} unread={unread.includes(b.id)} hint={hint(main ? i + 1 : i)} stop={b.id === stop} looks={{shape: b.shape, colour: b.colour}}>
               <Face size={34} shape={b.shape} colour={b.colour} />
             </Tile>
           </div>
@@ -98,7 +98,8 @@ export function Rail({scene, onPick, onRename, working = [], unread = [], names 
 
 // A bot's tile; the pointer on it brings up the bot's chat preview (oracle-hover-bot-tile-2), and so
 // does the keyboard's focus (Tab into the rail, Up and Down along it); Escape hides it (useHover).
-function Tile({id, shown, label, current, line, onPick, onRename, unread, hint, stop, looks, children}: {id: string; shown: string; label: string; current?: boolean; line?: string; onPick?: (id: string) => void; onRename?: (id: string) => void; unread?: boolean; hint?: string; stop?: boolean; looks?: Looks; children: ReactNode}) {
+// `when`: when its line was written (ISO); `working`: its turn runs, so the card reads Working...
+function Tile({id, shown, label, current, line, when, working, onPick, onRename, unread, hint, stop, looks, children}: {id: string; shown: string; label: string; current?: boolean; line?: string; when?: string; working?: boolean; onPick?: (id: string) => void; onRename?: (id: string) => void; unread?: boolean; hint?: string; stop?: boolean; looks?: Looks; children: ReactNode}) {
   const h = useHover({focus: true})
   const ref = useRef<HTMLButtonElement>(null)
   // Words waiting unsent in this bot's Prompt (chat/drafts.ts) mark its tile with a pencil and end
@@ -155,7 +156,7 @@ function Tile({id, shown, label, current, line, onPick, onRename, unread, hint, 
           </span>
         )}
       </button>
-      <Preview box={menu.open ? null : h.box} name={shown} line={line ?? ''} looks={looks} />
+      <Preview box={menu.open ? null : h.box} name={shown} line={line ?? ''} looks={looks} when={when} working={working} />
       {menu.menu}
     </>
   )
