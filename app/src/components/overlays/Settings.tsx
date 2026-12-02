@@ -11,6 +11,7 @@ import {Bar, GroupHead, PlainRow, Select, SettingRow, Switch, SwitchState, chevr
 import {MicTest} from './MicTest'
 import {pages, type PageProps} from './SettingsPages'
 import type {Prefs} from '../../chat/settings'
+import {THEMES, pickTheme, readTheme, type Theme} from '../../chat/theme'
 
 // The General switches that act, by label: their positions are the account's kept ones (prefs) and
 // a flip saves one (onPref). The rest only flip, for the dialog's life.
@@ -24,6 +25,25 @@ const sectionIcons: Record<string, string> = {
   Vault: 'M3 6.5h10v7H3zM5 6.5V5a3 3 0 0 1 6 0v1.5',
   'Usage & billing': 'M2.5 4h11v8h-11zM2.5 7h11',
   Updates: 'M13 8a5 5 0 1 1-1.5-3.55M13 2.5v2.5h-2.5',
+}
+
+// Nothing picked reads Dark: the app is dark until a pick is made.
+function ThemeSelect() {
+  const [theme, setTheme] = useState<Theme>(() => (typeof window === 'undefined' ? null : readTheme()) ?? 'dark')
+  const names = Object.entries(THEMES) as [Theme, string][]
+  return (
+    <Select
+      label="Theme"
+      value={THEMES[theme]}
+      options={names.map(([, n]) => n)}
+      onPick={(n) => {
+        const t = names.find(([, m]) => m === n)?.[0]
+        if (!t) return
+        setTheme(t)
+        pickTheme(t)
+      }}
+    />
+  )
 }
 
 function GeneralPage({live}: PageProps) {
@@ -85,7 +105,8 @@ function GeneralPage({live}: PageProps) {
         <GroupHead title="Appearance" />
         <div className="set-card">
           <SettingRow label="Theme">
-            <Select label="Theme" value="Follow system" />
+            {/* The live page picks and keeps it in this browser (chat/theme.ts); a gate scene keeps the captured row. */}
+            {live ? <ThemeSelect /> : <Select label="Theme" value="Follow system" />}
           </SettingRow>
           <SettingRow label="Accent">
             <Select label="Accent" value="Bot color" />
