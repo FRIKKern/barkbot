@@ -1,5 +1,6 @@
 // Connect apps, look only (fixtures/states/oracle-connect-apps.json, Grok Bot 1.3.0, decision 0011; first built on 1.2.3). Nothing here acts
-// outside the page (0005): Open and Connect do nothing yet, Close and Escape close the view (an Escape in a
+// outside the page (0005): Open and Connect act on nothing yet; a press on either says so in one quiet line under
+// the app's name (a polite status, gone after a few seconds or the next press), and Close and Escape close the view (an Escape in a
 // search with words empties it first, the view open), the search and a category narrow the apps shown (All with an empty query is the capture), with one
 // line when none is left. The connected count is a length only in the fixture (O2), so a placeholder bar.
 //
@@ -7,7 +8,7 @@
 // passes the captured day (Scene.apps), the live page shows today. The capture had Calendar's and
 // Contacts' Connect under way (a spinner, faded); ours draws no under-way look, since Connect does
 // nothing yet (0005) and a scene may only show what the live page can draw.
-import {useRef, useState, type KeyboardEvent} from 'react'
+import {useEffect, useRef, useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
 import {appCategories, appSections, filterSections, labelledConnect, type App} from './data'
 import {APP, CATEGORY, SECTION, fit} from './fit'
@@ -34,11 +35,11 @@ function Day({today}: {today: Date}) {
   )
 }
 
-function AppRow({app, mac, today}: {app: App; mac?: boolean; today: Date}) {
+function AppRow({app, mac, today, note, onPress}: {app: App; mac?: boolean; today: Date; note: boolean; onPress: () => void}) {
   const action = app.action ?? 'Connect'
   return (
     <li className="ca-app">
-      <button aria-label={`Open ${app.name}`} className={mac ? 'ca-open ca-open-mac' : 'ca-open'}>
+      <button aria-label={`Open ${app.name}`} className={mac ? 'ca-open ca-open-mac' : 'ca-open'} onClick={onPress}>
         <span className={mac ? 'ca-tile ca-tile-mac' : 'ca-tile'} style={app.tile ? {background: app.tile} : undefined}>
           {app.name === 'Calendar' ? (
             <Day today={today} />
@@ -65,7 +66,7 @@ function AppRow({app, mac, today}: {app: App; mac?: boolean; today: Date}) {
         </span>
       </button>
       <span className="ca-action">
-        <button aria-label={labelledConnect.has(app.name) ? `Connect ${app.name}` : undefined} className="ca-connect">
+        <button aria-label={labelledConnect.has(app.name) ? `Connect ${app.name}` : undefined} className="ca-connect" onClick={onPress}>
           <span>
             <span>
               {action}
@@ -73,6 +74,7 @@ function AppRow({app, mac, today}: {app: App; mac?: boolean; today: Date}) {
           </span>
         </button>
       </span>
+      {note && <p role="status" aria-live="polite" className="ca-note">{`${app.name} can\u2019t be connected from BarkBot yet`}</p>}
     </li>
   )
 }
@@ -80,6 +82,14 @@ function AppRow({app, mac, today}: {app: App; mac?: boolean; today: Date}) {
 export function ConnectApps({onClose, today}: {onClose?: () => void; today?: string}) {
   const [category, setCategory] = useState('All')
   const [query, setQuery] = useState('')
+  // The app whose Connect or Open was pressed last (a fresh object each press, so the timer restarts).
+  // Any press in the view clears it first, so a press elsewhere takes it away.
+  const [note, setNote] = useState<{name: string} | null>(null)
+  useEffect(() => {
+    if (!note) return
+    const t = setTimeout(() => setNote(null), 4000)
+    return () => clearTimeout(t)
+  }, [note])
   const cats = useRef<(HTMLButtonElement | null)[]>([])
   // The category row is one Tab stop (the pressed one); Left, Right, Home and End walk it and press
   // what they reach, as a click does. More is not a category and keeps its own stop.
@@ -97,7 +107,7 @@ export function ConnectApps({onClose, today}: {onClose?: () => void; today?: str
   return (
     <>
       <div className="scrim" />
-      <div role="dialog" tabIndex={-1} aria-modal="true" aria-label="Connect apps" className="view connect-apps">
+      <div role="dialog" tabIndex={-1} aria-modal="true" aria-label="Connect apps" className="view connect-apps" onClickCapture={() => setNote(null)}>
         <button aria-label="Close dialog" className="view-close ca-close" onClick={onClose}>
           <span>{x}</span>
         </button>
@@ -166,7 +176,8 @@ export function ConnectApps({onClose, today}: {onClose?: () => void; today?: str
                   </div>
                   <ul className="ca-grid">
                     {s.apps.map((a) => (
-                      <AppRow key={a.name} app={a} mac={s.mac} today={day} />
+                      <AppRow key={a.name} app={a} mac={s.mac} today={day} note={note?.name === a.name}
+                        onPress={() => setNote({name: a.name})} />
                     ))}
                   </ul>
                 </section>
