@@ -906,9 +906,9 @@ for (const [name, c, want] of [
 // A rule() whose name is not a plain quoted string could not be read, so that fails too.
 {
   const own = readFileSync(new URL(import.meta.url), 'utf8');
-  const names = new Set([...own.matchAll(/\brule\('([^'\n]+)'/g)].map((m) => m[1]));
-  const calls = [...own.matchAll(/\brule\((?!\))/g)].length; // rule() with nothing inside is this file's prose
-  if (calls !== [...own.matchAll(/\brule\('[^'\n]+'/g)].length) fail('no skip-pass: a rule() call in check.mjs names its rule with something other than a quoted string, so this list cannot read it');
+  const names = new Set([...own.matchAll(/\brule\s*\(\s*'([^'\\\n]+)'/g)].map((m) => m[1]));
+  const calls = [...own.matchAll(/\brule\s*\((?!\s*\))/g)].length; // rule() with nothing inside is this file's prose
+  if (calls !== [...own.matchAll(/\brule\s*\(\s*'[^'\\\n]+'/g)].length) fail('no skip-pass: a rule() call in check.mjs names its rule with something other than a quoted string, so this list cannot read it');
   if (names.size < 20) fail(`no skip-pass: only ${names.size} rule names read from check.mjs`);
   for (const name of names) if (!ran[name]) fail(`${name}: checked nothing`);
 }
