@@ -48,6 +48,7 @@ import { looksArrows } from './lib/looks-arrows.mjs';
 import { librarySearch } from './lib/library-search.mjs';
 import { detailsTabs } from './lib/details-tabs.mjs';
 import { panelEscape } from './lib/panel-escape.mjs';
+import { panelToggleKey } from './lib/panel-toggle-key.mjs';
 import { panelFocus } from './lib/panel-focus.mjs';
 import { previewKeys } from './lib/preview-keys.mjs';
 import { focusTips } from './lib/focus-tips.mjs';
@@ -784,6 +785,10 @@ await detailsTabs({ check, precondition, ev, open, base, until, key });
 // ── Escape closes the details panel; the pill reopens it (Grok 1.0.3, parity/items/C1.json) ──
 console.log('Behaviour · Escape closes the details panel; the pill reopens it');
 await panelEscape({ check, precondition, ev, open, base, until, key, wait });
+
+// ── Command+\ opens and closes the details panel wherever the focus is (lib/panel-toggle-key.mjs) ──
+console.log('Behaviour · Command+\\ opens and closes the details panel');
+await panelToggleKey({ check, precondition, ev, open, base, until, wait, page });
 
 // ── Closing the panel from inside it puts the focus on the name pill (lib/panel-focus.mjs) ──
 console.log("Behaviour · closing the details panel from inside it focuses the bot's name pill");
