@@ -31,6 +31,11 @@ export const ATTACH_EVENT = 'barkbot:attach'
 const FOUR_AT_MOST = 'A message takes four pictures and files at most'
 // The picture viewer's box, given a picture or file by a drop or paste: it sends words alone.
 const WORDS_ONLY = 'This box sends words about the open picture only'
+// A paste of words longer than this waits as a text file, so a long log does not flood Prompt;
+// Shift+Command+V pastes it as words anyway. Two such files read numbered (fileNumbers.ts).
+const LONG_PASTE = 4000
+const PASTED_NAME = 'Pasted text.txt'
+const PASTED = 'The pasted text waits as a file'
 
 // Start voice input dictates with the browser's own speech recognition: words heard so far show in
 // Prompt as they come (interim), final ones stay. Each event carries every result of the session.
@@ -75,9 +80,9 @@ const REASONS = {
   unread: ['could not be read', 'could not be read'],
   name: ['has a name that cannot be sent: no / or \\, no control or invisible format characters, 255 bytes at most', 'have names that cannot be sent: no / or \\, no control or invisible format characters, 255 bytes at most'],
 } as const
-type Reason = keyof typeof REASONS | 'four'
+type Reason = keyof typeof REASONS | 'four' | 'pasted'
 const listed = (n: string[]) => (n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0])
-const noteOf = (refused: Map<Reason, string[]>) => [...refused].map(([r, n]) => (r === 'four' ? FOUR_AT_MOST : `${listed(n)} ${REASONS[r][n.length > 1 ? 1 : 0]}`)).join('. ')
+const noteOf = (refused: Map<Reason, string[]>) => [...refused].map(([r, n]) => (r === 'four' ? FOUR_AT_MOST : r === 'pasted' ? PASTED : `${listed(n)} ${REASONS[r][n.length > 1 ? 1 : 0]}`)).join('. ')
 
 const base64 = (f: File) =>
   new Promise<string>((ok, no) => {
@@ -299,7 +304,8 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
   }, [])
   // Pictures, text files and PDFs: what Barkpark stores for a conversation. Anything else is
   // refused here, with the reason, instead of failing after the send.
-  const add = async (picked: File[]) => {
+  // `pasted`: a long paste of words made a file; once it waits, the line says so.
+  const add = async (picked: File[], pasted = false) => {
     // A box that cannot send files (the picture viewer's) takes none from a drop or paste either, as
     // it takes no Attach files: a chip there could never be sent. The event is still stopped, so the
     // line says why nothing was added (cleared by the next keystroke).
@@ -310,12 +316,12 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
     if (!reading.current) unsay()
     reading.current++
     try {
-      await take(picked)
+      await take(picked, pasted)
     } finally {
       reading.current--
     }
   }
-  const take = async (picked: File[]) => {
+  const take = async (picked: File[], pasted = false) => {
     // Each file is added when it is read, to what the box holds then, never to a copy taken before
     // (that would put back a picture that went meanwhile: task-9b801b838c6f4078). The four-at-most
     // limit is counted then too, so two reads at once cannot make five.
@@ -358,6 +364,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
         if (picture) setPictures((now) => [...now, {name: f.name, data, src: `data:${f.type};base64,${data}`}])
         else setFiles((now) => [...now, {name: f.name, size: fileSize(f.size), data}])
         if (smaller) refuse('smaller', f.name)
+        if (pasted) refuse('pasted', f.name)
       }
     }
   }
@@ -529,6 +536,8 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
     }
   }
   const waiting = pictures.length > 0 || files.length > 0
+  // When Shift+Command+V was pressed in Prompt (the paste it makes follows its keydown), else null.
+  const plainPaste = useRef<number | null>(null)
   return (
     <div className="composer-wrap" ref={wrap}>
       {/* Only a box that takes files says a drop on the conversation will be taken. */}
@@ -592,9 +601,18 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
             const names = files.map((f) => f.name)
             const justNames = text.split(/\r\n|\r|\n/).every((l) => !l.trim() || names.some((n) => l.trim() === n || l.trim().endsWith(`/${n}`)))
             if (files.length && justNames) { void add(files); return }
+            // Words longer than LONG_PASTE wait as a text file, with the usual refusals, unless the paste
+            // came from Shift+Command+V just now; a box that takes no files keeps them as words.
+            const asWords = plainPaste.current !== null && performance.now() - plainPaste.current < 1000
+            plainPaste.current = null
+            if (text.length > LONG_PASTE && !asWords && !disabled && !wordsOnly && onSend) {
+              void add([new File([text], PASTED_NAME, {type: 'text/plain'})], true)
+              return
+            }
             if (text) document.execCommand('insertText', false, text)
           }}
           onKeyDown={(e) => {
+            plainPaste.current = (e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && (e.code === 'KeyV' || e.key.toLowerCase() === 'v') ? performance.now() : null
             if (wordsOnly && note === WORDS_ONLY) setNote(null)
             // Escape while dictating stops listening as a second press does (the words stay) and is
             // taken, so Shell's Escape leaves the details panel open.
