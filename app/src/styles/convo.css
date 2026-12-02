@@ -16,7 +16,17 @@
 .share { position: absolute; top: 12px; right: 12px; height: 36px; padding: 0 17px; display: flex; align-items: center; border-radius: 9999px; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--wash-06); font-size: 14px; line-height: 20px; letter-spacing: 0.14px; }
 
 
-/* A conversation column under 592 shows Share as its icon alone, 36 x 36 with an 18 pt icon:
+/* Find in the conversation (FindBar.tsx, Command+F): a small bar under the header, over the
+   transcript's top; every match washed, the current one in a stronger colour. */
+.find-bar { position: absolute; top: 60px; right: 12px; z-index: 2; height: 36px; padding: 0 4px 0 12px; display: flex; align-items: center; gap: 4px; border-radius: 9999px; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--wash-06); font-size: 14px; line-height: 20px; }
+.find-field { width: 160px; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; }
+.find-field::placeholder { color: var(--ink-40); }
+.find-count { min-width: 44px; color: var(--ink-54); font-size: 12px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.find-step { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 9999px; color: var(--ink-66); }
+.find-step:hover:not(:disabled) { background: var(--wash-06); color: var(--ink); }
+.find-step:disabled { opacity: 0.4; }
+::highlight(find-match) { background-color: rgb(255 214 10 / 0.3); color: inherit; }
+::highlight(find-current) { background-color: rgb(255 159 10 / 0.85); color: rgb(17 17 17); } shows Share as its icon alone, 36 x 36 with an 18 pt icon:
    measured on the oracle (oracle-main-980: column 572, icon; oracle-main-1000: column 592, label). */
 .convo { container: convo / inline-size; }
 .share-icon { display: none; width: 18px; height: 18px; place-items: center; }
@@ -39,7 +49,7 @@
     --bg: rgb(255 255 255); --bg-rail: rgb(255 255 255); --bg-raised: rgb(242 242 242); }
   html, body { height: auto; }
   .app { display: block; height: auto; }
-  .rail, .details, .convo-head, .convo > .composer-wrap, .jump-dock, .tip-wrap, .preview-wrap { display: none; }
+  .rail, .details, .convo-head, .find-bar, .convo > .composer-wrap, .jump-dock, .tip-wrap, .preview-wrap { display: none; }
   .convo { display: block; }
   .convo > .transcript { contain: none; overflow: visible; height: auto; flex: none; padding: 0 16px; }
   .turn { break-inside: avoid; }
