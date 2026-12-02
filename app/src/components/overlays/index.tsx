@@ -52,7 +52,7 @@ const overlays: Record<string, Render> = {
   'composer-menu': ({close}) => <ComposerMenu onPick={close} />,
   'account-menu': ({close, go, scene}) => <AccountMenu usage={scene?.usage} onPick={close} onSettings={() => go('settings')} onMobile={() => go('get-mobile')} />,
   'voice-picker': ({scene, change}) => (
-    <VoiceDialog picked={scene?.voice?.voice} speed={scene?.voice?.speed} onPick={(v) => change('voice-picker', v)} onSpeed={(n) => change('voice-speed', n)} />
+    <VoiceDialog picked={scene?.voice?.voice} speed={scene?.voice?.speed} language={scene?.voice?.language} onPick={(v) => change('voice-picker', v)} onSpeed={(n) => change('voice-speed', n)} />
   ),
   'language-picker': ({picked, scene, choose}) => <LanguagePicker picked={picked ?? scene?.voice?.language} onPick={choose} />,
   'new-bot-dialog': ({close, create, scene}) => <NewBotDialog onClose={close} onCreate={create} pick={scene?.newBot} names={scene?.bots.map((b) => b.name)} computerName={scene?.computerName} computer={scene?.computer} />,
