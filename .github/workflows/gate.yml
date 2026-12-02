@@ -1,17 +1,28 @@
 name: gate
-# Gate A on every pull request: the app against every captured oracle state. Fails when a
-# pass count goes below parity/gate-a.json, or a captured state has no recorded run.
+# Gate A: the app against every captured oracle state. Fails when a state's pass count goes below
+# its recorded run in parity/gate-a/<state>.json (scripts/gate.mjs), or a captured state has no record.
+# On every push to main. On a pull request only when it carries the gate-a label (added, or a push to
+# a labelled PR): gate-a no longer holds a merge (crucial checks only), and running it on every PR push
+# left main's own run queued behind PR runs for the few macOS runners.
 on:
   pull_request:
+    types: [opened, reopened, synchronize, labeled]
   push:
     branches: [main]
-# One gate run per branch at a time. On main the running gate is never cancelled, so main always gets a
-# verdict, and GitHub keeps only the newest push waiting behind it; on a pull request a newer push cancels the older run.
-concurrency:
-  group: gate-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
 jobs:
   gate-a:
+    if: >-
+      github.event_name == 'push' ||
+      (contains(github.event.pull_request.labels.*.name, 'gate-a') &&
+       (github.event.action != 'labeled' || github.event.label.name == 'gate-a'))
+    # One gate run per branch at a time, held at the job so a skipped run (no label, another label)
+    # cancels nothing. On main the running gate is never cancelled, so main always gets a verdict, and
+    # GitHub keeps only the newest push waiting behind it; on a pull request a newer run cancels the older.
+    concurrency:
+      group: gate-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
