@@ -180,7 +180,10 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
         setOpen(next)
         return
       }
-      if (e.key !== 'Escape' || e.isComposing || !openNow.current) return
+      // An Escape a control in the overlay has taken (Connect apps' search emptying its words) is
+      // left alone. React's own listener sits on this same document (the app hydrates the whole
+      // document), so its stopPropagation does not keep the key from this one; defaultPrevented does.
+      if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented || !openNow.current) return
       e.preventDefault()
       close(true)
     }
