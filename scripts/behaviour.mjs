@@ -93,6 +93,7 @@ import { promptRecall } from './lib/prompt-recall.mjs';
 import { longDraft } from './lib/long-draft.mjs';
 import { voiceInput } from './lib/voice-input.mjs';
 import { voiceErrors } from './lib/voice-errors.mjs';
+import { micTest } from './lib/mic-test.mjs';
 import { voicePreview } from './lib/voice-preview.mjs';
 import { voicePlaying } from './lib/voice-playing.mjs';
 import { speedReplay } from './lib/speed-replay.mjs';
@@ -3585,6 +3586,9 @@ else {
 
   console.log('Behaviour · Dictation that ends on a network, no-speech or language error says why (a fake recognizer, the live page)');
   await voiceErrors({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore });
+
+  console.log('Behaviour · Settings > General\'s Microphone Test shows a moving bar and says if the microphone is heard or refused (a stand-in getUserMedia, the live page)');
+  await micTest({ check, precondition, ev, open, base, click, wait, until, stub, host });
 
   console.log('Behaviour · Start voice input listens in the Voice chat card\'s language (a fake recognizer, the live page)');
   await voiceLanguage({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore });

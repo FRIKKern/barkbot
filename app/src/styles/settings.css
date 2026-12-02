@@ -62,6 +62,8 @@
 @media (forced-colors: active) {
   .set-switch { border: 1px solid CanvasText; }
   .set-switch > span { forced-color-adjust: none; background: CanvasText; }
+  .set-mic-meter { border: 1px solid CanvasText; }
+  .set-mic-meter > span { forced-color-adjust: none; background: CanvasText; }
 }
 
 /* A row with a description: 10 pt over and under, the control 20 pt clear of the words. */
@@ -105,3 +107,9 @@
 .set-notes { margin: 0 1.5px 0 2px; } /* the line runs 1.5 past its last icon on the oracle */
 /* Check for updates, Update, Open apps: 30 tall, 13/18. */
 .set-pill { height: 30px; padding: 0 12px; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; box-shadow: var(--wash-04) 0 0 0 0.5px inset; }
+/* The live page's Microphone Test (MicTest.tsx): the picker and Test side by side, then the level bar and its one line. */
+.set-mic-controls { display: flex; align-items: center; gap: 8px; }
+.set-mic { padding: 0 14px 12px; display: flex; flex-direction: column; gap: 8px; }
+.set-mic-meter { height: 6px; border-radius: 9999px; background: var(--wash-04); overflow: hidden; }
+.set-mic-meter > span { display: block; height: 100%; background: var(--accent, rgb(17 109 210)); transition: width 50ms linear; }
+.set-mic-line { margin: 0; font-size: 13px; line-height: 18px; color: var(--ink-66); }
