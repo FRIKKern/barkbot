@@ -185,6 +185,7 @@ import { askArrows } from './lib/ask-arrows.mjs';
 import { askMissing } from './lib/ask-missing.mjs';
 import { askPlan } from './lib/ask-plan.mjs';
 import { askDetail } from './lib/ask-detail.mjs';
+import { askAnsweredCard } from './lib/ask-answered-card.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : null);
@@ -1643,6 +1644,7 @@ else {
   check('Deny: answers the new ask with deny', /asks to run a command/.test(k.what ?? '') && stub.answers.length === 2 && stub.answers[1].request_id === 'ask-2' && stub.answers[1].decision === 'deny', { k, answers: stub.answers });
   await askPlan({ check, ev, until, asks, say, card });
   await askDetail({ check, until, asks, say, card });
+  await askAnsweredCard({ check, precondition, ev, until, wait, click, stub, asks, say, card });
   // An answer that gets no sure reply: a gateway's 502 may come after Barkpark passed it on; only a 4xx is a sure no.
   const errorLine = () => ev(() => document.querySelector('.chat-error')?.textContent ?? null);
   say('control_completed', { native: { kind: 'control_completed', operation: 'answer_approval' } });
