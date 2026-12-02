@@ -32,8 +32,9 @@ export type Bubble = {
 /** The working line. `held`: the turn has started but the bot's state is not Working yet, so the
  *  row waits (the oracle's row comes with its rail's Working, not with the turn's start).
  *  `ended`: the turn is over and the line is about to leave; the status says "replied" from then,
- *  with the reply bubble (0.79.3: the same ms in all four turn traces), not when the line goes. */
-export type Working = {label: string; leaving: boolean; first: boolean; held: boolean; ended?: boolean} | null
+ *  with the reply bubble (0.79.3: the same ms in all four turn traces), not when the line goes.
+ *  `since`: when this line was made (ms); the row shows the turn's running time from 10 s on. */
+export type Working = {label: string; leaving: boolean; first: boolean; held: boolean; ended?: boolean; since: number} | null
 /** The bot's state from Barkpark's fleet stream (agent_state); null until the stream has said. */
 export type BotState = 'working' | 'blocked' | 'idle' | 'unknown' | null
 const busy = (s: BotState) => s === null || s === 'working' || s === 'blocked'
@@ -283,10 +284,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
   // A new line is held while the bot is not Working; once shown it stays until the turn ends.
   const fresh = (w: Working) => !w || w.leaving
   const held = (w: Working) => (fresh(w) ? !busy(bot.current) : w!.held)
+  const since = (w: Working) => (fresh(w) ? Date.now() : w!.since)
 
   const show = useCallback((label: string) => {
     if (leave.current) clearTimeout(leave.current), (leave.current = null)
-    setWorking((w) => ({label, leaving: false, first: fresh(w), held: held(w)}))
+    setWorking((w) => ({label, leaving: false, first: fresh(w), held: held(w), since: since(w)}))
   }, [])
   // "Typing…" waits one frame: text that lands within the frame it began never shows it (the
   // oracle shows no "Typing…" for a reply that arrives whole, Gate B say-hi-2).
@@ -299,7 +301,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
   // A new model message in the same turn keeps what the line said, unless that was "Typing…".
   const resume = useCallback(() => {
     if (leave.current) clearTimeout(leave.current), (leave.current = null)
-    setWorking((w) => (w && !w.leaving && w.label !== 'Typing…' ? (w.ended ? {...w, ended: false} : w) : {label: '', leaving: false, first: fresh(w), held: held(w)}))
+    setWorking((w) => (w && !w.leaving && w.label !== 'Typing…' ? (w.ended ? {...w, ended: false} : w) : {label: '', leaving: false, first: fresh(w), held: held(w), since: since(w)}))
   }, [])
   const land = useCallback((given: Omit<Bubble, 'key'>) => {
     // A message the page shows before Barkpark's row comes is timed by the page's clock; the row's own time replaces it when it claims the bubble.
