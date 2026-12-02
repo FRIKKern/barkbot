@@ -15,9 +15,10 @@ import {Face, type Looks} from './parts'
 type Box = {left: number; top: number; right: number; bottom: number; width: number}
 
 // Spread `on` onto the control; `box` is its rectangle while the pointer is over it. With `focus`,
-// also while the keyboard has it (:focus-visible, so a click that focuses brings nothing extra);
-// a bot tile's preview stays on the pointer only. Escape hides a tooltip the focus brought up and
-// is taken (Shell's Escape skips a taken one), so the panel stays open and the focus stays put.
+// also while the keyboard has it (:focus-visible, so a click that focuses brings nothing extra):
+// a tooltip, and a bot tile's preview as Tab or Up and Down reach the tile. Escape hides a box the
+// focus brought up and is taken (Shell's Escape skips a taken one), so the panel stays open and the
+// focus stays put.
 export function useHover({focus = false}: {focus?: boolean} = {}) {
   const [box, setBox] = useState<Box | null>(null)
   const [byFocus, setByFocus] = useState(false)

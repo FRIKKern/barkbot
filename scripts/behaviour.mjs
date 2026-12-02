@@ -26,6 +26,7 @@ import { cmdSwitch } from './lib/cmd-switch.mjs';
 import { newBotSameName } from './lib/new-bot-same-name.mjs';
 import { railNewTab } from './lib/rail-new-tab.mjs';
 import { railArrows } from './lib/rail-arrows.mjs';
+import { previewFocus } from './lib/preview-focus.mjs';
 import { panelKept } from './lib/panel-kept.mjs';
 import { draftKept } from './lib/draft-kept.mjs';
 import { wordsReload } from './lib/words-reload.mjs';
@@ -1332,6 +1333,8 @@ else {
   await railNewTab({ check, precondition, ev, open, base, until, wait, page, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
   // Down from Ada's tile focuses Bea's, Up Ada's, Home the Main Bot's; one Tab stop; the arrows open nothing (rail-arrows.mjs).
   await railArrows({ check, precondition, ev, open, base, until, wait, key, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
+  // Tab into the rail and Down to Bea shows her chat preview with her last line; Escape hides it, the focus and the panel stay; a click brings none (preview-focus.mjs).
+  await previewFocus({ check, precondition, ev, open, base, until, wait, key, click, mouse, page, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, line: 'Here are the bananas.' } });
   // Escape on Ada's page keeps the panel closed on Bea's; opened, it stays open back on Ada's; a reload starts open (panel-kept.mjs).
   await panelKept({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, click, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
   // Words typed for Ada wait in her box while Bea is open; a sent message is not kept (draft-kept.mjs).
