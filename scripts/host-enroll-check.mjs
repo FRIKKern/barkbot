@@ -88,6 +88,22 @@ try {
   stub(join(vm, 'bin', 'claude'), 'exit 0');
   execFileSync('bash', [path('scripts', 'vm', 'barkbot-owner-setup')], { input: `${CODE}\n`, env: { ...process.env, HOME: join(vm, 'home'), PATH: `${join(vm, 'bin')}:${process.env.PATH}` }, stdio: ['pipe', 'ignore', 'ignore'] });
   judge('scripts/vm/barkbot-owner-setup', seen(join(vm, 'seen')));
+  // The VM already enrolled (a non-empty state file): no code is asked for or spent over a working
+  // enrollment, barkpark-chat-host never runs and the state file stays as it was.
+  {
+    const done = join(tmp, 'vm-enrolled'), name = 'scripts/vm/barkbot-owner-setup, already enrolled';
+    mkdirSync(join(done, 'bin'), { recursive: true }); mkdirSync(join(done, 'home', 'BarkBot', 'home'), { recursive: true }); mkdirSync(join(done, 'home', '.config', 'barkbot'), { recursive: true });
+    host(join(done, 'bin', 'barkpark-chat-host'), join(done, 'seen'));
+    stub(join(done, 'bin', 'claude'), 'exit 0');
+    const state = join(done, 'home', '.config', 'barkbot', 'chat-host.json'), kept = '{"enrolled":true}\n';
+    writeFileSync(state, kept);
+    const e = spawnSync('bash', [path('scripts', 'vm', 'barkbot-owner-setup')], { input: `${CODE}\n`, encoding: 'utf8', env: { ...process.env, HOME: join(done, 'home'), PATH: `${join(done, 'bin')}:${process.env.PATH}` } });
+    if (e.status !== 0) fails.push(`${name}: exit ${e.status}, not 0`);
+    if (!/already enrolled/.test(e.stdout)) fails.push(`${name}: no already-enrolled line`);
+    if (/One-time enrollment code/.test(e.stdout)) fails.push(`${name}: the code was asked for`);
+    if (existsSync(join(done, 'seen.argv')) || existsSync(join(done, 'seen.stdin'))) fails.push(`${name}: barkpark-chat-host was run`);
+    if (readFileSync(state, 'utf8') !== kept) fails.push(`${name}: the state file was changed`);
+  }
   // The VM with no barkpark-chat-host on PATH: it stops before asking, so the code stays unread and good.
   const bare = join(tmp, 'vm-bare');
   mkdirSync(join(bare, 'bin'), { recursive: true }); mkdirSync(join(bare, 'home', 'BarkBot', 'home'), { recursive: true }); mkdirSync(join(bare, 'home', '.config', 'barkbot'), { recursive: true });
@@ -105,4 +121,4 @@ try {
   rmSync(tmp, { recursive: true, force: true });
 }
 if (fails.length) { console.error(fails.map((f) => `✗ ${f}`).join('\n')); process.exit(1); }
-console.log('host enroll: ok · the code reaches barkpark-chat-host on stdin, not argv · host.sh (a line, no newline, a shallow Barkpark clone, already enrolled and --again), barkbot-owner-setup (and its stop with no barkpark-chat-host)');
+console.log('host enroll: ok · the code reaches barkpark-chat-host on stdin, not argv · host.sh (a line, no newline, a shallow Barkpark clone, already enrolled and --again), barkbot-owner-setup (already enrolled, and its stop with no barkpark-chat-host)');
