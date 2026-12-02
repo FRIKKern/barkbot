@@ -4,6 +4,7 @@
 import { writeFileSync } from 'node:fs';
 import { items, journeys, slices, journeyStatus, path } from './lib/data.mjs';
 import { STYLE, esc, wrap } from './lib/svg.mjs';
+import { pathToFileURL } from 'node:url';
 
 const STATE = {
   done: ['BUILT', 'done', '✓'],
@@ -90,7 +91,9 @@ export function parityMd() {
   return out.join('\n') + '\n';
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Run as a script, not imported (check.mjs imports it): compared as URLs, so a checkout whose path has a
+// space or a non-ASCII letter (percent-encoded in import.meta.url) still writes.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.argv.includes('--stdout')) process.stdout.write(journeysSvg());
   else if (process.argv.includes('--md')) process.stdout.write(parityMd());
   else {
