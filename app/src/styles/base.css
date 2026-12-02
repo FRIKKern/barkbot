@@ -41,7 +41,11 @@ ul { list-style: none; margin: 0; padding: 0; }
 .app { display: grid; grid-template-columns: var(--rail) 1fr auto; height: 100vh; min-width: 0;
   /* Under 840 the conversation column holds at 424 and the panel gives way: 208 at 720, 278 at 790,
      288 at 800, 308 at 820, 320 from 840 (oracle-main-720 to -880, Grok 1.2.3). */
-  --panel: min(var(--details), calc(100vw - var(--rail) - 424px)); }
+  --panel: min(var(--details), calc(100vw - var(--rail) - 424px));
+  /* Settings > General's Text size (chat/textSize.ts): the conversation's text and Prompt's. Default is as captured. */
+  --text: 15px; --prompt-text: 14px; }
+:root[data-text-size='small'] .app { --text: 13px; --prompt-text: 13px; }
+:root[data-text-size='large'] .app { --text: 18px; --prompt-text: 18px; }
 
 /* Tooltips and the chat preview (components/tips.tsx; fixtures/states/oracle-hover-*.json). */
 .tip-wrap, .preview-wrap { position: fixed; z-index: 50; pointer-events: none; }

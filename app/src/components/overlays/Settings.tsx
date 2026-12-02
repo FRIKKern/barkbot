@@ -8,8 +8,9 @@ import {Icon} from '../Composer'
 import {settingsSections} from './data'
 import {SETTINGS, fit} from './fit'
 import {Bar, GroupHead, PlainRow, Select, SettingRow, Switch, SwitchState, chevronDown, info, x} from './SettingsParts'
-import {pages} from './SettingsPages'
+import {pages, type PageProps} from './SettingsPages'
 import type {Prefs} from '../../chat/settings'
+import {TEXT_SIZES, keepTextSize, readTextSize, type TextSize} from '../../chat/textSize'
 
 // The General switches that act, by label: their positions are the account's kept ones (prefs) and
 // a flip saves one (onPref). The rest only flip, for the dialog's life.
@@ -25,7 +26,39 @@ const sectionIcons: Record<string, string> = {
   Updates: 'M13 8a5 5 0 1 1-1.5-3.55M13 2.5v2.5h-2.5',
 }
 
-function GeneralPage() {
+// Text size: a radio group of three. Left and Right (Up and Down) pick the one before or after and
+// focus it, as a radio group does; only the picked one is a Tab stop. A pick is kept in this browser.
+function TextSizeRow() {
+  const [size, setSize] = useState<TextSize>(readTextSize)
+  const pick = (to: TextSize) => {
+    setSize(to)
+    keepTextSize(to)
+  }
+  const arrows = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+    const step = ({ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1} as Record<string, number>)[e.key]
+    if (!step) return
+    e.preventDefault()
+    const at = TEXT_SIZES.findIndex((t) => t.size === size)
+    const to = Math.min(TEXT_SIZES.length - 1, Math.max(0, at + step))
+    pick(TEXT_SIZES[to].size)
+    e.currentTarget.querySelectorAll<HTMLButtonElement>('button')[to]?.focus()
+  }
+  return (
+    <SettingRow label="Text size">
+      <div role="radiogroup" aria-label="Text size" className="set-seg" onKeyDown={arrows}>
+        {TEXT_SIZES.map((t) => (
+          <button key={t.size} role="radio" aria-checked={t.size === size} tabIndex={t.size === size ? 0 : -1} onClick={() => pick(t.size)}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+    </SettingRow>
+  )
+}
+
+// `textSize`: the live page only (it has prefs); a gate scene shows the captured rows alone.
+function GeneralPage({textSize}: PageProps) {
   return (
     <>
       <section className="set-promo">
@@ -95,6 +128,7 @@ function GeneralPage() {
               {chevronDown}
             </button>
           </SettingRow>
+          {textSize && <TextSizeRow />}
           <SettingRow label="Check spelling while typing" short>
             <Switch label="Check spelling while typing" />
           </SettingRow>
@@ -169,7 +203,7 @@ export function Settings({page = 'General', seen, computerName, prefs, onPref, o
             <div className="view-scroll">
               <div className="set-body">
                 <SwitchState.Provider value={{flipped, flip}}>
-                  {Page ? <Page seen={seen} computerName={computerName} onApps={onApps} /> : <p className="set-empty">{shown} is not in BarkBot yet</p>}
+                  {Page ? <Page seen={seen} computerName={computerName} onApps={onApps} textSize={!!prefs} /> : <p className="set-empty">{shown} is not in BarkBot yet</p>}
                 </SwitchState.Provider>
               </div>
             </div>

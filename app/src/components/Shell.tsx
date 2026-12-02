@@ -17,6 +17,7 @@ import type {Voice, VoiceField} from '../chat/voice'
 import type {Bubble} from '../chat/useConversation'
 import {copyText, shareHtml, shareText} from '../chat/share'
 import {Tooltip} from './tips'
+import {applyTextSize, readTextSize} from '../chat/textSize'
 
 /** A bot as the page knows it: by its id; the name is only its label, so two bots may share one.
  *  `shape` and `colour`: the looks it was made with, drawn on its tile, pill and avatar (parts.tsx Face). */
@@ -95,6 +96,12 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   const narrow = useNarrow()
   const [narrowOpen, setNarrowOpen] = useState(false)
   useEffect(() => setNarrowOpen(false), [narrow])
+  // Settings' Text size as kept in this browser, on the live page only (it has prefs): a gate scene
+  // keeps the captured sizes.
+  const live = !!start.prefs
+  useEffect(() => {
+    if (live) applyTextSize(readTextSize())
+  }, [live])
   const panelOpen = narrow ? narrowOpen : wanted
   const setPanelOpen = (open: (o: boolean) => boolean) => (narrow ? setNarrowOpen : setWanted)(open)
   // A close while the focus is in the panel (a tab, the Bot name field, Close) puts the focus on the

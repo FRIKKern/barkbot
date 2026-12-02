@@ -105,3 +105,10 @@
 .set-notes { margin: 0 1.5px 0 2px; } /* the line runs 1.5 past its last icon on the oracle */
 /* Check for updates, Update, Open apps: 30 tall, 13/18. */
 .set-pill { height: 30px; padding: 0 12px; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; box-shadow: var(--wash-04) 0 0 0 0.5px inset; }
+
+/* Text size (BarkBot's own, not on the oracle): three buttons in one 28 pt box, the picked one washed. */
+.set-seg { height: 28px; padding: 2px; display: flex; gap: 2px; border: 1px solid var(--wash-04); border-radius: 10px; box-sizing: border-box; }
+.set-seg button { padding: 0 8px; border-radius: 7px; line-height: 18px; letter-spacing: -0.08px; color: var(--ink-66); }
+.set-seg button[aria-checked='true'] { background: var(--wash-08); color: var(--ink); }
+.set-seg button:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 1px; }
+@media (forced-colors: active) { .set-seg button[aria-checked='true'] { border: 1px solid Highlight; } }
