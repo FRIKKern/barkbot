@@ -1,0 +1,52 @@
+// The pinned bots' order in the rail, moved by Option+Up/Down or a drag (Rail.tsx): their ids, kept
+// in this browser (localStorage barkbot.railOrder). A bot not in it (just made) goes last, in record
+// order; an id no bot has is dropped on the next move. A browser that keeps nothing keeps it for the page's life.
+import {useSyncExternalStore} from 'react'
+
+export const ORDER_KEY = 'barkbot.railOrder'
+const NONE: string[] = []
+let now: string[] | null = null
+const told = new Set<() => void>()
+
+function read(): string[] {
+  if (now) return now
+  try {
+    const v: unknown = JSON.parse(window.localStorage.getItem(ORDER_KEY) ?? '[]')
+    now = Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    now = []
+  }
+  return now
+}
+
+/** Keep this order of bot ids in this browser. */
+export function setRailOrder(ids: string[]) {
+  now = ids
+  try {
+    window.localStorage.setItem(ORDER_KEY, JSON.stringify(ids))
+  } catch {
+    // Kept for the page's life only.
+  }
+  told.forEach((f) => f())
+}
+
+/** `bots` in the kept order: the kept ones first, as kept, then the rest as they came. */
+export function arrange<T extends {id: string}>(bots: T[], kept: string[]): T[] {
+  const at = (b: T) => {
+    const i = kept.indexOf(b.id)
+    return i < 0 ? kept.length : i
+  }
+  return bots.map((b, i) => ({b, i})).sort((x, y) => at(x.b) - at(y.b) || x.i - y.i).map((x) => x.b)
+}
+
+/** The kept order; none on the server and before the first paint reads it. */
+export function useRailOrder(): string[] {
+  return useSyncExternalStore(
+    (f) => {
+      told.add(f)
+      return () => told.delete(f)
+    },
+    read,
+    () => NONE,
+  )
+}

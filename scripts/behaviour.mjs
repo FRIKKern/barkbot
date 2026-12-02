@@ -29,6 +29,7 @@ import { newBotFreshLooks } from './lib/new-bot-fresh-looks.mjs';
 import { railNewTab } from './lib/rail-new-tab.mjs';
 import { tileMenu } from './lib/tile-menu.mjs';
 import { railArrows } from './lib/rail-arrows.mjs';
+import { railOrder } from './lib/rail-order.mjs';
 import { previewFocus } from './lib/preview-focus.mjs';
 import { panelKept } from './lib/panel-kept.mjs';
 import { panelWidth } from './lib/panel-width.mjs';
@@ -1456,6 +1457,8 @@ else {
   await tileMenu({ check, precondition, ev, open, base, until, wait, page, key, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
   // Down from Ada's tile focuses Bea's, Up Ada's, Home the Main Bot's; one Tab stop; the arrows open nothing (rail-arrows.mjs).
   await railArrows({ check, precondition, ev, open, base, until, wait, key, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
+  // With Bea's tile focused, Option+Up gives BarkBot, Bea, Ada; ⌘2 opens Bea and a reload keeps the order; Up alone only moves the focus (rail-order.mjs).
+  await railOrder({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, mainName: 'BarkBot', first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
   // Tab into the rail and Down to Bea shows her chat preview with her last line; Escape hides it, the focus and the panel stay; a click brings none (preview-focus.mjs).
   await previewFocus({ check, precondition, ev, open, base, until, wait, key, click, mouse, page, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, line: 'Here are the bananas.' } });
   // Escape on Ada's page keeps the panel closed on Bea's; opened, it stays open back on Ada's; a reload starts open (panel-kept.mjs).
