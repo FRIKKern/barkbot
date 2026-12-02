@@ -6,6 +6,7 @@ import {filler} from '../chat/turn'
 import {AnsweredCard, FileCard, PictureTiles, QuestionCard, scenePictureName} from './Cards'
 import {numberSame} from './fileNumbers'
 import {highlight} from './highlight'
+import {QuoteSelection} from './QuoteSelection'
 
 /** A message as lengths only (O2): what a gate scene holds (gate/transcripts.ts). */
 export type SceneBubble = {role: 'user' | 'assistant'; paras: {len: number; height?: number; marks?: {tag: 'strong' | 'code'; len: number}[]}[]}
@@ -558,6 +559,9 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
         </div>
       </div>
     </div>
+    {/* Words selected in one reply: a Quote button just above them (live page only, as Jump to latest).
+        Drawn before the dock, so the dock still sits right before the composer (composer.css). */}
+    {live && <QuoteSelection within={box} />}
     {/* A dock of no height between the transcript and the composer: the button floats above the composer. */}
     {live && !atEnd && (
       <div className="jump-dock">
