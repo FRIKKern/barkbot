@@ -871,6 +871,7 @@ for (const [name, c, want] of [
   }
 }
 
+<<<<<<< Updated upstream
 // Scripts parse: a script that does not parse lands red here, not only in the macOS gate job
 // (behaviour.mjs) or in no CI job at all (turn-live.mjs, cancel-live.mjs, scripts/oracle/*.mjs). Parse
 // only: node --check resolves no import, so a missing module or export still passes. Every tracked
@@ -904,6 +905,18 @@ for (const [name, c, want] of [
 // No skip-pass: every rule must have checked something.
 for (const name of ['scripts parse', 'own session', 'transcript keys', 'doc caps', 'links', 'items', 'journeys covered', 'fresh pictures', 'secrets', 'controls tracked', 'one oracle version', 'gate records', 'turn records', 'host guard', 'scene cards', 'scene spacers', 'gate b hosted', 'hover label', 'press guard', 'unscored boxes', 'box cases']) {
   if (!ran[name]) fail(`${name}: checked nothing`);
+=======
+// No skip-pass: every rule must have checked something. The list is every name this file passes to
+// rule(), read from its own source, so a new rule cannot be left off (panel curve and controls were).
+// A rule() whose name is not a plain quoted string could not be read, so that fails too.
+{
+  const own = readFileSync(new URL(import.meta.url), 'utf8');
+  const names = new Set([...own.matchAll(/\brule\('([^'\n]+)'/g)].map((m) => m[1]));
+  const calls = [...own.matchAll(/\brule\((?!\))/g)].length; // rule() with nothing inside is this file's prose
+  if (calls !== [...own.matchAll(/\brule\('[^'\n]+'/g)].length) fail('no skip-pass: a rule() call in check.mjs names its rule with something other than a quoted string, so this list cannot read it');
+  if (names.size < 20) fail(`no skip-pass: only ${names.size} rule names read from check.mjs`);
+  for (const name of names) if (!ran[name]) fail(`${name}: checked nothing`);
+>>>>>>> Stashed changes
 }
 
 const summary = Object.entries(ran).map(([k, v]) => `${k} ${v}`).join(' · ');
