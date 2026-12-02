@@ -63,6 +63,7 @@ import { connectEscape } from './lib/connect-escape.mjs';
 import { connectCats } from './lib/connect-cats.mjs';
 import { panelNarrow } from './lib/panel-narrow.mjs';
 import { panelPhone } from './lib/panel-phone.mjs';
+import { phoneHeight } from './lib/phone-height.mjs';
 import { popupOpens } from './lib/popup-opens.mjs';
 import { railMain } from './lib/rail-main.mjs';
 import { prefsShape } from './lib/prefs-shape.mjs';
@@ -831,6 +832,8 @@ console.log('Behaviour · below 800 the panel is not drawn until pressed open (o
 await panelNarrow({ check, precondition, ev, open, base, click, wait, until, page });
 console.log('Behaviour · under 600 the opened panel is a full-width sheet with Close (a phone)');
 await panelPhone({ check, precondition, ev, open, base, click, wait, until, page });
+console.log('Behaviour · on a phone the app is as tall as the visible screen and the composer stays on it');
+await phoneHeight({ check, precondition, ev, open, base, until, wait, page });
 
 // ── A control that says it opens something opens it (aria-haspopup, task-b4c296c9fce46e06) ──
 console.log('Behaviour · every aria-haspopup control opens what it names');
