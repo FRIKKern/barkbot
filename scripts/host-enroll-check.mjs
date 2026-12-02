@@ -130,13 +130,14 @@ try {
     if (!existsSync(join(half, 'seen.argv'))) fails.push(`${name}: barkpark-chat-host was not run`);
     else judge(name, seen(join(half, 'seen')));
   }
-  // The VM given an empty code (a bare Enter): it stops with its no-code line, before barkpark-chat-host runs.
-  {
-    const vme = join(tmp, 'vm-empty'), name = 'scripts/vm/barkbot-owner-setup, an empty code';
+  // The VM given an empty code (a bare Enter), or one of only spaces (a blank paste, which host.sh's read
+  // already trims): it stops with its no-code line, before barkpark-chat-host runs.
+  for (const [what, input] of [['an empty code', '\n'], ['a code of only spaces', '   \n']]) {
+    const vme = join(tmp, `vm-empty-${input.length}`), name = `scripts/vm/barkbot-owner-setup, ${what}`;
     mkdirSync(join(vme, 'bin'), { recursive: true }); mkdirSync(join(vme, 'home', 'BarkBot', 'home'), { recursive: true }); mkdirSync(join(vme, 'home', '.config', 'barkbot'), { recursive: true });
     host(join(vme, 'bin', 'barkpark-chat-host'), join(vme, 'seen'));
     stub(join(vme, 'bin', 'claude'), 'exit 0');
-    const e = spawnSync('bash', [path('scripts', 'vm', 'barkbot-owner-setup')], { input: '\n', encoding: 'utf8', env: { ...process.env, HOME: join(vme, 'home'), PATH: `${join(vme, 'bin')}:${process.env.PATH}` } });
+    const e = spawnSync('bash', [path('scripts', 'vm', 'barkbot-owner-setup')], { input, encoding: 'utf8', env: { ...process.env, HOME: join(vme, 'home'), PATH: `${join(vme, 'bin')}:${process.env.PATH}` } });
     if (e.status !== 1) fails.push(`${name}: exit ${e.status}, not 1`);
     if (!/No enrollment code given/.test(e.stdout)) fails.push(`${name}: no no-code line on stdout`);
     if (existsSync(join(vme, 'seen.argv')) || existsSync(join(vme, 'seen.stdin'))) fails.push(`${name}: barkpark-chat-host was run`);
@@ -164,4 +165,4 @@ try {
   rmSync(tmp, { recursive: true, force: true });
 }
 if (fails.length) { console.error(fails.map((f) => `✗ ${f}`).join('\n')); process.exit(1); }
-console.log('host enroll: ok · the code reaches barkpark-chat-host on stdin, not argv · host.sh (a line, no newline, a shallow Barkpark clone, an empty code, already enrolled and --again), barkbot-owner-setup (already enrolled, an empty state file, an empty code, and its stop with no barkpark-chat-host)');
+console.log('host enroll: ok · the code reaches barkpark-chat-host on stdin, not argv · host.sh (a line, no newline, a shallow Barkpark clone, an empty code, already enrolled and --again), barkbot-owner-setup (already enrolled, an empty state file, an empty code, a code of only spaces, and its stop with no barkpark-chat-host)');
