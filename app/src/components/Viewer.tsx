@@ -3,9 +3,11 @@
 // tile opens the third, "3 / 5"). It covers everything right of the rail. Over the pictures: the
 // picture's name in a pill, Mark up, Download and Back to chat; under it the name and place, a strip
 // of all the message's pictures, and a composer about this picture: Enter sends its words with this
-// picture, by id, as one message, and the viewer closes. Mark up is drawn only (A2).
+// picture, by id, as one message, and the viewer closes. Mark up draws on the picture (MarkUp.tsx);
+// its Done puts the marked copy in the conversation's composer and closes the viewer.
 import {createContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent} from 'react'
-import {Composer, Icon} from './Composer'
+import {ATTACH_FILES_EVENT, Composer, Icon} from './Composer'
+import {MarkUp} from './MarkUp'
 
 /** What is open: the message's pictures by id, name and media type (`kinds`, where known), which
  *  one, how each loads, and the tile pressed, which gets focus back when the viewer closes. `waiting`: pictures still in the composer,
@@ -48,6 +50,10 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   // Copy image's press said Copied: held 2 s, and let go when another picture is shown.
   const [copied, setCopied] = useState(false)
   const zoomed = zoomable && zoomAt === at
+  // Mark up: the shown picture's <img> while it is marked, fitted (Escape leaves it before the viewer).
+  const [marking, setMarking] = useState<HTMLImageElement | null>(null)
+  const markingNow = useRef(false)
+  markingNow.current = !!marking
   // A picture that no longer outgrows the stage lets go of its zoom too.
   const measure = (img: HTMLImageElement) => {
     const stage = img.parentElement
@@ -190,6 +196,14 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
     behind.current.forEach((c) => c.setAttribute('inert', ''))
     const key = (e: KeyboardEvent) => {
       if (e.isComposing || e.defaultPrevented) return // an input method's Escape drops its word only
+      if (markingNow.current) {
+        // While marking, the keys do not step or zoom the picture; Escape leaves mark-up only.
+        if (e.key !== 'Escape') return
+        e.preventDefault()
+        setMarking(null)
+        root.current?.querySelector<HTMLElement>('[aria-label="Mark up image"]')?.focus()
+        return
+      }
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') {
         // Left and Right step through the pictures, stopping at the ends; Home and End go to the
         // first and the last. Focus stays where it is. Not with a modifier, and not while the
@@ -238,6 +252,7 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
     setPill(null)
     setFailed(null)
     setCopied(false)
+    setMarking(null)
     if (shownAt.current === at) return
     shownAt.current = at
     setSaid(`${name}, ${at + 1} of ${total}`)
@@ -291,6 +306,20 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
       setSaid('Could not copy')
     }
   }
+  // Mark up starts on a loaded picture, fitted; Done closes the viewer and hands the copy to the
+  // conversation's composer (Composer.tsx), which takes it as a pick, with its refusals.
+  const markUp = () => {
+    if (marking) return setMarking(null)
+    const img = stageRef.current?.querySelector('img')
+    if (broken || !img?.complete || !img.naturalWidth) return
+    setScale(1)
+    setZoomAt(null)
+    setMarking(img)
+  }
+  const marked = (file: File) => {
+    shut()
+    window.dispatchEvent(new CustomEvent<File[]>(ATTACH_FILES_EVENT, {detail: [file]}))
+  }
   return (
     <div className="viewer" role="dialog" aria-modal="true" aria-labelledby="viewer-name" ref={root} onKeyDown={wrap}>
       <div className="viewer-top">
@@ -303,7 +332,7 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
           <button className="viewer-round" aria-label={copied ? 'Copied' : 'Copy image'} title={copied ? 'Copied' : 'Copy image'} onClick={copy} disabled={broken}>
             <Icon d={copied ? 'M3.5 8.5l3 3 6-7' : 'M5.5 5.5V3h7.5v7.5h-2.5M3 5.5h7.5V13H3z'} />
           </button>
-          <button className="viewer-round" aria-label="Mark up image" aria-disabled="true">
+          <button className="viewer-round" aria-label="Mark up image" aria-pressed={!!marking} aria-disabled={broken || undefined} onClick={markUp}>
             <Icon d="M10.5 3l2.5 2.5-7 7H3.5V10zM9 4.5L11.5 7" />
           </button>
           <button className="viewer-round" aria-label="Download media" onClick={download} disabled={broken}>
@@ -344,6 +373,7 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
             />
           )}
         </div>
+        {marking && <MarkUp img={marking} name={name} onDone={marked} />}
         {pill && <span className="viewer-zoom">{pill}</span>}
         <span className="viewer-caption">{`${name} · ${at + 1} / ${total}`}</span>
         <span className="sr-only viewer-said" role="status" aria-live="polite">{said}</span>

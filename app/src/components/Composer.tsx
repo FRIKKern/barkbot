@@ -28,6 +28,8 @@ const MAX_BYTES = 3_000_000 // and 3 MB each
 const sendableName = (name: string) => name !== '.' && name !== '..' && !/[\/\\\p{Cc}\p{Cf}]/u.test(name) && new TextEncoder().encode(name).length <= 255
 /** The composer menu's "Attach files" asks the composer to open its file chooser. */
 export const ATTACH_EVENT = 'barkbot:attach'
+/** Hands files to the conversation's composer (the viewer's Mark up, Done): they wait as a pick would. */
+export const ATTACH_FILES_EVENT = 'barkbot:attach-files'
 
 const FOUR_AT_MOST = 'A message takes four pictures and files at most'
 // The picture viewer's box, given a picture or file by a drop or paste: it sends words alone.
@@ -274,8 +276,16 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
   useEffect(() => {
     if (disabled || wordsOnly) return
     const open = () => chooser.current?.click()
+    const given = (e: Event) => {
+      const files = (e as CustomEvent<unknown>).detail
+      if (Array.isArray(files) && files.every((f) => f instanceof File)) dropped.current(files)
+    }
     window.addEventListener(ATTACH_EVENT, open)
-    return () => window.removeEventListener(ATTACH_EVENT, open)
+    window.addEventListener(ATTACH_FILES_EVENT, given)
+    return () => {
+      window.removeEventListener(ATTACH_EVENT, open)
+      window.removeEventListener(ATTACH_FILES_EVENT, given)
+    }
   }, [disabled, wordsOnly])
   // A file dropped anywhere on the conversation (main.convo: transcript, header) waits here as one
   // dropped on the box does, with the same refusals. Elsewhere (rail, details panel, picture viewer)
