@@ -36,6 +36,29 @@ export function shareText(bubbles: Bubble[], bot: string): string {
     .join('\n\n')
 }
 
+// Command+S's file (Shell.tsx): the same messages as Markdown, each opening with a '**<who>**, <time>'
+// line, then its sent pictures and files as names in brackets, then its words: a reply's markdown as
+// the bot wrote it, your words as typed. An answered question gives its question, then a '**You**'
+// block with the chosen letter. An empty conversation gives '' (nothing is saved).
+const mdHead = (who: string, t: string | null) => `**${who}**${t ? `, ${t}` : ''}`
+export function shareMarkdown(bubbles: Bubble[], bot: string): string {
+  return bubbles
+    .flatMap((b) => {
+      const who = b.role === 'user' ? 'You' : bot || 'Bot'
+      const t = when(b.at)
+      const names = [...(b.images ?? []).map((_, i) => b.imageNames?.[i] || 'picture'), ...(b.files ?? []).map((f) => f.name)]
+      const a = b.answered
+      const parts = [...names.map((n) => `[${n}]`), ...asked(a), ...(b.text.trim() ? [b.text.trim()] : [])]
+      return [...(parts.length ? [[mdHead(who, t), ...parts].join('\n\n')] : []), ...(a ? [`${mdHead('You', t)}\n\n${chose(a)}`] : [])]
+    })
+    .join('\n\n')
+}
+// The saved file's name: '<bot> <YYYY-MM-DD>.md' on the local day, with / \ : made -.
+export function saveName(bot: string, day = new Date()): string {
+  const d = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
+  return `${(bot || 'Bot').replace(/[/\\:]/g, '-')} ${d}.md`
+}
+
 // Share's formatted form: the same blocks as shareText, each '<who>, <time>:' line in bold, and each
 // reply's markdown drawn as the transcript draws it (components/Transcript.tsx blocks and MARK):
 // headings, lists, tables, quotes, bold, italic, struck words, code spans and blocks, web links. Your

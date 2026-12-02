@@ -15,8 +15,8 @@ import {OpenViewer, Viewer, type Viewing} from './Viewer'
 import type {LookField} from '../chat/looks'
 import type {Voice, VoiceField} from '../chat/voice'
 import type {Bubble} from '../chat/useConversation'
-import {copyText, shareHtml, shareText} from '../chat/share'
-import {Tooltip} from './tips'
+import {copyText, saveName, shareHtml, shareMarkdown, shareText} from '../chat/share'
+import {Keys, Tooltip, useHover} from './tips'
 
 /** A bot as the page knows it: by its id; the name is only its label, so two bots may share one.
  *  `shape` and `colour`: the looks it was made with, drawn on its tile, pill and avatar (parts.tsx Face). */
@@ -179,17 +179,46 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   const [shareNote, setShareNote] = useState<{box: DOMRect; text: string} | null>(null)
   const shareTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(shareTimer.current), [])
-  const share = (button: HTMLElement) => {
-    const said = library?.bubbles ?? talk?.bubbles ?? []
-    const text = shareText(said, shown)
-    const say = (note: string) => {
-      clearTimeout(shareTimer.current)
-      setShareNote({box: button.getBoundingClientRect(), text: note})
-      shareTimer.current = setTimeout(() => setShareNote(null), 1500)
-    }
-    if (!text) return say('Nothing to share yet')
-    void copyText(text, shareHtml(said, shown)).then((ok) => say(ok ? 'Copied' : 'Could not copy'))
+  const said = library?.bubbles ?? talk?.bubbles ?? []
+  const shareRef = useRef<HTMLButtonElement>(null)
+  const shareHover = useHover()
+  const sayAt = (button: HTMLElement | null, note: string) => {
+    if (!button) return
+    clearTimeout(shareTimer.current)
+    setShareNote({box: button.getBoundingClientRect(), text: note})
+    shareTimer.current = setTimeout(() => setShareNote(null), 1500)
   }
+  const share = (button: HTMLElement) => {
+    const text = shareText(said, shown)
+    if (!text) return sayAt(button, 'Nothing to share yet')
+    void copyText(text, shareHtml(said, shown)).then((ok) => sayAt(button, ok ? 'Copied' : 'Could not copy'))
+  }
+  // Command+S (Ctrl+S off a Mac) saves the open conversation as '<bot> <YYYY-MM-DD>.md' (chat/share.ts
+  // shareMarkdown), never the browser's copy of the page. With no message nothing is saved and
+  // Share's line says so.
+  const saveRef = useRef(() => {})
+  saveRef.current = () => {
+    const md = shareMarkdown(said, shown)
+    if (!md) return sayAt(shareRef.current, 'Nothing to save yet')
+    const url = URL.createObjectURL(new Blob([md + '\n'], {type: 'text/markdown;charset=utf-8'}))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = saveName(shown)
+    document.body.append(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 10000)
+  }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key?.toLowerCase() !== 's' || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.isComposing || e.defaultPrevented) return
+      e.preventDefault()
+      if (!e.repeat) saveRef.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
   const pick = (id: string) => {
     setPicked(id)
     onPickBot?.(id)
@@ -211,14 +240,15 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
                 </span>
               </button>
             )}
-            <button className="share" aria-label="Share" onClick={(e) => share(e.currentTarget)}>
+            <button ref={shareRef} className="share" aria-label="Share" onClick={(e) => share(e.currentTarget)} {...shareHover.on}>
               <span className="share-label">Share</span>
               <span className="share-icon">
                 <Icon d="M8 10V2.5M5 5.5l3-3 3 3M3 9v3.5h10V9" />
               </span>
             </button>
-            <Tooltip box={shareNote?.box ?? null} side="bottom">
-              {shareNote?.text}
+            {/* What Share did, or under the pointer the save shortcut. */}
+            <Tooltip box={shareNote?.box ?? shareHover.box} side="bottom">
+              {shareNote ? shareNote.text : <>Save as Markdown <Keys keys={[mac ? '⌘' : 'Ctrl', 'S']} /></>}
             </Tooltip>
             {/* The same words in a polite live region, so a screen reader says what Share did. */}
             <div className="share-status" role="status" aria-live="polite">
