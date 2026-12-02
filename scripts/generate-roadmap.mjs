@@ -4,6 +4,7 @@
 import { writeFileSync } from 'node:fs';
 import { slices, items, board, sliceStatus, path } from './lib/data.mjs';
 import { STYLE, esc, wrap } from './lib/svg.mjs';
+import { pathToFileURL } from 'node:url';
 
 export function roadmapSvg() {
   const all = slices();
@@ -59,7 +60,9 @@ ${cards}
 `;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Run as a script, not imported (check.mjs imports it): compared as URLs, so a checkout whose path has a
+// space or a non-ASCII letter (percent-encoded in import.meta.url) still writes.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const svg = roadmapSvg();
   if (process.argv.includes('--stdout')) process.stdout.write(svg);
   else writeFileSync(path('docs', 'images', 'roadmap.svg'), svg);
