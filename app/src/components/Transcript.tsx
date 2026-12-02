@@ -7,6 +7,7 @@ import {AnsweredCard, AskDiff, FileCard, PictureTiles, QuestionCard, scenePictur
 import {numberSame} from './fileNumbers'
 import {highlight} from './highlight'
 import {QuoteSelection} from './QuoteSelection'
+import {keep, keptAt, rowOf, topOf, type Kept} from '../chat/scroll-kept'
 
 /** A message as lengths only (O2): what a gate scene holds (gate/transcripts.ts). */
 export type SceneBubble = {role: 'user' | 'assistant'; paras: {len: number; height?: number; marks?: {tag: 'strong' | 'code'; len: number}[]}[]}
@@ -396,7 +397,7 @@ const timeOf = (iso: string): string | null => {
 // (routes/api/chat.$id.attachments.$aid.ts takes a name only when it is plainly safe).
 export const opened = (url: string | null, name: string) => (url ? `${url}?name=${encodeURIComponent(name)}` : null)
 
-export function Transcript({bot, startedAt, bubbles, working, error, picture, ask, onAnswer, onChoose, onRetry, lift = 0, of}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; error: string | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; lift?: number; of?: {botId: string; hostId: string}}) {
+export function Transcript({bot, startedAt, bubbles, working, error, picture, ask, onAnswer, onChoose, onRetry, lift = 0, of, place}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; error: string | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; lift?: number; of?: {botId: string; hostId: string}; place?: string}) {
   const box = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   const below = Math.max(0, -lift)
@@ -407,14 +408,34 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
   const live = !!of && lift === 0
   const [atEnd, setAtEnd] = useState(true)
   const [fresh, setFresh] = useState(false)
-  const seen = useRef<string | undefined>(undefined)
   const jumping = useRef(false)
+  // `place`: the conversation (scroll-kept.ts). Left scrolled up, it opens at the same bubble and
+  // offset once that bubble has replayed; until it sits there exactly (rows still coming below), the
+  // place is put back on each change and not recorded over. Left at its end, it pins as before.
+  const restore = useRef<Kept | null>(place ? keptAt(place) : null)
+  // Restored, the dot waits for the newest bubble seen when it was left, so the replay is not news.
+  const seen = useRef<string | undefined>(restore.current?.last)
+  const replaying = useRef(!!restore.current?.last)
   useLayoutEffect(() => {
     const el = box.current
-    if (el && pinned.current) pin(el)
+    if (!el) return
+    const at = restore.current
+    const row = at && bubbles.some((b) => b.key === at.key) ? rowOf(el, at.key) : null
+    if (at && row) {
+      const shift = () => row.getBoundingClientRect().top - el.getBoundingClientRect().top - at.offset
+      el.scrollTop += shift()
+      if (Math.abs(shift()) < 1) restore.current = null
+      const end = Math.abs(el.scrollHeight - el.scrollTop - el.clientHeight - below) < 2
+      pinned.current = end
+      setAtEnd(end)
+    } else if (pinned.current) pin(el)
   }, [bubbles, working, error, ask])
   useEffect(() => {
     const last = bubbles.at(-1)
+    if (replaying.current) {
+      if (!bubbles.some((b) => b.key === seen.current)) return
+      replaying.current = false
+    }
     if (pinned.current) seen.current = last?.key
     else if (last?.role === 'assistant' && last.key !== seen.current) setFresh(true)
   }, [bubbles])
@@ -443,9 +464,19 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
   }, [])
   return (
     <>
-    <div className="transcript" role="log" aria-label="Conversation transcript" tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onWheel={() => (jumping.current = false)} onTouchStart={() => (jumping.current = false)} onScroll={(e) => {
+    <div className="transcript" role="log" aria-label="Conversation transcript" tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onWheel={() => {
+      jumping.current = false
+      restore.current = null
+    }} onTouchStart={() => {
+      jumping.current = false
+      restore.current = null
+    }} onScroll={(e) => {
       const el = e.currentTarget
       const end = Math.abs(el.scrollHeight - el.scrollTop - el.clientHeight - below) < 2
+      if (live && place && !restore.current) {
+        const t = end ? null : topOf(el)
+        keep(place, t && {...t, last: seen.current})
+      }
       if (jumping.current && !end) return
       jumping.current = false
       pinned.current = end
@@ -462,7 +493,7 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
           if (b.answered)
             return (
               // An answered question: a card in a row of its own, no bubble (oracle-choice-answered, article 134).
-              <div role="article" key={b.key} className="turn turn-card">
+              <div role="article" key={b.key} className="turn turn-card" data-key={b.key}>
                 <AnsweredCard {...b.answered} />
               </div>
             )
@@ -480,7 +511,7 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
               )}
               {/* What the message carries, in a row of its own above its bubble (oracle-file-sent 131, -pictures-sent 128). */}
               {attached && (
-                <div role="article" className={`turn turn-${b.role} turn-attached${change}`} data-role={b.role}>
+                <div role="article" className={`turn turn-${b.role} turn-attached${change}`} data-role={b.role} data-key={b.key}>
                   {b.files && b.files.length > 0 && (
                     <div className="file-stack">
                       {/* The card reads the numbered name; the download keeps the name as sent, so note.txt (2) still saves as note.txt. */}
@@ -493,7 +524,7 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
                 </div>
               )}
               {(b.text || !attached) && (
-                <div role="article" className={`turn turn-${b.role}${attached ? '' : change}${joins(bubbles[i - 1], b) && !attached ? ' group-prev' : ''}${joins(bubbles[i + 1], b) && !hasAttachments(bubbles[i + 1]) ? ' group-next' : ''}`}>
+                <div role="article" data-key={attached ? undefined : b.key} className={`turn turn-${b.role}${attached ? '' : change}${joins(bubbles[i - 1], b) && !attached ? ' group-prev' : ''}${joins(bubbles[i + 1], b) && !hasAttachments(bubbles[i + 1]) ? ' group-next' : ''}`}>
                   <div role="article" className={`bubble bubble-${b.role}`} data-role={b.role}>
                     <span className="sr-only">{b.role === 'user' ? 'You' : bot}</span>
                     <div className="bubble-text">

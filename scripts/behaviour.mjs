@@ -30,6 +30,7 @@ import { railArrows } from './lib/rail-arrows.mjs';
 import { previewFocus } from './lib/preview-focus.mjs';
 import { panelKept } from './lib/panel-kept.mjs';
 import { draftKept } from './lib/draft-kept.mjs';
+import { scrollKept } from './lib/scroll-kept.mjs';
 import { wordsReload } from './lib/words-reload.mjs';
 import { newBotHides } from './lib/new-bot-hides.mjs';
 import { modalTab } from './lib/modal-tab.mjs';
@@ -1420,6 +1421,8 @@ else {
   await panelKept({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, click, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
   // Words typed for Ada wait in her box while Bea is open; a sent message is not kept (draft-kept.mjs).
   await draftKept({ check, precondition, ev, open, base, until, wait, page, key, click, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
+  // Ada's forty rows scrolled to the 10th, Bea picked and Ada again: the 10th is at the same top; left at its end, Ada opens at its end (scroll-kept.mjs).
+  await scrollKept({ check, precondition, ev, open, base, until, wait, click, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA } });
   // Words typed for Ada and not sent are in her Prompt after a reload; sent, a reload shows it empty (words-reload.mjs).
   await wordsReload({ check, precondition, ev, open, reload: reloadPage, base, until, wait, page, key, stub, bot: { name: 'Ada', id: ADA } });
   // Eve at 1.5x picked for Ada is read back after a reload; Bea still reads Helix 1.0x; a failed save says so (voice-kept.mjs).
