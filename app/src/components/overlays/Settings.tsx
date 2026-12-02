@@ -204,8 +204,8 @@ function GeneralPage({live}: PageProps) {
 }
 
 // `seen`: when Barkpark last heard from the bot's computer (Scene.seen), and `computerName`, its name
-// (Scene.computerName), for the Computer page. `onApps`: Permissions' Open apps (Connect apps in its place).
-export function Settings({page = 'General', seen, computerName, prefs, onPref, onClose, onApps}: {page?: string; seen?: string | null; computerName?: string | null; prefs?: Prefs; onPref?: (field: keyof Prefs, on: boolean) => void; onClose?: () => void; onApps?: () => void}) {
+// (Scene.computerName), for the Computer page. `computer`: the card word (Scene.computer), whether it is reachable now. `onApps`: Permissions' Open apps (Connect apps in its place).
+export function Settings({page = 'General', seen, computerName, computer, prefs, onPref, onClose, onApps}: {page?: string; seen?: string | null; computerName?: string | null; computer?: string; prefs?: Prefs; onPref?: (field: keyof Prefs, on: boolean) => void; onClose?: () => void; onApps?: () => void}) {
   const [section, setSection] = useState(page)
   // The switches' positions for the whole dialog, so a tab change keeps a flipped one (SwitchState).
   const [flipped, setFlipped] = useState<Record<string, boolean>>(() => (prefs ? Object.fromEntries(Object.entries(kept).map(([label, field]) => [label, prefs[field]])) : {}))
@@ -256,7 +256,7 @@ export function Settings({page = 'General', seen, computerName, prefs, onPref, o
             <div className="view-scroll">
               <div className="set-body">
                 <SwitchState.Provider value={{flipped, flip}}>
-                  {Page ? <Page seen={seen} computerName={computerName} onApps={onApps} live={!!onPref} /> : <p className="set-empty">{shown} is not in BarkBot yet</p>}
+                  {Page ? <Page seen={seen} computerName={computerName} computer={computer} onApps={onApps} live={!!onPref} /> : <p className="set-empty">{shown} is not in BarkBot yet</p>}
                 </SwitchState.Provider>
               </div>
             </div>
