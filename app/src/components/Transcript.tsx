@@ -11,6 +11,7 @@ import {highlight} from './highlight'
 import {QuoteSelection} from './QuoteSelection'
 import {keep, keptAt, rowOf, topOf, type Kept} from '../chat/scroll-kept'
 import {firstUnseen, markSeen, seenSeq} from '../chat/seen'
+import {onReveal, showRow} from './reveal'
 
 /** A message as lengths only (O2): what a gate scene holds (gate/transcripts.ts). */
 export type SceneBubble = {role: 'user' | 'assistant'; paras: {len: number; height?: number; marks?: {tag: 'strong' | 'code'; len: number}[]}[]}
@@ -484,6 +485,21 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
     seen.current = bubbles.at(-1)?.key
     el.scrollTo({top: el.scrollHeight - el.clientHeight, behavior: still ? 'auto' : 'smooth'})
   }
+  // Show in conversation (a Library item, reveal.ts): the message's row, let go of the end.
+  useEffect(
+    () =>
+      onReveal((key) => {
+        const el = box.current
+        const row = el && rowOf(el, key)
+        if (!el || !row) return
+        pinned.current = false
+        jumping.current = false
+        restore.current = null
+        if (mark.current) mark.current.placed = true
+        showRow(el, row)
+      }),
+    [],
+  )
   // Pinned also when the words reflow (a font arrives, a panel opens or closes, the window resizes).
   useLayoutEffect(() => {
     const el = box.current
