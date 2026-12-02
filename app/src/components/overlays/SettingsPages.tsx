@@ -6,6 +6,7 @@ import {Icon} from '../Composer'
 import {SETTINGS, fit} from './fit'
 import {ago} from './ago'
 import {Bar, DescRow, Group, PillButton, PlainRow, Select, Switch, info} from './SettingsParts'
+import {WhatsNew} from './WhatsNew'
 
 /** What a page draws from the live page: `seen`, when Barkpark last heard from the bot's computer;
  *  `computerName`, the name Barkpark lists for that computer; `onApps`, Permissions' Open apps
@@ -149,7 +150,9 @@ function PermissionsPage({onApps}: PageProps) {
   )
 }
 
-function UpdatesPage() {
+const notes = <Icon d="M4 2.5h6l2.5 2.5v8.5H4zM6 8h4.5M6 10.5h4.5" />
+
+function UpdatesPage({live}: PageProps) {
   return (
     <Group title="Grok Bot updates">
       <DescRow label="Automatic updates" desc={{width: 312.2}}>
@@ -163,9 +166,9 @@ function UpdatesPage() {
               Version <bdi>{__BARKBOT_VERSION__ ?? <Bar w={34} />}</bdi>
             </span>
             <span className="set-info">{info}</span>
-            <span className="set-info set-notes">
-              <Icon d="M4 2.5h6l2.5 2.5v8.5H4zM6 8h4.5M6 10.5h4.5" />
-            </span>
+            {/* The live page's notes mark opens What's new (WhatsNew.tsx); a gate scene, or a build
+                with no changes known, keeps the captured mark. */}
+            {live && __BARKBOT_CHANGES__ ? <WhatsNew changes={__BARKBOT_CHANGES__}>{notes}</WhatsNew> : <span className="set-info set-notes">{notes}</span>}
           </div>
           {/* Grok says "You're up to date" here. Nothing checks for updates yet (0005), so nothing may
               claim it: a placeholder of the captured length. */}
