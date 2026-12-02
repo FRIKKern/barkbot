@@ -1787,7 +1787,7 @@ else {
   await ev(() => { window.__opened = []; window.open = (...a) => { window.__opened.push(a); return null; }; });
   const tile = await ev(() => { const r = document.querySelector('.turn-attached .picture-tiles .tile-open')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
   if (tile) await click(...tile);
-  await until(async () => !!(await ev(() => document.querySelector('[role=dialog].viewer'))), 3000, 'the viewer').catch(() => {});
+  await until(async () => (await ev(() => !!document.querySelector('[role=dialog].viewer'))), 3000, 'the viewer').catch(() => {});
   const viewed = await ev(() => ({ opened: window.__opened, img: document.querySelector('.viewer-stage img')?.getAttribute('src'), pill: document.querySelector('.viewer-pill')?.textContent }));
   const url = `/api/chat/${shown.imgs[0]?.[0]?.split('/')[3]}/attachments/${pngId}`;
   check('a press on a picture just sent opens it in our viewer at our route, under the name it was sent with, and no new tab (a new tab before)', !!tile && viewed.opened.length === 0 && viewed.img === url && viewed.pill === `behaviour-picture-${CHROME_PORT}.png`, { tile, viewed, url });

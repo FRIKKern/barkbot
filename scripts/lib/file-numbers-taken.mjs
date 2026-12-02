@@ -11,7 +11,7 @@ export async function fileNumbersTaken({ check, precondition, ev, open, base, un
   ];
   // Each message's file cards, top to bottom: [its Open name, the name the card shows].
   const cards = () => ev(() => [...document.querySelectorAll('.turn-attached')].map((t) => [...t.querySelectorAll('.file-card')]
-    .map((c) => [c.getAttribute('aria-label'), c.querySelector('.file-name')?.textContent.replace(/ /g, ' ').trim() ?? null])).filter((g) => g.length));
+    .map((c) => [c.getAttribute('aria-label'), c.querySelector('.file-name')?.textContent.replace(/\u00a0/g, ' ').trim() ?? null])).filter((g) => g.length));
   await open(`${base}/`);
   await until(async () => (await cards()).length === 2, 15000, 'the stored cards').catch(() => {});
   const stored = await cards();

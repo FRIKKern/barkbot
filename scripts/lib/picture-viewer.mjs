@@ -206,7 +206,7 @@ export async function pictureTwice({ check, precondition, ev, open, base, until,
   const t = await tiles();
   precondition('the stored row naming one picture twice shows tiles', t.length > 0, { t });
   if (t[1]) await click(...t[1]);
-  await until(async () => !!(await ev(() => document.querySelector('[role=dialog].viewer'))), 3000, 'the viewer').catch(() => {});
+  await until(async () => (await ev(() => !!document.querySelector('[role=dialog].viewer'))), 3000, 'the viewer').catch(() => {});
   const v = await ev(() => { const d = document.querySelector('[role=dialog].viewer'); return d && { line: d.querySelector('.viewer-caption')?.textContent, strip: [...d.querySelectorAll('.viewer-thumb')].map((b) => [b.getAttribute('aria-label'), b.getAttribute('aria-current')]) }; });
   listening = false;
   const same = said.filter((s) => /same key/i.test(s));
@@ -231,7 +231,7 @@ export async function pictureLongName({ check, precondition, ev, open, base, unt
   const at = await tile();
   precondition('the stored row with a 200-character picture name shows its tile', !!at && name.length === 200, { at, length: name.length });
   if (at) await click(...at);
-  await until(async () => !!(await ev(() => document.querySelector('[role=dialog].viewer'))), 3000, 'the viewer').catch(() => {});
+  await until(async () => (await ev(() => !!document.querySelector('[role=dialog].viewer'))), 3000, 'the viewer').catch(() => {});
   const v = await ev(() => {
     const d = document.querySelector('[role=dialog].viewer');
     if (!d) return null;
@@ -264,7 +264,7 @@ export async function pictureNoName({ check, precondition, ev, open, base, until
   const at = await tile();
   precondition('the stored row with a nameless jpeg shows its tile', !!at, { at });
   if (at) await click(...at);
-  await until(async () => !!(await ev(() => document.querySelector('[role=dialog].viewer'))), 3000, 'the viewer').catch(() => {});
+  await until(async () => (await ev(() => !!document.querySelector('[role=dialog].viewer'))), 3000, 'the viewer').catch(() => {});
   await ev(() => { window.__saved = []; HTMLAnchorElement.prototype.click = function () { window.__saved.push([this.getAttribute('href'), this.download]); }; });
   const pill = await ev(() => document.querySelector('[role=dialog].viewer #viewer-name')?.textContent ?? null);
   const b = await ev(() => { const r = document.querySelector('[role=dialog].viewer [aria-label="Download media"]')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
