@@ -2,7 +2,7 @@
 // sent, the pictures sent. Read on the oracle 1.0.3 (fixtures/states/oracle-ask-choice,
 // -choice-answered, -file-sent, -pictures-sent; Gate A card cases, scripts/lib/cards.mjs).
 // Numbers in styles/cards.css.
-import {useContext, useState} from 'react'
+import {useContext, useState, type KeyboardEvent} from 'react'
 import {OpenViewer} from './Viewer'
 import type {Answers, Question} from '../chat/useConversation'
 
@@ -51,12 +51,14 @@ export function AnsweredCard({question, letter, label}: {question: string; lette
 // The bot's question, its choices lettered. One single-choice question answers on a press, and
 // shows the answered form while the answer is on its way; more than one question, or a
 // pick-several, is sent with Send once every question has a choice (not read on the oracle:
-// the same card, a filled square for each pick).
+// the same card, a filled square for each pick). Beside a grey Send, a line counts the questions
+// still without a choice (not read on the oracle).
 export function QuestionCard({bot, questions, locked, onChoose}: {bot: string; questions: Question[]; locked: boolean; onChoose?: (answers: Answers) => void}) {
   const [picked, setPicked] = useState<Record<string, string[]>>({})
   const direct = questions.length === 1 && !questions[0].multi
   const answers = (p: Record<string, string[]>): Answers => Object.fromEntries(questions.map((q) => [q.question, q.multi ? p[q.question] ?? [] : (p[q.question] ?? [])[0]]))
-  const complete = questions.every((q) => (picked[q.question] ?? []).length > 0)
+  const missing = questions.filter((q) => (picked[q.question] ?? []).length === 0).length
+  const complete = missing === 0
   const press = (q: Question, label: string) => {
     if (direct) {
       setPicked({[q.question]: [label]})
@@ -67,6 +69,26 @@ export function QuestionCard({bot, questions, locked, onChoose}: {bot: string; q
       return {...p, [q.question]: q.multi ? (had.includes(label) ? had.filter((x) => x !== label) : [...had, label]) : [label]}
     })
   }
+  // A choice's letter pressed with the focus in a question presses that choice, as a click does
+  // (no modifier, not composing, not held). Prompt is outside the card, so its keys never reach here.
+  // Up and Down move the focus to the previous and next choice (no wrap), Home and End to the first
+  // and last, when the focus is on one of the question's choices.
+  const letterKey = (q: Question) => (e: KeyboardEvent<HTMLFieldSetElement>) => {
+    if (locked || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.nativeEvent.isComposing || e.defaultPrevented) return
+    const all = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('.ask-choice')]
+    const at = all.indexOf(e.target as HTMLButtonElement)
+    const to = at < 0 ? undefined : ({ArrowDown: Math.min(all.length - 1, at + 1), ArrowUp: Math.max(0, at - 1), Home: 0, End: all.length - 1} as Record<string, number>)[e.key]
+    if (to !== undefined) {
+      e.preventDefault()
+      return all[to]?.focus()
+    }
+    if (e.repeat) return
+    const i = e.key.length === 1 ? LETTERS.indexOf(e.key.toUpperCase()) : -1
+    const o = q.options[i]
+    if (!o) return
+    e.preventDefault()
+    press(q, o.label)
+  }
   const chosen = direct && locked ? picked[questions[0].question]?.[0] : undefined
   if (chosen) {
     const i = questions[0].options.findIndex((o) => o.label === chosen)
@@ -76,7 +98,7 @@ export function QuestionCard({bot, questions, locked, onChoose}: {bot: string; q
     <div className="ask qcard" role="group" aria-label={`${bot} asks you something`}>
       <section className="qcard-box">
         {questions.map((q) => (
-          <fieldset className="ask-question" key={q.question} disabled={locked} aria-label={q.question}>
+          <fieldset className="ask-question" key={q.question} disabled={locked} aria-label={q.question} onKeyDown={letterKey(q)}>
             <Head question={q.question} />
             <form className="qcard-rows" aria-label={q.question} onSubmit={(e) => e.preventDefault()}>
               {q.options.map((o, i) => {
@@ -92,6 +114,11 @@ export function QuestionCard({bot, questions, locked, onChoose}: {bot: string; q
         ))}
         {!direct && (
           <div className="ask-buttons">
+            {!complete && (
+              <p className="ask-missing" aria-live="polite">
+                {missing === 1 ? '1 question still needs a choice' : `${missing} questions still need a choice`}
+              </p>
+            )}
             <button className="ask-allow" disabled={locked || !complete} onClick={() => onChoose?.(answers(picked))}>
               Send
             </button>
@@ -147,7 +174,7 @@ export function FileName({name}: {name: string}) {
 /** A text file or PDF sent with a message: a card with a page mark, the name and the size, above its
  *  bubble (oracle-file-sent, article 131: 300 x 72, radius 22, on rgb 37). `href`: where the file opens,
  *  in a new tab with no opener; a text file and a PDF both download (the route's headers decide,
- *  never this page). A gate scene's card has none and stays disabled. */
+ *  never this page). A held key opens it once, as a button does. A gate scene's card has none and stays disabled. */
 export function FileCard({name, size, href = null}: {name: string; size: string; href?: string | null}) {
   const open = href ? () => window.open(href, '_blank', 'noopener,noreferrer') : undefined
   return (
@@ -158,7 +185,7 @@ export function FileCard({name, size, href = null}: {name: string; size: string;
       aria-disabled={open ? undefined : 'true'}
       tabIndex={open ? 0 : undefined}
       onClick={open}
-      onKeyDown={open ? (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open()) : undefined}
+      onKeyDown={open ? (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), e.repeat || open()) : undefined}
     >
       <section className="file-box">
         <div className="file-body">
@@ -180,8 +207,8 @@ const MAX_TILES = 3
  *  is dimmed and says how many more (oracle-pictures-sent, article 128: 156 squares 6 apart, "+3" for five).
  *  A press opens the picture viewer (Viewer.tsx) at the tile's picture; the +N tile opens the first
  *  picture it stands for, the third (oracle-picture-viewer-rest: "3 / 5"). `names`: each picture's
- *  name as sent, in the order of `ids`. */
-export function PictureTiles({ids, names = [], picture}: {ids: string[]; names?: string[]; picture?: (id: string) => string | null}) {
+ *  name as sent, in the order of `ids`; `kinds`: each one's media type, where known. */
+export function PictureTiles({ids, names = [], kinds, picture}: {ids: string[]; names?: string[]; kinds?: string[]; picture?: (id: string) => string | null}) {
   const view = useContext(OpenViewer)
   const shown = ids.slice(0, MAX_TILES)
   const more = ids.length - MAX_TILES + 1
@@ -192,7 +219,7 @@ export function PictureTiles({ids, names = [], picture}: {ids: string[]; names?:
         const src = picture?.(id)
         return (
           <div className="tile" key={i}>
-            <button className="tile-open" aria-label={rest ? `Open the remaining ${more} images full screen` : 'Open image full screen'} onClick={src && view && picture ? (e) => view({ids, names, at: i, picture, from: e.currentTarget}) : undefined}>
+            <button className="tile-open" aria-label={rest ? `Open the remaining ${more} images full screen` : 'Open image full screen'} onClick={src && view && picture ? (e) => view({ids, names, kinds, at: i, picture, from: e.currentTarget}) : undefined}>
               {src && <img src={src} alt="" loading="lazy" />}
             </button>
             {rest && <span className="tile-more" aria-hidden="true">+{more}</span>}

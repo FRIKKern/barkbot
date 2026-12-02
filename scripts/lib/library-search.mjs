@@ -4,8 +4,10 @@
 // (aria-label and placeholder Search, 760,13 194x34) in its place with the focus in it, and a Close
 // search button (954,18 24x24); typing filters the Library live, and with no match it reads
 // No matches for “<query>”; clearing keeps the field open; Close search or Escape closes it, the
-// Search button back and focused, the panel still open; Activity and back closes it, the query gone.
-// The Oracle library is empty, so a query matching some items was not seen, and is not checked.
+// Search button back and focused, the panel still open; Activity and back closes it, the query gone;
+// a press on Library while on it keeps the field and its query.
+// The oracle scene's Library is empty, so here every query matches nothing; a query that leaves some
+// items is library-items.mjs's (the live page, stored rows).
 // Control: on Activity no Search is drawn, and Close stays at the right on both tabs.
 // The page is the oracle scene (/gate/oracle-turn-1040): the real Shell, the panel open on Activity.
 export async function librarySearch({ check, precondition, ev, open, base, until, click, key, type }) {
@@ -89,6 +91,10 @@ export async function librarySearch({ check, precondition, ev, open, base, until
   await openSearch();
   await type('zzqx');
   const beforeSwitch = await look();
+  await tab('Library');
+  await new Promise((r) => setTimeout(r, 300));
+  const same = await look();
+  check('a press on Library while on Library keeps the field open with its query and the no-match line (control: the field was open with zzqx in it)', beforeSwitch.field !== null && beforeSwitch.value === 'zzqx' && same.tab === 'Library' && same.field !== null && same.value === 'zzqx' && same.empty === 'No matches for \u201czzqx\u201d', same);
   await tab('Activity');
   await until(async () => (await look()).tab === 'Activity', 5000, 'back to Activity').catch(() => {});
   check('back on Activity the Search goes again', (await look()).search === null, await look());

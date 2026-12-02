@@ -50,14 +50,17 @@ const opt = (k) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] :
 {
   const MODES = ['resume', 'approve', 'picture', 'file', 'question', 'tool', 'midreload'];
   const VALUED = ['url', 'bot', 'reply-ms'];
+  const USAGE = `usage: npm run turn:live -- [--url <app url>] [--bot <id>] [--reply-ms <ms>] [--${MODES.join(' | --')} | --file --pdf]`;
   const usage = (why) => {
     console.error(`Live turn: ${why}`);
-    console.error(`usage: npm run turn:live -- [--url <app url>] [--bot <id>] [--reply-ms <ms>] [--${MODES.join(' | --')} | --file --pdf]`);
+    console.error(USAGE);
     process.exit(2);
   };
   const seenFlags = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
+    // -h or --help: the usage line on stdout, exit 0, before the app or Chrome starts.
+    if (a === '-h' || a === '--help') { console.log(USAGE); process.exit(0); }
     const k = a.startsWith('--') ? a.slice(2) : null;
     if (k === null || ![...MODES, ...VALUED, 'pdf'].includes(k)) usage(`unknown argument ${a}`);
     if (seenFlags.includes(k)) usage(`--${k} given twice`);
@@ -119,7 +122,10 @@ async function until(fn, ms, what) {
 }
 const kids = [];
 process.on('exit', () => { kids.forEach((k) => { try { k.kill('SIGTERM'); } catch {} }); try { rmSync(PROFILE, { recursive: true, force: true }); } catch {} });
+// A signal ends node without 'exit' handlers; routing each to process.exit runs them, as on Ctrl-C.
 process.on('SIGINT', () => process.exit(130));
+process.on('SIGTERM', () => process.exit(143));
+process.on('SIGHUP', () => process.exit(129));
 const stopWith = (why) => { console.error(`Live turn: failed: ${why}`); process.exit(1); };
 // --resume waits for Enter after its first turn; with no terminal on stdin that Enter never comes.
 if (RESUME && !process.stdin.isTTY) stopWith('--resume needs a terminal to press Enter in (stdin is not one)');
@@ -127,9 +133,15 @@ if (RESUME && !process.stdin.isTTY) stopWith('--resume needs a terminal to press
 let base = opt('url')?.replace(/\/$/, '');
 if (!base) {
   base = `http://localhost:${APP_PORT}`;
-  kids.push(spawn('pnpm', ['-s', 'dev', '--port', String(APP_PORT), '--strictPort'], { cwd: path('app'), stdio: 'ignore' })
-    .once('error', (e) => stopWith(e.code === 'ENOENT' ? 'no pnpm on PATH (or pass --url to an app already running)' : `pnpm: ${e.message}`)));
+  const app = spawn('pnpm', ['-s', 'dev', '--port', String(APP_PORT), '--strictPort'], { cwd: path('app'), stdio: 'ignore' })
+    .once('error', (e) => stopWith(e.code === 'ENOENT' ? 'no pnpm on PATH (or pass --url to an app already running)' : `pnpm: ${e.message}`));
+  kids.push(app);
+  // An app that starts and dies (a missing dependency, a port race, a build error) stops us now, not
+  // after the whole wait; the listener goes once the app answers, so the stop at the end is quiet.
+  const died = (code, signal) => stopWith(`the app exited with ${code === null ? `signal ${signal}` : `code ${code}`} before it answered (cd app && pnpm dev to see why)`);
+  app.once('exit', died);
   await until(async () => (await fetch(base)).status > 0, 90000, `the app on ${base}`);
+  app.off('exit', died);
 }
 mkdirSync(PROFILE, { recursive: true });
 kids.push(spawn(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${CHROME_PORT}`, `--user-data-dir=${PROFILE}`, '--window-size=1040,760', 'about:blank'], { stdio: 'ignore' })
@@ -140,7 +152,8 @@ const page = await connect(undefined, CHROME_PORT);
 await page.send('Page.enable'); // without it the script below never runs (probed 2026-11-19)
 await page.send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__streams = []; { const E = window.EventSource; window.EventSource = class extends E { constructor(u, o) { super(u, o); window.__streams.push(String(u)); } }; }' });
 
-// What the page shows, as counts: bubbles by speaker, the newest bot bubble's length, an error line.
+// What the page shows, as counts: bubbles by speaker, the newest bot bubble's length; and the
+// words of the page's error line or the composer's refusal line ('' when neither shows).
 const seen = () => page.evaluate(() => {
   const b = [...document.querySelectorAll('.bubble')];
   const bot = b.filter((x) => x.dataset.role === 'assistant');
@@ -151,7 +164,7 @@ const seen = () => page.evaluate(() => {
     lastBot: bot.at(-1)?.querySelector('.bubble-text')?.textContent.length ?? 0,
     working: !!document.querySelector('.working'),
     asking: !!document.querySelector('.ask'),
-    error: !!document.querySelector('.chat-error'),
+    error: (document.querySelector('.chat-error')?.textContent || document.querySelector('.composer-refused')?.textContent || '').trim(),
     noComputer: /has no computer yet/.test(document.body.textContent),
     prompt: !!prompt,
   };
@@ -176,13 +189,16 @@ const turn = async (text, { allow = false } = {}) => {
   const before = await settled();
   if (before.noComputer) stopWith('the bot has no computer enrolled (npm run host:enroll, then npm run host)');
   const t0 = await sendText(text, before);
-  await until(async () => (await seen()).user === before.user + 1, 10000, 'our own message to show as a bubble');
+  // A line the page shows after the send, and not before it, is why the send failed: stop on it at
+  // once, not after the wait's whole time-out with the host blamed.
+  const refusedBy = (s) => { if (s.error && s.error !== before.error) stopWith(`the page said: ${s.error}`); return s; };
+  await until(async () => refusedBy(await seen()).user === before.user + 1, 10000, 'our own message to show as a bubble');
   let after;
   const replyMs = allow ? REPLY_MS * 2 : REPLY_MS;
   await until(async () => {
     // --approve: press Allow on each card the bot shows, as a person would.
     if (allow && await page.evaluate(() => { const b = document.querySelector('.ask-allow:not(:disabled)'); if (b) b.click(); return !!b; })) { allowed++; await wait(500); }
-    after = await seen();
+    after = refusedBy(await seen());
     return after.bot > before.bot && after.lastBot > 0 && !after.working && !after.asking;
   }, replyMs, `a reply within ${replyMs / 1000} s (is npm run host running?)`);
   await onHost();
@@ -359,6 +375,8 @@ try {
     const home = process.env.BARKBOT_HOME || join(homedir(), 'BarkBot', 'home');
     if (!existsSync(home)) stopWith(`the bot's folder ${home} is not on this computer`);
     const file = join(home, name);
+    // A file that was there before is never ours to overwrite or take away.
+    if (existsSync(file)) stopWith(`${name} is already in the bot's folder`);
     writeFileSync(file, code + '\n');
     // stopWith and a host refusal leave through process.exit, which skips the finally below: the
     // exit handler takes the file out of the bot's folder on every way out.
@@ -394,7 +412,7 @@ try {
     await open();
     if (await done()) stopWith('the reply was already whole when the fresh page came up: nothing was tested');
     try { await until(async () => (await done()) && !(await seen()).working, REPLY_MS, 'the reply to finish on the reloaded page'); }
-    catch (e) { const s = await seen(); stopWith(`${e.message} (whole reply shown: ${await done()}, still working: ${s.working}, bubbles ${s.user - before.user} + ${s.bot - before.bot} new, newest reply ${s.lastBot} characters, error line: ${s.error})`); }
+    catch (e) { const s = await seen(); stopWith(`${e.message} (whole reply shown: ${await done()}, still working: ${s.working}, bubbles ${s.user - before.user} + ${s.bot - before.bot} new, newest reply ${s.lastBot} characters, error line: ${s.error ? `"${s.error}"` : 'none'})`); }
     const after = await settled();
     if (after.user !== before.user + 1) stopWith(`our message shows ${after.user - before.user} times after the reload, not once`);
     if (after.bot <= before.bot) stopWith('no reply bubble on the reloaded page');
@@ -421,8 +439,16 @@ try {
     await new Promise((ok) => process.stdin.once('data', ok));
     process.stdin.pause();
     const downMs = Date.now() - down;
-    await until(async () => (await computer()) !== 'Unreachable', 120000, 'the computer to be reachable again');
     await open(); // the person comes back later: a fresh page
+    // Only a Computer card that says something other than Unreachable counts: a page with no card
+    // (null) would pass at once and leave the second turn to fail 90 s later, blaming the host.
+    let card = null;
+    try {
+      await until(async () => { card = (await computer())?.trim() ?? null; return !!card && card !== 'Unreachable'; }, 120000, 'the computer to be reachable again');
+    } catch (e) {
+      if (!card) stopWith('the Computer card is not on screen, so the page cannot say the computer is reachable');
+      throw e;
+    }
     await until(async () => { const s = await seen(); return s.user === first.after.user && s.bot >= first.after.bot; }, 20000, 'the reloaded page to show the conversation again');
     const second = await turn('What was the code I asked you to remember? Reply with the code only.');
     const knows = await page.evaluate((c) => [...document.querySelectorAll('.bubble[data-role="assistant"] .bubble-text')].at(-1)?.textContent.includes(c) ?? false, code);

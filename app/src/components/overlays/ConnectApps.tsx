@@ -1,14 +1,15 @@
-// Connect apps, look only (fixtures/states/oracle-connect-apps.json, Grok 1.2.3). Nothing here acts
-// outside the page (0005): Open and Connect do nothing yet, Close and Escape close the view, the
-// filters toggle. The connected count is a length only in the fixture (O2), so a placeholder bar.
+// Connect apps, look only (fixtures/states/oracle-connect-apps.json, Grok Bot 1.3.0, decision 0011; first built on 1.2.3). Nothing here acts
+// outside the page (0005): Open and Connect do nothing yet, Close and Escape close the view (an Escape in a
+// search with words empties it first, the view open), the search and a category narrow the apps shown (All with an empty query is the capture), with one
+// line when none is left. The connected count is a length only in the fixture (O2), so a placeholder bar.
 //
 // `today` is the day the Calendar tile shows (the oracle's tile shows the current day): a scene
 // passes the captured day (Scene.apps), the live page shows today. The capture had Calendar's and
 // Contacts' Connect under way (a spinner, faded); ours draws no under-way look, since Connect does
 // nothing yet (0005) and a scene may only show what the live page can draw.
-import {useState} from 'react'
+import {useRef, useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
-import {appCategories, appSections, labelledConnect, type App} from './data'
+import {appCategories, appSections, filterSections, labelledConnect, type App} from './data'
 import {APP, CATEGORY, SECTION, fit} from './fit'
 
 const x = <Icon d="M4 4l8 8M12 4l-8 8" />
@@ -78,6 +79,20 @@ function AppRow({app, mac, today}: {app: App; mac?: boolean; today: Date}) {
 
 export function ConnectApps({onClose, today}: {onClose?: () => void; today?: string}) {
   const [category, setCategory] = useState('All')
+  const [query, setQuery] = useState('')
+  const cats = useRef<(HTMLButtonElement | null)[]>([])
+  // The category row is one Tab stop (the pressed one); Left, Right, Home and End walk it and press
+  // what they reach, as a click does. More is not a category and keeps its own stop.
+  const walk = (e: KeyboardEvent, i: number) => {
+    const last = appCategories.length - 1
+    const keys: Record<string, number> = {ArrowRight: i === last ? 0 : i + 1, ArrowLeft: i === 0 ? last : i - 1, Home: 0, End: last}
+    const to = keys[e.key]
+    if (to === undefined) return
+    e.preventDefault()
+    setCategory(appCategories[to])
+    cats.current[to]?.focus()
+  }
+  const sections = filterSections(appSections, query, category)
   const day = today ? new Date(`${today}T12:00:00`) : new Date()
   return (
     <>
@@ -109,7 +124,17 @@ export function ConnectApps({onClose, today}: {onClose?: () => void; today?: str
               <div className="ca-search-row">
                 <div className="ca-search">
                   <Icon d="M7 2.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zM10.25 10.25L13.5 13.5" />
-                  <input role="combobox" aria-expanded="false" aria-label="Search across apps and skills" placeholder="Search across apps and skills" />
+                  <input role="combobox" aria-expanded="false" aria-label="Search across apps and skills" placeholder="Search across apps and skills" value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      // Escape empties a search first and keeps the view; on an empty field it closes the view
+                      // (the overlay host's Escape). An input method's Escape drops its word only.
+                      if (e.key !== 'Escape' || e.nativeEvent.isComposing || query === '') return
+                      e.preventDefault()
+                      e.stopPropagation()
+                      setQuery('')
+                    }}
+                  />
                 </div>
                 <button className="ca-templates">
                   <span className="ca-templates-icon">
@@ -120,8 +145,8 @@ export function ConnectApps({onClose, today}: {onClose?: () => void; today?: str
                 </button>
               </div>
               <div role="group" aria-label="Plugin categories" className="ca-cats">
-                {appCategories.map((c) => (
-                  <button key={c} aria-pressed={c === category} className="ca-cat" style={fit(CATEGORY, c)} onClick={() => setCategory(c)}>
+                {appCategories.map((c, i) => (
+                  <button key={c} ref={(b) => { cats.current[i] = b }} aria-pressed={c === category} tabIndex={c === category ? 0 : -1} className="ca-cat" style={fit(CATEGORY, c)} onClick={() => setCategory(c)} onKeyDown={(e) => walk(e, i)}>
                     {c}
                   </button>
                 ))}
@@ -132,7 +157,8 @@ export function ConnectApps({onClose, today}: {onClose?: () => void; today?: str
               </div>
             </div>
             <div className="ca-sections">
-              {appSections.map((s) => (
+              {sections.length === 0 && <p className="ca-empty">{query.trim() ? `No apps match \u201c${query.trim()}\u201d` : `No apps in ${category}`}</p>}
+              {sections.map((s) => (
                 <section key={s.title}>
                   <div className="ca-sec-head">
                     <h3 style={fit(SECTION, s.title)}>{s.title}</h3>

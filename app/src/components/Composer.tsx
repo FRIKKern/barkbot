@@ -12,6 +12,10 @@ const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
 // A text file or PDF. Barkpark reads the type from the bytes (UTF-8 text or a PDF), so a file the
 // browser cannot name ('' or octet-stream) is let through for Barkpark to judge at the send.
 const FILE_TYPES = /^(text\/.+|application\/(pdf|json|xml|javascript|x-yaml|yaml|toml|x-sh|sql|octet-stream)|)$/
+// Source files the chooser offers and the box takes as text whatever type the browser guessed (a .ts
+// arrives as video/mp2t, a .rs or .go often as ''): Barkpark still judges the bytes at the send.
+const TEXT_EXTENSIONS = ['txt', 'md', 'csv', 'json', 'log', 'yaml', 'yml', 'toml', 'sh', 'sql', 'xml', 'js', 'mjs', 'cjs', 'jsx', 'ts', 'tsx', 'py', 'go', 'rs', 'rb', 'java', 'kt', 'swift', 'c', 'h', 'cpp', 'hpp', 'cs', 'php', 'html', 'css', 'scss']
+const isTextName = (name: string) => TEXT_EXTENSIONS.includes(/\.([^.]+)$/.exec(name)?.[1]?.toLowerCase() ?? '')
 const MAX_ATTACHMENTS = 4 // Barkpark takes four a message, pictures and files together
 const MAX_BYTES = 3_000_000 // and 3 MB each
 // A name Barkpark refuses rather than cleans: no / or \, no control or format character, 255 bytes at most.
@@ -20,11 +24,45 @@ const sendableName = (name: string) => name !== '.' && name !== '..' && !/[\/\\\
 export const ATTACH_EVENT = 'barkbot:attach'
 
 const FOUR_AT_MOST = 'A message takes four pictures and files at most'
+// The picture viewer's box, given a picture or file by a drop or paste: it sends words alone.
+const WORDS_ONLY = 'This box sends words about the open picture only'
+
+// Start voice input dictates with the browser's own speech recognition: words heard so far show in
+// Prompt as they come (interim), final ones stay. Each event carries every result of the session.
+type Recognizer = {
+  continuous: boolean
+  interimResults: boolean
+  lang: string
+  start(): void
+  stop(): void
+  abort(): void
+  onresult: ((e: {results: ArrayLike<ArrayLike<{transcript: string}>>}) => void) | null
+  onerror: ((e: {error: string}) => void) | null
+  onend: (() => void) | null
+}
+const recognizerClass = () => {
+  const w = window as unknown as {SpeechRecognition?: new () => Recognizer; webkitSpeechRecognition?: new () => Recognizer}
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition
+}
+const NO_VOICE = 'Voice input is not available in this browser'
+const VOICE_REFUSED = 'Voice input needs the microphone, and it was refused'
+const VOICE_OFFLINE = 'Voice input could not reach the speech service'
+const VOICE_SILENT = 'Voice input heard nothing'
+// The language a recognizer was asked for, by its English name ('Danish'), else its tag as given.
+const languageName = (tag: string) => {
+  try {
+    return new Intl.DisplayNames(['en'], {type: 'language'}).of(tag) ?? tag
+  } catch {
+    return tag
+  }
+}
 
 /** Why a pick was not all taken: one sentence per reason, naming every file it refused, in the order
  *  first met, so no refusal of a pick hides another. */
 const REASONS = {
   kind: ['is not a picture, a text file or a PDF', 'are not pictures, text files or PDFs'],
+  // A HEIC or SVG is a picture, just not one BarkBot sends: said so, never "not a picture".
+  picture: ['is a picture BarkBot cannot send: PNG, JPEG, GIF or WebP only', 'are pictures BarkBot cannot send: PNG, JPEG, GIF or WebP only'],
   big: ['is over 3 MB', 'are over 3 MB'],
   empty: ['is empty', 'are empty'],
   unread: ['could not be read', 'could not be read'],
@@ -46,8 +84,9 @@ const base64 = (f: File) =>
  *  composer while oracle-ask-choice waits; a placeholder is drawn, not read by Gate A); else whom you write to. */
 export const placeholderFor = (bot: string, ask?: {questions?: unknown[]} | null) => (ask?.questions?.length ? 'Type your answer, or talk about something else' : bot ? `Message ${bot}` : 'Message')
 
-/** Where a gate scene's composer starts: words typed, and what waits to go with them. */
-export type ComposerStart = {draft?: string; pictures?: Picture[]; files?: WaitingFile[]; line?: string}
+/** Where a gate scene's composer starts: words typed, and what waits to go with them.
+ *  `focus`: the box takes focus with the caret after the words (unsent words read back after a reload). */
+export type ComposerStart = {draft?: string; pictures?: Picture[]; files?: WaitingFile[]; line?: string; focus?: boolean}
 
 /** Sends what the box holds. It may answer why nothing was sent (a file refused, a computer that cannot take
  *  files): the box then shows that in a plain line and gets its draft back. An empty answer ('') says nothing
@@ -60,8 +99,13 @@ const sameAll = (a: {name: string; data?: string}[], b: {name: string; data?: st
 const holds = (a: Held, b: Held) => a.text === b.text && sameAll(a.pictures, b.pictures) && sameAll(a.files, b.files)
 
 /** `beside`: the line a send's line becomes while the box holds anything but what that send was
- *  (its words, pictures and files, exactly): Enter would then send something else. */
-export function Composer({placeholder, onSend, disabled, start, beside}: {placeholder: string; onSend?: OnSend; disabled?: boolean; start?: ComposerStart; beside?: (why: string) => string}) {
+ *  (its words, pictures and files, exactly): Enter would then send something else.
+ *  `onDraft`: told what the box holds when it goes (another bot picked), or null if it is empty.
+ *  `onWords`: told the box's words each time they change ('' once sent or emptied). */
+// `sendWithCmd` (Settings > General, Send with ⌘↵): Enter adds a line and Command+Enter sends.
+// `spellCheck` false (Check spelling while typing off): Prompt is not spell checked.
+// `wordsOnly` (the picture viewer's box): it sends words alone, so it takes no picture or file.
+export function Composer({placeholder, onSend, disabled, wordsOnly, start, beside, onDraft, onWords, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat}: {placeholder: string; onSend?: OnSend; disabled?: boolean; wordsOnly?: boolean; start?: ComposerStart; beside?: (why: string) => string; onDraft?: (draft: ComposerStart | null) => void; onWords?: (words: string) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean}) {
   const box = useRef<HTMLDivElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState(!!start?.draft)
@@ -83,11 +127,36 @@ export function Composer({placeholder, onSend, disabled, start, beside}: {placeh
   // The box's words as a send takes them.
   const [words, setWords] = useState(start?.draft?.trim() ?? '')
   const read = (el: HTMLElement) => el.innerText.replace(/\n+$/, '').trim()
+  // What the box holds now, for onDraft when it goes: a sent or emptied box tells null.
+  const holding = useRef<ComposerStart>({})
+  holding.current = {draft: words, pictures, files}
+  const tell = useRef(onDraft)
+  tell.current = onDraft
+  useEffect(
+    () => () => {
+      const {draft: d, pictures: p = [], files: f = []} = holding.current
+      tell.current?.(d || p.length || f.length ? {draft: d || undefined, pictures: p, files: f} : null)
+    },
+    [],
+  )
+  // Each change of the words, never the start's own: a box that starts empty tells nothing.
+  const toldWords = useRef(words)
+  const tellWords = useRef(onWords)
+  tellWords.current = onWords
+  useEffect(() => {
+    if (words === toldWords.current) return
+    toldWords.current = words
+    tellWords.current?.(words)
+  }, [words])
   const said = refused && about && beside && !holds(about, {text: words, pictures, files}) ? beside(refused) : refused
   // Why the last pick was not all taken (a file refused, four at most). It is said beside a send's
   // line, never in its place: after a send with no answer that line is the only word that it may have
   // gone (task-e1fc137f265fbe22).
   const [note, setNote] = useState<string | null>(null)
+  // Dictation: the recognizer listening now, and why it could not listen (no recognizer, no microphone).
+  const recognizer = useRef<Recognizer | null>(null)
+  const [listening, setListening] = useState(false)
+  const [voiceLine, setVoiceLine] = useState<string | null>(null)
   // The refusals the note names, kept across picks still being read: a late refusal of an earlier
   // pick joins the later pick's, never writes over it, and a pick that starts while another is read
   // keeps what that one refused already. `reading`: how many picks are being read now.
@@ -102,11 +171,13 @@ export function Composer({placeholder, onSend, disabled, start, beside}: {placeh
   // four at most, still saying what it said before, and Enter sends nothing until some are taken out.
   const over = pictures.length + files.length > MAX_ATTACHMENTS
   // Four at most (once, if the note does not say it already), then the pick's note, then the send's line.
-  const shown = [over && !note?.includes(FOUR_AT_MOST) ? FOUR_AT_MOST : null, note, said].filter(Boolean).join('. ') || null
+  const shown = [over && !note?.includes(FOUR_AT_MOST) ? FOUR_AT_MOST : null, voiceLine, note, said].filter(Boolean).join('. ') || null
   // Each send's number. What comes back unsent goes after what came back from an earlier send and
   // before what came back from a later one, so two sends on their way at once read back in the order
   // they were sent, whichever answer comes first; what was typed or attached since stays after them.
   const sends = useRef(0)
+  // The words of the last message sent from this box: Up in an empty box brings them back to edit.
+  const lastSent = useRef('')
   const unsentFrom = useRef(new WeakMap<object, number>())
   const back = <T extends object>(now: T[], sent: T[], n: number): T[] => {
     sent.forEach((x) => unsentFrom.current.set(x, n))
@@ -125,6 +196,11 @@ export function Composer({placeholder, onSend, disabled, start, beside}: {placeh
     const p = document.createElement('p')
     p.textContent = start.draft
     el.replaceChildren(p)
+    if (!start.focus) return
+    el.focus()
+    const sel = window.getSelection()
+    sel?.selectAllChildren(el)
+    sel?.collapseToEnd()
   }, [])
   // A restored paragraph split by an edit inside it (a typed or pasted line break, a pasted paragraph)
   // gives the paragraphs that edit makes its send's number, so the words that came back from one send
@@ -152,30 +228,47 @@ export function Composer({placeholder, onSend, disabled, start, beside}: {placeh
       el.removeEventListener('input', after)
     }
   }, [])
-  // A disabled box (the picture viewer's) never takes Attach files: only the box that can send does.
+  // The picture viewer's box never takes Attach files: only the box that can send them does.
   useEffect(() => {
-    if (disabled) return
+    if (disabled || wordsOnly) return
     const open = () => chooser.current?.click()
     window.addEventListener(ATTACH_EVENT, open)
     return () => window.removeEventListener(ATTACH_EVENT, open)
-  }, [disabled])
-  // A file dropped beside the box is ignored: the browser would otherwise open it in the tab and
-  // leave the page, losing the draft and the open conversation.
+  }, [disabled, wordsOnly])
+  // A file dropped anywhere on the conversation (main.convo: transcript, header) waits here as one
+  // dropped on the box does, with the same refusals. Elsewhere (rail, details panel, picture viewer)
+  // it is ignored: the browser would otherwise open it in the tab and leave the page, losing the
+  // draft and the open conversation. The box's own drop (React, at the document) runs first and
+  // marks the event taken, so a drop on the box is added once.
+  const wrap = useRef<HTMLDivElement>(null)
+  const dropped = useRef<(files: File[]) => void>(() => {})
+  dropped.current = (files) => void add(files)
   useEffect(() => {
     const ignore = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault() }
+    const drop = (e: DragEvent) => {
+      if (!e.dataTransfer?.types.includes('Files')) return
+      const taken = e.defaultPrevented
+      e.preventDefault()
+      const convo = wrap.current?.closest('main.convo')
+      if (taken || !convo || !(e.target instanceof Node) || !convo.contains(e.target)) return
+      const files = [...e.dataTransfer.files]
+      if (files.length) dropped.current(files)
+    }
     window.addEventListener('dragover', ignore)
-    window.addEventListener('drop', ignore)
+    window.addEventListener('drop', drop)
     return () => {
       window.removeEventListener('dragover', ignore)
-      window.removeEventListener('drop', ignore)
+      window.removeEventListener('drop', drop)
     }
   }, [])
   // Pictures, text files and PDFs: what Barkpark stores for a conversation. Anything else is
   // refused here, with the reason, instead of failing after the send.
   const add = async (picked: File[]) => {
-    // A box that cannot send (the picture viewer's) takes no file from a drop or paste either, as it
-    // takes no Attach files: a chip or refusal there could never be sent. The event is still stopped.
-    if (disabled || !onSend) return
+    // A box that cannot send files (the picture viewer's) takes none from a drop or paste either, as
+    // it takes no Attach files: a chip there could never be sent. The event is still stopped, so the
+    // line says why nothing was added (cleared by the next keystroke).
+    if (wordsOnly && !disabled && picked.length) return setNote(WORDS_ONLY)
+    if (disabled || wordsOnly || !onSend) return
     // A send's line stays, and turns (the box changes); a refusal from an earlier pick goes, once
     // no pick is still being read.
     if (!reading.current) unsay()
@@ -199,7 +292,8 @@ export function Composer({placeholder, onSend, disabled, start, beside}: {placeh
     }
     for (const f of picked) {
       const picture = PICTURE_TYPES.includes(f.type)
-      if (!picture && !FILE_TYPES.test(f.type)) refuse('kind', f.name)
+      if (!picture && f.type.startsWith('image/')) refuse('picture', f.name)
+      else if (!picture && !FILE_TYPES.test(f.type) && !isTextName(f.name)) refuse('kind', f.name)
       else if (f.size > MAX_BYTES) refuse('big', f.name)
       else if (!f.size) refuse('empty', f.name)
       else if (full()) refuse('four', f.name)
@@ -224,7 +318,107 @@ export function Composer({placeholder, onSend, disabled, start, beside}: {placeh
       }
     }
   }
+  // A second press or leaving Prompt stops listening and keeps what was heard (late final words still
+  // land); Enter or a send aborts it, so nothing heard after lands in the emptied box.
+  const stopVoice = (how: 'stop' | 'abort' = 'stop') => {
+    const r = recognizer.current
+    if (!r) return
+    recognizer.current = null
+    setListening(false)
+    r[how]()
+  }
+  useEffect(() => () => recognizer.current?.abort(), [])
+  // ⌘D does what a press on Start voice input does; held past half a second it listens until let go
+  // (push to talk). Repeats, an input method's keys, an open dialog, menu or list, and a box that
+  // cannot send do nothing. A Mac sends no D keyup while ⌘ is down, so letting go of ⌘ ends it too.
+  const voiceKeys = useRef<{startVoice: () => void; stopVoice: () => void; can: boolean}>({startVoice: () => {}, stopVoice: () => {}, can: false})
+  voiceKeys.current = {startVoice: () => startVoice(), stopVoice: () => stopVoice(), can: !!onSend && !disabled}
+  useEffect(() => {
+    let heldSince: number | null = null
+    const isD = (e: KeyboardEvent) => e.code === 'KeyD' || e.key.toLowerCase() === 'd'
+    const down = (e: KeyboardEvent) => {
+      if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.isComposing || e.defaultPrevented || !isD(e)) return
+      const v = voiceKeys.current
+      if (!v.can || document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
+      e.preventDefault() // the browser's bookmark shortcut never runs
+      if (e.repeat) return
+      heldSince = null
+      if (recognizer.current) return v.stopVoice()
+      v.startVoice()
+      if (recognizer.current) heldSince = performance.now()
+    }
+    const up = (e: KeyboardEvent) => {
+      if (heldSince === null || !(isD(e) || e.key === 'Meta')) return
+      const long = performance.now() - heldSince > 500
+      heldSince = null
+      if (long) voiceKeys.current.stopVoice()
+    }
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+    }
+  }, [])
+  const startVoice = () => {
+    const el = box.current
+    if (!el || !onSend || disabled) return
+    const Rec = recognizerClass()
+    if (!Rec) return setVoiceLine(NO_VOICE)
+    setVoiceLine(null)
+    // Heard words go after what is typed: at the end of the last paragraph, or in a new one in an
+    // empty box (put in at the first word, so the placeholder stays until then).
+    const last = el.lastChild
+    const into = el.innerText.trim() ? (last instanceof HTMLElement && /^(P|DIV)$/.test(last.tagName) ? last : el) : null
+    const fresh = into ? null : document.createElement('p')
+    const gap = into && !/\s$/.test(into.textContent ?? '') ? ' ' : ''
+    const spoken = document.createTextNode('')
+    ;(into ?? (fresh as HTMLElement)).appendChild(spoken)
+    let placed = !!into
+    const r = new Rec()
+    r.continuous = true
+    r.interimResults = true
+    // The open bot's Voice chat language (its BCP-47 tag); none (Auto-detect) keeps the browser's.
+    r.lang = lang || navigator.language
+    r.onresult = (e) => {
+      const heard = Array.from(e.results, (x) => x[0]?.transcript ?? '').join('').trim()
+      if (!placed && fresh && heard) {
+        if (el.innerText.trim()) el.append(fresh)
+        else el.replaceChildren(fresh)
+        placed = true
+      }
+      if (!el.contains(spoken)) return // the words were sent or taken out meanwhile
+      spoken.data = heard ? gap + heard : ''
+      setDraft(!!el.innerText.trim())
+      setWords(read(el))
+    }
+    r.onerror = (e) => {
+      // Each reason the browser gives says why listening ended; 'aborted' is a stop we asked for.
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed' || e.error === 'audio-capture') setVoiceLine(VOICE_REFUSED)
+      else if (e.error === 'network') setVoiceLine(VOICE_OFFLINE)
+      else if (e.error === 'no-speech') setVoiceLine(VOICE_SILENT)
+      else if (e.error === 'language-not-supported') setVoiceLine(`Voice input cannot listen in ${languageName(r.lang)} in this browser`)
+    }
+    r.onend = () => {
+      if (recognizer.current !== r) return
+      recognizer.current = null
+      setListening(false)
+    }
+    try {
+      r.start()
+    } catch {
+      return setVoiceLine(NO_VOICE)
+    }
+    recognizer.current = r
+    setListening(true)
+    // Listening follows Prompt: the caret goes to its end, so leaving Prompt stops it.
+    el.focus()
+    const sel = window.getSelection()
+    sel?.selectAllChildren(el)
+    sel?.collapseToEnd()
+  }
   const submit = async () => {
+    stopVoice('abort')
     const el = box.current
     if (!el || !onSend || disabled) return
     const text = read(el)
@@ -234,6 +428,7 @@ export function Composer({placeholder, onSend, disabled, start, beside}: {placeh
     setDraft(false)
     const sent = {pictures, files}
     const n = ++sends.current
+    if (text) lastSent.current = text
     setPictures([])
     setFiles([])
     setWords('')
@@ -265,14 +460,14 @@ export function Composer({placeholder, onSend, disabled, start, beside}: {placeh
   }
   const waiting = pictures.length > 0 || files.length > 0
   return (
-    <div className="composer-wrap">
+    <div className="composer-wrap" ref={wrap}>
       {shown && (
         // Why a file was not taken, above the box so the box itself never moves.
         <div className="composer-refused">
           <span className="picture-refused" role="alert">{shown}</span>
         </div>
       )}
-      <input ref={chooser} type="file" accept={[...PICTURE_TYPES, 'text/*', 'application/pdf', '.txt', '.md', '.csv', '.json', '.log', '.pdf', '.yaml', '.yml', '.toml', '.sh', '.sql', '.xml', '.js'].join(',')} multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = '' }} />
+      <input ref={chooser} type="file" accept={[...PICTURE_TYPES, 'text/*', 'application/pdf', '.pdf', ...TEXT_EXTENSIONS.map((x) => `.${x}`)].join(',')} multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = '' }} />
       <div
         className={`composer${waiting ? ' waiting' : ''}`}
         // A picture or file dropped on the box waits as a picked one does.
@@ -294,6 +489,7 @@ export function Composer({placeholder, onSend, disabled, start, beside}: {placeh
           aria-multiline="true"
           contentEditable
           suppressContentEditableWarning
+          spellCheck={spellCheck === false ? false : undefined}
           data-placeholder={placeholder}
           onInput={(e) => {
             const el = e.currentTarget
@@ -302,21 +498,56 @@ export function Composer({placeholder, onSend, disabled, start, beside}: {placeh
             setDraft(!!el.innerText.trim())
             setWords(read(el))
           }}
+          onBlur={() => stopVoice()}
           onPaste={(e) => {
-            // A pasted picture or file is attached; pasted words go in as words.
+            // A pasted picture or file is attached; pasted words go in as plain words at the caret, never
+            // with the copied page's fonts, colours, links or pictures, so the box shows what is sent.
+            // Copied spreadsheet cells carry their words and a picture of the cells: the words go in. A
+            // file copied in Finder carries only its name as words, so it is still attached.
+            e.preventDefault()
             const files = [...e.clipboardData.files]
-            if (files.length) { e.preventDefault(); void add(files) }
+            const text = e.clipboardData.getData('text/plain')
+            const names = files.map((f) => f.name)
+            const justNames = text.split(/\r\n|\r|\n/).every((l) => !l.trim() || names.some((n) => l.trim() === n || l.trim().endsWith(`/${n}`)))
+            if (files.length && justNames) { void add(files); return }
+            if (text) document.execCommand('insertText', false, text)
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            if (wordsOnly && note === WORDS_ONLY) setNote(null)
+            // Escape while dictating stops listening as a second press does (the words stay) and is
+            // taken, so Shell's Escape leaves the details panel open.
+            if (e.key === 'Escape' && !e.nativeEvent.isComposing && recognizer.current) {
+              e.preventDefault()
+              stopVoice()
+              return
+            }
+            // Shift+Enter always adds a line; with Send with ⌘↵ on, so does a plain Enter.
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (!sendWithCmd || e.metaKey)) {
               e.preventDefault()
               submit()
+            }
+            // Up in an empty box with nothing waiting brings back the last sent words, caret at the end;
+            // a box holding words moves the caret as before.
+            if (e.key === 'ArrowUp' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.nativeEvent.isComposing && !recognizer.current &&
+              lastSent.current && !pictures.length && !files.length && !e.currentTarget.innerText.trim()) {
+              e.preventDefault()
+              const el = e.currentTarget
+              const p = document.createElement('p')
+              p.textContent = lastSent.current
+              el.replaceChildren(p)
+              setDraft(true)
+              setWords(read(el))
+              const sel = window.getSelection()
+              sel?.selectAllChildren(el)
+              sel?.collapseToEnd()
             }
           }}
         />
         <Round
           label="Start voice input"
           area="mic"
+          pressed={listening || undefined}
+          onClick={() => (recognizer.current ? stopVoice() : startVoice())}
           tip={
             <>
               Click or hold <Keys keys={['⌘', 'D']} /> to dictate
@@ -325,8 +556,9 @@ export function Composer({placeholder, onSend, disabled, start, beside}: {placeh
         >
           <Icon d="M8 2.5a2 2 0 0 1 2 2v3a2 2 0 0 1-4 0v-3a2 2 0 0 1 2-2zM4.5 7.5a3.5 3.5 0 0 0 7 0M8 11v2" />
         </Round>
-        {/* "Send message" while there is something to send (0.79.3 traces: the label flips at 35 ms; 1.0.3 the same). */}
-        <Round label={ready ? 'Send message' : 'Start voice chat'} area="send" tip={ready ? undefined : 'Start voice chat'} voice onClick={ready ? submit : undefined}>
+        {/* "Send message" while there is something to send (0.79.3 traces: the label flips at 35 ms; 1.0.3 the same).
+            Start voice chat (`onVoiceChat`) turns reading the bot's replies aloud on and off; `voiceChat`: on. */}
+        <Round label={ready ? 'Send message' : 'Start voice chat'} area="send" tip={ready ? undefined : 'Start voice chat'} voice pressed={!ready && voiceChat ? true : undefined} onClick={ready ? submit : onVoiceChat}>
           <span className={`swap${ready ? ' on' : ''}`}>
             <Icon d="M3 6.5v3M5.5 4.5v7M8 3v10M10.5 5v6M13 6.5v3" />
             <Icon d="M8 13V3M3.5 7.5L8 3l4.5 4.5" />
@@ -337,11 +569,11 @@ export function Composer({placeholder, onSend, disabled, start, beside}: {placeh
   )
 }
 
-function Round({label, area, tip, voice, popup, onClick, children}: {label: string; area: string; tip?: ReactNode; voice?: boolean; popup?: 'menu'; onClick?: () => void; children: ReactNode}) {
-  const h = useHover()
+function Round({label, area, tip, voice, popup, pressed, onClick, children}: {label: string; area: string; tip?: ReactNode; voice?: boolean; popup?: 'menu'; pressed?: boolean; onClick?: () => void; children: ReactNode}) {
+  const h = useHover({focus: true})
   return (
     <>
-      <button className={`round round-${area}${voice ? ' voice' : ''}`} aria-label={label} aria-haspopup={popup} onMouseDown={(e) => e.preventDefault()} onClick={onClick} {...h.on}>
+      <button className={`round round-${area}${voice ? ' voice' : ''}`} aria-label={label} aria-haspopup={popup} aria-pressed={pressed} onMouseDown={(e) => e.preventDefault()} onClick={onClick} {...h.on}>
         {children}
       </button>
       {tip && <Tooltip box={h.box}>{tip}</Tooltip>}

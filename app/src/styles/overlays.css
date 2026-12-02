@@ -67,6 +67,8 @@
 .new-bot-preview { align-self: center; width: 96px; height: 96px; display: grid; place-items: center; }
 .shape { fill: currentColor; }
 .new-bot-name { height: 35px; width: 100%; padding: 0 12px; border: 0.5px solid var(--wash-10); border-radius: 8px; font-size: 13px; line-height: 18px; outline: none; }
+/* A typed name another bot already has: a quiet line under the field (ours; the oracle has none). */
+.new-bot-same { margin-top: -8px; font-size: 12px; line-height: 16px; color: var(--ink-64); }
 .new-bot-looks { display: flex; flex-direction: column; gap: 12px; }
 .shapes { padding: 6px 0; display: flex; flex-direction: column; gap: 8px; }
 .shape-row { display: flex; justify-content: center; gap: 8px; }
@@ -77,6 +79,10 @@
 .swatch { width: 32px; height: 32px; border: 1px solid transparent; border-radius: 50%; display: grid; place-items: center; color: rgb(255 255 255); }
 .swatch > span { width: 24px; height: 24px; border-radius: 50%; }
 .swatch[aria-pressed='true'] > span { box-shadow: rgb(31 31 31) 0 0 0 3px, rgb(245 245 245 / 0.22) 0 0 0 4px; }
+/* Forced colours drop the ring's shadow and the shape's wash: the picked one is outlined instead. */
+@media (forced-colors: active) {
+  .swatch[aria-pressed='true'], .shape-btn[aria-pressed='true'] { outline: 2px solid Highlight; outline-offset: 1px; }
+}
 .dialog-foot { border-top: 0.5px solid var(--wash-10); padding: 12px; display: flex; justify-content: flex-end; gap: 8px; }
 .pill { height: 32px; padding: 0 12px; border-radius: 9999px; font-size: 14px; line-height: 20px; letter-spacing: 0.14px; background: var(--wash-04); color: var(--ink); box-shadow: color(srgb 0.960784 0.960784 0.960784 / 0.15) 0 0 0 0.5px inset; }
 .pill.primary:disabled { background: rgb(245 245 245 / 0.13); color: color(srgb 0.960784 0.960784 0.960784 / 0.3); box-shadow: color(srgb 0.960784 0.960784 0.960784 / 0.045) 0 0 0 0.5px inset; }

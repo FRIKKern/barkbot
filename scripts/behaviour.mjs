@@ -20,28 +20,171 @@ import { path } from './lib/data.mjs';
 import { queueProbe } from './lib/queue-probe.mjs';
 import { overlayKeys } from './lib/overlay-keys.mjs';
 import { panelCurve } from './lib/panel-curve.mjs';
-import { cmdHints } from './lib/cmd-hints.mjs';
+import { panelStill } from './lib/panel-still.mjs';
+import { cmdHints, cmdHintsTen } from './lib/cmd-hints.mjs';
+import { cmdSwitch } from './lib/cmd-switch.mjs';
+import { newBotSameName } from './lib/new-bot-same-name.mjs';
+import { railNewTab } from './lib/rail-new-tab.mjs';
+import { railArrows } from './lib/rail-arrows.mjs';
+import { panelKept } from './lib/panel-kept.mjs';
+import { draftKept } from './lib/draft-kept.mjs';
+import { wordsReload } from './lib/words-reload.mjs';
 import { newBotHides } from './lib/new-bot-hides.mjs';
+import { modalTab } from './lib/modal-tab.mjs';
+import { blankNames } from './lib/blank-name.mjs';
 import { pickerPick } from './lib/picker-pick.mjs';
+import { voiceName } from './lib/voice-name.mjs';
+import { speedReset } from './lib/speed-reset.mjs';
+import { languagePage } from './lib/language-page.mjs';
+import { voiceArrows } from './lib/voice-arrows.mjs';
 import { avatarPencil } from './lib/avatar-pencil.mjs';
+import { avatarTabs } from './lib/avatar-tabs.mjs';
+import { avatarFocus } from './lib/avatar-focus.mjs';
+import { looksGroups } from './lib/looks-groups.mjs';
+import { looksArrows } from './lib/looks-arrows.mjs';
 import { librarySearch } from './lib/library-search.mjs';
+import { detailsTabs } from './lib/details-tabs.mjs';
+import { panelEscape } from './lib/panel-escape.mjs';
+import { panelFocus } from './lib/panel-focus.mjs';
+import { previewKeys } from './lib/preview-keys.mjs';
+import { focusTips } from './lib/focus-tips.mjs';
+import { tipEscape } from './lib/tip-escape.mjs';
+import { settingsOpens } from './lib/settings-opens.mjs';
+import { settingsOpenApps } from './lib/settings-open-apps.mjs';
+import { settingsEmpty } from './lib/settings-empty.mjs';
+import { settingsArrows } from './lib/settings-arrows.mjs';
+import { forcedColors } from './lib/forced-colors.mjs';
+import { connectFilter } from './lib/connect-filter.mjs';
+import { connectCategorySearch } from './lib/connect-category-search.mjs';
+import { connectEscape } from './lib/connect-escape.mjs';
+import { connectCats } from './lib/connect-cats.mjs';
 import { panelNarrow } from './lib/panel-narrow.mjs';
 import { popupOpens } from './lib/popup-opens.mjs';
 import { railMain } from './lib/rail-main.mjs';
+import { prefsShape } from './lib/prefs-shape.mjs';
+import { railMany } from './lib/rail-many.mjs';
+import { pillLongName } from './lib/pill-long-name.mjs';
+import { railReads } from './lib/rail-reads.mjs';
+import { tabTitle } from './lib/tab-title.mjs';
+import { railPreview } from './lib/rail-preview.mjs';
+import { previewTable } from './lib/preview-table.mjs';
+import { previewTail } from './lib/preview-tail.mjs';
+import { previewCut } from './lib/preview-cut.mjs';
+import { otherBotNotify } from './lib/other-bot-notify.mjs';
+import { previewEdge } from './lib/preview-edge.mjs';
+import { botLooks } from './lib/bot-looks.mjs';
+import { accentColour } from './lib/accent-colour.mjs';
+import { previewFace } from './lib/preview-face.mjs';
+import { avatarSave } from './lib/avatar-save.mjs';
+import { voiceKept } from './lib/voice-kept.mjs';
+import { voiceUnread } from './lib/voice-unread.mjs';
+import { voiceShort } from './lib/voice-short.mjs';
 import { renameReach } from './lib/rename-reach.mjs';
-import { createOnce } from './lib/create-once.mjs';
+import { renameCleanup } from './lib/rename-cleanup.mjs';
+import { nameLength } from './lib/name-length.mjs';
+import { createOnce, enterCreates } from './lib/create-once.mjs';
+import { newBotDraft } from './lib/new-bot-draft.mjs';
 import { createLost } from './lib/create-lost.mjs';
 import { retryAdopt } from './lib/retry-adopt.mjs';
 import { shiftEnter } from './lib/shift-enter.mjs';
+import { promptRecall } from './lib/prompt-recall.mjs';
+import { longDraft } from './lib/long-draft.mjs';
+import { voiceInput } from './lib/voice-input.mjs';
+import { voiceErrors } from './lib/voice-errors.mjs';
+import { voicePreview } from './lib/voice-preview.mjs';
+import { voicePlaying } from './lib/voice-playing.mjs';
+import { voicePreviewVoice } from './lib/voice-preview-voice.mjs';
+import { voiceLanguage } from './lib/voice-language.mjs';
+import { dictateKeys } from './lib/dictate-keys.mjs';
+import { settingsApply } from './lib/settings-apply.mjs';
+import { settingsCoalesce } from './lib/settings-coalesce.mjs';
 import { quietStream } from './lib/quiet-stream.mjs';
+import { turnEnds } from './lib/turn-ends.mjs';
+import { toolWords } from './lib/tool-words.mjs';
 import { settingsLive } from './lib/settings-live.mjs';
+import { settingsDevice } from './lib/settings-device.mjs';
+import { settingsAgo } from './lib/settings-ago.mjs';
 import { PINNED_VERSION } from './lib/pinned-version.mjs';
 import { timeRows } from './lib/time-rows.mjs';
+import { replyMarkdown } from './lib/reply-markdown.mjs';
+import { replyTable } from './lib/reply-table.mjs';
+import { replyHeadings } from './lib/reply-headings.mjs';
+import { replyDeepHeadings } from './lib/reply-deep-headings.mjs';
+import { replyQuote } from './lib/reply-quote.mjs';
+import { replyEmphasis } from './lib/reply-emphasis.mjs';
+import { replyNestedList } from './lib/reply-nested-list.mjs';
+import { replyTasks } from './lib/reply-tasks.mjs';
+import { copyCode } from './lib/copy-code.mjs';
+import { touchCopy } from './lib/touch-copy.mjs';
+import { copyNoNames } from './lib/copy-no-names.mjs';
+import { jumpLatest } from './lib/jump-latest.mjs';
+import { printAll } from './lib/print-all.mjs';
+import { lineOverJump } from './lib/line-over-jump.mjs';
 import { fileNumbers } from './lib/file-numbers.mjs';
+import { fileNumbersTaken } from './lib/file-numbers-taken.mjs';
+import { fileNumbersEverywhere } from './lib/file-numbers-everywhere.mjs';
+import { fileNameSafe } from './lib/file-name-safe.mjs';
+import { sourceFiles } from './lib/source-files.mjs';
+import { waitingRows } from './lib/waiting-rows.mjs';
 import { openFiles } from './lib/open-files.mjs';
 import { ownSessionDoors, ownSessionComposer, ownFleet } from './lib/own-session.mjs';
-import { pictureViewer, pictureTwice } from './lib/picture-viewer.mjs';
+import { fileBadId } from './lib/file-bad-id.mjs';
+import { fleetCursor } from './lib/fleet-cursor.mjs';
+import { fnShapes } from './lib/fn-shapes.mjs';
+import { unreachableLine } from './lib/unreachable-line.mjs';
+import { createShape } from './lib/create-shape.mjs';
+import { uploadShape } from './lib/upload-shape.mjs';
+import { hostsUnread } from './lib/hosts-unread.mjs';
+import { pictureViewer, pictureTwice, pictureLongName, pictureNoName, pictureZoom } from './lib/picture-viewer.mjs';
+import { viewerChecker } from './lib/viewer-checker.mjs';
+import { viewerBroken } from './lib/viewer-broken.mjs';
+import { zoomMiddle } from './lib/zoom-middle.mjs';
+import { pictureName } from './lib/picture-name.mjs';
+import { waitingViewer } from './lib/waiting-viewer.mjs';
+import { removeFocus } from './lib/remove-focus.mjs';
+import { viewerEnds } from './lib/viewer-ends.mjs';
+import { viewerAnnounce } from './lib/viewer-announce.mjs';
+import { waitingFileOpen } from './lib/waiting-file-open.mjs';
+import { dropAnywhere } from './lib/drop-anywhere.mjs';
+import { pastePlain } from './lib/paste-plain.mjs';
+import { pasteCells } from './lib/paste-cells.mjs';
+import { libraryItems } from './lib/library-items.mjs';
+import { libraryArrows } from './lib/library-arrows.mjs';
+import { shareCopy } from './lib/share-copy.mjs';
+import { shareStatus } from './lib/share-status.mjs';
+import { shareRich } from './lib/share-rich.mjs';
+import { headerThrough } from './lib/header-through.mjs';
+import { shareFallback } from './lib/share-fallback.mjs';
+import { openWork } from './lib/open-work.mjs';
+import { openWorkRefs } from './lib/open-work-refs.mjs';
+import { openWorkOne } from './lib/open-work-one.mjs';
+import { openWorkMore } from './lib/open-work-more.mjs';
 import { streamReopen } from './lib/stream-reopen.mjs';
+import { streamNotEvents } from './lib/stream-not-events.mjs';
+import { streamRetry } from './lib/stream-retry.mjs';
+import { computerWorking } from './lib/computer-working.mjs';
+import { statusHidden } from './lib/status-hidden.mjs';
+import { suggestedHide } from './lib/suggested-hide.mjs';
+import { replyNotify } from './lib/reply-notify.mjs';
+import { askNotifyFocus } from './lib/ask-notify-focus.mjs';
+import { notifyCloseFocus } from './lib/notify-close-focus.mjs';
+import { voiceChat } from './lib/voice-chat.mjs';
+import { voiceChatVoice } from './lib/voice-chat-voice.mjs';
+import { speakEmoji } from './lib/speak-emoji.mjs';
+import { speakTable } from './lib/speak-table.mjs';
+import { botAddress } from './lib/bot-address.mjs';
+import { fleetFrames } from './lib/fleet-frames.mjs';
+import { fleetRetry } from './lib/fleet-retry.mjs';
+import { fleetNotEvents } from './lib/fleet-not-events.mjs';
+import { fleetWake } from './lib/fleet-wake.mjs';
+import { fleetTabs } from './lib/fleet-tabs.mjs';
+import { fleetOneRead } from './lib/fleet-one-read.mjs';
+import { askLetters } from './lib/ask-letters.mjs';
+import { answerBound } from './lib/answer-bound.mjs';
+import { askArrows } from './lib/ask-arrows.mjs';
+import { askMissing } from './lib/ask-missing.mjs';
+import { askPlan } from './lib/ask-plan.mjs';
+import { askDetail } from './lib/ask-detail.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : null);
@@ -65,7 +208,7 @@ process.on('SIGINT', () => process.exit(130));
 // sessions, the per-account prefs that hold the bots) and keeps every write, so the rules can count them.
 // stub.sessions is every session Barkpark holds; its list answers fewer (below). stub.fail makes one
 // pref call fail: 'GET barkbot.bots' → 500; stub.failShow (session id, or '*' for every one → status) makes a session's own read fail. stub.to is the session each message or answer went to.
-const stub = { tokenId: 'tok-ours', failToken: 0, tokenReads: 0, failHosts: false, hostsDelay: 0, hostsHeld: 0, bodies: [], quiet: false, quietOpened: [], quietBytes: new Map(), noFolders: false, unsupported: false, prefs: new Map(), reads: 0, writes: [], opened: [], other: [], hosts: [], sessions: [], answers: [], choices: [], streams: [], rows: [], rowsBy: new Map(), fleet: null, stateBy: new Map(), fleets: [], fleetOpens: 0, refuseFleet: 0, fleetRefused: 0, uploads: [], sent: [], pictures: new Map(), refused: [], noFiles: false, createDelay: 0, holdSend: false, heldSends: [], holdAnswer: false, heldAnswers: [], idem: new Map(), keyed: [], replays: 0, inUse: 0, reuseNext: false, holdTake: false, holdDrop: false, holdUpload: false, heldUploads: [], slowNew: false, slow: new Set(), readDelay: 0, failCreate: false, failSend: false, failedSends: [], dropAnswer: false, afterTake: null, deafNew: false, deaf: new Set(), refuseStreams: 0, streamRefusals: 0, fail: new Map(), failShow: new Map(), hangPut: null, hung: [], readAs: new Map(), slowReads: 0, dropPatch: null, failAfterPatch: null, latePatch: null, holdShow: new Set(), heldShows: [], shown: [], made: [], to: [], readKeys: [] };
+const stub = { tokenId: 'tok-ours', failToken: 0, tokenReads: 0, failHosts: false, hostReads: 0, bodies: [], quiet: false, quietOpened: [], quietBytes: new Map(), noFolders: false, unsupported: false, prefs: new Map(), reads: 0, writes: [], opened: [], other: [], hosts: [], sessions: [], answers: [], choices: [], streams: [], rows: [], rowsBy: new Map(), fleet: null, stateBy: new Map(), fleets: [], fleetOpens: 0, refuseFleet: 0, fleetRefused: 0, jsonFleet: 0, fleetJsoned: 0, uploads: [], sent: [], pictures: new Map(), refused: [], noFiles: false, createDelay: 0, holdSend: false, heldSends: [], holdAnswer: false, heldAnswers: [], idem: new Map(), keyed: [], replays: 0, inUse: 0, reuseNext: false, holdTake: false, holdDrop: false, holdUpload: false, heldUploads: [], failUpload: 0, uploadFailures: 0, slowNew: false, slow: new Set(), readDelay: 0, failCreate: false, failSend: false, failedSends: [], dropAnswer: false, failApproval: 0, afterTake: null, deafNew: false, deaf: new Set(), refuseStreams: 0, streamRefusals: 0, holdHeaders: 0, headersHeld: 0, fail: new Map(), failShow: new Map(), hangPut: null, hung: [], readAs: new Map(), slowReads: 0, slowLists: 0, dropPatch: null, failAfterPatch: null, latePatch: null, holdShow: new Set(), heldShows: [], shown: [], fullReads: [], rowReads: [], made: [], to: [], readKeys: [] };
 // What Barkpark writes as created_by for a session this token makes (`madeBy` names another).
 const OURS = `api_token:${stub.tokenId}`;
 // The stand-in's side of a conversation's event stream: say an event to every open page.
@@ -158,6 +301,10 @@ await new Promise((ok) => httpServer((req, res) => {
         }
         land(); got(); h.pending?.(); return;
       }
+      // `slowSet` {key, field, ms}: the first set of `field` at `key` lands and is answered `ms` later
+      // (a slow first save); a set sent meanwhile, not waiting for it, lands first and is written over.
+      const ss = stub.slowSet;
+      if (isSet && ss?.key === key && !ss.taken && b.field === ss.field) { ss.taken = true; return void setTimeout(() => { land(); ss.landed = true; got(); }, ss.ms); }
       // A set is held by `createDelay` as a PUT is (both are record writes).
       if (isSet) { land(); return stub.createDelay ? setTimeout(got, stub.createDelay) : got(); }
       if (req.method === 'PUT') { stub.prefs.set(key, b.value); return stub.createDelay ? setTimeout(got, stub.createDelay) : got(); }
@@ -179,12 +326,12 @@ await new Promise((ok) => httpServer((req, res) => {
         return got();
       }
     }
-    // `failHosts`: Barkpark cannot list the computers (500). `hostsDelay` (ms): the next read answers
-    // the computers as they are now, that much later (one read only; stub.hostsHeld counts them).
+    // `failHosts`: Barkpark cannot list the computers (500); `hostReads` counts the reads. `slowLists`: the computers and the
+    // conversations lists each answer that many ms late (every other read answers at once).
     if (req.url.startsWith('/w/default/v1/chat-hosts')) {
+      stub.hostReads++;
       if (stub.failHosts) return json(500, { error: { code: 'internal', message: 'the stand-in fails this read' } });
-      if (stub.hostsDelay) { const hosts = stub.hosts, ms = stub.hostsDelay; stub.hostsDelay = 0; stub.hostsHeld++; return void setTimeout(() => json(200, { hosts }), ms); }
-      return json(200, { hosts: stub.hosts });
+      return stub.slowLists ? void setTimeout(() => json(200, { hosts: stub.hosts }), stub.slowLists) : json(200, { hosts: stub.hosts });
     }
     // As Barkpark (studio_chat.ex list_sessions): the list leaves out archived sessions and holds
     // only the 50 most recently active. A session's own read answers any session the admin token
@@ -193,13 +340,17 @@ await new Promise((ok) => httpServer((req, res) => {
     // Who the token is (auth_controller.ex token): its id is what a session's created_by names,
     // "api_token:<id>" (preview_links.ex actor_ref). `failToken`: that many reads answer 500.
     if (req.url === '/v1/auth/token' && req.method === 'GET') { stub.tokenReads++; if (stub.failToken > 0) { stub.failToken--; return json(500, { error: { code: 'internal', message: 'the stand-in fails this read' } }); } return json(200, { id: stub.tokenId, name: 'stand-in', kind: 'personal', permissions: ['admin'] }); }
-    if (req.url === '/v1/chat/sessions' && req.method === 'GET') return json(200, { sessions: listed() });
+    if (req.url === '/v1/chat/sessions' && req.method === 'GET') return stub.slowLists ? void setTimeout(() => json(200, { sessions: listed() }), stub.slowLists) : json(200, { sessions: listed() });
     if (/^\/v1\/chat\/sessions\/[^/?]+(\?.*)?$/.test(req.url) && req.method === 'GET') {
-      const id = decodeURIComponent(req.url.split('?')[0].split('/')[4]); stub.shown.push(id); const x = stub.sessions.find((y) => y.id === id);
+      const id = decodeURIComponent(req.url.split('?')[0].split('/')[4]); stub.shown.push(id); const asked = new URL(req.url, 'http://stand-in').searchParams.get('since'); if (asked === '0') stub.fullReads.push(id); if (asked !== null && asked.length < 16) stub.rowReads.push({ id, since: Number(asked) }); const x = stub.sessions.find((y) => y.id === id);
+      // A read of every row (?since=0) goes to stub.fullReads too; any read that asks for rows (a
+      // ?since= below NO_MESSAGES: a preview card's last message) goes to stub.rowReads with its since.
       // `holdShow`: a read of that session that Barkpark never answers (released by destroying it).
       if (stub.holdShow.has(id)) return void stub.heldShows.push(res);
       if (stub.failShow.has(id) || stub.failShow.has('*')) return json(stub.failShow.get(id) ?? stub.failShow.get('*'), { error: { code: 'internal', message: 'the stand-in fails this read' } });
-      return x ? json(200, { archived_at: null, bot_folder: null, created_by: OURS, ...x, messages: [] }) : json(404, { error: { code: 'not_found', message: 'chat session not found' } });
+      // Its stored rows after ?since= (rowsBy): none for no since or one past every row (NO_MESSAGES).
+      const since = Number(new URL(req.url, 'http://stand-in').searchParams.get('since') ?? NaN);
+      return x ? json(200, { archived_at: null, bot_folder: null, created_by: OURS, ...x, messages: (stub.rowsBy.get(id) ?? []).filter((r) => r.seq > since) }) : json(404, { error: { code: 'not_found', message: 'chat session not found' } });
     }
     // A new conversation on a computer, as Barkpark. `createDelay` holds the answer (Create's Creating…).
     if (req.url === '/v1/chat/sessions' && req.method === 'POST') {
@@ -213,8 +364,10 @@ await new Promise((ok) => httpServer((req, res) => {
       if (stub.deaf.has(req.url.split('/')[4])) { res.writeHead(503, { 'content-type': 'text/plain' }); return res.end('unavailable'); }
       // `refuseFleet`: that many fleet connects are answered 404 (the route passes the status on).
       if (req.url === '/v1/chat/events' && stub.refuseFleet > 0) { stub.refuseFleet--; stub.fleetRefused++; return json(404, { error: { code: 'not_found', message: 'the stand-in refused the fleet stream' } }); }
-      // `refuseStreams`: that many connects to a conversation's stream are refused (404), counted in streamRefusals.
-      if (req.url !== '/v1/chat/events' && stub.refuseStreams > 0) { stub.refuseStreams--; stub.streamRefusals++; return json(404, { error: { code: 'not_found', message: 'chat session not found' } }); }
+      // `jsonFleet`: that many fleet connects are answered 200 with a JSON body, not an event stream, counted in fleetJsoned.
+      if (req.url === '/v1/chat/events' && stub.jsonFleet > 0) { stub.jsonFleet--; stub.fleetJsoned++; return json(200, { error: { code: 'internal', message: 'the stand-in sent JSON for the fleet stream' } }); }
+      // `refuseStreams`: that many connects to a conversation's stream are refused (404, or `refuseStatus`), counted in streamRefusals.
+      if (req.url !== '/v1/chat/events' && stub.refuseStreams > 0) { stub.refuseStreams--; stub.streamRefusals++; return json(stub.refuseStatus ?? 404, { error: { code: 'not_found', message: 'chat session not found', request_id: 'req-stand-in' } }); }
       // `slowNew`: a conversation made meanwhile opens its stream only when the rule takes its id out of stub.slow.
       const go = () => {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
@@ -232,9 +385,11 @@ await new Promise((ok) => httpServer((req, res) => {
           if (stub.fleet) res.write(`event: snapshot\ndata: ${JSON.stringify({ sessions: stub.sessions.map((x) => ({ session_id: x.id, agent_state: stub.stateBy.get(x.id) ?? stub.fleet, ts: null, title: x.title ?? null })) })}\n\n`);
         }
         else if (!quiet && req.headers['last-event-id'] !== undefined) (stub.rowsBy.get(req.url.split('/')[4]) ?? stub.rows).forEach((r) => res.write(`id: ${r.seq}\nevent: message\ndata: ${JSON.stringify(r)}\n\n`));
-        if (req.url !== '/v1/chat/events') { stub.opened.push(req.url.split('/')[4]); stub.streams.push(res); res.on('close', () => stub.streams.splice(stub.streams.indexOf(res), 1)); }
+        if (req.url !== '/v1/chat/events') { stub.opened.push(req.url.split('/')[4]); (stub.lastIds ??= []).push(req.headers['last-event-id'] ?? null); stub.streams.push(res); res.on('close', () => stub.streams.splice(stub.streams.indexOf(res), 1)); }
       };
       const sid = req.url.split('/')[4];
+      // `holdHeaders`: that many connects to a conversation's stream send their headers only 10 s late, counted in headersHeld.
+      if (req.url !== '/v1/chat/events' && stub.holdHeaders > 0) { stub.holdHeaders--; stub.headersHeld++; const t = setTimeout(go, 10000); res.on('close', () => clearTimeout(t)); return; }
       if (stub.slow.has(sid)) { const t = setInterval(() => { if (!stub.slow.has(sid)) { clearInterval(t); go(); } }, 50); res.on('close', () => clearInterval(t)); return; }
       return go();
     }
@@ -249,6 +404,8 @@ await new Promise((ok) => httpServer((req, res) => {
         if (!media_type) { stub.refused.push({ upload: id }); return json(400, { error: { code: 'invalid_request', message: 'attachment must be UTF-8 text, a PDF, or one of: image/png, image/jpeg, image/gif, image/webp' } }); }
         stub.uploads.push(id); stub.pictures.set(`${req.url.split('/')[4]}/${id}`, { data, media_type }); return json(201, { attachment: { id, media_type, byte_size: bytes.length, url: `/v1/chat/sessions/x/attachments/${id}` } });
       };
+      // `failUpload`: that many uploads answer a gateway's 502 (counted in uploadFailures), nothing stored.
+      if (stub.failUpload > 0) { stub.failUpload--; stub.uploadFailures++; res.writeHead(502, { 'content-type': 'text/plain' }); return void res.end('Bad Gateway'); }
       if (stub.holdUpload) { stub.heldUploads.push(take); return; }
       return take();
     }
@@ -303,6 +460,8 @@ await new Promise((ok) => httpServer((req, res) => {
       stub.sent.push(m); stub.to.push(req.url.split('/')[4]); return json(202, { accepted: true });
     }
     if (/^\/v1\/chat\/sessions\/[^/]+\/answer$/.test(req.url) && req.method === 'POST') { stub.choices.push(JSON.parse(body)); stub.to.push(req.url.split('/')[4]); const done = () => { res.writeHead(204); res.end(); }; if (stub.holdAnswer) return void stub.heldAnswers.push(done); return done(); }
+    // `failApproval`: the answer to an ask gets that status (502 a gateway's, with no Barkpark envelope).
+    if (/^\/v1\/chat\/sessions\/[^/]+\/approval$/.test(req.url) && req.method === 'POST' && stub.failApproval) { const st = stub.failApproval; res.writeHead(st, st < 500 ? { 'content-type': 'application/json' } : {}); return void res.end(st < 500 ? JSON.stringify({ error: { code: 'approval_not_pending', message: 'That ask is no longer waiting' } }) : 'Bad Gateway'); }
     if (/^\/v1\/chat\/sessions\/[^/]+\/approval$/.test(req.url) && req.method === 'POST') { stub.answers.push(JSON.parse(body)); stub.to.push(req.url.split('/')[4]); res.writeHead(204); return res.end(); }
     stub.other.push(`${req.method} ${req.url}`);
     json(404, { error: { code: 'not_found', message: 'not in the stand-in' } });
@@ -330,17 +489,27 @@ const precondition = (what, ok, detail) => { if (!ok) { console.error(`Behaviour
 // Real input, as a person gives it.
 const mouse = (type, x, y) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
 const click = async (x, y) => { await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y); await mouse('mouseReleased', x, y); await wait(60); };
-const KEYS = { Escape: [27, ''], Enter: [13, '\r'], Backspace: [8, ''], End: [35, ''] };
+const KEYS = { Escape: [27, ''], Enter: [13, '\r'], Backspace: [8, ''], End: [35, ''], ArrowLeft: [37, ''], ArrowRight: [39, ''], ArrowDown: [40, ''], ArrowUp: [38, ''], Home: [36, ''] };
 const key = async (k) => { const [vk, text] = KEYS[k]; await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k, windowsVirtualKeyCode: vk, text }); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: vk }); await wait(30); };
 const type = async (t) => { await page.send('Input.insertText', { text: t }); await wait(30); };
 // The window's focus. CDP focus emulation flips document.hasFocus() and fires real window blur/focus.
 const windowFocus = async (on) => { await page.send('Emulation.setFocusEmulationEnabled', { enabled: on }); await wait(300); };
 
+// Loaded is not live: a cold dev server can take seconds more to hydrate (seen 2026-11-14: 3.4 s
+// after load on a first page), and a page read before React owns it fails on what it never ran.
+const hydrated = (what) => until(() => ev(() => { const a = document.querySelector('.app'); return document.readyState === 'complete' && !!a && Object.keys(a).some((k) => k.startsWith('__reactFiber$')); }), 30000, what);
+// Unsent words are kept in the browser (barkbot.draft.<bot id>): each open starts with none, so one
+// check's unsent words never wait in a later check's Prompt. reload() keeps them (words-reload.mjs).
 async function open(url) {
+  await ev(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.draft.')) localStorage.removeItem(k); } catch {} }).catch(() => {});
   await page.send('Page.navigate', { url });
-  // Loaded is not live: a cold dev server can take seconds more to hydrate (seen 2026-11-14: 3.4 s
-  // after load on a first page), and a page read before React owns it fails on what it never ran.
-  await until(() => ev(() => { const a = document.querySelector('.app'); return document.readyState === 'complete' && !!a && Object.keys(a).some((k) => k.startsWith('__reactFiber$')); }), 30000, url);
+  await hydrated(url);
+  await wait(500);
+}
+async function reload() {
+  await page.send('Page.reload', {});
+  await wait(300);
+  await hydrated('the reload');
   await wait(500);
 }
 
@@ -512,6 +681,10 @@ await overlayKeys({ check, precondition, ev, open, base, click, wait, until, win
 console.log("Behaviour · the details panel's close and open curve (traces/2026-11-08-feel-panel.json)");
 await panelCurve({ check, precondition, ev, open, base, click, wait, until, windowFocus });
 
+// ── With reduced motion asked for, the panel opens and closes at once (details.css's reduce block) ──
+console.log('Behaviour · with reduced motion the details panel opens and closes at once');
+await panelStill({ check, precondition, ev, open, base, until, page });
+
 // ── The rail's command-key hints (traces/2026-11-09-cmd-hints.json, task-22996e1edb3434d3) ──
 console.log("Behaviour · the rail's command-key hints (traces/2026-11-09-cmd-hints.json)");
 await cmdHints({ check, precondition, ev, open, base, wait, until, windowFocus, page });
@@ -520,17 +693,102 @@ await cmdHints({ check, precondition, ev, open, base, wait, until, windowFocus, 
 console.log('Behaviour · New Bot hides the rest of the window (traces/2026-11-08-new-bot.json)');
 await newBotHides({ check, precondition, ev, open, base, click, wait, until, windowFocus });
 
+// ── Tab and Shift+Tab go round inside an open modal (lib/modal-tab.mjs) ──
+console.log('Behaviour · Tab and Shift+Tab go round inside an open modal');
+await modalTab({ check, precondition, ev, open, base, click, wait, until, windowFocus, page });
+await blankNames({ check, precondition, ev, open, base, click, key, type, wait, until, windowFocus });
+
 // ── A pick in the Voice chat card's pickers changes its row (task-d2fde20bf4539af1, item N4) ──
 console.log("Behaviour · a picker's pick changes its row");
 await pickerPick({ check, precondition, ev, open, base, click, wait, until, windowFocus, page });
+
+// ── The Voice row's button is named by its row and its value (lib/voice-name.mjs) ──
+console.log("Behaviour · the Voice row's button is named Voice and its value");
+await voiceName({ check, precondition, ev, open, base, click, wait, until, windowFocus, page });
+
+// ── A double-click or 0 on the Voice dialog's Speed slider puts it back to 1.0x (lib/speed-reset.mjs) ──
+console.log("Behaviour · a double-click or 0 on the Speed slider puts it back to 1.0x");
+await speedReset({ check, precondition, ev, open, base, click, wait, until, windowFocus, page });
+
+// ── Page Up and Page Down move a screenful through the Language list (lib/language-page.mjs) ──
+console.log('Behaviour · Page Up and Page Down move a page through the Language list');
+await languagePage({ check, precondition, ev, open, base, click, wait, until, windowFocus, page });
+
+// ── Arrow keys walk the Voice dialog's voices and pick one, as a radio group's do (lib/voice-arrows.mjs) ──
+console.log("Behaviour · arrows in the Voice dialog move through the voices and pick one");
+await voiceArrows({ check, precondition, ev, open, base, click, key, wait, until, windowFocus });
 
 // ── The avatar pencil stays lit while the avatar editor is open (oracle-edit-avatar) ──
 console.log('Behaviour · the avatar pencil follows the open editor (oracle-edit-avatar)');
 await avatarPencil({ check, precondition, ev, open, base, click, wait, until, windowFocus, page });
 
+// ── Each avatar editor tab shows its own panel; Bot brings the shapes back (lib/avatar-tabs.mjs) ──
+console.log('Behaviour · the avatar editor shows a panel per tab');
+await avatarTabs({ check, precondition, ev, open, base, until, wait });
+
+// ── Enter on Edit Bot avatar puts the focus on the editor's picked shape; Escape gives it back (lib/avatar-focus.mjs) ──
+console.log("Behaviour · opening the avatar editor from the keyboard focuses the bot's picked shape");
+await avatarFocus({ check, precondition, ev, open, base, until, key });
+await looksGroups({ check, precondition, ev, open, base, until });
+
+// ── Arrow keys walk the character shapes and colours and pick them (lib/looks-arrows.mjs) ──
+console.log('Behaviour · arrows in Create new Bot walk the character shapes and colours');
+await looksArrows({ check, precondition, ev, open, base, until, key, wait });
+
 // ── Library's header shows Search, Activity's does not (oracle-library 1.3.0) ──
 console.log("Behaviour · Library's Search shows on its tab only (oracle-library)");
 await librarySearch({ check, precondition, ev, open, base, until, click, key, type });
+
+// ── Left and Right move between the details panel's tabs, as a tab list's keys do (lib/details-tabs.mjs) ──
+console.log("Behaviour · Left and Right move between the details panel's Activity and Library tabs");
+await detailsTabs({ check, precondition, ev, open, base, until, key });
+
+// ── Escape closes the details panel; the pill reopens it (Grok 1.0.3, parity/items/C1.json) ──
+console.log('Behaviour · Escape closes the details panel; the pill reopens it');
+await panelEscape({ check, precondition, ev, open, base, until, key, wait });
+
+// ── Closing the panel from inside it puts the focus on the name pill (lib/panel-focus.mjs) ──
+console.log("Behaviour · closing the details panel from inside it focuses the bot's name pill");
+await panelFocus({ check, precondition, ev, open, base, until, key, wait });
+
+// ── Settings opens from Command+comma and from the Bot's computer card (items F4, F13, F14) ──
+console.log("Behaviour · Settings opens from Command+comma and from the Bot's computer card");
+await settingsOpens({ check, precondition, ev, open, base, until, key, wait, page });
+
+// ── Settings > Permissions' Open apps opens Connect apps (lib/settings-open-apps.mjs) ──
+console.log("Behaviour · Settings > Permissions' Open apps opens Connect apps");
+await settingsOpenApps({ check, precondition, ev, open, base, until, key, wait, page });
+
+// ── Settings' Vault and Usage & billing show their own heading and a not-in-BarkBot-yet line ──
+console.log("Behaviour · Settings' Vault and Usage & billing show their own heading and a plain line");
+await settingsEmpty({ check, precondition, ev, open, base, until, key, wait, page });
+
+// ── Settings' sidebar answers Up, Down, Home and End and keeps one Tab stop (lib/settings-arrows.mjs) ──
+console.log("Behaviour · Settings' sidebar sections answer Up, Down, Home and End");
+await settingsArrows({ check, precondition, ev, open, base, until, key, wait, page });
+
+// ── In forced colours, switches show their state, picks are outlined and bubbles keep an edge (lib/forced-colors.mjs) ──
+console.log('Behaviour · switches, picks and the conversation stay visible in forced-colours mode');
+await forcedColors({ check, precondition, ev, open, base, until, wait, page });
+
+// ── Escape and Command+comma still work while a bot's chat preview is up (tips.tsx Preview) ──
+console.log("Behaviour · Escape and Command+comma work while a bot's chat preview is up");
+await previewKeys({ check, precondition, ev, open, base, until, key, wait, page, mouse });
+
+// ── Tooltips show while the keyboard has their control, not only under the pointer (lib/focus-tips.mjs) ──
+console.log('Behaviour · Tab to a rail or composer control shows its tooltip');
+await focusTips({ check, precondition, ev, open, base, click, wait, until, windowFocus, page });
+await tipEscape({ check, precondition, ev, open, base, wait, until, key, windowFocus, page });
+
+// ── Connect apps: the search and a category narrow the apps shown (oracle-connect-apps) ──
+console.log('Behaviour · Connect apps search and categories narrow the list (oracle-connect-apps)');
+await connectFilter({ check, precondition, ev, open, base, until, key, type });
+console.log('Behaviour · Connect apps search also reads an app\'s category: mac lists This Mac\'s apps');
+await connectCategorySearch({ check, precondition, ev, open, base, until, type });
+console.log('Behaviour · Connect apps categories: one Tab stop, arrows, Home and End walk and press them');
+await connectCats({ check, precondition, ev, open, base, until, key, windowFocus });
+console.log('Behaviour · Escape in Connect apps search empties it first; a second Escape closes the view');
+await connectEscape({ check, precondition, ev, open, base, click, until, key, type, wait, windowFocus });
 
 // ── Below 800 no panel is drawn; a press still opens it (oracle-main-720, -790, -800 on 1.3.0) ──
 console.log('Behaviour · below 800 the panel is not drawn until pressed open (oracle-main-720)');
@@ -615,6 +873,12 @@ else {
   s = await showing('Legacy Name');
   const moved = stub.writes.slice(w0);
   check('today\'s bot moves in: one bot with the legacy name and its conversation; one bot key and one add written, the legacy key never', s.tiles.filter((t) => !t.startsWith('Open account')).length === 1 && s.tiles.includes('Legacy Name, Main Bot') && stub.opened.includes(S1) && moved.filter((w) => w.method === 'PUT' && w.key.startsWith('barkbot.bot.')).length === 1 && moved.filter((w) => w.method === 'PATCH' && w.key === 'barkbot.bots').length === 1 && moved.filter((w) => w.key === 'barkbot.bot').length === 0 && stub.prefs.get('barkbot.bot')?.name === 'Legacy Name', { moved, opened: stub.opened, s });
+  // An old saved name with spaces around it moves in trimmed: the record and the rail say 'Ada'.
+  stub.sessions = [session(S1)]; stub.rows = [];
+  freshStore({ name: '  Ada  ' });
+  s = await showing('Ada');
+  const padded = { record: stub.prefs.get(`barkbot.bot.${ids()[0]}`) ?? null, legacy: stub.prefs.get('barkbot.bot') ?? null };
+  check('a legacy name padded with spaces moves in trimmed: the Main Bot record says "Ada", the rail shows "Ada, Main Bot", the legacy key is kept as it was', padded.record?.name === 'Ada' && s.header === 'Ada' && s.tiles.includes('Ada, Main Bot') && padded.legacy?.name === '  Ada  ', { padded, s });
   // Two first loads at once (two tabs) against an empty store: the same id, so one bot.
   freshStore({ name: 'Legacy Name' });
   await Promise.all([fetch(`${base}/`).then((r) => r.text()), fetch(`${base}/`).then((r) => r.text())]);
@@ -699,6 +963,8 @@ else {
   stub.fail.clear();
   s = await showing('Legacy Name');
   check('one failed read of today\'s name writes nothing and says so; the next load, whose read works, moves the bot in with that name (control: the first load showed BarkBot)', failedRead.header === 'BarkBot' && failedRead.writes.length === 0 && /could not be read/.test(failedRead.alert ?? '') && s.header === 'Legacy Name' && stub.prefs.get(KEY)?.name === 'Legacy Name' && ids().join() === main, { failedRead, header: s.header, record: stub.prefs.get(KEY), ids: ids() });
+  // A prefs answer that is not that key's answer is a failed read too: no default saved over the name (prefs-shape.mjs).
+  await prefsShape({ check, stub, freshStore, showing, alertLine, since, KEY, ids, main, restore: 'Legacy Name' });
 
   stub.fail.set('GET barkbot.bots', 500); w0 = stub.writes.length;
   let status = (await fetch(`${base}/`)).status;
@@ -736,6 +1002,19 @@ else {
   s = await showing('Kept Name');
   const recordReads = stub.readKeys.slice(r0).filter((k) => k.startsWith('barkbot.bot.')).length, tiles = s.tiles.filter((t) => t === 'Kept Name, Main Bot' || /^Bot \d+$/.test(t));
   check('one page load reads at most 50 bot records: the first 50 in the list are shown, the rest stay in the list untouched', recordReads === 50 && tiles.length === 50 && tiles.at(-1) === 'Bot 48' && ids().length === 61 && since(w0).length === 0, { recordReads, tiles: tiles.length, last: tiles.at(-1), ids: ids().length, writes: since(w0) });
+  // Ten bots on the live rail: Meta held shows hints on the first nine only (cmd-hints.mjs).
+  stub.prefs.set('barkbot.bots', { ids: [main, ...many.slice(0, 9)] });
+  await showing('Kept Name');
+  await cmdHintsTen({ check, precondition, ev, wait, windowFocus, page });
+  // Fourteen bots in a 720-tall window: the list scrolls and the foot stays on screen; three draw as captured (rail-many.mjs).
+  await railMany({ check, precondition, ev, wait, until, page, show: async (n) => { stub.prefs.set('barkbot.bots', { ids: [main, ...many.slice(0, n - 1)] }); await showing('Kept Name'); } });
+  // A 120-character bot name: the pill stops short of Share and the name ends in an ellipsis (pill-long-name.mjs).
+  const mainRecord = stub.prefs.get(KEY);
+  stub.prefs.set('barkbot.bots', { ids: [main] });
+  await pillLongName({ check, precondition, ev, wait, page, show: async (name) => { stub.prefs.set(KEY, { ...mainRecord, name }); await showing(name); } });
+  stub.prefs.set(KEY, mainRecord);
+  // Forty bots, every read held 150 ms: their records are read at most 8 at a time, in rail order (rail-reads.mjs).
+  await railReads({ check, precondition, wait, until, live, stub, ids: [main, ...many], names: (i) => (i === 0 ? 'Kept Name, Main Bot' : `Bot ${i - 1}`), load: async (list) => { stub.prefs.set('barkbot.bots', { ids: list }); await showing('Kept Name'); } });
   stub.sessions = []; freshStore(); stub.fail.clear(); stub.sent = []; stub.to = []; stub.made = []; stub.shown = []; stub.bodies = [];
 
   // The bot's computer stops and comes back while the page is open (seen live 2026-11-11: a
@@ -750,7 +1029,8 @@ else {
   const dialog = () => ev(() => !!document.querySelector('.dialog.new-bot'));
   const openDialog = async () => { const at = await ev(() => { const r = document.querySelector('button[aria-label="New Bot"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }); await click(...at); await until(dialog, 5000, 'the New Bot dialog').catch(() => {}); };
   const press = async (label) => { const at = await ev((l) => { const b = [...document.querySelectorAll('.dialog.new-bot button')].find((x) => x.textContent.trim() === l || x.getAttribute('aria-label') === l); const r = b?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; }, label); if (at) await click(...at); };
-  const typeName = async (t) => { await ev(() => document.querySelector('.new-bot-name').focus()); await page.send('Input.insertText', { text: t }); await wait(30); };
+  // A kept draft is selected first, so the typed name replaces it.
+  const typeName = async (t) => { await ev(() => { const i = document.querySelector('.new-bot-name'); i.focus(); i.select(); }); await page.send('Input.insertText', { text: t }); await wait(30); };
   const w1 = stub.writes.length, c1 = stub.made.length, railBefore = await pinned();
   await openDialog(); await key('Escape'); await wait(200);
   await openDialog(); await press('Close dialog'); await wait(200);
@@ -825,7 +1105,9 @@ else {
   check('a Create whose list add fails says so in the dialog, makes no Barkpark conversation, and leaves no record behind', /not made/.test(tc.line ?? '') && tc.open && tc.made.length === 0 && tc.keys === 0 && tc.writes.some((w) => w.method === 'DELETE'), tc);
   const odd = await ev(async (id) => { const m = await import('/src/chat/api.ts'); const out = []; for (const d of [{ name: 'Odd', shape: '<svg onload=x>' }, { name: 'Odd', colour: 'url(javascript:x)' }]) { try { await m.createBot({ data: d }); out.push('made'); } catch (e) { out.push(String(e?.message ?? e)); } } return out; });
   check('Create refuses a shape or colour that is not one of the dialog\'s own, and writes nothing', odd.length === 2 && odd.every((x) => x !== 'made') && ![...stub.prefs].some(([k, v]) => k.startsWith('barkbot.bot.') && v?.name === 'Odd'), { odd });
-  await createLost({ check, stub, ids, live, until, wait, key, openDialog, typeName, press, failLine, dialog });
+  await createLost({ check, ev, stub, ids, live, until, wait, key, openDialog, typeName, press, failLine, dialog });
+  await enterCreates({ check, ev, stub, ids, until, wait, key, openDialog, typeName, dialog });
+  await newBotDraft({ check, precondition, ev, stub, until, wait, key, openDialog, typeName, press, dialog });
   await quietStream({ check, stub, ev, page, live, until, wait, key, openDialog, typeName, press });
   // A made bot's folder comes from its id: an id that gives none makes no conversation (never the
   // shared root in its place); upper-case hex is read as lower.
@@ -1002,6 +1284,67 @@ else {
   await windowFocus(true);
   check('control: the window getting focus clears the dot', JSON.stringify(await labels()) === JSON.stringify(['BarkBot, Main Bot', 'Ada', 'Bea']), await labels());
   await railMain({ check, ev, mainName: 'BarkBot', pinned: ['Ada', 'Bea'], open: 'Ada' });
+  // The tab names the open bot and counts the others with unread replies (tab-title.mjs).
+  await tabTitle({ check, precondition, ev, open, base, until, wait, windowFocus, flip, live, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } });
+  // Bea's record holds the looks Create stores (a blue heart): her tile, pill and avatar draw them after a reload; Ada has none (bot-looks.mjs).
+  const beaRec = stub.prefs.get(`barkbot.bot.${BEA}`);
+  stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, shape: 'heart', colour: 'Blue' });
+  await botLooks({ check, precondition, ev, open, base, until, wait, id: BEA, name: 'Bea', mainName: 'BarkBot', plain: 'Ada' });
+  // Hovering Bea's tile shows her preview with the blue heart for a face; Ada's keeps the plain face (preview-face.mjs).
+  await previewFace({ check, ev, mouse, wait, until, tileOf, name: 'Bea', plain: 'Ada' });
+  stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
+  // With Bea's record holding Red, Settings on her page draws its on switches red; Ada, with no colour, keeps the blue (accent-colour.mjs).
+  const keptPrefs = stub.prefs.get('barkbot.settings');
+  stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, colour: 'Red' }); stub.prefs.set('barkbot.settings', { ...(keptPrefs ?? {}), sendWithCmdEnter: true });
+  await accentColour({ check, precondition, ev, open, base, until, wait, click, key, id: BEA, name: 'Bea', plainId: ADA, plain: 'Ada' });
+  if (keptPrefs === undefined) stub.prefs.delete('barkbot.settings'); else stub.prefs.set('barkbot.settings', keptPrefs);
+  stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
+  // Picking Blue in Bea's avatar editor writes one PATCH set colour, and a reload opens it on Blue; opening and closing it writes nothing (avatar-save.mjs).
+  await avatarSave({ check, precondition, ev, open, base, until, wait, click, writes: () => stub.writes, id: BEA, name: 'Bea' });
+  stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
+  // Hovering Bea's tile shows her stored last reply in plain words; the Main Bot has no conversation, so no line; a turn Bea ends in the background shows its new reply, and a pick reads no preview again (rail-preview.mjs).
+  const beaRows = stub.rowsBy.get(SB), marked = '**Here** are the `bananas`.';
+  stub.rowsBy.set(SB, [beaRows[0], { ...beaRows[1], source_markdown: marked }]);
+  await open(`${base}/?bot=${ADA}`); await until(async () => (await live()).header === 'Ada', 15000, "Ada's page").catch(() => {});
+  await railPreview({ check, precondition, ev, mouse, click, wait, until, tileOf, live, flip, stub, second: { name: 'Bea', id: BEA, session: SB, line: 'Here are the bananas.', stored: marked }, none: 'BarkBot' });
+  // A repeat preview of a 60-row conversation asks only for its newest rows (preview-tail.mjs).
+  await previewTail({ check, precondition, ev, stub, session: SB });
+  // A 20,000-character last reply answers a preview line of 200 characters and an ellipsis, an emoji at the cut whole; a 150-character one comes back whole (preview-cut.mjs).
+  await previewCut({ check, precondition, ev, stub, session: SB });
+  stub.rowsBy.set(SB, beaRows);
+  // Bea's last reply a table, then a task list: her card shows their plain words, no | --- or [x] (preview-table.mjs).
+  await previewTable({ check, precondition, ev, open, base, mouse, wait, until, tileOf, live, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB } });
+  // Ada open, Bea ends a turn in the background: with the window focused no notification; without focus one, titled Bea over her new reply; a click opens Bea (other-bot-notify.mjs).
+  await otherBotNotify({ check, precondition, ev, open, base, until, wait, live, flip, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } });
+  // Eight bots, Bea last, at 1040x560: her card stays 8 inside the window's bottom; Ada's, on the second tile, is centred on it (preview-edge.mjs).
+  const pairKept = stub.prefs.get('barkbot.bots'), PLAIN = [1, 2, 3, 4, 5].map((i) => `c0000000-0000-4000-8000-00000000000${i}`);
+  PLAIN.forEach((id, i) => stub.prefs.set(`barkbot.bot.${id}`, rec(`Plain ${i + 1}`, HOST_ID, null)));
+  stub.prefs.set('barkbot.bots', { ids: [ADA, ...PLAIN, BEA] });
+  await open(`${base}/?bot=${ADA}`); await until(async () => (await live()).header === 'Ada' && !!(await tileOf('Bea')), 15000, "Ada's page with eight bots").catch(() => {}); await wait(300);
+  await previewEdge({ check, precondition, ev, mouse, wait, until, page, second: 'Ada', last: 'Bea' });
+  PLAIN.forEach((id) => stub.prefs.delete(`barkbot.bot.${id}`)); stub.prefs.set('barkbot.bots', pairKept);
+  // Typing ada in Create new Bot with Ada in the rail says she is there already, and Create stays on; Ada2 clears it (new-bot-same-name.mjs).
+  await newBotSameName({ check, precondition, ev, open, base, until, wait, click, key, page, id: BEA });
+  // ⌘2 opens the second bot (Ada) from Bea's page; ⌘5 and a bare 2 change nothing (cmd-switch.mjs).
+  await cmdSwitch({ check, precondition, ev, open, base, until, wait, page, second: ADA, third: BEA });
+  // A Command-click, a Ctrl-click or a middle click on Bea's tile from Ada's page opens one new tab for her ?bot=, and Ada stays here; a plain click picks Bea (rail-new-tab.mjs).
+  await railNewTab({ check, precondition, ev, open, base, until, wait, page, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
+  // Down from Ada's tile focuses Bea's, Up Ada's, Home the Main Bot's; one Tab stop; the arrows open nothing (rail-arrows.mjs).
+  await railArrows({ check, precondition, ev, open, base, until, wait, key, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
+  // Escape on Ada's page keeps the panel closed on Bea's; opened, it stays open back on Ada's; a reload starts open (panel-kept.mjs).
+  await panelKept({ check, precondition, ev, open, reload, base, until, wait, key, click, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
+  // Words typed for Ada wait in her box while Bea is open; a sent message is not kept (draft-kept.mjs).
+  await draftKept({ check, precondition, ev, open, base, until, wait, page, key, click, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
+  // Words typed for Ada and not sent are in her Prompt after a reload; sent, a reload shows it empty (words-reload.mjs).
+  await wordsReload({ check, precondition, ev, open, reload, base, until, wait, page, key, stub, bot: { name: 'Ada', id: ADA } });
+  // Eve at 1.5x picked for Ada is read back after a reload; Bea still reads Helix 1.0x; a failed save says so (voice-kept.mjs).
+  await voiceKept({ check, precondition, ev, open, base, until, wait, page, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
+  // A failed read of Ada's voice shows Helix 1.0x and says the defaults are shown; a good read shows Aurora 1.5x and no line (voice-unread.mjs).
+  await voiceUnread({ check, precondition, ev, open, base, until, wait, stub, bot: { name: 'Ada', id: ADA } });
+  // At 1040x420 the Voice dialog ends inside the window and its grid scrolls to Zenith; at 1040x760 the grid is 322 and the foot 476.5 (voice-short.mjs).
+  await voiceShort({ check, precondition, ev, open, base, wait, until, page });
+  // A ?bot= naming no listed bot opens Ada, the rail's first, and the address becomes Ada's ?bot=, in place (bot-address.mjs).
+  await botAddress({ check, precondition, ev, open, base, until, wait, live, first: { name: 'Ada', id: ADA }, other: { name: 'Bea', id: BEA } });
   // The fleet stream refused on its first connect (404): EventSource gives up for good on a non-200,
   // so the page opens it again after a delay, and a later flip still marks the tile, with no reload.
   stub.refuseFleet = 1; const refused0 = stub.fleetRefused, opens0 = stub.fleetOpens;
@@ -1012,6 +1355,14 @@ else {
   const reWorking = await labels();
   check("the fleet stream refused (404) on its first connect: it opens again, and a later flip marks Bea's tile Working with no reload", reFleet.refused === 1 && reFleet.opens === 1 && reWorking.includes('Bea, Working'), { ...reFleet, labels: reWorking });
   stub.refuseFleet = 0; flip(SB, 'idle'); await until(async () => !(await labels()).includes('Bea, Working'), 5000, "Bea's Working to go").catch(() => {});
+  // A fleet frame that does not parse, or lacks session_id or agent_state, is skipped; the next good one applies (fleet-frames.mjs).
+  await fleetFrames({ check, stub, ev, open, base, until, wait, page, key, live, labels, flip, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } });
+  // A dropped fleet stream connects again within about 1 s ('retry: 1000' first) and its next snapshot reaches the rail (fleet-retry.mjs).
+  await fleetRetry({ check, stub, open, base, until, wait, live, labels, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } });
+  // A fleet connect answered 200 with JSON reaches the browser as 502; the next connect brings a snapshot (fleet-not-events.mjs).
+  await fleetNotEvents({ check, stub, ev, open, base, until, wait, page, key, live, labels, flip, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } });
+  // Three tabs share one fleet stream; closing the tab that holds it hands it on within 2 s (fleet-tabs.mjs).
+  await fleetTabs({ check, precondition, stub, connect, port: CHROME_PORT, page, ev, open, base, until, wait, flip, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } });
   // A first message still opening its conversation, then a pick (task-f954370021fb60fb): the
   // message goes once, to the bot it was written to, and never to the bot picked.
   const CLEO = 'c3d4e5f6-a7b8-4c9d-8e0f-1a2b3c4d5e6f';
@@ -1074,7 +1425,7 @@ else {
   await until(async () => (await refusedLine()) !== null, 8000, "Fay's line").catch(() => {}); await wait(1500);
   stub.createDelay = 0; stub.failCreate = false;
   const fay = { bot: await onBot(), header: (await live()).header, prompt: await promptText(), line: await refusedLine(), made: stub.made.slice(fayMade0) };
-  check("a held pick when the first message's conversation cannot be made: the pick is taken back, the page stays, says why, and keeps the words", fay.bot === FAY && fay.header === 'Fay' && fay.prompt === 'hello fay' && /could not make it/.test(fay.line ?? '') && fay.made.length === 0, fay);
+  check("a held pick when the first message's conversation cannot be made: the pick is taken back, the page stays, says why, and keeps the words", fay.bot === FAY && fay.header === 'Fay' && fay.prompt === 'hello fay' && /^This message was not sent: .*could not make it/.test(fay.line ?? '') && fay.made.length === 0, fay);
   await clearPrompt();
   // A held pick when the first message itself fails: the same.
   const GUS = 'a7b8c9d0-e1f2-4a3b-8c4d-5e6f708192a3';
@@ -1209,19 +1560,49 @@ else {
   check('the computer comes back: the alert goes and the card is as before, its screen drawn again', c.state === 'Asleep' && c.alert === null && c.screen, c);
   // A status read can outlast the 5 s between asks: a slow ask that answers offline lands after a later
   // ask that answered online. The card keeps the newer answer the whole time (no Unreachable, no alert).
-  const held0 = stub.hostsHeld;
-  stub.hosts = host(false); stub.hostsDelay = 7000; // under READ_MS (8 s), past the next ask
-  await until(() => stub.hostsHeld > held0, 10000, 'the slow status ask').catch(() => {});
-  stub.hosts = host(true);
+  // The page's own ask is held in the browser, at its answer (DevTools Fetch, response stage): the app
+  // server and the stand-in answer it at once, so no server read bound (READ_MS, 8 s) races the hold.
+  // A hold at the stand-in did: on a slow runner the held ask failed instead of landing late. The held
+  // ask is the first whose answer carries OFF_AT (the stand-in's offline answer); every later status
+  // answer passes, and the held one lands 500 ms after the first of them, or after 20 s at most.
+  const OFF_AT = '2026-01-02T03:04:05.000Z', isAsk = (t) => t.length < 2000 && t.includes('lastSeenAt') && t.includes('online');
+  const heldAsk = { on: true, held: null, offline: 0, after: 0 };
+  const pass = (requestId) => page.send('Fetch.continueResponse', { requestId }).catch(() => {});
+  page.on('Fetch.requestPaused', async ({ requestId, request, responseHeaders = [] }) => {
+    if (!heldAsk.on || request.method !== 'GET' || responseHeaders.some((h) => /^content-type$/i.test(h.name) && /event-stream/.test(h.value))) return pass(requestId);
+    const r = await page.send('Fetch.getResponseBody', { requestId }).catch(() => null);
+    const t = r ? (r.base64Encoded ? Buffer.from(r.body, 'base64').toString() : r.body) : '';
+    if (!isAsk(t)) return pass(requestId);
+    if (heldAsk.held === null && t.includes(OFF_AT)) { heldAsk.held = requestId; heldAsk.offline++; stub.hosts = host(true); return void setTimeout(() => { if (heldAsk.held === requestId && !heldAsk.after) pass(requestId); }, 20000); }
+    if (heldAsk.held !== null && !heldAsk.after) { heldAsk.after++; const held = heldAsk.held; await pass(requestId); return void setTimeout(() => pass(held), 500); }
+    pass(requestId);
+  });
+  await page.send('Page.bringToFront'); await page.send('Page.setWebLifecycleState', { state: 'active' }); await windowFocus(true);
+  await page.send('Fetch.enable', { patterns: [{ urlPattern: '*', resourceType: 'Fetch', requestStage: 'Response' }] });
+  stub.hosts = [{ ...host(false)[0], last_seen_at: OFF_AT }];
+  await until(() => heldAsk.held !== null, 15000, 'the slow status ask').catch(() => {});
   const seenSlow = new Set();
   for (const end = Date.now() + 14000; Date.now() < end; await wait(200)) { const x = await computer(); seenSlow.add(`${x.state}|${x.alert === null ? 'no alert' : 'alert'}`); }
-  check('a slow status ask answering offline lands after a newer one that answered online: the card stays Asleep with no alert throughout', stub.hostsHeld === held0 + 1 && seenSlow.size === 1 && seenSlow.has('Asleep|no alert'), { held: stub.hostsHeld - held0, seen: [...seenSlow] });
-  stub.hostsDelay = 0;
+  heldAsk.on = false; await page.send('Fetch.disable').catch(() => {}); stub.hosts = host(true);
+  precondition('the page asked again while its slow offline status ask was held (a newer online ask overtook it)', heldAsk.held !== null && heldAsk.after === 1, { held: heldAsk.offline, after: heldAsk.after, seen: [...seenSlow], visible: await ev(() => [document.visibilityState, document.hasFocus()]) });
+  check('a slow status ask answering offline lands after a newer one that answered online: the card stays Asleep with no alert throughout', seenSlow.size === 1 && seenSlow.has('Asleep|no alert'), { held: heldAsk.offline, after: heldAsk.after, seen: [...seenSlow] });
+
+  console.log('Behaviour · the Computer card says Working while the bot works (the live page, against the stand-in Barkpark)');
+  await computerWorking({ check, precondition, ev, open, base, until, wait, stub, flip, host, session, freshStore });
+
+  console.log('Behaviour · the computer status ask pauses while the tab is hidden (the live page, against the stand-in Barkpark)');
+  await statusHidden({ check, precondition, ev, open, base, until, wait, stub, host });
 
   // The bot asks leave before it acts (Barkpark's approval_requested, seen live 2026-11-13: plan
   // mode asks for its plan, then for each step). Nothing may be answered until the person presses.
   console.log("Behaviour · Settings shows the live page's own computer and build (the live page, against the stand-in Barkpark)");
   await settingsLive({ check, precondition, ev, open, base, click, wait, until, stub, host });
+
+  console.log('Behaviour · Settings > Computer names months for a computer not heard from in weeks (the live page, against the stand-in Barkpark)');
+  await settingsAgo({ check, precondition, ev, open, base, click, wait, until, stub, host });
+
+  console.log("Behaviour · Settings > Computer names the bot's computer (the live page, against the stand-in Barkpark)");
+  await settingsDevice({ check, precondition, ev, open, base, click, wait, until, stub, host });
 
   console.log('Behaviour · the bot asks leave (the live page, against the stand-in Barkpark)');
   const SESSION = '00000000-0000-4000-8000-0000000000aa';
@@ -1234,11 +1615,20 @@ else {
   await until(() => stub.streams.length > 0, 30000, 'the live page to open its conversation stream').catch(() => {});
   let k = await card();
   precondition('the live page has a conversation open and shows no card', stub.streams.length > 0 && !k.shown && stub.answers.length === 0, { streams: stub.streams.length, k, other: stub.other, page: await ev(() => ({ state: document.querySelector('.computer-state')?.textContent, note: document.querySelector('.chat-note')?.textContent ?? null, err: document.querySelector('.chat-error')?.textContent ?? null })) });
-  say('turn_started'); asks('ask-1', 'Write', { file_path: '/bot/home/notes.txt', content: 'hi' });
-  await until(async () => (await card()).shown, 5000, 'the card').catch(() => {});
+  say('turn_started');
+  // Claude's NotebookEdit names its file notebook_path and its new text new_source; MultiEdit sends
+  // its new text inside edits[]. Each new ask takes the card's place.
+  asks('ask-nb', 'NotebookEdit', { notebook_path: '/bot/home/plot.ipynb', new_source: 'plot(x)' });
+  await until(async () => /plot\.ipynb/.test((await card()).what ?? ''), 5000, 'the notebook card').catch(() => {});
+  const kNb = await card();
+  asks('ask-me', 'MultiEdit', { file_path: '/bot/home/a.py', edits: [{ old_string: 'a', new_string: 'one' }, { old_string: 'b', new_string: 'two' }] });
+  await until(async () => /a\.py/.test((await card()).what ?? ''), 5000, 'the multi-edit card').catch(() => {});
+  const kMe = await card();
+  asks('ask-1', 'Write', { file_path: '/bot/home/notes.txt', content: 'hi' });
+  await until(async () => /notes\.txt/.test((await card()).what ?? ''), 5000, 'the card').catch(() => {});
   await wait(600);
   k = await card();
-  check('the bot asks: a card says what for and what with, and nothing is answered (control: no card before the ask)', k.shown && /asks to write notes\.txt/.test(k.what ?? '') && k.detail === 'hi' && stub.answers.length === 0, { k, answers: stub.answers });
+  check('the bot asks: a card says what for and what with, and nothing is answered (control: no card before the ask); a notebook edit names its notebook and shows its new source, a multi-edit shows each new text', k.shown && /asks to write notes\.txt/.test(k.what ?? '') && k.detail === 'hi' && /asks to change plot\.ipynb/.test(kNb.what ?? '') && kNb.detail === 'plot(x)' && /asks to change a\.py/.test(kMe.what ?? '') && kMe.detail === 'one\n\ntwo' && stub.answers.length === 0, { k, kNb, kMe, answers: stub.answers });
   if (k.allow) { await click(...k.allow); await until(() => stub.answers.length > 0, 5000, 'the answer to reach the stand-in').catch(() => {}); await click(...k.allow); await wait(300); }
   k = await card();
   check('Allow: answers that ask once, with allow; a second press sends nothing; the card stays until the bot\'s computer has it', stub.answers.length === 1 && stub.answers[0].request_id === 'ask-1' && stub.answers[0].decision === 'allow' && k.shown && k.locked, { k, answers: stub.answers });
@@ -1251,6 +1641,27 @@ else {
   k = await card();
   if (k.deny) { await click(...k.deny); await until(() => stub.answers.length > 1, 5000, 'the answer to reach the stand-in').catch(() => {}); }
   check('Deny: answers the new ask with deny', /asks to run a command/.test(k.what ?? '') && stub.answers.length === 2 && stub.answers[1].request_id === 'ask-2' && stub.answers[1].decision === 'deny', { k, answers: stub.answers });
+  await askPlan({ check, ev, until, asks, say, card });
+  await askDetail({ check, until, asks, say, card });
+  // An answer that gets no sure reply: a gateway's 502 may come after Barkpark passed it on; only a 4xx is a sure no.
+  const errorLine = () => ev(() => document.querySelector('.chat-error')?.textContent ?? null);
+  say('control_completed', { native: { kind: 'control_completed', operation: 'answer_approval' } });
+  await until(async () => !(await card()).shown, 5000, 'the deny card to go').catch(() => {});
+  asks('ask-3', 'Bash', { command: 'pwd' });
+  await until(async () => (await card()).shown, 5000, 'the third card').catch(() => {});
+  stub.failApproval = 502; k = await card();
+  if (k.allow) { await click(...k.allow); await until(async () => /reach/.test((await errorLine()) ?? ''), 5000, 'a line on the lost answer').catch(() => {}); }
+  const on502 = await errorLine(), k502 = await card();
+  stub.failApproval = 403;
+  if (k502.allow) { await click(...k502.allow); await until(async () => /did not reach/.test((await errorLine()) ?? ''), 5000, 'a line on the refused answer').catch(() => {}); }
+  const on403 = await errorLine();
+  stub.failApproval = 0;
+  check('an Allow whose answer gets a 502 says it may have reached the bot and to wait for the card to go; a 4xx still says it did not reach the bot', /may have reached the bot/.test(on502 ?? '') && /Wait for the card to go/.test(on502 ?? '') && !/did not reach/.test(on502 ?? '') && k502.shown && !k502.locked && /did not reach the bot/.test(on403 ?? '') && stub.answers.length === 2, { on502, on403, k502, answers: stub.answers.length });
+  // Only a run failure's line goes when the next turn starts: a line about the person's own answer stays.
+  say('turn_started'); await wait(400);
+  const keptLine = await errorLine();
+  say('turn_completed');
+  check('a turn that starts after a line on a refused answer leaves that line as it is (control for the failure line that goes)', keptLine === on403 && /did not reach the bot/.test(keptLine ?? ''), { keptLine, on403 });
 
   // The bot asks the person to choose (claude's AskUserQuestion, seen live 2026-11-13).
   console.log('Behaviour · the bot asks a question (the live page, against the stand-in Barkpark)');
@@ -1286,6 +1697,10 @@ else {
   await until(async () => (await kept()).length > 1, 3000, 'the answered colour card').catch(() => {}); await wait(300);
   const kb = await kept();
   check('the bot confirms a choice before its answer comes back: the card still stays answered, the question and only B green (control: the answer was held when the bot confirmed)', heldB === 1 && stub.choices.length === chb0 + 1 && JSON.stringify(stub.choices.at(-1)?.answers) === '{"Which colour?":"green"}' && kb.length === 2 && kb[1].q === 'Which colour?' && kb[1].letter === 'B' && kb[1].label === 'green' && kb[1].rows === 1 && (await choices()).length === 0, { heldB, kb, choices: stub.choices.slice(chb0) });
+  await askLetters({ check, precondition, ev, page, wait, until, stub, choices, asks, say, clearPrompt });
+  await answerBound({ check, precondition, ev, wait, until, click, stub, choices, asks, say });
+  await askArrows({ check, precondition, ev, wait, until, key, stub, choices, asks, say });
+  await askMissing({ check, precondition, ev, wait, until, click, stub, choices, asks, say });
   asks('q-2', 'AskUserQuestion', { questions: [{ question: 'Which days?', multiSelect: true, options: ['Mon', 'Tue', 'Wed'] }, { question: 'Morning or evening?', multiSelect: false, options: ['Morning', 'Evening'] }] });
   await until(async () => (await choices()).length === 5, 5000, 'the second question card').catch(() => {});
   c2 = await choices();
@@ -1330,7 +1745,13 @@ else {
   check('a reload after a question was answered: its card is back answered, C plum alone, between the message and the reply; the pick-several one has none; the stream opening again adds no second card (control: no choices to press)', k9.length === 1 && k9[0].q === 'Which fruit?' && k9[0].letter === 'C' && k9[0].label === 'plum' && k9[0].rows === 1 && p9[0] >= 0 && p9[0] < p9[1] && p9[1] < p9[2] && again9.length === 1 && (await choices()).length === 0, { k9, p9, again9 });
 
   // A refused conversation stream opens again (lib/stream-reopen.mjs).
-  await streamReopen({ check, stub, ev, open, base, until, wait });
+  await streamReopen({ check, stub, ev, open, base, until, wait, page, key });
+  // A conversation stream answered 200 with JSON reaches the browser as 502 and opens again (lib/stream-not-events.mjs).
+  await streamNotEvents({ check, stub, ev, open, base, until, wait });
+  // A dropped conversation stream opens again within about a second (lib/stream-retry.mjs).
+  await streamRetry({ check, stub, ev, open, base, until, wait });
+  // A closed fleet stream opens again at once on an online event or the tab shown (lib/fleet-wake.mjs).
+  await fleetWake({ check, stub, ev, open, base, until, wait });
 
   // A picture goes with a message (Barkpark: store it for the conversation, then name it by id).
   console.log('Behaviour · a picture with a message (the live page, against the stand-in Barkpark)');
@@ -1394,6 +1815,12 @@ else {
   await until(async () => (await box()).line !== null, 5000, 'the refusal line').catch(() => {});
   let f = await box();
   check('a zip is refused in a plain line, and nothing is stored or sent', /bundle-\d+\.zip is not a picture, a text file or a PDF/.test(f.line ?? '') && f.chips.length === 0 && stub.uploads.length === up0 && stub.sent.length === sent0 && stub.refused.length === 0, { f, uploads: stub.uploads.length - up0, sent: stub.sent.length - sent0 });
+  // A dropped HEIC is a picture of a kind BarkBot cannot send, never "not a picture" (that line before).
+  const heicName = `photo-${CHROME_PORT}.heic`;
+  await ev((n) => { const dt = new DataTransfer(); dt.items.add(new File([new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112])], n, { type: 'image/heic' })); document.querySelector('.composer').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); }, heicName);
+  await until(async () => (await box()).line?.includes(heicName), 5000, 'the picture-kind line').catch(() => {});
+  f = await box();
+  check('a dropped HEIC is refused as a picture BarkBot cannot send (PNG, JPEG, GIF or WebP only), not as "not a picture", with no chip, and nothing is stored or sent', (f.line ?? '').includes(`${heicName} is a picture BarkBot cannot send: PNG, JPEG, GIF or WebP only`) && !(f.line ?? '').includes(`${heicName} is not a picture`) && f.chips.length === 0 && stub.uploads.length === up0 && stub.sent.length === sent0 && stub.refused.length === 0, { f, uploads: stub.uploads.length - up0, sent: stub.sent.length - sent0 });
   // A name with a zero-width joiner (U+200D, a format character) is refused here, and the line says why that fits.
   const zwjName = `joined\u200Dname-${CHROME_PORT}.txt`; const zwjPath = path('.cache', zwjName); writeFileSync(zwjPath, NOTE);
   await pick(zwjPath);
@@ -1428,6 +1855,14 @@ else {
   await until(async () => (await box()).line !== null, 5000, 'the refusal line').catch(() => {});
   f = await box();
   check('a file Barkpark refuses: the line says it was not taken, nothing is sent, and the words and the file stay in the box', stub.refused.length === 1 && stub.refused[0].upload && stub.sent.length === sent0 + 1 && /blob-\d+ was not taken/.test(f.line ?? '') && f.words === 'and this' && f.chips.length === 1, { refused: stub.refused, sent: stub.sent.length - sent0, f });
+  // The same draft again, its upload answered by a gateway's 502: the line names the file and says nothing was sent.
+  stub.failUpload = 1; const uf0 = stub.uploadFailures;
+  await ev(() => document.querySelector('.prompt').focus()); await key('Enter');
+  await until(() => stub.uploadFailures > uf0, 8000, 'the upload to fail').catch(() => {});
+  await until(async () => /could not be stored/.test((await box()).line ?? ''), 5000, 'the failed-upload line').catch(() => {});
+  f = await box();
+  check('an upload that fails with a 502: the line names the file and says nothing was sent, nothing is sent, and the words and the file stay in the box', stub.uploadFailures === uf0 + 1 && stub.sent.length === sent0 + 1 && /blob-\d+ could not be stored, so nothing was sent/.test(f.line ?? '') && f.words === 'and this' && f.chips.length === 1, { failures: stub.uploadFailures - uf0, sent: stub.sent.length - sent0, f });
+  stub.failUpload = 0;
   await ev(() => document.querySelector('.attach-file-remove')?.click());
   await ev(() => { const p = document.querySelector('.prompt'); p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); });
   // A computer that cannot take files (Barkpark's 422): a plain line, the draft kept; once it can, the same draft goes.
@@ -1455,12 +1890,74 @@ else {
   stub.rows = [];
   await openFiles({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION, note: NOTE, noteId });
   await ownSessionDoors({ check, precondition, ev, base, stub, session: SESSION, hostId: HOST_ID, otherHost: OTHER_HOST, note: NOTE, noteId, rec });
+  await fileBadId({ check, base, session: SESSION, noteId });
+  await fnShapes({ check, precondition, ev, stub, session: SESSION, hostId: HOST_ID });
+  await unreachableLine({ check, precondition, ev, stub, session: SESSION });
+  await createShape({ check, precondition, ev, stub });
+  await uploadShape({ check, precondition, ev, stub, session: SESSION });
   await ownSessionComposer({ check, precondition, ev, open, base, until, key, page, wait, stub, hostId: HOST_ID });
+  // Every fleet stream shares one judge (server/fleet.ts): fleetOneRead first, on a judge left
+  // stale; fleetCursor next, on a fresh good read; ownFleet last, and its last read (our computer
+  // revoked) is let go stale before the pages after it open fleet streams of their own.
+  await fleetOneRead({ check, precondition, base, stub, session: SESSION });
+  await fleetCursor({ check, precondition, base, stub, session: SESSION });
   await ownFleet({ check, precondition, base, stub, session: SESSION, hostId: HOST_ID });
+  await wait(10500);
+  await hostsUnread({ check, ev, base, until, wait, stub, page });
   await pictureTwice({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
   await pictureViewer({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
+  await viewerAnnounce({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
+  await viewerEnds({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
+  await viewerBroken({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
+  await pictureLongName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
+  await pictureNoName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
+  await pictureName({ check, base, stub, session: SESSION });
+  await pictureZoom({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
+  await viewerChecker({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
+  await zoomMiddle({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
+  await waitingViewer({ check, precondition, ev, open, base, until, key, stub, click });
+  await removeFocus({ check, precondition, ev, open, base, until, key, stub });
+  await waitingFileOpen({ check, precondition, ev, open, base, until, stub, click });
+  await dropAnywhere({ check, precondition, ev, open, base, until, stub });
+  await pastePlain({ check, precondition, ev, open, base, until, stub });
+  await pasteCells({ check, precondition, ev, open, base, until, stub });
+  await sourceFiles({ check, precondition, ev, open, base, until, stub });
+  await waitingRows({ check, precondition, ev, open, base, until, stub });
+  await libraryItems({ check, precondition, ev, open, base, until, stub, click, page, session: SESSION });
+  await libraryArrows({ check, precondition, ev, open, base, until, stub, click, key, page, session: SESSION });
+  await shareCopy({ check, precondition, ev, open, base, until, stub, session: SESSION });
+  await printAll({ check, precondition, ev, open, base, until, wait, stub, page });
+  await shareStatus({ check, precondition, ev, open, base, until, stub });
+  await shareRich({ check, precondition, ev, open, base, until, stub });
+  await headerThrough({ check, precondition, ev, open, base, until, stub });
+  await shareFallback({ check, precondition, ev, open, base, until, stub });
   await fileNumbers({ check, precondition, ev, open, base, until, key, stub, page, click, path, port: CHROME_PORT, session: SESSION });
+  await fileNumbersTaken({ check, precondition, ev, open, base, until, stub, session: SESSION });
+  await fileNumbersEverywhere({ check, precondition, ev, open, base, until, stub, session: SESSION });
+  await fileNameSafe({ check, base, stub, session: SESSION });
   await timeRows({ check, precondition, ev, open, base, until, wait, stub, page });
+  await replyMarkdown({ check, precondition, ev, open, base, until, stub });
+  await replyTable({ check, precondition, ev, open, base, until, stub });
+  await replyHeadings({ check, precondition, ev, open, base, until, stub });
+  await replyDeepHeadings({ check, precondition, ev, open, base, until, stub });
+  await replyQuote({ check, precondition, ev, open, base, until, stub });
+  await replyEmphasis({ check, precondition, ev, open, base, until, stub });
+  await replyNestedList({ check, precondition, ev, open, base, until, stub });
+  await replyTasks({ check, precondition, ev, open, base, until, stub });
+  await copyCode({ check, precondition, ev, open, base, until, stub, key });
+  await touchCopy({ check, precondition, ev, open, base, until, wait, stub, page });
+  await copyNoNames({ check, precondition, ev, open, base, until, stub });
+  await replyNotify({ check, precondition, ev, open, base, until, wait, stub, say, page });
+  await notifyCloseFocus({ check, precondition, ev, open, base, until, wait, stub, say, page });
+  await askNotifyFocus({ check, precondition, ev, open, base, until, wait, stub, say, page });
+  await voiceChat({ check, precondition, ev, open, base, until, wait, stub, say });
+  await voiceChatVoice({ check, precondition, ev, open, base, until, wait, stub, say });
+  await speakTable({ check, precondition, ev, open, base, until, wait, stub, say });
+  await speakEmoji({ check, precondition, ev, open, base, until, wait, stub, say });
+  await openWork({ check, precondition, ev, open, base, until, stub });
+  await openWorkRefs({ check, precondition, ev, open, base, until, stub });
+  await openWorkOne({ check, precondition, ev, open, base, until, stub });
+  await openWorkMore({ check, precondition, ev, open, base, until, stub });
   [notePath, zipPath, binPath].forEach((x) => rmSync(x, { force: true }));
 
   // A reload in the middle of a reply: the fresh page hears only the rest of the turn (Barkpark
@@ -1487,6 +1984,16 @@ else {
   await until(async () => (await replies()).length > 1, 5000, 'the next turn\'s reply').catch(() => {});
   const next = await replies();
   check('the next turn, heard from its start, lands live as before (control)', next.length === 2 && next[1] === 'Twice a day.', { next });
+  // A run that fails part way: the words it wrote land as a bubble, and the error line shows too.
+  say('turn_started'); say('item_started', textItem); say('text_delta', { native: { delta: 'half an answer' } }); say('error', { error: 'The run failed on purpose' });
+  await until(async () => (await replies()).length > 2, 5000, 'the cut-short reply').catch(() => {});
+  const cutShort = { replies: await replies(), line: await ev(() => document.querySelector('.chat-error')?.textContent ?? null) };
+  check('text then an error: the words land as a bubble and the error line shows (control: the line alone was all before)', cutShort.replies.length === 3 && cutShort.replies[2] === 'half an answer' && /failed on purpose/.test(cutShort.line ?? ''), cutShort);
+  // The failure line goes once the bot starts its next turn (a send from another tab, a retry that works).
+  say('turn_started'); say('item_started', textItem); say('text_delta', { native: { delta: 'It works now.' } }); say('item_completed', textItem); say('turn_completed');
+  await until(async () => (await replies()).length > 3, 5000, 'the next turn\'s reply').catch(() => {});
+  const recovered = { replies: await replies(), line: await ev(() => document.querySelector('.chat-error')?.textContent ?? null) };
+  check('an error event then a turn_started and a reply leave no failure line (control: the line showed before, and a refused answer\'s line stays)', /failed on purpose/.test(cutShort.line ?? '') && recovered.replies.length === 4 && recovered.replies[3] === 'It works now.' && recovered.line === null, recovered);
 
   // The bot's own summary of the turn (Barkpark #26296: event runtime, kind status, once a turn
   // after turn_started and before the first text): the working line says it, as plain words.
@@ -1505,6 +2012,13 @@ else {
   const said = await line();
   const html = await ev(() => !!document.querySelector('.work-label b'));
   check('a status event shows its words on the working line, as text and not markup (control: before it the line has none)', bare === '' && said === 'Explaining <b>ocean</b> tides' && !html, { bare, said, html });
+  // 59 letters then an emoji (two UTF-16 units): a cut at 60 units would leave a lone surrogate.
+  const longer = 'a'.repeat(59) + '\u{1F30A}';
+  say('status', { native: { kind: 'status', label: longer + ' and more' } });
+  await until(async () => (await line()) !== said, 3000, 'the longer label').catch(() => {});
+  const cut = await line();
+  const half = typeof cut === 'string' && (/\uFFFD/.test(cut) || /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(cut));
+  check('a status of 59 letters and an emoji shows the emoji whole: the line stops at 60 characters, no half emoji and no replacement box', cut === longer && !half, { cut, half });
   say('item_started', textItem); say('text_delta', { native: { delta: 'The moon pulls.' } });
   await until(async () => (await line()) === 'Typing…', 3000, 'Typing…').catch(() => {});
   say('status', { native: { kind: 'status', label: 'Too late' } });
@@ -1516,9 +2030,27 @@ else {
   await until(async () => !(await ev(() => !!document.querySelector('.working'))), 3000, 'the line to go').catch(() => {});
   say('turn_completed'); say('turn_completed'); say('turn_started'); say('item_started', textItem);
   await wait(400);
-  const kept = await ev(() => { const r = document.querySelector('.working'); return r ? (r.classList.contains('leaving') ? 'leaving' : 'shown') : 'gone'; });
-  check('a turn that ends twice, then a new turn: 400 ms on its working line is still shown, not leaving', kept === 'shown', { kept });
+  const twiceEnded = await ev(() => { const r = document.querySelector('.working'); return r ? (r.classList.contains('leaving') ? 'leaving' : 'shown') : 'gone'; });
+  check('a turn that ends twice, then a new turn: 400 ms on its working line is still shown, not leaving', twiceEnded === 'shown', { twiceEnded });
   say('turn_completed');
+  // A tool's own description is cut as the summary is: one line, 60 characters, inside the transcript.
+  await until(async () => !(await ev(() => !!document.querySelector('.working'))), 3000, 'the line to go').catch(() => {});
+  const LONG = ('List every file under the project folder\nand count ' + 'the lines in each one '.repeat(10)).slice(0, 200);
+  say('turn_started'); say('item_started', { native: { params: { item: { type: 'tool', name: 'Bash', input: { description: LONG, command: 'ls' } } } } });
+  await until(async () => ((await line()) ?? '').startsWith('List every'), 3000, 'the tool label').catch(() => {});
+  const tool = await ev(() => { const l = document.querySelector('.working:not(.leaving) .work-label'), t = document.querySelector('.transcript'); if (!l || !t) return null; const a = l.getBoundingClientRect(), b = t.getBoundingClientRect(); return { text: l.textContent, right: a.right, edge: b.right }; });
+  check('a Bash description of 200 characters with a line break shows as one line of at most 60, ending inside the transcript (control: the input was 200)',
+    LONG.length === 200 && !!tool && tool.text.length > 0 && tool.text.length <= 60 && !/\n/.test(tool.text) && tool.right <= tool.edge, { tool });
+  say('turn_completed');
+  // NotebookEdit names its file notebook_path, not file_path: the line says the notebook's name.
+  await until(async () => !(await ev(() => !!document.querySelector('.working'))), 3000, 'the line to go').catch(() => {});
+  say('turn_started'); say('item_started', { native: { params: { item: { type: 'tool', name: 'NotebookEdit', input: { notebook_path: '/x/plot.ipynb', new_source: 'plot(x)' } } } } });
+  await until(async () => ((await line()) ?? '').startsWith('Editing'), 3000, 'the notebook label').catch(() => {});
+  const nbLine = await line();
+  check('an item_started NotebookEdit with notebook_path /x/plot.ipynb shows Editing plot.ipynb on the working line', nbLine === 'Editing plot.ipynb', { nbLine });
+  say('turn_completed');
+  await toolWords({ check, ev, say, until, wait, line });
+  await turnEnds({ check, ev, say, until, wait, line, replies });
 
   // Scroll while a reply lands (QUALITY.md's budget row): the oracle stays 0 pt from the bottom for
   // every frame of a long reply. Ours pins in Transcript.tsx's layout effect; a reader scrolled up stays put.
@@ -1558,6 +2090,8 @@ else {
     check('scrolled up first, the same reply leaves the reader where they were (control)', !!up && up.top < 1 && upSeen.length === 8 && upSeen.every((s) => s && s.top < 1) && upSeen.at(-1).gap - up.gap > 200, { up, upSeen });
     await wait(800); stub.rows = [];
   }
+  await jumpLatest({ check, precondition, ev, open, base, until, wait, stub });
+  await lineOverJump({ check, precondition, ev, open, base, until, wait, stub });
 
   // ── A send that fails keeps its words; the Main Bot is the Main Bot whatever the host id's case
   // (task-2f356974eb9722b6) ──────────────────────────────────────────────────────────────────────
@@ -2045,7 +2579,13 @@ else {
   }
 
   console.log("Behaviour · Home's own rename save, reached past the panel (the live page, task-42a9dd8ec9408de2)");
-  await renameReach({ check, ev, open, live, until, wait, stub, base, nameIn, freshStore, host, rec, HOST_ID });
+  await renameReach({ check, ev, open, live, until, wait, stub, base, nameIn, freshStore, host, rec, HOST_ID, click, key, page });
+
+  console.log('Behaviour · a rename whose half-made record cannot be removed still says the name is not kept');
+  await renameCleanup({ check, ev, open, live, until, wait, stub, base, freshStore, host, rec, HOST_ID });
+
+  console.log("Behaviour · a bot name's 200-character limit, counted trimmed (Create, Rename, both fields)");
+  await nameLength({ check, ev, open, live, until, wait, stub, base, freshStore, host, rec, HOST_ID, openDialog, press });
 
   // ── Create's two writes end in step whatever answer is lost (task-4338079c878d4cc7) ──
   console.log("Behaviour · Create's list add with a lost answer (the live page, against the stand-in Barkpark)");
@@ -2095,6 +2635,13 @@ else {
     stub.fail.set('PATCH barkbot.bots', 502); const gate = await viaDialog('Yra'); stub.fail.clear();
     const kept502 = { gate, listed: listed(), dangling: dangling(), records: [...stub.prefs.keys()].filter((k) => k.startsWith('barkbot.bot.') && !keys0.includes(k)).map((k) => stub.prefs.get(k)?.name), before: ids0 };
     check("a gateway answers Create's list add 502: the record is kept, no id is left without a record, and the dialog says Barkpark did not say whether the bot was made, never \"not made\", with Create off", JSON.stringify(kept502.records) === JSON.stringify(['Yra']) && kept502.dangling.length === 0 && JSON.stringify(kept502.listed) === JSON.stringify(ids0) && gate.line === UNSURE && gate.createOff === true, kept502);
+    // The page's own call to its server is lost after the stand-in made the bot (fetch rejects): the
+    // bot may well be made, so the dialog says so, never "not made", and its Create is off.
+    await fresh(); ids0 = [...listed()];
+    await ev(() => { const real = window.fetch; window.fetch = async (u, init) => { const r = await real(u, init); if (window.__lose && typeof init?.body === 'string' && init.body.includes(window.__lose)) { window.__lose = null; throw new TypeError('Failed to fetch'); } return r; }; window.__lose = 'Zia'; });
+    const own = await viaDialog('Zia');
+    const ownMade = { own, listed: listed(), dangling: dangling(), records: [...stub.prefs].filter(([k, v]) => k.startsWith('barkbot.bot.') && v?.name === 'Zia').length, before: ids0 };
+    check("the page's own call to Create is lost after the stand-in made the bot: the dialog says Barkpark did not say whether the bot was made, never \"not made\", with Create off", ownMade.records === 1 && ownMade.listed.length === ids0.length + 1 && ownMade.dangling.length === 0 && own.line === UNSURE && own.createOff === true, ownMade);
   }
 
   // ── A slow but working Barkpark: a rename is saved (task-80e76dcfeebc7a1a) ──
@@ -2115,6 +2662,12 @@ else {
     check('control: every Barkpark read answers in 2 s: a rename of a bot with a conversation is saved', quick.out?.v?.name === 'Pax Two' && quick.record?.name === 'Pax Two' && quick.record?.session_id === SPAX, quick);
     const slow = await renameAt(3500, 'Pax Three');
     check('every Barkpark read answers in 3.5 s: a rename of a bot with a conversation is still saved, with no "did not answer" line', slow.out?.v?.name === 'Pax Three' && slow.record?.name === 'Pax Three' && slow.record?.session_id === SPAX, slow);
+    // A page load reads the computers and the conversations at once, not one after the other.
+    stub.hosts = host(true); stub.sessions = [session(SPAX)]; freshStore(); stub.prefs.set('barkbot.bots', { ids: [PAX] }); stub.prefs.set(KEYX, rec('Pax', HOST_ID, SPAX));
+    stub.slowLists = 2000;
+    const load = await Promise.race([ev(async (id) => { const t0 = performance.now(); const m = await import('/src/chat/api.ts'); return m.loadChat({ data: id }).then((v) => ({ bot: v.bot, host: v.host?.id ?? null, sessionId: v.sessionId, ms: Math.round(performance.now() - t0) }), (e) => ({ e: String(e?.message ?? e), ms: Math.round(performance.now() - t0) })); }, PAX), wait(20000).then(() => 'still waiting after 20 s')]);
+    stub.slowLists = 0;
+    check('with the stand-in holding the computers and the conversations reads 2 s each, the page loads in under 3.5 s', load?.bot === 'Pax' && load.host === HOST_ID && load.sessionId === SPAX && load.ms < 3500, load);
     stub.sessions = []; freshStore();
   }
 
@@ -2497,6 +3050,33 @@ else {
     rmSync(swapPic, { force: true });
     const swap = { first: d1, swapChipsBack, swapChipsOut, sameSize: PNG_B.length === PNG.length, keys: stub.keyed.slice(k0).map((x) => x.key), turns: stub.sent.slice(s0).map((m) => JSON.stringify(m)), uploads: stub.uploads.slice(su0), prompt: await promptText(), line: await refusedLine() };
     check('a lost send resent with another picture of the same name and byte length: a new Idempotency-Key and a new upload, each turn naming its own picture', swap.sameSize && SAFE.test(d1.line ?? '') && swapChipsBack === 1 && swapChipsOut === 0 && swap.keys.length === 2 && swap.keys.every((k) => typeof k === 'string') && swap.keys[0] !== swap.keys[1] && JSON.stringify(swap.uploads) === JSON.stringify([pngId, pngIdB]) && swap.turns.length === 2 && swap.turns[0].includes(pngId) && swap.turns[1].includes(pngIdB) && swap.prompt === '' && swap.line === null, swap);
+    await clearPrompt();
+
+    // 4c. A picture-only message goes, then another picture-only message's answer is lost and Enter
+    // gets the replay: no words on either, so the last bubble is not it (its pictures differ); drawn.
+    const tilesShown = () => ev(() => document.querySelectorAll('.turn-user.turn-attached .tile-open').length);
+    const onlyPic = path('.cache', `only-picture-${CHROME_PORT}.png`);
+    const tiles0 = await tilesShown();
+    k0 = stub.keyed.length; s0 = stub.sent.length;
+    writeFileSync(onlyPic, Buffer.concat([PNG, Buffer.from('only one')]));
+    await page.send('DOM.setFileInputFiles', { nodeId: await fileInput(), files: [onlyPic] });
+    await until(async () => (await chipCount()) === 1, 10000, 'the first picture alone').catch(() => {});
+    await enter(); await until(() => stub.sent.length > s0, 8000, 'the first picture-only send').catch(() => {});
+    await until(async () => (await tilesShown()) > tiles0, 5000, 'its tile').catch(() => {});
+    const tiles1 = await tilesShown();
+    writeFileSync(onlyPic, Buffer.concat([PNG, Buffer.from('only two')]));
+    await page.send('DOM.setFileInputFiles', { nodeId: await fileInput(), files: [onlyPic] });
+    await until(async () => (await chipCount()) === 1, 10000, 'the second picture alone').catch(() => {});
+    stub.dropAnswer = true; await enter();
+    await until(() => stub.sent.length > s0 + 1, 8000, 'the second picture-only send').catch(() => {});
+    await until(async () => (await chipCount()) === 1, 5000, 'the picture back').catch(() => {}); await wait(500);
+    stub.dropAnswer = false;
+    const lostLine = await refusedLine(), r4c = stub.replays;
+    await enter();
+    await until(() => stub.replays > r4c, 8000, 'the replay').catch(() => {}); await wait(1500);
+    rmSync(onlyPic, { force: true });
+    const alone = { tiles0, tiles1, tiles: await tilesShown(), lostLine, replays: stub.replays - r4c, turns: stub.sent.slice(s0).length, chips: await chipCount(), line: await refusedLine() };
+    check('a picture-only message whose answer was lost, sent again after another picture-only message and answered as a replay: drawn as its own tile, one turn (the empty words matched the earlier bubble before)', tiles1 === tiles0 + 1 && SAFE.test(lostLine ?? '') && alone.replays === 1 && alone.turns === 2 && alone.tiles === tiles0 + 2 && alone.chips === 0 && alone.line === null, alone);
     await clearPrompt();
 
     // 5. The same words in another conversation: never the same key.
@@ -2977,6 +3557,43 @@ else {
   // ── Shift+Enter in Prompt (traces/2026-11-08-feel-shift.json, task-d0b878e32a2cd243, item T4) ──
   console.log('Behaviour · Shift+Enter in Prompt (traces/2026-11-08-feel-shift.json, the live page)');
   await shiftEnter({ check, precondition, ev, open, base, page, wait, until, stub, key, clearPrompt, host, session, freshStore });
+
+  console.log('Behaviour · Up in an empty Prompt brings back the last sent message (the live page)');
+  await promptRecall({ check, precondition, ev, open, base, page, wait, until, stub, key, clearPrompt, host, session, freshStore });
+
+  console.log('Behaviour · A long draft grows the composer up to a limit, then Prompt scrolls (the live page)');
+  await longDraft({ check, precondition, ev, open, base, page, wait, until, stub, clearPrompt, host, session, freshStore });
+
+  // ── Start voice input dictates into Prompt (a fake recognizer put in before the page loads) ──
+  console.log('Behaviour · Start voice input types what is heard into Prompt (the live page)');
+  await voiceInput({ check, precondition, ev, open, base, page, wait, until, stub, click, key, clearPrompt, host, session, freshStore });
+
+  console.log('Behaviour · Dictation that ends on a network, no-speech or language error says why (a fake recognizer, the live page)');
+  await voiceErrors({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore });
+
+  console.log('Behaviour · Start voice input listens in the Voice chat card\'s language (a fake recognizer, the live page)');
+  await voiceLanguage({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore });
+
+  console.log('Behaviour · Play on a voice in the Voice dialog speaks a sample at its Speed (a stub speechSynthesis, the live page)');
+  await voicePreview({ check, precondition, ev, open, base, page, wait, until, stub, host, session, freshStore });
+
+  console.log('Behaviour · A voice preview that is playing shows its Play button pressed, with a stop mark (a stub speechSynthesis, the live page)');
+  await voicePlaying({ check, precondition, ev, open, base, page, wait, until, stub, host, session, freshStore });
+
+  console.log('Behaviour · The first voice preview after a load speaks in the voice later ones use (a stub speechSynthesis with no voices until voiceschanged, the live page)');
+  await voicePreviewVoice({ check, precondition, ev, open, base, page, wait, until, stub, host, session, freshStore });
+
+  console.log('Behaviour · Command+D starts and stops voice input, and held it listens until let go (a fake recognizer, the live page)');
+  await dictateKeys({ check, precondition, ev, open, base, page, wait, until, stub, clearPrompt, host, session, freshStore });
+
+  console.log('Behaviour · Send with Command+Enter and spell check act on Prompt and are kept (Settings > General, the live page)');
+  await settingsApply({ check, precondition, ev, open, base, page, click, wait, until, stub, key, clearPrompt, host, session, freshStore });
+
+  console.log('Behaviour · quick flips of a Settings switch write the first and the last, and keep the last (Settings > General, the live page)');
+  await settingsCoalesce({ check, precondition, ev, open, base, click, wait, until, stub, clearPrompt, host, session, freshStore });
+
+  console.log('Behaviour · Hide on the Suggested card hides it for the account (Activity, the live page)');
+  await suggestedHide({ check, precondition, ev, open, base, click, wait, until, stub, host, freshStore });
 }
 
 console.log('Behaviour · the bot-record queue on its own (the app\'s bots.ts in this Node process, task-2ad4f1be48ff7f4d)');

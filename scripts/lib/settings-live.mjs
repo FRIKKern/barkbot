@@ -78,5 +78,20 @@ export async function settingsLive({ check, precondition, ev, open, base, click,
   const fresh = { ...(await read()), state: await ev(() => document.querySelector('.computer-state')?.textContent ?? null) };
   check("the computer comes back while Settings is open (last_seen_at 3 hours ago, then now): within 15 s and with no reload, Settings > Computer reads 'Computer · Last opened 1 minute ago' (control: it read 3 hours before, and the header now says Asleep)", fresh.head === 'Computer' && fresh.device === 'Computer · Last opened 1 minute ago' && fresh.state === 'Asleep', { stale, fresh });
 
+  // A switch whose save Barkpark refuses says so in one line, where a Voice pick's does; a save that
+  // works (the control) says nothing, and clears it.
+  const line = () => ev(() => document.querySelector('.chat-error')?.textContent ?? null);
+  const cmd = '.overlay [role=switch][aria-label="Send with ⌘↵"]';
+  await tab('General');
+  stub.fail.set('PATCH barkbot.settings', 500);
+  await clickOn(cmd);
+  await until(async () => /setting was not saved/.test((await line()) ?? ''), 5000, 'the not-saved line').catch(() => {});
+  const refused = await line();
+  stub.fail.delete('PATCH barkbot.settings');
+  await clickOn(cmd);
+  await until(async () => !/setting was not saved/.test((await line()) ?? ''), 5000, 'the line to clear').catch(() => {});
+  const saved = await line();
+  check("a Settings switch whose save the stand-in refuses says it was not saved; control: a save that works says nothing", /setting was not saved/.test(refused ?? '') && !/not saved/.test(saved ?? ''), { refused, saved });
+
   stub.hosts = host(true);
 }

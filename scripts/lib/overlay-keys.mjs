@@ -6,13 +6,21 @@
 // these rules nothing drove a key on an overlay, so a regression passed every gate.
 // The page is the oracle scene (/gate/oracle-turn-1040): the real Shell, overlays opened from
 // their triggers, nothing held open by the scene.
-const KEYS = { Tab: 9, Escape: 27, ArrowDown: 40, ArrowUp: 38 };
+const KEYS = { Tab: 9, Escape: 27, ArrowDown: 40, ArrowUp: 38, Home: 36, End: 35, ' ': 32 };
 
 export async function overlayKeys({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }) {
   const press = async (k) => {
     await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code: k, windowsVirtualKeyCode: KEYS[k] });
     await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: KEYS[k] });
     await wait(120);
+  };
+  // A typed letter or Space: a keyDown that carries its text, as a real key press does.
+  const type = async (c, pause = 120) => {
+    const code = c === ' ' ? 'Space' : `Key${c.toUpperCase()}`;
+    const vk = c === ' ' ? 32 : c.toUpperCase().charCodeAt(0);
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: c, code, text: c, unmodifiedText: c, windowsVirtualKeyCode: vk });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: c, code, windowsVirtualKeyCode: vk });
+    await wait(pause);
   };
   // What has focus, as the trace names it: "<role> <label>", "[highlighted]" when the row carries
   // data-highlighted, "(overlay)" when it is inside the open overlay (the panel has a Bot name field
@@ -55,17 +63,21 @@ export async function overlayKeys({ check, precondition, ev, open, base, click, 
     await ev(() => document.activeElement?.blur?.()); await wait(200);
   };
 
-  // New Bot: its name field on open; Tab to the first shape; Escape back to New Bot; outside to the page.
+  // New Bot: its name field on open; Tab to the picked shape; Escape back to New Bot; outside to the page.
+  // The keys trace has Tab reach blob, the first shape: there all 13 shapes were Tab stops. Since
+  // dfeb7b0 (arrow keys walk the shapes) only the picked shape is one, so Tab reaches the pick, which
+  // on a fresh page is hex (NewBotDialog.tsx BLANK); the pick is read, not assumed.
   await fresh();
   precondition('the oracle scene is up, no overlay is open and nothing has focus', (await shown()) === null && (await focused()) === 'body', { overlay: await shown(), focus: await focused() });
   await clickOn('button[aria-label="New Bot"]');
   const nb = { open: await focused() };
+  nb.picked = await ev(() => document.querySelector('.overlay [aria-pressed=true][aria-label$=" character shape"]')?.getAttribute('aria-label') ?? null);
   await press('Tab'); nb.tab = await focused();
   await press('Escape'); nb.escape = await focused(); nb.after = await shown();
   await clickOn('button[aria-label="New Bot"]'); nb.again = await shown();
   nb.at = await outside(); nb.outside = await focused(); nb.afterOutside = await shown();
-  check('New Bot (keys trace): open puts focus in its Bot name field; Tab goes to the first character shape; Escape closes it and gives focus back to New Bot; an outside click closes it and leaves focus on the page (control: it was open again before the click)',
-    nb.open === 'input Bot name (overlay)' && nb.tab === 'button blob character shape (overlay)' && nb.escape === 'button New Bot' && nb.after === null && nb.again === 'new-bot-dialog' && nb.outside === 'body' && nb.afterOutside === null, nb);
+  check('New Bot (keys trace): open puts focus in its Bot name field; Tab goes to the picked character shape, hex; Escape closes it and gives focus back to New Bot; an outside click closes it and leaves focus on the page (control: it was open again before the click)',
+    nb.open === 'input Bot name (overlay)' && nb.picked === 'hex character shape' && nb.tab === 'button hex character shape (overlay)' && nb.escape === 'button New Bot' && nb.after === null && nb.again === 'new-bot-dialog' && nb.outside === 'body' && nb.afterOutside === null, nb);
 
   // An Escape that ends an input method's word in Bot name drops the word only; the dialog stays.
   // The key is built in the page (CDP cannot set isComposing); a plain Escape built the same way
@@ -147,6 +159,18 @@ export async function overlayKeys({ check, precondition, ev, open, base, click, 
   check('composer menu (keys trace): open puts focus on the menu with no row highlighted; ArrowDown focuses and highlights Attach files, then Teach a task; ArrowUp goes back to Attach files, the one row highlighted; Escape closes it and gives focus back to Composer actions',
     cm.open === 'menu Composer actions (overlay)' && cm.lit === 0 && cm.down === 'menuitem Attach files [highlighted] (overlay)' && cm.down2 === 'menuitem Teach a task [highlighted] (overlay)' && cm.up === 'menuitem Attach files [highlighted] (overlay)' && cm.litAfter === 1 && cm.escape === 'button Composer actions' && cm.after === null, cm);
 
+  // Tab in an open menu is held (the oracle's menus are Radix-style, parity item F7): with the
+  // account menu open and a row focused, Tab leaves focus on a row and the menu open. Control:
+  // Escape still closes it and gives focus back to its button.
+  await fresh();
+  await clickOn('button[aria-label^="Open account menu"]');
+  const tm = { shown: await shown() };
+  await press('ArrowDown'); tm.row = await focused();
+  await press('Tab'); tm.tab = await focused(); tm.afterTab = await shown();
+  await press('Escape'); tm.escape = await focused(); tm.after = await shown();
+  check('account menu: with a row focused, Tab leaves the focus on a menuitem and the menu open; Escape still closes it and gives focus back to the account menu\'s button (control: the menu opened and ArrowDown focused a row)',
+    tm.shown === 'account-menu' && tm.row.startsWith('menuitem ') && tm.row.endsWith('(overlay)') && tm.tab.startsWith('menuitem ') && tm.tab.endsWith('(overlay)') && tm.afterTab === 'account-menu' && tm.escape.startsWith('button Open account menu') && tm.after === null, tm);
+
   // Language picker (Grok 1.2.3 has no Speed list; the keys trace measured these keys on 0.79.3's Speed
   // list, and Language is the same listbox): its picked option on open, highlighted; arrows walk;
   // Escape picks nothing and goes back to the box.
@@ -161,6 +185,32 @@ export async function overlayKeys({ check, precondition, ev, open, base, click, 
   await press('Escape'); lp.escape = await focused(); lp.after = await shown(); lp.value = await value('Language');
   check('language picker (keys trace, on the same listbox): open focuses and highlights the picked option, Auto-detect; ArrowDown goes to English, then Arabic (Egypt); ArrowUp back to English; Escape closes it without choosing and gives focus back to the Language box, still Auto-detect (control: it read Auto-detect before)',
     lp.was === 'Auto-detect' && lp.open === 'option Auto-detect [highlighted] (overlay)' && lp.down === 'option English [highlighted] (overlay)' && lp.down2 === 'option Arabic (Egypt) [highlighted] (overlay)' && lp.up === 'option English [highlighted] (overlay)' && lp.escape === 'combobox Language' && lp.after === null && lp.value === 'Auto-detect', lp);
+
+  // Home, End, typeahead and Space in the open Language list (ours: the oracle probe pressed none).
+  // End goes to the last option, Home to the first; s then w typed quickly make the prefix "sw", so
+  // focus passes Spanish (Mexico) and lands on Swedish; Space picks it as Enter does.
+  await fresh();
+  await clickOn('[role=combobox][aria-label="Language"]');
+  const tk = { shown: await shown(), open: await focused() };
+  await press('End'); tk.end = await focused();
+  await press('Home'); tk.home = await focused();
+  await type('s', 60); tk.s = await focused();
+  await type('w'); tk.sw = await focused();
+  await type(' '); await wait(150); tk.after = await shown(); tk.focus = await focused(); tk.value = await value('Language');
+  check('Language list keys (ours): End focuses the last option, Vietnamese, Home the first, Auto-detect; typing s goes to Spanish (Mexico) and sw to Swedish; Space picks it, the list closes and the Language row reads Swedish (control: the list was open on Auto-detect)',
+    tk.shown === 'language-picker' && tk.open === 'option Auto-detect [highlighted] (overlay)' && tk.end === 'option Vietnamese [highlighted] (overlay)' && tk.home === 'option Auto-detect [highlighted] (overlay)' && tk.s === 'option Spanish (Mexico) [highlighted] (overlay)' && tk.sw === 'option Swedish [highlighted] (overlay)' && tk.after === null && tk.value === 'Swedish', tk);
+
+  // Down arrow on the closed Language row opens its list as a click does, on the picked option;
+  // Escape gives focus back to the row. The control: ArrowDown on the page with nothing focused
+  // opens nothing.
+  await fresh();
+  await press('ArrowDown'); const kd = { page: await shown() };
+  await ev(() => document.querySelector('[role=combobox][aria-label="Language"]')?.focus());
+  kd.row = await focused();
+  await press('ArrowDown'); kd.shown = await shown(); kd.open = await focused();
+  await press('Escape'); kd.escape = await focused(); kd.after = await shown(); kd.value = await value('Language');
+  check('Language row by key: with focus on the closed row, ArrowDown opens the Language list with the picked option, Auto-detect, focused and highlighted; Escape closes it and the row has focus again, still Auto-detect (control: ArrowDown with nothing focused opened nothing)',
+    kd.page === null && kd.row === 'combobox Language' && kd.shown === 'language-picker' && kd.open === 'option Auto-detect [highlighted] (overlay)' && kd.escape === 'combobox Language' && kd.after === null && kd.value === 'Auto-detect', kd);
 
   // The Voice dialog (1.2.3): open focuses the checked voice (the voice-picker trace); Escape closes it
   // without choosing and gives focus back to the Voice button, still Helix 1.0x (ours, as the other overlays).
@@ -184,4 +234,27 @@ export async function overlayKeys({ check, precondition, ev, open, base, click, 
   await press('Escape'); gm.escape = await focused(); gm.after = await shown();
   check('Get mobile from the account menu: its row opens the Get mobile dialog, focus inside it; Escape closes it and gives focus back to the account menu\'s button (control: the account menu opened and the row was there)',
     gm.menu === 'account-menu' && gm.row && gm.shown === 'get-mobile' && gm.open.endsWith('(overlay)') && gm.escape.startsWith('button Open account menu') && gm.after === null, gm);
+
+  // A Create that lands after its dialog was closed: Escape on New Bot while it reads Creating…, then
+  // Connect apps. The late success closes only the dialog it was made for, so Connect apps stays
+  // open with its focus. The Shell is mounted on its own (gate/behaviour.tsx) with a Create held
+  // until the rule lets it land.
+  await fresh();
+  await ev(async () => {
+    const m = await import('/src/gate/behaviour.tsx');
+    document.body.innerHTML = '<div id="t"></div>'; window.__land = null;
+    m.mount(document.getElementById('t'), undefined, {}, () => new Promise((r) => { window.__land = r; }));
+  });
+  await wait(300);
+  await clickOn('button[aria-label="New Bot"]');
+  await ev(() => document.querySelector('.new-bot-name')?.focus());
+  await page.send('Input.insertText', { text: 'Pip' }); await wait(100);
+  await clickOn('.dialog.new-bot .pill.primary');
+  const lc = { creating: await ev(() => document.querySelector('.dialog.new-bot .pill.primary')?.textContent.trim() ?? null), held: await ev(() => typeof window.__land === 'function') };
+  await press('Escape'); lc.closed = await shown();
+  await clickOn('button[aria-label="Connect apps"]'); lc.open = await shown(); lc.focusOpen = await focused();
+  await ev(() => window.__land?.()); await wait(300);
+  lc.after = await shown(); lc.focus = await focused();
+  check('a Create that lands after its dialog was closed (Escape while it read Creating…) leaves Connect apps, opened since, open with its focus (control: Create was in flight, Escape closed the dialog, Connect apps opened)',
+    lc.creating === 'Creating…' && lc.held && lc.closed === null && lc.open === 'connect-apps' && lc.focusOpen === 'dialog Connect apps (overlay)' && lc.after === 'connect-apps' && lc.focus === lc.focusOpen, lc);
 }

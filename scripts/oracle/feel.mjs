@@ -8,8 +8,11 @@ import { connect } from './cdp.mjs';
 import { run, activeBot, ORACLE_BOT, RECIPES } from './recipes.mjs';
 import { path } from '../lib/data.mjs';
 
-const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : null;
-if (process.argv.includes('--only') && !['shift', 'send', 'panel'].includes(only)) {
+// Anything but no arguments or `--only <step>` is refused before connecting: a typo
+// such as `--onyl panel` must not fall through to every step, the send included.
+const args = process.argv.slice(2);
+const only = args.length === 2 && args[0] === '--only' ? args[1] : null;
+if (args.length && !['shift', 'send', 'panel'].includes(only)) {
   console.error('Usage: ORACLE_BOT=Oracle node scripts/oracle/feel.mjs [--only shift|send|panel]');
   process.exit(2);
 }

@@ -5,6 +5,7 @@
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, after openFiles): a stored row
 // with five pictures, each named as it was sent.
 import { createHash } from 'node:crypto';
+import { deflateSync } from 'node:zlib';
 
 const NAMES = ['one.png', 'two.png', 'three.png', 'four.png', 'five.png'];
 
@@ -88,9 +89,12 @@ export async function pictureViewer({ check, precondition, ev, open, base, until
   check('Attach files with the viewer open clicks one file input, the main composer\'s, never the viewer\'s (both were clicked before), and the viewer stays open',
     !!attachAt && chosen.length === 1 && chosen[0] === true && afterAttach.open, { attachAt, chosen, afterAttach });
   // A PNG dropped on the viewer's box and one pasted in its prompt are taken by neither box: the
-  // viewer's cannot send (it showed a chip before), and the main composer gains no chip either.
+  // viewer's cannot send (it showed a chip before), and the main composer gains no chip either. The
+  // viewer's box says why in its alert line (the picture went silently before); a keystroke clears it.
+  const WORDS_ONLY = 'This box sends words about the open picture only';
   const chips = () => ev(() => ({
-    viewer: document.querySelectorAll('[role=dialog].viewer .composer-attachments, [role=dialog].viewer .composer-refused').length,
+    viewer: document.querySelectorAll('[role=dialog].viewer .composer-attachments').length,
+    alert: document.querySelector('[role=dialog].viewer .composer-refused [role=alert]')?.textContent ?? null,
     main: document.querySelectorAll('.convo > .composer-wrap .composer-attachments > *').length,
   }));
   const chips0 = await chips();
@@ -109,8 +113,13 @@ export async function pictureViewer({ check, precondition, ev, open, base, until
   }, PNG.toString('base64'));
   await new Promise((ok) => setTimeout(ok, 300));
   const chips1 = await chips();
-  check('a PNG dropped on the viewer\'s box and one pasted in its prompt add no chip and no refusal line there, and the main composer gains no chip (the viewer\'s box showed a chip before)',
-    !!given && given.files === 1 && chips1.viewer === 0 && chips1.main === chips0.main && (await seen()).open, { chips0, given, chips1 });
+  check('a PNG dropped on the viewer\'s box and one pasted in its prompt add no chip there and raise the words-only alert line, and the main composer gains no chip (the viewer\'s box showed a chip before; then the picture went silently)',
+    !!given && given.files === 1 && chips0.alert === null && chips1.viewer === 0 && chips1.alert === WORDS_ONLY && chips1.main === chips0.main && (await seen()).open, { chips0, given, chips1 });
+  await ev(() => document.querySelector('[role=dialog].viewer .prompt')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', code: 'KeyA', bubbles: true, cancelable: true })));
+  await new Promise((ok) => setTimeout(ok, 100));
+  const chips2 = await chips();
+  check('one keystroke in the viewer\'s prompt clears the words-only alert line',
+    chips1.alert === WORDS_ONLY && chips2.alert === null && chips2.viewer === 0 && (await seen()).open, { chips1, chips2 });
   // An Escape that ends an input method's word in the viewer's box drops the word only; the plain
   // Escape below closing the viewer is the control.
   const composed = await ev(() => {
@@ -123,6 +132,20 @@ export async function pictureViewer({ check, precondition, ev, open, base, until
   await new Promise((ok) => setTimeout(ok, 50));
   const afterComposing = await seen();
   check('an Escape that ends an input method\'s word in the viewer\'s box (isComposing) leaves the viewer open (it closed before)', composed === true && afterComposing.open, { composed, afterComposing });
+  // Left and Right step through the pictures (opened at the second), stopping at the ends, focus
+  // kept; with words in the viewer's box they move the caret only (the control: nothing moved before).
+  const steps = [];
+  for (const k of ['ArrowRight', 'ArrowRight', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft']) { await key(k); steps.push(await seen()); }
+  const shows = (s, n) => s.open && s.pill === NAMES[n - 1] && s.line === `${NAMES[n - 1]} · ${n} / 5` && s.img === route(ids[n - 1]) && s.strip[n - 1]?.[1] === 'true' && s.strip.filter(([, c]) => c === 'true').length === 1 && s.focus === 'Prompt';
+  check('Right twice from the second picture shows "four.png · 4 / 5" (pill, picture and strip follow, focus kept in the Prompt); Left from there reaches 1 / 5 and stays at 1 / 5 (no wrap)',
+    [3, 4, 3, 2, 1, 1].every((n, j) => shows(steps[j], n)), { steps });
+  await ev(() => document.querySelector('[role=dialog].viewer .prompt')?.focus());
+  await page.send('Input.insertText', { text: 'words' });
+  await key('ArrowRight');
+  const typed = await seen();
+  const boxWords = await ev(() => document.querySelector('[role=dialog].viewer .prompt')?.innerText.trim());
+  check('control: Right with words in the viewer\'s box keeps the picture at 1 / 5 (the caret moves, not the picture)', boxWords === 'words' && shows(typed, 1), { boxWords, typed });
+  await ev(() => { const b = document.querySelector('[role=dialog].viewer .prompt'); if (b) { b.replaceChildren(); b.dispatchEvent(new Event('input', { bubbles: true })); } });
   await key('Escape');
   v = await seen();
   check('Escape closes the viewer: focus is back on the tile pressed and the main composer shows again', wasOpen && !v.open && v.tile === 1 && v.main === 'visible', { v });
@@ -139,6 +162,25 @@ export async function pictureViewer({ check, precondition, ev, open, base, until
   const pressed = await press('Back to chat');
   v = await seen();
   check('Back to chat closes the viewer, and focus is back on the +3 tile', pressed && !v.open && v.tile === 2 && v.main === 'visible', { v });
+
+  // The viewer's box sends (A2; it was drawn only before): Enter posts one message naming the open
+  // picture by its id, nothing stored again, and the viewer closes; its tile shows above the bubble.
+  // Control: Enter in the empty box sends nothing and the viewer stays open.
+  await click(...t[1].at);
+  await until(async () => (await seen()).open, 3000, 'the viewer').catch(() => {});
+  const sent0 = stub.sent.length, up0 = stub.uploads.length;
+  await ev(() => document.querySelector('[role=dialog].viewer .prompt')?.focus());
+  await key('Enter');
+  await new Promise((ok) => setTimeout(ok, 300));
+  const empty = { sent: stub.sent.length - sent0, ...(await seen()) };
+  await page.send('Input.insertText', { text: 'about this one' });
+  await key('Enter');
+  await until(() => stub.sent.length > sent0, 10000, 'the message about the picture').catch(() => {});
+  await until(async () => !(await seen()).open, 3000, 'the viewer to close').catch(() => {});
+  await new Promise((ok) => setTimeout(ok, 300));
+  const about = { sent: stub.sent.slice(sent0), uploads: stub.uploads.length - up0, ...(await seen()), last: await ev(() => ({ tiles: [...([...document.querySelectorAll('.turn-attached')].at(-1)?.querySelectorAll('.picture-tiles img') ?? [])].map((i) => i.getAttribute('src')), text: [...document.querySelectorAll('.bubble-user .bubble-text')].at(-1)?.textContent })) };
+  check('Enter in the viewer box posts one message whose attachments name the open picture\'s id (stored once already: no upload) and closes the viewer, its tile above the new bubble; control: an empty box sends nothing and the viewer stays open (the box was drawn only before)',
+    empty.sent === 0 && empty.open && about.sent.length === 1 && about.sent[0].content === 'about this one' && JSON.stringify(about.sent[0].attachments) === JSON.stringify([ids[1]]) && about.uploads === 0 && !about.open && about.last.tiles.length === 1 && about.last.tiles[0] === route(ids[1]) && about.last.text === 'about this one', { empty, about });
 
   stub.rows = [];
   ids.forEach((id) => stub.pictures.delete(`${session}/${id}`));
@@ -172,4 +214,148 @@ export async function pictureTwice({ check, precondition, ev, open, base, until,
   await key('Escape');
   stub.rows = [];
   stub.pictures.delete(`${session}/${id}`);
+}
+
+// A picture sent under a 200-character name: the viewer's pill ends in an ellipsis left of Mark up,
+// and the caption ends in one inside the viewer (both grew with the name before: the pill ran under
+// the three rounds, the caption past the viewer's edges).
+export async function pictureLongName({ check, precondition, ev, open, base, until, key, stub, click, session }) {
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  const id = createHash('sha256').update('viewer long name').digest('hex');
+  const name = `${'Screenshot 2026-11-30 at 10.42.17 '.repeat(6)}`.slice(0, 196) + '.png';
+  stub.pictures.set(`${session}/${id}`, { data: PNG.toString('base64'), media_type: 'image/png' });
+  stub.rows = [{ seq: 1, role: 'user', source_markdown: 'a long name', attachments: [{ id, media_type: 'image/png', byte_size: PNG.length, url: `/v1/chat/sessions/${session}/attachments/${id}`, name }] }];
+  await open(`${base}/`);
+  const tile = () => ev(() => { const r = document.querySelector('.turn-attached .picture-tiles .tile-open')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
+  await until(tile, 30000, 'the tile').catch(() => {});
+  const at = await tile();
+  precondition('the stored row with a 200-character picture name shows its tile', !!at && name.length === 200, { at, length: name.length });
+  if (at) await click(...at);
+  await until(async () => !!(await ev(() => document.querySelector('[role=dialog].viewer'))), 3000, 'the viewer').catch(() => {});
+  const v = await ev(() => {
+    const d = document.querySelector('[role=dialog].viewer');
+    if (!d) return null;
+    const box = (q) => { const r = d.querySelector(q)?.getBoundingClientRect(); return r && { left: r.left, right: r.right }; };
+    const span = d.querySelector('#viewer-name');
+    const cap = d.querySelector('.viewer-caption');
+    return {
+      pill: box('.viewer-pill'), mark: box('[aria-label="Mark up image"]'), viewer: { left: d.getBoundingClientRect().left, right: d.getBoundingClientRect().right }, caption: box('.viewer-caption'),
+      text: span?.textContent, cut: !!span && span.scrollWidth > span.clientWidth && getComputedStyle(span).textOverflow === 'ellipsis',
+      capCut: !!cap && cap.scrollWidth > cap.clientWidth && getComputedStyle(cap).textOverflow === 'ellipsis',
+    };
+  });
+  check('a 200-character picture name: the viewer\'s pill keeps the whole name, ends in an ellipsis, and its right edge is left of Mark up; the caption ends in one inside the viewer (both ran on before)',
+    !!v && !!v.pill && !!v.mark && !!v.viewer && !!v.caption && v.text === name && v.cut && v.pill.right < v.mark.left && v.capCut && v.caption.left >= v.viewer.left && v.caption.right <= v.viewer.right, { v });
+  await key('Escape');
+  stub.rows = [];
+  stub.pictures.delete(`${session}/${id}`);
+}
+
+// A picture stored with no name (A2): the pill says "image", and Download saves it as image.jpg by its
+// media type, not as "image" with no extension (it saved as "image" before).
+export async function pictureNoName({ check, precondition, ev, open, base, until, click, key, stub, session }) {
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  const id = createHash('sha256').update('viewer no name').digest('hex');
+  stub.pictures.set(`${session}/${id}`, { data: PNG.toString('base64'), media_type: 'image/jpeg' });
+  stub.rows = [{ seq: 1, role: 'user', source_markdown: 'no name', attachments: [{ id, media_type: 'image/jpeg', byte_size: PNG.length, url: `/v1/chat/sessions/${session}/attachments/${id}` }] }];
+  await open(`${base}/`);
+  const tile = () => ev(() => { const r = document.querySelector('.turn-attached .picture-tiles .tile-open')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
+  await until(tile, 30000, 'the tile').catch(() => {});
+  const at = await tile();
+  precondition('the stored row with a nameless jpeg shows its tile', !!at, { at });
+  if (at) await click(...at);
+  await until(async () => !!(await ev(() => document.querySelector('[role=dialog].viewer'))), 3000, 'the viewer').catch(() => {});
+  await ev(() => { window.__saved = []; HTMLAnchorElement.prototype.click = function () { window.__saved.push([this.getAttribute('href'), this.download]); }; });
+  const pill = await ev(() => document.querySelector('[role=dialog].viewer #viewer-name')?.textContent ?? null);
+  const b = await ev(() => { const r = document.querySelector('[role=dialog].viewer [aria-label="Download media"]')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
+  if (b) await click(...b);
+  const saved = await ev(() => window.__saved);
+  check('a nameless stored jpeg: the pill says "image" and Download saves it by our route as image.jpg (it saved as "image", no extension, before)',
+    pill === 'image' && saved.length === 1 && saved[0][0] === `/api/chat/${session}/attachments/${id}` && saved[0][1] === 'image.jpg', { pill, saved });
+  await key('Escape');
+  stub.rows = [];
+  stub.pictures.delete(`${session}/${id}`);
+}
+
+// A press on a picture larger than the stage zooms it (A2): a 2000x1500 picture shows at its own
+// pixel size in a stage that scrolls, a second press fits it again, and moving to another picture
+// lets go of the zoom. Control: a 100x100 picture is no button and a press leaves it as it was.
+// (Pictures did not zoom before: the img stayed fitted and the stage did not scroll.)
+export async function pictureZoom({ check, precondition, ev, open, base, until, key, stub, click, session, page }) {
+  const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (b) => { let c = 0xffffffff; for (const x of b) c = crcTable[(c ^ x) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
+  const png = (w, h) => {
+    const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 2;
+    const rows = Buffer.alloc((w * 3 + 1) * h, 0x80); for (let y = 0; y < h; y++) rows[y * (w * 3 + 1)] = 0;
+    return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', head), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
+  };
+  const pics = [['large.png', png(2000, 1500)], ['small.png', png(100, 100)]];
+  const ids = pics.map(([n]) => createHash('sha256').update(`viewer zoom ${n}`).digest('hex'));
+  pics.forEach(([, b], i) => stub.pictures.set(`${session}/${ids[i]}`, { data: b.toString('base64'), media_type: 'image/png' }));
+  stub.rows = [{ seq: 1, role: 'user', source_markdown: 'a large and a small picture', attachments: pics.map(([name, b], i) => ({ id: ids[i], media_type: 'image/png', byte_size: b.length, url: `/v1/chat/sessions/${session}/attachments/${ids[i]}`, name })) }];
+  await open(`${base}/`);
+  const tile = () => ev(() => { const r = document.querySelector('.turn-attached .picture-tiles .tile-open')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
+  await until(tile, 30000, 'the tiles').catch(() => {});
+  const at = await tile();
+  if (at) await click(...at);
+  // The picture shown: its drawn and own size, its button, and whether the stage scrolls; the stage's middle to press.
+  const seen = () => ev(() => {
+    const st = document.querySelector('[role=dialog].viewer .viewer-stage');
+    const img = st?.querySelector('img');
+    if (!st || !img || !img.complete || !img.naturalWidth) return null;
+    const s = st.getBoundingClientRect();
+    return { alt: img.alt, width: Math.round(img.getBoundingClientRect().width), natural: img.naturalWidth, role: img.getAttribute('role'), label: img.getAttribute('aria-label'), scrolls: st.scrollWidth > st.clientWidth || st.scrollHeight > st.clientHeight, mid: [s.x + s.width / 2, s.y + s.height / 2] };
+  });
+  const settle = (name) => until(async () => { const v = await seen(); return v && v.alt === name && (name === 'small.png' || v.role === 'button'); }, 5000, name).catch(() => {});
+  await settle('large.png');
+  const fitted = await seen();
+  precondition('the viewer opens at the 2000x1500 picture, fitted smaller than its own size', !!fitted && fitted.alt === 'large.png' && fitted.natural === 2000 && fitted.width < 2000 && !fitted.scrolls, { fitted });
+  if (fitted) await click(...fitted.mid);
+  await new Promise((ok) => setTimeout(ok, 100));
+  const zoomed = await seen();
+  if (zoomed) await click(...zoomed.mid);
+  await new Promise((ok) => setTimeout(ok, 100));
+  const back = await seen();
+  check('a 2000x1500 picture: "Zoom in" is a button; a press shows it at its own 2000 width in a stage that scrolls, labelled "Zoom out"; a second press fits it again (it stayed fitted before)',
+    fitted?.role === 'button' && fitted.label === 'Zoom in' && zoomed?.width === 2000 && zoomed.scrolls && zoomed.label === 'Zoom out' && back?.width === fitted.width && !back.scrolls && back.label === 'Zoom in', { fitted, zoomed, back });
+  // Zoomed, then the strip's second thumb: the small picture; back to the first: fitted again.
+  if (back) await click(...back.mid);
+  await new Promise((ok) => setTimeout(ok, 100));
+  const left = await seen();
+  const thumb = (n) => ev((l) => { const r = [...document.querySelectorAll('[role=dialog] .viewer-thumb')].find((x) => x.getAttribute('aria-label') === l)?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; }, `View media ${n} of 2`);
+  const t2 = await thumb(2);
+  if (t2) await click(...t2);
+  await settle('small.png');
+  const small = await seen();
+  if (small) await click(...small.mid);
+  await new Promise((ok) => setTimeout(ok, 100));
+  const smallAfter = await seen();
+  check('control: a 100x100 picture is no button and a press leaves it at 100 wide, the stage not scrolling',
+    small?.alt === 'small.png' && small.role === null && small.width === 100 && !small.scrolls && smallAfter?.width === 100 && !smallAfter.scrolls && smallAfter.role === null, { small, smallAfter });
+  const t1 = await thumb(1);
+  if (t1) await click(...t1);
+  await settle('large.png');
+  const again = await seen();
+  check('the large picture, zoomed when the strip moved away, shows fitted on coming back to it', left?.width === 2000 && again?.alt === 'large.png' && again.width < 2000 && !again.scrolls && again.label === 'Zoom in', { left, again });
+  // A resize asks again: at 1600 wide the 2000x1500 picture outgrows the stage (Zoom in); at 2400x2000
+  // the stage (2312 x about 1740) holds it, so it is no button; narrowed back, Zoom in returns.
+  // (It was measured once, on load: the button stayed at 2400.)
+  const size = (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: false });
+  const resized = (want) => until(async () => { const v = await seen(); return v && want(v); }, 3000, 'the resize').catch(() => {}).then(seen);
+  try {
+    await size(1600, 900);
+    const at1600 = await resized((v) => v.role === 'button');
+    await size(2400, 2000);
+    const wide = await resized((v) => v.role === null);
+    await size(1600, 900);
+    const narrow = await resized((v) => v.role === 'button');
+    check('a resize: the 2000x1500 picture is "Zoom in" at 1600 wide, no button at 2400x2000 where it fits, and "Zoom in" again back at 1600',
+      at1600?.alt === 'large.png' && at1600.label === 'Zoom in' && wide?.alt === 'large.png' && wide.role === null && wide.label === null && wide.width === 2000 && narrow?.label === 'Zoom in' && narrow.width < 2000, { at1600, wide, narrow });
+  } finally {
+    await page.send('Emulation.clearDeviceMetricsOverride');
+  }
+  await key('Escape');
+  stub.rows = [];
+  ids.forEach((id) => stub.pictures.delete(`${session}/${id}`));
 }

@@ -144,6 +144,12 @@ mac_only() {
   [ "$(uname -s)" = Darwin ] || { echo "host: $CMD is for a Mac (launchd); the VM runs barkbot-host.service" >&2; exit 2; }
 }
 
+# run, agent-status and uninstall-agent take no argument: a word after them (npm run host -- --replace)
+# is refused before anything runs, not ignored.
+case "$CMD" in
+  run|agent-status|uninstall-agent) [ $# -le 1 ] || { echo "usage: host.sh $CMD (it takes no argument; got: $2)" >&2; exit 2; } ;;
+esac
+
 case "$CMD" in
   enroll)
     AGAIN=
@@ -153,6 +159,21 @@ case "$CMD" in
     if [ -s "$STATE" ] && [ -z "$AGAIN" ]; then
       echo "host: this Mac is already enrolled ($STATE); npm run host:enroll -- --again to enroll it anew" >&2
       exit 1
+    fi
+    # --again replaces the state file, so a host running on it (LaunchAgent or terminal) would go on
+    # with a replaced enrollment: stop first. The LaunchAgent counts only when it runs on this $STATE.
+    if [ -n "$AGAIN" ]; then
+      AGENT=$(agent_pid)
+      if [ -n "$AGENT" ] && ! ps -o command= -p "$AGENT" 2>/dev/null | grep -qF -- "--state $STATE"; then AGENT=; fi
+      if [ -n "$AGENT" ]; then
+        echo "host: the LaunchAgent $LABEL runs on this enrollment (pid $AGENT); npm run host:uninstall-agent first, then npm run host:enroll -- --again" >&2
+        exit 1
+      fi
+      RUNNING=$(other_hosts | tr '\n' ' ')
+      if [ -n "$RUNNING" ]; then
+        echo "host: a host is running on this enrollment (pid ${RUNNING% }), likely npm run host in a terminal; Ctrl-C it first, then npm run host:enroll -- --again" >&2
+        exit 1
+      fi
     fi
     build
     # The code goes to the host program on stdin (Barkpark #27644), never in its argv, where the

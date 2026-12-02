@@ -1,0 +1,65 @@
+// Same-named files of one message read numbered in the Library and in the composer too, as their cards
+// do (fileNumbers.ts; Grok 1.2.3, oracle-main-1600): before this the Library listed two identical
+// "note.txt" rows and the composer two identical cards. Each still opens under the name as sent.
+// Control: one note.txt alone reads note.txt. Run on the live page (behaviour.mjs, after fileNumbers).
+export async function fileNumbersEverywhere({ check, precondition, ev, open, base, until, stub, session }) {
+  // The Library: a stored message with two note.txt, then one with a note.txt alone (newest first).
+  const att = (id, name) => ({ id, media_type: 'text/plain', byte_size: 7, url: `/v1/chat/sessions/${session}/attachments/${id}`, name });
+  stub.rows = [
+    { seq: 1, role: 'user', source_markdown: 'two notes', attachments: [att('e'.repeat(64), 'note.txt'), att('f'.repeat(64), 'note.txt')] },
+    { seq: 2, role: 'user', source_markdown: 'one note', attachments: [att('9'.repeat(64), 'note.txt')] },
+  ];
+  await open(`${base}/`);
+  await until(async () => (await ev(() => document.querySelectorAll('.turn-attached').length)) >= 2, 30000, 'the stored rows').catch(() => {});
+  await ev(() => [...document.querySelectorAll('aside.details [role=tab]')].find((t) => t.textContent.trim() === 'Library')?.click());
+  const library = () => ev(() => [...document.querySelectorAll('aside.details .library-items .library-item')]
+    .map((b) => [b.getAttribute('aria-label'), b.querySelector('.library-name')?.textContent ?? null]));
+  await until(async () => (await library()).length === 3, 8000, 'the Library items').catch(() => {});
+  const listed = await library();
+  precondition('the Library is open with the three stored files', listed.length === 3, listed);
+  check('a stored message with two note.txt lists Open note.txt (1) and Open note.txt (2) in the Library; control: one note.txt alone in its own message reads note.txt',
+    JSON.stringify(listed) === JSON.stringify([['Open note.txt', 'note.txt'], ['Open note.txt (2)', 'note.txt (2)'], ['Open note.txt (1)', 'note.txt (1)']]), { listed });
+
+  // A press on the Library's "note.txt (2)" opens it under the name it was sent with.
+  await ev(() => { window.__opened = []; window.open = (...a) => { window.__opened.push(a); return null; }; });
+  await ev(() => [...document.querySelectorAll('aside.details .library-item')].find((b) => b.getAttribute('aria-label') === 'Open note.txt (2)')?.click());
+  const opened = await ev(() => window.__opened);
+  check('a press on the Library\'s note.txt (2) opens it at our route under the name as sent (name=note.txt)',
+    opened.length === 1 && opened[0][0] === `/api/chat/${session}/attachments/${'f'.repeat(64)}?name=note.txt`, { opened });
+
+  // The composer: one note.txt waiting reads note.txt; a second one numbers both.
+  stub.rows = [];
+  await open(`${base}/`);
+  await until(() => ev(() => !!document.querySelector('.composer-wrap input[type=file]')), 15000, 'the composer').catch(() => {});
+  const pick = (n) => ev((name) => {
+    const input = document.querySelector('.composer-wrap input[type=file]');
+    const dt = new DataTransfer();
+    dt.items.add(new File([`${name}\n`], name, { type: 'text/plain' }));
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }, n);
+  const waiting = () => ev(() => [...document.querySelectorAll('.composer-attachments .attach-file')].map((x) => ({
+    item: x.getAttribute('aria-label'),
+    open: x.querySelector('.attach-file-open')?.getAttribute('aria-label') ?? null,
+    shown: x.querySelector('.file-name')?.textContent.replace(/ /g, ' ').trim() ?? null,
+    remove: x.querySelector('.attach-file-remove')?.getAttribute('aria-label') ?? null,
+  })));
+  const empty = (await waiting()).length === 0;
+  precondition('nothing waits in the composer', empty, { empty });
+  await pick('note.txt');
+  await until(async () => (await waiting()).length === 1, 5000, 'the first card').catch(() => {});
+  const one = await waiting();
+  await pick('note.txt');
+  await until(async () => (await waiting()).length === 2, 5000, 'the second card').catch(() => {});
+  const two = await waiting();
+  check('two note.txt picked into the composer read note.txt (1) and (2), their Remove buttons keep the name as picked; control: one note.txt reads note.txt',
+    JSON.stringify(one) === JSON.stringify([{ item: 'note.txt', open: 'Open note.txt', shown: 'note.txt', remove: 'Remove note.txt' }])
+      && JSON.stringify(two) === JSON.stringify([
+        { item: 'note.txt (1)', open: 'Open note.txt (1)', shown: 'note.txt (1)', remove: 'Remove note.txt' },
+        { item: 'note.txt (2)', open: 'Open note.txt (2)', shown: 'note.txt (2)', remove: 'Remove note.txt' },
+      ]), { one, two });
+
+  // Leave the box empty for what runs next.
+  for (let i = 0; i < 2; i++) await ev(() => document.querySelector('.composer-attachments .attach-file-remove')?.click());
+  await until(async () => (await waiting()).length === 0, 3000, 'the box to empty').catch(() => {});
+}

@@ -105,6 +105,12 @@ check "install-agent again exits 0 (got $RC)" '[ $RC -eq 0 ]'
 check "install-agent again only looks (got: $(calls | tr '\n' ';'))" 'looked && [ -z "$(acts)" ]'
 check "install-agent again leaves the plist as it was" 'cmp -s "$PLIST" "$T/first.plist"'
 
+for C in run agent-status uninstall-agent; do
+  host "$C" --x; RC=$?
+  check "$C --x exits 2 with a usage line (got $RC)" '[ $RC -eq 2 ] && grep -q "^usage: host.sh $C" "$T/out"'
+  check "$C --x asks launchd nothing and keeps the plist (got: $(calls | tr '\n' ';'))" '[ -z "$(calls)" ] && cmp -s "$PLIST" "$T/first.plist"'
+done
+
 # 4. Changed (another PATH): bootout the old one, then bootstrap the new.
 EXTRA_PATH="$T/more:" host install-agent; RC=$?
 check "install-agent with a change exits 0 (got $RC)" '[ $RC -eq 0 ]'

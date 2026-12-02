@@ -3,7 +3,10 @@
 // so one refused connect left the page deaf until a reload. The stream now opens again after a
 // growing delay (1 s up to 16 s, five tries), then the conversation's line says it stopped listening.
 // stub.refuseStreams: that many connects to a conversation's stream answer 404; stub.streamRefusals counts them.
-export async function streamReopen({ check, stub, ev, open, base, until, wait }) {
+// A message parked on the stream during its last wait is answered with the stop line once it gives up.
+// A stopped stream opens once more when the browser comes back online (or the tab is shown).
+// stub.holdHeaders: that many connects send their headers 10 s late; the route answers 504 at 8 s and the page opens again.
+export async function streamReopen({ check, stub, ev, open, base, until, wait, page, key }) {
   const said = (t) => ev((x) => [...document.querySelectorAll('.bubble')].some((b) => b.textContent.includes(x)), t);
   const line = () => ev(() => document.querySelector('.chat-error')?.textContent ?? null);
   stub.rows = [{ seq: 1, role: 'user', source_markdown: 'are you there', metadata: {} }];
@@ -19,8 +22,42 @@ export async function streamReopen({ check, stub, ev, open, base, until, wait })
   // Refused every time: five more tries over about 31 s, then the line, and no sixth retry.
   stub.refuseStreams = 99; const r1 = stub.streamRefusals;
   await open(`${base}/`);
-  await until(async () => /stopped listening/.test((await line()) ?? ''), 45000, 'the stopped-listening line').catch(() => {}); await wait(2500);
+  // After the fifth refusal the last wait is 16 s; 10 s into it a message is sent. It parks, and its
+  // own bound (OPEN_MS, 10 s) would end about 4 s after the stream gives up.
+  await until(() => stub.streamRefusals - r1 >= 5, 25000, 'the fifth refused connect').catch(() => {}); await wait(10000);
+  const parkedAt = stub.streamRefusals - r1;
+  await ev(() => document.querySelector('.prompt').focus()); await page.send('Input.insertText', { text: 'are you listening' }); await key('Enter');
+  await until(async () => /stopped listening/.test((await line()) ?? ''), 45000, 'the stopped-listening line').catch(() => {}); await wait(1500);
+  const told = { parkedAt, refused: stub.streamRefusals - r1, refusedLine: await ev(() => document.querySelector('.composer-refused')?.textContent ?? null) };
+  await wait(1000);
   const gone = { refused: stub.streamRefusals - r1, line: await line() };
+  // The browser comes back online (a laptop that slept through the tries): the stream opens once more.
   stub.refuseStreams = 0;
+  stub.rows = [...stub.rows, { seq: 3, role: 'assistant', source_markdown: 'Back again.', metadata: {} }];
+  await wait(1500);
+  const asleep = { reply: await said('Back again.'), refused: stub.streamRefusals - r1 };
+  await ev(() => window.dispatchEvent(new Event('online')));
+  await until(() => said('Back again.'), 10000, 'the reply after the online event').catch(() => {}); await wait(300);
+  const woke = { ...asleep, after: await said('Back again.'), line: await line(), refusedAfter: stub.streamRefusals - r1 };
+  check('a stream refused six times stops, then an online event opens it again and a stored reply lands (control: nothing heard before the event, no new refusal, the stop line goes)', !woke.reply && woke.refused === 6 && woke.after && woke.line === null && woke.refusedAfter === 6, woke);
   check('a conversation stream refused six times in a row (the first connect and five retries): the line says it stopped listening and asks for a reload, and nothing tries again', gone.refused === 6 && /stopped listening for replies\. Reload the page/.test(gone.line ?? ''), gone);
+  check('a message parked during the last retries is answered with the stop line as soon as the stream gives up, not later with the reconnecting line (control: sent after the fifth refusal, before the sixth)', told.parkedAt === 5 && told.refused === 6 && /stopped listening\. Reload the page/.test(told.refusedLine ?? '') && !/while it reconnects/.test(told.refusedLine ?? ''), told);
+  // Refused with a JSON body (403): the route answers the same status in one plain line, none of Barkpark's text.
+  const sid = stub.opened.at(-1), r2 = stub.streamRefusals;
+  stub.refuseStreams = 1; stub.refuseStatus = 403;
+  const plain = await ev(async (u) => { const r = await fetch(u); return { status: r.status, type: r.headers.get('content-type'), sniff: r.headers.get('x-content-type-options'), text: await r.text() }; }, `/api/chat/${sid}/events`);
+  stub.refuseStreams = 0; delete stub.refuseStatus;
+  check('a conversation stream Barkpark refuses 403 with JSON answers 403 text/plain nosniff in one line with no { and none of its text (control: the stand-in refused exactly this connect)', stub.streamRefusals - r2 === 1 && plain.status === 403 && /^text\/plain/.test(plain.type ?? '') && plain.sniff === 'nosniff' && plain.text.length > 0 && !plain.text.includes('{') && !plain.text.includes('\n') && !/req-stand-in|not_found/.test(plain.text), { sid, ...plain });
+  // Headers held 10 s: the route gives up at 8 s with a 504 in one plain line, and the page opens again.
+  const h0 = stub.headersHeld; stub.holdHeaders = 1;
+  const late = await ev(async (u) => { const t = Date.now(); const r = await fetch(u); return { status: r.status, type: r.headers.get('content-type'), text: await r.text(), ms: Date.now() - t }; }, `/api/chat/${sid}/events`);
+  check('a conversation stream whose headers Barkpark holds 10 s answers 504 text/plain in one line after about 8 s (control: the stand-in held exactly this connect)', stub.headersHeld - h0 === 1 && late.status === 504 && /^text\/plain/.test(late.type ?? '') && late.text.length > 0 && !late.text.includes('\n') && late.ms >= 7500 && late.ms < 9900, late);
+  stub.rows = [{ seq: 1, role: 'user', source_markdown: 'are you there', metadata: {} }]; stub.holdHeaders = 1; const h1 = stub.headersHeld;
+  await open(`${base}/`);
+  await until(() => stub.headersHeld > h1, 10000, 'the held connect').catch(() => {});
+  stub.rows = [...stub.rows, { seq: 2, role: 'assistant', source_markdown: 'Late but here.', metadata: {} }];
+  await wait(5000); const held = { reply: await said('Late but here.') };
+  await until(() => said('Late but here.'), 15000, 'the reply after the 504').catch(() => {}); await wait(300);
+  const opened = { ...held, held: stub.headersHeld - h1, after: await said('Late but here.'), line: await line() };
+  check('a stand-in that holds the events headers 10 s gets a 504 and the page opens on the next try: a stored reply lands without a reload and no line shows (control: one connect held, nothing heard while held)', opened.held === 1 && !opened.reply && opened.after && opened.line === null, opened);
 }

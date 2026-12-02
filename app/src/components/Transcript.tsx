@@ -1,6 +1,6 @@
 // The conversation: a time row, the bubbles, and the working line, pinned to the bottom while
 // anything lands (measured on the oracle: 0 pt from the bottom on every frame).
-import {Fragment, useLayoutEffect, useRef, type ReactNode} from 'react'
+import {createElement, Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
 import type {Answers, Ask, Bubble, Working} from '../chat/useConversation'
 import {filler} from '../chat/turn'
 import {AnsweredCard, FileCard, PictureTiles, QuestionCard, scenePictureName} from './Cards'
@@ -76,24 +76,250 @@ const words = (n: number, before: boolean, after: boolean) => {
 // A gate scene's paragraph is as tall as the oracle's, whatever its placeholder words do.
 const heightStyle = (h?: number) => (h ? {height: h, overflow: 'hidden' as const} : undefined)
 
-// A reply's paragraphs (a blank line), **bold** and `code`: the marks the oracle's replies show.
-// Your own message stays as typed.
+// A reply's marks: **bold**, *italic* or _italic_, ~~struck~~, `code`, and links ([words](url), <url> or a bare http(s) address) that
+// open in a new tab; a picture ![alt](url) is a link of its alt words ('image' when empty), never an
+// img. Any other scheme (javascript:, data:) stays text. A backslash before a
+// punctuation mark (\*, \_) shows the mark alone. A bare address keeps a (...) pair inside it
+// (wiki/Bash_(Unix_shell)) but ends before a ) it did not open, as in "(see https://example.com/a)".
+// An italic or struck mark needs a word edge outside it and no space just inside, so snake_case_name,
+// a_b_c and the lone * in "2 * 3" stay text.
+export const MARK = /(\\[!-\/:-@\[-`{-~]|\*\*[^*]+\*\*|(?<![\w*])\*[^*\s](?:[^*\n]*[^*\s])?\*(?![\w*])|(?<!\w)_[^_\s](?:[^_\n]*[^_\s])?_(?!\w)|(?<![\w~])~~[^~\s](?:[^~\n]*[^~\s])?~~(?![\w~])|`[^`]+`|!\[[^\]\n]*\]\([^)\s]+\)|\[[^\]\n]+\]\([^)\s]+\)|<https?:\/\/[^\s<>]+>|https?:\/\/(?:[^\s<>()]|\([^\s<>()]*\))*(?:[^\s<>().,;:!?'"]|\([^\s<>()]*\)))/
+const web = (url: string) => /^https?:\/\//i.test(url)
+const link = (href: string, words: string, key: number) => (
+  <a key={key} href={href} target="_blank" rel="noopener noreferrer">
+    {words}
+  </a>
+)
+function Inline({text}: {text: string}) {
+  return (
+    <>
+      {text.split(MARK).map((part, j): ReactNode => {
+        if (/^\\[!-\/:-@\[-`{-~]$/.test(part)) return <Fragment key={j}>{part.slice(1)}</Fragment>
+        const auto = /^<(https?:\/\/[^\s<>]+)>$/i.exec(part)
+        if (auto) return link(auto[1], auto[1], j)
+        if (part.startsWith('**') && part.endsWith('**') && part.length > 4) return <strong key={j}>{part.slice(2, -2)}</strong>
+        if (part.startsWith('`') && part.endsWith('`') && part.length > 2) return <code key={j}>{part.slice(1, -1)}</code>
+        if (j % 2 && /^~~.+~~$/.test(part)) return <del key={j}><Inline text={part.slice(2, -2)} /></del>
+        if (j % 2 && /^([*_]).+\1$/.test(part)) return <em key={j}><Inline text={part.slice(1, -1)} /></em>
+        const md = /^!?\[([^\]]*)\]\(([^)\s]+)\)$/.exec(part)
+        if (md && web(md[2])) return link(md[2], md[1] || 'image', j)
+        if (!md && web(part)) return link(part, part, j)
+        return <Fragment key={j}>{part}</Fragment>
+      })}
+    </>
+  )
+}
+
+type Block = {kind: 'p'; text: string} | {kind: 'pre'; text: string; lang?: string} | {kind: 'h'; level: 1 | 2 | 3 | 4 | 5 | 6; text: string} | {kind: 'hr'} | {kind: 'quote'; text: string} | List | {kind: 'table'; head: string[]; rows: string[][]}
+// A list item holds its words and the lists indented under it ("1. step" then "   - detail");
+// a "- [ ] " or "- [x] " item is a task, open or done ("[ ]" anywhere else stays text).
+type List = {kind: 'ul' | 'ol'; start: number; items: {text: string; lists: List[]; done?: boolean}[]}
+const ITEM = {ul: /^\s*[-*+] (.*)$/, ol: /^\s*(\d+)[.)] (.*)$/}
+const TASK = /^\[([ xX])\] (.*)$/
+// A table: "| a | b |" lines, the first with a "|---|---|" line under it; without that line they stay text.
+const ROW = /^\s*\|.*\|\s*$/
+const RULE = /^\s*\|(\s*:?-+:?\s*\|)+\s*$/
+// A "# " to "###### " line is a heading (seven marks stay text); a line of only --- or *** is a rule.
+const HEAD = /^\s*(#{1,6}) +(.*?)\s*$/
+const HR = /^\s*(-{3,}|\*{3,})\s*$/
+// A run of "> " lines (or a bare ">") is one quote, its lines kept without the marks; a ">" mid-line stays text.
+const QUOTE = /^\s*>(?: (.*))?$/
+const cells = (line: string) => line.trim().slice(1, -1).split('|').map((c) => c.trim())
+// Paragraphs part at a blank line; a run of "- " or "1. " lines is a list; a ``` fence keeps its lines.
+export function blocks(text: string): Block[] {
+  const out: Block[] = []
+  const lines = text.split('\n')
+  let para: {kind: 'p'; text: string} | null = null
+  // The open lists, outermost first, with each one's indent; any line but a list item, a blank one or an item's indented next line closes them.
+  let open: {indent: number; list: List; add: (l: List) => void}[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    const kind = /^\s*```/.test(line) ? 'pre' : HEAD.test(line) ? 'h' : HR.test(line) ? 'hr' : QUOTE.test(line) ? 'quote' : ROW.test(line) && RULE.test(lines[i + 1] ?? '') ? 'table' : ITEM.ul.test(line) ? 'ul' : ITEM.ol.test(line) ? 'ol' : line === '' ? 'gap' : 'p'
+    if (kind === 'p') {
+      // An indented line right under a list item goes on with that item's words, on a line of its own,
+      // in the deepest open item it sits further in than; any other line closes the lists.
+      const indent = /^\s*/.exec(line)![0].length
+      const host = indent > 0 && lines[i - 1] !== '' ? [...open].reverse().find((o) => o.indent < indent) : undefined
+      if (host) {
+        host.list.items.at(-1)!.text += `\n${line.trim()}`
+        continue
+      }
+      open = []
+      if (para) para.text += `\n${line}`
+      else out.push((para = {kind: 'p', text: line}))
+      continue
+    }
+    para = null
+    if (kind !== 'ul' && kind !== 'ol' && kind !== 'gap') open = []
+    if (kind === 'h') {
+      const m = HEAD.exec(line)!
+      out.push({kind: 'h', level: m[1].length as 1 | 2 | 3 | 4 | 5 | 6, text: m[2]})
+    } else if (kind === 'hr') {
+      out.push({kind: 'hr'})
+    } else if (kind === 'quote') {
+      const quoted: string[] = []
+      for (; i < lines.length && QUOTE.test(lines[i]); i++) quoted.push(QUOTE.exec(lines[i])![1] ?? '')
+      out.push({kind: 'quote', text: quoted.join('\n')})
+      i--
+    } else if (kind === 'pre') {
+      const end = lines.findIndex((l, j) => j > i && /^\s*```\s*$/.test(l))
+      const stop = end < 0 ? lines.length : end
+      // The fence's first word names the snippet's language ("```ts"); a bare fence names none.
+      const lang = /^\s*```\s*([^\s`]+)/.exec(line)?.[1]
+      out.push({kind: 'pre', text: lines.slice(i + 1, stop).join('\n'), ...(lang ? {lang} : {})})
+      i = stop
+    } else if (kind === 'table') {
+      const head = cells(line)
+      const rows: string[][] = []
+      for (i += 2; i < lines.length && ROW.test(lines[i]); i++) {
+        const row = cells(lines[i])
+        rows.push(head.map((_, j) => row[j] ?? ''))
+      }
+      out.push({kind: 'table', head, rows})
+      i--
+    } else if (kind === 'ul' || kind === 'ol') {
+      const m = ITEM[kind].exec(line)!
+      const task = kind === 'ul' ? TASK.exec(m[1]) : null
+      const item: List['items'][number] = task ? {text: task[2], lists: [], done: task[1] !== ' '} : {text: kind === 'ul' ? m[1] : m[2], lists: []}
+      const list: List = {kind, start: kind === 'ol' ? Number(m[1]) : 1, items: [item]}
+      const indent = /^\s*/.exec(line)![0].length
+      while (open.length > 1 && open.at(-1)!.indent > indent) open.pop()
+      const top = open.at(-1)
+      if (top && top.indent > indent) top.indent = indent
+      if (!top) {
+        out.push(list)
+        open = [{indent, list, add: (l) => out.push(l)}]
+      } else if (top.indent < indent) {
+        const parent = top.list.items.at(-1)!
+        parent.lists.push(list)
+        open.push({indent, list, add: (l) => parent.lists.push(l)})
+      } else if (top.list.kind === kind) top.list.items.push(item)
+      else {
+        top.add(list)
+        top.list = list
+      }
+    }
+  }
+  // An empty reply is one empty paragraph, as it always was (a gate scene may hold one).
+  return out.length ? out : [{kind: 'p', text: ''}]
+}
+
+// A reply's code block, with a Copy button at its top right, shown on hover or focus (styles/transcript.css):
+// a press puts the block's own text on the clipboard (no fences, newlines kept) and reads Copied for 2 s.
+// A fence's language word ("```ts") shows as a muted caption at its top left, never copied.
+// A block wider than the bubble takes the keyboard focus (arrow keys scroll it); one that fits stays out of the tab order.
+function CodeBlock({text, lang}: {text: string; lang?: string}) {
+  const [copied, setCopied] = useState(false)
+  const [wide, setWide] = useState(false)
+  const pre = useRef<HTMLPreElement>(null)
+  useLayoutEffect(() => {
+    const el = pre.current
+    if (!el) return
+    const measure = () => setWide(el.scrollWidth > el.clientWidth)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(measure)
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [text])
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text)
+    } catch {
+      // No clipboard API (an insecure page) or it was refused: a hidden textarea and the old copy command.
+      const area = document.createElement('textarea')
+      area.value = text
+      area.setAttribute('readonly', '')
+      area.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none'
+      document.body.append(area)
+      area.select()
+      const ok = document.execCommand('copy')
+      area.remove()
+      if (!ok) return
+    }
+    setCopied(true)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setCopied(false), 2000)
+  }
+  return (
+    <div className="code-box" data-lang={lang}>
+      {lang && <span className="code-lang">{lang}</span>}
+      <pre ref={pre} {...(wide ? {tabIndex: 0, 'aria-label': 'Code'} : {})}>
+        <code>{text}</code>
+      </pre>
+      <button type="button" className="code-copy" aria-label="Copy code" onClick={copy}>
+        {copied ? 'Copied' : 'Copy'}
+      </button>
+    </div>
+  )
+}
+
+// A list, with the lists indented under an item drawn inside that item. A task item draws its box
+// (not an input: the bot's list is not the person's to tick).
+function ListView({list}: {list: List}) {
+  const items = list.items.map((t, j) => (
+    <li key={j} className={t.done === undefined ? undefined : 'task'}>
+      {t.done !== undefined && <span className="task-box" role="img" aria-label={t.done ? 'Done' : 'Not done'} data-done={t.done || undefined} />}
+      <Inline text={t.text} />
+      {t.lists.map((l, k) => (
+        <ListView key={k} list={l} />
+      ))}
+    </li>
+  ))
+  return list.kind === 'ul' ? <ul>{items}</ul> : <ol start={list.start}>{items}</ol>
+}
+
+// A reply's paragraphs, headings, rules, quotes, lists, tables and code blocks, with its marks. Your own message stays as typed.
+// A gate scene holds only paragraphs, so its heights still fall one to a paragraph.
 function Rich({text, heights}: {text: string; heights?: number[]}) {
   return (
     <>
-      {text.split(/\n{2,}/).map((p, i) => (
-        <p key={i} style={heightStyle(heights?.[i])}>
-          {p.split(/(\*\*[^*]+\*\*|`[^`]+`)/).map((part, j): ReactNode =>
-            part.startsWith('**') && part.endsWith('**') && part.length > 4 ? (
-              <strong key={j}>{part.slice(2, -2)}</strong>
-            ) : part.startsWith('`') && part.endsWith('`') && part.length > 2 ? (
-              <code key={j}>{part.slice(1, -1)}</code>
-            ) : (
-              <Fragment key={j}>{part}</Fragment>
-            ),
-          )}
-        </p>
-      ))}
+      {blocks(text).map((b, i) =>
+        b.kind === 'p' ? (
+          <p key={i} style={heightStyle(heights?.[i])}>
+            <Inline text={b.text} />
+          </p>
+        ) : b.kind === 'h' ? (
+          createElement(`h${b.level}`, {key: i}, <Inline text={b.text} />)
+        ) : b.kind === 'hr' ? (
+          <hr key={i} />
+        ) : b.kind === 'quote' ? (
+          <blockquote key={i}>
+            <Inline text={b.text} />
+          </blockquote>
+        ) : b.kind === 'pre' ? (
+          <CodeBlock key={i} text={b.text} lang={b.lang} />
+        ) : b.kind === 'table' ? (
+          <div key={i} className="table-box">
+            <table>
+              <thead>
+                <tr>
+                  {b.head.map((t, j) => (
+                    <th key={j}>
+                      <Inline text={t} />
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {b.rows.map((row, r) => (
+                  <tr key={r}>
+                    {row.map((t, j) => (
+                      <td key={j}>
+                        <Inline text={t} />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <ListView key={i} list={b} />
+        ),
+      )}
     </>
   )
 }
@@ -120,9 +346,12 @@ export const laterRow = (before: Bubble | undefined, b: Bubble): string | null =
 const timeOf = (iso: string): string | null => {
   const d = new Date(iso)
   if (!Number.isFinite(d.getTime())) return null
-  const today = new Date().toDateString() === d.toDateString()
+  const now = new Date()
+  const today = now.toDateString() === d.toDateString()
+  // A date outside this year names its year ("Dec 30, 2025 8:21 PM"); this year's reads "Nov 30 8:21 PM".
+  const year = d.getFullYear() !== now.getFullYear() ? {year: 'numeric' as const} : {}
   const t = d.toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'})
-  return `${today ? 'Today' : d.toLocaleDateString('en-US', {month: 'short', day: 'numeric'})} ${t}`
+  return `${today ? 'Today' : d.toLocaleDateString('en-US', {month: 'short', day: 'numeric', ...year})} ${t}`
 }
 
 // `lift` (gate scenes): where the captured oracle state left its scroll: below 0, the transcript is
@@ -134,17 +363,41 @@ const timeOf = (iso: string): string | null => {
 // them before a first message, which no stream can check yet (V1).
 // A sent file opens at the route its id names, with its shown name for the download's header
 // (routes/api/chat.$id.attachments.$aid.ts takes a name only when it is plainly safe).
-const opened = (url: string | null, name: string) => (url ? `${url}?name=${encodeURIComponent(name)}` : null)
+export const opened = (url: string | null, name: string) => (url ? `${url}?name=${encodeURIComponent(name)}` : null)
 
 export function Transcript({bot, startedAt, bubbles, working, error, picture, ask, onAnswer, onChoose, lift = 0, of}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; error: string | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; lift?: number; of?: {botId: string; hostId: string}}) {
   const box = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   const below = Math.max(0, -lift)
   const pin = (el: HTMLDivElement) => (el.scrollTop = el.scrollHeight - el.clientHeight - below)
+  // Jump to latest: the live page only (a gate scene's captured state never changes), drawn while
+  // the reader is scrolled up; a dot when a reply lands meanwhile. `jumping` holds it gone while a
+  // smooth scroll is on its way down.
+  const live = !!of && lift === 0
+  const [atEnd, setAtEnd] = useState(true)
+  const [fresh, setFresh] = useState(false)
+  const seen = useRef<string | undefined>(undefined)
+  const jumping = useRef(false)
   useLayoutEffect(() => {
     const el = box.current
     if (el && pinned.current) pin(el)
   }, [bubbles, working, error, ask])
+  useEffect(() => {
+    const last = bubbles.at(-1)
+    if (pinned.current) seen.current = last?.key
+    else if (last?.role === 'assistant' && last.key !== seen.current) setFresh(true)
+  }, [bubbles])
+  const jump = () => {
+    const el = box.current
+    if (!el) return
+    const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+    jumping.current = true
+    pinned.current = true
+    setAtEnd(true)
+    setFresh(false)
+    seen.current = bubbles.at(-1)?.key
+    el.scrollTo({top: el.scrollHeight - el.clientHeight, behavior: still ? 'auto' : 'smooth'})
+  }
   // Pinned also when the words reflow (a font arrives, a panel opens or closes, the window resizes).
   useLayoutEffect(() => {
     const el = box.current
@@ -158,9 +411,15 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
     return () => ro.disconnect()
   }, [])
   return (
-    <div className="transcript" role="log" aria-label="Conversation transcript" tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onScroll={(e) => {
+    <>
+    <div className="transcript" role="log" aria-label="Conversation transcript" tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onWheel={() => (jumping.current = false)} onTouchStart={() => (jumping.current = false)} onScroll={(e) => {
       const el = e.currentTarget
-      pinned.current = Math.abs(el.scrollHeight - el.scrollTop - el.clientHeight - below) < 2
+      const end = Math.abs(el.scrollHeight - el.scrollTop - el.clientHeight - below) < 2
+      if (jumping.current && !end) return
+      jumping.current = false
+      pinned.current = end
+      setAtEnd(end)
+      if (end) setFresh(false)
     }}>
       <div className="column">
         {startedAt && timeOf(startedAt) && (
@@ -199,7 +458,7 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
                       ))}
                     </div>
                   )}
-                  {b.images && b.images.length > 0 && <PictureTiles ids={b.images} names={b.imageNames} picture={picture} />}
+                  {b.images && b.images.length > 0 && <PictureTiles ids={b.images} names={b.imageNames} kinds={b.imageKinds} picture={picture} />}
                 </div>
               )}
               {(b.text || !attached) && (
@@ -239,7 +498,15 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
             <p className="ask-what">
               {bot} asks to {ask.what}
             </p>
-            {ask.detail && <pre className="ask-detail">{ask.detail}</pre>}
+            {/* A plan reads as a reply does (headings, lists, marks); a command or file's text stays as sent. */}
+            {ask.detail &&
+              (ask.markdown ? (
+                <div className="ask-detail ask-plan bubble-text">
+                  <Rich text={ask.detail} />
+                </div>
+              ) : (
+                <pre className="ask-detail">{ask.detail}</pre>
+              ))}
             <div className="ask-buttons">
               <button className="ask-deny" disabled={!!ask.answering} onClick={() => onAnswer?.('deny')}>
                 Deny
@@ -261,5 +528,17 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
         </div>
       </div>
     </div>
+    {/* A dock of no height between the transcript and the composer: the button floats above the composer. */}
+    {live && !atEnd && (
+      <div className="jump-dock">
+        <button type="button" className="jump-latest" aria-label="Jump to latest" title="Jump to latest" data-fresh={fresh ? '' : undefined} onClick={jump}>
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <path d="M8 3v10M3.5 8.5 8 13l4.5-4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          {fresh && <span className="jump-dot" aria-hidden="true" />}
+        </button>
+      </div>
+    )}
+    </>
   )
 }

@@ -55,5 +55,20 @@ export async function timeRows({ check, precondition, ev, open, base, until, wai
   stub.sessions = kept;
   precondition('the live page shows the stored row, with and without a readable session time', real.r.includes('user one row') && bad.r.includes('user one row'), { real, bad });
   check('a session with inserted_at "garbage": no top time row and no "Invalid Date" on the page (control: its real time draws one top row)', real.top.length === 1 && !real.invalid && bad.top.length === 0 && !bad.invalid, { real, bad });
+  // A stored row from a year back names its year in its time row ("Dec 1, 2025 8:21 PM"); one from
+  // earlier this year does not ("Jan 1 10:00 AM"). Dates from the clock, so the rule holds any year.
+  const now = new Date();
+  const back = new Date(now); back.setFullYear(now.getFullYear() - 1);
+  const before = new Date(back.getTime() - 86400000);
+  const early = new Date(now.getFullYear(), 0, now.getMonth() === 0 && now.getDate() === 1 ? 2 : 1, 10);
+  stub.rows = [at(1, 'user', 'an opener', before.toISOString()), at(2, 'user', 'last year', back.toISOString()), at(3, 'user', 'this year', early.toISOString())];
+  await open(`${base}/`);
+  await until(async () => (await rows()).includes('user this year'), 30000, 'the stored rows').catch(() => {});
+  r = await rows();
+  precondition('the live page shows the three stored rows', ['user an opener', 'user last year', 'user this year'].every((x) => r.includes(x)), { r });
+  const over = (text) => r[r.indexOf(`user ${text}`) - 1] ?? '';
+  check(`a stored row a year back: its time row names ${back.getFullYear()} (control: one from earlier this year names no year)`,
+    new RegExp(`^time \\S+ [A-Z][a-z]{2} \\d+, ${back.getFullYear()} \\d+:\\d\\d [AP]M$`).test(over('last year')) &&
+    /^time \S+ [A-Z][a-z]{2} \d+ \d+:\d\d [AP]M$/.test(over('this year')), { r });
   stub.rows = [];
 }

@@ -4,7 +4,7 @@
 // unreachable: removing it turned no rule red (task-42a9dd8ec9408de2, rev63's mutant #105 on #90).
 // Here the page calls the handler Shell was given, as Shell would if its own check went, and the
 // stand-in Barkpark counts what is written. The control call, for the open bot, shows the reach is live.
-export async function renameReach({ check, ev, open, live, until, wait, stub, base, nameIn, freshStore, host, rec, HOST_ID }) {
+export async function renameReach({ check, ev, open, live, until, wait, stub, base, nameIn, freshStore, host, rec, HOST_ID, click, key, page }) {
   const UMA = '8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e1f', VAL = '9d0e1f2a-3b4c-4d5e-9f6a-7b8c9d0e1f2a';
   stub.hosts = host(true); stub.sessions = []; freshStore(); stub.prefs.set('barkbot.bots', { ids: [UMA, VAL] });
   stub.prefs.set(`barkbot.bot.${UMA}`, rec('Uma', HOST_ID, null)); stub.prefs.set(`barkbot.bot.${VAL}`, rec('Val', HOST_ID, null));
@@ -55,7 +55,18 @@ export async function renameReach({ check, ev, open, live, until, wait, stub, ba
   late.saved = nameOf(UMA);
   stub.failHeld.fail?.(); stub.failHeld = null;
   late.older = await ev(() => window.__olderRename); await wait(500);
-  Object.assign(late, { line: await ev(() => document.querySelector('.chat-error')?.textContent ?? null), header: (await live()).header, uma: nameOf(UMA) });
-  check("an older rename that fails after a newer one saved says nothing: no 'The new name was not saved' line shows and the header keeps the newer name (control: the older write was held, the newer one saved)",
-    late.held && late.newer === 'called' && late.saved === 'Newer' && late.older === 'called' && !/The new name was not saved/.test(late.line ?? '') && late.header === 'Newer' && late.uma === 'Newer', { late });
+  Object.assign(late, { line: await ev(() => document.querySelector('.chat-error')?.textContent ?? null), placeholder: (await live()).placeholder, uma: nameOf(UMA) });
+  // The header pill follows only the panel's own names (Shell), never a call past it; the page's
+  // composer follows the page's name, so it is what shows the newer name here.
+  check("an older rename that fails after a newer one saved says nothing: no 'The new name was not saved' line shows and the composer keeps the newer name (control: the older write was held, the newer one saved)",
+    late.held && late.newer === 'called' && late.saved === 'Newer' && late.older === 'called' && !/The new name was not saved/.test(late.line ?? '') && late.placeholder === 'Message Newer' && late.uma === 'Newer', { late });
+  // Typed into the Bot name field with spaces around it, Enter saves the name trimmed and the field
+  // then reads the trimmed name, as the header does (the field kept the spaces before).
+  w0 = stub.writes.length;
+  const at = await ev(() => { const r = document.querySelector('.who-name').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+  await click(...at); await ev(() => document.querySelector('.who-name').select()); await key('Backspace'); await page.send('Input.insertText', { text: '  Field Name  ' }); await wait(100); await key('Enter');
+  await until(() => stub.writes.slice(w0).some((w) => nameIn(w) === 'Field Name'), 5000, 'the field rename').catch(() => {}); await wait(500);
+  const typed = { wrote: written(w0, 'Field Name'), uma: nameOf(UMA), field: await ev(() => document.querySelector('.who-name')?.value ?? null), header: (await live()).header };
+  check("a name typed into the Bot name field with spaces around it reads trimmed in the field after Enter, the same as the header (control: 'Field Name' was written to the open bot's record)",
+    JSON.stringify(typed.wrote) === JSON.stringify([UMA]) && typed.uma === 'Field Name' && typed.field === 'Field Name' && typed.header === 'Field Name', { typed });
 }

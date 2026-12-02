@@ -1,8 +1,8 @@
 // The rail: the main bot, the pinned bots, New Bot, Connect apps, the account (fixture rail, 0..88).
-import {useEffect, useState, type ReactNode} from 'react'
+import {useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode} from 'react'
 import type {Scene} from './Shell'
 import {Icon} from './Composer'
-import {Face} from './parts'
+import {Face, type Looks} from './parts'
 import {Preview, Tooltip, useHover} from './tips'
 
 // A working bot's tile says so in its name, last: "Oracle, Working", "Oracle, Unread activity,
@@ -23,12 +23,31 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
   const others = scene.bots.filter((b) => !b.main)
   const held = useCommandHeld()
   // ⌘1 on the main bot, ⌘2 on the first pinned bot, and so on (trace say-hi; only two bots captured).
-  const hint = (i: number) => (held ? `⌘${i + 1}` : undefined)
+  // Only ⌘1 to ⌘9: no key presses ⌘10, and it does not fit the hint box.
+  const hint = (i: number) => (held && i < 9 ? `⌘${i + 1}` : undefined)
+  // ⌘1 to ⌘9 pick the bot whose hint they are, in the hints' own order.
+  const order = [...(main ? [main] : []), ...others].map((b) => b.id)
+  useCommandDigit(order, onPick)
+  // One Tab stop among the bot tiles, the open bot's (the first tile if none is open), so Tab leaves
+  // the rail in one step. Down and Up move the focus to the next and previous tile, Home and End to
+  // the first and last, no wrap; they open nothing. Enter or Space opens the focused bot as a press does.
+  const stop = order.includes(active) ? active : order[0]
+  const walk = (e: ReactKeyboardEvent<HTMLElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.nativeEvent.isComposing) return
+    const tiles = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('.rail-tile:not(.rail-me)')]
+    const at = tiles.indexOf(e.target as HTMLButtonElement)
+    if (at < 0) return
+    const last = tiles.length - 1
+    const to = ({ArrowDown: Math.min(last, at + 1), ArrowUp: Math.max(0, at - 1), Home: 0, End: last} as Record<string, number>)[e.key]
+    if (to === undefined) return
+    e.preventDefault()
+    tiles[to]?.focus()
+  }
   return (
-    <aside className="rail" aria-label="Bots">
+    <aside className="rail" aria-label="Bots" onKeyDown={walk}>
       <div className="rail-main">
         {main && (
-          <Tile id={main.id} shown={shown(main)} label={busy(main.id, `${shown(main)}, Main Bot`)} current={main.id === active} line={scene.previews?.[main.id]} onPick={onPick} unread={unread.includes(main.id)} hint={hint(0)}>
+          <Tile id={main.id} shown={shown(main)} label={busy(main.id, `${shown(main)}, Main Bot`)} current={main.id === active} line={scene.previews?.[main.id]} onPick={onPick} unread={unread.includes(main.id)} hint={hint(0)} stop={main.id === stop}>
             <span className="face face-main" />
             <span className="badge" role="img" aria-label="Main Bot" />
           </Tile>
@@ -38,8 +57,8 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
       <div className="rail-list" role="list" aria-label="Pinned Bots">
         {others.map((b, i) => (
           <div role="listitem" key={b.id}>
-            <Tile id={b.id} shown={shown(b)} label={busy(b.id, shown(b))} current={b.id === active} line={scene.previews?.[b.id]} onPick={onPick} unread={unread.includes(b.id)} hint={hint(main ? i + 1 : i)}>
-              <Face size={34} />
+            <Tile id={b.id} shown={shown(b)} label={busy(b.id, shown(b))} current={b.id === active} line={scene.previews?.[b.id]} onPick={onPick} unread={unread.includes(b.id)} hint={hint(main ? i + 1 : i)} stop={b.id === stop} looks={{shape: b.shape, colour: b.colour}}>
+              <Face size={34} shape={b.shape} colour={b.colour} />
             </Tile>
           </div>
         ))}
@@ -66,23 +85,47 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
 }
 
 // A bot's tile; the pointer on it brings up the bot's chat preview (oracle-hover-bot-tile-2).
-function Tile({id, shown, label, current, line, onPick, unread, hint, children}: {id: string; shown: string; label: string; current?: boolean; line?: string; onPick?: (id: string) => void; unread?: boolean; hint?: string; children: ReactNode}) {
+function Tile({id, shown, label, current, line, onPick, unread, hint, stop, looks, children}: {id: string; shown: string; label: string; current?: boolean; line?: string; onPick?: (id: string) => void; unread?: boolean; hint?: string; stop?: boolean; looks?: Looks; children: ReactNode}) {
   const h = useHover()
+  const ref = useRef<HTMLButtonElement>(null)
+  // With many bots the list scrolls: the open bot's tile is brought into view, as after ⌘ and a digit.
+  useEffect(() => {
+    if (current) ref.current?.scrollIntoView({block: 'nearest'})
+  }, [current])
+  // Command (or Ctrl) and a click, or a middle click, opens the bot's page in a new tab as a link
+  // would, and this tab stays on the bot it shows: two bots can be watched side by side.
+  const away = () => window.open(`/?bot=${encodeURIComponent(id)}`, '_blank', 'noopener')
   return (
     <>
-      <button className="rail-tile" aria-label={label} aria-current={current ? 'page' : undefined} onClick={() => onPick?.(id)} {...h.on}>
+      <button
+        ref={ref}
+        className="rail-tile"
+        aria-label={label}
+        aria-current={current ? 'page' : undefined}
+        tabIndex={stop ? 0 : -1}
+        onClick={(e) => {
+          if (e.metaKey || e.ctrlKey) away()
+          else onPick?.(id)
+        }}
+        // A middle press starts no autoscroll on the tile; its auxclick opens the new tab.
+        onMouseDown={(e) => e.button === 1 && e.preventDefault()}
+        onAuxClick={(e) => {
+          if (e.button === 1) away()
+        }}
+        {...h.on}
+      >
         {children}
         {unread && <span className="unread" role="status" aria-label="Unread activity" />}
         {hint && <span className="rail-hint">{hint}</span>}
       </button>
-      <Preview box={h.box} name={shown} line={line ?? ''} />
+      <Preview box={h.box} name={shown} line={line ?? ''} looks={looks} />
     </>
   )
 }
 
 // New Bot, Connect apps: a round icon whose name shows above it on hover (oracle-hover-new-bot, -connect-apps).
 function IconTip({label, children}: {label: string; children: ReactNode}) {
-  const h = useHover()
+  const h = useHover({focus: true})
   return (
     <>
       <button className="rail-icon" aria-label={label} {...h.on}>
@@ -93,24 +136,59 @@ function IconTip({label, children}: {label: string; children: ReactNode}) {
   )
 }
 
+// A dialog, menu or list is open: ⌘ and a digit do nothing then, so no hint shows either.
+const BLOCKED = '[role=dialog]:not(.preview), [role=menu], [role=listbox]'
+const blocked = () => !!document.querySelector(BLOCKED)
+
 // While ⌘ is held the bot tiles show their shortcut; letting go, or the window losing focus, hides
 // them in the same frame (trace say-hi: added at 7129.1 and 9990.2 ms, removed at 8752.9 and
-// 11214.1, opacity 1 from the first sample, no fade). Only the hint: ⌘1/⌘2 themselves are not
-// built, since the oracle's switching was never captured.
+// 11214.1, opacity 1 from the first sample, no fade). The keys themselves: useCommandDigit.
+// Not while a dialog, menu or list is open; a ⌘ key that opens one (⌘, opens Settings) with ⌘
+// still held hides them once it is drawn.
 function useCommandHeld() {
   const [held, setHeld] = useState(false)
   useEffect(() => {
-    const down = (e: KeyboardEvent) => e.key === 'Meta' && setHeld(true)
+    let frame = 0
+    const down = (e: KeyboardEvent) => {
+      if (e.key === 'Meta') setHeld(!blocked())
+      else if (e.metaKey) {
+        cancelAnimationFrame(frame)
+        frame = requestAnimationFrame(() => blocked() && setHeld(false))
+      }
+    }
     const up = (e: KeyboardEvent) => e.key === 'Meta' && setHeld(false)
     const off = () => setHeld(false)
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
     window.addEventListener('blur', off)
     return () => {
+      cancelAnimationFrame(frame)
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
       window.removeEventListener('blur', off)
     }
   }, [])
   return held
+}
+
+// ⌘ and a digit picks that bot as a tile press does: ⌘1 the first tile, ⌘2 the next, up to ⌘9.
+// The digit never reaches Prompt. A digit past the last bot, a digit without ⌘ (or with another
+// modifier), or any key while a dialog, menu or list is open does nothing.
+function useCommandDigit(ids: string[], onPick?: (id: string) => void) {
+  const now = useRef({ids, onPick})
+  now.current = {ids, onPick}
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.isComposing || e.defaultPrevented) return
+      if (!/^[1-9]$/.test(e.key)) return
+      if (blocked()) return
+      const {ids, onPick} = now.current
+      const id = ids[Number(e.key) - 1]
+      if (!id || !onPick) return
+      e.preventDefault()
+      onPick(id)
+    }
+    window.addEventListener('keydown', down)
+    return () => window.removeEventListener('keydown', down)
+  }, [])
 }

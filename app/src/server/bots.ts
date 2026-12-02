@@ -4,7 +4,7 @@
 //   barkbot.bots        {ids: [id, ...]}   the order in the rail; changed only by PATCH add/remove (row-locked)
 //   barkbot.bot.<id>    {name, shape, colour, host_id, session_id, created_at}   PUT whole by Create and the move-in,
 //                       only while the key is unset (If-None-Match: *);
-//                       one field (name, session_id) by PATCH set (row-locked: setBotField)
+//                       one field (name, session_id, shape, colour) by PATCH set (row-locked: setBotField)
 //   barkbot.bot         {name}             today's one bot, before the store: read, never written or deleted
 //
 // A pref is written by a client, so a record is a claim, not a fact. A record is shown only if its
@@ -27,7 +27,7 @@ export const LIST_KEY = 'barkbot.bots'
 export const LEGACY_KEY = 'barkbot.bot'
 export const botKey = (id: string) => `barkbot.bot.${id}`
 
-const prefs = (key: string) => {
+export const prefs = (key: string) => {
   const c = conf()
   return `/w/${c.workspace}/p/${c.project}/v1/prefs/${encodeURIComponent(c.dataset)}/${key}`
 }
@@ -93,9 +93,13 @@ const COLOURS = new Set(colours.map(([c]) => c))
 export const validShape = (v: unknown): v is string => typeof v === 'string' && SHAPES.has(v)
 export const validColour = (v: unknown): v is string => typeof v === 'string' && COLOURS.has(v)
 
+/** One key's value. Only Barkpark's prefs answer for this very key and dataset with a value field
+ *  counts (as readListed checks); anything else (200 {}, another key or dataset) throws as a failed
+ *  read, so it is never taken as "unset" and no default is saved over what is there. */
 async function read<T>(key: string): Promise<T | null> {
-  const {value} = await bp<{value: T | null}>(prefs(key))
-  return value
+  const a = await bp<{key?: unknown; dataset?: unknown; value?: T | null} | null>(prefs(key))
+  if (!a || typeof a !== 'object' || a.key !== key || a.dataset !== conf().dataset || !('value' in a)) throw new Error(`Barkpark's answer for ${key} was not its preference`)
+  return a.value ?? null
 }
 
 /** How many records one page load reads. The rest stay in the list, untouched, and are not shown. */
@@ -112,7 +116,7 @@ export async function listIds(): Promise<string[] | null> {
  *  read fails: a failed read is not "unset", and the move-in must not save a default over it. */
 export async function legacyName(): Promise<string | null> {
   const v = await read<{name?: unknown}>(LEGACY_KEY)
-  return validName(v?.name) ? v!.name : null
+  return validName(v?.name) ? v!.name.trim() : null
 }
 
 /** A record, checked against the caller's own computers. Null: dropped. Its session is checked
@@ -124,7 +128,7 @@ export function trusted(id: string, raw: unknown, hosts: OwnHost[]): Bot | null 
   if (!hosts.some((h) => h.id === r.host_id)) return null
   const sid = r.session_id ?? null
   if (sid !== null && (typeof sid !== 'string' || !UUID.test(sid))) return null
-  return {id, name: r.name, shape: validShape(r.shape) ? r.shape : undefined, colour: validColour(r.colour) ? r.colour : undefined, host_id: r.host_id, session_id: sid, created_at: r.created_at}
+  return {id, name: r.name.trim(), shape: validShape(r.shape) ? r.shape : undefined, colour: validColour(r.colour) ? r.colour : undefined, host_id: r.host_id, session_id: sid, created_at: r.created_at}
 }
 
 /** What a record's session is to its bot:
@@ -158,14 +162,32 @@ export async function sessionOf(bot: Bot, listed: OwnSession[] = []): Promise<Se
   }
 }
 
+/** How many of a load's record reads, and then its session checks, are in flight at once: 50 in
+ *  one burst can draw a 429 from Barkpark and leave bots unread. */
+export const READ_POOL = 8
+
+/** `each` over `items`, at most `size` at a time; the answers keep the items' order. */
+export async function pooled<T, R>(items: T[], size: number, each: (item: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length)
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++
+      out[i] = await each(items[i])
+    }
+  }
+  await Promise.all(Array.from({length: Math.min(size, items.length)}, worker))
+  return out
+}
+
 /** The first READ_CAP records in the list, in order: the trusted ones with their session checks,
  *  and how many could not be read. An unread record is not shown this time and is not touched. */
 export async function readBots(ids: string[], hosts: OwnHost[], listed: OwnSession[]): Promise<{bots: {bot: Bot; session: SessionCheck}[]; unread: number}> {
   const some = ids.slice(0, READ_CAP)
   let unread = 0
-  const raws = await Promise.all(some.map((id) => read<unknown>(botKey(id)).catch(() => (unread++, null))))
+  const raws = await pooled(some, READ_POOL, (id) => read<unknown>(botKey(id)).catch(() => (unread++, null)))
   const kept = some.map((id, i) => trusted(id, raws[i], hosts)).filter((b): b is Bot => b !== null)
-  const checks = await Promise.all(kept.map((b) => sessionOf(b, listed)))
+  const checks = await pooled(kept, READ_POOL, (b) => sessionOf(b, listed))
   return {bots: kept.map((bot, i) => ({bot, session: checks[i]})).filter((x) => x.session.is !== 'foreign'), unread}
 }
 
@@ -269,12 +291,14 @@ export async function putBot(bot: Bot, signal?: AbortSignal): Promise<void> {
  *  to another field at the same moment stays. Answers the record as it is now. A set on a key that
  *  is gone creates it with that one field: that half record is removed again at once, and the
  *  answer is null. (A record always holds more than one field, so only a set that made the key
- *  answers just its own.) `signal` calls the write off, as putBot's does. */
-export async function setBotField(id: string, field: 'name' | 'session_id', item: string, signal?: AbortSignal): Promise<Record<string, unknown> | null> {
+ *  answers just its own.) `signal` calls the write off, as putBot's does. The clean-up runs under
+ *  the same signal, and a clean-up that fails or is called off is logged, not thrown: the answer is
+ *  still null (not kept). A half record left behind is never shown: it fails `trusted`. */
+export async function setBotField(id: string, field: 'name' | 'session_id' | 'shape' | 'colour', item: string, signal?: AbortSignal): Promise<Record<string, unknown> | null> {
   signal?.throwIfAborted()
   const {value} = await bp<{value: Record<string, unknown> | null}>(prefs(botKey(id)), {method: 'PATCH', json: {op: 'set', field, item}, signal})
   if (!value || (Object.keys(value).length === 1 && field in value)) {
-    await bp(prefs(botKey(id)), {method: 'DELETE'})
+    await bp(prefs(botKey(id)), {method: 'DELETE', signal}).catch((e) => console.warn(`barkbot: could not remove a half-made bot record (${(e as Error).message})`))
     return null
   }
   return value

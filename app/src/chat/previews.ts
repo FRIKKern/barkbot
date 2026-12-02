@@ -1,0 +1,111 @@
+// Each bot's last message, for its tile's preview card on hover (oracle-hover-bot-tile-2: the
+// bot's name over its conversation's last message, on one line). Its body runs on the server only.
+import {createServerFn} from '@tanstack/react-start'
+import {bp} from '../server/barkpark'
+import {requireOwnSessionFn} from '../server/own-session'
+
+/** A message's words on one line: runs of white space are one space. */
+export const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
+
+/** A table's separator line: only | - : and spaces, with at least one | and one -. */
+const TABLE_RULE = /^(?=[^\n]*\|)(?=[^\n]*-)[ \t|:-]+$/
+
+/** A message's tables as words: each table's separator line dropped and its rows' pipes turned
+ *  into spaces (an escaped \| kept as |). A table is a row with a | over a separator line, and
+ *  the rows with a | after it; lines inside a code fence are left alone. */
+function tableWords(markdown: string) {
+  const lines = markdown.split('\n')
+  let fenced = false
+  let inTable = false
+  const cells = (l: string) => l.replace(/\\\|/g, '\u0000').replace(/\|/g, ' ').replace(/\u0000/g, '|')
+  const out: string[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i]
+    if (/^\s{0,3}(```|~~~)/.test(l)) { fenced = !fenced; inTable = false; out.push(l); continue }
+    if (fenced) { out.push(l); continue }
+    if (inTable && l.includes('|')) { out.push(cells(l)); continue }
+    inTable = false
+    if (l.includes('|') && !TABLE_RULE.test(l) && i + 1 < lines.length && TABLE_RULE.test(lines[i + 1])) {
+      out.push(cells(l))
+      i++
+      inTable = true
+      continue
+    }
+    out.push(l)
+  }
+  return out.join('\n')
+}
+
+/** A markdown message's plain words, line by line, for a preview or a notification: marks dropped,
+ *  a link as its words, a code fence's ``` lines dropped but its code kept, a table as its cells'
+ *  words, a task list's [ ] and [x] boxes dropped. */
+export function plainText(markdown: string) {
+  return tableWords(markdown)
+    .replace(/^\s{0,3}(```|~~~).*$/gm, '')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/^\s*([-*_]\s*){3,}$/gm, '')
+    .replace(/^(\s{0,3}(?:[-*+]|\d+[.)])\s+)\[[ xX]\]\s+/gm, '$1')
+    .replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/gm, '')
+    .replace(/(\*\*|__|\*|~~)(?=\S)([^\n]*?\S)\1/g, '$2')
+    .replace(/(^|\W)_(?=\S)([^_\n]*?\S)_(?=\W|$)/g, '$1$2')
+}
+
+/** A markdown message's plain words on one line. */
+export const plainLine = (markdown: string) => oneLine(plainText(markdown))
+
+/** The most characters a hover preview's line carries; the card shows one line, so more is never seen. */
+const PREVIEW_MAX = 200
+
+/** A preview's line cut at PREVIEW_MAX characters, at a whole code point (never half an emoji),
+ *  ending in an ellipsis; a line of PREVIEW_MAX or fewer comes back whole. */
+export function previewCut(line: string) {
+  if (line.length <= PREVIEW_MAX) return line
+  const chars = Array.from(line)
+  return chars.length <= PREVIEW_MAX ? line : chars.slice(0, PREVIEW_MAX).join('') + '\u2026'
+}
+
+type Row = {seq?: unknown; role?: unknown; source_markdown?: unknown}
+
+/** Rows before a conversation's newest a repeat preview read asks for again. */
+const TAIL = 20
+/** Conversations whose newest seq is remembered; past this the oldest is dropped. */
+const KEPT = 500
+/** Each conversation's newest seq as its last preview read saw it. */
+const newest = new Map<string, number>()
+
+/** One read of a conversation's rows after `since`: its last message with words ('' when none),
+ *  and its newest seq (null when it answered no row with a seq). */
+async function readAfter(id: string, since: number): Promise<{line: string; top: number | null}> {
+  const s = await bp<{messages?: Row[]}>(`/v1/chat/sessions/${encodeURIComponent(id)}?since=${since}`)
+  const rows = Array.isArray(s?.messages) ? s.messages : []
+  let top: number | null = null
+  for (const r of rows) if (typeof r?.seq === 'number' && Number.isFinite(r.seq) && (top === null || r.seq > top)) top = r.seq
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const r = rows[i]
+    if ((r.role === 'user' || r.role === 'assistant') && typeof r.source_markdown === 'string' && plainLine(r.source_markdown)) return {line: plainLine(r.source_markdown), top}
+  }
+  return {line: '', top}
+}
+
+/** The last message with words in one of BarkBot's own conversations (yours or the bot's), its
+ *  plain words on one line, cut at PREVIEW_MAX characters (previewCut); '' when it has none. A
+ *  repeat read asks only for the rows after its last newest seq minus TAIL; only when none of those has words, or none is remembered, from 0.
+ *  A stranger's conversation, or a read that fails or does not answer within READ_MS, throws: the
+ *  page then leaves the line empty. */
+export const lastMessage = createServerFn({method: 'GET'})
+  .validator((d: {id: string}) => ({id: typeof d?.id === 'string' ? d.id : ''}))
+  .handler(async ({data}): Promise<string> => {
+    await requireOwnSessionFn(data.id)
+    const had = newest.get(data.id)
+    const from = had === undefined ? 0 : Math.max(0, had - TAIL)
+    let got = await readAfter(data.id, from)
+    if (!got.line && from > 0) got = await readAfter(data.id, 0)
+    newest.delete(data.id)
+    if (got.top !== null) {
+      newest.set(data.id, got.top)
+      if (newest.size > KEPT) newest.delete(newest.keys().next().value as string)
+    }
+    return previewCut(got.line)
+  })

@@ -33,6 +33,13 @@ export async function openFiles({ check, precondition, ev, open, base, until, st
   const url = (id, name) => `/api/chat/${session}/attachments/${id}?name=${encodeURIComponent(name)}`;
   check('a press on a sent file\'s card opens it in a new tab at our route, by its name and with no opener, and so does Enter on the next card (both were disabled before)', opened.length === 2 && opened[0][0] === url(noteId, 'note.txt') && opened[1][0] === url(pdfId, 'report.pdf') && opened.every((o) => o[1] === '_blank' && o[2] === 'noopener,noreferrer') && shown.every((c) => c[1] === null && c[2] === 0), { opened, shown });
 
+  // A held Enter repeats its keydown; the card opens once, as a button does, never a tab per repeat.
+  await ev(() => { window.__opened = []; });
+  for (const autoRepeat of [false, true, true]) await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, autoRepeat });
+  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  const held = await ev(() => window.__opened);
+  check('a held Enter on a file card opens one tab, never one per key repeat', held.length === 1 && held[0][0] === url(pdfId, 'report.pdf'), { held });
+
   // What each tab gets, read from the route itself.
   const get = (u) => ev(async (x) => { const r = await fetch(x); const b = new Uint8Array(await r.arrayBuffer()); const h = (k) => r.headers.get(k); return { status: r.status, type: h('content-type'), sniff: h('x-content-type-options'), disposition: h('content-disposition'), csp: h('content-security-policy'), size: b.length, text: new TextDecoder().decode(b) }; }, u);
   const txt = await get(url(noteId, 'note.txt'));
@@ -40,15 +47,20 @@ export async function openFiles({ check, precondition, ev, open, base, until, st
   const pdf = await get(url(pdfId, 'report.pdf'));
   check('a PDF downloads, never drawn here: application/pdf, nosniff, attachment by its name, a CSP sandbox, and its own bytes', pdf.status === 200 && pdf.type === 'application/pdf' && pdf.sniff === 'nosniff' && pdf.disposition === 'attachment; filename="report.pdf"' && pdf.csp === 'sandbox' && pdf.size === PDF.length, { pdf: { ...pdf, text: undefined } });
   // Barkpark stored an HTML file as text/plain: it stays text, a sandboxed download. A name that is not
-  // plainly safe (a quote, a line break) is left out of the header instead of being written into it.
+  // plainly safe has its quote and line break made _ before it goes in, never written into the header as is.
   const html = await get(url(htmlId, 'page.html'));
   const odd = await get(`/api/chat/${session}/attachments/${htmlId}?name=${encodeURIComponent('a"\r\nx: y.txt')}`);
-  check('what Barkpark stored as text stays text when it reads as HTML: a sandboxed download, never text/html; a name that is not plainly safe is left out of the header', html.status === 200 && html.type === 'text/plain; charset=utf-8' && html.disposition === 'attachment; filename="page.html"' && html.csp === 'sandbox' && html.sniff === 'nosniff' && odd.status === 200 && odd.disposition === 'attachment', { html: { ...html, text: undefined }, odd: { ...odd, text: undefined } });
+  check('what Barkpark stored as text stays text when it reads as HTML: a sandboxed download, never text/html; a name holding a quote and a line break goes in with those made _', html.status === 200 && html.type === 'text/plain; charset=utf-8' && html.disposition === 'attachment; filename="page.html"' && html.csp === 'sandbox' && html.sniff === 'nosniff' && odd.status === 200 && odd.disposition === "attachment; filename*=UTF-8''a___x%3A%20y.txt", { html: { ...html, text: undefined }, odd: { ...odd, text: undefined } });
   // A name outside plain ASCII downloads under its own name as an RFC 5987 filename*; one holding a
-  // direction override (U+202E) or a quote still gets no name at all.
+  // direction override (U+202E) or a quote downloads with that character made _.
   const named = (name) => get(`/api/chat/${session}/attachments/${pdfId}?name=${encodeURIComponent(name)}`);
   const [resume, flipped, quoted] = [await named('résumé.pdf'), await named('invoice‮fdp.exe'), await named('say "hi".pdf')];
-  check('a non-ASCII name (résumé.pdf) downloads under its own name as filename*=UTF-8\'\'r%C3%A9sum%C3%A9.pdf; a name holding U+202E or a quote gets a bare attachment header', [resume, flipped, quoted].every((r) => r.status === 200 && r.type === 'application/pdf') && resume.disposition === "attachment; filename*=UTF-8''r%C3%A9sum%C3%A9.pdf" && flipped.disposition === 'attachment' && quoted.disposition === 'attachment', { dispositions: [resume.disposition, flipped.disposition, quoted.disposition] });
+  // A text file sent under a 200-character name (200 bytes, within Barkpark's 255) downloads under it
+  // too, never as its sha; a name of 256 bytes, more than Barkpark takes, gets none.
+  const longName = `${'n'.repeat(196)}.txt`;
+  const overName = `${'é'.repeat(126)}.txt`;
+  const [long, over] = [await get(url(noteId, longName)), await get(url(noteId, overName))];
+  check('a non-ASCII name (résumé.pdf) downloads under its own name as filename*=UTF-8\'\'r%C3%A9sum%C3%A9.pdf, and a text file under a 200-character name downloads under it; a name holding U+202E or a quote has it as _, and one over 255 bytes gets a bare attachment header', [resume, flipped, quoted].every((r) => r.status === 200 && r.type === 'application/pdf') && resume.disposition === "attachment; filename*=UTF-8''r%C3%A9sum%C3%A9.pdf" && flipped.disposition === 'attachment; filename="invoice_fdp.exe"' && quoted.disposition === 'attachment; filename="say _hi_.pdf"' && [long, over].every((r) => r.status === 200 && r.type === 'text/plain; charset=utf-8') && long.disposition === `attachment; filename*=UTF-8''${longName}` && over.disposition === 'attachment', { dispositions: [resume.disposition, flipped.disposition, quoted.disposition, long.disposition, over.disposition] });
   // A type outside pictures, text and PDF, were Barkpark ever to answer one: refused, none of its bytes.
   const svg = await get(`/api/chat/${session}/attachments/${svgId}`);
   check('a type outside pictures, text and PDF (image/svg+xml) is refused with a 415, and none of its bytes come back', svg.status === 415 && !/svg/.test(svg.type ?? '') && !svg.text.includes('<svg'), { svg });

@@ -62,6 +62,13 @@ while (Date.now() - t0 < 60000) {
   if (pressed && t - pressed.t > 12000) break;
 }
 const end = await look();
+// Nothing pressed means nothing tested: say why and leave cancel.json as it was.
+if (!pressed) {
+  const replied = end.last === 'assistant' && end.bubbles > before.bubbles + 1;
+  console.error(`cancel: nothing pressed in 60 s: ${replied ? `reply of ${end.lastLen} characters (needs over 150)` : 'no reply'}; cancel.json not written`);
+  page.close();
+  process.exit(1);
+}
 const grew = steps.filter(([t]) => pressed && t > pressed.t + 1500).map(([, , n]) => n);
 const out = { ran: new Date().toISOString(), bot, oracle_version: await page.evaluate(() => navigator.userAgent.match(/GrokBot\/([\d.]+)/)?.[1] ?? null),
   new_labels: [...seen].map(([label, ms]) => ({ label, ms })), pressed, reply_chars_at_press: lenAtPress, reply_chars_at_end: end.lastLen,

@@ -1,12 +1,16 @@
 /* Composer: the main column less 16 each side, up to 960 (600 at 1040, 840 at 1280, 920 panel
    closed, 960 at 1600: fixtures/states/oracle-{turn-1040,main-1280,panel-closed,main-1600}.json);
-   44 high, radius 22, 16 from the bottom; border .1 -> .22 on focus in 150 ms. */
+   at least 44 high, radius 22, 16 from the bottom; border .1 -> .22 on focus in 150 ms. */
 .composer-wrap { padding: 0 16px 16px; display: flex; justify-content: center; position: relative; }
 .picture-refused { font-size: 13px; line-height: 28px; color: rgb(255 140 120); }
 .composer-refused { position: absolute; left: 28px; right: 28px; bottom: calc(100% + 6px); display: flex; justify-content: center; pointer-events: none; }
+/* Scrolled up, Jump to latest (32 round, 12 above the box: transcript.css) takes that spot: the line sits 8 above it. */
+.jump-dock + .composer-wrap > .composer-refused { bottom: calc(100% + 52px); }
+/* A long draft grows the box with its words (one line keeps it 44: 0.5 + 7.5 + 28 + 7.5 + 0.5) up to
+   about 40% of the window; past that Prompt scrolls, the caret kept in view. */
 /* One row: the + (28), the words, the mic, the voice button, 8 apart and 8 in (turn-1040: 112.5, 148.5, 631.5, 667.5). */
-.composer { width: 100%; max-width: 960px; height: 44px; border-radius: 22px; background: var(--bg-raised); border: 0.5px solid var(--wash-10); transition: border-color 150ms ease; box-shadow: rgb(0 0 0 / 0.05) 0 2px 8px -1px, rgb(0 0 0 / 0.03) 0 1px 2px 0, rgb(228 228 228 / 0.04) 0 0 0 1px;
-  display: grid; grid-template-columns: 28px minmax(0, 1fr) 28px 28px; grid-template-areas: 'act prompt mic send'; align-items: center; column-gap: 8px; padding: 0 8px; }
+.composer { width: 100%; max-width: 960px; min-height: 44px; border-radius: 22px; background: var(--bg-raised); border: 0.5px solid var(--wash-10); transition: border-color 150ms ease; box-shadow: rgb(0 0 0 / 0.05) 0 2px 8px -1px, rgb(0 0 0 / 0.03) 0 1px 2px 0, rgb(228 228 228 / 0.04) 0 0 0 1px;
+  display: grid; grid-template-columns: 28px minmax(0, 1fr) 28px 28px; grid-template-areas: 'act prompt mic send'; align-items: center; column-gap: 8px; padding: 7.5px 8px; }
 .round-act { grid-area: act; } .round-mic { grid-area: mic; } .round-send { grid-area: send; } .prompt { grid-area: prompt; }
 /* Something waiting (oracle 1.0.3, oracle-*-waiting: the box 136 tall, radius 18): the attachments
    8 from the top (56), 6, the words across the box 12 in (20), 9, the buttons (28), 8. */
@@ -14,7 +18,8 @@
 .composer.waiting .prompt { margin: 0 4px; }
 .composer.waiting .round { margin-top: 3px; }
 .prompt p { margin: 0; }
-.composer-attachments { grid-area: list; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+/* More than fit one row (a third file) wrap to a second row inside the box, never out of sight past its edge. */
+.composer-attachments { grid-area: list; display: flex; flex-wrap: wrap; gap: 8px; overflow-x: auto; scrollbar-width: none; }
 /* A picture: a 56 square on rgb 31, a 0.5 ring at 10%, radius 10; the picture fills it inside
    the ring. Its remove button shows with the pointer on it: 20 round, ink on the 2.5 corner. */
 .attach-pic { position: relative; flex: none; width: 56px; height: 56px; border-radius: 10px; border: 0.5px solid var(--wash-10); background-color: var(--bg-raised); }
@@ -28,16 +33,26 @@
    8, the name and size, 8, a 32 round remove in a 36 slot, 8 (oracle-file-waiting 161-180). */
 .attach-file { flex: none; width: calc((100% - 8px) / 2); }
 .attach-file-box { height: 56px; padding: 0 8px; display: flex; align-items: center; gap: 8px; border-radius: 10px; background-color: rgb(37, 37, 37); box-shadow: rgba(245, 245, 245, 0.12) 0 0 0 0.5px, rgba(245, 245, 245, 0) 0 1px 4px 0, rgba(245, 245, 245, 0) 0 6px 12px 0; }
+/* The file's mark and name are the button that opens it; it keeps the card's look, a ring on focus only. */
+.attach-file-open { flex: 1; min-width: 0; height: 40px; display: flex; align-items: center; gap: 8px; text-align: start; border-radius: 8px; }
+.attach-file-open:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }
 .attach-file-actions { flex: none; width: 36px; height: 40px; }
 .attach-file-remove { width: 32px; height: 32px; margin-top: 4px; display: grid; place-items: center; border-radius: 9999px; color: var(--ink-64); }
 .attach-file-x { width: 20px; height: 20px; display: grid; place-items: center; }
 .composer:focus-within { border-color: rgb(245 245 245 / 0.22); }
 .round { font-size: 16px; line-height: normal; width: 28px; height: 28px; flex: none; border-radius: 9999px; display: grid; place-items: center; background: var(--wash-04); box-shadow: inset 0 0 0 0.5px var(--wash-06); color: var(--ink-54); }
 .round.voice { background: var(--ink); box-shadow: none; color: var(--bg); }
-.prompt { flex: 1; min-width: 0; outline: none; font-size: 14px; line-height: 20px; letter-spacing: 0.14px; margin-left: 0; }
+.prompt { flex: 1; min-width: 0; max-height: calc(40vh - 16px); overflow-y: auto; overscroll-behavior: contain; outline: none; font-size: 14px; line-height: 20px; letter-spacing: 0.14px; margin-left: 0; }
 .prompt:empty::before { content: attr(data-placeholder); color: var(--ink-40); pointer-events: none; }
 
 
 /* Hover (oracle-hover-composer-actions, -start-voice-input, -start-voice-chat). */
 .round:hover { background: var(--wash-08); color: var(--ink); }
 .round.voice:hover { background: rgb(219 219 219); color: var(--bg); }
+
+/* Forced colours drop fills and inset shadows, leaving the round buttons bare icons and a waiting
+   file card without an edge: each keeps a 1 px text-colour border, and a pressed one a Highlight one. */
+@media (forced-colors: active) {
+  .round, .attach-pic, .attach-file-box { border: 1px solid CanvasText; }
+  .round[aria-pressed='true'] { border-color: Highlight; }
+}

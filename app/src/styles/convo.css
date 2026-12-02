@@ -1,9 +1,18 @@
 /* Conversation: header 60 over the transcript; composer 600 x 44, 16 from the bottom. */
 .convo { position: relative; min-width: 0; display: flex; flex-direction: column; }
-.convo-head { position: absolute; inset: 0 0 auto; height: 60px; background-image: linear-gradient(var(--bg), transparent); z-index: 1; }
+.convo-head { position: absolute; inset: 0 0 auto; height: 60px; background-image: linear-gradient(var(--bg), transparent); z-index: 1; pointer-events: none; }
+/* The fade lets presses through to the transcript under it; the pill and Share take their own. */
+.convo-head > .bot-pill, .convo-head > .share { pointer-events: auto; }
 /* Centred 2 pt left of the column's middle (pill 52: x 353, w 98 in a 632 column at 88). */
 .bot-pill { position: absolute; top: 10px; left: 50%; transform: translateX(calc(-50% - 2px)); height: 40px; padding: 0 14px 0 8px; display: flex; align-items: center; gap: 8px; border-radius: 9999px; background: var(--bg-raised); box-shadow: inset 0 0 0 0.5px var(--wash-06); font-size: 16px; line-height: normal; letter-spacing: 0.24px; }
 .bot-pill > span[role='heading'] { font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: 0.14px; }
+/* A long name stops short of Share, with the same room on its left so the pill stays centred, and
+   ends in an ellipsis (a name may be 200 characters). --share-room: Share's right inset, its width
+   and a 16 gap; the -4 keeps the 2 pt left shift inside the room. */
+.convo-head { --share-room: 104px; }
+.bot-pill { max-width: calc(100% - 2 * var(--share-room) - 4px); }
+.bot-pill > * { flex-shrink: 0; }
+.bot-pill > span[role='heading'] { flex-shrink: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .share { position: absolute; top: 12px; right: 12px; height: 36px; padding: 0 17px; display: flex; align-items: center; border-radius: 9999px; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--wash-06); font-size: 14px; line-height: 20px; letter-spacing: 0.14px; }
 
 
@@ -11,8 +20,31 @@
    measured on the oracle (oracle-main-980: column 572, icon; oracle-main-1000: column 592, label). */
 .convo { container: convo / inline-size; }
 .share-icon { display: none; width: 18px; height: 18px; place-items: center; }
+/* Share's result for screen readers (Shell.tsx): out of sight and out of the header's layout. */
+.share-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @container convo (max-width: 591.98px) {
   .share { padding: 0 9px; }
   .share-label { display: none; }
+  .convo-head { --share-room: 64px; }
   .share-icon { display: grid; }
+}
+
+/* Printing (Command+P): the whole transcript, dark ink on white, on as many pages as it needs.
+   On screen the transcript is a window-tall scroll box, so a print held one screen of it framed by
+   the app's chrome. The rail, the details panel, the header's fade, the composer and Jump to latest
+   go; a bubble is not cut across a page edge where it fits on one. Screen styles are untouched. */
+@media print {
+  :root { color-scheme: light; --ink: rgb(17 17 17); --ink-90: rgb(17 17 17 / 0.9); --ink-66: rgb(17 17 17 / 0.66); --ink-64: rgb(17 17 17 / 0.64); --ink-54: rgb(17 17 17 / 0.54); --ink-40: rgb(17 17 17 / 0.4);
+    --wash-04: rgb(17 17 17 / 0.04); --wash-06: rgb(17 17 17 / 0.06); --wash-08: rgb(17 17 17 / 0.08); --wash-10: rgb(17 17 17 / 0.1);
+    --bg: rgb(255 255 255); --bg-rail: rgb(255 255 255); --bg-raised: rgb(242 242 242); }
+  html, body { height: auto; }
+  .app { display: block; height: auto; }
+  .rail, .details, .convo-head, .convo > .composer-wrap, .jump-dock, .tip-wrap, .preview-wrap { display: none; }
+  .convo { display: block; }
+  .convo > .transcript { contain: none; overflow: visible; height: auto; flex: none; padding: 0 16px; }
+  .turn { break-inside: avoid; }
+  .time-row { break-after: avoid; }
+  .turn .bubble { animation: none; box-shadow: inset 0 0 0 0.5px rgb(17 17 17 / 0.12); }
+  .turn .bubble-assistant { background: rgb(17 17 17 / 0.03); }
+  .turn .bubble-user { background: rgb(17 17 17 / 0.08); }
 }

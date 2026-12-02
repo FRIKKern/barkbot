@@ -59,7 +59,7 @@ npm run gate:b   # Gate B: each recorded oracle turn replayed through our chat U
 npm run behaviour    # every behaviour rule, driven with real mouse, key and focus events
 npm run build-check  # a production build carries no test hook (BARKBOT_TEST_*)
 npm run land     # from a lane worktree: rebase on main, re-measure the gates, check, push
-npm run host:enroll  # once: make this Mac the bot's computer (token from Studio > Chat hosts)
+npm run host:enroll  # once: make this Mac the bot's computer (token from Studio > Chat hosts; -- --again enrolls anew over a working enrollment)
 npm run host         # keep running while the bot works, or instead:
 npm run host:install-agent  # a LaunchAgent: starts at login, restarts on failure, no terminal (-- --replace stops one in a terminal)
 npm run host:agent-status   # installed, loaded, pid, last exit code, logs (~/Library/Logs/BarkBot); host:uninstall-agent removes it

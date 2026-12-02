@@ -7,21 +7,27 @@ const PICTURES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
 // A name goes into the header only if it is plainly safe, else none (Barkpark's
 // TicketsAttachmentsController safe_filename): no quotes, no line breaks, no header games.
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._()-]{0,127}$/
-// Any other name (résumé.pdf) goes as RFC 5987 filename*, percent-encoded, unless it holds a control
-// or direction-override character, a quote, a slash or a backslash: those still get no name.
-const UNSAFE_UTF8_NAME = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069"/\\]/
-const utf8Name = (name: string) => (name.length <= 128 && !UNSAFE_UTF8_NAME.test(name) ? encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`) : null)
-const disposition = (kind: string, name: string | null) => {
+// Any other name Barkpark takes (résumé.pdf, or one past 128 characters) goes as RFC 5987 filename*,
+// percent-encoded, up to Barkpark's 255 UTF-8 bytes. A control or format character (direction overrides
+// too, as the composer refuses), a quote, a slash or a backslash first becomes _ (report "final".txt
+// downloads as report _final_.txt); a name left with only _ and dots, or past 255 bytes, gets none.
+const UNSAFE_UTF8_NAME = /[\p{Cc}\p{Cf}"/\\]/gu
+const cleanName = (name: string) => {
+  const clean = name.replace(UNSAFE_UTF8_NAME, '_')
+  return new TextEncoder().encode(name).length <= 255 && !/^[_.]*$/.test(clean) ? clean : null
+}
+const utf8Name = (name: string) => encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
+const disposition = (kind: string, sent: string | null) => {
+  const name = sent && cleanName(sent)
   if (!name) return kind
   if (SAFE_NAME.test(name)) return `${kind}; filename="${name}"`
-  const encoded = utf8Name(name)
-  return encoded ? `${kind}; filename*=UTF-8''${encoded}` : kind
+  return `${kind}; filename*=UTF-8''${utf8Name(name)}`
 }
 
 // GET /api/chat/<session>/attachments/<id>[?name=<file name>]: one picture, text file or PDF of a
 // conversation. Barkpark answers the bytes as base64 in JSON with the type it read from them
 // (HTML, SVG and script are stored as text/plain), and the bytes go out only as one of these:
-//   a picture: inline, as itself (an <img>, or a new tab);
+//   a picture: inline, as itself (an <img>, or a new tab), saved under its sent name when it has one;
 //   a text file: text/plain; charset=utf-8, as a download;
 //   a PDF: application/pdf, as a download, never drawn here. Chrome's PDF viewer runs a PDF's own
 //     script (dialogs) under this origin and does not apply a CSP sandbox to it (rev299 on #317),
@@ -46,7 +52,12 @@ export const Route = createFileRoute('/api/chat/$id/attachments/$aid')({
           const named = (kind: string) => disposition(kind, name)
           const bytes = Buffer.from(attachment.data, 'base64')
           const common = {'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=31536000, immutable'}
-          if (PICTURES.has(type)) return new Response(bytes, {headers: {...common, 'content-type': type}})
+          // A picture still draws inline; its sent name, when the header may carry it, is what a
+          // Save Image As in its own tab offers, never the 64-hex id. No name: no disposition, as before.
+          if (PICTURES.has(type)) {
+            const inline = named('inline')
+            return new Response(bytes, {headers: {...common, 'content-type': type, ...(inline === 'inline' ? {} : {'content-disposition': inline})}})
+          }
           if (type === 'text/plain') return new Response(bytes, {headers: {...common, 'content-type': 'text/plain; charset=utf-8', 'content-disposition': named('attachment'), 'content-security-policy': 'sandbox'}})
           if (type === 'application/pdf') return new Response(bytes, {headers: {...common, 'content-type': 'application/pdf', 'content-disposition': named('attachment'), 'content-security-policy': 'sandbox'}})
           return new Response('not a picture, a text file or a PDF', {status: 415})

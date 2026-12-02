@@ -28,6 +28,22 @@ export async function ownHosts(): Promise<OwnComputer[]> {
   return hosts.filter((x) => x.enrolled && !x.revoked).map((h) => ({id: h.id, name: h.name, online: h.online, lastSeenAt: h.last_seen_at ?? null}))
 }
 
+// The doors' read of our computers (ownSession): one read answers every door for up to 5 s, so a
+// conversation showing 30 pictures reads the list once, not 30 times. A read in flight is shared; a
+// failed one is not kept. A revoked computer still stops opening within 5 s; a computer the kept
+// list lacks is asked again (since: a read begun from then on), so one just enrolled opens at once.
+const FRESH = 5_000
+let doorHosts: {at: number; hosts: Promise<OwnComputer[]>} | null = null
+function recentHosts(since = -Infinity): Promise<OwnComputer[]> {
+  if (doorHosts && doorHosts.at >= since && Date.now() - doorHosts.at < FRESH) return doorHosts.hosts
+  const read = {at: Date.now(), hosts: ownHosts()}
+  doorHosts = read
+  read.hosts.catch(() => {
+    if (doorHosts === read) doorHosts = null
+  })
+  return read.hosts
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const KEEP = 1000
 // Session id → the computer it runs on. `runsOn`: what Barkpark showed (a session's target and host
@@ -111,7 +127,11 @@ async function inRecord(id: string, host: string, hosts: OwnComputer[]): Promise
  *  and this server made or proved it (madeHere, ownSession), or a bot record names it there. Our
  *  computers and the records are read when first asked and again on any frame once 10 s have gone
  *  by, so a conversation saved later is heard, and a revoked computer's stop going out on an open
- *  stream within 10 s (rev299 on #324). A read that fails names nothing. */
+ *  stream within 10 s (rev299 on #324). A read that fails keeps the last good one and is tried
+ *  again on the next frame, so a turn's end that arrives meanwhile is not dropped; only a read that
+ *  works replaces it. A kept read is used for at most STALE (10 s and one retry): past that, with every
+ *  read failing, nothing is ours, so a computer revoked just before reads fail stops going out. */
+const STALE = 15_000
 export function ourSessions(): (id: string) => Promise<boolean> {
   let named = new Map<string, string>()
   let hosts = new Set<string>()
@@ -120,19 +140,19 @@ export function ourSessions(): (id: string) => Promise<boolean> {
   const read = () => (reading ??= (async () => {
     try {
       const own = await ownHosts()
+      const nextNamed = new Map(await namedByRecords(own))
       hosts = new Set(own.map((h) => h.id))
-      named = new Map(await namedByRecords(own))
+      named = nextNamed
+      at = Date.now()
     } catch (e) {
-      hosts = new Set()
-      named = new Map()
       console.warn(`barkbot: could not read your bots for the fleet stream (${(e as Error).message})`)
     } finally {
-      at = Date.now()
       reading = null
     }
   })())
   return async (id) => {
     if (Date.now() - at >= 10_000) await read()
+    if (Date.now() - at >= STALE) return false
     const host = known.get(id) ?? named.get(id)
     return host !== undefined && hosts.has(host)
   }
@@ -142,8 +162,11 @@ export function ourSessions(): (id: string) => Promise<boolean> {
 async function ownSession(id: unknown): Promise<boolean> {
   if (typeof id !== 'string' || !UUID.test(id)) return false
   try {
-    const [hosts, host] = await Promise.all([ownHosts(), hostOf(id)])
-    if (host === null || !hosts.some((h) => h.id === host)) return false
+    const asked = Date.now()
+    const [kept, host] = await Promise.all([recentHosts(), hostOf(id)])
+    if (host === null) return false
+    const hosts = kept.some((h) => h.id === host) ? kept : await recentHosts(asked)
+    if (!hosts.some((h) => h.id === host)) return false
     if (known.get(id) === host) return true
     if (!(await inRecord(id, host, hosts))) return false
     keep(known, id, host)

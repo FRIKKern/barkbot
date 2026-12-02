@@ -2,17 +2,25 @@
 // oracle state fixtures/states/oracle-turn-1040.json (see styles.css). The bots' faces are
 // plain stand-ins of the same size (O2): never the oracle's mascot art.
 import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 'react'
+import {flushSync} from 'react-dom'
 import {Composer, Icon, placeholderFor, type ComposerStart} from './Composer'
 import {Rail} from './Rail'
 import {Details} from './Details'
-import {FacePicture} from './parts'
+import {FacePicture, type Looks} from './parts'
 import {Overlay, type CreateBot} from './overlays'
+import type {Prefs} from '../chat/settings'
 import {Transcript, fromScene, type SceneRow} from './Transcript'
 import {scenePicture} from './Cards'
 import {OpenViewer, Viewer, type Viewing} from './Viewer'
+import type {LookField} from '../chat/looks'
+import type {Voice, VoiceField} from '../chat/voice'
+import type {Bubble} from '../chat/useConversation'
+import {copyText, shareHtml, shareText} from '../chat/share'
+import {Tooltip} from './tips'
 
-/** A bot as the page knows it: by its id; the name is only its label, so two bots may share one. */
-export type SceneBot = {id: string; name: string; main?: boolean}
+/** A bot as the page knows it: by its id; the name is only its label, so two bots may share one.
+ *  `shape` and `colour`: the looks it was made with, drawn on its tile, pill and avatar (parts.tsx Face). */
+export type SceneBot = {id: string; name: string; main?: boolean; shape?: string; colour?: string}
 
 export type Scene = {
   bots: SceneBot[]
@@ -23,6 +31,9 @@ export type Scene = {
   /** When Barkpark last heard from the bot's computer (its last_seen_at, ISO; null: never or no
    *  computer). Settings > Computer draws it as "Last opened ... ago". */
   seen?: string | null
+  /** The bot's computer's name as Barkpark lists it, for Settings > Computer's device row (the live
+   *  page; gate scenes give none and keep the captured placeholder). */
+  computerName?: string | null
   /** The Voice chat card: the voice and its speed (one row on 1.2.3, "Helix 1.0x"), the language. */
   voice?: {voice: string; speed: number; language: string}
   tab?: 'activity' | 'library'
@@ -43,6 +54,9 @@ export type Scene = {
   /** The picture viewer as captured: open on the conversation's first message with pictures, at
    *  picture `at` (0 is the first; oracle-picture-viewer: 1, -rest: 2). */
   viewer?: {at: number}
+  /** The account's kept Settings switches and how a flip saves one (the live page; chat/settings.ts). */
+  prefs?: Prefs
+  onPref?: (field: keyof Prefs, on: boolean) => void
 }
 
 // The scene is where the page starts; what the person does from there (panel, tab, the bot they
@@ -50,18 +64,31 @@ export type Scene = {
 // Bots are known by id everywhere: picking, renames, Working and Unread. The name is the label.
 // `onPickBot` tells the page which bot (its id) is now active, so it can load that bot's conversation.
 // `onRenameBot` tells it a bot's id and new name (for a composer the page passes in, and for saving it).
+// `onSaveLook` saves a shape or colour picked in the avatar editor to that bot; it rejects when not kept.
+// `onVoice` hears a Voice chat pick for the open bot: which value, and the card as it now reads.
 // The details panel stays open however narrow the window: 1.2.3 holds the conversation column at
 // 424 and narrows the panel instead (208 at 720: oracle-main-720, -790). 0.79.3 closed it under 800.
 // No state was captured under 720.
 // Which Voice chat value each picker changes (the Voice dialog's slider says 'voice-speed').
 const voiceRows: Record<string, keyof NonNullable<Scene['voice']>> = {'voice-picker': 'voice', 'voice-speed': 'speed', 'language-picker': 'language'}
 
+// The details panel's open or closed choice made on this page (pill, Close, Escape); undefined until
+// one is made, so a fresh load starts from the scene's value.
+let keptPanel: boolean | undefined
+
 // `workingBots`: the ids of the bots whose run is in progress, from the chat stream (the same signal as the
 // transcript's working row; both flip at the same ms in traces say-hi, say-hi-2, storage).
+// `library`: the open conversation's bubbles and picture route, which the Library tab lists (the live
+// page's; a gate scene gives none, so its Library stays empty as captured).
 // `unreadBots`: ids of bots the page itself marks unread; Shell adds its own by the oracle's rule
 // (useUnread below).
-export function Shell({scene: start, transcript, composer, onPickBot, onRenameBot, onCreateBot, workingBots = [], unreadBots = [], picked: pageActive}: {scene: Scene; transcript?: ReactNode; composer?: ReactNode; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onCreateBot?: CreateBot; workingBots?: string[]; unreadBots?: string[]}) {
-  const [wanted, setWanted] = useState(start.panelOpen)
+// `onSendAbout`: sends words about the picture open in the viewer (its id and name); answers why
+// not, as a send does. Without it (gate scenes) the viewer's box is drawn only, as captured.
+export function Shell({scene: start, transcript, composer, onSendAbout, onPickBot, onRenameBot, onSaveLook, onVoice, onCreateBot, workingBots = [], unreadBots = [], picked: pageActive, library}: {scene: Scene; library?: {bubbles: Bubble[]; picture?: (id: string) => string | null}; transcript?: ReactNode; composer?: ReactNode; onSendAbout?: (text: string, id: string, name: string) => Promise<string | null>; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onSaveLook?: (id: string, field: LookField, value: string) => Promise<unknown>; onVoice?: (id: string, field: VoiceField, value: string | number, now: Voice) => void; onCreateBot?: CreateBot; workingBots?: string[]; unreadBots?: string[]}) {
+  // A pick remounts this Shell with the scene's panelOpen; the open or closed choice made on this
+  // page wins over it until the page is loaded again (keptPanel, set wherever `wanted` changes).
+  const [wanted, setWantedState] = useState(() => keptPanel ?? start.panelOpen)
+  const setWanted = (open: boolean | ((o: boolean) => boolean)) => setWantedState((o) => (keptPanel = typeof open === 'function' ? open(o) : open))
   // Grok 1.3.0 (decision 0011): below 792 the panel is not drawn (oracle-main-720, -790: no panel;
   // measured open at 800..792, gone at 791), and it comes back at 792. A press on View
   // conversation details there still opens it, until the window is widened or narrowed again.
@@ -70,6 +97,28 @@ export function Shell({scene: start, transcript, composer, onPickBot, onRenameBo
   useEffect(() => setNarrowOpen(false), [narrow])
   const panelOpen = narrow ? narrowOpen : wanted
   const setPanelOpen = (open: (o: boolean) => boolean) => (narrow ? setNarrowOpen : setWanted)(open)
+  // A close while the focus is in the panel (a tab, the Bot name field, Close) puts the focus on the
+  // pill, where the panel opens again; the panel turns inert and would drop it on the body.
+  const pillRef = useRef<HTMLButtonElement>(null)
+  const closePanel = useCallback(() => {
+    const inPanel = !!document.activeElement?.closest('aside.details')
+    if (narrow) setNarrowOpen(false)
+    else setWanted(false)
+    if (inPanel) pillRef.current?.focus()
+  }, [narrow])
+  // Escape closes the details panel as a press on the pill does (Grok 1.0.3; parity/items/C1.json),
+  // wherever the focus is. An Escape something already took (a menu, picker or dialog, the picture
+  // viewer, the Library search, the Bot name field) or an input method's Escape closes nothing more.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
+      // A bot's chat preview (the pointer on its rail tile) is a dialog that takes no keys.
+      if (document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
+      closePanel()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [closePanel])
   // The Voice chat card's values as the person picked them (a pick in its picker changes the row).
   const [voice, setVoice] = useState(start.voice)
   const [picked, setPicked] = useState<string | undefined>(undefined)
@@ -77,7 +126,13 @@ export function Shell({scene: start, transcript, composer, onPickBot, onRenameBo
   // onOpenChange), so its trigger in the panel shows open (Pick's aria-expanded, the pencil).
   const [opened, setOpened] = useState<string | null>(null)
   // `picked` from the page, when it gives one, is the tile the rail shows as open (a pick it holds or takes back).
-  const scene: Scene = {...start, panelOpen, voice, active: pageActive ?? picked ?? start.active}
+  // A look picked in the avatar editor, by bot id: the tile, pill and avatar draw it at once, before
+  // its save answers; a save that fails puts the old look back (pickLook below).
+  const [looks, setLooks] = useState<Record<string, Looks>>({})
+  const [lookNote, setLookNote] = useState<string | null>(null)
+  const lookTurns = useRef<Record<string, number>>({})
+  const bots = start.bots.map((b) => (looks[b.id] ? {...b, ...looks[b.id]} : b))
+  const scene: Scene = {...start, bots, panelOpen, voice, active: pageActive ?? picked ?? start.active}
   const talk = useMemo(() => (start.transcript ? fromScene(start.transcript.bubbles) : null), [start.transcript])
   const unread = useUnread(workingBots)
   // The picture viewer, opened by a tile press (Cards.tsx PictureTiles) or open in the scene.
@@ -85,12 +140,13 @@ export function Shell({scene: start, transcript, composer, onPickBot, onRenameBo
     const b = start.viewer && talk?.bubbles.find((x) => x.images?.length)
     return b && start.viewer ? {ids: b.images!, names: b.imageNames ?? [], at: start.viewer.at, picture: scenePicture} : null
   })
-  // Closing gives focus back to the tile that opened it.
+  // Closing gives focus back to the tile that opened it. The close is drawn first: a waiting
+  // picture's thumbnail sits in the main composer, hidden while the viewer is open.
   const shownViewer = useRef(viewing)
   shownViewer.current = viewing
   const closeViewer = useCallback(() => {
     const from = shownViewer.current?.from
-    setViewing(null)
+    flushSync(() => setViewing(null))
     from?.focus()
   }, [])
   const active = scene.active ?? ''
@@ -101,7 +157,39 @@ export function Shell({scene: start, transcript, composer, onPickBot, onRenameBo
   // pill, the rail tile's label and the composer's "Message <name>" all follow in the same frame
   // (traces/2026-11-09-rename.json and the lead's re-run on oracle/focus-bot-name).
   const [names, setNames] = useState<Record<string, string>>({})
-  const shown = names[active] ?? scene.bots.find((b) => b.id === active)?.name ?? ''
+  const openBot = scene.bots.find((b) => b.id === active)
+  const shown = names[active] ?? openBot?.name ?? ''
+  // Each pick of one look of one bot is numbered: only the newest one's failure puts back the look
+  // it replaced and says so, so an older answer landing late never undoes a later pick.
+  const pickLook = (field: LookField, value: string) => {
+    const id = active
+    const was = openBot?.[field]
+    const turn = `${id} ${field}`
+    const n = (lookTurns.current[turn] = (lookTurns.current[turn] ?? 0) + 1)
+    setLooks((m) => ({...m, [id]: {...m[id], [field]: value}}))
+    setLookNote(null)
+    void onSaveLook?.(id, field, value).catch((e: Error) => {
+      if (lookTurns.current[turn] !== n) return
+      setLooks((m) => ({...m, [id]: {...m[id], [field]: was}}))
+      setLookNote(`The new look was not saved, so the old one is back: ${e.message}`)
+    })
+  }
+  // Share: the open conversation as text, and as formatted text beside it, on the clipboard
+  // (chat/share.ts), and a short line under the button saying what happened, also read out by a screen reader. With no message yet nothing is copied.
+  const [shareNote, setShareNote] = useState<{box: DOMRect; text: string} | null>(null)
+  const shareTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(shareTimer.current), [])
+  const share = (button: HTMLElement) => {
+    const said = library?.bubbles ?? talk?.bubbles ?? []
+    const text = shareText(said, shown)
+    const say = (note: string) => {
+      clearTimeout(shareTimer.current)
+      setShareNote({box: button.getBoundingClientRect(), text: note})
+      shareTimer.current = setTimeout(() => setShareNote(null), 1500)
+    }
+    if (!text) return say('Nothing to share yet')
+    void copyText(text, shareHtml(said, shown)).then((ok) => say(ok ? 'Copied' : 'Could not copy'))
+  }
   const pick = (id: string) => {
     setPicked(id)
     onPickBot?.(id)
@@ -116,19 +204,26 @@ export function Shell({scene: start, transcript, composer, onPickBot, onRenameBo
         <main className="convo">
           <header className="convo-head">
             {active && (
-              <button className="bot-pill" aria-label="View conversation details" aria-expanded={panelOpen} onClick={() => setPanelOpen((o) => !o)}>
-                <FacePicture size={24} />
-                <span role="heading" aria-level={1}>
+              <button ref={pillRef} className="bot-pill" aria-label="View conversation details" aria-expanded={panelOpen} onClick={() => setPanelOpen((o) => !o)}>
+                <FacePicture size={24} shape={openBot?.shape} colour={openBot?.colour} />
+                <span role="heading" aria-level={1} title={shown}>
                   {shown}
                 </span>
               </button>
             )}
-            <button className="share" aria-label="Share">
+            <button className="share" aria-label="Share" onClick={(e) => share(e.currentTarget)}>
               <span className="share-label">Share</span>
               <span className="share-icon">
                 <Icon d="M8 10V2.5M5 5.5l3-3 3 3M3 9v3.5h10V9" />
               </span>
             </button>
+            <Tooltip box={shareNote?.box ?? null} side="bottom">
+              {shareNote?.text}
+            </Tooltip>
+            {/* The same words in a polite live region, so a screen reader says what Share did. */}
+            <div className="share-status" role="status" aria-live="polite">
+              {shareNote?.text}
+            </div>
           </header>
           {transcript ??
             (talk ? (
@@ -144,12 +239,15 @@ export function Shell({scene: start, transcript, composer, onPickBot, onRenameBo
           if (between) return
           setNames((m) => ({...m, [active]: n}))
           onRenameBot?.(active, n)
-        }} onClose={() => setPanelOpen(() => false)} />
-        <Overlay name={scene.overlay} scene={scene} onOpenChange={setOpened} onCreateBot={onCreateBot} onChoose={(overlay, value) => {
+        }} onClose={closePanel} bubbles={library?.bubbles} picture={library?.picture} suggestedHidden={scene.prefs?.suggestedHidden} onHide={scene.onPref && (() => scene.onPref?.('suggestedHidden', true))} />
+        <Overlay name={scene.overlay} scene={scene} onOpenChange={setOpened} onCreateBot={onCreateBot} look={{pick: pickLook, note: lookNote}} onChoose={(overlay, value) => {
           const key = voiceRows[overlay]
-          if (key) setVoice((v) => v && {...v, [key]: value})
+          if (!key || !voice) return
+          const now = {...voice, [key]: value}
+          setVoice(now)
+          if (active) onVoice?.(active, key, value, now)
         }} />
-        {viewing && <Viewer key={`${viewing.ids.join()} ${viewing.at}`} viewing={viewing} onClose={closeViewer} />}
+        {viewing && <Viewer key={`${viewing.ids.join()} ${viewing.at}`} viewing={viewing} onClose={closeViewer} onSend={onSendAbout} />}
       </div>
     </OpenViewer.Provider>
   )

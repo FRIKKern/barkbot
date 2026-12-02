@@ -13,8 +13,10 @@ export function barkparkLive() {
   if (!url || !token) throw new Error('no Barkpark login (bp login, or BARKPARK_URL and BARKPARK_TOKEN)');
   const workspace = process.env.BARKPARK_WORKSPACE || bp.workspace || 'default';
   // One JSON call; a refusal throws with its status (never the body: it may quote the message).
+  // A refused or unknown server: name the address (never its user:pass) and the cause, not 'fetch failed'.
   const call = async (p, init = {}) => {
-    const res = await fetch(url + p, { ...init, headers: { authorization: `Bearer ${token}`, accept: 'application/json', ...(init.body ? { 'content-type': 'application/json' } : {}), ...init.headers } });
+    const res = await fetch(url + p, { ...init, headers: { authorization: `Bearer ${token}`, accept: 'application/json', ...(init.body ? { 'content-type': 'application/json' } : {}), ...init.headers } })
+      .catch((e) => { throw new Error(`could not reach Barkpark at ${url.replace(/\/\/[^/@]*@/, '//')}: ${e.cause?.code ?? e.cause?.message ?? e.message}`); });
     const text = await res.text();
     const what = `${init.method || 'GET'} ${p.split('?')[0]} answered ${res.status}`;
     if (!res.ok) throw new Error(what);

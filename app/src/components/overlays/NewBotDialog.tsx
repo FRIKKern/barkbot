@@ -1,32 +1,15 @@
 // Create new Bot (fixtures/states/oracle-new-bot-dialog.json): 440 x 579, centred over a 70%
 // black scrim. A preview of the character, its name, 13 shapes, 11 colours; Create stays disabled
-// until the bot has a name. The shapes are plain geometric stand-ins drawn here, never the
+// until the bot has a name (blankName: one with something to see). The shapes are plain geometric stand-ins drawn here, never the
 // oracle's character art (O2). Create makes the bot (onCreate): it reads Creating… while that is
 // in flight, as the oracle's does (traces/2026-11-08-create-oracle.json: at 349 ms), and the
 // dialog closes once the bot is made. In a gate scene there is no onCreate, and Create does nothing.
-import {useState} from 'react'
+import {useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
-import {colours, shapeRows} from './data'
-import {fit} from '../parts'
+import {colours, shapes, shapeRows} from './data'
+import {blankName, fit} from '../parts'
 import {CREATE_UNSURE, CreateRetry} from '../../chat/create-unsure'
 import type {CreateBot} from '.'
-
-// Plain shapes in a 36 x 36 box, one per captured shape name.
-const shapes: Record<string, string> = {
-  blob: 'M18 4c8 0 14 5 14 13s-6 15-14 15S4 26 4 18 10 4 18 4z',
-  cloud: 'M11 28a7 7 0 0 1-1-14 9 9 0 0 1 17 2 6 6 0 0 1-1 12z',
-  square: 'M8 6h20a2 2 0 0 1 2 2v20a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z',
-  sparkle: 'M18 3l3.5 11.5L33 18l-11.5 3.5L18 33l-3.5-11.5L3 18l11.5-3.5z',
-  clover: 'M18 5a6 6 0 0 1 6 6 6 6 0 0 1 0 12 6 6 0 0 1-12 0 6 6 0 0 1 0-12 6 6 0 0 1 6-6z',
-  heart: 'M18 31L6 19a7 7 0 0 1 12-9 7 7 0 0 1 12 9z',
-  flower: 'M18 4l4 6 7-1-1 7 6 4-6 4 1 7-7-1-4 6-4-6-7 1 1-7-6-4 6-4-1-7 7 1z',
-  teardrop: 'M18 4c6 8 11 13 11 19a11 11 0 0 1-22 0c0-6 5-11 11-19z',
-  tablet: 'M5 11a5 5 0 0 1 5-5h16a5 5 0 0 1 5 5v14a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5z',
-  wedge: 'M6 6l24 6-6 18z',
-  house: 'M18 5l13 11v15H5V16z',
-  star: 'M18 3l4.4 9 9.9 1.4-7.2 7 1.7 9.9-8.8-4.7-8.8 4.7 1.7-9.9-7.2-7 9.9-1.4z',
-  hex: 'M18 4l12 7v14l-12 7-12-7V11z',
-}
 
 export function Shape({name, size}: {name: string; size: number}) {
   return (
@@ -36,9 +19,19 @@ export function Shape({name, size}: {name: string; size: number}) {
   )
 }
 
-// `pick`: the shape and colour it opens on (a gate scene passes its capture's; else hex and Blue).
-export function NewBotDialog({onClose, onCreate, pick}: {onClose?: () => void; onCreate?: CreateBot; pick?: {shape: string; colour: string}}) {
-  const [name, setName] = useState('')
+// A half-made bot: what was typed and picked before Cancel, Close or Escape, kept for the page's
+// life so the next open carries on; a Create that lands clears it.
+const BLANK = {name: '', shape: 'hex', colour: 'Blue'}
+let draft = BLANK
+
+// `pick`: the shape and colour it opens on (a gate scene passes its capture's, which wins over a draft).
+// `names`: the names of the bots already in the rail. A typed name that is one of them (trimmed, case
+// aside) says so in a quiet line under the field; Create stays on, as two bots may share a name.
+export function NewBotDialog({onClose, onCreate, pick, names = []}: {onClose?: () => void; onCreate?: CreateBot; pick?: {shape: string; colour: string}; names?: string[]}) {
+  const [name, setName] = useState(draft.name)
+  const typed = name.trim().toLowerCase()
+  const same = typed ? names.find((n) => n.trim().toLowerCase() === typed) : undefined
+  const keep = (d: Partial<typeof draft>) => (draft = {...draft, ...d})
   const [creating, setCreating] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
   // Barkpark did not say whether the bot was made: the line says so as it is, and Create stays off
@@ -48,22 +41,26 @@ export function NewBotDialog({onClose, onCreate, pick}: {onClose?: () => void; o
   // so every later Create finishes that same bot and never leaves its record off the list.
   const [retry, setRetry] = useState<string | undefined>()
   const create = async () => {
-    if (!onCreate || creating || unsure || !name.trim()) return
+    if (!onCreate || creating || unsure || blankName(name)) return
     setCreating(true)
     setFailed(null)
     try {
       await onCreate({name: name.trim(), shape, colour, ...(retry && {retry})})
+      draft = BLANK
       onClose?.()
     } catch (e) {
+      // A TypeError is the page's own call to its server lost (fetch rejects, "Failed to fetch"): the
+      // bot may well be made all the same, so it is as unsure as a lost list add.
       const why = (e as Error).message
+      const lost = e instanceof TypeError || why.includes(CREATE_UNSURE)
       if (e instanceof CreateRetry) setRetry(e.retry)
-      if (why.includes(CREATE_UNSURE)) setUnsure(true)
-      setFailed(e instanceof CreateRetry ? why : why.includes(CREATE_UNSURE) ? CREATE_UNSURE : `The bot was not made: ${why}`)
+      if (lost) setUnsure(true)
+      setFailed(e instanceof CreateRetry ? why : lost ? CREATE_UNSURE : `The bot was not made: ${why}`)
       setCreating(false)
     }
   }
-  const [shape, setShape] = useState(pick?.shape ?? 'hex')
-  const [colour, setColour] = useState(pick?.colour ?? 'Blue')
+  const [shape, setShape] = useState(pick?.shape ?? draft.shape)
+  const [colour, setColour] = useState(pick?.colour ?? draft.colour)
   const fill = colours.find(([c]) => c === colour)?.[1]
   return (
     <>
@@ -80,8 +77,44 @@ export function NewBotDialog({onClose, onCreate, pick}: {onClose?: () => void; o
             <span className="new-bot-preview" style={{color: fill}}>
               <Shape name={shape} size={96} />
             </span>
-            <input aria-label="Bot name" className="new-bot-name" autoFocus maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
-            <CharacterLooks shape={shape} colour={colour} onShape={setShape} onColour={setColour} />
+            {/* While `retry` is kept, a landed record is adopted as first saved: the name and looks stay as sent. */}
+            {/* Enter here is a press on Create (same guards); an input method's Enter only confirms its word. */}
+            <input
+              aria-label="Bot name"
+              className="new-bot-name"
+              autoFocus
+              maxLength={200}
+              aria-describedby={same ? 'new-bot-same' : undefined}
+              readOnly={!!retry}
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value)
+                keep({name: e.target.value})
+              }}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+                e.preventDefault()
+                void create()
+              }}
+            />
+            {same && (
+              <span id="new-bot-same" className="new-bot-same" aria-live="polite">
+                You already have a bot named {same.trim()}
+              </span>
+            )}
+            <CharacterLooks
+              shape={shape}
+              colour={colour}
+              onShape={(s) => {
+                setShape(s)
+                keep({shape: s})
+              }}
+              onColour={(c) => {
+                setColour(c)
+                keep({colour: c})
+              }}
+              disabled={!!retry}
+            />
           </div>
         </div>
         <div className="dialog-foot">
@@ -89,13 +122,40 @@ export function NewBotDialog({onClose, onCreate, pick}: {onClose?: () => void; o
             <span style={fit('Cancel')}>Cancel</span>
           </button>
           {failed && <span className="new-bot-failed" role="alert">{failed}</span>}
-          <button className="pill primary" disabled={!name.trim() || creating || unsure} onClick={() => void create()}>
+          <button className="pill primary" disabled={blankName(name) || creating || unsure} onClick={() => void create()}>
             <span style={fit(creating ? 'Creating…' : 'Create')}>{creating ? 'Creating…' : 'Create'}</span>
           </button>
         </div>
       </div>
     </>
   )
+}
+
+// Arrow keys in a looks group (rows of names, as laid out): Left and Right step to the previous and
+// next name, Up and Down to the same column a row away (the last in a shorter row); no wrap. The
+// step picks that name and moves the focus to it; only the picked button is a Tab stop.
+function walk(rows: string[][], at: string, k: string): string | undefined {
+  const flat = rows.flat()
+  const i = flat.indexOf(at)
+  if (i < 0) return undefined
+  if (k === 'ArrowLeft' || k === 'ArrowRight') return flat[i + (k === 'ArrowRight' ? 1 : -1)]
+  if (k !== 'ArrowUp' && k !== 'ArrowDown') return undefined
+  const r = rows.findIndex((row) => row.includes(at))
+  const row = rows[r + (k === 'ArrowDown' ? 1 : -1)]
+  return row?.[Math.min(rows[r].indexOf(at), row.length - 1)]
+}
+const colourRows = [colours.slice(0, 6).map(([c]) => c), colours.slice(6).map(([c]) => c)]
+
+function arrows(rows: string[][], at: string, pick: (s: string) => void, disabled?: boolean) {
+  return (e: KeyboardEvent<HTMLDivElement>) => {
+    if (disabled || e.altKey || e.ctrlKey || e.metaKey) return
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return
+    const next = walk(rows, at, e.key)
+    e.preventDefault()
+    if (!next) return
+    pick(next)
+    e.currentTarget.querySelectorAll('button')[rows.flat().indexOf(next)]?.focus()
+  }
 }
 
 // The 13 shapes and 11 colours, shared by Create new Bot and the avatar editor (oracle-edit-avatar):
@@ -105,19 +165,21 @@ export function CharacterLooks({
   colour,
   onShape,
   onColour,
+  disabled,
 }: {
   shape: string
   colour: string
   onShape: (s: string) => void
   onColour: (c: string) => void
+  disabled?: boolean
 }) {
   return (
     <div className="new-bot-looks">
-      <div aria-label="Character shape" className="shapes">
+      <div role="group" aria-label="Character shape" className="shapes" onKeyDown={arrows(shapeRows, shape, onShape, disabled)}>
         {shapeRows.map((row) => (
           <div key={row[0]} className="shape-row">
             {row.map((s) => (
-              <button key={s} aria-label={`${s} character shape`} aria-pressed={s === shape} className="shape-btn" onClick={() => onShape(s)}>
+              <button key={s} aria-label={`${s} character shape`} aria-pressed={s === shape} className="shape-btn" tabIndex={s === shape ? 0 : -1} disabled={disabled} onClick={() => onShape(s)}>
                 <span>
                   <Shape name={s} size={36} />
                 </span>
@@ -127,9 +189,9 @@ export function CharacterLooks({
           </div>
         ))}
       </div>
-      <div aria-label="Character color" className="swatches">
+      <div role="group" aria-label="Character color" className="swatches" onKeyDown={arrows(colourRows, colour, onColour, disabled)}>
         {colours.map(([c, rgb]) => (
-          <button key={c} aria-label={`${c} character color`} aria-pressed={c === colour} className="swatch" onClick={() => onColour(c)}>
+          <button key={c} aria-label={`${c} character color`} aria-pressed={c === colour} className="swatch" tabIndex={c === colour ? 0 : -1} disabled={disabled} onClick={() => onColour(c)}>
             <span style={{background: rgb}} />
           </button>
         ))}

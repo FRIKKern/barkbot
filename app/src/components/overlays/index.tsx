@@ -21,16 +21,18 @@
 //             A view opened from a menu's row (account menu > Settings): what had it before the
 //             menu opened (the trace: Connect apps, not the account menu's button)
 //   outside   a click outside closes it and leaves focus on the page (body)
-// Enter on a highlighted row clicks it; the oracle probe pressed no Enter, so that one is ours.
-import {useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode} from 'react'
+// Enter or Space on a highlighted row clicks it; Home, End and typeahead (a letter, or a quick run of
+// letters as a prefix) move focus as a listbox's do. The oracle probe pressed none of these: ours.
+import {useEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type ReactNode} from 'react'
 import type {Scene} from '../Shell'
 import {AccountMenu, ComposerMenu} from './Menus'
 import {LanguagePicker} from './Pickers'
 import {VoiceDialog} from './VoiceDialog'
 import {NewBotDialog} from './NewBotDialog'
 import {ConnectApps} from './ConnectApps'
-import {AvatarEditor, Settings} from './Views'
+import {AvatarEditor, Settings, type PickLook} from './Views'
 import {GetMobile} from './GetMobile'
+import {colourFill} from './data'
 
 // `before`: what had focus before the trigger was pressed (a click on a button moves focus to it
 // first). A view opened from a menu's row gives focus back there on close: the keys trace's
@@ -42,7 +44,9 @@ export type CreateBot = (b: {name: string; shape: string; colour: string; retry?
 /** A picker's pick: which picker (its overlay name; 'voice-speed' for the Voice dialog's slider) and the value. */
 export type Choose = (overlay: string, value: string | number) => void
 // `choose` picks and closes (a list); `change` hands a value on and leaves the overlay open (the Voice dialog).
-type Render = (o: {picked?: string; scene?: Scene; close: () => void; choose: (value: string) => void; change: (overlay: string, value: string | number) => void; go: (name: string) => void; create?: CreateBot}) => ReactNode
+type Render = (o: {picked?: string; scene?: Scene; close: () => void; choose: (value: string) => void; change: (overlay: string, value: string | number) => void; go: (name: string) => void; create?: CreateBot; look?: Look}) => ReactNode
+/** The avatar editor's pick for the open bot (Shell), and why its last one was not kept. */
+export type Look = {pick: PickLook; note: string | null}
 
 const overlays: Record<string, Render> = {
   'composer-menu': ({close}) => <ComposerMenu onPick={close} />,
@@ -51,15 +55,21 @@ const overlays: Record<string, Render> = {
     <VoiceDialog picked={scene?.voice?.voice} speed={scene?.voice?.speed} onPick={(v) => change('voice-picker', v)} onSpeed={(n) => change('voice-speed', n)} />
   ),
   'language-picker': ({picked, scene, choose}) => <LanguagePicker picked={picked ?? scene?.voice?.language} onPick={choose} />,
-  'new-bot-dialog': ({close, create, scene}) => <NewBotDialog onClose={close} onCreate={create} pick={scene?.newBot} />,
+  'new-bot-dialog': ({close, create, scene}) => <NewBotDialog onClose={close} onCreate={create} pick={scene?.newBot} names={scene?.bots.map((b) => b.name)} />,
   'connect-apps': ({close, scene}) => <ConnectApps onClose={close} today={scene?.apps?.today} />,
   'get-mobile': ({close}) => <GetMobile onClose={close} />,
-  'edit-avatar': () => <AvatarEditor />,
-  settings: ({scene, close}) => <Settings seen={scene?.seen} onClose={close} />,
+  // The open bot's own looks (scene.bots, with Shell's picks in them); a gate scene's bots have none.
+  'edit-avatar': ({scene, look}) => {
+    const bot = scene?.bots.find((b) => b.id === scene.active)
+    return <AvatarEditor shape={bot?.shape} colour={bot?.colour} onPick={look?.pick} note={look?.note} />
+  },
+  settings: ({scene, close, go}) => <Settings seen={scene?.seen} computerName={scene?.computerName} prefs={scene?.prefs} onPref={scene?.onPref} onClose={close} onApps={() => go('connect-apps')} />,
+  // Permissions' Open apps: Settings gives way to Connect apps (go), whose close gives focus back to
+  // what had it before Settings opened.
   // A scene can open Settings on another page (oracle-settings-computer, ...); the tabs switch it.
-  'settings-computer': ({scene, close}) => <Settings page="Computer" seen={scene?.seen} onClose={close} />,
-  'settings-permissions': ({scene, close}) => <Settings page="Permissions" seen={scene?.seen} onClose={close} />,
-  'settings-updates': ({scene, close}) => <Settings page="Updates" seen={scene?.seen} onClose={close} />,
+  'settings-computer': ({scene, close, go}) => <Settings page="Computer" seen={scene?.seen} computerName={scene?.computerName} prefs={scene?.prefs} onPref={scene?.onPref} onClose={close} onApps={() => go('connect-apps')} />,
+  'settings-permissions': ({scene, close, go}) => <Settings page="Permissions" seen={scene?.seen} computerName={scene?.computerName} prefs={scene?.prefs} onPref={scene?.onPref} onClose={close} onApps={() => go('connect-apps')} />,
+  'settings-updates': ({scene, close, go}) => <Settings page="Updates" seen={scene?.seen} computerName={scene?.computerName} prefs={scene?.prefs} onPref={scene?.onPref} onClose={close} onApps={() => go('connect-apps')} />,
 }
 
 const modals = new Set(['new-bot-dialog', 'connect-apps', 'get-mobile', 'settings', 'settings-computer', 'settings-permissions', 'settings-updates'])
@@ -98,7 +108,7 @@ function triggered(el: Element | null): Open | null {
 // `onOpenChange` hears which overlay is shown (its name, or null when none), whether a scene holds
 // it or a click opened it, so the frame can mark the trigger (aria-expanded, a pressed look).
 // `onChoose` hears a picker's pick (the frame owns the row it changes); the picker closes after it.
-export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose}: {name?: string; scene?: Scene; onOpenChange?: (name: string | null) => void; onCreateBot?: CreateBot; onChoose?: Choose}) {
+export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}: {name?: string; scene?: Scene; onOpenChange?: (name: string | null) => void; onCreateBot?: CreateBot; onChoose?: Choose; look?: Look}) {
   const [open, setOpen] = useState<Open | null>(null)
   const openNow = useRef<Open | null>(null)
   openNow.current = open
@@ -147,8 +157,33 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose}: {nam
     // Escape closes what is open here and is taken, so what it opened from (the picture viewer)
     // stays open; with nothing open here it is left for the page. An Escape that ends an input
     // method's composition drops the candidate word only.
+    // Command+comma opens Settings on General, as a Mac app's Settings… does; not while a dialog,
+    // menu or list is open (here or elsewhere, the picture viewer; a bot's chat preview is none) or an
+    // input method is composing.
+    // Close dialog or Escape gives focus back to what had it.
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.isComposing || !openNow.current) return
+      if (e.key === ',' && e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+        if (e.isComposing || openNow.current || document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
+        e.preventDefault()
+        const had = document.activeElement as HTMLElement | null
+        const was = had && had !== document.body ? had : null
+        setOpen({name: 'settings', back: was, before: was})
+        return
+      }
+      // Down arrow (or Alt+Down) on a closed picker row opens its list as a click does.
+      if (e.key === 'ArrowDown' && !e.isComposing && !openNow.current && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+        const t = e.target as Element | null
+        const next = t?.matches?.('[role=combobox]') ? triggered(t) : null
+        if (!next) return
+        e.preventDefault()
+        next.back = next.before = next.trigger
+        setOpen(next)
+        return
+      }
+      // An Escape a control in the overlay has taken (Connect apps' search emptying its words) is
+      // left alone. React's own listener sits on this same document (the app hydrates the whole
+      // document), so its stopPropagation does not keep the key from this one; defaultPrevented does.
+      if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented || !openNow.current) return
       e.preventDefault()
       close(true)
     }
@@ -189,10 +224,14 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose}: {nam
       if (open.back !== undefined) back.current = open.back
       returnFocus.current = true
       if (el.contains(document.activeElement)) return
+      // A non-modal dialog (the avatar editor) takes it on its picked shape, so its keys work at once:
+      // it sits last in the page's order, and Tab would walk the whole panel to reach it.
       const first =
         el.querySelector<HTMLElement>('[role=dialog]') && modal
           ? el.querySelector<HTMLElement>('[role=dialog]')
-          : (el.querySelector<HTMLElement>('[role=option][aria-selected=true], [role=radio][aria-checked=true]') ?? el.querySelector<HTMLElement>('[role=menu]'))
+          : (el.querySelector<HTMLElement>('[role=option][aria-selected=true], [role=radio][aria-checked=true]') ??
+            el.querySelector<HTMLElement>('[role=dialog] .shape-btn[aria-pressed=true]') ??
+            el.querySelector<HTMLElement>('[role=menu]'))
       first?.focus()
       return
     }
@@ -202,19 +241,66 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose}: {nam
       if (returnFocus.current && to?.isConnected) to.focus()
     }
   }, [open, modal, held])
-  // Arrows walk the rows of a menu or list; the focused row carries data-highlighted.
+  // Arrows walk the rows of a menu or list (no wrap); Home and End go to the first and last row; a
+  // typed letter goes to the next row whose label starts with it; Space picks as Enter does. The
+  // focused row carries data-highlighted.
+  const typed = useRef({text: '', at: 0})
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const box = (e.target as Element).closest('[role=menu], [role=listbox]')
+    // In a modal, Tab from its last control goes to its first and Shift+Tab from its first (or the
+    // dialog itself) to its last: the rest of the window is inert, so Tab would leave for the
+    // browser's own bar. The controls are found as Viewer.tsx's wrap finds them.
+    if (!box && modal && e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      const dialog = (e.target as Element).closest<HTMLElement>('[role=dialog]')
+      if (!dialog) return
+      const all = [...dialog.querySelectorAll<HTMLElement>('button, [href], input, textarea, select, [contenteditable=true], [tabindex]')].filter((x) => x.tabIndex >= 0 && !x.hasAttribute('disabled') && x.getClientRects().length > 0)
+      if (all.length === 0) return
+      const at = e.target as HTMLElement
+      if (e.shiftKey ? at === all[0] || at === dialog : at === all[all.length - 1]) {
+        e.preventDefault()
+        ;(e.shiftKey ? all[all.length - 1] : all[0]).focus()
+      }
+      return
+    }
     if (!box) return
+    // Tab and Shift+Tab are held in an open menu or list, as the oracle's Radix menus do: nothing
+    // makes the page inert for these, so Tab would walk out and leave the menu open behind.
+    if (e.key === 'Tab') {
+      e.preventDefault()
+      return
+    }
     const items = [...box.querySelectorAll<HTMLElement>(rows)]
     const at = items.indexOf(e.target as HTMLElement)
+    if (e.target !== box && at < 0) return
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
       const to = at < 0 ? (e.key === 'ArrowDown' ? 0 : items.length - 1) : Math.max(0, Math.min(items.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))
       items[to]?.focus()
-    } else if (e.key === 'Enter' && at >= 0) {
+    } else if (e.key === 'Home' || e.key === 'End') {
+      e.preventDefault()
+      items[e.key === 'Home' ? 0 : items.length - 1]?.focus()
+    } else if ((e.key === 'Enter' || e.key === ' ') && at >= 0) {
       e.preventDefault()
       items[at].click()
+    } else if (e.key.length === 1 && e.key !== ' ' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.nativeEvent.isComposing) {
+      // Typeahead: letters typed within 500 ms make one prefix; the search starts at the focused row
+      // for a run, after it for a first letter (or the same letter again), and wraps.
+      e.preventDefault()
+      const now = Date.now()
+      const prev = typed.current
+      const run = now - prev.at < 500 ? prev.text + e.key.toLowerCase() : e.key.toLowerCase()
+      typed.current = {text: run, at: now}
+      const same = [...run].every((c) => c === run[0])
+      const find = (prefix: string, from: number) => {
+        for (let i = 0; i < items.length; i++) {
+          const row = items[(from + i) % items.length]
+          if ((row.textContent ?? '').trim().toLowerCase().startsWith(prefix)) return row
+        }
+        return undefined
+      }
+      const start = at < 0 ? 0 : at
+      const hit = run.length > 1 ? (find(run, start) ?? (same ? find(run[0], start + 1) : undefined)) : find(run, start + 1)
+      hit?.focus()
     }
   }
   const onFocus = (e: FocusEvent<HTMLDivElement>) => {
@@ -229,12 +315,17 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose}: {nam
   const shown = held ? {name} : open
   const render = shown ? overlays[shown.name] : undefined
   if (!shown || !render) return null
+  // Accent reads Bot color: the open bot's colour draws Settings' on switches and the Speed fill
+  // (--accent); a bot with no colour, as every gate scene's, keeps the blue the styles fall back to.
+  const accent = colourFill(scene?.bots.find((b) => b.id === scene.active)?.colour)
   return (
-    <div ref={layer} className="overlay" data-overlay={shown.name} onKeyDown={onKeyDown} onFocus={onFocus}>
+    <div ref={layer} className="overlay" data-overlay={shown.name} onKeyDown={onKeyDown} onFocus={onFocus} style={accent ? ({'--accent': accent} as CSSProperties) : undefined}>
       {render({
         picked: shown.picked,
         scene,
-        close: () => !held && close(true),
+        // Bound to the overlay it was rendered for: a Create that lands after its dialog was closed
+        // (Escape or Cancel while it read Creating…) leaves whatever opened since alone.
+        close: () => !held && openNow.current === shown && close(true),
         choose: (value: string) => {
           onChoose?.(shown.name, value)
           if (!held) close(true)
@@ -242,6 +333,7 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose}: {nam
         change: (overlay: string, value: string | number) => onChoose?.(overlay, value),
         go: (n: string) => !held && setOpen((cur) => ({name: n, back: cur?.before ?? cur?.back})),
         create: onCreateBot,
+        look,
       })}
     </div>
   )

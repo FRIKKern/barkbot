@@ -6,6 +6,10 @@
 // Run inside the stand-in's open conversation (behaviour.mjs, after openFiles): `session` is in the
 // Main Bot's record, and `noteId` is stored for it.
 
+import { createHash } from 'node:crypto';
+
+const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
 export async function ownSessionDoors({ check, precondition, ev, base, stub, session, hostId, otherHost, note, noteId, rec }) {
   const MATE = '00000000-0000-4000-8000-000000000771'; // a workspace-mate's, on our computer, in no record
   const ELSEWHERE = '00000000-0000-4000-8000-000000000772'; // on a computer that is not ours
@@ -50,6 +54,18 @@ export async function ownSessionDoors({ check, precondition, ev, base, stub, ses
   const own = { file: await file(session), stream: await stream(session) };
   precondition('the open conversation, one of our own: its file and its stream come back (the routes work here)', own.file.status === 200 && own.file.text === note.toString() && own.stream.status === 200 && own.stream.text.includes(SECRET), own);
 
+  // The doors share one read of our computers for up to 5 s: a conversation showing 6 stored
+  // pictures asks for all 6 and its stream at once, and Barkpark's computers list is read at most
+  // twice, not once per door. Past 5 s the list is read again (below: a revoked computer stops).
+  const PICS = Array.from({ length: 6 }, (_, i) => createHash('sha256').update(`picture ${i}`).digest('hex'));
+  for (const id of PICS) stub.pictures.set(`${session}/${id}`, { data: note.toString('base64'), media_type: 'text/plain' });
+  await pause(5500);
+  const h0 = stub.hostReads;
+  const pics = await Promise.all([...PICS.map((id) => hit(`/api/chat/${session}/attachments/${id}?name=p.txt`)), stream(session)]);
+  const hostReads = stub.hostReads - h0;
+  for (const id of PICS) stub.pictures.delete(`${session}/${id}`);
+  check('opening a conversation with 6 stored pictures makes at most 2 chat-hosts reads at the stand-in (each picture and the stream come back)', pics.every((x) => x.status === 200) && hostReads >= 1 && hostReads <= 2, { hostReads, statuses: pics.map((x) => x.status) });
+
   // The first failing test: Barkpark lists every computer of the workspace, and a workspace-mate can
   // make a conversation on ours. It is on our computer, but no bot record names it and this server
   // did not make it.
@@ -65,6 +81,7 @@ export async function ownSessionDoors({ check, precondition, ev, base, stub, ses
 
   // Fail closed: when Barkpark cannot list our computers, even our own conversation is not opened.
   stub.failHosts = true;
+  await pause(5500); // past the doors' 5 s read of our computers
   const r1 = reached();
   const blind = { file: await file(session), stream: await stream(session), doors: await doors(session) };
   blind.reached = reached();
@@ -98,7 +115,7 @@ export async function ownSessionDoors({ check, precondition, ev, base, stub, ses
 // The same refusal through the real composer (review round 2 on #320): the page's send is the server
 // function, and its NOT_OWN must reach the page as a no. Our computer is revoked between the page's
 // load and Enter (its 5 s online poll does not stop a send), and, apart, the computers read answers
-// 500. Each time the words stay in the box, no bubble is added, nothing is posted, and the one line
+// 500 (each once the doors' 5 s read of our computers has gone by). Each time the words stay in the box, no bubble is added, nothing is posted, and the one line
 // says why. Then, with the computer back, Enter sends those words (control).
 export async function ownSessionComposer({ check, precondition, ev, open, base, until, key, page, wait, stub, hostId }) {
   const WORDS = 'to a computer that is not checked';
@@ -115,7 +132,7 @@ export async function ownSessionComposer({ check, precondition, ev, open, base, 
   ];
   for (const [what, set] of tries) {
     const b0 = await box(); const sent0 = stub.sent.length, to0 = stub.to.length, up0 = stub.uploads.length;
-    set();
+    set(); await wait(5500); // past the doors' 5 s read of our computers
     await ev(() => document.querySelector('.prompt').focus()); await key('Enter');
     await until(async () => (await box()).line !== null, 8000, 'the not-sent line').catch(() => {});
     await wait(500);
@@ -144,7 +161,7 @@ export async function ownFleet({ check, precondition, base, stub, session, hostI
   mine.title = OURS; stub.fleet = 'idle';
   stub.sessions.push({ id: MATE, execution_target: 'registered_host', execution_host_id: hostId, inserted_at: '2026-11-13T10:00:00Z', status: 'active', title: TITLE });
   const ODD = 'words that are not a state';
-  const hosts0 = stub.hosts; let odd = '', revoked = '';
+  const hosts0 = stub.hosts; let odd = '', revoked = '', failedOnce = '', stale = '';
   const ac = new AbortController(); let text = '';
   try {
     const r = await fetch(`${base}/api/chat/events`, { signal: ac.signal });
@@ -173,6 +190,28 @@ export async function ownFleet({ check, precondition, base, stub, session, hostI
     send(`id: 9:5\nevent: state\ndata: ${JSON.stringify({ session_id: session, agent_state: 'idle', ts: null, title: null })}\n\n`);
     await readUntil(() => text.includes('9:5'), 8000);
     odd = text.slice(at2);
+    // The computers read fails once during a turn (after the 10 s refresh is due): the last good read
+    // is kept, so working goes out, and the next frame reads again, so the idle flip goes out too.
+    stub.failHosts = true;
+    await new Promise((ok) => setTimeout(ok, 10500));
+    const atFail = text.length, h0 = stub.hostReads;
+    send(`id: 9:7\nevent: state\ndata: ${JSON.stringify({ session_id: session, agent_state: 'working', ts: null, title: null })}\n\n`);
+    for (let i = 0; i < 80 && stub.hostReads === h0; i++) await new Promise((ok) => setTimeout(ok, 100));
+    stub.failHosts = false;
+    send(`id: 9:8\nevent: state\ndata: ${JSON.stringify({ session_id: session, agent_state: 'idle', ts: null, title: null })}\n\n`);
+    await readUntil(() => text.includes('9:8'), 8000);
+    failedOnce = text.slice(atFail);
+    // Our computer is revoked just after a good read (9:8), and from then on every read fails: the
+    // kept read is not used past its bound, so 20 s on, our conversation no longer goes out.
+    stub.hosts = hosts0.map((h) => (h.id === hostId ? { ...h, revoked: true } : h));
+    stub.failHosts = true;
+    await new Promise((ok) => setTimeout(ok, 20500));
+    const atStale = text.length;
+    send(`id: 9:9\nevent: state\ndata: ${JSON.stringify({ session_id: session, agent_state: 'working', ts: null, title: null })}\n\n`);
+    send(': ping\n\n');
+    await readUntil(() => text.slice(atStale).includes(': keepalive'), 8000);
+    stale = text.slice(atStale);
+    stub.failHosts = false;
     // Our computer is revoked while the stream is open: within 10 s it stops naming our session.
     // A keepalive after the flip shows the flip was read.
     stub.hosts = hosts0.map((h) => (h.id === hostId ? { ...h, revoked: true } : h));
@@ -182,10 +221,12 @@ export async function ownFleet({ check, precondition, base, stub, session, hostI
     send(': ping\n\n');
     await readUntil(() => text.slice(at3).includes(': keepalive'), 8000);
     revoked = text.slice(at3);
-  } catch (e) { text += `\n[read failed: ${e}]`; } finally { ac.abort(); stub.hosts = hosts0; }
+  } catch (e) { text += `\n[read failed: ${e}]`; } finally { ac.abort(); stub.hosts = hosts0; stub.failHosts = false; }
   stub.sessions = stub.sessions.filter((x) => x.id !== MATE); mine.title = t0; stub.fleet = f0;
-  check("the fleet stream: a state that is not one of Barkpark's four words (an object carrying text, an unknown word) never goes out; idle after them does (control)", !odd.includes('9:3') && !odd.includes('9:4') && !odd.includes(ODD) && /id: 9:5\nevent: state\ndata: \{"session_id":"[^"]+","agent_state":"idle"\}\n\n/.test(odd), { odd: odd.slice(0, 400) });
-  check('the fleet stream: once our computer is revoked, an open stream stops naming our conversation within 10 s (a keepalive after its flip shows the flip was read)', revoked.includes(': keepalive') && !revoked.includes('9:6') && !revoked.includes(session), { revoked: revoked.slice(0, 300) });
+  check("the fleet stream: a state that is not one of Barkpark's four words (an object carrying text, an unknown word) never goes out; idle after them does (control)", !/9:3\nevent/.test(odd) && !/9:4\nevent/.test(odd) && !odd.includes(ODD) && /id: 9:5\nevent: state\ndata: \{"session_id":"[^"]+","agent_state":"idle"\}\n\n/.test(odd), { odd: odd.slice(0, 400) });
+  check('the fleet stream: with the chat-hosts read failing once during a turn, the idle flip still reaches the page and the tile leaves Working', /id: 9:7\nevent: state\ndata: \{"session_id":"[^"]+","agent_state":"working"\}\n\n/.test(failedOnce) && /id: 9:8\nevent: state\ndata: \{"session_id":"[^"]+","agent_state":"idle"\}\n\n/.test(failedOnce), { failedOnce: failedOnce.slice(0, 400) });
+  check('the fleet stream: with every read failing after our computer is revoked, an open stream stops naming our conversation within 20 s (a keepalive after its flip shows the flip was read)', stale.includes(': keepalive') && !/9:9\nevent/.test(stale) && !stale.includes(session), { stale: stale.slice(0, 300) });
+  check('the fleet stream: once our computer is revoked, an open stream stops naming our conversation within 10 s (a keepalive after its flip shows the flip was read)', revoked.includes(': keepalive') && !/9:6\nevent/.test(revoked) && !revoked.includes(session), { revoked: revoked.slice(0, 300) });
   const snap = /event: snapshot\ndata: (.*)\n/.exec(text)?.[1];
   let entries = null; try { entries = JSON.parse(snap).sessions; } catch {}
   check("the fleet stream: a workspace-mate's conversation on our computer never goes out (no id, no state, no title), and no title or heartbeat frame does", !text.includes(MATE) && !text.includes(TITLE) && !/event: (title|heartbeat)/.test(text), { text: text.slice(0, 600) });

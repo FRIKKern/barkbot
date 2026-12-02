@@ -1,7 +1,7 @@
 // Small pieces shared by the panes. The bot's face is a plain stand-in (O2), never the oracle's art.
-import type {ReactNode} from 'react'
+import {useId, type ReactNode} from 'react'
 import {Icon} from './Composer'
-import {speedText} from './overlays/data'
+import {colourFill, shapes, speedText} from './overlays/data'
 
 // Words where the stand-in face (SF Pro, item F6) runs more than Gate A's 1 pt off the oracle's
 // face carry their own tracking, so the box matches. Width gap measured in
@@ -15,6 +15,9 @@ const FIT: Record<string, string> = {
   Create: '0.207px', // 0.4 pt too narrow at 0.14px; with Cancel it moved Cancel 1.1 pt
 }
 export const fit = (word: string) => (FIT[word] ? {letterSpacing: FIT[word]} : undefined)
+// A bot name with nothing to see: only whitespace, control or invisible format characters (U+200B
+// and the like, which trim() keeps). Create and the Bot name field take it as empty.
+export const blankName = (name: string) => !name.replace(/[\s\p{Cc}\p{Cf}]/gu, '')
 
 export function Section({title, action, children}: {title: string; action?: ReactNode; children: ReactNode}) {
   return (
@@ -28,10 +31,10 @@ export function Section({title, action, children}: {title: string; action?: Reac
   )
 }
 
-export function Row({icon, label}: {icon: ReactNode; label: string}) {
+export function Row({icon, label, onClick}: {icon: ReactNode; label: string; onClick?: () => void}) {
   return (
     <li>
-      <button className="row">
+      <button className="row" onClick={onClick}>
         <span className="row-icon">{icon}</span>
         <span className="row-label">
           <span>{label}</span>
@@ -62,17 +65,19 @@ export function Pick({label, value, open = false}: {label: string; value: string
   )
 }
 
-// The Voice row on 1.2.3: a plain button (no label of its own, so named by its row) reading the
-// voice and its speed, "Helix 1.0x", that opens the Voice dialog (overlays/VoiceDialog.tsx).
+// The Voice row on 1.2.3: a plain button (no aria-label of its own) reading the voice and its
+// speed, "Helix 1.0x", that opens the Voice dialog (overlays/VoiceDialog.tsx). aria-labelledby
+// names it by its row and its value, "Voice Helix 1.0x", as the Language row is named by its label.
 export function VoicePick({voice, speed, open = false}: {voice: string; speed: number; open?: boolean}) {
   const value = `${voice} ${speedText(speed)}`
+  const ids = useId()
   return (
     <li className="pick">
-      <span className="pick-label">
+      <span className="pick-label" id={`${ids}-label`}>
         <span>Voice</span>
       </span>
-      <button aria-haspopup="dialog" aria-expanded={open} data-picker="voice-picker" className="pick-value">
-        <span className="pick-line" style={fit(value)}>
+      <button aria-haspopup="dialog" aria-expanded={open} aria-labelledby={`${ids}-label ${ids}-value`} data-picker="voice-picker" className="pick-value">
+        <span className="pick-line" id={`${ids}-value`} style={fit(value)}>
           {value}
         </span>
         <Icon d="M4.5 6.5L8 10l3.5-3.5" />
@@ -81,21 +86,40 @@ export function VoicePick({voice, speed, open = false}: {voice: string; speed: n
   )
 }
 
-// The bot's face: a plain tilted rounded square (O2 stand-in for the oracle's mascot).
-export function Face({size}: {size: number}) {
-  return <span className="face" style={{width: size, height: size * 0.88}} />
+/** The shape and colour a bot was made with in Create new Bot (server/bots.ts trusted). */
+export type Looks = {shape?: string; colour?: string}
+
+// A bot made with a shape: that shape, in its colour (grey with none), as the New Bot dialog draws
+// it (O2 stand-in glyphs, never the oracle's art). Null with no shape, so today's face stays.
+function LooksFace({size, shape, colour, className}: Looks & {size: number; className: string}) {
+  const d = shape ? shapes[shape] : undefined
+  if (!d) return null
+  return (
+    <svg className={className} data-shape={shape} viewBox="0 0 36 36" width={size} height={size} style={{display: 'block'}} aria-hidden="true">
+      <path d={d} style={{fill: colourFill(colour) ?? 'var(--face)'}} />
+    </svg>
+  )
+}
+
+// The bot's face: a plain tilted rounded square (O2 stand-in for the oracle's mascot), in the bot's
+// colour when it has one; a bot made with a shape shows that shape.
+export function Face({size, shape, colour}: {size: number} & Looks) {
+  const fill = colourFill(colour)
+  return LooksFace({size, shape, colour, className: 'face-looks'}) ?? <span className="face" style={{width: size, height: size * 0.88, ...(fill && {background: fill})}} />
 }
 
 // The same face drawn inside a size x size picture, as the oracle's pill draws its mascot: an img of
 // 24 x 24 (oracle-main-1280 i55) with the tilt inside the image, not a CSS rotate on the box. The face
 // is scaled so its tilted corners stay inside the square.
 const TILT = 14, TALL = 0.88
-export function FacePicture({size}: {size: number}) {
+export function FacePicture({size, shape, colour}: {size: number} & Looks) {
+  const looks = LooksFace({size, shape, colour, className: 'face-picture face-looks'})
+  if (looks) return looks
   const r = (TILT * Math.PI) / 180
   const w = size / (Math.cos(r) + TALL * Math.sin(r)), h = w * TALL, c = size / 2
   return (
     <svg className="face-picture" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
-      <rect x={c - w / 2} y={c - h / 2} width={w} height={h} rx={w * 0.22} ry={h * 0.22} transform={`rotate(${-TILT} ${c} ${c})`} style={{fill: 'var(--face)'}} />
+      <rect x={c - w / 2} y={c - h / 2} width={w} height={h} rx={w * 0.22} ry={h * 0.22} transform={`rotate(${-TILT} ${c} ${c})`} style={{fill: colourFill(colour) ?? 'var(--face)'}} />
     </svg>
   )
 }

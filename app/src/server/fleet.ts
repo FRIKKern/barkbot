@@ -7,8 +7,11 @@
 // workspace-mate's title is their words. So only two events go out, `snapshot` and `state`, each
 // entry only {session_id, agent_state}, and only for a session that is ours (ourSessions). Every
 // other event, field and session is dropped. `id:` lines go out with the frames that keep them, so
-// a reconnect resumes (Barkpark replays from the cursor, and the replay is cut the same way).
-// Comments (`: keepalive`) go out as they are.
+// a reconnect resumes (Barkpark replays from the cursor, and the replay is cut the same way). A
+// dropped frame that carried an id goes out as that one `id:` line and nothing else: the page's
+// cursor moves past it and nothing is dispatched, so a reconnect does not replay foreign frames.
+// A comment-only block goes out as one `: keepalive` line, whatever its text, and any `id:` with it
+// is not kept.
 import {ourSessions} from './own-session'
 
 type Frame = {id?: string; event?: string; data: string[]; comment: boolean}
@@ -37,10 +40,15 @@ const entry = (x: unknown): {session_id: string; agent_state: string} | null => 
   return typeof r.session_id === 'string' && STATES.has(r.agent_state as string) ? {session_id: r.session_id, agent_state: r.agent_state as string} : null
 }
 
-/** One frame of Barkpark's, as it goes to the page: '' when nothing of it may. */
+/** One frame of Barkpark's, as it goes to the page: its id alone, or '' with no id, when nothing else of it may. */
 export async function cut(block: string, ours: (id: string) => Promise<boolean>): Promise<string> {
   const f = parse(block)
   if (f.comment && !f.event && f.data.length === 0) return ': keepalive\n\n'
+  const kept = await keep(f, ours)
+  return kept || (f.id !== undefined ? `id: ${f.id}\n\n` : '')
+}
+
+async function keep(f: Frame, ours: (id: string) => Promise<boolean>): Promise<string> {
   let data: unknown
   try { data = JSON.parse(f.data.join('\n')) } catch { return '' }
   if (f.event === 'snapshot') {
@@ -56,9 +64,13 @@ export async function cut(block: string, ours: (id: string) => Promise<boolean>)
   return ''
 }
 
+// One judge for every open fleet stream, made on first use: the bot records it reads are read once
+// per 10 s however many streams (tabs, reconnects) are open, not again on each one's first frame.
+let judge: ((id: string) => Promise<boolean>) | null = null
+
 /** Barkpark's fleet stream, cut as above. */
 export function ourFleet(up: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
-  const ours = ourSessions()
+  const ours = (judge ??= ourSessions())
   const dec = new TextDecoder()
   const enc = new TextEncoder()
   let rest = ''

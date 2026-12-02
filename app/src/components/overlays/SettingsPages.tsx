@@ -1,18 +1,37 @@
-// Settings pages beside General (item F14: oracle-settings-computer, -permissions, -updates, Grok 1.2.3).
-// Look only: the switches toggle; the selects, Update, Reset, Add rule, Open apps and Check for
-// Updates do nothing yet (0005). Nothing here installs, updates or resets anything.
-import type {ReactNode} from 'react'
+// Settings pages beside General (item F14: oracle-settings-computer, -permissions, -updates, Grok Bot 1.3.0, decision 0011; first built on 1.2.3).
+// Look only: the switches toggle; the selects, Update, Reset, Add rule and Check for Updates do
+// nothing yet (0005). Open apps opens Connect apps (onApps). Nothing here installs, updates or resets anything.
+import {useEffect, useState, type ReactNode} from 'react'
 import {Icon} from '../Composer'
 import {SETTINGS, fit} from './fit'
 import {ago} from './ago'
 import {Bar, DescRow, Group, PillButton, PlainRow, Select, Switch, info} from './SettingsParts'
 
-/** What a page draws from the live page: `seen`, when Barkpark last heard from the bot's computer. */
-export type PageProps = {seen?: string | null}
+/** What a page draws from the live page: `seen`, when Barkpark last heard from the bot's computer;
+ *  `computerName`, the name Barkpark lists for that computer; `onApps`, Permissions' Open apps
+ *  (Settings closes and Connect apps opens). */
+export type PageProps = {seen?: string | null; computerName?: string | null; onApps?: () => void}
 
 // The device's line: "Computer · Last opened 13 minutes ago" from the computer's last_seen_at. With no
 // computer, or one never heard from, the time is a placeholder of the captured length, never made up.
+// With Settings left open the line moves on: one timer re-reads it at each minute boundary of the
+// time since `seen` (13 minutes, 14 minutes, ... 1 hour), cleared when the page goes.
 function DeviceState({seen}: PageProps) {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const t = seen ? Date.parse(seen) : NaN
+    if (Number.isNaN(t)) return
+    let id: ReturnType<typeof setTimeout>
+    const next = () => {
+      const into = (((Date.now() - t) % 60_000) + 60_000) % 60_000
+      id = setTimeout(() => {
+        tick((n) => n + 1)
+        next()
+      }, 60_000 - into + 20)
+    }
+    next()
+    return () => clearTimeout(id)
+  }, [seen])
   const when = ago(seen)
   const text = when ? `Computer · Last opened ${when}` : null
   return (
@@ -29,7 +48,7 @@ function DeviceState({seen}: PageProps) {
   )
 }
 
-function ComputerPage({seen}: PageProps) {
+function ComputerPage({seen, computerName}: PageProps) {
   return (
     <>
       <Group title="Your computer">
@@ -48,10 +67,9 @@ function ComputerPage({seen}: PageProps) {
           <div>
             <div>
               <div className="set-device-name">
-                {/* The device is the owner's Mac: the captures redact its name, so it is a placeholder of the captured length. */}
-                <span>
-                  <Bar w={64.9} />
-                </span>
+                {/* The live page names the bot's computer as Barkpark lists it. The captures redact the owner's
+                    Mac, so a gate scene (no name) keeps a placeholder of the captured length. */}
+                <span>{computerName ? computerName : <Bar w={64.9} />}</span>
                 <span className="set-device-info">
                   <Icon d="M8 2.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM8 7.25V11M8 5v.25" />
                 </span>
@@ -106,7 +124,7 @@ function Rule({title, width}: {title: string; width: number}) {
   )
 }
 
-function PermissionsPage() {
+function PermissionsPage({onApps}: PageProps) {
   return (
     <>
       <section>
@@ -123,7 +141,7 @@ function PermissionsPage() {
       <section>
         <div className="set-card flush">
           <PlainRow label="App permissions" width={437.5}>
-            <PillButton text="Open apps" />
+            <PillButton text="Open apps" onClick={onApps} />
           </PlainRow>
         </div>
       </section>

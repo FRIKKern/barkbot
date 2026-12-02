@@ -13,9 +13,16 @@ const fail = (msg) => {
 let raw;
 try {
   // Pipe stderr so a refused call is reported as one line, not bp's whole output.
-  raw = execFileSync('bp', ['task', 'get', goal, '-o', 'json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  // A 30 s cap so a hung network or a bp waiting on a login ends with one line, not a silent hang.
+  raw = execFileSync('bp', ['task', 'get', goal, '-o', 'json'], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: 30_000,
+    killSignal: 'SIGTERM',
+  });
 } catch (e) {
   if (e.code === 'ENOENT') fail('bp not found (install it)');
+  if (e.code === 'ETIMEDOUT' || e.signal === 'SIGTERM') fail(`bp task get ${goal} did not answer within 30 s`);
   const first = String(e.stderr || '').split('\n').map((l) => l.trim()).find(Boolean) || e.message;
   fail(`bp task get ${goal} failed: ${first}`);
 }

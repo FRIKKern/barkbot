@@ -34,6 +34,44 @@
 /* Pictures and files sent with a message: in a row above its bubble, styles/cards.css. */
 .bubble-text p { margin: 0; }
 .bubble-text p + p { margin-top: 10px; }
+/* A reply's lists and code blocks keep the paragraphs' 10 apart; links open in a new tab (Transcript.tsx Rich). */
+.bubble-text :is(p, ul, ol, pre, .code-box, .table-box, h1, h2, h3, h4, h5, h6, hr, blockquote) + :is(p, ul, ol, pre, .code-box, .table-box, h1, h2, h3, h4, h5, h6, hr, blockquote) { margin-top: 10px; }
+/* A reply's # lines are bold headings a size step apart; a --- line is a thin rule. */
+.bubble-text :is(h1, h2, h3, h4, h5, h6) { margin: 0; font-weight: 600; }
+.bubble-text h1 { font-size: 20px; line-height: 26px; }
+.bubble-text h2 { font-size: 18px; line-height: 24px; }
+.bubble-text h3 { font-size: 16px; line-height: 22px; }
+/* #### is bold at the reply's own size; ##### and ###### a step smaller, in muted ink. */
+.bubble-text h4 { font-size: 15px; line-height: 22px; }
+.bubble-text :is(h5, h6) { font-size: 14px; line-height: 20px; color: var(--ink-66); }
+/* A reply's "> " lines: one quote, indented behind a thin left bar, in muted ink. */
+.bubble-text blockquote { margin: 0; padding-left: 10px; border-left: 2px solid rgb(245 245 245 / 0.24); color: var(--ink-66); }
+.bubble-text hr { margin: 0; border: 0; border-top: 0.5px solid rgb(245 245 245 / 0.16); }
+/* A reply's table scrolls inside the bubble: a wide one never widens it. */
+.bubble-text .table-box { max-width: 100%; overflow-x: auto; }
+.bubble-text table { border-collapse: collapse; white-space: normal; overflow-wrap: normal; }
+.bubble-text :is(th, td) { padding: 4px 10px; border: 0.5px solid rgb(245 245 245 / 0.16); text-align: left; vertical-align: top; }
+.bubble-text th { font-weight: 600; }
+.bubble-text :is(ul, ol) { margin: 0; padding-left: 22px; }
+/* A task item ("- [ ]", "- [x]"): a drawn box where its bullet was, ticked when done (Transcript.tsx ListView). */
+.bubble-text li.task { list-style: none; }
+.bubble-text .task-box { display: inline-block; position: relative; box-sizing: border-box; width: 14px; height: 14px; margin: 0 8px 0 -22px; vertical-align: -2px; border: 1px solid rgb(245 245 245 / 0.4); border-radius: 4px; }
+.bubble-text .task-box[data-done] { background: rgb(245 245 245 / 0.16); }
+.bubble-text .task-box[data-done]::after { content: ''; position: absolute; left: 4px; top: 1px; width: 3px; height: 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.bubble-text a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.bubble-text pre { margin: 0; padding: 8px 10px; border-radius: 8px; background: rgb(245 245 245 / 0.04); overflow-x: auto; white-space: pre; }
+.bubble-text pre code { padding: 0; background: none; border-radius: 0; }
+/* A wide code block takes the keyboard focus to scroll (Transcript.tsx CodeBlock): a visible ring when it has it. */
+.bubble-text pre:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }
+/* A code block's Copy button: top right, hidden until the block is hovered or holds focus (Transcript.tsx CodeBlock). */
+.bubble-text .code-box { position: relative; }
+.bubble-text .code-copy { position: absolute; top: 4px; right: 4px; padding: 2px 8px; border: 0; border-radius: 6px; font: inherit; font-size: 12px; line-height: 18px; color: var(--ink-66); background: rgb(245 245 245 / 0.08); cursor: pointer; opacity: 0; }
+.bubble-text .code-box:is(:hover, :focus-within) .code-copy { opacity: 1; }
+/* Where nothing hovers (a phone, an iPad, a touch-only laptop) Copy shows at all times, so a tap finds it. */
+@media (hover: none) { .bubble-text .code-copy { opacity: 1; } }
+/* A fence's language word: a muted caption at the top left, opposite Copy; the code starts under it. */
+.bubble-text .code-lang { position: absolute; top: 6px; left: 10px; font-size: 11px; line-height: 14px; color: var(--ink-66); opacity: 0.7; pointer-events: none; user-select: none; }
+.bubble-text .code-box[data-lang] pre { padding-top: 24px; }
 .bubble-text strong { font-weight: 600; }
 /* Code: 4 a side (1.0.3, oracle-ask-choice code 96: 224.2 around 216.2). Our monospace runs 0.25 a letter
    narrower than the oracle's (8.40 against 8.65 at 13.95): the spacing makes it up, at 10 letters (0.79.3, 94.5) and 25. */
@@ -66,6 +104,8 @@
 .ask-leave { margin-top: 14px; max-width: 560px; padding: 12px 14px; border-radius: 18px; background: rgb(255 255 255 / 0.04); }
 .ask-leave .ask-what { margin: 0; font-size: 15px; line-height: 22px; }
 .ask-detail { margin: 8px 0 0; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/18px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink-66); }
+/* A plan (ExitPlanMode): the reply's own type and marks (.bubble-text), still scrolling inside the 220. */
+.ask-detail.ask-plan { font: inherit; letter-spacing: 0.15px; font-size: 15px; line-height: 22px; color: var(--ink); }
 .ask-buttons { margin-top: 12px; display: flex; justify-content: flex-end; gap: 8px; }
 .ask-buttons button { height: 32px; padding: 0 14px; border-radius: 16px; font-size: 13px; line-height: 18px; }
 .ask-deny { background: rgb(255 255 255 / 0.08); color: var(--ink); }
@@ -76,11 +116,30 @@
 .chat-note { max-width: 600px; margin: 0 auto; font-size: 13px; line-height: 18px; color: var(--ink-66); }
 .chat-note code { font-size: 12px; }
 .link { text-decoration: underline; color: var(--ink); }
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* The speaker's name is for screen readers only: unselectable, so a copy across bubbles takes the words alone. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; user-select: none; }
 /* The conversation's live status, out of sight at the window's corner as the oracle's (1.0.3: div 290 at -1,-1, 1 x 1; its span in 16 pt type). */
 .sr-status { position: fixed; left: -1px; top: -1px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; font-size: 16px; line-height: normal; letter-spacing: 0.1px; }   /* the stand-in face, 0.1 a letter narrower at 16 (296.2 for the 39 of "Oracle asked: ...") */
+
+/* Jump to latest (live page only, Transcript.tsx): a round button centred 12 above the composer
+   while the reader is scrolled up; a dot when a reply landed meanwhile. Its dock has no height,
+   so the transcript keeps every pixel it had. */
+.jump-dock { position: relative; height: 0; flex: none; z-index: 2; }
+.jump-latest { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--ink); background: var(--bg-raised); border: 1px solid var(--wash-04); box-shadow: 0 2px 8px rgb(0 0 0 / 0.35); cursor: pointer; }
+.jump-latest:hover { filter: brightness(1.25); }
+.jump-latest:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }
+.jump-dot { position: absolute; top: 1px; right: 1px; width: 8px; height: 8px; border-radius: 50%; background: rgb(90 160 255); }
 
 @media (prefers-reduced-motion: reduce) {
   .bubble, .working, .work-mark, .work-squash, .work-tilt, .work-label { animation: none !important; }
   .work-label { background: none; color: var(--ink-66); }
+}
+
+/* Forced colours (Windows contrast themes) drop the bubbles' fills, so the two speakers run together,
+   and the shimmer's clipped text leaves the working line blank: each bubble keeps a 1 px edge (yours a
+   Highlight one), code blocks and Jump to latest keep theirs, and the label shows in plain text colour. */
+@media (forced-colors: active) {
+  .bubble, .bubble-text pre, .jump-latest { border: 1px solid CanvasText; }
+  .bubble-user { border-color: Highlight; }
+  .work-label { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: CanvasText; }
 }

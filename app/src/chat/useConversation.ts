@@ -16,6 +16,8 @@ export type Bubble = {
   images?: string[]
   /** Each picture's name as it was sent, in the order of `images` (the viewer's pill and line). */
   imageNames?: string[]
+  /** Each picture's media type, in the order of `images`, where known (a stored row): Download names a nameless one by it. */
+  imageKinds?: string[]
   /** Gate scenes only: each paragraph's height on the oracle, kept whatever the placeholder words do. */
   heights?: number[]
   /** Text files and PDFs sent with the message, by name and size: shown as a file card above its words.
@@ -38,29 +40,49 @@ const busy = (s: BotState) => s === null || s === 'working' || s === 'blocked'
 
 type Frame = Record<string, any>
 
-// A tool call, said the way the working line says it. Bash carries its own description.
+// A tool call, said the way the working line says it. Bash carries its own description. One line
+// of plain words, 60 at most, as the turn's summary (status) is: the label never wraps.
 export function toolLabel(name: string, input: Frame | undefined): string {
+  return toolWords(name, input).replace(/\s+/g, ' ').trim().slice(0, 60)
+}
+function toolWords(name: string, input: Frame | undefined): string {
   const file = (p?: string) => (p ? p.split('/').pop() : 'a file')
-  if (typeof input?.description === 'string' && input.description) return input.description
+  if (typeof input?.description === 'string' && input.description.trim()) return input.description
   switch (name) {
     case 'Read': return `Reading ${file(input?.file_path)}`
     case 'Write': case 'Edit': case 'MultiEdit': return `Editing ${file(input?.file_path)}`
+    case 'NotebookEdit': return `Editing ${file(input?.notebook_path)}`
     case 'Grep': case 'Glob': return 'Searching files'
     case 'WebSearch': return 'Searching the web'
     case 'WebFetch': return 'Reading the web'
     case 'Bash': return 'Running a command'
-    default: return `Using ${name}`
+    case 'LS': return 'Listing files'
+    case 'TodoWrite': return 'Updating its to-do list'
+    case 'Task': case 'Agent': return 'Handing work to a helper'
+    default: return mcpWords(name) ?? `Using ${name}`
   }
+}
+// A connected app's tool comes as mcp__<server>__<tool>: said as the app's name and the tool's
+// words, underscores as spaces (mcp__github__create_issue reads "Using GitHub: create issue").
+const APP_NAMES: Record<string, string> = {github: 'GitHub', gitlab: 'GitLab'}
+function mcpWords(name: string): string | null {
+  const m = /^mcp__(.+?)__(.+)$/.exec(name)
+  if (!m) return null
+  const words = (v: string) => v.replace(/[_-]+/g, ' ').trim()
+  const server = APP_NAMES[m[1].toLowerCase()] ?? words(m[1]).replace(/^./, (c) => c.toUpperCase())
+  return `Using ${server}: ${words(m[2])}`
 }
 
 /** What the bot asks leave for before it goes on (Barkpark's approval_requested): nothing happens
  *  until the person answers. `detail` is the plan, the command or the file's new text. */
 export type Question = {question: string; header: string | null; multi: boolean; options: {label: string; description: string | null}[]}
-/** `questions`: the bot asks the person to choose (claude's AskUserQuestion), not for leave. */
-/** `stored`: read back from Barkpark's stored rows on a fresh page, not heard live. Such a row
+/** `questions`: the bot asks the person to choose (claude's AskUserQuestion), not for leave.
+ *  `stored`: read back from Barkpark's stored rows on a fresh page, not heard live. Such a row
  *  stays "pending" for ever if its turn was stopped, so it is shown only while the bot's state
- *  says it is waiting on the person (blocked). */
-export type Ask = {id: string; what: string; detail: string | null; answering: 'allow' | 'deny' | 'choice' | null; questions?: Question[]; stored?: boolean}
+ *  says it is waiting on the person (blocked).
+ *  `markdown`: the detail is the bot's own writing (a plan), drawn as a reply is; else it is a
+ *  command, a file's text or a URL, shown as sent. */
+export type Ask = {id: string; what: string; detail: string | null; markdown?: boolean; answering: 'allow' | 'deny' | 'choice' | null; questions?: Question[]; stored?: boolean}
 export type Answers = Record<string, string | string[]>
 // The bot's questions as it sent them; a choice given as a bare word is a label with no note.
 function questionsOf(input: Frame | undefined): Question[] {
@@ -77,20 +99,41 @@ function questionsOf(input: Frame | undefined): Question[] {
 // The question, in plain words. The bot's computer runs claude in plan mode, so the first ask of
 // a piece of work is its plan (ExitPlanMode); then each step that changes something.
 export function askOf(id: string, tool: string, input: Frame | undefined): Ask {
-  const file = typeof input?.file_path === 'string' ? input.file_path.split('/').pop() : null
+  // NotebookEdit names its file notebook_path and its new text new_source; MultiEdit sends its
+  // new text inside each of its edits.
+  const path = tool === 'NotebookEdit' ? input?.notebook_path : input?.file_path
+  const file = typeof path === 'string' ? path.split('/').pop() : null
   const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null)
   const base = {id, answering: null}
   const questions = tool === 'AskUserQuestion' ? questionsOf(input) : []
   if (questions.length) return {...base, what: 'ask you something', detail: null, questions}
   switch (tool) {
-    case 'ExitPlanMode': return {...base, what: 'start on this plan', detail: text(input?.plan)}
+    case 'ExitPlanMode': return {...base, what: 'start on this plan', detail: text(input?.plan), markdown: true}
     case 'Write': return {...base, what: `write ${file ?? 'a file'}`, detail: text(input?.content)}
-    case 'Edit': case 'MultiEdit': case 'NotebookEdit': return {...base, what: `change ${file ?? 'a file'}`, detail: text(input?.new_string)}
+    case 'Edit': return {...base, what: `change ${file ?? 'a file'}`, detail: text(input?.new_string)}
+    case 'NotebookEdit': return {...base, what: `change ${file ?? 'a file'}`, detail: text(input?.new_source)}
+    case 'MultiEdit': {
+      const edits = Array.isArray(input?.edits) ? (input!.edits as Frame[]) : []
+      return {...base, what: `change ${file ?? 'a file'}`, detail: text(edits.map((e) => e?.new_string).filter((v): v is string => typeof v === 'string').join('\n\n'))}
+    }
     case 'Bash': return {...base, what: 'run a command', detail: text(input?.command)}
     case 'WebFetch': return {...base, what: 'read a web page', detail: text(input?.url)}
     case 'WebSearch': return {...base, what: 'search the web', detail: text(input?.query)}
-    default: return {...base, what: `use ${tool}`, detail: null}
+    case 'Read': return {...base, what: `read ${file ?? 'a file'}`, detail: inputOf(input)}
+    case 'Grep': case 'Glob': return {...base, what: typeof input?.pattern === 'string' && input.pattern.trim() ? `search files for ${input.pattern.trim()}` : 'search files', detail: inputOf(input)}
+    case 'LS': {
+      const dir = typeof input?.path === 'string' ? input.path.replace(/\/+$/, '').split('/').pop() : null
+      return {...base, what: dir ? `list files in ${dir}` : 'list files', detail: inputOf(input)}
+    }
+    default: return {...base, what: `use ${tool}`, detail: inputOf(input)}
   }
+}
+// What a tool with no words of its own would get, so its ask is never approved blind: each key
+// on its own line with its value as compact JSON, 2000 characters at most.
+function inputOf(input: Frame | undefined): string | null {
+  if (!input || typeof input !== 'object') return null
+  const lines = Object.entries(input).map(([k, v]) => `${k}: ${JSON.stringify(v) ?? String(v)}`)
+  return lines.length ? lines.join('\n').slice(0, 2000) : null
 }
 
 // The answered card of each single-choice question that has its chosen label among its options,
@@ -114,16 +157,17 @@ const withNew = (all: Bubble[], more: Bubble[]) => {
 let n = 0
 const key = () => `local-${++n}`
 
-/** What goes with a message, as base64: a picture, or a text file or PDF (`file`, named by its name). */
-export type Outgoing = {data: string; name: string; file?: boolean}
+/** What goes with a message, as base64: a picture, or a text file or PDF (`file`, named by its name).
+ *  `id`: a picture this conversation already stored (the picture viewer's): named by it, not stored again. */
+export type Outgoing = {data: string; name: string; file?: boolean; id?: string}
 /** One stored attachment, as Barkpark answers the upload. */
 type Stored = {id: string; media_type: string; byte_size: number}
 const isPicture = (mediaType?: string) => !mediaType || mediaType.startsWith('image/')
 /** A file's size as its card says it: "25B" for 25 bytes, no space (the oracle's 1.0.3 card, oracle-file-sent, seen
  *  on its screenshot 2026-11-14). KB and MB were not seen: written the same way, a guess. */
 export const fileSize = (bytes: number) => (bytes < 1000 ? `${bytes}B` : bytes < 999_500 ? `${Math.round(bytes / 1000)}KB` : `${(bytes / 1_000_000).toFixed(1)}MB`)
-/** Why a message did not go, said plainly; the draft stays in the box. */
-/** Barkpark's chat_unsupported: for a bot in its own folder, the computer's chat host cannot run one there yet. */
+/** Why a message did not go, said plainly; the draft stays in the box. Barkpark's chat_unsupported: for a bot in
+ *  its own folder, the computer's chat host cannot run one there yet. */
 export const CANNOT_RUN_HERE = "The bot's computer cannot run this conversation, so nothing was sent. A bot in its own folder needs a newer chat host: update barkpark-chat-host, then send again."
 /** The one sentence for a message whose fate is not known: it ends every such line in the app. */
 export const MAY_HAVE_GONE = 'it may have been sent: look in the conversation before sending it again.'
@@ -172,7 +216,7 @@ const hashOf = (data: string) => {
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909)
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)
 }
-const sigOf = (outgoing: Outgoing[]) => JSON.stringify(outgoing.map((o) => [o.name, !!o.file, o.data.length, hashOf(o.data)]))
+const sigOf = (outgoing: Outgoing[]) => JSON.stringify(outgoing.map((o) => [o.name, !!o.file, o.id ?? '', o.data.length, hashOf(o.data)]))
 /** Entries past KEY_MS are never used again: each send lets them go, in every conversation. */
 const prune = () => {
   const now = Date.now()
@@ -260,7 +304,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
   const land = useCallback((given: Omit<Bubble, 'key'>) => {
     // A message the page shows before Barkpark's row comes is timed by the page's clock; the row's own time replaces it when it claims the bubble.
     const b = given.at || given.seq !== undefined ? given : {...given, at: new Date().toISOString()}
-    const claim = (x: Bubble): Bubble => ({...x, seq: b.seq, ...(b.at ? {at: b.at} : {})})
+    const claim = (x: Bubble): Bubble => ({...x, seq: b.seq, ...(b.at ? {at: b.at} : {}), ...(b.imageKinds ? {imageKinds: b.imageKinds} : {})})
     if (b.role === 'assistant' && typing.current !== null) cancelAnimationFrame(typing.current), (typing.current = null)
     setBubbles((all) => {
       // A history row (event: message, replayed on every connect) that matches what we already
@@ -316,21 +360,34 @@ export function useConversation(sessionId: string | null, transport: Transport =
     let retry: ReturnType<typeof setTimeout> | undefined
     let tries = 0
     let gone = false
+    let asleep = false // gave up: the browser coming back online, or the tab being shown, tries once more
+    const STOPPED = 'The conversation stopped listening for replies. Reload the page to hear them.'
     const open = () => {
       const s = (es = new EventSource(transport.events(sessionId)))
       for (const [type, f] of heard) s.addEventListener(type, f)
       s.onopen = () => {
         tries = 0
         setReady(true)
+        setStopped(false)
+        setError((e) => (e === STOPPED ? null : e))
       }
       s.onerror = () => {
         setReady(false)
         if (gone || s.readyState !== EventSource.CLOSED) return
         s.close()
-        if (tries >= 5) return setStopped(true), setError('The conversation stopped listening for replies. Reload the page to hear them.')
+        if (tries >= 5) return (asleep = true), setStopped(true), setError(STOPPED)
         retry = setTimeout(open, 1000 * 2 ** tries++)
       }
     }
+    // A laptop that slept through the five tries: one more when it is back (a refusal stops again at once).
+    const wake = () => {
+      if (!asleep || gone) return
+      asleep = false
+      open()
+    }
+    const shown = () => document.visibilityState === 'visible' && wake()
+    window.addEventListener('online', wake)
+    document.addEventListener('visibilitychange', shown)
     const row = (e: Event) => {
       const m = JSON.parse((e as MessageEvent).data) as {seq: number; role: string; source_markdown?: string; inserted_at?: string; metadata?: Frame; attachments?: {id: string; media_type?: string; byte_size?: number | null; name?: string}[]}
       // A stored row names its pictures by id, and its text files and PDFs by id, type, size and name.
@@ -338,9 +395,10 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const pictures = held.filter((a) => isPicture(a.media_type))
       const images = pictures.map((a) => a.id)
       const imageNames = pictures.map((a) => a.name ?? '')
+      const imageKinds = pictures.map((a) => a.media_type ?? '')
       const files = held.filter((a) => !isPicture(a.media_type)).map((a) => ({id: a.id, name: a.name || 'file', size: typeof a.byte_size === 'number' ? fileSize(a.byte_size) : ''}))
       if ((m.role === 'user' || m.role === 'assistant') && (m.source_markdown || held.length)) {
-        land({role: m.role, text: m.source_markdown ?? '', seq: m.seq, ...(typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? {at: m.inserted_at} : {}), ...(images.length ? {images, imageNames} : {}), ...(files.length ? {files} : {})})
+        land({role: m.role, text: m.source_markdown ?? '', seq: m.seq, ...(typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? {at: m.inserted_at} : {}), ...(images.length ? {images, imageNames, imageKinds} : {}), ...(files.length ? {files} : {})})
         // A row after a stored ask: that ask is over.
         return setAsk((a) => (a?.stored ? null : a))
       }
@@ -404,6 +462,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     let started = false
     let tail = false
     let spoke = false // the turn has sent text: a summary label that comes after it is too late
+    let failure: string | null = null // the line a run failure set, which the next turn clears
     const part = () => {
       if (!started) tail = true
     }
@@ -424,15 +483,22 @@ export function useConversation(sessionId: string | null, transport: Transport =
           // An older host sends one per model message (message_start), so a second one in a
           // turn means the text before it is a whole message: it lands now, not lost (Gate B,
           // storage: a sentence, a tool, then the answer are two bubbles).
+          // A run failure's line goes once the bot starts again; any other line stays.
+          if (failure !== null) {
+            const was = failure
+            failure = null
+            setError((e) => (e === was ? null : e))
+          }
           started = true
           return message()
         case 'status': {
           // The bot's own summary of the turn ("Explaining ocean tides"), once a turn, before its
           // first text (Barkpark #26296): the working line says it. Plain words, 60 at most; one
-          // that comes after the text has started is ignored, so it never covers "Typing…".
+          // that comes after the text has started is ignored, so it never covers "Typing…". Cut by
+          // code points, so an emoji across the 60th never leaves half of itself as a box.
           const label = ev.native?.label ?? ev.label
           if (typeof label !== 'string' || spoke) return
-          const words = label.replace(/\s+/g, ' ').trim().slice(0, 60)
+          const words = Array.from(label.replace(/\s+/g, ' ').trim()).slice(0, 60).join('').trim()
           if (words) show(words)
           return
         }
@@ -469,7 +535,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
           // The bot's computer has the answer: the card goes, the turn goes on.
           if (ev.native?.operation === 'answer_approval') setAsk(null)
           return
-        case 'turn_completed': {
+        case 'turn_completed':
+        case 'turn_interrupted': {
+          // A Stop from another client or the API ends the turn too: the line goes, its text lands.
           whole()
           text.current = null
           if (tail) rows()
@@ -480,10 +548,14 @@ export function useConversation(sessionId: string | null, transport: Transport =
         case 'error':
         case 'process_failed':
         case 'protocol_error':
+        case 'turn_failed':
+          // Text the bot wrote before the failure lands, as it does before an ask; then the line.
+          whole()
           text.current = null
           started = tail = spoke = false
           setAsk(null)
-          setError(typeof ev.error === 'string' ? ev.error : ev.error?.result ?? 'The run failed on the bot\'s computer')
+          failure = typeof ev.error === 'string' ? ev.error : typeof ev.native?.error === 'string' ? ev.native.error : ev.error?.result ?? 'The run failed on the bot\'s computer'
+          setError(failure)
           return end()
       }
     })
@@ -504,6 +576,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
     return () => {
       gone = true
       clearTimeout(retry)
+      window.removeEventListener('online', wake)
+      document.removeEventListener('visibilitychange', shown)
       es?.close()
       again?.close()
       fleet?.close()
@@ -517,11 +591,6 @@ export function useConversation(sessionId: string | null, transport: Transport =
     if (outside && sessionId) take(fleetState ?? null)
   }, [outside, sessionId, fleetState, take])
 
-  /** Sends a message with what goes with it. Answers null once it is sent, or the plain words for why it was not
-   *  (a file Barkpark does not take, a computer that cannot take files): then nothing was sent and the draft stays.
-   *  A send Barkpark refused answers '': its reason is told as the conversation's line (or to `failed`), and
-   *  the draft stays too. A send with no answer may have gone: it answers NO_ANSWER_SAFE (its key is kept, a
-   *  resend runs at most once) or, after Barkpark's own 5xx (not remembered), NO_ANSWER; the draft stays. */
   // The attempt on its way now (from before its uploads), so a page that gives its words back can say so.
   const flying = useRef<{e: Unsent; n: number} | null>(null)
   const shown = useRef(bubbles)
@@ -531,6 +600,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
   const giveBack = useCallback(() => {
     if (flying.current) flying.current.e.given = flying.current.n
   }, [])
+  /** Sends a message with what goes with it. Answers null once it is sent, or the plain words for why it was not
+   *  (a file Barkpark does not take, a computer that cannot take files): then nothing was sent and the draft stays.
+   *  A send Barkpark refused answers '': its reason is told as the conversation's line (or to `failed`), and
+   *  the draft stays too. A send with no answer may have gone: it answers NO_ANSWER_SAFE (its key is kept, a
+   *  resend runs at most once) or, after Barkpark's own 5xx (not remembered), NO_ANSWER; the draft stays. */
   const send = useCallback(
     // `failed`: a send that fails is told there, not shown as the conversation's error.
     async (content: string, outgoing: Outgoing[] = [], failed?: (why: string) => void): Promise<string | null> => {
@@ -562,8 +636,19 @@ export function useConversation(sessionId: string | null, transport: Transport =
         flying.current = {e, n}
         try {
           for (const o of outgoing) {
+            if (o.id) {
+              e.refs.push(o.id), e.images.push(o.id), e.imageNames.push(o.name)
+              continue
+            }
             if (!transport.upload) throw new Error('This conversation cannot take pictures or files')
-            const r = await transport.upload(sessionId, o.data)
+            // An upload that throws (a gateway's 502, a dropped link) names its file: nothing was sent.
+            let r: Stored | {refused: string}
+            try {
+              r = await transport.upload(sessionId, o.data)
+            } catch (err) {
+              refused = `${o.name} could not be stored, so nothing was sent: ${err instanceof Error ? err.message : String(err)}`
+              break
+            }
             if ('refused' in r) {
               refused = `${o.name} was not taken: ${r.refused}`
               break
@@ -601,8 +686,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
         if (sent?.refused) return CANNOT_TAKE_FILES
         if (typeof sent?.failed === 'string') return told(sent.failed)
         // A replay: it went before. The conversation may show it already (its stored row): not twice.
+        // Pictures alone have no words, so the last bubble is it only if it holds the same pictures and files too.
         const last = sent?.replay ? [...shown.current].reverse().find((b) => b.role === 'user') : undefined
-        if (last && flat(last.text) === flat(content)) return null
+        if (last && flat(last.text) === flat(content) && (last.images ?? []).join() === e.images.join() && (last.files ?? []).map((f) => f.name).join() === e.files.map((f) => f.name).join()) return null
         land({role: 'user', text: content, ...(e.images.length ? {images: e.images, imageNames: e.imageNames} : {}), ...(e.files.length ? {files: e.files} : {})})
       } catch (err) {
         if (flying.current?.e === e && flying.current.n === n) flying.current = null
@@ -616,7 +702,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
     [sessionId, transport, land],
   )
 
-  // One answer per ask: the buttons lock while it is on its way, and open again if it fails.
+  // One answer per ask: the buttons lock while it is on its way, and open again if it fails. Only
+  // Barkpark's 4xx (thrown) is a sure no; an `unsure` answer may have reached the bot.
+  const mayHaveReached = (why: string) => `Your answer may have reached the bot (${why}). Wait for the card to go before answering again.`
   const answer = useCallback(
     async (decision: 'allow' | 'deny') => {
       if (!sessionId || !ask || ask.answering || !transport.answer) return
@@ -624,7 +712,10 @@ export function useConversation(sessionId: string | null, transport: Transport =
       setAsk((a) => (a?.id === id ? {...a, answering: decision} : a))
       setError(null)
       try {
-        await transport.answer(sessionId, id, decision)
+        const r = (await transport.answer(sessionId, id, decision)) as {unsure?: string} | undefined
+        if (typeof r?.unsure !== 'string') return
+        setAsk((a) => (a?.id === id ? {...a, answering: null} : a))
+        setError(mayHaveReached(r.unsure))
       } catch (e) {
         setAsk((a) => (a?.id === id ? {...a, answering: null} : a))
         setError(`Your answer did not reach the bot: ${e instanceof Error ? e.message : String(e)}`)
@@ -645,7 +736,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
       // reply, since the bot can confirm over the stream (and clear the ask) before it comes back.
       answered.current = {id, cards: answeredCards(ask.questions ?? [], answers)}
       try {
-        await transport.choose(sessionId, id, answers)
+        const r = (await transport.choose(sessionId, id, answers)) as {unsure?: string} | undefined
+        if (typeof r?.unsure !== 'string') return
+        // It may have gone: the answered form stays ready, in case the bot confirms it.
+        setAsk((a) => (a?.id === id ? {...a, answering: null} : a))
+        setError(mayHaveReached(r.unsure))
       } catch (e) {
         if (answered.current?.id === id) answered.current = null
         setAsk((a) => (a?.id === id ? {...a, answering: null} : a))

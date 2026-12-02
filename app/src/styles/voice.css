@@ -2,8 +2,9 @@
    fixtures/states/oracle-voice-picker.json, -start.json and -end.json (1040 x 760 pt). */
 
 /* Its foot 4 pt above the Voice row's button (480.5 -> 476.5), right edges aligned (1016.5).
-   The layer (div 262) is clear with a 14 pt radius; the dialog (264) is the raised sheet. */
-.voice-picker { top: 476.5px; right: 23.5px; width: 300px; transform: translateY(-100%); background: none; border-radius: 14px; }
+   The layer (div 262) is clear with a 14 pt radius; the dialog (264) is the raised sheet.
+   On a window too short for that foot it stops 8 inside the window's bottom (not measured). */
+.voice-picker { top: min(476.5px, 100vh - 8px); right: 23.5px; width: 300px; transform: translateY(-100%); background: none; border-radius: 14px; }
 /* 6 pt in at the top and sides; at the foot the grid runs to the edge (its own 6 pt is inside it). */
 .voice-dialog { padding: 6px 6px 0; border-radius: 16px; background: var(--bg-raised); font-size: 14px; font-weight: 425; line-height: 20px; letter-spacing: 0.14px; }
 
@@ -21,7 +22,7 @@
 .slider { flex: 1; min-width: 0; height: 20px; }
 .slider-track { position: relative; height: 20px; touch-action: none; cursor: pointer; }
 .slider-wash { height: 20px; border-radius: 9999px; background: var(--wash-04); overflow: hidden; }
-.slider-fill { display: block; height: 20px; border-radius: 9999px; background: rgb(17 109 210); }
+.slider-fill { display: block; height: 20px; border-radius: 9999px; background: var(--accent, rgb(17 109 210)); } /* the open bot's colour, else blue */
 .slider-thumb { position: absolute; top: 0; width: 20px; height: 20px; border: 2px solid transparent; border-radius: 9999px; background: var(--ink); }
 .slider-thumb input { appearance: none; display: block; width: 16px; height: 16px; margin: 0; background: rgb(59 59 59); color: rgb(255 255 255); cursor: pointer; } /* focused: the oracle shows a blue ring, not measured; the browser's own ring stands in */
 .slider-thumb input::-webkit-slider-thumb { appearance: none; width: 0; height: 0; }
@@ -29,14 +30,19 @@
 
 /* The voices (radiogroup 346): 288 x 322, 16.5 under the Speed row, down to the dialog's foot; two
    138 x 84 cards to a row, 8 apart, 2 in from each side. It scrolls, its bar hidden, and its last
-   row ends 6 above its foot (oracle-voice-picker-end). */
-.voice-grid { position: relative; height: 322px; margin-top: 16.5px; padding: 0 2px 6px; overflow-y: auto; scrollbar-width: none; display: grid; grid-template-columns: 138px 138px; grid-auto-rows: 84px; gap: 8px; }
+   row ends 6 above its foot (oracle-voice-picker-end). On a short window it takes what is left
+   above the clamped foot, 8 under the window's top (62.5 of Speed row and gaps over it). */
+.voice-grid { position: relative; height: min(322px, 100vh - 78.5px); margin-top: 16.5px; padding: 0 2px 6px; overflow-y: auto; scrollbar-width: none; display: grid; grid-template-columns: 138px 138px; grid-auto-rows: 84px; gap: 8px; }
 .voice-grid::-webkit-scrollbar { display: none; }
 .voice { position: relative; }
 /* A card: 1 pt rule at 10%, 12 radius; the name (14/18) and its line (12/16, 66%) sit at its foot,
    12 in. The picked one washes 8% with a 38% rule. */
 .voice-card { width: 138px; height: 84px; padding: 12px; border: 1px solid var(--wash-10); border-radius: 12px; display: flex; flex-direction: column; justify-content: flex-end; text-align: left; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
 .voice-card[aria-checked='true'] { background: var(--wash-08); border-color: rgb(245 245 245 / 0.38); }
+/* Forced colours drop the picked card's wash: it is outlined instead. */
+@media (forced-colors: active) {
+  .voice-card[aria-checked='true'] { outline: 2px solid Highlight; outline-offset: 1px; }
+}
 .voice-name { display: block; font-size: 14px; line-height: 18px; letter-spacing: 0.14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .voice-line { display: block; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-66); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Over the card's top, 12 in (div 351, 114 x 24): the mark at its left, the preview button at its right. */
@@ -46,3 +52,5 @@
 .play { margin-left: auto; width: 24px; height: 24px; border-radius: 9999px; background: var(--wash-04); color: var(--ink-64); display: grid; place-items: center; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
 .play > span { width: 18px; height: 18px; display: grid; place-items: center; }
 .play .icon { width: 14px; height: 14px; fill: currentColor; }
+/* Playing (not measured on the oracle): filled in ink with a square stop mark; a press stops it. */
+.play[aria-pressed='true'] { background: var(--ink); color: var(--bg-raised); }

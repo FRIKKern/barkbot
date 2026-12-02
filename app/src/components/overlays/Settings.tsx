@@ -1,14 +1,19 @@
-// Settings, as captured on Grok 1.2.3: the General page (item F13, fixtures/states/oracle-settings.json)
+// Settings, as captured on Grok Bot 1.3.0 (decision 0011; first built on 1.2.3): the General page (item F13, fixtures/states/oracle-settings.json)
 // and the pages beside it (F14, SettingsPages.tsx). Look only (0005): nothing here acts outside the page.
 // The owner's name, e-mail, photo and promo copy are lengths only in the fixtures, so they show as
 // plain placeholders of the captured size, never text. Vault and Usage & billing are never captured
-// (O2): their tabs highlight but show General.
-import {useState} from 'react'
+// (O2): their tabs show their own heading and one plain line that they are not in BarkBot yet.
+import {useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
 import {settingsSections} from './data'
 import {SETTINGS, fit} from './fit'
 import {Bar, GroupHead, PlainRow, Select, SettingRow, Switch, SwitchState, chevronDown, info, x} from './SettingsParts'
 import {pages} from './SettingsPages'
+import type {Prefs} from '../../chat/settings'
+
+// The General switches that act, by label: their positions are the account's kept ones (prefs) and
+// a flip saves one (onPref). The rest only flip, for the dialog's life.
+const kept: Record<string, keyof Prefs> = {'Send with ⌘↵': 'sendWithCmdEnter', 'Check spelling while typing': 'spellCheck'}
 
 const sectionIcons: Record<string, string> = {
   General:
@@ -111,22 +116,41 @@ function GeneralPage() {
   )
 }
 
-// `seen`: when Barkpark last heard from the bot's computer (Scene.seen), for the Computer page.
-export function Settings({page = 'General', seen, onClose}: {page?: string; seen?: string | null; onClose?: () => void}) {
+// `seen`: when Barkpark last heard from the bot's computer (Scene.seen), and `computerName`, its name
+// (Scene.computerName), for the Computer page. `onApps`: Permissions' Open apps (Connect apps in its place).
+export function Settings({page = 'General', seen, computerName, prefs, onPref, onClose, onApps}: {page?: string; seen?: string | null; computerName?: string | null; prefs?: Prefs; onPref?: (field: keyof Prefs, on: boolean) => void; onClose?: () => void; onApps?: () => void}) {
   const [section, setSection] = useState(page)
   // The switches' positions for the whole dialog, so a tab change keeps a flipped one (SwitchState).
-  const [flipped, setFlipped] = useState<Record<string, boolean>>({})
-  const flip = (label: string, on: boolean) => setFlipped((f) => ({...f, [label]: on}))
-  const shown = pages[section] ? section : 'General'
-  const Page = pages[section] ?? GeneralPage
+  const [flipped, setFlipped] = useState<Record<string, boolean>>(() => (prefs ? Object.fromEntries(Object.entries(kept).map(([label, field]) => [label, prefs[field]])) : {}))
+  const flip = (label: string, on: boolean) => {
+    setFlipped((f) => ({...f, [label]: on}))
+    if (kept[label]) onPref?.(kept[label], on)
+  }
+  // A section with no page of its own (Vault, Usage & billing) shows its name and a plain line.
+  const shown = settingsSections.includes(section) ? section : 'General'
+  const Page = pages[shown] ?? (shown === 'General' ? GeneralPage : null)
+  // The sidebar answers the keys a Mac settings sidebar does: Down and Up the next and previous
+  // section, Home and End the first and last, each shown and focused. Only the shown one is a Tab stop.
+  const walk = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.nativeEvent.isComposing) return
+    const tabs = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('.set-tab')]
+    const at = tabs.indexOf(e.target as HTMLButtonElement)
+    if (at < 0) return
+    const last = settingsSections.length - 1
+    const to = ({ArrowDown: Math.min(last, at + 1), ArrowUp: Math.max(0, at - 1), Home: 0, End: last} as Record<string, number>)[e.key]
+    if (to === undefined) return
+    e.preventDefault()
+    setSection(settingsSections[to])
+    tabs[to]?.focus()
+  }
   return (
     <>
       <div className="scrim" />
       <div role="dialog" tabIndex={-1} aria-modal="true" aria-label="Grok Bot settings" className="view settings">
         <div className="set-wrap">
-          <nav aria-label="Settings sections" className="set-nav">
+          <nav aria-label="Settings sections" className="set-nav" onKeyDown={walk}>
             {settingsSections.map((s) => (
-              <button key={s} aria-current={s === section ? 'page' : undefined} className="set-tab" onClick={() => setSection(s)}>
+              <button key={s} aria-current={s === section ? 'page' : undefined} tabIndex={s === shown ? 0 : -1} className="set-tab" onClick={() => setSection(s)}>
                 <Icon d={sectionIcons[s]} />
                 <span style={fit(SETTINGS, s)}>{s}</span>
               </button>
@@ -145,7 +169,7 @@ export function Settings({page = 'General', seen, onClose}: {page?: string; seen
             <div className="view-scroll">
               <div className="set-body">
                 <SwitchState.Provider value={{flipped, flip}}>
-                  <Page seen={seen} />
+                  {Page ? <Page seen={seen} computerName={computerName} onApps={onApps} /> : <p className="set-empty">{shown} is not in BarkBot yet</p>}
                 </SwitchState.Provider>
               </div>
             </div>

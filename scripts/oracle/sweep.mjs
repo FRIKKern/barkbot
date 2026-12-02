@@ -40,6 +40,14 @@ for (const flag of ['--only', '--ids', '--settle', '--out', '--shots']) {
   if (value === undefined || value.startsWith('--')) { console.error(`sweep: ${flag} needs a value`); process.exit(1); }
   if (flag === '--settle' && !/^\d+$/.test(value)) { console.error(`sweep: --settle takes a whole number of ms, not "${value}"`); process.exit(1); }
 }
+// A flag the header does not list (--hover for --hovers) would be dropped and the sweep would capture
+// every recipe over fixtures/states/: refuse any argument that is not a listed flag or a valued flag's value.
+const VALUED = new Set(['--only', '--ids', '--settle', '--out', '--shots']);
+const SWITCHES = new Set(['--hovers', '--followups', '--views', '--settings-tabs', '--list', '--pin']);
+for (let i = 0; i < args.length; i++) {
+  if (VALUED.has(args[i])) { i++; continue; }
+  if (!SWITCHES.has(args[i])) { console.error(`sweep: unknown argument "${args[i]}" (see the header for the flags)`); process.exit(1); }
+}
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;
 // --ids a,b,c: several recipes by id (a re-capture after a Grok update takes the stale ones).
 const ids = args.includes('--ids') ? args[args.indexOf('--ids') + 1].split(',') : null;
