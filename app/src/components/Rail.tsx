@@ -4,6 +4,7 @@ import type {Scene} from './Shell'
 import {Icon} from './Composer'
 import {Face, type Looks} from './parts'
 import {Preview, Tooltip, useHover} from './tips'
+import {RailEdges} from './railEdges'
 
 // A working bot's tile says so in its name, last: "Oracle, Working", "Oracle, Unread activity,
 // Working" (traces say-hi, storage). Nothing else on the tile changes while it works.
@@ -22,6 +23,7 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
   const main = scene.bots.find((b) => b.main)
   const others = scene.bots.filter((b) => !b.main)
   const held = useCommandHeld()
+  const listRef = useRef<HTMLDivElement>(null)
   // ⌘1 on the main bot, ⌘2 on the first pinned bot, and so on (trace say-hi; only two bots captured).
   // Only ⌘1 to ⌘9: no key presses ⌘10, and it does not fit the hint box.
   const hint = (i: number) => (held && i < 9 ? `⌘${i + 1}` : undefined)
@@ -54,7 +56,7 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
         )}
       </div>
       <div className="rail-rule" />
-      <div className="rail-list" role="list" aria-label="Pinned Bots">
+      <div className="rail-list" role="list" aria-label="Pinned Bots" ref={listRef}>
         {others.map((b, i) => (
           <div role="listitem" key={b.id}>
             <Tile id={b.id} shown={shown(b)} label={busy(b.id, shown(b))} current={b.id === active} line={scene.previews?.[b.id]} onPick={onPick} unread={unread.includes(b.id)} hint={hint(main ? i + 1 : i)} stop={b.id === stop} looks={{shape: b.shape, colour: b.colour}}>
@@ -63,6 +65,7 @@ export function Rail({scene, onPick, working = [], unread = [], names = {}}: {sc
           </div>
         ))}
       </div>
+      <RailEdges list={listRef} unread={unread} bots={others.length} />
       <div className="rail-foot">
         <div className="rail-slot">
           <IconTip label="New Bot">
