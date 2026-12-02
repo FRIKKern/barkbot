@@ -73,6 +73,9 @@ const kids = [];
 const stop = () => kids.forEach((k) => { try { k.kill('SIGTERM'); } catch {} });
 process.on('exit', () => { stop(); try { rmSync(PROFILE, { recursive: true, force: true }); } catch {} });
 process.on('SIGINT', () => process.exit(130));
+// A cancelled CI job or a timeout wrapper sends SIGTERM: exit through the handler above too, so the app,
+// headless Chrome and its .cache profile go with it (Ctrl-C alone did before).
+process.on('SIGTERM', () => process.exit(143));
 
 let base = opt('url');
 if (!base) {
