@@ -61,10 +61,11 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, onPick, on
     },
     [],
   )
-  const play = (name: string) => {
+  // `again` says the same preview once more (a speed change) where a press on it would stop it.
+  const play = (name: string, again = false) => {
     const s = speech()
     if (!s || typeof SpeechSynthesisUtterance === 'undefined') return
-    if (playing === name) return stop()
+    if (playing === name && !again) return stop()
     s.cancel()
     const u = new SpeechSynthesisUtterance(`Hi, I'm ${name}.`)
     u.rate = speed
@@ -84,6 +85,17 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, onPick, on
     if (s.getVoices().length) say()
     else void voicesReady(s).then(say)
   }
+  // A speed change while a preview plays says it again at the new speed once the slider settles
+  // (250 ms with no further move); the button stays pressed. With nothing playing the slider only moves.
+  useEffect(() => {
+    const u = said.current
+    const name = playing
+    if (!u || !name) return
+    const t = setTimeout(() => {
+      if (said.current === u) play(name, true)
+    }, 250)
+    return () => clearTimeout(t)
+  }, [speed])
   // Open with the picked voice's row OPEN_AT under the grid's top, clamped at both ends.
   useLayoutEffect(() => {
     const g = grid.current
