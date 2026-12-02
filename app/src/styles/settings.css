@@ -7,6 +7,12 @@
 .set-tab[aria-current='page'] { background: var(--wash-08); }
 .set-tab .icon { width: 15px; height: 15px; flex: none; }
 .set-tab > span { display: block; }
+/* Under 700 pt wide the sidebar keeps only its icons, so the page keeps its room; each tab's name stays in it, unseen, as its label. */
+@media (max-width: 700px) {
+  .set-nav { width: 57px; padding: 16px 12px 0; }
+  .set-tab { position: relative; justify-content: center; padding: 0; }
+  .set-tab > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 .set-page { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
 /* Close dialog: 32 at 10 pt from the top right, an 18 pt slot, a 14 pt cross. */
 .set-close { width: 32px; height: 32px; color: var(--ink-64); line-height: 18px; }
