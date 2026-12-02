@@ -57,6 +57,7 @@ import { settingsOpens } from './lib/settings-opens.mjs';
 import { accountSupport } from './lib/account-support.mjs';
 import { settingsOpenApps } from './lib/settings-open-apps.mjs';
 import { settingsEmpty } from './lib/settings-empty.mjs';
+import { accountRows } from './lib/account-rows.mjs';
 import { viewsSmall } from './lib/views-small.mjs';
 import { settingsArrows } from './lib/settings-arrows.mjs';
 import { forcedColors } from './lib/forced-colors.mjs';
@@ -815,6 +816,10 @@ await settingsOpenApps({ check, precondition, ev, open, base, until, key, wait, 
 // ── Settings' Vault and Usage & billing show their own heading and a not-in-BarkBot-yet line ──
 console.log("Behaviour · Settings' Vault and Usage & billing show their own heading and a plain line");
 await settingsEmpty({ check, precondition, ev, open, base, until, key, wait, page });
+
+// ── The account menu's Weekly usage, Upgrade plan, Add account and Log out say they are not in BarkBot yet (lib/account-rows.mjs) ──
+console.log("Behaviour · Log out and Weekly usage in the account menu say they are not in BarkBot yet, the menu still open");
+await accountRows({ check, precondition, ev, open, base, until, key, wait });
 
 // ── On a window smaller than 900 x 666 Settings, Connect apps and Create new Bot keep inside it, Close reachable (lib/views-small.mjs) ──
 console.log('Behaviour · at 640x520 Settings, Connect apps and Create new Bot fit the window with Close inside it');

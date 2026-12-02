@@ -1,14 +1,15 @@
 // The two menus: Composer actions (opened by the composer's + button) and Account (opened by
 // the rail's account button). Measured on fixtures/states/oracle-{composer,account}-menu.json.
-// Attach files opens the sending composer's file chooser. Rows that would leave the app
-// (Teach a task, Log out ...) render 1:1 and do nothing yet (0005).
+// Attach files opens the sending composer's file chooser. Teach a task renders 1:1 and does nothing
+// yet (0005); the account menu's rows BarkBot has no page for say so under the row (AccountMenu).
 import {useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type Ref} from 'react'
 import {ATTACH_EVENT, Icon} from '../Composer'
 import {weeklyUsage} from './data'
 
-// `popup`: the row opens a submenu (its id, and whether it is open now).
-function Item({icon, label, trail, onPick, popup, rowRef, onKeyDown}: {icon: ReactNode; label: string; trail?: ReactNode; onPick?: () => void; popup?: {id: string; open: boolean}; rowRef?: Ref<HTMLDivElement>; onKeyDown?: (e: KeyboardEvent<HTMLDivElement>) => void}) {
-  return (
+// `popup`: the row opens a submenu (its id, and whether it is open now). `note`: one line under the
+// row, in a polite live region (outside the row, so the row's name stays its label).
+function Item({icon, label, trail, onPick, popup, rowRef, onKeyDown, note}: {icon: ReactNode; label: string; trail?: ReactNode; onPick?: () => void; popup?: {id: string; open: boolean}; rowRef?: Ref<HTMLDivElement>; onKeyDown?: (e: KeyboardEvent<HTMLDivElement>) => void; note?: string}) {
+  const row = (
     <div
       ref={rowRef}
       role="menuitem"
@@ -26,6 +27,15 @@ function Item({icon, label, trail, onPick, popup, rowRef, onKeyDown}: {icon: Rea
       </div>
       {trail}
     </div>
+  )
+  if (note === undefined) return row
+  return (
+    <>
+      {row}
+      <p className="menu-note" role="status" aria-live="polite">
+        {note}
+      </p>
+    </>
   )
 }
 
@@ -106,10 +116,14 @@ function SupportMenu({id, onBack, onPick}: {id: string; onBack: () => void; onPi
 // 1.2.3 (oracle-account-menu): three groups, Upgrade plan under Weekly usage, Support's trail a
 // chevron, 228 wide. The oracle's Support says aria-haspopup="menu"; no capture shows its submenu,
 // so ours (SupportMenu) is our own. The Upgrade plan glyph is a stand-in. Settings and Get Grok Bot
-// for mobile open their dialogs (go); Support opens its submenu (a press, Enter or Right); every
-// other row closes the menu. Focus on another row of the menu closes the submenu.
+// for mobile open their dialogs (go); Support opens its submenu (a press, Enter or Right). Weekly
+// usage, Upgrade plan, Add account and Log out have no page in BarkBot: a press keeps the menu open
+// and says '<row> is not in BarkBot yet' under that row until the menu closes or another row is
+// picked (Log out only says so; nothing signs out). Focus on another row closes the submenu.
 export function AccountMenu({usage, onPick, onSettings, onMobile}: {usage?: string; onPick?: () => void; onSettings?: () => void; onMobile?: () => void}) {
   const [sub, setSub] = useState(false)
+  const [noted, setNoted] = useState<string | null>(null)
+  const dead = (label: string) => ({label, onPick: () => setNoted(label), note: noted === label ? `${label} is not in BarkBot yet` : undefined})
   const support = useRef<HTMLDivElement>(null)
   const subId = useId()
   const back = () => {
@@ -122,8 +136,7 @@ export function AccountMenu({usage, onPick, onSettings, onMobile}: {usage?: stri
         <div role="group" className="menu-group">
           <Item
             icon={<Icon d="M8 2.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM8 2.5V8l3.9 3.9" />}
-            label="Weekly usage"
-            onPick={onPick}
+            {...dead('Weekly usage')}
             trail={
               <span className="menu-trail">
                 {/* A scene's usage is placeholder words of the captured length (O2): marked so
@@ -134,7 +147,7 @@ export function AccountMenu({usage, onPick, onSettings, onMobile}: {usage?: stri
               </span>
             }
           />
-          <Item icon={<Icon d="M8 2.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM8 10.75v-5.5M5.75 7.5L8 5.25l2.25 2.25" />} label="Upgrade plan" onPick={onPick} />
+          <Item icon={<Icon d="M8 2.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM8 10.75v-5.5M5.75 7.5L8 5.25l2.25 2.25" />} {...dead('Upgrade plan')} />
         </div>
         <div role="group" className="menu-group">
           <Item
@@ -147,7 +160,10 @@ export function AccountMenu({usage, onPick, onSettings, onMobile}: {usage?: stri
             label="Support"
             rowRef={support}
             popup={{id: subId, open: sub}}
-            onPick={() => setSub(true)}
+            onPick={() => {
+              setNoted(null)
+              setSub(true)
+            }}
             onKeyDown={(e) => {
               if (e.key !== 'ArrowRight') return
               e.preventDefault()
@@ -170,10 +186,9 @@ export function AccountMenu({usage, onPick, onSettings, onMobile}: {usage?: stri
         <div role="group" className="menu-group">
           <Item
             icon={<Icon d="M6.5 3a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM2 13c.5-2.3 2.3-3.5 4.5-3.5s4 1.2 4.5 3.5M12.5 5.5v4M10.5 7.5h4" />}
-            label="Add account"
-            onPick={onPick}
+            {...dead('Add account')}
           />
-          <Item icon={<Icon d="M6.5 13.5h-3v-11h3M10.5 11L13.5 8l-3-3M13.5 8h-7" />} label="Log out" onPick={onPick} />
+          <Item icon={<Icon d="M6.5 13.5h-3v-11h3M10.5 11L13.5 8l-3-3M13.5 8h-7" />} {...dead('Log out')} />
         </div>
       </div>
       {sub && <SupportMenu id={subId} onBack={back} onPick={onPick} />}
