@@ -16,6 +16,10 @@ const COMMIT = /https?:\/\/(?:www\.)?github\.com\/([A-Za-z0-9-]+)\/([A-Za-z0-9._
 // a URL, and not a bare #123 (no repo to open it in).
 const REF = /(?<![\w./:@#-])([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)#(\d+)(?![\w-])/g
 
+// Whether a link is one Open work lists (a pull request, issue or commit), so Library (links.ts)
+// does not list it again.
+export const isWork = (url: string) => new RegExp(`^(?:${WORK.source})`, 'i').test(url) || new RegExp(`^(?:${COMMIT.source})`, 'i').test(url)
+
 // Later replies first, and within a reply its last link or ref first; one named again keeps its
 // newest place only. The bot's replies only: a link the person typed is not the bot's work. An
 // issue's label says "issue" so it never reads like a pull request. A short ref does not say which
