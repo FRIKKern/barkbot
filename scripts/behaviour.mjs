@@ -55,6 +55,7 @@ import { settingsOpens } from './lib/settings-opens.mjs';
 import { accountSupport } from './lib/account-support.mjs';
 import { settingsOpenApps } from './lib/settings-open-apps.mjs';
 import { settingsEmpty } from './lib/settings-empty.mjs';
+import { viewsSmall } from './lib/views-small.mjs';
 import { settingsArrows } from './lib/settings-arrows.mjs';
 import { forcedColors } from './lib/forced-colors.mjs';
 import { connectFilter } from './lib/connect-filter.mjs';
@@ -799,6 +800,10 @@ await settingsOpenApps({ check, precondition, ev, open, base, until, key, wait, 
 // ── Settings' Vault and Usage & billing show their own heading and a not-in-BarkBot-yet line ──
 console.log("Behaviour · Settings' Vault and Usage & billing show their own heading and a plain line");
 await settingsEmpty({ check, precondition, ev, open, base, until, key, wait, page });
+
+// ── On a window smaller than 900 x 666 Settings, Connect apps and Create new Bot keep inside it, Close reachable (lib/views-small.mjs) ──
+console.log('Behaviour · at 640x520 Settings, Connect apps and Create new Bot fit the window with Close inside it');
+await viewsSmall({ check, precondition, ev, open, base, until, wait, page });
 
 // ── Settings' sidebar answers Up, Down, Home and End and keeps one Tab stop (lib/settings-arrows.mjs) ──
 console.log("Behaviour · Settings' sidebar sections answer Up, Down, Home and End");

@@ -4,8 +4,8 @@
 /* A neutral placeholder for what the fixture keeps only as a length (owner data, counts, copy). */
 .ph { display: inline-block; vertical-align: middle; border-radius: 4px; background: var(--wash-08); }
 
-/* ── Shared: 900 x 666 centred, 1 pt border, over the scrim (overlays.css) ── */
-.view { position: fixed; z-index: 31; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 900px; height: 666px; border: 1px solid var(--wash-10); border-radius: 14px; font-size: 13px; letter-spacing: normal; color: var(--ink); overflow: hidden; display: flex; flex-direction: column; }
+/* ── Shared: 900 x 666 centred, 1 pt border, over the scrim (overlays.css); a smaller window keeps it 16 pt in, its page scrolling ── */
+.view { position: fixed; z-index: 31; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 900px; height: 666px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); border: 1px solid var(--wash-10); border-radius: 14px; font-size: 13px; letter-spacing: normal; color: var(--ink); overflow: hidden; display: flex; flex-direction: column; }
 .view-close { position: absolute; z-index: 1; top: 10px; right: 10px; border-radius: 9999px; display: grid; place-items: center; }
 .view-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 .view-scroll::-webkit-scrollbar { display: none; }
