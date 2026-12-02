@@ -23,8 +23,9 @@ export type Bubble = {
   /** Text files and PDFs sent with the message, by name and size: shown as a file card above its words.
    *  `id`: Barkpark's attachment id, so the card opens the file (a gate scene's cards have none). */
   files?: {id?: string; name: string; size: string}[]
-  /** A question the person answered, shown as its card in place of a bubble (gate scenes; the live page clears an ask once answered). */
-  answered?: {question: string; letter: string; label: string}
+  /** A question the person answered, shown as its card in place of a bubble. `decision`: an Allow or
+   *  Deny answered instead (`question` is what was asked, as "run a command"; `detail` its first line). */
+  answered?: {question: string; letter: string; label: string; decision?: 'allow' | 'deny'; detail?: string | null}
   /** When the message was written (ISO): Barkpark's inserted_at for a stored row, the page's clock for
    *  one it shows before its row comes. The transcript draws a time row by it (Transcript.tsx laterRow). */
   at?: string
@@ -150,6 +151,15 @@ function answeredCards(questions: Question[], answers: Record<string, unknown>):
 // Each answered card is keyed by its ask and its place, so the live answer and Barkpark's stored
 // row of it (replayed on every stream open) are one card, never two.
 const answeredBubbles = (id: string, cards: NonNullable<Bubble['answered']>[], at: string): Bubble[] => cards.map((c, i) => ({key: `answered-${id}-${i}`, role: 'assistant', text: '', answered: c, at}))
+// An Allow or Deny answered: one card keyed by its ask, so the live answer and Barkpark's stored row
+// of it (replayed on every stream open) are one card, never two.
+const decidedBubble = (ask: Ask, decision: 'allow' | 'deny', at: string): Bubble => ({
+  key: `decided-${ask.id}`,
+  role: 'assistant',
+  text: '',
+  answered: {question: ask.what, letter: '', label: '', decision, detail: ask.detail?.split('\n').find((l) => l.trim())?.trim() ?? null},
+  at,
+})
 const withNew = (all: Bubble[], more: Bubble[]) => {
   const fresh = more.filter((b) => !all.some((x) => x.key === b.key))
   return fresh.length ? [...all, ...fresh] : all
@@ -266,7 +276,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
   const [working, setWorking] = useState<Working>(null)
   const [error, setError] = useState<string | null>(null)
   const [ask, setAsk] = useState<Ask | null>(null)
-  const answered = useRef<{id: string; cards: NonNullable<Bubble['answered']>[]} | null>(null) // an answer given, until its card goes
+  const answered = useRef<{id: string; cards: NonNullable<Bubble['answered']>[]; decided?: Bubble; sure?: boolean} | null>(null) // an answer given, until its card goes
   const [ready, setReady] = useState(false) // the live stream is open: a send now cannot miss its run
   const [stopped, setStopped] = useState(false) // the stream gave up for good: no send can be heard until a reload
   const text = useRef<string | null>(null) // the reply block being written, not shown until it ends
@@ -414,6 +424,13 @@ export function useConversation(sessionId: string | null, transport: Transport =
         if (cards.length) setBubbles((all) => withNew(all, answeredBubbles(meta.request_id as string, cards, at)))
         return
       }
+      // An Allow or Deny already answered: its card is back, where it was asked.
+      if ((m.role === 'approval' || m.role === 'plan') && (meta?.approval_status === 'allowed' || meta?.approval_status === 'denied') && typeof meta.request_id === 'string') {
+        const at = typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? m.inserted_at : new Date().toISOString()
+        const decided = decidedBubble(askOf(meta.request_id, String(meta.tool_name ?? 'a tool'), meta.input), meta.approval_status === 'allowed' ? 'allow' : 'deny', at)
+        setBubbles((all) => withNew(all, [decided]))
+        return setAsk((a) => (a?.stored && a.id === meta.request_id ? null : a))
+      }
       if (['approval', 'plan', 'question'].includes(m.role) && meta?.approval_status === 'pending' && typeof meta.request_id === 'string')
         setAsk((a) => (a && !a.stored ? a : {...askOf(meta.request_id, String(meta.tool_name ?? 'a tool'), meta.input), stored: true}))
     }
@@ -534,8 +551,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
           return setAsk(askOf(String(ev.approval_id), String(ev.native?.tool_name ?? 'a tool'), ev.native?.input))
         }
         case 'control_completed':
-          // The bot's computer has the answer: the card goes, the turn goes on.
-          if (ev.native?.operation === 'answer_approval') setAsk(null)
+          // The bot's computer has the answer: the card goes, the turn goes on. An Allow or Deny
+          // given here is now sure, so its answered card takes the ask's place.
+          if (ev.native?.operation !== 'answer_approval') return
+          if (answered.current) answered.current.sure = true
+          setAsk(null)
           return
         case 'turn_completed':
         case 'turn_interrupted': {
@@ -713,12 +733,16 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const id = ask.id
       setAsk((a) => (a?.id === id ? {...a, answering: decision} : a))
       setError(null)
+      // Its answered card, ready for when the bot's computer confirms it (control_completed): set
+      // before the reply, since the confirmation can come over the stream first.
+      answered.current = {id, cards: [], decided: decidedBubble(ask, decision, '')}
       try {
         const r = (await transport.answer(sessionId, id, decision)) as {unsure?: string} | undefined
         if (typeof r?.unsure !== 'string') return
         setAsk((a) => (a?.id === id ? {...a, answering: null} : a))
         setError(mayHaveReached(r.unsure))
       } catch (e) {
+        if (answered.current?.id === id) answered.current = null
         setAsk((a) => (a?.id === id ? {...a, answering: null} : a))
         setError(`Your answer did not reach the bot: ${e instanceof Error ? e.message : String(e)}`)
       }
@@ -757,6 +781,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
     const done = answered.current
     if (!done || ask?.id === done.id) return
     answered.current = null
+    // An Allow or Deny shows only once the bot's computer confirmed it, not when its turn ended or failed.
+    if (done.decided) {
+      if (done.sure) setBubbles((all) => withNew(all, [{...done.decided!, at: new Date().toISOString()}]))
+      return
+    }
     if (done.cards.length) setBubbles((all) => withNew(all, answeredBubbles(done.id, done.cards, new Date().toISOString())))
   }, [ask])
 

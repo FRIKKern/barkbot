@@ -37,6 +37,10 @@
 .qcard .ask-buttons { margin: 0; padding: 0 16px 14px; align-items: center; }
 /* Not read on the oracle: beside a grey Send, how many questions still need a choice. */
 .ask-missing { margin: 0; font-size: 13px; line-height: 18px; color: var(--ink-54); }
+/* Not read on the oracle: an Allow or Deny answered, one row; its detail's first line muted, cut to one line. */
+.decided-box { padding: 10px 16px; }
+.decided-what { margin: 0; font-size: 14px; line-height: 20px; letter-spacing: 0.14px; color: var(--ink); }
+.decided-detail { margin: 0; font-size: 13px; line-height: 18px; color: var(--ink-54); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* What a message carries sits in a row of its own above its bubble, 2 above it (oracle-file-sent:
    card 442-514, bubble 518; -pictures-sent: tiles 398-554, bubble 558); the bubble stays round. */
