@@ -58,7 +58,8 @@ process.on('SIGINT', () => process.exit(130));
 // headless Chrome and its .cache profile go with it (Ctrl-C alone did before).
 process.on('SIGTERM', () => process.exit(143));
 
-let base = opt('url');
+// One trailing slash off --url, so http://localhost:3170/ does not ask for //gate/… (a 404 read as 'no scene yet').
+let base = opt('url')?.replace(/\/$/, '') ?? null;
 if (!base) {
   base = `http://localhost:${APP_PORT}`;
   // Measure only the app this run started: a busy port could be anything.
