@@ -137,6 +137,12 @@ for (const f of stateFiles) {
   if (!s) fail(`gate: no Gate A run for ${id}: run npm run gate`);
   else if (!s.cases) fail(`gate: the Gate A run for ${id} checked nothing`);
 }
+// ...and no Gate A record is left for a state that is no longer captured (removed or renamed), as Gate B
+// does for its traces below, so no stale score is read as current.
+for (const f of readdirSync(path('parity', 'gate-a')).filter((x) => x.endsWith('.json'))) {
+  rule('gate records', 1);
+  if (!stateFiles.includes(f)) fail(`parity/gate-a/${f} has no captured state in fixtures/states: remove it`);
+}
 
 // 7b. Gate B: every turn trace names its oracle version; each one Gate B judges has a recorded
 // run that checked something; no record is left for a trace it no longer judges (superseded by a
