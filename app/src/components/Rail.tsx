@@ -8,6 +8,7 @@ import {RailEdges} from './railEdges'
 import {useTileMenu} from './TileMenu'
 import {useHidden} from '../chat/hidden'
 import {useHasWords} from '../chat/drafts'
+import {arrange, setRailOrder, useRailOrder} from '../chat/railOrder'
 
 // A working bot's tile says so in its name, last: "Oracle, Working", "Oracle, Unread activity,
 // Working" (traces say-hi, storage). Nothing else on the tile changes while it works.
@@ -28,7 +29,9 @@ export function Rail({scene, onPick, onRename, working = [], unread = [], names 
   // A bot switched off in Settings > General > Bots in the rail has no tile and no ⌘ digit; its
   // unread activity shows as a dot on the account button instead (chat/hidden.ts).
   const hidden = useHidden()
-  const others = scene.bots.filter((b) => !b.main && !hidden.includes(b.id))
+  // The pinned bots in the order kept in this browser (chat/railOrder.ts); ⌘ digits, Up and Down follow it.
+  const pinned = arrange(scene.bots.filter((b) => !b.main), useRailOrder())
+  const others = pinned.filter((b) => !hidden.includes(b.id))
   const hiddenUnread = scene.bots.some((b) => !b.main && hidden.includes(b.id) && unread.includes(b.id))
   const held = useCommandHeld()
   const listRef = useRef<HTMLDivElement>(null)
@@ -42,7 +45,43 @@ export function Rail({scene, onPick, onRename, working = [], unread = [], names 
   // the rail in one step. Down and Up move the focus to the next and previous tile, Home and End to
   // the first and last, no wrap; they open nothing. Enter or Space opens the focused bot as a press does.
   const stop = order.includes(active) ? active : order[0]
+  // Option+Up or Option+Down on a pinned tile, or a drag onto another, moves that bot to the other's
+  // place (before it going up, after it going down); the Main Bot stays first. A screen reader hears
+  // the new place. Not captured on the oracle.
+  const [said, setSaid] = useState('')
+  const [drag, setDrag] = useState<{id: string; over?: string} | null>(null)
+  const refocus = useRef<string | null>(null)
+  const move = (id: string, target: string) => {
+    const ids = pinned.map((b) => b.id)
+    const from = ids.indexOf(id)
+    const to = ids.indexOf(target)
+    const bot = pinned[from]
+    if (!bot || to < 0 || from === to) return false
+    ids.splice(from, 1)
+    ids.splice(to, 0, id)
+    setRailOrder(ids)
+    const place = ids.filter((x) => !hidden.includes(x)).indexOf(id) + 1
+    setSaid(`${shown(bot)} moved to ${place} of ${others.length} in Pinned Bots`)
+    return true
+  }
+  // React moves the tile's node to its new place; the focus is put back on it if that dropped it.
+  useEffect(() => {
+    const id = refocus.current
+    if (!id) return
+    refocus.current = null
+    const tile = [...(listRef.current?.querySelectorAll<HTMLElement>('[data-bot]') ?? [])].find((d) => d.dataset.bot === id)?.querySelector<HTMLButtonElement>('.rail-tile')
+    if (tile && document.activeElement !== tile) tile.focus()
+  })
   const walk = (e: ReactKeyboardEvent<HTMLElement>) => {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.nativeEvent.isComposing && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      const id = (e.target as HTMLElement).closest<HTMLElement>('.rail-list [data-bot]')?.dataset.bot
+      if (!id) return
+      e.preventDefault()
+      const at = others.findIndex((b) => b.id === id)
+      const next = others[e.key === 'ArrowUp' ? at - 1 : at + 1]
+      if (next && move(id, next.id)) refocus.current = id
+      return
+    }
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.nativeEvent.isComposing) return
     const tiles = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('.rail-tile:not(.rail-me)')]
     const at = tiles.indexOf(e.target as HTMLButtonElement)
@@ -66,12 +105,39 @@ export function Rail({scene, onPick, onRename, working = [], unread = [], names 
       <div className="rail-rule" />
       <div className="rail-list" role="list" aria-label="Pinned Bots" ref={listRef}>
         {others.map((b, i) => (
-          <div role="listitem" key={b.id}>
+          <div
+            role="listitem"
+            key={b.id}
+            data-bot={b.id}
+            draggable
+            className={drag?.id === b.id ? 'rail-dragged' : drag?.over === b.id ? (others.findIndex((x) => x.id === drag?.id) > i ? 'rail-drop-before' : 'rail-drop-after') : undefined}
+            onDragStart={(e) => {
+              e.dataTransfer.effectAllowed = 'move'
+              e.dataTransfer.setData('application/x-barkbot-bot', b.id)
+              setDrag({id: b.id})
+            }}
+            onDragOver={(e) => {
+              if (!drag) return
+              e.preventDefault()
+              e.dataTransfer.dropEffect = 'move'
+              if (drag.over !== b.id) setDrag({id: drag.id, over: b.id})
+            }}
+            onDrop={(e) => {
+              if (!drag) return
+              e.preventDefault()
+              move(drag.id, b.id)
+              setDrag(null)
+            }}
+            onDragEnd={() => setDrag(null)}
+          >
             <Tile id={b.id} shown={shown(b)} label={busy(b.id, shown(b))} current={b.id === active} line={scene.previews?.[b.id]} when={scene.previewTimes?.[b.id]} working={working.includes(b.id)} onPick={onPick} onRename={onRename} unread={unread.includes(b.id)} hint={hint(main ? i + 1 : i)} stop={b.id === stop} looks={{shape: b.shape, colour: b.colour}}>
               <Face size={34} shape={b.shape} colour={b.colour} />
             </Tile>
           </div>
         ))}
+      </div>
+      <div className="sr-only rail-said" aria-live="polite">
+        {said}
       </div>
       <RailEdges list={listRef} unread={unread} bots={others.length} />
       <div className="rail-foot">
