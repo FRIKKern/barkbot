@@ -5,6 +5,7 @@ import type {Answers, Ask, Bubble, Working} from '../chat/useConversation'
 import {filler} from '../chat/turn'
 import {AnsweredCard, FileCard, PictureTiles, QuestionCard, scenePictureName} from './Cards'
 import {numberSame} from './fileNumbers'
+import {highlight} from './highlight'
 
 /** A message as lengths only (O2): what a gate scene holds (gate/transcripts.ts). */
 export type SceneBubble = {role: 'user' | 'assistant'; paras: {len: number; height?: number; marks?: {tag: 'strong' | 'code'; len: number}[]}[]}
@@ -210,7 +211,8 @@ export function blocks(text: string): Block[] {
 
 // A reply's code block, with a Copy button at its top right, shown on hover or focus (styles/transcript.css):
 // a press puts the block's own text on the clipboard (no fences, newlines kept) and reads Copied for 2 s.
-// A fence's language word ("```ts") shows as a muted caption at its top left, never copied.
+// A fence's language word ("```ts") shows as a muted caption at its top left, never copied, and colours
+// the block's keywords, strings, numbers and comments when it is one highlight.ts knows.
 // A block wider than the bubble takes the keyboard focus (arrow keys scroll it); one that fits stays out of the tab order.
 /** How long a turn has been going: '12s', '1m 05s'. */
 export const elapsed = (ms: number) => {
@@ -274,7 +276,7 @@ function CodeBlock({text, lang}: {text: string; lang?: string}) {
     <div className="code-box" data-lang={lang}>
       {lang && <span className="code-lang">{lang}</span>}
       <pre ref={pre} {...(wide ? {tabIndex: 0, 'aria-label': 'Code'} : {})}>
-        <code>{text}</code>
+        <code>{highlight(text, lang)}</code>
       </pre>
       <button type="button" className="code-copy" aria-label="Copy code" onClick={copy}>
         {copied ? 'Copied' : 'Copy'}
