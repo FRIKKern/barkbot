@@ -1,5 +1,5 @@
 // The details panel (aside "Conversation details", 720..1040): the bot, its tabs, and the
-// Activity cards: Suggested, Computer, Voice chat, and Open work (the pull requests the bot linked). Library lists the conversation's pictures,
+// Activity cards: Suggested, Computer, Voice chat, Open work (the pull requests the bot linked), and Turns (Turns.tsx). Library lists the conversation's pictures,
 // files and the web pages the bot linked (newest first, by name) or its empty state, and has a Search button in its header (1.3.0)
 // and, while it holds a picture or file, Download all (one zip of them, chat/zip.ts).
 // Grok 1.2.3 (decision 0010): Suggested holds Create a routine only (Add to Slack is gone), and
@@ -11,6 +11,8 @@ import type {Bubble} from '../chat/useConversation'
 import {opened} from './Transcript'
 import {numberSame} from './fileNumbers'
 import {openWork} from '../chat/openWork'
+import type {ToolCall} from '../chat/turns'
+import {Turns} from './Turns'
 import {zip, type ZipEntry} from '../chat/zip'
 import {linksIn} from '../chat/links'
 import {OpenViewer} from './Viewer'
@@ -27,7 +29,7 @@ import {Tooltip, useHover} from './tips'
 // (the live page's kept pref; a gate scene passes neither, so every captured state keeps the card).
 // `resize`: the panel's width as Shell holds it, how a drag or key on the left edge sets it, and
 // whether a drag is on (no transition then). Without it no edge is drawn.
-export function Details({scene, name, between, onRename, onClose, resize, bubbles = [], picture, suggestedHidden, onHide}: {scene: Scene; resize?: {width: number; set: (w: number) => void; drag: (on: boolean) => void}; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; bubbles?: Bubble[]; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
+export function Details({scene, name, between, onRename, onClose, resize, bubbles = [], tools, picture, suggestedHidden, onHide}: {scene: Scene; resize?: {width: number; set: (w: number) => void; drag: (on: boolean) => void}; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; bubbles?: Bubble[]; tools?: ToolCall[]; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
   const active = scene.active ?? ''
   const openBot = scene.bots.find((b) => b.id === active)
   const view = useContext(OpenViewer)
@@ -323,6 +325,7 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
                 </Section>
               )
             })()}
+            <Turns bubbles={bubbles} tools={tools} />
           </div>
         )}
       </div>

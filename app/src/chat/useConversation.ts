@@ -6,6 +6,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {answerApproval, answerQuestion, sendMessage, uploadAttachment, type AttachmentRef} from './api'
 import {NOT_OWN} from './notOwn'
+import {noteTool, toolsOf} from './turns'
 
 export type Bubble = {
   key: string
@@ -468,7 +469,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       if (f.type === 'stream_event') {
         const ev = f.event as Frame
         if (ev.type === 'content_block_start' && ev.content_block?.type === 'text') (text.current = ''), show('Typing…')
-        else if (ev.type === 'content_block_start' && ev.content_block?.type === 'tool_use') show(toolLabel(ev.content_block.name, undefined))
+        else if (ev.type === 'content_block_start' && ev.content_block?.type === 'tool_use') (noteTool(sessionId, ev.content_block.name, ev.content_block.id), show(toolLabel(ev.content_block.name, undefined)))
         else if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && text.current !== null) text.current += ev.delta.text
         else if (ev.type === 'content_block_stop' && text.current !== null) {
           const t = text.current.trim()
@@ -478,7 +479,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         return
       }
       if (f.type === 'assistant') {
-        for (const c of (f.message?.content ?? []) as Frame[]) if (c.type === 'tool_use') show(toolLabel(c.name, c.input))
+        for (const c of (f.message?.content ?? []) as Frame[]) if (c.type === 'tool_use') noteTool(sessionId, c.name, c.id), show(toolLabel(c.name, c.input))
         return
       }
       if (f.type === 'result') {
@@ -551,7 +552,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         case 'item_started': {
           const it = ev.native?.params?.item
           part()
-          if (it?.type !== 'text' && typeof it?.name === 'string') show(toolLabel(it.name, it.input))
+          if (it?.type !== 'text' && typeof it?.name === 'string') noteTool(sessionId, it.name, it.id), show(toolLabel(it.name, it.input))
           return
         }
         case 'item_completed': {
@@ -823,5 +824,5 @@ export function useConversation(sessionId: string | null, transport: Transport =
   const picture = useCallback((id: string) => (sessionId && transport.picture ? transport.picture(sessionId, id) : null), [sessionId, transport])
 
   const retry = failed !== null && error === failed ? sendAgain : undefined
-  return {bubbles, working, botState, error, ready, stopped, send, retry, giveBack, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
+  return {bubbles, tools: toolsOf(sessionId), working, botState, error, ready, stopped, send, retry, giveBack, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
 }

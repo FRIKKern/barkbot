@@ -115,3 +115,7 @@ a.library-item { text-decoration: none; }
 .who-face:hover .who-pencil .icon, .who-face[data-editing] .who-pencil .icon { opacity: 1; }
 .lib-download { right: auto; left: 56px; } /* Download all, beside Search (ours: not on the oracle) */
 .library-note { margin: 0 0 8px; padding: 0 16px; font-size: 13px; line-height: 18px; color: var(--ink-54); }
+/* Activity's Turns card (Turns.tsx): one block per turn, its time and length, what was asked, its tools. */
+.turn { display: flex; flex-direction: column; padding: 6px 12px; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
+.turn > * { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.turn-when, .turn-tools { color: var(--ink-66); font-size: 12px; line-height: 16px; }
