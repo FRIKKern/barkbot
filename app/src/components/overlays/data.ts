@@ -193,13 +193,18 @@ export const appSections: AppSection[] = [
 ]
 export const labelledConnect = new Set(['1Password'])
 
-// The sections left by a query (any part of an app's name, line or category, case aside, so 'mac'
-// lists This Mac's apps) and a category (All keeps every app); a section with no app left is
-// dropped. All with an empty query is the capture.
+// The sections left by a query and a category (All keeps every app); a section with no app left is
+// dropped. The query is split into words and an app is kept when every word is part of its name,
+// line or category, in any order, case and accents aside: 'mac' lists This Mac's apps, 'cal google'
+// Google Calendar, 'cafe' would find 'Café'. All with an empty query is the capture.
+const fold = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 export function filterSections(sections: AppSection[], query: string, category: string): AppSection[] {
-  const q = query.trim().toLowerCase()
-  const holds = (a: App) => [a.name, a.desc ?? '', a.category].some((t) => t.toLowerCase().includes(q))
-  const keep = (a: App) => (category === 'All' || a.category === category) && (!q || holds(a))
+  const words = fold(query).split(/\s+/).filter(Boolean)
+  const holds = (a: App) => {
+    const texts = [a.name, a.desc ?? '', a.category].map(fold)
+    return words.every((w) => texts.some((t) => t.includes(w)))
+  }
+  const keep = (a: App) => (category === 'All' || a.category === category) && (!words.length || holds(a))
   return sections.map((s) => ({...s, apps: s.apps.filter(keep)})).filter((s) => s.apps.length > 0)
 }
 
