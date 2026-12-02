@@ -77,6 +77,7 @@
 .avatar-tabs { display: flex; gap: 2px; }
 .avatar-tab { height: 26px; padding: 0 8px; border-radius: 9999px; color: var(--ink-66); }
 .avatar-tab[aria-selected='true'] { background: var(--wash-04); color: var(--ink); }
+.avatar-actions { display: flex; gap: 4px; }
 .avatar-reset { height: 22px; margin-top: 2px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; color: var(--ink-66); }
 .avatar-body { padding: 12px; }
 .avatar-failed { margin: 8px 0 0; color: var(--ink-66); }
