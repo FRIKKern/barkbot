@@ -93,6 +93,34 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, 
     },
     [],
   )
+  // Each name's system voice on this computer (systemVoice, after voicesReady): "Samantha · en-US", or
+  // "sounds like Aurora" when an earlier name lands on the same voice. No speech synthesis, or no voices: none.
+  const [system, setSystem] = useState<Record<string, {text: string; alike: boolean}> | null>(null)
+  useEffect(() => {
+    const s = speech()
+    if (!s) return
+    let live = true
+    const read = () => {
+      if (!live || !s.getVoices().length) return
+      const tag = language ? languageTags[language] : undefined
+      const first = new Map<string, string>()
+      const lines: Record<string, {text: string; alike: boolean}> = {}
+      for (const [name] of voices) {
+        const v = systemVoice(s, name, tag)
+        if (!v) return
+        const key = v.voiceURI || `${v.name} ${v.lang}`
+        const earlier = first.get(key)
+        if (!earlier) first.set(key, name)
+        lines[name] = earlier ? {text: `sounds like ${earlier}`, alike: true} : {text: `${v.name} · ${v.lang}`, alike: false}
+      }
+      setSystem(lines)
+    }
+    if (s.getVoices().length) read()
+    else void voicesReady(s).then(read)
+    return () => {
+      live = false
+    }
+  }, [language])
   // `again` says the same preview once more (a speed change) where a press on it would stop it.
   const play = (name: string, again = false) => {
     const s = speech()
@@ -206,11 +234,12 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, 
                 role="radio"
                 aria-checked={name === voice}
                 tabIndex={name === voice ? 0 : -1}
-                className="voice-card"
+                className={system?.[name] ? 'voice-card has-system' : 'voice-card'}
                 onClick={() => pick(name)}
               >
                 <span className="voice-name">{name}</span>
                 <span className="voice-line">{line}</span>
+                {system?.[name] && <span className={system[name].alike ? 'voice-system alike' : 'voice-system'}>{system[name].text}</span>}
               </button>
               <div className="voice-top">
                 {markedVoices.has(name) && <span className="voice-mark" role="img" aria-hidden="true" />}

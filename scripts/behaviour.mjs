@@ -116,6 +116,7 @@ import { voicePreview } from './lib/voice-preview.mjs';
 import { voicePlaying } from './lib/voice-playing.mjs';
 import { speedReplay } from './lib/speed-replay.mjs';
 import { voicePreviewVoice } from './lib/voice-preview-voice.mjs';
+import { voiceSystemNames } from './lib/voice-system-names.mjs';
 import { voiceLanguage } from './lib/voice-language.mjs';
 import { dictateKeys } from './lib/dictate-keys.mjs';
 import { settingsApply } from './lib/settings-apply.mjs';
@@ -3737,6 +3738,9 @@ else {
 
   console.log('Behaviour · The first voice preview after a load speaks in the voice later ones use (a stub speechSynthesis with no voices until voiceschanged, the live page)');
   await voicePreviewVoice({ check, precondition, ev, open, base, page, wait, until, stub, host, session, freshStore });
+
+  console.log('Behaviour · Each Voice dialog card names the system voice its name takes here, and a name on an earlier one\'s voice says it sounds like it (a stub speechSynthesis, the live page)');
+  await voiceSystemNames({ check, precondition, ev, open, base, page, wait, until, stub, host, session, freshStore });
 
   console.log('Behaviour · Command+D starts and stops voice input, and held it listens until let go (a fake recognizer, the live page)');
   await dictateKeys({ check, precondition, ev, open, base, page, wait, until, stub, clearPrompt, host, session, freshStore });
