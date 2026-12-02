@@ -11,6 +11,7 @@ import {shrink} from '../chat/shrink'
 import {svgPicture} from '../chat/svg-picture'
 import {QUOTE_EVENT, quoted} from './QuoteSelection'
 import {addSent, sentList} from '../chat/sent-history'
+import {dictated} from '../chat/dictation-words'
 
 export type {Picture, WaitingFile} from './Attachments'
 const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
@@ -443,6 +444,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
     const spoken = document.createTextNode('')
     ;(into ?? (fresh as HTMLElement)).appendChild(spoken)
     let placed = !!into
+    const after: HTMLElement[] = [] // the paragraphs a spoken line break made
     const r = new Rec()
     r.continuous = true
     r.interimResults = true
@@ -456,7 +458,21 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
         placed = true
       }
       if (!el.contains(spoken)) return // the words were sent or taken out meanwhile
-      spoken.data = heard ? gap + heard : ''
+      // Spoken marks in English (dictation-words.ts); each line break is one more paragraph after it.
+      const [first, ...more] = dictated(heard, r.lang)
+      spoken.data = first ? gap + first : ''
+      more.forEach((words, i) => {
+        let p = after[i]
+        if (!p) {
+          p = after[i] = document.createElement('p')
+          const before = after[i - 1] ?? (spoken.parentNode === el ? null : (spoken.parentNode as HTMLElement | null))
+          if (before) before.after(p)
+          else el.append(p)
+        }
+        if (words) p.textContent = words
+        else p.replaceChildren(document.createElement('br'))
+      })
+      after.splice(more.length).forEach((p) => p.remove())
       setDraft(!!el.innerText.trim())
       setWords(read(el))
     }
