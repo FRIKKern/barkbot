@@ -6,6 +6,7 @@ import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'reac
 import {Keys, Tooltip, useHover} from './tips'
 import {Attachments, type Picture, type WaitingFile} from './Attachments'
 import {fileSize} from '../chat/useConversation'
+import {QUOTE_EVENT, quoted} from './QuoteSelection'
 
 export type {Picture, WaitingFile} from './Attachments'
 const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
@@ -360,6 +361,31 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
       window.removeEventListener('keyup', up)
     }
   }, [])
+  // A Quote press on a reply's words (QuoteSelection.tsx): they go after what is typed as a paragraph
+  // of '> ' lines, then an empty paragraph with the caret in it, and the focus comes here to answer.
+  // Only the box that sends takes them (never the picture viewer's).
+  const quoting = !!onSend && !disabled && !wordsOnly
+  useEffect(() => {
+    if (!quoting) return
+    const take = (e: Event) => {
+      const el = box.current
+      const lines = quoted(String((e as CustomEvent).detail ?? ''))
+      if (!el || !lines.length) return
+      const quote = document.createElement('p')
+      lines.forEach((l, i) => quote.append(...(i ? [document.createElement('br')] : []), l))
+      const answer = document.createElement('p')
+      answer.append(document.createElement('br'))
+      if (el.innerText.trim()) el.append(quote, answer)
+      else el.replaceChildren(quote, answer)
+      setDraft(true)
+      setWords(read(el))
+      el.focus()
+      window.getSelection()?.collapse(answer, 0)
+      el.scrollTop = el.scrollHeight
+    }
+    window.addEventListener(QUOTE_EVENT, take)
+    return () => window.removeEventListener(QUOTE_EVENT, take)
+  }, [quoting])
   const startVoice = () => {
     const el = box.current
     if (!el || !onSend || disabled) return

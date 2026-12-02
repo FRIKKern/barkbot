@@ -123,6 +123,7 @@ import { copyCode } from './lib/copy-code.mjs';
 import { codeColours } from './lib/code-colours.mjs';
 import { touchCopy } from './lib/touch-copy.mjs';
 import { copyNoNames } from './lib/copy-no-names.mjs';
+import { quoteSelection } from './lib/quote-selection.mjs';
 import { jumpLatest } from './lib/jump-latest.mjs';
 import { printAll } from './lib/print-all.mjs';
 import { lineOverJump } from './lib/line-over-jump.mjs';
@@ -1965,6 +1966,7 @@ else {
   await codeColours({ check, precondition, ev, open, base, until, stub });
   await touchCopy({ check, precondition, ev, open, base, until, wait, stub, page });
   await copyNoNames({ check, precondition, ev, open, base, until, stub });
+  await quoteSelection({ check, precondition, ev, open, base, until, wait, click, stub });
   await replyNotify({ check, precondition, ev, open, base, until, wait, stub, say, page });
   await notifyCloseFocus({ check, precondition, ev, open, base, until, wait, stub, say, page });
   await askNotifyFocus({ check, precondition, ev, open, base, until, wait, stub, say, page });
