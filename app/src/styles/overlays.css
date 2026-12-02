@@ -98,3 +98,16 @@
 .pill.primary:enabled { background: var(--ink); color: rgb(18 18 18); box-shadow: color(srgb 0.0705882 0.0705882 0.0705882 / 0.15) 0 0 0 0.5px inset; }
 /* A menu, list or dialog that holds focus itself shows no ring (the oracle's capture has none). */
 .menu:focus, .dialog:focus, .view:focus, .listbox:focus { outline: none; }
+
+/* Keyboard shortcuts (Shortcuts.tsx, ours): placed and drawn as Get mobile's dialog is (mobile.css .mobile),
+   wider for two columns of rows, its list scrolling inside a window shorter than it. Close as Get mobile's. */
+.keys-sheet { position: fixed; z-index: 31; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 32px); background: var(--bg); border-radius: 14px; color: var(--ink); font-size: 13px; line-height: 18px; display: flex; flex-direction: column; }
+.keys-sheet:focus { outline: none; }
+.keys-sheet h2 { margin: 0; padding: 18px 48px 10px 20px; font-size: 15px; font-weight: 500; line-height: 20px; }
+.keys-body { overflow-y: auto; padding: 0 20px 18px; }
+.keys-group h3 { margin: 12px 0 4px; font-size: 12px; font-weight: 500; line-height: 16px; color: var(--ink-54); }
+.keys-group ul { margin: 0; padding: 0; list-style: none; }
+.keys-row { display: flex; gap: 12px; padding: 4px 0; }
+.keys-keys { flex: none; width: 112px; color: var(--ink-54); }
+.keys-sheet kbd { display: inline-block; min-width: 20px; padding: 0 5px; border-radius: 5px; background: var(--wash-08); color: var(--ink); font: inherit; text-align: center; }
+.keys-what { flex: 1; min-width: 0; }
