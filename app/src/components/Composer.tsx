@@ -107,11 +107,12 @@ const holds = (a: Held, b: Held) => a.text === b.text && sameAll(a.pictures, b.p
 /** `beside`: the line a send's line becomes while the box holds anything but what that send was
  *  (its words, pictures and files, exactly): Enter would then send something else.
  *  `onDraft`: told what the box holds when it goes (another bot picked), or null if it is empty.
- *  `onWords`: told the box's words each time they change ('' once sent or emptied). */
+ *  `onWords`: told the box's words each time they change ('' once sent or emptied).
+ *  `onWaiting`: told the waiting pictures and files each time they change (none once sent or emptied). */
 // `sendWithCmd` (Settings > General, Send with ⌘↵): Enter adds a line and Command+Enter sends.
 // `spellCheck` false (Check spelling while typing off): Prompt is not spell checked.
 // `wordsOnly` (the picture viewer's box): it sends words alone, so it takes no picture or file.
-export function Composer({placeholder, onSend, disabled, wordsOnly, start, beside, onDraft, onWords, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; wordsOnly?: boolean; start?: ComposerStart; beside?: (why: string) => string; onDraft?: (draft: ComposerStart | null) => void; onWords?: (words: string) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
+export function Composer({placeholder, onSend, disabled, wordsOnly, start, beside, onDraft, onWords, onWaiting, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; wordsOnly?: boolean; start?: ComposerStart; beside?: (why: string) => string; onDraft?: (draft: ComposerStart | null) => void; onWords?: (words: string) => void; onWaiting?: (pictures: Picture[], files: WaitingFile[]) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
   const box = useRef<HTMLDivElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState(!!start?.draft)
@@ -154,6 +155,15 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
     toldWords.current = words
     tellWords.current?.(words)
   }, [words])
+  // Each change of the waiting pictures and files, never the start's own, as for the words.
+  const toldWaiting = useRef({pictures, files})
+  const tellWaiting = useRef(onWaiting)
+  tellWaiting.current = onWaiting
+  useEffect(() => {
+    if (pictures === toldWaiting.current.pictures && files === toldWaiting.current.files) return
+    toldWaiting.current = {pictures, files}
+    tellWaiting.current?.(pictures, files)
+  }, [pictures, files])
   const said = refused && about && beside && !holds(about, {text: words, pictures, files}) ? beside(refused) : refused
   // Why the last pick was not all taken (a file refused, four at most). It is said beside a send's
   // line, never in its place: after a send with no answer that line is the only word that it may have

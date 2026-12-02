@@ -13,6 +13,7 @@ import {askWords, hush, speak} from '../chat/speak'
 import {loadSettings, saveSetting, type Prefs} from '../chat/settings'
 import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '../chat/voice'
 import {inOrder} from '../chat/in-order'
+import {keepWaiting, readWaiting} from '../chat/waiting-kept'
 import {languageTags} from '../components/overlays/data'
 import {barkpark, besideOthers, SAFE_AGAIN, useConversation, type BotState, type Outgoing, type Transport} from '../chat/useConversation'
 import {useFleet} from '../chat/useFleet'
@@ -196,8 +197,8 @@ type Started = {sessionId: string; startedAt: string}
 type HomeProps = {chat: Chat; previews: Record<string, string>; state: BotState; working: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: string | null; voice: Voice; voiceUnread?: string; onVoice: (botId: string, voice: Voice) => void}
 
 // Words typed but not sent, kept in this browser by bot id, so a reload or a restart finds them in
-// Prompt. Pictures and files are not kept: their bytes are stored only by a send. Blocked storage
-// changes nothing: the words are then kept for the page's life only, as before.
+// Prompt; the pictures and files waiting beside them are kept too (chat/waiting-kept.ts). Blocked
+// storage changes nothing: they are then kept for the page's life only, as before.
 const wordsKey = (botId: string) => `barkbot.draft.${botId}`
 function readWords(botId: string): string | null {
   try {
@@ -238,13 +239,20 @@ function Home({chat, previews, state, working, unread, onOpened, unsaved, onPick
   //   sending them again is safe)
   const [target, setTarget] = useState<string | null>(null)
   const leaving = target !== null
-  // This bot's stored words, read once after the page is up (the server has no storage). They start
-  // the box only when this page holds nothing of its own for it; the box then starts again with them.
-  const [stored, setStored] = useState<string | null>(null)
+  // This bot's stored words, pictures and files, read once after the page is up (the server has no
+  // storage). They start the box only when this page holds nothing of its own for it; the box then
+  // starts again with them, once (a second start would find the first one's words in `draft`).
+  const [stored, setStored] = useState<ComposerStart | null>(null)
   useEffect(() => {
     if (kept || draft) return
-    const words = readWords(chat.botId)
-    if (words) setStored(words)
+    let live = true
+    void readWaiting(chat.botId).then((w) => {
+      const words = readWords(chat.botId)
+      if (live && (words || w)) setStored({draft: words ?? undefined, pictures: w?.pictures, files: w?.files, focus: true})
+    })
+    return () => {
+      live = false
+    }
   }, [])
   const pendingPick = useRef<string | null>(null)
   const parked = useRef(false)
@@ -632,7 +640,7 @@ function Home({chat, previews, state, working, unread, onOpened, unsaved, onPick
           </div>
         )
       }
-      composer={<Composer placeholder={placeholderFor(name, convo.ask)} onSend={send} disabled={!chat.host || !!waiting || leaving} key={stored === null ? 'page' : 'stored'} start={kept ?? draft ?? (stored === null ? undefined : {draft: stored, focus: true})} onDraft={(d) => onDraft(chat.botId, d)} onWords={(w) => keepWords(chat.botId, w)} historyKey={chat.botId} beside={besideOthers} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} onVoiceChat={toggleVoiceChat} voiceChat={voiceChat} />}
+      composer={<Composer placeholder={placeholderFor(name, convo.ask)} onSend={send} disabled={!chat.host || !!waiting || leaving} key={stored === null ? 'page' : 'stored'} start={kept ?? draft ?? stored ?? undefined} onDraft={(d) => onDraft(chat.botId, d)} onWords={(w) => keepWords(chat.botId, w)} onWaiting={(pictures, files) => keepWaiting(chat.botId, {pictures, files})} historyKey={chat.botId} beside={besideOthers} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} onVoiceChat={toggleVoiceChat} voiceChat={voiceChat} />}
     />
   )
 }
