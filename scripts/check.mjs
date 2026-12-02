@@ -291,8 +291,12 @@ for (const [name, c, want] of [
   // A shared key stops the run before anything is judged or written (task-f294c8197a92c306), and the
   // hosted line is given this run's turns.
   const stop = src.search(/const shared = sharedKeys\(report\);\s*if \(shared\.length\) \{[^\n]*process\.exit\(1\); \}/);
-  const first = Math.min(...['writeFileSync(opt(', 'const lower = '].map((n) => src.indexOf(n)).filter((i) => i >= 0));
-  if (stop < 0 || !(stop < first)) fail('gate b hosted: gate-b.mjs no longer stops on a shared key (sharedKeys(report), exit 1) before it compares or writes');
+  // What the stop must come before: the --dump write, the compare and the record write. Each must be
+  // found: a missing one fails by name (Math.min of nothing was Infinity, so any stop anywhere passed).
+  const anchors = ['writeFileSync(opt(', 'const lower = ', 'writeFileSync(`${dir}'];
+  const missing = anchors.filter((n) => !src.includes(n));
+  if (missing.length) fail(`gate b hosted: the shared-key stop rule cannot find ${missing.join(' · ')} in gate-b.mjs, so it cannot tell the stop comes first: name the new anchor in check.mjs`);
+  else if (stop < 0 || !(stop < Math.min(...anchors.map((n) => src.indexOf(n))))) fail('gate b hosted: gate-b.mjs no longer stops on a shared key (sharedKeys(report), exit 1) before it compares or writes');
   rule('gate b hosted', 1);
   if (!/hostedNote\(flipped, report\)/.test(src)) fail('gate b hosted: gate-b.mjs calls hostedNote without this run\'s turns (report)');
   for (const [name, flipped, want] of [
