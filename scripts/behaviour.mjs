@@ -76,6 +76,7 @@ import { railUnreadEdge } from './lib/rail-unread-edge.mjs';
 import { pillLongName } from './lib/pill-long-name.mjs';
 import { railReads } from './lib/rail-reads.mjs';
 import { tabTitle } from './lib/tab-title.mjs';
+import { tabIcon } from './lib/tab-icon.mjs';
 import { railPreview } from './lib/rail-preview.mjs';
 import { previewTable } from './lib/preview-table.mjs';
 import { previewTail } from './lib/preview-tail.mjs';
@@ -1353,6 +1354,8 @@ else {
   await railMain({ check, ev, mainName: 'BarkBot', pinned: ['Ada', 'Bea'], open: 'Ada' });
   // The tab names the open bot and counts the others with unread replies (tab-title.mjs).
   await tabTitle({ check, precondition, ev, open, base, until, wait, windowFocus, flip, live, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } });
+  // The tab's icon is BarkBot's own, and gains a dot while another bot has a reply not yet read (tab-icon.mjs).
+  await tabIcon({ check, precondition, ev, open, base, until, wait, windowFocus, flip, live, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } });
   // Twenty bots, Bea the last: her reply while the window has no focus raises Unread below at the list's foot, and a press brings her tile into view (rail-unread-edge.mjs).
   const edgeKept = stub.prefs.get('barkbot.bots'), crowd = many.slice(0, 17);
   crowd.forEach((id, i) => stub.prefs.set(`barkbot.bot.${id}`, rec(`Bot ${i}`, HOST_ID, null)));
