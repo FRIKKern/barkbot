@@ -60,7 +60,7 @@ try {
     if (r.status !== 1) fails.push(`${name}: exit ${r.status}, not 1`);
     if (!/no enrollment code given/.test(r.stderr)) fails.push(`${name}: no no-code line on stderr`);
     if (existsSync(join(mac, 'seen.argv')) || existsSync(join(mac, 'seen.stdin'))) fails.push(`${name}: barkpark-chat-host was run`);
-    if (existsSync(join(mac, 'home', '.config', 'barkbot', 'chat-host.json'))) fails.push(`${name}: a state file was written`);
+    if (!/One-time enrollment token/.test(r.stdout)) fails.push(`${name}: it stopped before the code prompt, so the empty code was never read`);
   }
 
   // Already enrolled: host.sh enroll stops before the prompt, so the code stays unread and good; --again goes on.
@@ -140,7 +140,7 @@ try {
     if (e.status !== 1) fails.push(`${name}: exit ${e.status}, not 1`);
     if (!/No enrollment code given/.test(e.stdout)) fails.push(`${name}: no no-code line on stdout`);
     if (existsSync(join(vme, 'seen.argv')) || existsSync(join(vme, 'seen.stdin'))) fails.push(`${name}: barkpark-chat-host was run`);
-    if (existsSync(join(vme, 'home', '.config', 'barkbot', 'chat-host.json'))) fails.push(`${name}: a state file was written`);
+    if (!/One-time enrollment code/.test(e.stdout)) fails.push(`${name}: it stopped before the code prompt, so the empty code was never read`);
     if (/Now sign Claude in/.test(e.stdout)) fails.push(`${name}: it went on to sign Claude in`);
   }
   // The VM with no barkpark-chat-host on PATH: it stops before asking, so the code stays unread and good.
