@@ -7,6 +7,7 @@ import {AnsweredCard, AskDiff, FileCard, PictureTiles, QuestionCard, scenePictur
 import {numberSame} from './fileNumbers'
 import {highlight} from './highlight'
 import {QuoteSelection} from './QuoteSelection'
+import {REVEAL_EVENT, reveal} from './reveal'
 
 /** A message as lengths only (O2): what a gate scene holds (gate/transcripts.ts). */
 export type SceneBubble = {role: 'user' | 'assistant'; paras: {len: number; height?: number; marks?: {tag: 'strong' | 'code'; len: number}[]}[]}
@@ -413,6 +414,17 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
     const el = box.current
     if (el && pinned.current) pin(el)
   }, [bubbles, working, error, ask])
+  // Show in conversation (reveal.ts): the scroll leaves the end, so new words no longer pull it back down.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const el = box.current
+      if (!el || !reveal(el, String((e as CustomEvent).detail))) return
+      jumping.current = false
+      pinned.current = false
+    }
+    window.addEventListener(REVEAL_EVENT, on)
+    return () => window.removeEventListener(REVEAL_EVENT, on)
+  }, [])
   useEffect(() => {
     const last = bubbles.at(-1)
     if (pinned.current) seen.current = last?.key
@@ -480,7 +492,7 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
               )}
               {/* What the message carries, in a row of its own above its bubble (oracle-file-sent 131, -pictures-sent 128). */}
               {attached && (
-                <div role="article" className={`turn turn-${b.role} turn-attached${change}`} data-role={b.role}>
+                <div role="article" className={`turn turn-${b.role} turn-attached${change}`} data-role={b.role} data-key={b.key}>
                   {b.files && b.files.length > 0 && (
                     <div className="file-stack">
                       {/* The card reads the numbered name; the download keeps the name as sent, so note.txt (2) still saves as note.txt. */}
@@ -493,7 +505,7 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
                 </div>
               )}
               {(b.text || !attached) && (
-                <div role="article" className={`turn turn-${b.role}${attached ? '' : change}${joins(bubbles[i - 1], b) && !attached ? ' group-prev' : ''}${joins(bubbles[i + 1], b) && !hasAttachments(bubbles[i + 1]) ? ' group-next' : ''}`}>
+                <div role="article" className={`turn turn-${b.role}${attached ? '' : change}${joins(bubbles[i - 1], b) && !attached ? ' group-prev' : ''}${joins(bubbles[i + 1], b) && !hasAttachments(bubbles[i + 1]) ? ' group-next' : ''}`} data-key={b.key}>
                   <div role="article" className={`bubble bubble-${b.role}`} data-role={b.role}>
                     <span className="sr-only">{b.role === 'user' ? 'You' : bot}</span>
                     <div className="bubble-text">

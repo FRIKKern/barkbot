@@ -12,6 +12,7 @@ import {numberSame} from './fileNumbers'
 import {openWork} from '../chat/openWork'
 import {linksIn} from '../chat/links'
 import {OpenViewer} from './Viewer'
+import {revealMessage} from './reveal'
 import {Icon} from './Composer'
 import {Face, Pick, Row, Section, VoicePick, blankName, fit} from './parts'
 import {Tooltip, useHover} from './tips'
@@ -172,6 +173,12 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
               return (
                 <ul ref={list} className="library-items" onKeyDown={listKey}>
                   {shown.map((it) => {
+                    // Every row's second button scrolls the transcript to the message the item came with and marks it (reveal.ts).
+                    const show = (
+                      <button className="library-reveal" aria-label={`Show ${it.name} in conversation`} title="Show in conversation" onClick={() => revealMessage(it.bubble.key)}>
+                        <Icon d="M2.5 4.5h11v6h-6l-3 2.5v-2.5h-2z" />
+                      </button>
+                    )
                     // A web link is a link: it opens its page in a new tab, and the list's arrows walk it as a row.
                     if (it.href)
                       return (
@@ -182,6 +189,7 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
                             </span>
                             <bdi className="library-name">{it.name}</bdi>
                           </a>
+                          {show}
                         </li>
                       )
                     // A picture opens in the viewer at its place in its message; a file as its card opens it.
@@ -198,6 +206,7 @@ export function Details({scene, name, between, onRename, onClose, bubbles = [], 
                           </span>
                           <bdi className="library-name">{it.name}</bdi>
                         </button>
+                        {show}
                       </li>
                     )
                   })}
