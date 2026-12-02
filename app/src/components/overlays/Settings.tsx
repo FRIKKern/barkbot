@@ -9,8 +9,10 @@ import {settingsSections} from './data'
 import {SETTINGS, fit} from './fit'
 import {Bar, GroupHead, PlainRow, Select, SettingRow, Switch, SwitchState, chevronDown, info, x} from './SettingsParts'
 import {MicTest} from './MicTest'
+import {RailBots} from './RailBots'
 import {pages, type PageProps} from './SettingsPages'
 import type {Prefs} from '../../chat/settings'
+import type {SceneBot} from '../Shell'
 import {THEMES, pickTheme, readTheme, type Theme} from '../../chat/theme'
 import {TEXT_SIZES, pickTextSize, readTextSize, type TextSize} from '../../chat/text-size'
 
@@ -101,7 +103,7 @@ function TextSizeRow() {
   )
 }
 
-function GeneralPage({live}: PageProps) {
+function GeneralPage({live, bots}: PageProps) {
   return (
     <>
       <section className="set-promo">
@@ -199,13 +201,15 @@ function GeneralPage({live}: PageProps) {
           {live && <NotifyRow />}
         </div>
       </section>
+      {/* Not on the oracle: hide a bot's tile from the rail (live page only). */}
+      {live && bots && <RailBots bots={bots} />}
     </>
   )
 }
 
 // `seen`: when Barkpark last heard from the bot's computer (Scene.seen), and `computerName`, its name
 // (Scene.computerName), for the Computer page. `computer`: the card word (Scene.computer), whether it is reachable now. `onApps`: Permissions' Open apps (Connect apps in its place).
-export function Settings({page = 'General', seen, computerName, computer, prefs, onPref, onClose, onApps}: {page?: string; seen?: string | null; computerName?: string | null; computer?: string; prefs?: Prefs; onPref?: (field: keyof Prefs, on: boolean) => void; onClose?: () => void; onApps?: () => void}) {
+export function Settings({page = 'General', seen, computerName, computer, bots, prefs, onPref, onClose, onApps}: {page?: string; seen?: string | null; computerName?: string | null; computer?: string; bots?: SceneBot[]; prefs?: Prefs; onPref?: (field: keyof Prefs, on: boolean) => void; onClose?: () => void; onApps?: () => void}) {
   const [section, setSection] = useState(page)
   // The switches' positions for the whole dialog, so a tab change keeps a flipped one (SwitchState).
   const [flipped, setFlipped] = useState<Record<string, boolean>>(() => (prefs ? Object.fromEntries(Object.entries(kept).map(([label, field]) => [label, prefs[field]])) : {}))
@@ -256,7 +260,7 @@ export function Settings({page = 'General', seen, computerName, computer, prefs,
             <div className="view-scroll">
               <div className="set-body">
                 <SwitchState.Provider value={{flipped, flip}}>
-                  {Page ? <Page seen={seen} computerName={computerName} computer={computer} onApps={onApps} live={!!onPref} /> : <p className="set-empty">{shown} is not in BarkBot yet</p>}
+                  {Page ? <Page seen={seen} computerName={computerName} computer={computer} onApps={onApps} live={!!onPref} bots={bots} /> : <p className="set-empty">{shown} is not in BarkBot yet</p>}
                 </SwitchState.Provider>
               </div>
             </div>

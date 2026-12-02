@@ -63,7 +63,7 @@ const overlays: Record<string, Render> = {
     const bot = scene?.bots.find((b) => b.id === scene.active)
     return <AvatarEditor shape={bot?.shape} colour={bot?.colour} onPick={look?.pick} note={look?.note} />
   },
-  settings: ({scene, close, go}) => <Settings seen={scene?.seen} computerName={scene?.computerName} computer={scene?.computer} prefs={scene?.prefs} onPref={scene?.onPref} onClose={close} onApps={() => go('connect-apps')} />,
+  settings: ({scene, close, go}) => <Settings seen={scene?.seen} computerName={scene?.computerName} computer={scene?.computer} bots={scene?.bots} prefs={scene?.prefs} onPref={scene?.onPref} onClose={close} onApps={() => go('connect-apps')} />,
   // Permissions' Open apps: Settings gives way to Connect apps (go), whose close gives focus back to
   // what had it before Settings opened.
   // A scene can open Settings on another page (oracle-settings-computer, ...); the tabs switch it.
