@@ -1,6 +1,7 @@
 // docs/images/journeys.svg and docs/PARITY.md from parity/items/ and
 // JOURNEYS.md. Never edit either output by hand. `--stdout` prints the
-// SVG, `--md` prints the Markdown; `npm run check` uses both for freshness.
+// SVG and `--md` the Markdown, for a person to read; `npm run check` imports
+// journeysSvg and parityMd and compares them in-process for freshness.
 import { writeFileSync } from 'node:fs';
 import { items, journeys, slices, journeyStatus, path } from './lib/data.mjs';
 import { STYLE, esc, wrap } from './lib/svg.mjs';
