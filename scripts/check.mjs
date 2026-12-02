@@ -1,7 +1,8 @@
 // npm run check: the repo's own rules. Every rule counts what it checked,
 // and a rule that checked nothing fails (no skip-pass).
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import { promisify } from 'node:util';
 import { dirname, join } from 'node:path';
 import { path, read, items, journeys, slices } from './lib/data.mjs';
 import { roadmapSvg } from './generate-roadmap.mjs';
@@ -862,8 +863,36 @@ for (const [name, c, want] of [
   }
 }
 
+// Scripts parse: a script that cannot load lands red here, not only in the macOS gate job (behaviour.mjs)
+// or in no CI job at all (turn-live.mjs, cancel-live.mjs, scripts/oracle/*.mjs). Every tracked
+// scripts/**/*.mjs goes through node --check, every shell script through sh -n, or bash -n when its
+// first line names bash (scripts/vm/barkbot-owner-setup). Eight at a time.
+{
+  const run = promisify(execFile);
+  const files = tracked.filter((f) => f.startsWith('scripts/') && existsSync(path(f)));
+  const jobs = [];
+  for (const f of files) {
+    if (f.endsWith('.mjs')) jobs.push([f, process.execPath, ['--check', path(f)]]);
+    else if (f.endsWith('.sh') || read(f).startsWith('#!')) {
+      const first = read(f).split('\n')[0];
+      if (/^#!.*\b(ba)?sh\b/.test(first) || f.endsWith('.sh')) jobs.push([f, /bash/.test(first) ? 'bash' : 'sh', ['-n', path(f)]]);
+    }
+  }
+  const one = async ([f, cmd, args]) => {
+    rule('scripts parse', 1);
+    try { await run(cmd, args, { cwd: path() }); } catch (e) {
+      // node --check: the error line (SyntaxError: …) and where (file:line); sh -n: its first line.
+      const lines = String(e.stderr ?? '').split('\n').map((l) => l.trim().replace(`${path(f)}: `, '')).filter(Boolean);
+      const at = lines.find((l) => l.startsWith(path(f)))?.slice(path(f).length);
+      const line = (lines.find((l) => /^\w*Error\b/.test(l)) ?? lines[0] ?? e.message.split('\n')[0]) + (at && /^:\d+$/.test(at) ? ` (line ${at.slice(1)})` : '');
+      fail(`scripts parse: ${f} does not parse: ${line}`);
+    }
+  };
+  for (let i = 0; i < jobs.length; i += 8) await Promise.all(jobs.slice(i, i + 8).map(one));
+}
+
 // No skip-pass: every rule must have checked something.
-for (const name of ['own session', 'transcript keys', 'doc caps', 'links', 'items', 'journeys covered', 'fresh pictures', 'secrets', 'controls tracked', 'one oracle version', 'gate records', 'turn records', 'host guard', 'scene cards', 'scene spacers', 'gate b hosted', 'hover label', 'press guard', 'unscored boxes', 'box cases']) {
+for (const name of ['scripts parse', 'own session', 'transcript keys', 'doc caps', 'links', 'items', 'journeys covered', 'fresh pictures', 'secrets', 'controls tracked', 'one oracle version', 'gate records', 'turn records', 'host guard', 'scene cards', 'scene spacers', 'gate b hosted', 'hover label', 'press guard', 'unscored boxes', 'box cases']) {
   if (!ran[name]) fail(`${name}: checked nothing`);
 }
 
