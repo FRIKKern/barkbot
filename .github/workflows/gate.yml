@@ -1,8 +1,8 @@
 name: gate
 # Gate A: the app against every captured oracle state. Fails when a state's pass count goes below
 # its recorded run in parity/gate-a/<state>.json (scripts/gate.mjs), or a captured state has no record.
-# On every push to main. On a pull request only when it carries the gate-a label (added, or a push to
-# a labelled PR): gate-a no longer holds a merge (crucial checks only), and running it on every PR push
+# On every push to main. On a pull request only when it carries the gate-a label (when it is added, or
+# on open, reopen or push while labelled): gate-a no longer holds a merge (crucial checks only), and running it on every PR push
 # left main's own run queued behind PR runs for the few macOS runners.
 on:
   pull_request:
