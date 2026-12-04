@@ -13,6 +13,17 @@
   .set-tab { position: relative; justify-content: center; padding: 0; }
   .set-tab > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
+/* Search settings (live page only): a field over the sections, its matches in their place while it has words. */
+.set-search { height: 28px; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: 8px; background: var(--wash-04); color: var(--ink-64); }
+.set-search .icon { width: 13px; height: 13px; flex: none; }
+.set-search input { flex: 1; min-width: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: 13px; outline: none; }
+.set-hits { display: flex; flex-direction: column; gap: 2px; }
+.set-hit { padding: 6px 9px; border-radius: 8px; font-size: 13px; line-height: 18px; cursor: pointer; }
+.set-hit[aria-selected='true'] { background: var(--wash-08); }
+.set-nohits { margin: 0; padding: 6px 9px; font-size: 13px; color: var(--ink-64); }
+.set-found { border-radius: 8px; animation: set-found 1.5s ease-out; }
+@keyframes set-found { from { background: var(--wash-08); } to { background: transparent; } }
+@media (max-width: 700px) { .set-search, .set-hits { display: none; } }
 .set-page { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
 /* Close dialog: 32 at 10 pt from the top right, an 18 pt slot, a 14 pt cross. */
 .set-close { width: 32px; height: 32px; color: var(--ink-64); line-height: 18px; }

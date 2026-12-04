@@ -96,7 +96,8 @@ export function FindBar() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== 'f' || !(mac ? e.metaKey : e.ctrlKey) || e.altKey || e.shiftKey || e.isComposing) return
+      // A Command+F already taken (Settings' search) is left alone.
+      if (e.key.toLowerCase() !== 'f' || !(mac ? e.metaKey : e.ctrlKey) || e.altKey || e.shiftKey || e.isComposing || e.defaultPrevented) return
       // A second Command+F from the bar itself: the browser's own find.
       if (bar.current?.contains(document.activeElement)) return
       e.preventDefault()
