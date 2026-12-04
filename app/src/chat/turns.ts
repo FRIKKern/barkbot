@@ -2,7 +2,7 @@
 // paired with the bot's last reply before the next message (by Bubble.at), so it reads how long the
 // whole turn took (Looking, tools, then the answer minutes later counts to the answer), and the tools
 // the bot used for it while this page was open (the working line's tool calls; a stored row does not keep them).
-import type {Bubble} from './useConversation'
+import {appOf, type Bubble} from './useConversation'
 import {dayWord} from './when'
 
 /** A tool call heard on the live stream: its tool's name and the person's message it answered. */
@@ -19,7 +19,9 @@ export const tookWords = (span: number): string => {
   return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`
 }
 
-// What each tool did, counted: "read 3 files", "ran 2 commands". Unnamed tools are "other tools".
+// What each tool did, counted: "read 3 files", "ran 2 commands". A connected app's tools count by
+// the app, named as the working line names it ("used GitHub 2 times"); the to-do list and helpers say
+// what they do. Any other tool is "other tools".
 const KINDS: [string[], string, string][] = [
   [['Read'], 'read 1 file', 'read # files'],
   [['Write', 'Edit', 'MultiEdit', 'NotebookEdit'], 'edited 1 file', 'edited # files'],
@@ -27,19 +29,25 @@ const KINDS: [string[], string, string][] = [
   [['Grep', 'Glob', 'LS'], 'searched files once', 'searched files # times'],
   [['WebSearch'], 'searched the web once', 'searched the web # times'],
   [['WebFetch'], 'read 1 web page', 'read # web pages'],
+  [['TodoWrite'], 'updated the to-do list', 'updated the to-do list # times'],
+  [['Task', 'Agent'], 'handed work to a helper', 'handed work to helpers # times'],
 ]
+const OTHER: [string, string] = ['used 1 other tool', 'used # other tools']
+const wordsOf = (name: string): [string, string] => {
+  const kind = KINDS.find(([of]) => of.includes(name))
+  if (kind) return [kind[1], kind[2]]
+  const app = appOf(name)
+  return app ? [`used ${app} once`, `used ${app} # times`] : OTHER
+}
 export const toolWordsOf = (names: string[]): string | null => {
   if (!names.length) return null
-  const counts = new Map<number, number>()
-  for (const n of names) {
-    const k = KINDS.findIndex(([of]) => of.includes(n))
-    const at = k < 0 ? KINDS.length : k
-    counts.set(at, (counts.get(at) ?? 0) + 1)
+  // Counted by their words, in the order first used.
+  const counts = new Map<string, {many: string; n: number}>()
+  for (const name of names) {
+    const [one, many] = wordsOf(name)
+    counts.set(one, {many, n: (counts.get(one)?.n ?? 0) + 1})
   }
-  const said = [...counts].map(([k, n]) => {
-    const [one, many] = k < KINDS.length ? [KINDS[k][1], KINDS[k][2]] : ['used 1 other tool', 'used # other tools']
-    return n === 1 ? one : many.replace('#', String(n))
-  })
+  const said = [...counts].map(([one, {many, n}]) => (n === 1 ? one : many.replace('#', String(n))))
   const line = said.join(', ')
   return line[0].toUpperCase() + line.slice(1)
 }
