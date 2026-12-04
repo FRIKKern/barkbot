@@ -1,0 +1,23 @@
+// A Copy button's word (Get mobile's Copy link, Support's Copy version, Settings' Copy npm run host):
+// copies through copyText (the clipboard API, else the hidden textarea and the copy command, so a page
+// over plain http copies too, chat/share.ts), then says Copied, or Could not copy when both ways fail,
+// for 2 s. The fallback's textarea takes the focus; it goes back to what had it.
+import {useEffect, useRef, useState} from 'react'
+import {copyText} from '../../chat/share'
+
+export type Said = 'Copied' | 'Could not copy' | null
+
+export function useCopy(): [Said, (text: string) => Promise<void>] {
+  const [said, setSaid] = useState<Said>(null)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const copy = async (text: string) => {
+    const at = document.activeElement
+    const ok = await copyText(text)
+    if (at instanceof HTMLElement && at !== document.body && at.isConnected && document.activeElement !== at) at.focus()
+    setSaid(ok ? 'Copied' : 'Could not copy')
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setSaid(null), 2000)
+  }
+  return [said, copy]
+}

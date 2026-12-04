@@ -8,6 +8,7 @@ import {ago} from './ago'
 import {Bar, DescRow, Group, PillButton, PlainRow, Select, Switch, info} from './SettingsParts'
 import {WhatsNew} from './WhatsNew'
 import type {SceneBot} from '../Shell'
+import {useCopy} from './copied'
 
 /** What a page draws from the live page: `seen`, when Barkpark last heard from the bot's computer;
  *  `computerName`, the name Barkpark lists for that computer; `computer`, the page's card word from
@@ -67,16 +68,17 @@ function DeviceState({seen, computerName, computer}: PageProps) {
   )
 }
 
-// An unreachable computer on the live page: how to start it, with Copy for the command.
+// An unreachable computer on the live page: how to start it, with Copy for the command (Copied, or
+// Could not copy, for 2 s; copied.ts).
 function StartHint() {
-  const [copied, setCopied] = useState(false)
+  const [said, copy] = useCopy()
   return (
     <div className="set-device-hint">
       <span>
         Start it with <code>npm run host</code>
       </span>
-      <button aria-label="Copy npm run host" onClick={() => void navigator.clipboard?.writeText('npm run host').then(() => setCopied(true), () => {})}>
-        <span>{copied ? 'Copied' : 'Copy'}</span>
+      <button aria-label="Copy npm run host" onClick={() => void copy('npm run host')}>
+        <span>{said ?? 'Copy'}</span>
       </button>
     </div>
   )

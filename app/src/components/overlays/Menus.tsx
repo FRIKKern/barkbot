@@ -5,6 +5,7 @@
 import {useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type Ref} from 'react'
 import {ATTACH_EVENT, Icon} from '../Composer'
 import {weeklyUsage} from './data'
+import {useCopy} from './copied'
 
 // `popup`: the row opens a submenu (its id, and whether it is open now). `note`: one line under the
 // row, in a polite live region (outside the row, so the row's name stays its label).
@@ -78,12 +79,13 @@ function problemUrl(version: string | null, agent: string, width: number, height
 }
 
 // Support's submenu, to the right of the account menu: Report a problem opens a prefilled issue in a
-// new tab and closes the menu; Copy version puts the build on the clipboard and says Copied. On open
-// its first row has focus; Left or Escape closes it and gives focus back to Support (the overlay's
-// Escape is left alone: defaultPrevented).
+// new tab and closes the menu; Copy version puts the build on the clipboard (without the clipboard
+// API too) and says Copied, or Could not copy, for 2 s (copied.ts). On open its first row has focus;
+// Left or Escape closes it and gives focus back to Support (the overlay's Escape is left alone:
+// defaultPrevented).
 function SupportMenu({id, onBack, onPick}: {id: string; onBack: () => void; onPick?: () => void}) {
   const box = useRef<HTMLDivElement>(null)
-  const [copied, setCopied] = useState(false)
+  const [said, copy] = useCopy()
   useEffect(() => box.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus(), [])
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if ((e.key !== 'Escape' && e.key !== 'ArrowLeft') || e.nativeEvent.isComposing) return
@@ -104,10 +106,8 @@ function SupportMenu({id, onBack, onPick}: {id: string; onBack: () => void; onPi
       />
       <Item
         icon={<Icon d="M5.5 5.5h7v7h-7zM3.5 10.5v-7h7" />}
-        label={copied ? 'Copied' : 'Copy version'}
-        onPick={() => {
-          void navigator.clipboard?.writeText(version ?? 'unknown').then(() => setCopied(true), () => {})
-        }}
+        label={said ?? 'Copy version'}
+        onPick={() => void copy(version ?? 'unknown')}
       />
     </div>
   )

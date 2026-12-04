@@ -161,6 +161,7 @@ import { settingsSearch } from './lib/settings-search.mjs';
 import { settingsRailBots } from './lib/settings-rail-bots.mjs';
 import { settingsDevice } from './lib/settings-device.mjs';
 import { settingsOnline } from './lib/settings-online.mjs';
+import { copyNoClipboard } from './lib/copy-no-clipboard.mjs';
 import { whatsNew } from './lib/whats-new.mjs';
 import { settingsAgo } from './lib/settings-ago.mjs';
 import { PINNED_VERSION } from './lib/pinned-version.mjs';
@@ -1914,6 +1915,9 @@ else {
 
   console.log('Behaviour · Settings > Computer says Online now, or Unreachable with how to start it (the live page, against the stand-in Barkpark)');
   if (want('settings-online')) await retry(() => settingsOnline({ check, precondition, ev, open, base, click, wait, until, stub, host }));
+
+  console.log('Behaviour · Copy link, Copy version and Copy npm run host copy without the clipboard API, or say Could not copy (the live page, against the stand-in Barkpark)');
+  if (want('copy-no-clipboard')) await retry(() => copyNoClipboard({ check, precondition, ev, open, base, click, wait, until, key, stub, host, version: PINNED_VERSION }));
 
   console.log("Behaviour · Settings > Updates' notes mark opens What's new, this build's newest changes (the live page, against the stand-in Barkpark)");
   if (want('whats-new')) await retry(() => whatsNew({ check, precondition, ev, open, base, click, key, wait, until, stub, host }));
