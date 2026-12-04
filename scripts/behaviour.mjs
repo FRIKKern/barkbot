@@ -92,6 +92,7 @@ import { railWaitingEdge } from './lib/rail-waiting-edge.mjs';
 import { pillLongName } from './lib/pill-long-name.mjs';
 import { railReads } from './lib/rail-reads.mjs';
 import { tabTitle } from './lib/tab-title.mjs';
+import { tabTitleWaiting } from './lib/tab-title-waiting.mjs';
 import { railWaiting } from './lib/rail-waiting.mjs';
 import { tabIcon } from './lib/tab-icon.mjs';
 import { railPreview } from './lib/rail-preview.mjs';
@@ -1507,6 +1508,8 @@ else {
   if (want('rail-main')) await retry(() => railMain({ check, ev, mainName: 'BarkBot', pinned: ['Ada', 'Bea'], open: 'Ada' }));
   // The tab names the open bot and counts the others with unread replies (tab-title.mjs).
   if (want('tab-title')) await retry(() => tabTitle({ check, precondition, ev, open, base, until, wait, windowFocus, flip, live, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
+  // Bea's fleet flips to blocked while Ada is open: the tab reads '(1) Ada · BarkBot', idle takes it back; no count before (tab-title-waiting.mjs).
+  if (want('tab-title-waiting')) await retry(() => tabTitleWaiting({ check, precondition, ev, open, base, until, wait, flip, live, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Bea's fleet flips to blocked while Ada is open: her tile reads 'Bea, Waiting for you', one alert with no focus, idle clears it; Ada blocked on her own page adds nothing (rail-waiting.mjs).
   if (want('rail-waiting')) await retry(() => railWaiting({ check, precondition, ev, open, base, until, wait, live, flip, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // The tab's icon is BarkBot's own, and gains a dot while another bot has a reply not yet read (tab-icon.mjs).
