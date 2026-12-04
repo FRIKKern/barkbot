@@ -80,6 +80,7 @@ import { connectCategorySearch } from './lib/connect-category-search.mjs';
 import { connectWords } from './lib/connect-words.mjs';
 import { connectEscape } from './lib/connect-escape.mjs';
 import { connectNotYet } from './lib/connect-not-yet.mjs';
+import { settingsComputerNotYet } from './lib/settings-computer-not-yet.mjs';
 import { connectCats } from './lib/connect-cats.mjs';
 import { panelNarrow } from './lib/panel-narrow.mjs';
 import { panelPhone } from './lib/panel-phone.mjs';
@@ -961,6 +962,10 @@ if (want('settings-open-apps')) await retry(() => settingsOpenApps({ check, prec
 // ── Settings' Vault and Usage & billing show their own heading and a not-in-BarkBot-yet line ──
 console.log("Behaviour · Settings' Vault and Usage & billing show their own heading and a plain line");
 if (want('settings-empty')) await retry(() => settingsEmpty({ check, precondition, ev, open, base, until, key, wait, page }));
+
+// ── Settings > Computer's Update and Reset say under their row they are not in BarkBot yet (lib/settings-computer-not-yet.mjs) ──
+console.log("Behaviour · a press on Reset or Update in Settings > Computer says under its row it is not in BarkBot yet");
+if (want('settings-computer-not-yet')) await retry(() => settingsComputerNotYet({ check, precondition, ev, open, base, until, wait }));
 
 // ── The account menu's Weekly usage, Upgrade plan, Add account and Log out say they are not in BarkBot yet (lib/account-rows.mjs) ──
 console.log("Behaviour · Log out and Weekly usage in the account menu say they are not in BarkBot yet, the menu still open");

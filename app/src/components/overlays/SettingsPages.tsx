@@ -1,6 +1,6 @@
 // Settings pages beside General (item F14: oracle-settings-computer, -permissions, -updates, Grok Bot 1.3.0, decision 0011; first built on 1.2.3).
-// Look only: the switches toggle; the selects, Update, Reset, Add rule and Check for Updates do
-// nothing yet (0005). Open apps opens Connect apps (onApps). Nothing here installs, updates or resets anything.
+// Look only: the switches toggle; the selects, Add rule and Check for Updates do nothing yet (0005);
+// Update and Reset say under their row that they are not in BarkBot yet. Open apps opens Connect apps (onApps). Nothing here installs, updates or resets anything.
 import {useEffect, useState, type ReactNode} from 'react'
 import {Icon} from '../Composer'
 import {SETTINGS, fit} from './fit'
@@ -82,8 +82,19 @@ function StartHint() {
   )
 }
 
+// Update and Reset act on nothing yet: a press shows '<control> is not in BarkBot yet' in a polite
+// status line under its row; the next press moves it, and leaving the page (it unmounts) clears it.
+function NotYet({name}: {name: string}) {
+  return (
+    <p className="set-note" role="status" aria-live="polite">
+      {`${name} is not in BarkBot yet`}
+    </p>
+  )
+}
+
 function ComputerPage({seen, computerName, computer}: PageProps) {
   const hint = !!computerName && computer === 'Unreachable'
+  const [noted, setNoted] = useState<string | null>(null)
   return (
     <>
       <Group title="Your computer">
@@ -125,13 +136,15 @@ function ComputerPage({seen, computerName, computer}: PageProps) {
       </Group>
       <Group title="Bot's computer">
         <DescRow label="Update Bot's computer" desc={{lines: 2}} nested>
-          <PillButton text="Update" label="Update Bot's computer" />
+          <PillButton text="Update" label="Update Bot's computer" onClick={() => setNoted("Update Bot's computer")} />
         </DescRow>
+        {noted === "Update Bot's computer" && <NotYet name={noted} />}
         <DescRow label="Reset Bot's Computer" desc={{lines: 2}}>
-          <button aria-label="Reset Bot's Computer" className="set-danger">
+          <button aria-label="Reset Bot's Computer" className="set-danger" onClick={() => setNoted("Reset Bot's Computer")}>
             <span>Reset</span>
           </button>
         </DescRow>
+        {noted === "Reset Bot's Computer" && <NotYet name={noted} />}
       </Group>
     </>
   )
