@@ -93,6 +93,10 @@ export const Route = createFileRoute('/')({
     const [unsaved, setUnsaved] = useState<Record<string, Started>>({})
     // Voice chat values picked on this page, by bot id: picking away and back shows them, saved or not.
     const [voices, setVoices] = useState<Record<string, Voice>>({})
+    // Names given on this page, by bot id: the away card and the next bot's page say them at once,
+    // before Barkpark's list is read again (a pick may show its cached read first).
+    const [renamed, setRenamed] = useState<Record<string, string>>({})
+    const bots = chat.bots.map((b) => (renamed[b.id] !== undefined ? {...b, name: renamed[b.id]} : b))
     const sessions = {...chat.sessions, ...opened}
     const of = (id: string) => fleet(sessions[id] ?? null)
     const working = chat.bots.filter((b) => sessions[b.id] && of(b.id) === 'working').map((b) => b.id)
@@ -167,10 +171,11 @@ export const Route = createFileRoute('/')({
     const states = Object.fromEntries(chat.bots.filter((b) => sessions[b.id]).map((b) => [b.id, of(b.id)]))
     return (
       <>
-        <Away bots={chat.bots} states={states} open={botId} previews={previews} onOpen={(id) => void navigate({to: '/', search: {bot: id}})} />
+        <Away bots={bots} states={states} open={botId} previews={previews} onOpen={(id) => void navigate({to: '/', search: {bot: id}})} />
         <Home
           key={botId}
-          chat={chat}
+          chat={{...chat, bots, bot: renamed[botId] ?? chat.bot}}
+          onRenamed={(id, name) => setRenamed((r) => ({...r, [id]: name}))}
           previews={previews}
           previewTimes={previewTimes}
           voice={voices[botId] ?? voice}
@@ -224,7 +229,7 @@ const STOPPED_LISTENING = 'This message was not sent: its conversation stopped l
 const MAYBE_SENT = `This message was on its way when you left and had no answer yet, so it may have been sent, but ${SAFE_AGAIN}`
 
 type Started = {sessionId: string; startedAt: string}
-type HomeProps = {chat: Chat; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: string | null; voice: Voice; voiceUnread?: string; onVoice: (botId: string, voice: Voice) => void}
+type HomeProps = {chat: Chat; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: string | null; voice: Voice; voiceUnread?: string; onVoice: (botId: string, voice: Voice) => void; onRenamed: (botId: string, name: string) => void}
 
 // The line when a Voice chat pick could not be saved: the pick stays on the card, this line says so.
 const VOICE_NOT_KEPT = 'The voice pick was not saved, so a reload will not keep it'
@@ -234,7 +239,7 @@ const VOICE_NOT_READ = 'Your voice settings could not be read, so the defaults a
 const SETTING_NOT_KEPT = 'The setting was not saved, so a reload will not keep it'
 const SETTINGS_NOT_READ = 'Your settings could not be read, so the defaults are shown'
 
-function Home({chat, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice}: HomeProps) {
+function Home({chat, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice, onRenamed}: HomeProps) {
   const router = useRouter()
   const navigate = useNavigate()
   // Picked another bot (`target`): its page is loading, and this one's rows are not shown under the
@@ -429,6 +434,7 @@ function Home({chat, previews, previewTimes, state, working, waitingBots, unread
   const rename = async (id: string, next: string) => {
     if (id !== chat.botId) return
     setName(next)
+    onRenamed(id, next)
     const n = ++renames.current
     try {
       await renameBot({data: {id, name: next}})
@@ -654,9 +660,11 @@ function Home({chat, previews, previewTimes, state, working, waitingBots, unread
   // The picture viewer's box: its words go as one message with the open picture, by its id, through
   // the same send (and its lines); not while the main box could not send either.
   const sendAbout = !chat.host || waiting || leaving ? undefined : (text: string, id: string, called: string) => send(text, [], [], [{data: '', name: called, id}])
+  // The overlays (Settings' Bots in the rail, Create new Bot's same-name line) read the bots from the
+  // scene, so the open bot carries the name it has now, not the one the page was read with.
   return (
     <Shell
-      scene={{bots: chat.bots, active: chat.botId, panelOpen: true, computer, seen: chat.host ? seen : null, computerName: chat.host?.name ?? null, voice, previews: openLine ? {...previews, [chat.botId]: openLine} : previews, previewTimes: openLine && openLast?.at ? {...previewTimes, [chat.botId]: openLast.at} : previewTimes, prefs, onPref, address: typeof location === 'undefined' ? undefined : location.origin}}
+      scene={{bots: chat.bots.map((b) => (b.id === chat.botId ? {...b, name} : b)), active: chat.botId, panelOpen: true, computer, seen: chat.host ? seen : null, computerName: chat.host?.name ?? null, voice, previews: openLine ? {...previews, [chat.botId]: openLine} : previews, previewTimes: openLine && openLast?.at ? {...previewTimes, [chat.botId]: openLast.at} : previewTimes, prefs, onPref, address: typeof location === 'undefined' ? undefined : location.origin}}
       keepWidth
       onRenameBot={rename}
       onSaveLook={(id, field, value) => saveLook({data: {id, field, value}})}

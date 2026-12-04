@@ -127,6 +127,7 @@ import { voiceUnread } from './lib/voice-unread.mjs';
 import { voiceShort } from './lib/voice-short.mjs';
 import { renameReach } from './lib/rename-reach.mjs';
 import { renameCleanup } from './lib/rename-cleanup.mjs';
+import { renameEverywhere } from './lib/rename-everywhere.mjs';
 import { nameLength } from './lib/name-length.mjs';
 import { createOnce, enterCreates } from './lib/create-once.mjs';
 import { newBotDraft } from './lib/new-bot-draft.mjs';
@@ -3017,6 +3018,9 @@ else {
 
   console.log("Behaviour · Home's own rename save, reached past the panel (the live page, task-42a9dd8ec9408de2)");
   if (want('rename-reach')) await retry(() => renameReach({ check, ev, open, live, until, wait, stub, base, nameIn, freshStore, host, rec, HOST_ID, click, key, page }));
+
+  console.log("Behaviour · a rename reaches Settings' Bots in the rail and Create new Bot at once");
+  if (want('rename-everywhere')) await retry(() => renameEverywhere({ check, precondition, ev, open, live, until, wait, stub, base, nameIn, freshStore, host, rec, HOST_ID, click, key, page }));
 
   console.log('Behaviour · a rename whose half-made record cannot be removed still says the name is not kept');
   if (want('rename-cleanup')) await retry(() => renameCleanup({ check, ev, open, live, until, wait, stub, base, freshStore, host, rec, HOST_ID }));
