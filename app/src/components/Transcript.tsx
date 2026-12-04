@@ -300,6 +300,31 @@ function CodeBlock({text, lang}: {text: string; lang?: string}) {
   )
 }
 
+// A reply's table box: one wider than the bubble takes the keyboard focus (arrow keys scroll it), named
+// by its header cells; one that fits stays out of the tab order, as CodeBlock does.
+function TableBox({head, rows, children}: {head: string[]; rows: string[][]; children: ReactNode}) {
+  // Measured again when a cell changes (a streaming reply): the box's own size may not.
+  const cells = JSON.stringify([head, rows])
+  const [wide, setWide] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    const measure = () => setWide(el.scrollWidth > el.clientWidth)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(measure)
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [cells])
+  const name = `Table: ${head.map((t) => t.replace(/[*`]/g, '').trim()).join(', ')}`
+  return (
+    <div ref={box} className="table-box" {...(wide ? {tabIndex: 0, role: 'region', 'aria-label': name} : {})}>
+      {children}
+    </div>
+  )
+}
+
 // A list, with the lists indented under an item drawn inside that item. A task item draws its box
 // (not an input: the bot's list is not the person's to tick).
 function ListView({list}: {list: List}) {
@@ -337,7 +362,7 @@ function Rich({text, heights}: {text: string; heights?: number[]}) {
         ) : b.kind === 'pre' ? (
           <CodeBlock key={i} text={b.text} lang={b.lang} />
         ) : b.kind === 'table' ? (
-          <div key={i} className="table-box">
+          <TableBox key={i} head={b.head} rows={b.rows}>
             <table>
               <thead>
                 <tr>
@@ -360,7 +385,7 @@ function Rich({text, heights}: {text: string; heights?: number[]}) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableBox>
         ) : (
           <ListView key={i} list={b} />
         ),

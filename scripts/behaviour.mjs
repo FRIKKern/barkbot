@@ -169,6 +169,7 @@ import { replyTasks } from './lib/reply-tasks.mjs';
 import { findBar } from './lib/find-bar.mjs';
 import { findClose } from './lib/find-close.mjs';
 import { copyCode } from './lib/copy-code.mjs';
+import { tableKeys } from './lib/table-keys.mjs';
 import { codeColours } from './lib/code-colours.mjs';
 import { touchCopy } from './lib/touch-copy.mjs';
 import { copyNoNames } from './lib/copy-no-names.mjs';
@@ -2181,6 +2182,8 @@ else {
   await findBar({ check, precondition, ev, open, base, until, stub, key, page });
   await findClose({ check, precondition, ev, open, base, until, stub, page, click });
   await copyCode({ check, precondition, ev, open, base, until, stub, key });
+  // A wide reply table: Tab reaches its box and ArrowRight scrolls it; a narrow one stays out of the tab order (table-keys.mjs).
+  await tableKeys({ check, precondition, ev, open, base, until, wait, key, stub, page });
   await codeColours({ check, precondition, ev, open, base, until, stub });
   await touchCopy({ check, precondition, ev, open, base, until, wait, stub, page });
   await copyNoNames({ check, precondition, ev, open, base, until, stub });
