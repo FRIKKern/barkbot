@@ -14,15 +14,19 @@
 // - An app file: each rule whose source names the file (Composer.tsx, app/src/chat/speak.ts), and each rule
 //   that queries a CSS class the file defines, unless more than PLUMBING rules query that class (.bubble,
 //   .prompt: those only find their way to the subject, and CORE covers them). A file no rule reaches this way
-//   picks the rules of the files that import it, nearest first; a file nothing reaches picks every rule.
+//   picks the rules of the files that import it, nearest first; a file nothing reaches picks every rule. A
+//   rule names a file by its path, its name, or the /src/... path it imports it by.
 // - A rule file: that rule, and every rule whose file imports it. A scripts file behaviour.mjs imports but
 //   runs no rule from (data.mjs, oracle/cdp.mjs): every rule.
-// - behaviour.mjs: each rule whose line changed; a change above the first rule (the stand-in, the helpers):
-//   every rule. A change elsewhere is in the setup sections, which always run.
+// - behaviour.mjs: each rule whose call (all its lines) changed; a change above the first rule (the stand-in,
+//   the helpers): every rule. A change to the setup code between rules picks every rule in its section, and
+//   every rule whose call passes a name declared on the changed lines (card, showing, clearPrompt).
 // - A trace or fixture: each rule that names it.
-// - Docs only (*.md outside app/, docs/): nothing to run (mode none). Anything else runs at least CORE.
+// - Docs only (*.md outside app/, docs/images/): nothing to run (mode none). Anything else runs at least CORE.
 // A rule call that loads no page of its own (no open) goes on from the page the calls before it left, so a
 // picked rule brings the calls before it on that page (not the ones after: they lean on it, not it on them).
+// Inline sections are in no chain: a picked rule after a skipped section runs on the state before that
+// section, which is more likely a false red than a false green; gate-a on main runs them all in order.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, normalize } from 'node:path';
@@ -38,13 +42,16 @@ export const SHARED = [
   'app/src/router.tsx', 'app/src/routeTree.gen.ts', 'app/src/routes/__root.tsx', 'app/src/routes/gate.$state.tsx',
   'app/src/components/Shell.tsx', 'app/src/styles.css', 'app/src/styles/base.css', 'app/src/styles/light.css',
   'app/src/gate/behaviour.tsx', 'app/src/gate/scenes.ts',
+  // Every live rule goes through these, though few rules name them: the server functions and the two hooks
+  // that hold a conversation and the fleet.
+  'app/src/server/', 'app/src/chat/useConversation.ts', 'app/src/chat/useFleet.ts',
   'scripts/gate-fast.mjs', '.github/workflows/gate-fast.yml',
 ];
 
 // A class queried by more rules than this is plumbing (how a rule finds the page), not its subject.
 export const PLUMBING = 10;
 
-const DOCS = (f) => (f.endsWith('.md') && !f.startsWith('app/')) || f.startsWith('docs/');
+const DOCS = (f) => (f.endsWith('.md') && !f.startsWith('app/')) || f.startsWith('docs/images/');
 
 const args = process.argv.slice(2);
 const opt = (k) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : null);
@@ -52,6 +59,25 @@ const isMain = process.argv[1] && normalize(process.argv[1]) === normalize(new U
 
 const walk = (dir) => readdirSync(path(dir)).flatMap((n) => { const f = `${dir}/${n}`; return statSync(path(f)).isDirectory() ? walk(f) : [f]; });
 const text = (f) => readFileSync(path(f), 'utf8');
+
+// The line (0-based) where the statement starting on line i closes its brackets: parens and braces counted
+// outside quotes and template text, from the start of the line.
+export function callEnd(lines, i) {
+  let depth = 0, q = null;
+  for (let k = i; k < lines.length; k++) {
+    const t = lines[k];
+    for (let j = 0; j < t.length; j++) {
+      const c = t[j];
+      if (q) { if (c === '\\') j++; else if (c === q) q = null; }
+      else if (c === "'" || c === '"' || c === '`') q = c;
+      else if (c === '/' && t[j + 1] === '/') break;
+      else if (c === '(' || c === '{' || c === '[') depth++;
+      else if (c === ')' || c === '}' || c === ']') depth--;
+    }
+    if (depth <= 0 && !q) return k;
+  }
+  return lines.length - 1;
+}
 
 // behaviour.mjs as rules: each want() id, the line it is on, and an inline section's own source.
 export function behaviourRules(src = text('scripts/behaviour.mjs')) {
@@ -72,6 +98,8 @@ export function behaviourRules(src = text('scripts/behaviour.mjs')) {
       if (last && !/\bopen\b/.test(call)) last.push(id); else chains.push((last = [id]));
     }
     let end = i;
+    // A rule call ends on the line that closes it: its arguments' closures are part of it.
+    if (!id.startsWith('inline:')) end = callEnd(lines, i);
     if (id.startsWith('inline:')) {
       const indent = /^\s*/.exec(l)[0];
       // A section wrapped whole closes with "} // <id>" (its own lines hold braces at its indent); a block with "}".
@@ -84,7 +112,9 @@ export function behaviourRules(src = text('scripts/behaviour.mjs')) {
     if (id.startsWith('inline:')) r.source += lines.slice(i, end + 1).join('\n');
     rules.set(id, r);
   });
-  return { rules, harnessEnd: first + 1, chains: chains.filter((c) => c.length > 1) };
+  // The setup sections: each Behaviour · header's line, for a change to the code between rules.
+  const sections = lines.flatMap((l, i) => (/console\.log\(['"]Behaviour · /.test(l) ? [i + 1] : []));
+  return { rules, harnessEnd: first + 1, chains: chains.filter((c) => c.length > 1), sections, lines };
 }
 
 // Relative imports of a script, resolved (scripts/lib/x.mjs).
@@ -114,25 +144,26 @@ function classesOf(f) {
 const queried = (src) => new Set([...src.matchAll(/'[^'\n]*'|"[^"\n]*"|`[^`]*`/g)].flatMap((q) => [...q[0].matchAll(/\.([a-z][\w-]*)/g)].map((m) => m[1])));
 
 export function plan(changed, { diffLines = () => null } = {}) {
-  const { rules, harnessEnd, chains } = behaviourRules();
+  const { rules, harnessEnd, chains, sections, lines: bLines } = behaviourRules();
   const all = [...rules.keys()];
   const libRule = (f) => { const m = /^scripts\/lib\/([\w-]+)\.mjs$/.exec(f); return m && rules.has(m[1]) ? m[1] : null; };
-
-  // Each rule's source: its file and the lib files it imports (helpers hold selectors too), or its section.
-  const ruleFiles = new Map(); // id -> [files]
-  for (const id of all) {
-    if (id.startsWith('inline:')) { ruleFiles.set(id, []); continue; }
-    const seen = new Set(), todo = [`scripts/lib/${id}.mjs`];
-    while (todo.length) { const f = todo.pop(); if (seen.has(f) || !existsSync(path(f))) continue; seen.add(f); todo.push(...scriptImports(f).filter((x) => x.startsWith('scripts/lib/'))); }
-    ruleFiles.set(id, [...seen]);
-  }
-  const source = (id) => (id.startsWith('inline:') ? rules.get(id).source : ruleFiles.get(id).map(text).join('\n'));
-  const sources = new Map(all.map((id) => [id, source(id)]));
 
   // What behaviour.mjs depends on outside its rules: every script it imports, and theirs, that is not a rule.
   const harness = new Set(), todo = ['scripts/behaviour.mjs'];
   while (todo.length) { const f = todo.pop(); if (harness.has(f) || !existsSync(path(f))) continue; harness.add(f); if (f === 'scripts/behaviour.mjs' || !libRule(f)) todo.push(...scriptImports(f).filter((x) => !libRule(x))); }
   harness.delete('scripts/behaviour.mjs');
+
+  // Each rule's files: its own and every script it imports, any folder (shift-enter reads oracle/recipes.mjs);
+  // its source to search is those files, less the harness (data.mjs is everyone's), or its section.
+  const ruleFiles = new Map(); // id -> [files]
+  for (const id of all) {
+    if (id.startsWith('inline:')) { ruleFiles.set(id, []); continue; }
+    const seen = new Set(), todo = [`scripts/lib/${id}.mjs`];
+    while (todo.length) { const f = todo.pop(); if (seen.has(f) || !existsSync(path(f))) continue; seen.add(f); todo.push(...scriptImports(f)); }
+    ruleFiles.set(id, [...seen]);
+  }
+  const source = (id) => (id.startsWith('inline:') ? rules.get(id).source : ruleFiles.get(id).filter((f) => !harness.has(f)).map(text).join('\n'));
+  const sources = new Map(all.map((id) => [id, source(id)]));
 
   // App files: the classes each defines, and who imports whom.
   const app = walk('app/src');
@@ -150,7 +181,7 @@ export function plan(changed, { diffLines = () => null } = {}) {
     const gateScene = f.startsWith('app/src/gate/scenes/') || /^app\/src\/gate\/.*oracle-/.test(f);
     for (const id of all) {
       const s = sources.get(id);
-      if (s.includes(f) || new RegExp(`(?<![\\w./-])${name.replace(/[.$]/g, '\\$&')}(?![\\w])`).test(s)) out.set(id, `names ${name}`);
+      if (s.includes(f) || s.includes(f.replace(/^app\//, '/')) || new RegExp(`(?<![\\w.-])${name.replace(/[.$]/g, '\\$&')}(?![\\w])`).test(s)) out.set(id, `names ${name}`);
       else if (gateScene && new RegExp(`[/'"]${stem}(?![\\w-])`).test(s)) out.set(id, `opens ${stem}`);
       else {
         const hit = [...uses.get(id)].find((c) => defines.get(f)?.has(c) && usedBy.get(c) <= PLUMBING);
@@ -171,7 +202,7 @@ export function plan(changed, { diffLines = () => null } = {}) {
     if (f === 'scripts/behaviour.mjs') {
       const ranges = diffLines(f);
       if (!ranges) { everything ??= 'behaviour.mjs changed in a way that could not be read line by line'; why.push([f, 'every rule (no line diff)']); continue; }
-      const hit = new Set();
+      const hit = new Set(), setup = new Set();
       for (const { a, b, text: changedText } of ranges) {
         if (a < harnessEnd) {
           // Above the first rule, only a rule file's import line (each new rule adds one) picks just that rule.
@@ -179,10 +210,17 @@ export function plan(changed, { diffLines = () => null } = {}) {
           if (imports.every((x) => x && rules.has(x))) { imports.forEach((x) => hit.add(x)); continue; }
           everything ??= `behaviour.mjs changed above its first rule (line ${a}: the stand-in, the helpers or a non-rule import)`; hit.add('ALL'); continue;
         }
-        for (const [id, r] of rules) if (r.lines.some(([x, y]) => a <= y && b >= x)) hit.add(id);
+        const own = [...rules].filter(([, r]) => r.lines.some(([x, y]) => a <= y && b >= x)).map(([id]) => id);
+        if (own.length) { own.forEach((id) => hit.add(id)); continue; }
+        // Setup code between rules: every rule in its section, and every rule whose call passes a name the
+        // changed lines declare (a helper such as card or showing).
+        const from = sections.filter((x) => x <= a).at(-1) ?? harnessEnd, to = sections.find((x) => x > a) ?? bLines.length + 1;
+        for (const [id, r] of rules) if (r.lines.some(([x]) => x >= from && x < to)) { hit.add(id); setup.add(id); }
+        const names = changedText.flatMap((l) => [...l.matchAll(/\b(?:const|let|var|function)\s+([A-Za-z_$][\w$]*)|,\s*([A-Za-z_$][\w$]*)\s*=(?!=)/g)].map((m) => m[1] ?? m[2]));
+        for (const [id, r] of rules) if (!id.startsWith('inline:') && r.lines.some(([x, y]) => names.some((n) => new RegExp(`(?<![\\w$.])${n.replace(/\$/g, '\\$')}(?![\\w$])`).test(bLines.slice(x - 1, y).join('\n'))))) { hit.add(id); setup.add(id); }
       }
-      hit.forEach((id) => id !== 'ALL' && pick(id, 'its line in behaviour.mjs changed'));
-      why.push([f, hit.has('ALL') ? 'every rule (harness)' : hit.size ? [...hit].join(' ') : 'setup sections only (they always run)']);
+      hit.forEach((id) => id !== 'ALL' && pick(id, setup.has(id) ? 'setup it runs on changed in behaviour.mjs' : 'its call in behaviour.mjs changed'));
+      why.push([f, hit.has('ALL') ? 'every rule (harness)' : hit.size ? `${hit.size} rule${hit.size === 1 ? '' : 's'}` : 'nothing a rule runs on']);
       continue;
     }
     if (f.startsWith('scripts/')) {
@@ -258,7 +296,8 @@ function diffLines(base, head, f) {
 if (isMain) {
   const base = opt('base'), head = opt('head') ?? 'HEAD', out = opt('out');
   if (!base) { console.error('gate-fast: --base <ref> is needed (the commit the change is measured from)'); process.exit(2); }
-  const changed = execFileSync('git', ['diff', '--name-only', '--no-renames', `${base}...${head}`], { cwd: path(), encoding: 'utf8' }).split('\n').filter(Boolean);
+  // -z: a path with unusual characters comes out as it is, not quoted.
+  const changed = execFileSync('git', ['diff', '--name-only', '-z', '--no-renames', `${base}...${head}`], { cwd: path(), encoding: 'utf8' }).split('\0').filter(Boolean);
   const p = plan(changed, { diffLines: (f) => diffLines(base, head, f) });
   const lines = [
     `gate-fast: ${changed.length} changed file${changed.length === 1 ? '' : 's'}; ${p.mode === 'all' ? `every rule (${p.total}): ${p.everything}` : p.mode === 'none' ? 'no behaviour rule to run' : `${p.ids.length} of ${p.total} rules`}`,

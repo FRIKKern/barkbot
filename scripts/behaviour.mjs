@@ -606,10 +606,11 @@ class Unmet extends Error {}
 const flaky = [];
 const check = (rule, ok, detail) => { ran++; if (!ok) { if (attempt) attempt.fails.push(rule); else failed++; } console.log(`${ok ? '  ✓' : '  ✗'} ${rule}${ok ? '' : `  ${JSON.stringify(detail)}`}`); };
 const precondition = (what, ok, detail) => { if (ok) return; if (attempt) throw new Unmet(`${what} ${JSON.stringify(detail)}`); console.error(`Behaviour: precondition failed, nothing measured: ${what} ${JSON.stringify(detail)}`); process.exit(1); };
-// A rule file that fails (a check, a precondition or a throw), then holds when run once more in the same
-// run, is FLAKY: said in the log, written to the flaky list (--flaky <file>, default
-// .cache/behaviour-flaky.json, which CI keeps as the behaviour-flaky artifact for a task to drain), and
-// not a red. A rule that fails twice is a red, as before: nothing that fails twice passes.
+// A rule file that loads its own page and fails (a check, a precondition or a throw), then holds when run
+// once more in the same run, is FLAKY: said in the log and the job summary, written to the flaky list
+// (--flaky <file>, default .cache/behaviour-flaky.json, kept by CI as the behaviour-flaky artifact for a
+// task to drain), and not a red. This holds for gate-a on main too. A rule that fails twice, or whose
+// second run checks less than its first, is a red: nothing that fails twice passes.
 async function retry(run) {
   const id = wanted;
   let first = null;
@@ -618,20 +619,23 @@ async function retry(run) {
     attempt = { fails: [] };
     let thrown = null;
     try { await run(); } catch (e) { thrown = e; }
-    const { fails } = attempt;
+    const { fails } = attempt, checked = ran - ran0;
     attempt = null;
-    if (!thrown && !fails.length) {
+    // A second run holds only if it checked at least as much as the first: one that stops short is no pass.
+    if (!thrown && !fails.length && (!first || checked >= first.checked)) {
       if (first) { flaky.push({ rule: id, failed: first }); console.log(`  ~ FLAKY ${id}: failed (${first.join('; ')}), then held on a second run`); }
       return;
     }
     if (n === 1) {
-      first = thrown ? [`${thrown instanceof Unmet ? 'precondition' : 'threw'}: ${thrown.message}`.slice(0, 300)] : fails;
+      first = thrown ? [`${thrown instanceof Unmet ? 'precondition' : 'threw'}: ${thrown.message}`.slice(0, 300)] : [...fails];
+      first.checked = checked;
       ran = ran0;
       console.log(`  ↻ ${id}: ${first.length} failed; running it once more`);
       continue;
     }
     if (thrown instanceof Unmet) { console.error(`Behaviour: precondition failed, nothing measured: ${thrown.message}`); process.exit(1); }
     if (thrown) throw thrown;
+    if (!fails.length) { console.log(`  ✗ ${id}: its second run checked ${checked} of the first run's ${first.checked}`); failed++; return; }
     failed += fails.length;
   }
 }
@@ -1155,7 +1159,7 @@ else {
   s = await showing('Legacy Name');
   check('one failed read of today\'s name writes nothing and says so; the next load, whose read works, moves the bot in with that name (control: the first load showed BarkBot)', failedRead.header === 'BarkBot' && failedRead.writes.length === 0 && /could not be read/.test(failedRead.alert ?? '') && s.header === 'Legacy Name' && stub.prefs.get(KEY)?.name === 'Legacy Name' && ids().join() === main, { failedRead, header: s.header, record: stub.prefs.get(KEY), ids: ids() });
   // A prefs answer that is not that key's answer is a failed read too: no default saved over the name (prefs-shape.mjs).
-  if (want('prefs-shape')) await retry(() => prefsShape({ check, stub, freshStore, showing, alertLine, since, KEY, ids, main, restore: 'Legacy Name' }));
+  if (want('prefs-shape')) await prefsShape({ check, stub, freshStore, showing, alertLine, since, KEY, ids, main, restore: 'Legacy Name' });
 
   stub.fail.set('GET barkbot.bots', 500); w0 = stub.writes.length;
   let status = (await fetch(`${base}/`)).status;
@@ -1196,20 +1200,20 @@ else {
   // Ten bots on the live rail: Meta held shows hints on the first nine only (cmd-hints.mjs).
   stub.prefs.set('barkbot.bots', { ids: [main, ...many.slice(0, 9)] });
   await showing('Kept Name');
-  if (want('cmd-hints')) await retry(() => cmdHintsTen({ check, precondition, ev, wait, windowFocus, page }));
+  if (want('cmd-hints')) await cmdHintsTen({ check, precondition, ev, wait, windowFocus, page });
   // Fourteen bots in a 720-tall window: the list scrolls and the foot stays on screen; three draw as captured (rail-many.mjs).
-  if (want('rail-many')) await retry(() => railMany({ check, precondition, ev, wait, until, page, show: async (n) => { stub.prefs.set('barkbot.bots', { ids: [main, ...many.slice(0, n - 1)] }); await showing('Kept Name'); } }));
+  if (want('rail-many')) await railMany({ check, precondition, ev, wait, until, page, show: async (n) => { stub.prefs.set('barkbot.bots', { ids: [main, ...many.slice(0, n - 1)] }); await showing('Kept Name'); } });
   // A 390-wide phone: the rail is a drawer behind the Bots button and the transcript spans the window (rail-phone.mjs).
-  if (want('rail-phone')) await retry(() => railPhone({ check, precondition, ev, wait, until, page, click, show: async (n) => { stub.prefs.set('barkbot.bots', { ids: [main, ...many.slice(0, n - 1)] }); await showing('Kept Name'); } }));
+  if (want('rail-phone')) await railPhone({ check, precondition, ev, wait, until, page, click, show: async (n) => { stub.prefs.set('barkbot.bots', { ids: [main, ...many.slice(0, n - 1)] }); await showing('Kept Name'); } });
   // Show in rail off in Settings > General takes a bot's tile out and ⌘ digits skip it, through a reload (rail-hide.mjs).
-  if (want('rail-hide')) await retry(() => railHide({ check, precondition, ev, wait, until, page, show: async (n) => { stub.prefs.set('barkbot.bots', { ids: [main, ...many.slice(0, n - 1)] }); await showing('Kept Name'); } }));
+  if (want('rail-hide')) await railHide({ check, precondition, ev, wait, until, page, show: async (n) => { stub.prefs.set('barkbot.bots', { ids: [main, ...many.slice(0, n - 1)] }); await showing('Kept Name'); } });
   // A 120-character bot name: the pill stops short of Share and the name ends in an ellipsis (pill-long-name.mjs).
   const mainRecord = stub.prefs.get(KEY);
   stub.prefs.set('barkbot.bots', { ids: [main] });
-  if (want('pill-long-name')) await retry(() => pillLongName({ check, precondition, ev, wait, page, show: async (name) => { stub.prefs.set(KEY, { ...mainRecord, name }); await showing(name); } }));
+  if (want('pill-long-name')) await pillLongName({ check, precondition, ev, wait, page, show: async (name) => { stub.prefs.set(KEY, { ...mainRecord, name }); await showing(name); } });
   stub.prefs.set(KEY, mainRecord);
   // Forty bots, every read held 150 ms: their records are read at most 8 at a time, in rail order (rail-reads.mjs).
-  if (want('rail-reads')) await retry(() => railReads({ check, precondition, wait, until, live, stub, ids: [main, ...many], names: (i) => (i === 0 ? 'Kept Name, Main Bot' : `Bot ${i - 1}`), load: async (list) => { stub.prefs.set('barkbot.bots', { ids: list }); await showing('Kept Name'); } }));
+  if (want('rail-reads')) await railReads({ check, precondition, wait, until, live, stub, ids: [main, ...many], names: (i) => (i === 0 ? 'Kept Name, Main Bot' : `Bot ${i - 1}`), load: async (list) => { stub.prefs.set('barkbot.bots', { ids: list }); await showing('Kept Name'); } });
   stub.sessions = []; freshStore(); stub.fail.clear(); stub.sent = []; stub.to = []; stub.made = []; stub.shown = []; stub.bodies = [];
 
   // The bot's computer stops and comes back while the page is open (seen live 2026-11-11: a
@@ -1300,13 +1304,13 @@ else {
   check('a Create whose list add fails says so in the dialog, makes no Barkpark conversation, and leaves no record behind', /not made/.test(tc.line ?? '') && tc.open && tc.made.length === 0 && tc.keys === 0 && tc.writes.some((w) => w.method === 'DELETE'), tc);
   const odd = await ev(async (id) => { const m = await import('/src/chat/api.ts'); const out = []; for (const d of [{ name: 'Odd', shape: '<svg onload=x>' }, { name: 'Odd', colour: 'url(javascript:x)' }]) { try { await m.createBot({ data: d }); out.push('made'); } catch (e) { out.push(String(e?.message ?? e)); } } return out; });
   check('Create refuses a shape or colour that is not one of the dialog\'s own, and writes nothing', odd.length === 2 && odd.every((x) => x !== 'made') && ![...stub.prefs].some(([k, v]) => k.startsWith('barkbot.bot.') && v?.name === 'Odd'), { odd });
-  if (want('create-lost')) await retry(() => createLost({ check, ev, stub, ids, live, until, wait, key, openDialog, typeName, press, failLine, dialog }));
-  if (want('create-once')) await retry(() => enterCreates({ check, ev, stub, ids, until, wait, key, openDialog, typeName, dialog }));
+  if (want('create-lost')) await createLost({ check, ev, stub, ids, live, until, wait, key, openDialog, typeName, press, failLine, dialog });
+  if (want('create-once')) await enterCreates({ check, ev, stub, ids, until, wait, key, openDialog, typeName, dialog });
   // Create new Bot names its computer, and says when it is unreachable now (create-computer.mjs).
-  if (want('create-computer')) await retry(() => createComputer({ check, precondition, ev, stub, host, ids, until, wait, key, openDialog, typeName, press, dialog }));
-  if (want('new-bot-draft')) await retry(() => newBotDraft({ check, precondition, ev, stub, until, wait, key, openDialog, typeName, press, dialog }));
-  if (want('create-first')) await retry(() => createFirst({ check, precondition, ev, stub, page, live, until, wait, key, openDialog, typeName, press, dialog, reload: reloadPage }));
-  if (want('quiet-stream')) await retry(() => quietStream({ check, stub, ev, page, live, until, wait, key, openDialog, typeName, press }));
+  if (want('create-computer')) await createComputer({ check, precondition, ev, stub, host, ids, until, wait, key, openDialog, typeName, press, dialog });
+  if (want('new-bot-draft')) await newBotDraft({ check, precondition, ev, stub, until, wait, key, openDialog, typeName, press, dialog });
+  if (want('create-first')) await createFirst({ check, precondition, ev, stub, page, live, until, wait, key, openDialog, typeName, press, dialog, reload: reloadPage });
+  if (want('quiet-stream')) await quietStream({ check, stub, ev, page, live, until, wait, key, openDialog, typeName, press });
   // A made bot's folder comes from its id: an id that gives none makes no conversation (never the
   // shared root in its place); upper-case hex is read as lower.
   const folderMade0 = stub.made.length;
@@ -1358,8 +1362,8 @@ else {
     check('a seeded id whose record is there, off the list, is passed over: Create takes the next, and that record is untouched', t.id === C && JSON.stringify(stub.prefs.get(`barkbot.bot.${O}`)) === JSON.stringify(orphan) && !t.writes.includes(`PUT barkbot.bot.${O}`), { ...t, orphan: stub.prefs.get(`barkbot.bot.${O}`) });
     rmSync(MINT, { force: true }); freshStore();
   }
-  if (want('retry-adopt')) await retry(() => retryAdopt({ check, stub, ev, ids, freshStore, rec, HOST_ID }));
-  if (want('create-once')) await retry(() => createOnce({ check, ev, stub, freshStore, showing, alertLine, rec, session, ids, botPuts, HOST_ID, S1, KEY, MINT }));
+  if (want('retry-adopt')) await retryAdopt({ check, stub, ev, ids, freshStore, rec, HOST_ID });
+  if (want('create-once')) await createOnce({ check, ev, stub, freshStore, showing, alertLine, rec, session, ids, botPuts, HOST_ID, S1, KEY, MINT });
   // A bot already listed when today's bot has not moved in yet: today's bot still moves in.
   const OTHER = '9d2a3b4c-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
   freshStore({ name: 'Legacy Name' }); stub.sessions = [session(S1)];
@@ -1506,7 +1510,7 @@ else {
   stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, shape: 'heart', colour: 'Blue' });
   if (want('bot-looks')) await retry(() => botLooks({ check, precondition, ev, open, base, until, wait, id: BEA, name: 'Bea', mainName: 'BarkBot', plain: 'Ada' }));
   // Hovering Bea's tile shows her preview with the blue heart for a face; Ada's keeps the plain face (preview-face.mjs).
-  if (want('preview-face')) await retry(() => previewFace({ check, ev, mouse, wait, until, tileOf, name: 'Bea', plain: 'Ada' }));
+  if (want('preview-face')) await previewFace({ check, ev, mouse, wait, until, tileOf, name: 'Bea', plain: 'Ada' });
   stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
   // With Bea's record holding Red, Settings on her page draws its on switches red; Ada, with no colour, keeps the blue (accent-colour.mjs).
   const keptPrefs = stub.prefs.get('barkbot.settings');
@@ -1525,13 +1529,13 @@ else {
   const beaRows = stub.rowsBy.get(SB), marked = '**Here** are the `bananas`.';
   stub.rowsBy.set(SB, [beaRows[0], { ...beaRows[1], source_markdown: marked }]);
   await open(`${base}/?bot=${ADA}`); await until(async () => (await live()).header === 'Ada', 15000, "Ada's page").catch(() => {});
-  if (want('rail-preview')) await retry(() => railPreview({ check, precondition, ev, mouse, click, wait, until, tileOf, live, flip, stub, second: { name: 'Bea', id: BEA, session: SB, line: 'Here are the bananas.', stored: marked }, none: 'BarkBot' }));
+  if (want('rail-preview')) await railPreview({ check, precondition, ev, mouse, click, wait, until, tileOf, live, flip, stub, second: { name: 'Bea', id: BEA, session: SB, line: 'Here are the bananas.', stored: marked }, none: 'BarkBot' });
   // Bea's last row written 5 min ago, Ada open: her card says 5 min ago after her name; working, it reads Working...; idle again, her line (preview-when.mjs).
   if (want('preview-when')) await retry(() => previewWhen({ check, precondition, ev, open, base, mouse, wait, until, tileOf, live, flip, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB, line: 'Here are the bananas.' } }));
   // A repeat preview of a 60-row conversation asks only for its newest rows (preview-tail.mjs).
-  if (want('preview-tail')) await retry(() => previewTail({ check, precondition, ev, stub, session: SB }));
+  if (want('preview-tail')) await previewTail({ check, precondition, ev, stub, session: SB });
   // A 20,000-character last reply answers a preview line of 200 characters and an ellipsis, an emoji at the cut whole; a 150-character one comes back whole (preview-cut.mjs).
-  if (want('preview-cut')) await retry(() => previewCut({ check, precondition, ev, stub, session: SB }));
+  if (want('preview-cut')) await previewCut({ check, precondition, ev, stub, session: SB });
   stub.rowsBy.set(SB, beaRows);
   // Bea's last reply a table, then a task list: her card shows their plain words, no | --- or [x] (preview-table.mjs).
   if (want('preview-table')) await retry(() => previewTable({ check, precondition, ev, open, base, mouse, wait, until, tileOf, live, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB } }));
@@ -1548,7 +1552,7 @@ else {
   PLAIN.forEach((id, i) => stub.prefs.set(`barkbot.bot.${id}`, rec(`Plain ${i + 1}`, HOST_ID, null)));
   stub.prefs.set('barkbot.bots', { ids: [ADA, ...PLAIN, BEA] });
   await open(`${base}/?bot=${ADA}`); await until(async () => (await live()).header === 'Ada' && !!(await tileOf('Bea')), 15000, "Ada's page with eight bots").catch(() => {}); await wait(300);
-  if (want('preview-edge')) await retry(() => previewEdge({ check, precondition, ev, mouse, wait, until, page, second: 'Ada', last: 'Bea' }));
+  if (want('preview-edge')) await previewEdge({ check, precondition, ev, mouse, wait, until, page, second: 'Ada', last: 'Bea' });
   PLAIN.forEach((id) => stub.prefs.delete(`barkbot.bot.${id}`)); stub.prefs.set('barkbot.bots', pairKept);
   // Typing ada in Create new Bot with Ada in the rail says she is there already, and Create stays on; Ada2 clears it (new-bot-same-name.mjs).
   if (want('new-bot-same-name')) await retry(() => newBotSameName({ check, precondition, ev, open, base, until, wait, click, key, page, id: BEA }));
@@ -1901,10 +1905,10 @@ else {
   k = await card();
   if (k.deny) { await click(...k.deny); await until(() => stub.answers.length > 1, 5000, 'the answer to reach the stand-in').catch(() => {}); }
   check('Deny: answers the new ask with deny', /asks to run a command/.test(k.what ?? '') && stub.answers.length === 2 && stub.answers[1].request_id === 'ask-2' && stub.answers[1].decision === 'deny', { k, answers: stub.answers });
-  if (want('ask-plan')) await retry(() => askPlan({ check, ev, until, asks, say, card }));
-  if (want('ask-diff')) await retry(() => askDiff({ check, ev, until, asks, say, card }));
-  if (want('ask-detail')) await retry(() => askDetail({ check, until, asks, say, card }));
-  if (want('ask-answered-card')) await retry(() => askAnsweredCard({ check, precondition, ev, until, wait, click, stub, asks, say, card }));
+  if (want('ask-plan')) await askPlan({ check, ev, until, asks, say, card });
+  if (want('ask-diff')) await askDiff({ check, ev, until, asks, say, card });
+  if (want('ask-detail')) await askDetail({ check, until, asks, say, card });
+  if (want('ask-answered-card')) await askAnsweredCard({ check, precondition, ev, until, wait, click, stub, asks, say, card });
   // An answer that gets no sure reply: a gateway's 502 may come after Barkpark passed it on; only a 4xx is a sure no.
   const errorLine = () => ev(() => document.querySelector('.chat-error')?.textContent ?? null);
   say('control_completed', { native: { kind: 'control_completed', operation: 'answer_approval' } });
@@ -1959,11 +1963,11 @@ else {
   await until(async () => (await kept()).length > 1, 3000, 'the answered colour card').catch(() => {}); await wait(300);
   const kb = await kept();
   check('the bot confirms a choice before its answer comes back: the card still stays answered, the question and only B green (control: the answer was held when the bot confirmed)', heldB === 1 && stub.choices.length === chb0 + 1 && JSON.stringify(stub.choices.at(-1)?.answers) === '{"Which colour?":"green"}' && kb.length === 2 && kb[1].q === 'Which colour?' && kb[1].letter === 'B' && kb[1].label === 'green' && kb[1].rows === 1 && (await choices()).length === 0, { heldB, kb, choices: stub.choices.slice(chb0) });
-  if (want('ask-letters')) await retry(() => askLetters({ check, precondition, ev, page, wait, until, stub, choices, asks, say, clearPrompt }));
-  if (want('answer-bound')) await retry(() => answerBound({ check, precondition, ev, wait, until, click, stub, choices, asks, say }));
-  if (want('ask-arrows')) await retry(() => askArrows({ check, precondition, ev, wait, until, key, stub, choices, asks, say }));
-  if (want('ask-missing')) await retry(() => askMissing({ check, precondition, ev, wait, until, click, stub, choices, asks, say }));
-  if (want('ask-header')) await retry(() => askHeader({ check, precondition, ev, wait, until, click, stub, choices, asks, say }));
+  if (want('ask-letters')) await askLetters({ check, precondition, ev, page, wait, until, stub, choices, asks, say, clearPrompt });
+  if (want('answer-bound')) await answerBound({ check, precondition, ev, wait, until, click, stub, choices, asks, say });
+  if (want('ask-arrows')) await askArrows({ check, precondition, ev, wait, until, key, stub, choices, asks, say });
+  if (want('ask-missing')) await askMissing({ check, precondition, ev, wait, until, click, stub, choices, asks, say });
+  if (want('ask-header')) await askHeader({ check, precondition, ev, wait, until, click, stub, choices, asks, say });
   asks('q-2', 'AskUserQuestion', { questions: [{ question: 'Which days?', multiSelect: true, options: ['Mon', 'Tue', 'Wed'] }, { question: 'Morning or evening?', multiSelect: false, options: ['Morning', 'Evening'] }] });
   await until(async () => (await choices()).length === 5, 5000, 'the second question card').catch(() => {});
   c2 = await choices();
@@ -2156,22 +2160,22 @@ else {
   stub.rows = [];
   if (want('open-files')) await retry(() => openFiles({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION, note: NOTE, noteId }));
   if (want('text-reader')) await retry(() => textReader({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION }));
-  if (want('own-session')) await retry(() => ownSessionDoors({ check, precondition, ev, base, stub, session: SESSION, hostId: HOST_ID, otherHost: OTHER_HOST, note: NOTE, noteId, rec }));
-  if (want('file-bad-id')) await retry(() => fileBadId({ check, base, session: SESSION, noteId }));
-  if (want('fn-shapes')) await retry(() => fnShapes({ check, precondition, ev, stub, session: SESSION, hostId: HOST_ID }));
-  if (want('unreachable-line')) await retry(() => unreachableLine({ check, precondition, ev, stub, session: SESSION }));
-  if (want('html-error')) await retry(() => htmlError({ check, precondition, ev, stub, session: SESSION }));
-  if (want('create-shape')) await retry(() => createShape({ check, precondition, ev, stub }));
-  if (want('upload-shape')) await retry(() => uploadShape({ check, precondition, ev, stub, session: SESSION }));
+  if (want('own-session')) await ownSessionDoors({ check, precondition, ev, base, stub, session: SESSION, hostId: HOST_ID, otherHost: OTHER_HOST, note: NOTE, noteId, rec });
+  if (want('file-bad-id')) await fileBadId({ check, base, session: SESSION, noteId });
+  if (want('fn-shapes')) await fnShapes({ check, precondition, ev, stub, session: SESSION, hostId: HOST_ID });
+  if (want('unreachable-line')) await unreachableLine({ check, precondition, ev, stub, session: SESSION });
+  if (want('html-error')) await htmlError({ check, precondition, ev, stub, session: SESSION });
+  if (want('create-shape')) await createShape({ check, precondition, ev, stub });
+  if (want('upload-shape')) await uploadShape({ check, precondition, ev, stub, session: SESSION });
   if (want('own-session')) await retry(() => ownSessionComposer({ check, precondition, ev, open, base, until, key, page, wait, stub, hostId: HOST_ID }));
   // Every fleet stream shares one judge (server/fleet.ts): fleetOneRead first, on a judge left
   // stale; fleetCursor next, on a fresh good read; ownFleet last, and its last read (our computer
   // revoked) is let go stale before the pages after it open fleet streams of their own.
-  if (want('fleet-one-read')) await retry(() => fleetOneRead({ check, precondition, base, stub, session: SESSION }));
-  if (want('fleet-cursor')) await retry(() => fleetCursor({ check, precondition, base, stub, session: SESSION }));
-  if (want('own-session')) await retry(() => ownFleet({ check, precondition, base, stub, session: SESSION, hostId: HOST_ID }));
+  if (want('fleet-one-read')) await fleetOneRead({ check, precondition, base, stub, session: SESSION });
+  if (want('fleet-cursor')) await fleetCursor({ check, precondition, base, stub, session: SESSION });
+  if (want('own-session')) await ownFleet({ check, precondition, base, stub, session: SESSION, hostId: HOST_ID });
   await wait(10500);
-  if (want('hosts-unread')) await retry(() => hostsUnread({ check, ev, base, until, wait, stub, page }));
+  if (want('hosts-unread')) await hostsUnread({ check, ev, base, until, wait, stub, page });
   if (want('picture-viewer')) await retry(() => pictureTwice({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('picture-viewer')) await retry(() => pictureViewer({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('viewer-announce')) await retry(() => viewerAnnounce({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
@@ -2182,7 +2186,7 @@ else {
   if (want('picture-viewer')) await retry(() => pictureLongName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
   if (want('picture-viewer')) await retry(() => pictureNoName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
   if (want('tile-names')) await retry(() => tileNames({ check, precondition, ev, open, base, until, stub, session: SESSION, page }));
-  if (want('picture-name')) await retry(() => pictureName({ check, base, stub, session: SESSION }));
+  if (want('picture-name')) await pictureName({ check, base, stub, session: SESSION });
   if (want('picture-viewer')) await retry(() => pictureZoom({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('viewer-checker')) await retry(() => viewerChecker({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('zoom-middle')) await retry(() => zoomMiddle({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
@@ -2220,7 +2224,7 @@ else {
   if (want('file-numbers')) await retry(() => fileNumbers({ check, precondition, ev, open, base, until, key, stub, page, click, path, port: CHROME_PORT, session: SESSION }));
   if (want('file-numbers-taken')) await retry(() => fileNumbersTaken({ check, precondition, ev, open, base, until, stub, session: SESSION }));
   if (want('file-numbers-everywhere')) await retry(() => fileNumbersEverywhere({ check, precondition, ev, open, base, until, stub, session: SESSION }));
-  if (want('file-name-safe')) await retry(() => fileNameSafe({ check, base, stub, session: SESSION }));
+  if (want('file-name-safe')) await fileNameSafe({ check, base, stub, session: SESSION });
   if (want('time-rows')) await retry(() => timeRows({ check, precondition, ev, open, base, until, wait, stub, page }));
   // Seen seq 2 kept, rows 1..4: one New separator right above row 3, gone after a send; seen 4: none; tall new replies open with it at the top (new-line.mjs).
   if (want('new-line')) await retry(() => newLine({ check, precondition, ev, open, reload: reloadPage, base, until, wait, stub, page, session: SESSION }));
@@ -2354,10 +2358,10 @@ else {
   const nbLine = await line();
   check('an item_started NotebookEdit with notebook_path /x/plot.ipynb shows Editing plot.ipynb on the working line', nbLine === 'Editing plot.ipynb', { nbLine });
   say('turn_completed');
-  if (want('tool-words')) await retry(() => toolWords({ check, ev, say, until, wait, line }));
-  if (want('turn-ends')) await retry(() => turnEnds({ check, ev, say, until, wait, line, replies }));
-  if (want('send-again')) await retry(() => sendAgain({ check, precondition, ev, say, until, wait, stub, page, key }));
-  if (want('work-time')) await retry(() => workTime({ check, ev, say, until, wait, line }));
+  if (want('tool-words')) await toolWords({ check, ev, say, until, wait, line });
+  if (want('turn-ends')) await turnEnds({ check, ev, say, until, wait, line, replies });
+  if (want('send-again')) await sendAgain({ check, precondition, ev, say, until, wait, stub, page, key });
+  if (want('work-time')) await workTime({ check, ev, say, until, wait, line });
 
   // Scroll while a reply lands (QUALITY.md's budget row): the oracle stays 0 pt from the bottom for
   // every frame of a long reply. Ours pins in Transcript.tsx's layout effect; a reader scrolled up stays put.
@@ -3930,7 +3934,7 @@ else {
 }
 
 console.log('Behaviour · the bot-record queue on its own (the app\'s bots.ts in this Node process, task-2ad4f1be48ff7f4d)');
-if (want('queue-probe')) await retry(() => queueProbe({ check, path }));
+if (want('queue-probe')) await queueProbe({ check, path });
 
 // Rules that held only on a second run: the flaky list, and a warning on the CI run.
 if (flaky.length) {
@@ -3938,8 +3942,9 @@ if (flaky.length) {
   mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, `${JSON.stringify(flaky, null, 2)}\n`);
   console.log(`Behaviour: ${flaky.length} FLAKY (failed, then held): ${flaky.map((f) => f.rule).join(', ')}; listed in ${file}`);
   if (process.env.GITHUB_ACTIONS) for (const f of flaky) console.log(`::warning title=Behaviour FLAKY::${f.rule} failed, then held on a second run: ${f.failed.join('; ').replace(/[\r\n]+/g, ' ')}`);
+  if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, `## Behaviour FLAKY\n\nFailed, then held on a second run (not a red):\n\n${flaky.map((f) => `- ${f.rule}: ${f.failed.join('; ').replace(/[\r\n]+/g, ' ')}`).join('\n')}\n`, { flag: 'a' });
 }
-// Under --only: what ran, and any id asked for that names no rule here (a typo, or a rule not wired).
-if (only) { const none = [...only].filter((id) => !seen.has(id)); console.log(`Behaviour (--only): ${seen.size - skipped.size} of ${seen.size} rules run${none.length ? `; no such rule: ${none.join(', ')}` : ''}`); }
+// Under --only: what ran, and any id asked for that names no rule here (a typo, or a rule not wired): a red.
+if (only) { const none = [...only].filter((id) => !seen.has(id)); console.log(`Behaviour (--only): ${seen.size - skipped.size} of ${seen.size} rules run${none.length ? `; no such rule: ${none.join(', ')}` : ''}`); if (none.length) failed++; }
 console.log(failed ? `Behaviour: ${failed} of ${ran} rules fail` : `Behaviour: all ${ran} rules hold`);
 process.exit(failed ? 1 : 0);

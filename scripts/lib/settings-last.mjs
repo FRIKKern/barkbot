@@ -36,13 +36,20 @@ export async function settingsLast({ check, precondition, ev, open, base, until,
   };
   const shut = async () => { await key('Escape'); await settle((l) => !l.open); };
   const scene = async () => until(async () => ev((s) => !!document.querySelector(s), CARD), 15000, 'the oracle scene').catch(() => {});
-  // Live: the reloaded page is a new document (the mark set on the old one is gone), React owns the account
-  // button (its props are on it), and React has run its effects, which add the overlay's click listener:
-  // the frame after that. The scene's markup is there before all of this, and a click on it then opens
-  // nothing (main's gate on 28a5533 read {"open":false} after a fixed 500 ms).
+  // The reloaded page is live once it is a new document (the mark set on the old one is gone) and a click on
+  // the account button opens its menu: the click is the wait, sent again until the menu is there (a click on
+  // the scene's markup before React listens opens nothing; main's gate on 28a5533 read {"open":false} after
+  // a fixed 500 ms). A page that never opens it is a precondition, not a later failed rule.
   const live = async () => {
-    await until(() => ev(() => !window.__settingsLastOld && [...document.querySelectorAll('button[aria-label^="Open account menu"]')].some((b) => Object.keys(b).some((k) => k.startsWith('__reactProps$')))), 30000, 'the reloaded page to be live').catch(() => {});
-    await ev(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))));
+    const ok = await until(() => ev(() => {
+      if (window.__settingsLastOld) return false;
+      if (document.querySelector('.overlay [role=menuitem]')) return true;
+      document.querySelector('button[aria-label^="Open account menu"]')?.click();
+      return false;
+    }), 30000, 'the reloaded page to open its account menu').then(() => true, () => false);
+    precondition('after a reload, a click on the account button opens its menu', ok, { ok });
+    await key('Escape');
+    await until(async () => ev(() => !document.querySelector('.overlay [role=menuitem]')), 3000, 'the menu to close').catch(() => {});
   };
 
   await open(`${base}/gate/oracle-turn-1040`);

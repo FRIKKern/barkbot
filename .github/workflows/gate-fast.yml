@@ -33,7 +33,12 @@ jobs:
       - id: plan
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-        run: node scripts/gate-fast.mjs --base "$BASE" --head HEAD --out rules.txt
+        # Planned by the base's own gate-fast.mjs when it has one, so a pull request that edits the selector is
+        # planned by the one already merged (which runs every rule for a change to gate-fast itself).
+        run: |
+          if git show "$BASE:scripts/gate-fast.mjs" > scripts/gate-fast-base.mjs 2>/dev/null; then plan=scripts/gate-fast-base.mjs; else plan=scripts/gate-fast.mjs; fi
+          echo "plan: $plan"
+          node "$plan" --base "$BASE" --head HEAD --out rules.txt
       - uses: actions/upload-artifact@v4
         with:
           name: gate-fast-rules

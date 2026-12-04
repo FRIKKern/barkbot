@@ -22,7 +22,7 @@ import { CASES as DOOR_CASES } from './lib/session-doors-cases.mjs';
 import { CASES as KEY_CASES, transcriptKeysOf, transcriptReds } from './lib/transcript-keys.mjs';
 import { holds as panelHolds } from './lib/panel-curve.mjs';
 import { VIEWER, dropPicked, labelPressAllowed, markPicked, pickedName, underPoint } from './lib/press-guard.mjs';
-import { plan, behaviourRules, CORE } from './gate-fast.mjs';
+import { plan, behaviourRules, callEnd, CORE } from './gate-fast.mjs';
 
 const fails = [];
 const ran = {};
@@ -906,20 +906,26 @@ for (const [name, c, want] of [
 }
 
 // Behaviour rules run by name: gate-fast runs only the rules a pull request reaches (scripts/gate-fast.mjs),
-// so each rule call in behaviour.mjs reads if (want('<its file>')) await retry(() => fn(…)), the name being
-// the lib file the function comes from. Ungated, a rule would run in every gate-fast run; under another name,
-// it would run when that other file changed and not when its own did; without retry, a flake would be a red.
+// so each rule call in behaviour.mjs reads if (want('<its file>')) …, the name being the lib file the function
+// comes from. Ungated, a rule would run in every gate-fast run; under another name, it would run when that
+// other file changed and not when its own did. A call that loads its own page (passes open) runs through
+// retry(() => …), so a flake is FLAKY and not a red; one that goes on from the page before it does not, as a
+// second run would start on its own leftovers.
 {
-  const src = read('scripts', 'behaviour.mjs');
+  const lines = read('scripts', 'behaviour.mjs').split('\n');
   const from = new Map();
-  for (const m of src.matchAll(/^import \{ ([^}]+) \} from '\.\/lib\/([\w-]+)\.mjs';$/gm)) for (const n of m[1].split(',')) from.set(n.trim().split(' as ').pop().trim(), m[2]);
-  src.split('\n').forEach((l, i) => {
+  for (const l of lines) { const m = /^import \{ ([^}]+) \} from '\.\/lib\/([\w-]+)\.mjs';$/.exec(l); if (m) for (const n of m[1].split(',')) from.set(n.trim().split(' as ').pop().trim(), m[2]); }
+  lines.forEach((l, i) => {
     const m = /^\s*(?:if \(want\('([^']+)'\)\) )?await (retry\(\(\) => )?([\w$]+)\(/.exec(l);
     if (!m || !from.has(m[3])) return;
     rule('behaviour by name', 1);
     const [, id, again, fn] = m;
-    if (!id || !again) fail(`behaviour by name: behaviour.mjs line ${i + 1} runs ${fn} ${id ? 'without retry' : 'for every pull request'}: write if (want('${from.get(fn)}')) await retry(() => ${fn}(…))`);
+    const end = callEnd(lines, i);
+    const opens = /\bopen\b/.test(lines.slice(i, end + 1).join('\n'));
+    const want = opens ? `if (want('${from.get(fn)}')) await retry(() => ${fn}(…))` : `if (want('${from.get(fn)}')) await ${fn}(…)`;
+    if (!id) fail(`behaviour by name: behaviour.mjs line ${i + 1} runs ${fn} for every pull request: write ${want}`);
     else if (id !== from.get(fn)) fail(`behaviour by name: behaviour.mjs line ${i + 1} runs ${fn} as '${id}', but it comes from lib/${from.get(fn)}.mjs`);
+    else if (!!again !== opens) fail(`behaviour by name: behaviour.mjs line ${i + 1}: ${fn} ${opens ? 'loads its own page, so a flake should be retried' : 'goes on from the page before it, so it cannot be retried'}: write ${want}`);
   });
 }
 
@@ -936,6 +942,9 @@ for (const [name, c, want] of [
     [['README.md', 'docs/ROADMAP.md'], (p) => p.mode === 'none', 'runs nothing'],
     [['scripts/board.mjs'], (p) => p.mode === 'some' && CORE.every((id) => p.ids.includes(id)), 'runs the core rules'],
     [['scripts/lib/print-all.mjs'], (p) => p.mode === 'some' && p.ids.includes('print-all'), 'runs print-all'],
+    [['app/src/chat/previews.ts'], (p) => p.mode === 'some' && p.ids.includes('preview-cut'), 'runs preview-cut (it imports /src/chat/previews.ts)'],
+    [['scripts/oracle/recipes.mjs'], (p) => p.mode === 'some' && p.ids.includes('shift-enter'), 'runs shift-enter (its file imports it)'],
+    [['app/src/server/barkpark.ts'], (p) => p.mode === 'all', 'runs every rule: the server is shared'],
   ];
   for (const [changed, ok, what] of cases) {
     rule('gate-fast plan', 1);
