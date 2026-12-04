@@ -13,21 +13,49 @@ import {Icon} from './Composer'
 const AREAS = '.transcript .bubble-text, .transcript .qcard'
 const SKIP = 'button, .sr-only'
 
+// Bold, a link or a code block's coloured words split a line into several text nodes: each area's
+// nodes are read as one string, so a match may run across them ('const a' in a ts block). A new block
+// (a paragraph, a list item, a cell) or a skipped node starts a new run, so two paragraphs never join.
+const BLOCK = 'p, li, pre, td, th, h1, h2, h3, h4, h5, h6, blockquote, div, dt, dd, summary, figcaption'
+const BREAK = '\0'
+
 function findRanges(query: string): Range[] {
   const q = query.toLowerCase()
   if (!q) return []
   const out: Range[] = []
   for (const area of document.querySelectorAll(AREAS)) {
     const walk = document.createTreeWalker(area, NodeFilter.SHOW_TEXT)
+    const segs: {node: Text; at: number}[] = []
+    let text = ''
+    let block: Element | null | undefined
     for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null) {
-      if (n.parentElement?.closest(SKIP)) continue
-      const text = n.data.toLowerCase()
-      for (let at = text.indexOf(q); at >= 0; at = text.indexOf(q, at + q.length)) {
-        const r = document.createRange()
-        r.setStart(n, at)
-        r.setEnd(n, at + q.length)
-        out.push(r)
+      if (!n.parentElement || n.parentElement.closest(SKIP)) {
+        text += BREAK
+        block = undefined
+        continue
       }
+      if (!n.data) continue
+      const own = n.parentElement.closest(BLOCK)
+      if (block !== undefined && own !== block) text += BREAK
+      block = own
+      segs.push({node: n, at: text.length})
+      // A letter whose lower case is longer (İ) would shift every offset after it: kept as it is.
+      const low = n.data.toLowerCase()
+      text += low.length === n.data.length ? low : n.data
+    }
+    // The node holding character i (the last one before i for a match's end).
+    const seg = (i: number, end: boolean) => {
+      let k = 0
+      while (k + 1 < segs.length && (end ? segs[k + 1].at < i : segs[k + 1].at <= i)) k++
+      return segs[k]
+    }
+    for (let at = text.indexOf(q); at >= 0; at = text.indexOf(q, at + q.length)) {
+      const from = seg(at, false)
+      const to = seg(at + q.length, true)
+      const r = document.createRange()
+      r.setStart(from.node, at - from.at)
+      r.setEnd(to.node, at + q.length - to.at)
+      out.push(r)
     }
   }
   return out
@@ -40,26 +68,42 @@ const page = globalThis as unknown as {CSS?: {highlights?: Registry}; Highlight?
 const highlights = () => (page.CSS?.highlights && page.Highlight ? {reg: page.CSS.highlights, Mark: page.Highlight} : null)
 
 // Without it, each matched text node is cut into pieces with <mark>s after it, and put back whole
-// (its own text, the pieces gone) before the next search: React keeps the node it made.
+// (its own text, the pieces gone) before the next search: React keeps the node it made. A match over
+// several nodes gets a <mark> in each.
 type Cut = {node: Text; data: string; left: string; added: Node[]}
+type Piece = {from: number; to: number; i: number}
+function pieces(r: Range, i: number): [Text, Piece][] {
+  const start = r.startContainer as Text
+  const end = r.endContainer as Text
+  if (start === end) return [[start, {from: r.startOffset, to: r.endOffset, i}]]
+  const out: [Text, Piece][] = []
+  const walk = document.createTreeWalker(r.commonAncestorContainer, NodeFilter.SHOW_TEXT)
+  walk.currentNode = start
+  for (let n: Text | null = start; n; n = n === end ? null : (walk.nextNode() as Text | null)) {
+    const from = n === start ? r.startOffset : 0
+    const to = n === end ? r.endOffset : n.data.length
+    if (to > from) out.push([n, {from, to, i}])
+  }
+  return out
+}
 function wrap(ranges: Range[], current: number): Cut[] {
-  const byNode = new Map<Text, Range[]>()
-  ranges.forEach((r) => byNode.set(r.startContainer as Text, [...(byNode.get(r.startContainer as Text) ?? []), r]))
+  const byNode = new Map<Text, Piece[]>()
+  ranges.forEach((r, i) => pieces(r, i).forEach(([node, p]) => byNode.set(node, [...(byNode.get(node) ?? []), p])))
   const cuts: Cut[] = []
-  for (const [node, rs] of byNode) {
+  for (const [node, ps] of byNode) {
     const data = node.data
     const added: Node[] = []
-    let from = rs[0].startOffset
-    for (const r of rs) {
-      if (r.startOffset > from) added.push(document.createTextNode(data.slice(from, r.startOffset)))
+    let from = ps[0].from
+    for (const p of ps) {
+      if (p.from > from) added.push(document.createTextNode(data.slice(from, p.from)))
       const m = document.createElement('mark')
-      m.className = ranges.indexOf(r) === current ? 'find-mark find-current' : 'find-mark'
-      m.textContent = data.slice(r.startOffset, r.endOffset)
+      m.className = p.i === current ? 'find-mark find-current' : 'find-mark'
+      m.textContent = data.slice(p.from, p.to)
       added.push(m)
-      from = r.endOffset
+      from = p.to
     }
     if (from < data.length) added.push(document.createTextNode(data.slice(from)))
-    const left = data.slice(0, rs[0].startOffset)
+    const left = data.slice(0, ps[0].from)
     node.data = left
     node.after(...added)
     cuts.push({node, data, left, added})
