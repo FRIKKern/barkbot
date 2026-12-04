@@ -1,18 +1,30 @@
 // Spoken punctuation in English dictation (Composer.tsx's Start voice input). Chrome's recognizer
 // gives no marks on desktop, so 'comma', 'period', 'full stop', 'question mark', 'exclamation mark',
-// 'new line' and 'new paragraph' said in an en-* language become , . ? ! and a line break. A mark
-// joins the word before it with no space; the next word after . ? or ! starts with a capital. Other
-// languages are left as heard. The result is the paragraphs: one, plus one more per line break.
+// 'colon', 'semicolon', 'dash', 'open quote', 'close quote', 'new line' and 'new paragraph' said in
+// an en-* language become , . ? ! : ; - " " and line breaks. Most marks join the word before them
+// with no space; a dash stands between spaces; an open quote joins the word after it. New line is
+// one break and new paragraph two, so an empty line sits between. The next word after . ? ! or a
+// new paragraph starts with a capital. Other languages are left as heard. The result is the
+// paragraphs: one, plus one more per line break.
 
-const MARKS: Record<string, string> = {
-  comma: ',',
-  period: '.',
-  'full stop': '.',
-  'question mark': '?',
-  'exclamation mark': '!',
-  'exclamation point': '!',
-  'new line': '\n',
-  'new paragraph': '\n',
+// Where a mark sits: 'joins' the word before, 'opens' onto the word after, 'alone' between spaces,
+// or 'breaks' the line.
+type Sits = 'joins' | 'opens' | 'alone' | 'breaks'
+
+const MARKS: Record<string, [string, Sits]> = {
+  comma: [',', 'joins'],
+  period: ['.', 'joins'],
+  'full stop': ['.', 'joins'],
+  'question mark': ['?', 'joins'],
+  'exclamation mark': ['!', 'joins'],
+  'exclamation point': ['!', 'joins'],
+  colon: [':', 'joins'],
+  semicolon: [';', 'joins'],
+  'close quote': ['"', 'joins'],
+  dash: ['-', 'alone'],
+  'open quote': ['"', 'opens'],
+  'new line': ['\n', 'breaks'],
+  'new paragraph': ['\n\n', 'breaks'],
 }
 
 export function dictated(heard: string, lang: string): string[] {
@@ -20,20 +32,38 @@ export function dictated(heard: string, lang: string): string[] {
   const words = heard.split(/\s+/).filter(Boolean)
   const lines: string[][] = [[]]
   let capital = false
+  let opened = '' // an open quote waiting for the word after it
+  const flush = (line: string[]) => {
+    if (opened) line.push(opened)
+    opened = ''
+  }
   for (let i = 0; i < words.length; i++) {
     const two = i + 1 < words.length ? `${words[i]} ${words[i + 1]}`.toLowerCase() : ''
-    const mark = MARKS[two] ?? MARKS[words[i].toLowerCase()]
-    if (mark && MARKS[two]) i++
+    const said = MARKS[two] ?? MARKS[words[i].toLowerCase()]
+    if (said && MARKS[two]) i++
     const line = lines[lines.length - 1]
-    if (mark === '\n') lines.push([])
-    else if (mark) {
+    if (!said) {
+      line.push(opened + (capital ? words[i][0].toUpperCase() + words[i].slice(1) : words[i]))
+      opened = ''
+      capital = false
+      continue
+    }
+    const [mark, sits] = said
+    if (sits === 'opens') opened += mark
+    else if (sits === 'breaks') {
+      flush(line)
+      for (let n = 0; n < mark.length; n++) lines.push([])
+      if (mark.length > 1) capital = true
+    } else if (sits === 'alone') {
+      flush(line)
+      line.push(mark)
+    } else {
+      flush(line)
       if (line.length) line[line.length - 1] += mark
       else line.push(mark)
-      if (mark !== ',') capital = true
-    } else {
-      line.push(capital ? words[i][0].toUpperCase() + words[i].slice(1) : words[i])
-      capital = false
+      if (/[.?!]/.test(mark)) capital = true
     }
   }
+  flush(lines[lines.length - 1])
   return lines.map((l) => l.join(' '))
 }
