@@ -233,10 +233,24 @@ function GeneralPage({live, bots}: PageProps) {
   )
 }
 
+// The section last shown, kept for the page's life: Settings opened with no page of its own comes
+// back on it, as a Mac app's Settings does; a reload starts on General. A named page wins.
+let lastSection: string | undefined
+
 // `seen`: when Barkpark last heard from the bot's computer (Scene.seen), and `computerName`, its name
 // (Scene.computerName), for the Computer page. `computer`: the card word (Scene.computer), whether it is reachable now. `onApps`: Permissions' Open apps (Connect apps in its place).
-export function Settings({page = 'General', seen, computerName, computer, bots, prefs, onPref, onClose, onApps}: {page?: string; seen?: string | null; computerName?: string | null; computer?: string; bots?: SceneBot[]; prefs?: Prefs; onPref?: (field: keyof Prefs, on: boolean) => void; onClose?: () => void; onApps?: () => void}) {
-  const [section, setSection] = useState(page)
+export function Settings({page, seen, computerName, computer, bots, prefs, onPref, onClose, onApps}: {page?: string; seen?: string | null; computerName?: string | null; computer?: string; bots?: SceneBot[]; prefs?: Prefs; onPref?: (field: keyof Prefs, on: boolean) => void; onClose?: () => void; onApps?: () => void}) {
+  const [section, setShown] = useState(page ?? lastSection ?? 'General')
+  const setSection = (s: string) => {
+    lastSection = s
+    setShown(s)
+  }
+  // Reopened on a kept section: its sidebar tab takes the focus (the overlay leaves focus inside alone).
+  const [reopened] = useState(() => !page && lastSection !== undefined)
+  const nav = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (reopened) nav.current?.querySelector<HTMLButtonElement>('.set-tab[tabindex="0"]')?.focus()
+  }, [reopened])
   // The switches' positions for the whole dialog, so a tab change keeps a flipped one (SwitchState).
   const [flipped, setFlipped] = useState<Record<string, boolean>>(() => (prefs ? Object.fromEntries(Object.entries(kept).map(([label, field]) => [label, prefs[field]])) : {}))
   const flip = (label: string, on: boolean) => {
@@ -318,7 +332,7 @@ export function Settings({page = 'General', seen, computerName, computer, bots, 
       <div className="scrim" />
       <div role="dialog" tabIndex={-1} aria-modal="true" aria-label="Grok Bot settings" className="view settings">
         <div className="set-wrap">
-          <nav aria-label="Settings sections" className="set-nav" onKeyDown={walk}>
+          <nav ref={nav} aria-label="Settings sections" className="set-nav" onKeyDown={walk}>
             {/* A gate scene keeps the captured sidebar: the field is the live page's only. */}
             {live && (
               <div className="set-search">
