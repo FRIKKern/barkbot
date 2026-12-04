@@ -668,13 +668,15 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
             // A pasted picture or file is attached; pasted words go in as plain words at the caret, never
             // with the copied page's fonts, colours, links or pictures, so the box shows what is sent.
             // Copied spreadsheet cells carry their words and a picture of the cells: the words go in. A
-            // file copied in Finder carries only its name as words, so it is still attached.
+            // file copied in Finder carries only its name as words, so it is still attached. A browser's Copy
+            // Image may carry only the picture's web address as words: the picture is attached.
             e.preventDefault()
             const files = [...e.clipboardData.files]
             const text = e.clipboardData.getData('text/plain')
             const names = files.map((f) => f.name)
             const justNames = text.split(/\r\n|\r|\n/).every((l) => !l.trim() || names.some((n) => l.trim() === n || l.trim().endsWith(`/${n}`)))
-            if (files.length && justNames) { void add(files); return }
+            const justAddress = files.every((f) => f.type.startsWith('image/')) && /^https?:\/\/\S+$/.test(text.trim())
+            if (files.length && (justNames || justAddress)) { void add(files); return }
             // Words longer than LONG_PASTE wait as a text file, with the usual refusals, unless the paste
             // came from Shift+Command+V just now; a box that takes no files keeps them as words.
             const asWords = plainPaste.current !== null && performance.now() - plainPaste.current < 1000
