@@ -4,6 +4,7 @@
 // closes it and gives the focus back. ⌘ and a digit stop at 9, so this is how the 14th bot is reached.
 import {useEffect, useRef, useState} from 'react'
 import type {SceneBot} from './Shell'
+import {arrange, useRailOrder} from '../chat/railOrder'
 
 // Not while a dialog, menu or list is open (as Rail.tsx's ⌘ and a digit).
 const BLOCKED = '[role=dialog]:not(.preview), [role=menu], [role=listbox]'
@@ -14,6 +15,8 @@ export function Switcher({bots, names, onPick}: {bots: SceneBot[]; names: Record
   const [at, setAt] = useState(0)
   const from = useRef<HTMLElement | null>(null)
   const list = useRef<HTMLDivElement>(null)
+  // The pinned bots as the rail orders them (Option+Up/Down or a drag, chat/railOrder.ts).
+  const kept = useRailOrder()
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.isComposing || e.defaultPrevented) return
@@ -36,7 +39,7 @@ export function Switcher({bots, names, onPick}: {bots: SceneBot[]; names: Record
     else if (row.offsetTop + row.offsetHeight > l.scrollTop + l.clientHeight) l.scrollTop = row.offsetTop + row.offsetHeight - l.clientHeight
   })
   if (!open) return null
-  const ordered = [...bots.filter((b) => b.main), ...bots.filter((b) => !b.main)].map((b) => ({id: b.id, name: names[b.id] ?? b.name}))
+  const ordered = [...bots.filter((b) => b.main), ...arrange(bots.filter((b) => !b.main), kept)].map((b) => ({id: b.id, name: names[b.id] ?? b.name}))
   const q = query.trim().toLowerCase()
   const rows = ordered.filter((b) => b.name.toLowerCase().includes(q))
   const lit = Math.min(at, rows.length - 1)
@@ -74,6 +77,9 @@ export function Switcher({bots, names, onPick}: {bots: SceneBot[]; names: Record
             } else if (e.key === 'Enter') {
               e.preventDefault()
               if (rows[lit]) go(rows[lit].id)
+            } else if (e.key === 'Tab') {
+              // The box is modal and the field is its one stop: Tab and Shift+Tab stay on it.
+              e.preventDefault()
             } else if (e.key === 'Escape') {
               // Taken here, so Shell's Escape does not also close the details panel.
               e.preventDefault()

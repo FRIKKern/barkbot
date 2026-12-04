@@ -31,6 +31,7 @@ import { railNewTab } from './lib/rail-new-tab.mjs';
 import { tileMenu } from './lib/tile-menu.mjs';
 import { railArrows } from './lib/rail-arrows.mjs';
 import { railOrder } from './lib/rail-order.mjs';
+import { switcherOrder } from './lib/switcher-order.mjs';
 import { previewFocus } from './lib/preview-focus.mjs';
 import { panelKept } from './lib/panel-kept.mjs';
 import { panelWidth } from './lib/panel-width.mjs';
@@ -1586,6 +1587,8 @@ else {
   if (want('rail-arrows')) await retry(() => railArrows({ check, precondition, ev, open, base, until, wait, key, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // With Bea's tile focused, Option+Up gives BarkBot, Bea, Ada; ⌘2 opens Bea and a reload keeps the order; Up alone only moves the focus (rail-order.mjs).
   if (want('rail-order')) await retry(() => railOrder({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, mainName: 'BarkBot', first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
+  // After Option+Up gives BarkBot, Bea, Ada, ⌘K's rows read the same; Tab and Shift+Tab stay in the box; before the move both read record order (switcher-order.mjs).
+  if (want('switcher-order')) await retry(() => switcherOrder({ check, precondition, ev, open, base, until, wait, page, mainName: 'BarkBot', first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // Settings from the Bot's computer card, on General: Bots in the rail reads Bea, Ada (the kept order); 'Ada' in Search settings lists Ada · General and Enter focuses her switch; control: the account menu's Settings shows the same (settings-rail-bots.mjs).
   if (want('settings-rail-bots')) await retry(() => settingsRailBots({ check, precondition, ev, open, base, click, key, type: insertText, wait, until, stub, host, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // Tab into the rail and Down to Bea shows her chat preview with her last line; Escape hides it, the focus and the panel stay; a click brings none (preview-focus.mjs).
