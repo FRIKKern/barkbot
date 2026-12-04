@@ -96,6 +96,8 @@
 .msg-action { padding: 2px 8px; border: 1px solid var(--wash-04); border-radius: 6px; font: inherit; font-size: 12px; line-height: 16px; color: var(--ink-66); background: var(--bg-raised); cursor: pointer; }
 .msg-action:hover { color: var(--ink); }
 .msg-action:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }
+/* Paper has no hover: the buttons go, and the last row's, 10px under its bubble, no longer runs past the printed transcript. */
+@media print { .msg-actions { display: none; } }
 .bubble-text strong { font-weight: 600; }
 /* Code: 4 a side (1.0.3, oracle-ask-choice code 96: 224.2 around 216.2). Our monospace runs 0.25 a letter
    narrower than the oracle's (8.40 against 8.65 at 13.95): the spacing makes it up, at 10 letters (0.79.3, 94.5) and 25. */
