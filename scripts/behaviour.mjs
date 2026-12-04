@@ -108,6 +108,7 @@ import { railPreview } from './lib/rail-preview.mjs';
 import { previewTable } from './lib/preview-table.mjs';
 import { previewTail } from './lib/preview-tail.mjs';
 import { previewWhen } from './lib/preview-when.mjs';
+import { previewWaiting } from './lib/preview-waiting.mjs';
 import { previewCut } from './lib/preview-cut.mjs';
 import { otherBotNotify } from './lib/other-bot-notify.mjs';
 import { botMute } from './lib/bot-mute.mjs';
@@ -1596,6 +1597,8 @@ else {
   if (want('rail-preview')) await railPreview({ check, precondition, ev, mouse, click, wait, until, tileOf, live, flip, stub, second: { name: 'Bea', id: BEA, session: SB, line: 'Here are the bananas.', stored: marked }, none: 'BarkBot' });
   // Bea's last row written 5 min ago, Ada open: her card says 5 min ago after her name; working, it reads Working...; idle again, her line (preview-when.mjs).
   if (want('preview-when')) await retry(() => previewWhen({ check, precondition, ev, open, base, mouse, wait, until, tileOf, live, flip, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB, line: 'Here are the bananas.' } }));
+  // Bea's fleet flips to blocked while Ada is open: her card reads Waiting for you in place of her line; idle (and before), her line (preview-waiting.mjs).
+  if (want('preview-waiting')) await retry(() => previewWaiting({ check, precondition, ev, open, base, mouse, wait, until, tileOf, live, flip, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB, line: 'Here are the bananas.' } }));
   // A repeat preview of a 60-row conversation asks only for its newest rows (preview-tail.mjs).
   if (want('preview-tail')) await previewTail({ check, precondition, ev, stub, session: SB });
   // A 20,000-character last reply answers a preview line of 200 characters and an ellipsis, an emoji at the cut whole; a 150-character one comes back whole (preview-cut.mjs).

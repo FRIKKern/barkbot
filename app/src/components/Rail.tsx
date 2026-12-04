@@ -172,6 +172,7 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
 // A bot's tile; the pointer on it brings up the bot's chat preview (oracle-hover-bot-tile-2), and so
 // does the keyboard's focus (Tab into the rail, Up and Down along it); Escape hides it (useHover).
 // `when`: when its line was written (ISO); `working`: its turn runs, so the card reads Working...
+// `waiting`: it is stopped on a question (not the open bot), so the card reads Waiting for you.
 function Tile({id, shown, label, current, line, when, working, onPick, onRename, unread, waiting, muted, hint, stop, looks, children}: {id: string; shown: string; label: string; current?: boolean; line?: string; when?: string; working?: boolean; onPick?: (id: string) => void; onRename?: (id: string) => void; unread?: boolean; waiting?: boolean; muted?: boolean; hint?: string; stop?: boolean; looks?: Looks; children: ReactNode}) {
   const h = useHover({focus: true})
   const ref = useRef<HTMLButtonElement>(null)
@@ -237,7 +238,7 @@ function Tile({id, shown, label, current, line, when, working, onPick, onRename,
           </span>
         )}
       </button>
-      <Preview box={menu.open ? null : h.box} name={shown} line={line ?? ''} looks={looks} when={when} working={working} />
+      <Preview box={menu.open ? null : h.box} name={shown} line={line ?? ''} looks={looks} when={when} working={working} waiting={waiting} />
       {menu.menu}
     </>
   )
