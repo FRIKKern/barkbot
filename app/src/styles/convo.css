@@ -31,17 +31,15 @@
 
 /* Printing (Command+P): the whole transcript, dark ink on white, on as many pages as it needs.
    On screen the transcript is a window-tall scroll box, so a print held one screen of it framed by
-   the app's chrome. The rail, the details panel, the header's fade, the composer, Jump to latest and
-   each message's Copy and Quote go (their box hangs below the last row, so the transcript would
-   print 10px short); a bubble is not cut across a page edge where it fits on one. Screen styles are
-   untouched. */
+   the app's chrome. The rail, the details panel, the header's fade, the composer and Jump to latest
+   go; a bubble is not cut across a page edge where it fits on one. Screen styles are untouched. */
 @media print {
   :root { color-scheme: light; --ink: rgb(17 17 17); --ink-90: rgb(17 17 17 / 0.9); --ink-66: rgb(17 17 17 / 0.66); --ink-64: rgb(17 17 17 / 0.64); --ink-54: rgb(17 17 17 / 0.54); --ink-40: rgb(17 17 17 / 0.4);
     --wash-04: rgb(17 17 17 / 0.04); --wash-06: rgb(17 17 17 / 0.06); --wash-08: rgb(17 17 17 / 0.08); --wash-10: rgb(17 17 17 / 0.1);
     --bg: rgb(255 255 255); --bg-rail: rgb(255 255 255); --bg-raised: rgb(242 242 242); }
   html, body { height: auto; }
   .app { display: block; height: auto; }
-  .rail, .details, .convo-head, .convo > .composer-wrap, .jump-dock, .tip-wrap, .preview-wrap, .msg-actions { display: none; }
+  .rail, .details, .convo-head, .convo > .composer-wrap, .jump-dock, .tip-wrap, .preview-wrap { display: none; }
   .convo { display: block; }
   .convo > .transcript { contain: none; overflow: visible; height: auto; flex: none; padding: 0 16px; }
   .turn { break-inside: avoid; }
