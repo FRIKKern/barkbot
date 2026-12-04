@@ -4,11 +4,15 @@
 // each line numbered. A file over 1 MB, or one that is not UTF-8, says so and offers Download only.
 // Modal as the picture viewer is (Viewer.tsx): the page behind is inert, Tab wraps, Escape closes,
 // and the focus goes back to the card.
-import {useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent} from 'react'
+import {useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent} from 'react'
 import {createPortal} from 'react-dom'
 import {Icon} from './Composer'
 
 const MAX = 1_000_000
+/** A line's height in px: .reader-text's line-height (styles/cards.css). */
+const LINE = 20
+/** Lines drawn above and below the view, so a short scroll never shows a gap. */
+const MORE = 100
 
 type Read = {lines: string[]; text: string} | {why: string} | null
 
@@ -106,16 +110,47 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
       ) : 'why' in read ? (
         <p className="reader-why" role="status">{read.why}</p>
       ) : (
-        <div className="reader-text" tabIndex={0} role="region" aria-label={`Text of ${name}`}>
-          {read.lines.map((line, i) => (
-            <div className="reader-line" key={i}>
-              <span className="reader-num" aria-hidden="true">{i + 1}</span>
-              <span className="reader-code">{line}</span>
-            </div>
-          ))}
-        </div>
+        <Lines name={name} lines={read.lines} />
       )}
     </div>,
     document.body,
+  )
+}
+
+/** The text in a scroll that draws only the lines in view and MORE either side, inside a spacer as tall
+ * as every line: a 50,000-line file opens at once. End, Page Down and find work on what is drawn. The
+ * spacer is as wide as the longest line, so the side scroll does not change as other lines come in. */
+function Lines({name, lines}: {name: string; lines: string[]}) {
+  const box = useRef<HTMLDivElement>(null)
+  const [at, setAt] = useState(0)
+  const [rows, setRows] = useState(() => Math.ceil(window.innerHeight / LINE))
+  const wide = useMemo(() => lines.reduce((m, l) => Math.max(m, l.length), 0), [lines])
+  const look = () => {
+    const el = box.current
+    if (!el) return
+    setAt(Math.floor(el.scrollTop / LINE))
+    setRows(Math.ceil(el.clientHeight / LINE))
+  }
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    look()
+    const seen = new ResizeObserver(look)
+    seen.observe(el)
+    return () => seen.disconnect()
+  }, [])
+  const first = Math.max(0, at - MORE)
+  const last = Math.min(lines.length, at + rows + MORE)
+  return (
+    <div className="reader-text" tabIndex={0} role="region" aria-label={`Text of ${name}`} ref={box} onScroll={look}>
+      <div style={{height: lines.length * LINE, paddingTop: first * LINE, minWidth: `calc(${wide}ch + 76px)`}}>
+        {lines.slice(first, last).map((line, j) => (
+          <div className="reader-line" key={first + j}>
+            <span className="reader-num" aria-hidden="true">{first + j + 1}</span>
+            <span className="reader-code">{line}</span>
+          </div>
+        ))}
+      </div>
+    </div>
   )
 }
