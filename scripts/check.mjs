@@ -22,6 +22,7 @@ import { CASES as DOOR_CASES } from './lib/session-doors-cases.mjs';
 import { CASES as KEY_CASES, transcriptKeysOf, transcriptReds } from './lib/transcript-keys.mjs';
 import { holds as panelHolds } from './lib/panel-curve.mjs';
 import { VIEWER, dropPicked, labelPressAllowed, markPicked, pickedName, underPoint } from './lib/press-guard.mjs';
+import { plan, behaviourRules, CORE } from './gate-fast.mjs';
 
 const fails = [];
 const ran = {};
@@ -902,6 +903,48 @@ for (const [name, c, want] of [
     rule('press guard', 1);
     if (labelPressAllowed(name) !== want) fail(`press guard: pressLabel "${name}": allowed ${!want}, want ${want}`);
   }
+}
+
+// Behaviour rules run by name: gate-fast runs only the rules a pull request reaches (scripts/gate-fast.mjs),
+// so each rule call in behaviour.mjs reads if (want('<its file>')) await retry(() => fn(…)), the name being
+// the lib file the function comes from. Ungated, a rule would run in every gate-fast run; under another name,
+// it would run when that other file changed and not when its own did; without retry, a flake would be a red.
+{
+  const src = read('scripts', 'behaviour.mjs');
+  const from = new Map();
+  for (const m of src.matchAll(/^import \{ ([^}]+) \} from '\.\/lib\/([\w-]+)\.mjs';$/gm)) for (const n of m[1].split(',')) from.set(n.trim().split(' as ').pop().trim(), m[2]);
+  src.split('\n').forEach((l, i) => {
+    const m = /^\s*(?:if \(want\('([^']+)'\)\) )?await (retry\(\(\) => )?([\w$]+)\(/.exec(l);
+    if (!m || !from.has(m[3])) return;
+    rule('behaviour by name', 1);
+    const [, id, again, fn] = m;
+    if (!id || !again) fail(`behaviour by name: behaviour.mjs line ${i + 1} runs ${fn} ${id ? 'without retry' : 'for every pull request'}: write if (want('${from.get(fn)}')) await retry(() => ${fn}(…))`);
+    else if (id !== from.get(fn)) fail(`behaviour by name: behaviour.mjs line ${i + 1} runs ${fn} as '${id}', but it comes from lib/${from.get(fn)}.mjs`);
+  });
+}
+
+// gate-fast's plan, on the changes that broke main after merging on check alone and on the edges: a change to
+// speak.ts runs voice-chat (#560), one to transcript.css print-all (#722), a shared file or the behaviour
+// harness every rule, docs none, anything else at least the core rules.
+{
+  const cases = [
+    [['app/src/chat/speak.ts'], (p) => p.mode === 'some' && p.ids.includes('voice-chat'), 'runs voice-chat'],
+    [['app/src/styles/transcript.css', 'app/src/components/MessageActions.tsx'], (p) => p.mode === 'some' && p.ids.includes('print-all'), 'runs print-all'],
+    [['app/src/styles.css'], (p) => p.mode === 'all', 'runs every rule'],
+    [['app/src/components/Shell.tsx', 'README.md'], (p) => p.mode === 'all', 'runs every rule'],
+    [['scripts/lib/data.mjs'], (p) => p.mode === 'all', 'runs every rule: the harness'],
+    [['README.md', 'docs/ROADMAP.md'], (p) => p.mode === 'none', 'runs nothing'],
+    [['scripts/board.mjs'], (p) => p.mode === 'some' && CORE.every((id) => p.ids.includes(id)), 'runs the core rules'],
+    [['scripts/lib/print-all.mjs'], (p) => p.mode === 'some' && p.ids.includes('print-all'), 'runs print-all'],
+  ];
+  for (const [changed, ok, what] of cases) {
+    rule('gate-fast plan', 1);
+    const p = plan(changed);
+    if (!ok(p)) fail(`gate-fast plan: ${changed.join(' + ')} should run ${what.replace(/^runs /, '')}; it ${p.mode === 'all' ? 'runs every rule' : p.mode === 'none' ? 'runs none' : `runs ${p.ids.join(', ')}`}`);
+  }
+  rule('gate-fast plan', 1);
+  const missing = CORE.filter((id) => !behaviourRules().rules.has(id));
+  if (missing.length) fail(`gate-fast plan: CORE names ${missing.join(', ')}, which behaviour.mjs does not run behind want()`);
 }
 
 // Scripts parse: a script that does not parse lands red here, not only in the macOS gate job

@@ -36,6 +36,14 @@ export async function settingsLast({ check, precondition, ev, open, base, until,
   };
   const shut = async () => { await key('Escape'); await settle((l) => !l.open); };
   const scene = async () => until(async () => ev((s) => !!document.querySelector(s), CARD), 15000, 'the oracle scene').catch(() => {});
+  // Live: the reloaded page is a new document (the mark set on the old one is gone), React owns the account
+  // button (its props are on it), and React has run its effects, which add the overlay's click listener:
+  // the frame after that. The scene's markup is there before all of this, and a click on it then opens
+  // nothing (main's gate on 28a5533 read {"open":false} after a fixed 500 ms).
+  const live = async () => {
+    await until(() => ev(() => !window.__settingsLastOld && [...document.querySelectorAll('button[aria-label^="Open account menu"]')].some((b) => Object.keys(b).some((k) => k.startsWith('__reactProps$')))), 30000, 'the reloaded page to be live').catch(() => {});
+    await ev(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))));
+  };
 
   await open(`${base}/gate/oracle-turn-1040`);
   await scene();
@@ -57,10 +65,10 @@ export async function settingsLast({ check, precondition, ev, open, base, until,
   await shut();
   check("with Settings left on Updates, a press on Bot's computer still opens Computer", card.open && card.current === 'Computer' && card.heading === 'Computer', card);
 
+  await ev(() => { window.__settingsLastOld = true; });
   await page.send('Page.reload', {});
-  await wait(300);
+  await live();
   await scene();
-  await wait(500);
   const reloaded = await fromMenu();
   await shut();
   check('after a reload, account menu > Settings opens General again (control: it opened Updates before the reload)', reloaded.open && reloaded.current === 'General' && reloaded.heading === 'General', reloaded);
