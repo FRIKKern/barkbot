@@ -140,6 +140,9 @@ export function FindBar() {
       if (e.key.toLowerCase() !== 'f' || !(mac ? e.metaKey : e.ctrlKey) || e.altKey || e.shiftKey || e.isComposing || e.defaultPrevented) return
       // A second Command+F from the bar itself: the browser's own find.
       if (bar.current?.contains(document.activeElement)) return
+      // An open picture viewer or text reader makes the conversation inert: the bar could not take
+      // the focus and would wait behind it, so the browser's own find is left to run.
+      if (document.querySelector('.transcript')?.closest('[inert]')) return
       e.preventDefault()
       const from = document.activeElement
       before.current = from instanceof HTMLElement && from !== document.body ? from : null
