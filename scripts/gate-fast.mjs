@@ -21,8 +21,8 @@
 //   every rule. A change elsewhere is in the setup sections, which always run.
 // - A trace or fixture: each rule that names it.
 // - Docs only (*.md outside app/, docs/): nothing to run (mode none). Anything else runs at least CORE.
-// A rule call that loads no page of its own (no open) goes on from the page the call before it left, so a
-// picked rule brings the calls it runs with on that page.
+// A rule call that loads no page of its own (no open) goes on from the page the calls before it left, so a
+// picked rule brings the calls before it on that page (not the ones after: they lean on it, not it on them).
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, normalize } from 'node:path';
@@ -58,8 +58,8 @@ export function behaviourRules(src = text('scripts/behaviour.mjs')) {
   const lines = src.split('\n');
   const first = lines.findIndex((l) => /^console\.log\('Behaviour · /.test(l));
   const rules = new Map(); // id -> { lines: [first, last] (1-based), source }
-  // Rule calls that go on from the page the call before left (no open: they do not load a page of their own)
-  // run with that call: chains of ids, each picked whole.
+  // Rule calls that go on from the page the calls before them left (no open: they load no page of their own):
+  // chains of ids in run order; a picked rule brings the ones before it.
   const chains = [];
   let last = null;
   lines.forEach((l, i) => {
@@ -227,10 +227,14 @@ export function plan(changed, { diffLines = () => null } = {}) {
 
   const relevant = changed.some((f) => !DOCS(f));
   if (relevant && !everything) for (const id of CORE) if (rules.has(id)) pick(id, 'core');
-  // A rule called in two places (own-session) can join two chains: go round until nothing more joins.
+  // A rule called in two places (own-session) can sit in two chains: go round until nothing more joins.
   for (let n = -1; n !== picked.size;) {
     n = picked.size;
-    for (const chain of chains) if (chain.some((id) => picked.has(id))) for (const id of chain) if (!picked.has(id)) pick(id, `on the same page as ${chain.filter((x) => x !== id).slice(0, 2).join(', ')}`);
+    for (const chain of chains) {
+      const k = chain.findLastIndex((id) => picked.has(id));
+      if (k < 1) continue;
+      for (const id of chain.slice(0, k)) if (!picked.has(id)) pick(id, `sets up the page ${chain[k]} goes on from`);
+    }
   }
   const mode = everything ? 'all' : picked.size ? 'some' : 'none';
   return { mode, everything, ids: everything ? all : [...picked.keys()].sort(), picked, why, total: all.length };
