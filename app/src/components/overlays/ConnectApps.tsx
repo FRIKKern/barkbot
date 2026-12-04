@@ -9,6 +9,10 @@
 // passes the captured day (Scene.apps), the live page shows today. The capture had Calendar's and
 // Contacts' Connect under way (a spinner, faded); ours draws no under-way look, since Connect does
 // nothing yet (0005) and a scene may only show what the live page can draw.
+//
+// Bot templates (ours): a press opens a short list of starting bots under it (a menu; the overlay host
+// walks its rows); a pick fills Create new Bot with the bot's name and First message (onTemplate) and
+// makes nothing. Escape, a second press or a click elsewhere closes the list, the view open.
 import {useEffect, useRef, useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
 import {appCategories, appSections, filterSections, labelledConnect, type App} from './data'
@@ -16,6 +20,14 @@ import {APP, CATEGORY, SECTION, fit} from './fit'
 
 const x = <Icon d="M4 4l8 8M12 4l-8 8" />
 const chevronDown = <Icon d="M4.5 6.5L8 10l3.5-3.5" />
+export type BotTemplate = {name: string; does: string; first: string}
+export const botTemplates: BotTemplate[] = [
+  {name: 'Planner', does: 'Plans your day and keeps a short to-do list', first: 'Help me plan today. Ask what I have on, then give me a short list in order.'},
+  {name: 'Writer', does: 'Drafts and tightens emails, notes and posts', first: 'I will paste some writing. Tighten it, keep my voice, and say what you changed.'},
+  {name: 'Researcher', does: 'Reads up on a topic and sums it up with links', first: 'I want to learn about something. Ask me what, then sum it up in a few lines with links.'},
+  {name: 'Coder', does: 'Helps with code in a project on this computer', first: 'Help me with some code on this computer. Ask which project and what I want done first.'},
+  {name: 'Tutor', does: 'Explains a subject step by step, with questions', first: 'Teach me something step by step. Ask what I want to learn and what I know already.'},
+]
 const Bar = ({w, h = 10}: {w: number | string; h?: number}) => <span className="ph" style={{width: w, height: h}} />
 
 // This Mac's tiles: a plain white glyph of our own on the captured colour; Calendar shows the day.
@@ -80,7 +92,13 @@ function AppRow({app, mac, today, note, onPress}: {app: App; mac?: boolean; toda
   )
 }
 
-export function ConnectApps({onClose, today}: {onClose?: () => void; today?: string}) {
+export function ConnectApps({onClose, today, onTemplate}: {onClose?: () => void; today?: string; onTemplate?: (t: BotTemplate) => void}) {
+  const [templates, setTemplates] = useState(false)
+  const templatesButton = useRef<HTMLButtonElement>(null)
+  const templatesMenu = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (templates) templatesMenu.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus()
+  }, [templates])
   const [category, setCategory] = useState('All')
   const [query, setQuery] = useState('')
   // The app whose Connect or Open was pressed last (a fresh object each press, so the timer restarts).
@@ -121,7 +139,10 @@ export function ConnectApps({onClose, today}: {onClose?: () => void; today?: str
   return (
     <>
       <div className="scrim" />
-      <div role="dialog" tabIndex={-1} aria-modal="true" aria-label="Connect apps" className="view connect-apps" onClickCapture={() => setNote(null)}>
+      <div role="dialog" tabIndex={-1} aria-modal="true" aria-label="Connect apps" className="view connect-apps" onClickCapture={(e) => {
+        setNote(null)
+        if (!(e.target as Element).closest('.ca-templates, .ca-templates-menu')) setTemplates(false)
+      }}>
         <button aria-label="Close dialog" className="view-close ca-close" onClick={onClose}>
           <span>{x}</span>
         </button>
@@ -160,13 +181,35 @@ export function ConnectApps({onClose, today}: {onClose?: () => void; today?: str
                     }}
                   />
                 </div>
-                <button className="ca-templates">
+                <button ref={templatesButton} className="ca-templates" onClick={() => setTemplates((o) => !o)}>
                   <span className="ca-templates-icon">
                     <Icon d="M3 3h4v4H3zM9 3h4v4H9zM3 9h4v4H3zM9 9h4v4H9z" />
                   </span>
                   Bot templates
                   <span className="ca-templates-chev">{chevronDown}</span>
                 </button>
+                {templates && (
+                  <div ref={templatesMenu} role="menu" tabIndex={-1} aria-label="Bot templates" className="menu ca-templates-menu"
+                    onKeyDown={(e) => {
+                      // Escape closes the list only (taken, so the overlay host keeps the view open).
+                      if (e.key !== 'Escape' || e.nativeEvent.isComposing) return
+                      e.preventDefault()
+                      e.stopPropagation()
+                      setTemplates(false)
+                      templatesButton.current?.focus()
+                    }}>
+                    {botTemplates.map((t) => (
+                      <div key={t.name} role="menuitem" tabIndex={-1} className="ca-template" onMouseEnter={(e) => e.currentTarget.focus()}
+                        onClick={() => {
+                          setTemplates(false)
+                          onTemplate?.(t)
+                        }}>
+                        <span className="ca-template-name">{t.name}</span>
+                        <span className="ca-template-does">{t.does}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
               <span role="status" aria-live="polite" className="sr-only ca-count">{said}</span>
               <div role="group" aria-label="Plugin categories" className="ca-cats">
