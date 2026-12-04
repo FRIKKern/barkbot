@@ -29,7 +29,7 @@
 .ca-stack > span + span { margin-left: -6px; }
 .ca-stack > span > span { display: block; width: 18px; height: 18px; border: 0.5px solid var(--wash-06); border-radius: 5px; background: rgb(59 59 59); }
 .ca-tools { margin-top: 18px; display: flex; flex-direction: column; gap: 12px; }
-.ca-search-row { display: flex; gap: 8px; height: 32px; }
+.ca-search-row { position: relative; display: flex; gap: 8px; height: 32px; }
 .ca-search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 12px; background: var(--bg-raised); border: 0.5px solid var(--wash-06); border-radius: 9999px; }
 .ca-search > .icon { width: 14px; height: 14px; flex: none; color: var(--ink-54); }
 .ca-search input { flex: 1; min-width: 0; height: 20px; font-size: 14px; line-height: 20px; letter-spacing: 0.14px; outline: none; }
@@ -38,6 +38,12 @@
 .ca-templates-icon { width: 18px; height: 18px; display: grid; place-items: center; }
 .ca-templates-chev { width: 16px; height: 16px; display: grid; place-items: center; color: var(--ink-54); }
 .ca-templates-chev .icon { width: 12px; height: 12px; }
+.ca-templates-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 2; width: 280px; background: var(--bg-raised); border: 0.5px solid var(--wash-06); border-radius: 16px; }
+.ca-template { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border-radius: 10px; cursor: default; outline: none; }
+.ca-template + .ca-template { margin-top: 2px; }
+.ca-template[data-highlighted], .ca-template:hover { background: var(--wash-04); }
+.ca-template-name { font-size: 14px; line-height: 20px; }
+.ca-template-does { font-size: 12px; line-height: 16px; color: var(--ink-54); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ca-cats { margin: 0 -8px; padding: 0 8px; height: 28px; display: flex; gap: 8px; }
 .ca-cat { height: 28px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 10px; border-radius: 9999px; background: var(--wash-04); }
 .ca-cat[aria-pressed='true'] { background: var(--ink); color: rgb(18 18 18); }

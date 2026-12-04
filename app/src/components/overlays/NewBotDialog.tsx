@@ -27,6 +27,12 @@ export function Shape({name, size}: {name: string; size: number}) {
 const BLANK = {name: '', shape: 'hex', colour: 'Blue', first: ''}
 let draft = BLANK
 
+// A Bot template's pick (Connect apps): the draft becomes its name and First message, on looks no bot
+// has, so Create new Bot opens filled in; nothing is made until Create.
+export function startFrom(t: {name: string; first: string}, looks: {shape?: string; colour?: string}[] = []) {
+  draft = {...freshLooks(looks), name: t.name, first: t.first}
+}
+
 // The looks a fresh dialog opens on, so a new bot is told apart from the rail at a glance: hex and
 // Blue while no bot has them, else the first shape and colour pair in the grid's order (shapes by
 // row, then colours) that no bot has; with every pair taken, the least used one. A bot with no looks
