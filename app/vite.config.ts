@@ -16,13 +16,24 @@ const version = (() => {
   }
 })()
 
+// What's new on Settings > Updates: the subjects of the 12 newest commits in this build, newest
+// first (each is already one plain outcome line). Null when git is missing, as the version is.
+const changes = (() => {
+  try {
+    const lines = execFileSync('git', ['log', '-12', '--format=%s'], {encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore']}).split('\n').filter((l) => l.trim())
+    return lines.length ? lines : null
+  } catch {
+    return null
+  }
+})()
+
 export default defineConfig(({mode}) => {
   // Server-only settings from the repo-root .env. Not VITE_-prefixed, so they never reach the
   // browser bundle: the Barkpark token lives only in server functions (D1, T1).
   Object.assign(process.env, loadEnv(mode, '..', ['BARKPARK_']))
   return {
     server: {port: 3170, strictPort: true},
-    define: {__BARKBOT_VERSION__: JSON.stringify(version)},
+    define: {__BARKBOT_VERSION__: JSON.stringify(version), __BARKBOT_CHANGES__: JSON.stringify(changes)},
     // Server-only modules imported into browser code fail the build instead of leaking.
     plugins: [tanstackStart({importProtection: {behavior: 'error', client: {files: ['**/src/server/**']}}}), viteReact()],
   }

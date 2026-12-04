@@ -4,8 +4,14 @@
 // sits inside the box above the words (Attachments.tsx; oracle 1.0.3, oracle-*-waiting).
 import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
 import {Keys, Tooltip, useHover} from './tips'
-import {Attachments, type Picture, type WaitingFile} from './Attachments'
+import {Attachments, type Picture, type Removed, type WaitingFile} from './Attachments'
+import {DropZone} from './DropZone'
 import {fileSize} from '../chat/useConversation'
+import {shrink} from '../chat/shrink'
+import {svgPicture} from '../chat/svg-picture'
+import {QUOTE_EVENT, quoted} from './QuoteSelection'
+import {addSent, sentList} from '../chat/sent-history'
+import {dictated} from '../chat/dictation-words'
 
 export type {Picture, WaitingFile} from './Attachments'
 const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
@@ -22,10 +28,17 @@ const MAX_BYTES = 3_000_000 // and 3 MB each
 const sendableName = (name: string) => name !== '.' && name !== '..' && !/[\/\\\p{Cc}\p{Cf}]/u.test(name) && new TextEncoder().encode(name).length <= 255
 /** The composer menu's "Attach files" asks the composer to open its file chooser. */
 export const ATTACH_EVENT = 'barkbot:attach'
+/** Hands files to the conversation's composer (the viewer's Mark up, Done): they wait as a pick would. */
+export const ATTACH_FILES_EVENT = 'barkbot:attach-files'
 
 const FOUR_AT_MOST = 'A message takes four pictures and files at most'
 // The picture viewer's box, given a picture or file by a drop or paste: it sends words alone.
 const WORDS_ONLY = 'This box sends words about the open picture only'
+// A paste of words longer than this waits as a text file, so a long log does not flood Prompt;
+// Shift+Command+V pastes it as words anyway. Two such files read numbered (fileNumbers.ts).
+const LONG_PASTE = 4000
+const PASTED_NAME = 'Pasted text.txt'
+const PASTED = 'The pasted text waits as a file'
 
 // Start voice input dictates with the browser's own speech recognition: words heard so far show in
 // Prompt as they come (interim), final ones stay. Each event carries every result of the session.
@@ -61,16 +74,18 @@ const languageName = (tag: string) => {
  *  first met, so no refusal of a pick hides another. */
 const REASONS = {
   kind: ['is not a picture, a text file or a PDF', 'are not pictures, text files or PDFs'],
-  // A HEIC or SVG is a picture, just not one BarkBot sends: said so, never "not a picture".
+  // A HEIC (or an SVG that cannot be drawn) is a picture, just not one BarkBot sends: said so, never "not a picture".
   picture: ['is a picture BarkBot cannot send: PNG, JPEG, GIF or WebP only', 'are pictures BarkBot cannot send: PNG, JPEG, GIF or WebP only'],
   big: ['is over 3 MB', 'are over 3 MB'],
+  // Not a refusal: a picture over 3 MB redrawn smaller (chat/shrink.ts) that waits.
+  smaller: ['was over 3 MB and was made smaller to fit', 'were over 3 MB and were made smaller to fit'],
   empty: ['is empty', 'are empty'],
   unread: ['could not be read', 'could not be read'],
   name: ['has a name that cannot be sent: no / or \\, no control or invisible format characters, 255 bytes at most', 'have names that cannot be sent: no / or \\, no control or invisible format characters, 255 bytes at most'],
 } as const
-type Reason = keyof typeof REASONS | 'four'
+type Reason = keyof typeof REASONS | 'four' | 'pasted'
 const listed = (n: string[]) => (n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0])
-const noteOf = (refused: Map<Reason, string[]>) => [...refused].map(([r, n]) => (r === 'four' ? FOUR_AT_MOST : `${listed(n)} ${REASONS[r][n.length > 1 ? 1 : 0]}`)).join('. ')
+const noteOf = (refused: Map<Reason, string[]>) => [...refused].map(([r, n]) => (r === 'four' ? FOUR_AT_MOST : r === 'pasted' ? PASTED : `${listed(n)} ${REASONS[r][n.length > 1 ? 1 : 0]}`)).join('. ')
 
 const base64 = (f: File) =>
   new Promise<string>((ok, no) => {
@@ -85,8 +100,9 @@ const base64 = (f: File) =>
 export const placeholderFor = (bot: string, ask?: {questions?: unknown[]} | null) => (ask?.questions?.length ? 'Type your answer, or talk about something else' : bot ? `Message ${bot}` : 'Message')
 
 /** Where a gate scene's composer starts: words typed, and what waits to go with them.
- *  `focus`: the box takes focus with the caret after the words (unsent words read back after a reload). */
-export type ComposerStart = {draft?: string; pictures?: Picture[]; files?: WaitingFile[]; line?: string; focus?: boolean}
+ *  `focus`: the box takes focus with the caret after the words (unsent words read back after a reload).
+ *  `send`: the words go at once, once, as if Enter were pressed (Create new Bot's First message). */
+export type ComposerStart = {draft?: string; pictures?: Picture[]; files?: WaitingFile[]; line?: string; focus?: boolean; send?: boolean}
 
 /** Sends what the box holds. It may answer why nothing was sent (a file refused, a computer that cannot take
  *  files): the box then shows that in a plain line and gets its draft back. An empty answer ('') says nothing
@@ -101,11 +117,12 @@ const holds = (a: Held, b: Held) => a.text === b.text && sameAll(a.pictures, b.p
 /** `beside`: the line a send's line becomes while the box holds anything but what that send was
  *  (its words, pictures and files, exactly): Enter would then send something else.
  *  `onDraft`: told what the box holds when it goes (another bot picked), or null if it is empty.
- *  `onWords`: told the box's words each time they change ('' once sent or emptied). */
+ *  `onWords`: told the box's words each time they change ('' once sent or emptied).
+ *  `onWaiting`: told its waiting pictures and files each time they change (none once sent or removed). */
 // `sendWithCmd` (Settings > General, Send with ⌘↵): Enter adds a line and Command+Enter sends.
 // `spellCheck` false (Check spelling while typing off): Prompt is not spell checked.
 // `wordsOnly` (the picture viewer's box): it sends words alone, so it takes no picture or file.
-export function Composer({placeholder, onSend, disabled, wordsOnly, start, beside, onDraft, onWords, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat}: {placeholder: string; onSend?: OnSend; disabled?: boolean; wordsOnly?: boolean; start?: ComposerStart; beside?: (why: string) => string; onDraft?: (draft: ComposerStart | null) => void; onWords?: (words: string) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean}) {
+export function Composer({placeholder, onSend, disabled, wordsOnly, start, beside, onDraft, onWords, onWaiting, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; wordsOnly?: boolean; start?: ComposerStart; beside?: (why: string) => string; onDraft?: (draft: ComposerStart | null) => void; onWords?: (words: string) => void; onWaiting?: (pictures: Picture[], files: WaitingFile[]) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
   const box = useRef<HTMLDivElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState(!!start?.draft)
@@ -148,6 +165,15 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
     toldWords.current = words
     tellWords.current?.(words)
   }, [words])
+  // Each change of what waits, never the start's own, as with the words.
+  const toldWaiting = useRef({pictures, files})
+  const tellWaiting = useRef(onWaiting)
+  tellWaiting.current = onWaiting
+  useEffect(() => {
+    if (toldWaiting.current.pictures === pictures && toldWaiting.current.files === files) return
+    toldWaiting.current = {pictures, files}
+    tellWaiting.current?.(pictures, files)
+  }, [pictures, files])
   const said = refused && about && beside && !holds(about, {text: words, pictures, files}) ? beside(refused) : refused
   // Why the last pick was not all taken (a file refused, four at most). It is said beside a send's
   // line, never in its place: after a send with no answer that line is the only word that it may have
@@ -166,6 +192,31 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
     refusals.current = new Map()
     setNote(null)
   }
+  // The waiting item last taken out: 'Removed <name>' with an Undo for 5 s, until a send or another
+  // remove (which takes its place). Undo, or Command+Z in Prompt with no typing since the remove, puts
+  // it back where it was; a box filled meanwhile refuses it with the four-at-most line.
+  const [removed, setRemoved] = useState<Removed | null>(null)
+  const typedSince = useRef(false)
+  useEffect(() => {
+    if (!removed) return
+    const t = setTimeout(() => setRemoved(null), 5000)
+    return () => clearTimeout(t)
+  }, [removed])
+  const undoable = (r: Removed) => {
+    typedSince.current = false
+    setRemoved(r)
+  }
+  const undoRemove = () => {
+    const r = removed
+    if (!r) return
+    setRemoved(null)
+    if (document.activeElement?.closest('.composer-undo')) box.current?.focus()
+    if (held.current >= MAX_ATTACHMENTS) return setNote(FOUR_AT_MOST)
+    held.current++
+    const put = <T,>(now: T[], x: T) => [...now.slice(0, r.at), x, ...now.slice(r.at)]
+    if ('picture' in r) setPictures((now) => put(now, r.picture))
+    else setFiles((now) => put(now, r.file))
+  }
   // A send that comes back unsent puts its pictures and files back beside any added meanwhile, so the
   // box can hold more than four (task-724aa2a5a9b5e5cf). None is dropped: the line says a message takes
   // four at most, still saying what it said before, and Enter sends nothing until some are taken out.
@@ -176,8 +227,12 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
   // before what came back from a later one, so two sends on their way at once read back in the order
   // they were sent, whichever answer comes first; what was typed or attached since stays after them.
   const sends = useRef(0)
-  // The words of the last message sent from this box: Up in an empty box brings them back to edit.
-  const lastSent = useRef('')
+  // Where Up and Down stand in the sent messages (sent-history.ts): the place shown, or null when the
+  // box shows none of them.
+  const place = useRef<number | null>(null)
+  useEffect(() => {
+    place.current = null
+  }, [historyKey])
   const unsentFrom = useRef(new WeakMap<object, number>())
   const back = <T extends object>(now: T[], sent: T[], n: number): T[] => {
     sent.forEach((x) => unsentFrom.current.set(x, n))
@@ -189,10 +244,13 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
     return [...now.slice(0, at), ...sent, ...now.slice(at)]
   }
   const ready = draft || pictures.length > 0 || files.length > 0
-  // A scene's words, as the oracle's editor holds them: a paragraph in the box.
+  // A scene's words, as the oracle's editor holds them: a paragraph in the box. Once: StrictMode runs
+  // this again after a start that says send has emptied the box, which put the sent words back.
+  const filled = useRef(false)
   useLayoutEffect(() => {
     const el = box.current
-    if (!el || !start?.draft) return
+    if (!el || !start?.draft || filled.current) return
+    filled.current = true
     const p = document.createElement('p')
     p.textContent = start.draft
     el.replaceChildren(p)
@@ -232,8 +290,16 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
   useEffect(() => {
     if (disabled || wordsOnly) return
     const open = () => chooser.current?.click()
+    const given = (e: Event) => {
+      const files = (e as CustomEvent<unknown>).detail
+      if (Array.isArray(files) && files.every((f) => f instanceof File)) dropped.current(files)
+    }
     window.addEventListener(ATTACH_EVENT, open)
-    return () => window.removeEventListener(ATTACH_EVENT, open)
+    window.addEventListener(ATTACH_FILES_EVENT, given)
+    return () => {
+      window.removeEventListener(ATTACH_EVENT, open)
+      window.removeEventListener(ATTACH_FILES_EVENT, given)
+    }
   }, [disabled, wordsOnly])
   // A file dropped anywhere on the conversation (main.convo: transcript, header) waits here as one
   // dropped on the box does, with the same refusals. Elsewhere (rail, details panel, picture viewer)
@@ -263,7 +329,8 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
   }, [])
   // Pictures, text files and PDFs: what Barkpark stores for a conversation. Anything else is
   // refused here, with the reason, instead of failing after the send.
-  const add = async (picked: File[]) => {
+  // `pasted`: a long paste of words made a file; once it waits, the line says so.
+  const add = async (picked: File[], pasted = false) => {
     // A box that cannot send files (the picture viewer's) takes none from a drop or paste either, as
     // it takes no Attach files: a chip there could never be sent. The event is still stopped, so the
     // line says why nothing was added (cleared by the next keystroke).
@@ -274,12 +341,12 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
     if (!reading.current) unsay()
     reading.current++
     try {
-      await take(picked)
+      await take(picked, pasted)
     } finally {
       reading.current--
     }
   }
-  const take = async (picked: File[]) => {
+  const take = async (picked: File[], pasted = false) => {
     // Each file is added when it is read, to what the box holds then, never to a copy taken before
     // (that would put back a picture that went meanwhile: task-9b801b838c6f4078). The four-at-most
     // limit is counted then too, so two reads at once cannot make five.
@@ -290,8 +357,14 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
       if (!named.includes(name)) refusals.current.set(r, [...named, name])
       setNote(noteOf(refusals.current))
     }
-    for (const f of picked) {
+    for (let f of picked) {
+      // An SVG waits as a PNG drawing of it (chat/svg-picture.ts); one that cannot be drawn is refused below.
+      const drawn = f.type === 'image/svg+xml' ? await svgPicture(f) : null
+      if (drawn) f = drawn
       const picture = PICTURE_TYPES.includes(f.type)
+      // A PNG, JPEG or WebP over 3 MB is redrawn smaller to fit; a GIF, or one that cannot be drawn, is still refused.
+      const smaller = picture && f.size > MAX_BYTES ? await shrink(f, MAX_BYTES) : null
+      if (smaller) f = smaller
       if (!picture && f.type.startsWith('image/')) refuse('picture', f.name)
       else if (!picture && !FILE_TYPES.test(f.type) && !isTextName(f.name)) refuse('kind', f.name)
       else if (f.size > MAX_BYTES) refuse('big', f.name)
@@ -315,6 +388,8 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
         held.current++ // counted now: another read landing before the box is drawn again sees it
         if (picture) setPictures((now) => [...now, {name: f.name, data, src: `data:${f.type};base64,${data}`}])
         else setFiles((now) => [...now, {name: f.name, size: fileSize(f.size), data}])
+        if (smaller) refuse('smaller', f.name)
+        if (pasted) refuse('pasted', f.name)
       }
     }
   }
@@ -360,6 +435,57 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
       window.removeEventListener('keyup', up)
     }
   }, [])
+  // A letter typed while no field has the focus (the page, the transcript, a button) starts writing
+  // here: the focus comes to Prompt, caret at its end, and the key, left alone, lands in it. Space,
+  // Enter, arrows and Escape keep their own work; ⌘, Control or Option, a field, an open dialog, menu
+  // or list, and an inert box (a modal over it) do nothing. Only the main sending box does this.
+  const typing = !!onSend && !disabled && !wordsOnly
+  useEffect(() => {
+    if (!typing) return
+    const down = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || e.defaultPrevented) return
+      if ([...e.key].length !== 1 || e.key === ' ') return
+      const el = box.current
+      const at = e.target instanceof Element ? e.target : null
+      if (!el || !el.isConnected || el.closest('[inert]') || document.activeElement === el) return
+      if (at?.closest('input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox], [role=combobox], [role=dialog], [role=menu], [role=listbox]')) return
+      if (document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
+      el.focus()
+      const r = document.createRange()
+      r.selectNodeContents(el)
+      r.collapse(false)
+      const sel = window.getSelection()
+      sel?.removeAllRanges()
+      sel?.addRange(r)
+    }
+    window.addEventListener('keydown', down)
+    return () => window.removeEventListener('keydown', down)
+  }, [typing])
+  // A Quote press on a reply's words (QuoteSelection.tsx): they go after what is typed as a paragraph
+  // of '> ' lines, then an empty paragraph with the caret in it, and the focus comes here to answer.
+  // Only the box that sends takes them (never the picture viewer's).
+  const quoting = !!onSend && !disabled && !wordsOnly
+  useEffect(() => {
+    if (!quoting) return
+    const take = (e: Event) => {
+      const el = box.current
+      const lines = quoted(String((e as CustomEvent).detail ?? ''))
+      if (!el || !lines.length) return
+      const quote = document.createElement('p')
+      lines.forEach((l, i) => quote.append(...(i ? [document.createElement('br')] : []), l))
+      const answer = document.createElement('p')
+      answer.append(document.createElement('br'))
+      if (el.innerText.trim()) el.append(quote, answer)
+      else el.replaceChildren(quote, answer)
+      setDraft(true)
+      setWords(read(el))
+      el.focus()
+      window.getSelection()?.collapse(answer, 0)
+      el.scrollTop = el.scrollHeight
+    }
+    window.addEventListener(QUOTE_EVENT, take)
+    return () => window.removeEventListener(QUOTE_EVENT, take)
+  }, [quoting])
   const startVoice = () => {
     const el = box.current
     if (!el || !onSend || disabled) return
@@ -375,6 +501,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
     const spoken = document.createTextNode('')
     ;(into ?? (fresh as HTMLElement)).appendChild(spoken)
     let placed = !!into
+    const after: HTMLElement[] = [] // the paragraphs a spoken line break made
     const r = new Rec()
     r.continuous = true
     r.interimResults = true
@@ -388,7 +515,21 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
         placed = true
       }
       if (!el.contains(spoken)) return // the words were sent or taken out meanwhile
-      spoken.data = heard ? gap + heard : ''
+      // Spoken marks in English (dictation-words.ts); each line break is one more paragraph after it.
+      const [first, ...more] = dictated(heard, r.lang)
+      spoken.data = first ? gap + first : ''
+      more.forEach((words, i) => {
+        let p = after[i]
+        if (!p) {
+          p = after[i] = document.createElement('p')
+          const before = after[i - 1] ?? (spoken.parentNode === el ? null : (spoken.parentNode as HTMLElement | null))
+          if (before) before.after(p)
+          else el.append(p)
+        }
+        if (words) p.textContent = words
+        else p.replaceChildren(document.createElement('br'))
+      })
+      after.splice(more.length).forEach((p) => p.remove())
       setDraft(!!el.innerText.trim())
       setWords(read(el))
     }
@@ -428,12 +569,14 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
     setDraft(false)
     const sent = {pictures, files}
     const n = ++sends.current
-    if (text) lastSent.current = text
+    addSent(historyKey, text)
+    place.current = null
     setPictures([])
     setFiles([])
     setWords('')
     say(null)
     unsay()
+    setRemoved(null)
     el.focus()
     const why = await onSend(text, sent.pictures, sent.files)
     if (why === null || why === undefined) return
@@ -458,16 +601,37 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
       setWords(read(el))
     }
   }
+  // A start that says send: its words go through the same submit as Enter, once (StrictMode runs
+  // this twice), so a send that fails puts them back in the box with its line.
+  const startSent = useRef(false)
+  useEffect(() => {
+    if (!start?.send || !start.draft || startSent.current) return
+    startSent.current = true
+    void submit()
+  }, [])
   const waiting = pictures.length > 0 || files.length > 0
+  // When Shift+Command+V was pressed in Prompt (the paste it makes follows its keydown), else null.
+  const plainPaste = useRef<number | null>(null)
   return (
     <div className="composer-wrap" ref={wrap}>
+      {/* Only a box that takes files says a drop on the conversation will be taken. */}
+      {!disabled && !wordsOnly && onSend && <DropZone held={pictures.length + files.length} max={MAX_ATTACHMENTS} />}
       {shown && (
         // Why a file was not taken, above the box so the box itself never moves.
         <div className="composer-refused">
           <span className="picture-refused" role="alert">{shown}</span>
         </div>
       )}
-      <input ref={chooser} type="file" accept={[...PICTURE_TYPES, 'text/*', 'application/pdf', '.pdf', ...TEXT_EXTENSIONS.map((x) => `.${x}`)].join(',')} multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = '' }} />
+      {removed && (
+        // Its own slot, beside the line above, so the line reads as it did.
+        <div className="composer-undo">
+          <span role="status">
+            Removed {'picture' in removed ? removed.picture.name : removed.file.name}{' '}
+            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={undoRemove}>Undo</button>
+          </span>
+        </div>
+      )}
+      <input ref={chooser} type="file" accept={[...PICTURE_TYPES, 'image/svg+xml', 'text/*', 'application/pdf', '.pdf', ...TEXT_EXTENSIONS.map((x) => `.${x}`)].join(',')} multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = '' }} />
       <div
         className={`composer${waiting ? ' waiting' : ''}`}
         // A picture or file dropped on the box waits as a picked one does.
@@ -477,7 +641,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
           if (dropped.length) { e.preventDefault(); void add(dropped) }
         }}
       >
-        {waiting && <Attachments pictures={pictures} files={files} onRemovePicture={(i) => setPictures((all) => all.filter((_, j) => j !== i))} onRemoveFile={(i) => setFiles((all) => all.filter((_, j) => j !== i))} />}
+        {waiting && <Attachments pictures={pictures} files={files} onRemovePicture={(i) => setPictures((all) => all.filter((_, j) => j !== i))} onRemoveFile={(i) => setFiles((all) => all.filter((_, j) => j !== i))} onUndoable={undoable} />}
         <Round label="Composer actions" area="act" popup="menu">
           <Icon d="M8 3v10M3 8h10" />
         </Round>
@@ -495,6 +659,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
             const el = e.currentTarget
             // An emptied box keeps a stray <br>: clear it so the placeholder comes back.
             if (!el.innerText.trim()) el.replaceChildren()
+            typedSince.current = true
             setDraft(!!el.innerText.trim())
             setWords(read(el))
           }}
@@ -503,16 +668,27 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
             // A pasted picture or file is attached; pasted words go in as plain words at the caret, never
             // with the copied page's fonts, colours, links or pictures, so the box shows what is sent.
             // Copied spreadsheet cells carry their words and a picture of the cells: the words go in. A
-            // file copied in Finder carries only its name as words, so it is still attached.
+            // file copied in Finder carries only its name as words, so it is still attached. A browser's Copy
+            // Image may carry only the picture's web address as words: the picture is attached.
             e.preventDefault()
             const files = [...e.clipboardData.files]
             const text = e.clipboardData.getData('text/plain')
             const names = files.map((f) => f.name)
             const justNames = text.split(/\r\n|\r|\n/).every((l) => !l.trim() || names.some((n) => l.trim() === n || l.trim().endsWith(`/${n}`)))
-            if (files.length && justNames) { void add(files); return }
+            const justAddress = files.every((f) => f.type.startsWith('image/')) && /^https?:\/\/\S+$/.test(text.trim())
+            if (files.length && (justNames || justAddress)) { void add(files); return }
+            // Words longer than LONG_PASTE wait as a text file, with the usual refusals, unless the paste
+            // came from Shift+Command+V just now; a box that takes no files keeps them as words.
+            const asWords = plainPaste.current !== null && performance.now() - plainPaste.current < 1000
+            plainPaste.current = null
+            if (text.length > LONG_PASTE && !asWords && !disabled && !wordsOnly && onSend) {
+              void add([new File([text], PASTED_NAME, {type: 'text/plain'})], true)
+              return
+            }
             if (text) document.execCommand('insertText', false, text)
           }}
           onKeyDown={(e) => {
+            plainPaste.current = (e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && (e.code === 'KeyV' || e.key.toLowerCase() === 'v') ? performance.now() : null
             if (wordsOnly && note === WORDS_ONLY) setNote(null)
             // Escape while dictating stops listening as a second press does (the words stay) and is
             // taken, so Shell's Escape leaves the details panel open.
@@ -521,21 +697,38 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
               stopVoice()
               return
             }
+            if (removed && !typedSince.current && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z' && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              undoRemove()
+              return
+            }
             // Shift+Enter always adds a line; with Send with ⌘↵ on, so does a plain Enter.
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (!sendWithCmd || e.metaKey)) {
               e.preventDefault()
               submit()
             }
             // Up in an empty box with nothing waiting brings back the last sent words, caret at the end;
-            // a box holding words moves the caret as before.
-            if (e.key === 'ArrowUp' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.nativeEvent.isComposing && !recognizer.current &&
-              lastSent.current && !pictures.length && !files.length && !e.currentTarget.innerText.trim()) {
-              e.preventDefault()
+            // Up again goes to the one sent before, Down to a newer one and past the newest to an empty
+            // box, as a shell's history does. A box holding other words moves the caret as before.
+            if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.nativeEvent.isComposing && !recognizer.current &&
+              !pictures.length && !files.length) {
               const el = e.currentTarget
-              const p = document.createElement('p')
-              p.textContent = lastSent.current
-              el.replaceChildren(p)
-              setDraft(true)
+              const list = sentList(historyKey)
+              const at = place.current ?? -1
+              const walking = at >= 0 && at < list.length && read(el) === list[at]
+              const up = e.key === 'ArrowUp'
+              if (!walking && (!up || !list.length || el.innerText.trim())) return
+              e.preventDefault()
+              const next = walking ? at + (up ? -1 : 1) : list.length - 1
+              if (next < 0) return
+              place.current = next < list.length ? next : null
+              if (place.current === null) el.replaceChildren()
+              else {
+                const p = document.createElement('p')
+                p.textContent = list[next]
+                el.replaceChildren(p)
+              }
+              setDraft(place.current !== null)
               setWords(read(el))
               const sel = window.getSelection()
               sel?.selectAllChildren(el)

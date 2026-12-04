@@ -206,7 +206,7 @@ export async function pictureTwice({ check, precondition, ev, open, base, until,
   const t = await tiles();
   precondition('the stored row naming one picture twice shows tiles', t.length > 0, { t });
   if (t[1]) await click(...t[1]);
-  await until(async () => !!(await ev(() => document.querySelector('[role=dialog].viewer'))), 3000, 'the viewer').catch(() => {});
+  await until(async () => (await ev(() => !!document.querySelector('[role=dialog].viewer'))), 3000, 'the viewer').catch(() => {});
   const v = await ev(() => { const d = document.querySelector('[role=dialog].viewer'); return d && { line: d.querySelector('.viewer-caption')?.textContent, strip: [...d.querySelectorAll('.viewer-thumb')].map((b) => [b.getAttribute('aria-label'), b.getAttribute('aria-current')]) }; });
   listening = false;
   const same = said.filter((s) => /same key/i.test(s));
@@ -231,7 +231,7 @@ export async function pictureLongName({ check, precondition, ev, open, base, unt
   const at = await tile();
   precondition('the stored row with a 200-character picture name shows its tile', !!at && name.length === 200, { at, length: name.length });
   if (at) await click(...at);
-  await until(async () => !!(await ev(() => document.querySelector('[role=dialog].viewer'))), 3000, 'the viewer').catch(() => {});
+  await until(async () => (await ev(() => !!document.querySelector('[role=dialog].viewer'))), 3000, 'the viewer').catch(() => {});
   const v = await ev(() => {
     const d = document.querySelector('[role=dialog].viewer');
     if (!d) return null;
@@ -239,13 +239,13 @@ export async function pictureLongName({ check, precondition, ev, open, base, unt
     const span = d.querySelector('#viewer-name');
     const cap = d.querySelector('.viewer-caption');
     return {
-      pill: box('.viewer-pill'), mark: box('[aria-label="Mark up image"]'), viewer: { left: d.getBoundingClientRect().left, right: d.getBoundingClientRect().right }, caption: box('.viewer-caption'),
+      pill: box('.viewer-pill'), mark: box('[aria-label="Mark up image"]'), copy: box('[aria-label="Copy image"]'), viewer: { left: d.getBoundingClientRect().left, right: d.getBoundingClientRect().right }, caption: box('.viewer-caption'),
       text: span?.textContent, cut: !!span && span.scrollWidth > span.clientWidth && getComputedStyle(span).textOverflow === 'ellipsis',
       capCut: !!cap && cap.scrollWidth > cap.clientWidth && getComputedStyle(cap).textOverflow === 'ellipsis',
     };
   });
-  check('a 200-character picture name: the viewer\'s pill keeps the whole name, ends in an ellipsis, and its right edge is left of Mark up; the caption ends in one inside the viewer (both ran on before)',
-    !!v && !!v.pill && !!v.mark && !!v.viewer && !!v.caption && v.text === name && v.cut && v.pill.right < v.mark.left && v.capCut && v.caption.left >= v.viewer.left && v.caption.right <= v.viewer.right, { v });
+  check('a 200-character picture name: the viewer\'s pill keeps the whole name, ends in an ellipsis, and its right edge is left of Copy image and Mark up; the caption ends in one inside the viewer (both ran on before)',
+    !!v && !!v.pill && !!v.mark && !!v.copy && !!v.viewer && !!v.caption && v.text === name && v.cut && v.pill.right < v.mark.left && v.pill.right < v.copy?.left && v.capCut && v.caption.left >= v.viewer.left && v.caption.right <= v.viewer.right, { v });
   await key('Escape');
   stub.rows = [];
   stub.pictures.delete(`${session}/${id}`);
@@ -264,7 +264,7 @@ export async function pictureNoName({ check, precondition, ev, open, base, until
   const at = await tile();
   precondition('the stored row with a nameless jpeg shows its tile', !!at, { at });
   if (at) await click(...at);
-  await until(async () => !!(await ev(() => document.querySelector('[role=dialog].viewer'))), 3000, 'the viewer').catch(() => {});
+  await until(async () => (await ev(() => !!document.querySelector('[role=dialog].viewer'))), 3000, 'the viewer').catch(() => {});
   await ev(() => { window.__saved = []; HTMLAnchorElement.prototype.click = function () { window.__saved.push([this.getAttribute('href'), this.download]); }; });
   const pill = await ev(() => document.querySelector('[role=dialog].viewer #viewer-name')?.textContent ?? null);
   const b = await ev(() => { const r = document.querySelector('[role=dialog].viewer [aria-label="Download media"]')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
@@ -305,12 +305,18 @@ export async function pictureZoom({ check, precondition, ev, open, base, until, 
     const img = st?.querySelector('img');
     if (!st || !img || !img.complete || !img.naturalWidth) return null;
     const s = st.getBoundingClientRect();
-    return { alt: img.alt, width: Math.round(img.getBoundingClientRect().width), natural: img.naturalWidth, role: img.getAttribute('role'), label: img.getAttribute('aria-label'), scrolls: st.scrollWidth > st.clientWidth || st.scrollHeight > st.clientHeight, mid: [s.x + s.width / 2, s.y + s.height / 2] };
+    const i = img.getBoundingClientRect();
+    const box = { img: [i.left, i.top, i.right, i.bottom].map(Math.round), stage: [s.left, s.top, s.right, s.bottom].map(Math.round) };
+    box.inside = i.left >= s.left - 0.5 && i.top >= s.top - 0.5 && i.right <= s.right + 0.5 && i.bottom <= s.bottom + 0.5;
+    return { box, alt: img.alt, width: Math.round(img.getBoundingClientRect().width), natural: img.naturalWidth, role: img.getAttribute('role'), label: img.getAttribute('aria-label'), scrolls: st.scrollWidth > st.clientWidth || st.scrollHeight > st.clientHeight, mid: [s.x + s.width / 2, s.y + s.height / 2] };
   });
   const settle = (name) => until(async () => { const v = await seen(); return v && v.alt === name && (name === 'small.png' || v.role === 'button'); }, 5000, name).catch(() => {});
   await settle('large.png');
   const fitted = await seen();
-  precondition('the viewer opens at the 2000x1500 picture, fitted smaller than its own size', !!fitted && fitted.alt === 'large.png' && fitted.natural === 2000 && fitted.width < 2000 && !fitted.scrolls, { fitted });
+  precondition('the viewer opens at the 2000x1500 picture', !!fitted && fitted.alt === 'large.png' && fitted.natural === 2000, { fitted });
+  // Narrower than 2000 alone held while it drew 952x714 in a 500-tall stage, over the caption and strip.
+  check('the 2000x1500 picture opens fitted: smaller than its own size, its box inside .viewer-stage\'s on every side (taller than the stage before), the stage not scrolling',
+    !!fitted && fitted.width < 2000 && fitted.box.inside && !fitted.scrolls, { fitted });
   if (fitted) await click(...fitted.mid);
   await new Promise((ok) => setTimeout(ok, 100));
   const zoomed = await seen();

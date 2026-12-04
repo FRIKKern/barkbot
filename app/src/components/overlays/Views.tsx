@@ -12,15 +12,36 @@ import type {LookField} from '../../chat/looks'
 // oracle-edit-avatar capture's pick, square and Gray. A pick goes to `onPick` (Shell: the face
 // follows at once and the look is saved); one the bot already has writes nothing. Reset puts
 // Create new Bot's default back (NewBotDialog: hex and Blue). `note`: why the last pick was not kept.
+// Undo (ours, beside Reset once a pick is made, or Command+Z inside the editor) puts back the looks
+// one pick or Reset replaced, through the same `onPick`; its steps last as long as this opening.
 export const DEFAULT_LOOKS = {shape: 'hex', colour: 'Blue'}
 export type PickLook = (field: LookField, value: string) => void
 export function AvatarEditor({shape = 'square', colour = 'Gray', onPick, note}: {shape?: string; colour?: string; onPick?: PickLook; note?: string | null}) {
   const [tab, setTab] = useState('Bot')
   const ids = useId()
   const shown = {shape, colour}
-  const pick = (field: LookField, value: string) => value !== shown[field] && onPick?.(field, value)
+  const [undo, setUndo] = useState<{field: LookField; value: string}[][]>([])
+  const change = (looks: {field: LookField; value: string}[]) => looks.filter(({field, value}) => value !== shown[field])
+  const set = (looks: {field: LookField; value: string}[]) => {
+    const step = change(looks)
+    if (!step.length || !onPick) return
+    setUndo((u) => [...u, step.map(({field}) => ({field, value: shown[field]}))])
+    step.forEach(({field, value}) => onPick(field, value))
+  }
+  const pick = (field: LookField, value: string) => set([{field, value}])
+  const back = () => {
+    const step = undo.at(-1)
+    if (!step) return
+    setUndo((u) => u.slice(0, -1))
+    change(step).forEach(({field, value}) => onPick?.(field, value))
+  }
   return (
-    <div role="dialog" aria-label="Avatar editor" className="pop avatar-editor">
+    <div role="dialog" aria-label="Avatar editor" className="pop avatar-editor" onKeyDown={(e) => {
+        if (e.metaKey && !e.shiftKey && e.key.toLowerCase() === 'z' && undo.length) {
+          e.preventDefault()
+          back()
+        }
+      }}>
       <div className="avatar-head">
         <div role="tablist" aria-label="Avatar source" className="avatar-tabs">
           {['Bot', 'Generate', 'Upload'].map((t) => (
@@ -30,12 +51,16 @@ export function AvatarEditor({shape = 'square', colour = 'Gray', onPick, note}: 
           ))}
         </div>
         {tab === 'Bot' && (
-          <button aria-label="Reset character to default" className="avatar-reset" onClick={() => {
-              pick('shape', DEFAULT_LOOKS.shape)
-              pick('colour', DEFAULT_LOOKS.colour)
-            }}>
-            Reset
-          </button>
+          <div className="avatar-actions">
+            {undo.length > 0 && (
+              <button aria-label="Undo last avatar change" className="avatar-reset" onClick={back}>
+                Undo
+              </button>
+            )}
+            <button aria-label="Reset character to default" className="avatar-reset" onClick={() => set([{field: 'shape', value: DEFAULT_LOOKS.shape}, {field: 'colour', value: DEFAULT_LOOKS.colour}])}>
+              Reset
+            </button>
+          </div>
         )}
       </div>
       <div className="avatar-body" role="tabpanel" id={`${ids}-panel-${tab}`} aria-labelledby={`${ids}-tab-${tab}`}>

@@ -3,17 +3,45 @@
 // The owner's name, e-mail, photo and promo copy are lengths only in the fixtures, so they show as
 // plain placeholders of the captured size, never text. Vault and Usage & billing are never captured
 // (O2): their tabs show their own heading and one plain line that they are not in BarkBot yet.
-import {useState, type KeyboardEvent} from 'react'
+import {useEffect, useId, useRef, useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
 import {settingsSections} from './data'
 import {SETTINGS, fit} from './fit'
 import {Bar, GroupHead, PlainRow, Select, SettingRow, Switch, SwitchState, chevronDown, info, x} from './SettingsParts'
-import {pages} from './SettingsPages'
+import {MicTest} from './MicTest'
+import {RailBots} from './RailBots'
+import {pages, type PageProps} from './SettingsPages'
 import type {Prefs} from '../../chat/settings'
+import type {SceneBot} from '../Shell'
+import {THEMES, pickTheme, readTheme, type Theme} from '../../chat/theme'
+import {TEXT_SIZES, pickTextSize, readTextSize, type TextSize} from '../../chat/text-size'
 
 // The General switches that act, by label: their positions are the account's kept ones (prefs) and
 // a flip saves one (onPref). The rest only flip, for the dialog's life.
-const kept: Record<string, keyof Prefs> = {'Send with ⌘↵': 'sendWithCmdEnter', 'Check spelling while typing': 'spellCheck'}
+const kept: Record<string, keyof Prefs> = {'Send with ⌘↵': 'sendWithCmdEnter', 'Check spelling while typing': 'spellCheck', 'Desktop notifications': 'notify'}
+
+// Desktop notifications (live page only, below the captured view): on, a reply or ask heard while
+// BarkBot is away notifies (chat/notify.ts); off, none does. Blocked by the browser, the switch
+// would pretend: the row says so in one quiet line instead.
+function NotifyRow() {
+  const blocked = typeof Notification !== 'undefined' && Notification.permission === 'denied'
+  return blocked ? (
+    <div className="set-prow">
+      <div>
+        <div className="set-plabel">
+          <span>Desktop notifications</span>
+        </div>
+        <span role="status" className="set-desc">
+          Blocked for BarkBot in this browser's site settings
+        </span>
+      </div>
+    </div>
+  ) : (
+    <SettingRow label="Desktop notifications" short>
+      <Switch label="Desktop notifications" />
+    </SettingRow>
+  )
+}
 
 const sectionIcons: Record<string, string> = {
   General:
@@ -25,7 +53,80 @@ const sectionIcons: Record<string, string> = {
   Updates: 'M13 8a5 5 0 1 1-1.5-3.55M13 2.5v2.5h-2.5',
 }
 
-function GeneralPage() {
+// Search settings (live page only): the rows each page draws, by the label it draws, in page order.
+const settingsRows: [string, string[]][] = [
+  ['General', ['Theme', 'Accent', 'Language', 'Check spelling while typing', 'Send with ⌘↵', 'Microphone', 'Desktop notifications']],
+  ['Computer', ['Execution on this computer', 'Route traffic through this computer', 'Read texts', 'Send texts', "Update Bot's computer", "Reset Bot's Computer"]],
+  ['Permissions', ['Approvals', 'App permissions']],
+  ['Updates', ['Automatic updates', 'Version']],
+]
+// Case and accents do not count: "resume" finds "Résumé".
+const fold = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+const matching = (q: string) => {
+  const want = fold(q.trim())
+  return want ? settingsRows.flatMap(([page, labels]) => labels.filter((l) => fold(l).includes(want)).map((label) => ({page, label}))) : []
+}
+// The row a page draws for a label, and its control (the row itself when it has none, as a blocked
+// Desktop notifications).
+function rowControl(body: HTMLElement, label: string) {
+  const name = [...body.querySelectorAll('.set-label span, .set-plabel span')].find((s) => s.firstChild?.textContent?.trim() === label)
+  const row = name?.closest<HTMLElement>('.set-row, .set-drow, .set-prow')
+  if (!row) return null
+  const control = row.children.length > 1 ? row.children[row.children.length - 1].querySelector<HTMLElement>('button, [role=combobox], input') : null
+  return {row, control}
+}
+
+// Nothing picked reads Dark: the app is dark until a pick is made.
+function ThemeSelect() {
+  const [theme, setTheme] = useState<Theme>(() => (typeof window === 'undefined' ? null : readTheme()) ?? 'dark')
+  const names = Object.entries(THEMES) as [Theme, string][]
+  return (
+    <Select
+      label="Theme"
+      value={THEMES[theme]}
+      options={names.map(([, n]) => n)}
+      onPick={(n) => {
+        const t = names.find(([, m]) => m === n)?.[0]
+        if (!t) return
+        setTheme(t)
+        pickTheme(t)
+      }}
+    />
+  )
+}
+
+// Text size (live page only): three buttons as one radio group, kept in this browser (chat/text-size.ts).
+// Left and Up pick the previous, Right and Down the next, Home and End the ends; only the picked one is a Tab stop.
+function TextSizeRow() {
+  const [size, setSize] = useState<TextSize>(() => (typeof window === 'undefined' ? 'default' : readTextSize()))
+  const pick = (s: TextSize) => {
+    setSize(s)
+    pickTextSize(s)
+  }
+  const keys = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+    const at = TEXT_SIZES.findIndex(([s]) => s === size)
+    const last = TEXT_SIZES.length - 1
+    const to = ({ArrowLeft: Math.max(0, at - 1), ArrowUp: Math.max(0, at - 1), ArrowRight: Math.min(last, at + 1), ArrowDown: Math.min(last, at + 1), Home: 0, End: last} as Record<string, number>)[e.key]
+    if (to === undefined) return
+    e.preventDefault()
+    pick(TEXT_SIZES[to][0])
+    e.currentTarget.querySelectorAll<HTMLButtonElement>('[role=radio]')[to]?.focus()
+  }
+  return (
+    <SettingRow label="Text size">
+      <div role="radiogroup" aria-label="Text size" className="set-sizes" onKeyDown={keys}>
+        {TEXT_SIZES.map(([s, name]) => (
+          <button key={s} role="radio" aria-checked={s === size} tabIndex={s === size ? 0 : -1} className="pill" onClick={() => pick(s)}>
+            <span>{name}</span>
+          </button>
+        ))}
+      </div>
+    </SettingRow>
+  )
+}
+
+function GeneralPage({live, bots}: PageProps) {
   return (
     <>
       <section className="set-promo">
@@ -84,7 +185,8 @@ function GeneralPage() {
         <GroupHead title="Appearance" />
         <div className="set-card">
           <SettingRow label="Theme">
-            <Select label="Theme" value="Follow system" />
+            {/* The live page picks and keeps it in this browser (chat/theme.ts); a gate scene keeps the captured row. */}
+            {live ? <ThemeSelect /> : <Select label="Theme" value="Follow system" />}
           </SettingRow>
           <SettingRow label="Accent">
             <Select label="Accent" value="Bot color" />
@@ -95,6 +197,8 @@ function GeneralPage() {
               {chevronDown}
             </button>
           </SettingRow>
+          {/* The live page only: a gate scene keeps the captured rows. */}
+          {live && <TextSizeRow />}
           <SettingRow label="Check spelling while typing" short>
             <Switch label="Check spelling while typing" />
           </SettingRow>
@@ -107,18 +211,28 @@ function GeneralPage() {
       <section>
         <GroupHead title="System" />
         <div className="set-card">
-          <SettingRow label="Microphone">
-            <Select label="Microphone" value="System Default" />
-          </SettingRow>
+          {/* The live page adds Test (MicTest); a gate scene keeps the captured row. */}
+          {live ? (
+            <MicTest>
+              <Select label="Microphone" value="System Default" />
+            </MicTest>
+          ) : (
+            <SettingRow label="Microphone">
+              <Select label="Microphone" value="System Default" />
+            </SettingRow>
+          )}
+          {live && <NotifyRow />}
         </div>
       </section>
+      {/* Not on the oracle: hide a bot's tile from the rail (live page only). */}
+      {live && bots && <RailBots bots={bots} />}
     </>
   )
 }
 
 // `seen`: when Barkpark last heard from the bot's computer (Scene.seen), and `computerName`, its name
-// (Scene.computerName), for the Computer page. `onApps`: Permissions' Open apps (Connect apps in its place).
-export function Settings({page = 'General', seen, computerName, prefs, onPref, onClose, onApps}: {page?: string; seen?: string | null; computerName?: string | null; prefs?: Prefs; onPref?: (field: keyof Prefs, on: boolean) => void; onClose?: () => void; onApps?: () => void}) {
+// (Scene.computerName), for the Computer page. `computer`: the card word (Scene.computer), whether it is reachable now. `onApps`: Permissions' Open apps (Connect apps in its place).
+export function Settings({page = 'General', seen, computerName, computer, bots, prefs, onPref, onClose, onApps}: {page?: string; seen?: string | null; computerName?: string | null; computer?: string; bots?: SceneBot[]; prefs?: Prefs; onPref?: (field: keyof Prefs, on: boolean) => void; onClose?: () => void; onApps?: () => void}) {
   const [section, setSection] = useState(page)
   // The switches' positions for the whole dialog, so a tab change keeps a flipped one (SwitchState).
   const [flipped, setFlipped] = useState<Record<string, boolean>>(() => (prefs ? Object.fromEntries(Object.entries(kept).map(([label, field]) => [label, prefs[field]])) : {}))
@@ -129,6 +243,59 @@ export function Settings({page = 'General', seen, computerName, prefs, onPref, o
   // A section with no page of its own (Vault, Usage & billing) shows its name and a plain line.
   const shown = settingsSections.includes(section) ? section : 'General'
   const Page = pages[shown] ?? (shown === 'General' ? GeneralPage : null)
+  // Search settings: matching rows from every page; Up and Down pick one, Enter or a click shows its
+  // page with the focus on its control, the row lit briefly. Escape empties the field first.
+  const [query, setQuery] = useState('')
+  const [at, setAt] = useState(0)
+  const [found, setFound] = useState<string | null>(null)
+  const field = useRef<HTMLInputElement>(null)
+  const body = useRef<HTMLDivElement>(null)
+  const listId = useId()
+  const hits = matching(query)
+  const active = hits.length ? Math.min(at, hits.length - 1) : -1
+  const live = !!onPref
+  const pick = (hit: {page: string; label: string}) => {
+    setQuery('')
+    setSection(hit.page)
+    setFound(hit.label)
+  }
+  useEffect(() => {
+    if (!found || !body.current) return
+    const got = rowControl(body.current, found)
+    setFound(null)
+    if (!got) return
+    got.row.classList.add('set-found')
+    if (!got.control) got.row.tabIndex = -1
+    ;(got.control ?? got.row).focus()
+    got.row.scrollIntoView({block: 'nearest'})
+    setTimeout(() => got.row.classList.remove('set-found'), 1500)
+  }, [found, shown])
+  // Command+F inside Settings goes to the field, not the conversation's find bar behind it.
+  useEffect(() => {
+    if (!live) return
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'f' || !e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.isComposing) return
+      e.preventDefault()
+      field.current?.focus()
+      field.current?.select()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [live])
+  const searchKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing || e.altKey || e.ctrlKey || e.metaKey) return
+    if (e.key === 'Escape') {
+      if (query === '') return // the overlay host closes Settings
+      e.preventDefault()
+      setQuery('')
+    } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && hits.length) {
+      e.preventDefault()
+      setAt(Math.max(0, Math.min(hits.length - 1, active + (e.key === 'ArrowDown' ? 1 : -1))))
+    } else if (e.key === 'Enter' && active >= 0) {
+      e.preventDefault()
+      pick(hits[active])
+    }
+  }
   // The sidebar answers the keys a Mac settings sidebar does: Down and Up the next and previous
   // section, Home and End the first and last, each shown and focused. Only the shown one is a Tab stop.
   const walk = (e: KeyboardEvent<HTMLElement>) => {
@@ -149,7 +316,28 @@ export function Settings({page = 'General', seen, computerName, prefs, onPref, o
       <div role="dialog" tabIndex={-1} aria-modal="true" aria-label="Grok Bot settings" className="view settings">
         <div className="set-wrap">
           <nav aria-label="Settings sections" className="set-nav" onKeyDown={walk}>
-            {settingsSections.map((s) => (
+            {/* A gate scene keeps the captured sidebar: the field is the live page's only. */}
+            {live && (
+              <div className="set-search">
+                <Icon d="M7 2.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zM10.25 10.25L13.5 13.5" />
+                <input ref={field} role="combobox" aria-expanded={!!query.trim()} aria-controls={listId} aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined} aria-label="Search settings" placeholder="Search settings" value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value)
+                    setAt(0)
+                  }}
+                  onKeyDown={searchKey}
+                />
+              </div>
+            )}
+            {live && query.trim() ? (
+              <div id={listId} role="listbox" aria-label="Matching settings" className="set-hits">
+                {hits.length ? hits.map((h, i) => (
+                  <div key={`${h.page}:${h.label}`} id={`${listId}-${i}`} role="option" aria-selected={i === active} className="set-hit" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(h)}>
+                    {h.label} · {h.page}
+                  </div>
+                )) : <p className="set-nohits">No settings match</p>}
+              </div>
+            ) : settingsSections.map((s) => (
               <button key={s} aria-current={s === section ? 'page' : undefined} tabIndex={s === shown ? 0 : -1} className="set-tab" onClick={() => setSection(s)}>
                 <Icon d={sectionIcons[s]} />
                 <span style={fit(SETTINGS, s)}>{s}</span>
@@ -167,9 +355,9 @@ export function Settings({page = 'General', seen, computerName, prefs, onPref, o
               </div>
             </header>
             <div className="view-scroll">
-              <div className="set-body">
+              <div ref={body} className="set-body">
                 <SwitchState.Provider value={{flipped, flip}}>
-                  {Page ? <Page seen={seen} computerName={computerName} onApps={onApps} /> : <p className="set-empty">{shown} is not in BarkBot yet</p>}
+                  {Page ? <Page seen={seen} computerName={computerName} computer={computer} onApps={onApps} live={!!onPref} bots={bots} /> : <p className="set-empty">{shown} is not in BarkBot yet</p>}
                 </SwitchState.Provider>
               </div>
             </div>

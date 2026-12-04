@@ -31,7 +31,7 @@ export async function libraryItems({ check, precondition, ev, open, base, until,
   // Control: no stored rows, the Library says its empty line.
   stub.rows = [];
   await open(`${base}/`);
-  await until(async () => !!(await ev(() => document.querySelector('aside.details [role=tab]'))), 30000, 'the panel').catch(() => {});
+  await until(async () => (await ev(() => !!document.querySelector('aside.details [role=tab]'))), 30000, 'the panel').catch(() => {});
   await toLibrary();
   const bare = await look();
   check('control: an empty conversation\'s Library lists nothing and shows its empty line', bare.tab === 'Library' && bare.names.length === 0 && bare.empty === 'Pages, files, and apps this Bot makes show up here', bare);

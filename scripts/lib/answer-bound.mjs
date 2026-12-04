@@ -5,7 +5,15 @@
 // shown; released after the bound, nothing more is shown. Runs in behaviour.mjs's question section,
 // the live page against the stand-in Barkpark, with its helpers passed in.
 
-const locked = (ev) => ev(() => [...document.querySelectorAll('.ask .ask-question')].some((f) => f.disabled));
+// Locked: a question card is up and none of its choices can be pressed. A one-question card shows
+// its answered form while the answer is on its way (Cards.tsx QuestionCard), so it has no choice
+// buttons then; a card with choices is locked when they are disabled (its fieldset).
+const locked = (ev) => ev(() => !!document.querySelector('.qcard') && [...document.querySelectorAll('.ask-choice')].every((b) => b.matches(':disabled')));
+// The answered form of the stone question: its letter and label.
+const answered = (ev) => ev(() => {
+  const q = [...document.querySelectorAll('.qcard')].find((c) => c.querySelector('.qcard-q')?.textContent === 'Which stone?' && c.querySelector('[aria-label="Your answer"]'));
+  return q ? q.querySelector('[aria-label="Your answer"] .ask-letter')?.textContent + q.querySelector('[aria-label="Your answer"] .ask-label')?.textContent : null;
+});
 const line = (ev) => ev(() => document.querySelector('.chat-error')?.textContent ?? null);
 
 export async function answerBound({ check, precondition, ev, wait, until, click, stub, choices, asks, say }) {
@@ -19,8 +27,8 @@ export async function answerBound({ check, precondition, ev, wait, until, click,
   const t0 = Date.now();
   if (c[1]) { await click(...c[1].at); await until(() => stub.heldAnswers.length > 0, 5000, 'the choice to reach the stand-in').catch(() => {}); }
   await wait(1000);
-  const held = { line: await line(ev), locked: await locked(ev), heldAnswers: stub.heldAnswers.length };
-  check('control: while Barkpark holds a choice\'s answer, the card is locked and no line is shown', held.heldAnswers === 1 && held.locked && !held.line, held);
+  const held = { line: await line(ev), locked: await locked(ev), answered: await answered(ev), choices: (await choices()).length, heldAnswers: stub.heldAnswers.length };
+  check('control: while Barkpark holds a choice\'s answer, the card is locked and no line is shown', held.heldAnswers === 1 && held.locked && held.answered === 'Bslate' && held.choices === 0 && !held.line, held);
 
   await until(async () => /may have reached the bot/.test((await line(ev)) ?? ''), 17000, 'the may-have-reached line').catch(() => {});
   const after = { line: await line(ev), locked: await locked(ev), ms: Date.now() - t0, choices: (await choices()).length };

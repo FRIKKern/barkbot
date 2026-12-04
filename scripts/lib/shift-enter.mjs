@@ -8,6 +8,10 @@
 // The key sequence and the measure are the oracle recipe's (scripts/oracle/feel.mjs): a real Shift
 // held around Enter, and the box read as chars, line breaks, blocks and height. The break count is
 // the trace's exactly (2 for the one new line, as the oracle's box read), not just more.
+// A third rule lives here too: a file dragged over and dropped on the rail (beside the box) is ignored,
+// dragover and drop both prevented, so the browser never opens the file in the tab and the URL and the
+// typed words stay; control: a text-only drag on the same spot is left to the browser. It is on the
+// live page because only there are the box's typed words and the tab's URL the ones a person would lose.
 import { readFileSync } from 'node:fs';
 import { path } from './data.mjs';
 import { RECIPES } from '../oracle/recipes.mjs';
