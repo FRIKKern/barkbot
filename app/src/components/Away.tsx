@@ -8,6 +8,11 @@ export const AWAY_MS = 2 * 60 * 1000
 
 type Did = 'replied' | 'waiting'
 
+/** Closing the card while it holds the focus hands the focus to Prompt, so it does not fall to the page. */
+function handOff(box: HTMLElement | null) {
+  if (box?.contains(document.activeElement)) document.querySelector<HTMLElement>('.composer .prompt')?.focus()
+}
+
 /** While you were away: coming back to BarkBot after AWAY_MS or more hidden or unfocused, a card at
  *  the top of the conversation names each other bot that finished a turn (the fleet stream's working
  *  to idle) or stopped to ask (to blocked) meanwhile, with its preview line; a press opens that bot.
@@ -23,6 +28,7 @@ export function Away({bots, states, open, previews, onOpen}: {bots: ChatBot[]; s
   const openRef = useRef(open)
   openRef.current = open
   const [card, setCard] = useState<Record<string, Did>>({})
+  const box = useRef<HTMLElement>(null)
   const key = Object.entries(states).map(([id, s]) => `${id}=${s}`).join(' ')
   useEffect(() => {
     const before = was.current
@@ -84,6 +90,7 @@ export function Away({bots, states, open, previews, onOpen}: {bots: ChatBot[]; s
       if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
       if (document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
       e.preventDefault()
+      handOff(box.current)
       setCard({})
     }
     window.addEventListener('keydown', onKey, true)
@@ -91,7 +98,7 @@ export function Away({bots, states, open, previews, onOpen}: {bots: ChatBot[]; s
   }, [showing])
   if (!showing) return null
   return (
-    <section className="away" aria-labelledby="away-title">
+    <section ref={box} className="away" aria-labelledby="away-title">
       <h2 id="away-title" className="away-title">While you were away</h2>
       <ul className="away-list">
         {rows.map((b) => (
@@ -111,7 +118,13 @@ export function Away({bots, states, open, previews, onOpen}: {bots: ChatBot[]; s
           </li>
         ))}
       </ul>
-      <button className="away-dismiss" onClick={() => setCard({})}>
+      <button
+        className="away-dismiss"
+        onClick={() => {
+          handOff(box.current)
+          setCard({})
+        }}
+      >
         Dismiss
       </button>
     </section>

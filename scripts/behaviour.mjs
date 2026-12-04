@@ -108,6 +108,7 @@ import { otherBotNotify } from './lib/other-bot-notify.mjs';
 import { botMute } from './lib/bot-mute.mjs';
 import { awayCard } from './lib/away-card.mjs';
 import { awayCardStale } from './lib/away-card-stale.mjs';
+import { awayDismissFocus } from './lib/away-dismiss-focus.mjs';
 import { notifySameName } from './lib/notify-same-name.mjs';
 import { previewEdge } from './lib/preview-edge.mjs';
 import { botLooks } from './lib/bot-looks.mjs';
@@ -1592,6 +1593,8 @@ else {
   if (want('away-card')) await retry(() => awayCard({ check, precondition, ev, open, base, until, wait, live, flip, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Bea replies while away, opened from the rail, then Ada: the card no longer lists her; BarkBot opened keeps her on it; Bea blocked then idle stops reading waiting (away-card-stale.mjs).
   if (want('away-card-stale')) await retry(() => awayCardStale({ check, precondition, ev, open, base, until, wait, live, flip, stub, main: { name: 'BarkBot' }, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
+  // Bea replies while away, Tab to Dismiss and Enter, then the same with Escape: the card goes and the focus is in Prompt (away-dismiss-focus.mjs).
+  if (want('away-dismiss-focus')) await retry(() => awayDismissFocus({ check, precondition, ev, open, base, until, wait, live, flip, page, key, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB } }));
   // Eight bots, Bea last, at 1040x560: her card stays 8 inside the window's bottom; Ada's, on the second tile, is centred on it (preview-edge.mjs).
   const pairKept = stub.prefs.get('barkbot.bots'), PLAIN = [1, 2, 3, 4, 5].map((i) => `c0000000-0000-4000-8000-00000000000${i}`);
   PLAIN.forEach((id, i) => stub.prefs.set(`barkbot.bot.${id}`, rec(`Plain ${i + 1}`, HOST_ID, null)));
