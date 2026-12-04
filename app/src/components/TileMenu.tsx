@@ -5,7 +5,9 @@
 // the details panel's Bot name, its text selected). Up and Down move along the rows, wrapping, Home
 // and End go to the ends, Enter or Space picks one, Escape or Tab closes it: each gives the focus back
 // to the tile, but Rename, whose field takes it. A press elsewhere closes it and leaves the focus where
-// the press put it. While it is open, Command and a digit and Shell's Escape do nothing (role=menu:
+// the press put it. A scroll that moves the tile (the rail's list under a wheel) closes it too, so a
+// pick never lands on a bot no longer beside it. A letter moves to the next row starting with it,
+// wrapping. While it is open, Command and a digit and Shell's Escape do nothing (role=menu:
 // Rail.tsx BLOCKED, Shell.tsx). Not captured on the oracle.
 import {useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject} from 'react'
 import {createPortal} from 'react-dom'
@@ -61,7 +63,7 @@ export function useTileMenu({id, name, tile, onOpen, onAway, onRename}: {id: str
   }
   const menu = (
     <>
-      {at && <Menu at={at} name={name} onAct={act} onClose={close} />}
+      {at && <Menu at={at} tile={tile} name={name} onAct={act} onClose={close} />}
       <Tooltip box={note?.box ?? null}>{note?.text}</Tooltip>
       <span className="sr-only" role="status" aria-live="polite">
         {note?.text}
@@ -71,7 +73,7 @@ export function useTileMenu({id, name, tile, onOpen, onAway, onRename}: {id: str
   return {open: !!at, on, menu}
 }
 
-function Menu({at, name, onAct, onClose}: {at: {left: number; top: number}; name: string; onAct: (a: Act) => void; onClose: (back: boolean) => void}) {
+function Menu({at, tile, name, onAct, onClose}: {at: {left: number; top: number}; tile: RefObject<HTMLButtonElement | null>; name: string; onAct: (a: Act) => void; onClose: (back: boolean) => void}) {
   const box = useRef<HTMLDivElement>(null)
   // Kept 8 inside the window's bottom; the first row takes the focus.
   useLayoutEffect(() => {
@@ -87,13 +89,21 @@ function Menu({at, name, onAct, onClose}: {at: {left: number; top: number}; name
       if (!box.current?.contains(e.target as Node)) shut.current(false)
     }
     const off = () => shut.current(false)
+    // Scroll does not bubble; caught on the way down, it closes only when the tile has moved.
+    const was = tile.current?.getBoundingClientRect()
+    const scrolled = () => {
+      const now = tile.current?.getBoundingClientRect()
+      if (!was || !now || Math.abs(now.top - was.top) > 0.5 || Math.abs(now.left - was.left) > 0.5) shut.current(false)
+    }
     document.addEventListener('pointerdown', down, true)
+    document.addEventListener('scroll', scrolled, true)
     window.addEventListener('resize', off)
     return () => {
       document.removeEventListener('pointerdown', down, true)
+      document.removeEventListener('scroll', scrolled, true)
       window.removeEventListener('resize', off)
     }
-  }, [])
+  }, [tile])
   const keys = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('[role=menuitem]')]
     const i = rows.indexOf(document.activeElement as HTMLElement)
@@ -103,7 +113,17 @@ function Menu({at, name, onAct, onClose}: {at: {left: number; top: number}; name
     else if (e.key === 'Enter' || e.key === ' ') {
       if (i >= 0) onAct(ROWS[i][0])
     } else if (e.key === 'Escape' || e.key === 'Tab') onClose(true)
-    else return
+    else if (e.key.length === 1 && e.key !== ' ' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.nativeEvent.isComposing) {
+      // Typeahead: the next row after the focused one whose label starts with the letter, wrapping.
+      const c = e.key.toLowerCase()
+      for (let n = 1; n <= rows.length; n++) {
+        const row = rows[(i + n + rows.length) % rows.length]
+        if ((row.textContent ?? '').trim().toLowerCase().startsWith(c)) {
+          row.focus()
+          break
+        }
+      }
+    } else return
     // Taken: Shell's Escape closes no panel, the rail's arrows move no tile.
     e.preventDefault()
     e.stopPropagation()
