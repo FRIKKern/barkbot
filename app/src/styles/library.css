@@ -9,3 +9,6 @@
 @media (forced-colors: active) {
   .library-kind[aria-checked='true'] { outline: 1px solid CanvasText; outline-offset: -1px; }
 }
+/* Each item's time under its name (Details.tsx, chat/when.ts stampOf): a quiet line. */
+.library-text { display: flex; flex-direction: column; min-width: 0; }
+.library-when { font-size: 12px; line-height: 16px; color: var(--ink-54); white-space: nowrap; }

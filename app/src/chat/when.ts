@@ -21,6 +21,14 @@ export const dayWord = (d: Date, now: Date): string => {
   return d.toLocaleDateString('en-US', {month: 'short', day: 'numeric', ...year})
 }
 
+// A message's time as its time row and Library item say it: "Today 9:05 AM", "Yesterday 4:30 PM",
+// "Tuesday 8:00 AM", "Nov 30 9:05 AM". Null for none or one that cannot be read (never "Invalid Date").
+export const stampOf = (iso: string | undefined, now: Date): string | null => {
+  const d = new Date(iso ?? '')
+  if (!iso || !Number.isFinite(d.getTime())) return null
+  return `${dayWord(d, now)} ${d.toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'})}`
+}
+
 // How long ago a bot's last message was written, for its hover preview: "now" under a minute,
 // "5 min ago" under an hour, "3 h ago" earlier the same day, "Yesterday" the day before, else the
 // month and day ("Nov 12", with the year when it is not now's year). A time after now is "now";

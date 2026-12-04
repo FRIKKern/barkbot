@@ -14,6 +14,7 @@ import {libraryCount, librarySeen, markLibrarySeen} from './libraryCount'
 import {openWork} from '../chat/openWork'
 import {zip, type ZipEntry} from '../chat/zip'
 import {linksIn} from '../chat/links'
+import {stampOf} from '../chat/when'
 import {matchWords} from './overlays/data'
 import {OpenViewer} from './Viewer'
 import {reveal} from './reveal'
@@ -280,15 +281,25 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
               return (
                 <ul ref={list} className="library-items" onKeyDown={listKey}>
                   {shown.map((it) => {
+                    // When its message came, under its name and in its accessible name ("Today 9:05 AM"),
+                    // so six pictures named image tell apart. None for a message with no time.
+                    const when = stampOf(it.bubble.at, new Date())
+                    const label = when ? `Open ${it.name}, ${when}` : `Open ${it.name}`
+                    const text = (
+                      <span className="library-text">
+                        <bdi className="library-name">{it.name}</bdi>
+                        {when && <span className="library-when">{when}</span>}
+                      </span>
+                    )
                     // A web link is a link: it opens its page in a new tab, and the list's arrows walk it as a row.
                     if (it.href)
                       return (
                         <li key={it.key}>
-                          <a className="library-item" href={it.href} target="_blank" rel="noopener noreferrer" aria-label={`Open ${it.name}`}>
+                          <a className="library-item" href={it.href} target="_blank" rel="noopener noreferrer" aria-label={label}>
                             <span className="library-thumb" aria-hidden="true">
                               <Icon d="M7 9a2.5 2.5 0 0 0 3.5 0l2.5-2.5a2.5 2.5 0 0 0-3.5-3.5l-1 1M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5a2.5 2.5 0 0 0 3.5 3.5l1-1" />
                             </span>
-                            <bdi className="library-name">{it.name}</bdi>
+                            {text}
                           </a>
                           <ShowIn name={it.name} bubble={it.bubble.key} />
                         </li>
@@ -301,11 +312,11 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
                       : href ? () => window.open(href, '_blank', 'noopener,noreferrer') : undefined
                     return (
                       <li key={it.key}>
-                        <button className="library-item" aria-label={`Open ${it.name}`} disabled={!press} onClick={press}>
+                        <button className="library-item" aria-label={label} disabled={!press} onClick={press}>
                           <span className="library-thumb" aria-hidden="true">
                             {src ? <img src={src} alt="" loading="lazy" /> : <Icon d="M4 2.5h5l3 3v8H4zM9 2.5v3h3" />}
                           </span>
-                          <bdi className="library-name">{it.name}</bdi>
+                          {text}
                         </button>
                         <ShowIn name={it.name} bubble={it.bubble.key} />
                       </li>
