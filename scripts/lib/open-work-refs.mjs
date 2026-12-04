@@ -48,7 +48,7 @@ export async function openWorkRefs({ check, precondition, ev, open, base, until,
   await ev(() => { window.__opened = []; window.open = (...a) => { window.__opened.push(a); return null; }; });
   await ev(() => {
     const card = [...document.querySelectorAll('aside.details .tabpanel .section')].find((s) => s.querySelector('.section-title span')?.textContent === 'Open work');
-    card?.querySelector('button.row')?.click();
+    card?.querySelector('a.row')?.click();
   });
   const opened = await ev(() => window.__opened);
   check('a press on the cited acme/app #12 opens https://github.com/acme/app/issues/12 in a new tab', opened.length === 1 && opened[0][0] === 'https://github.com/acme/app/issues/12' && opened[0][1] === '_blank', { opened });
