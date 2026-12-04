@@ -96,8 +96,9 @@ export function Keys({keys}: {keys: string[]}) {
 // Centred on the tile, as Tooltip is on its control, and kept 8 inside the window top and bottom:
 // the wrap's top is the card's middle (translateY(-50%), base.css). `when`: when the line was
 // written (ISO), shown as a short word after the name; `working`: the bot's turn is running, so its
-// line is stale and the card reads Working... in its place.
-export function Preview({box, name, line, looks, when, working}: {box: Box | null; name: string; line: string; looks?: Looks; when?: string; working?: boolean}) {
+// line is stale and the card reads Working... in its place; `waiting`: the bot is stopped on a
+// question for you, so the card reads Waiting for you in its place, as its rail tile does.
+export function Preview({box, name, line, looks, when, working, waiting}: {box: Box | null; name: string; line: string; looks?: Looks; when?: string; working?: boolean; waiting?: boolean}) {
   const ref = useRef<HTMLDivElement>(null)
   const [mid, setMid] = useState<number | null>(null)
   useLayoutEffect(() => {
@@ -105,7 +106,7 @@ export function Preview({box, name, line, looks, when, working}: {box: Box | nul
     const h = ref.current.getBoundingClientRect().height
     const centred = (box.top + box.bottom) / 2
     setMid(Math.max(EDGE + h / 2, Math.min(centred, window.innerHeight - EDGE - h / 2)))
-  }, [box, line, working])
+  }, [box, line, working, waiting])
   if (!box) return null
   const ago = when ? agoWord(when, new Date()) : null
   return createPortal(
@@ -117,7 +118,7 @@ export function Preview({box, name, line, looks, when, working}: {box: Box | nul
             <span className="preview-name">{name}</span>
             {ago && <span className="preview-when">{ago}</span>}
           </div>
-          <span className="preview-line">{working ? 'Working...' : line}</span>
+          <span className="preview-line">{waiting ? 'Waiting for you' : working ? 'Working...' : line}</span>
         </div>
       </div>
     </div>,
