@@ -81,6 +81,7 @@ export async function cmdHints({ check, precondition, ev, open, base, wait, unti
   await meta('down');
   const held = await hints();
   const heldActive = await active();
+  const scrolled = await ev(() => [document.scrollingElement, ...document.querySelectorAll('body *')].filter((e) => e && e.scrollTop).map((e) => `${e.tagName.toLowerCase()}.${e.classList[0] ?? ''} ${e.scrollTop}`));
   await meta('up');
   const after = await hints();
   const afterActive = await active();
@@ -88,7 +89,7 @@ export async function cmdHints({ check, precondition, ev, open, base, wait, unti
   const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= TOL);
   const boxes = held.length === 2 && TRACE.hints.every((t, i) => held[i]?.text === t.text && near(held[i].box, t.box));
   check('Meta held (cmd-hints trace): the rail shows ⌘1 and ⌘2, each at its recorded box within 1 pt (control: no hint before)',
-    boxes, { held: held.map(({ text, box }) => ({ text, box })), want: TRACE.hints });
+    boxes, { held: held.map(({ text, box }) => ({ text, box })), want: TRACE.hints, scrolled });
   const off = held.flatMap((h) => Object.entries(TRACE.look).filter(([k, v]) => h.look[k] !== v).map(([k, v]) => `${h.text} ${k}: ${h.look[k]} (trace ${v})`));
   check('Meta held: each hint has the recorded look (colour, font, background, radius, border, ring, padding, opacity)',
     held.length === 2 && off.length === 0, off);

@@ -3,8 +3,15 @@
 import {createElement, Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
 import type {Answers, Ask, Bubble, Working} from '../chat/useConversation'
 import {filler} from '../chat/turn'
-import {AnsweredCard, FileCard, PictureTiles, QuestionCard, scenePictureName} from './Cards'
+import {dayWord} from '../chat/when'
+import {AnsweredCard, AskDiff, FileCard, PictureTiles, QuestionCard, scenePictureName} from './Cards'
 import {numberSame} from './fileNumbers'
+import {OwnText, web} from './OwnText'
+import {highlight} from './highlight'
+import {QuoteSelection} from './QuoteSelection'
+import {keep, keptAt, rowOf, topOf, type Kept} from '../chat/scroll-kept'
+import {firstUnseen, markSeen, seenSeq} from '../chat/seen'
+import {onReveal, showRow} from './reveal'
 
 /** A message as lengths only (O2): what a gate scene holds (gate/transcripts.ts). */
 export type SceneBubble = {role: 'user' | 'assistant'; paras: {len: number; height?: number; marks?: {tag: 'strong' | 'code'; len: number}[]}[]}
@@ -84,7 +91,6 @@ const heightStyle = (h?: number) => (h ? {height: h, overflow: 'hidden' as const
 // An italic or struck mark needs a word edge outside it and no space just inside, so snake_case_name,
 // a_b_c and the lone * in "2 * 3" stay text.
 export const MARK = /(\\[!-\/:-@\[-`{-~]|\*\*[^*]+\*\*|(?<![\w*])\*[^*\s](?:[^*\n]*[^*\s])?\*(?![\w*])|(?<!\w)_[^_\s](?:[^_\n]*[^_\s])?_(?!\w)|(?<![\w~])~~[^~\s](?:[^~\n]*[^~\s])?~~(?![\w~])|`[^`]+`|!\[[^\]\n]*\]\([^)\s]+\)|\[[^\]\n]+\]\([^)\s]+\)|<https?:\/\/[^\s<>]+>|https?:\/\/(?:[^\s<>()]|\([^\s<>()]*\))*(?:[^\s<>().,;:!?'"]|\([^\s<>()]*\)))/
-const web = (url: string) => /^https?:\/\//i.test(url)
 const link = (href: string, words: string, key: number) => (
   <a key={key} href={href} target="_blank" rel="noopener noreferrer">
     {words}
@@ -110,13 +116,16 @@ function Inline({text}: {text: string}) {
   )
 }
 
-type Block = {kind: 'p'; text: string} | {kind: 'pre'; text: string; lang?: string} | {kind: 'h'; level: 1 | 2 | 3 | 4 | 5 | 6; text: string} | {kind: 'hr'} | {kind: 'quote'; text: string} | List | {kind: 'table'; head: string[]; rows: string[][]}
+type Block = {kind: 'p'; text: string} | {kind: 'pre'; text: string; lang?: string} | {kind: 'h'; level: 1 | 2 | 3 | 4 | 5 | 6; text: string} | {kind: 'hr'} | {kind: 'quote'; text: string} | List | {kind: 'table'; head: string[]; rows: string[][]; align: Align[]}
 // A list item holds its words and the lists indented under it ("1. step" then "   - detail");
 // a "- [ ] " or "- [x] " item is a task, open or done ("[ ]" anywhere else stays text).
 type List = {kind: 'ul' | 'ol'; start: number; items: {text: string; lists: List[]; done?: boolean}[]}
 const ITEM = {ul: /^\s*[-*+] (.*)$/, ol: /^\s*(\d+)[.)] (.*)$/}
 const TASK = /^\[([ xX])\] (.*)$/
 // A table: "| a | b |" lines, the first with a "|---|---|" line under it; without that line they stay text.
+// A rule cell ":---:" centres its column and "---:" puts it right; "---" and ":---" leave it left.
+type Align = 'center' | 'right' | undefined
+const align = (cell: string): Align => (/-:$/.test(cell) ? (cell.startsWith(':') ? 'center' : 'right') : undefined)
 const ROW = /^\s*\|.*\|\s*$/
 const RULE = /^\s*\|(\s*:?-+:?\s*\|)+\s*$/
 // A "# " to "###### " line is a heading (seven marks stay text); a line of only --- or *** is a rule.
@@ -170,12 +179,13 @@ export function blocks(text: string): Block[] {
       i = stop
     } else if (kind === 'table') {
       const head = cells(line)
+      const rule = cells(lines[i + 1]).map(align)
       const rows: string[][] = []
       for (i += 2; i < lines.length && ROW.test(lines[i]); i++) {
         const row = cells(lines[i])
         rows.push(head.map((_, j) => row[j] ?? ''))
       }
-      out.push({kind: 'table', head, rows})
+      out.push({kind: 'table', head, rows, align: head.map((_, j) => rule[j])})
       i--
     } else if (kind === 'ul' || kind === 'ol') {
       const m = ITEM[kind].exec(line)!
@@ -206,8 +216,32 @@ export function blocks(text: string): Block[] {
 
 // A reply's code block, with a Copy button at its top right, shown on hover or focus (styles/transcript.css):
 // a press puts the block's own text on the clipboard (no fences, newlines kept) and reads Copied for 2 s.
-// A fence's language word ("```ts") shows as a muted caption at its top left, never copied.
+// A fence's language word ("```ts") shows as a muted caption at its top left, never copied, and colours
+// the block's keywords, strings, numbers and comments when it is one highlight.ts knows.
 // A block wider than the bubble takes the keyboard focus (arrow keys scroll it); one that fits stays out of the tab order.
+/** How long a turn has been going: '12s', '1m 05s'. */
+export const elapsed = (ms: number) => {
+  const s = Math.floor(ms / 1000)
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`
+}
+/** The working line's running time, from 10 s on, ticking each second. Its own element, never in the
+ *  label: Gate B's label moments read .work-label alone. It sits after the label's words by a hidden
+ *  copy of them (::before), as the label is placed absolutely. */
+function Elapsed({since, after}: {since: number; after: string}) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [])
+  const ms = now - since
+  if (ms < 10_000) return null
+  return (
+    <span className="work-time" data-after={after} aria-hidden="true">
+      {elapsed(ms)}
+    </span>
+  )
+}
+
 function CodeBlock({text, lang}: {text: string; lang?: string}) {
   const [copied, setCopied] = useState(false)
   const [wide, setWide] = useState(false)
@@ -247,7 +281,7 @@ function CodeBlock({text, lang}: {text: string; lang?: string}) {
     <div className="code-box" data-lang={lang}>
       {lang && <span className="code-lang">{lang}</span>}
       <pre ref={pre} {...(wide ? {tabIndex: 0, 'aria-label': 'Code'} : {})}>
-        <code>{text}</code>
+        <code>{highlight(text, lang)}</code>
       </pre>
       <button type="button" className="code-copy" aria-label="Copy code" onClick={copy}>
         {copied ? 'Copied' : 'Copy'}
@@ -272,6 +306,7 @@ function ListView({list}: {list: List}) {
 }
 
 // A reply's paragraphs, headings, rules, quotes, lists, tables and code blocks, with its marks. Your own message stays as typed.
+// A quote's lines are read the same way, so a list, code block, heading or quote inside it shows formatted.
 // A gate scene holds only paragraphs, so its heights still fall one to a paragraph.
 function Rich({text, heights}: {text: string; heights?: number[]}) {
   return (
@@ -287,7 +322,7 @@ function Rich({text, heights}: {text: string; heights?: number[]}) {
           <hr key={i} />
         ) : b.kind === 'quote' ? (
           <blockquote key={i}>
-            <Inline text={b.text} />
+            <Rich text={b.text} />
           </blockquote>
         ) : b.kind === 'pre' ? (
           <CodeBlock key={i} text={b.text} lang={b.lang} />
@@ -297,7 +332,7 @@ function Rich({text, heights}: {text: string; heights?: number[]}) {
               <thead>
                 <tr>
                   {b.head.map((t, j) => (
-                    <th key={j}>
+                    <th key={j} style={b.align[j] ? {textAlign: b.align[j]} : undefined}>
                       <Inline text={t} />
                     </th>
                   ))}
@@ -307,7 +342,7 @@ function Rich({text, heights}: {text: string; heights?: number[]}) {
                 {b.rows.map((row, r) => (
                   <tr key={r}>
                     {row.map((t, j) => (
-                      <td key={j}>
+                      <td key={j} style={b.align[j] ? {textAlign: b.align[j]} : undefined}>
                         <Inline text={t} />
                       </td>
                     ))}
@@ -346,12 +381,8 @@ export const laterRow = (before: Bubble | undefined, b: Bubble): string | null =
 const timeOf = (iso: string): string | null => {
   const d = new Date(iso)
   if (!Number.isFinite(d.getTime())) return null
-  const now = new Date()
-  const today = now.toDateString() === d.toDateString()
-  // A date outside this year names its year ("Dec 30, 2025 8:21 PM"); this year's reads "Nov 30 8:21 PM".
-  const year = d.getFullYear() !== now.getFullYear() ? {year: 'numeric' as const} : {}
-  const t = d.toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'})
-  return `${today ? 'Today' : d.toLocaleDateString('en-US', {month: 'short', day: 'numeric', ...year})} ${t}`
+  // "Today", "Yesterday", the weekday this week, else "Nov 30" ("Dec 30, 2025" outside this year).
+  return `${dayWord(d, new Date())} ${d.toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'})}`
 }
 
 // `lift` (gate scenes): where the captured oracle state left its scroll: below 0, the transcript is
@@ -365,7 +396,7 @@ const timeOf = (iso: string): string | null => {
 // (routes/api/chat.$id.attachments.$aid.ts takes a name only when it is plainly safe).
 export const opened = (url: string | null, name: string) => (url ? `${url}?name=${encodeURIComponent(name)}` : null)
 
-export function Transcript({bot, startedAt, bubbles, working, error, picture, ask, onAnswer, onChoose, lift = 0, of}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; error: string | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; lift?: number; of?: {botId: string; hostId: string}}) {
+export function Transcript({bot, startedAt, bubbles, working, error, picture, ask, onAnswer, onChoose, onRetry, lift = 0, of, place}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; error: string | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; lift?: number; of?: {botId: string; hostId: string}; place?: string}) {
   const box = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   const below = Math.max(0, -lift)
@@ -376,14 +407,70 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
   const live = !!of && lift === 0
   const [atEnd, setAtEnd] = useState(true)
   const [fresh, setFresh] = useState(false)
-  const seen = useRef<string | undefined>(undefined)
   const jumping = useRef(false)
+  // `place`: the conversation (scroll-kept.ts). Left scrolled up, it opens at the same bubble and
+  // offset once that bubble has replayed; until it sits there exactly (rows still coming below), the
+  // place is put back on each change and not recorded over. Left at its end, it pins as before.
+  const restore = useRef<Kept | null>(place ? keptAt(place) : null)
+  // Restored, the dot waits for the newest bubble seen when it was left, so the replay is not news.
+  const seen = useRef<string | undefined>(restore.current?.last)
+  const replaying = useRef(!!restore.current?.last)
+  // The New line (seen.ts): what was seen of this conversation, read once as it opens; the line goes
+  // over the first reply stored after that and stays there, until you send (a user bubble of this
+  // page's own) or another conversation opens. `placed`: the opening scroll is settled.
+  const own = bubbles.filter((b) => b.role === 'user' && b.key.startsWith('local-')).length
+  const mark = useRef<{place?: string; seen: number | null; at: number; own: number; key: string | null; placed: boolean} | null>(null)
+  if (!mark.current || mark.current.place !== place) mark.current = {place, seen: live && place ? seenSeq(place) : null, at: Date.now(), own, key: null, placed: false}
+  const m = mark.current
+  if (own > m.own) m.seen = null
+  m.key = m.seen === null ? null : (m.key ?? firstUnseen(bubbles, m.seen, m.at))
+  const latest = useRef(bubbles)
+  latest.current = bubbles
+  // Opening pinned to the end, but never past the New line: when the new replies are taller than
+  // the window, the line sits at the top (where the first row sits scrolled to the top) instead.
+  const keepLine = (el: HTMLDivElement) => {
+    const now = mark.current! // the ResizeObserver's callback is the first render's: read the mark now
+    if (!now.key || now.placed || restore.current || !pinned.current) return
+    const line = el.querySelector<HTMLElement>('.new-line')
+    if (!line) return
+    const room = line.getBoundingClientRect().top - el.getBoundingClientRect().top - (parseFloat(getComputedStyle(el).paddingTop) || 0)
+    if (room >= 0) return
+    now.placed = true
+    el.scrollTop += room
+    pinned.current = false
+    setAtEnd(false)
+  }
+  useEffect(() => {
+    if (!live || !place) return
+    markSeen(place, bubbles)
+  }, [bubbles, live, place])
+  useEffect(() => {
+    if (!live || !place) return
+    const shown = () => markSeen(place, latest.current)
+    document.addEventListener('visibilitychange', shown)
+    return () => document.removeEventListener('visibilitychange', shown)
+  }, [live, place])
   useLayoutEffect(() => {
     const el = box.current
-    if (el && pinned.current) pin(el)
+    if (!el) return
+    const at = restore.current
+    const row = at && bubbles.some((b) => b.key === at.key) ? rowOf(el, at.key) : null
+    if (at && row) {
+      const shift = () => row.getBoundingClientRect().top - el.getBoundingClientRect().top - at.offset
+      el.scrollTop += shift()
+      if (Math.abs(shift()) < 1) restore.current = null
+      const end = Math.abs(el.scrollHeight - el.scrollTop - el.clientHeight - below) < 2
+      pinned.current = end
+      setAtEnd(end)
+    } else if (pinned.current) pin(el)
+    keepLine(el)
   }, [bubbles, working, error, ask])
   useEffect(() => {
     const last = bubbles.at(-1)
+    if (replaying.current) {
+      if (!bubbles.some((b) => b.key === seen.current)) return
+      replaying.current = false
+    }
     if (pinned.current) seen.current = last?.key
     else if (last?.role === 'assistant' && last.key !== seen.current) setFresh(true)
   }, [bubbles])
@@ -398,12 +485,28 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
     seen.current = bubbles.at(-1)?.key
     el.scrollTo({top: el.scrollHeight - el.clientHeight, behavior: still ? 'auto' : 'smooth'})
   }
+  // Show in conversation (a Library item, reveal.ts): the message's row, let go of the end.
+  useEffect(
+    () =>
+      onReveal((key) => {
+        const el = box.current
+        const row = el && rowOf(el, key)
+        if (!el || !row) return
+        pinned.current = false
+        jumping.current = false
+        restore.current = null
+        if (mark.current) mark.current.placed = true
+        showRow(el, row)
+      }),
+    [],
+  )
   // Pinned also when the words reflow (a font arrives, a panel opens or closes, the window resizes).
   useLayoutEffect(() => {
     const el = box.current
     if (!el || typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(() => {
       if (pinned.current) pin(el)
+      keepLine(el)
     })
     el.dataset.hydrated = '' // the server's HTML is not scrolled; Gate A measures after this
     ro.observe(el)
@@ -412,9 +515,21 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
   }, [])
   return (
     <>
-    <div className="transcript" role="log" aria-label="Conversation transcript" tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onWheel={() => (jumping.current = false)} onTouchStart={() => (jumping.current = false)} onScroll={(e) => {
+    <div className="transcript" role="log" aria-label="Conversation transcript" tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onWheel={() => {
+      jumping.current = false
+      restore.current = null
+      m.placed = true
+    }} onTouchStart={() => {
+      jumping.current = false
+      restore.current = null
+      m.placed = true
+    }} onScroll={(e) => {
       const el = e.currentTarget
       const end = Math.abs(el.scrollHeight - el.scrollTop - el.clientHeight - below) < 2
+      if (live && place && !restore.current) {
+        const t = end ? null : topOf(el)
+        keep(place, t && {...t, last: seen.current})
+      }
       if (jumping.current && !end) return
       jumping.current = false
       pinned.current = end
@@ -431,7 +546,7 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
           if (b.answered)
             return (
               // An answered question: a card in a row of its own, no bubble (oracle-choice-answered, article 134).
-              <div role="article" key={b.key} className="turn turn-card">
+              <div role="article" key={b.key} className="turn turn-card" data-key={b.key}>
                 <AnsweredCard {...b.answered} />
               </div>
             )
@@ -442,6 +557,11 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
           const attached = hasAttachments(b)
           return (
             <Fragment key={b.key}>
+              {b.key === m.key && (
+                <div className="new-line" role="separator" aria-label="New messages">
+                  <span>New</span>
+                </div>
+              )}
               {time && (
                 <div className="time-row time-later">
                   <time dateTime={time}>{timeOf(time)}</time>
@@ -449,7 +569,7 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
               )}
               {/* What the message carries, in a row of its own above its bubble (oracle-file-sent 131, -pictures-sent 128). */}
               {attached && (
-                <div role="article" className={`turn turn-${b.role} turn-attached${change}`} data-role={b.role}>
+                <div role="article" className={`turn turn-${b.role} turn-attached${change}`} data-role={b.role} data-key={b.key}>
                   {b.files && b.files.length > 0 && (
                     <div className="file-stack">
                       {/* The card reads the numbered name; the download keeps the name as sent, so note.txt (2) still saves as note.txt. */}
@@ -462,11 +582,11 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
                 </div>
               )}
               {(b.text || !attached) && (
-                <div role="article" className={`turn turn-${b.role}${attached ? '' : change}${joins(bubbles[i - 1], b) && !attached ? ' group-prev' : ''}${joins(bubbles[i + 1], b) && !hasAttachments(bubbles[i + 1]) ? ' group-next' : ''}`}>
+                <div role="article" data-key={attached ? undefined : b.key} className={`turn turn-${b.role}${attached ? '' : change}${joins(bubbles[i - 1], b) && !attached ? ' group-prev' : ''}${joins(bubbles[i + 1], b) && !hasAttachments(bubbles[i + 1]) ? ' group-next' : ''}`}>
                   <div role="article" className={`bubble bubble-${b.role}`} data-role={b.role}>
                     <span className="sr-only">{b.role === 'user' ? 'You' : bot}</span>
                     <div className="bubble-text">
-                      {b.role === 'assistant' ? <Rich text={b.text} heights={b.heights} /> : <p style={heightStyle(b.heights?.[0])}>{b.text}</p>}
+                      {b.role === 'assistant' ? <Rich text={b.text} heights={b.heights} /> : <OwnText text={b.text} style={heightStyle(b.heights?.[0])} />}
                     </div>
                   </div>
                 </div>
@@ -485,6 +605,7 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
             <span className={`work-label${working.first ? ' first' : ''}`} key={working.label}>
               {working.label}
             </span>
+            <Elapsed key={working.since} since={working.since} after={working.label} />
           </div>
         )}
         {ask?.questions && (
@@ -498,15 +619,19 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
             <p className="ask-what">
               {bot} asks to {ask.what}
             </p>
-            {/* A plan reads as a reply does (headings, lists, marks); a command or file's text stays as sent. */}
-            {ask.detail &&
+            {/* A change to a file shows its lines out and in; a plan reads as a reply does (headings, lists, marks); a command or file's text stays as sent. */}
+            {ask.diff ? (
+              <AskDiff diff={ask.diff} />
+            ) : (
+              ask.detail &&
               (ask.markdown ? (
                 <div className="ask-detail ask-plan bubble-text">
                   <Rich text={ask.detail} />
                 </div>
               ) : (
                 <pre className="ask-detail">{ask.detail}</pre>
-              ))}
+              ))
+            )}
             <div className="ask-buttons">
               <button className="ask-deny" disabled={!!ask.answering} onClick={() => onAnswer?.('deny')}>
                 Deny
@@ -520,6 +645,12 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
         {error && (
           <p className="chat-error" role="alert">
             {error}
+            {/* A failed run's line: Send again sends the last message once more (useConversation's retry). */}
+            {onRetry && (
+              <button type="button" className="chat-retry" onClick={onRetry}>
+                Send again
+              </button>
+            )}
           </p>
         )}
         {/* Said aloud, out of sight; a question is said as the oracle says it (oracle-ask-choice: span 291). */}
@@ -528,6 +659,9 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
         </div>
       </div>
     </div>
+    {/* Words selected in one reply: a Quote button just above them (live page only, as Jump to latest).
+        Drawn before the dock, so the dock still sits right before the composer (composer.css). */}
+    {live && <QuoteSelection within={box} />}
     {/* A dock of no height between the transcript and the composer: the button floats above the composer. */}
     {live && !atEnd && (
       <div className="jump-dock">

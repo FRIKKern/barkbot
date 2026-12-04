@@ -1,5 +1,5 @@
 import {createFileRoute} from '@tanstack/react-router'
-import {BarkparkError, bp} from '../../server/barkpark'
+import {bp, gone} from '../../server/barkpark'
 import {requireOwnSessionRoute} from '../../server/own-session'
 
 const SHA = /^[0-9a-f]{64}$/
@@ -64,7 +64,7 @@ export const Route = createFileRoute('/api/chat/$id/attachments/$aid')({
         } catch (e) {
           // Only Barkpark's own 404 is a missing file. A 5xx, a refused token or a dropped link is
           // Barkpark failing just now: 502 with no cache header, so a reload fetches it again.
-          if (e instanceof BarkparkError && e.status === 404) return new Response('not found', {status: 404})
+          if (gone(e)) return new Response('not found', {status: 404})
           return new Response('Barkpark could not give this file just now', {status: 502})
         }
       },

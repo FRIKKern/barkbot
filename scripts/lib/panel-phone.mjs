@@ -1,0 +1,51 @@
+// On a phone-width window (under 600) --panel (styles/base.css) is 0 or less, so a press on the pill
+// used to flip aria-expanded with nothing drawn. The opened panel is a sheet over the whole
+// conversation there (styles/mobile.css): Activity and Close visible, the conversation's column the
+// same width behind it, and Close hides it again.
+// Control: at 800 the panel is drawn beside the conversation, 288 wide (oracle-main-800).
+// The page is the oracle scene (/gate/oracle-turn-1040): the real Shell, the panel open.
+export async function panelPhone({ check, precondition, ev, open, base, click, wait, until, page }) {
+  const size = (width) => page.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 0, mobile: false });
+  const look = () => ev(() => {
+    const seen = (el) => {
+      if (!el) return false;
+      const r = el.getBoundingClientRect();
+      return getComputedStyle(el).visibility === 'visible' && r.width > 0 && r.height > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;
+    };
+    const d = document.querySelector('aside.details');
+    const pill = document.querySelector('button[aria-label="View conversation details"]');
+    const close = d?.querySelector('button[aria-label="Close"]');
+    const activity = [...(d?.querySelectorAll('[role=tab]') ?? [])].find((t) => t.textContent.trim() === 'Activity');
+    const convo = document.querySelector('main.convo')?.getBoundingClientRect();
+    const r = d?.getBoundingClientRect();
+    const p = pill?.getBoundingClientRect();
+    const c = close?.getBoundingClientRect();
+    return { width: r ? Math.round(r.width) : null, shown: d ? getComputedStyle(d).visibility === 'visible' : null, inert: d ? d.inert : null, expanded: pill?.getAttribute('aria-expanded') ?? null, activity: seen(activity), close: seen(close), convo: convo ? Math.round(convo.width) : null, pill: p ? [p.x + p.width / 2, p.y + p.height / 2] : null, closeAt: c ? [c.x + c.width / 2, c.y + c.height / 2] : null };
+  });
+  const settle = async (want) => { await until(async () => want(await look()), 3000, 'the panel').catch(() => {}); await wait(350); return look(); };
+
+  try {
+    await size(800);
+    await open(`${base}/gate/oracle-turn-1040`);
+    await until(async () => (await look()).pill !== null, 15000, 'the oracle scene').catch(() => {});
+    const at800 = await settle((l) => l.width === 288);
+    precondition('the oracle scene is up at 800 with the pill', at800.pill !== null, at800);
+    check('control: at 800 the panel is drawn beside the conversation, 288 wide (oracle-main-800)', at800.shown && at800.width === 288 && at800.expanded === 'true', at800);
+
+    await size(390);
+    const shut = await settle((l) => l.expanded === 'false');
+    precondition('at 390 the panel starts closed and the pill is on the page', shut.expanded === 'false' && shut.pill !== null, shut);
+
+    await click(...shut.pill);
+    const opened = await settle((l) => l.expanded === 'true' && l.width >= 380);
+    check('at 390x800 a press on View conversation details shows the panel at least 380 wide, open and not inert', opened.shown && opened.width >= 380 && opened.expanded === 'true' && opened.inert === false, opened);
+    check('the phone sheet shows its Activity tab and its Close inside the window', opened.activity && opened.close, opened);
+    check('the conversation behind the sheet keeps its width', opened.convo === shut.convo, { before: shut.convo, after: opened.convo });
+
+    if (opened.closeAt) await click(...opened.closeAt);
+    const closed = await settle((l) => l.expanded === 'false');
+    check('Close hides the phone sheet again', !closed.shown && closed.width === 0 && closed.expanded === 'false', closed);
+  } finally {
+    await page.send('Emulation.clearDeviceMetricsOverride');
+  }
+}

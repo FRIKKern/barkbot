@@ -4,6 +4,8 @@
 // oracle's character art (O2). Create makes the bot (onCreate): it reads Creating… while that is
 // in flight, as the oracle's does (traces/2026-11-08-create-oracle.json: at 349 ms), and the
 // dialog closes once the bot is made. In a gate scene there is no onCreate, and Create does nothing.
+// First message (ours; a gate scene has none, as it cannot create): words Create sends to the new bot
+// as it opens, as if typed in its Prompt. Two lines, growing to four; Command+Enter there is Create.
 import {useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
 import {colours, shapes, shapeRows} from './data'
@@ -20,15 +22,33 @@ export function Shape({name, size}: {name: string; size: number}) {
 }
 
 // A half-made bot: what was typed and picked before Cancel, Close or Escape, kept for the page's
-// life so the next open carries on; a Create that lands clears it.
-const BLANK = {name: '', shape: 'hex', colour: 'Blue'}
+// life so the next open carries on; a Create that lands clears it. Each keep holds the name and
+// looks, so a draft keeps the looks it opened on as well as those picked; `first` is the First message.
+const BLANK = {name: '', shape: 'hex', colour: 'Blue', first: ''}
 let draft = BLANK
 
+// The looks a fresh dialog opens on, so a new bot is told apart from the rail at a glance: hex and
+// Blue while no bot has them, else the first shape and colour pair in the grid's order (shapes by
+// row, then colours) that no bot has; with every pair taken, the least used one. A bot with no looks
+// of its own takes no pair.
+export function freshLooks(looks: {shape?: string; colour?: string}[]): {shape: string; colour: string} {
+  const used = new Map<string, number>()
+  for (const l of looks) if (l.shape && l.colour) used.set(`${l.shape} ${l.colour}`, (used.get(`${l.shape} ${l.colour}`) ?? 0) + 1)
+  const pairs = [{shape: BLANK.shape, colour: BLANK.colour}, ...shapeRows.flat().flatMap((shape) => colours.map(([colour]) => ({shape, colour})))]
+  const count = (p: {shape: string; colour: string}) => used.get(`${p.shape} ${p.colour}`) ?? 0
+  return pairs.reduce((best, p) => (count(p) < count(best) ? p : best))
+}
+
 // `pick`: the shape and colour it opens on (a gate scene passes its capture's, which wins over a draft).
+// `looks`: the shape and colour of each bot in the rail; a blank draft opens on freshLooks(looks).
 // `names`: the names of the bots already in the rail. A typed name that is one of them (trimmed, case
 // aside) says so in a quiet line under the field; Create stays on, as two bots may share a name.
-export function NewBotDialog({onClose, onCreate, pick, names = []}: {onClose?: () => void; onCreate?: CreateBot; pick?: {shape: string; colour: string}; names?: string[]}) {
+// `computerName`: the computer Barkpark lists, which the bot will run on; `computer`: the page's card
+// word for it ('Unreachable' while the page's check cannot reach it). A quiet line above Create names
+// it, and says when it is unreachable now; Create stays on. A gate scene has neither, and no line.
+export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], computerName, computer}: {onClose?: () => void; onCreate?: CreateBot; pick?: {shape: string; colour: string}; names?: string[]; looks?: {shape?: string; colour?: string}[]; computerName?: string | null; computer?: string}) {
   const [name, setName] = useState(draft.name)
+  const [first, setFirst] = useState(draft.first)
   const typed = name.trim().toLowerCase()
   const same = typed ? names.find((n) => n.trim().toLowerCase() === typed) : undefined
   const keep = (d: Partial<typeof draft>) => (draft = {...draft, ...d})
@@ -45,7 +65,7 @@ export function NewBotDialog({onClose, onCreate, pick, names = []}: {onClose?: (
     setCreating(true)
     setFailed(null)
     try {
-      await onCreate({name: name.trim(), shape, colour, ...(retry && {retry})})
+      await onCreate({name: name.trim(), shape, colour, ...(retry && {retry}), ...(first.trim() && {first})})
       draft = BLANK
       onClose?.()
     } catch (e) {
@@ -59,8 +79,10 @@ export function NewBotDialog({onClose, onCreate, pick, names = []}: {onClose?: (
       setCreating(false)
     }
   }
-  const [shape, setShape] = useState(pick?.shape ?? draft.shape)
-  const [colour, setColour] = useState(pick?.colour ?? draft.colour)
+  // A kept draft carries on; a blank one opens on looks no bot has (a gate scene's pick wins over both).
+  const [opening] = useState(() => pick ?? (draft === BLANK ? freshLooks(looks) : draft))
+  const [shape, setShape] = useState(opening.shape)
+  const [colour, setColour] = useState(opening.colour)
   const fill = colours.find(([c]) => c === colour)?.[1]
   return (
     <>
@@ -89,7 +111,7 @@ export function NewBotDialog({onClose, onCreate, pick, names = []}: {onClose?: (
               value={name}
               onChange={(e) => {
                 setName(e.target.value)
-                keep({name: e.target.value})
+                keep({name: e.target.value, shape, colour})
               }}
               onKeyDown={(e) => {
                 if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
@@ -102,19 +124,42 @@ export function NewBotDialog({onClose, onCreate, pick, names = []}: {onClose?: (
                 You already have a bot named {same.trim()}
               </span>
             )}
+            {onCreate && (
+              <textarea
+                aria-label="First message"
+                className="new-bot-first"
+                placeholder="First message (optional)"
+                rows={2}
+                value={first}
+                onChange={(e) => {
+                  setFirst(e.target.value)
+                  keep({name, shape, colour, first: e.target.value})
+                }}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' || !e.metaKey || e.nativeEvent.isComposing) return
+                  e.preventDefault()
+                  void create()
+                }}
+              />
+            )}
             <CharacterLooks
               shape={shape}
               colour={colour}
               onShape={(s) => {
                 setShape(s)
-                keep({shape: s})
+                keep({shape: s, colour})
               }}
               onColour={(c) => {
                 setColour(c)
-                keep({colour: c})
+                keep({shape, colour: c})
               }}
               disabled={!!retry}
             />
+            {computerName && (
+              <span className="new-bot-computer" aria-live="polite">
+                {computer === 'Unreachable' ? `Runs on ${computerName}, unreachable now: messages wait until it is back` : `Runs on ${computerName}`}
+              </span>
+            )}
           </div>
         </div>
         <div className="dialog-foot">

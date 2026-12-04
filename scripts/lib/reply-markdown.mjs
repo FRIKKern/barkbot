@@ -1,6 +1,6 @@
 // A reply's links, lists and code blocks (app/src/components/Transcript.tsx Rich): a link opens in a
 // new tab, "- " and "1. " lines show as list items, and a ``` fence keeps its lines in a block. A
-// link of any other scheme stays text, and your own message stays as typed.
+// link of any other scheme stays text, and your own message stays as typed (bar its bare addresses: own-message-links.mjs).
 // Run inside the stand-in's open conversation (behaviour.mjs, the stored-rows section).
 export async function replyMarkdown({ check, precondition, ev, open, base, until, stub }) {
   const reply = [
@@ -48,7 +48,7 @@ export async function replyMarkdown({ check, precondition, ev, open, base, until
       text: a?.textContent ?? '',
       em: a ? a.querySelectorAll('em').length : 0,
       imgs: a ? a.querySelectorAll('img').length : 0,
-      mine: u ? { text: u.textContent, links: u.querySelectorAll('a').length, items: u.querySelectorAll('li').length } : null,
+      mine: u ? { text: u.textContent, links: [...u.querySelectorAll('a')].map((x) => x.getAttribute('href')), items: u.querySelectorAll('li').length } : null,
     };
   });
   await until(async () => (await read()).shown, 30000, 'the stored reply').catch(() => {});
@@ -71,6 +71,6 @@ export async function replyMarkdown({ check, precondition, ev, open, base, until
   check('a picture ![alt](url) shows as a link of its alt words (image when empty), no ! and no img',
     JSON.stringify(web.slice(5).map((l) => [l.href, l.text])) === JSON.stringify([['https://example.com/d.png', 'diagram'], ['https://example.com/e.png', 'image']])
       && r.text.includes('A picture: diagram and image.') && !r.text.includes('!') && r.imgs === 0, { r });
-  check('control: your own message stays as typed (no list, no link)', r.mine?.links === 0 && r.mine?.items === 0 && r.mine?.text === '- my own line\n[mine](https://example.com/mine)', { r });
+  check('control: your own message stays as typed (no list, no [words](url) link; only its bare address links)', JSON.stringify(r.mine?.links) === '["https://example.com/mine"]' && r.mine?.items === 0 && r.mine?.text === '- my own line\n[mine](https://example.com/mine)', { r });
   stub.rows = [];
 }
