@@ -1,18 +1,22 @@
 // Activity's Turns card: the five newest turns, each "<when> · replied in 1m 12s" (or "no reply
 // yet"), the first words of what was asked, and, for a turn run while this page was open, what its
 // tools did ("Read 3 files, ran 2 commands"). A press shows the message in the transcript (reveal.ts).
+// Past five, the rest fold behind a last row: "Show N more turns", and "Show less" once open.
 // No turn with a time, no card (a gate scene passes no bubbles).
+import {useState} from 'react'
 import type {Bubble} from '../chat/useConversation'
 import {turns, type ToolUse} from '../chat/turns'
 import {reveal} from './reveal'
 import {Section} from './parts'
 
 export function Turns({bubbles, tools}: {bubbles: Bubble[]; tools?: ToolUse[]}) {
+  const [all, setAll] = useState(false)
   const list = turns(bubbles, tools)
   if (list.length === 0) return null
+  const shown = all ? list : list.slice(0, 5)
   return (
     <Section title="Turns">
-      {list.map((t) => (
+      {shown.map((t) => (
         <li key={t.key}>
           <button className="row turn" onClick={() => reveal(t.key)}>
             <span className="row-label">
@@ -23,6 +27,15 @@ export function Turns({bubbles, tools}: {bubbles: Bubble[]; tools?: ToolUse[]}) 
           </button>
         </li>
       ))}
+      {list.length > 5 && (
+        <li>
+          <button className="row turns-more" aria-expanded={all} onClick={() => setAll(!all)}>
+            <span className="row-label">
+              <span>{all ? 'Show less' : `Show ${list.length - 5} more turns`}</span>
+            </span>
+          </button>
+        </li>
+      )}
     </Section>
   )
 }
