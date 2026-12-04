@@ -7,10 +7,13 @@ import {createElement, type ReactNode} from 'react'
 type Lang = {re: RegExp; kw: Set<string>}
 const words = (s: string) => new Set(s.split(' '))
 // Groups: 1 comment, 2 string, 3 number, 4 word.
+// The end of the whole text, not of a line: the patterns run with 'm' (a shell comment's ^), where $
+// is any line's end, so an unclosed block comment or docstring took only its first line.
+const END = String.raw`(?![\s\S])`
 const lang = (com: string, str: string, num: string, word: string, kw: string): Lang => ({re: new RegExp(`(${com})|(${str})|(${num})|(${word})`, 'gm'), kw: words(kw)})
 
 const JS = lang(
-  String.raw`\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)`,
+  String.raw`\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|${END})`,
   String.raw`"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|` + '`' + String.raw`(?:\\[\s\S]|[^\\` + '`' + String.raw`])*` + '`?',
   String.raw`\b(?:0[xXbBoO][\da-fA-F_]+|\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?n?)\b`,
   String.raw`[A-Za-z_$][\w$]*`,
@@ -18,7 +21,7 @@ const JS = lang(
 )
 const PY = lang(
   '#[^\\n]*',
-  String.raw`[rRbBuUfF]{0,2}(?:"""[\s\S]*?(?:"""|$)|'''[\s\S]*?(?:'''|$)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?)`,
+  String.raw`[rRbBuUfF]{0,2}(?:"""[\s\S]*?(?:"""|${END})|'''[\s\S]*?(?:'''|${END})|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?)`,
   String.raw`\b(?:0[xXbBoO][\da-fA-F_]+|\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?j?)\b`,
   String.raw`[A-Za-z_]\w*`,
   'False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda match case nonlocal not or pass raise return try while with yield self',

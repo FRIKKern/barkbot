@@ -51,6 +51,10 @@
 .row-label, .computer-text, .pick-label { min-width: 0; overflow: hidden; white-space: nowrap; }
 .row-label > span, .pick-label > span, .pick-text > span { display: inline; }
 .row-chevron { color: var(--ink-66); display: grid; }
+/* Turns (Activity; our own look, rows as the cards' are): a row of up to three lines, each clipped. */
+.row.turn { height: auto; padding: 7px 12px; }
+.row.turn .row-label > * { display: block; overflow: hidden; text-overflow: ellipsis; }
+.turn-words, .turn-tools { color: var(--ink-66); }
 .computer-text > span { display: block; }
 .computer { width: 100%; height: 52px; display: flex; align-items: center; justify-content: space-between; padding: 0 8px; border-radius: 8px; text-align: left; }
 .computer-text { flex: 1; display: flex; flex-direction: column; }
@@ -85,6 +89,15 @@
 .library-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; font-size: 14px; line-height: 20px; text-align: left; cursor: pointer; }
 .library-item:hover:not(:disabled) { background: var(--wash-04); }
 a.library-item { text-decoration: none; }
+/* Show in conversation: a small button at each item's right end (reveal.ts). */
+.library-items > li { display: flex; align-items: center; gap: 2px; }
+.library-items > li > .library-item { flex: 1; min-width: 0; }
+.library-show { display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ink-54); cursor: pointer; }
+.library-show:hover { background: var(--wash-04); color: var(--ink); }
+.library-show:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }
+/* The message it came with, outlined for about 1.5 s; none with reduced motion. */
+.turn[data-revealed] > * { outline: 2px solid var(--ink-66); outline-offset: 2px; border-radius: 12px; }
+@media (prefers-reduced-motion: reduce) { .turn[data-revealed] > * { outline: none; } }
 .library-thumb { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 8px; overflow: hidden; background: var(--wash-04); }
 .library-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .library-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -104,3 +117,5 @@ a.library-item { text-decoration: none; }
 .who-pencil { position: absolute; left: 25px; top: 25px; width: 14px; height: 14px; display: grid; place-items: center; font-style: normal; font-size: 14px; font-weight: 400; line-height: 14px; color: var(--ink); }
 .who-pencil .icon { width: 14px; height: 14px; opacity: 0; }
 .who-face:hover .who-pencil .icon, .who-face[data-editing] .who-pencil .icon { opacity: 1; }
+.lib-download { right: auto; left: 56px; } /* Download all, beside Search (ours: not on the oracle) */
+.library-note { margin: 0 0 8px; padding: 0 16px; font-size: 13px; line-height: 18px; color: var(--ink-54); }

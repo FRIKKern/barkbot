@@ -58,7 +58,8 @@ ul { list-style: none; margin: 0; padding: 0; }
 .preview-body { display: flex; flex-direction: column; gap: 4px; }
 .preview-head { height: 18px; display: flex; align-items: center; gap: 4px; }
 .preview-face { width: 16px; height: 16px; border-radius: 5px; background: var(--face); }
-.preview-name { font-weight: 500; letter-spacing: 0.195px; }
+.preview-name { font-weight: 500; letter-spacing: 0.195px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.preview-when { flex: none; margin-left: auto; color: var(--ink-54); font-size: 12px; letter-spacing: 0.12px; }
 .preview-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--ink-66); letter-spacing: 0.195px; overflow: hidden; }
 
 /* The fleet stream down (components/FleetNote.tsx): one quiet line above the composer. */

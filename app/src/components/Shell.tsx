@@ -15,6 +15,7 @@ import {OpenViewer, Viewer, type Viewing} from './Viewer'
 import type {LookField} from '../chat/looks'
 import type {Voice, VoiceField} from '../chat/voice'
 import type {Bubble} from '../chat/useConversation'
+import type {ToolUse} from '../chat/turns'
 import {copyText, shareHtml, shareMarkdown, shareSheet, shareText} from '../chat/share'
 import {Keys, Tooltip, useHover} from './tips'
 import {FleetNote} from './FleetNote'
@@ -42,6 +43,8 @@ export type Scene = {
   tab?: 'activity' | 'library'
   /** Each bot's last message by bot id, shown in its chat preview on hover. Placeholder text in scenes (O2). */
   previews?: Record<string, string>
+  /** When each bot's preview line was written (ISO), by bot id: the card's "5 min ago". */
+  previewTimes?: Record<string, string>
   /** The account menu's Weekly usage text. Placeholder text in scenes (O2). */
   usage?: string
   /** An open menu, picker or dialog, by name (components/overlays). */
@@ -82,6 +85,10 @@ const voiceRows: Record<string, keyof NonNullable<Scene['voice']>> = {'voice-pic
 // one is made, so a fresh load starts from the scene's value.
 let keptPanel: boolean | undefined
 
+// Rename on a bot tile's menu (TileMenu.tsx): the bot asked for, by id, until its Bot name field has
+// the focus. Kept here, as keptPanel is, across the remount of a pick.
+let renameNext: string | undefined
+
 // The details panel's width (--details), dragged on its left edge (Details.tsx): 280 to 560, 320 at
 // first. The live page (`keepWidth`) keeps it in this browser and reads it back on load; a gate
 // scene keeps none, so every captured state stays 320. keptWidth carries it across a pick's remount.
@@ -92,12 +99,13 @@ let keptWidth: number | undefined
 // `workingBots`: the ids of the bots whose run is in progress, from the chat stream (the same signal as the
 // transcript's working row; both flip at the same ms in traces say-hi, say-hi-2, storage).
 // `library`: the open conversation's bubbles and picture route, which the Library tab lists (the live
-// page's; a gate scene gives none, so its Library stays empty as captured).
+// page's; a gate scene gives none, so its Library stays empty as captured), and the tools its turns
+// used while the page was open (Activity's Turns).
 // `unreadBots`: ids of bots the page itself marks unread; Shell adds its own by the oracle's rule
 // (useUnread below).
 // `onSendAbout`: sends words about the picture open in the viewer (its id and name); answers why
 // not, as a send does. Without it (gate scenes) the viewer's box is drawn only, as captured.
-export function Shell({scene: start, transcript, composer, onSendAbout, onPickBot, onRenameBot, onSaveLook, onVoice, onCreateBot, workingBots = [], unreadBots = [], picked: pageActive, library, keepWidth}: {scene: Scene; keepWidth?: boolean; library?: {bubbles: Bubble[]; picture?: (id: string) => string | null}; transcript?: ReactNode; composer?: ReactNode; onSendAbout?: (text: string, id: string, name: string) => Promise<string | null>; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onSaveLook?: (id: string, field: LookField, value: string) => Promise<unknown>; onVoice?: (id: string, field: VoiceField, value: string | number, now: Voice) => void; onCreateBot?: CreateBot; workingBots?: string[]; unreadBots?: string[]}) {
+export function Shell({scene: start, transcript, composer, onSendAbout, onPickBot, onRenameBot, onSaveLook, onVoice, onCreateBot, workingBots = [], unreadBots = [], picked: pageActive, library, keepWidth}: {scene: Scene; keepWidth?: boolean; library?: {bubbles: Bubble[]; picture?: (id: string) => string | null; tools?: ToolUse[]}; transcript?: ReactNode; composer?: ReactNode; onSendAbout?: (text: string, id: string, name: string) => Promise<string | null>; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onSaveLook?: (id: string, field: LookField, value: string) => Promise<unknown>; onVoice?: (id: string, field: VoiceField, value: string | number, now: Voice) => void; onCreateBot?: CreateBot; workingBots?: string[]; unreadBots?: string[]}) {
   // A pick remounts this Shell with the scene's panelOpen; the open or closed choice made on this
   // page wins over it until the page is loaded again (keptPanel, set wherever `wanted` changes).
   const [wanted, setWantedState] = useState(() => keptPanel ?? start.panelOpen)
@@ -287,10 +295,35 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
     setPicked(id)
     onPickBot?.(id)
   }
+  // Rename opens the bot (a pick, unless it is open) and the details panel, then puts the focus in
+  // Bot name with its text selected, once the field is that bot's own: not while its pick loads.
+  // A pick that ends on another bot drops the ask.
+  const [renameAsk, setRenameAsk] = useState(0)
+  const renameFrom = (id: string) => {
+    renameNext = id
+    if (id === active) setRenameAsk((n) => n + 1)
+    else pick(id)
+  }
+  useEffect(() => {
+    const id = renameNext
+    if (!id || between) return
+    if (id !== active) {
+      renameNext = undefined
+      return
+    }
+    if (!panelOpen) {
+      setPanelOpen(() => true)
+      return
+    }
+    renameNext = undefined
+    const field = document.querySelector<HTMLInputElement>('aside.details .who-name')
+    field?.focus()
+    field?.select()
+  }, [active, between, panelOpen, renameAsk])
   return (
     <OpenViewer.Provider value={setViewing}>
       <div className="app" data-panel={panelOpen ? 'open' : 'closed'} data-narrow-open={narrow && narrowOpen ? '' : undefined} data-viewing={viewing ? '' : undefined} data-sizing={sizing ? '' : undefined} style={width === PANEL_WIDTH.start ? undefined : ({'--details': `${width}px`} as CSSProperties)}>
-        <Rail scene={scene} onPick={pick} working={workingBots} unread={[...new Set([...unreadBots, ...unread])]} names={names} />
+        <Rail scene={scene} onPick={pick} onRename={renameFrom} working={workingBots} unread={[...new Set([...unreadBots, ...unread])]} names={names} />
 
         {/* The transcript (Transcript.tsx) is the oracle's role=log, named "Conversation transcript" and
             focusable (tabindex 0); <main> is unnamed, as on the oracle (oracle-main-1280: main i46, log i64). */}
@@ -336,7 +369,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
           if (between) return
           setNames((m) => ({...m, [active]: n}))
           onRenameBot?.(active, n)
-        }} onClose={closePanel} resize={{width, set: setWidth, drag: setSizing}} bubbles={library?.bubbles} picture={library?.picture} suggestedHidden={scene.prefs?.suggestedHidden} onHide={scene.onPref && (() => scene.onPref?.('suggestedHidden', true))} />
+        }} onClose={closePanel} resize={{width, set: setWidth, drag: setSizing}} bubbles={library?.bubbles} tools={library?.tools} picture={library?.picture} suggestedHidden={scene.prefs?.suggestedHidden} onHide={scene.onPref && (() => scene.onPref?.('suggestedHidden', true))} />
         <Overlay name={scene.overlay} scene={scene} onOpenChange={setOpened} onCreateBot={onCreateBot} look={{pick: pickLook, note: lookNote}} onChoose={(overlay, value) => {
           const key = voiceRows[overlay]
           if (!key || !voice) return

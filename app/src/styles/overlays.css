@@ -72,6 +72,9 @@
 .new-bot-preview { align-self: center; width: 96px; height: 96px; display: grid; place-items: center; }
 .shape { fill: currentColor; }
 .new-bot-name { height: 35px; width: 100%; padding: 0 12px; border: 0.5px solid var(--wash-10); border-radius: 8px; font-size: 13px; line-height: 18px; outline: none; }
+/* The First message (ours): two lines, growing to four, then it scrolls. */
+.new-bot-first { width: 100%; min-height: 53px; max-height: 89px; padding: 8px 12px; border: 0.5px solid var(--wash-10); border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 13px; line-height: 18px; letter-spacing: inherit; resize: none; field-sizing: content; overflow-y: auto; outline: none; }
+.new-bot-first::placeholder { color: var(--ink-64); }
 /* A typed name another bot already has: a quiet line under the field (ours; the oracle has none). */
 .new-bot-same { margin-top: -8px; font-size: 12px; line-height: 16px; color: var(--ink-64); }
 /* The computer the bot will run on, and whether it is unreachable now: a quiet line above Create (ours). */
@@ -98,3 +101,15 @@
 .pill.primary:enabled { background: var(--ink); color: rgb(18 18 18); box-shadow: color(srgb 0.0705882 0.0705882 0.0705882 / 0.15) 0 0 0 0.5px inset; }
 /* A menu, list or dialog that holds focus itself shows no ring (the oracle's capture has none). */
 .menu:focus, .dialog:focus, .view:focus, .listbox:focus { outline: none; }
+/* ── Keyboard shortcuts (ours; Command+/): centred over the scrim as Get mobile is (mobile.css), a list of keys by where they work ── */
+.shortcuts { position: fixed; z-index: 31; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 440px; max-height: calc(100vh - 32px); background: var(--bg); border-radius: 14px; font-size: 13px; line-height: 18px; color: var(--ink); display: flex; flex-direction: column; }
+.shortcuts:focus { outline: none; }
+.shortcuts h2 { flex: none; margin: 0; padding: 18px 48px 10px 20px; font-size: 15px; font-weight: 500; line-height: 20px; letter-spacing: 0.15px; }
+.shortcuts-body { overflow-y: auto; padding: 0 20px 18px; }
+.shortcuts h3 { margin: 12px 0 4px; color: var(--ink-54); font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.12px; }
+.shortcuts dl { margin: 0; }
+.shortcuts-row { display: flex; align-items: center; gap: 12px; min-height: 28px; }
+.shortcuts-row dt { flex: none; width: 104px; display: flex; gap: 4px; color: var(--ink-54); }
+.shortcuts-row dd { margin: 0; }
+.shortcuts kbd { display: inline-block; min-width: 20px; padding: 1px 5px; border-radius: 4px; background: var(--wash-04); color: var(--ink); font: inherit; font-size: 12px; line-height: 16px; text-align: center; box-shadow: color(srgb 0.960784 0.960784 0.960784 / 0.15) 0 0 0 0.5px inset; }
+.shortcuts-or { padding: 0 2px; }

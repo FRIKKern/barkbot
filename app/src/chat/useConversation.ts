@@ -6,6 +6,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {answerApproval, answerQuestion, sendMessage, uploadAttachment, type AttachmentRef} from './api'
 import {NOT_OWN} from './notOwn'
+import type {ToolUse} from './turns'
 
 export type Bubble = {
   key: string
@@ -282,6 +283,17 @@ export const barkpark: Transport = {
  *  conversation opens no fleet stream of its own; left out, it opens `transport.fleet` (Gate B). */
 export function useConversation(sessionId: string | null, transport: Transport = barkpark, fleetState?: BotState) {
   const [bubbles, setBubbles] = useState<Bubble[]>([])
+  // The tools the working line named this page's life, each with the message it answered (Activity's Turns, chat/turns.ts).
+  const [tools, setTools] = useState<ToolUse[]>([])
+  const said = useRef<Bubble[]>(bubbles)
+  said.current = bubbles
+  // A tool call is heard twice on claude's stream (its block's start, then the whole message): once by its id.
+  const used = useCallback((name: unknown, id: unknown) => {
+    if (typeof name !== 'string') return
+    const turn = [...said.current].reverse().find((b) => b.role === 'user' && !b.answered)?.key
+    if (!turn) return
+    setTools((all) => (typeof id === 'string' && all.some((t) => t.id === id) ? all : [...all, {id: typeof id === 'string' ? id : crypto.randomUUID(), name, turn}]))
+  }, [])
   const [working, setWorking] = useState<Working>(null)
   const [error, setError] = useState<string | null>(null)
   const [failed, setFailed] = useState<string | null>(null) // a run failure's line: Send again shows beside it while it is the line
@@ -366,6 +378,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
 
   useEffect(() => {
     setBubbles([])
+    setTools([])
     setWorking(null)
     setFailed(null)
     setAsk(null)
@@ -385,20 +398,29 @@ export function useConversation(sessionId: string | null, transport: Transport =
     let gone = false
     let asleep = false // gave up: the browser coming back online, or the tab being shown, tries once more
     const STOPPED = 'The conversation stopped listening for replies. Reload the page to hear them.'
+    // A drop not healed within 2 s says so; the next open puts back the line it covered (a run failure
+    // said before the drop), or takes it away. A line said meanwhile stays.
+    const RECONNECTING = 'Reconnecting to the conversation… replies will show once it is back'
+    let down: ReturnType<typeof setTimeout> | undefined
+    let covered: string | null = null // the line Reconnecting replaced
     const open = () => {
       const s = (es = new EventSource(transport.events(sessionId)))
       for (const [type, f] of heard) s.addEventListener(type, f)
       s.onopen = () => {
         tries = 0
+        clearTimeout(down), (down = undefined)
         setReady(true)
         setStopped(false)
-        setError((e) => (e === STOPPED ? null : e))
+        const back = covered
+        covered = null
+        setError((e) => (e === STOPPED || e === RECONNECTING ? back : e))
       }
       s.onerror = () => {
         setReady(false)
+        if (!gone && down === undefined) down = setTimeout(() => setError((e) => { if (e !== RECONNECTING && e !== STOPPED) covered = e; return RECONNECTING }), 2000)
         if (gone || s.readyState !== EventSource.CLOSED) return
         s.close()
-        if (tries >= 5) return (asleep = true), setStopped(true), setError(STOPPED)
+        if (tries >= 5) return clearTimeout(down), (asleep = true), setStopped(true), setError(STOPPED)
         retry = setTimeout(open, 1000 * 2 ** tries++)
       }
     }
@@ -463,7 +485,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       if (f.type === 'stream_event') {
         const ev = f.event as Frame
         if (ev.type === 'content_block_start' && ev.content_block?.type === 'text') (text.current = ''), show('Typing…')
-        else if (ev.type === 'content_block_start' && ev.content_block?.type === 'tool_use') show(toolLabel(ev.content_block.name, undefined))
+        else if (ev.type === 'content_block_start' && ev.content_block?.type === 'tool_use') used(ev.content_block.name, ev.content_block.id), show(toolLabel(ev.content_block.name, undefined))
         else if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && text.current !== null) text.current += ev.delta.text
         else if (ev.type === 'content_block_stop' && text.current !== null) {
           const t = text.current.trim()
@@ -473,7 +495,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         return
       }
       if (f.type === 'assistant') {
-        for (const c of (f.message?.content ?? []) as Frame[]) if (c.type === 'tool_use') show(toolLabel(c.name, c.input))
+        for (const c of (f.message?.content ?? []) as Frame[]) if (c.type === 'tool_use') used(c.name, c.id), show(toolLabel(c.name, c.input))
         return
       }
       if (f.type === 'result') {
@@ -546,7 +568,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         case 'item_started': {
           const it = ev.native?.params?.item
           part()
-          if (it?.type !== 'text' && typeof it?.name === 'string') show(toolLabel(it.name, it.input))
+          if (it?.type !== 'text' && typeof it?.name === 'string') used(it.name, it.id), show(toolLabel(it.name, it.input))
           return
         }
         case 'item_completed': {
@@ -611,6 +633,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     return () => {
       gone = true
       clearTimeout(retry)
+      clearTimeout(down)
       window.removeEventListener('online', wake)
       document.removeEventListener('visibilitychange', shown)
       es?.close()
@@ -620,7 +643,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       if (leave.current) clearTimeout(leave.current)
       if (typing.current !== null) cancelAnimationFrame(typing.current), (typing.current = null)
     }
-  }, [sessionId, transport, land, show, resume, typingSoon, end, outside, take])
+  }, [sessionId, transport, land, show, resume, typingSoon, end, outside, take, used])
   // The page's fleet stream says this bot's state changed.
   useEffect(() => {
     if (outside && sessionId) take(fleetState ?? null)
@@ -817,5 +840,5 @@ export function useConversation(sessionId: string | null, transport: Transport =
   const picture = useCallback((id: string) => (sessionId && transport.picture ? transport.picture(sessionId, id) : null), [sessionId, transport])
 
   const retry = failed !== null && error === failed ? sendAgain : undefined
-  return {bubbles, working, botState, error, ready, stopped, send, retry, giveBack, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
+  return {bubbles, tools, working, botState, error, ready, stopped, send, retry, giveBack, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
 }

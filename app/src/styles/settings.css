@@ -111,6 +111,12 @@
 .set-device-state > span { display: block; height: 18px; }
 /* Last opened a while ago: a grey dot (1.2.3; 0.79.3's Online now was green). */
 .set-dot { display: inline-block; vertical-align: top; margin: 6px 6px 0 0; width: 6px; height: 6px; border-radius: 50%; background: rgb(245 245 245 / 0.5); }
+/* The live page: Online now on a green dot; an unreachable computer's row grows a line on how to start it. */
+.set-dot.on { background: rgb(34 197 94); }
+.set-device.with-hint, .set-device.with-hint > div { height: auto; }
+.set-device-hint { margin-top: 6px; display: flex; align-items: center; gap: 8px; color: var(--ink-66); line-height: 18px; letter-spacing: 0.195px; }
+.set-device-hint code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.set-device-hint button { height: 24px; padding: 0 8px; border-radius: 9999px; background: var(--wash-04); font-size: 12px; line-height: 16px; letter-spacing: 0.12px; }
 .set-danger { height: 30px; padding: 0 12px; border-radius: 9999px; background: rgb(207 43 53); line-height: 18px; letter-spacing: 0.195px; }
 .set-danger > span { display: block; }
 .set-rules { display: flex; flex-direction: column; gap: 24px; }
@@ -141,3 +147,7 @@
 .set-select-wrap { position: relative; display: flex; }
 .set-list { position: absolute; top: calc(100% + 4px); right: 0; z-index: 2; width: 180px; border-radius: 16px; background: var(--bg-raised); box-shadow: var(--wash-08) 0 0 0 1px, rgb(0 0 0 / 0.35) 0 8px 24px; color: var(--ink); font-size: 14px; line-height: 20px; letter-spacing: 0.14px; }
 .set-list .option[data-highlighted], .set-list .option:hover { background: var(--wash-04); }
+/* Text size (Settings.tsx TextSizeRow): three pills, the picked one in full ink. */
+.set-sizes { display: flex; gap: 6px; }
+.set-sizes .pill { height: 28px; font-size: 13px; line-height: 18px; }
+.set-sizes .pill[aria-checked='true'] { background: var(--ink); color: var(--bg); }

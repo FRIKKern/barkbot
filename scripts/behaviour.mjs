@@ -25,14 +25,19 @@ import { cmdHints, cmdHintsTen } from './lib/cmd-hints.mjs';
 import { cmdSwitch } from './lib/cmd-switch.mjs';
 import { botSwitcher } from './lib/bot-switcher.mjs';
 import { newBotSameName } from './lib/new-bot-same-name.mjs';
+import { newBotFreshLooks } from './lib/new-bot-fresh-looks.mjs';
 import { railNewTab } from './lib/rail-new-tab.mjs';
+import { tileMenu } from './lib/tile-menu.mjs';
 import { railArrows } from './lib/rail-arrows.mjs';
+import { railOrder } from './lib/rail-order.mjs';
 import { previewFocus } from './lib/preview-focus.mjs';
 import { panelKept } from './lib/panel-kept.mjs';
 import { panelWidth } from './lib/panel-width.mjs';
 import { draftKept } from './lib/draft-kept.mjs';
+import { railDraft } from './lib/rail-draft.mjs';
 import { scrollKept } from './lib/scroll-kept.mjs';
 import { wordsReload } from './lib/words-reload.mjs';
+import { waitingReload } from './lib/waiting-reload.mjs';
 import { newBotHides } from './lib/new-bot-hides.mjs';
 import { modalTab } from './lib/modal-tab.mjs';
 import { blankNames } from './lib/blank-name.mjs';
@@ -56,6 +61,7 @@ import { previewKeys } from './lib/preview-keys.mjs';
 import { focusTips } from './lib/focus-tips.mjs';
 import { tipEscape } from './lib/tip-escape.mjs';
 import { settingsOpens } from './lib/settings-opens.mjs';
+import { shortcutSheet } from './lib/shortcut-sheet.mjs';
 import { accountSupport } from './lib/account-support.mjs';
 import { settingsOpenApps } from './lib/settings-open-apps.mjs';
 import { settingsEmpty } from './lib/settings-empty.mjs';
@@ -64,6 +70,7 @@ import { viewsSmall } from './lib/views-small.mjs';
 import { settingsArrows } from './lib/settings-arrows.mjs';
 import { forcedColors } from './lib/forced-colors.mjs';
 import { connectFilter } from './lib/connect-filter.mjs';
+import { connectCount } from './lib/connect-count.mjs';
 import { connectCategorySearch } from './lib/connect-category-search.mjs';
 import { connectWords } from './lib/connect-words.mjs';
 import { connectEscape } from './lib/connect-escape.mjs';
@@ -76,6 +83,7 @@ import { popupOpens } from './lib/popup-opens.mjs';
 import { railMain } from './lib/rail-main.mjs';
 import { prefsShape } from './lib/prefs-shape.mjs';
 import { railMany } from './lib/rail-many.mjs';
+import { railHide } from './lib/rail-hide.mjs';
 import { railUnreadEdge } from './lib/rail-unread-edge.mjs';
 import { pillLongName } from './lib/pill-long-name.mjs';
 import { railReads } from './lib/rail-reads.mjs';
@@ -84,8 +92,10 @@ import { tabIcon } from './lib/tab-icon.mjs';
 import { railPreview } from './lib/rail-preview.mjs';
 import { previewTable } from './lib/preview-table.mjs';
 import { previewTail } from './lib/preview-tail.mjs';
+import { previewWhen } from './lib/preview-when.mjs';
 import { previewCut } from './lib/preview-cut.mjs';
 import { otherBotNotify } from './lib/other-bot-notify.mjs';
+import { botMute } from './lib/bot-mute.mjs';
 import { awayCard } from './lib/away-card.mjs';
 import { notifySameName } from './lib/notify-same-name.mjs';
 import { previewEdge } from './lib/preview-edge.mjs';
@@ -93,6 +103,7 @@ import { botLooks } from './lib/bot-looks.mjs';
 import { accentColour } from './lib/accent-colour.mjs';
 import { previewFace } from './lib/preview-face.mjs';
 import { avatarSave } from './lib/avatar-save.mjs';
+import { avatarUndo } from './lib/avatar-undo.mjs';
 import { voiceKept } from './lib/voice-kept.mjs';
 import { voiceUnread } from './lib/voice-unread.mjs';
 import { voiceShort } from './lib/voice-short.mjs';
@@ -101,23 +112,28 @@ import { renameCleanup } from './lib/rename-cleanup.mjs';
 import { nameLength } from './lib/name-length.mjs';
 import { createOnce, enterCreates } from './lib/create-once.mjs';
 import { newBotDraft } from './lib/new-bot-draft.mjs';
+import { createFirst } from './lib/create-first.mjs';
 import { createLost } from './lib/create-lost.mjs';
 import { retryAdopt } from './lib/retry-adopt.mjs';
 import { shiftEnter } from './lib/shift-enter.mjs';
 import { promptRecall } from './lib/prompt-recall.mjs';
+import { typeToPrompt } from './lib/type-to-prompt.mjs';
 import { promptHistory } from './lib/prompt-history.mjs';
 import { longDraft } from './lib/long-draft.mjs';
 import { voiceInput } from './lib/voice-input.mjs';
+import { dictateMarks } from './lib/dictate-marks.mjs';
 import { voiceErrors } from './lib/voice-errors.mjs';
 import { micTest } from './lib/mic-test.mjs';
 import { voicePreview } from './lib/voice-preview.mjs';
 import { voicePlaying } from './lib/voice-playing.mjs';
 import { speedReplay } from './lib/speed-replay.mjs';
 import { voicePreviewVoice } from './lib/voice-preview-voice.mjs';
+import { voiceSystemNames } from './lib/voice-system-names.mjs';
 import { voiceLanguage } from './lib/voice-language.mjs';
 import { dictateKeys } from './lib/dictate-keys.mjs';
 import { settingsApply } from './lib/settings-apply.mjs';
 import { settingsTheme } from './lib/settings-theme.mjs';
+import { textSize } from './lib/text-size.mjs';
 import { settingsCoalesce } from './lib/settings-coalesce.mjs';
 import { quietStream } from './lib/quiet-stream.mjs';
 import { turnEnds } from './lib/turn-ends.mjs';
@@ -127,10 +143,12 @@ import { toolWords } from './lib/tool-words.mjs';
 import { settingsLive } from './lib/settings-live.mjs';
 import { settingsSearch } from './lib/settings-search.mjs';
 import { settingsDevice } from './lib/settings-device.mjs';
+import { settingsOnline } from './lib/settings-online.mjs';
 import { whatsNew } from './lib/whats-new.mjs';
 import { settingsAgo } from './lib/settings-ago.mjs';
 import { PINNED_VERSION } from './lib/pinned-version.mjs';
 import { timeRows } from './lib/time-rows.mjs';
+import { newLine } from './lib/new-line.mjs';
 import { timeWords } from './lib/time-words.mjs';
 import { replyMarkdown } from './lib/reply-markdown.mjs';
 import { ownMessageLinks } from './lib/own-message-links.mjs';
@@ -165,6 +183,7 @@ import { fileBadId } from './lib/file-bad-id.mjs';
 import { fleetCursor } from './lib/fleet-cursor.mjs';
 import { fnShapes } from './lib/fn-shapes.mjs';
 import { unreachableLine } from './lib/unreachable-line.mjs';
+import { htmlError } from './lib/html-error.mjs';
 import { createShape } from './lib/create-shape.mjs';
 import { createComputer } from './lib/create-computer.mjs';
 import { uploadShape } from './lib/upload-shape.mjs';
@@ -180,6 +199,7 @@ import { waitingViewer } from './lib/waiting-viewer.mjs';
 import { removeFocus } from './lib/remove-focus.mjs';
 import { removeUndo } from './lib/remove-undo.mjs';
 import { viewerEnds } from './lib/viewer-ends.mjs';
+import { viewerMarkup } from './lib/viewer-markup.mjs';
 import { viewerAnnounce } from './lib/viewer-announce.mjs';
 import { waitingFileOpen } from './lib/waiting-file-open.mjs';
 import { dropAnywhere } from './lib/drop-anywhere.mjs';
@@ -188,8 +208,11 @@ import { svgPicture } from './lib/svg-picture.mjs';
 import { dropZone } from './lib/drop-zone.mjs';
 import { pastePlain } from './lib/paste-plain.mjs';
 import { pasteCells } from './lib/paste-cells.mjs';
+import { pasteLong } from './lib/paste-long.mjs';
 import { libraryItems } from './lib/library-items.mjs';
+import { libraryZip } from './lib/library-zip.mjs';
 import { libraryArrows } from './lib/library-arrows.mjs';
+import { libraryReveal } from './lib/library-reveal.mjs';
 import { libraryLinks } from './lib/library-links.mjs';
 import { shareCopy } from './lib/share-copy.mjs';
 import { saveMarkdown } from './lib/save-markdown.mjs';
@@ -204,7 +227,9 @@ import { openWorkRefs } from './lib/open-work-refs.mjs';
 import { openWorkOne } from './lib/open-work-one.mjs';
 import { openWorkMore } from './lib/open-work-more.mjs';
 import { openWorkCommits } from './lib/open-work-commits.mjs';
+import { activityTurns } from './lib/activity-turns.mjs';
 import { streamReopen } from './lib/stream-reopen.mjs';
+import { streamReconnecting } from './lib/stream-reconnecting.mjs';
 import { streamNotEvents } from './lib/stream-not-events.mjs';
 import { streamRetry } from './lib/stream-retry.mjs';
 import { computerWorking } from './lib/computer-working.mjs';
@@ -232,6 +257,7 @@ import { askLetters } from './lib/ask-letters.mjs';
 import { answerBound } from './lib/answer-bound.mjs';
 import { askArrows } from './lib/ask-arrows.mjs';
 import { askMissing } from './lib/ask-missing.mjs';
+import { askHeader } from './lib/ask-header.mjs';
 import { askPlan } from './lib/ask-plan.mjs';
 import { askDetail } from './lib/ask-detail.mjs';
 import { askDiff } from './lib/ask-diff.mjs';
@@ -254,12 +280,15 @@ async function until(fn, ms, what) {
 const kids = [];
 process.on('exit', () => { kids.forEach((k) => { try { k.kill('SIGTERM'); } catch {} }); try { rmSync(PROFILE, { recursive: true, force: true }); } catch {} });
 process.on('SIGINT', () => process.exit(130));
+// A cancelled CI job or a timeout wrapper sends SIGTERM: exit through the handler above too, so the app,
+// headless Chrome and its .cache profile go with it (Ctrl-C alone did before).
+process.on('SIGTERM', () => process.exit(143));
 
 // A stand-in Barkpark for the live page (/): it answers what loadChat asks (the computers, the
 // sessions, the per-account prefs that hold the bots) and keeps every write, so the rules can count them.
 // stub.sessions is every session Barkpark holds; its list answers fewer (below). stub.fail makes one
 // pref call fail: 'GET barkbot.bots' → 500; stub.failShow (session id, or '*' for every one → status) makes a session's own read fail. stub.to is the session each message or answer went to.
-const stub = { tokenId: 'tok-ours', failToken: 0, tokenReads: 0, failHosts: false, hostReads: 0, bodies: [], quiet: false, quietOpened: [], quietBytes: new Map(), noFolders: false, unsupported: false, prefs: new Map(), reads: 0, writes: [], opened: [], other: [], hosts: [], sessions: [], answers: [], choices: [], streams: [], rows: [], rowsBy: new Map(), fleet: null, stateBy: new Map(), fleets: [], fleetOpens: 0, refuseFleet: 0, fleetRefused: 0, jsonFleet: 0, fleetJsoned: 0, uploads: [], sent: [], pictures: new Map(), refused: [], noFiles: false, createDelay: 0, holdSend: false, heldSends: [], holdAnswer: false, heldAnswers: [], idem: new Map(), keyed: [], replays: 0, inUse: 0, reuseNext: false, holdTake: false, holdDrop: false, holdUpload: false, heldUploads: [], failUpload: 0, uploadFailures: 0, slowNew: false, slow: new Set(), readDelay: 0, failCreate: false, failSend: false, failedSends: [], dropAnswer: false, failApproval: 0, afterTake: null, deafNew: false, deaf: new Set(), refuseStreams: 0, streamRefusals: 0, holdHeaders: 0, headersHeld: 0, fail: new Map(), failShow: new Map(), hangPut: null, hung: [], readAs: new Map(), slowReads: 0, slowLists: 0, dropPatch: null, failAfterPatch: null, latePatch: null, holdShow: new Set(), heldShows: [], shown: [], fullReads: [], rowReads: [], made: [], to: [], readKeys: [] };
+const stub = { tokenId: 'tok-ours', failToken: 0, tokenReads: 0, failHosts: false, hostReads: 0, bodies: [], quiet: false, quietOpened: [], quietBytes: new Map(), noFolders: false, unsupported: false, prefs: new Map(), reads: 0, writes: [], opened: [], other: [], hosts: [], sessions: [], answers: [], choices: [], streams: [], rows: [], rowsBy: new Map(), fleet: null, stateBy: new Map(), fleets: [], fleetOpens: 0, refuseFleet: 0, fleetRefused: 0, jsonFleet: 0, fleetJsoned: 0, uploads: [], sent: [], pictures: new Map(), refused: [], noFiles: false, createDelay: 0, holdSend: false, heldSends: [], holdAnswer: false, heldAnswers: [], idem: new Map(), keyed: [], replays: 0, inUse: 0, reuseNext: false, holdTake: false, holdDrop: false, holdUpload: false, heldUploads: [], failUpload: 0, uploadFailures: 0, slowNew: false, slow: new Set(), readDelay: 0, failCreate: false, failSend: false, failedSends: [], dropAnswer: false, failApproval: 0, afterTake: null, deafNew: false, deaf: new Set(), refuseStreams: 0, streamRefusals: 0, holdHeaders: 0, headersHeld: 0, fail: new Map(), failShow: new Map(), hangPut: null, hung: [], readAs: new Map(), slowReads: 0, slowLists: 0, dropPatch: null, failAfterPatch: null, latePatch: null, holdShow: new Set(), heldShows: [], htmlShow: new Map(), shown: [], fullReads: [], rowReads: [], made: [], to: [], readKeys: [] };
 // What Barkpark writes as created_by for a session this token makes (`madeBy` names another).
 const OURS = `api_token:${stub.tokenId}`;
 // The stand-in's side of a conversation's event stream: say an event to every open page.
@@ -399,6 +428,8 @@ await new Promise((ok) => httpServer((req, res) => {
       // `holdShow`: a read of that session that Barkpark never answers (released by destroying it).
       if (stub.holdShow.has(id)) return void stub.heldShows.push(res);
       if (stub.failShow.has(id) || stub.failShow.has('*')) return json(stub.failShow.get(id) ?? stub.failShow.get('*'), { error: { code: 'internal', message: 'the stand-in fails this read' } });
+      // `htmlShow` (session id → status): a gateway in front of Barkpark answers its own HTML page, not JSON.
+      if (stub.htmlShow.has(id)) { res.writeHead(stub.htmlShow.get(id), { 'content-type': 'text/html' }); return res.end(`<html><body><h1>${stub.htmlShow.get(id)}</h1><p>nginx</p></body></html>`); }
       // Its stored rows after ?since= (rowsBy): none for no since or one past every row (NO_MESSAGES).
       const since = Number(new URL(req.url, 'http://stand-in').searchParams.get('since') ?? NaN);
       return x ? json(200, { archived_at: null, bot_folder: null, created_by: OURS, ...x, messages: (stub.rowsBy.get(id) ?? []).filter((r) => r.seq > since) }) : json(404, { error: { code: 'not_found', message: 'chat session not found' } });
@@ -550,9 +581,9 @@ const windowFocus = async (on) => { await page.send('Emulation.setFocusEmulation
 // after load on a first page), and a page read before React owns it fails on what it never ran.
 const hydrated = (what) => until(() => ev(() => { const a = document.querySelector('.app'); return document.readyState === 'complete' && !!a && Object.keys(a).some((k) => k.startsWith('__reactFiber$')); }), 30000, what);
 // Unsent words (barkbot.draft.<bot id>) and sent ones (barkbot.sent.<bot id>) are kept in the
-// browser: each open starts with none, so one check's words never wait in a later check's Prompt. reloadPage() keeps them (words-reload.mjs).
+// browser, as are waiting pictures and files (IndexedDB barkbot-waiting): each open starts with none, so one check's words or files never wait in a later check's Prompt. reloadPage() keeps them (words-reload.mjs, waiting-reload.mjs).
 async function open(url) {
-  await ev(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.draft.') || k.startsWith('barkbot.sent.')) localStorage.removeItem(k); } catch {} }).catch(() => {});
+  await ev(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.draft.') || k.startsWith('barkbot.sent.') || k.startsWith('barkbot.seen.')) localStorage.removeItem(k); } catch {} try { indexedDB.deleteDatabase('barkbot-waiting'); } catch {} }).catch(() => {});
   await page.send('Page.navigate', { url });
   await hydrated(url);
   await wait(500);
@@ -814,6 +845,10 @@ await panelFocus({ check, precondition, ev, open, base, until, key, wait });
 console.log("Behaviour · Settings opens from Command+comma and from the Bot's computer card");
 await settingsOpens({ check, precondition, ev, open, base, until, key, wait, page });
 
+// ── Command+/ opens Keyboard shortcuts; / typed in Prompt stays there (lib/shortcut-sheet.mjs) ──
+console.log('Behaviour · Command+/ opens the Keyboard shortcuts sheet');
+await shortcutSheet({ check, precondition, ev, open, base, until, key, wait, page });
+
 // ── The account menu's Support opens a submenu whose Report a problem files a prefilled issue (lib/account-support.mjs) ──
 console.log("Behaviour · Support in the account menu opens Report a problem and Copy version");
 await accountSupport({ check, precondition, ev, open, base, until, key, wait, version: PINNED_VERSION });
@@ -854,6 +889,8 @@ await tipEscape({ check, precondition, ev, open, base, wait, until, key, windowF
 // ── Connect apps: the search and a category narrow the apps shown (oracle-connect-apps) ──
 console.log('Behaviour · Connect apps search and categories narrow the list (oracle-connect-apps)');
 await connectFilter({ check, precondition, ev, open, base, until, key, type });
+console.log('Behaviour · Connect apps tells a screen reader how many apps are left: 1 app for slack, No apps match for zzz');
+await connectCount({ check, precondition, ev, open, base, until, type, wait });
 console.log('Behaviour · Connect apps search also reads an app\'s category: mac lists This Mac\'s apps');
 await connectCategorySearch({ check, precondition, ev, open, base, until, type });
 console.log('Behaviour · Connect apps search matches each word in any order: cal google lists Google Calendar');
@@ -875,7 +912,7 @@ await phoneHeight({ check, precondition, ev, open, base, until, wait, page });
 
 // ── A control that says it opens something opens it (aria-haspopup, task-b4c296c9fce46e06) ──
 console.log('Behaviour · every aria-haspopup control opens what it names');
-await popupOpens({ check, precondition, ev, open, base, click, key, wait, until });
+await popupOpens({ check, precondition, ev, open, base, click, key, wait, until, page });
 
 // ── Rename persists: the live page (/) saves the name to Barkpark (task-c3e0bc88ce28833d) ─────
 // Grok keeps a renamed bot's name across a restart. Ours saves it as a Barkpark pref on Enter or
@@ -1087,6 +1124,8 @@ else {
   await cmdHintsTen({ check, precondition, ev, wait, windowFocus, page });
   // Fourteen bots in a 720-tall window: the list scrolls and the foot stays on screen; three draw as captured (rail-many.mjs).
   await railMany({ check, precondition, ev, wait, until, page, show: async (n) => { stub.prefs.set('barkbot.bots', { ids: [main, ...many.slice(0, n - 1)] }); await showing('Kept Name'); } });
+  // Show in rail off in Settings > General takes a bot's tile out and ⌘ digits skip it, through a reload (rail-hide.mjs).
+  await railHide({ check, precondition, ev, wait, until, page, show: async (n) => { stub.prefs.set('barkbot.bots', { ids: [main, ...many.slice(0, n - 1)] }); await showing('Kept Name'); } });
   // A 120-character bot name: the pill stops short of Share and the name ends in an ellipsis (pill-long-name.mjs).
   const mainRecord = stub.prefs.get(KEY);
   stub.prefs.set('barkbot.bots', { ids: [main] });
@@ -1189,6 +1228,7 @@ else {
   // Create new Bot names its computer, and says when it is unreachable now (create-computer.mjs).
   await createComputer({ check, precondition, ev, stub, host, ids, until, wait, key, openDialog, typeName, press, dialog });
   await newBotDraft({ check, precondition, ev, stub, until, wait, key, openDialog, typeName, press, dialog });
+  await createFirst({ check, precondition, ev, stub, page, live, until, wait, key, openDialog, typeName, press, dialog, reload: reloadPage });
   await quietStream({ check, stub, ev, page, live, until, wait, key, openDialog, typeName, press });
   // A made bot's folder comes from its id: an id that gives none makes no conversation (never the
   // shared root in its place); upper-case hex is read as lower.
@@ -1396,11 +1436,17 @@ else {
   // Picking Blue in Bea's avatar editor writes one PATCH set colour, and a reload opens it on Blue; opening and closing it writes nothing (avatar-save.mjs).
   await avatarSave({ check, precondition, ev, open, base, until, wait, click, writes: () => stub.writes, id: BEA, name: 'Bea' });
   stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
+  // Bea as an orange heart: pick Star then Red, Undo twice puts the orange heart back and saves it; Command+Z undoes Reset in one step (avatar-undo.mjs).
+  stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, shape: 'heart', colour: 'Orange' });
+  await avatarUndo({ check, precondition, ev, open, base, until, wait, click, writes: () => stub.writes, id: BEA, name: 'Bea' });
+  stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
   // Hovering Bea's tile shows her stored last reply in plain words; the Main Bot has no conversation, so no line; a turn Bea ends in the background shows its new reply, and a pick reads no preview again (rail-preview.mjs).
   const beaRows = stub.rowsBy.get(SB), marked = '**Here** are the `bananas`.';
   stub.rowsBy.set(SB, [beaRows[0], { ...beaRows[1], source_markdown: marked }]);
   await open(`${base}/?bot=${ADA}`); await until(async () => (await live()).header === 'Ada', 15000, "Ada's page").catch(() => {});
   await railPreview({ check, precondition, ev, mouse, click, wait, until, tileOf, live, flip, stub, second: { name: 'Bea', id: BEA, session: SB, line: 'Here are the bananas.', stored: marked }, none: 'BarkBot' });
+  // Bea's last row written 5 min ago, Ada open: her card says 5 min ago after her name; working, it reads Working...; idle again, her line (preview-when.mjs).
+  await previewWhen({ check, precondition, ev, open, base, mouse, wait, until, tileOf, live, flip, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB, line: 'Here are the bananas.' } });
   // A repeat preview of a 60-row conversation asks only for its newest rows (preview-tail.mjs).
   await previewTail({ check, precondition, ev, stub, session: SB });
   // A 20,000-character last reply answers a preview line of 200 characters and an ellipsis, an emoji at the cut whole; a 150-character one comes back whole (preview-cut.mjs).
@@ -1410,6 +1456,8 @@ else {
   await previewTable({ check, precondition, ev, open, base, mouse, wait, until, tileOf, live, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB } });
   // Ada open, Bea ends a turn in the background: with the window focused no notification; without focus one, titled Bea over her new reply; a click opens Bea (other-bot-notify.mjs).
   await otherBotNotify({ check, precondition, ev, open, base, until, wait, live, flip, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } });
+  // Bea's desktop alerts switched off in her Activity tab, BarkBot open without focus: her turn end raises none while Ada's raises one; control: alerts on, hers raises one (bot-mute.mjs).
+  await botMute({ check, precondition, ev, open, base, until, wait, live, flip, stub, click, tileOf, main: 'BarkBot', first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } });
   // Bea renamed Ada, BarkBot open without focus: both Adas end a turn, two notifications with different tags; a second reply from one replaces its first; a click on each opens its own bot (notify-same-name.mjs).
   await notifySameName({ check, precondition, ev, open, base, until, wait, live, flip, stub, click, tileOf, main: 'BarkBot', first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } });
   // Ada open, Bea ends a turn: focused, or away one minute, no card; away 2 min (clock advanced), While you were away names Bea as replied, and its button opens her (away-card.mjs).
@@ -1423,14 +1471,20 @@ else {
   PLAIN.forEach((id) => stub.prefs.delete(`barkbot.bot.${id}`)); stub.prefs.set('barkbot.bots', pairKept);
   // Typing ada in Create new Bot with Ada in the rail says she is there already, and Create stays on; Ada2 clears it (new-bot-same-name.mjs).
   await newBotSameName({ check, precondition, ev, open, base, until, wait, click, key, page, id: BEA });
+  // Ada a hex in Blue, Bea a cloud in Red: a fresh Create new Bot presses neither pair; the oracle scene keeps its captured pick (new-bot-fresh-looks.mjs).
+  await newBotFreshLooks({ check, precondition, ev, open, base, until, wait, click, key, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
   // ⌘2 opens the second bot (Ada) from Bea's page; ⌘5 and a bare 2 change nothing (cmd-switch.mjs).
   await cmdSwitch({ check, precondition, ev, open, base, until, wait, page, second: ADA, third: BEA });
   // ⌘K opens Go to bot listing BarkBot, Ada and Bea; typing be leaves Bea, and Enter opens her; a bare k and Escape open nothing (bot-switcher.mjs).
   await botSwitcher({ check, precondition, ev, open, base, until, wait, page, mainName: 'BarkBot', first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
   // A Command-click, a Ctrl-click or a middle click on Bea's tile from Ada's page opens one new tab for her ?bot=, and Ada stays here; a plain click picks Bea (rail-new-tab.mjs).
   await railNewTab({ check, precondition, ev, open, base, until, wait, page, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
+  // A right-click on Bea's tile opens her menu (Open, Open in new tab, Copy link to this bot, Rename); Copy link copies her ?bot= address, Rename opens her with Bot name focused, Escape gives the tile back; not on the transcript (tile-menu.mjs).
+  await tileMenu({ check, precondition, ev, open, base, until, wait, page, key, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
   // Down from Ada's tile focuses Bea's, Up Ada's, Home the Main Bot's; one Tab stop; the arrows open nothing (rail-arrows.mjs).
   await railArrows({ check, precondition, ev, open, base, until, wait, key, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
+  // With Bea's tile focused, Option+Up gives BarkBot, Bea, Ada; ⌘2 opens Bea and a reload keeps the order; Up alone only moves the focus (rail-order.mjs).
+  await railOrder({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, mainName: 'BarkBot', first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
   // Tab into the rail and Down to Bea shows her chat preview with her last line; Escape hides it, the focus and the panel stay; a click brings none (preview-focus.mjs).
   await previewFocus({ check, precondition, ev, open, base, until, wait, key, click, mouse, page, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, line: 'Here are the bananas.' } });
   // Escape on Ada's page keeps the panel closed on Bea's; opened, it stays open back on Ada's; a reload starts open (panel-kept.mjs).
@@ -1439,10 +1493,14 @@ else {
   await panelWidth({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, bot: { name: 'Ada', id: ADA } });
   // Words typed for Ada wait in her box while Bea is open; a sent message is not kept (draft-kept.mjs).
   await draftKept({ check, precondition, ev, open, base, until, wait, page, key, click, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
+  // Words typed in Ada's Prompt, then Bea picked: Ada's tile reads Ada, Draft with a pencil mark, Bea's does not; sent, the mark goes (rail-draft.mjs).
+  await railDraft({ check, precondition, ev, open, base, until, wait, page, key, click, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
   // Ada's forty rows scrolled to the 10th, Bea picked and Ada again: the 10th is at the same top; left at its end, Ada opens at its end (scroll-kept.mjs).
   await scrollKept({ check, precondition, ev, open, base, until, wait, click, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA } });
   // Words typed for Ada and not sent are in her Prompt after a reload; sent, a reload shows it empty (words-reload.mjs).
   await wordsReload({ check, precondition, ev, open, reload: reloadPage, base, until, wait, page, key, stub, bot: { name: 'Ada', id: ADA } });
+  // A picture and a note.txt waiting in Ada's box are both back after a reload; sent, a reload shows none (waiting-reload.mjs).
+  await waitingReload({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, stub, bot: { name: 'Ada', id: ADA } });
   // Eve at 1.5x picked for Ada is read back after a reload; Bea still reads Helix 1.0x; a failed save says so (voice-kept.mjs).
   await voiceKept({ check, precondition, ev, open, base, until, wait, page, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
   // A failed read of Ada's voice shows Helix 1.0x and says the defaults are shown; a good read shows Aurora 1.5x and no line (voice-unread.mjs).
@@ -1715,6 +1773,9 @@ else {
   console.log("Behaviour · Settings > Computer names the bot's computer (the live page, against the stand-in Barkpark)");
   await settingsDevice({ check, precondition, ev, open, base, click, wait, until, stub, host });
 
+  console.log('Behaviour · Settings > Computer says Online now, or Unreachable with how to start it (the live page, against the stand-in Barkpark)');
+  await settingsOnline({ check, precondition, ev, open, base, click, wait, until, stub, host });
+
   console.log("Behaviour · Settings > Updates' notes mark opens What's new, this build's newest changes (the live page, against the stand-in Barkpark)");
   await whatsNew({ check, precondition, ev, open, base, click, key, wait, until, stub, host });
 
@@ -1817,6 +1878,7 @@ else {
   await answerBound({ check, precondition, ev, wait, until, click, stub, choices, asks, say });
   await askArrows({ check, precondition, ev, wait, until, key, stub, choices, asks, say });
   await askMissing({ check, precondition, ev, wait, until, click, stub, choices, asks, say });
+  await askHeader({ check, precondition, ev, wait, until, click, stub, choices, asks, say });
   asks('q-2', 'AskUserQuestion', { questions: [{ question: 'Which days?', multiSelect: true, options: ['Mon', 'Tue', 'Wed'] }, { question: 'Morning or evening?', multiSelect: false, options: ['Morning', 'Evening'] }] });
   await until(async () => (await choices()).length === 5, 5000, 'the second question card').catch(() => {});
   c2 = await choices();
@@ -1862,6 +1924,8 @@ else {
 
   // A refused conversation stream opens again (lib/stream-reopen.mjs).
   await streamReopen({ check, stub, ev, open, base, until, wait, page, key });
+  // A stream down longer than 2 s says Reconnecting, and the line goes on the next open (lib/stream-reconnecting.mjs).
+  await streamReconnecting({ check, stub, ev, open, base, wait });
   // A conversation stream answered 200 with JSON reaches the browser as 502 and opens again (lib/stream-not-events.mjs).
   await streamNotEvents({ check, stub, ev, open, base, until, wait });
   // A dropped conversation stream opens again within about a second (lib/stream-retry.mjs).
@@ -1875,7 +1939,8 @@ else {
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
   const pngPath = path('.cache', `behaviour-picture-${CHROME_PORT}.png`); writeFileSync(pngPath, PNG);
   const pngId = createHash('sha256').update(PNG).digest('hex');
-  stub.rows = []; stub.fleet = 'idle';
+  // Earlier rules (waiting-reload.mjs) store pictures and files too; this section counts from none.
+  stub.rows = []; stub.fleet = 'idle'; stub.uploads = [];
   await open(`${base}/`);
   await until(() => stub.streams.length > 0, 30000, 'the conversation stream').catch(() => {});
   await page.send('DOM.enable');
@@ -2010,6 +2075,7 @@ else {
   await fileBadId({ check, base, session: SESSION, noteId });
   await fnShapes({ check, precondition, ev, stub, session: SESSION, hostId: HOST_ID });
   await unreachableLine({ check, precondition, ev, stub, session: SESSION });
+  await htmlError({ check, precondition, ev, stub, session: SESSION });
   await createShape({ check, precondition, ev, stub });
   await uploadShape({ check, precondition, ev, stub, session: SESSION });
   await ownSessionComposer({ check, precondition, ev, open, base, until, key, page, wait, stub, hostId: HOST_ID });
@@ -2025,6 +2091,7 @@ else {
   await pictureViewer({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
   await viewerAnnounce({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
   await viewerEnds({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
+  await viewerMarkup({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
   await viewerBroken({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
   await viewerCopy({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
   await pictureLongName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
@@ -2044,10 +2111,13 @@ else {
   await dropZone({ check, precondition, ev, open, base, until, stub });
   await pastePlain({ check, precondition, ev, open, base, until, stub });
   await pasteCells({ check, precondition, ev, open, base, until, stub });
+  await pasteLong({ check, precondition, ev, open, base, until, stub });
   await sourceFiles({ check, precondition, ev, open, base, until, stub });
   await waitingRows({ check, precondition, ev, open, base, until, stub });
   await libraryItems({ check, precondition, ev, open, base, until, stub, click, page, session: SESSION });
+  await libraryZip({ check, precondition, ev, open, base, until, stub, session: SESSION });
   await libraryArrows({ check, precondition, ev, open, base, until, stub, click, key, page, session: SESSION });
+  await libraryReveal({ check, precondition, ev, open, base, until, stub, page, session: SESSION });
   await libraryLinks({ check, precondition, ev, open, base, until, stub, click, page });
   await shareCopy({ check, precondition, ev, open, base, until, stub, session: SESSION });
   await saveMarkdown({ check, precondition, ev, open, base, until, stub, page });
@@ -2063,6 +2133,8 @@ else {
   await fileNumbersEverywhere({ check, precondition, ev, open, base, until, stub, session: SESSION });
   await fileNameSafe({ check, base, stub, session: SESSION });
   await timeRows({ check, precondition, ev, open, base, until, wait, stub, page });
+  // Seen seq 2 kept, rows 1..4: one New separator right above row 3, gone after a send; seen 4: none; tall new replies open with it at the top (new-line.mjs).
+  await newLine({ check, precondition, ev, open, reload: reloadPage, base, until, wait, stub, page, session: SESSION });
   await timeWords({ check, precondition, ev, open, base, until, stub });
   await replyMarkdown({ check, precondition, ev, open, base, until, stub });
   await ownMessageLinks({ check, precondition, ev, open, base, until, stub });
@@ -2095,6 +2167,7 @@ else {
   await openWorkRefs({ check, precondition, ev, open, base, until, stub });
   await openWorkOne({ check, precondition, ev, open, base, until, stub });
   await openWorkMore({ check, precondition, ev, open, base, until, stub });
+  await activityTurns({ check, precondition, ev, open, base, until, stub });
   await openWorkCommits({ check, precondition, ev, open, base, until, stub });
   [notePath, zipPath, binPath].forEach((x) => rmSync(x, { force: true }));
 
@@ -2470,6 +2543,8 @@ else {
     const H2 = '00000000-0000-4000-8000-0000000000b2', S_UNS = '00000000-0000-4000-8000-0000000002b9';
     const cases = [
       ['unsure', () => { stub.prefs.set(KEYP, rec('Pia', HOST_ID, S_UNS)); stub.failShow.set(S_UNS, 503); }, (r) => r?.session_id === S_UNS],
+      // A gateway's HTML 404 page for her conversation is not Barkpark saying it is gone: unsure, her pointer stays (review of #687).
+      ['gateway 404 page', () => { stub.prefs.set(KEYP, rec('Pia', HOST_ID, S_UNS)); stub.htmlShow.set(S_UNS, 404); }, (r) => r?.session_id === S_UNS],
       ['read fails', () => { stub.fail.set(`GET ${KEYP}`, 500); }, (r) => r?.session_id === null],
       ['write fails', () => { stub.fail.set(`PATCH ${KEYP}`, 500); }, (r) => r?.session_id === null],
       ['other computer', () => { stub.hosts = [...host(true), { id: H2, name: 'Other Mac', online: true, enrolled: true, revoked: false }]; stub.prefs.set(KEYP, rec('Pia', H2, null)); }, (r) => r?.host_id === H2 && r?.session_id === null],
@@ -2479,7 +2554,7 @@ else {
     for (const [what, meanwhile, recOk] of cases) {
       const t0 = stub.to.length;
       const r = await firstMessage(`first ${what}`, meanwhile);
-      stub.readDelay = 0; stub.fail.clear(); stub.failShow.clear();
+      stub.readDelay = 0; stub.fail.clear(); stub.failShow.clear(); stub.htmlShow.clear();
       await until(() => stub.to.length > t0, 12000, 'the first message').catch(() => {}); await wait(800);
       const lineNow = await line();
       const firstTo = stub.to.slice(t0); const sentFirst = stub.sent.slice(-1)[0]?.content ?? null; const box1 = await promptText();
@@ -3701,6 +3776,9 @@ else {
   console.log('Behaviour · Up in an empty Prompt brings back the last sent message (the live page)');
   await promptRecall({ check, precondition, ev, open, base, page, wait, until, stub, key, clearPrompt, host, session, freshStore });
 
+  console.log('Behaviour · A letter typed with no field focused starts writing in Prompt (the live page)');
+  await typeToPrompt({ check, precondition, ev, open, base, page, wait, until, stub, clearPrompt, host, session, freshStore });
+
   console.log('Behaviour · Up and Down in an empty Prompt walk the sent messages, kept after a reload (the live page)');
   await promptHistory({ check, precondition, ev, open, reload: reloadPage, base, page, wait, until, stub, key, clearPrompt, host, session, freshStore });
 
@@ -3710,6 +3788,9 @@ else {
   // ── Start voice input dictates into Prompt (a fake recognizer put in before the page loads) ──
   console.log('Behaviour · Start voice input types what is heard into Prompt (the live page)');
   await voiceInput({ check, precondition, ev, open, base, page, wait, until, stub, click, key, clearPrompt, host, session, freshStore });
+
+  console.log('Behaviour · Saying comma, period or new line in English dictation puts the mark or the line break in Prompt (a fake recognizer, the live page)');
+  await dictateMarks({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore });
 
   console.log('Behaviour · Dictation that ends on a network, no-speech or language error says why (a fake recognizer, the live page)');
   await voiceErrors({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore });
@@ -3732,6 +3813,9 @@ else {
   console.log('Behaviour · The first voice preview after a load speaks in the voice later ones use (a stub speechSynthesis with no voices until voiceschanged, the live page)');
   await voicePreviewVoice({ check, precondition, ev, open, base, page, wait, until, stub, host, session, freshStore });
 
+  console.log('Behaviour · Each voice card names the system voice its name is spoken with here, and one that sounds like an earlier name says so (a stub speechSynthesis with four voices, the live page)');
+  await voiceSystemNames({ check, precondition, ev, open, base, page, wait, until, stub, host, session, freshStore });
+
   console.log('Behaviour · Command+D starts and stops voice input, and held it listens until let go (a fake recognizer, the live page)');
   await dictateKeys({ check, precondition, ev, open, base, page, wait, until, stub, clearPrompt, host, session, freshStore });
 
@@ -3740,6 +3824,9 @@ else {
 
   console.log('Behaviour · Settings > General\'s Theme opens Dark, Light and Follow system; Light turns the app light and a reload keeps it before the first paint (the live page)');
   await settingsTheme({ check, precondition, ev, open, base, page, click, wait, until, key, stub, host });
+
+  console.log('Behaviour · Settings > General\'s Text size: Large makes a reply 18px and Prompt 17px, a reload keeps it, Default puts 15px back, and the rail tile never changes (the live page)');
+  await textSize({ check, precondition, ev, open, base, page, click, wait, until, key, stub, host, session, freshStore });
 
   console.log('Behaviour · quick flips of a Settings switch write the first and the last, and keep the last (Settings > General, the live page)');
   await settingsCoalesce({ check, precondition, ev, open, base, click, wait, until, stub, clearPrompt, host, session, freshStore });

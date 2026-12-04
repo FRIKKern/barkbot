@@ -130,6 +130,34 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, 
     }, 250)
     return () => clearTimeout(t)
   }, [speed])
+  // Under each card's line, the system voice its name is spoken with here (systemVoice, the rule
+  // Play and voice chat use), read once the voices are listed and again on each voiceschanged. A name
+  // on the same system voice as an earlier one reads 'sounds like <that name>' and is dimmed. No
+  // speechSynthesis, or no voices yet: no line, the cards as captured.
+  const [system, setSystem] = useState<Record<string, {voice: string; like?: string}>>({})
+  useEffect(() => {
+    const s = speech()
+    if (!s) return
+    const tag = language ? languageTags[language] : undefined
+    const read = () => {
+      const next: Record<string, {voice: string; like?: string}> = {}
+      // Keyed by voiceURI: Chrome may hand out new voice objects on each getVoices.
+      const first = new Map<string, string>()
+      try {
+        for (const [name] of voices) {
+          const v = systemVoice(s, name, tag)
+          if (!v) continue
+          const key = v.voiceURI || `${v.name} ${v.lang}`
+          next[name] = {voice: v.lang ? `${v.name} · ${v.lang}` : v.name, like: first.get(key)}
+          if (!first.has(key)) first.set(key, name)
+        }
+      } catch {}
+      setSystem(next)
+    }
+    read()
+    s.addEventListener?.('voiceschanged', read)
+    return () => s.removeEventListener?.('voiceschanged', read)
+  }, [language])
   // Open with the picked voice's row OPEN_AT under the grid's top, clamped at both ends.
   useLayoutEffect(() => {
     const g = grid.current
@@ -211,6 +239,11 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, 
               >
                 <span className="voice-name">{name}</span>
                 <span className="voice-line">{line}</span>
+                {system[name] && (
+                  <span className="voice-system" data-alike={system[name].like ? true : undefined} title={system[name].voice}>
+                    {system[name].like ? `sounds like ${system[name].like}` : system[name].voice}
+                  </span>
+                )}
               </button>
               <div className="voice-top">
                 {markedVoices.has(name) && <span className="voice-mark" role="img" aria-hidden="true" />}

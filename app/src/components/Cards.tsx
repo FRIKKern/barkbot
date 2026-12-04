@@ -9,10 +9,13 @@ import type {Answers, Question} from '../chat/useConversation'
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
-/** The question in bold, over its choices (oracle-ask-choice: p 142, span 143). */
-function Head({question, answered}: {question: string; answered?: boolean}) {
+/** The question in bold, over its choices (oracle-ask-choice: p 142, span 143). With `tag`, the bot's
+ *  short label for the question (AskUserQuestion's header, such as "Auth method") as a muted chip
+ *  above it (not read on the oracle). */
+function Head({question, answered, tag}: {question: string; answered?: boolean; tag?: string | null}) {
   return (
     <div className="qcard-head">
+      {tag && <p className="qcard-tag">{tag}</p>}
       <p className={`ask-what qcard-q${answered ? ' answered' : ''}`}>
         <span>{question}</span>
       </p>
@@ -113,7 +116,7 @@ export function QuestionCard({bot, questions, locked, onChoose}: {bot: string; q
       <section className="qcard-box">
         {questions.map((q) => (
           <fieldset className="ask-question" key={q.question} disabled={locked} aria-label={q.question} onKeyDown={letterKey(q)}>
-            <Head question={q.question} />
+            <Head question={q.question} tag={q.header} />
             <form className="qcard-rows" aria-label={q.question} onSubmit={(e) => e.preventDefault()}>
               {q.options.map((o, i) => {
                 const on = (picked[q.question] ?? []).includes(o.label)
