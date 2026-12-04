@@ -258,6 +258,7 @@ import { pasteLong } from './lib/paste-long.mjs';
 import { pasteLongFull } from './lib/paste-long-full.mjs';
 import { libraryItems } from './lib/library-items.mjs';
 import { libraryCount } from './lib/library-count.mjs';
+import { librarySeenReload } from './lib/library-seen-reload.mjs';
 import { libraryZip } from './lib/library-zip.mjs';
 import { libraryArrows } from './lib/library-arrows.mjs';
 import { libraryReveal } from './lib/library-reveal.mjs';
@@ -702,9 +703,9 @@ const windowFocus = async (on) => { await page.send('Emulation.setFocusEmulation
 // after load on a first page), and a page read before React owns it fails on what it never ran.
 const hydrated = (what) => until(() => ev(() => { const a = document.querySelector('.app'); return document.readyState === 'complete' && !!a && Object.keys(a).some((k) => k.startsWith('__reactFiber$')); }), 30000, what);
 // Unsent words (barkbot.draft.<bot id>) and sent ones (barkbot.sent.<bot id>) are kept in the
-// browser, as are waiting pictures and files (IndexedDB barkbot-waiting): each open starts with none, so one check's words or files never wait in a later check's Prompt. reloadPage() keeps them (words-reload.mjs, waiting-reload.mjs).
+// browser, as are waiting pictures and files (IndexedDB barkbot-waiting) and the Library counts seen (barkbot.librarySeen.<bot id>): each open starts with none, so one check's words or files never wait in a later check's Prompt. reloadPage() keeps them (words-reload.mjs, waiting-reload.mjs).
 async function open(url) {
-  await ev(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.draft.') || k.startsWith('barkbot.waiting.') || k.startsWith('barkbot.sent.') || k.startsWith('barkbot.seen.')) localStorage.removeItem(k); } catch {} try { indexedDB.deleteDatabase('barkbot-waiting'); } catch {} }).catch(() => {});
+  await ev(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.draft.') || k.startsWith('barkbot.waiting.') || k.startsWith('barkbot.sent.') || k.startsWith('barkbot.seen.') || k.startsWith('barkbot.librarySeen.')) localStorage.removeItem(k); } catch {} try { indexedDB.deleteDatabase('barkbot-waiting'); } catch {} }).catch(() => {});
   await page.send('Page.navigate', { url });
   await hydrated(url);
   await wait(500);
@@ -2307,6 +2308,7 @@ else {
   if (want('waiting-rows')) await retry(() => waitingRows({ check, precondition, ev, open, base, until, stub }));
   if (want('library-items')) await retry(() => libraryItems({ check, precondition, ev, open, base, until, stub, click, page, session: SESSION }));
   if (want('library-count')) await retry(() => libraryCount({ check, precondition, ev, open, base, until, stub, session: SESSION }));
+  if (want('library-seen-reload')) await retry(() => librarySeenReload({ check, precondition, ev, open, reload: reloadPage, base, until, stub, session: SESSION }));
   if (want('library-zip')) await retry(() => libraryZip({ check, precondition, ev, open, base, until, stub, session: SESSION }));
   if (want('library-arrows')) await retry(() => libraryArrows({ check, precondition, ev, open, base, until, stub, click, key, page, session: SESSION }));
   if (want('library-reveal')) await retry(() => libraryReveal({ check, precondition, ev, open, base, until, stub, page, session: SESSION }));
