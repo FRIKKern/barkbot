@@ -1,8 +1,9 @@
 // A bot tile's own menu (Rail.tsx Tile). A right-click on the tile, or Shift+F10 or the context-menu
 // key while it has the focus, opens it beside the tile in place of the browser's menu for a button:
 // Open (as a press), Open in new tab (as a Command-click), Copy link to this bot (the page's
-// /?bot=<id> address, with a short Copied note) and Rename (Shell opens the bot and puts the focus in
-// the details panel's Bot name, its text selected). Up and Down move along the rows, wrapping, Home
+// /?bot=<id> address, with a short Copied note), Turn off desktop alerts (Turn on desktop alerts while
+// they are off: chat/mute.ts, the same choice as the Activity tab's switch) and Rename (Shell opens
+// the bot and puts the focus in the details panel's Bot name, its text selected). Up and Down move along the rows, wrapping, Home
 // and End go to the ends, Enter or Space picks one, Escape or Tab closes it: each gives the focus back
 // to the tile, but Rename, whose field takes it. A press elsewhere closes it and leaves the focus where
 // the press put it. A scroll that moves the tile (the rail's list under a wheel) closes it too, so a
@@ -12,18 +13,22 @@
 import {useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject} from 'react'
 import {createPortal} from 'react-dom'
 import {copyText} from '../chat/share'
+import {setMuted} from '../chat/mute'
 import {Tooltip} from './tips'
 
-type Act = 'open' | 'away' | 'copy' | 'rename'
-const ROWS: [Act, string][] = [
+type Act = 'open' | 'away' | 'copy' | 'mute' | 'rename'
+// Rename stays last, so Up from Open still wraps to it.
+const rowsFor = (muted: boolean): [Act, string][] => [
   ['open', 'Open'],
   ['away', 'Open in new tab'],
   ['copy', 'Copy link to this bot'],
+  ['mute', muted ? 'Turn on desktop alerts' : 'Turn off desktop alerts'],
   ['rename', 'Rename'],
 ]
 
-// Spread `on` onto the tile and draw `menu` beside it; `open` while the menu shows.
-export function useTileMenu({id, name, tile, onOpen, onAway, onRename}: {id: string; name: string; tile: RefObject<HTMLButtonElement | null>; onOpen: () => void; onAway: () => void; onRename?: () => void}) {
+// Spread `on` onto the tile and draw `menu` beside it; `open` while the menu shows. `muted`: this
+// bot's desktop alerts are off in this browser.
+export function useTileMenu({id, name, muted = false, tile, onOpen, onAway, onRename}: {id: string; name: string; muted?: boolean; tile: RefObject<HTMLButtonElement | null>; onOpen: () => void; onAway: () => void; onRename?: () => void}) {
   const [at, setAt] = useState<{left: number; top: number} | null>(null)
   const [note, setNote] = useState<{box: DOMRect; text: string} | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -48,6 +53,7 @@ export function useTileMenu({id, name, tile, onOpen, onAway, onRename}: {id: str
     if (a === 'open') onOpen()
     else if (a === 'away') onAway()
     else if (a === 'rename') onRename?.()
+    else if (a === 'mute') setMuted(id, !muted)
     else void copyText(new URL(`/?bot=${encodeURIComponent(id)}`, location.origin).href).then((ok) => say(ok ? 'Copied' : 'Could not copy'))
   }
   const on = {
@@ -63,7 +69,7 @@ export function useTileMenu({id, name, tile, onOpen, onAway, onRename}: {id: str
   }
   const menu = (
     <>
-      {at && <Menu at={at} tile={tile} name={name} onAct={act} onClose={close} />}
+      {at && <Menu at={at} tile={tile} name={name} items={rowsFor(muted)} onAct={act} onClose={close} />}
       <Tooltip box={note?.box ?? null}>{note?.text}</Tooltip>
       <span className="sr-only" role="status" aria-live="polite">
         {note?.text}
@@ -73,7 +79,7 @@ export function useTileMenu({id, name, tile, onOpen, onAway, onRename}: {id: str
   return {open: !!at, on, menu}
 }
 
-function Menu({at, tile, name, onAct, onClose}: {at: {left: number; top: number}; tile: RefObject<HTMLButtonElement | null>; name: string; onAct: (a: Act) => void; onClose: (back: boolean) => void}) {
+function Menu({at, tile, name, items, onAct, onClose}: {at: {left: number; top: number}; tile: RefObject<HTMLButtonElement | null>; name: string; items: [Act, string][]; onAct: (a: Act) => void; onClose: (back: boolean) => void}) {
   const box = useRef<HTMLDivElement>(null)
   // Kept 8 inside the window's bottom; the first row takes the focus.
   useLayoutEffect(() => {
@@ -111,7 +117,7 @@ function Menu({at, tile, name, onAct, onClose}: {at: {left: number; top: number}
     const to = ({ArrowDown: i >= last ? 0 : i + 1, ArrowUp: i <= 0 ? last : i - 1, Home: 0, End: last} as Record<string, number>)[e.key]
     if (to !== undefined) rows[to]?.focus()
     else if (e.key === 'Enter' || e.key === ' ') {
-      if (i >= 0) onAct(ROWS[i][0])
+      if (i >= 0) onAct(items[i][0])
     } else if (e.key === 'Escape' || e.key === 'Tab') onClose(true)
     else if (e.key.length === 1 && e.key !== ' ' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.nativeEvent.isComposing) {
       // Typeahead: the next row after the focused one whose label starts with the letter, wrapping.
@@ -130,7 +136,7 @@ function Menu({at, tile, name, onAct, onClose}: {at: {left: number; top: number}
   }
   return createPortal(
     <div ref={box} role="menu" tabIndex={-1} aria-label={`${name} actions`} className="pop menu tile-menu" style={{left: at.left, top: at.top}} onKeyDown={keys} onContextMenu={(e) => e.preventDefault()}>
-      {ROWS.map(([a, label]) => (
+      {items.map(([a, label]) => (
         <div key={a} role="menuitem" tabIndex={-1} className="menu-item" onClick={() => onAct(a)} onMouseEnter={(e) => e.currentTarget.focus()}>
           <div className="menu-label">
             <span>{label}</span>

@@ -7,7 +7,7 @@
 // opens that bot and its panel with the focus in Bot name, its text selected; Open opens a bot as a
 // press does. Control: a right-click on the transcript opens no menu and leaves the browser's own.
 const TILES = '.rail-main .rail-tile, .rail-list .rail-tile';
-const ROWS = ['Open', 'Open in new tab', 'Copy link to this bot', 'Rename'];
+const ROWS = ['Open', 'Open in new tab', 'Copy link to this bot', 'Turn off desktop alerts', 'Rename'];
 
 export async function tileMenu({ check, precondition, ev, open, base, until, wait, page, key, first, second }) {
   const look = () => ev((sel) => {

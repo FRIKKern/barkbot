@@ -30,6 +30,7 @@ import { newBotFreshLooks } from './lib/new-bot-fresh-looks.mjs';
 import { railNewTab } from './lib/rail-new-tab.mjs';
 import { tileMenu } from './lib/tile-menu.mjs';
 import { tileMenuScroll } from './lib/tile-menu-scroll.mjs';
+import { tileMenuMute } from './lib/tile-menu-mute.mjs';
 import { railArrows } from './lib/rail-arrows.mjs';
 import { railOrder } from './lib/rail-order.mjs';
 import { switcherOrder } from './lib/switcher-order.mjs';
@@ -1596,6 +1597,8 @@ else {
   if (want('rail-new-tab')) await retry(() => railNewTab({ check, precondition, ev, open, base, until, wait, page, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // A right-click on Bea's tile opens her menu (Open, Open in new tab, Copy link to this bot, Rename); Copy link copies her ?bot= address, Rename opens her with Bot name focused, Escape gives the tile back; not on the transcript (tile-menu.mjs).
   if (want('tile-menu')) await retry(() => tileMenu({ check, precondition, ev, open, base, until, wait, page, key, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
+  // Turn off desktop alerts in Bea's tile menu keeps her id in barkbot.mutedBots, ends her label ', Alerts off' and marks her tile over a reload, Ada's unmarked; Turn on takes it away (tile-menu-mute.mjs).
+  if (want('tile-menu-mute')) await retry(() => tileMenuMute({ check, precondition, ev, open, base, until, wait, page, key, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // Down from Ada's tile focuses Bea's, Up Ada's, Home the Main Bot's; one Tab stop; the arrows open nothing (rail-arrows.mjs).
   if (want('rail-arrows')) await retry(() => railArrows({ check, precondition, ev, open, base, until, wait, key, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // With Bea's tile focused, Option+Up gives BarkBot, Bea, Ada; ⌘2 opens Bea and a reload keeps the order; Up alone only moves the focus (rail-order.mjs).
