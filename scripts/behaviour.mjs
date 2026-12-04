@@ -305,6 +305,7 @@ import { fleetWake } from './lib/fleet-wake.mjs';
 import { fleetDownLine } from './lib/fleet-down-line.mjs';
 import { fleetTabs } from './lib/fleet-tabs.mjs';
 import { tabsMute } from './lib/tabs-mute.mjs';
+import { tabsTheme } from './lib/tabs-theme.mjs';
 import { fleetOneRead } from './lib/fleet-one-read.mjs';
 import { askLetters } from './lib/ask-letters.mjs';
 import { answerBound } from './lib/answer-bound.mjs';
@@ -1675,6 +1676,8 @@ else {
   if (want('fleet-tabs')) await retry(() => fleetTabs({ check, precondition, stub, connect, port: CHROME_PORT, page, ev, open, base, until, wait, flip, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } }));
   // Ada's desktop alerts switched off in one tab are off in a second open tab without a reload; control: on there before (tabs-mute.mjs).
   if (want('tabs-mute')) await retry(() => tabsMute({ check, precondition, connect, port: CHROME_PORT, ev, open, base, until, wait, bot: { name: 'Ada', id: ADA } }));
+  // A Theme picked in one tab applies in a second open tab without a reload; control: not light there before (tabs-theme.mjs).
+  if (want('tabs-theme')) await retry(() => tabsTheme({ check, precondition, connect, port: CHROME_PORT, ev, open, base, click, until, wait, stub, host }));
   // A first message still opening its conversation, then a pick (task-f954370021fb60fb): the
   // message goes once, to the bot it was written to, and never to the bot picked.
   const CLEO = 'c3d4e5f6-a7b8-4c9d-8e0f-1a2b3c4d5e6f';

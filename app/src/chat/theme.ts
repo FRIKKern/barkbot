@@ -2,6 +2,8 @@
 // barkbot.theme) and put on <html data-theme> before the first paint by THEME_SCRIPT (__root.tsx),
 // so a reload does not flash dark. Nothing picked leaves no data-theme: the app is dark, as before.
 // Light swaps the colour tokens (styles/light.css); Follow system follows prefers-color-scheme.
+// A pick made in another tab comes as a storage event: followTheme applies it here and tells its
+// subscribers (Settings' Theme row), so every open tab follows without a reload.
 export type Theme = 'dark' | 'light' | 'system'
 export const THEME_KEY = 'barkbot.theme'
 export const THEMES: Record<Theme, string> = {dark: 'Dark', light: 'Light', system: 'Follow system'}
@@ -44,4 +46,23 @@ export function pickTheme(t: Theme) {
     // A browser that keeps nothing still shows the pick until a reload.
   }
   applyTheme(t)
+}
+
+const told = new Set<() => void>()
+let heard = false
+
+/** Follow picks made in other tabs (storage events on barkbot.theme): apply them and call f. Returns the unsubscribe. */
+export function followTheme(f: () => void = () => {}) {
+  if (!heard) {
+    heard = true
+    window.addEventListener('storage', (e) => {
+      if (e.key !== null && e.key !== THEME_KEY) return
+      applyTheme(readTheme())
+      told.forEach((g) => g())
+    })
+  }
+  told.add(f)
+  return () => {
+    told.delete(f)
+  }
 }
