@@ -231,7 +231,8 @@ const MAX_TILES = 3
 /** A message's pictures: square tiles in a row above its bubble, three at most; past three the third
  *  is dimmed and says how many more (oracle-pictures-sent, article 128: 156 squares 6 apart, "+3" for five).
  *  A press opens the picture viewer (Viewer.tsx) at the tile's picture; the +N tile opens the first
- *  picture it stands for, the third (oracle-picture-viewer-rest: "3 / 5"). `names`: each picture's
+ *  picture it stands for, the third (oracle-picture-viewer-rest: "3 / 5"). Each tile keeps the oracle's
+ *  label and tells a screen reader its picture's name and place, "red.png, 1 of 5". `names`: each picture's
  *  name as sent, in the order of `ids`; `kinds`: each one's media type, where known. */
 export function PictureTiles({ids, names = [], kinds, picture}: {ids: string[]; names?: string[]; kinds?: string[]; picture?: (id: string) => string | null}) {
   const view = useContext(OpenViewer)
@@ -244,7 +245,7 @@ export function PictureTiles({ids, names = [], kinds, picture}: {ids: string[]; 
         const src = picture?.(id)
         return (
           <div className="tile" key={i}>
-            <button className="tile-open" aria-label={rest ? `Open the remaining ${more} images full screen` : 'Open image full screen'} onClick={src && view && picture ? (e) => view({ids, names, kinds, at: i, picture, from: e.currentTarget}) : undefined}>
+            <button className="tile-open" aria-label={rest ? `Open the remaining ${more} images full screen` : 'Open image full screen'} aria-description={[names[i], `${i + 1} of ${ids.length}`].filter(Boolean).join(', ')} onClick={src && view && picture ? (e) => view({ids, names, kinds, at: i, picture, from: e.currentTarget}) : undefined}>
               {src && <img src={src} alt="" loading="lazy" />}
             </button>
             {rest && <span className="tile-more" aria-hidden="true">+{more}</span>}
