@@ -411,6 +411,10 @@ export function useConversation(sessionId: string | null, transport: Transport =
       for (const [type, f] of heard) s.addEventListener(type, f)
       s.onopen = () => {
         tries = 0
+        // Opened again in the middle of a turn: what the bot said while the stream was down is lost,
+        // so the text so far is not the reply. It is dropped, and the rest of the turn is heard as a
+        // reload hears it (a tail): the stored row, asked for at the turn's end, lands it whole.
+        if (started) (tail = true), (text.current = null)
         clearTimeout(down), (down = undefined)
         setReady(true)
         setStopped(false)

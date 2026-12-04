@@ -286,6 +286,7 @@ import { turnsWhole } from './lib/turns-whole.mjs';
 import { turnsToolNames } from './lib/turns-tool-names.mjs';
 import { streamReopen } from './lib/stream-reopen.mjs';
 import { streamReconnecting } from './lib/stream-reconnecting.mjs';
+import { reconnectMidReply } from './lib/reconnect-mid-reply.mjs';
 import { streamNotEvents } from './lib/stream-not-events.mjs';
 import { streamRetry } from './lib/stream-retry.mjs';
 import { computerWorking } from './lib/computer-working.mjs';
@@ -2389,6 +2390,10 @@ else {
   if (want('open-work-commits')) await retry(() => openWorkCommits({ check, precondition, ev, open, base, until, stub }));
   if (want('open-work-links')) await retry(() => openWorkLinks({ check, precondition, ev, open, base, until, wait, stub, page }));
   [notePath, zipPath, binPath].forEach((x) => rmSync(x, { force: true }));
+
+  // A stream that drops in the middle of a reply and opens again: the reply lands once and whole (lib/reconnect-mid-reply.mjs).
+  console.log('Behaviour · a reply whose stream dropped part way lands once and whole (the live page, against the stand-in Barkpark)');
+  if (want('reconnect-mid-reply')) await retry(() => reconnectMidReply({ check, ev, open, base, say, until, wait, stub }));
 
   // A reload in the middle of a reply: the fresh page hears only the rest of the turn (Barkpark
   // replays stored rows, not a running turn's events; seen live 2026-11-13). The tail is not a
