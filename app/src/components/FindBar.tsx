@@ -13,21 +13,43 @@ import {Icon} from './Composer'
 const AREAS = '.transcript .bubble-text, .transcript .qcard'
 const SKIP = 'button, .sr-only'
 
+// A match may cross formatting ('**Oak** floor', a coloured 'const a'): each area's text nodes are
+// read as one string, with a line break wherever a block or a skipped node comes between two of them,
+// so a match never joins two paragraphs. Each match's Range runs from its first node to its last.
+const BLOCK = 'p, li, pre, h1, h2, h3, h4, h5, h6, blockquote, td, th, div'
 function findRanges(query: string): Range[] {
   const q = query.toLowerCase()
   if (!q) return []
   const out: Range[] = []
   for (const area of document.querySelectorAll(AREAS)) {
+    const parts: {node: Text; from: number; to: number}[] = []
+    let text = ''
+    let block: Element | null | undefined
     const walk = document.createTreeWalker(area, NodeFilter.SHOW_TEXT)
     for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null) {
-      if (n.parentElement?.closest(SKIP)) continue
-      const text = n.data.toLowerCase()
-      for (let at = text.indexOf(q); at >= 0; at = text.indexOf(q, at + q.length)) {
-        const r = document.createRange()
-        r.setStart(n, at)
-        r.setEnd(n, at + q.length)
-        out.push(r)
+      if (n.parentElement?.closest(SKIP)) {
+        block = undefined
+        continue
       }
+      if (!n.data) continue
+      const b = n.parentElement?.closest(BLOCK)
+      if (parts.length && b !== block) text += '\n'
+      block = b
+      const low = n.data.toLowerCase()
+      parts.push({node: n, from: text.length, to: text.length + low.length})
+      text += low
+    }
+    let i = 0
+    for (let at = text.indexOf(q); at >= 0; at = text.indexOf(q, at + q.length)) {
+      const end = at + q.length
+      while (parts[i].to <= at) i++
+      let j = i
+      while (parts[j].to < end) j++
+      const r = document.createRange()
+      // A letter whose lower case is longer (İ) can push an offset past its node's end.
+      r.setStart(parts[i].node, Math.min(at - parts[i].from, parts[i].node.length))
+      r.setEnd(parts[j].node, Math.min(end - parts[j].from, parts[j].node.length))
+      out.push(r)
     }
   }
   return out
@@ -40,26 +62,37 @@ const page = globalThis as unknown as {CSS?: {highlights?: Registry}; Highlight?
 const highlights = () => (page.CSS?.highlights && page.Highlight ? {reg: page.CSS.highlights, Mark: page.Highlight} : null)
 
 // Without it, each matched text node is cut into pieces with <mark>s after it, and put back whole
-// (its own text, the pieces gone) before the next search: React keeps the node it made.
+// (its own text, the pieces gone) before the next search: React keeps the node it made. A match over
+// several nodes is a mark in each. Every piece is read before any node is cut: cutting moves the
+// live Ranges.
 type Cut = {node: Text; data: string; left: string; added: Node[]}
+type Piece = {start: number; end: number; current: boolean}
 function wrap(ranges: Range[], current: number): Cut[] {
-  const byNode = new Map<Text, Range[]>()
-  ranges.forEach((r) => byNode.set(r.startContainer as Text, [...(byNode.get(r.startContainer as Text) ?? []), r]))
+  const byNode = new Map<Text, Piece[]>()
+  ranges.forEach((r, k) => {
+    const walk = document.createTreeWalker(r.commonAncestorContainer, NodeFilter.SHOW_TEXT)
+    walk.currentNode = r.startContainer
+    for (let n: Text | null = r.startContainer as Text; n; n = n === r.endContainer ? null : (walk.nextNode() as Text | null)) {
+      const start = n === r.startContainer ? r.startOffset : 0
+      const end = n === r.endContainer ? r.endOffset : n.length
+      if (end > start) byNode.set(n, [...(byNode.get(n) ?? []), {start, end, current: k === current}])
+    }
+  })
   const cuts: Cut[] = []
-  for (const [node, rs] of byNode) {
+  for (const [node, ps] of byNode) {
     const data = node.data
     const added: Node[] = []
-    let from = rs[0].startOffset
-    for (const r of rs) {
-      if (r.startOffset > from) added.push(document.createTextNode(data.slice(from, r.startOffset)))
+    let from = ps[0].start
+    for (const p of ps) {
+      if (p.start > from) added.push(document.createTextNode(data.slice(from, p.start)))
       const m = document.createElement('mark')
-      m.className = ranges.indexOf(r) === current ? 'find-mark find-current' : 'find-mark'
-      m.textContent = data.slice(r.startOffset, r.endOffset)
+      m.className = p.current ? 'find-mark find-current' : 'find-mark'
+      m.textContent = data.slice(p.start, p.end)
       added.push(m)
-      from = r.endOffset
+      from = p.end
     }
     if (from < data.length) added.push(document.createTextNode(data.slice(from)))
-    const left = data.slice(0, rs[0].startOffset)
+    const left = data.slice(0, ps[0].start)
     node.data = left
     node.after(...added)
     cuts.push({node, data, left, added})
