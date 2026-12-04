@@ -4,11 +4,13 @@
 // the mark is not drawn, the body's top padding keeps its place (mobile.css).
 // The live page passes its own address: BarkBot is a web app, so the frame holds a QR code of it
 // (qr.ts) that a phone's camera opens, and Copy link copies it; on localhost a quiet line says the
-// address opens on this computer only. A gate scene passes none: a plain white frame of the same
-// size, and Open App Store opens nothing (0005). scripts/lib/mobile-code.mjs holds both.
-import {useMemo, useState} from 'react'
+// address opens on this computer only. Copy link copies without the clipboard API too and says
+// Copied, or Could not copy, for 2 s (copied.ts). A gate scene passes none: a plain white frame of
+// the same size, and Open App Store opens nothing (0005). scripts/lib/mobile-code.mjs holds both.
+import {useMemo} from 'react'
 import {Icon} from '../Composer'
 import {qrCode} from './qr'
+import {useCopy} from './copied'
 
 function Code({address}: {address: string}) {
   const m = useMemo(() => qrCode(address), [address])
@@ -23,7 +25,7 @@ function Code({address}: {address: string}) {
 }
 
 export function GetMobile({onClose, address}: {onClose?: () => void; address?: string}) {
-  const [copied, setCopied] = useState(false)
+  const [said, copy] = useCopy()
   const local = !!address && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(address).hostname)
   return (
     <>
@@ -46,12 +48,12 @@ export function GetMobile({onClose, address}: {onClose?: () => void; address?: s
           <p>{address ? 'Scan with your camera to open BarkBot' : 'Scan with your camera to get the app'}</p>
           {/* The stand-in face runs 3 pt wide on these 27 letters at 0.12px. */}
           <span className="mobile-note" role={address ? 'status' : undefined} style={{letterSpacing: '0.009px'}}>
-            {copied ? 'Copied' : local ? 'This address opens on this computer only' : 'Works on iPhone and Android'}
+            {said ?? (local ? 'This address opens on this computer only' : 'Works on iPhone and Android')}
           </span>
         </div>
         <div className="mobile-foot">
           {address ? (
-            <button className="mobile-pill" onClick={() => void navigator.clipboard?.writeText(address).then(() => setCopied(true), () => {})}>
+            <button className="mobile-pill" onClick={() => void copy(address)}>
               <span>Copy link</span>
             </button>
           ) : (
