@@ -1,0 +1,95 @@
+// Go to bot (ours; the oracle has none): ⌘K opens a box listing every bot in rail order, the Main Bot
+// first and renamed bots by their new name. Typing narrows it by name, case-insensitive; Up and Down
+// move the highlighted row; Enter opens that bot as a tile press does; Escape or a press outside
+// closes it and gives the focus back. ⌘ and a digit stop at 9, so this is how the 14th bot is reached.
+import {useEffect, useRef, useState} from 'react'
+import type {SceneBot} from './Shell'
+
+// Not while a dialog, menu or list is open (as Rail.tsx's ⌘ and a digit).
+const BLOCKED = '[role=dialog]:not(.preview), [role=menu], [role=listbox]'
+
+export function Switcher({bots, names, onPick}: {bots: SceneBot[]; names: Record<string, string>; onPick: (id: string) => void}) {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [at, setAt] = useState(0)
+  const from = useRef<HTMLElement | null>(null)
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.isComposing || e.defaultPrevented) return
+      if (e.key.toLowerCase() !== 'k' || document.querySelector(BLOCKED)) return
+      e.preventDefault()
+      from.current = document.activeElement as HTMLElement | null
+      setQuery('')
+      setAt(0)
+      setOpen(true)
+    }
+    window.addEventListener('keydown', down)
+    return () => window.removeEventListener('keydown', down)
+  }, [])
+  // The highlighted row is kept in view as Up and Down move it; only the list scrolls (see Rail.tsx Tile).
+  useEffect(() => {
+    const l = list.current
+    const row = l?.querySelector<HTMLElement>('[aria-selected=true]')
+    if (!l || !row) return
+    if (row.offsetTop < l.scrollTop) l.scrollTop = row.offsetTop
+    else if (row.offsetTop + row.offsetHeight > l.scrollTop + l.clientHeight) l.scrollTop = row.offsetTop + row.offsetHeight - l.clientHeight
+  })
+  if (!open) return null
+  const ordered = [...bots.filter((b) => b.main), ...bots.filter((b) => !b.main)].map((b) => ({id: b.id, name: names[b.id] ?? b.name}))
+  const q = query.trim().toLowerCase()
+  const rows = ordered.filter((b) => b.name.toLowerCase().includes(q))
+  const lit = Math.min(at, rows.length - 1)
+  const close = () => {
+    setOpen(false)
+    from.current?.focus()
+  }
+  const go = (id: string) => {
+    close()
+    onPick(id)
+  }
+  return (
+    <>
+      <div className="switcher-scrim" onMouseDown={close} />
+      <div className="switcher" role="dialog" aria-modal="true" aria-label="Go to bot">
+        <input
+          className="switcher-field"
+          autoFocus
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="switcher-list"
+          aria-activedescendant={lit >= 0 ? `switcher-${lit}` : undefined}
+          aria-label="Bot name"
+          placeholder="Go to bot"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setAt(0)
+          }}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault()
+              setAt(Math.max(0, Math.min(rows.length - 1, lit + (e.key === 'ArrowDown' ? 1 : -1))))
+            } else if (e.key === 'Enter') {
+              e.preventDefault()
+              if (rows[lit]) go(rows[lit].id)
+            } else if (e.key === 'Escape') {
+              // Taken here, so Shell's Escape does not also close the details panel.
+              e.preventDefault()
+              close()
+            }
+          }}
+        />
+        <div ref={list} className="switcher-list" id="switcher-list" role="listbox" aria-label="Bots">
+          {rows.map((b, i) => (
+            <div key={b.id} id={`switcher-${i}`} className="switcher-row" role="option" aria-selected={i === lit} onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setAt(i)} onClick={() => go(b.id)}>
+              {b.name}
+            </div>
+          ))}
+          {!rows.length && <div className="switcher-none">No bot by that name</div>}
+        </div>
+      </div>
+    </>
+  )
+}

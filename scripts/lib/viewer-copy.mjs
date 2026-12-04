@@ -1,0 +1,76 @@
+// Copy image in the viewer puts the shown picture on the clipboard as PNG: a stored message with two
+// pictures, the first held at the stand-in, the second answering Barkpark's 500 (the route gives
+// 502). With navigator.clipboard.write stubbed in the page, a press on Copy image writes one
+// ClipboardItem of type image/png whose blob is a PNG, and the viewer's polite status says Copied.
+// Control: Right shows the second picture, which failed to load, and Copy image is disabled there,
+// as Download is. Before, there was no Copy image at all.
+// Run on the live page against the stand-in Barkpark (behaviour.mjs, after viewerBroken).
+import { createHash } from 'node:crypto';
+
+const NAMES = ['copy.png', 'gateway.png'];
+
+export async function viewerCopy({ check, precondition, ev, open, base, until, key, stub, click, session }) {
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  const ids = NAMES.map((n) => createHash('sha256').update(`viewer copy ${n}`).digest('hex'));
+  stub.pictures.set(`${session}/${ids[0]}`, { data: PNG.toString('base64'), media_type: 'image/png' });
+  stub.pictures.set(`${session}/${ids[1]}`, { status: 500 });
+  stub.rows = [{ seq: 1, role: 'user', source_markdown: 'a picture to copy and one that fails', attachments: ids.map((id, i) => ({ id, media_type: 'image/png', byte_size: PNG.length, url: `/v1/chat/sessions/${session}/attachments/${id}`, name: NAMES[i] })) }];
+  try {
+    await open(`${base}/`);
+    // The clipboard is stubbed: each write records its items' types and the PNG blob's size and type.
+    await ev(() => {
+      window.__copies = [];
+      const write = async (items) => {
+        const got = [];
+        for (const item of items) {
+          const types = [...item.types];
+          const blob = types.includes('image/png') ? await item.getType('image/png') : null;
+          const head = blob ? [...new Uint8Array(await blob.slice(0, 4).arrayBuffer())] : null;
+          got.push({ types, type: blob?.type ?? null, size: blob?.size ?? 0, head });
+        }
+        window.__copies.push(got);
+      };
+      Object.defineProperty(navigator, 'clipboard', { value: { write }, configurable: true });
+    });
+    const tile = () => ev(() => { const r = document.querySelector('.turn-attached .picture-tiles .tile-open')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
+    await until(tile, 30000, 'the tiles').catch(() => {});
+    const at = await tile();
+    precondition('the stored row with two pictures shows its tiles', !!at, { at });
+    if (at) await click(...at);
+    const seen = () => ev(() => {
+      const d = document.querySelector('[role=dialog].viewer');
+      if (!d) return { open: false };
+      const img = d.querySelector('.viewer-stage img');
+      const btn = d.querySelector('.viewer-actions [aria-label="Copy image"], .viewer-actions [aria-label="Copied"]');
+      const r = btn?.getBoundingClientRect();
+      return {
+        open: true,
+        caption: d.querySelector('.viewer-caption')?.textContent,
+        loaded: !!img && img.complete && img.naturalWidth > 0,
+        broken: d.querySelector('.viewer-stage')?.textContent.trim() === 'This picture could not be loaded',
+        copy: btn ? { label: btn.getAttribute('aria-label'), disabled: btn.disabled, at: [r.x + r.width / 2, r.y + r.height / 2] } : null,
+        download: d.querySelector('[aria-label="Download media"]')?.disabled ?? null,
+        said: d.querySelector('.viewer-said')?.textContent,
+        copies: window.__copies,
+      };
+    });
+    await until(async () => (await seen()).loaded, 5000, 'the first picture').catch(() => {});
+    const before = await seen();
+    precondition('the viewer is open on the first picture, loaded, with Copy image enabled', before.open && before.loaded && before.copy?.label === 'Copy image' && before.copy.disabled === false, { before });
+    await click(...before.copy.at);
+    await until(async () => (await seen()).said === 'Copied', 5000, 'Copied').catch(() => {});
+    const after = await seen();
+    const one = after.copies?.length === 1 && after.copies[0].length === 1 ? after.copies[0][0] : null;
+    check('Copy image on an opened sent picture writes one ClipboardItem of type image/png, its blob a PNG, and the status says Copied (no Copy image before)',
+      !!one && one.types.length === 1 && one.types[0] === 'image/png' && one.type === 'image/png' && one.size > 0 && JSON.stringify(one.head) === JSON.stringify([0x89, 0x50, 0x4e, 0x47]) && after.said === 'Copied' && after.copy?.label === 'Copied', { after });
+    await key('ArrowRight');
+    await until(async () => (await seen()).broken, 5000, 'the failed picture').catch(() => {});
+    const second = await seen();
+    check('control: on a picture whose route answers 502 Copy image is disabled, as Download is, and nothing more was copied',
+      second.open && second.broken && second.caption === `${NAMES[1]} · 2 / 2` && second.copy?.label === 'Copy image' && second.copy.disabled === true && second.download === true && second.copies?.length === 1, { second });
+    await key('Escape');
+  } finally {
+    stub.rows = [];
+    ids.forEach((id) => stub.pictures.delete(`${session}/${id}`));
+  }
+}

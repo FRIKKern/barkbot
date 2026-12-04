@@ -21,6 +21,8 @@
 /* The stand-in face at 600 runs 2.2 narrower over the 25 letters of the captured question (191): +0.09 a letter. */
 .qcard-q span { letter-spacing: 0.24px; }
 .qcard-q.answered span { color: var(--ink-54); }
+/* Not read on the oracle: the bot's short tag for the question, a muted chip 6 above it. */
+.qcard-tag { display: inline-block; margin: 0 0 6px; padding: 1px 8px; border-radius: 8px; background-color: var(--wash-04); color: var(--ink-66); font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.12px; }
 /* The choices: 8 around them, a row each, 40 tall and 1 apart (508, 549, 590), radius 16. */
 .qcard-rows { margin: 0; padding: 8px; display: flex; flex-direction: column; gap: 1px; }
 .ask-choice, .qcard-row { display: flex; align-items: flex-start; gap: 4px; min-height: 40px; padding: 7px; border: 1px solid transparent; border-radius: 16px; text-align: left; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; color: var(--ink); }
@@ -37,6 +39,10 @@
 .qcard .ask-buttons { margin: 0; padding: 0 16px 14px; align-items: center; }
 /* Not read on the oracle: beside a grey Send, how many questions still need a choice. */
 .ask-missing { margin: 0; font-size: 13px; line-height: 18px; color: var(--ink-54); }
+/* Not read on the oracle: an Allow or Deny answered, one row; its detail's first line muted, cut to one line. */
+.decided-box { padding: 10px 16px; }
+.decided-what { margin: 0; font-size: 14px; line-height: 20px; letter-spacing: 0.14px; color: var(--ink); }
+.decided-detail { margin: 0; font-size: 13px; line-height: 18px; color: var(--ink-54); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* What a message carries sits in a row of its own above its bubble, 2 above it (oracle-file-sent:
    card 442-514, bubble 518; -pictures-sent: tiles 398-554, bubble 558); the bubble stays round. */
@@ -83,3 +89,19 @@
 .tile-open { display: block; width: 100%; height: 100%; color: rgb(255, 255, 255); }
 .tile-open img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .tile-more { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; background-color: rgba(0, 0, 0, 0.5); color: rgba(255, 255, 255, 0.96); font-size: 22px; font-weight: 600; line-height: normal; letter-spacing: 0.22px; }
+
+/* The text reader (components/TextFile.tsx): over everything right of the rail, as the picture viewer
+   is. Its own design, no oracle state yet: the name and size on the left of a 60 bar, Copy, Download
+   and the viewer's round Close on the right; the text below in a monospace scroll, numbers in a gutter. */
+.text-reader { position: fixed; z-index: 40; top: 0; bottom: 0; left: var(--rail); right: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); }
+.reader-top { flex: none; height: 60px; padding: 0 12px 0 20px; display: flex; align-items: center; gap: 12px; border-bottom: 0.5px solid var(--wash-06); }
+.reader-title { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; }
+.reader-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: 0.14px; }
+.reader-size { flex: none; font-size: 13px; line-height: 18px; color: var(--ink-66); }
+.reader-actions { display: flex; align-items: center; gap: 8px; }
+.reader-button { height: 36px; padding: 0 14px; border-radius: 9999px; background: var(--bg-raised); border: 1px solid var(--wash-06); color: var(--ink-90); font-size: 13px; font-weight: 500; }
+.reader-text { flex: 1; min-height: 0; overflow: auto; padding: 12px 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 20px; }
+.reader-line { display: flex; min-width: max-content; }
+.reader-num { flex: none; width: 56px; padding-right: 16px; text-align: right; color: var(--ink-54); user-select: none; }
+.reader-code { white-space: pre; padding-right: 20px; }
+.reader-why { margin: auto; padding: 20px; font-size: 14px; line-height: 20px; color: var(--ink-66); text-align: center; }

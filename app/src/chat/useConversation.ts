@@ -6,6 +6,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {answerApproval, answerQuestion, sendMessage, uploadAttachment, type AttachmentRef} from './api'
 import {NOT_OWN} from './notOwn'
+import type {ToolUse} from './turns'
 
 export type Bubble = {
   key: string
@@ -23,8 +24,9 @@ export type Bubble = {
   /** Text files and PDFs sent with the message, by name and size: shown as a file card above its words.
    *  `id`: Barkpark's attachment id, so the card opens the file (a gate scene's cards have none). */
   files?: {id?: string; name: string; size: string}[]
-  /** A question the person answered, shown as its card in place of a bubble (gate scenes; the live page clears an ask once answered). */
-  answered?: {question: string; letter: string; label: string}
+  /** A question the person answered, shown as its card in place of a bubble. `decision`: an Allow or
+   *  Deny answered instead (`question` is what was asked, as "run a command"; `detail` its first line). */
+  answered?: {question: string; letter: string; label: string; decision?: 'allow' | 'deny'; detail?: string | null}
   /** When the message was written (ISO): Barkpark's inserted_at for a stored row, the page's clock for
    *  one it shows before its row comes. The transcript draws a time row by it (Transcript.tsx laterRow). */
   at?: string
@@ -32,8 +34,9 @@ export type Bubble = {
 /** The working line. `held`: the turn has started but the bot's state is not Working yet, so the
  *  row waits (the oracle's row comes with its rail's Working, not with the turn's start).
  *  `ended`: the turn is over and the line is about to leave; the status says "replied" from then,
- *  with the reply bubble (0.79.3: the same ms in all four turn traces), not when the line goes. */
-export type Working = {label: string; leaving: boolean; first: boolean; held: boolean; ended?: boolean} | null
+ *  with the reply bubble (0.79.3: the same ms in all four turn traces), not when the line goes.
+ *  `since`: when this line was made (ms); the row shows the turn's running time from 10 s on. */
+export type Working = {label: string; leaving: boolean; first: boolean; held: boolean; ended?: boolean; since: number} | null
 /** The bot's state from Barkpark's fleet stream (agent_state); null until the stream has said. */
 export type BotState = 'working' | 'blocked' | 'idle' | 'unknown' | null
 const busy = (s: BotState) => s === null || s === 'working' || s === 'blocked'
@@ -81,8 +84,10 @@ export type Question = {question: string; header: string | null; multi: boolean;
  *  stays "pending" for ever if its turn was stopped, so it is shown only while the bot's state
  *  says it is waiting on the person (blocked).
  *  `markdown`: the detail is the bot's own writing (a plan), drawn as a reply is; else it is a
- *  command, a file's text or a URL, shown as sent. */
-export type Ask = {id: string; what: string; detail: string | null; markdown?: boolean; answering: 'allow' | 'deny' | 'choice' | null; questions?: Question[]; stored?: boolean}
+ *  command, a file's text or a URL, shown as sent.
+ *  `diff`: a change to a file (Edit, MultiEdit, NotebookEdit with its old source), each edit's old
+ *  text and new text, drawn as lines taken out and put in; `detail` stays the new text. */
+export type Ask = {id: string; what: string; detail: string | null; markdown?: boolean; diff?: {old: string; new: string}[]; answering: 'allow' | 'deny' | 'choice' | null; questions?: Question[]; stored?: boolean}
 export type Answers = Record<string, string | string[]>
 // The bot's questions as it sent them; a choice given as a bare word is a label with no note.
 function questionsOf(input: Frame | undefined): Question[] {
@@ -110,11 +115,11 @@ export function askOf(id: string, tool: string, input: Frame | undefined): Ask {
   switch (tool) {
     case 'ExitPlanMode': return {...base, what: 'start on this plan', detail: text(input?.plan), markdown: true}
     case 'Write': return {...base, what: `write ${file ?? 'a file'}`, detail: text(input?.content)}
-    case 'Edit': return {...base, what: `change ${file ?? 'a file'}`, detail: text(input?.new_string)}
-    case 'NotebookEdit': return {...base, what: `change ${file ?? 'a file'}`, detail: text(input?.new_source)}
+    case 'Edit': return {...base, what: `change ${file ?? 'a file'}`, detail: text(input?.new_string), ...diffOf([input], 'old_string', 'new_string')}
+    case 'NotebookEdit': return {...base, what: `change ${file ?? 'a file'}`, detail: text(input?.new_source), ...diffOf([input], 'old_source', 'new_source')}
     case 'MultiEdit': {
       const edits = Array.isArray(input?.edits) ? (input!.edits as Frame[]) : []
-      return {...base, what: `change ${file ?? 'a file'}`, detail: text(edits.map((e) => e?.new_string).filter((v): v is string => typeof v === 'string').join('\n\n'))}
+      return {...base, what: `change ${file ?? 'a file'}`, detail: text(edits.map((e) => e?.new_string).filter((v): v is string => typeof v === 'string').join('\n\n')), ...diffOf(edits, 'old_string', 'new_string')}
     }
     case 'Bash': return {...base, what: 'run a command', detail: text(input?.command)}
     case 'WebFetch': return {...base, what: 'read a web page', detail: text(input?.url)}
@@ -127,6 +132,12 @@ export function askOf(id: string, tool: string, input: Frame | undefined): Ask {
     }
     default: return {...base, what: `use ${tool}`, detail: inputOf(input)}
   }
+}
+// Each edit that sent both its old text and its new text, so the person sees what a change takes
+// out as well as what it puts in; none sent (a NotebookEdit with no old_source): no diff.
+function diffOf(edits: (Frame | undefined)[], oldKey: string, newKey: string): {diff?: {old: string; new: string}[]} {
+  const diff = edits.flatMap((e) => (typeof e?.[oldKey] === 'string' && typeof e?.[newKey] === 'string' ? [{old: e[oldKey] as string, new: e[newKey] as string}] : []))
+  return diff.length ? {diff} : {}
 }
 // What a tool with no words of its own would get, so its ask is never approved blind: each key
 // on its own line with its value as compact JSON, 2000 characters at most.
@@ -149,6 +160,15 @@ function answeredCards(questions: Question[], answers: Record<string, unknown>):
 // Each answered card is keyed by its ask and its place, so the live answer and Barkpark's stored
 // row of it (replayed on every stream open) are one card, never two.
 const answeredBubbles = (id: string, cards: NonNullable<Bubble['answered']>[], at: string): Bubble[] => cards.map((c, i) => ({key: `answered-${id}-${i}`, role: 'assistant', text: '', answered: c, at}))
+// An Allow or Deny answered: one card keyed by its ask, so the live answer and Barkpark's stored row
+// of it (replayed on every stream open) are one card, never two.
+const decidedBubble = (ask: Ask, decision: 'allow' | 'deny', at: string): Bubble => ({
+  key: `decided-${ask.id}`,
+  role: 'assistant',
+  text: '',
+  answered: {question: ask.what, letter: '', label: '', decision, detail: ask.detail?.split('\n').find((l) => l.trim())?.trim() ?? null},
+  at,
+})
 const withNew = (all: Bubble[], more: Bubble[]) => {
   const fresh = more.filter((b) => !all.some((x) => x.key === b.key))
   return fresh.length ? [...all, ...fresh] : all
@@ -158,8 +178,9 @@ let n = 0
 const key = () => `local-${++n}`
 
 /** What goes with a message, as base64: a picture, or a text file or PDF (`file`, named by its name).
- *  `id`: a picture this conversation already stored (the picture viewer's): named by it, not stored again. */
-export type Outgoing = {data: string; name: string; file?: boolean; id?: string}
+ *  `id`: a picture this conversation already stored (the picture viewer's): named by it, not stored again; with
+ *  `file`, a text file or PDF already stored (Send again's), named by its id and name, its card saying `size`. */
+export type Outgoing = {data: string; name: string; file?: boolean; id?: string; size?: string}
 /** One stored attachment, as Barkpark answers the upload. */
 type Stored = {id: string; media_type: string; byte_size: number}
 const isPicture = (mediaType?: string) => !mediaType || mediaType.startsWith('image/')
@@ -262,10 +283,22 @@ export const barkpark: Transport = {
  *  conversation opens no fleet stream of its own; left out, it opens `transport.fleet` (Gate B). */
 export function useConversation(sessionId: string | null, transport: Transport = barkpark, fleetState?: BotState) {
   const [bubbles, setBubbles] = useState<Bubble[]>([])
+  // The tools the working line named this page's life, each with the message it answered (Activity's Turns, chat/turns.ts).
+  const [tools, setTools] = useState<ToolUse[]>([])
+  const said = useRef<Bubble[]>(bubbles)
+  said.current = bubbles
+  // A tool call is heard twice on claude's stream (its block's start, then the whole message): once by its id.
+  const used = useCallback((name: unknown, id: unknown) => {
+    if (typeof name !== 'string') return
+    const turn = [...said.current].reverse().find((b) => b.role === 'user' && !b.answered)?.key
+    if (!turn) return
+    setTools((all) => (typeof id === 'string' && all.some((t) => t.id === id) ? all : [...all, {id: typeof id === 'string' ? id : crypto.randomUUID(), name, turn}]))
+  }, [])
   const [working, setWorking] = useState<Working>(null)
   const [error, setError] = useState<string | null>(null)
+  const [failed, setFailed] = useState<string | null>(null) // a run failure's line: Send again shows beside it while it is the line
   const [ask, setAsk] = useState<Ask | null>(null)
-  const answered = useRef<{id: string; cards: NonNullable<Bubble['answered']>[]} | null>(null) // an answer given, until its card goes
+  const answered = useRef<{id: string; cards: NonNullable<Bubble['answered']>[]; decided?: Bubble; sure?: boolean} | null>(null) // an answer given, until its card goes
   const [ready, setReady] = useState(false) // the live stream is open: a send now cannot miss its run
   const [stopped, setStopped] = useState(false) // the stream gave up for good: no send can be heard until a reload
   const text = useRef<string | null>(null) // the reply block being written, not shown until it ends
@@ -283,10 +316,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
   // A new line is held while the bot is not Working; once shown it stays until the turn ends.
   const fresh = (w: Working) => !w || w.leaving
   const held = (w: Working) => (fresh(w) ? !busy(bot.current) : w!.held)
+  const since = (w: Working) => (fresh(w) ? Date.now() : w!.since)
 
   const show = useCallback((label: string) => {
     if (leave.current) clearTimeout(leave.current), (leave.current = null)
-    setWorking((w) => ({label, leaving: false, first: fresh(w), held: held(w)}))
+    setWorking((w) => ({label, leaving: false, first: fresh(w), held: held(w), since: since(w)}))
   }, [])
   // "Typing…" waits one frame: text that lands within the frame it began never shows it (the
   // oracle shows no "Typing…" for a reply that arrives whole, Gate B say-hi-2).
@@ -299,7 +333,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
   // A new model message in the same turn keeps what the line said, unless that was "Typing…".
   const resume = useCallback(() => {
     if (leave.current) clearTimeout(leave.current), (leave.current = null)
-    setWorking((w) => (w && !w.leaving && w.label !== 'Typing…' ? (w.ended ? {...w, ended: false} : w) : {label: '', leaving: false, first: fresh(w), held: held(w)}))
+    setWorking((w) => (w && !w.leaving && w.label !== 'Typing…' ? (w.ended ? {...w, ended: false} : w) : {label: '', leaving: false, first: fresh(w), held: held(w), since: since(w)}))
   }, [])
   const land = useCallback((given: Omit<Bubble, 'key'>) => {
     // A message the page shows before Barkpark's row comes is timed by the page's clock; the row's own time replaces it when it claims the bubble.
@@ -344,7 +378,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
 
   useEffect(() => {
     setBubbles([])
+    setTools([])
     setWorking(null)
+    setFailed(null)
     setAsk(null)
     answered.current = null // another conversation: an answer given in the last one stays there
     setReady(false)
@@ -362,20 +398,29 @@ export function useConversation(sessionId: string | null, transport: Transport =
     let gone = false
     let asleep = false // gave up: the browser coming back online, or the tab being shown, tries once more
     const STOPPED = 'The conversation stopped listening for replies. Reload the page to hear them.'
+    // A drop not healed within 2 s says so; the next open puts back the line it covered (a run failure
+    // said before the drop), or takes it away. A line said meanwhile stays.
+    const RECONNECTING = 'Reconnecting to the conversation… replies will show once it is back'
+    let down: ReturnType<typeof setTimeout> | undefined
+    let covered: string | null = null // the line Reconnecting replaced
     const open = () => {
       const s = (es = new EventSource(transport.events(sessionId)))
       for (const [type, f] of heard) s.addEventListener(type, f)
       s.onopen = () => {
         tries = 0
+        clearTimeout(down), (down = undefined)
         setReady(true)
         setStopped(false)
-        setError((e) => (e === STOPPED ? null : e))
+        const back = covered
+        covered = null
+        setError((e) => (e === STOPPED || e === RECONNECTING ? back : e))
       }
       s.onerror = () => {
         setReady(false)
+        if (!gone && down === undefined) down = setTimeout(() => setError((e) => { if (e !== RECONNECTING && e !== STOPPED) covered = e; return RECONNECTING }), 2000)
         if (gone || s.readyState !== EventSource.CLOSED) return
         s.close()
-        if (tries >= 5) return (asleep = true), setStopped(true), setError(STOPPED)
+        if (tries >= 5) return clearTimeout(down), (asleep = true), setStopped(true), setError(STOPPED)
         retry = setTimeout(open, 1000 * 2 ** tries++)
       }
     }
@@ -412,6 +457,13 @@ export function useConversation(sessionId: string | null, transport: Transport =
         if (cards.length) setBubbles((all) => withNew(all, answeredBubbles(meta.request_id as string, cards, at)))
         return
       }
+      // An Allow or Deny already answered: its card is back, where it was asked.
+      if ((m.role === 'approval' || m.role === 'plan') && (meta?.approval_status === 'allowed' || meta?.approval_status === 'denied') && typeof meta.request_id === 'string') {
+        const at = typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? m.inserted_at : new Date().toISOString()
+        const decided = decidedBubble(askOf(meta.request_id, String(meta.tool_name ?? 'a tool'), meta.input), meta.approval_status === 'allowed' ? 'allow' : 'deny', at)
+        setBubbles((all) => withNew(all, [decided]))
+        return setAsk((a) => (a?.stored && a.id === meta.request_id ? null : a))
+      }
       if (['approval', 'plan', 'question'].includes(m.role) && meta?.approval_status === 'pending' && typeof meta.request_id === 'string')
         setAsk((a) => (a && !a.stored ? a : {...askOf(meta.request_id, String(meta.tool_name ?? 'a tool'), meta.input), stored: true}))
     }
@@ -433,7 +485,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       if (f.type === 'stream_event') {
         const ev = f.event as Frame
         if (ev.type === 'content_block_start' && ev.content_block?.type === 'text') (text.current = ''), show('Typing…')
-        else if (ev.type === 'content_block_start' && ev.content_block?.type === 'tool_use') show(toolLabel(ev.content_block.name, undefined))
+        else if (ev.type === 'content_block_start' && ev.content_block?.type === 'tool_use') used(ev.content_block.name, ev.content_block.id), show(toolLabel(ev.content_block.name, undefined))
         else if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && text.current !== null) text.current += ev.delta.text
         else if (ev.type === 'content_block_stop' && text.current !== null) {
           const t = text.current.trim()
@@ -443,7 +495,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         return
       }
       if (f.type === 'assistant') {
-        for (const c of (f.message?.content ?? []) as Frame[]) if (c.type === 'tool_use') show(toolLabel(c.name, c.input))
+        for (const c of (f.message?.content ?? []) as Frame[]) if (c.type === 'tool_use') used(c.name, c.id), show(toolLabel(c.name, c.input))
         return
       }
       if (f.type === 'result') {
@@ -488,6 +540,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
             const was = failure
             failure = null
             setError((e) => (e === was ? null : e))
+            setFailed(null)
           }
           started = true
           return message()
@@ -515,7 +568,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         case 'item_started': {
           const it = ev.native?.params?.item
           part()
-          if (it?.type !== 'text' && typeof it?.name === 'string') show(toolLabel(it.name, it.input))
+          if (it?.type !== 'text' && typeof it?.name === 'string') used(it.name, it.id), show(toolLabel(it.name, it.input))
           return
         }
         case 'item_completed': {
@@ -532,8 +585,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
           return setAsk(askOf(String(ev.approval_id), String(ev.native?.tool_name ?? 'a tool'), ev.native?.input))
         }
         case 'control_completed':
-          // The bot's computer has the answer: the card goes, the turn goes on.
-          if (ev.native?.operation === 'answer_approval') setAsk(null)
+          // The bot's computer has the answer: the card goes, the turn goes on. An Allow or Deny
+          // given here is now sure, so its answered card takes the ask's place.
+          if (ev.native?.operation !== 'answer_approval') return
+          if (answered.current) answered.current.sure = true
+          setAsk(null)
           return
         case 'turn_completed':
         case 'turn_interrupted': {
@@ -556,6 +612,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
           setAsk(null)
           failure = typeof ev.error === 'string' ? ev.error : typeof ev.native?.error === 'string' ? ev.native.error : ev.error?.result ?? 'The run failed on the bot\'s computer'
           setError(failure)
+          setFailed(failure)
           return end()
       }
     })
@@ -576,6 +633,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     return () => {
       gone = true
       clearTimeout(retry)
+      clearTimeout(down)
       window.removeEventListener('online', wake)
       document.removeEventListener('visibilitychange', shown)
       es?.close()
@@ -585,7 +643,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       if (leave.current) clearTimeout(leave.current)
       if (typing.current !== null) cancelAnimationFrame(typing.current), (typing.current = null)
     }
-  }, [sessionId, transport, land, show, resume, typingSoon, end, outside, take])
+  }, [sessionId, transport, land, show, resume, typingSoon, end, outside, take, used])
   // The page's fleet stream says this bot's state changed.
   useEffect(() => {
     if (outside && sessionId) take(fleetState ?? null)
@@ -637,7 +695,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
         try {
           for (const o of outgoing) {
             if (o.id) {
-              e.refs.push(o.id), e.images.push(o.id), e.imageNames.push(o.name)
+              if (o.file) e.refs.push({id: o.id, name: o.name}), e.files.push({id: o.id, name: o.name, size: o.size ?? ''})
+              else e.refs.push(o.id), e.images.push(o.id), e.imageNames.push(o.name)
               continue
             }
             if (!transport.upload) throw new Error('This conversation cannot take pictures or files')
@@ -702,6 +761,17 @@ export function useConversation(sessionId: string | null, transport: Transport =
     [sessionId, transport, land],
   )
 
+  /** Send again, after a run failed: the person's last message goes once more as a new message, its pictures
+   *  and files named by their stored ids, so nothing is uploaded twice. Why it did not go is the line. */
+  const sendAgain = useCallback(async () => {
+    const last = [...shown.current].reverse().find((b) => b.role === 'user' && !b.answered)
+    if (!last) return
+    const pictures = (last.images ?? []).map((id, i): Outgoing => ({data: '', name: last.imageNames?.[i] ?? 'picture', id}))
+    const files = (last.files ?? []).flatMap((f): Outgoing[] => (f.id ? [{data: '', name: f.name, id: f.id, file: true, size: f.size}] : []))
+    const why = await send(last.text, [...pictures, ...files])
+    if (why) setError(why)
+  }, [send])
+
   // One answer per ask: the buttons lock while it is on its way, and open again if it fails. Only
   // Barkpark's 4xx (thrown) is a sure no; an `unsure` answer may have reached the bot.
   const mayHaveReached = (why: string) => `Your answer may have reached the bot (${why}). Wait for the card to go before answering again.`
@@ -711,12 +781,16 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const id = ask.id
       setAsk((a) => (a?.id === id ? {...a, answering: decision} : a))
       setError(null)
+      // Its answered card, ready for when the bot's computer confirms it (control_completed): set
+      // before the reply, since the confirmation can come over the stream first.
+      answered.current = {id, cards: [], decided: decidedBubble(ask, decision, '')}
       try {
         const r = (await transport.answer(sessionId, id, decision)) as {unsure?: string} | undefined
         if (typeof r?.unsure !== 'string') return
         setAsk((a) => (a?.id === id ? {...a, answering: null} : a))
         setError(mayHaveReached(r.unsure))
       } catch (e) {
+        if (answered.current?.id === id) answered.current = null
         setAsk((a) => (a?.id === id ? {...a, answering: null} : a))
         setError(`Your answer did not reach the bot: ${e instanceof Error ? e.message : String(e)}`)
       }
@@ -755,10 +829,16 @@ export function useConversation(sessionId: string | null, transport: Transport =
     const done = answered.current
     if (!done || ask?.id === done.id) return
     answered.current = null
+    // An Allow or Deny shows only once the bot's computer confirmed it, not when its turn ended or failed.
+    if (done.decided) {
+      if (done.sure) setBubbles((all) => withNew(all, [{...done.decided!, at: new Date().toISOString()}]))
+      return
+    }
     if (done.cards.length) setBubbles((all) => withNew(all, answeredBubbles(done.id, done.cards, new Date().toISOString())))
   }, [ask])
 
   const picture = useCallback((id: string) => (sessionId && transport.picture ? transport.picture(sessionId, id) : null), [sessionId, transport])
 
-  return {bubbles, working, botState, error, ready, stopped, send, giveBack, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
+  const retry = failed !== null && error === failed ? sendAgain : undefined
+  return {bubbles, tools, working, botState, error, ready, stopped, send, retry, giveBack, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
 }

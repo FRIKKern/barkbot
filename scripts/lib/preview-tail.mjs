@@ -8,7 +8,7 @@ export async function previewTail({ check, precondition, ev, stub, session }) {
   const rows = Array.from({ length: 60 }, (_, i) => ({ seq: i + 1, role: i % 2 ? 'assistant' : 'user', source_markdown: `Row ${i + 1}.` }));
   const kept = stub.rowsBy.get(session) ?? [];
   stub.rowsBy.set(session, rows);
-  const read = () => ev(async (id) => { const m = await import('/src/chat/previews.ts'); try { return { line: await m.lastMessage({ data: { id } }) }; } catch (e) { return { threw: String(e?.message ?? e) }; } }, session);
+  const read = () => ev(async (id) => { const m = await import('/src/chat/previews.ts'); try { return { line: (await m.lastMessage({ data: { id } })).line }; } catch (e) { return { threw: String(e?.message ?? e) }; } }, session);
   const mine = (from) => stub.rowReads.slice(from).filter((r) => r.id === session);
   const r0 = stub.rowReads.length;
   const first = await read();
