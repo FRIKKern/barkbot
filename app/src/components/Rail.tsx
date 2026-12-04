@@ -17,14 +17,17 @@ import {arrange, setRailOrder, useRailOrder} from '../chat/railOrder'
 // open: that label comes from the 0.79.2 traces of 2026-11-08 and waits for a re-record.
 // A bot with unread activity gets a dot on its face and ", Unread activity" in its name
 // (trace say-hi-2 at 5071.6 ms). Where "Main Bot" goes in that order is not captured; it stays first.
+// A bot that is not open and halts to ask (fleet state blocked) ends its label ', Waiting for you'
+// and shows a mark on its face until it is idle or working again. Not captured on the oracle.
 // Every bot is known by its id: picking, the current tile, Working and Unread. `names`: bots the
 // person renamed (details panel), by id, shown in place of their own name (rename trace: the tile
 // label follows on Enter). Two bots may share a name and stay two bots. `onRename`: the tile menu's
 // Rename (TileMenu.tsx), by the bot's id.
-export function Rail({scene, onPick, onRename, working = [], unread = [], names = {}}: {scene: Scene; onPick?: (id: string) => void; onRename?: (id: string) => void; working?: string[]; unread?: string[]; names?: Record<string, string>}) {
+export function Rail({scene, onPick, onRename, working = [], waiting = [], unread = [], names = {}}: {scene: Scene; onPick?: (id: string) => void; onRename?: (id: string) => void; working?: string[]; waiting?: string[]; unread?: string[]; names?: Record<string, string>}) {
   const shown = (b: {id: string; name: string}) => names[b.id] ?? b.name
   const active = scene.active ?? ''
-  const busy = (id: string, label: string) => [label, unread.includes(id) && 'Unread activity', working.includes(id) && id !== active && 'Working'].filter(Boolean).join(', ')
+  const asking = (id: string) => waiting.includes(id) && id !== active
+  const busy = (id: string, label: string) => [label, unread.includes(id) && 'Unread activity', working.includes(id) && id !== active && 'Working', asking(id) && 'Waiting for you'].filter(Boolean).join(', ')
   const main = scene.bots.find((b) => b.main)
   // A bot switched off in Settings > General > Bots in the rail has no tile and no ⌘ digit; its
   // unread activity shows as a dot on the account button instead (chat/hidden.ts).
@@ -96,7 +99,7 @@ export function Rail({scene, onPick, onRename, working = [], unread = [], names 
     <aside className="rail" aria-label="Bots" onKeyDown={walk}>
       <div className="rail-main">
         {main && (
-          <Tile id={main.id} shown={shown(main)} label={busy(main.id, `${shown(main)}, Main Bot`)} current={main.id === active} line={scene.previews?.[main.id]} when={scene.previewTimes?.[main.id]} working={working.includes(main.id)} onPick={onPick} onRename={onRename} unread={unread.includes(main.id)} hint={hint(0)} stop={main.id === stop}>
+          <Tile id={main.id} shown={shown(main)} label={busy(main.id, `${shown(main)}, Main Bot`)} current={main.id === active} line={scene.previews?.[main.id]} when={scene.previewTimes?.[main.id]} working={working.includes(main.id)} onPick={onPick} onRename={onRename} unread={unread.includes(main.id)} waiting={asking(main.id)} hint={hint(0)} stop={main.id === stop}>
             <span className="face face-main" />
             <span className="badge" role="img" aria-label="Main Bot" />
           </Tile>
@@ -130,7 +133,7 @@ export function Rail({scene, onPick, onRename, working = [], unread = [], names 
             }}
             onDragEnd={() => setDrag(null)}
           >
-            <Tile id={b.id} shown={shown(b)} label={busy(b.id, shown(b))} current={b.id === active} line={scene.previews?.[b.id]} when={scene.previewTimes?.[b.id]} working={working.includes(b.id)} onPick={onPick} onRename={onRename} unread={unread.includes(b.id)} hint={hint(main ? i + 1 : i)} stop={b.id === stop} looks={{shape: b.shape, colour: b.colour}}>
+            <Tile id={b.id} shown={shown(b)} label={busy(b.id, shown(b))} current={b.id === active} line={scene.previews?.[b.id]} when={scene.previewTimes?.[b.id]} working={working.includes(b.id)} onPick={onPick} onRename={onRename} unread={unread.includes(b.id)} waiting={asking(b.id)} hint={hint(main ? i + 1 : i)} stop={b.id === stop} looks={{shape: b.shape, colour: b.colour}}>
               <Face size={34} shape={b.shape} colour={b.colour} />
             </Tile>
           </div>
@@ -165,7 +168,7 @@ export function Rail({scene, onPick, onRename, working = [], unread = [], names 
 // A bot's tile; the pointer on it brings up the bot's chat preview (oracle-hover-bot-tile-2), and so
 // does the keyboard's focus (Tab into the rail, Up and Down along it); Escape hides it (useHover).
 // `when`: when its line was written (ISO); `working`: its turn runs, so the card reads Working...
-function Tile({id, shown, label, current, line, when, working, onPick, onRename, unread, hint, stop, looks, children}: {id: string; shown: string; label: string; current?: boolean; line?: string; when?: string; working?: boolean; onPick?: (id: string) => void; onRename?: (id: string) => void; unread?: boolean; hint?: string; stop?: boolean; looks?: Looks; children: ReactNode}) {
+function Tile({id, shown, label, current, line, when, working, onPick, onRename, unread, waiting, hint, stop, looks, children}: {id: string; shown: string; label: string; current?: boolean; line?: string; when?: string; working?: boolean; onPick?: (id: string) => void; onRename?: (id: string) => void; unread?: boolean; waiting?: boolean; hint?: string; stop?: boolean; looks?: Looks; children: ReactNode}) {
   const h = useHover({focus: true})
   const ref = useRef<HTMLButtonElement>(null)
   // Words waiting unsent in this bot's Prompt (chat/drafts.ts) mark its tile with a pencil and end
@@ -213,6 +216,7 @@ function Tile({id, shown, label, current, line, when, working, onPick, onRename,
       >
         {children}
         {unread && <span className="unread" role="status" aria-label="Unread activity" />}
+        {waiting && <span className="rail-waiting" aria-hidden="true" />}
         {hint && <span className="rail-hint">{hint}</span>}
         {draft && (
           <span className="rail-draft" aria-hidden="true">
