@@ -376,7 +376,7 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
             />
           )}
         </div>
-        {marking && <MarkUp img={marking} name={name} onDone={marked} />}
+        {marking && <MarkUp key={src} img={marking} src={src ?? ''} name={name} onDone={marked} />}
         {pill && <span className="viewer-zoom">{pill}</span>}
         <span className="viewer-caption">{`${name} · ${at + 1} / ${total}`}</span>
         <span className="sr-only viewer-said" role="status" aria-live="polite">{said}</span>

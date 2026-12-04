@@ -5,22 +5,28 @@
 // conversation's composer). Escape leaves mark-up first (Viewer.tsx's keys), then the viewer.
 // Command+Z (Ctrl+Z off a Mac) takes the last stroke away, Shift+Command+Z puts it back; a new stroke
 // clears what Redo could put back. Not while focus is in a text field: there the keys edit its words.
+// Strokes and what Redo could put back are kept by picture src for the page's life, so leaving
+// mark-up (Escape, a second press on Mark up) and coming back to the same picture finds the drawing
+// still there; another picture opens blank. Done, which hands the marked copy on, lets them go.
 import {useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent} from 'react'
 
 const PENS = [['Red', '#ff3b30'], ['Yellow', '#ffcc00'], ['Blue', '#0a84ff']] as const
 type Stroke = {colour: string; width: number; points: [number, number][]}
+const kept = new Map<string, {strokes: Stroke[]; undone: Stroke[]}>()
 
 /** The copy's name: the picture's name without its picture extension, then " marked.png". */
 export const markedName = (name: string) => `${name.replace(/\.(png|jpe?g|gif|webp)$/i, '') || 'image'} marked.png`
 
-export function MarkUp({img, name, onDone}: {img: HTMLImageElement; name: string; onDone: (file: File) => void}) {
+export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: string; name: string; onDone: (file: File) => void}) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const tools = useRef<HTMLDivElement>(null)
-  const strokes = useRef<Stroke[]>([])
-  const undone = useRef<Stroke[]>([])
+  const strokes = useRef<Stroke[]>(kept.get(src)?.strokes ?? [])
+  const undone = useRef<Stroke[]>(kept.get(src)?.undone ?? [])
   const drawing = useRef(false)
-  const [count, setCount] = useState(0)
-  const [redoCount, setRedoCount] = useState(0)
+  const [count, setCount] = useState(strokes.current.length)
+  const [redoCount, setRedoCount] = useState(undone.current.length)
+  // Every change to the strokes is kept for this picture (a stroke's points grow in place).
+  const keep = () => void kept.set(src, {strokes: strokes.current, undone: undone.current})
   const [pen, setPen] = useState<string>(PENS[0][1])
   const [busy, setBusy] = useState(false)
   // Where the picture is drawn, in the viewer's media area (the canvas's positioned parent).
@@ -45,6 +51,8 @@ export function MarkUp({img, name, onDone}: {img: HTMLImageElement; name: string
     }
   }, [img])
   useEffect(() => void tools.current?.querySelector<HTMLElement>('[aria-pressed=true]')?.focus(), [])
+  // Strokes kept from an earlier mark-up of this picture are drawn back at once.
+  useLayoutEffect(() => draw(), [])
   const draw = () => {
     const ctx = canvas.current?.getContext('2d')
     if (!ctx) return
@@ -71,6 +79,7 @@ export function MarkUp({img, name, onDone}: {img: HTMLImageElement; name: string
     drawing.current = true
     strokes.current = [...strokes.current, {colour: pen, width, points: [at(e)]}]
     undone.current = []
+    keep()
     setCount(strokes.current.length)
     setRedoCount(0)
     draw()
@@ -86,6 +95,7 @@ export function MarkUp({img, name, onDone}: {img: HTMLImageElement; name: string
     if (!last || busy) return
     strokes.current = strokes.current.slice(0, -1)
     undone.current = [...undone.current, last]
+    keep()
     setCount(strokes.current.length)
     setRedoCount(undone.current.length)
     draw()
@@ -95,6 +105,7 @@ export function MarkUp({img, name, onDone}: {img: HTMLImageElement; name: string
     if (!back || busy) return
     undone.current = undone.current.slice(0, -1)
     strokes.current = [...strokes.current, back]
+    keep()
     setCount(strokes.current.length)
     setRedoCount(undone.current.length)
     draw()
@@ -127,7 +138,9 @@ export function MarkUp({img, name, onDone}: {img: HTMLImageElement; name: string
     ctx?.drawImage(canvas.current, 0, 0)
     out.toBlob((blob) => {
       setBusy(false)
-      if (blob) onDone(new File([blob], markedName(name), {type: 'image/png'}))
+      if (!blob) return
+      kept.delete(src)
+      onDone(new File([blob], markedName(name), {type: 'image/png'}))
     }, 'image/png')
   }
   return (
