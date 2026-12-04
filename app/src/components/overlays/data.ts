@@ -197,15 +197,23 @@ export const labelledConnect = new Set(['1Password'])
 // dropped. The query is split into words, and an app is kept when every word is part of its name,
 // line or category, in any order, case and accents aside: 'mac' lists This Mac's apps, 'cal google'
 // Google Calendar, 'cafe' Café. All with an empty query is the capture.
-const fold = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 export function filterSections(sections: AppSection[], query: string, category: string): AppSection[] {
-  const words = fold(query).split(/\s+/).filter(Boolean)
-  const holds = (a: App) => {
-    const texts = [a.name, a.desc ?? '', a.category].map(fold)
-    return words.every((w) => texts.some((t) => t.includes(w)))
-  }
-  const keep = (a: App) => (category === 'All' || a.category === category) && (!words.length || holds(a))
+  const holds = matchWords(query)
+  const keep = (a: App) => (category === 'All' || a.category === category) && holds([a.name, a.desc ?? '', a.category])
   return sections.map((s) => ({...s, apps: s.apps.filter(keep)})).filter((s) => s.apps.length > 0)
+}
+
+// The word match Connect apps and Library's search share: true when every word of the query is part
+// of one of the texts, in any order, case and accents aside ('final readme' finds final README.md,
+// 'cafe' Café). An empty query keeps everything.
+const fold = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+export function matchWords(query: string): (texts: string[]) => boolean {
+  const words = fold(query).split(/\s+/).filter(Boolean)
+  return (texts) => {
+    if (!words.length) return true
+    const folded = texts.map(fold)
+    return words.every((w) => folded.some((t) => t.includes(w)))
+  }
 }
 
 // oracle-settings: the sections of the settings sidebar.
