@@ -24,7 +24,7 @@ export async function panelEscape({ check, precondition, ev, open, base, until, 
 
   // Control: the Library search takes its Escape; the panel stays open.
   await ev(() => [...document.querySelectorAll('aside.details [role=tab]')].find((t) => t.textContent.trim() === 'Library')?.click());
-  await until(async () => !!(await ev(() => document.querySelector('aside.details .details-head button[aria-label="Search"]'))), 3000, 'Library\'s Search').catch(() => {});
+  await until(async () => (await ev(() => !!document.querySelector('aside.details .details-head button[aria-label="Search"]'))), 3000, 'Library\'s Search').catch(() => {});
   await ev(() => document.querySelector('aside.details .details-head button[aria-label="Search"]')?.click());
   const searching = await settle((l) => l.field);
   await key('Escape');

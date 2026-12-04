@@ -1,0 +1,215 @@
+// Command+F (Ctrl+F off a Mac): a find bar over the open conversation. Typing marks every match in
+// the bubbles and answered cards (case-insensitive), the current one ringed and scrolled into view,
+// with '3 of 7' beside the field. Enter and Shift+Enter (or the bar's Down and Up) step, wrapping;
+// Escape closes it and clears the marks, and is taken, so Shell's Escape leaves the panel open.
+// A second Command+F while the bar has the focus is the browser's own find. Not drawn until opened.
+import {useEffect, useRef, useState} from 'react'
+import {Icon} from './Composer'
+
+// Where a match may be: a bubble's text and an answered card, never a button's label or the
+// screen reader's speaker name.
+const AREAS = '.transcript .bubble-text, .transcript .qcard'
+const SKIP = 'button, .sr-only'
+
+function findRanges(query: string): Range[] {
+  const q = query.toLowerCase()
+  if (!q) return []
+  const out: Range[] = []
+  for (const area of document.querySelectorAll(AREAS)) {
+    const walk = document.createTreeWalker(area, NodeFilter.SHOW_TEXT)
+    for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null) {
+      if (n.parentElement?.closest(SKIP)) continue
+      const text = n.data.toLowerCase()
+      for (let at = text.indexOf(q); at >= 0; at = text.indexOf(q, at + q.length)) {
+        const r = document.createRange()
+        r.setStart(n, at)
+        r.setEnd(n, at + q.length)
+        out.push(r)
+      }
+    }
+  }
+  return out
+}
+
+// Marks with the CSS Custom Highlight API: nothing is added to the page, so copied text and React's
+// own nodes stay as they are.
+type Registry = {set: (name: string, h: unknown) => void; delete: (name: string) => void}
+const page = globalThis as unknown as {CSS?: {highlights?: Registry}; Highlight?: new (...r: Range[]) => unknown}
+const highlights = () => (page.CSS?.highlights && page.Highlight ? {reg: page.CSS.highlights, Mark: page.Highlight} : null)
+
+// Without it, each matched text node is cut into pieces with <mark>s after it, and put back whole
+// (its own text, the pieces gone) before the next search: React keeps the node it made.
+type Cut = {node: Text; data: string; left: string; added: Node[]}
+function wrap(ranges: Range[], current: number): Cut[] {
+  const byNode = new Map<Text, Range[]>()
+  ranges.forEach((r) => byNode.set(r.startContainer as Text, [...(byNode.get(r.startContainer as Text) ?? []), r]))
+  const cuts: Cut[] = []
+  for (const [node, rs] of byNode) {
+    const data = node.data
+    const added: Node[] = []
+    let from = rs[0].startOffset
+    for (const r of rs) {
+      if (r.startOffset > from) added.push(document.createTextNode(data.slice(from, r.startOffset)))
+      const m = document.createElement('mark')
+      m.className = ranges.indexOf(r) === current ? 'find-mark find-current' : 'find-mark'
+      m.textContent = data.slice(r.startOffset, r.endOffset)
+      added.push(m)
+      from = r.endOffset
+    }
+    if (from < data.length) added.push(document.createTextNode(data.slice(from)))
+    const left = data.slice(0, rs[0].startOffset)
+    node.data = left
+    node.after(...added)
+    cuts.push({node, data, left, added})
+  }
+  return cuts
+}
+function unwrap(cuts: Cut[]) {
+  for (const c of cuts) {
+    c.added.forEach((n) => n.parentNode?.removeChild(n))
+    // A node React has written since keeps React's text.
+    if (c.node.data === c.left) c.node.data = c.data
+  }
+}
+
+export function FindBar() {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [count, setCount] = useState(0)
+  const [at, setAt] = useState(0)
+  // The page changes under the bar (a reply streaming in): each change searches again.
+  const [turn, setTurn] = useState(0)
+  const field = useRef<HTMLInputElement>(null)
+  const bar = useRef<HTMLDivElement>(null)
+  const cuts = useRef<Cut[]>([])
+  const watcher = useRef<MutationObserver | null>(null)
+  // The match last brought into view: a change in the page (turn) searches again but does not scroll.
+  const shown = useRef('')
+  const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
+
+  const close = () => {
+    setOpen(false)
+    setQuery('')
+    shown.current = ''
+  }
+  const step = (by: number) => setAt((i) => (count ? (i + by + count) % count : 0))
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      // A Command+F already taken (Settings' search) is left alone.
+      if (e.key.toLowerCase() !== 'f' || !(mac ? e.metaKey : e.ctrlKey) || e.altKey || e.shiftKey || e.isComposing || e.defaultPrevented) return
+      // A second Command+F from the bar itself: the browser's own find.
+      if (bar.current?.contains(document.activeElement)) return
+      e.preventDefault()
+      setOpen(true)
+      requestAnimationFrame(() => field.current?.select())
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [mac])
+
+  // Search, mark and bring the current match into view.
+  useEffect(() => {
+    unwrap(cuts.current)
+    cuts.current = []
+    const found = open ? findRanges(query) : []
+    setCount(found.length)
+    const i = found.length ? Math.min(at, found.length - 1) : 0
+    if (i !== at) setAt(i)
+    const hl = highlights()
+    if (hl) {
+      hl.reg.delete('find')
+      hl.reg.delete('find-current')
+      if (found.length) {
+        hl.reg.set('find', new hl.Mark(...found))
+        hl.reg.set('find-current', new hl.Mark(found[i]))
+      }
+    } else if (found.length) cuts.current = wrap(found, i)
+    // The bar's own marks are not a change to search again for.
+    watcher.current?.takeRecords()
+    const cur = found[i]
+    const which = `${query}\n${i}`
+    if (cur && shown.current !== which) {
+      shown.current = which
+      const box = cur.getBoundingClientRect()
+      const view = document.querySelector('.transcript')?.getBoundingClientRect()
+      if (!view || box.top < view.top + 60 || box.bottom > view.bottom - 80) cur.startContainer.parentElement?.scrollIntoView({block: 'center'})
+    }
+  }, [open, query, at, turn])
+
+  // Watch the transcript while the bar is open.
+  useEffect(() => {
+    const log = document.querySelector('.transcript')
+    if (!open || !log) return
+    const seen = new MutationObserver(() => setTurn((t) => t + 1))
+    seen.observe(log, {subtree: true, childList: true, characterData: true})
+    watcher.current = seen
+    return () => {
+      seen.disconnect()
+      watcher.current = null
+    }
+  }, [open])
+
+  // Gone with the bar: the marks too.
+  useEffect(
+    () => () => {
+      unwrap(cuts.current)
+      highlights()?.reg.delete('find')
+      highlights()?.reg.delete('find-current')
+    },
+    [],
+  )
+
+  if (!open) return null
+  return (
+    <div className="find-bar" role="search" aria-label="Find in conversation" ref={bar}>
+      <input
+        ref={field}
+        className="find-field"
+        autoFocus
+        aria-label="Find in conversation"
+        placeholder="Find"
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value)
+          setAt(0)
+        }}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            step(e.shiftKey ? -1 : 1)
+          }
+        }}
+      />
+      <span className="find-count" aria-live="polite">
+        {query ? (count ? `${at + 1} of ${count}` : 'No matches') : ''}
+      </span>
+      <button className="find-step" aria-label="Previous match" disabled={!count} onClick={() => step(-1)}>
+        <Icon d="M4 10l4-4 4 4" />
+      </button>
+      <button className="find-step" aria-label="Next match" disabled={!count} onClick={() => step(1)}>
+        <Icon d="M4 6l4 4 4-4" />
+      </button>
+      <EscapeTaken onEscape={close} />
+    </div>
+  )
+}
+
+// Escape while the bar is open closes it and is taken before Shell's own Escape (the panel's) sees
+// it: a capture listener runs ahead of every bubbling one. An open menu or dialog keeps its own.
+function EscapeTaken({onEscape}: {onEscape: () => void}) {
+  const fn = useRef(onEscape)
+  fn.current = onEscape
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
+      if (document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
+      e.preventDefault()
+      fn.current()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [])
+  return null
+}

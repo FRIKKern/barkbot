@@ -1,0 +1,123 @@
+// A bot tile's own menu (Rail.tsx Tile). A right-click on the tile, or Shift+F10 or the context-menu
+// key while it has the focus, opens it beside the tile in place of the browser's menu for a button:
+// Open (as a press), Open in new tab (as a Command-click), Copy link to this bot (the page's
+// /?bot=<id> address, with a short Copied note) and Rename (Shell opens the bot and puts the focus in
+// the details panel's Bot name, its text selected). Up and Down move along the rows, wrapping, Home
+// and End go to the ends, Enter or Space picks one, Escape or Tab closes it: each gives the focus back
+// to the tile, but Rename, whose field takes it. A press elsewhere closes it and leaves the focus where
+// the press put it. While it is open, Command and a digit and Shell's Escape do nothing (role=menu:
+// Rail.tsx BLOCKED, Shell.tsx). Not captured on the oracle.
+import {useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject} from 'react'
+import {createPortal} from 'react-dom'
+import {copyText} from '../chat/share'
+import {Tooltip} from './tips'
+
+type Act = 'open' | 'away' | 'copy' | 'rename'
+const ROWS: [Act, string][] = [
+  ['open', 'Open'],
+  ['away', 'Open in new tab'],
+  ['copy', 'Copy link to this bot'],
+  ['rename', 'Rename'],
+]
+
+// Spread `on` onto the tile and draw `menu` beside it; `open` while the menu shows.
+export function useTileMenu({id, name, tile, onOpen, onAway, onRename}: {id: string; name: string; tile: RefObject<HTMLButtonElement | null>; onOpen: () => void; onAway: () => void; onRename?: () => void}) {
+  const [at, setAt] = useState<{left: number; top: number} | null>(null)
+  const [note, setNote] = useState<{box: DOMRect; text: string} | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const show = () => {
+    const r = tile.current?.getBoundingClientRect()
+    if (r) setAt({left: r.right + 8, top: r.top})
+  }
+  const close = (back: boolean) => {
+    setAt(null)
+    if (back) tile.current?.focus()
+  }
+  const say = (text: string) => {
+    const box = tile.current?.getBoundingClientRect()
+    if (!box) return
+    clearTimeout(timer.current)
+    setNote({box, text})
+    timer.current = setTimeout(() => setNote(null), 1500)
+  }
+  const act = (a: Act) => {
+    close(a !== 'rename')
+    if (a === 'open') onOpen()
+    else if (a === 'away') onAway()
+    else if (a === 'rename') onRename?.()
+    else void copyText(new URL(`/?bot=${encodeURIComponent(id)}`, location.origin).href).then((ok) => say(ok ? 'Copied' : 'Could not copy'))
+  }
+  const on = {
+    onContextMenu: (e: {preventDefault: () => void}) => {
+      e.preventDefault()
+      show()
+    },
+    onKeyDown: (e: ReactKeyboardEvent<HTMLElement>) => {
+      if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return
+      e.preventDefault()
+      show()
+    },
+  }
+  const menu = (
+    <>
+      {at && <Menu at={at} name={name} onAct={act} onClose={close} />}
+      <Tooltip box={note?.box ?? null}>{note?.text}</Tooltip>
+      <span className="sr-only" role="status" aria-live="polite">
+        {note?.text}
+      </span>
+    </>
+  )
+  return {open: !!at, on, menu}
+}
+
+function Menu({at, name, onAct, onClose}: {at: {left: number; top: number}; name: string; onAct: (a: Act) => void; onClose: (back: boolean) => void}) {
+  const box = useRef<HTMLDivElement>(null)
+  // Kept 8 inside the window's bottom; the first row takes the focus.
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    el.style.top = `${Math.max(8, Math.min(at.top, window.innerHeight - 8 - el.offsetHeight))}px`
+    el.querySelector<HTMLElement>('[role=menuitem]')?.focus()
+  }, [at])
+  const shut = useRef(onClose)
+  shut.current = onClose
+  useEffect(() => {
+    const down = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) shut.current(false)
+    }
+    const off = () => shut.current(false)
+    document.addEventListener('pointerdown', down, true)
+    window.addEventListener('resize', off)
+    return () => {
+      document.removeEventListener('pointerdown', down, true)
+      window.removeEventListener('resize', off)
+    }
+  }, [])
+  const keys = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('[role=menuitem]')]
+    const i = rows.indexOf(document.activeElement as HTMLElement)
+    const last = rows.length - 1
+    const to = ({ArrowDown: i >= last ? 0 : i + 1, ArrowUp: i <= 0 ? last : i - 1, Home: 0, End: last} as Record<string, number>)[e.key]
+    if (to !== undefined) rows[to]?.focus()
+    else if (e.key === 'Enter' || e.key === ' ') {
+      if (i >= 0) onAct(ROWS[i][0])
+    } else if (e.key === 'Escape' || e.key === 'Tab') onClose(true)
+    else return
+    // Taken: Shell's Escape closes no panel, the rail's arrows move no tile.
+    e.preventDefault()
+    e.stopPropagation()
+  }
+  return createPortal(
+    <div ref={box} role="menu" tabIndex={-1} aria-label={`${name} actions`} className="pop menu tile-menu" style={{left: at.left, top: at.top}} onKeyDown={keys} onContextMenu={(e) => e.preventDefault()}>
+      {ROWS.map(([a, label]) => (
+        <div key={a} role="menuitem" tabIndex={-1} className="menu-item" onClick={() => onAct(a)} onMouseEnter={(e) => e.currentTarget.focus()}>
+          <div className="menu-label">
+            <span>{label}</span>
+          </div>
+        </div>
+      ))}
+    </div>,
+    document.body,
+  )
+}

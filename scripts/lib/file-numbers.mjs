@@ -5,6 +5,7 @@
 // The number is the page's: Barkpark is sent and keeps the names as they are.
 // Run inside the stand-in's open conversation (behaviour.mjs, after the file cards).
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { downloadAndClose } from './text-reader.mjs';
 
 export async function fileNumbers({ check, precondition, ev, open, base, until, key, stub, page, click, path, port, session }) {
   const dirs = ['a', 'b'].map((d) => path('.cache', `same-name-${port}-${d}`));
@@ -57,9 +58,11 @@ export async function fileNumbers({ check, precondition, ev, open, base, until, 
   await ev(() => { window.__opened = []; window.open = (...a) => { window.__opened.push(a); return null; }; });
   const at = await ev(() => { const r = document.querySelectorAll('.turn-attached .file-card')[1]?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
   if (at) await click(...at);
+  await until(() => ev(() => !!document.querySelector('.text-reader')), 5000, 'the reader').catch(() => {});
+  await downloadAndClose(ev);
   const opened = await ev(() => window.__opened);
   const second = (await cards())[0]?.[1] ?? null;
-  check('a press on the card "note.txt (2)" opens it at our route under the name it was sent with (name=note.txt), and the card still reads note.txt (2)',
+  check('a press on the card "note.txt (2)" opens the reader, whose Download opens it at our route under the name it was sent with (name=note.txt), and the card still reads note.txt (2)',
     opened.length === 1 && opened[0][0] === `/api/chat/${session}/attachments/${'b'.repeat(64)}?name=note.txt` && JSON.stringify(second) === JSON.stringify(['Open note.txt (2)', 'note.txt (2)']), { opened, second });
   stub.rows = [];
   dirs.forEach((d) => rmSync(d, { recursive: true, force: true }));

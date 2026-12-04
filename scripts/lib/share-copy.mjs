@@ -27,7 +27,7 @@ export async function shareCopy({ check, precondition, ev, open, base, until, st
   // Control: no stored rows, Share copies nothing.
   stub.rows = [];
   await open(`${base}/`);
-  await until(async () => !!(await ev(() => document.querySelector('header.convo-head button.share'))), 30000, 'the Share button').catch(() => {});
+  await until(async () => (await ev(() => !!document.querySelector('header.convo-head button.share'))), 30000, 'the Share button').catch(() => {});
   await stubClipboard();
   await press();
   await until(async () => (await look()).tip !== null, 3000, 'the share note').catch(() => {});
@@ -65,8 +65,8 @@ export async function shareCopy({ check, precondition, ev, open, base, until, st
     { seq: 2, role: 'question', source_markdown: 'AskUserQuestion', inserted_at: '2026-11-30T11:01:00Z', metadata: { request_id: 'q-share', tool_name: 'AskUserQuestion', approval_status: 'allowed', input: { questions: [{ question: 'Which fruit?', multiSelect: false, options: [{ label: 'apple' }, { label: 'pear' }, { label: 'plum' }] }] }, answers: { 'Which fruit?': 'pear' } } },
   ];
   await open(`${base}/`);
-  await until(async () => !!(await ev(() => document.querySelector('[aria-label="Your answer"]'))), 30000, 'the answered card').catch(() => {});
-  precondition('the answered question card is on the page', !!(await ev(() => document.querySelector('[aria-label="Your answer"]'))), {});
+  await until(async () => (await ev(() => !!document.querySelector('[aria-label="Your answer"]'))), 30000, 'the answered card').catch(() => {});
+  precondition('the answered question card is on the page', (await ev(() => !!document.querySelector('[aria-label="Your answer"]'))), {});
   await stubClipboard();
   await press();
   await until(async () => (await look()).copied?.length === 1, 3000, 'the copy').catch(() => {});
