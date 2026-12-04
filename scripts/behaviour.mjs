@@ -170,6 +170,7 @@ import { replyDeepHeadings } from './lib/reply-deep-headings.mjs';
 import { replyQuote } from './lib/reply-quote.mjs';
 import { replyQuoteBlocks } from './lib/reply-quote-blocks.mjs';
 import { replyEmphasis } from './lib/reply-emphasis.mjs';
+import { replyNestedMarks } from './lib/reply-nested-marks.mjs';
 import { replyNestedList } from './lib/reply-nested-list.mjs';
 import { replyTasks } from './lib/reply-tasks.mjs';
 import { findBar } from './lib/find-bar.mjs';
@@ -2255,6 +2256,7 @@ else {
   if (want('reply-quote')) await retry(() => replyQuote({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-quote-blocks')) await retry(() => replyQuoteBlocks({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-emphasis')) await retry(() => replyEmphasis({ check, precondition, ev, open, base, until, stub }));
+  if (want('reply-nested-marks')) await retry(() => replyNestedMarks({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-nested-list')) await retry(() => replyNestedList({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-tasks')) await retry(() => replyTasks({ check, precondition, ev, open, base, until, stub }));
   if (want('find-bar')) await retry(() => findBar({ check, precondition, ev, open, base, until, stub, key, page }));
