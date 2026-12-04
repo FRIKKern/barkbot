@@ -45,6 +45,8 @@
    tile is scrolled out of sight, over the tiles, centred in the rail. Not captured on the oracle. */
 .rail-edge { position: absolute; z-index: 2; left: 50%; transform: translateX(-50%); padding: 2px 6px; border-radius: 9999px; background: var(--unread); color: #fff; font-size: 10px; font-weight: 500; line-height: 14px; white-space: nowrap; box-shadow: 0 0 0 2px var(--bg-rail); }
 .rail-edge:focus-visible { outline: 2px solid var(--ink-90); outline-offset: 2px; }
+/* Waiting above / Waiting below: the same pill in the waiting mark's orange (.rail-waiting), dark words. */
+.rail-edge-waiting { background: var(--badge); color: rgb(0 0 0 / 0.88); }
 
 /* A bot tile's own menu (TileMenu.tsx): 8 right of the tile, its top at the tile's, rows as the other
    menus draw theirs (overlays.css .menu). The row under the pointer or the focus is washed. Not captured. */
