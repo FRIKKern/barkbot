@@ -133,7 +133,16 @@ const HEAD = /^\s*(#{1,6}) +(.*?)\s*$/
 const HR = /^\s*(-{3,}|\*{3,})\s*$/
 // A run of "> " lines (or a bare ">") is one quote, its lines kept without the marks; a ">" mid-line stays text.
 const QUOTE = /^\s*>(?: (.*))?$/
-const cells = (line: string) => line.trim().slice(1, -1).split('|').map((c) => c.trim())
+// A row parts at its pipes, but not at one inside a `code` span or after a backslash; "\|" shows as "|".
+const PIECE = /(`+).+?\1(?!`)|\\.|[^|]|\|/g
+const cells = (line: string) => {
+  const out = ['']
+  for (const [piece] of line.trim().slice(1, -1).matchAll(PIECE)) {
+    if (piece === '|') out.push('')
+    else out[out.length - 1] += piece
+  }
+  return out.map((c) => c.replace(/\\\|/g, '|').trim())
+}
 // Paragraphs part at a blank line; a run of "- " or "1. " lines is a list; a ``` fence keeps its lines.
 export function blocks(text: string): Block[] {
   const out: Block[] = []
