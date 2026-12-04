@@ -244,6 +244,7 @@ import { removeUndo } from './lib/remove-undo.mjs';
 import { viewerEnds } from './lib/viewer-ends.mjs';
 import { viewerMarkup } from './lib/viewer-markup.mjs';
 import { markupUndoKeys } from './lib/markup-undo-keys.mjs';
+import { markupKept } from './lib/markup-kept.mjs';
 import { viewerAnnounce } from './lib/viewer-announce.mjs';
 import { waitingFileOpen } from './lib/waiting-file-open.mjs';
 import { dropAnywhere } from './lib/drop-anywhere.mjs';
@@ -2278,6 +2279,7 @@ else {
   if (want('viewer-ends')) await retry(() => viewerEnds({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('viewer-markup')) await retry(() => viewerMarkup({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('markup-undo-keys')) await retry(() => markupUndoKeys({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
+  if (want('markup-kept')) await retry(() => markupKept({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('viewer-broken')) await retry(() => viewerBroken({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
   if (want('viewer-copy')) await retry(() => viewerCopy({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
   if (want('viewer-copy-refused')) await retry(() => viewerCopyRefused({ check, precondition, ev, open, base, until, wait, stub, click, session: SESSION }));
