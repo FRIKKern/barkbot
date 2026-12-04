@@ -132,6 +132,7 @@ import { dictateMarks } from './lib/dictate-marks.mjs';
 import { dictateMoreMarks } from './lib/dictate-more-marks.mjs';
 import { voiceErrors } from './lib/voice-errors.mjs';
 import { micTest } from './lib/mic-test.mjs';
+import { micName } from './lib/mic-name.mjs';
 import { voicePreview } from './lib/voice-preview.mjs';
 import { voicePlaying } from './lib/voice-playing.mjs';
 import { speedReplay } from './lib/speed-replay.mjs';
@@ -3911,6 +3912,9 @@ else {
 
   console.log('Behaviour · Settings > General\'s Microphone Test shows a moving bar and says if the microphone is heard or refused (a stand-in getUserMedia, the live page)');
   if (want('mic-test')) await retry(() => micTest({ check, precondition, ev, open, base, click, wait, until, stub, host }));
+
+  console.log('Behaviour · Settings > General\'s Microphone row names the input Test heard, System Default (<name>), and stays System Default when refused (a stand-in getUserMedia, the live page)');
+  await micName({ check, precondition, ev, open, base, click, wait, until, stub, host });
 
   console.log('Behaviour · Start voice input listens in the Voice chat card\'s language (a fake recognizer, the live page)');
   if (want('voice-language')) await retry(() => voiceLanguage({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore }));
