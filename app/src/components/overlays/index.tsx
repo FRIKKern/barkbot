@@ -70,9 +70,9 @@ const overlays: Record<string, Render> = {
   // Permissions' Open apps: Settings gives way to Connect apps (go), whose close gives focus back to
   // what had it before Settings opened.
   // A scene can open Settings on another page (oracle-settings-computer, ...); the tabs switch it.
-  'settings-computer': ({scene, close, go}) => <Settings page="Computer" seen={scene?.seen} computerName={scene?.computerName} computer={scene?.computer} prefs={scene?.prefs} onPref={scene?.onPref} onClose={close} onApps={() => go('connect-apps')} />,
-  'settings-permissions': ({scene, close, go}) => <Settings page="Permissions" seen={scene?.seen} computerName={scene?.computerName} computer={scene?.computer} prefs={scene?.prefs} onPref={scene?.onPref} onClose={close} onApps={() => go('connect-apps')} />,
-  'settings-updates': ({scene, close, go}) => <Settings page="Updates" seen={scene?.seen} computerName={scene?.computerName} computer={scene?.computer} prefs={scene?.prefs} onPref={scene?.onPref} onClose={close} onApps={() => go('connect-apps')} />,
+  'settings-computer': ({scene, close, go}) => <Settings page="Computer" seen={scene?.seen} computerName={scene?.computerName} computer={scene?.computer} bots={scene?.bots} prefs={scene?.prefs} onPref={scene?.onPref} onClose={close} onApps={() => go('connect-apps')} />,
+  'settings-permissions': ({scene, close, go}) => <Settings page="Permissions" seen={scene?.seen} computerName={scene?.computerName} computer={scene?.computer} bots={scene?.bots} prefs={scene?.prefs} onPref={scene?.onPref} onClose={close} onApps={() => go('connect-apps')} />,
+  'settings-updates': ({scene, close, go}) => <Settings page="Updates" seen={scene?.seen} computerName={scene?.computerName} computer={scene?.computer} bots={scene?.bots} prefs={scene?.prefs} onPref={scene?.onPref} onClose={close} onApps={() => go('connect-apps')} />,
 }
 
 const modals = new Set(['new-bot-dialog', 'connect-apps', 'get-mobile', 'shortcuts', 'settings', 'settings-computer', 'settings-permissions', 'settings-updates'])

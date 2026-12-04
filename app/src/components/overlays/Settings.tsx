@@ -10,6 +10,7 @@ import {SETTINGS, fit} from './fit'
 import {Bar, GroupHead, PlainRow, Select, SettingRow, Switch, SwitchState, chevronDown, info, x} from './SettingsParts'
 import {MicTest} from './MicTest'
 import {RailBots} from './RailBots'
+import {arrange, useRailOrder} from '../../chat/railOrder'
 import {pages, type PageProps} from './SettingsPages'
 import type {Prefs} from '../../chat/settings'
 import type {SceneBot} from '../Shell'
@@ -55,7 +56,8 @@ const sectionIcons: Record<string, string> = {
 
 // Search settings (live page only): the rows each page draws, by the label it draws, in page order.
 // scripts/lib/settings-search.mjs reads every page's drawn rows on the live page and fails on a row
-// missing here (Text size was, #650), so a new row goes in this list too.
+// missing here (Text size was, #650), so a new row goes in this list too. General's Bots in the rail
+// rows (RailBots) are the bots' own, so they join General's at search time, by name, in rail order.
 const settingsRows: [string, string[]][] = [
   ['General', ['Theme', 'Accent', 'Language', 'Text size', 'Check spelling while typing', 'Send with ⌘↵', 'Microphone', 'Desktop notifications']],
   ['Computer', ['Execution on this computer', 'Route traffic through this computer', 'Read texts', 'Send texts', "Update Bot's computer", "Reset Bot's Computer"]],
@@ -64,9 +66,10 @@ const settingsRows: [string, string[]][] = [
 ]
 // Case and accents do not count: "resume" finds "Résumé".
 const fold = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-const matching = (q: string) => {
+const matching = (q: string, railRows: string[]) => {
   const want = fold(q.trim())
-  return want ? settingsRows.flatMap(([page, labels]) => labels.filter((l) => fold(l).includes(want)).map((label) => ({page, label}))) : []
+  const rows = railRows.length ? settingsRows.map(([page, labels]): [string, string[]] => [page, page === 'General' ? [...labels, ...railRows] : labels]) : settingsRows
+  return want ? rows.flatMap(([page, labels]) => labels.filter((l) => fold(l).includes(want)).map((label) => ({page, label}))) : []
 }
 // The row a page draws for a label, and its control (the row itself when it has none, as a blocked
 // Desktop notifications); in a radio group (Text size) the picked radio, its one Tab stop.
@@ -268,9 +271,10 @@ export function Settings({page, seen, computerName, computer, bots, prefs, onPre
   const field = useRef<HTMLInputElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const listId = useId()
-  const hits = matching(query)
-  const active = hits.length ? Math.min(at, hits.length - 1) : -1
   const live = !!onPref
+  const order = useRailOrder()
+  const hits = matching(query, live && bots ? arrange(bots.filter((b) => !b.main), order).map((b) => b.name) : [])
+  const active = hits.length ? Math.min(at, hits.length - 1) : -1
   const pick = (hit: {page: string; label: string}) => {
     setQuery('')
     setSection(hit.page)
@@ -349,7 +353,7 @@ export function Settings({page, seen, computerName, computer, bots, prefs, onPre
             {live && query.trim() ? (
               <div id={listId} role="listbox" aria-label="Matching settings" className="set-hits">
                 {hits.length ? hits.map((h, i) => (
-                  <div key={`${h.page}:${h.label}`} id={`${listId}-${i}`} role="option" aria-selected={i === active} className="set-hit" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(h)}>
+                  <div key={`${h.page}:${h.label}:${i}`} id={`${listId}-${i}`} role="option" aria-selected={i === active} className="set-hit" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(h)}>
                     {h.label} · {h.page}
                   </div>
                 )) : <p className="set-nohits">No settings match</p>}
