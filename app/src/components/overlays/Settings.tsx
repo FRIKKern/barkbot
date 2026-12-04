@@ -54,8 +54,10 @@ const sectionIcons: Record<string, string> = {
 }
 
 // Search settings (live page only): the rows each page draws, by the label it draws, in page order.
+// scripts/lib/settings-search.mjs reads every page's drawn rows on the live page and fails on a row
+// missing here (Text size was, #650), so a new row goes in this list too.
 const settingsRows: [string, string[]][] = [
-  ['General', ['Theme', 'Accent', 'Language', 'Check spelling while typing', 'Send with ⌘↵', 'Microphone', 'Desktop notifications']],
+  ['General', ['Theme', 'Accent', 'Language', 'Text size', 'Check spelling while typing', 'Send with ⌘↵', 'Microphone', 'Desktop notifications']],
   ['Computer', ['Execution on this computer', 'Route traffic through this computer', 'Read texts', 'Send texts', "Update Bot's computer", "Reset Bot's Computer"]],
   ['Permissions', ['Approvals', 'App permissions']],
   ['Updates', ['Automatic updates', 'Version']],
@@ -67,12 +69,13 @@ const matching = (q: string) => {
   return want ? settingsRows.flatMap(([page, labels]) => labels.filter((l) => fold(l).includes(want)).map((label) => ({page, label}))) : []
 }
 // The row a page draws for a label, and its control (the row itself when it has none, as a blocked
-// Desktop notifications).
+// Desktop notifications); in a radio group (Text size) the picked radio, its one Tab stop.
 function rowControl(body: HTMLElement, label: string) {
   const name = [...body.querySelectorAll('.set-label span, .set-plabel span')].find((s) => s.firstChild?.textContent?.trim() === label)
   const row = name?.closest<HTMLElement>('.set-row, .set-drow, .set-prow')
   if (!row) return null
-  const control = row.children.length > 1 ? row.children[row.children.length - 1].querySelector<HTMLElement>('button, [role=combobox], input') : null
+  const end = row.children.length > 1 ? row.children[row.children.length - 1] : null
+  const control = end?.querySelector<HTMLElement>('[role=radio][aria-checked=true]') ?? end?.querySelector<HTMLElement>('button, [role=combobox], input') ?? null
   return {row, control}
 }
 

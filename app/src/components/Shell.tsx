@@ -101,11 +101,12 @@ let keptWidth: number | undefined
 // `library`: the open conversation's bubbles and picture route, which the Library tab lists (the live
 // page's; a gate scene gives none, so its Library stays empty as captured), and the tools its turns
 // used while the page was open (Activity's Turns).
+// `waitingBots`: ids of bots that are not open and halt to ask (the fleet stream says blocked).
 // `unreadBots`: ids of bots the page itself marks unread; Shell adds its own by the oracle's rule
 // (useUnread below).
 // `onSendAbout`: sends words about the picture open in the viewer (its id and name); answers why
 // not, as a send does. Without it (gate scenes) the viewer's box is drawn only, as captured.
-export function Shell({scene: start, transcript, composer, onSendAbout, onPickBot, onRenameBot, onSaveLook, onVoice, onCreateBot, workingBots = [], unreadBots = [], picked: pageActive, library, keepWidth}: {scene: Scene; keepWidth?: boolean; library?: {bubbles: Bubble[]; picture?: (id: string) => string | null; tools?: ToolUse[]}; transcript?: ReactNode; composer?: ReactNode; onSendAbout?: (text: string, id: string, name: string) => Promise<string | null>; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onSaveLook?: (id: string, field: LookField, value: string) => Promise<unknown>; onVoice?: (id: string, field: VoiceField, value: string | number, now: Voice) => void; onCreateBot?: CreateBot; workingBots?: string[]; unreadBots?: string[]}) {
+export function Shell({scene: start, transcript, composer, onSendAbout, onPickBot, onRenameBot, onSaveLook, onVoice, onCreateBot, workingBots = [], waitingBots = [], unreadBots = [], picked: pageActive, library, keepWidth}: {scene: Scene; keepWidth?: boolean; library?: {bubbles: Bubble[]; picture?: (id: string) => string | null; tools?: ToolUse[]}; transcript?: ReactNode; composer?: ReactNode; onSendAbout?: (text: string, id: string, name: string) => Promise<string | null>; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onSaveLook?: (id: string, field: LookField, value: string) => Promise<unknown>; onVoice?: (id: string, field: VoiceField, value: string | number, now: Voice) => void; onCreateBot?: CreateBot; workingBots?: string[]; waitingBots?: string[]; unreadBots?: string[]}) {
   // A pick remounts this Shell with the scene's panelOpen; the open or closed choice made on this
   // page wins over it until the page is loaded again (keptPanel, set wherever `wanted` changes).
   const [wanted, setWantedState] = useState(() => keptPanel ?? start.panelOpen)
@@ -335,7 +336,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   return (
     <OpenViewer.Provider value={setViewing}>
       <div className="app" data-panel={panelOpen ? 'open' : 'closed'} data-narrow-open={narrow && narrowOpen ? '' : undefined} data-viewing={viewing ? '' : undefined} data-sizing={sizing ? '' : undefined} data-rail-open={railOpen ? '' : undefined} style={width === PANEL_WIDTH.start ? undefined : ({'--details': `${width}px`} as CSSProperties)}>
-        <Rail scene={scene} onPick={pick} onRename={renameFrom} working={workingBots} unread={allUnread} names={names} />
+        <Rail scene={scene} onPick={pick} onRename={renameFrom} working={workingBots} waiting={waitingBots} unread={allUnread} names={names} />
         <div className="rail-scrim" onClick={closeRail} />
 
         {/* The transcript (Transcript.tsx) is the oracle's role=log, named "Conversation transcript" and
