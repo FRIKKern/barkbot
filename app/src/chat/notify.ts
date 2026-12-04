@@ -1,6 +1,6 @@
 // A reply that lands while BarkBot is in the background shows a desktop notification: the bot's
 // name over the reply's first line (an ask the bot halts on: '<bot> is waiting for you'); a click
-// brings the tab forward on that bot. Permission is asked once, on the person's first send (never on load). Denied, or no Notification API: nothing happens.
+// brings the tab forward on that bot. Permission is asked once, on the person's first send or on switching Desktop notifications on in Settings (never on load). Denied, or no Notification API: nothing happens.
 import {oneLine, plainText} from './previews'
 
 // Read when called, not at load: the API may be missing (an older browser, a server render).
@@ -8,15 +8,24 @@ const api = () => (typeof Notification === 'undefined' ? null : Notification)
 
 let asked = false
 
-/** Asks for permission once per page, from a send (a press or Enter: browsers want a gesture). */
-export function askToNotify() {
+/** The browser's answer so far: granted, denied or default (not asked, or the prompt dismissed); null with no API. */
+export const notifyPermission = () => api()?.permission ?? null
+
+/** Asks for permission once per page, from a gesture (a send, or Desktop notifications switched on in
+ *  Settings: browsers want one). Settles once the browser has answered (at once when nothing is asked). */
+export function askToNotify(): Promise<void> {
   const N = api()
-  if (asked || !N || N.permission !== 'default') return
+  if (asked || !N || N.permission !== 'default') return Promise.resolve()
   asked = true
   try {
-    // An older Safari answers by callback and returns nothing: either way the answer is not needed here.
-    void Promise.resolve(N.requestPermission()).catch(() => {})
-  } catch {}
+    // An older Safari answers by callback and returns nothing: the answer is read from permission after.
+    return Promise.resolve(N.requestPermission()).then(
+      () => {},
+      () => {},
+    )
+  } catch {
+    return Promise.resolve()
+  }
 }
 
 // The open notification of each bot, by tag (the bot's id: two bots may share a name). A newer one of the same tag replaces the older (the

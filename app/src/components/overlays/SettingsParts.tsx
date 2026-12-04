@@ -158,12 +158,17 @@ export function Select({label, value, options, onPick}: {label: string; value: s
 // dialog around it a switch keeps its own.
 export const SwitchState = createContext<{flipped: Record<string, boolean>; flip: (label: string, on: boolean) => void} | null>(null)
 
-export function Switch({label, on = true}: {label: string; on?: boolean}) {
+export function Switch({label, on = true, onFlip}: {label: string; on?: boolean; onFlip?: (on: boolean) => void}) {
   const kept = useContext(SwitchState)
   const [own, setOwn] = useState(on)
   const checked = kept ? (kept.flipped[label] ?? on) : own
+  const flip = () => {
+    if (kept) kept.flip(label, !checked)
+    else setOwn(!checked)
+    onFlip?.(!checked)
+  }
   return (
-    <button role="switch" aria-checked={checked} aria-label={label} className="set-switch" onClick={() => (kept ? kept.flip(label, !checked) : setOwn(!checked))}>
+    <button role="switch" aria-checked={checked} aria-label={label} className="set-switch" onClick={flip}>
       <span />
     </button>
   )
