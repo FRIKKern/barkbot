@@ -8,6 +8,7 @@ import {RailEdges} from './railEdges'
 import {useTileMenu} from './TileMenu'
 import {useHidden} from '../chat/hidden'
 import {useHasWords} from '../chat/drafts'
+import {useMuted} from '../chat/mute'
 import {arrange, setRailOrder, useRailOrder} from '../chat/railOrder'
 
 // A working bot's tile says so in its name, last: "Oracle, Working", "Oracle, Unread activity,
@@ -22,12 +23,15 @@ import {arrange, setRailOrder, useRailOrder} from '../chat/railOrder'
 // Every bot is known by its id: picking, the current tile, Working and Unread. `names`: bots the
 // person renamed (details panel), by id, shown in place of their own name (rename trace: the tile
 // label follows on Enter). Two bots may share a name and stay two bots. `onRename`: the tile menu's
-// Rename (TileMenu.tsx), by the bot's id.
+// Rename (TileMenu.tsx), by the bot's id. A bot whose desktop alerts are off in this browser
+// (chat/mute.ts: its Activity tab or its tile menu) ends its label ', Alerts off' and shows a
+// struck-out bell at its face's top-left. Not captured on the oracle.
 export function Rail({scene, onPick, onRename, working = [], waiting = [], unread = [], names = {}}: {scene: Scene; onPick?: (id: string) => void; onRename?: (id: string) => void; working?: string[]; waiting?: string[]; unread?: string[]; names?: Record<string, string>}) {
   const shown = (b: {id: string; name: string}) => names[b.id] ?? b.name
   const active = scene.active ?? ''
   const asking = (id: string) => waiting.includes(id) && id !== active
-  const busy = (id: string, label: string) => [label, unread.includes(id) && 'Unread activity', working.includes(id) && id !== active && 'Working', asking(id) && 'Waiting for you'].filter(Boolean).join(', ')
+  const muted = useMuted()
+  const busy = (id: string, label: string) => [label, unread.includes(id) && 'Unread activity', working.includes(id) && id !== active && 'Working', asking(id) && 'Waiting for you', muted.includes(id) && 'Alerts off'].filter(Boolean).join(', ')
   const main = scene.bots.find((b) => b.main)
   // A bot switched off in Settings > General > Bots in the rail has no tile and no ⌘ digit; its
   // unread activity shows as a dot on the account button instead (chat/hidden.ts).
@@ -99,7 +103,7 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
     <aside className="rail" aria-label="Bots" onKeyDown={walk}>
       <div className="rail-main">
         {main && (
-          <Tile id={main.id} shown={shown(main)} label={busy(main.id, `${shown(main)}, Main Bot`)} current={main.id === active} line={scene.previews?.[main.id]} when={scene.previewTimes?.[main.id]} working={working.includes(main.id)} onPick={onPick} onRename={onRename} unread={unread.includes(main.id)} waiting={asking(main.id)} hint={hint(0)} stop={main.id === stop}>
+          <Tile id={main.id} shown={shown(main)} label={busy(main.id, `${shown(main)}, Main Bot`)} current={main.id === active} line={scene.previews?.[main.id]} when={scene.previewTimes?.[main.id]} working={working.includes(main.id)} onPick={onPick} onRename={onRename} unread={unread.includes(main.id)} waiting={asking(main.id)} muted={muted.includes(main.id)} hint={hint(0)} stop={main.id === stop}>
             <span className="face face-main" />
             <span className="badge" role="img" aria-label="Main Bot" />
           </Tile>
@@ -133,7 +137,7 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
             }}
             onDragEnd={() => setDrag(null)}
           >
-            <Tile id={b.id} shown={shown(b)} label={busy(b.id, shown(b))} current={b.id === active} line={scene.previews?.[b.id]} when={scene.previewTimes?.[b.id]} working={working.includes(b.id)} onPick={onPick} onRename={onRename} unread={unread.includes(b.id)} waiting={asking(b.id)} hint={hint(main ? i + 1 : i)} stop={b.id === stop} looks={{shape: b.shape, colour: b.colour}}>
+            <Tile id={b.id} shown={shown(b)} label={busy(b.id, shown(b))} current={b.id === active} line={scene.previews?.[b.id]} when={scene.previewTimes?.[b.id]} working={working.includes(b.id)} onPick={onPick} onRename={onRename} unread={unread.includes(b.id)} waiting={asking(b.id)} muted={muted.includes(b.id)} hint={hint(main ? i + 1 : i)} stop={b.id === stop} looks={{shape: b.shape, colour: b.colour}}>
               <Face size={34} shape={b.shape} colour={b.colour} />
             </Tile>
           </div>
@@ -168,7 +172,7 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
 // A bot's tile; the pointer on it brings up the bot's chat preview (oracle-hover-bot-tile-2), and so
 // does the keyboard's focus (Tab into the rail, Up and Down along it); Escape hides it (useHover).
 // `when`: when its line was written (ISO); `working`: its turn runs, so the card reads Working...
-function Tile({id, shown, label, current, line, when, working, onPick, onRename, unread, waiting, hint, stop, looks, children}: {id: string; shown: string; label: string; current?: boolean; line?: string; when?: string; working?: boolean; onPick?: (id: string) => void; onRename?: (id: string) => void; unread?: boolean; waiting?: boolean; hint?: string; stop?: boolean; looks?: Looks; children: ReactNode}) {
+function Tile({id, shown, label, current, line, when, working, onPick, onRename, unread, waiting, muted, hint, stop, looks, children}: {id: string; shown: string; label: string; current?: boolean; line?: string; when?: string; working?: boolean; onPick?: (id: string) => void; onRename?: (id: string) => void; unread?: boolean; waiting?: boolean; muted?: boolean; hint?: string; stop?: boolean; looks?: Looks; children: ReactNode}) {
   const h = useHover({focus: true})
   const ref = useRef<HTMLButtonElement>(null)
   // Words waiting unsent in this bot's Prompt (chat/drafts.ts) mark its tile with a pencil and end
@@ -192,7 +196,7 @@ function Tile({id, shown, label, current, line, when, working, onPick, onRename,
   const away = () => window.open(`/?bot=${encodeURIComponent(id)}`, '_blank', 'noopener')
   // A right-click, Shift+F10 or the context-menu key opens the tile's own menu (TileMenu.tsx); the
   // chat preview stays hidden while it shows, as both would sit beside the tile.
-  const menu = useTileMenu({id, name: shown, tile: ref, onOpen: () => onPick?.(id), onAway: away, onRename: onRename && (() => onRename(id))})
+  const menu = useTileMenu({id, name: shown, muted, tile: ref, onOpen: () => onPick?.(id), onAway: away, onRename: onRename && (() => onRename(id))})
   return (
     <>
       <button
@@ -217,6 +221,13 @@ function Tile({id, shown, label, current, line, when, working, onPick, onRename,
         {children}
         {unread && <span className="unread" role="status" aria-label="Unread activity" />}
         {waiting && <span className="rail-waiting" aria-hidden="true" />}
+        {muted && (
+          <span className="rail-muted" aria-hidden="true">
+            <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 11.5V7.5a4 4 0 0 1 6.5-3.1M12 7v4.5l1 1H5.5M6.8 14h2.4M2.5 2.5l11 11" />
+            </svg>
+          </span>
+        )}
         {hint && <span className="rail-hint">{hint}</span>}
         {draft && (
           <span className="rail-draft" aria-hidden="true">

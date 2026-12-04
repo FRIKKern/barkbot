@@ -36,7 +36,7 @@ export async function botMute({ check, precondition, ev, open, base, until, wait
     stub.rowsBy.set(bot.session, [...rows, { ...rows.at(-1), seq: Math.max(...rows.map((r) => r.seq)) + 1, role: 'assistant', source_markdown: words }]);
     const r0 = reads(bot);
     flip(bot.session, 'working');
-    await until(async () => (await live()).tiles.includes(`${bot.name}, Working`), 5000, `${bot.name}'s Working`).catch(() => {});
+    await until(async () => (await live()).tiles.some((t) => t.startsWith(`${bot.name}, Working`)), 5000, `${bot.name}'s Working`).catch(() => {});
     flip(bot.session, 'idle');
     await until(async () => reads(bot) > r0, 5000, `${bot.name}'s line read again`).catch(() => {});
     await wait(500);
