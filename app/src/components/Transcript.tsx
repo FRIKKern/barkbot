@@ -120,10 +120,12 @@ function Inline({text, inLink = false}: {text: string; inLink?: boolean}) {
   )
 }
 
-type Block = {kind: 'p'; text: string} | {kind: 'pre'; text: string; lang?: string} | {kind: 'h'; level: 1 | 2 | 3 | 4 | 5 | 6; text: string} | {kind: 'hr'} | {kind: 'quote'; text: string} | List | {kind: 'table'; head: string[]; rows: string[][]; align: Align[]}
+type Pre = {kind: 'pre'; text: string; lang?: string}
+type Block = {kind: 'p'; text: string} | Pre | {kind: 'h'; level: 1 | 2 | 3 | 4 | 5 | 6; text: string} | {kind: 'hr'} | {kind: 'quote'; text: string} | List | {kind: 'table'; head: string[]; rows: string[][]; align: Align[]}
 // A list item holds its words and the lists indented under it ("1. step" then "   - detail");
-// a "- [ ] " or "- [x] " item is a task, open or done ("[ ]" anywhere else stays text).
-type List = {kind: 'ul' | 'ol'; start: number; items: {text: string; lists: List[]; done?: boolean}[]}
+// a "- [ ] " or "- [x] " item is a task, open or done ("[ ]" anywhere else stays text). A ``` fence
+// indented under an item ("1. Install:" then "   ```sh") is that item's code block, kept in order with its lists.
+type List = {kind: 'ul' | 'ol'; start: number; items: {text: string; lists: (List | Pre)[]; done?: boolean}[]}
 const ITEM = {ul: /^\s*[-*+] (.*)$/, ol: /^\s*(\d+)[.)] (.*)$/}
 const TASK = /^\[([ xX])\] (.*)$/
 // A table: "| a | b |" lines, the first with a "|---|---|" line under it; without that line they stay text.
@@ -172,7 +174,11 @@ export function blocks(text: string): Block[] {
       continue
     }
     para = null
-    if (kind !== 'ul' && kind !== 'ol' && kind !== 'gap') open = []
+    // An indented fence belongs to the deepest open item it sits further in than; the lists under that item close.
+    const fence = kind === 'pre' ? /^\s*/.exec(line)![0].length : 0
+    const nest = fence > 0 ? [...open].reverse().find((o) => o.indent < fence) : undefined
+    if (nest) open = open.slice(0, open.indexOf(nest) + 1)
+    else if (kind !== 'ul' && kind !== 'ol' && kind !== 'gap') open = []
     if (kind === 'h') {
       const m = HEAD.exec(line)!
       out.push({kind: 'h', level: m[1].length as 1 | 2 | 3 | 4 | 5 | 6, text: m[2]})
@@ -188,7 +194,11 @@ export function blocks(text: string): Block[] {
       const stop = end < 0 ? lines.length : end
       // The fence's first word names the snippet's language ("```ts"); a bare fence names none.
       const lang = /^\s*```\s*([^\s`]+)/.exec(line)?.[1]
-      out.push({kind: 'pre', text: lines.slice(i + 1, stop).join('\n'), ...(lang ? {lang} : {})})
+      // Under an item, its lines lose the fence's indent, so Copy gives "npm i", not "   npm i".
+      const lead = new RegExp(`^[ \\t]{0,${fence}}`)
+      const pre: Pre = {kind: 'pre', text: lines.slice(i + 1, stop).map((l) => (nest ? l.replace(lead, '') : l)).join('\n'), ...(lang ? {lang} : {})}
+      if (nest) nest.list.items.at(-1)!.lists.push(pre)
+      else out.push(pre)
       i = stop
     } else if (kind === 'table') {
       const head = cells(line)
@@ -282,9 +292,7 @@ function ListView({list}: {list: List}) {
     <li key={j} className={t.done === undefined ? undefined : 'task'}>
       {t.done !== undefined && <span className="task-box" role="img" aria-label={t.done ? 'Done' : 'Not done'} data-done={t.done || undefined} />}
       <Inline text={t.text} />
-      {t.lists.map((l, k) => (
-        <ListView key={k} list={l} />
-      ))}
+      {t.lists.map((l, k) => (l.kind === 'pre' ? <CodeBlock key={k} text={l.text} lang={l.lang} /> : <ListView key={k} list={l} />))}
     </li>
   ))
   return list.kind === 'ul' ? <ul>{items}</ul> : <ol start={list.start}>{items}</ol>

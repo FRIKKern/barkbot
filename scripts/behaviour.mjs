@@ -191,6 +191,7 @@ import { replyQuoteBlocks } from './lib/reply-quote-blocks.mjs';
 import { replyEmphasis } from './lib/reply-emphasis.mjs';
 import { replyNestedMarks } from './lib/reply-nested-marks.mjs';
 import { replyNestedList } from './lib/reply-nested-list.mjs';
+import { replyListCode } from './lib/reply-list-code.mjs';
 import { replyTasks } from './lib/reply-tasks.mjs';
 import { findBar } from './lib/find-bar.mjs';
 import { findClose } from './lib/find-close.mjs';
@@ -2354,6 +2355,8 @@ else {
   if (want('reply-emphasis')) await retry(() => replyEmphasis({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-nested-marks')) await retry(() => replyNestedMarks({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-nested-list')) await retry(() => replyNestedList({ check, precondition, ev, open, base, until, stub }));
+  // "1. Install:", an indented ```sh fence, "2. Run": one ol of 2, the code box in the first li, Copy gives npm i (reply-list-code.mjs).
+  if (want('reply-list-code')) await retry(() => replyListCode({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-tasks')) await retry(() => replyTasks({ check, precondition, ev, open, base, until, stub }));
   if (want('find-bar')) await retry(() => findBar({ check, precondition, ev, open, base, until, stub, key, page }));
   if (want('find-close')) await retry(() => findClose({ check, precondition, ev, open, base, until, stub, page, click }));
