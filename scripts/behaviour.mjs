@@ -230,6 +230,7 @@ import { libraryZip } from './lib/library-zip.mjs';
 import { libraryArrows } from './lib/library-arrows.mjs';
 import { libraryReveal } from './lib/library-reveal.mjs';
 import { libraryLinks } from './lib/library-links.mjs';
+import { libraryLinkParens } from './lib/library-link-parens.mjs';
 import { libraryKinds } from './lib/library-kinds.mjs';
 import { shareCopy } from './lib/share-copy.mjs';
 import { saveMarkdown } from './lib/save-markdown.mjs';
@@ -2218,6 +2219,7 @@ else {
   if (want('library-arrows')) await retry(() => libraryArrows({ check, precondition, ev, open, base, until, stub, click, key, page, session: SESSION }));
   if (want('library-reveal')) await retry(() => libraryReveal({ check, precondition, ev, open, base, until, stub, page, session: SESSION }));
   if (want('library-links')) await retry(() => libraryLinks({ check, precondition, ev, open, base, until, stub, click, page }));
+  if (want('library-link-parens')) await retry(() => libraryLinkParens({ check, precondition, ev, open, base, until, stub }));
   if (want('library-kinds')) await retry(() => libraryKinds({ check, precondition, ev, open, base, until, stub, click, key, page, session: SESSION }));
   if (want('share-copy')) await retry(() => shareCopy({ check, precondition, ev, open, base, until, stub, session: SESSION }));
   if (want('save-markdown')) await retry(() => saveMarkdown({ check, precondition, ev, open, base, until, stub, page }));
