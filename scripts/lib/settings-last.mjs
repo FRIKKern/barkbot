@@ -36,6 +36,22 @@ export async function settingsLast({ check, precondition, ev, open, base, until,
   };
   const shut = async () => { await key('Escape'); await settle((l) => !l.open); };
   const scene = async () => until(async () => ev((s) => !!document.querySelector(s), CARD), 15000, 'the oracle scene').catch(() => {});
+  // The reloaded page is live once it is a new document (the mark set on the old one is gone) and a click on
+  // the account button opens its menu: the click is the wait, sent again until the menu is there (a click on
+  // the scene's markup before React listens opens nothing; main's gate on 28a5533 read {"open":false} after
+  // a fixed 500 ms). A page that never opens it is a precondition, not a later failed rule.
+  const live = async () => {
+    // At most one click a second, so a menu that is slow to appear is not clicked shut again.
+    const ok = await until(() => ev(() => {
+      if (window.__settingsLastOld) return false;
+      if (document.querySelector('.overlay [role=menuitem]')) return true;
+      if (Date.now() - (window.__settingsLastClick ?? 0) >= 1000) { window.__settingsLastClick = Date.now(); document.querySelector('button[aria-label^="Open account menu"]')?.click(); }
+      return false;
+    }), 30000, 'the reloaded page to open its account menu').then(() => true, () => false);
+    precondition('after a reload, a click on the account button opens its menu', ok, { ok });
+    await key('Escape');
+    await until(async () => ev(() => !document.querySelector('.overlay [role=menuitem]')), 3000, 'the menu to close').catch(() => {});
+  };
 
   await open(`${base}/gate/oracle-turn-1040`);
   await scene();
@@ -57,10 +73,10 @@ export async function settingsLast({ check, precondition, ev, open, base, until,
   await shut();
   check("with Settings left on Updates, a press on Bot's computer still opens Computer", card.open && card.current === 'Computer' && card.heading === 'Computer', card);
 
+  await ev(() => { window.__settingsLastOld = true; });
   await page.send('Page.reload', {});
-  await wait(300);
+  await live();
   await scene();
-  await wait(500);
   const reloaded = await fromMenu();
   await shut();
   check('after a reload, account menu > Settings opens General again (control: it opened Updates before the reload)', reloaded.open && reloaded.current === 'General' && reloaded.heading === 'General', reloaded);

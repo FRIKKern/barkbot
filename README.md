@@ -59,6 +59,7 @@ npm run docs     # redraw the pictures and PARITY.md
 npm run gate     # Gate A and the inventory: the app against every captured oracle state
 npm run gate:b   # Gate B: each recorded oracle turn replayed through our chat UI, ±150 ms
 npm run behaviour    # every behaviour rule, driven with real mouse, key and focus events
+node scripts/gate-fast.mjs --base origin/main   # the behaviour rules this branch reaches (gate-fast runs them before a merge)
 npm run build-check  # a production build carries no test hook (BARKBOT_TEST_*)
 npm run land     # from a lane worktree: rebase on main, re-measure the gates, check, push
 npm run host:enroll  # once: make this Mac the bot's computer (token from Studio > Chat hosts; -- --again enrolls anew over a working enrollment)

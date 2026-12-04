@@ -22,6 +22,7 @@ import { CASES as DOOR_CASES } from './lib/session-doors-cases.mjs';
 import { CASES as KEY_CASES, transcriptKeysOf, transcriptReds } from './lib/transcript-keys.mjs';
 import { holds as panelHolds } from './lib/panel-curve.mjs';
 import { VIEWER, dropPicked, labelPressAllowed, markPicked, pickedName, underPoint } from './lib/press-guard.mjs';
+import { plan, behaviourRules, callEnd, CORE } from './gate-fast.mjs';
 
 const fails = [];
 const ran = {};
@@ -902,6 +903,82 @@ for (const [name, c, want] of [
     rule('press guard', 1);
     if (labelPressAllowed(name) !== want) fail(`press guard: pressLabel "${name}": allowed ${!want}, want ${want}`);
   }
+}
+
+// Behaviour rules run by name: gate-fast runs only the rules a pull request reaches (scripts/gate-fast.mjs),
+// so each rule call in behaviour.mjs reads if (want('<its file>')) …, the name being the lib file the function
+// comes from. Ungated, a rule would run in every gate-fast run; under another name, it would run when that
+// other file changed and not when its own did. A call that loads its own page (passes open) runs through
+// retry(() => …), so a flake is FLAKY and not a red; one that goes on from the page before it does not, as a
+// second run would start on its own leftovers.
+{
+  const lines = read('scripts', 'behaviour.mjs').split('\n');
+  const from = new Map();
+  for (const l of lines) { const m = /^import \{ ([^}]+) \} from '\.\/lib\/([\w-]+)\.mjs';$/.exec(l); if (m) for (const n of m[1].split(',')) from.set(n.trim().split(' as ').pop().trim(), m[2]); }
+  lines.forEach((l, i) => {
+    const m = /^\s*(?:if \(want\('([^']+)'\)\) )?await (retry\(\(\) => )?([\w$]+)\(/.exec(l);
+    if (!m || !from.has(m[3])) return;
+    rule('behaviour by name', 1);
+    const [, id, again, fn] = m;
+    const end = callEnd(lines, i);
+    const opens = /\bopen\b/.test(lines.slice(i, end + 1).join('\n'));
+    const want = opens ? `if (want('${from.get(fn)}')) await retry(() => ${fn}(…))` : `if (want('${from.get(fn)}')) await ${fn}(…)`;
+    if (!id) fail(`behaviour by name: behaviour.mjs line ${i + 1} runs ${fn} for every pull request: write ${want}`);
+    else if (id !== from.get(fn)) fail(`behaviour by name: behaviour.mjs line ${i + 1} runs ${fn} as '${id}', but it comes from lib/${from.get(fn)}.mjs`);
+    else if (!!again !== opens) fail(`behaviour by name: behaviour.mjs line ${i + 1}: ${fn} ${opens ? 'loads its own page, so a flake should be retried' : 'goes on from the page before it, so it cannot be retried'}: write ${want}`);
+  });
+}
+
+// gate-fast's plan, on the changes that broke main after merging on check alone and on the edges: a change to
+// speak.ts runs voice-chat (#560), one to transcript.css print-all (#722), a shared file or the behaviour
+// harness every rule, docs none, anything else at least the core rules.
+{
+  const cases = [
+    [['app/src/chat/speak.ts'], (p) => p.mode === 'some' && p.ids.includes('voice-chat'), 'runs voice-chat'],
+    [['app/src/styles/transcript.css', 'app/src/components/MessageActions.tsx'], (p) => p.mode === 'some' && p.ids.includes('print-all'), 'runs print-all'],
+    [['app/src/styles.css'], (p) => p.mode === 'all', 'runs every rule'],
+    [['app/src/components/Shell.tsx', 'README.md'], (p) => p.mode === 'all', 'runs every rule'],
+    [['scripts/lib/data.mjs'], (p) => p.mode === 'all', 'runs every rule: the harness'],
+    [['README.md', 'docs/ROADMAP.md'], (p) => p.mode === 'none', 'runs nothing'],
+    [['scripts/board.mjs'], (p) => p.mode === 'some' && CORE.every((id) => p.ids.includes(id)), 'runs the core rules'],
+    [['scripts/lib/print-all.mjs'], (p) => p.mode === 'some' && p.ids.includes('print-all'), 'runs print-all'],
+    [['app/src/chat/previews.ts'], (p) => p.mode === 'some' && p.ids.includes('preview-cut'), 'runs preview-cut (it imports /src/chat/previews.ts)'],
+    [['scripts/oracle/recipes.mjs'], (p) => p.mode === 'some' && p.ids.includes('shift-enter'), 'runs shift-enter (its file imports it)'],
+    [['app/src/server/barkpark.ts'], (p) => p.mode === 'all', 'runs every rule: the server is shared'],
+  ];
+  for (const [changed, ok, what] of cases) {
+    rule('gate-fast plan', 1);
+    const p = plan(changed);
+    if (!ok(p)) fail(`gate-fast plan: ${changed.join(' + ')} should run ${what.replace(/^runs /, '')}; it ${p.mode === 'all' ? 'runs every rule' : p.mode === 'none' ? 'runs none' : `runs ${p.ids.join(', ')}`}`);
+  }
+  // A CSS change picks by the blocks it is in: a declaration edited inside .away {} runs away-card, and one
+  // edited in another block of the same file does not pull it in.
+  {
+    const lines = read('app', 'src', 'styles', 'convo.css').split('\n');
+    const at = lines.findIndex((l) => /^\s*\.away\b[^{]*\{/.test(l));
+    rule('gate-fast plan', 1);
+    if (at < 0) fail('gate-fast plan: convo.css has no .away block for the CSS case');
+    else {
+      const decl = lines.findIndex((l, i) => i >= at && /;/.test(l));
+      const p = plan(['app/src/styles/convo.css'], { diffLines: () => [{ a: decl + 1, b: decl + 1, text: ['  padding: 0;'] }] });
+      if (!p.ids.includes('away-card')) fail(`gate-fast plan: a declaration edited in convo.css's .away block (line ${decl + 1}) should run away-card; it runs ${p.ids.join(', ')}`);
+    }
+  }
+  // A change in a block with no class (:root's custom properties) counts every class the file defines: the
+  // large-text line in transcript.css runs text-size.
+  {
+    const lines = read('app', 'src', 'styles', 'transcript.css').split('\n');
+    const at = lines.findIndex((l) => /^:root\[/.test(l));
+    rule('gate-fast plan', 1);
+    if (at < 0) fail('gate-fast plan: transcript.css has no :root[...] line for the CSS case');
+    else {
+      const p = plan(['app/src/styles/transcript.css'], { diffLines: () => [{ a: at + 1, b: at + 1, text: [lines[at]] }] });
+      if (!p.ids.includes('text-size')) fail(`gate-fast plan: a change to transcript.css line ${at + 1} (${lines[at].trim().slice(0, 40)}) should run text-size; it runs ${p.ids.join(', ')}`);
+    }
+  }
+  rule('gate-fast plan', 1);
+  const missing = CORE.filter((id) => !behaviourRules().rules.has(id));
+  if (missing.length) fail(`gate-fast plan: CORE names ${missing.join(', ')}, which behaviour.mjs does not run behind want()`);
 }
 
 // Scripts parse: a script that does not parse lands red here, not only in the macOS gate job
