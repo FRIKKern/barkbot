@@ -12,11 +12,18 @@ export type WebLink = {key: string; name: string; href: string}
 const LINK =
   /\[([^\]\n]*)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)|<(https?:\/\/[^\s>]+)>|(https?:\/\/(?:[^\s<>()[\]"'`]|\([^\s<>()[\]"'`]*\))+)/gi
 
-// One message's links in the order written. A markdown link's words lose their emphasis marks.
+// Code the bubble shows as code: a ``` or ~~~ fence up to its closing line (or the reply's end when it
+// has none), then a `code span` closed by a run of as many backticks, on one paragraph.
+const FENCE = /^[ \t]*(`{3,}|~{3,})[^\n]*[\s\S]*?(?:^[ \t]*\1[`~]*[ \t]*$|(?![\s\S]))/gm
+const SPAN = /(?<!`)(`+)(?!`)(?:[^\n]|\n(?![ \t]*\n))*?(?<!`)\1(?!`)/g
+
+// One message's links in the order written. A markdown link's words lose their emphasis marks. An
+// address inside code (a curl line in a fence, a `code span`) is not a link the reader was given.
 // Library (Details.tsx) takes them from the bot's replies only and keeps each link's newest place.
 export function linksIn(text: string): WebLink[] {
   const out: WebLink[] = []
-  for (const m of text.matchAll(LINK)) {
+  const prose = text.replace(FENCE, '\n').replace(SPAN, ' ')
+  for (const m of prose.matchAll(LINK)) {
     const raw = m[2] ?? m[3] ?? m[4].replace(/[.,;:!?]+$/, '')
     if (isWork(raw)) continue
     let url: URL
