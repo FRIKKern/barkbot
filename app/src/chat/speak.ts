@@ -5,16 +5,18 @@ import {voices} from '../components/overlays/data'
 // Read when called, not at load: the API may be missing (an older browser, a server render).
 const api = () => (typeof window === 'undefined' || !window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined' ? null : window.speechSynthesis)
 
-/** The words a reader hears in a markdown reply: marks dropped, a link as its words, code blocks as "code block",
+/** The words a reader hears in a markdown reply: marks dropped, a link as its words, a bare address as "a link to
+ *  <site>", code blocks as "code block" (with its language when the fence names a known one: "Python code block"),
  *  a table row as its cells ("Name, Size."), task boxes left out, emoji left out (a speech engine would read each one's long name). */
 export function plainWords(markdown: string) {
   return markdown
-    .replace(/```[\s\S]*?(```|$)/g, '\ncode block.\n')
+    .replace(/```[ \t]*([\w+#-]*)[\s\S]*?(```|$)/g, (_, lang: string) => `\n${fenceLanguage(lang)}code block.\n`)
     .replace(/^[ \t]*\|?[ \t:-]*-[ \t:-]*\|[ \t:|-]*$/gm, '')
     .replace(/^[ \t]*\|(.*)$/gm, (_, row: string) => tableRow(row))
     .replace(/^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[[ xX]\][ \t]+/gm, '$1')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/<?\b(?:https?:\/\/|www\.)[^\s<>`]*[^\s<>`.,;:!?)\]'"]>?/gi, (url) => `a link to ${site(url)}`)
     .replace(/`([^`]*)`/g, '$1')
     .replace(/^\s*([-*_]\s*){3,}$/gm, '')
     .replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/gm, '')
@@ -24,6 +26,24 @@ export function plainWords(markdown: string) {
     .replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, '')
     .replace(/[ \t]+/g, ' ')
     .trim()
+}
+
+// A fence's language word as a reader says it; an unknown or missing one says just "code block".
+const languages: Record<string, string> = {
+  js: 'JavaScript', javascript: 'JavaScript', jsx: 'JavaScript', ts: 'TypeScript', typescript: 'TypeScript', tsx: 'TypeScript',
+  py: 'Python', python: 'Python', go: 'Go', rust: 'Rust', rs: 'Rust', sh: 'Shell', shell: 'Shell', bash: 'Shell', zsh: 'Shell',
+  json: 'JSON', yaml: 'YAML', yml: 'YAML', html: 'HTML', css: 'CSS', sql: 'SQL', ruby: 'Ruby', rb: 'Ruby', java: 'Java',
+  swift: 'Swift', elixir: 'Elixir', ex: 'Elixir', diff: 'Diff', markdown: 'Markdown', md: 'Markdown',
+}
+function fenceLanguage(lang: string) {
+  const key = lang.toLowerCase()
+  const name = Object.prototype.hasOwnProperty.call(languages, key) ? languages[key] : ''
+  return name ? `${name} ` : ''
+}
+
+/** A bare address's site, without its scheme, path or a leading www: "https://www.github.com/a/b" is "github.com". */
+function site(url: string) {
+  return url.replace(/^<?(?:https?:\/\/)?/i, '').split(/[/?#:>]/)[0].replace(/^www\./i, '').toLowerCase()
 }
 
 /** What voice chat says for an ask the bot halts on: a question card as "<bot> asks: <question>. A, <choice>. B, <choice>.",

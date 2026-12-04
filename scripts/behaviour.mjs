@@ -245,6 +245,7 @@ import { speakLanguageVoice } from './lib/speak-language-voice.mjs';
 import { speakEmoji } from './lib/speak-emoji.mjs';
 import { speakAsk } from './lib/speak-ask.mjs';
 import { speakTable } from './lib/speak-table.mjs';
+import { speakLinks } from './lib/speak-links.mjs';
 import { botAddress } from './lib/bot-address.mjs';
 import { fleetFrames } from './lib/fleet-frames.mjs';
 import { fleetRetry } from './lib/fleet-retry.mjs';
@@ -2164,6 +2165,7 @@ else {
   await voiceChatVoice({ check, precondition, ev, open, base, until, wait, stub, say });
   await speakLanguageVoice({ check, precondition, ev, open, base, until, wait, stub, say });
   await speakTable({ check, precondition, ev, open, base, until, wait, stub, say });
+  await speakLinks({ check, precondition, ev, open, base, until, wait, stub, say });
   await speakEmoji({ check, precondition, ev, open, base, until, wait, stub, say });
   await speakAsk({ check, precondition, ev, open, base, until, wait, stub, say });
   await openWork({ check, precondition, ev, open, base, until, stub });
