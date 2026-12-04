@@ -9,6 +9,13 @@
 .viewer-top { position: absolute; z-index: 1; inset: 0 0 auto; height: 60px; }
 .viewer-pill { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); height: 40px; padding: 0 13.5px; display: flex; align-items: center; border-radius: 9999px; background: var(--bg-raised); border: 0.5px solid var(--wash-06); white-space: nowrap; max-width: calc(100% - 384px); }
 .viewer-pill > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: 0.14px; }
+/* A phone (under 600; phone.css): the centred pill's room, 384 short of the width, went below nothing
+   by about 440, so the name was hidden and an empty pill sat into Copy image. There the pill starts
+   12 from the left and stops 12 short of the four rounds (168 and 12 from the right), the name cut
+   with an ellipsis. 600 and up keep the captured centred pill. */
+@media (max-width: 599.98px) {
+  .viewer-pill { left: 12px; transform: none; max-width: calc(100% - 204px); }
+}
 .viewer-actions { position: absolute; top: 12px; right: 12px; display: flex; gap: 8px; }
 .viewer-round { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 9999px; background: var(--bg-raised); border: 1px solid var(--wash-06); color: var(--ink-90); }
 /* Under the bar, down the middle: the picture's stage from 72 (316: 500 tall at 760), 16, the name

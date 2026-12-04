@@ -231,6 +231,7 @@ import { viewerChecker } from './lib/viewer-checker.mjs';
 import { viewerBroken } from './lib/viewer-broken.mjs';
 import { viewerCopy } from './lib/viewer-copy.mjs';
 import { viewerCopyRefused } from './lib/viewer-copy-refused.mjs';
+import { viewerPhoneName } from './lib/viewer-phone-name.mjs';
 import { zoomMiddle } from './lib/zoom-middle.mjs';
 import { viewerDragPan } from './lib/viewer-drag-pan.mjs';
 import { viewerZoomSteps } from './lib/viewer-zoom-steps.mjs';
@@ -2276,6 +2277,7 @@ else {
   if (want('markup-undo-keys')) await retry(() => markupUndoKeys({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('viewer-broken')) await retry(() => viewerBroken({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
   if (want('viewer-copy')) await retry(() => viewerCopy({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
+  if (want('viewer-phone-name')) await retry(() => viewerPhoneName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('viewer-copy-refused')) await retry(() => viewerCopyRefused({ check, precondition, ev, open, base, until, wait, stub, click, session: SESSION }));
   if (want('picture-viewer')) await retry(() => pictureLongName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
   if (want('picture-viewer')) await retry(() => pictureNoName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
