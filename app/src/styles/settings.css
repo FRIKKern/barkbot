@@ -88,6 +88,8 @@
 .set-drow > div:first-child { flex: 0 1 auto; min-width: 0; }
 .set-drow.fill > div:first-child { flex: 1; }
 .set-drow > div:nth-child(2) { flex: none; display: flex; }
+/* Update's and Reset's not-in-BarkBot-yet line, under the row it names. */
+.set-note { margin: -6px 0 0; padding: 0 14px 8px; font-size: 12px; line-height: 16px; color: var(--ink-54); }
 .set-nested { display: block; line-height: 18px; letter-spacing: 0.195px; }
 .set-nested > span { line-height: 18px; }
 .set-desc { display: flex; flex-direction: column; justify-content: center; gap: 8px; height: 18px; color: var(--ink-66); line-height: 18px; letter-spacing: 0.195px; }
