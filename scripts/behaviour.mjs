@@ -304,6 +304,7 @@ import { suggestedHide } from './lib/suggested-hide.mjs';
 import { suggestedRoutine } from './lib/suggested-routine.mjs';
 import { replyNotify } from './lib/reply-notify.mjs';
 import { settingsNotify } from './lib/settings-notify.mjs';
+import { settingsNotifyAsk } from './lib/settings-notify-ask.mjs';
 import { askNotifyFocus } from './lib/ask-notify-focus.mjs';
 import { notifyCloseFocus } from './lib/notify-close-focus.mjs';
 import { voiceChat } from './lib/voice-chat.mjs';
@@ -2389,6 +2390,8 @@ else {
   if (want('message-copy-focus')) await retry(() => messageCopyFocus({ check, precondition, ev, open, base, until, wait, key, stub, windowFocus }));
   if (want('reply-notify')) await retry(() => replyNotify({ check, precondition, ev, open, base, until, wait, stub, say, page }));
   if (want('settings-notify')) await retry(() => settingsNotify({ check, precondition, ev, open, base, until, wait, stub, say, click }));
+  // Switching Desktop notifications on asks the browser at once; the row says not allowed yet until it allows (settings-notify-ask.mjs).
+  if (want('settings-notify-ask')) await retry(() => settingsNotifyAsk({ check, precondition, ev, open, base, until, wait, stub, click }));
   if (want('notify-close-focus')) await retry(() => notifyCloseFocus({ check, precondition, ev, open, base, until, wait, stub, say, page }));
   if (want('ask-notify-focus')) await retry(() => askNotifyFocus({ check, precondition, ev, open, base, until, wait, stub, say, page }));
   if (want('voice-chat')) await retry(() => voiceChat({ check, precondition, ev, open, base, until, wait, stub, say }));

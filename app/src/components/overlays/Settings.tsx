@@ -3,10 +3,11 @@
 // The owner's name, e-mail, photo and promo copy are lengths only in the fixtures, so they show as
 // plain placeholders of the captured size, never text. Vault and Usage & billing are never captured
 // (O2): their tabs show their own heading and one plain line that they are not in BarkBot yet.
-import {useEffect, useId, useRef, useState, type KeyboardEvent} from 'react'
+import {useContext, useEffect, useId, useRef, useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
 import {settingsSections} from './data'
 import {SETTINGS, fit} from './fit'
+import {askToNotify, notifyPermission} from '../../chat/notify'
 import {Bar, GroupHead, PlainRow, Select, SettingRow, Switch, SwitchState, chevronDown, info, x} from './SettingsParts'
 import {MicTest} from './MicTest'
 import {RailBots} from './RailBots'
@@ -22,25 +23,85 @@ import {TEXT_SIZES, pickTextSize, readTextSize, type TextSize} from '../../chat/
 const kept: Record<string, keyof Prefs> = {'Send with ⌘↵': 'sendWithCmdEnter', 'Check spelling while typing': 'spellCheck', 'Desktop notifications': 'notify'}
 
 // Desktop notifications (live page only, below the captured view): on, a reply or ask heard while
-// BarkBot is away notifies (chat/notify.ts); off, none does. Blocked by the browser, the switch
-// would pretend: the row says so in one quiet line instead.
+// BarkBot is away notifies (chat/notify.ts); off, none does. Switching it on asks the browser at once
+// (a press is the gesture it wants). While the browser has not allowed it yet the switch alone would
+// pretend: a quiet line under the label says so, read again when an ask settles, the browser's
+// permission changes or the window takes the focus back. Blocked, the row is that one line instead.
+const NOTIFY = 'Desktop notifications'
 function NotifyRow() {
-  const blocked = typeof Notification !== 'undefined' && Notification.permission === 'denied'
-  return blocked ? (
-    <div className="set-prow">
-      <div>
-        <div className="set-plabel">
-          <span>Desktop notifications</span>
+  const kept = useContext(SwitchState)
+  const on = kept?.flipped[NOTIFY] ?? true
+  const [perm, setPerm] = useState(notifyPermission)
+  useEffect(() => {
+    const read = () => setPerm(notifyPermission())
+    let gone = false
+    let status: PermissionStatus | null = null
+    window.addEventListener('focus', read)
+    navigator.permissions?.query({name: 'notifications'}).then(
+      (s) => {
+        if (gone) return
+        status = s
+        s.addEventListener('change', read)
+      },
+      () => {},
+    )
+    return () => {
+      gone = true
+      window.removeEventListener('focus', read)
+      status?.removeEventListener('change', read)
+    }
+  }, [])
+  // An answer that changes the row's shape redraws its switch: one that had the focus keeps it.
+  const row = useRef<HTMLDivElement>(null)
+  const refocus = useRef(false)
+  useEffect(() => {
+    if (refocus.current) row.current?.querySelector<HTMLElement>('[role=switch]')?.focus()
+    refocus.current = false
+  }, [perm])
+  const onFlip = (next: boolean) => {
+    if (next)
+      void askToNotify().then(() => {
+        const had = document.activeElement
+        refocus.current = !had || had === document.body || !!row.current?.contains(had)
+        setPerm(notifyPermission())
+      })
+  }
+  if (perm === 'denied')
+    return (
+      <div className="set-prow">
+        <div>
+          <div className="set-plabel">
+            <span>{NOTIFY}</span>
+          </div>
+          <span role="status" className="set-desc">
+            Blocked for BarkBot in this browser's site settings
+          </span>
         </div>
-        <span role="status" className="set-desc">
-          Blocked for BarkBot in this browser's site settings
-        </span>
       </div>
+    )
+  // Not answered yet: one shape whichever way the switch is (a flip keeps its focus); the line shows while on.
+  if (perm === 'default')
+    return (
+      <div className="set-prow" ref={row}>
+        <div>
+          <div className="set-plabel">
+            <span>{NOTIFY}</span>
+          </div>
+          <span role="status" className="set-desc">
+            {on ? 'Not allowed by the browser yet' : ''}
+          </span>
+        </div>
+        <div>
+          <Switch label={NOTIFY} onFlip={onFlip} />
+        </div>
+      </div>
+    )
+  return (
+    <div ref={row}>
+      <SettingRow label={NOTIFY} short>
+        <Switch label={NOTIFY} onFlip={onFlip} />
+      </SettingRow>
     </div>
-  ) : (
-    <SettingRow label="Desktop notifications" short>
-      <Switch label="Desktop notifications" />
-    </SettingRow>
   )
 }
 
