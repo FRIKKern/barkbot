@@ -23,19 +23,9 @@ jobs:
     concurrency:
       group: gate-${{ github.ref }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-    # The owner's Mac Studio (self-hosted, label studio-bb) when the repo variable USE_STUDIO_RUNNER is 'true' and
-    # the code is this repository's own: a push, a merge group, or a pull request whose head branch lives here.
-    # Anything else, a fork's pull request above all, runs on GitHub's macos-15. A fork can edit this line in its
-    # own pull request, so it is not the guard: every fork run waits for the owner's approval, and the Studio
-    # runner's job-started hook fails any job from a head that is not this repository before a step runs.
-    # USE_STUDIO_RUNNER=false (or unset) is the off switch: back to macos-15, nothing else changes.
-    runs-on: ${{ (vars.USE_STUDIO_RUNNER == 'true' && (github.event_name == 'push' || github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","studio-bb"]') || 'macos-15' }}
+    runs-on: macos-15
     steps:
-      # The Studio's TMPDIR sits under /var, a symlink; the runner's own per-job temp folder is a plain path.
-      - run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
