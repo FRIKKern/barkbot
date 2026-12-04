@@ -151,6 +151,7 @@ import { workTime } from './lib/work-time.mjs';
 import { toolWords } from './lib/tool-words.mjs';
 import { settingsLive } from './lib/settings-live.mjs';
 import { settingsSearch } from './lib/settings-search.mjs';
+import { settingsRailBots } from './lib/settings-rail-bots.mjs';
 import { settingsDevice } from './lib/settings-device.mjs';
 import { settingsOnline } from './lib/settings-online.mjs';
 import { whatsNew } from './lib/whats-new.mjs';
@@ -1580,6 +1581,8 @@ else {
   if (want('rail-arrows')) await retry(() => railArrows({ check, precondition, ev, open, base, until, wait, key, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // With Bea's tile focused, Option+Up gives BarkBot, Bea, Ada; ⌘2 opens Bea and a reload keeps the order; Up alone only moves the focus (rail-order.mjs).
   if (want('rail-order')) await retry(() => railOrder({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, mainName: 'BarkBot', first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
+  // Settings from the Bot's computer card, on General: Bots in the rail reads Bea, Ada (the kept order); 'Ada' in Search settings lists Ada · General and Enter focuses her switch; control: the account menu's Settings shows the same (settings-rail-bots.mjs).
+  if (want('settings-rail-bots')) await retry(() => settingsRailBots({ check, precondition, ev, open, base, click, key, type: insertText, wait, until, stub, host, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // Tab into the rail and Down to Bea shows her chat preview with her last line; Escape hides it, the focus and the panel stay; a click brings none (preview-focus.mjs).
   if (want('preview-focus')) await retry(() => previewFocus({ check, precondition, ev, open, base, until, wait, key, click, mouse, page, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, line: 'Here are the bananas.' } }));
   // Escape on Ada's page keeps the panel closed on Bea's; opened, it stays open back on Ada's; a reload starts open (panel-kept.mjs).
