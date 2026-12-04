@@ -218,6 +218,7 @@ import { dropZone } from './lib/drop-zone.mjs';
 import { pastePlain } from './lib/paste-plain.mjs';
 import { pasteCells } from './lib/paste-cells.mjs';
 import { pasteLong } from './lib/paste-long.mjs';
+import { pasteLongFull } from './lib/paste-long-full.mjs';
 import { libraryItems } from './lib/library-items.mjs';
 import { libraryCount } from './lib/library-count.mjs';
 import { libraryZip } from './lib/library-zip.mjs';
@@ -2201,6 +2202,7 @@ else {
   if (want('paste-plain')) await retry(() => pastePlain({ check, precondition, ev, open, base, until, stub }));
   if (want('paste-cells')) await retry(() => pasteCells({ check, precondition, ev, open, base, until, stub }));
   if (want('paste-long')) await retry(() => pasteLong({ check, precondition, ev, open, base, until, stub }));
+  if (want('paste-long-full')) await retry(() => pasteLongFull({ check, precondition, ev, open, base, until, stub }));
   if (want('source-files')) await retry(() => sourceFiles({ check, precondition, ev, open, base, until, stub }));
   if (want('waiting-rows')) await retry(() => waitingRows({ check, precondition, ev, open, base, until, stub }));
   if (want('library-items')) await retry(() => libraryItems({ check, precondition, ev, open, base, until, stub, click, page, session: SESSION }));
