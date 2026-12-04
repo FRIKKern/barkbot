@@ -6,7 +6,7 @@
 // empty conversation gives '' (Share copies nothing). An Allow or Deny answered is a 'You, <time>:'
 // block alone, 'Allowed: run a command'.
 import type {Bubble} from './useConversation'
-import {blocks, MARK} from '../components/Transcript'
+import {blocks, MARK, MD_LINK} from '../components/Transcript'
 
 type Answered = NonNullable<Bubble['answered']>
 const chose = (a: Answered) => (a.decision ? `${a.decision === 'allow' ? 'Allowed' : 'Denied'}: ${a.question}` : `${a.letter}. ${a.label}`)
@@ -65,7 +65,7 @@ function inline(text: string): string {
       if (part.startsWith('`') && part.endsWith('`') && part.length > 2) return `<code>${esc(part.slice(1, -1))}</code>`
       if (j % 2 && /^~~.+~~$/.test(part)) return `<del>${inline(part.slice(2, -2))}</del>`
       if (j % 2 && /^([*_]).+\1$/.test(part)) return `<em>${inline(part.slice(1, -1))}</em>`
-      const md = /^!?\[([^\]]*)\]\(([^)\s]+)\)$/.exec(part)
+      const md = MD_LINK.exec(part)
       if (md && web(md[2])) return a(md[2], md[1] || 'image')
       if (!md && web(part)) return a(part, part)
       return lines(part)
