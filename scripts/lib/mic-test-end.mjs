@@ -65,7 +65,7 @@ export async function micTestEnd({ check, precondition, ev, open, base, click, w
   await wait(10500 - (Date.now() - shown));
   const ended = await read();
   check("an oscillator stream left alone: after 10.5 s the line reads 'BarkBot hears you', the bar is gone, every track is stopped and Test is back",
-    ended.line === 'BarkBot hears you' && ended.level === null && ended.button === 'Test' && ended.tracks.length > 0 && ended.tracks.every((t) => t === 'ended'), ended);
+    /^BarkBot hears you( on .+)?$/.test(ended.line ?? '') && ended.level === null && ended.button === 'Test' && ended.tracks.length > 0 && ended.tracks.every((t) => t === 'ended'), ended);
 
   await ev(fake, 'missing');
   const asked = (await read()).asked;

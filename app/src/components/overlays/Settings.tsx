@@ -219,9 +219,7 @@ function GeneralPage({live, bots}: PageProps) {
         <div className="set-card">
           {/* The live page adds Test (MicTest); a gate scene keeps the captured row. */}
           {live ? (
-            <MicTest>
-              <Select label="Microphone" value="System Default" />
-            </MicTest>
+            <MicTest />
           ) : (
             <SettingRow label="Microphone">
               <Select label="Microphone" value="System Default" />
