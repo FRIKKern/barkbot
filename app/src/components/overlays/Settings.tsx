@@ -273,6 +273,14 @@ export function Settings({page, seen, computerName, computer, bots, prefs, onPre
   const order = useRailOrder()
   const hits = matching(query, live && bots ? arrange(bots.filter((b) => !b.main), order).map((b) => b.name) : [])
   const active = hits.length ? Math.min(at, hits.length - 1) : -1
+  // A screen reader hears how many rows match once typing stops for 400 ms, not each letter; an
+  // empty field (Settings just opened, a pick, Escape) says nothing.
+  const count = !query.trim() ? '' : hits.length ? `${hits.length} setting${hits.length === 1 ? '' : 's'}` : 'No settings match'
+  const [said, setSaid] = useState('')
+  useEffect(() => {
+    const t = setTimeout(() => setSaid(count), count ? 400 : 0)
+    return () => clearTimeout(t)
+  }, [count])
   const pick = (hit: {page: string; label: string}) => {
     setQuery('')
     setSection(hit.page)
@@ -346,6 +354,7 @@ export function Settings({page, seen, computerName, computer, bots, prefs, onPre
                   }}
                   onKeyDown={searchKey}
                 />
+                <span role="status" aria-live="polite" className="sr-only set-count">{said}</span>
               </div>
             )}
             {live && query.trim() ? (
