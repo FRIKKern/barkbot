@@ -2,16 +2,26 @@
 // kept in this browser (localStorage barkbot.mutedBots). A muted bot's replies and asks raise no
 // desktop notification (routes/index.tsx skips notifyReply and notifyAsk for it); every other bot's
 // still do. Settings' Notifications switch stays the master one. A browser that keeps nothing
-// mutes for the page's life only.
+// mutes for the page's life only. A change made in another tab comes as a storage event: this tab
+// drops its copy and tells its subscribers, so the switch and the alerts follow at once.
 import {useSyncExternalStore} from 'react'
 
 export const MUTED_KEY = 'barkbot.mutedBots'
 const NONE: string[] = []
 let now: string[] | null = null
 const told = new Set<() => void>()
+let heard = false
 
 function read(): string[] {
   if (now) return now
+  if (!heard) {
+    heard = true
+    window.addEventListener('storage', (e) => {
+      if (e.key !== null && e.key !== MUTED_KEY) return
+      now = null
+      told.forEach((f) => f())
+    })
+  }
   try {
     const v: unknown = JSON.parse(window.localStorage.getItem(MUTED_KEY) ?? '[]')
     now = Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
