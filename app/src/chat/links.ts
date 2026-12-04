@@ -6,8 +6,9 @@ import {isWork} from './openWork'
 export type WebLink = {key: string; name: string; href: string}
 
 // [words](url), then <url>, then a bare url. A bare one ends before a space, a bracket or a quote, and
-// its trailing sentence marks are not part of it.
-const LINK = /\[([^\]\n]*)\]\((https?:\/\/[^\s)]+)\)|<(https?:\/\/[^\s>]+)>|(https?:\/\/[^\s<>()[\]"'`]+)/gi
+// its trailing sentence marks are not part of it. Both [words](url) and a bare url keep a balanced
+// (…) pair, as in Foo_(bar), while a ) that closes an outer ( stays out: (see https://x/a) gives /a.
+const LINK = /\[([^\]\n]*)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)|<(https?:\/\/[^\s>]+)>|(https?:\/\/(?:[^\s<>()[\]"'`]|\([^\s<>()[\]"'`]*\))+)/gi
 
 // One message's links in the order written. A markdown link's words lose their emphasis marks.
 // Library (Details.tsx) takes them from the bot's replies only and keeps each link's newest place.
