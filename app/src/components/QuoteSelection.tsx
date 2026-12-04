@@ -1,0 +1,70 @@
+// Words selected inside one reply bubble show a small Quote button just above them. A press, or
+// ⌘⇧. while the selection stands, sends them to Prompt (Composer.tsx takes QUOTE_EVENT) as '> '
+// lines and an empty line after them, so one point of a long reply can be answered. A selection
+// that is gone, empty, outside a reply or across two bubbles shows no button. The live page only:
+// Transcript.tsx never draws it in a gate scene.
+import {useEffect, useState, type RefObject} from 'react'
+
+export const QUOTE_EVENT = 'barkbot:quote'
+
+/** The words as Prompt takes them: each line marked '> ', an empty line inside them a bare '>'. */
+export const quoted = (words: string): string[] => {
+  const text = words.replace(/\r\n?/g, '\n').trim()
+  return text ? text.split('\n').map((l) => (l.trim() ? `> ${l.trimEnd()}` : '>')) : []
+}
+
+const replyOf = (n: Node) => (n instanceof Element ? n : n.parentElement)?.closest('.bubble-assistant') ?? null
+// The button's room under the transcript's top edge: over words scrolled half out of view it stays in sight.
+const ROOM = 34
+
+export function QuoteSelection({within}: {within: RefObject<HTMLElement | null>}) {
+  const [shown, setShown] = useState<{words: string; x: number; y: number} | null>(null)
+  useEffect(() => {
+    const box = within.current
+    // The words selected inside one reply in this transcript, and the selection's box; else null.
+    const held = () => {
+      const sel = window.getSelection()
+      if (!box || !sel || sel.isCollapsed || !sel.rangeCount) return null
+      const range = sel.getRangeAt(0)
+      const reply = replyOf(range.startContainer)
+      const words = sel.toString().trim()
+      if (!reply || reply !== replyOf(range.endContainer) || !box.contains(reply) || !words) return null
+      return {words, rect: range.getBoundingClientRect()}
+    }
+    const read = () => {
+      const h = held()
+      setShown(h && {words: h.words, x: h.rect.left + h.rect.width / 2, y: Math.max(h.rect.top, box!.getBoundingClientRect().top + ROOM)})
+    }
+    const quoteKey = (e: KeyboardEvent) => {
+      if (!e.metaKey || !e.shiftKey || e.ctrlKey || e.altKey || e.isComposing || e.code !== 'Period') return
+      const h = held()
+      if (!h) return
+      e.preventDefault()
+      window.dispatchEvent(new CustomEvent(QUOTE_EVENT, {detail: h.words}))
+    }
+    document.addEventListener('selectionchange', read)
+    box?.addEventListener('scroll', read)
+    window.addEventListener('resize', read)
+    window.addEventListener('keydown', quoteKey)
+    return () => {
+      document.removeEventListener('selectionchange', read)
+      box?.removeEventListener('scroll', read)
+      window.removeEventListener('resize', read)
+      window.removeEventListener('keydown', quoteKey)
+    }
+  }, [within])
+  if (!shown) return null
+  return (
+    <button
+      type="button"
+      className="quote-selection"
+      style={{left: shown.x, top: shown.y}}
+      title="Quote in Prompt (⌘⇧.)"
+      // The selection stays while the button is pressed: a press would otherwise clear it first.
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => window.dispatchEvent(new CustomEvent(QUOTE_EVENT, {detail: shown.words}))}
+    >
+      Quote
+    </button>
+  )
+}

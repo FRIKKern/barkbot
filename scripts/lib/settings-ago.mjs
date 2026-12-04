@@ -9,9 +9,10 @@ export async function settingsAgo({ check, precondition, ev, open, base, click, 
     return !!at;
   };
   const page = async (daysAgo) => {
-    stub.hosts = host(true).map((h) => ({ ...h, last_seen_at: new Date(Date.now() - daysAgo * 86400_000).toISOString() }));
+    // The computer is off: an online one reads Online now (settings-online.mjs), not Last opened.
+    stub.hosts = host(false).map((h) => ({ ...h, last_seen_at: new Date(Date.now() - daysAgo * 86400_000).toISOString() }));
     await open(`${base}/`);
-    await until(async () => (await ev(() => !!document.querySelector('button[aria-label^="Open account menu"]') && document.querySelector('.computer-state')?.textContent === 'Asleep')), 30000, 'the live page with its computer').catch(() => {});
+    await until(async () => (await ev(() => !!document.querySelector('button[aria-label^="Open account menu"]') && document.querySelector('.computer-state')?.textContent === 'Unreachable')), 30000, 'the live page with its computer off').catch(() => {});
     await wait(300);
     await clickOn('button[aria-label^="Open account menu"]');
     await ev(() => [...document.querySelectorAll('.overlay [role=menuitem]')].find((r) => r.textContent.trim().startsWith('Settings'))?.setAttribute('data-test-settings', ''));
@@ -27,7 +28,7 @@ export async function settingsAgo({ check, precondition, ev, open, base, click, 
   const recent = await page(3);
   precondition('Settings opened on the live page and its Computer tab is up', recent.head === 'Computer', recent);
   const old = await page(70);
-  check("with the stand-in computer last seen 70 days ago, Settings > Computer reads 'Computer · Last opened 2 months ago' (control: last seen 3 days ago reads 3 days ago)", old.head === 'Computer' && old.device === 'Computer · Last opened 2 months ago' && recent.device === 'Computer · Last opened 3 days ago', { old, recent });
+  check("with the stand-in computer last seen 70 days ago, Settings > Computer reads 'Unreachable · Last opened 2 months ago' (control: last seen 3 days ago reads 3 days ago)", old.head === 'Computer' && old.device === 'Unreachable · Last opened 2 months ago' && recent.device === 'Unreachable · Last opened 3 days ago', { old, recent });
 
   stub.hosts = host(true);
 }

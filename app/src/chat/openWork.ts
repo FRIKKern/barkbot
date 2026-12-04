@@ -1,16 +1,24 @@
-// Open work (Activity, Q3 first half): the GitHub pull requests and issues the bot's replies in
+// Open work (Activity, Q3 first half): the GitHub pull requests, issues and commits the bot's replies in
 // this conversation linked or cited, newest first, each once. Its state (open, merged) is not read yet.
 import type {Bubble} from './useConversation'
 
-export type OpenWork = {key: string; label: string; href: string}
+export type OpenWork = {key: string; label: string; href: string; kind: 'pull' | 'issue' | 'commit'}
 
 // http or https, www. or not, the host in any case: each opens the same pull request or issue, and
 // the row's href below is always the https://github.com/ form.
 const WORK = /https?:\/\/(?:www\.)?github\.com\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)\/(pull|issues)\/(\d+)/gi
 
+// A commit the bot pushed and linked: .../owner/repo/commit/<7 to 40 hex>. A commit inside a pull
+// request's page is /pull/12/commits/<sha>, which this does not match: WORK keeps it that pull's row.
+const COMMIT = /https?:\/\/(?:www\.)?github\.com\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)\/commit\/([0-9a-f]{7,40})(?![0-9a-z])/gi
+
 // GitHub's short form, owner/repo#123, as the bot writes in summaries. Not inside a word, a path or
 // a URL, and not a bare #123 (no repo to open it in).
 const REF = /(?<![\w./:@#-])([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)#(\d+)(?![\w-])/g
+
+// Whether a link is one Open work lists (a pull request, issue or commit), so Library (links.ts)
+// does not list it again.
+export const isWork = (url: string) => new RegExp(`^(?:${WORK.source})`, 'i').test(url) || new RegExp(`^(?:${COMMIT.source})`, 'i').test(url)
 
 // Later replies first, and within a reply its last link or ref first; one named again keeps its
 // newest place only. The bot's replies only: a link the person typed is not the bot's work. An
@@ -25,15 +33,25 @@ export function openWork(bubbles: Bubble[]): OpenWork[] {
     if (b.role !== 'assistant') continue
     const found = [
       ...[...b.text.matchAll(WORK)].map((m) => ({at: m.index ?? 0, owner: m[1], repo: m[2], kind: m[3].toLowerCase(), n: m[4]})),
+      ...[...b.text.matchAll(COMMIT)].map((m) => ({at: m.index ?? 0, owner: m[1], repo: m[2], kind: 'commit', n: m[3].toLowerCase()})),
       ...[...b.text.matchAll(REF)].map((m) => ({at: m.index ?? 0, owner: m[1], repo: m[2], kind: 'ref', n: m[3]})),
     ].sort((x, y) => y.at - x.at)
     for (const {owner, repo, kind, n} of found) {
+      // A commit reads owner/repo @abc1234 (its first seven), once per repository and commit.
+      if (kind === 'commit') {
+        const short = n.slice(0, 7)
+        const key = `${owner}/${repo}@${short}`.toLowerCase()
+        if (seen.has(key)) continue
+        seen.add(key)
+        out.push({key, label: `${owner}/${repo} @${short}`, href: `https://github.com/${owner}/${repo}/commit/${n}`, kind: 'commit'})
+        continue
+      }
       const num = Number(n)
       const key = `${owner}/${repo}#${num}`.toLowerCase()
       if (seen.has(key)) continue
       seen.add(key)
       if (kind === 'ref') {
-        out.push({key, label: `${owner}/${repo} #${num}`, href: `https://github.com/${owner}/${repo}/issues/${num}`})
+        out.push({key, label: `${owner}/${repo} #${num}`, href: `https://github.com/${owner}/${repo}/issues/${num}`, kind: 'issue'})
         continue
       }
       const issue = kind === 'issues'
@@ -41,6 +59,7 @@ export function openWork(bubbles: Bubble[]): OpenWork[] {
         key,
         label: `${owner}/${repo} ${issue ? 'issue ' : ''}#${num}`,
         href: `https://github.com/${owner}/${repo}/${issue ? 'issues' : 'pull'}/${num}`,
+        kind: issue ? 'issue' : 'pull',
       })
     }
   }

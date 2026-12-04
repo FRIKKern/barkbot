@@ -3,6 +3,9 @@
 // with `first` open and `second` on the rail, both { name, id }. New tabs are watched as the browser
 // makes them (Target.targetCreated, then targetInfoChanged for the address they settle on), and
 // each one is closed after it is counted. Control: a plain click picks `second` here, no new tab.
+// On a Mac a Ctrl-click is the secondary click (the browser sends contextmenu and no click), as on a
+// link: it opens no tab and picks nothing. Gate A's runner is a Mac, so there the Ctrl-click rule
+// reads that; elsewhere it reads a new tab, as Command does on a Mac.
 export async function railNewTab({ check, precondition, ev, open, base, until, wait, page, first, second }) {
   const state = () => ev(() => ({
     bot: new URLSearchParams(location.search).get('bot'),
@@ -45,11 +48,18 @@ export async function railNewTab({ check, precondition, ev, open, base, until, w
   precondition(`the live page is on ${first.name}, its tile current, ${second.name}'s tile on the rail, and no other tab`, start.bot === first.id && start.current?.startsWith(first.name) && !!(await tileAt(second.name)) && made.size === 0, { start, made: tabs() });
 
   // ⌘ (Meta, modifiers 4), Ctrl (2) and a click, then a middle click, on the second bot's tile.
+  const mac = await ev(() => /^Mac/.test(navigator.platform));
   for (const [what, button, modifiers] of [['a Command-click', 'left', 4], ['a Ctrl-click', 'left', 2], ['a middle click', 'middle', 0]]) {
     await press(await tileAt(second.name), button, modifiers);
     await until(async () => tabs().some((u) => u.includes(want)), 5000, `${what} to open a tab`).catch(() => {});
     await wait(500);
     const here = await state(), got = tabs();
+    if (mac && modifiers === 2) {
+      check(`on a Mac ${what} on ${second.name}'s tile is the secondary click, as on a link: it opens no tab, and ${first.name} stays open here (?bot=, header, current tile)`,
+        got.length === 0 && here.bot === first.id && here.header === first.name && here.current === start.current, { got, here, mac });
+      await shut();
+      continue;
+    }
     check(`${what} on ${second.name}'s tile from ${first.name}'s page opens one new tab for /?bot=<${second.name}>, and ${first.name} stays open here (?bot=, header, current tile)`,
       got.length === 1 && URL.parse(got[0])?.pathname === '/' && URL.parse(got[0])?.searchParams.get('bot') === second.id && here.bot === first.id && here.header === first.name && here.current === start.current, { got, here });
     await shut();

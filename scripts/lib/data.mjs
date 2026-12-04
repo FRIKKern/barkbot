@@ -9,12 +9,17 @@ export const path = (...p) => join(ROOT, ...p);
 export const read = (...p) => readFileSync(path(...p), 'utf8');
 
 // One file per item in parity/items/ (decision 0007), ordered by slice, then id (F2 before F10).
+// A file that does not parse names itself; an item with no slice or id sorts first instead of throwing,
+// so check.mjs reaches its own line for it ('names unknown slice', 'holds undefined').
 export function items() {
-  const num = (id) => [id.replace(/\d+$/, ''), Number(id.match(/\d+$/)?.[0] ?? 0)];
+  const num = (id) => [String(id ?? '').replace(/\d+$/, ''), Number(String(id ?? '').match(/\d+$/)?.[0] ?? 0)];
+  const parse = (f) => {
+    try { return JSON.parse(read('parity', 'items', f)); } catch (e) { throw new Error(`parity/items/${f}: ${e.message}`); }
+  };
   return readdirSync(path('parity', 'items'))
     .filter((f) => f.endsWith('.json'))
-    .map((f) => ({ file: f, ...JSON.parse(read('parity', 'items', f)) }))
-    .sort((a, b) => a.slice.localeCompare(b.slice) || num(a.id)[0].localeCompare(num(b.id)[0]) || num(a.id)[1] - num(b.id)[1]);
+    .map((f) => ({ file: f, ...parse(f) }))
+    .sort((a, b) => String(a.slice ?? '').localeCompare(String(b.slice ?? '')) || num(a.id)[0].localeCompare(num(b.id)[0]) || num(a.id)[1] - num(b.id)[1]);
 }
 
 // Markdown table rows after the header separator: [[cell, cell, ...], ...]

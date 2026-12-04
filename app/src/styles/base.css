@@ -38,7 +38,9 @@ ul { list-style: none; margin: 0; padding: 0; }
 
 .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
 
-.app { display: grid; grid-template-columns: var(--rail) 1fr auto; height: 100vh; min-width: 0;
+/* The visible screen (dvh): on a phone 100vh is the height with the toolbars hidden, so the composer sat
+   under the bottom bar. 100vh stays the fallback; on a computer the two are the same. */
+.app { display: grid; grid-template-columns: var(--rail) 1fr auto; height: 100vh; height: 100dvh; min-width: 0;
   /* Under 840 the conversation column holds at 424 and the panel gives way: 208 at 720, 278 at 790,
      288 at 800, 308 at 820, 320 from 840 (oracle-main-720 to -880, Grok 1.2.3). */
   --panel: min(var(--details), calc(100vw - var(--rail) - 424px)); }
@@ -56,5 +58,9 @@ ul { list-style: none; margin: 0; padding: 0; }
 .preview-body { display: flex; flex-direction: column; gap: 4px; }
 .preview-head { height: 18px; display: flex; align-items: center; gap: 4px; }
 .preview-face { width: 16px; height: 16px; border-radius: 5px; background: var(--face); }
-.preview-name { font-weight: 500; letter-spacing: 0.195px; }
+.preview-name { font-weight: 500; letter-spacing: 0.195px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.preview-when { flex: none; margin-left: auto; color: var(--ink-54); font-size: 12px; letter-spacing: 0.12px; }
 .preview-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--ink-66); letter-spacing: 0.195px; overflow: hidden; }
+
+/* The fleet stream down (components/FleetNote.tsx): one quiet line above the composer. */
+.fleet-note { margin: 0 16px 6px; text-align: center; color: var(--ink-54); font-size: 12px; line-height: 16px; letter-spacing: 0.12px; }

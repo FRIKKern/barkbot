@@ -36,12 +36,14 @@ import { RECIPES as recipes } from './oracle/recipes.mjs';
 import { path } from './lib/data.mjs';
 import { turnTraces } from './lib/turn-traces.mjs';
 import { hostedNote, sharedKeys } from './lib/gate-b-hosted.mjs';
+import { gateArgs } from './lib/gate-args.mjs';
+import { named } from './lib/spawn-named.mjs';
 import { oracleTurn, replayScript, stateScript, filler, awayAtReply } from '../app/src/chat/turn.ts';
 
-const args = process.argv.slice(2);
-const opt = (k) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : null);
-const ACCEPT = args.includes('--accept');
-const CI = args.includes('--ci');
+// Read strictly, before the app or Chrome starts: an unknown or valueless flag exits 2 (lib/gate-args.mjs).
+const { opt, has } = gateArgs(process.argv.slice(2), { name: 'node scripts/gate-b.mjs', flags: ['ci', 'accept'], values: ['only', 'url', 'dump', 'shape'], numbers: ['port', 'chrome-port', 'show'] });
+const ACCEPT = has('accept');
+const CI = has('ci');
 const W = 150; // ms either side of the oracle's moment
 const FRAME = 1000 / 60;
 const freePort = () => new Promise((ok, no) => { const s = createServer().once('error', no).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
@@ -58,7 +60,9 @@ async function until(fn, ms, what) {
 const ONLY = opt('only');
 // The host the replay plays (app/src/chat/turn.ts, Shape): `items` is what a registered claude host
 // sends since Barkpark #25471 (1c4a128565). --shape legacy plays the older host; it compares only.
-const SHAPE = opt('shape') === 'legacy' ? 'legacy' : 'items';
+// Only the two shapes: any other value (a typo like legasy) quietly played items as if legacy were compared.
+if (opt('shape') !== null && !['items', 'legacy'].includes(opt('shape'))) { console.error(`Gate B: --shape takes items or legacy, not ${JSON.stringify(opt('shape'))}`); process.exit(2); }
+const SHAPE = opt('shape') ?? 'items';
 if (SHAPE !== 'items' && !CI) { console.error('Gate B: --shape legacy compares only; add --ci'); process.exit(2); }
 const all = turnTraces();
 if (all.unversioned.length) { console.error(`Gate B: ${all.unversioned.map((t) => t.id).join(', ')} name${all.unversioned.length > 1 ? '' : 's'} no oracle_version: nothing says which oracle was recorded. Re-record (scripts/oracle/record.mjs writes it)`); process.exit(1); }
@@ -66,19 +70,24 @@ const notJudged = all.superseded.map(({ trace, by }) => `Gate B · ${trace.id} �
 const old = all.superseded.find(({ trace }) => trace.id === ONLY);
 if (old) { console.error(`Gate B: ${ONLY} is superseded by ${old.by.map((t) => t.id).join(', ')} (oracle ${old.by[0].oracle_version}); it is not judged`); process.exit(1); }
 const traces = all.judged.filter((t) => !ONLY || t.id === ONLY);
-if (!traces.length) { console.error('Gate B: no recorded turns in traces/: nothing to compare is a failure'); process.exit(1); }
+// With --only, the filter matched nothing (a typo, or a trace Gate B does not judge), not an empty traces/: say which.
+if (!traces.length) { console.error(ONLY ? `Gate B: --only ${ONLY} names no judged turn in traces/: nothing to compare is a failure` : 'Gate B: no recorded turns in traces/: nothing to compare is a failure'); process.exit(1); }
 
 const PROFILE = path('.cache', `gate-b-chrome-${CHROME_PORT}`); // one Chrome profile per run
 const kids = [];
 const stop = () => kids.forEach((k) => { try { k.kill('SIGTERM'); } catch {} });
 process.on('exit', () => { stop(); try { rmSync(PROFILE, { recursive: true, force: true }); } catch {} });
 process.on('SIGINT', () => process.exit(130));
+// A cancelled CI job or a timeout wrapper sends SIGTERM: exit through the handler above too, so the app,
+// headless Chrome and its .cache profile go with it (Ctrl-C alone did before).
+process.on('SIGTERM', () => process.exit(143));
 
-let base = opt('url');
+// One trailing slash off --url, so http://localhost:3170/ does not ask for //gate/… (a 404 read as 'no scene yet').
+let base = opt('url')?.replace(/\/$/, '') ?? null;
 if (!base) {
   base = `http://localhost:${APP_PORT}`;
   if (await fetch(base).then(() => true, () => false)) { console.error(`Gate B: port ${APP_PORT} is already in use. Pass another --port, or --url.`); process.exit(1); }
-  const app = spawn('pnpm', ['-s', 'dev', '--port', String(APP_PORT), '--strictPort'], { cwd: path('app'), stdio: ['ignore', 'pipe', 'pipe'] });
+  const app = named(spawn('pnpm', ['-s', 'dev', '--port', String(APP_PORT), '--strictPort'], { cwd: path('app'), stdio: ['ignore', 'pipe', 'pipe'] }), 'Gate B', 'no pnpm on PATH (install it, or pass --url to measure an app that is already running)');
   kids.push(app);
   let log = '';
   app.stdout.on('data', (d) => (log += d)); app.stderr.on('data', (d) => (log += d));
@@ -86,7 +95,7 @@ if (!base) {
   await until(async () => (await fetch(base)).status > 0, 90000, `the app on ${base}`);
 }
 mkdirSync(PROFILE, { recursive: true });
-const chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${CHROME_PORT}`, `--user-data-dir=${PROFILE}`, '--window-size=1040,760', 'about:blank'], { stdio: 'ignore' });
+const chrome = named(spawn(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${CHROME_PORT}`, `--user-data-dir=${PROFILE}`, '--window-size=1040,760', 'about:blank'], { stdio: 'ignore' }), 'Gate B', `no Chrome at ${CHROME} (set CHROME)`);
 kids.push(chrome);
 await until(async () => (await fetch(`http://127.0.0.1:${CHROME_PORT}/json/version`)).ok, 15000, 'headless Chrome');
 const page = await connect(undefined, CHROME_PORT);
