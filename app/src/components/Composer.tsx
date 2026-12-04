@@ -116,6 +116,14 @@ type Held = {text: string; pictures: Picture[]; files: WaitingFile[]}
 const sameAll = (a: {name: string; data?: string}[], b: {name: string; data?: string}[]) => a.length === b.length && a.every((x, i) => x.name === b[i].name && x.data === b[i].data)
 const holds = (a: Held, b: Held) => a.text === b.text && sameAll(a.pictures, b.pictures) && sameAll(a.files, b.files)
 
+/** Words as the box holds them: one paragraph, a line break (as Shift+Enter puts in) between lines, so
+ *  innerText reads the same words back and an empty line stays a line. textContent alone shows them as spaces. */
+const paragraph = (text: string) => {
+  const p = document.createElement('p')
+  text.split('\n').forEach((line, i) => p.append(...(i ? [document.createElement('br')] : []), line))
+  return p
+}
+
 /** `beside`: the line a send's line becomes while the box holds anything but what that send was
  *  (its words, pictures and files, exactly): Enter would then send something else.
  *  `onDraft`: told what the box holds when it goes (another bot picked), or null if it is empty.
@@ -253,9 +261,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
     const el = box.current
     if (!el || !start?.draft || filled.current) return
     filled.current = true
-    const p = document.createElement('p')
-    p.textContent = start.draft
-    el.replaceChildren(p)
+    el.replaceChildren(paragraph(start.draft))
     if (!start.focus) return
     el.focus()
     const sel = window.getSelection()
@@ -588,8 +594,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
     setPictures((now) => back(now, sent.pictures, n))
     setFiles((now) => back(now, sent.files, n))
     if (text) {
-      const p = document.createElement('p')
-      p.textContent = text
+      const p = paragraph(text)
       // Its send's number is kept off the page (task-fad2c995507a70a3): a mark on the paragraph rides a
       // copy and paste, and a paragraph pasted back with it would move where a later restore lands.
       unsentFrom.current.set(p, n)
@@ -731,9 +736,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
               place.current = next < list.length ? next : null
               if (place.current === null) el.replaceChildren()
               else {
-                const p = document.createElement('p')
-                p.textContent = list[next]
-                el.replaceChildren(p)
+                el.replaceChildren(paragraph(list[next]))
               }
               setDraft(place.current !== null)
               setWords(read(el))

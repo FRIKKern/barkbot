@@ -123,6 +123,7 @@ import { shiftEnter } from './lib/shift-enter.mjs';
 import { promptRecall } from './lib/prompt-recall.mjs';
 import { typeToPrompt } from './lib/type-to-prompt.mjs';
 import { promptHistory } from './lib/prompt-history.mjs';
+import { promptLines } from './lib/prompt-lines.mjs';
 import { longDraft } from './lib/long-draft.mjs';
 import { voiceInput } from './lib/voice-input.mjs';
 import { dictateMarks } from './lib/dictate-marks.mjs';
@@ -3816,6 +3817,9 @@ else {
 
   console.log('Behaviour · Up and Down in an empty Prompt walk the sent messages, kept after a reload (the live page)');
   await promptHistory({ check, precondition, ev, open, reload: reloadPage, base, page, wait, until, stub, key, clearPrompt, host, session, freshStore });
+
+  console.log('Behaviour · Words with a line break keep it when Up recalls them and after a reload (the live page)');
+  await promptLines({ check, precondition, ev, open, reload: reloadPage, base, page, wait, until, stub, key, clearPrompt, host, session, freshStore });
 
   console.log('Behaviour · A long draft grows the composer up to a limit, then Prompt scrolls (the live page)');
   await longDraft({ check, precondition, ev, open, base, page, wait, until, stub, clearPrompt, host, session, freshStore });
