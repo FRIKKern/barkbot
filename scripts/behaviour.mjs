@@ -213,6 +213,7 @@ import { pastePlain } from './lib/paste-plain.mjs';
 import { pasteCells } from './lib/paste-cells.mjs';
 import { pasteLong } from './lib/paste-long.mjs';
 import { libraryItems } from './lib/library-items.mjs';
+import { libraryCount } from './lib/library-count.mjs';
 import { libraryZip } from './lib/library-zip.mjs';
 import { libraryArrows } from './lib/library-arrows.mjs';
 import { libraryReveal } from './lib/library-reveal.mjs';
@@ -2130,6 +2131,7 @@ else {
   await sourceFiles({ check, precondition, ev, open, base, until, stub });
   await waitingRows({ check, precondition, ev, open, base, until, stub });
   await libraryItems({ check, precondition, ev, open, base, until, stub, click, page, session: SESSION });
+  await libraryCount({ check, precondition, ev, open, base, until, stub, session: SESSION });
   await libraryZip({ check, precondition, ev, open, base, until, stub, session: SESSION });
   await libraryArrows({ check, precondition, ev, open, base, until, stub, click, key, page, session: SESSION });
   await libraryReveal({ check, precondition, ev, open, base, until, stub, page, session: SESSION });

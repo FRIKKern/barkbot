@@ -10,6 +10,7 @@ import type {Scene} from './Shell'
 import type {Bubble} from '../chat/useConversation'
 import {opened} from './Transcript'
 import {numberSame} from './fileNumbers'
+import {libraryCount, librarySeen, markLibrarySeen} from './libraryCount'
 import {openWork} from '../chat/openWork'
 import {zip, type ZipEntry} from '../chat/zip'
 import {linksIn} from '../chat/links'
@@ -42,6 +43,13 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
   const [tab, setTab] = useState(scene.tab ?? 'activity')
   const library = tab === 'library'
   const avatar = useHover()
+  // The Library tab reads "Library 7" (none when empty), and a dot marks pictures and files that
+  // came while another tab was on show; the Library tab on show counts them seen.
+  const count = libraryCount(bubbles)
+  const fresh = library ? 0 : Math.max(0, count - librarySeen(active))
+  useEffect(() => {
+    if (library) markLibrarySeen(active, count)
+  }, [library, active, count])
   // Library's search (Grok 1.3.0, measured 2026-11-29: task-5ead377f77510a2d). A press on Search puts
   // a field in its place with the focus in it, and a Close search button; what is typed filters the
   // Library live, and with no match it says so. Close search or Escape closes it and gives the focus
@@ -231,7 +239,8 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
             <button role="tab" id={`${ids}-activity`} aria-selected={!library} tabIndex={library ? -1 : 0} className="tab" onClick={() => pick('activity')}>
               Activity
             </button>
-            <button role="tab" id={`${ids}-library`} aria-selected={library} tabIndex={library ? 0 : -1} className="tab" onClick={() => pick('library')}>
+            {/* The number and dot are drawn by CSS (details.css), so the tab's text stays Library. */}
+            <button role="tab" id={`${ids}-library`} aria-selected={library} tabIndex={library ? 0 : -1} className="tab" data-count={count || undefined} data-new={fresh > 0 || undefined} aria-label={count ? `Library, ${count} ${count === 1 ? 'item' : 'items'}${fresh ? `, ${fresh} new` : ''}` : undefined} onClick={() => pick('library')}>
               Library
             </button>
           </div>
