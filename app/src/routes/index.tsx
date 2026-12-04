@@ -632,9 +632,10 @@ function Home({chat, previews, previewTimes, state, working, waitingBots, unread
   const offline = chat.host && !online ? `${name}'s computer is unreachable. Messages wait until it is back. Start it with: npm run host` : null
   // While a pick loads, this page still holds the bot it is leaving, but the panel already names the
   // picked one: say nothing about a computer until the picked bot's own page knows its own.
-  // While the open bot's turn runs (the fleet stream says working) the card reads Working; an
-  // unreachable computer reads Unreachable whatever the stream last said.
-  const computer = leaving ? '' : !online ? 'Unreachable' : state === 'working' ? 'Working' : 'Asleep'
+  // While the open bot's turn runs (the fleet stream says working) the card reads Working; while it
+  // stops on a question or Allow/Deny (blocked) it reads Waiting for you; an unreachable computer
+  // reads Unreachable whatever the stream last said.
+  const computer = leaving ? '' : !online ? 'Unreachable' : state === 'working' ? 'Working' : state === 'blocked' ? 'Waiting for you' : 'Asleep'
   // The picture viewer's box: its words go as one message with the open picture, by its id, through
   // the same send (and its lines); not while the main box could not send either.
   const sendAbout = !chat.host || waiting || leaving ? undefined : (text: string, id: string, called: string) => send(text, [], [], [{data: '', name: called, id}])
