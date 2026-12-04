@@ -172,6 +172,7 @@ import { codeColours } from './lib/code-colours.mjs';
 import { touchCopy } from './lib/touch-copy.mjs';
 import { copyNoNames } from './lib/copy-no-names.mjs';
 import { quoteSelection } from './lib/quote-selection.mjs';
+import { messageActions } from './lib/message-actions.mjs';
 import { jumpLatest } from './lib/jump-latest.mjs';
 import { printAll } from './lib/print-all.mjs';
 import { lineOverJump } from './lib/line-over-jump.mjs';
@@ -2178,6 +2179,7 @@ else {
   await touchCopy({ check, precondition, ev, open, base, until, wait, stub, page });
   await copyNoNames({ check, precondition, ev, open, base, until, stub });
   await quoteSelection({ check, precondition, ev, open, base, until, wait, click, stub });
+  await messageActions({ check, precondition, ev, open, base, until, wait, key, stub, page, windowFocus });
   await replyNotify({ check, precondition, ev, open, base, until, wait, stub, say, page });
   await settingsNotify({ check, precondition, ev, open, base, until, wait, stub, say, click });
   await notifyCloseFocus({ check, precondition, ev, open, base, until, wait, stub, say, page });
