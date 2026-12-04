@@ -204,6 +204,7 @@ import { viewerZoomSteps } from './lib/viewer-zoom-steps.mjs';
 import { pictureName } from './lib/picture-name.mjs';
 import { waitingViewer } from './lib/waiting-viewer.mjs';
 import { removeFocus } from './lib/remove-focus.mjs';
+import { tileNames } from './lib/tile-names.mjs';
 import { removeUndo } from './lib/remove-undo.mjs';
 import { viewerEnds } from './lib/viewer-ends.mjs';
 import { viewerMarkup } from './lib/viewer-markup.mjs';
@@ -2181,6 +2182,7 @@ else {
   if (want('viewer-copy')) await retry(() => viewerCopy({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
   if (want('picture-viewer')) await retry(() => pictureLongName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
   if (want('picture-viewer')) await retry(() => pictureNoName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
+  if (want('tile-names')) await retry(() => tileNames({ check, precondition, ev, open, base, until, stub, session: SESSION, page }));
   if (want('picture-name')) await pictureName({ check, base, stub, session: SESSION });
   if (want('picture-viewer')) await retry(() => pictureZoom({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('viewer-checker')) await retry(() => viewerChecker({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
