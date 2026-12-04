@@ -3,9 +3,11 @@
 // same origin). The name and size at the top, Copy, Download and Close; the text in a monospace scroll,
 // each line numbered. A file over 1 MB, or one that is not UTF-8, says so and offers Download only.
 // Modal as the picture viewer is (Viewer.tsx): the page behind is inert, Tab wraps, Escape closes,
-// and the focus goes back to the card.
+// and the focus goes back to the card. Copy works without the clipboard API too (copyText's hidden
+// textarea), reads Copied for 2 s and says so to a screen reader.
 import {useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent} from 'react'
 import {createPortal} from 'react-dom'
+import {copyText} from '../chat/share'
 import {Icon} from './Composer'
 
 const MAX = 1_000_000
@@ -17,6 +19,8 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
   const root = useRef<HTMLDivElement>(null)
   const [read, setRead] = useState<Read>(null)
   const [copied, setCopied] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
   const close = useRef(onClose)
   close.current = onClose
   useEffect(() => {
@@ -76,9 +80,16 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
     }
   }
   const text = read && 'text' in read ? read.text : null
-  const copy = () => {
+  const copy = async () => {
     if (text === null) return
-    navigator.clipboard?.writeText(text).then(() => setCopied(true), () => {})
+    // The fallback's textarea takes the focus; it comes back to Copy so Tab stays in the reader.
+    const at = document.activeElement
+    const ok = await copyText(text)
+    if (at instanceof HTMLElement && !root.current?.contains(document.activeElement)) at.focus()
+    if (!ok) return
+    setCopied(true)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setCopied(false), 2000)
   }
   return createPortal(
     <div className="text-reader" role="dialog" aria-modal="true" aria-labelledby="text-reader-name" ref={root} onKeyDown={wrap}>
@@ -89,9 +100,14 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
         </div>
         <div className="reader-actions">
           {text !== null && (
-            <button className="reader-button" onClick={copy}>
-              {copied ? 'Copied' : 'Copy'}
-            </button>
+            <>
+              <button className="reader-button" onClick={copy}>
+                {copied ? 'Copied' : 'Copy'}
+              </button>
+              <span className="sr-only reader-said" role="status" aria-live="polite">
+                {copied ? 'Copied' : ''}
+              </span>
+            </>
           )}
           <button className="reader-button" onClick={() => window.open(href, '_blank', 'noopener,noreferrer')}>
             Download
