@@ -14,6 +14,7 @@ import {libraryCount, librarySeen, markLibrarySeen} from './libraryCount'
 import {openWork} from '../chat/openWork'
 import {zip, type ZipEntry} from '../chat/zip'
 import {linksIn} from '../chat/links'
+import {matchWords} from './overlays/data'
 import {OpenViewer} from './Viewer'
 import {reveal} from './reveal'
 import {Icon} from './Composer'
@@ -57,6 +58,9 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
   // press on Library while on it changes nothing.
   const [searching, setSearching] = useState(false)
   const [query, setQuery] = useState('')
+  // Library's filter row: All, Pictures, Files or Links (KindFilter). Leaving the Library drops it, as
+  // it drops the query; the tab's number stays the whole Library.
+  const [kind, setKind] = useState<Kind>('all')
   // Open work shows its five newest links; a last row opens the rest in place. Kept per bot, so
   // another bot's card starts folded.
   const [allWork, setAllWork] = useState<Record<string, boolean>>({})
@@ -70,7 +74,8 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
   // the fetches stop, nothing is saved and the line says the Library is too large.
   const [saving, setSaving] = useState(false)
   const [zipNote, setZipNote] = useState<{bot: string; text: string} | null>(null)
-  const keepable = picture ? libraryItems(bubbles).filter((it) => !it.href && it.id) : []
+  const listed = libraryItems(bubbles)
+  const keepable = picture ? listed.filter((it) => !it.href && it.id) : []
   const downloadAll = async () => {
     if (!picture || saving || keepable.length === 0) return
     setSaving(true)
@@ -142,6 +147,7 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
     setTab(t)
     setSearching(false)
     setQuery('')
+    setKind('all')
   }
   // The tab list's keys, as a tab list's are: Left and Right move to the other tab and show it,
   // Home and End to the first and last; only the selected tab is a Tab stop.
@@ -248,21 +254,25 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
         </div>
         {library ? (
           <div role="tabpanel" aria-labelledby={`${ids}-library`} className="tabpanel library">
+            {/* None while the Library is empty, so a gate scene keeps the captured empty state. */}
+            {listed.length > 0 && <KindFilter kind={kind} onPick={setKind} />}
             {zipNote?.bot === active && (
               <p className="library-note" role="status">
                 {zipNote.text}
               </p>
             )}
             {(() => {
-              const q = query.trim().toLowerCase()
-              const shown = libraryItems(bubbles).filter((it) => it.name.toLowerCase().includes(q) || !!it.href?.toLowerCase().includes(q))
+              // Search keeps an item when every word of the query is in its name (or a link's address),
+              // in any order, case and accents aside, as Connect apps' search does.
+              const holds = matchWords(query)
+              const shown = listed.filter((it) => (kind === 'all' || kindOf(it) === kind) && holds(it.href ? [it.name, it.href] : [it.name]))
               if (shown.length === 0)
                 return (
                   <div className="library-empty">
                     <div>
                       {/* No item, or none the query fits (Grok: No matches for "<query>" in curly
                           quotes; its look is not captured, so it takes the empty line's). */}
-                      <p>{query ? `No matches for \u201c${query}\u201d` : 'Pages, files, and apps this Bot makes show up here'}</p>
+                      <p>{query ? `No matches for \u201c${query}\u201d` : listed.length > 0 ? `No ${kind} yet` : 'Pages, files, and apps this Bot makes show up here'}</p>
                     </div>
                   </div>
                 )
@@ -403,6 +413,37 @@ function libraryItems(bubbles: Bubble[]): LibraryItem[] {
   }
   const seen = new Set<string>()
   return all.reverse().filter((it) => !it.href || (!seen.has(it.href) && !!seen.add(it.href)))
+}
+
+// Library's filters, and the kind of each item.
+const KINDS = [['all', 'All'], ['pictures', 'Pictures'], ['files', 'Files'], ['links', 'Links']] as const
+type Kind = (typeof KINDS)[number][0]
+const kindOf = (it: LibraryItem): Kind => (it.href ? 'links' : it.picture ? 'pictures' : 'files')
+
+// Library's filter row (ours: no oracle capture holds a filled Library). One Tab stop, the chosen
+// button; Left and Right move to the next one round and choose it, Home and End the first and last,
+// as a radio group's keys do.
+function KindFilter({kind, onPick}: {kind: Kind; onPick: (k: Kind) => void}) {
+  const row = useRef<HTMLDivElement>(null)
+  const key = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return
+    const n = KINDS.length
+    const at = KINDS.findIndex(([k]) => k === kind)
+    const to = ({ArrowRight: (at + 1) % n, ArrowLeft: (at + n - 1) % n, Home: 0, End: n - 1} as Record<string, number>)[e.key]
+    if (to === undefined) return
+    e.preventDefault()
+    onPick(KINDS[to][0])
+    row.current?.querySelectorAll<HTMLButtonElement>('[role=radio]')[to]?.focus()
+  }
+  return (
+    <div ref={row} role="radiogroup" aria-label="Show" className="library-kinds" onKeyDown={key}>
+      {KINDS.map(([k, label]) => (
+        <button key={k} type="button" role="radio" aria-checked={k === kind} tabIndex={k === kind ? 0 : -1} className="library-kind" onClick={() => onPick(k)}>
+          {label}
+        </button>
+      ))}
+    </div>
+  )
 }
 
 // The Bot name field, as traces/2026-11-09-rename.json shows it. A click puts the caret where it
