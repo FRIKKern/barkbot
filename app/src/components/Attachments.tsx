@@ -95,7 +95,7 @@ export function Attachments({pictures, files, onRemovePicture, onRemoveFile, onU
       ))}
       {pictures.map((p, i) => (
         <div className="attach-pic" role="listitem" aria-label={p.name} key={`p-${p.name}-${i}`}>
-          <button className="attach-pic-open" aria-label="Open image full screen" onMouseDown={(e) => e.preventDefault()} onClick={view && p.src ? (e) => open(i, e.currentTarget) : undefined}>
+          <button className="attach-pic-open" aria-label="Open image full screen" aria-description={p.name} onMouseDown={(e) => e.preventDefault()} onClick={view && p.src ? (e) => open(i, e.currentTarget) : undefined}>
             {p.src && <img src={p.src} alt="" />}
           </button>
           <button className="attach-pic-remove" aria-label={`Remove ${p.name}`} onMouseDown={(e) => e.preventDefault()} onClick={(e) => remove(e, () => onRemovePicture(i), {picture: p, at: i})}>
