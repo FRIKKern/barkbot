@@ -141,6 +141,7 @@ import { sendAgain } from './lib/send-again.mjs';
 import { workTime } from './lib/work-time.mjs';
 import { toolWords } from './lib/tool-words.mjs';
 import { settingsLive } from './lib/settings-live.mjs';
+import { settingsSearch } from './lib/settings-search.mjs';
 import { settingsDevice } from './lib/settings-device.mjs';
 import { settingsOnline } from './lib/settings-online.mjs';
 import { whatsNew } from './lib/whats-new.mjs';
@@ -574,6 +575,9 @@ const click = async (x, y) => { await mouse('mouseMoved', x, y); await mouse('mo
 const KEYS = { Escape: [27, ''], Enter: [13, '\r'], Backspace: [8, ''], End: [35, ''], ArrowLeft: [37, ''], ArrowRight: [39, ''], ArrowDown: [40, ''], ArrowUp: [38, ''], Home: [36, ''] };
 const key = async (k) => { const [vk, text] = KEYS[k]; await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k, windowsVirtualKeyCode: vk, text }); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: vk }); await wait(30); };
 const type = async (t) => { await page.send('Input.insertText', { text: t }); await wait(30); };
+// The same, under a name the later text-file block (its own `type`) does not shadow: a rule run above that
+// block that passes `type` reads the block's const before it is set (a ReferenceError).
+const insertText = type;
 // The window's focus. CDP focus emulation flips document.hasFocus() and fires real window blur/focus.
 const windowFocus = async (on) => { await page.send('Emulation.setFocusEmulationEnabled', { enabled: on }); await wait(300); };
 
@@ -1763,6 +1767,9 @@ else {
   // mode asks for its plan, then for each step). Nothing may be answered until the person presses.
   console.log("Behaviour · Settings shows the live page's own computer and build (the live page, against the stand-in Barkpark)");
   await settingsLive({ check, precondition, ev, open, base, click, wait, until, stub, host });
+
+  console.log("Behaviour · Settings' Search settings finds a row on any page and opens it focused (the live page, against the stand-in Barkpark)");
+  await settingsSearch({ check, precondition, ev, open, base, click, key, type: insertText, wait, until, stub, host, page });
 
   console.log('Behaviour · Settings > Computer names months for a computer not heard from in weeks (the live page, against the stand-in Barkpark)');
   await settingsAgo({ check, precondition, ev, open, base, click, wait, until, stub, host });
