@@ -3,10 +3,12 @@
 // Control: with a mouse and no hover or focus on the block, Copy stays at opacity 0, as on the desktop.
 // Run inside the stand-in's open conversation (behaviour.mjs, after copyCode).
 export async function touchCopy({ check, precondition, ev, open, base, until, wait, stub, page }) {
-  const media = (touch) => page.send('Emulation.setEmulatedMedia', { media: '', features: [
-    { name: 'hover', value: touch ? 'none' : 'hover' },
-    { name: 'pointer', value: touch ? 'coarse' : 'fine' },
-  ] });
+  // setEmulatedMedia does not take hover or pointer (matchMedia('(hover: none)') stayed false with
+  // them set); touch emulation is what makes the page's main pointer coarse with no hover.
+  const media = async (touch) => {
+    await page.send('Emulation.setEmulatedMedia', { media: '', features: [] });
+    await page.send('Emulation.setTouchEmulationEnabled', touch ? { enabled: true, maxTouchPoints: 1 } : { enabled: false });
+  };
   const read = () => ev(() => {
     const b = document.querySelector('.bubble[data-role="assistant"] button[aria-label="Copy code"]');
     if (!b) return null;
@@ -38,6 +40,7 @@ export async function touchCopy({ check, precondition, ev, open, base, until, wa
     check('emulating hover: none and pointer: coarse, a stored reply\'s code block shows Copy at opacity 1 without hover', touch?.opacity === '1', { touch });
   } finally {
     await page.send('Emulation.setEmulatedMedia', { media: '', features: [] });
+    await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
     stub.rows = [];
   }
 }

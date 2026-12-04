@@ -63,17 +63,21 @@ export async function overlayKeys({ check, precondition, ev, open, base, click, 
     await ev(() => document.activeElement?.blur?.()); await wait(200);
   };
 
-  // New Bot: its name field on open; Tab to the first shape; Escape back to New Bot; outside to the page.
+  // New Bot: its name field on open; Tab to the picked shape; Escape back to New Bot; outside to the page.
+  // The keys trace has Tab reach blob, the first shape: there all 13 shapes were Tab stops. Since
+  // dfeb7b0 (arrow keys walk the shapes) only the picked shape is one, so Tab reaches the pick, which
+  // on a fresh page is hex (NewBotDialog.tsx BLANK); the pick is read, not assumed.
   await fresh();
   precondition('the oracle scene is up, no overlay is open and nothing has focus', (await shown()) === null && (await focused()) === 'body', { overlay: await shown(), focus: await focused() });
   await clickOn('button[aria-label="New Bot"]');
   const nb = { open: await focused() };
+  nb.picked = await ev(() => document.querySelector('.overlay [aria-pressed=true][aria-label$=" character shape"]')?.getAttribute('aria-label') ?? null);
   await press('Tab'); nb.tab = await focused();
   await press('Escape'); nb.escape = await focused(); nb.after = await shown();
   await clickOn('button[aria-label="New Bot"]'); nb.again = await shown();
   nb.at = await outside(); nb.outside = await focused(); nb.afterOutside = await shown();
-  check('New Bot (keys trace): open puts focus in its Bot name field; Tab goes to the first character shape; Escape closes it and gives focus back to New Bot; an outside click closes it and leaves focus on the page (control: it was open again before the click)',
-    nb.open === 'input Bot name (overlay)' && nb.tab === 'button blob character shape (overlay)' && nb.escape === 'button New Bot' && nb.after === null && nb.again === 'new-bot-dialog' && nb.outside === 'body' && nb.afterOutside === null, nb);
+  check('New Bot (keys trace): open puts focus in its Bot name field; Tab goes to the picked character shape, hex; Escape closes it and gives focus back to New Bot; an outside click closes it and leaves focus on the page (control: it was open again before the click)',
+    nb.open === 'input Bot name (overlay)' && nb.picked === 'hex character shape' && nb.tab === 'button hex character shape (overlay)' && nb.escape === 'button New Bot' && nb.after === null && nb.again === 'new-bot-dialog' && nb.outside === 'body' && nb.afterOutside === null, nb);
 
   // An Escape that ends an input method's word in Bot name drops the word only; the dialog stays.
   // The key is built in the page (CDP cannot set isComposing); a plain Escape built the same way

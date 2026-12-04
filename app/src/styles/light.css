@@ -1,0 +1,54 @@
+/* Settings > General's Theme: Light (ours, no capture: the oracle was only read dark). Set on
+   <html data-theme=light> by chat/theme.ts before the first paint. The tokens of base.css turned to
+   dark ink on white, as the print set (convo.css) does, and the fills that are written as light-on-dark
+   rgb() in transcript.css, cards.css and composer.css given their dark-on-light match. Dark, or no
+   pick, leaves all of this off. */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --ink: rgb(17 17 17);
+  --ink-90: rgb(17 17 17 / 0.9);
+  --ink-66: rgb(17 17 17 / 0.66);
+  --ink-64: rgb(17 17 17 / 0.64);
+  --ink-54: rgb(17 17 17 / 0.54);
+  --ink-40: rgb(17 17 17 / 0.4);
+  --wash-04: rgb(17 17 17 / 0.04);
+  --wash-06: rgb(17 17 17 / 0.06);
+  --wash-08: rgb(17 17 17 / 0.08);
+  --wash-10: rgb(17 17 17 / 0.1);
+  --bg: rgb(255 255 255);
+  --bg-rail: rgb(246 246 246);
+  --bg-raised: rgb(240 240 240);
+  --face: rgb(160 160 160);
+}
+
+/* transcript.css */
+:root[data-theme='light'] .bubble { box-shadow: rgb(17 17 17 / 0.06) 0 0 0 0.5px inset; }
+:root[data-theme='light'] .bubble-assistant { background-color: rgb(17 17 17 / 0.04); background-image: none; }
+:root[data-theme='light'] .bubble-user { background-color: rgb(17 17 17 / 0.1); background-image: none; }
+:root[data-theme='light'] .bubble-text blockquote { border-left-color: rgb(17 17 17 / 0.24); }
+:root[data-theme='light'] .bubble-text hr { border-top-color: rgb(17 17 17 / 0.16); }
+:root[data-theme='light'] .bubble-text :is(th, td) { border-color: rgb(17 17 17 / 0.16); }
+:root[data-theme='light'] .bubble-text .task-box { border-color: rgb(17 17 17 / 0.4); }
+:root[data-theme='light'] .bubble-text .task-box[data-done] { background: rgb(17 17 17 / 0.16); }
+:root[data-theme='light'] .bubble-text pre { background: rgb(17 17 17 / 0.04); --tok-kw: rgb(102 51 170); --tok-str: rgb(30 110 45); --tok-num: rgb(160 80 0); --tok-com: rgb(17 17 17 / 0.6); }
+:root[data-theme='light'] .bubble-text .code-copy { background: rgb(17 17 17 / 0.08); }
+:root[data-theme='light'] .bubble-text code { background: rgb(17 17 17 / 0.04); }
+:root[data-theme='light'] .ask-leave { background: rgb(17 17 17 / 0.04); }
+:root[data-theme='light'] .ask-deny { background: rgb(17 17 17 / 0.08); }
+:root[data-theme='light'] .ask-allow { color: rgb(255 255 255); }
+:root[data-theme='light'] :is(.chat-error, .picture-refused) { color: rgb(190 50 30); }
+:root[data-theme='light'] :is(.jump-latest, .quote-selection) { box-shadow: 0 2px 8px rgb(0 0 0 / 0.12); }
+
+/* cards.css */
+:root[data-theme='light'] .file-box { background-color: rgb(250 250 250); box-shadow: rgb(17 17 17 / 0.12) 0 0 0 0.5px; }
+:root[data-theme='light'] .page-sheet { background-color: rgb(255 255 255); box-shadow: rgb(17 17 17 / 0.16) 0 0 0 0.5px; }
+
+/* composer.css */
+:root[data-theme='light'] .composer { box-shadow: rgb(0 0 0 / 0.05) 0 2px 8px -1px, rgb(0 0 0 / 0.03) 0 1px 2px 0, rgb(17 17 17 / 0.04) 0 0 0 1px; }
+:root[data-theme='light'] .composer:focus-within { border-color: rgb(17 17 17 / 0.22); }
+:root[data-theme='light'] .round.voice:hover { background: rgb(40 40 40); color: var(--bg); }
+:root[data-theme='light'] .attach-file-box { background-color: rgb(250 250 250); box-shadow: rgb(17 17 17 / 0.12) 0 0 0 0.5px; }
+
+/* settings.css: the switch's knob stays white on the accent and on the off wash. */
+:root[data-theme='light'] .set-switch > span { background: rgb(255 255 255); box-shadow: rgb(0 0 0 / 0.15) 0 1px 2px; }
+:root[data-theme='light'] .set-switch[aria-checked='false'] { background: rgb(17 17 17 / 0.12); }

@@ -42,6 +42,11 @@ export class BarkparkError extends Error {
   }
 }
 
+/** Barkpark's own 404 (its error envelope, e.g. not_found): the thing asked for is gone. A 404 whose
+ *  body is not Barkpark's (a gateway's page, an empty or foreign JSON body: code http_404) proves
+ *  nothing, so a caller that would write or answer 'gone' on a 404 asks this, not the status. */
+export const gone = (e: unknown): boolean => e instanceof BarkparkError && e.status === 404 && !e.code.startsWith('http_')
+
 /** How long a read (a GET) waits for Barkpark, answer and body: 8 s. A read answers in well under
  *  0.3 s; a slow one under load can take a few seconds and is still an answer (behaviour's slow
  *  page loads hold reads 3 to 4 s), so the bound is twice the slowest answer taken as normal. A page
@@ -57,7 +62,9 @@ export class BarkparkError extends Error {
  *  and it holds only that picture. */
 export const READ_MS = 8000
 
-/** One JSON call. A refusal throws with Barkpark's own code and message; a read past READ_MS throws a
+/** One JSON call. A refusal throws with Barkpark's own code and message (one whose body is not JSON,
+ *  such as a gateway's HTML page, throws BarkparkError(status, 'http_<status>'), and an ok answer
+ *  that is not JSON a plain Error, both saying 'Barkpark answered <status>…, not JSON'); a read past READ_MS throws a
  *  plain Error (not a BarkparkError: Barkpark did not answer); so does a connection that fails before
  *  any answer (refused, reset, DNS, closed mid-read): 'Barkpark could not be reached (<code>)'. */
 export async function bp<T>(path: string, init: {method?: string; json?: unknown; unbounded?: boolean; signal?: AbortSignal; headers?: Record<string, string>; answered?: (res: Response) => void} = {}): Promise<T> {
@@ -82,7 +89,17 @@ export async function bp<T>(path: string, init: {method?: string; json?: unknown
     throw e
   }
   init.answered?.(res)
-  const body = text ? JSON.parse(text) : null
+  let body: ReturnType<typeof JSON.parse>
+  try {
+    body = text ? JSON.parse(text) : null
+  } catch {
+    // Not JSON: a proxy's or gateway's own page (an HTML 502, 504 or 404), never Barkpark's
+    // envelope. A refusal keeps its status, so a 404 still reads as gone and a 502 as lost; an ok
+    // answer that is not JSON is no answer to read. The page itself is never quoted.
+    const said = `Barkpark answered ${res.status}${res.statusText ? ' ' + res.statusText : ''}, not JSON`
+    if (!res.ok) throw new BarkparkError(res.status, 'http_' + res.status, said)
+    throw new Error(said)
+  }
   if (!res.ok) throw new BarkparkError(res.status, body?.error?.code ?? 'http_' + res.status, body?.error?.message ?? res.statusText)
   return body as T
 }

@@ -10,6 +10,9 @@
 //              (account-menu's onSettings -> settings; the row is the Item whose onPick is that prop)
 //   page       the same view as another layer, on a page its tabs reach (settings-computer is
 //              <Settings page="Computer">: settings, then its Computer tab)
+//   key        a key the registry's own key handler (`const opens` in index.tsx) answers with the
+//              layer's name (Command+/ -> shortcuts); a line whose test names anything but e.key,
+//              e.metaKey, e.shiftKey or !typing is not a way in this rule can press
 // Each step says what it presses and how the rule knows it worked: `opens` (a visible
 // .overlay[data-overlay=...]) or `current` (the pressed tab is the current page).
 // The registry's keys come from a parse of the file (vite's parseAst, as the app's own build reads
@@ -33,6 +36,33 @@ const block = (src, name) => {
   }
   return null;
 };
+// The keys the registry's key handler opens a layer by: each `if (<test>) return '<layer>'` in the
+// body of `const opens`, read as { key, meta, shift, outsideText }; the first per layer is its way in.
+const keyWays = (src) => {
+  const at = src.search(/const opens\b[^=]*=/);
+  if (at < 0) return {};
+  const i = src.indexOf('{', src.indexOf('=>', at));
+  let body = '';
+  for (let j = i, depth = 0; j < src.length; j++) {
+    if (src[j] === '{') depth++;
+    else if (src[j] === '}' && --depth === 0) { body = src.slice(i + 1, j); break; }
+  }
+  const ways = {};
+  for (const [, test, layer] of body.matchAll(/if \(([^()]*)\)\s*return '([\w-]+)'/g)) {
+    const terms = test.split('&&').map((t) => t.trim());
+    const way = { key: null, meta: false, shift: false, outsideText: false };
+    const known = terms.every((t) => {
+      let m;
+      if ((m = t.match(/^e\.key === '([^']+)'$/))) return (way.key = m[1]), true;
+      if ((m = t.match(/^(!?)e\.(metaKey|shiftKey)$/))) return (way[m[2] === 'metaKey' ? 'meta' : 'shift'] = !m[1]), true;
+      if (t === '!typing') return (way.outsideText = true), true;
+      return false;
+    });
+    if (known && way.key && !ways[layer]) ways[layer] = way;
+  }
+  return ways;
+};
+const keyName = (w) => `${w.meta ? 'Command+' : ''}${w.shift && w.key !== '?' ? 'Shift+' : ''}${w.key}`;
 // 'Label': 'overlay' pairs of a flat string map.
 const pairs = (text) => Object.fromEntries([...(text ?? '').matchAll(/^\s*'?([^':\n]+?)'?\s*:\s*'([\w-]+)'/gm)].map((m) => [m[1], m[2]]));
 
@@ -64,6 +94,7 @@ export async function overlayRoutes({ index = readFileSync(`${OVERLAYS}/index.ts
   const entries = props.filter((p) => p.name !== null);
   const triggers = pairs(block(index, 'triggers'));
   const pickers = pairs(block(index, 'pickers'));
+  const keys = keyWays(index);
   const component = (e) => e.text.match(/=>\s*\(?\s*<(\w+)/)?.[1] ?? null;
   const page = (e) => e.text.match(/\bpage="([^"]+)"/)?.[1] ?? null;
 
@@ -95,6 +126,8 @@ export async function overlayRoutes({ index = readFileSync(`${OVERLAYS}/index.ts
       const up = home && route(home.name, seen);
       if (up) r = { layer: up.layer, steps: [...up.steps, { press: `.overlay[data-overlay="${up.layer}"] button`, name: page(e), current: true }] };
     }
+    // A key the registry's key handler opens it by: pressed on the bare page.
+    if (!r && keys[name]) r = { layer: name, steps: [{ press: 'key', name: keyName(keys[name]), ...keys[name], opens: name }] };
     memo.set(name, r);
     return r;
   };
