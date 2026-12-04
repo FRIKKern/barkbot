@@ -2,16 +2,20 @@
 // sent, the pictures sent. Read on the oracle 1.0.3 (fixtures/states/oracle-ask-choice,
 // -choice-answered, -file-sent, -pictures-sent; Gate A card cases, scripts/lib/cards.mjs).
 // Numbers in styles/cards.css.
-import {useContext, useState, type KeyboardEvent} from 'react'
+import {useContext, useRef, useState, type KeyboardEvent} from 'react'
 import {OpenViewer} from './Viewer'
+import {TextFile} from './TextFile'
 import type {Answers, Question} from '../chat/useConversation'
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
-/** The question in bold, over its choices (oracle-ask-choice: p 142, span 143). */
-function Head({question, answered}: {question: string; answered?: boolean}) {
+/** The question in bold, over its choices (oracle-ask-choice: p 142, span 143). With `tag`, the bot's
+ *  short label for the question (AskUserQuestion's header, such as "Auth method") as a muted chip
+ *  above it (not read on the oracle). */
+function Head({question, answered, tag}: {question: string; answered?: boolean; tag?: string | null}) {
   return (
     <div className="qcard-head">
+      {tag && <p className="qcard-tag">{tag}</p>}
       <p className={`ask-what qcard-q${answered ? ' answered' : ''}`}>
         <span>{question}</span>
       </p>
@@ -32,8 +36,21 @@ function Choice({letter, label, note, picked}: {letter: string; label: string; n
   )
 }
 
-/** An answered question: the question dimmed, only the chosen row, its square filled (oracle-choice-answered). */
-export function AnsweredCard({question, letter, label}: {question: string; letter: string; label: string}) {
+/** An answered question: the question dimmed, only the chosen row, its square filled (oracle-choice-answered).
+ *  With `decision`, an Allow or Deny answered: one row, "You allowed: run a command", the first line of
+ *  its detail muted under it (not read on the oracle: its ask card leaves once answered). */
+export function AnsweredCard({question, letter, label, decision, detail}: {question: string; letter: string; label: string; decision?: 'allow' | 'deny'; detail?: string | null}) {
+  if (decision) {
+    const said = `You ${decision === 'allow' ? 'allowed' : 'denied'}: ${question}`
+    return (
+      <div className="qcard decided" role="group" aria-label={said}>
+        <section className="qcard-box decided-box">
+          <p className="decided-what">{said}</p>
+          {detail && <p className="decided-detail">{detail}</p>}
+        </section>
+      </div>
+    )
+  }
   return (
     <div className="qcard" role="group" aria-label={question}>
       <section className="qcard-box">
@@ -99,7 +116,7 @@ export function QuestionCard({bot, questions, locked, onChoose}: {bot: string; q
       <section className="qcard-box">
         {questions.map((q) => (
           <fieldset className="ask-question" key={q.question} disabled={locked} aria-label={q.question} onKeyDown={letterKey(q)}>
-            <Head question={q.question} />
+            <Head question={q.question} tag={q.header} />
             <form className="qcard-rows" aria-label={q.question} onSubmit={(e) => e.preventDefault()}>
               {q.options.map((o, i) => {
                 const on = (picked[q.question] ?? []).includes(o.label)
@@ -172,32 +189,40 @@ export function FileName({name}: {name: string}) {
 }
 
 /** A text file or PDF sent with a message: a card with a page mark, the name and the size, above its
- *  bubble (oracle-file-sent, article 131: 300 x 72, radius 22, on rgb 37). `href`: where the file opens,
- *  in a new tab with no opener; a text file and a PDF both download (the route's headers decide,
- *  never this page). A held key opens it once, as a button does. A gate scene's card has none and stays disabled. */
+ *  bubble (oracle-file-sent, article 131: 300 x 72, radius 22, on rgb 37). `href`: the file at our route.
+ *  A PDF opens there in a new tab with no opener, where the route's headers make it a download; any
+ *  other file opens in the text reader over the conversation (TextFile.tsx), and the focus comes back
+ *  here when it closes. A held key opens it once, as a button does. A gate scene's card has none and stays disabled. */
 export function FileCard({name, size, href = null}: {name: string; size: string; href?: string | null}) {
-  const open = href ? () => window.open(href, '_blank', 'noopener,noreferrer') : undefined
+  const [reading, setReading] = useState(false)
+  const card = useRef<HTMLDivElement>(null)
+  const pdf = /\.pdf$/i.test(/^(.*?)(?: \(\d+\))?$/.exec(name)?.[1] ?? name)
+  const open = href ? () => (pdf ? window.open(href, '_blank', 'noopener,noreferrer') : setReading(true)) : undefined
   return (
-    <div
-      className="file-card"
-      role="button"
-      aria-label={`Open ${name}`}
-      aria-disabled={open ? undefined : 'true'}
-      tabIndex={open ? 0 : undefined}
-      onClick={open}
-      onKeyDown={open ? (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), e.repeat || open()) : undefined}
-    >
-      <section className="file-box">
-        <div className="file-body">
-          <PageMark />
-          <div className="file-text">
-            <FileName name={name} />
-            <p className="file-size">{size}</p>
+    <>
+      <div
+        ref={card}
+        className="file-card"
+        role="button"
+        aria-label={`Open ${name}`}
+        aria-disabled={open ? undefined : 'true'}
+        tabIndex={open ? 0 : undefined}
+        onClick={open}
+        onKeyDown={open ? (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), e.repeat || open()) : undefined}
+      >
+        <section className="file-box">
+          <div className="file-body">
+            <PageMark />
+            <div className="file-text">
+              <FileName name={name} />
+              <p className="file-size">{size}</p>
+            </div>
+            <div className="file-actions" />
           </div>
-          <div className="file-actions" />
-        </div>
-      </section>
-    </div>
+        </section>
+      </div>
+      {reading && href && <TextFile name={name} size={size} href={href} from={card.current} onClose={() => setReading(false)} />}
+    </>
   )
 }
 
@@ -239,3 +264,26 @@ export const scenePicture = (id: string) => {
   return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 8 8"><rect width="8" height="8" fill="${COLOURS[n % COLOURS.length][0]}"/></svg>`)}`
 }
 export const scenePictureName = (n: number) => `${COLOURS[n % COLOURS.length][1]}.png`
+
+/** A change to a file, as the Allow/Deny ask shows it: each edit in turn, its old text's lines
+ *  marked - on a red wash, then its new text's lines marked + on a green wash (transcript.css),
+ *  in the ask's own 220-high scrolling box. Empty text has no lines. */
+export function AskDiff({diff}: {diff: {old: string; new: string}[]}) {
+  const lines = (v: string) => (v === '' ? [] : v.split('\n'))
+  const row = (kind: 'del' | 'add', line: string, j: number) => (
+    <div key={`${kind}-${j}`} className={`diff-line diff-${kind}`}>
+      <span className="diff-mark">{kind === 'del' ? '-' : '+'}</span>
+      {line}
+    </div>
+  )
+  return (
+    <div className="ask-detail ask-diff">
+      {diff.map((d, i) => (
+        <div key={i} className="diff-edit">
+          {lines(d.old).map((l, j) => row('del', l, j))}
+          {lines(d.new).map((l, j) => row('add', l, j))}
+        </div>
+      ))}
+    </div>
+  )
+}

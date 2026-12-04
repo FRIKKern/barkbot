@@ -21,7 +21,7 @@ const FAKE = `(() => {
 export async function voiceLanguage({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore }) {
   const read = () => ev(([sel]) => ({
     language: document.querySelector(sel)?.textContent.trim() ?? null,
-    pressed: document.querySelector('main button[aria-label="Start voice input"]')?.getAttribute('aria-pressed') ?? 'missing',
+    pressed: ((m) => (m ? m.getAttribute('aria-pressed') : 'missing'))(document.querySelector('main button[aria-label="Start voice input"]')),
     voice: window.__voice ?? null,
     browser: navigator.language,
   }), [LANGUAGE]);
