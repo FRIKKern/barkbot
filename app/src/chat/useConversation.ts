@@ -62,18 +62,21 @@ function toolWords(name: string, input: Frame | undefined): string {
     case 'LS': return 'Listing files'
     case 'TodoWrite': return 'Updating its to-do list'
     case 'Task': case 'Agent': return 'Handing work to a helper'
-    default: return mcpWords(name) ?? `Using ${name}`
+    default: return mcpLabel(name) ?? `Using ${name}`
   }
 }
 // A connected app's tool comes as mcp__<server>__<tool>: said as the app's name and the tool's
 // words, underscores as spaces (mcp__github__create_issue reads "Using GitHub: create issue").
 const APP_NAMES: Record<string, string> = {github: 'GitHub', gitlab: 'GitLab'}
-function mcpWords(name: string): string | null {
+const mcpWords = (v: string) => v.replace(/[_-]+/g, ' ').trim()
+/** The connected app a tool belongs to, as the working line names it (mcp__github__x -> "GitHub"); null for any other tool. */
+export function appOf(name: string): string | null {
   const m = /^mcp__(.+?)__(.+)$/.exec(name)
-  if (!m) return null
-  const words = (v: string) => v.replace(/[_-]+/g, ' ').trim()
-  const server = APP_NAMES[m[1].toLowerCase()] ?? words(m[1]).replace(/^./, (c) => c.toUpperCase())
-  return `Using ${server}: ${words(m[2])}`
+  return m ? (APP_NAMES[m[1].toLowerCase()] ?? mcpWords(m[1]).replace(/^./, (c) => c.toUpperCase())) : null
+}
+function mcpLabel(name: string): string | null {
+  const app = appOf(name)
+  return app ? `Using ${app}: ${mcpWords(name.replace(/^mcp__.+?__/, ''))}` : null
 }
 
 /** What the bot asks leave for before it goes on (Barkpark's approval_requested): nothing happens

@@ -274,6 +274,7 @@ import { openWorkCommits } from './lib/open-work-commits.mjs';
 import { openWorkLinks } from './lib/open-work-links.mjs';
 import { activityTurns } from './lib/activity-turns.mjs';
 import { activityTurnsMore } from './lib/activity-turns-more.mjs';
+import { turnsToolNames } from './lib/turns-tool-names.mjs';
 import { streamReopen } from './lib/stream-reopen.mjs';
 import { streamReconnecting } from './lib/stream-reconnecting.mjs';
 import { streamNotEvents } from './lib/stream-not-events.mjs';
@@ -2356,6 +2357,7 @@ else {
   if (want('open-work-more')) await retry(() => openWorkMore({ check, precondition, ev, open, base, until, stub }));
   if (want('activity-turns')) await retry(() => activityTurns({ check, precondition, ev, open, base, until, stub }));
   if (want('activity-turns-more')) await retry(() => activityTurnsMore({ check, precondition, ev, open, base, until, stub }));
+  if (want('turns-tool-names')) await retry(() => turnsToolNames({ check, precondition, ev, open, base, until, wait, stub, say }));
   if (want('open-work-commits')) await retry(() => openWorkCommits({ check, precondition, ev, open, base, until, stub }));
   if (want('open-work-links')) await retry(() => openWorkLinks({ check, precondition, ev, open, base, until, wait, stub, page }));
   [notePath, zipPath, binPath].forEach((x) => rmSync(x, { force: true }));
