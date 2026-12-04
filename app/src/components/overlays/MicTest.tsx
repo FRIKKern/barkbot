@@ -1,9 +1,11 @@
 // Settings > General's Microphone row on the live page, with Test: it asks for the microphone,
 // shows a level bar for ten seconds and ends on one line that says whether BarkBot heard anything,
-// or why it could not listen. Stop ends it at once. Every track is stopped and the audio graph
-// closed when it ends, on Stop and when Settings closes. A gate scene keeps the captured row.
-import {useEffect, useRef, useState, type ReactNode} from 'react'
-import {SettingRow} from './SettingsParts'
+// or why it could not listen, naming the input it got. The row reads System Default until Test is
+// given the microphone, then System Default (<the input's name>); refused, it stays System Default.
+// Stop ends it at once. Every track is stopped and the audio graph closed when it ends, on Stop and
+// when Settings closes. A gate scene keeps the captured row.
+import {useEffect, useRef, useState} from 'react'
+import {Select, SettingRow} from './SettingsParts'
 
 const LISTEN_MS = 10_000
 // The loudest moment's RMS (0..1) must reach this to count as heard: a muted or unplugged input
@@ -13,6 +15,17 @@ const HEARD = 0.02
 export const HEARS = 'BarkBot hears you'
 export const SILENT = 'No sound came in: check the input in System Settings > Sound'
 export const REFUSED = 'The browser was refused the microphone: allow it for this site (the icon beside the address), then press Test again'
+
+// The default input's name from enumerateDevices ('Default - <name>'), for a track with no label.
+async function defaultInput(): Promise<string | null> {
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices()
+    const def = devices.find((d) => d.kind === 'audioinput' && d.deviceId === 'default') ?? devices.find((d) => d.kind === 'audioinput')
+    return def?.label.replace(/^Default\s*-\s*/, '').trim() || null
+  } catch {
+    return null
+  }
+}
 
 // Why getUserMedia failed, by the error's name, in one line.
 function whyNot(e: unknown): string {
@@ -25,10 +38,12 @@ function whyNot(e: unknown): string {
 
 type Run = {n: number; peak: number; stream?: MediaStream; ctx?: AudioContext; tick?: number; end?: number}
 
-export function MicTest({children}: {children: ReactNode}) {
+export function MicTest() {
   const [phase, setPhase] = useState<'idle' | 'asking' | 'listening'>('idle')
   const [level, setLevel] = useState(0)
   const [line, setLine] = useState<string | null>(null)
+  const [name, setName] = useState<string | null>(null)
+  const named = useRef<string | null>(null)
   const run = useRef<Run>({n: 0, peak: 0})
 
   // Lets go of everything the test holds; a pending ask is dropped by moving `n` on.
@@ -51,7 +66,8 @@ export function MicTest({children}: {children: ReactNode}) {
     release()
     setPhase('idle')
     setLevel(0)
-    setLine(heard ? HEARS : SILENT)
+    const on = named.current
+    setLine(heard ? (on ? `${HEARS} on ${on}` : HEARS) : on ? SILENT.replace('came in', `came in from ${on}`) : SILENT)
   }
 
   const start = async () => {
@@ -68,6 +84,8 @@ export function MicTest({children}: {children: ReactNode}) {
       stream = await navigator.mediaDevices.getUserMedia({audio: true})
     } catch (e) {
       if (r.n !== n) return
+      named.current = null
+      setName(null)
       setPhase('idle')
       setLine(whyNot(e))
       return
@@ -75,6 +93,15 @@ export function MicTest({children}: {children: ReactNode}) {
     // Stopped or closed while the browser asked: the stream is let go at once.
     if (r.n !== n) return stream.getTracks().forEach((t) => t.stop())
     r.stream = stream
+    // The input's name: the track's label at once, else the default entry once the browser lists it.
+    const label = stream.getAudioTracks()[0]?.label.trim() || null
+    named.current = label
+    setName(label)
+    if (!label) defaultInput().then((got) => {
+      if (r.n !== n) return
+      named.current = got
+      setName(got)
+    })
     try {
       const ctx = new AudioContext()
       r.ctx = ctx
@@ -111,7 +138,7 @@ export function MicTest({children}: {children: ReactNode}) {
     <>
       <SettingRow label="Microphone">
         <span className="set-mic-controls">
-          {children}
+          <Select label="Microphone" value={name ? `System Default (${name})` : 'System Default'} />
           <button className="pill set-pill" onClick={phase === 'idle' ? start : stop}>
             <span>{phase === 'idle' ? 'Test' : 'Stop'}</span>
           </button>

@@ -72,7 +72,7 @@ export async function micTest({ check, precondition, ev, open, base, click, wait
 
   const tone = await listen('tone');
   check("an oscillator stream: while listening the bar moves (above 20 of 100) and Stop is offered; after Stop the line reads 'BarkBot hears you', the bar is gone and every track is stopped",
-    tone.during.button === 'Stop' && tone.top > 20 && tone.after.line === 'BarkBot hears you' && tone.after.level === null && tone.after.button === 'Test' && tone.after.tracks.length > 0 && tone.after.tracks.every((t) => t === 'ended'), tone);
+    tone.during.button === 'Stop' && tone.top > 20 && /^BarkBot hears you( on .+)?$/.test(tone.after.line ?? '') && tone.after.level === null && tone.after.button === 'Test' && tone.after.tracks.length > 0 && tone.after.tracks.every((t) => t === 'ended'), tone);
 
   const quiet = await listen('quiet');
   check("control: the same stream at gain 0 keeps the bar at 0 and ends on 'No sound came in', never hears you",

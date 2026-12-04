@@ -133,6 +133,7 @@ import { dictateMoreMarks } from './lib/dictate-more-marks.mjs';
 import { voiceErrors } from './lib/voice-errors.mjs';
 import { micTest } from './lib/mic-test.mjs';
 import { micTestEnd } from './lib/mic-test-end.mjs';
+import { micName } from './lib/mic-name.mjs';
 import { voicePreview } from './lib/voice-preview.mjs';
 import { voicePlaying } from './lib/voice-playing.mjs';
 import { speedReplay } from './lib/speed-replay.mjs';
@@ -3932,6 +3933,9 @@ else {
 
   console.log('Behaviour · Settings > General\'s Microphone Test left alone ends by itself after ten seconds, and a missing microphone is named (a stand-in getUserMedia, the live page)');
   if (want('mic-test-end')) await retry(() => micTestEnd({ check, precondition, ev, open, base, click, wait, until, stub, host }));
+
+  console.log('Behaviour · Settings > General\'s Microphone row names the input Test heard, System Default (<name>), and stays System Default when refused (a stand-in getUserMedia, the live page)');
+  if (want('mic-name')) await retry(() => micName({ check, precondition, ev, open, base, click, wait, until, stub, host }));
 
   console.log('Behaviour · Start voice input listens in the Voice chat card\'s language (a fake recognizer, the live page)');
   if (want('voice-language')) await retry(() => voiceLanguage({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore }));
