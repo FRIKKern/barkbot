@@ -651,6 +651,17 @@ export function useConversation(sessionId: string | null, transport: Transport =
 
   // The attempt on its way now (from before its uploads), so a page that gives its words back can say so.
   const flying = useRef<{e: Unsent; n: number} | null>(null)
+  // Closing or reloading while a message is on its way asks first: the box is already cleared, so
+  // leaving would lose the words and the message might never reach Barkpark. Idle, nothing asks.
+  useEffect(() => {
+    const stay = (e: BeforeUnloadEvent) => {
+      if (!flying.current) return
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', stay)
+    return () => window.removeEventListener('beforeunload', stay)
+  }, [])
   const shown = useRef(bubbles)
   shown.current = bubbles
   /** The words of the message on its way were given back to a box (Home's keepParked): if it is

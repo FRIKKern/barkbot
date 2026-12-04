@@ -133,6 +133,7 @@ import { typeToPrompt } from './lib/type-to-prompt.mjs';
 import { promptHistory } from './lib/prompt-history.mjs';
 import { promptLines } from './lib/prompt-lines.mjs';
 import { longDraft } from './lib/long-draft.mjs';
+import { unloadGuard } from './lib/unload-guard.mjs';
 import { voiceInput } from './lib/voice-input.mjs';
 import { dictateMarks } from './lib/dictate-marks.mjs';
 import { dictateMoreMarks } from './lib/dictate-more-marks.mjs';
@@ -3947,6 +3948,9 @@ else {
 
   console.log('Behaviour · A long draft grows the composer up to a limit, then Prompt scrolls (the live page)');
   if (want('long-draft')) await retry(() => longDraft({ check, precondition, ev, open, base, page, wait, until, stub, clearPrompt, host, session, freshStore }));
+
+  console.log('Behaviour · Leaving while a message is on its way asks first; idle, it does not (the live page)');
+  if (want('unload-guard')) await retry(() => unloadGuard({ check, precondition, ev, open, base, page, wait, until, stub, key, clearPrompt, host, session, freshStore }));
 
   // ── Start voice input dictates into Prompt (a fake recognizer put in before the page loads) ──
   console.log('Behaviour · Start voice input types what is heard into Prompt (the live page)');
