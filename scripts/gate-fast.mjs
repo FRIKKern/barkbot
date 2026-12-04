@@ -283,9 +283,9 @@ export function plan(changed, { diffLines = () => null } = {}) {
           const over = blocks.filter((bl) => bl.from <= b + 1 && bl.to >= a - 1);
           over.forEach((bl) => { for (const t of bl.sel.matchAll(/\[([a-z][\w-]*)/g)) tokens.add(t[1]); });
           const classes = over.flatMap((bl) => [...bl.sel.matchAll(/\.([a-zA-Z][\w-]*)/g)].map((c) => c[1]));
-          // A change in no block, or only in blocks with no class (:root and its custom properties, @keyframes,
+          // A change in no block, or in any block with no class (:root and its custom properties, @keyframes,
           // element selectors, @font-face), can reach any rule on the file: every class it defines.
-          if (!classes.length) { touched = undefined; break; }
+          if (!classes.length || over.some((bl) => !/\.[a-zA-Z]/.test(bl.sel))) { touched = undefined; break; }
           classes.forEach((c) => touched.add(c));
         }
       }
