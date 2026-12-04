@@ -3,7 +3,7 @@
 // the app's name (a polite status, gone after a few seconds or the next press), and Close and Escape close the view (an Escape in a
 // search with words empties it first, the view open). Your plugins, More and View all act on nothing yet either; a press on one says
 // so in one quiet line on the title row, naming it, gone the same way. The search and a category narrow the apps shown (All with an empty query is the capture), with one
-// line when none is left; a hidden polite status says how many apps are left (or that none is) about 400 ms after the
+// line when none is left (a search with matches in All offers them there: Show 2 in All picks All); a hidden polite status says how many apps are left (or that none is) about 400 ms after the
 // search or category last changed, so each letter is not read, and says nothing on open. The connected count is a length only in the fixture (O2), so a placeholder bar.
 //
 // `today` is the day the Calendar tile shows (the oracle's tile shows the current day): a scene
@@ -128,6 +128,10 @@ export function ConnectApps({onClose, today, onTemplate}: {onClose?: () => void;
   const left = sections.reduce((n, s) => n + s.apps.length, 0)
   const empty = query.trim() ? `No apps match \u201c${query.trim()}\u201d` : `No apps in ${category}`
   const count = left === 0 ? empty : `${left} app${left === 1 ? '' : 's'}`
+  // A search that leaves nothing in the picked category counts its matches in All, so the empty line
+  // can offer them: one press picks All (and moves the focus to it, as the button goes).
+  const elsewhere = left === 0 && query.trim() !== '' && category !== 'All'
+    ? filterSections(appSections, query, 'All').reduce((n, s) => n + s.apps.length, 0) : 0
   // Silent until the search or category changes from what the view opened on (a re-run with the same
   // pair, as React's dev mount does, says nothing); then the count, once the changes stop for 400 ms.
   const [said, setSaid] = useState('')
@@ -229,7 +233,17 @@ export function ConnectApps({onClose, today, onTemplate}: {onClose?: () => void;
               </div>
             </div>
             <div className="ca-sections">
-              {sections.length === 0 && <p className="ca-empty">{empty}</p>}
+              {sections.length === 0 && (
+                <p className="ca-empty">
+                  {empty}
+                  {elsewhere > 0 && (
+                    <button className="ca-elsewhere" onClick={() => {
+                      setCategory('All')
+                      cats.current[0]?.focus()
+                    }}>{`Show ${elsewhere} in All`}</button>
+                  )}
+                </p>
+              )}
               {sections.map((s) => (
                 <section key={s.title}>
                   <div className="ca-sec-head">

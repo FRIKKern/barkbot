@@ -80,6 +80,7 @@ import { settingsArrows } from './lib/settings-arrows.mjs';
 import { settingsLast } from './lib/settings-last.mjs';
 import { forcedColors } from './lib/forced-colors.mjs';
 import { connectFilter } from './lib/connect-filter.mjs';
+import { connectElsewhere } from './lib/connect-elsewhere.mjs';
 import { connectCount } from './lib/connect-count.mjs';
 import { connectCategorySearch } from './lib/connect-category-search.mjs';
 import { connectWords } from './lib/connect-words.mjs';
@@ -1033,6 +1034,8 @@ if (want('tip-escape')) await retry(() => tipEscape({ check, precondition, ev, o
 // ── Connect apps: the search and a category narrow the apps shown (oracle-connect-apps) ──
 console.log('Behaviour · Connect apps search and categories narrow the list (oracle-connect-apps)');
 if (want('connect-filter')) await retry(() => connectFilter({ check, precondition, ev, open, base, until, key, type }));
+console.log('Behaviour · a Connect apps search with nothing in the picked category offers its matches in All: Show 2 in All');
+if (want('connect-elsewhere')) await retry(() => connectElsewhere({ check, precondition, ev, open, base, until, type }));
 console.log('Behaviour · Connect apps tells a screen reader how many apps are left: 1 app for slack, No apps match for zzz');
 if (want('connect-count')) await retry(() => connectCount({ check, precondition, ev, open, base, until, type, wait }));
 console.log('Behaviour · Connect apps search also reads an app\'s category: mac lists This Mac\'s apps');
