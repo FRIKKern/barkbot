@@ -1,7 +1,8 @@
 // Connect apps, look only (fixtures/states/oracle-connect-apps.json, Grok Bot 1.3.0, decision 0011; first built on 1.2.3). Nothing here acts
 // outside the page (0005): Open and Connect act on nothing yet; a press on either says so in one quiet line under
 // the app's name (a polite status, gone after a few seconds or the next press), and Close and Escape close the view (an Escape in a
-// search with words empties it first, the view open), the search and a category narrow the apps shown (All with an empty query is the capture), with one
+// search with words empties it first, the view open). Your plugins, More and View all act on nothing yet either; a press on one says
+// so in one quiet line on the title row, naming it, gone the same way. The search and a category narrow the apps shown (All with an empty query is the capture), with one
 // line when none is left; a hidden polite status says how many apps are left (or that none is) about 400 ms after the
 // search or category last changed, so each letter is not read, and says nothing on open. The connected count is a length only in the fixture (O2), so a placeholder bar.
 //
@@ -101,9 +102,11 @@ export function ConnectApps({onClose, today, onTemplate}: {onClose?: () => void;
   }, [templates])
   const [category, setCategory] = useState('All')
   const [query, setQuery] = useState('')
-  // The app whose Connect or Open was pressed last (a fresh object each press, so the timer restarts).
-  // Any press in the view clears it first, so a press elsewhere takes it away.
-  const [note, setNote] = useState<{name: string} | null>(null)
+  // The app whose Connect or Open was pressed last, or the control (Your plugins, More, View all) that
+  // was (a fresh object each press, so the timer restarts). Any press in the view clears it first, so a
+  // press elsewhere takes it away.
+  const [note, setNote] = useState<{name: string; control?: boolean} | null>(null)
+  const notYet = (name: string) => () => setNote({name, control: true})
   useEffect(() => {
     if (!note) return
     const t = setTimeout(() => setNote(null), 4000)
@@ -152,7 +155,7 @@ export function ConnectApps({onClose, today, onTemplate}: {onClose?: () => void;
             <div className="ca-title">
               <h2>Connect apps</h2>
               <div className="ca-plugins-wrap">
-                <button aria-label="Your plugins" className="ca-plugins">
+                <button aria-label="Your plugins" className="ca-plugins" onClick={notYet('Your plugins')}>
                   <span className="ca-stack">
                     {[0, 1, 2, 3].map((i) => (
                       <span key={i}>
@@ -164,6 +167,7 @@ export function ConnectApps({onClose, today, onTemplate}: {onClose?: () => void;
                   <Icon d="M6 4l4 4-4 4" />
                 </button>
               </div>
+              {note?.control && <p role="status" aria-live="polite" className="ca-note ca-note-view">{`${note.name} is not in BarkBot yet`}</p>}
             </div>
             <div className="ca-tools">
               <div className="ca-search-row">
@@ -218,7 +222,7 @@ export function ConnectApps({onClose, today, onTemplate}: {onClose?: () => void;
                     {c}
                   </button>
                 ))}
-                <button className="ca-cat" style={fit(CATEGORY, 'More')}>
+                <button className="ca-cat" style={fit(CATEGORY, 'More')} onClick={notYet('More')}>
                   More
                   <span>{chevronDown}</span>
                 </button>
@@ -230,11 +234,11 @@ export function ConnectApps({onClose, today, onTemplate}: {onClose?: () => void;
                 <section key={s.title}>
                   <div className="ca-sec-head">
                     <h3 style={fit(SECTION, s.title)}>{s.title}</h3>
-                    {s.viewAll && <button className="ca-viewall">View all</button>}
+                    {s.viewAll && <button className="ca-viewall" onClick={notYet('View all')}>View all</button>}
                   </div>
                   <ul className="ca-grid">
                     {s.apps.map((a) => (
-                      <AppRow key={a.name} app={a} mac={s.mac} today={day} note={note?.name === a.name}
+                      <AppRow key={a.name} app={a} mac={s.mac} today={day} note={!note?.control && note?.name === a.name}
                         onPress={() => setNote({name: a.name})} />
                     ))}
                   </ul>
