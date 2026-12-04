@@ -235,6 +235,7 @@ import { openWorkOne } from './lib/open-work-one.mjs';
 import { openWorkMore } from './lib/open-work-more.mjs';
 import { openWorkCommits } from './lib/open-work-commits.mjs';
 import { activityTurns } from './lib/activity-turns.mjs';
+import { activityTurnsMore } from './lib/activity-turns-more.mjs';
 import { streamReopen } from './lib/stream-reopen.mjs';
 import { streamReconnecting } from './lib/stream-reconnecting.mjs';
 import { streamNotEvents } from './lib/stream-not-events.mjs';
@@ -2193,6 +2194,7 @@ else {
   await openWorkOne({ check, precondition, ev, open, base, until, stub });
   await openWorkMore({ check, precondition, ev, open, base, until, stub });
   await activityTurns({ check, precondition, ev, open, base, until, stub });
+  await activityTurnsMore({ check, precondition, ev, open, base, until, stub });
   await openWorkCommits({ check, precondition, ev, open, base, until, stub });
   [notePath, zipPath, binPath].forEach((x) => rmSync(x, { force: true }));
 
