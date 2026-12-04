@@ -1,6 +1,6 @@
 // The conversation: a time row, the bubbles, and the working line, pinned to the bottom while
 // anything lands (measured on the oracle: 0 pt from the bottom on every frame).
-import {createElement, Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
+import {createElement, Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode} from 'react'
 import type {Answers, Ask, Bubble, Working} from '../chat/useConversation'
 import {filler} from '../chat/turn'
 import {dayWord} from '../chat/when'
@@ -523,9 +523,30 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
     if (el.firstElementChild) ro.observe(el.firstElementChild)
     return () => ro.disconnect()
   }, [])
+  // Alt+Down and Alt+Up step the focus from message to message ([data-key] rows), Alt+Home and Alt+End
+  // go to the first and last; plain arrows still scroll. scripts/lib/message-keys.mjs holds it.
+  const stepRows = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.nativeEvent.isComposing || e.defaultPrevented) return
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
+    const t = e.target as HTMLElement
+    if (t.closest('input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox]')) return
+    const el = e.currentTarget
+    const rows = [...el.querySelectorAll<HTMLElement>('[data-key]')]
+    if (!rows.length) return
+    // The row holding the focus, or the one just above it (a message's words sit under its files' row).
+    let at = -1
+    if (t !== el) for (const [i, r] of rows.entries()) if (r.contains(t) || r.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING) at = i
+    const to =
+      e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : e.key === 'ArrowDown' ? Math.min(at + 1, rows.length - 1) : at < 0 ? rows.length - 1 : Math.max(at - 1, 0)
+    e.preventDefault()
+    const row = rows[to]
+    if (!row.hasAttribute('tabindex')) row.tabIndex = -1
+    row.focus({preventScroll: true})
+    row.scrollIntoView({block: 'nearest'})
+  }
   return (
     <>
-    <div className="transcript" role="log" aria-label="Conversation transcript" tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onWheel={() => {
+    <div className="transcript" role="log" aria-label="Conversation transcript" tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onKeyDown={stepRows} onWheel={() => {
       jumping.current = false
       restore.current = null
       m.placed = true

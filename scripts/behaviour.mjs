@@ -168,6 +168,7 @@ import { replyNestedList } from './lib/reply-nested-list.mjs';
 import { replyTasks } from './lib/reply-tasks.mjs';
 import { findBar } from './lib/find-bar.mjs';
 import { findClose } from './lib/find-close.mjs';
+import { messageKeys } from './lib/message-keys.mjs';
 import { copyCode } from './lib/copy-code.mjs';
 import { codeColours } from './lib/code-colours.mjs';
 import { touchCopy } from './lib/touch-copy.mjs';
@@ -2180,6 +2181,7 @@ else {
   await replyTasks({ check, precondition, ev, open, base, until, stub });
   await findBar({ check, precondition, ev, open, base, until, stub, key, page });
   await findClose({ check, precondition, ev, open, base, until, stub, page, click });
+  await messageKeys({ check, precondition, ev, open, base, until, stub, page });
   await copyCode({ check, precondition, ev, open, base, until, stub, key });
   await codeColours({ check, precondition, ev, open, base, until, stub });
   await touchCopy({ check, precondition, ev, open, base, until, wait, stub, page });
