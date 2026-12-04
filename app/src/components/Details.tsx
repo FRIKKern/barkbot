@@ -521,7 +521,8 @@ function BotName({name, readOnly, onRename}: {name: string; readOnly?: boolean; 
 export const PANEL_WIDTH = {min: 280, max: 560, start: 320}
 
 // The panel's left edge: a separator that draws nothing until hovered or focused. A drag moves the
-// edge (left is wider), Left and Right step 16, a double-click puts back 320 (Shell clamps 280..560).
+// edge (left is wider), Left and Right step 16, Home gives 280 and End 560 (the separator's ends),
+// a double-click puts back 320 (Shell clamps 280..560).
 function PanelEdge({width, set, drag}: {width: number; set: (w: number) => void; drag: (on: boolean) => void}) {
   const from = useRef<{x: number; width: number} | null>(null)
   const end = (e: PointerEvent<HTMLDivElement>) => {
@@ -554,10 +555,10 @@ function PanelEdge({width, set, drag}: {width: number; set: (w: number) => void;
       onPointerCancel={end}
       onDoubleClick={() => set(PANEL_WIDTH.start)}
       onKeyDown={(e) => {
-        const step = {ArrowLeft: 16, ArrowRight: -16}[e.key]
-        if (step === undefined || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+        const to = ({ArrowLeft: width + 16, ArrowRight: width - 16, Home: PANEL_WIDTH.min, End: PANEL_WIDTH.max} as Record<string, number | undefined>)[e.key]
+        if (to === undefined || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
         e.preventDefault()
-        set(width + step)
+        set(to)
       }}
     />
   )
