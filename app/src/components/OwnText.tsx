@@ -1,7 +1,9 @@
 // Your own message, as typed: no bold, headings or lists are read from your words, and line breaks stay.
 // Only two things change: an http(s) address is a link that opens in a new tab, and lines between a ``` line and a closing
-// ``` line show as a monospace block (an unclosed fence stays text). A message with no fence is one <p>, as before.
+// ``` line show in a reply's code box (CodeBlock.tsx: Copy, the fence's language word, colours; an unclosed fence stays text).
+// A message with no fence is one <p>, as before.
 import {Fragment, type CSSProperties, type ReactNode} from 'react'
+import {CodeBlock} from './CodeBlock'
 
 export const web = (url: string) => /^https?:\/\//i.test(url)
 // A bare address keeps a (...) pair inside it but ends before a ) it did not open or a closing stop or comma.
@@ -24,7 +26,7 @@ function Linked({text}: {text: string}) {
   )
 }
 
-type Part = {kind: 'p' | 'pre'; text: string}
+type Part = {kind: 'p'; text: string} | {kind: 'pre'; text: string; lang?: string}
 export function ownParts(text: string): Part[] {
   const lines = text.split('\n')
   const out: Part[] = []
@@ -40,7 +42,9 @@ export function ownParts(text: string): Part[] {
       continue
     }
     flush()
-    out.push({kind: 'pre', text: lines.slice(i + 1, end).join('\n')})
+    // The fence's first word names the snippet's language ("```ts"), as in a reply; a bare fence names none.
+    const lang = /^\s*```\s*([^\s`]+)/.exec(lines[i])?.[1]
+    out.push({kind: 'pre', text: lines.slice(i + 1, end).join('\n'), ...(lang ? {lang} : {})})
     i = end
   }
   flush()
@@ -54,9 +58,7 @@ export function OwnText({text, style}: {text: string; style?: CSSProperties}) {
     <>
       {parts.map((p, j) =>
         p.kind === 'pre' ? (
-          <pre key={j}>
-            <code>{p.text}</code>
-          </pre>
+          <CodeBlock key={j} text={p.text} lang={p.lang} />
         ) : (
           <p key={j}><Linked text={p.text} /></p>
         ),
