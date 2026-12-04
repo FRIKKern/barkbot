@@ -14,7 +14,7 @@ import {arrange, useRailOrder} from '../../chat/railOrder'
 import {pages, type PageProps} from './SettingsPages'
 import type {Prefs} from '../../chat/settings'
 import type {SceneBot} from '../Shell'
-import {THEMES, pickTheme, readTheme, type Theme} from '../../chat/theme'
+import {THEMES, followTheme, pickTheme, readTheme, type Theme} from '../../chat/theme'
 import {TEXT_SIZES, pickTextSize, readTextSize, type TextSize} from '../../chat/text-size'
 
 // The General switches that act, by label: their positions are the account's kept ones (prefs) and
@@ -85,6 +85,8 @@ function rowControl(body: HTMLElement, label: string) {
 // Nothing picked reads Dark: the app is dark until a pick is made.
 function ThemeSelect() {
   const [theme, setTheme] = useState<Theme>(() => (typeof window === 'undefined' ? null : readTheme()) ?? 'dark')
+  // A pick in another tab shows here too.
+  useEffect(() => followTheme(() => setTheme(readTheme() ?? 'dark')), [])
   const names = Object.entries(THEMES) as [Theme, string][]
   return (
     <Select
