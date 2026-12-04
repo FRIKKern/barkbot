@@ -39,6 +39,8 @@ const WORDS_ONLY = 'This box sends words about the open picture only'
 const LONG_PASTE = 4000
 const PASTED_NAME = 'Pasted text.txt'
 const PASTED = 'The pasted text waits as a file'
+// A long paste into a box already holding four cannot wait as a file: it goes in as words instead.
+const PASTED_WORDS = 'The pasted text went in as words, as the message holds four pictures and files already'
 
 // Start voice input dictates with the browser's own speech recognition: words heard so far show in
 // Prompt as they come (interim), final ones stay. Each event carries every result of the session.
@@ -682,6 +684,11 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
             const asWords = plainPaste.current !== null && performance.now() - plainPaste.current < 1000
             plainPaste.current = null
             if (text.length > LONG_PASTE && !asWords && !disabled && !wordsOnly && onSend) {
+              // A box already holding four would refuse the file and lose the words: they go in as words.
+              if (held.current >= MAX_ATTACHMENTS) {
+                document.execCommand('insertText', false, text)
+                return setNote(PASTED_WORDS)
+              }
               void add([new File([text], PASTED_NAME, {type: 'text/plain'})], true)
               return
             }
