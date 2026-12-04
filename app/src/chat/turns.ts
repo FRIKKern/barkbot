@@ -1,6 +1,7 @@
 // Turns (Activity): every turn in the conversation, newest first. Each is a message the person sent,
-// paired with the first reply after it (by Bubble.at), how long that took, and the tools the bot used
-// for it while this page was open (the working line's tool calls; a stored row does not keep them).
+// paired with the bot's last reply before the next message (by Bubble.at), so it reads how long the
+// whole turn took (Looking, tools, then the answer minutes later counts to the answer), and the tools
+// the bot used for it while this page was open (the working line's tool calls; a stored row does not keep them).
 import {appOf, type Bubble} from './useConversation'
 import {dayWord} from './when'
 
@@ -59,10 +60,7 @@ export function turns(bubbles: Bubble[], tools: ToolUse[] = [], now = new Date()
     let reply: Bubble | undefined
     for (const n of bubbles.slice(i + 1)) {
       if (n.role === 'user' && !n.answered) break
-      if (n.role === 'assistant' && !n.answered && Number.isFinite(ms(n.at)) && ms(n.at) >= ms(b.at)) {
-        reply = n
-        break
-      }
+      if (n.role === 'assistant' && !n.answered && Number.isFinite(ms(n.at)) && ms(n.at) >= ms(b.at)) reply = n
     }
     const d = new Date(ms(b.at))
     // Cut by code points, so an emoji at the edge stays whole (a UTF-16 cut leaves half a pair).
