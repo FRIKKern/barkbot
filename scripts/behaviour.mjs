@@ -168,6 +168,7 @@ import { replyEmphasis } from './lib/reply-emphasis.mjs';
 import { replyNestedList } from './lib/reply-nested-list.mjs';
 import { replyTasks } from './lib/reply-tasks.mjs';
 import { findBar } from './lib/find-bar.mjs';
+import { findClose } from './lib/find-close.mjs';
 import { copyCode } from './lib/copy-code.mjs';
 import { codeColours } from './lib/code-colours.mjs';
 import { touchCopy } from './lib/touch-copy.mjs';
@@ -2239,6 +2240,7 @@ else {
   if (want('reply-nested-list')) await retry(() => replyNestedList({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-tasks')) await retry(() => replyTasks({ check, precondition, ev, open, base, until, stub }));
   if (want('find-bar')) await retry(() => findBar({ check, precondition, ev, open, base, until, stub, key, page }));
+  if (want('find-close')) await retry(() => findClose({ check, precondition, ev, open, base, until, stub, page, click }));
   if (want('copy-code')) await retry(() => copyCode({ check, precondition, ev, open, base, until, stub, key }));
   if (want('code-colours')) await retry(() => codeColours({ check, precondition, ev, open, base, until, stub }));
   if (want('touch-copy')) await retry(() => touchCopy({ check, precondition, ev, open, base, until, wait, stub, page }));

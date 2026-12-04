@@ -76,6 +76,7 @@
 .find-step { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9999px; color: var(--ink); }
 .find-step:disabled { opacity: 0.4; }
 .find-step:not(:disabled):hover { background: var(--wash-06); }
+.find-close { margin-left: 2px; }
 ::highlight(find) { background-color: rgb(255 200 0 / 0.35); color: inherit; }
 ::highlight(find-current) { background-color: rgb(255 150 0 / 0.9); color: rgb(17 17 17); }
 .find-mark { background: rgb(255 200 0 / 0.35); color: inherit; border-radius: 2px; }
