@@ -145,7 +145,10 @@ function cssBlocks(src) {
   const out = [], stack = [];
   let line = 1, sel = '', selLine = 1;
   const clean = src.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '));
+  let q = null; // inside a quoted string (content: "}"), braces are text
   for (const c of clean) {
+    if (q) { if (c === q) q = null; if (c === '\n') line++; continue; }
+    if (c === '"' || c === "'") { q = c; continue; }
     if (c === '{') { stack.push({ sel: sel.trim(), from: selLine }); sel = ''; }
     else if (c === '}') { const b = stack.pop(); if (b && !b.sel.startsWith('@')) out.push({ sel: b.sel, from: b.from, to: line }); sel = ''; }
     else if (c === ';') sel = '';
@@ -190,7 +193,7 @@ export function plan(changed, { diffLines = () => null } = {}) {
   for (const [id, cs] of uses) for (const c of cs) usedBy.set(c, (usedBy.get(c) ?? 0) + 1);
 
   // The rules an app file reaches directly, with the reason for each.
-  const direct = (f, classes = defines.get(f)) => {
+  const direct = (f, classes = defines.get(f), tokens = []) => {
     const out = new Map();
     const name = basename(f), stem = basename(f, extname(f));
     const gateScene = f.startsWith('app/src/gate/scenes/') || /^app\/src\/gate\/.*oracle-/.test(f);
@@ -200,7 +203,9 @@ export function plan(changed, { diffLines = () => null } = {}) {
       else if (gateScene && new RegExp(`[/'"]${stem}(?![\\w-])`).test(s)) out.set(id, `opens ${stem}`);
       else {
         const hit = [...uses.get(id)].find((c) => classes?.has(c) && usedBy.get(c) <= PLUMBING);
+        const token = tokens.find((t) => new RegExp(`(?<![\\w-])${t}(?![\\w-])`).test(s));
         if (hit) out.set(id, `queries .${hit}`);
+        else if (token) out.set(id, `reads ${token}`);
       }
     }
     return out;
@@ -267,12 +272,24 @@ export function plan(changed, { diffLines = () => null } = {}) {
       // (own-session reads .bubble-user). In a .tsx or .ts file, every class it defines.
       const hunks = f.endsWith('.css') ? diffLines(f) : null;
       let touched;
+      const tokens = new Set();
       if (hunks) {
         const blocks = cssBlocks(text(f));
         touched = classesOf(f, hunks.flatMap((h) => h.text).join('\n'));
-        for (const { a, b } of hunks) for (const bl of blocks) if (bl.from <= b + 1 && bl.to >= a - 1) for (const c of bl.sel.matchAll(/\.([a-zA-Z][\w-]*)/g)) touched.add(c[1]);
+        // The attributes and custom properties the change touches (data-text, --text): a rule that reads
+        // them is reached whatever class it queries (text-size sets <html data-text>).
+        for (const t of hunks.flatMap((h) => h.text).join('\n').matchAll(/\[([a-z][\w-]*)|(--[a-zA-Z][\w-]*)/g)) tokens.add(t[1] ?? t[2]);
+        for (const { a, b } of hunks) {
+          const over = blocks.filter((bl) => bl.from <= b + 1 && bl.to >= a - 1);
+          over.forEach((bl) => { for (const t of bl.sel.matchAll(/\[([a-z][\w-]*)/g)) tokens.add(t[1]); });
+          const classes = over.flatMap((bl) => [...bl.sel.matchAll(/\.([a-zA-Z][\w-]*)/g)].map((c) => c[1]));
+          // A change in no block, or only in blocks with no class (:root and its custom properties, @keyframes,
+          // element selectors, @font-face), can reach any rule on the file: every class it defines.
+          if (!classes.length) { touched = undefined; break; }
+          classes.forEach((c) => touched.add(c));
+        }
       }
-      let hit = direct(f, touched), via = null;
+      let hit = direct(f, touched, [...tokens]), via = null;
       // Nothing names it or its classes: the rules of the nearest files that import it.
       if (!hit.size) {
         let ring = importers.get(f) ?? [], seen = new Set([f]);

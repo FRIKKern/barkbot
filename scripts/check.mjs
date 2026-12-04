@@ -964,6 +964,18 @@ for (const [name, c, want] of [
       if (!p.ids.includes('away-card')) fail(`gate-fast plan: a declaration edited in convo.css's .away block (line ${decl + 1}) should run away-card; it runs ${p.ids.join(', ')}`);
     }
   }
+  // A change in a block with no class (:root's custom properties) counts every class the file defines: the
+  // large-text line in transcript.css runs text-size.
+  {
+    const lines = read('app', 'src', 'styles', 'transcript.css').split('\n');
+    const at = lines.findIndex((l) => /^:root\[/.test(l));
+    rule('gate-fast plan', 1);
+    if (at < 0) fail('gate-fast plan: transcript.css has no :root[...] line for the CSS case');
+    else {
+      const p = plan(['app/src/styles/transcript.css'], { diffLines: () => [{ a: at + 1, b: at + 1, text: [lines[at]] }] });
+      if (!p.ids.includes('text-size')) fail(`gate-fast plan: a change to transcript.css line ${at + 1} (${lines[at].trim().slice(0, 40)}) should run text-size; it runs ${p.ids.join(', ')}`);
+    }
+  }
   rule('gate-fast plan', 1);
   const missing = CORE.filter((id) => !behaviourRules().rules.has(id));
   if (missing.length) fail(`gate-fast plan: CORE names ${missing.join(', ')}, which behaviour.mjs does not run behind want()`);
