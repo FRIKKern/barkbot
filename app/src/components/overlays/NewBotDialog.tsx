@@ -26,6 +26,13 @@ export function Shape({name, size}: {name: string; size: number}) {
 // looks, so a draft keeps the looks it opened on as well as those picked; `first` is the First message.
 const BLANK = {name: '', shape: 'hex', colour: 'Blue', first: ''}
 let draft = BLANK
+// A bot template's pick (Connect apps): its name and First message in place of any draft, the looks
+// left to open fresh, as a blank draft's do.
+let fresh = false
+export function startDraft(t: {name: string; first: string}) {
+  draft = {...BLANK, name: t.name, first: t.first}
+  fresh = true
+}
 
 // The looks a fresh dialog opens on, so a new bot is told apart from the rail at a glance: hex and
 // Blue while no bot has them, else the first shape and colour pair in the grid's order (shapes by
@@ -51,7 +58,11 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
   const [first, setFirst] = useState(draft.first)
   const typed = name.trim().toLowerCase()
   const same = typed ? names.find((n) => n.trim().toLowerCase() === typed) : undefined
-  const keep = (d: Partial<typeof draft>) => (draft = {...draft, ...d})
+  // Every keep holds the looks shown, so a template's draft stops opening fresh once anything is kept.
+  const keep = (d: Partial<typeof draft>) => {
+    draft = {...draft, ...d}
+    fresh = false
+  }
   const [creating, setCreating] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
   // Barkpark did not say whether the bot was made: the line says so as it is, and Create stays off
@@ -67,6 +78,7 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
     try {
       await onCreate({name: name.trim(), shape, colour, ...(retry && {retry}), ...(first.trim() && {first})})
       draft = BLANK
+      fresh = false
       onClose?.()
     } catch (e) {
       // A TypeError is the page's own call to its server lost (fetch rejects, "Failed to fetch"): the
@@ -80,7 +92,7 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
     }
   }
   // A kept draft carries on; a blank one opens on looks no bot has (a gate scene's pick wins over both).
-  const [opening] = useState(() => pick ?? (draft === BLANK ? freshLooks(looks) : draft))
+  const [opening] = useState(() => pick ?? (draft === BLANK || fresh ? freshLooks(looks) : draft))
   const [shape, setShape] = useState(opening.shape)
   const [colour, setColour] = useState(opening.colour)
   const fill = colours.find(([c]) => c === colour)?.[1]

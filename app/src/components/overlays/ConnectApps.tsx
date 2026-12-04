@@ -13,6 +13,7 @@ import {useEffect, useRef, useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
 import {appCategories, appSections, filterSections, labelledConnect, type App} from './data'
 import {APP, CATEGORY, SECTION, fit} from './fit'
+import {BotTemplates, type BotTemplate} from './BotTemplates'
 
 const x = <Icon d="M4 4l8 8M12 4l-8 8" />
 const chevronDown = <Icon d="M4.5 6.5L8 10l3.5-3.5" />
@@ -80,8 +81,16 @@ function AppRow({app, mac, today, note, onPress}: {app: App; mac?: boolean; toda
   )
 }
 
-export function ConnectApps({onClose, today}: {onClose?: () => void; today?: string}) {
+// `onTemplate`: a pick in Bot templates' list (BotTemplates.tsx); with none, as in a gate scene, the list is not offered.
+export function ConnectApps({onClose, today, onTemplate}: {onClose?: () => void; today?: string; onTemplate?: (t: BotTemplate) => void}) {
   const [category, setCategory] = useState('All')
+  // Bot templates' list: a press on the button toggles it, a press elsewhere in the view or Escape in it closes it.
+  const [templates, setTemplates] = useState(false)
+  const templatesButton = useRef<HTMLButtonElement>(null)
+  const closeTemplates = () => {
+    setTemplates(false)
+    templatesButton.current?.focus()
+  }
   const [query, setQuery] = useState('')
   // The app whose Connect or Open was pressed last (a fresh object each press, so the timer restarts).
   // Any press in the view clears it first, so a press elsewhere takes it away.
@@ -121,7 +130,10 @@ export function ConnectApps({onClose, today}: {onClose?: () => void; today?: str
   return (
     <>
       <div className="scrim" />
-      <div role="dialog" tabIndex={-1} aria-modal="true" aria-label="Connect apps" className="view connect-apps" onClickCapture={() => setNote(null)}>
+      <div role="dialog" tabIndex={-1} aria-modal="true" aria-label="Connect apps" className="view connect-apps" onClickCapture={(e) => {
+        setNote(null)
+        if (!(e.target as Element).closest('.ca-tpl-list, .ca-templates')) setTemplates(false)
+      }}>
         <button aria-label="Close dialog" className="view-close ca-close" onClick={onClose}>
           <span>{x}</span>
         </button>
@@ -160,13 +172,15 @@ export function ConnectApps({onClose, today}: {onClose?: () => void; today?: str
                     }}
                   />
                 </div>
-                <button className="ca-templates">
+                <button ref={templatesButton} className="ca-templates" aria-haspopup={onTemplate ? 'menu' : undefined} aria-expanded={onTemplate ? templates : undefined}
+                  onClick={() => onTemplate && setTemplates((t) => !t)}>
                   <span className="ca-templates-icon">
                     <Icon d="M3 3h4v4H3zM9 3h4v4H9zM3 9h4v4H3zM9 9h4v4H9z" />
                   </span>
                   Bot templates
                   <span className="ca-templates-chev">{chevronDown}</span>
                 </button>
+                {templates && onTemplate && <BotTemplates onPick={onTemplate} onClose={closeTemplates} />}
               </div>
               <span role="status" aria-live="polite" className="sr-only ca-count">{said}</span>
               <div role="group" aria-label="Plugin categories" className="ca-cats">

@@ -28,7 +28,7 @@ import type {Scene} from '../Shell'
 import {AccountMenu, ComposerMenu} from './Menus'
 import {LanguagePicker} from './Pickers'
 import {VoiceDialog} from './VoiceDialog'
-import {NewBotDialog} from './NewBotDialog'
+import {NewBotDialog, startDraft} from './NewBotDialog'
 import {ConnectApps} from './ConnectApps'
 import {AvatarEditor, Settings, type PickLook} from './Views'
 import {GetMobile} from './GetMobile'
@@ -58,7 +58,10 @@ const overlays: Record<string, Render> = {
   ),
   'language-picker': ({picked, scene, choose}) => <LanguagePicker picked={picked ?? scene?.voice?.language} onPick={choose} />,
   'new-bot-dialog': ({close, create, scene}) => <NewBotDialog onClose={close} onCreate={create} pick={scene?.newBot} names={scene?.bots.map((b) => b.name)} looks={scene?.bots.map((b) => ({shape: b.shape, colour: b.colour}))} computerName={scene?.computerName} computer={scene?.computer} />,
-  'connect-apps': ({close, scene}) => <ConnectApps onClose={close} today={scene?.apps?.today} />,
+  // Bot templates: a pick fills Create new Bot's draft and Connect apps gives way to it (go); only where Create can make a bot.
+  'connect-apps': ({close, scene, go, create}) => (
+    <ConnectApps onClose={close} today={scene?.apps?.today} onTemplate={create && ((t) => { startDraft(t); go('new-bot-dialog') })} />
+  ),
   'get-mobile': ({close, scene}) => <GetMobile onClose={close} address={scene?.address} />,
   shortcuts: ({close, scene}) => <Shortcuts onClose={close} sendWithCmd={scene?.prefs?.sendWithCmdEnter} />,
   // The open bot's own looks (scene.bots, with Shell's picks in them); a gate scene's bots have none.

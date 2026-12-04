@@ -118,6 +118,7 @@ import { nameLength } from './lib/name-length.mjs';
 import { createOnce, enterCreates } from './lib/create-once.mjs';
 import { newBotDraft } from './lib/new-bot-draft.mjs';
 import { createFirst } from './lib/create-first.mjs';
+import { botTemplates } from './lib/bot-templates.mjs';
 import { createLost } from './lib/create-lost.mjs';
 import { retryAdopt } from './lib/retry-adopt.mjs';
 import { shiftEnter } from './lib/shift-enter.mjs';
@@ -1256,6 +1257,8 @@ else {
   await createComputer({ check, precondition, ev, stub, host, ids, until, wait, key, openDialog, typeName, press, dialog });
   await newBotDraft({ check, precondition, ev, stub, until, wait, key, openDialog, typeName, press, dialog });
   await createFirst({ check, precondition, ev, stub, page, live, until, wait, key, openDialog, typeName, press, dialog, reload: reloadPage });
+  // Connect apps' Bot templates opens a list; a pick fills Create new Bot, and Create sends its First message (bot-templates.mjs).
+  await botTemplates({ check, precondition, ev, stub, live, until, wait, key, click, press, dialog });
   await quietStream({ check, stub, ev, page, live, until, wait, key, openDialog, typeName, press });
   // A made bot's folder comes from its id: an id that gives none makes no conversation (never the
   // shared root in its place); upper-case hex is read as lower.
