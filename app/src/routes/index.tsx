@@ -388,13 +388,17 @@ function Home({chat, previews, previewTimes, state, working, waitingBots, unread
   // once, and it is saved to Barkpark, so a reload shows it too (loadChat reads it back).
   const [name, setName] = useState(chat.bot)
   // The browser tab names the open bot, with how many other bots have a reply not yet read (the
-  // rail's dots): '(2) Oracle · BarkBot', and its icon carries a dot while that count is above 0
+  // rail's dots) or are waiting for you (the fleet says blocked), each bot once: '(2) Oracle · BarkBot',
+  // so a bot stopped to ask shows from another tab. Its icon carries a dot while a reply is unread
   // (chat/tab-icon.ts). Leaving the page puts the plain title and icon back.
-  const others = unread.filter((id) => id !== chat.botId).length
+  const unreadOthers = unread.filter((id) => id !== chat.botId)
+  const others = new Set([...unreadOthers, ...waitingBots.filter((id) => id !== chat.botId)]).size
   useEffect(() => {
     document.title = `${others ? `(${others}) ` : ''}${name} · BarkBot`
-    setTabIcon(others > 0)
   }, [name, others])
+  useEffect(() => {
+    setTabIcon(unreadOthers.length > 0)
+  }, [unreadOthers.length])
   useEffect(() => () => {
     document.title = 'BarkBot'
     setTabIcon(false)
