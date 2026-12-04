@@ -47,8 +47,9 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   // the picture shown only: stepping away and back asks for it again.
   const [failed, setFailed] = useState<string | null>(null)
   const broken = !!src && failed === src
-  // Copy image's press said Copied: held 2 s, and let go when another picture is shown.
-  const [copied, setCopied] = useState(false)
+  // Copy image's press said Copied, or Could not copy when the clipboard refused: the button reads it
+  // for 2 s, and lets go when another picture is shown.
+  const [copied, setCopied] = useState<'' | 'Copied' | 'Could not copy'>('')
   const zoomed = zoomable && zoomAt === at
   // Mark up: the shown picture's <img> while it is marked, fitted (Escape leaves it before the viewer).
   const [marking, setMarking] = useState<HTMLImageElement | null>(null)
@@ -251,7 +252,7 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
     setScale(1)
     setPill(null)
     setFailed(null)
-    setCopied(false)
+    setCopied('')
     setMarking(null)
     if (shownAt.current === at) return
     shownAt.current = at
@@ -280,7 +281,8 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   }
   // Copy image: the same route's bytes onto the clipboard, which takes image/png, so a JPEG, GIF or
   // WebP is drawn to a PNG first. The blob is handed over as a promise so the write starts within the
-  // press (Safari asks that). Copied for 2 s, said through the polite status; a refusal says so.
+  // press (Safari asks that). Copied for 2 s on the button and through the polite status; a refusal
+  // reads Could not copy the same way.
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => { if (copyTimer.current) clearTimeout(copyTimer.current) }, [])
   const copy = async () => {
@@ -296,15 +298,16 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
       return new Promise<Blob>((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error('no png'))), 'image/png'))
     })()
     png.catch(() => {}) // a refusal before the write takes it is said below, not left unhandled
+    let word: 'Copied' | 'Could not copy' = 'Copied'
     try {
       await navigator.clipboard.write([new ClipboardItem({'image/png': png})])
-      setCopied(true)
-      setSaid('Copied')
-      if (copyTimer.current) clearTimeout(copyTimer.current)
-      copyTimer.current = setTimeout(() => setCopied(false), 2000)
     } catch {
-      setSaid('Could not copy')
+      word = 'Could not copy'
     }
+    setCopied(word)
+    setSaid(word)
+    if (copyTimer.current) clearTimeout(copyTimer.current)
+    copyTimer.current = setTimeout(() => setCopied(''), 2000)
   }
   // Mark up starts on a loaded picture, fitted; Done closes the viewer and hands the copy to the
   // conversation's composer (Composer.tsx), which takes it as a pick, with its refusals.
@@ -329,8 +332,8 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
         <div className="viewer-actions">
           {/* Copy image is first: the row is anchored right, so Mark up, Download and Back to chat
               stay where the oracle has them (Gate A, oracle-picture-viewer). */}
-          <button className="viewer-round" aria-label={copied ? 'Copied' : 'Copy image'} title={copied ? 'Copied' : 'Copy image'} onClick={copy} disabled={broken}>
-            <Icon d={copied ? 'M3.5 8.5l3 3 6-7' : 'M5.5 5.5V3h7.5v7.5h-2.5M3 5.5h7.5V13H3z'} />
+          <button className="viewer-round" aria-label={copied || 'Copy image'} title={copied || 'Copy image'} onClick={copy} disabled={broken}>
+            <Icon d={copied === 'Copied' ? 'M3.5 8.5l3 3 6-7' : 'M5.5 5.5V3h7.5v7.5h-2.5M3 5.5h7.5V13H3z'} />
           </button>
           <button className="viewer-round" aria-label="Mark up image" aria-pressed={!!marking} aria-disabled={broken || undefined} onClick={markUp}>
             <Icon d="M10.5 3l2.5 2.5-7 7H3.5V10zM9 4.5L11.5 7" />
