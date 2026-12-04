@@ -7,6 +7,10 @@
 //   npm run gate -- --only <state>   one state
 //   npm run gate -- --url http://localhost:3170   use an app that is already running
 //   Ports are free ones picked per run (--port, --chrome-port to fix them), so worktrees can gate in parallel.
+//   npm run gate -- --ci         compare with the recorded runs and write nothing (the CI gate job)
+//   --show <n>       failing cases listed per state (12 by default; land.sh passes 0)
+//   --state-ms <ms>  one state's budget, start to measured (120000 by default)
+//   --throttle <n>   slow this Chrome's CPU n times (1.5 too), to rehearse a slow CI runner
 //
 // A run with zero cases fails. A pass count lower than the recorded one fails (QUALITY.md);
 // --accept records a lower count on purpose, and says so.
@@ -22,12 +26,14 @@ import { transcriptCases, transcriptKeys } from './lib/transcript.mjs';
 import { path, ROOT, items as allItems } from './lib/data.mjs';
 import { judged } from './lib/versions.mjs';
 import { cardCases, cardKeys } from './lib/cards.mjs';
+import { gateArgs } from './lib/gate-args.mjs';
+import { named } from './lib/spawn-named.mjs';
 
-const args = process.argv.slice(2);
-const opt = (k) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : null);
-const ACCEPT = args.includes('--accept');
+// Read strictly, before the app or Chrome starts: an unknown or valueless flag exits 2 (lib/gate-args.mjs).
+const { opt, has } = gateArgs(process.argv.slice(2), { name: 'node scripts/gate.mjs', flags: ['ci', 'accept'], values: ['only', 'url'], numbers: ['port', 'chrome-port', 'state-ms', 'show'], rates: ['throttle'] });
+const ACCEPT = has('accept');
 // --ci: compare against the recorded run, write nothing (a pull request's check).
-const CI = args.includes('--ci');
+const CI = has('ci');
 // Each run takes free ports of its own, so lanes in different worktrees can gate at the same time.
 const freePort = () => new Promise((ok, no) => { const s = createServer().once('error', no).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 const APP_PORT = Number(opt('port')) || await freePort(), CHROME_PORT = Number(opt('chrome-port')) || await freePort();
@@ -46,19 +52,24 @@ async function until(fn, ms, what) {
 
 const ONLY = opt('only');
 const states = readdirSync(path('fixtures', 'states')).filter((f) => f.endsWith('.json') && (!ONLY || f === `${ONLY}.json`)).map((f) => judged(JSON.parse(readFileSync(path('fixtures', 'states', f), 'utf8'))));
-if (!states.length) { console.error('Gate A: no captured states in fixtures/states: nothing to compare is a failure'); process.exit(1); }
+// With --only, the filter matched nothing (a typo), not an empty fixtures/states: say which.
+if (!states.length) { console.error(ONLY ? `Gate A: --only ${ONLY} names no captured state in fixtures/states: nothing to compare is a failure` : 'Gate A: no captured states in fixtures/states: nothing to compare is a failure'); process.exit(1); }
 
 const kids = [];
 const stop = () => kids.forEach((k) => { try { k.kill('SIGTERM'); } catch {} });
 process.on('exit', () => { stop(); try { rmSync(PROFILE, { recursive: true, force: true }); } catch {} });
 process.on('SIGINT', () => process.exit(130));
+// A cancelled CI job or a timeout wrapper sends SIGTERM: exit through the handler above too, so the app,
+// headless Chrome and its .cache profile go with it (Ctrl-C alone did before).
+process.on('SIGTERM', () => process.exit(143));
 
-let base = opt('url');
+// One trailing slash off --url, so http://localhost:3170/ does not ask for //gate/… (a 404 read as 'no scene yet').
+let base = opt('url')?.replace(/\/$/, '') ?? null;
 if (!base) {
   base = `http://localhost:${APP_PORT}`;
   // Measure only the app this run started: a busy port could be anything.
   if (await fetch(base).then(() => true, () => false)) { console.error(`Gate A: port ${APP_PORT} is already in use. Pass another --port, or --url to measure that server on purpose.`); process.exit(1); }
-  const app = spawn('pnpm', ['-s', 'dev', '--port', String(APP_PORT), '--strictPort'], { cwd: path('app'), stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, BARKBOT_VERSION: PINNED_VERSION } });
+  const app = named(spawn('pnpm', ['-s', 'dev', '--port', String(APP_PORT), '--strictPort'], { cwd: path('app'), stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, BARKBOT_VERSION: PINNED_VERSION } }), 'Gate A', 'no pnpm on PATH (install it, or pass --url to measure an app that is already running)');
   kids.push(app);
   let log = '';
   app.stdout.on('data', (d) => (log += d)); app.stderr.on('data', (d) => (log += d));
@@ -104,7 +115,7 @@ for (const state of states) {
     let page;
     chrome = undefined;
     try {
-    chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${CHROME_PORT}`, `--user-data-dir=${PROFILE}`, `--window-size=${w},${h}`, `--force-device-scale-factor=${dpr}`, 'about:blank'], { stdio: 'ignore' });
+    chrome = named(spawn(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${CHROME_PORT}`, `--user-data-dir=${PROFILE}`, `--window-size=${w},${h}`, `--force-device-scale-factor=${dpr}`, 'about:blank'], { stdio: 'ignore' }), 'Gate A', `no Chrome at ${CHROME} (set CHROME)`);
     kids.push(chrome);
     await until(async () => (await fetch(`http://127.0.0.1:${CHROME_PORT}/json/version`)).ok, 15000, 'headless Chrome');
     page = await connect(undefined, CHROME_PORT);

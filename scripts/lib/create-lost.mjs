@@ -8,15 +8,16 @@ export async function createLost({ check, ev, stub, ids, live, until, wait, key,
   for (const [when, name] of [['after', 'Lost'], ['before', 'Unsent']]) {
     const w = stub.writes.length;
     stub.dropPut = when;
-    await openDialog(); await typeName(name); await press('Create');
+    // The kept id adopts a landed record as first saved, so the name and looks stay as sent: the
+    // looks the dialog opened on (freshLooks: one no bot in the rail has).
+    const looks = () => ev(() => ({ name: document.querySelector('.new-bot-name')?.value, shape: document.querySelector('.shape-btn[aria-pressed="true"]')?.getAttribute('aria-label'), colour: document.querySelector('.swatch[aria-pressed="true"]')?.getAttribute('aria-label') }));
+    await openDialog(); const opened = await looks(); await typeName(name); await press('Create');
     await until(async () => (await failLine()) !== null || !(await dialog()), 10000, `${name}'s first Create to answer`).catch(() => {}); await wait(300);
     const first = { line: await failLine(), open: await dialog(), records: named(name), listed: ids().filter((id) => named(name).includes(id)) };
-    // The kept id adopts a landed record as first saved, so the name and looks stay as sent.
-    const looks = () => ev(() => ({ name: document.querySelector('.new-bot-name')?.value, shape: document.querySelector('.shape-btn[aria-pressed="true"]')?.getAttribute('aria-label'), colour: document.querySelector('.swatch[aria-pressed="true"]')?.getAttribute('aria-label') }));
     const sent = await looks();
     await typeName('X'); await press('star character shape'); await press('Red character color'); await wait(100);
     const tried = await looks();
-    check(`with the line shown after a record write with no answer (${when === 'after' ? 'it landed' : 'it never landed'}), typing into Bot name and pressing a shape or colour change nothing`, sent.name === name && sent.shape === 'hex character shape' && sent.colour === 'Blue character color' && JSON.stringify(tried) === JSON.stringify(sent), { sent, tried });
+    check(`with the line shown after a record write with no answer (${when === 'after' ? 'it landed' : 'it never landed'}), typing into Bot name and pressing a shape or colour change nothing`, sent.name === name && !!opened.shape && sent.shape === opened.shape && sent.colour === opened.colour && JSON.stringify(tried) === JSON.stringify(sent), { sent, tried });
     stub.dropPut = null;
     await press('Create');
     await until(async () => !(await dialog()), 10000, `${name}'s second Create`).catch(() => {});

@@ -9,7 +9,7 @@ export async function headerThrough({ check, precondition, ev, open, base, until
     source_markdown: i === 11 ? '[through link](https://example.com/through) sits at the start of this reply.' : `Stored row ${i + 1}: words enough to wrap the column at least once, so thirty of them overflow the transcript.`,
   }));
   await open(`${base}/`);
-  await until(async () => !!(await ev(() => document.querySelector('.transcript a[href="https://example.com/through"]'))), 30000, 'the stored link').catch(() => {});
+  await until(async () => (await ev(() => !!document.querySelector('.transcript a[href="https://example.com/through"]'))), 30000, 'the stored link').catch(() => {});
   const read = () => ev(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => {
     const el = document.querySelector('.transcript');
     const a = document.querySelector('.transcript a[href="https://example.com/through"]');

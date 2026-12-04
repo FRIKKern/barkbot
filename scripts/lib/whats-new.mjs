@@ -1,0 +1,60 @@
+// Settings > Updates' notes mark opens What's new on the live page: the subjects of the newest
+// commits in this build, newest first (app/vite.config.ts reads them from git at build). Before
+// this the mark was a dead icon. A second press closes the list, and so does Escape, which leaves
+// Settings open and the focus on the mark. Control: the oracle-settings-updates scene keeps the
+// plain captured mark, no button.
+import { execFileSync } from 'node:child_process';
+
+export async function whatsNew({ check, precondition, ev, open, base, click, key, wait, until, stub, host }) {
+  const clickOn = async (sel) => {
+    const at = await ev((s) => { const e = document.querySelector(s); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, sel);
+    if (at) await click(...at);
+    await wait(250);
+    return !!at;
+  };
+  const MARK = '.overlay [role=dialog] button.set-notes';
+  const read = () => ev((m) => {
+    const d = document.querySelector('.overlay [role=dialog]');
+    const b = d?.querySelector(m.replace('.overlay [role=dialog] ', ''));
+    const list = d?.querySelector('.set-whatsnew-list');
+    return {
+      head: d?.querySelector('.set-head h2')?.textContent ?? null,
+      mark: !!b,
+      expanded: b?.getAttribute('aria-expanded') ?? null,
+      rows: list ? [...list.querySelectorAll('li')].map((li) => li.textContent) : null,
+      focused: !!b && document.activeElement === b,
+    };
+  }, MARK);
+  const newest = execFileSync('git', ['log', '-1', '--format=%s'], { encoding: 'utf8' }).trim();
+
+  stub.hosts = host(true);
+  await open(`${base}/`);
+  await until(async () => (await ev(() => !!document.querySelector('button[aria-label^="Open account menu"]') && document.querySelector('.computer-state')?.textContent === 'Asleep')), 30000, 'the live page with its computer').catch(() => {});
+  await wait(300);
+  await clickOn('button[aria-label^="Open account menu"]');
+  await ev(() => [...document.querySelectorAll('.overlay [role=menuitem]')].find((r) => r.textContent.trim().startsWith('Settings'))?.setAttribute('data-test-settings', ''));
+  await clickOn('.overlay [data-test-settings]');
+  await ev(() => [...document.querySelectorAll('.overlay .set-tab')].find((b) => b.textContent.trim() === 'Updates')?.setAttribute('data-test-tab', 'Updates'));
+  await clickOn('.overlay [data-test-tab="Updates"]');
+  const shut = await read();
+  precondition('Settings > Updates opened on the live page with its notes mark a button, the list closed', shut.head === 'Updates' && shut.mark && shut.rows === null && newest !== '', { shut, newest });
+
+  await clickOn(MARK);
+  const opened = await read();
+  await key('Escape');
+  await wait(200);
+  const escaped = await read();
+  await clickOn(MARK);
+  const again = await read();
+  await clickOn(MARK);
+  const pressed = await read();
+
+  await open(`${base}/gate/oracle-settings-updates`);
+  await until(async () => (await read()).head === 'Updates', 15000, 'the oracle-settings-updates scene').catch(() => {});
+  const gate = { ...(await read()), plain: await ev(() => !!document.querySelector('.overlay [role=dialog] span.set-notes')) };
+
+  check(`pressing Updates' notes mark opens What's new, newest first: its first row is this checkout's newest commit ('${newest}'), at most 12 rows`, opened.expanded === 'true' && opened.rows?.[0] === newest && opened.rows.length <= 12, { opened, newest });
+  check("Escape closes What's new, Settings stays open on Updates, and the focus is on the mark", escaped.rows === null && escaped.expanded === 'false' && escaped.head === 'Updates' && escaped.focused, escaped);
+  check("a second press on the mark closes What's new (control: the press before it opened it again)", again.rows?.[0] === newest && pressed.rows === null && pressed.expanded === 'false', { again, pressed });
+  check('control: the oracle-settings-updates scene keeps the captured notes mark, no button', gate.head === 'Updates' && !gate.mark && gate.plain, gate);
+}

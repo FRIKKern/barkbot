@@ -26,6 +26,17 @@ export function plainWords(markdown: string) {
     .trim()
 }
 
+/** What voice chat says for an ask the bot halts on: a question card as "<bot> asks: <question>. A, <choice>. B, <choice>.",
+ *  an Allow/Deny ask as "<bot> asks to <what>." Each part is taken as plainWords. */
+export function askWords(bot: string, ask: {what: string; questions?: {question: string; options: {label: string}[]}[]}) {
+  const end = (x: string) => (!x || /[.!?…:]$/.test(x) ? x : `${x}.`)
+  const name = plainWords(bot)
+  if (!ask.questions?.length) return end(`${name} asks to ${plainWords(ask.what)}`)
+  return ask.questions
+    .map((q, i) => [end(`${i ? '' : `${name} asks: `}${plainWords(q.question)}`), ...q.options.map((o, j) => end(`${String.fromCharCode(65 + j)}, ${plainWords(o.label)}`))].join(' '))
+    .join('\n')
+}
+
 /** A table row's cells joined with commas, ending in a full stop: "| note | 25B |" is "note, 25B.". */
 function tableRow(row: string) {
   const cells = row.split(/(?<!\\)\|/).map((c) => c.replace(/\\\|/g, '|').trim()).filter(Boolean)
@@ -40,13 +51,34 @@ export function sentences(words: string) {
 }
 
 // A voice name is spoken by the computer's own speech voice (N4): each name takes the system voice at
-// its index among the voices in the page's language, so a name always sounds the same on one computer,
+// its index among the voices in `tag`'s language (a BCP-47 tag; none, or none of that language on this
+// computer, counts the page's), so a name always sounds the same on one computer for one language,
 // in the Voice dialog's preview and in voice chat alike.
-export function systemVoice(s: SpeechSynthesis, name: string) {
-  const lang = (document.documentElement.lang || navigator.language || 'en').toLowerCase().split('-')[0]
-  const own = s.getVoices().filter((v) => v.lang.toLowerCase().split(/[-_]/)[0] === lang)
+export function systemVoice(s: SpeechSynthesis, name: string, tag?: string) {
+  const all = s.getVoices()
+  const of = (lang: string) => all.filter((v) => v.lang.toLowerCase().split(/[-_]/)[0] === lang.toLowerCase().split('-')[0])
+  const tagged = tag ? of(tag) : []
+  const own = tagged.length ? tagged : of(document.documentElement.lang || navigator.language || 'en')
   return own.length ? own[voices.findIndex(([n]) => n === name) % own.length] : null
 }
+
+// Auto-detect: words mostly (over half their letters) in one of these scripts take its language.
+// Han with any kana is Japanese, Han alone Chinese.
+const scripts: [RegExp, string][] = [
+  [/\p{sc=Hangul}/u, 'ko-KR'],
+  [/\p{sc=Cyrillic}/u, 'ru-RU'],
+  [/\p{sc=Arabic}/u, 'ar-SA'],
+  [/\p{sc=Thai}/u, 'th-TH'],
+  [/\p{sc=Devanagari}/u, 'hi-IN'],
+  [/\p{sc=Bengali}/u, 'bn-IN'],
+]
+export function scriptTag(words: string): string | undefined {
+  const letters = words.match(/\p{L}/gu) ?? []
+  const most = (re: RegExp) => letters.filter((c) => re.test(c)).length * 2 > letters.length
+  if (most(/[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]/u)) return letters.some((c) => /[\p{sc=Hiragana}\p{sc=Katakana}]/u.test(c)) ? 'ja-JP' : 'zh-CN'
+  return scripts.find(([re]) => most(re))?.[1]
+}
+
 // Chrome lists no voices until its first voiceschanged: wait for it (a second at most) so the first
 // thing spoken after a load takes the same voice as every later one.
 export function voicesReady(s: SpeechSynthesis) {
@@ -65,24 +97,27 @@ export function voicesReady(s: SpeechSynthesis) {
 let hushes = 0
 
 /** Queues `text` (markdown) to be read aloud, one utterance per sentence, at `rate` (0.5-2);
- *  `lang` a BCP-47 tag, none keeps the browser's; `voice` a voice name (Helix), spoken by its
- *  system voice, none keeps the browser's. Chrome cuts one long utterance short. */
+ *  `lang` a BCP-47 tag, none (Auto-detect) takes the words' script's language (scriptTag) or keeps the
+ *  browser's; `voice` a voice name (Helix), spoken by its system voice in that language, none keeps the
+ *  browser's. Chrome cuts one long utterance short. */
 export function speak(text: string, rate: number, lang?: string, voice?: string) {
   const s = api()
   if (!s) return
+  const plain = plainWords(text)
+  const tag = lang || scriptTag(plain)
   const said: SpeechSynthesisUtterance[] = []
-  for (const words of sentences(plainWords(text))) {
+  for (const words of sentences(plain)) {
     try {
       const u = new SpeechSynthesisUtterance(words)
       u.rate = rate
-      if (lang) u.lang = lang
+      if (tag) u.lang = tag
       said.push(u)
     } catch {}
   }
   const at = hushes
   const go = () => {
     if (at !== hushes) return
-    const v = voice ? systemVoice(s, voice) : null
+    const v = voice ? systemVoice(s, voice, tag) : null
     for (const u of said) {
       try {
         if (v) u.voice = v

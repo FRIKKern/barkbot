@@ -13,7 +13,7 @@ export async function newBotSameName({ check, precondition, ev, open, base, unti
   const typeName = async (t) => { await ev(() => { const i = document.querySelector('.new-bot-name'); i.focus(); i.select(); }); await page.send('Input.insertText', { text: t }); await wait(100); };
 
   await open(`${base}/?bot=${id}`);
-  await until(async () => !!(await ev(() => document.querySelector('button[aria-label="New Bot"]'))), 15000, 'the New Bot button').catch(() => {});
+  await until(async () => (await ev(() => !!document.querySelector('button[aria-label="New Bot"]'))), 15000, 'the New Bot button').catch(() => {});
   await wait(300);
   const at = await ev(() => { const r = document.querySelector('button[aria-label="New Bot"]')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
   if (at) await click(...at);

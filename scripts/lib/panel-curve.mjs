@@ -10,6 +10,10 @@
 // matched to times: the transition starts at the first style recalc after the click, and a stalled
 // frame there shifts the whole curve (80 ms stalls are seen on hosted runners).
 // The page is the oracle scene (/gate/oracle-turn-1040): the real Shell, panel open, 1040x760.
+// The trace's curve is the motion with no reduced motion asked for, so the rule emulates
+// prefers-reduced-motion: no-preference: the hosted macOS runner reports reduce by default (run
+// 46767472137: panel-still's control read reduce with the emulation cleared), and since details.css
+// drops the transition under reduce (c939793) the curve is only there when no preference is emulated.
 export const TRACE = { width: 320, duration: '0.3s', easing: 'cubic-bezier(0.2, 0, 0, 1)' };
 
 // One-sided times, which a stalled frame cannot turn red (a stall only makes a sample later):
@@ -43,7 +47,17 @@ export function holds(dir, r) {
     between(ws) >= MIDDLE && reached !== null && reached >= 250 && settledBy500 && r.visibility === (dir < 0 ? 'hidden' : 'visible');
 }
 
-export async function panelCurve({ check, precondition, ev, open, base, click, wait, until, windowFocus }) {
+export async function panelCurve({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }) {
+  const motion = (value) => page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
+  await motion('no-preference');
+  try {
+    await curve({ check, precondition, ev, open, base, click, wait, until, windowFocus });
+  } finally {
+    await motion('').catch(() => {});
+  }
+}
+
+async function curve({ check, precondition, ev, open, base, click, wait, until, windowFocus }) {
   // The transition entry for width, from the computed lists (they pair up by index).
   const transition = () => ev(() => {
     const cs = getComputedStyle(document.querySelector('aside.details'));
