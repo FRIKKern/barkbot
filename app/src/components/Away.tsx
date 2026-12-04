@@ -12,7 +12,8 @@ type Did = 'replied' | 'waiting'
  *  the top of the conversation names each other bot that finished a turn (the fleet stream's working
  *  to idle) or stopped to ask (to blocked) meanwhile, with its preview line; a press opens that bot.
  *  The rail's unread dots and the desktop notifications are cleared on return (Shell.tsx useUnread,
- *  chat/notify.ts), so this is what still says who did something. The open bot is never listed.
+ *  chat/notify.ts), so this is what still says who did something. The open bot is never listed, and a
+ *  bot opened any way leaves the card; a waiting line goes once that bot is no longer blocked.
  *  `states`: each bot with a conversation, by id, as the fleet stream says now. */
 export function Away({bots, states, open, previews, onOpen}: {bots: ChatBot[]; states: Record<string, BotState>; open: string; previews: Record<string, string>; onOpen: (id: string) => void}) {
   // When the window was left (null: here), and what each other bot did since.
@@ -28,13 +29,31 @@ export function Away({bots, states, open, previews, onOpen}: {bots: ChatBot[]; s
     was.current = states
     for (const [id, s] of Object.entries(states)) {
       const b = before[id]
+      if (s !== 'blocked' && seen.current[id] === 'waiting') delete seen.current[id]
       const did: Did | null = b === 'working' && s === 'idle' ? 'replied' : s === 'blocked' && b != null && b !== 'blocked' ? 'waiting' : null
       if (!did || id === openRef.current) continue
       // A flip that finds the window left before any blur was heard starts the time away there.
       if (since.current === null && (document.hidden || !document.hasFocus())) since.current = Date.now()
       if (since.current !== null) seen.current[id] = did
     }
+    // A bot no longer blocked is no longer waiting for you: its line goes.
+    setCard((c) => {
+      const gone = Object.keys(c).filter((id) => c[id] === 'waiting' && states[id] !== 'blocked')
+      if (!gone.length) return c
+      const left = {...c}
+      for (const id of gone) delete left[id]
+      return left
+    })
   }, [key])
+  // A bot opened any way (the rail, Command+number, a notification) is seen: it leaves the card for good.
+  useEffect(() => {
+    delete seen.current[open]
+    setCard((c) => {
+      if (!(open in c)) return c
+      const {[open]: _, ...left} = c
+      return left
+    })
+  }, [open])
   useEffect(() => {
     const leave = () => void (since.current ??= Date.now())
     const back = () => {

@@ -102,6 +102,7 @@ import { previewCut } from './lib/preview-cut.mjs';
 import { otherBotNotify } from './lib/other-bot-notify.mjs';
 import { botMute } from './lib/bot-mute.mjs';
 import { awayCard } from './lib/away-card.mjs';
+import { awayCardStale } from './lib/away-card-stale.mjs';
 import { notifySameName } from './lib/notify-same-name.mjs';
 import { previewEdge } from './lib/preview-edge.mjs';
 import { botLooks } from './lib/bot-looks.mjs';
@@ -124,9 +125,11 @@ import { shiftEnter } from './lib/shift-enter.mjs';
 import { promptRecall } from './lib/prompt-recall.mjs';
 import { typeToPrompt } from './lib/type-to-prompt.mjs';
 import { promptHistory } from './lib/prompt-history.mjs';
+import { promptLines } from './lib/prompt-lines.mjs';
 import { longDraft } from './lib/long-draft.mjs';
 import { voiceInput } from './lib/voice-input.mjs';
 import { dictateMarks } from './lib/dictate-marks.mjs';
+import { dictateMoreMarks } from './lib/dictate-more-marks.mjs';
 import { voiceErrors } from './lib/voice-errors.mjs';
 import { micTest } from './lib/mic-test.mjs';
 import { voicePreview } from './lib/voice-preview.mjs';
@@ -169,7 +172,9 @@ import { replyNestedList } from './lib/reply-nested-list.mjs';
 import { replyTasks } from './lib/reply-tasks.mjs';
 import { findBar } from './lib/find-bar.mjs';
 import { findClose } from './lib/find-close.mjs';
+import { messageKeys } from './lib/message-keys.mjs';
 import { copyCode } from './lib/copy-code.mjs';
+import { tableKeys } from './lib/table-keys.mjs';
 import { codeColours } from './lib/code-colours.mjs';
 import { touchCopy } from './lib/touch-copy.mjs';
 import { copyNoNames } from './lib/copy-no-names.mjs';
@@ -1547,6 +1552,8 @@ else {
   if (want('notify-same-name')) await retry(() => notifySameName({ check, precondition, ev, open, base, until, wait, live, flip, stub, click, tileOf, main: 'BarkBot', first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Ada open, Bea ends a turn: focused, or away one minute, no card; away 2 min (clock advanced), While you were away names Bea as replied, and its button opens her (away-card.mjs).
   if (want('away-card')) await retry(() => awayCard({ check, precondition, ev, open, base, until, wait, live, flip, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
+  // Bea replies while away, opened from the rail, then Ada: the card no longer lists her; BarkBot opened keeps her on it; Bea blocked then idle stops reading waiting (away-card-stale.mjs).
+  if (want('away-card-stale')) await retry(() => awayCardStale({ check, precondition, ev, open, base, until, wait, live, flip, stub, main: { name: 'BarkBot' }, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Eight bots, Bea last, at 1040x560: her card stays 8 inside the window's bottom; Ada's, on the second tile, is centred on it (preview-edge.mjs).
   const pairKept = stub.prefs.get('barkbot.bots'), PLAIN = [1, 2, 3, 4, 5].map((i) => `c0000000-0000-4000-8000-00000000000${i}`);
   PLAIN.forEach((id, i) => stub.prefs.set(`barkbot.bot.${id}`, rec(`Plain ${i + 1}`, HOST_ID, null)));
@@ -2243,7 +2250,10 @@ else {
   if (want('reply-tasks')) await retry(() => replyTasks({ check, precondition, ev, open, base, until, stub }));
   if (want('find-bar')) await retry(() => findBar({ check, precondition, ev, open, base, until, stub, key, page }));
   if (want('find-close')) await retry(() => findClose({ check, precondition, ev, open, base, until, stub, page, click }));
+  if (want('message-keys')) await retry(() => messageKeys({ check, precondition, ev, open, base, until, stub, page }));
   if (want('copy-code')) await retry(() => copyCode({ check, precondition, ev, open, base, until, stub, key }));
+  // A wide reply table: Tab reaches its box and ArrowRight scrolls it; a narrow one stays out of the tab order (table-keys.mjs).
+  if (want('table-keys')) await retry(() => tableKeys({ check, precondition, ev, open, base, until, wait, key, stub, page }));
   if (want('code-colours')) await retry(() => codeColours({ check, precondition, ev, open, base, until, stub }));
   if (want('touch-copy')) await retry(() => touchCopy({ check, precondition, ev, open, base, until, wait, stub, page }));
   if (want('copy-no-names')) await retry(() => copyNoNames({ check, precondition, ev, open, base, until, stub }));
@@ -3880,6 +3890,9 @@ else {
   console.log('Behaviour · Up and Down in an empty Prompt walk the sent messages, kept after a reload (the live page)');
   if (want('prompt-history')) await retry(() => promptHistory({ check, precondition, ev, open, reload: reloadPage, base, page, wait, until, stub, key, clearPrompt, host, session, freshStore }));
 
+  console.log('Behaviour · Words with a line break keep it when Up recalls them and after a reload (the live page)');
+  if (want('prompt-lines')) await retry(() => promptLines({ check, precondition, ev, open, reload: reloadPage, base, page, wait, until, stub, key, clearPrompt, host, session, freshStore }));
+
   console.log('Behaviour · A long draft grows the composer up to a limit, then Prompt scrolls (the live page)');
   if (want('long-draft')) await retry(() => longDraft({ check, precondition, ev, open, base, page, wait, until, stub, clearPrompt, host, session, freshStore }));
 
@@ -3889,6 +3902,9 @@ else {
 
   console.log('Behaviour · Saying comma, period or new line in English dictation puts the mark or the line break in Prompt (a fake recognizer, the live page)');
   if (want('dictate-marks')) await retry(() => dictateMarks({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore }));
+
+  console.log('Behaviour · Saying colon, open quote, close quote or new paragraph in English dictation puts the mark or an empty line in Prompt (a fake recognizer, the live page)');
+  if (want('dictate-more-marks')) await retry(() => dictateMoreMarks({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore }));
 
   console.log('Behaviour · Dictation that ends on a network, no-speech or language error says why (a fake recognizer, the live page)');
   if (want('voice-errors')) await retry(() => voiceErrors({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore }));

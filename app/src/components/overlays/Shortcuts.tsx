@@ -24,6 +24,13 @@ function groups(sendWithCmd: boolean): {name: string; rows: Row[]}[] {
       ],
     },
     {
+      name: 'In the conversation',
+      rows: [
+        {keys: ['⌥↑', '⌥↓'], what: 'Move between messages'},
+        {keys: ['⌥Home', '⌥End'], what: 'First and last message'},
+      ],
+    },
+    {
       name: 'In the Prompt',
       rows: [
         sendWithCmd ? {keys: ['⌘↵'], what: 'Send (Send with ⌘↵ is on)'} : {keys: ['↵'], what: 'Send (Send with ⌘↵ is off)'},

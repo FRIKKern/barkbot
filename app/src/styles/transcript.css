@@ -54,6 +54,8 @@
 .bubble-text hr { margin: 0; border: 0; border-top: 0.5px solid rgb(245 245 245 / 0.16); }
 /* A reply's table scrolls inside the bubble: a wide one never widens it. */
 .bubble-text .table-box { max-width: 100%; overflow-x: auto; }
+/* A wide table's box takes the keyboard focus to scroll (Transcript.tsx TableBox): a visible ring when it has it. */
+.bubble-text .table-box:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }
 .bubble-text table { border-collapse: collapse; white-space: normal; overflow-wrap: normal; }
 .bubble-text :is(th, td) { padding: 4px 10px; border: 0.5px solid rgb(245 245 245 / 0.16); text-align: left; vertical-align: top; }
 .bubble-text th { font-weight: 600; }
@@ -89,6 +91,8 @@
    (a tap focuses it on a touch screen). */
 .turn.has-actions { position: relative; }
 .turn.has-actions:focus { outline: none; }
+/* A message row reached by Alt+Up or Alt+Down (Transcript.tsx stepRows): a visible ring. */
+.turn[data-key]:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; border-radius: 12px; }
 .msg-actions { position: absolute; bottom: -10px; z-index: 2; display: flex; gap: 4px; opacity: 0; pointer-events: none; }
 .turn-user .msg-actions { right: 8px; }
 .turn-assistant .msg-actions { left: 8px; }
