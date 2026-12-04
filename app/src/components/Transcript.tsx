@@ -10,7 +10,7 @@ import {OwnText, web} from './OwnText'
 import {CodeBlock} from './CodeBlock'
 import {MessageActions} from './MessageActions'
 import {QuoteSelection} from './QuoteSelection'
-import {keep, keptAt, rowOf, topOf, type Kept} from '../chat/scroll-kept'
+import {keep, keptAt, keyOf, rowOf, stableKey, topOf, type Kept} from '../chat/scroll-kept'
 import {firstUnseen, markSeen, seenSeq} from '../chat/seen'
 import {onReveal, showRow} from './reveal'
 
@@ -439,7 +439,8 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
     const el = box.current
     if (!el) return
     const at = restore.current
-    const row = at && bubbles.some((b) => b.key === at.key) ? rowOf(el, at.key) : null
+    const was = at && bubbles.find((b) => keyOf(b) === at.key)
+    const row = was ? rowOf(el, was.key) : null
     if (at && row) {
       const shift = () => row.getBoundingClientRect().top - el.getBoundingClientRect().top - at.offset
       el.scrollTop += shift()
@@ -448,17 +449,30 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
       pinned.current = end
       setAtEnd(end)
     } else if (pinned.current) pin(el)
+    // The replay has landed (the newest bubble seen then is back): the place is put back no more.
+    if (at?.last && bubbles.some((b) => keyOf(b) === at.last)) restore.current = null
     keepLine(el)
   }, [bubbles, working, error, ask])
   useEffect(() => {
     const last = bubbles.at(-1)
     if (replaying.current) {
-      if (!bubbles.some((b) => b.key === seen.current)) return
+      const was = bubbles.find((b) => keyOf(b) === seen.current)
+      if (!was) return
       replaying.current = false
+      seen.current = was.key
     }
     if (pinned.current) seen.current = last?.key
     else if (last?.role === 'assistant' && last.key !== seen.current) setFresh(true)
   }, [bubbles])
+  // A place kept while its bubbles were still unclaimed is named again by their seq once claimed.
+  useEffect(() => {
+    if (!live || !place || restore.current) return
+    const k = keptAt(place)
+    if (!k) return
+    const key = stableKey(bubbles, k.key)!
+    const last = stableKey(bubbles, k.last)
+    if (key !== k.key || last !== k.last) keep(place, {...k, key, last})
+  }, [bubbles, live, place])
   const jump = () => {
     const el = box.current
     if (!el) return
@@ -534,7 +548,7 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
       const end = Math.abs(el.scrollHeight - el.scrollTop - el.clientHeight - below) < 2
       if (live && place && !restore.current) {
         const t = end ? null : topOf(el)
-        keep(place, t && {...t, last: seen.current})
+        keep(place, t && {...t, key: stableKey(latest.current, t.key)!, last: stableKey(latest.current, seen.current)})
       }
       if (jumping.current && !end) return
       jumping.current = false
