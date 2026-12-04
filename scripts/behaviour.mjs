@@ -29,6 +29,7 @@ import { newBotSameName } from './lib/new-bot-same-name.mjs';
 import { newBotFreshLooks } from './lib/new-bot-fresh-looks.mjs';
 import { railNewTab } from './lib/rail-new-tab.mjs';
 import { tileMenu } from './lib/tile-menu.mjs';
+import { tileMenuScroll } from './lib/tile-menu-scroll.mjs';
 import { railArrows } from './lib/rail-arrows.mjs';
 import { railOrder } from './lib/rail-order.mjs';
 import { previewFocus } from './lib/preview-focus.mjs';
@@ -1527,6 +1528,8 @@ else {
   crowd.forEach((id) => stub.prefs.delete(`barkbot.bot.${id}`)); stub.prefs.set('barkbot.bots', edgeKept);
   // Fourteen bots, Bea the last, flipped to blocked: Waiting below at the list's foot, a press brings her tile into view; idle, no pill (rail-waiting-edge.mjs).
   if (want('rail-waiting-edge')) await retry(() => railWaitingEdge({ check, precondition, ev, open, base, until, wait, live, flip, page, stub, rec, host: HOST_ID, crowd: many.slice(0, 11), first: { name: 'Ada', id: ADA }, last: { name: 'Bea', id: BEA, session: SB } }));
+  // Fourteen bots: Ada's tile menu closes when a wheel of 120 scrolls the list under it; reopened, r moves to Rename; no scroll, it stays and x moves nothing (tile-menu-scroll.mjs).
+  if (want('tile-menu-scroll')) await retry(() => tileMenuScroll({ check, precondition, ev, open, base, until, wait, live, key, page, stub, rec, host: HOST_ID, crowd: many.slice(0, 11), first: { name: 'Ada', id: ADA }, last: { name: 'Bea', id: BEA } }));
   // Bea's record holds the looks Create stores (a blue heart): her tile, pill and avatar draw them after a reload; Ada has none (bot-looks.mjs).
   const beaRec = stub.prefs.get(`barkbot.bot.${BEA}`);
   stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, shape: 'heart', colour: 'Blue' });
