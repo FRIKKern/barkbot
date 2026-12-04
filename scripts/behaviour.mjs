@@ -37,6 +37,7 @@ import { switcherOrder } from './lib/switcher-order.mjs';
 import { previewFocus } from './lib/preview-focus.mjs';
 import { panelKept } from './lib/panel-kept.mjs';
 import { panelWidth } from './lib/panel-width.mjs';
+import { panelEdgeEnds } from './lib/panel-edge-ends.mjs';
 import { draftKept } from './lib/draft-kept.mjs';
 import { railDraft } from './lib/rail-draft.mjs';
 import { railDraftWaiting } from './lib/rail-draft-waiting.mjs';
@@ -1639,6 +1640,8 @@ else {
   if (want('panel-kept')) await retry(() => panelKept({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, click, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // At 1280 the panel is 320; its edge dragged 100 left makes it 420, still 420 after a reload; a double-click gives 320, Left 336; a drag on the transcript changes nothing (panel-width.mjs).
   if (want('panel-width')) await retry(() => panelWidth({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, bot: { name: 'Ada', id: ADA } }));
+  // The focused edge: End makes the panel 560 (aria-valuenow 560), Home 280, and a reload keeps 280; control: Left still steps 16 (panel-edge-ends.mjs).
+  if (want('panel-edge-ends')) await retry(() => panelEdgeEnds({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, bot: { name: 'Ada', id: ADA } }));
   // Words typed for Ada wait in her box while Bea is open; a sent message is not kept (draft-kept.mjs).
   if (want('draft-kept')) await retry(() => draftKept({ check, precondition, ev, open, base, until, wait, page, key, click, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // Words typed in Ada's Prompt, then Bea picked: Ada's tile reads Ada, Draft with a pencil mark, Bea's does not; sent, the mark goes (rail-draft.mjs).
