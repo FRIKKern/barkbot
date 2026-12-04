@@ -13,6 +13,7 @@ import { boxCases, boxElements } from './lib/box-cases.mjs';
 import { turnTraces } from './lib/turn-traces.mjs';
 import { EXCEPTIONS, exception, judged } from './lib/versions.mjs';
 import { guardBeforeSend } from './lib/host-guard.mjs';
+import { notOurs, stopOnTimeout } from './lib/cancel-ours.mjs';
 import { cardCases, sceneCard } from './lib/cards.mjs';
 import { hostedNote, CLOCKS } from './lib/gate-b-hosted.mjs';
 import { pickByLabel } from './lib/hover-label.mjs';
@@ -191,6 +192,32 @@ for (const [name, seen, bubbles, w, expect] of [
   if (got !== expect) fail(`host guard: ${name}: ${got}, not ${expect}`);
   if (s.sent.length) fail(`host guard: ${name}: the guard sent ${s.sent.length} CDP call(s)`);
 }
+// cancel-live's no-text timeout interrupts only its own turn (scripts/lib/cancel-ours.mjs), with the
+// same user-row test as its main path: a stand-in conversation, a counted interrupt.
+{
+  const MSG = 'the check message', other = { role: 'user', content: 'another client' }, ours = { role: 'user', content: MSG };
+  const started = [[10, 'turn_started']];
+  for (const [name, seen, ended, users, expect] of [
+    ['a second user row not ours lands with turn_started, no delta', started, null, [other], 0],
+    ['ours and then another client\'s row', started, null, [ours, other], 0],
+    ['another client\'s row and then ours', started, null, [other, ours], 0],
+    ['no user row added', started, null, [], 0],
+    ['no turn started', [], null, [ours], 0],
+    ['the turn already ended', started, { type: 'turn_completed' }, [ours], 0],
+    ['only this check\'s row, its turn started', started, null, [ours], 1],
+  ]) {
+    rule('cancel-live ownership', 1);
+    let posts = 0;
+    const line = await stopOnTimeout({ seen, ended, rows: async () => [{ role: 'user', content: 'before' }, ...users], users0: 1, message: MSG, interrupt: async () => { posts++; } });
+    if (posts !== expect) fail(`cancel-live ownership: ${name}: ${posts} interrupt POST(s), not ${expect} (${line})`);
+    if ((notOurs({ seen, ended, users: [{}, ...users], users0: 1, message: MSG }) === null) !== (expect === 1)) fail(`cancel-live ownership: ${name}: the main path's test disagrees`);
+  }
+  const src = read('scripts/cancel-live.mjs');
+  const branch = src.slice(src.indexOf("if (textWait === 'timeout') {"), src.indexOf('\n}\n', src.indexOf("if (textWait === 'timeout') {")));
+  rule('cancel-live ownership', 1);
+  if (!branch.includes('stopOnTimeout(') || branch.split('/interrupt').length !== 2) fail('cancel-live ownership: scripts/cancel-live.mjs: the timeout branch must interrupt only through stopOnTimeout');
+}
+
 // And turn-live sends only through sendText, whose first step is onHost({ before }). Outside its
 // body no line may send by any other door (rev288b, task-908564cd6e7e80a3): a CDP Input.* call, a
 // CDP method named by anything but a plain 'Domain.method' string, a DOM event (dispatchEvent),
