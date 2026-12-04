@@ -205,13 +205,26 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
         root.current?.querySelector<HTMLElement>('[aria-label="Mark up image"]')?.focus()
         return
       }
-      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') {
+      const arrow = e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown'
+      if (arrow || e.key === 'Home' || e.key === 'End') {
         // Left and Right step through the pictures, stopping at the ends; Home and End go to the
         // first and the last. Focus stays where it is. Not with a modifier, and not while the
         // focused Prompt holds words: there they move the caret.
-        if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+        if (e.altKey || e.ctrlKey || e.metaKey) return
         const on = document.activeElement
         if (on instanceof HTMLElement && on.closest('.prompt') && (on.closest('.prompt') as HTMLElement).innerText.trim()) return
+        // A zoomed picture's stage cannot take the focus, so while zoomed the arrows pan it, 40 px
+        // a press, Shift for most of a screen; once fitted (0, or a press) Left and Right step again.
+        const stage = stageRef.current
+        if (arrow && stage && (zoomedNow.current || scaleNow.current > 1)) {
+          e.preventDefault()
+          const across = e.key === 'ArrowLeft' || e.key === 'ArrowRight'
+          const by = (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1) * (e.shiftKey ? 0.9 * (across ? stage.clientWidth : stage.clientHeight) : 40)
+          if (across) stage.scrollLeft += by
+          else stage.scrollTop += by
+          return
+        }
+        if (e.shiftKey || e.key === 'ArrowUp' || e.key === 'ArrowDown') return
         e.preventDefault()
         const last = viewing.ids.length - 1
         if (e.key === 'Home' || e.key === 'End') { setAt(e.key === 'Home' ? 0 : last); return }
