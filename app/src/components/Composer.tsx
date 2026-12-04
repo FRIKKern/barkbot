@@ -198,6 +198,11 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
   // keeps what that one refused already. `reading`: how many picks are being read now.
   const refusals = useRef(new Map<Reason, string[]>())
   const reading = useRef(0)
+  // The same count, drawn: a send pressed while a pick is still read waits (`sendAfterReads`, the Send
+  // button busy) and goes once the last read lands, with what it added. Before, the words went alone
+  // and the file landed after in the emptied box.
+  const [reads, setReads] = useState(0)
+  const [sendAfterReads, setSendAfterReads] = useState(false)
   const unsay = () => {
     refusals.current = new Map()
     setNote(null)
@@ -347,11 +352,11 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
     // A send's line stays, and turns (the box changes); a refusal from an earlier pick goes, once
     // no pick is still being read.
     if (!reading.current) unsay()
-    reading.current++
+    setReads(++reading.current)
     try {
       await take(picked, pasted)
     } finally {
-      reading.current--
+      setReads(--reading.current)
     }
   }
   const take = async (picked: File[], pasted = false) => {
@@ -570,6 +575,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
     stopVoice('abort')
     const el = box.current
     if (!el || !onSend || disabled) return
+    if (reading.current) return setSendAfterReads(true)
     const text = read(el)
     if (!text && !pictures.length && !files.length) return
     if (pictures.length + files.length > MAX_ATTACHMENTS) return // the line already says why
@@ -608,6 +614,11 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
       setWords(read(el))
     }
   }
+  useEffect(() => {
+    if (!sendAfterReads || reads) return
+    setSendAfterReads(false)
+    void submit()
+  }, [sendAfterReads, reads])
   // A start that says send: its words go through the same submit as Enter, once (StrictMode runs
   // this twice), so a send that fails puts them back in the box with its line.
   const startSent = useRef(false)
@@ -761,7 +772,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
         </Round>
         {/* "Send message" while there is something to send (0.79.3 traces: the label flips at 35 ms; 1.0.3 the same).
             Start voice chat (`onVoiceChat`) turns reading the bot's replies aloud on and off; `voiceChat`: on. */}
-        <Round label={ready ? 'Send message' : 'Start voice chat'} area="send" tip={ready ? undefined : 'Start voice chat'} voice pressed={!ready && voiceChat ? true : undefined} onClick={ready ? submit : onVoiceChat}>
+        <Round label={ready ? 'Send message' : 'Start voice chat'} area="send" tip={ready ? undefined : 'Start voice chat'} voice pressed={!ready && voiceChat ? true : undefined} busy={sendAfterReads} onClick={ready ? submit : onVoiceChat}>
           <span className={`swap${ready ? ' on' : ''}`}>
             <Icon d="M3 6.5v3M5.5 4.5v7M8 3v10M10.5 5v6M13 6.5v3" />
             <Icon d="M8 13V3M3.5 7.5L8 3l4.5 4.5" />
@@ -772,11 +783,11 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
   )
 }
 
-function Round({label, area, tip, voice, popup, pressed, onClick, children}: {label: string; area: string; tip?: ReactNode; voice?: boolean; popup?: 'menu'; pressed?: boolean; onClick?: () => void; children: ReactNode}) {
+function Round({label, area, tip, voice, popup, pressed, busy, onClick, children}: {label: string; area: string; tip?: ReactNode; voice?: boolean; popup?: 'menu'; pressed?: boolean; busy?: boolean; onClick?: () => void; children: ReactNode}) {
   const h = useHover({focus: true})
   return (
     <>
-      <button className={`round round-${area}${voice ? ' voice' : ''}`} aria-label={label} aria-haspopup={popup} aria-pressed={pressed} onMouseDown={(e) => e.preventDefault()} onClick={onClick} {...h.on}>
+      <button className={`round round-${area}${voice ? ' voice' : ''}`} aria-label={label} aria-haspopup={popup} aria-pressed={pressed} aria-busy={busy || undefined} onMouseDown={(e) => e.preventDefault()} onClick={onClick} {...h.on}>
         {children}
       </button>
       {tip && <Tooltip box={h.box}>{tip}</Tooltip>}
