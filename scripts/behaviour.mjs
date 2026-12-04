@@ -256,6 +256,7 @@ import { streamRetry } from './lib/stream-retry.mjs';
 import { computerWorking } from './lib/computer-working.mjs';
 import { statusHidden } from './lib/status-hidden.mjs';
 import { suggestedHide } from './lib/suggested-hide.mjs';
+import { suggestedRoutine } from './lib/suggested-routine.mjs';
 import { replyNotify } from './lib/reply-notify.mjs';
 import { settingsNotify } from './lib/settings-notify.mjs';
 import { askNotifyFocus } from './lib/ask-notify-focus.mjs';
@@ -3956,6 +3957,9 @@ else {
 
   console.log('Behaviour · Hide on the Suggested card hides it for the account (Activity, the live page)');
   if (want('suggested-hide')) await retry(() => suggestedHide({ check, precondition, ev, open, base, click, wait, until, stub, host, freshStore }));
+
+  console.log('Behaviour · Create a routine says it is not in BarkBot yet, and Hide gives the focus to the Activity tab (Activity, the live page)');
+  if (want('suggested-routine')) await retry(() => suggestedRoutine({ check, precondition, ev, open, base, page, wait, until, key, stub, host, freshStore }));
 }
 
 console.log('Behaviour · the bot-record queue on its own (the app\'s bots.ts in this Node process, task-2ad4f1be48ff7f4d)');

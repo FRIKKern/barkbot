@@ -149,6 +149,8 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
     setQuery('')
     setKind('all')
   }
+  // Whether a press on Create a routine said it is not in BarkBot yet.
+  const [routineNote, setRoutineNote] = useState(false)
   // The tab list's keys, as a tab list's are: Left and Right move to the other tab and show it,
   // Home and End to the first and last; only the selected tab is a Tab stop.
   const ids = useId()
@@ -317,9 +319,25 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
           </div>
         ) : (
           <div role="tabpanel" aria-labelledby={`${ids}-activity`} className="tabpanel">
+            {/* Create a routine has no page in BarkBot: a press says so under the row. Hide takes away
+                the section that holds its own button, so it gives the focus to the Activity tab. */}
             {!suggestedHidden && (
-              <Section title="Suggested" action={<button className="section-hide" onClick={onHide}>Hide</button>}>
-                <Row icon={<Icon d="M8 2.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM8 5v3l2 1.25" />} label="Create a routine" />
+              <Section
+                title="Suggested"
+                action={
+                  <button
+                    className="section-hide"
+                    onClick={() => {
+                      if (!onHide) return
+                      onHide()
+                      document.getElementById(`${ids}-activity`)?.focus()
+                    }}
+                  >
+                    Hide
+                  </button>
+                }
+              >
+                <Row icon={<Icon d="M8 2.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM8 5v3l2 1.25" />} label="Create a routine" onClick={() => setRoutineNote(true)} note={routineNote ? 'Create a routine is not in BarkBot yet' : undefined} />
               </Section>
             )}
             {scene.computer !== undefined && (

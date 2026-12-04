@@ -31,7 +31,9 @@ export function Section({title, action, children}: {title: string; action?: Reac
   )
 }
 
-export function Row({icon, label, onClick}: {icon: ReactNode; label: string; onClick?: () => void}) {
+// `note`: one line under the row, in a polite live region (outside the button, so its name stays
+// the label), as the account menu says a row with no page is not in BarkBot yet.
+export function Row({icon, label, onClick, note}: {icon: ReactNode; label: string; onClick?: () => void; note?: string}) {
   return (
     <li>
       <button className="row" onClick={onClick}>
@@ -43,6 +45,11 @@ export function Row({icon, label, onClick}: {icon: ReactNode; label: string; onC
           <Icon d="M6 4l4 4-4 4" />
         </span>
       </button>
+      {note !== undefined && (
+        <p className="row-note" role="status" aria-live="polite">
+          {note}
+        </p>
+      )}
     </li>
   )
 }
