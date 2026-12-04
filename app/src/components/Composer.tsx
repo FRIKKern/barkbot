@@ -12,6 +12,7 @@ import {svgPicture} from '../chat/svg-picture'
 import {QUOTE_EVENT, quoted} from './QuoteSelection'
 import {addSent, sentList} from '../chat/sent-history'
 import {dictated} from '../chat/dictation-words'
+import {hush} from '../chat/speak'
 
 export type {Picture, WaitingFile} from './Attachments'
 const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
@@ -500,6 +501,8 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
     const Rec = recognizerClass()
     if (!Rec) return setVoiceLine(NO_VOICE)
     setVoiceLine(null)
+    // A reply being read aloud stops first, so the microphone never types the bot's own words.
+    hush()
     // Heard words go after what is typed: at the end of the last paragraph, or in a new one in an
     // empty box (put in at the first word, so the placeholder stays until then).
     const last = el.lastChild

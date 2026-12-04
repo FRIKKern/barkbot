@@ -10,7 +10,7 @@ import {saveLook} from '../chat/looks'
 import {lastMessage, plainLine} from '../chat/previews'
 import {askToNotify, notifyAsk, notifyReply, notifyWaiting} from '../chat/notify'
 import {isMuted} from '../chat/mute'
-import {askWords, hush, speak} from '../chat/speak'
+import {askWords, hush, speak, speaking} from '../chat/speak'
 import {loadSettings, saveSetting, type Prefs} from '../chat/settings'
 import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '../chat/voice'
 import {inOrder} from '../chat/in-order'
@@ -571,6 +571,19 @@ function Home({chat, previews, previewTimes, state, working, waitingBots, unread
     speak(askWords(name, a), voice.speed, languageTags[voice.language], voice.voice)
   }, [convo.ask])
   useEffect(() => () => hush(), [])
+  // Escape while a reply is read stops the reading and leaves voice chat on, for the next reply. A
+  // document listener runs after React's (dictation's Escape is taken there) and before Shell's
+  // window one, which then leaves the details panel open. An open dialog, menu or list keeps its own.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || !speaking()) return
+      if (document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
+      e.preventDefault()
+      hush()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
   const toggleVoiceChat = () => {
     if (voiceChat) hush()
     setVoiceChat(!voiceChat)

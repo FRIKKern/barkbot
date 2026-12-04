@@ -267,6 +267,7 @@ import { voiceChatVoice } from './lib/voice-chat-voice.mjs';
 import { speakLanguageVoice } from './lib/speak-language-voice.mjs';
 import { speakEmoji } from './lib/speak-emoji.mjs';
 import { speakAsk } from './lib/speak-ask.mjs';
+import { speakHush } from './lib/speak-hush.mjs';
 import { speakTable } from './lib/speak-table.mjs';
 import { speakLinks } from './lib/speak-links.mjs';
 import { botAddress } from './lib/bot-address.mjs';
@@ -2281,6 +2282,8 @@ else {
   if (want('speak-links')) await retry(() => speakLinks({ check, precondition, ev, open, base, until, wait, stub, say }));
   if (want('speak-emoji')) await retry(() => speakEmoji({ check, precondition, ev, open, base, until, wait, stub, say }));
   if (want('speak-ask')) await retry(() => speakAsk({ check, precondition, ev, open, base, until, wait, stub, say }));
+  // Escape, or starting voice input, stops a reply read aloud; voice chat stays on (speak-hush.mjs).
+  if (want('speak-hush')) await retry(() => speakHush({ check, precondition, ev, open, base, until, wait, stub, say, key }));
   if (want('open-work')) await retry(() => openWork({ check, precondition, ev, open, base, until, stub }));
   if (want('open-work-refs')) await retry(() => openWorkRefs({ check, precondition, ev, open, base, until, stub }));
   if (want('open-work-one')) await retry(() => openWorkOne({ check, precondition, ev, open, base, until, stub }));
