@@ -80,6 +80,7 @@ import { connectCategorySearch } from './lib/connect-category-search.mjs';
 import { connectWords } from './lib/connect-words.mjs';
 import { connectEscape } from './lib/connect-escape.mjs';
 import { connectNotYet } from './lib/connect-not-yet.mjs';
+import { connectNotYetMore } from './lib/connect-not-yet-more.mjs';
 import { settingsComputerNotYet } from './lib/settings-computer-not-yet.mjs';
 import { connectCats } from './lib/connect-cats.mjs';
 import { panelNarrow } from './lib/panel-narrow.mjs';
@@ -1022,6 +1023,8 @@ console.log('Behaviour · Escape in Connect apps search empties it first; a seco
 if (want('connect-escape')) await retry(() => connectEscape({ check, precondition, ev, open, base, click, until, key, type, wait, windowFocus }));
 console.log('Behaviour · a press on Connect or Open in Connect apps says in its row that connecting is not in BarkBot yet');
 if (want('connect-not-yet')) await retry(() => connectNotYet({ check, precondition, ev, open, base, until }));
+console.log('Behaviour · a press on View all, More or Your plugins in Connect apps says on the title row that it is not in BarkBot yet');
+if (want('connect-not-yet-more')) await retry(() => connectNotYetMore({ check, precondition, ev, open, base, until }));
 
 // ── Below 800 no panel is drawn; a press still opens it (oracle-main-720, -790, -800 on 1.3.0) ──
 console.log('Behaviour · below 800 the panel is not drawn until pressed open (oracle-main-720)');

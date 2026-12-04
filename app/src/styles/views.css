@@ -73,6 +73,8 @@
 .ca-name > span > span { display: block; width: fit-content; max-width: 100%; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* A press on Connect or Open: one line under the name, out of the flow so the row keeps its height. */
 .ca-note { position: absolute; left: 62px; right: 12px; bottom: 1px; margin: 0; font-size: 11px; line-height: 13px; color: var(--ink-54); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+/* Your plugins, More or View all pressed: the same line on the title row, between the title and Your plugins. */
+.ca-note-view { left: 130px; right: 180px; top: 0; bottom: auto; line-height: 24px; text-align: right; }
 .ca-connect { height: 26px; padding: 4px 10px; border: 1px solid transparent; border-radius: 13px; background: var(--wash-04); font-size: 12px; line-height: 16px; letter-spacing: 0.18px; }
 /* The label sits centred in a slot of at least 74.9 pt, so Connect and its other states keep one
    width; a longer label (Location's Open settings) widens it. */
