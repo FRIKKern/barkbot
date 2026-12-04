@@ -222,6 +222,7 @@ import { viewerMarkup } from './lib/viewer-markup.mjs';
 import { viewerAnnounce } from './lib/viewer-announce.mjs';
 import { waitingFileOpen } from './lib/waiting-file-open.mjs';
 import { dropAnywhere } from './lib/drop-anywhere.mjs';
+import { sendWhileReading } from './lib/send-while-reading.mjs';
 import { pictureShrink } from './lib/picture-shrink.mjs';
 import { svgPicture } from './lib/svg-picture.mjs';
 import { dropZone } from './lib/drop-zone.mjs';
@@ -3638,18 +3639,16 @@ else {
     await pickFile(fastPic);
     await until(async () => (await chipNames()).length === 1, 10000, 'the first chip').catch(() => {});
     const before = await chipNames();
-    // The second is still being read when Enter sends the first.
-    await pickFile(slowPic); await typeSend('the first picture');
-    await until(() => stub.sent.length > s0, 8000, 'the first message').catch(() => {});
-    await wait(2500); // the slow read is done
+    // The second is still being read when Enter is pressed: the send waits for it.
+    await pickFile(slowPic); await typeSend('both pictures');
+    await until(() => stub.sent.length > s0, 8000, 'the message').catch(() => {});
+    await wait(2500); // a picture left behind would land by now
     const box = { before, after: await chipNames() };
-    await ev(() => document.querySelector('.prompt').focus()); await key('Enter');
-    await until(() => stub.sent.length > s0 + 1, 8000, 'the second message').catch(() => {}); await wait(800);
     const ups = stub.uploads.slice(u0);
     const named = stub.sent.slice(s0).map((m) => (m.attachments ?? []).map((a) => (typeof a === 'string' ? a : a.id)));
     const out = { box, ups: { fast: ups.filter((x) => x === fastId).length, slow: ups.filter((x) => x === slowId).length, all: ups.length }, named, chipsEnd: await chipNames() };
     rmSync(fastPic, { force: true }); rmSync(slowPic, { force: true });
-    check('a picture added while another is still being read, then Enter sends the first: the box afterwards holds only the picture not yet sent, and the next Enter sends it alone; each picture is stored once', before.length === 1 && box.after.length === 1 && /slow-/.test(box.after[0] ?? '') && out.ups.fast === 1 && out.ups.slow === 1 && out.ups.all === 2 && JSON.stringify(named) === JSON.stringify([[fastId], [slowId]]) && out.chipsEnd.length === 0, out);
+    check('a picture added while another is still being read, then Enter: one message carries both, nothing comes back into the box, and each picture is stored once', before.length === 1 && box.after.length === 0 && out.ups.fast === 1 && out.ups.slow === 1 && out.ups.all === 2 && JSON.stringify(named) === JSON.stringify([[fastId, slowId]]) && out.chipsEnd.length === 0, out);
     await clearPrompt();
     // Three wait in the box; two more are picked at once and both read late: the limit is counted
     // when each lands, so the box holds four, and the line says why the fifth was not taken.
@@ -3665,6 +3664,8 @@ else {
     await clearPrompt(); await ev(async () => { for (let i = 0; i < 6; i++) { const b = document.querySelector('.attach-pic-remove'); if (!b) break; b.click(); await new Promise((r) => setTimeout(r, 50)); } });
     stub.sessions = []; freshStore();
   }
+  // Enter while a dropped file is still read waits and sends words and file as one message (send-while-reading.mjs).
+  if (want('send-while-reading')) await retry(() => sendWhileReading({ check, precondition, ev, open, base, until, wait, page, key, stub, session, host, freshStore }));
 
   // ── A file that cannot be read is named, and the rest of its pick is still added (task-f50dffe109dfda73) ──
   if (want('inline:a-file-in-a-pick-that-cannot-be-read')) {
