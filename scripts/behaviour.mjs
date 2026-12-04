@@ -179,6 +179,7 @@ import { timeRows } from './lib/time-rows.mjs';
 import { newLine } from './lib/new-line.mjs';
 import { timeWords } from './lib/time-words.mjs';
 import { replyMarkdown } from './lib/reply-markdown.mjs';
+import { replyLinkParens } from './lib/reply-link-parens.mjs';
 import { ownMessageLinks } from './lib/own-message-links.mjs';
 import { ownCodeBox } from './lib/own-code-box.mjs';
 import { replyTable } from './lib/reply-table.mjs';
@@ -2341,6 +2342,7 @@ else {
   if (want('new-line')) await retry(() => newLine({ check, precondition, ev, open, reload: reloadPage, base, until, wait, stub, page, session: SESSION }));
   if (want('time-words')) await retry(() => timeWords({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-markdown')) await retry(() => replyMarkdown({ check, precondition, ev, open, base, until, stub }));
+  if (want('reply-link-parens')) await retry(() => replyLinkParens({ check, precondition, ev, open, base, until, stub }));
   if (want('own-message-links')) await retry(() => ownMessageLinks({ check, precondition, ev, open, base, until, stub }));
   // Your own ```ts fence: a reply's code box (caption, colours, Copy code that copies only the code, named Copied after a press) (own-code-box.mjs).
   if (want('own-code-box')) await retry(() => ownCodeBox({ check, precondition, ev, open, base, until, stub, page }));
