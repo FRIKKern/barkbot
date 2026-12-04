@@ -38,6 +38,7 @@ import { previewFocus } from './lib/preview-focus.mjs';
 import { panelKept } from './lib/panel-kept.mjs';
 import { panelWidth } from './lib/panel-width.mjs';
 import { draftKept } from './lib/draft-kept.mjs';
+import { askPicksKept } from './lib/ask-picks-kept.mjs';
 import { railDraft } from './lib/rail-draft.mjs';
 import { scrollKept } from './lib/scroll-kept.mjs';
 import { wordsReload } from './lib/words-reload.mjs';
@@ -1632,6 +1633,8 @@ else {
   if (want('panel-width')) await retry(() => panelWidth({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, bot: { name: 'Ada', id: ADA } }));
   // Words typed for Ada wait in her box while Bea is open; a sent message is not kept (draft-kept.mjs).
   if (want('draft-kept')) await retry(() => draftKept({ check, precondition, ev, open, base, until, wait, page, key, click, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
+  // Ada waits on a two-question ask: B picked in question 1, Bea picked, Ada again, a reload: B still pressed, 1 question still needs a choice; another ask id starts blank (ask-picks-kept.mjs).
+  if (want('ask-picks-kept')) await retry(() => askPicksKept({ check, precondition, ev, open, reload: reloadPage, base, until, wait, click, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA } }));
   // Words typed in Ada's Prompt, then Bea picked: Ada's tile reads Ada, Draft with a pencil mark, Bea's does not; sent, the mark goes (rail-draft.mjs).
   if (want('rail-draft')) await retry(() => railDraft({ check, precondition, ev, open, base, until, wait, page, key, click, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // Ada's forty rows scrolled to the 10th, Bea picked and Ada again: the 10th is at the same top; left at its end, Ada opens at its end (scroll-kept.mjs).

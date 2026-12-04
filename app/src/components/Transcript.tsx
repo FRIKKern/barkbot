@@ -619,7 +619,7 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
         )}
         {ask?.questions && (
           <div role="article" className="turn turn-card turn-ask">
-            <QuestionCard key={ask.id} bot={bot} questions={ask.questions} locked={!!ask.answering} onChoose={onChoose} />
+            <QuestionCard key={ask.id} id={ask.id} bot={bot} questions={ask.questions} locked={!!ask.answering} onChoose={onChoose} />
           </div>
         )}
         {ask && !ask.questions && (

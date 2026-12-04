@@ -2,10 +2,11 @@
 // sent, the pictures sent. Read on the oracle 1.0.3 (fixtures/states/oracle-ask-choice,
 // -choice-answered, -file-sent, -pictures-sent; Gate A card cases, scripts/lib/cards.mjs).
 // Numbers in styles/cards.css.
-import {useContext, useRef, useState, type KeyboardEvent} from 'react'
+import {useContext, useEffect, useRef, useState, type KeyboardEvent} from 'react'
 import {OpenViewer} from './Viewer'
 import {TextFile} from './TextFile'
 import type {Answers, Question} from '../chat/useConversation'
+import {keepPicks, readPicks} from '../chat/askPicks'
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
@@ -69,13 +70,30 @@ export function AnsweredCard({question, letter, label, decision, detail}: {quest
 // shows the answered form while the answer is on its way; more than one question, or a
 // pick-several, is sent with Send once every question has a choice (not read on the oracle:
 // the same card, a filled square for each pick). Beside a grey Send, a line counts the questions
-// still without a choice (not read on the oracle).
-export function QuestionCard({bot, questions, locked, onChoose}: {bot: string; questions: Question[]; locked: boolean; onChoose?: (answers: Answers) => void}) {
-  const [picked, setPicked] = useState<Record<string, string[]>>({})
+// still without a choice (not read on the oracle). Picks not yet sent are kept by the ask's `id`
+// (chat/askPicks.ts), so switching bots or a reload brings them back; Send drops them.
+export function QuestionCard({id, bot, questions, locked, onChoose}: {id: string; bot: string; questions: Question[]; locked: boolean; onChoose?: (answers: Answers) => void}) {
   const direct = questions.length === 1 && !questions[0].multi
+  const [picked, setPicked] = useState<Record<string, string[]>>(() => {
+    if (direct || typeof window === 'undefined') return {}
+    const kept = readPicks(id)
+    const back: Record<string, string[]> = {}
+    for (const q of questions) {
+      const ls = (kept[q.question] ?? []).filter((l) => q.options.some((o) => o.label === l))
+      if (ls.length) back[q.question] = q.multi ? ls : ls.slice(0, 1)
+    }
+    return back
+  })
+  useEffect(() => {
+    if (!direct) keepPicks(id, picked)
+  }, [direct, id, picked])
   const answers = (p: Record<string, string[]>): Answers => Object.fromEntries(questions.map((q) => [q.question, q.multi ? p[q.question] ?? [] : (p[q.question] ?? [])[0]]))
   const missing = questions.filter((q) => (picked[q.question] ?? []).length === 0).length
   const complete = missing === 0
+  const send = () => {
+    keepPicks(id, null)
+    onChoose?.(answers(picked))
+  }
   const press = (q: Question, label: string) => {
     if (direct) {
       setPicked({[q.question]: [label]})
@@ -136,7 +154,7 @@ export function QuestionCard({bot, questions, locked, onChoose}: {bot: string; q
                 {missing === 1 ? '1 question still needs a choice' : `${missing} questions still need a choice`}
               </p>
             )}
-            <button className="ask-allow" disabled={locked || !complete} onClick={() => onChoose?.(answers(picked))}>
+            <button className="ask-allow" disabled={locked || !complete} onClick={send}>
               Send
             </button>
           </div>
