@@ -54,8 +54,10 @@ const sectionIcons: Record<string, string> = {
 }
 
 // Search settings (live page only): the rows each page draws, by the label it draws, in page order.
+// scripts/lib/settings-search.mjs reads every page's drawn rows on the live page and fails on a row
+// missing here (Text size was, #650), so a new row goes in this list too.
 const settingsRows: [string, string[]][] = [
-  ['General', ['Theme', 'Accent', 'Language', 'Check spelling while typing', 'Send with ⌘↵', 'Microphone', 'Desktop notifications']],
+  ['General', ['Theme', 'Accent', 'Language', 'Text size', 'Check spelling while typing', 'Send with ⌘↵', 'Microphone', 'Desktop notifications']],
   ['Computer', ['Execution on this computer', 'Route traffic through this computer', 'Read texts', 'Send texts', "Update Bot's computer", "Reset Bot's Computer"]],
   ['Permissions', ['Approvals', 'App permissions']],
   ['Updates', ['Automatic updates', 'Version']],
@@ -67,12 +69,13 @@ const matching = (q: string) => {
   return want ? settingsRows.flatMap(([page, labels]) => labels.filter((l) => fold(l).includes(want)).map((label) => ({page, label}))) : []
 }
 // The row a page draws for a label, and its control (the row itself when it has none, as a blocked
-// Desktop notifications).
+// Desktop notifications); in a radio group (Text size) the picked radio, its one Tab stop.
 function rowControl(body: HTMLElement, label: string) {
   const name = [...body.querySelectorAll('.set-label span, .set-plabel span')].find((s) => s.firstChild?.textContent?.trim() === label)
   const row = name?.closest<HTMLElement>('.set-row, .set-drow, .set-prow')
   if (!row) return null
-  const control = row.children.length > 1 ? row.children[row.children.length - 1].querySelector<HTMLElement>('button, [role=combobox], input') : null
+  const end = row.children.length > 1 ? row.children[row.children.length - 1] : null
+  const control = end?.querySelector<HTMLElement>('[role=radio][aria-checked=true]') ?? end?.querySelector<HTMLElement>('button, [role=combobox], input') ?? null
   return {row, control}
 }
 
@@ -230,10 +233,24 @@ function GeneralPage({live, bots}: PageProps) {
   )
 }
 
+// The section last shown, kept for the page's life: Settings opened with no page of its own comes
+// back on it, as a Mac app's Settings does; a reload starts on General. A named page wins.
+let lastSection: string | undefined
+
 // `seen`: when Barkpark last heard from the bot's computer (Scene.seen), and `computerName`, its name
 // (Scene.computerName), for the Computer page. `computer`: the card word (Scene.computer), whether it is reachable now. `onApps`: Permissions' Open apps (Connect apps in its place).
-export function Settings({page = 'General', seen, computerName, computer, bots, prefs, onPref, onClose, onApps}: {page?: string; seen?: string | null; computerName?: string | null; computer?: string; bots?: SceneBot[]; prefs?: Prefs; onPref?: (field: keyof Prefs, on: boolean) => void; onClose?: () => void; onApps?: () => void}) {
-  const [section, setSection] = useState(page)
+export function Settings({page, seen, computerName, computer, bots, prefs, onPref, onClose, onApps}: {page?: string; seen?: string | null; computerName?: string | null; computer?: string; bots?: SceneBot[]; prefs?: Prefs; onPref?: (field: keyof Prefs, on: boolean) => void; onClose?: () => void; onApps?: () => void}) {
+  const [section, setShown] = useState(page ?? lastSection ?? 'General')
+  const setSection = (s: string) => {
+    lastSection = s
+    setShown(s)
+  }
+  // Reopened on a kept section: its sidebar tab takes the focus (the overlay leaves focus inside alone).
+  const [reopened] = useState(() => !page && lastSection !== undefined)
+  const nav = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (reopened) nav.current?.querySelector<HTMLButtonElement>('.set-tab[tabindex="0"]')?.focus()
+  }, [reopened])
   // The switches' positions for the whole dialog, so a tab change keeps a flipped one (SwitchState).
   const [flipped, setFlipped] = useState<Record<string, boolean>>(() => (prefs ? Object.fromEntries(Object.entries(kept).map(([label, field]) => [label, prefs[field]])) : {}))
   const flip = (label: string, on: boolean) => {
@@ -315,7 +332,7 @@ export function Settings({page = 'General', seen, computerName, computer, bots, 
       <div className="scrim" />
       <div role="dialog" tabIndex={-1} aria-modal="true" aria-label="Grok Bot settings" className="view settings">
         <div className="set-wrap">
-          <nav aria-label="Settings sections" className="set-nav" onKeyDown={walk}>
+          <nav ref={nav} aria-label="Settings sections" className="set-nav" onKeyDown={walk}>
             {/* A gate scene keeps the captured sidebar: the field is the live page's only. */}
             {live && (
               <div className="set-search">

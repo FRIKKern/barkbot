@@ -36,6 +36,11 @@
    cannot move the box (1 + 16 + 1 + border = 19). */
 .rail-hint { position: absolute; left: 24.5px; top: 5px; box-sizing: border-box; width: 26.5px; height: 19px; padding: 1px 4px; display: grid; place-items: center; border: 0.5px solid var(--wash-04); border-radius: 4px; background: var(--bg-rail); box-shadow: 0 0 0 2px var(--bg-rail); color: var(--ink-66); font-size: 11px; font-weight: 425; line-height: 16px; letter-spacing: 0.11px; white-space: nowrap; pointer-events: none; }
 
+/* Waiting for you (a bot that is not open halts to ask): an 8×8 mark at the face's top-right, opposite
+   the unread dot, so both can show. Not captured on the oracle. Its own name: .waiting alone is the
+   composer's with pictures or files waiting (composer.css), and a bare rule here drew that as this dot. */
+.rail-waiting { position: absolute; left: 35px; top: 11px; width: 8px; height: 8px; border-radius: 9999px; background: var(--badge); box-shadow: 0 0 0 1.5px var(--bg-rail); animation: unread-in 130ms cubic-bezier(0.22, 1, 0.36, 1); pointer-events: none; }
+
 /* Unread above / Unread below (railEdges.tsx): a small blue pill at that edge of the list when an unread
    tile is scrolled out of sight, over the tiles, centred in the rail. Not captured on the oracle. */
 .rail-edge { position: absolute; z-index: 2; left: 50%; transform: translateX(-50%); padding: 2px 6px; border-radius: 9999px; background: var(--unread); color: #fff; font-size: 10px; font-weight: 500; line-height: 14px; white-space: nowrap; box-shadow: 0 0 0 2px var(--bg-rail); }

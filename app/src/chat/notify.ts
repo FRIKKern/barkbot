@@ -79,3 +79,9 @@ export function notifyAsk(id: string, bot: string, ask: {what: string; questions
   const q = ask.questions?.[0]?.question
   show(id, `${bot} is waiting for you`, q ? oneLine(q) : `Asks to ${ask.what}`, onOpen, true)
 }
+
+/** A bot that is not open starts waiting on the person (the fleet stream says blocked): one
+ *  '<bot> is waiting for you', shown when away as a reply is; a click opens that bot. */
+export function notifyWaiting(id: string, bot: string, onOpen: () => void) {
+  show(id, `${bot} is waiting for you`, '', onOpen, true)
+}

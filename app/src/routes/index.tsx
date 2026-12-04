@@ -8,7 +8,7 @@ import {computerOnline, createBot, loadChat, renameBot, startChat, type Chat} fr
 import {CreateRetry} from '../chat/create-unsure'
 import {saveLook} from '../chat/looks'
 import {lastMessage, plainLine} from '../chat/previews'
-import {askToNotify, notifyAsk, notifyReply} from '../chat/notify'
+import {askToNotify, notifyAsk, notifyReply, notifyWaiting} from '../chat/notify'
 import {isMuted} from '../chat/mute'
 import {askWords, hush, speak} from '../chat/speak'
 import {loadSettings, saveSetting, type Prefs} from '../chat/settings'
@@ -98,6 +98,10 @@ export const Route = createFileRoute('/')({
     const working = chat.bots.filter((b) => sessions[b.id] && of(b.id) === 'working').map((b) => b.id)
     const unread = useUnread(working)
     const botId = chat.botId
+    // Bots that are not open and halt to ask (the fleet stream says blocked: a question or an
+    // Allow/Deny): their tiles say Waiting for you until they are idle or working again. The open
+    // bot's own ask shows on its page (Home's notifyAsk), so it is never in this list.
+    const waitingBots = chat.bots.filter((b) => b.id !== botId && sessions[b.id] && of(b.id) === 'blocked').map((b) => b.id)
     // Each bot's last message, for its tile's preview card: read once per page (a pick keeps them),
     // only for the conversations loadChat checked as the caller's own, a few at a time, and read again
     // for a bot whose turn ends (the fleet stream says working, then idle), so a reply made in the
@@ -144,6 +148,16 @@ export const Route = createFileRoute('/')({
       for (const id of wasWorking.current) if (!working.includes(id) && of(id) === 'idle' && sessions[id]) void readPreview(id, sessions[id], id !== botId)
       wasWorking.current = working
     }, [working.join(' ')])
+    // A bot that starts waiting raises one desktop alert while BarkBot is away ('<bot> is waiting
+    // for you', chat/notify.ts); a click opens that bot. It alerts again only after it stopped waiting.
+    const wasWaiting = useRef<string[]>([])
+    useEffect(() => {
+      for (const id of waitingBots) {
+        const name = chat.bots.find((b) => b.id === id)?.name
+        if (!wasWaiting.current.includes(id) && name && notifyOn.current && !isMuted(id)) notifyWaiting(id, name, () => void navigate({to: '/', search: {bot: id}}))
+      }
+      wasWaiting.current = waitingBots
+    }, [waitingBots.join(' ')])
     // A ?bot= naming no bot in the rail opened the first one: the address is put right, in place
     // (no new history entry), so a reload or a copied link names the bot that is open.
     useEffect(() => {
@@ -167,6 +181,7 @@ export const Route = createFileRoute('/')({
           prefsNote={prefsNote}
           state={of(botId)}
           working={working}
+          waitingBots={waitingBots}
           unread={unread}
           onOpened={(made) => {
             setOpened((o) => ({...o, [botId]: made.sessionId}))
@@ -209,7 +224,7 @@ const STOPPED_LISTENING = 'This message was not sent: its conversation stopped l
 const MAYBE_SENT = `This message was on its way when you left and had no answer yet, so it may have been sent, but ${SAFE_AGAIN}`
 
 type Started = {sessionId: string; startedAt: string}
-type HomeProps = {chat: Chat; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: string | null; voice: Voice; voiceUnread?: string; onVoice: (botId: string, voice: Voice) => void}
+type HomeProps = {chat: Chat; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: string | null; voice: Voice; voiceUnread?: string; onVoice: (botId: string, voice: Voice) => void}
 
 // The line when a Voice chat pick could not be saved: the pick stays on the card, this line says so.
 const VOICE_NOT_KEPT = 'The voice pick was not saved, so a reload will not keep it'
@@ -219,7 +234,7 @@ const VOICE_NOT_READ = 'Your voice settings could not be read, so the defaults a
 const SETTING_NOT_KEPT = 'The setting was not saved, so a reload will not keep it'
 const SETTINGS_NOT_READ = 'Your settings could not be read, so the defaults are shown'
 
-function Home({chat, previews, previewTimes, state, working, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice}: HomeProps) {
+function Home({chat, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice}: HomeProps) {
   const router = useRouter()
   const navigate = useNavigate()
   // Picked another bot (`target`): its page is loading, and this one's rows are not shown under the
@@ -630,6 +645,7 @@ function Home({chat, previews, previewTimes, state, working, unread, onOpened, u
       onPickBot={pick}
       picked={target ?? chat.botId}
       workingBots={working}
+      waitingBots={waitingBots}
       unreadBots={unread}
       library={leaving ? undefined : {bubbles: convo.bubbles, picture: convo.picture, tools: convo.tools}}
       onSendAbout={sendAbout}
