@@ -11,7 +11,7 @@ export async function openWorkMore({ check, precondition, ev, open, base, until,
       reply: !!document.querySelector('.bubble[data-role="assistant"] .bubble-text'),
       tab: document.querySelector('aside.details [role=tab][aria-selected=true]')?.textContent.trim() ?? null,
       card: !!card,
-      rows: card ? [...card.querySelectorAll('button.row:not(.work-more) .row-label')].map((r) => r.textContent) : [],
+      rows: card ? [...card.querySelectorAll('a.row .row-label')].map((r) => r.textContent) : [],
       more: more ? more.textContent : null,
       expanded: more ? more.getAttribute('aria-expanded') : null,
     };

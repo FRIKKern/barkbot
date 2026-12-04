@@ -31,7 +31,7 @@ export async function openWorkOne({ check, precondition, ev, open, base, until, 
   await ev(() => { window.__opened = []; window.open = (...a) => { window.__opened.push(a); return null; }; });
   await ev(() => {
     const card = [...document.querySelectorAll('aside.details .tabpanel .section')].find((s) => s.querySelector('.section-title span')?.textContent === 'Open work');
-    card?.querySelector('button.row')?.click();
+    card?.querySelector('a.row')?.click();
   });
   const opened = await ev(() => window.__opened);
   check('a press on that one acme/app #12 row opens its newest place, https://github.com/acme/app/pull/12', opened.length === 1 && opened[0][0] === 'https://github.com/acme/app/pull/12' && opened[0][1] === '_blank', { opened });

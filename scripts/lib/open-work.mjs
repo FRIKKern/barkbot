@@ -48,7 +48,7 @@ export async function openWork({ check, precondition, ev, open, base, until, stu
   await ev(() => { window.__opened = []; window.open = (...a) => { window.__opened.push(a); return null; }; });
   await ev(() => {
     const card = [...document.querySelectorAll('aside.details .tabpanel .section')].find((s) => s.querySelector('.section-title span')?.textContent === 'Open work');
-    card?.querySelector('button.row')?.click();
+    card?.querySelector('a.row')?.click();
   });
   const opened = await ev(() => window.__opened);
   check('a press on acme/app #12 opens https://github.com/acme/app/pull/12 in a new tab', opened.length === 1 && opened[0][0] === 'https://github.com/acme/app/pull/12' && opened[0][1] === '_blank' && opened[0][2] === 'noopener,noreferrer', { opened });
@@ -69,7 +69,7 @@ export async function openWork({ check, precondition, ev, open, base, until, stu
   await ev(() => { window.__opened = []; window.open = (...a) => { window.__opened.push(a); return null; }; });
   await ev(() => {
     const card = [...document.querySelectorAll('aside.details .tabpanel .section')].find((s) => s.querySelector('.section-title span')?.textContent === 'Open work');
-    card?.querySelector('button.row')?.click();
+    card?.querySelector('a.row')?.click();
   });
   const respelled = await ev(() => window.__opened);
   check('a press on the row from those spellings opens https://github.com/acme/app/pull/12', respelled.length === 1 && respelled[0][0] === 'https://github.com/acme/app/pull/12', { opened: respelled });
@@ -101,7 +101,7 @@ export async function openWork({ check, precondition, ev, open, base, until, stu
   await ev(() => { window.__opened = []; window.open = (...a) => { window.__opened.push(a); return null; }; });
   await ev(() => {
     const card = [...document.querySelectorAll('aside.details .tabpanel .section')].find((s) => s.querySelector('.section-title span')?.textContent === 'Open work');
-    card?.querySelector('button.row')?.click();
+    card?.querySelector('a.row')?.click();
   });
   const issueOpened = await ev(() => window.__opened);
   check('a press on acme/app issue #9 opens https://github.com/acme/app/issues/9 in a new tab', issueOpened.length === 1 && issueOpened[0][0] === 'https://github.com/acme/app/issues/9' && issueOpened[0][1] === '_blank', { opened: issueOpened });

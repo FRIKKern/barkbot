@@ -46,7 +46,7 @@ export async function openWorkCommits({ check, precondition, ev, open, base, unt
   await ev(() => { window.__opened = []; window.open = (...a) => { window.__opened.push(a); return null; }; });
   await ev(() => {
     const card = [...document.querySelectorAll('aside.details .tabpanel .section')].find((s) => s.querySelector('.section-title span')?.textContent === 'Open work');
-    card?.querySelector('button.row')?.click();
+    card?.querySelector('a.row')?.click();
   });
   const opened = await ev(() => window.__opened);
   check('a press on acme/app @1a2b3c4 opens https://github.com/acme/app/commit/1a2b3c4d5e6f7a8b in a new tab', opened.length === 1 && opened[0][0] === 'https://github.com/acme/app/commit/1a2b3c4d5e6f7a8b' && opened[0][1] === '_blank', { opened });
