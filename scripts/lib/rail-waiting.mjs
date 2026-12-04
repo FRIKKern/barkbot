@@ -6,7 +6,7 @@
 // Control: `first` blocked on its own page adds nothing to its tile. Idle takes the label away.
 export async function railWaiting({ check, precondition, ev, open, base, until, wait, live, flip, first, second }) {
   const tile = (n) => ev((n) => [...document.querySelectorAll('.rail-tile[aria-label]')].find((t) => t.getAttribute('aria-label').split(', ')[0] === n)?.getAttribute('aria-label') ?? null, n);
-  const mark = (n) => ev((n) => !![...document.querySelectorAll('.rail-tile[aria-label]')].find((t) => t.getAttribute('aria-label').split(', ')[0] === n)?.querySelector('.waiting'), n);
+  const mark = (n) => ev((n) => !![...document.querySelectorAll('.rail-tile[aria-label]')].find((t) => t.getAttribute('aria-label').split(', ')[0] === n)?.querySelector('.rail-waiting'), n);
   const notes = () => ev(() => window.__notes ?? null);
   await open(`${base}/?bot=${first.id}`);
   await until(async () => (await live()).header === first.name, 15000, `${first.name}'s page`).catch(() => {});

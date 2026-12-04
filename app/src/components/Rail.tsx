@@ -216,7 +216,7 @@ function Tile({id, shown, label, current, line, when, working, onPick, onRename,
       >
         {children}
         {unread && <span className="unread" role="status" aria-label="Unread activity" />}
-        {waiting && <span className="waiting" aria-hidden="true" />}
+        {waiting && <span className="rail-waiting" aria-hidden="true" />}
         {hint && <span className="rail-hint">{hint}</span>}
         {draft && (
           <span className="rail-draft" aria-hidden="true">
