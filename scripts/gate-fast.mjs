@@ -12,7 +12,8 @@
 // behaviour.mjs's own sections behind want('inline:<name>'). What a changed file picks:
 // - SHARED files (the app's shell, global styles, the build, the behaviour harness): every rule.
 // - An app file: each rule whose source names the file (Composer.tsx, app/src/chat/speak.ts), and each rule
-//   that queries a CSS class the file defines, unless more than PLUMBING rules query that class (.bubble,
+//   that queries a CSS class the change touches in the file (any class the file defines, when there is no
+//   diff to read), unless more than PLUMBING rules query that class (.bubble,
 //   .prompt: those only find their way to the subject, and CORE covers them). A file no rule reaches this way
 //   picks the rules of the files that import it, nearest first; a file nothing reaches picks every rule. A
 //   rule names a file by its path, its name, or the /src/... path it imports it by.
@@ -132,8 +133,7 @@ function appImports(f) {
 }
 
 // The CSS classes an app file defines: selectors in a .css file, className values in a .tsx or .ts file.
-function classesOf(f) {
-  const s = text(f);
+function classesOf(f, s = text(f)) {
   if (f.endsWith('.css')) return new Set([...s.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/\.([a-zA-Z][\w-]*)/g)].map((m) => m[1]));
   const out = new Set();
   for (const m of s.matchAll(/className=(?:"([^"]*)"|\{([^}]*)\})/g)) for (const c of (m[1] ?? m[2]).matchAll(/[a-zA-Z][\w-]*/g)) out.add(c[0]);
@@ -175,7 +175,7 @@ export function plan(changed, { diffLines = () => null } = {}) {
   for (const [id, cs] of uses) for (const c of cs) usedBy.set(c, (usedBy.get(c) ?? 0) + 1);
 
   // The rules an app file reaches directly, with the reason for each.
-  const direct = (f) => {
+  const direct = (f, classes = defines.get(f)) => {
     const out = new Map();
     const name = basename(f), stem = basename(f, extname(f));
     const gateScene = f.startsWith('app/src/gate/scenes/') || /^app\/src\/gate\/.*oracle-/.test(f);
@@ -184,7 +184,7 @@ export function plan(changed, { diffLines = () => null } = {}) {
       if (s.includes(f) || s.includes(f.replace(/^app\//, '/')) || new RegExp(`(?<![\\w.-])${name.replace(/[.$]/g, '\\$&')}(?![\\w])`).test(s)) out.set(id, `names ${name}`);
       else if (gateScene && new RegExp(`[/'"]${stem}(?![\\w-])`).test(s)) out.set(id, `opens ${stem}`);
       else {
-        const hit = [...uses.get(id)].find((c) => defines.get(f)?.has(c) && usedBy.get(c) <= PLUMBING);
+        const hit = [...uses.get(id)].find((c) => classes?.has(c) && usedBy.get(c) <= PLUMBING);
         if (hit) out.set(id, `queries .${hit}`);
       }
     }
@@ -247,7 +247,10 @@ export function plan(changed, { diffLines = () => null } = {}) {
         if (f.startsWith('app/src/')) { why.push([f, 'removed (its importers changed with it)']); continue; }
         everything ??= `${f} is part of the app's build`; why.push([f, 'every rule (build)']); continue;
       }
-      let hit = direct(f), via = null;
+      // The classes the change touches (on its added and removed lines), when the diff can be read: a rule
+      // that queries another class of the file only passes through it (own-session reads .bubble-user).
+      const hunks = diffLines(f);
+      let hit = direct(f, hunks ? classesOf(f, hunks.flatMap((h) => h.text).join('\n')) : undefined), via = null;
       // Nothing names it or its classes: the rules of the nearest files that import it.
       if (!hit.size) {
         let ring = importers.get(f) ?? [], seen = new Set([f]);
