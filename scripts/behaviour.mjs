@@ -84,6 +84,7 @@ import { popupOpens } from './lib/popup-opens.mjs';
 import { railMain } from './lib/rail-main.mjs';
 import { prefsShape } from './lib/prefs-shape.mjs';
 import { railMany } from './lib/rail-many.mjs';
+import { tileMenuScroll } from './lib/tile-menu-scroll.mjs';
 import { railPhone } from './lib/rail-phone.mjs';
 import { railHide } from './lib/rail-hide.mjs';
 import { railUnreadEdge } from './lib/rail-unread-edge.mjs';
@@ -1149,6 +1150,8 @@ else {
   await cmdHintsTen({ check, precondition, ev, wait, windowFocus, page });
   // Fourteen bots in a 720-tall window: the list scrolls and the foot stays on screen; three draw as captured (rail-many.mjs).
   await railMany({ check, precondition, ev, wait, until, page, show: async (n) => { stub.prefs.set('barkbot.bots', { ids: [main, ...many.slice(0, n - 1)] }); await showing('Kept Name'); } });
+  // Fourteen bots: a wheel scroll of the rail's list closes a tile's menu, and a typed letter moves to its row (tile-menu-scroll.mjs).
+  await tileMenuScroll({ check, precondition, ev, wait, until, page, show: async (n) => { stub.prefs.set('barkbot.bots', { ids: [main, ...many.slice(0, n - 1)] }); await showing('Kept Name'); } });
   // A 390-wide phone: the rail is a drawer behind the Bots button and the transcript spans the window (rail-phone.mjs).
   await railPhone({ check, precondition, ev, wait, until, page, click, show: async (n) => { stub.prefs.set('barkbot.bots', { ids: [main, ...many.slice(0, n - 1)] }); await showing('Kept Name'); } });
   // Show in rail off in Settings > General takes a bot's tile out and ⌘ digits skip it, through a reload (rail-hide.mjs).
