@@ -84,6 +84,18 @@
 /* A fence's language word: a muted caption at the top left, opposite Copy; the code starts under it. */
 .bubble-text .code-lang { position: absolute; top: 6px; left: 10px; font-size: 11px; line-height: 14px; color: var(--ink-66); opacity: 0.7; pointer-events: none; user-select: none; }
 .bubble-text .code-box[data-lang] pre { padding-top: 24px; }
+/* A message's Copy (and a reply's Quote), live page only (MessageActions.tsx): over the bubble's lower edge,
+   out of the flow so no row moves, hidden and unpressable until the row is hovered or holds the focus
+   (a tap focuses it on a touch screen). */
+.turn.has-actions { position: relative; }
+.turn.has-actions:focus { outline: none; }
+.msg-actions { position: absolute; bottom: -10px; z-index: 2; display: flex; gap: 4px; opacity: 0; pointer-events: none; }
+.turn-user .msg-actions { right: 8px; }
+.turn-assistant .msg-actions { left: 8px; }
+.turn.has-actions:is(:hover, :focus-within) .msg-actions { opacity: 1; pointer-events: auto; }
+.msg-action { padding: 2px 8px; border: 1px solid var(--wash-04); border-radius: 6px; font: inherit; font-size: 12px; line-height: 16px; color: var(--ink-66); background: var(--bg-raised); cursor: pointer; }
+.msg-action:hover { color: var(--ink); }
+.msg-action:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }
 .bubble-text strong { font-weight: 600; }
 /* Code: 4 a side (1.0.3, oracle-ask-choice code 96: 224.2 around 216.2). Our monospace runs 0.25 a letter
    narrower than the oracle's (8.40 against 8.65 at 13.95): the spacing makes it up, at 10 letters (0.79.3, 94.5) and 25. */
