@@ -142,7 +142,7 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
       <div className="sr-only rail-said" aria-live="polite">
         {said}
       </div>
-      <RailEdges list={listRef} unread={unread} bots={others.length} />
+      <RailEdges list={listRef} unread={unread} waiting={waiting.filter((id) => id !== active)} bots={others.length} />
       <div className="rail-foot">
         <div className="rail-slot">
           <IconTip label="New Bot">

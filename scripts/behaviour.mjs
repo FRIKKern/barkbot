@@ -87,6 +87,7 @@ import { railMany } from './lib/rail-many.mjs';
 import { railPhone } from './lib/rail-phone.mjs';
 import { railHide } from './lib/rail-hide.mjs';
 import { railUnreadEdge } from './lib/rail-unread-edge.mjs';
+import { railWaitingEdge } from './lib/rail-waiting-edge.mjs';
 import { pillLongName } from './lib/pill-long-name.mjs';
 import { railReads } from './lib/rail-reads.mjs';
 import { tabTitle } from './lib/tab-title.mjs';
@@ -1437,6 +1438,8 @@ else {
       await wait(300);
     } });
   crowd.forEach((id) => stub.prefs.delete(`barkbot.bot.${id}`)); stub.prefs.set('barkbot.bots', edgeKept);
+  // Fourteen bots, Bea the last, flipped to blocked: Waiting below at the list's foot, a press brings her tile into view; idle, no pill (rail-waiting-edge.mjs).
+  await railWaitingEdge({ check, precondition, ev, open, base, until, wait, live, flip, page, stub, rec, host: HOST_ID, crowd: many.slice(0, 11), first: { name: 'Ada', id: ADA }, last: { name: 'Bea', id: BEA, session: SB } });
   // Bea's record holds the looks Create stores (a blue heart): her tile, pill and avatar draw them after a reload; Ada has none (bot-looks.mjs).
   const beaRec = stub.prefs.get(`barkbot.bot.${BEA}`);
   stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, shape: 'heart', colour: 'Blue' });
