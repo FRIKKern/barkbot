@@ -149,6 +149,16 @@ export function speak(text: string, rate: number, lang?: string, voice?: string)
   else void voicesReady(s).then(go)
 }
 
+/** Whether anything is being read aloud now or waits to be. */
+export function speaking() {
+  try {
+    const s = api()
+    return !!s && (s.speaking || s.pending)
+  } catch {
+    return false
+  }
+}
+
 /** Stops what is being read and drops what waits. */
 export function hush() {
   hushes++
