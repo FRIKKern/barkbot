@@ -14,6 +14,7 @@ import {libraryCount, librarySeen, markLibrarySeen} from './libraryCount'
 import {openWork} from '../chat/openWork'
 import {zip, type ZipEntry} from '../chat/zip'
 import {linksIn} from '../chat/links'
+import {dayWord} from '../chat/when'
 import {matchWords} from './overlays/data'
 import {OpenViewer} from './Viewer'
 import {reveal} from './reveal'
@@ -284,11 +285,11 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
                     if (it.href)
                       return (
                         <li key={it.key}>
-                          <a className="library-item" href={it.href} target="_blank" rel="noopener noreferrer" aria-label={`Open ${it.name}`}>
+                          <a className="library-item" href={it.href} target="_blank" rel="noopener noreferrer" aria-label={openLabel(it)}>
                             <span className="library-thumb" aria-hidden="true">
                               <Icon d="M7 9a2.5 2.5 0 0 0 3.5 0l2.5-2.5a2.5 2.5 0 0 0-3.5-3.5l-1 1M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5a2.5 2.5 0 0 0 3.5 3.5l1-1" />
                             </span>
-                            <bdi className="library-name">{it.name}</bdi>
+                            <RowText it={it} />
                           </a>
                           <ShowIn name={it.name} bubble={it.bubble.key} />
                         </li>
@@ -301,11 +302,11 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
                       : href ? () => window.open(href, '_blank', 'noopener,noreferrer') : undefined
                     return (
                       <li key={it.key}>
-                        <button className="library-item" aria-label={`Open ${it.name}`} disabled={!press} onClick={press}>
+                        <button className="library-item" aria-label={openLabel(it)} disabled={!press} onClick={press}>
                           <span className="library-thumb" aria-hidden="true">
                             {src ? <img src={src} alt="" loading="lazy" /> : <Icon d="M4 2.5h5l3 3v8H4zM9 2.5v3h3" />}
                           </span>
-                          <bdi className="library-name">{it.name}</bdi>
+                          <RowText it={it} />
                         </button>
                         <ShowIn name={it.name} bubble={it.bubble.key} />
                       </li>
@@ -407,6 +408,31 @@ function ShowIn({name, bubble}: {name: string; bubble: string}) {
     <button className="library-show" aria-label={`Show ${name} in conversation`} title="Show in conversation" onClick={() => reveal(bubble)}>
       <Icon d="M2.5 3.5h11v7.5H7l-3 2.5V11H2.5z" />
     </button>
+  )
+}
+
+// When a Library item came: its message's time, "Today 9:05 AM", "Yesterday 4:12 PM", the weekday
+// this week, else the month and day (dayWord, as the transcript's time rows read). Null for a message
+// with no readable time (one just sent before the page's clock stamped it): no line, never "Invalid Date".
+const cameAt = (it: LibraryItem): string | null => {
+  const d = it.bubble.at ? new Date(it.bubble.at) : null
+  if (!d || !Number.isFinite(d.getTime())) return null
+  return `${dayWord(d, new Date())} ${d.toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'})}`
+}
+const openLabel = (it: LibraryItem): string => {
+  const when = cameAt(it)
+  return when ? `Open ${it.name}, ${when}` : `Open ${it.name}`
+}
+
+// A Library row's words: the name, and under it a quiet line saying when it came (styles/library.css),
+// so six pictures named image tell apart. The row's aria-label says the time too (openLabel).
+function RowText({it}: {it: LibraryItem}) {
+  const when = cameAt(it)
+  return (
+    <span className="library-text">
+      <bdi className="library-name">{it.name}</bdi>
+      {when && <span className="library-when">{when}</span>}
+    </span>
   )
 }
 
