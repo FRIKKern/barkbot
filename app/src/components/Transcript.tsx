@@ -92,25 +92,27 @@ const heightStyle = (h?: number) => (h ? {height: h, overflow: 'hidden' as const
 // An italic or struck mark needs a word edge outside it and no space just inside, so snake_case_name,
 // a_b_c and the lone * in "2 * 3" stay text.
 export const MARK = /(\\[!-\/:-@\[-`{-~]|\*\*[^*]+\*\*|(?<![\w*])\*[^*\s](?:[^*\n]*[^*\s])?\*(?![\w*])|(?<!\w)_[^_\s](?:[^_\n]*[^_\s])?_(?!\w)|(?<![\w~])~~[^~\s](?:[^~\n]*[^~\s])?~~(?![\w~])|`[^`]+`|!\[[^\]\n]*\]\([^)\s]+\)|\[[^\]\n]+\]\([^)\s]+\)|<https?:\/\/[^\s<>]+>|https?:\/\/(?:[^\s<>()]|\([^\s<>()]*\))*(?:[^\s<>().,;:!?'"]|\([^\s<>()]*\)))/
-const link = (href: string, words: string, key: number) => (
+const link = (href: string, words: ReactNode, key: number) => (
   <a key={key} href={href} target="_blank" rel="noopener noreferrer">
     {words}
   </a>
 )
-function Inline({text}: {text: string}) {
+// The words inside bold, italic, struck and a link's words take the same marks ("**`npm test`**",
+// "[`api.ts`](url)"); inside a link (inLink) a link mark stays text, so a link never holds a link.
+function Inline({text, inLink = false}: {text: string; inLink?: boolean}) {
   return (
     <>
       {text.split(MARK).map((part, j): ReactNode => {
         if (/^\\[!-\/:-@\[-`{-~]$/.test(part)) return <Fragment key={j}>{part.slice(1)}</Fragment>
         const auto = /^<(https?:\/\/[^\s<>]+)>$/i.exec(part)
-        if (auto) return link(auto[1], auto[1], j)
-        if (part.startsWith('**') && part.endsWith('**') && part.length > 4) return <strong key={j}>{part.slice(2, -2)}</strong>
+        if (auto) return inLink ? <Fragment key={j}>{part}</Fragment> : link(auto[1], auto[1], j)
+        if (part.startsWith('**') && part.endsWith('**') && part.length > 4) return <strong key={j}><Inline text={part.slice(2, -2)} inLink={inLink} /></strong>
         if (part.startsWith('`') && part.endsWith('`') && part.length > 2) return <code key={j}>{part.slice(1, -1)}</code>
-        if (j % 2 && /^~~.+~~$/.test(part)) return <del key={j}><Inline text={part.slice(2, -2)} /></del>
-        if (j % 2 && /^([*_]).+\1$/.test(part)) return <em key={j}><Inline text={part.slice(1, -1)} /></em>
+        if (j % 2 && /^~~.+~~$/.test(part)) return <del key={j}><Inline text={part.slice(2, -2)} inLink={inLink} /></del>
+        if (j % 2 && /^([*_]).+\1$/.test(part)) return <em key={j}><Inline text={part.slice(1, -1)} inLink={inLink} /></em>
         const md = /^!?\[([^\]]*)\]\(([^)\s]+)\)$/.exec(part)
-        if (md && web(md[2])) return link(md[2], md[1] || 'image', j)
-        if (!md && web(part)) return link(part, part, j)
+        if (md && web(md[2]) && !inLink) return link(md[2], md[1] ? <Inline text={md[1]} inLink /> : 'image', j)
+        if (!md && web(part) && !inLink) return link(part, part, j)
         return <Fragment key={j}>{part}</Fragment>
       })}
     </>

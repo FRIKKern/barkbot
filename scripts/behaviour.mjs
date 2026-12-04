@@ -169,6 +169,7 @@ import { replyQuoteBlocks } from './lib/reply-quote-blocks.mjs';
 import { replyEmphasis } from './lib/reply-emphasis.mjs';
 import { replyNestedList } from './lib/reply-nested-list.mjs';
 import { replyTasks } from './lib/reply-tasks.mjs';
+import { replyNestedMarks } from './lib/reply-nested-marks.mjs';
 import { findBar } from './lib/find-bar.mjs';
 import { findClose } from './lib/find-close.mjs';
 import { messageKeys } from './lib/message-keys.mjs';
@@ -2185,6 +2186,7 @@ else {
   await replyEmphasis({ check, precondition, ev, open, base, until, stub });
   await replyNestedList({ check, precondition, ev, open, base, until, stub });
   await replyTasks({ check, precondition, ev, open, base, until, stub });
+  await replyNestedMarks({ check, precondition, ev, open, base, until, stub });
   await findBar({ check, precondition, ev, open, base, until, stub, key, page });
   await findClose({ check, precondition, ev, open, base, until, stub, page, click });
   await messageKeys({ check, precondition, ev, open, base, until, stub, page });
