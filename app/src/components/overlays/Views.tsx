@@ -15,6 +15,9 @@ import type {LookField} from '../../chat/looks'
 // Undo (ours, beside Reset once a pick is made, or Command+Z inside the editor) puts back the looks
 // one pick or Reset replaced, through the same `onPick`; its steps last as long as this opening.
 export const DEFAULT_LOOKS = {shape: 'hex', colour: 'Blue'}
+// The editor's tabs are one Tab stop: Left and Right move round them, Home and End to the first and
+// last, each showing its panel, as the details panel's and Settings' tabs do.
+const TABS = ['Bot', 'Generate', 'Upload']
 export type PickLook = (field: LookField, value: string) => void
 export function AvatarEditor({shape = 'square', colour = 'Gray', onPick, note}: {shape?: string; colour?: string; onPick?: PickLook; note?: string | null}) {
   const [tab, setTab] = useState('Bot')
@@ -43,9 +46,18 @@ export function AvatarEditor({shape = 'square', colour = 'Gray', onPick, note}: 
         }
       }}>
       <div className="avatar-head">
-        <div role="tablist" aria-label="Avatar source" className="avatar-tabs">
-          {['Bot', 'Generate', 'Upload'].map((t) => (
-            <button key={t} id={`${ids}-tab-${t}`} role="tab" aria-selected={t === tab} aria-controls={`${ids}-panel-${t}`} className="avatar-tab" onClick={() => setTab(t)}>
+        <div role="tablist" aria-label="Avatar source" className="avatar-tabs" onKeyDown={(e) => {
+            if (e.altKey || e.ctrlKey || e.metaKey) return
+            const at = TABS.indexOf(tab)
+            const n = TABS.length
+            const to = ({ArrowRight: (at + 1) % n, ArrowLeft: (at + n - 1) % n, Home: 0, End: n - 1} as Record<string, number>)[e.key]
+            if (to === undefined) return
+            e.preventDefault()
+            setTab(TABS[to])
+            document.getElementById(`${ids}-tab-${TABS[to]}`)?.focus()
+          }}>
+          {TABS.map((t) => (
+            <button key={t} id={`${ids}-tab-${t}`} role="tab" aria-selected={t === tab} aria-controls={`${ids}-panel-${t}`} tabIndex={t === tab ? 0 : -1} className="avatar-tab" onClick={() => setTab(t)}>
               {t}
             </button>
           ))}

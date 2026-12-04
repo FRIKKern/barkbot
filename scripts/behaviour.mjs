@@ -55,6 +55,7 @@ import { voiceArrows } from './lib/voice-arrows.mjs';
 import { voiceLetters } from './lib/voice-letters.mjs';
 import { avatarPencil } from './lib/avatar-pencil.mjs';
 import { avatarTabs } from './lib/avatar-tabs.mjs';
+import { avatarTabKeys } from './lib/avatar-tab-keys.mjs';
 import { avatarFocus } from './lib/avatar-focus.mjs';
 import { looksGroups } from './lib/looks-groups.mjs';
 import { looksArrows } from './lib/looks-arrows.mjs';
@@ -930,6 +931,10 @@ if (want('avatar-pencil')) await retry(() => avatarPencil({ check, precondition,
 // ── Each avatar editor tab shows its own panel; Bot brings the shapes back (lib/avatar-tabs.mjs) ──
 console.log('Behaviour · the avatar editor shows a panel per tab');
 if (want('avatar-tabs')) await retry(() => avatarTabs({ check, precondition, ev, open, base, until, wait }));
+
+// ── The avatar editor's tabs answer Left, Right, Home and End and keep one Tab stop (lib/avatar-tab-keys.mjs) ──
+console.log('Behaviour · the avatar editor tabs answer the arrow keys');
+if (want('avatar-tab-keys')) await retry(() => avatarTabKeys({ check, precondition, ev, open, base, until, wait, key }));
 
 // ── Enter on Edit Bot avatar puts the focus on the editor's picked shape; Escape gives it back (lib/avatar-focus.mjs) ──
 console.log("Behaviour · opening the avatar editor from the keyboard focuses the bot's picked shape");
