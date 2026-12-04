@@ -1,4 +1,4 @@
-// Turns (Activity): the conversation's recent turns, newest first. Each is a message the person sent,
+// Turns (Activity): every turn in the conversation, newest first. Each is a message the person sent,
 // paired with the first reply after it (by Bubble.at), how long that took, and the tools the bot used
 // for it while this page was open (the working line's tool calls; a stored row does not keep them).
 import type {Bubble} from './useConversation'
@@ -43,8 +43,8 @@ export const toolWordsOf = (names: string[]): string | null => {
   return line[0].toUpperCase() + line.slice(1)
 }
 
-/** The newest `count` turns. A message with no reply before the next one (or none yet) reads "no reply yet". */
-export function turns(bubbles: Bubble[], tools: ToolUse[] = [], count = 5, now = new Date()): Turn[] {
+/** Every turn, newest first. A message with no reply before the next one (or none yet) reads "no reply yet". */
+export function turns(bubbles: Bubble[], tools: ToolUse[] = [], now = new Date()): Turn[] {
   const out: Turn[] = []
   bubbles.forEach((b, i) => {
     if (b.role !== 'user' || b.answered || !Number.isFinite(ms(b.at))) return
@@ -57,14 +57,15 @@ export function turns(bubbles: Bubble[], tools: ToolUse[] = [], count = 5, now =
       }
     }
     const d = new Date(ms(b.at))
-    const words = b.text.replace(/\s+/g, ' ').trim()
+    // Cut by code points, so an emoji at the edge stays whole (a UTF-16 cut leaves half a pair).
+    const words = [...b.text.replace(/\s+/g, ' ').trim()]
     out.push({
       key: b.key,
       when: `${dayWord(d, now)} ${d.toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'})}`,
       took: reply ? `replied in ${tookWords(ms(reply.at) - ms(b.at))}` : 'no reply yet',
-      words: words.length > 60 ? `${words.slice(0, 60).trimEnd()}…` : words || (b.images?.length || b.files?.length ? 'Sent attachments' : ''),
+      words: words.length > 60 ? `${words.slice(0, 60).join('').trimEnd()}…` : words.join('') || (b.images?.length || b.files?.length ? 'Sent attachments' : ''),
       tools: toolWordsOf(tools.filter((t) => t.turn === b.key).map((t) => t.name)),
     })
   })
-  return out.reverse().slice(0, count)
+  return out.reverse()
 }
