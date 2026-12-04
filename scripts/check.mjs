@@ -951,6 +951,19 @@ for (const [name, c, want] of [
     const p = plan(changed);
     if (!ok(p)) fail(`gate-fast plan: ${changed.join(' + ')} should run ${what.replace(/^runs /, '')}; it ${p.mode === 'all' ? 'runs every rule' : p.mode === 'none' ? 'runs none' : `runs ${p.ids.join(', ')}`}`);
   }
+  // A CSS change picks by the blocks it is in: a declaration edited inside .away {} runs away-card, and one
+  // edited in another block of the same file does not pull it in.
+  {
+    const lines = read('app', 'src', 'styles', 'convo.css').split('\n');
+    const at = lines.findIndex((l) => /^\s*\.away\b[^{]*\{/.test(l));
+    rule('gate-fast plan', 1);
+    if (at < 0) fail('gate-fast plan: convo.css has no .away block for the CSS case');
+    else {
+      const decl = lines.findIndex((l, i) => i >= at && /;/.test(l));
+      const p = plan(['app/src/styles/convo.css'], { diffLines: () => [{ a: decl + 1, b: decl + 1, text: ['  padding: 0;'] }] });
+      if (!p.ids.includes('away-card')) fail(`gate-fast plan: a declaration edited in convo.css's .away block (line ${decl + 1}) should run away-card; it runs ${p.ids.join(', ')}`);
+    }
+  }
   rule('gate-fast plan', 1);
   const missing = CORE.filter((id) => !behaviourRules().rules.has(id));
   if (missing.length) fail(`gate-fast plan: CORE names ${missing.join(', ')}, which behaviour.mjs does not run behind want()`);

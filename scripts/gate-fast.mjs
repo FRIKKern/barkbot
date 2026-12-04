@@ -12,8 +12,8 @@
 // behaviour.mjs's own sections behind want('inline:<name>'). What a changed file picks:
 // - SHARED files (the app's shell, global styles, the build, the behaviour harness): every rule.
 // - An app file: each rule whose source names the file (Composer.tsx, app/src/chat/speak.ts), and each rule
-//   that queries a CSS class the change touches in the file (any class the file defines, when there is no
-//   diff to read), unless more than PLUMBING rules query that class (.bubble,
+//   that queries a CSS class the file defines (in a CSS file with a diff to read: the classes of the blocks
+//   the change is in), unless more than PLUMBING rules query that class (.bubble,
 //   .prompt: those only find their way to the subject, and CORE covers them). A file no rule reaches this way
 //   picks the rules of the files that import it, nearest first; a file nothing reaches picks every rule. A
 //   rule names a file by its path, its name, or the /src/... path it imports it by.
@@ -140,6 +140,21 @@ function classesOf(f, s = text(f)) {
   return out;
 }
 
+// A CSS file's rule blocks: the selector of each (inside @media or @supports too) and its first and last line.
+function cssBlocks(src) {
+  const out = [], stack = [];
+  let line = 1, sel = '', selLine = 1;
+  const clean = src.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '));
+  for (const c of clean) {
+    if (c === '{') { stack.push({ sel: sel.trim(), from: selLine }); sel = ''; }
+    else if (c === '}') { const b = stack.pop(); if (b && !b.sel.startsWith('@')) out.push({ sel: b.sel, from: b.from, to: line }); sel = ''; }
+    else if (c === ';') sel = '';
+    else { if (!sel.trim() && c.trim()) selLine = line; sel += c; }
+    if (c === '\n') line++;
+  }
+  return out;
+}
+
 // The classes a rule's source queries: .name inside a string.
 const queried = (src) => new Set([...src.matchAll(/'[^'\n]*'|"[^"\n]*"|`[^`]*`/g)].flatMap((q) => [...q[0].matchAll(/\.([a-z][\w-]*)/g)].map((m) => m[1])));
 
@@ -247,10 +262,17 @@ export function plan(changed, { diffLines = () => null } = {}) {
         if (f.startsWith('app/src/')) { why.push([f, 'removed (its importers changed with it)']); continue; }
         everything ??= `${f} is part of the app's build`; why.push([f, 'every rule (build)']); continue;
       }
-      // The classes the change touches (on its added and removed lines), when the diff can be read: a rule
-      // that queries another class of the file only passes through it (own-session reads .bubble-user).
-      const hunks = diffLines(f);
-      let hit = direct(f, hunks ? classesOf(f, hunks.flatMap((h) => h.text).join('\n')) : undefined), via = null;
+      // In a CSS file, the classes of the blocks the change is in (and on its own lines, for removed rules),
+      // when the diff can be read: a rule that queries another block's class only passes through the file
+      // (own-session reads .bubble-user). In a .tsx or .ts file, every class it defines.
+      const hunks = f.endsWith('.css') ? diffLines(f) : null;
+      let touched;
+      if (hunks) {
+        const blocks = cssBlocks(text(f));
+        touched = classesOf(f, hunks.flatMap((h) => h.text).join('\n'));
+        for (const { a, b } of hunks) for (const bl of blocks) if (bl.from <= b + 1 && bl.to >= a - 1) for (const c of bl.sel.matchAll(/\.([a-zA-Z][\w-]*)/g)) touched.add(c[1]);
+      }
+      let hit = direct(f, touched), via = null;
       // Nothing names it or its classes: the rules of the nearest files that import it.
       if (!hit.size) {
         let ring = importers.get(f) ?? [], seen = new Set([f]);
