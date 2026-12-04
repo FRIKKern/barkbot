@@ -1,7 +1,9 @@
 // Command+F (Ctrl+F off a Mac): a find bar over the open conversation. Typing marks every match in
 // the bubbles and answered cards (case-insensitive), the current one ringed and scrolled into view,
 // with '3 of 7' beside the field. Enter and Shift+Enter (or the bar's Down and Up) step, wrapping;
-// Escape closes it and clears the marks, and is taken, so Shell's Escape leaves the panel open.
+// Escape or the Close button closes it, clears the marks and puts the focus back where it was before
+// Command+F (Prompt, the transcript), if that is still in the page. Escape is taken, so Shell's Escape
+// leaves the panel open.
 // A second Command+F while the bar has the focus is the browser's own find. Not drawn until opened.
 import {useEffect, useRef, useState} from 'react'
 import {Icon} from './Composer'
@@ -85,12 +87,17 @@ export function FindBar() {
   const watcher = useRef<MutationObserver | null>(null)
   // The match last brought into view: a change in the page (turn) searches again but does not scroll.
   const shown = useRef('')
+  // Where the focus was when Command+F opened the bar: it goes back there on close.
+  const before = useRef<HTMLElement | null>(null)
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
   const close = () => {
     setOpen(false)
     setQuery('')
     shown.current = ''
+    const back = before.current
+    before.current = null
+    if (back?.isConnected) back.focus()
   }
   const step = (by: number) => setAt((i) => (count ? (i + by + count) % count : 0))
 
@@ -101,6 +108,8 @@ export function FindBar() {
       // A second Command+F from the bar itself: the browser's own find.
       if (bar.current?.contains(document.activeElement)) return
       e.preventDefault()
+      const from = document.activeElement
+      before.current = from instanceof HTMLElement && from !== document.body ? from : null
       setOpen(true)
       requestAnimationFrame(() => field.current?.select())
     }
@@ -190,6 +199,9 @@ export function FindBar() {
       </button>
       <button className="find-step" aria-label="Next match" disabled={!count} onClick={() => step(1)}>
         <Icon d="M4 6l4 4 4-4" />
+      </button>
+      <button className="find-step find-close" aria-label="Close find" onClick={close}>
+        <Icon d="M4 4l8 8M12 4l-8 8" />
       </button>
       <EscapeTaken onEscape={close} />
     </div>
