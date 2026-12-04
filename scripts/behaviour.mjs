@@ -126,6 +126,7 @@ import { promptHistory } from './lib/prompt-history.mjs';
 import { longDraft } from './lib/long-draft.mjs';
 import { voiceInput } from './lib/voice-input.mjs';
 import { dictateMarks } from './lib/dictate-marks.mjs';
+import { dictateMoreMarks } from './lib/dictate-more-marks.mjs';
 import { voiceErrors } from './lib/voice-errors.mjs';
 import { micTest } from './lib/mic-test.mjs';
 import { voicePreview } from './lib/voice-preview.mjs';
@@ -3831,6 +3832,9 @@ else {
 
   console.log('Behaviour · Saying comma, period or new line in English dictation puts the mark or the line break in Prompt (a fake recognizer, the live page)');
   await dictateMarks({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore });
+
+  console.log('Behaviour · Saying colon, open quote, close quote or new paragraph in English dictation puts the mark or an empty line in Prompt (a fake recognizer, the live page)');
+  await dictateMoreMarks({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore });
 
   console.log('Behaviour · Dictation that ends on a network, no-speech or language error says why (a fake recognizer, the live page)');
   await voiceErrors({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore });
