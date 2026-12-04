@@ -91,6 +91,8 @@
    (a tap focuses it on a touch screen). */
 .turn.has-actions { position: relative; }
 .turn.has-actions:focus { outline: none; }
+/* A message row reached by Alt+Up or Alt+Down (Transcript.tsx stepRows): a visible ring. */
+.turn[data-key]:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; border-radius: 12px; }
 .msg-actions { position: absolute; bottom: -10px; z-index: 2; display: flex; gap: 4px; opacity: 0; pointer-events: none; }
 .turn-user .msg-actions { right: 8px; }
 .turn-assistant .msg-actions { left: 8px; }

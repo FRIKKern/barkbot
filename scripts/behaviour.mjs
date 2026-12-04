@@ -168,6 +168,7 @@ import { replyNestedList } from './lib/reply-nested-list.mjs';
 import { replyTasks } from './lib/reply-tasks.mjs';
 import { findBar } from './lib/find-bar.mjs';
 import { findClose } from './lib/find-close.mjs';
+import { messageKeys } from './lib/message-keys.mjs';
 import { copyCode } from './lib/copy-code.mjs';
 import { tableKeys } from './lib/table-keys.mjs';
 import { codeColours } from './lib/code-colours.mjs';
@@ -2181,6 +2182,7 @@ else {
   await replyTasks({ check, precondition, ev, open, base, until, stub });
   await findBar({ check, precondition, ev, open, base, until, stub, key, page });
   await findClose({ check, precondition, ev, open, base, until, stub, page, click });
+  await messageKeys({ check, precondition, ev, open, base, until, stub, page });
   await copyCode({ check, precondition, ev, open, base, until, stub, key });
   // A wide reply table: Tab reaches its box and ArrowRight scrolls it; a narrow one stays out of the tab order (table-keys.mjs).
   await tableKeys({ check, precondition, ev, open, base, until, wait, key, stub, page });
