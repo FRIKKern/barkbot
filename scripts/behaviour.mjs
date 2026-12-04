@@ -158,6 +158,7 @@ import { replyMarkdown } from './lib/reply-markdown.mjs';
 import { ownMessageLinks } from './lib/own-message-links.mjs';
 import { replyTable } from './lib/reply-table.mjs';
 import { replyTableAlign } from './lib/reply-table-align.mjs';
+import { replyTablePipes } from './lib/reply-table-pipes.mjs';
 import { replyHeadings } from './lib/reply-headings.mjs';
 import { replyDeepHeadings } from './lib/reply-deep-headings.mjs';
 import { replyQuote } from './lib/reply-quote.mjs';
@@ -2160,6 +2161,7 @@ else {
   await ownMessageLinks({ check, precondition, ev, open, base, until, stub });
   await replyTable({ check, precondition, ev, open, base, until, stub });
   await replyTableAlign({ check, precondition, ev, open, base, until, stub });
+  await replyTablePipes({ check, precondition, ev, open, base, until, stub });
   await replyHeadings({ check, precondition, ev, open, base, until, stub });
   await replyDeepHeadings({ check, precondition, ev, open, base, until, stub });
   await replyQuote({ check, precondition, ev, open, base, until, stub });
