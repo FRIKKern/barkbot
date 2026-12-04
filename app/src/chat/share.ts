@@ -75,7 +75,7 @@ function inline(text: string): string {
 type Block = ReturnType<typeof blocks>[number]
 type List = Extract<Block, {kind: 'ul' | 'ol'}>
 const list = (l: List): string => {
-  const items = l.items.map((t) => `<li>${t.done === undefined ? '' : t.done ? '\u2611 ' : '\u2610 '}${inline(t.text)}${t.lists.map(list).join('')}</li>`).join('')
+  const items = l.items.map((t) => `<li>${t.done === undefined ? '' : t.done ? '\u2611 ' : '\u2610 '}${inline(t.text)}${t.lists.map((c) => (c.kind === 'pre' ? `<pre><code>${esc(c.text)}</code></pre>` : list(c))).join('')}</li>`).join('')
   return l.kind === 'ul' ? `<ul>${items}</ul>` : `<ol start="${l.start}">${items}</ol>`
 }
 // A centred or right column keeps its side in the pasted table.
