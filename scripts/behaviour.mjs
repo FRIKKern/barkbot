@@ -87,6 +87,7 @@ import { prefsShape } from './lib/prefs-shape.mjs';
 import { railMany } from './lib/rail-many.mjs';
 import { railPhone } from './lib/rail-phone.mjs';
 import { railHide } from './lib/rail-hide.mjs';
+import { settingsRailBots } from './lib/settings-rail-bots.mjs';
 import { railUnreadEdge } from './lib/rail-unread-edge.mjs';
 import { railWaitingEdge } from './lib/rail-waiting-edge.mjs';
 import { pillLongName } from './lib/pill-long-name.mjs';
@@ -1212,6 +1213,8 @@ else {
   if (want('rail-phone')) await railPhone({ check, precondition, ev, wait, until, page, click, show: async (n) => { stub.prefs.set('barkbot.bots', { ids: [main, ...many.slice(0, n - 1)] }); await showing('Kept Name'); } });
   // Show in rail off in Settings > General takes a bot's tile out and ⌘ digits skip it, through a reload (rail-hide.mjs).
   if (want('rail-hide')) await railHide({ check, precondition, ev, wait, until, page, show: async (n) => { stub.prefs.set('barkbot.bots', { ids: [main, ...many.slice(0, n - 1)] }); await showing('Kept Name'); } });
+  // Settings from the Bot's computer card lists Bots in the rail in rail order, and Search settings finds a bot's switch (settings-rail-bots.mjs).
+  if (want('settings-rail-bots')) await settingsRailBots({ check, precondition, ev, wait, until, click, key, type: insertText, ids: many, show: async (n) => { stub.prefs.set('barkbot.bots', { ids: [main, ...many.slice(0, n - 1)] }); await showing('Kept Name'); } });
   // A 120-character bot name: the pill stops short of Share and the name ends in an ellipsis (pill-long-name.mjs).
   const mainRecord = stub.prefs.get(KEY);
   stub.prefs.set('barkbot.bots', { ids: [main] });

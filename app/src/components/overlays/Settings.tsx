@@ -10,6 +10,7 @@ import {SETTINGS, fit} from './fit'
 import {Bar, GroupHead, PlainRow, Select, SettingRow, Switch, SwitchState, chevronDown, info, x} from './SettingsParts'
 import {MicTest} from './MicTest'
 import {RailBots} from './RailBots'
+import {arrange, useRailOrder} from '../../chat/railOrder'
 import {pages, type PageProps} from './SettingsPages'
 import type {Prefs} from '../../chat/settings'
 import type {SceneBot} from '../Shell'
@@ -64,9 +65,15 @@ const settingsRows: [string, string[]][] = [
 ]
 // Case and accents do not count: "resume" finds "Résumé".
 const fold = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-const matching = (q: string) => {
+// General's Bots in the rail rows (RailBots), one per made bot in rail order, each labelled by its
+// name and found by its switch's words too: "rail" finds them all.
+const matching = (q: string, made: {id: string; name: string}[]) => {
   const want = fold(q.trim())
-  return want ? settingsRows.flatMap(([page, labels]) => labels.filter((l) => fold(l).includes(want)).map((label) => ({page, label}))) : []
+  if (!want) return []
+  const rows = settingsRows.flatMap(([page, labels]) => labels.filter((l) => fold(l).includes(want)).map((label) => ({page, label, key: `${page}:${label}`})))
+  const bots = made.filter((b) => fold(`Show ${b.name} in rail`).includes(want)).map((b) => ({page: 'General', label: b.name, key: `General:${b.id}`}))
+  const at = rows.findIndex((r) => r.page !== 'General')
+  return at < 0 ? [...rows, ...bots] : [...rows.slice(0, at), ...bots, ...rows.slice(at)]
 }
 // The row a page draws for a label, and its control (the row itself when it has none, as a blocked
 // Desktop notifications); in a radio group (Text size) the picked radio, its one Tab stop.
@@ -268,9 +275,10 @@ export function Settings({page, seen, computerName, computer, bots, prefs, onPre
   const field = useRef<HTMLInputElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const listId = useId()
-  const hits = matching(query)
-  const active = hits.length ? Math.min(at, hits.length - 1) : -1
   const live = !!onPref
+  const order = useRailOrder()
+  const hits = matching(query, live && bots ? arrange(bots.filter((b) => !b.main), order) : [])
+  const active = hits.length ? Math.min(at, hits.length - 1) : -1
   const pick = (hit: {page: string; label: string}) => {
     setQuery('')
     setSection(hit.page)
@@ -349,7 +357,7 @@ export function Settings({page, seen, computerName, computer, bots, prefs, onPre
             {live && query.trim() ? (
               <div id={listId} role="listbox" aria-label="Matching settings" className="set-hits">
                 {hits.length ? hits.map((h, i) => (
-                  <div key={`${h.page}:${h.label}`} id={`${listId}-${i}`} role="option" aria-selected={i === active} className="set-hit" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(h)}>
+                  <div key={h.key} id={`${listId}-${i}`} role="option" aria-selected={i === active} className="set-hit" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(h)}>
                     {h.label} · {h.page}
                   </div>
                 )) : <p className="set-nohits">No settings match</p>}

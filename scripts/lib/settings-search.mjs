@@ -3,9 +3,9 @@
 // lists "Version · Updates", and Escape empties the field before a second one closes Settings.
 // Command+F inside Settings focuses the field, not the conversation's find bar. Before this, finding
 // a row meant opening each page. "size" lists exactly "Text size · General" and Enter focuses its picked
-// radio (#650 added the row after the list was written). Every row each page draws (bar the per-bot
-// Bots in the rail rows) is found under its page by its own label, and every match names a row that
-// page draws. The live page (/) against the stand-in Barkpark; Settings is opened
+// radio (#650 added the row after the list was written). Every row each page draws (General's per-bot
+// Bots in the rail rows too, settings-rail-bots.mjs) is found under its page by its own label, and
+// every match names a row that page draws. The live page (/) against the stand-in Barkpark; Settings is opened
 // from the account menu (a gate scene keeps the captured sidebar, with no field).
 
 const META = 4;
@@ -84,7 +84,6 @@ export async function settingsSearch({ check, precondition, ev, open, base, clic
     await until(async () => (await read()).head === t, 3000, `the ${t} page`).catch(() => {});
     await wait(150);
     drawn[t] = await ev(() => [...document.querySelectorAll('.overlay .set-body :is(.set-row, .set-drow, .set-prow)')]
-      .filter((r) => r.closest('section')?.querySelector(':scope > .set-group-head h3')?.textContent.trim() !== 'Bots in the rail')
       .map((r) => [...r.querySelectorAll('.set-label span, .set-plabel span')].map((s) => s.firstChild?.textContent?.trim() ?? '').find(Boolean))
       .filter(Boolean));
   }

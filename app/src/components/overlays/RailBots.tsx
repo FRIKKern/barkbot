@@ -1,14 +1,16 @@
 // Settings > General > Bots in the rail (live page only, after General's last group): one row per
-// made bot, its face and name, with a Show in rail switch. Off, the bot's tile leaves the rail and
-// ⌘ and a digit skip it (chat/hidden.ts); a link to it still opens it. The Main Bot has no row.
+// made bot in the rail's order (chat/railOrder.ts), its face and name, with a Show in rail switch.
+// Off, the bot's tile leaves the rail and ⌘ and a digit skip it (chat/hidden.ts); a link to it still
+// opens it. The Main Bot has no row.
 import type {SceneBot} from '../Shell'
 import {Face} from '../parts'
 import {Group} from './SettingsParts'
 import {setHidden, useHidden} from '../../chat/hidden'
+import {arrange, useRailOrder} from '../../chat/railOrder'
 
 export function RailBots({bots}: {bots: SceneBot[]}) {
   const hidden = useHidden()
-  const made = bots.filter((b) => !b.main)
+  const made = arrange(bots.filter((b) => !b.main), useRailOrder())
   if (!made.length) return null
   return (
     <Group title="Bots in the rail">
