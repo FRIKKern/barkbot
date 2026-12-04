@@ -208,6 +208,7 @@ import { viewerChecker } from './lib/viewer-checker.mjs';
 import { viewerBroken } from './lib/viewer-broken.mjs';
 import { viewerCopy } from './lib/viewer-copy.mjs';
 import { zoomMiddle } from './lib/zoom-middle.mjs';
+import { viewerDragPan } from './lib/viewer-drag-pan.mjs';
 import { viewerZoomSteps } from './lib/viewer-zoom-steps.mjs';
 import { pictureName } from './lib/picture-name.mjs';
 import { waitingViewer } from './lib/waiting-viewer.mjs';
@@ -2200,6 +2201,7 @@ else {
   if (want('picture-viewer')) await retry(() => pictureZoom({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('viewer-checker')) await retry(() => viewerChecker({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('zoom-middle')) await retry(() => zoomMiddle({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
+  if (want('viewer-drag-pan')) await retry(() => viewerDragPan({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('viewer-zoom-steps')) await retry(() => viewerZoomSteps({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('waiting-viewer')) await retry(() => waitingViewer({ check, precondition, ev, open, base, until, key, stub, click }));
   if (want('remove-focus')) await retry(() => removeFocus({ check, precondition, ev, open, base, until, key, stub }));
