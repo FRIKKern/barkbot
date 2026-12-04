@@ -57,6 +57,7 @@ a.row { color: inherit; text-decoration: none; }
 .row-label, .computer-text, .pick-label { min-width: 0; overflow: hidden; white-space: nowrap; }
 .row-label > span, .pick-label > span, .pick-text > span { display: inline; }
 .row-chevron { color: var(--ink-66); display: grid; }
+.row-note { margin: 0; padding: 0 12px 6px 36px; font-size: 12px; line-height: 16px; color: var(--ink-54); }
 /* Turns (Activity; our own look, rows as the cards' are): a row of up to three lines, each clipped. */
 .row.turn { height: auto; padding: 7px 12px; }
 .row.turn .row-label > * { display: block; overflow: hidden; text-overflow: ellipsis; }

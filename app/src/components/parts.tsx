@@ -33,7 +33,21 @@ export function Section({title, action, children}: {title: string; action?: Reac
 
 // With `href` the row is a link to that page in a new tab, so Command-click, a middle click and Copy
 // link work and a screen reader hears a link; a plain click still opens it through window.open.
-export function Row({icon, label, onClick, href}: {icon: ReactNode; label: string; onClick?: () => void; href?: string}) {
+// `note`: one line under the row in a polite live region (outside the button, so its name stays
+// its label), as the account menu's rows with no page in BarkBot say so (overlays/Menus.tsx).
+export function Row({
+  icon,
+  label,
+  onClick,
+  href,
+  note,
+}: {
+  icon: ReactNode
+  label: string
+  onClick?: () => void
+  href?: string
+  note?: string
+}) {
   const inside = (
     <>
       <span className="row-icon">{icon}</span>
@@ -66,6 +80,11 @@ export function Row({icon, label, onClick, href}: {icon: ReactNode; label: strin
         <button className="row" onClick={onClick}>
           {inside}
         </button>
+      )}
+      {note !== undefined && (
+        <p className="row-note" role="status" aria-live="polite">
+          {note}
+        </p>
       )}
     </li>
   )
