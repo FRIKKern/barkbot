@@ -45,6 +45,7 @@ import { blankNames } from './lib/blank-name.mjs';
 import { pickerPick } from './lib/picker-pick.mjs';
 import { voiceName } from './lib/voice-name.mjs';
 import { speedReset } from './lib/speed-reset.mjs';
+import { speedTrack } from './lib/speed-track.mjs';
 import { languagePage } from './lib/language-page.mjs';
 import { voiceArrows } from './lib/voice-arrows.mjs';
 import { voiceLetters } from './lib/voice-letters.mjs';
@@ -871,6 +872,10 @@ if (want('voice-name')) await retry(() => voiceName({ check, precondition, ev, o
 // ── A double-click or 0 on the Voice dialog's Speed slider puts it back to 1.0x (lib/speed-reset.mjs) ──
 console.log("Behaviour · a double-click or 0 on the Speed slider puts it back to 1.0x");
 if (want('speed-reset')) await retry(() => speedReset({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
+
+// ── A press or drag on the Voice dialog's Speed track sets the speed shown on the Voice row (lib/speed-track.mjs) ──
+console.log("Behaviour · a press or drag on the Speed track sets the speed on the Voice row");
+await speedTrack({ check, precondition, ev, open, base, click, wait, until, windowFocus, page });
 
 // ── Page Up and Page Down move a screenful through the Language list (lib/language-page.mjs) ──
 console.log('Behaviour · Page Up and Page Down move a page through the Language list');
