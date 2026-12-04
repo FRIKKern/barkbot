@@ -9,13 +9,27 @@
 // passes the captured day (Scene.apps), the live page shows today. The capture had Calendar's and
 // Contacts' Connect under way (a spinner, faded); ours draws no under-way look, since Connect does
 // nothing yet (0005) and a scene may only show what the live page can draw.
+//
+// Bot templates (ours): a short list of starting bots under the button. A pick fills Create new Bot's
+// name and First message (startDraft) and opens it in this view's place (onTemplate); nothing is made
+// until Create there. Escape, the button again or a click elsewhere in the view closes the list only.
 import {useEffect, useRef, useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
+import {startDraft} from './NewBotDialog'
 import {appCategories, appSections, filterSections, labelledConnect, type App} from './data'
 import {APP, CATEGORY, SECTION, fit} from './fit'
 
 const x = <Icon d="M4 4l8 8M12 4l-8 8" />
 const chevronDown = <Icon d="M4.5 6.5L8 10l3.5-3.5" />
+// Bot templates: a name, one line of what it does, and the First message it opens with.
+export const botTemplates = [
+  {name: 'Daily brief', desc: 'Each morning: what changed and what needs you', first: 'Every morning, give me a short brief: what changed since yesterday and what needs me today.'},
+  {name: 'Inbox helper', desc: 'Drafts replies and flags what is urgent', first: 'Help me with my email: draft short replies and tell me what is urgent.'},
+  {name: 'Researcher', desc: 'Digs into a topic and reports back with sources', first: 'Research a topic for me and report back with the key points and their sources. Ask me for the topic first.'},
+  {name: 'Code reviewer', desc: 'Reads a change and points out bugs and risks', first: 'Review the code changes I share with you: point out bugs, risks and simpler ways to do it.'},
+  {name: 'Writing coach', desc: 'Makes your drafts clearer and keeps your voice', first: 'Help me write: make my drafts clearer and shorter, and keep my voice.'},
+]
+
 const Bar = ({w, h = 10}: {w: number | string; h?: number}) => <span className="ph" style={{width: w, height: h}} />
 
 // This Mac's tiles: a plain white glyph of our own on the captured colour; Calendar shows the day.
@@ -80,8 +94,21 @@ function AppRow({app, mac, today, note, onPress}: {app: App; mac?: boolean; toda
   )
 }
 
-export function ConnectApps({onClose, today}: {onClose?: () => void; today?: string}) {
+export function ConnectApps({onClose, onTemplate, today}: {onClose?: () => void; onTemplate?: () => void; today?: string}) {
   const [category, setCategory] = useState('All')
+  // Bot templates' list: open or not; it takes the focus on open (the menu, no row highlighted).
+  const [tpl, setTpl] = useState(false)
+  const tplButton = useRef<HTMLButtonElement>(null)
+  const tplMenu = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (tpl) tplMenu.current?.focus()
+  }, [tpl])
+  const pickTemplate = (t: (typeof botTemplates)[number]) => {
+    setTpl(false)
+    if (!onTemplate) return
+    startDraft(t)
+    onTemplate()
+  }
   const [query, setQuery] = useState('')
   // The app whose Connect or Open was pressed last (a fresh object each press, so the timer restarts).
   // Any press in the view clears it first, so a press elsewhere takes it away.
@@ -121,7 +148,11 @@ export function ConnectApps({onClose, today}: {onClose?: () => void; today?: str
   return (
     <>
       <div className="scrim" />
-      <div role="dialog" tabIndex={-1} aria-modal="true" aria-label="Connect apps" className="view connect-apps" onClickCapture={() => setNote(null)}>
+      <div role="dialog" tabIndex={-1} aria-modal="true" aria-label="Connect apps" className="view connect-apps" onClickCapture={(e) => {
+        setNote(null)
+        const t = e.target as Node
+        if (!tplButton.current?.contains(t) && !tplMenu.current?.contains(t)) setTpl(false)
+      }}>
         <button aria-label="Close dialog" className="view-close ca-close" onClick={onClose}>
           <span>{x}</span>
         </button>
@@ -160,13 +191,31 @@ export function ConnectApps({onClose, today}: {onClose?: () => void; today?: str
                     }}
                   />
                 </div>
-                <button className="ca-templates">
+                <button ref={tplButton} className="ca-templates" aria-haspopup="menu" aria-expanded={tpl} onClick={() => setTpl(!tpl)}>
                   <span className="ca-templates-icon">
                     <Icon d="M3 3h4v4H3zM9 3h4v4H9zM3 9h4v4H3zM9 9h4v4H9z" />
                   </span>
                   Bot templates
                   <span className="ca-templates-chev">{chevronDown}</span>
                 </button>
+                {tpl && (
+                  <div ref={tplMenu} role="menu" tabIndex={-1} aria-label="Bot templates" className="ca-tpl"
+                    onKeyDown={(e) => {
+                      // Escape closes the list only, the view open (the host leaves a taken Escape alone).
+                      if (e.key !== 'Escape' || e.nativeEvent.isComposing) return
+                      e.preventDefault()
+                      e.stopPropagation()
+                      setTpl(false)
+                      tplButton.current?.focus()
+                    }}>
+                    {botTemplates.map((t) => (
+                      <button key={t.name} role="menuitem" tabIndex={-1} className="ca-tpl-item" onClick={() => pickTemplate(t)}>
+                        <span className="ca-tpl-name">{t.name}</span>
+                        <span className="ca-tpl-desc">{t.desc}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
               <span role="status" aria-live="polite" className="sr-only ca-count">{said}</span>
               <div role="group" aria-label="Plugin categories" className="ca-cats">

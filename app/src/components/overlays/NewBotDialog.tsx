@@ -24,8 +24,12 @@ export function Shape({name, size}: {name: string; size: number}) {
 // A half-made bot: what was typed and picked before Cancel, Close or Escape, kept for the page's
 // life so the next open carries on; a Create that lands clears it. Each keep holds the name and
 // looks, so a draft keeps the looks it opened on as well as those picked; `first` is the First message.
-const BLANK = {name: '', shape: 'hex', colour: 'Blue', first: ''}
+// A draft with no looks (blank, or a Bot template's) opens on freshLooks.
+type Draft = {name: string; first: string; shape?: string; colour?: string}
+const BLANK: Draft = {name: '', first: ''}
 let draft = BLANK
+/** A Bot template's pick (Connect apps): the next Create new Bot opens on its name and First message. */
+export const startDraft = (d: {name: string; first: string}) => (draft = {name: d.name, first: d.first})
 
 // The looks a fresh dialog opens on, so a new bot is told apart from the rail at a glance: hex and
 // Blue while no bot has them, else the first shape and colour pair in the grid's order (shapes by
@@ -34,7 +38,7 @@ let draft = BLANK
 export function freshLooks(looks: {shape?: string; colour?: string}[]): {shape: string; colour: string} {
   const used = new Map<string, number>()
   for (const l of looks) if (l.shape && l.colour) used.set(`${l.shape} ${l.colour}`, (used.get(`${l.shape} ${l.colour}`) ?? 0) + 1)
-  const pairs = [{shape: BLANK.shape, colour: BLANK.colour}, ...shapeRows.flat().flatMap((shape) => colours.map(([colour]) => ({shape, colour})))]
+  const pairs = [{shape: 'hex', colour: 'Blue'}, ...shapeRows.flat().flatMap((shape) => colours.map(([colour]) => ({shape, colour})))]
   const count = (p: {shape: string; colour: string}) => used.get(`${p.shape} ${p.colour}`) ?? 0
   return pairs.reduce((best, p) => (count(p) < count(best) ? p : best))
 }
@@ -51,7 +55,7 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
   const [first, setFirst] = useState(draft.first)
   const typed = name.trim().toLowerCase()
   const same = typed ? names.find((n) => n.trim().toLowerCase() === typed) : undefined
-  const keep = (d: Partial<typeof draft>) => (draft = {...draft, ...d})
+  const keep = (d: Partial<Draft>) => (draft = {...draft, ...d})
   const [creating, setCreating] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
   // Barkpark did not say whether the bot was made: the line says so as it is, and Create stays off
@@ -79,8 +83,11 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
       setCreating(false)
     }
   }
-  // A kept draft carries on; a blank one opens on looks no bot has (a gate scene's pick wins over both).
-  const [opening] = useState(() => pick ?? (draft === BLANK ? freshLooks(looks) : draft))
+  // A kept draft carries on; one with no looks opens on looks no bot has (a gate scene's pick wins over both).
+  const [opening] = useState(() => {
+    const {shape, colour} = draft
+    return pick ?? (shape && colour ? {shape, colour} : freshLooks(looks))
+  })
   const [shape, setShape] = useState(opening.shape)
   const [colour, setColour] = useState(opening.colour)
   const fill = colours.find(([c]) => c === colour)?.[1]

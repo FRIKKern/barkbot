@@ -58,7 +58,9 @@ const overlays: Record<string, Render> = {
   ),
   'language-picker': ({picked, scene, choose}) => <LanguagePicker picked={picked ?? scene?.voice?.language} onPick={choose} />,
   'new-bot-dialog': ({close, create, scene}) => <NewBotDialog onClose={close} onCreate={create} pick={scene?.newBot} names={scene?.bots.map((b) => b.name)} looks={scene?.bots.map((b) => ({shape: b.shape, colour: b.colour}))} computerName={scene?.computerName} computer={scene?.computer} />,
-  'connect-apps': ({close, scene}) => <ConnectApps onClose={close} today={scene?.apps?.today} />,
+  // A Bot template's pick gives way to Create new Bot, filled in (go): its close gives focus back to
+  // what had it before Connect apps opened.
+  'connect-apps': ({close, go, scene}) => <ConnectApps onClose={close} onTemplate={() => go('new-bot-dialog')} today={scene?.apps?.today} />,
   'get-mobile': ({close, scene}) => <GetMobile onClose={close} address={scene?.address} />,
   shortcuts: ({close, scene}) => <Shortcuts onClose={close} sendWithCmd={scene?.prefs?.sendWithCmdEnter} />,
   // The open bot's own looks (scene.bots, with Shell's picks in them); a gate scene's bots have none.
