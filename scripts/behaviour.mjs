@@ -219,6 +219,7 @@ import { tileNames } from './lib/tile-names.mjs';
 import { removeUndo } from './lib/remove-undo.mjs';
 import { viewerEnds } from './lib/viewer-ends.mjs';
 import { viewerMarkup } from './lib/viewer-markup.mjs';
+import { markupUndoKeys } from './lib/markup-undo-keys.mjs';
 import { viewerAnnounce } from './lib/viewer-announce.mjs';
 import { waitingFileOpen } from './lib/waiting-file-open.mjs';
 import { dropAnywhere } from './lib/drop-anywhere.mjs';
@@ -2198,6 +2199,7 @@ else {
   if (want('viewer-announce')) await retry(() => viewerAnnounce({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
   if (want('viewer-ends')) await retry(() => viewerEnds({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('viewer-markup')) await retry(() => viewerMarkup({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
+  if (want('markup-undo-keys')) await retry(() => markupUndoKeys({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('viewer-broken')) await retry(() => viewerBroken({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
   if (want('viewer-copy')) await retry(() => viewerCopy({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
   if (want('picture-viewer')) await retry(() => pictureLongName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));

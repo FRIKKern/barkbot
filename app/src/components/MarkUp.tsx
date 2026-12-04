@@ -1,8 +1,10 @@
 // Mark up in the picture viewer: a drawing surface over the shown picture. A pen in three colours,
-// Undo and Done. Strokes are kept in the picture's own pixels, so the canvas over it is drawn at the
+// Undo, Redo and Done. Strokes are kept in the picture's own pixels, so the canvas over it is drawn at the
 // picture's size and shown at the size the picture is drawn. Done flattens the strokes onto a PNG copy
 // of the picture at its own size, named "<name> marked.png", and hands it on (Viewer.tsx puts it in the
 // conversation's composer). Escape leaves mark-up first (Viewer.tsx's keys), then the viewer.
+// Command+Z (Ctrl+Z off a Mac) takes the last stroke away, Shift+Command+Z puts it back; a new stroke
+// clears what Redo could put back. Not while focus is in a text field: there the keys edit its words.
 import {useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent} from 'react'
 
 const PENS = [['Red', '#ff3b30'], ['Yellow', '#ffcc00'], ['Blue', '#0a84ff']] as const
@@ -15,8 +17,10 @@ export function MarkUp({img, name, onDone}: {img: HTMLImageElement; name: string
   const canvas = useRef<HTMLCanvasElement>(null)
   const tools = useRef<HTMLDivElement>(null)
   const strokes = useRef<Stroke[]>([])
+  const undone = useRef<Stroke[]>([])
   const drawing = useRef(false)
   const [count, setCount] = useState(0)
+  const [redoCount, setRedoCount] = useState(0)
   const [pen, setPen] = useState<string>(PENS[0][1])
   const [busy, setBusy] = useState(false)
   // Where the picture is drawn, in the viewer's media area (the canvas's positioned parent).
@@ -66,7 +70,9 @@ export function MarkUp({img, name, onDone}: {img: HTMLImageElement; name: string
     e.currentTarget.setPointerCapture?.(e.pointerId)
     drawing.current = true
     strokes.current = [...strokes.current, {colour: pen, width, points: [at(e)]}]
+    undone.current = []
     setCount(strokes.current.length)
+    setRedoCount(0)
     draw()
   }
   const move = (e: ReactPointerEvent<HTMLCanvasElement>) => {
@@ -76,10 +82,40 @@ export function MarkUp({img, name, onDone}: {img: HTMLImageElement; name: string
     draw()
   }
   const undo = () => {
+    const last = strokes.current[strokes.current.length - 1]
+    if (!last || busy) return
     strokes.current = strokes.current.slice(0, -1)
+    undone.current = [...undone.current, last]
     setCount(strokes.current.length)
+    setRedoCount(undone.current.length)
     draw()
   }
+  const redo = () => {
+    const back = undone.current[undone.current.length - 1]
+    if (!back || busy) return
+    undone.current = undone.current.slice(0, -1)
+    strokes.current = [...strokes.current, back]
+    setCount(strokes.current.length)
+    setRedoCount(undone.current.length)
+    draw()
+  }
+  // The window's keys reach this render's undo and redo (Viewer.tsx's own keys pass these by while marking).
+  const steps = useRef({undo, redo})
+  steps.current = {undo, redo}
+  useEffect(() => {
+    const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
+    const key = (e: KeyboardEvent) => {
+      if (e.isComposing || e.defaultPrevented || e.altKey || e.key.toLowerCase() !== 'z') return
+      if (mac ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey) return
+      const on = document.activeElement
+      if (on instanceof HTMLElement && (on.isContentEditable || on.matches('input, textarea, select'))) return
+      e.preventDefault()
+      if (e.shiftKey) steps.current.redo()
+      else steps.current.undo()
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [])
   const done = () => {
     if (busy || !strokes.current.length || !canvas.current) return
     setBusy(true)
@@ -105,6 +141,7 @@ export function MarkUp({img, name, onDone}: {img: HTMLImageElement; name: string
           </button>
         ))}
         <button className="markup-word" onClick={undo} disabled={count === 0}>Undo</button>
+        <button className="markup-word" onClick={redo} disabled={redoCount === 0}>Redo</button>
         <button className="markup-word" onClick={done} disabled={count === 0 || busy}>Done</button>
       </div>
     </>
