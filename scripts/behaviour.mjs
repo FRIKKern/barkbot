@@ -302,6 +302,7 @@ import { computerWorking } from './lib/computer-working.mjs';
 import { computerWaiting } from './lib/computer-waiting.mjs';
 import { statusHidden } from './lib/status-hidden.mjs';
 import { suggestedHide } from './lib/suggested-hide.mjs';
+import { pickerAnchor } from './lib/picker-anchor.mjs';
 import { suggestedRoutine } from './lib/suggested-routine.mjs';
 import { replyNotify } from './lib/reply-notify.mjs';
 import { settingsNotify } from './lib/settings-notify.mjs';
@@ -4101,6 +4102,9 @@ else {
 
   console.log('Behaviour · Create a routine says it is not in BarkBot yet, and Hide by keyboard keeps the focus on the Activity tab (Activity, the live page)');
   if (want('suggested-routine')) await retry(() => suggestedRoutine({ check, precondition, ev, open, base, page, click, key, wait, until, stub, host, freshStore }));
+
+  console.log('Behaviour · the Voice dialog and the Language list open 4 above their rows, also after Hide on Suggested (the oracle scene, then the live page)');
+  if (want('picker-anchor')) await retry(() => pickerAnchor({ check, precondition, ev, open, base, click, key, wait, until, stub, host, freshStore }));
 }
 
 console.log('Behaviour · the bot-record queue on its own (the app\'s bots.ts in this Node process, task-2ad4f1be48ff7f4d)');

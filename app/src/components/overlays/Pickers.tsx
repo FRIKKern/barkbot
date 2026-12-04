@@ -2,10 +2,30 @@
 // button, right edges aligned (fixtures/states/oracle-{voice,language}-picker.json).
 // Language: a list that scrolls inside 360 pt with a 7 pt gutter; the picked option carries a check.
 // Voice: a dialog, the Speed slider over a grid of voices (VoiceDialog.tsx).
-import {useState, type KeyboardEvent} from 'react'
+import {useLayoutEffect, useRef, useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
 import {languages} from './data'
 import {LANGUAGE, fit} from './fit'
+
+// The picker's foot sits 4 pt above its row's top, measured, not the captured 476.5 / 506.5: Hide on
+// the Suggested card moves the Voice chat rows up and the picker goes with them. No row on the page
+// leaves the stylesheet's captured top. It sets --foot, the top the stylesheet reads (the Voice
+// grid too, so a raised dialog stays inside the window). `short` keeps the foot 8 inside a short window.
+export function useRowFoot<T extends HTMLElement>(row: string, short = false) {
+  const ref = useRef<T>(null)
+  useLayoutEffect(() => {
+    const place = () => {
+      const at = document.querySelector(row)?.getBoundingClientRect()
+      const el = ref.current
+      if (!el || !at || !at.height) return
+      el.style.setProperty('--foot', `${short ? Math.min(at.top - 4, innerHeight - 8) : at.top - 4}px`)
+    }
+    place()
+    addEventListener('resize', place)
+    return () => removeEventListener('resize', place)
+  }, [row, short])
+  return ref
+}
 
 const check = <Icon d="M3.5 8.5l3 3 6-7" />
 
@@ -26,6 +46,7 @@ function Picker({
   onPick?: (value: string) => void
 }) {
   const [value, setValue] = useState(picked)
+  const root = useRowFoot<HTMLDivElement>(`.pick [role=combobox][aria-label="${label}"]`)
   // Page Up and Page Down move the focus a screenful (the rows the scroll box shows, less one), to
   // the first or last row when nearer; focus() keeps the row in view. The host's other keys stay.
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -40,7 +61,7 @@ function Picker({
     rows[Math.max(0, Math.min(rows.length - 1, at + (e.key === 'PageDown' ? page : -page)))]?.focus()
   }
   return (
-    <div role="presentation" className={`pop picker ${kind}`}>
+    <div ref={root} role="presentation" className={`pop picker ${kind}`}>
       <div className="picker-scroll">
         <div role="listbox" aria-label={label} className="listbox" onKeyDown={onKeyDown}>
           {options.map((o) => (
