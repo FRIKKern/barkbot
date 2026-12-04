@@ -27,6 +27,12 @@ export function Shape({name, size}: {name: string; size: number}) {
 const BLANK = {name: '', shape: 'hex', colour: 'Blue', first: ''}
 let draft = BLANK
 
+// A template's pick (Connect apps' Bot templates): the next open shows its name and First message. A
+// draft's own looks are kept; a blank one has none (''), so the dialog opens on fresh looks.
+export function startFrom(t: {name: string; first: string}) {
+  draft = {...(draft === BLANK ? {...BLANK, shape: '', colour: ''} : draft), name: t.name, first: t.first}
+}
+
 // The looks a fresh dialog opens on, so a new bot is told apart from the rail at a glance: hex and
 // Blue while no bot has them, else the first shape and colour pair in the grid's order (shapes by
 // row, then colours) that no bot has; with every pair taken, the least used one. A bot with no looks
@@ -79,8 +85,8 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
       setCreating(false)
     }
   }
-  // A kept draft carries on; a blank one opens on looks no bot has (a gate scene's pick wins over both).
-  const [opening] = useState(() => pick ?? (draft === BLANK ? freshLooks(looks) : draft))
+  // A kept draft carries on; a blank one (or a template's, with no looks) opens on looks no bot has (a gate scene's pick wins over both).
+  const [opening] = useState(() => pick ?? (draft === BLANK || !draft.shape ? freshLooks(looks) : draft))
   const [shape, setShape] = useState(opening.shape)
   const [colour, setColour] = useState(opening.colour)
   const fill = colours.find(([c]) => c === colour)?.[1]

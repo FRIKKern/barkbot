@@ -154,6 +154,17 @@ export const colourFill = (colour?: string) => colours.find(([c]) => c === colou
 // so this is a placeholder of that length; real usage replaces it when the menu is wired.
 export const weeklyUsage = '–% used'
 
+// Connect apps' Bot templates (ours: the capture shows the button only): a few starting bots. A pick
+// fills Create new Bot with the name and First message; nothing is made until Create is pressed.
+export type BotTemplate = {name: string; line: string; first: string}
+export const botTemplates: BotTemplate[] = [
+  {name: 'Planner', line: 'Turns a goal into steps and keeps the list', first: 'Help me plan my week. Ask what I need to get done, then make a list of steps.'},
+  {name: 'Writer', line: 'Drafts and tightens notes, emails and posts', first: 'I need help writing something. Ask me what it is and who it is for.'},
+  {name: 'Researcher', line: 'Looks a topic up and sums it up with sources', first: 'Find out what I should know about a topic I will name, and list your sources.'},
+  {name: 'Coder', line: 'Reads, fixes and explains code on this computer', first: 'Look at the project in this folder and tell me what it does.'},
+  {name: 'Tidier', line: 'Suggests how to sort files and folders', first: 'Look through my Downloads folder and suggest what to keep and where to move it.'},
+]
+
 // oracle-connect-apps (Grok Bot 1.3.0): the filters and the sections on screen when captured. App names are
 // third-party product names: text only, never their logos (a tile of the captured colour stands in).
 // This Mac's apps carry a line under the name, and Location's action is Open settings.

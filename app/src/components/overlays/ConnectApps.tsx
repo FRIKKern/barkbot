@@ -9,9 +9,13 @@
 // passes the captured day (Scene.apps), the live page shows today. The capture had Calendar's and
 // Contacts' Connect under way (a spinner, faded); ours draws no under-way look, since Connect does
 // nothing yet (0005) and a scene may only show what the live page can draw.
+//
+// Bot templates (ours) opens a short list of starting bots under it; a pick hands the template on
+// (onTemplate: Create new Bot, filled in). Escape, a second press or a press elsewhere in the view
+// closes the list and keeps the view open. A scene holds the view, so there a pick opens nothing.
 import {useEffect, useRef, useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
-import {appCategories, appSections, filterSections, labelledConnect, type App} from './data'
+import {appCategories, appSections, botTemplates, filterSections, labelledConnect, type App, type BotTemplate} from './data'
 import {APP, CATEGORY, SECTION, fit} from './fit'
 
 const x = <Icon d="M4 4l8 8M12 4l-8 8" />
@@ -80,7 +84,17 @@ function AppRow({app, mac, today, note, onPress}: {app: App; mac?: boolean; toda
   )
 }
 
-export function ConnectApps({onClose, today}: {onClose?: () => void; today?: string}) {
+export function ConnectApps({onClose, today, onTemplate}: {onClose?: () => void; today?: string; onTemplate?: (t: BotTemplate) => void}) {
+  const [templates, setTemplates] = useState(false)
+  const templatesButton = useRef<HTMLButtonElement>(null)
+  // Escape on the button or in the list closes the list only (taken, so the overlay host keeps the view).
+  const shut = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || !templates) return
+    e.preventDefault()
+    e.stopPropagation()
+    setTemplates(false)
+    templatesButton.current?.focus()
+  }
   const [category, setCategory] = useState('All')
   const [query, setQuery] = useState('')
   // The app whose Connect or Open was pressed last (a fresh object each press, so the timer restarts).
@@ -121,7 +135,10 @@ export function ConnectApps({onClose, today}: {onClose?: () => void; today?: str
   return (
     <>
       <div className="scrim" />
-      <div role="dialog" tabIndex={-1} aria-modal="true" aria-label="Connect apps" className="view connect-apps" onClickCapture={() => setNote(null)}>
+      <div role="dialog" tabIndex={-1} aria-modal="true" aria-label="Connect apps" className="view connect-apps" onClickCapture={(e) => {
+        setNote(null)
+        if (!(e.target as Element).closest('.ca-templates, .ca-template-list')) setTemplates(false)
+      }}>
         <button aria-label="Close dialog" className="view-close ca-close" onClick={onClose}>
           <span>{x}</span>
         </button>
@@ -160,13 +177,26 @@ export function ConnectApps({onClose, today}: {onClose?: () => void; today?: str
                     }}
                   />
                 </div>
-                <button className="ca-templates">
+                <button ref={templatesButton} className="ca-templates" aria-expanded={onTemplate ? templates : undefined} aria-controls={templates ? 'ca-template-list' : undefined}
+                  onClick={() => onTemplate && setTemplates((o) => !o)} onKeyDown={shut}>
                   <span className="ca-templates-icon">
                     <Icon d="M3 3h4v4H3zM9 3h4v4H9zM3 9h4v4H3zM9 9h4v4H9z" />
                   </span>
                   Bot templates
                   <span className="ca-templates-chev">{chevronDown}</span>
                 </button>
+                {templates && (
+                  <ul id="ca-template-list" aria-label="Bot templates" className="ca-template-list" onKeyDown={shut}>
+                    {botTemplates.map((t) => (
+                      <li key={t.name}>
+                        <button className="ca-template" onClick={() => { setTemplates(false); onTemplate?.(t) }}>
+                          <span className="ca-template-name">{t.name}</span>
+                          <span className="ca-template-line">{t.line}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
               <span role="status" aria-live="polite" className="sr-only ca-count">{said}</span>
               <div role="group" aria-label="Plugin categories" className="ca-cats">
