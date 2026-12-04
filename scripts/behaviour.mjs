@@ -294,6 +294,7 @@ import { turnsToolNames } from './lib/turns-tool-names.mjs';
 import { streamReopen } from './lib/stream-reopen.mjs';
 import { streamReconnecting } from './lib/stream-reconnecting.mjs';
 import { reconnectMidReply } from './lib/reconnect-mid-reply.mjs';
+import { askGoneAfterDrop } from './lib/ask-gone-after-drop.mjs';
 import { streamNotEvents } from './lib/stream-not-events.mjs';
 import { streamRetry } from './lib/stream-retry.mjs';
 import { computerWorking } from './lib/computer-working.mjs';
@@ -2412,6 +2413,10 @@ else {
   // A stream that drops in the middle of a reply and opens again: the reply lands once and whole (lib/reconnect-mid-reply.mjs).
   console.log('Behaviour · a reply whose stream dropped part way lands once and whole (the live page, against the stand-in Barkpark)');
   if (want('reconnect-mid-reply')) await retry(() => reconnectMidReply({ check, ev, open, base, say, until, wait, stub }));
+
+  // An ask answered elsewhere while the stream was down goes once it opens again (lib/ask-gone-after-drop.mjs).
+  console.log('Behaviour · an ask answered while the stream was down goes when it opens again (the live page, against the stand-in Barkpark)');
+  if (want('ask-gone-after-drop')) await retry(() => askGoneAfterDrop({ check, ev, open, base, say, until, wait, stub }));
 
   // A reload in the middle of a reply: the fresh page hears only the rest of the turn (Barkpark
   // replays stored rows, not a running turn's events; seen live 2026-11-13). The tail is not a
