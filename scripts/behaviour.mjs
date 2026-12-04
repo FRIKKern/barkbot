@@ -222,6 +222,7 @@ import { dropAnywhere } from './lib/drop-anywhere.mjs';
 import { pictureShrink } from './lib/picture-shrink.mjs';
 import { svgPicture } from './lib/svg-picture.mjs';
 import { dropZone } from './lib/drop-zone.mjs';
+import { dropZoneCount } from './lib/drop-zone-count.mjs';
 import { pastePlain } from './lib/paste-plain.mjs';
 import { pasteCells } from './lib/paste-cells.mjs';
 import { pasteLong } from './lib/paste-long.mjs';
@@ -2209,6 +2210,7 @@ else {
   if (want('picture-shrink')) await retry(() => pictureShrink({ check, precondition, ev, open, base, until, key, page, stub }));
   if (want('svg-picture')) await retry(() => svgPicture({ check, precondition, ev, open, base, until, key, page, stub }));
   if (want('drop-zone')) await retry(() => dropZone({ check, precondition, ev, open, base, until, stub }));
+  if (want('drop-zone-count')) await retry(() => dropZoneCount({ check, precondition, ev, open, base, until, stub }));
   if (want('paste-plain')) await retry(() => pastePlain({ check, precondition, ev, open, base, until, stub }));
   if (want('paste-cells')) await retry(() => pasteCells({ check, precondition, ev, open, base, until, stub }));
   if (want('paste-long')) await retry(() => pasteLong({ check, precondition, ev, open, base, until, stub }));
