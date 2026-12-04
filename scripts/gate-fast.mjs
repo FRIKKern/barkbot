@@ -211,10 +211,14 @@ export function plan(changed, { diffLines = () => null } = {}) {
           everything ??= `behaviour.mjs changed above its first rule (line ${a}: the stand-in, the helpers or a non-rule import)`; hit.add('ALL'); continue;
         }
         const own = [...rules].filter(([, r]) => r.lines.some(([x, y]) => a <= y && b >= x)).map(([id]) => id);
-        if (own.length) { own.forEach((id) => hit.add(id)); continue; }
-        // Setup code between rules: every rule in its section, and every rule whose call passes a name the
-        // changed lines declare (a helper such as card or showing).
-        const from = sections.filter((x) => x <= a).at(-1) ?? harnessEnd, to = sections.find((x) => x > a) ?? bLines.length + 1;
+        own.forEach((id) => hit.add(id));
+        // Setup code between rules (the hunk is not all rule lines): every rule in the sections it touches, and
+        // every rule whose call passes a name the changed lines declare (a helper such as card or showing).
+        const inRules = (n) => [...rules.values()].some((r) => r.lines.some(([x, y]) => n >= x && n <= y));
+        let setupLines = false;
+        for (let n = a; n <= b && !setupLines; n++) setupLines = !inRules(n);
+        if (!setupLines) continue;
+        const from = sections.filter((x) => x <= a).at(-1) ?? harnessEnd, to = sections.find((x) => x > b) ?? bLines.length + 1;
         for (const [id, r] of rules) if (r.lines.some(([x]) => x >= from && x < to)) { hit.add(id); setup.add(id); }
         const names = changedText.flatMap((l) => [...l.matchAll(/\b(?:const|let|var|function)\s+([A-Za-z_$][\w$]*)|,\s*([A-Za-z_$][\w$]*)\s*=(?!=)/g)].map((m) => m[1] ?? m[2]));
         for (const [id, r] of rules) if (!id.startsWith('inline:') && r.lines.some(([x, y]) => names.some((n) => new RegExp(`(?<![\\w$.])${n.replace(/\$/g, '\\$')}(?![\\w$])`).test(bLines.slice(x - 1, y).join('\n'))))) { hit.add(id); setup.add(id); }

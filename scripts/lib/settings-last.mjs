@@ -41,10 +41,11 @@ export async function settingsLast({ check, precondition, ev, open, base, until,
   // the scene's markup before React listens opens nothing; main's gate on 28a5533 read {"open":false} after
   // a fixed 500 ms). A page that never opens it is a precondition, not a later failed rule.
   const live = async () => {
+    // At most one click a second, so a menu that is slow to appear is not clicked shut again.
     const ok = await until(() => ev(() => {
       if (window.__settingsLastOld) return false;
       if (document.querySelector('.overlay [role=menuitem]')) return true;
-      document.querySelector('button[aria-label^="Open account menu"]')?.click();
+      if (Date.now() - (window.__settingsLastClick ?? 0) >= 1000) { window.__settingsLastClick = Date.now(); document.querySelector('button[aria-label^="Open account menu"]')?.click(); }
       return false;
     }), 30000, 'the reloaded page to open its account menu').then(() => true, () => false);
     precondition('after a reload, a click on the account button opens its menu', ok, { ok });

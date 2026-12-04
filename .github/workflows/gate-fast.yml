@@ -34,7 +34,9 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         # Planned by the base's own gate-fast.mjs when it has one, so a pull request that edits the selector is
-        # planned by the one already merged (which runs every rule for a change to gate-fast itself).
+        # planned by the one already merged (which runs every rule for a change to gate-fast itself). This guards
+        # against an accidental change only: the PR's own workflow and data.mjs still run, so gate-a on main and
+        # review of workflow changes remain the backstop.
         run: |
           if git show "$BASE:scripts/gate-fast.mjs" > scripts/gate-fast-base.mjs 2>/dev/null; then plan=scripts/gate-fast-base.mjs; else plan=scripts/gate-fast.mjs; fi
           echo "plan: $plan"
