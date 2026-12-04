@@ -263,6 +263,7 @@ import { streamReconnecting } from './lib/stream-reconnecting.mjs';
 import { streamNotEvents } from './lib/stream-not-events.mjs';
 import { streamRetry } from './lib/stream-retry.mjs';
 import { computerWorking } from './lib/computer-working.mjs';
+import { computerWaiting } from './lib/computer-waiting.mjs';
 import { statusHidden } from './lib/status-hidden.mjs';
 import { suggestedHide } from './lib/suggested-hide.mjs';
 import { replyNotify } from './lib/reply-notify.mjs';
@@ -1867,6 +1868,9 @@ else {
 
   console.log('Behaviour · the Computer card says Working while the bot works (the live page, against the stand-in Barkpark)');
   if (want('computer-working')) await retry(() => computerWorking({ check, precondition, ev, open, base, until, wait, stub, flip, host, session, freshStore }));
+
+  console.log('Behaviour · the Computer card says Waiting for you while the bot waits on the person (the live page, against the stand-in Barkpark)');
+  if (want('computer-waiting')) await retry(() => computerWaiting({ check, precondition, ev, open, base, until, wait, stub, flip, host, session, freshStore }));
 
   console.log('Behaviour · the computer status ask pauses while the tab is hidden (the live page, against the stand-in Barkpark)');
   if (want('status-hidden')) await retry(() => statusHidden({ check, precondition, ev, open, base, until, wait, stub, host }));
