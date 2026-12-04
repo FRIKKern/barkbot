@@ -51,11 +51,12 @@ export async function voiceChat({ check, precondition, ev, open, base, until, wa
     on.replies === 3 && on.pressed === 'true' && said.length === 1 && said[0].text === 'Hej, the report is ready.' && said[0].rate === 1.5 && said[0].lang === 'da-DK', on);
 
   // Markdown is read as its plain words, one utterance per sentence: marks and link targets are not
-  // said, a code block is said as "code block".
+  // said, a code block is said as "code block" with its fence's language when known: ```sh is "Shell code block"
+  // (app/src/chat/speak.ts plainWords; speak-links.mjs holds the bare-address and unknown-fence cases).
   await reply('**Done**, see [the page](https://x). Then run this:\n```sh\nnpm run go\n```\nIt takes *a minute*!');
   const md = (await spoken() ?? []).filter((s) => typeof s === 'object').slice(1);
-  check('a markdown reply is spoken without its marks, one utterance per sentence: "**Done**, see [the page](https://x)" is "Done, see the page."',
-    md.map((s) => s.text).join('|') === 'Done, see the page.|Then run this:|code block.|It takes a minute!' && md.every((s) => s.rate === 1.5 && s.lang === 'da-DK'), { md });
+  check('a markdown reply is spoken without its marks, one utterance per sentence: "**Done**, see [the page](https://x)" is "Done, see the page.", and its ```sh block is "Shell code block."',
+    md.map((s) => s.text).join('|') === 'Done, see the page.|Then run this:|Shell code block.|It takes a minute!' && md.every((s) => s.rate === 1.5 && s.lang === 'da-DK'), { md });
 
   // A second press turns it off: it stops speaking, and the next reply is not read.
   await press();
