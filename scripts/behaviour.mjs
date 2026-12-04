@@ -203,6 +203,7 @@ import { viewerZoomSteps } from './lib/viewer-zoom-steps.mjs';
 import { pictureName } from './lib/picture-name.mjs';
 import { waitingViewer } from './lib/waiting-viewer.mjs';
 import { removeFocus } from './lib/remove-focus.mjs';
+import { tileNames } from './lib/tile-names.mjs';
 import { removeUndo } from './lib/remove-undo.mjs';
 import { viewerEnds } from './lib/viewer-ends.mjs';
 import { viewerMarkup } from './lib/viewer-markup.mjs';
@@ -2119,6 +2120,7 @@ else {
   await viewerCopy({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
   await pictureLongName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
   await pictureNoName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
+  await tileNames({ check, precondition, ev, open, base, until, stub, session: SESSION, page });
   await pictureName({ check, base, stub, session: SESSION });
   await pictureZoom({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
   await viewerChecker({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
