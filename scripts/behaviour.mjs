@@ -158,6 +158,7 @@ import { workTime } from './lib/work-time.mjs';
 import { toolWords } from './lib/tool-words.mjs';
 import { settingsLive } from './lib/settings-live.mjs';
 import { settingsSearch } from './lib/settings-search.mjs';
+import { settingsSearchCount } from './lib/settings-search-count.mjs';
 import { settingsRailBots } from './lib/settings-rail-bots.mjs';
 import { settingsDevice } from './lib/settings-device.mjs';
 import { settingsOnline } from './lib/settings-online.mjs';
@@ -1907,6 +1908,8 @@ else {
 
   console.log("Behaviour · Settings' Search settings finds a row on any page and opens it focused (the live page, against the stand-in Barkpark)");
   if (want('settings-search')) await retry(() => settingsSearch({ check, precondition, ev, open, base, click, key, type: insertText, wait, until, stub, host, page }));
+  console.log('Behaviour · Search settings tells a screen reader how many settings match: 1 setting for spell, No settings match for zzz');
+  if (want('settings-search-count')) await retry(() => settingsSearchCount({ check, precondition, ev, open, base, click, type: insertText, wait, until, stub, host }));
 
   console.log('Behaviour · Settings > Computer names months for a computer not heard from in weeks (the live page, against the stand-in Barkpark)');
   if (want('settings-ago')) await retry(() => settingsAgo({ check, precondition, ev, open, base, click, wait, until, stub, host }));
