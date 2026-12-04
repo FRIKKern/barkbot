@@ -282,6 +282,7 @@ import { askNotifyFocus } from './lib/ask-notify-focus.mjs';
 import { notifyCloseFocus } from './lib/notify-close-focus.mjs';
 import { voiceChat } from './lib/voice-chat.mjs';
 import { voiceChatVoice } from './lib/voice-chat-voice.mjs';
+import { speakHush } from './lib/speak-hush.mjs';
 import { speakLanguageVoice } from './lib/speak-language-voice.mjs';
 import { speakEmoji } from './lib/speak-emoji.mjs';
 import { speakAsk } from './lib/speak-ask.mjs';
@@ -2319,6 +2320,8 @@ else {
   if (want('notify-close-focus')) await retry(() => notifyCloseFocus({ check, precondition, ev, open, base, until, wait, stub, say, page }));
   if (want('ask-notify-focus')) await retry(() => askNotifyFocus({ check, precondition, ev, open, base, until, wait, stub, say, page }));
   if (want('voice-chat')) await retry(() => voiceChat({ check, precondition, ev, open, base, until, wait, stub, say }));
+  // Escape or Start voice input stops a reply read aloud and leaves voice chat on (speak-hush.mjs).
+  if (want('speak-hush')) await retry(() => speakHush({ check, precondition, ev, open, base, until, wait, stub, say, key }));
   if (want('voice-chat-voice')) await retry(() => voiceChatVoice({ check, precondition, ev, open, base, until, wait, stub, say }));
   if (want('speak-language-voice')) await retry(() => speakLanguageVoice({ check, precondition, ev, open, base, until, wait, stub, say }));
   if (want('speak-table')) await retry(() => speakTable({ check, precondition, ev, open, base, until, wait, stub, say }));

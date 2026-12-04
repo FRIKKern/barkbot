@@ -10,7 +10,7 @@ import {saveLook} from '../chat/looks'
 import {lastMessage, plainLine} from '../chat/previews'
 import {askToNotify, notifyAsk, notifyReply, notifyWaiting} from '../chat/notify'
 import {isMuted} from '../chat/mute'
-import {askWords, hush, speak} from '../chat/speak'
+import {askWords, hush, speak, speaking} from '../chat/speak'
 import {loadSettings, saveSetting, type Prefs} from '../chat/settings'
 import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '../chat/voice'
 import {inOrder} from '../chat/in-order'
@@ -546,7 +546,8 @@ function Home({chat, previews, previewTimes, state, working, waitingBots, unread
   }, [convo.ask])
   // Voice chat (Start voice chat, pressed): each reply heard live from then on is read aloud once,
   // in the bot's kept voice, speed and language (chat/speak.ts); stored rows and replays never are. A
-  // second press, another bot (Home is keyed by bot) or a reload turns it off and stops the speaking.
+  // second press, another bot (Home is keyed by bot) or a reload turns it off and stops the speaking;
+  // Escape or Start voice input stops only the speaking.
   const [voiceChat, setVoiceChat] = useState(false)
   const heard = useRef<Set<string> | null>(null)
   useEffect(() => {
@@ -575,6 +576,20 @@ function Home({chat, previews, previewTimes, state, working, waitingBots, unread
     speak(askWords(name, a), voice.speed, languageTags[voice.language], voice.voice)
   }, [convo.ask])
   useEffect(() => () => hush(), [])
+  // Escape while a reply is read aloud stops it and leaves voice chat on for the next one. It is
+  // taken first (capture), so it closes nothing else; a dialog, menu or list open, dictation
+  // (its own Escape stops listening), a field's or an input method's Escape, or nothing speaking, leave it be.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || !speaking()) return
+      if (e.target instanceof Element && e.target.closest('input, textarea, select')) return
+      if (document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox], button[aria-label="Start voice input"][aria-pressed=true]')) return
+      e.preventDefault()
+      hush()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [])
   const toggleVoiceChat = () => {
     if (voiceChat) hush()
     setVoiceChat(!voiceChat)
