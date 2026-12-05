@@ -1,0 +1,52 @@
+// Library's web links: the pages the bot's replies in this conversation linked, as a bare https URL,
+// <https://...> or [words](url). Named by the link's words, else by host and path. The pull requests,
+// issues and commits Open work lists (openWork.ts) are left out, so a link never shows twice.
+import {isWork} from './openWork'
+
+export type WebLink = {key: string; name: string; href: string}
+
+// [words](url), then <url>, then a bare url. A bare one ends before a space, a bracket or a quote, and
+// its trailing sentence marks are not part of it. Both a [words](url) address and a bare one keep a
+// balanced (...) inside them, as in wiki/Foo_(bar); a ) with no ( of its own in the address closes
+// the text around it, so (see https://example.com/a) leaves it out.
+const LINK =
+  /\[([^\]\n]*)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)|<(https?:\/\/[^\s>]+)>|(https?:\/\/(?:[^\s<>()[\]"'`]|\([^\s<>()[\]"'`]*\))+)/gi
+
+// Code the bubble shows as code: a ``` or ~~~ fence up to its closing line (or the reply's end when it
+// has none), then a `code span` closed by a run of as many backticks, on one paragraph.
+const FENCE = /^[ \t]*(`{3,}|~{3,})[^\n]*[\s\S]*?(?:^[ \t]*\1[`~]*[ \t]*$|(?![\s\S]))/gm
+const SPAN = /(?<!`)(`+)(?!`)(?:[^\n]|\n(?![ \t]*\n))*?(?<!`)\1(?!`)/g
+
+// A bare address loses its trailing sentence marks, and the emphasis marks that wrap it: the ** of
+// **https://example.com/a**, the _ of _https://example.org/b_. A mark inside the path (snake_case) and
+// a closing one with no opening run before the address stay.
+const SENTENCE = /[.,;:!?]+$/
+function bare(url: string, before: string): string {
+  const cut = url.replace(SENTENCE, '')
+  const open = /[*_~]+$/.exec(before)?.[0]
+  if (!open) return cut
+  const close = [...open].reverse().join('')
+  return cut.endsWith(close) ? cut.slice(0, -close.length).replace(SENTENCE, '') : cut
+}
+
+// One message's links in the order written. A markdown link's words lose their emphasis marks. An
+// address inside code (a curl line in a fence, a `code span`) is not a link the reader was given.
+// Library (Details.tsx) takes them from the bot's replies only and keeps each link's newest place.
+export function linksIn(text: string): WebLink[] {
+  const out: WebLink[] = []
+  const prose = text.replace(FENCE, '\n').replace(SPAN, ' ')
+  for (const m of prose.matchAll(LINK)) {
+    const raw = m[2] ?? m[3] ?? bare(m[4], prose.slice(0, m.index))
+    if (isWork(raw)) continue
+    let url: URL
+    try {
+      url = new URL(raw)
+    } catch {
+      continue
+    }
+    const words = (m[1] ?? '').replace(/[*_`~]/g, '').trim()
+    const place = `${url.host.replace(/^www\./i, '')}${url.pathname.replace(/\/+$/, '')}`
+    out.push({key: url.href, name: words || place, href: url.href})
+  }
+  return out
+}

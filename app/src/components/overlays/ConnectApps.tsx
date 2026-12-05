@@ -1,19 +1,34 @@
 // Connect apps, look only (fixtures/states/oracle-connect-apps.json, Grok Bot 1.3.0, decision 0011; first built on 1.2.3). Nothing here acts
-// outside the page (0005): Open and Connect do nothing yet, Close and Escape close the view (an Escape in a
-// search with words empties it first, the view open), the search and a category narrow the apps shown (All with an empty query is the capture), with one
-// line when none is left. The connected count is a length only in the fixture (O2), so a placeholder bar.
+// outside the page (0005): Open and Connect act on nothing yet; a press on either says so in one quiet line under
+// the app's name (a polite status, gone after a few seconds or the next press), and Close and Escape close the view (an Escape in a
+// search with words empties it first, the view open). Your plugins, More and View all act on nothing yet either; a press on one says
+// so in one quiet line on the title row, naming it, gone the same way. The search and a category narrow the apps shown (All with an empty query is the capture), with one
+// line when none is left (a search with matches in All offers them there: Show 2 in All picks All); a hidden polite status says how many apps are left (or that none is) about 400 ms after the
+// search or category last changed, so each letter is not read, and says nothing on open. The connected count is a length only in the fixture (O2), so a placeholder bar.
 //
 // `today` is the day the Calendar tile shows (the oracle's tile shows the current day): a scene
 // passes the captured day (Scene.apps), the live page shows today. The capture had Calendar's and
 // Contacts' Connect under way (a spinner, faded); ours draws no under-way look, since Connect does
 // nothing yet (0005) and a scene may only show what the live page can draw.
-import {useRef, useState, type KeyboardEvent} from 'react'
+//
+// Bot templates (ours): a press opens a short list of starting bots under it (a menu; the overlay host
+// walks its rows); a pick fills Create new Bot with the bot's name and First message (onTemplate) and
+// makes nothing. Escape, a second press or a click elsewhere closes the list, the view open.
+import {useEffect, useRef, useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
 import {appCategories, appSections, filterSections, labelledConnect, type App} from './data'
 import {APP, CATEGORY, SECTION, fit} from './fit'
 
 const x = <Icon d="M4 4l8 8M12 4l-8 8" />
 const chevronDown = <Icon d="M4.5 6.5L8 10l3.5-3.5" />
+export type BotTemplate = {name: string; does: string; first: string}
+export const botTemplates: BotTemplate[] = [
+  {name: 'Planner', does: 'Plans your day and keeps a short to-do list', first: 'Help me plan today. Ask what I have on, then give me a short list in order.'},
+  {name: 'Writer', does: 'Drafts and tightens emails, notes and posts', first: 'I will paste some writing. Tighten it, keep my voice, and say what you changed.'},
+  {name: 'Researcher', does: 'Reads up on a topic and sums it up with links', first: 'I want to learn about something. Ask me what, then sum it up in a few lines with links.'},
+  {name: 'Coder', does: 'Helps with code in a project on this computer', first: 'Help me with some code on this computer. Ask which project and what I want done first.'},
+  {name: 'Tutor', does: 'Explains a subject step by step, with questions', first: 'Teach me something step by step. Ask what I want to learn and what I know already.'},
+]
 const Bar = ({w, h = 10}: {w: number | string; h?: number}) => <span className="ph" style={{width: w, height: h}} />
 
 // This Mac's tiles: a plain white glyph of our own on the captured colour; Calendar shows the day.
@@ -34,11 +49,11 @@ function Day({today}: {today: Date}) {
   )
 }
 
-function AppRow({app, mac, today}: {app: App; mac?: boolean; today: Date}) {
+function AppRow({app, mac, today, note, onPress}: {app: App; mac?: boolean; today: Date; note: boolean; onPress: () => void}) {
   const action = app.action ?? 'Connect'
   return (
     <li className="ca-app">
-      <button aria-label={`Open ${app.name}`} className={mac ? 'ca-open ca-open-mac' : 'ca-open'}>
+      <button aria-label={`Open ${app.name}`} className={mac ? 'ca-open ca-open-mac' : 'ca-open'} onClick={onPress}>
         <span className={mac ? 'ca-tile ca-tile-mac' : 'ca-tile'} style={app.tile ? {background: app.tile} : undefined}>
           {app.name === 'Calendar' ? (
             <Day today={today} />
@@ -65,7 +80,7 @@ function AppRow({app, mac, today}: {app: App; mac?: boolean; today: Date}) {
         </span>
       </button>
       <span className="ca-action">
-        <button aria-label={labelledConnect.has(app.name) ? `Connect ${app.name}` : undefined} className="ca-connect">
+        <button aria-label={labelledConnect.has(app.name) ? `Connect ${app.name}` : undefined} className="ca-connect" onClick={onPress}>
           <span>
             <span>
               {action}
@@ -73,13 +88,30 @@ function AppRow({app, mac, today}: {app: App; mac?: boolean; today: Date}) {
           </span>
         </button>
       </span>
+      {note && <p role="status" aria-live="polite" className="ca-note">{`${app.name} can\u2019t be connected from BarkBot yet`}</p>}
     </li>
   )
 }
 
-export function ConnectApps({onClose, today}: {onClose?: () => void; today?: string}) {
+export function ConnectApps({onClose, today, onTemplate}: {onClose?: () => void; today?: string; onTemplate?: (t: BotTemplate) => void}) {
+  const [templates, setTemplates] = useState(false)
+  const templatesButton = useRef<HTMLButtonElement>(null)
+  const templatesMenu = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (templates) templatesMenu.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus()
+  }, [templates])
   const [category, setCategory] = useState('All')
   const [query, setQuery] = useState('')
+  // The app whose Connect or Open was pressed last, or the control (Your plugins, More, View all) that
+  // was (a fresh object each press, so the timer restarts). Any press in the view clears it first, so a
+  // press elsewhere takes it away.
+  const [note, setNote] = useState<{name: string; control?: boolean} | null>(null)
+  const notYet = (name: string) => () => setNote({name, control: true})
+  useEffect(() => {
+    if (!note) return
+    const t = setTimeout(() => setNote(null), 4000)
+    return () => clearTimeout(t)
+  }, [note])
   const cats = useRef<(HTMLButtonElement | null)[]>([])
   // The category row is one Tab stop (the pressed one); Left, Right, Home and End walk it and press
   // what they reach, as a click does. More is not a category and keeps its own stop.
@@ -93,11 +125,31 @@ export function ConnectApps({onClose, today}: {onClose?: () => void; today?: str
     cats.current[to]?.focus()
   }
   const sections = filterSections(appSections, query, category)
+  const left = sections.reduce((n, s) => n + s.apps.length, 0)
+  const empty = query.trim() ? `No apps match \u201c${query.trim()}\u201d` : `No apps in ${category}`
+  const count = left === 0 ? empty : `${left} app${left === 1 ? '' : 's'}`
+  // A search that leaves nothing in the picked category counts its matches in All, so the empty line
+  // can offer them: one press picks All (and moves the focus to it, as the button goes).
+  const elsewhere = left === 0 && query.trim() !== '' && category !== 'All'
+    ? filterSections(appSections, query, 'All').reduce((n, s) => n + s.apps.length, 0) : 0
+  // Silent until the search or category changes from what the view opened on (a re-run with the same
+  // pair, as React's dev mount does, says nothing); then the count, once the changes stop for 400 ms.
+  const [said, setSaid] = useState('')
+  const shown = useRef({query, category})
+  useEffect(() => {
+    if (shown.current.query === query && shown.current.category === category) return
+    shown.current = {query, category}
+    const t = setTimeout(() => setSaid(count), 400)
+    return () => clearTimeout(t)
+  }, [query, category, count])
   const day = today ? new Date(`${today}T12:00:00`) : new Date()
   return (
     <>
       <div className="scrim" />
-      <div role="dialog" tabIndex={-1} aria-modal="true" aria-label="Connect apps" className="view connect-apps">
+      <div role="dialog" tabIndex={-1} aria-modal="true" aria-label="Connect apps" className="view connect-apps" onClickCapture={(e) => {
+        setNote(null)
+        if (!(e.target as Element).closest('.ca-templates, .ca-templates-menu')) setTemplates(false)
+      }}>
         <button aria-label="Close dialog" className="view-close ca-close" onClick={onClose}>
           <span>{x}</span>
         </button>
@@ -107,7 +159,7 @@ export function ConnectApps({onClose, today}: {onClose?: () => void; today?: str
             <div className="ca-title">
               <h2>Connect apps</h2>
               <div className="ca-plugins-wrap">
-                <button aria-label="Your plugins" className="ca-plugins">
+                <button aria-label="Your plugins" className="ca-plugins" onClick={notYet('Your plugins')}>
                   <span className="ca-stack">
                     {[0, 1, 2, 3].map((i) => (
                       <span key={i}>
@@ -119,6 +171,7 @@ export function ConnectApps({onClose, today}: {onClose?: () => void; today?: str
                   <Icon d="M6 4l4 4-4 4" />
                 </button>
               </div>
+              {note?.control && <p role="status" aria-live="polite" className="ca-note ca-note-view">{`${note.name} is not in BarkBot yet`}</p>}
             </div>
             <div className="ca-tools">
               <div className="ca-search-row">
@@ -136,37 +189,71 @@ export function ConnectApps({onClose, today}: {onClose?: () => void; today?: str
                     }}
                   />
                 </div>
-                <button className="ca-templates">
+                <button ref={templatesButton} className="ca-templates" onClick={() => setTemplates((o) => !o)}>
                   <span className="ca-templates-icon">
                     <Icon d="M3 3h4v4H3zM9 3h4v4H9zM3 9h4v4H3zM9 9h4v4H9z" />
                   </span>
                   Bot templates
                   <span className="ca-templates-chev">{chevronDown}</span>
                 </button>
+                {templates && (
+                  <div ref={templatesMenu} role="menu" tabIndex={-1} aria-label="Bot templates" className="menu ca-templates-menu"
+                    onKeyDown={(e) => {
+                      // Escape closes the list only (taken, so the overlay host keeps the view open).
+                      if (e.key !== 'Escape' || e.nativeEvent.isComposing) return
+                      e.preventDefault()
+                      e.stopPropagation()
+                      setTemplates(false)
+                      templatesButton.current?.focus()
+                    }}>
+                    {botTemplates.map((t) => (
+                      <div key={t.name} role="menuitem" tabIndex={-1} className="ca-template" onMouseEnter={(e) => e.currentTarget.focus()}
+                        onClick={() => {
+                          setTemplates(false)
+                          onTemplate?.(t)
+                        }}>
+                        <span className="ca-template-name">{t.name}</span>
+                        <span className="ca-template-does">{t.does}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
+              <span role="status" aria-live="polite" className="sr-only ca-count">{said}</span>
               <div role="group" aria-label="Plugin categories" className="ca-cats">
                 {appCategories.map((c, i) => (
                   <button key={c} ref={(b) => { cats.current[i] = b }} aria-pressed={c === category} tabIndex={c === category ? 0 : -1} className="ca-cat" style={fit(CATEGORY, c)} onClick={() => setCategory(c)} onKeyDown={(e) => walk(e, i)}>
                     {c}
                   </button>
                 ))}
-                <button className="ca-cat" style={fit(CATEGORY, 'More')}>
+                <button className="ca-cat" style={fit(CATEGORY, 'More')} onClick={notYet('More')}>
                   More
                   <span>{chevronDown}</span>
                 </button>
               </div>
             </div>
             <div className="ca-sections">
-              {sections.length === 0 && <p className="ca-empty">{query.trim() ? `No apps match \u201c${query.trim()}\u201d` : `No apps in ${category}`}</p>}
+              {sections.length === 0 && (
+                <p className="ca-empty">
+                  {empty}
+                  {elsewhere > 0 && (
+                    <button className="ca-elsewhere" onClick={() => {
+                      setCategory('All')
+                      cats.current[0]?.focus()
+                    }}>{`Show ${elsewhere} in All`}</button>
+                  )}
+                </p>
+              )}
               {sections.map((s) => (
                 <section key={s.title}>
                   <div className="ca-sec-head">
                     <h3 style={fit(SECTION, s.title)}>{s.title}</h3>
-                    {s.viewAll && <button className="ca-viewall">View all</button>}
+                    {s.viewAll && <button className="ca-viewall" onClick={notYet('View all')}>View all</button>}
                   </div>
                   <ul className="ca-grid">
                     {s.apps.map((a) => (
-                      <AppRow key={a.name} app={a} mac={s.mac} today={day} />
+                      <AppRow key={a.name} app={a} mac={s.mac} today={day} note={!note?.control && note?.name === a.name}
+                        onPress={() => setNote({name: a.name})} />
                     ))}
                   </ul>
                 </section>

@@ -3,8 +3,9 @@
 
 /* Its foot 4 pt above the Voice row's button (480.5 -> 476.5), right edges aligned (1016.5).
    The layer (div 262) is clear with a 14 pt radius; the dialog (264) is the raised sheet.
-   On a window too short for that foot it stops 8 inside the window's bottom (not measured). */
-.voice-picker { top: min(476.5px, 100vh - 8px); right: 23.5px; width: 300px; transform: translateY(-100%); background: none; border-radius: 14px; }
+   On a window too short for that foot it stops 8 inside the window's bottom (not measured).
+   --foot is the captured foot; the dialog sets it from its row as it opens (Pickers.tsx useRowFoot). */
+.voice-picker { --foot: min(476.5px, 100vh - 8px); top: var(--foot); right: 23.5px; width: 300px; transform: translateY(-100%); background: none; border-radius: 14px; }
 /* 6 pt in at the top and sides; at the foot the grid runs to the edge (its own 6 pt is inside it). */
 .voice-dialog { padding: 6px 6px 0; border-radius: 16px; background: var(--bg-raised); font-size: 14px; font-weight: 425; line-height: 20px; letter-spacing: 0.14px; }
 
@@ -31,8 +32,9 @@
 /* The voices (radiogroup 346): 288 x 322, 16.5 under the Speed row, down to the dialog's foot; two
    138 x 84 cards to a row, 8 apart, 2 in from each side. It scrolls, its bar hidden, and its last
    row ends 6 above its foot (oracle-voice-picker-end). On a short window it takes what is left
-   above the clamped foot, 8 under the window's top (62.5 of Speed row and gaps over it). */
-.voice-grid { position: relative; height: min(322px, 100vh - 78.5px); margin-top: 16.5px; padding: 0 2px 6px; overflow-y: auto; scrollbar-width: none; display: grid; grid-template-columns: 138px 138px; grid-auto-rows: 84px; gap: 8px; }
+   above the foot (--foot, clamped on a short window), 8 under the window's top (62.5 of Speed row
+   and gaps over it): the same on a raised foot, after Hide on Suggested lifts the Voice row. */
+.voice-grid { position: relative; height: min(322px, var(--foot) - 70.5px); margin-top: 16.5px; padding: 0 2px 6px; overflow-y: auto; scrollbar-width: none; display: grid; grid-template-columns: 138px 138px; grid-auto-rows: 84px; gap: 8px; }
 .voice-grid::-webkit-scrollbar { display: none; }
 .voice { position: relative; }
 /* A card: 1 pt rule at 10%, 12 radius; the name (14/18) and its line (12/16, 66%) sit at its foot,
@@ -45,6 +47,12 @@
 }
 .voice-name { display: block; font-size: 14px; line-height: 18px; letter-spacing: 0.14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .voice-line { display: block; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-66); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The system voice a name is spoken with here (VoiceDialog's third line, only with speech voices):
+   smaller, laid over the card's 12 foot padding (out of flow, on .voice) so the name and its line
+   stay where the oracle draws them. A name that sounds like an earlier one is dimmed. */
+.voice-system { position: absolute; left: 13px; right: 13px; bottom: 1px; font-size: 11px; line-height: 12px; letter-spacing: 0.11px; color: var(--ink-54); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.voice-system[data-alike] { color: var(--ink-40); }
+.voice-card:has(.voice-system[data-alike]) .voice-name { color: var(--ink-66); }
 /* Over the card's top, 12 in (div 351, 114 x 24): the mark at its left, the preview button at its right. */
 .voice-top { position: absolute; left: 12px; top: 12px; width: 114px; height: 24px; display: flex; align-items: center; pointer-events: none; }
 .voice-top > * { pointer-events: auto; }
@@ -54,3 +62,5 @@
 .play .icon { width: 14px; height: 14px; fill: currentColor; }
 /* Playing (not measured on the oracle): filled in ink with a square stop mark; a press stops it. */
 .play[aria-pressed='true'] { background: var(--ink); color: var(--bg-raised); }
+/* No speech in this browser (not on the oracle): each Play is dimmed, off, and says why. */
+.play[aria-disabled='true'] { opacity: 0.4; cursor: default; }

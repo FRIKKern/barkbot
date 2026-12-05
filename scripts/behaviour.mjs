@@ -13,7 +13,8 @@
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { createServer as httpServer } from 'node:http';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { createHash } from 'node:crypto';
 import { connect } from './oracle/cdp.mjs';
 import { path } from './lib/data.mjs';
@@ -23,101 +24,212 @@ import { panelCurve } from './lib/panel-curve.mjs';
 import { panelStill } from './lib/panel-still.mjs';
 import { cmdHints, cmdHintsTen } from './lib/cmd-hints.mjs';
 import { cmdSwitch } from './lib/cmd-switch.mjs';
+import { botSwitcher } from './lib/bot-switcher.mjs';
+import { switcherWords } from './lib/switcher-words.mjs';
+import { switcherPrevious } from './lib/switcher-previous.mjs';
 import { newBotSameName } from './lib/new-bot-same-name.mjs';
+import { newBotFreshLooks } from './lib/new-bot-fresh-looks.mjs';
 import { railNewTab } from './lib/rail-new-tab.mjs';
+import { tileMenu } from './lib/tile-menu.mjs';
+import { copyKeepsFocus } from './lib/copy-keeps-focus.mjs';
+import { tileMenuScroll } from './lib/tile-menu-scroll.mjs';
+import { tileMenuMute } from './lib/tile-menu-mute.mjs';
 import { railArrows } from './lib/rail-arrows.mjs';
+import { railOrder } from './lib/rail-order.mjs';
+import { switcherOrder } from './lib/switcher-order.mjs';
+import { previewFocus } from './lib/preview-focus.mjs';
 import { panelKept } from './lib/panel-kept.mjs';
+import { panelWidth } from './lib/panel-width.mjs';
+import { panelEdgeEnds } from './lib/panel-edge-ends.mjs';
 import { draftKept } from './lib/draft-kept.mjs';
+import { askPicksKept } from './lib/ask-picks-kept.mjs';
+import { railDraft } from './lib/rail-draft.mjs';
+import { railDraftWaiting } from './lib/rail-draft-waiting.mjs';
+import { scrollKept } from './lib/scroll-kept.mjs';
+import { findBotSwitch } from './lib/find-bot-switch.mjs';
+import { scrollKeptLive } from './lib/scroll-kept-live.mjs';
 import { wordsReload } from './lib/words-reload.mjs';
+import { waitingReload } from './lib/waiting-reload.mjs';
 import { newBotHides } from './lib/new-bot-hides.mjs';
 import { modalTab } from './lib/modal-tab.mjs';
 import { blankNames } from './lib/blank-name.mjs';
 import { pickerPick } from './lib/picker-pick.mjs';
 import { voiceName } from './lib/voice-name.mjs';
 import { speedReset } from './lib/speed-reset.mjs';
+import { speedTrack } from './lib/speed-track.mjs';
 import { languagePage } from './lib/language-page.mjs';
 import { voiceArrows } from './lib/voice-arrows.mjs';
+import { voiceLetters } from './lib/voice-letters.mjs';
 import { avatarPencil } from './lib/avatar-pencil.mjs';
 import { avatarTabs } from './lib/avatar-tabs.mjs';
+import { avatarTabKeys } from './lib/avatar-tab-keys.mjs';
 import { avatarFocus } from './lib/avatar-focus.mjs';
 import { looksGroups } from './lib/looks-groups.mjs';
 import { looksArrows } from './lib/looks-arrows.mjs';
 import { librarySearch } from './lib/library-search.mjs';
 import { detailsTabs } from './lib/details-tabs.mjs';
 import { panelEscape } from './lib/panel-escape.mjs';
+import { panelToggleKey } from './lib/panel-toggle-key.mjs';
 import { panelFocus } from './lib/panel-focus.mjs';
 import { previewKeys } from './lib/preview-keys.mjs';
 import { focusTips } from './lib/focus-tips.mjs';
 import { tipEscape } from './lib/tip-escape.mjs';
 import { settingsOpens } from './lib/settings-opens.mjs';
+import { shortcutSheet } from './lib/shortcut-sheet.mjs';
+import { accountSupport } from './lib/account-support.mjs';
 import { settingsOpenApps } from './lib/settings-open-apps.mjs';
 import { settingsEmpty } from './lib/settings-empty.mjs';
+import { accountRows } from './lib/account-rows.mjs';
+import { viewsSmall } from './lib/views-small.mjs';
+import { dialogsPhone } from './lib/dialogs-phone.mjs';
 import { settingsArrows } from './lib/settings-arrows.mjs';
+import { settingsLast } from './lib/settings-last.mjs';
 import { forcedColors } from './lib/forced-colors.mjs';
 import { connectFilter } from './lib/connect-filter.mjs';
+import { connectElsewhere } from './lib/connect-elsewhere.mjs';
+import { connectCount } from './lib/connect-count.mjs';
 import { connectCategorySearch } from './lib/connect-category-search.mjs';
+import { connectWords } from './lib/connect-words.mjs';
 import { connectEscape } from './lib/connect-escape.mjs';
+import { connectNotYet } from './lib/connect-not-yet.mjs';
+import { connectNotYetMore } from './lib/connect-not-yet-more.mjs';
+import { settingsComputerNotYet } from './lib/settings-computer-not-yet.mjs';
 import { connectCats } from './lib/connect-cats.mjs';
 import { panelNarrow } from './lib/panel-narrow.mjs';
+import { panelPhone } from './lib/panel-phone.mjs';
+import { phoneHeight } from './lib/phone-height.mjs';
 import { popupOpens } from './lib/popup-opens.mjs';
 import { railMain } from './lib/rail-main.mjs';
 import { prefsShape } from './lib/prefs-shape.mjs';
 import { railMany } from './lib/rail-many.mjs';
+import { railPhone } from './lib/rail-phone.mjs';
+import { railHide } from './lib/rail-hide.mjs';
+import { railHiddenOpen } from './lib/rail-hidden-open.mjs';
+import { railUnreadEdge } from './lib/rail-unread-edge.mjs';
+import { railWaitingEdge } from './lib/rail-waiting-edge.mjs';
 import { pillLongName } from './lib/pill-long-name.mjs';
 import { railReads } from './lib/rail-reads.mjs';
 import { tabTitle } from './lib/tab-title.mjs';
+import { tabTitleWaiting } from './lib/tab-title-waiting.mjs';
+import { railWaiting } from './lib/rail-waiting.mjs';
+import { railHiddenWaiting } from './lib/rail-hidden-waiting.mjs';
+import { tabIcon } from './lib/tab-icon.mjs';
+import { unreadReload } from './lib/unread-reload.mjs';
 import { railPreview } from './lib/rail-preview.mjs';
 import { previewTable } from './lib/preview-table.mjs';
 import { previewTail } from './lib/preview-tail.mjs';
+import { previewWhen } from './lib/preview-when.mjs';
+import { previewWaiting } from './lib/preview-waiting.mjs';
 import { previewCut } from './lib/preview-cut.mjs';
+import { previewCutGraphemes } from './lib/preview-cut-graphemes.mjs';
 import { otherBotNotify } from './lib/other-bot-notify.mjs';
+import { botMute } from './lib/bot-mute.mjs';
+import { awayCard } from './lib/away-card.mjs';
+import { awayCardStale } from './lib/away-card-stale.mjs';
+import { awayDismissFocus } from './lib/away-dismiss-focus.mjs';
+import { notifySameName } from './lib/notify-same-name.mjs';
 import { previewEdge } from './lib/preview-edge.mjs';
 import { botLooks } from './lib/bot-looks.mjs';
 import { accentColour } from './lib/accent-colour.mjs';
 import { previewFace } from './lib/preview-face.mjs';
 import { avatarSave } from './lib/avatar-save.mjs';
+import { avatarUndo } from './lib/avatar-undo.mjs';
 import { voiceKept } from './lib/voice-kept.mjs';
 import { voiceDefault } from './lib/voice-default.mjs';
 import { voiceUnread } from './lib/voice-unread.mjs';
 import { voiceShort } from './lib/voice-short.mjs';
 import { renameReach } from './lib/rename-reach.mjs';
 import { renameCleanup } from './lib/rename-cleanup.mjs';
+import { renameEverywhere } from './lib/rename-everywhere.mjs';
 import { nameLength } from './lib/name-length.mjs';
 import { createOnce, enterCreates } from './lib/create-once.mjs';
 import { newBotDraft } from './lib/new-bot-draft.mjs';
+import { createFirst } from './lib/create-first.mjs';
+import { botTemplates } from './lib/bot-templates.mjs';
 import { createLost } from './lib/create-lost.mjs';
 import { retryAdopt } from './lib/retry-adopt.mjs';
 import { shiftEnter } from './lib/shift-enter.mjs';
 import { promptRecall } from './lib/prompt-recall.mjs';
+import { typeToPrompt } from './lib/type-to-prompt.mjs';
+import { promptHistory } from './lib/prompt-history.mjs';
+import { promptLines } from './lib/prompt-lines.mjs';
 import { longDraft } from './lib/long-draft.mjs';
+import { unloadGuard } from './lib/unload-guard.mjs';
 import { voiceInput } from './lib/voice-input.mjs';
+import { dictateMarks } from './lib/dictate-marks.mjs';
+import { dictateMoreMarks } from './lib/dictate-more-marks.mjs';
 import { voiceErrors } from './lib/voice-errors.mjs';
+import { micTest } from './lib/mic-test.mjs';
+import { micTestEnd } from './lib/mic-test-end.mjs';
+import { micName } from './lib/mic-name.mjs';
 import { voicePreview } from './lib/voice-preview.mjs';
 import { voicePlaying } from './lib/voice-playing.mjs';
+import { speedReplay } from './lib/speed-replay.mjs';
 import { voicePreviewVoice } from './lib/voice-preview-voice.mjs';
+import { voiceSystemNames } from './lib/voice-system-names.mjs';
+import { voicePlayNone } from './lib/voice-play-none.mjs';
 import { voiceLanguage } from './lib/voice-language.mjs';
 import { dictateKeys } from './lib/dictate-keys.mjs';
 import { settingsApply } from './lib/settings-apply.mjs';
+import { settingsTheme } from './lib/settings-theme.mjs';
+import { textSize } from './lib/text-size.mjs';
 import { settingsCoalesce } from './lib/settings-coalesce.mjs';
 import { quietStream } from './lib/quiet-stream.mjs';
 import { turnEnds } from './lib/turn-ends.mjs';
+import { sendAgain } from './lib/send-again.mjs';
+import { workTime } from './lib/work-time.mjs';
 import { toolWords } from './lib/tool-words.mjs';
 import { settingsLive } from './lib/settings-live.mjs';
+import { settingsSearch } from './lib/settings-search.mjs';
+import { settingsSearchCount } from './lib/settings-search-count.mjs';
+import { settingsRailBots } from './lib/settings-rail-bots.mjs';
 import { settingsDevice } from './lib/settings-device.mjs';
+import { settingsOnline } from './lib/settings-online.mjs';
+import { copyNoClipboard } from './lib/copy-no-clipboard.mjs';
+import { whatsNew } from './lib/whats-new.mjs';
+import { whatsNewOutside } from './lib/whats-new-outside.mjs';
 import { settingsAgo } from './lib/settings-ago.mjs';
 import { PINNED_VERSION } from './lib/pinned-version.mjs';
 import { timeRows } from './lib/time-rows.mjs';
+import { timeRowsRollover } from './lib/time-rows-rollover.mjs';
+import { newLine } from './lib/new-line.mjs';
+import { newLineReadLive } from './lib/new-line-read-live.mjs';
+import { timeWords } from './lib/time-words.mjs';
 import { replyMarkdown } from './lib/reply-markdown.mjs';
+import { replyLinkParens } from './lib/reply-link-parens.mjs';
+import { replyLinkTitle } from './lib/reply-link-title.mjs';
+import { ownMessageLinks } from './lib/own-message-links.mjs';
+import { ownCodeBox } from './lib/own-code-box.mjs';
 import { replyTable } from './lib/reply-table.mjs';
+import { replyTableAlign } from './lib/reply-table-align.mjs';
+import { replyTablePipes } from './lib/reply-table-pipes.mjs';
+import { replyTableBr } from './lib/reply-table-br.mjs';
 import { replyHeadings } from './lib/reply-headings.mjs';
 import { replyDeepHeadings } from './lib/reply-deep-headings.mjs';
 import { replyQuote } from './lib/reply-quote.mjs';
+import { replyQuoteBlocks } from './lib/reply-quote-blocks.mjs';
+import { replyQuoteTight } from './lib/reply-quote-tight.mjs';
 import { replyEmphasis } from './lib/reply-emphasis.mjs';
+import { replyNestedMarks } from './lib/reply-nested-marks.mjs';
 import { replyNestedList } from './lib/reply-nested-list.mjs';
+import { replyListCode } from './lib/reply-list-code.mjs';
+import { replyListPara } from './lib/reply-list-para.mjs';
 import { replyTasks } from './lib/reply-tasks.mjs';
+import { findBar } from './lib/find-bar.mjs';
+import { findClose } from './lib/find-close.mjs';
+import { findReopen } from './lib/find-reopen.mjs';
+import { findNextKeys } from './lib/find-next-keys.mjs';
+import { findAcross } from './lib/find-across.mjs';
+import { findModal } from './lib/find-modal.mjs';
+import { messageKeys } from './lib/message-keys.mjs';
 import { copyCode } from './lib/copy-code.mjs';
+import { tableKeys } from './lib/table-keys.mjs';
+import { codeColours } from './lib/code-colours.mjs';
 import { touchCopy } from './lib/touch-copy.mjs';
 import { copyNoNames } from './lib/copy-no-names.mjs';
+import { quoteSelection } from './lib/quote-selection.mjs';
+import { messageActions } from './lib/message-actions.mjs';
+import { messageCopyFocus } from './lib/message-copy-focus.mjs';
 import { jumpLatest } from './lib/jump-latest.mjs';
 import { printAll } from './lib/print-all.mjs';
 import { lineOverJump } from './lib/line-over-jump.mjs';
@@ -128,67 +240,159 @@ import { fileNameSafe } from './lib/file-name-safe.mjs';
 import { sourceFiles } from './lib/source-files.mjs';
 import { waitingRows } from './lib/waiting-rows.mjs';
 import { openFiles } from './lib/open-files.mjs';
+import { textReader } from './lib/text-reader.mjs';
+import { readerLong } from './lib/reader-long.mjs';
+import { readerFind } from './lib/reader-find.mjs';
+import { readerCopy } from './lib/reader-copy.mjs';
 import { ownSessionDoors, ownSessionComposer, ownFleet } from './lib/own-session.mjs';
 import { fileBadId } from './lib/file-bad-id.mjs';
 import { fleetCursor } from './lib/fleet-cursor.mjs';
 import { fnShapes } from './lib/fn-shapes.mjs';
 import { unreachableLine } from './lib/unreachable-line.mjs';
+import { htmlError } from './lib/html-error.mjs';
 import { createShape } from './lib/create-shape.mjs';
+import { createComputer } from './lib/create-computer.mjs';
 import { uploadShape } from './lib/upload-shape.mjs';
 import { hostsUnread } from './lib/hosts-unread.mjs';
 import { pictureViewer, pictureTwice, pictureLongName, pictureNoName, pictureZoom } from './lib/picture-viewer.mjs';
 import { viewerChecker } from './lib/viewer-checker.mjs';
 import { viewerBroken } from './lib/viewer-broken.mjs';
+import { viewerCopy } from './lib/viewer-copy.mjs';
+import { viewerCopyRefused } from './lib/viewer-copy-refused.mjs';
+import { viewerPhoneName } from './lib/viewer-phone-name.mjs';
 import { zoomMiddle } from './lib/zoom-middle.mjs';
+import { viewerDragPan } from './lib/viewer-drag-pan.mjs';
+import { viewerKeyPan } from './lib/viewer-key-pan.mjs';
+import { viewerZoomSteps } from './lib/viewer-zoom-steps.mjs';
+import { viewerWheelZoom } from './lib/viewer-wheel-zoom.mjs';
 import { pictureName } from './lib/picture-name.mjs';
 import { waitingViewer } from './lib/waiting-viewer.mjs';
 import { removeFocus } from './lib/remove-focus.mjs';
+import { tileNames } from './lib/tile-names.mjs';
+import { tileDescription } from './lib/tile-description.mjs';
+import { removeUndo } from './lib/remove-undo.mjs';
 import { viewerEnds } from './lib/viewer-ends.mjs';
+import { viewerMarkup } from './lib/viewer-markup.mjs';
+import { markupUndoKeys } from './lib/markup-undo-keys.mjs';
+import { markupKept } from './lib/markup-kept.mjs';
+import { markupNoZoom } from './lib/markup-no-zoom.mjs';
 import { viewerAnnounce } from './lib/viewer-announce.mjs';
 import { waitingFileOpen } from './lib/waiting-file-open.mjs';
 import { dropAnywhere } from './lib/drop-anywhere.mjs';
+import { sendWhileReading } from './lib/send-while-reading.mjs';
+import { pictureShrink } from './lib/picture-shrink.mjs';
+import { svgPicture } from './lib/svg-picture.mjs';
+import { dropZone } from './lib/drop-zone.mjs';
+import { dropZoneCount } from './lib/drop-zone-count.mjs';
 import { pastePlain } from './lib/paste-plain.mjs';
 import { pasteCells } from './lib/paste-cells.mjs';
+import { pasteLong } from './lib/paste-long.mjs';
+import { pasteLongFull } from './lib/paste-long-full.mjs';
 import { libraryItems } from './lib/library-items.mjs';
+import { libraryCount } from './lib/library-count.mjs';
+import { librarySeenReload } from './lib/library-seen-reload.mjs';
+import { libraryZip } from './lib/library-zip.mjs';
+import { libraryZipFilter } from './lib/library-zip-filter.mjs';
+import { libraryZipProgress } from './lib/library-zip-progress.mjs';
+import { libraryZipFocus } from './lib/library-zip-focus.mjs';
 import { libraryArrows } from './lib/library-arrows.mjs';
+import { libraryReveal } from './lib/library-reveal.mjs';
+import { revealPhone } from './lib/reveal-phone.mjs';
+import { libraryLinks } from './lib/library-links.mjs';
+import { libraryLinkParens } from './lib/library-link-parens.mjs';
+import { libraryLinkMarks } from './lib/library-link-marks.mjs';
+import { libraryLinksCode } from './lib/library-links-code.mjs';
+import { libraryKinds } from './lib/library-kinds.mjs';
+import { libraryWhen } from './lib/library-when.mjs';
 import { shareCopy } from './lib/share-copy.mjs';
+import { saveMarkdown } from './lib/save-markdown.mjs';
+import { mobileCode } from './lib/mobile-code.mjs';
 import { shareStatus } from './lib/share-status.mjs';
 import { shareRich } from './lib/share-rich.mjs';
 import { headerThrough } from './lib/header-through.mjs';
 import { shareFallback } from './lib/share-fallback.mjs';
+import { shareSheet } from './lib/share-sheet.mjs';
 import { openWork } from './lib/open-work.mjs';
 import { openWorkRefs } from './lib/open-work-refs.mjs';
 import { openWorkOne } from './lib/open-work-one.mjs';
 import { openWorkMore } from './lib/open-work-more.mjs';
+import { openWorkCommits } from './lib/open-work-commits.mjs';
+import { openWorkLinks } from './lib/open-work-links.mjs';
+import { activityTurns } from './lib/activity-turns.mjs';
+import { activityTurnsMore } from './lib/activity-turns-more.mjs';
+import { turnsWhole } from './lib/turns-whole.mjs';
+import { turnsToolNames } from './lib/turns-tool-names.mjs';
+import { turnsWorking } from './lib/turns-working.mjs';
 import { streamReopen } from './lib/stream-reopen.mjs';
+import { streamReconnecting } from './lib/stream-reconnecting.mjs';
+import { reconnectMidReply } from './lib/reconnect-mid-reply.mjs';
+import { sendOrder } from './lib/send-order.mjs';
+import { askGoneAfterDrop } from './lib/ask-gone-after-drop.mjs';
 import { streamNotEvents } from './lib/stream-not-events.mjs';
 import { streamRetry } from './lib/stream-retry.mjs';
 import { computerWorking } from './lib/computer-working.mjs';
+import { computerWaiting } from './lib/computer-waiting.mjs';
 import { statusHidden } from './lib/status-hidden.mjs';
 import { suggestedHide } from './lib/suggested-hide.mjs';
+import { pickerAnchor } from './lib/picker-anchor.mjs';
+import { composerMenuAnchor } from './lib/composer-menu-anchor.mjs';
+import { suggestedRoutine } from './lib/suggested-routine.mjs';
 import { replyNotify } from './lib/reply-notify.mjs';
+import { settingsNotify } from './lib/settings-notify.mjs';
+import { settingsNotifyAsk } from './lib/settings-notify-ask.mjs';
 import { askNotifyFocus } from './lib/ask-notify-focus.mjs';
+import { askNotifyPlain } from './lib/ask-notify-plain.mjs';
 import { notifyCloseFocus } from './lib/notify-close-focus.mjs';
 import { voiceChat } from './lib/voice-chat.mjs';
 import { voiceChatVoice } from './lib/voice-chat-voice.mjs';
+import { speakHush } from './lib/speak-hush.mjs';
+import { speakLanguageVoice } from './lib/speak-language-voice.mjs';
 import { speakEmoji } from './lib/speak-emoji.mjs';
+import { speakAsk } from './lib/speak-ask.mjs';
 import { speakTable } from './lib/speak-table.mjs';
+import { speakLinks } from './lib/speak-links.mjs';
 import { botAddress } from './lib/bot-address.mjs';
 import { fleetFrames } from './lib/fleet-frames.mjs';
 import { fleetRetry } from './lib/fleet-retry.mjs';
 import { fleetNotEvents } from './lib/fleet-not-events.mjs';
 import { fleetWake } from './lib/fleet-wake.mjs';
+import { fleetDownLine } from './lib/fleet-down-line.mjs';
 import { fleetTabs } from './lib/fleet-tabs.mjs';
+import { tabsMute } from './lib/tabs-mute.mjs';
+import { tabsTheme } from './lib/tabs-theme.mjs';
 import { fleetOneRead } from './lib/fleet-one-read.mjs';
 import { askLetters } from './lib/ask-letters.mjs';
 import { answerBound } from './lib/answer-bound.mjs';
 import { askArrows } from './lib/ask-arrows.mjs';
 import { askMissing } from './lib/ask-missing.mjs';
+import { askHeader } from './lib/ask-header.mjs';
 import { askPlan } from './lib/ask-plan.mjs';
 import { askDetail } from './lib/ask-detail.mjs';
+import { askDiff } from './lib/ask-diff.mjs';
+import { askAnsweredCard } from './lib/ask-answered-card.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : null);
+// --only <ids>: run only these rules, the rest skipped (gate-fast, scripts/gate-fast.mjs, passes the rules a pull
+// request's changed files reach). An id is a rule file's name under scripts/lib (print-all) or a section's
+// inline:<name> (below, its `if (want(...))`); ids come comma or space separated, or one per line in a file.
+// What is not a rule (the stand-in, the setup sections) always runs. Without --only every rule runs, as before.
+const only = (() => {
+  if (!args.includes('--only')) return null;
+  const v = opt('only');
+  if (!v || v.startsWith('--')) { console.error('Behaviour: --only needs rule ids or a file of them'); process.exit(2); }
+  return new Set((existsSync(v) ? readFileSync(v, 'utf8') : v).split(/[\s,]+/).filter(Boolean));
+})();
+const seen = new Set(), skipped = new Set();
+let wanted = null; // the rule want() last let run, for retry()
+// Whether a rule runs. Under --only each rule that runs says so, so the log shows what ran.
+const want = (id) => {
+  seen.add(id);
+  if (only && !only.has(id)) { skipped.add(id); return false; }
+  if (only) console.log(`  · ${id}`);
+  wanted = id;
+  return true;
+};
 const freePort = () => new Promise((ok, no) => { const s = createServer().once('error', no).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 const APP_PORT = await freePort(), CHROME_PORT = await freePort();
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -204,12 +408,15 @@ async function until(fn, ms, what) {
 const kids = [];
 process.on('exit', () => { kids.forEach((k) => { try { k.kill('SIGTERM'); } catch {} }); try { rmSync(PROFILE, { recursive: true, force: true }); } catch {} });
 process.on('SIGINT', () => process.exit(130));
+// A cancelled CI job or a timeout wrapper sends SIGTERM: exit through the handler above too, so the app,
+// headless Chrome and its .cache profile go with it (Ctrl-C alone did before).
+process.on('SIGTERM', () => process.exit(143));
 
 // A stand-in Barkpark for the live page (/): it answers what loadChat asks (the computers, the
 // sessions, the per-account prefs that hold the bots) and keeps every write, so the rules can count them.
 // stub.sessions is every session Barkpark holds; its list answers fewer (below). stub.fail makes one
 // pref call fail: 'GET barkbot.bots' → 500; stub.failShow (session id, or '*' for every one → status) makes a session's own read fail. stub.to is the session each message or answer went to.
-const stub = { tokenId: 'tok-ours', failToken: 0, tokenReads: 0, failHosts: false, hostReads: 0, bodies: [], quiet: false, quietOpened: [], quietBytes: new Map(), noFolders: false, unsupported: false, prefs: new Map(), reads: 0, writes: [], opened: [], other: [], hosts: [], sessions: [], answers: [], choices: [], streams: [], rows: [], rowsBy: new Map(), fleet: null, stateBy: new Map(), fleets: [], fleetOpens: 0, refuseFleet: 0, fleetRefused: 0, jsonFleet: 0, fleetJsoned: 0, uploads: [], sent: [], pictures: new Map(), refused: [], noFiles: false, createDelay: 0, holdSend: false, heldSends: [], holdAnswer: false, heldAnswers: [], idem: new Map(), keyed: [], replays: 0, inUse: 0, reuseNext: false, holdTake: false, holdDrop: false, holdUpload: false, heldUploads: [], failUpload: 0, uploadFailures: 0, slowNew: false, slow: new Set(), readDelay: 0, failCreate: false, failSend: false, failedSends: [], dropAnswer: false, failApproval: 0, afterTake: null, deafNew: false, deaf: new Set(), refuseStreams: 0, streamRefusals: 0, holdHeaders: 0, headersHeld: 0, fail: new Map(), failShow: new Map(), hangPut: null, hung: [], readAs: new Map(), slowReads: 0, slowLists: 0, dropPatch: null, failAfterPatch: null, latePatch: null, holdShow: new Set(), heldShows: [], shown: [], fullReads: [], rowReads: [], made: [], to: [], readKeys: [] };
+const stub = { tokenId: 'tok-ours', failToken: 0, tokenReads: 0, failHosts: false, hostReads: 0, bodies: [], quiet: false, quietOpened: [], quietBytes: new Map(), noFolders: false, unsupported: false, prefs: new Map(), reads: 0, writes: [], opened: [], other: [], hosts: [], sessions: [], answers: [], choices: [], streams: [], rows: [], rowsBy: new Map(), fleet: null, stateBy: new Map(), fleets: [], fleetOpens: 0, refuseFleet: 0, fleetRefused: 0, jsonFleet: 0, fleetJsoned: 0, uploads: [], sent: [], pictures: new Map(), refused: [], noFiles: false, createDelay: 0, holdSend: false, heldSends: [], holdAnswer: false, heldAnswers: [], idem: new Map(), keyed: [], replays: 0, inUse: 0, reuseNext: false, holdTake: false, holdDrop: false, holdUpload: false, heldUploads: [], failUpload: 0, uploadFailures: 0, slowNew: false, slow: new Set(), readDelay: 0, failCreate: false, failSend: false, failedSends: [], dropAnswer: false, failApproval: 0, afterTake: null, deafNew: false, deaf: new Set(), refuseStreams: 0, streamRefusals: 0, holdHeaders: 0, headersHeld: 0, fail: new Map(), failShow: new Map(), hangPut: null, hung: [], readAs: new Map(), slowReads: 0, slowLists: 0, dropPatch: null, failAfterPatch: null, latePatch: null, holdShow: new Set(), heldShows: [], htmlShow: new Map(), shown: [], fullReads: [], rowReads: [], made: [], to: [], readKeys: [] };
 // What Barkpark writes as created_by for a session this token makes (`madeBy` names another).
 const OURS = `api_token:${stub.tokenId}`;
 // The stand-in's side of a conversation's event stream: say an event to every open page.
@@ -349,6 +556,8 @@ await new Promise((ok) => httpServer((req, res) => {
       // `holdShow`: a read of that session that Barkpark never answers (released by destroying it).
       if (stub.holdShow.has(id)) return void stub.heldShows.push(res);
       if (stub.failShow.has(id) || stub.failShow.has('*')) return json(stub.failShow.get(id) ?? stub.failShow.get('*'), { error: { code: 'internal', message: 'the stand-in fails this read' } });
+      // `htmlShow` (session id → status): a gateway in front of Barkpark answers its own HTML page, not JSON.
+      if (stub.htmlShow.has(id)) { res.writeHead(stub.htmlShow.get(id), { 'content-type': 'text/html' }); return res.end(`<html><body><h1>${stub.htmlShow.get(id)}</h1><p>nginx</p></body></html>`); }
       // Its stored rows after ?since= (rowsBy): none for no since or one past every row (NO_MESSAGES).
       const since = Number(new URL(req.url, 'http://stand-in').searchParams.get('since') ?? NaN);
       return x ? json(200, { archived_at: null, bot_folder: null, created_by: OURS, ...x, messages: (stub.rowsBy.get(id) ?? []).filter((r) => r.seq > since) }) : json(404, { error: { code: 'not_found', message: 'chat session not found' } });
@@ -484,8 +693,46 @@ const page = await connect(undefined, CHROME_PORT);
 const ev = (f, ...a) => page.evaluate(f, ...a);
 
 let failed = 0, ran = 0;
-const check = (rule, ok, detail) => { ran++; if (!ok) failed++; console.log(`${ok ? '  ✓' : '  ✗'} ${rule}${ok ? '' : `  ${JSON.stringify(detail)}`}`); };
-const precondition = (what, ok, detail) => { if (!ok) { console.error(`Behaviour: precondition failed, nothing measured: ${what} ${JSON.stringify(detail)}`); process.exit(1); } };
+// A rule file's run is an attempt (retry, below): its failed checks are held until it is known whether a
+// second run holds. A precondition that fails inside one ends that attempt, not the whole run.
+let attempt = null;
+class Unmet extends Error {}
+const flaky = [];
+const check = (rule, ok, detail) => { ran++; if (!ok) { if (attempt) attempt.fails.push(rule); else failed++; } console.log(`${ok ? '  ✓' : '  ✗'} ${rule}${ok ? '' : `  ${JSON.stringify(detail)}`}`); };
+const precondition = (what, ok, detail) => { if (ok) return; if (attempt) throw new Unmet(`${what} ${JSON.stringify(detail)}`); console.error(`Behaviour: precondition failed, nothing measured: ${what} ${JSON.stringify(detail)}`); process.exit(1); };
+// A rule file that loads its own page and fails (a check, a precondition or a throw), then holds when run
+// once more in the same run, is FLAKY: said in the log and the job summary, written to the flaky list
+// (--flaky <file>, default .cache/behaviour-flaky.json, kept by CI as the behaviour-flaky artifact for a
+// task to drain), and not a red. This holds for gate-a on main too. A rule that fails twice, or whose
+// second run checks less than its first, is a red: nothing that fails twice passes.
+async function retry(run) {
+  const id = wanted;
+  let first = null;
+  for (let n = 1; n <= 2; n++) {
+    const ran0 = ran;
+    attempt = { fails: [] };
+    let thrown = null;
+    try { await run(); } catch (e) { thrown = e; }
+    const { fails } = attempt, checked = ran - ran0;
+    attempt = null;
+    // A second run holds only if it checked at least as much as the first: one that stops short is no pass.
+    if (!thrown && !fails.length && (!first || checked >= first.checked)) {
+      if (first) { flaky.push({ rule: id, failed: first }); console.log(`  ~ FLAKY ${id}: failed (${first.join('; ')}), then held on a second run`); }
+      return;
+    }
+    if (n === 1) {
+      first = thrown ? [`${thrown instanceof Unmet ? 'precondition' : 'threw'}: ${thrown.message}`.slice(0, 300)] : [...fails];
+      first.checked = checked;
+      ran = ran0;
+      console.log(`  ↻ ${id}: ${first.length} failed; running it once more`);
+      continue;
+    }
+    if (thrown instanceof Unmet) { console.error(`Behaviour: precondition failed, nothing measured: ${thrown.message}`); process.exit(1); }
+    if (thrown) throw thrown;
+    if (!fails.length) { console.log(`  ✗ ${id}: its second run checked ${checked} of the first run's ${first.checked}`); failed++; return; }
+    failed += fails.length;
+  }
+}
 
 // Real input, as a person gives it.
 const mouse = (type, x, y) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
@@ -493,21 +740,24 @@ const click = async (x, y) => { await mouse('mouseMoved', x, y); await mouse('mo
 const KEYS = { Escape: [27, ''], Enter: [13, '\r'], Backspace: [8, ''], End: [35, ''], ArrowLeft: [37, ''], ArrowRight: [39, ''], ArrowDown: [40, ''], ArrowUp: [38, ''], Home: [36, ''] };
 const key = async (k) => { const [vk, text] = KEYS[k]; await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k, windowsVirtualKeyCode: vk, text }); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: vk }); await wait(30); };
 const type = async (t) => { await page.send('Input.insertText', { text: t }); await wait(30); };
+// The same, under a name the later text-file block (its own `type`) does not shadow: a rule run above that
+// block that passes `type` reads the block's const before it is set (a ReferenceError).
+const insertText = type;
 // The window's focus. CDP focus emulation flips document.hasFocus() and fires real window blur/focus.
 const windowFocus = async (on) => { await page.send('Emulation.setFocusEmulationEnabled', { enabled: on }); await wait(300); };
 
 // Loaded is not live: a cold dev server can take seconds more to hydrate (seen 2026-11-14: 3.4 s
 // after load on a first page), and a page read before React owns it fails on what it never ran.
 const hydrated = (what) => until(() => ev(() => { const a = document.querySelector('.app'); return document.readyState === 'complete' && !!a && Object.keys(a).some((k) => k.startsWith('__reactFiber$')); }), 30000, what);
-// Unsent words are kept in the browser (barkbot.draft.<bot id>): each open starts with none, so one
-// check's unsent words never wait in a later check's Prompt. reload() keeps them (words-reload.mjs).
+// Unsent words (barkbot.draft.<bot id>) and sent ones (barkbot.sent.<bot id>) are kept in the
+// browser, as are waiting pictures and files (IndexedDB barkbot-waiting) and the Library counts seen (barkbot.librarySeen.<bot id>) and each bot's seen time (barkbot.botSeen.<bot id>): each open starts with none, so one check's words or files never wait in a later check's Prompt. reloadPage() keeps them (words-reload.mjs, waiting-reload.mjs).
 async function open(url) {
-  await ev(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.draft.')) localStorage.removeItem(k); } catch {} }).catch(() => {});
+  await ev(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.draft.') || k.startsWith('barkbot.waiting.') || k.startsWith('barkbot.sent.') || k.startsWith('barkbot.seen.') || k.startsWith('barkbot.librarySeen.') || k.startsWith('barkbot.botSeen.')) localStorage.removeItem(k); } catch {} try { indexedDB.deleteDatabase('barkbot-waiting'); } catch {} }).catch(() => {});
   await page.send('Page.navigate', { url });
   await hydrated(url);
   await wait(500);
 }
-async function reload() {
+async function reloadPage() {
   await page.send('Page.reload', {});
   await wait(300);
   await hydrated('the reload');
@@ -676,128 +926,186 @@ check('renaming the second Twin leaves the first tile\'s label as it was', tw.ti
 
 // ── The overlays' keys and focus (traces/2026-11-09-keys.json, task-4d9930cf48ab41fb) ──────────
 console.log("Behaviour · the overlays' keys and focus (traces/2026-11-09-keys.json)");
-await overlayKeys({ check, precondition, ev, open, base, click, wait, until, windowFocus, page });
+if (want('overlay-keys')) await retry(() => overlayKeys({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
 
 // ── The details panel's close and open curve (traces/2026-11-08-feel-panel.json, task-aa111a74d3a95bb4) ──
 console.log("Behaviour · the details panel's close and open curve (traces/2026-11-08-feel-panel.json)");
-await panelCurve({ check, precondition, ev, open, base, click, wait, until, windowFocus });
+if (want('panel-curve')) await retry(() => panelCurve({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
 
 // ── With reduced motion asked for, the panel opens and closes at once (details.css's reduce block) ──
 console.log('Behaviour · with reduced motion the details panel opens and closes at once');
-await panelStill({ check, precondition, ev, open, base, until, page });
+if (want('panel-still')) await retry(() => panelStill({ check, precondition, ev, open, base, until, page }));
 
 // ── The rail's command-key hints (traces/2026-11-09-cmd-hints.json, task-22996e1edb3434d3) ──
 console.log("Behaviour · the rail's command-key hints (traces/2026-11-09-cmd-hints.json)");
-await cmdHints({ check, precondition, ev, open, base, wait, until, windowFocus, page });
+if (want('cmd-hints')) await retry(() => cmdHints({ check, precondition, ev, open, base, wait, until, windowFocus, page }));
 
 // ── New Bot hides the rest of the window (traces/2026-11-08-new-bot.json, task-1f469ccf6966e2fb) ──
 console.log('Behaviour · New Bot hides the rest of the window (traces/2026-11-08-new-bot.json)');
-await newBotHides({ check, precondition, ev, open, base, click, wait, until, windowFocus });
+if (want('new-bot-hides')) await retry(() => newBotHides({ check, precondition, ev, open, base, click, wait, until, windowFocus }));
 
 // ── Tab and Shift+Tab go round inside an open modal (lib/modal-tab.mjs) ──
 console.log('Behaviour · Tab and Shift+Tab go round inside an open modal');
-await modalTab({ check, precondition, ev, open, base, click, wait, until, windowFocus, page });
-await blankNames({ check, precondition, ev, open, base, click, key, type, wait, until, windowFocus });
+if (want('modal-tab')) await retry(() => modalTab({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
+if (want('blank-name')) await retry(() => blankNames({ check, precondition, ev, open, base, click, key, type, wait, until, windowFocus }));
 
 // ── A pick in the Voice chat card's pickers changes its row (task-d2fde20bf4539af1, item N4) ──
 console.log("Behaviour · a picker's pick changes its row");
-await pickerPick({ check, precondition, ev, open, base, click, wait, until, windowFocus, page });
+if (want('picker-pick')) await retry(() => pickerPick({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
 
 // ── The Voice row's button is named by its row and its value (lib/voice-name.mjs) ──
 console.log("Behaviour · the Voice row's button is named Voice and its value");
-await voiceName({ check, precondition, ev, open, base, click, wait, until, windowFocus, page });
+if (want('voice-name')) await retry(() => voiceName({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
 
 // ── A double-click or 0 on the Voice dialog's Speed slider puts it back to 1.0x (lib/speed-reset.mjs) ──
 console.log("Behaviour · a double-click or 0 on the Speed slider puts it back to 1.0x");
-await speedReset({ check, precondition, ev, open, base, click, wait, until, windowFocus, page });
+if (want('speed-reset')) await retry(() => speedReset({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
+
+// ── A press or drag on the Voice dialog's Speed track sets the speed the Voice row shows (lib/speed-track.mjs) ──
+console.log("Behaviour · a press or drag on the Speed track sets the speed");
+if (want('speed-track')) await retry(() => speedTrack({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
 
 // ── Page Up and Page Down move a screenful through the Language list (lib/language-page.mjs) ──
 console.log('Behaviour · Page Up and Page Down move a page through the Language list');
-await languagePage({ check, precondition, ev, open, base, click, wait, until, windowFocus, page });
+if (want('language-page')) await retry(() => languagePage({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
 
 // ── Arrow keys walk the Voice dialog's voices and pick one, as a radio group's do (lib/voice-arrows.mjs) ──
 console.log("Behaviour · arrows in the Voice dialog move through the voices and pick one");
-await voiceArrows({ check, precondition, ev, open, base, click, key, wait, until, windowFocus });
+if (want('voice-arrows')) await retry(() => voiceArrows({ check, precondition, ev, open, base, click, key, wait, until, windowFocus }));
+
+// ── Letters, Home and End in the Voice dialog move to and pick a voice (lib/voice-letters.mjs) ──
+console.log("Behaviour · letters, Home and End in the Voice dialog pick a voice");
+if (want('voice-letters')) await retry(() => voiceLetters({ check, precondition, ev, open, base, click, key, wait, until, windowFocus, page }));
 
 // ── The avatar pencil stays lit while the avatar editor is open (oracle-edit-avatar) ──
 console.log('Behaviour · the avatar pencil follows the open editor (oracle-edit-avatar)');
-await avatarPencil({ check, precondition, ev, open, base, click, wait, until, windowFocus, page });
+if (want('avatar-pencil')) await retry(() => avatarPencil({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
 
 // ── Each avatar editor tab shows its own panel; Bot brings the shapes back (lib/avatar-tabs.mjs) ──
 console.log('Behaviour · the avatar editor shows a panel per tab');
-await avatarTabs({ check, precondition, ev, open, base, until, wait });
+if (want('avatar-tabs')) await retry(() => avatarTabs({ check, precondition, ev, open, base, until, wait }));
+
+// ── The avatar editor's tabs answer Left, Right, Home and End and keep one Tab stop (lib/avatar-tab-keys.mjs) ──
+console.log('Behaviour · the avatar editor tabs answer the arrow keys');
+if (want('avatar-tab-keys')) await retry(() => avatarTabKeys({ check, precondition, ev, open, base, until, wait, key }));
 
 // ── Enter on Edit Bot avatar puts the focus on the editor's picked shape; Escape gives it back (lib/avatar-focus.mjs) ──
 console.log("Behaviour · opening the avatar editor from the keyboard focuses the bot's picked shape");
-await avatarFocus({ check, precondition, ev, open, base, until, key });
-await looksGroups({ check, precondition, ev, open, base, until });
+if (want('avatar-focus')) await retry(() => avatarFocus({ check, precondition, ev, open, base, until, key }));
+if (want('looks-groups')) await retry(() => looksGroups({ check, precondition, ev, open, base, until }));
 
 // ── Arrow keys walk the character shapes and colours and pick them (lib/looks-arrows.mjs) ──
 console.log('Behaviour · arrows in Create new Bot walk the character shapes and colours');
-await looksArrows({ check, precondition, ev, open, base, until, key, wait });
+if (want('looks-arrows')) await retry(() => looksArrows({ check, precondition, ev, open, base, until, key, wait }));
 
 // ── Library's header shows Search, Activity's does not (oracle-library 1.3.0) ──
 console.log("Behaviour · Library's Search shows on its tab only (oracle-library)");
-await librarySearch({ check, precondition, ev, open, base, until, click, key, type });
+if (want('library-search')) await retry(() => librarySearch({ check, precondition, ev, open, base, until, click, key, type }));
 
 // ── Left and Right move between the details panel's tabs, as a tab list's keys do (lib/details-tabs.mjs) ──
 console.log("Behaviour · Left and Right move between the details panel's Activity and Library tabs");
-await detailsTabs({ check, precondition, ev, open, base, until, key });
+if (want('details-tabs')) await retry(() => detailsTabs({ check, precondition, ev, open, base, until, key }));
 
 // ── Escape closes the details panel; the pill reopens it (Grok 1.0.3, parity/items/C1.json) ──
 console.log('Behaviour · Escape closes the details panel; the pill reopens it');
-await panelEscape({ check, precondition, ev, open, base, until, key, wait });
+if (want('panel-escape')) await retry(() => panelEscape({ check, precondition, ev, open, base, until, key, wait }));
+
+// ── Command+\ opens and closes the details panel wherever the focus is (lib/panel-toggle-key.mjs) ──
+console.log('Behaviour · Command+\\ opens and closes the details panel');
+if (want('panel-toggle-key')) await retry(() => panelToggleKey({ check, precondition, ev, open, base, until, wait, page }));
 
 // ── Closing the panel from inside it puts the focus on the name pill (lib/panel-focus.mjs) ──
 console.log("Behaviour · closing the details panel from inside it focuses the bot's name pill");
-await panelFocus({ check, precondition, ev, open, base, until, key, wait });
+if (want('panel-focus')) await retry(() => panelFocus({ check, precondition, ev, open, base, until, key, wait }));
 
 // ── Settings opens from Command+comma and from the Bot's computer card (items F4, F13, F14) ──
 console.log("Behaviour · Settings opens from Command+comma and from the Bot's computer card");
-await settingsOpens({ check, precondition, ev, open, base, until, key, wait, page });
+if (want('settings-opens')) await retry(() => settingsOpens({ check, precondition, ev, open, base, until, key, wait, page }));
+
+// ── Command+/ opens Keyboard shortcuts; / typed in Prompt stays there (lib/shortcut-sheet.mjs) ──
+console.log('Behaviour · Command+/ opens the Keyboard shortcuts sheet');
+if (want('shortcut-sheet')) await retry(() => shortcutSheet({ check, precondition, ev, open, base, until, key, wait, page }));
+
+// ── The account menu's Support opens a submenu whose Report a problem files a prefilled issue (lib/account-support.mjs) ──
+console.log("Behaviour · Support in the account menu opens Report a problem and Copy version");
+if (want('account-support')) await retry(() => accountSupport({ check, precondition, ev, open, base, until, key, wait, version: PINNED_VERSION }));
 
 // ── Settings > Permissions' Open apps opens Connect apps (lib/settings-open-apps.mjs) ──
 console.log("Behaviour · Settings > Permissions' Open apps opens Connect apps");
-await settingsOpenApps({ check, precondition, ev, open, base, until, key, wait, page });
+if (want('settings-open-apps')) await retry(() => settingsOpenApps({ check, precondition, ev, open, base, until, key, wait, page }));
 
 // ── Settings' Vault and Usage & billing show their own heading and a not-in-BarkBot-yet line ──
 console.log("Behaviour · Settings' Vault and Usage & billing show their own heading and a plain line");
-await settingsEmpty({ check, precondition, ev, open, base, until, key, wait, page });
+if (want('settings-empty')) await retry(() => settingsEmpty({ check, precondition, ev, open, base, until, key, wait, page }));
+
+// ── Settings > Computer's Update and Reset say under their row they are not in BarkBot yet (lib/settings-computer-not-yet.mjs) ──
+console.log("Behaviour · a press on Reset or Update in Settings > Computer says under its row it is not in BarkBot yet");
+if (want('settings-computer-not-yet')) await retry(() => settingsComputerNotYet({ check, precondition, ev, open, base, until, wait }));
+
+// ── The account menu's Weekly usage, Upgrade plan, Add account and Log out say they are not in BarkBot yet (lib/account-rows.mjs) ──
+console.log("Behaviour · Log out and Weekly usage in the account menu say they are not in BarkBot yet, the menu still open");
+if (want('account-rows')) await retry(() => accountRows({ check, precondition, ev, open, base, until, key, wait }));
+
+// ── On a window smaller than 900 x 666 Settings, Connect apps and Create new Bot keep inside it, Close reachable (lib/views-small.mjs) ──
+console.log('Behaviour · at 640x520 Settings, Connect apps and Create new Bot fit the window with Close inside it');
+if (want('views-small')) await retry(() => viewsSmall({ check, precondition, ev, open, base, until, wait, page }));
+
+// ── On a phone Create new Bot and Get mobile fit the screen, Close, Create and Done in reach (lib/dialogs-phone.mjs) ──
+console.log('Behaviour · at 375x667 Create new Bot and at 667x375 Get mobile fit the window, Close, Create and Done inside it');
+if (want('dialogs-phone')) await retry(() => dialogsPhone({ check, precondition, ev, open, base, until, wait, page }));
 
 // ── Settings' sidebar answers Up, Down, Home and End and keeps one Tab stop (lib/settings-arrows.mjs) ──
 console.log("Behaviour · Settings' sidebar sections answer Up, Down, Home and End");
-await settingsArrows({ check, precondition, ev, open, base, until, key, wait, page });
+if (want('settings-arrows')) await retry(() => settingsArrows({ check, precondition, ev, open, base, until, key, wait, page }));
+
+// ── Settings reopens on the section it was left on until a reload (lib/settings-last.mjs) ──
+console.log('Behaviour · Settings reopens on the section it was left on, until a reload');
+if (want('settings-last')) await retry(() => settingsLast({ check, precondition, ev, open, base, until, key, wait, page }));
 
 // ── In forced colours, switches show their state, picks are outlined and bubbles keep an edge (lib/forced-colors.mjs) ──
 console.log('Behaviour · switches, picks and the conversation stay visible in forced-colours mode');
-await forcedColors({ check, precondition, ev, open, base, until, wait, page });
+if (want('forced-colors')) await retry(() => forcedColors({ check, precondition, ev, open, base, until, wait, page }));
 
 // ── Escape and Command+comma still work while a bot's chat preview is up (tips.tsx Preview) ──
 console.log("Behaviour · Escape and Command+comma work while a bot's chat preview is up");
-await previewKeys({ check, precondition, ev, open, base, until, key, wait, page, mouse });
+if (want('preview-keys')) await retry(() => previewKeys({ check, precondition, ev, open, base, until, key, wait, page, mouse }));
 
 // ── Tooltips show while the keyboard has their control, not only under the pointer (lib/focus-tips.mjs) ──
 console.log('Behaviour · Tab to a rail or composer control shows its tooltip');
-await focusTips({ check, precondition, ev, open, base, click, wait, until, windowFocus, page });
-await tipEscape({ check, precondition, ev, open, base, wait, until, key, windowFocus, page });
+if (want('focus-tips')) await retry(() => focusTips({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
+if (want('tip-escape')) await retry(() => tipEscape({ check, precondition, ev, open, base, wait, until, key, windowFocus, page }));
 
 // ── Connect apps: the search and a category narrow the apps shown (oracle-connect-apps) ──
 console.log('Behaviour · Connect apps search and categories narrow the list (oracle-connect-apps)');
-await connectFilter({ check, precondition, ev, open, base, until, key, type });
+if (want('connect-filter')) await retry(() => connectFilter({ check, precondition, ev, open, base, until, key, type }));
+console.log('Behaviour · a Connect apps search with nothing in the picked category offers its matches in All: Show 2 in All');
+if (want('connect-elsewhere')) await retry(() => connectElsewhere({ check, precondition, ev, open, base, until, type }));
+console.log('Behaviour · Connect apps tells a screen reader how many apps are left: 1 app for slack, No apps match for zzz');
+if (want('connect-count')) await retry(() => connectCount({ check, precondition, ev, open, base, until, type, wait }));
 console.log('Behaviour · Connect apps search also reads an app\'s category: mac lists This Mac\'s apps');
-await connectCategorySearch({ check, precondition, ev, open, base, until, type });
+if (want('connect-category-search')) await retry(() => connectCategorySearch({ check, precondition, ev, open, base, until, type }));
+console.log('Behaviour · Connect apps search matches each word in any order: cal google lists Google Calendar');
+if (want('connect-words')) await retry(() => connectWords({ check, precondition, ev, open, base, until, type }));
 console.log('Behaviour · Connect apps categories: one Tab stop, arrows, Home and End walk and press them');
-await connectCats({ check, precondition, ev, open, base, until, key, windowFocus });
+if (want('connect-cats')) await retry(() => connectCats({ check, precondition, ev, open, base, until, key, windowFocus }));
 console.log('Behaviour · Escape in Connect apps search empties it first; a second Escape closes the view');
-await connectEscape({ check, precondition, ev, open, base, click, until, key, type, wait, windowFocus });
+if (want('connect-escape')) await retry(() => connectEscape({ check, precondition, ev, open, base, click, until, key, type, wait, windowFocus }));
+console.log('Behaviour · a press on Connect or Open in Connect apps says in its row that connecting is not in BarkBot yet');
+if (want('connect-not-yet')) await retry(() => connectNotYet({ check, precondition, ev, open, base, until }));
+console.log('Behaviour · a press on View all, More or Your plugins in Connect apps says on the title row that it is not in BarkBot yet');
+if (want('connect-not-yet-more')) await retry(() => connectNotYetMore({ check, precondition, ev, open, base, until }));
 
 // ── Below 800 no panel is drawn; a press still opens it (oracle-main-720, -790, -800 on 1.3.0) ──
 console.log('Behaviour · below 800 the panel is not drawn until pressed open (oracle-main-720)');
-await panelNarrow({ check, precondition, ev, open, base, click, wait, until, page });
+if (want('panel-narrow')) await retry(() => panelNarrow({ check, precondition, ev, open, base, click, wait, until, page }));
+console.log('Behaviour · under 600 the opened panel is a full-width sheet with Close (a phone)');
+if (want('panel-phone')) await retry(() => panelPhone({ check, precondition, ev, open, base, click, wait, until, page }));
+console.log('Behaviour · on a phone the app is as tall as the visible screen and the composer stays on it');
+if (want('phone-height')) await retry(() => phoneHeight({ check, precondition, ev, open, base, until, wait, page }));
 
 // ── A control that says it opens something opens it (aria-haspopup, task-b4c296c9fce46e06) ──
 console.log('Behaviour · every aria-haspopup control opens what it names');
-await popupOpens({ check, precondition, ev, open, base, click, key, wait, until });
+if (want('popup-opens')) await retry(() => popupOpens({ check, precondition, ev, open, base, click, key, wait, until, page }));
 
 // ── Rename persists: the live page (/) saves the name to Barkpark (task-c3e0bc88ce28833d) ─────
 // Grok keeps a renamed bot's name across a restart. Ours saves it as a Barkpark pref on Enter or
@@ -965,7 +1273,7 @@ else {
   s = await showing('Legacy Name');
   check('one failed read of today\'s name writes nothing and says so; the next load, whose read works, moves the bot in with that name (control: the first load showed BarkBot)', failedRead.header === 'BarkBot' && failedRead.writes.length === 0 && /could not be read/.test(failedRead.alert ?? '') && s.header === 'Legacy Name' && stub.prefs.get(KEY)?.name === 'Legacy Name' && ids().join() === main, { failedRead, header: s.header, record: stub.prefs.get(KEY), ids: ids() });
   // A prefs answer that is not that key's answer is a failed read too: no default saved over the name (prefs-shape.mjs).
-  await prefsShape({ check, stub, freshStore, showing, alertLine, since, KEY, ids, main, restore: 'Legacy Name' });
+  if (want('prefs-shape')) await prefsShape({ check, stub, freshStore, showing, alertLine, since, KEY, ids, main, restore: 'Legacy Name' });
 
   stub.fail.set('GET barkbot.bots', 500); w0 = stub.writes.length;
   let status = (await fetch(`${base}/`)).status;
@@ -1006,16 +1314,22 @@ else {
   // Ten bots on the live rail: Meta held shows hints on the first nine only (cmd-hints.mjs).
   stub.prefs.set('barkbot.bots', { ids: [main, ...many.slice(0, 9)] });
   await showing('Kept Name');
-  await cmdHintsTen({ check, precondition, ev, wait, windowFocus, page });
+  if (want('cmd-hints')) await cmdHintsTen({ check, precondition, ev, wait, windowFocus, page });
   // Fourteen bots in a 720-tall window: the list scrolls and the foot stays on screen; three draw as captured (rail-many.mjs).
-  await railMany({ check, precondition, ev, wait, until, page, show: async (n) => { stub.prefs.set('barkbot.bots', { ids: [main, ...many.slice(0, n - 1)] }); await showing('Kept Name'); } });
+  if (want('rail-many')) await railMany({ check, precondition, ev, wait, until, page, show: async (n) => { stub.prefs.set('barkbot.bots', { ids: [main, ...many.slice(0, n - 1)] }); await showing('Kept Name'); } });
+  // A 390-wide phone: the rail is a drawer behind the Bots button and the transcript spans the window (rail-phone.mjs).
+  if (want('rail-phone')) await railPhone({ check, precondition, ev, wait, until, page, click, show: async (n) => { stub.prefs.set('barkbot.bots', { ids: [main, ...many.slice(0, n - 1)] }); await showing('Kept Name'); } });
+  // Show in rail off in Settings > General takes a bot's tile out and ⌘ digits skip it, through a reload (rail-hide.mjs).
+  if (want('rail-hide')) await railHide({ check, precondition, ev, wait, until, page, show: async (n) => { stub.prefs.set('barkbot.bots', { ids: [main, ...many.slice(0, n - 1)] }); await showing('Kept Name'); } });
+  // A hidden bot opened with ⌘K keeps a tile labelled ', Hidden', current and the Tab stop, until another bot is picked (rail-hidden-open.mjs).
+  if (want('rail-hidden-open')) await retry(() => railHiddenOpen({ check, precondition, ev, wait, until, page, show: async (n) => { stub.prefs.set('barkbot.bots', { ids: [main, ...many.slice(0, n - 1)] }); await showing('Kept Name'); } }));
   // A 120-character bot name: the pill stops short of Share and the name ends in an ellipsis (pill-long-name.mjs).
   const mainRecord = stub.prefs.get(KEY);
   stub.prefs.set('barkbot.bots', { ids: [main] });
-  await pillLongName({ check, precondition, ev, wait, page, show: async (name) => { stub.prefs.set(KEY, { ...mainRecord, name }); await showing(name); } });
+  if (want('pill-long-name')) await pillLongName({ check, precondition, ev, wait, page, show: async (name) => { stub.prefs.set(KEY, { ...mainRecord, name }); await showing(name); } });
   stub.prefs.set(KEY, mainRecord);
   // Forty bots, every read held 150 ms: their records are read at most 8 at a time, in rail order (rail-reads.mjs).
-  await railReads({ check, precondition, wait, until, live, stub, ids: [main, ...many], names: (i) => (i === 0 ? 'Kept Name, Main Bot' : `Bot ${i - 1}`), load: async (list) => { stub.prefs.set('barkbot.bots', { ids: list }); await showing('Kept Name'); } });
+  if (want('rail-reads')) await railReads({ check, precondition, wait, until, live, stub, ids: [main, ...many], names: (i) => (i === 0 ? 'Kept Name, Main Bot' : `Bot ${i - 1}`), load: async (list) => { stub.prefs.set('barkbot.bots', { ids: list }); await showing('Kept Name'); } });
   stub.sessions = []; freshStore(); stub.fail.clear(); stub.sent = []; stub.to = []; stub.made = []; stub.shown = []; stub.bodies = [];
 
   // The bot's computer stops and comes back while the page is open (seen live 2026-11-11: a
@@ -1106,10 +1420,15 @@ else {
   check('a Create whose list add fails says so in the dialog, makes no Barkpark conversation, and leaves no record behind', /not made/.test(tc.line ?? '') && tc.open && tc.made.length === 0 && tc.keys === 0 && tc.writes.some((w) => w.method === 'DELETE'), tc);
   const odd = await ev(async (id) => { const m = await import('/src/chat/api.ts'); const out = []; for (const d of [{ name: 'Odd', shape: '<svg onload=x>' }, { name: 'Odd', colour: 'url(javascript:x)' }]) { try { await m.createBot({ data: d }); out.push('made'); } catch (e) { out.push(String(e?.message ?? e)); } } return out; });
   check('Create refuses a shape or colour that is not one of the dialog\'s own, and writes nothing', odd.length === 2 && odd.every((x) => x !== 'made') && ![...stub.prefs].some(([k, v]) => k.startsWith('barkbot.bot.') && v?.name === 'Odd'), { odd });
-  await createLost({ check, ev, stub, ids, live, until, wait, key, openDialog, typeName, press, failLine, dialog });
-  await enterCreates({ check, ev, stub, ids, until, wait, key, openDialog, typeName, dialog });
-  await newBotDraft({ check, precondition, ev, stub, until, wait, key, openDialog, typeName, press, dialog });
-  await quietStream({ check, stub, ev, page, live, until, wait, key, openDialog, typeName, press });
+  if (want('create-lost')) await createLost({ check, ev, stub, ids, live, until, wait, key, openDialog, typeName, press, failLine, dialog });
+  if (want('create-once')) await enterCreates({ check, ev, stub, ids, until, wait, key, openDialog, typeName, dialog });
+  // Create new Bot names its computer, and says when it is unreachable now (create-computer.mjs).
+  if (want('create-computer')) await createComputer({ check, precondition, ev, stub, host, ids, until, wait, key, openDialog, typeName, press, dialog });
+  if (want('new-bot-draft')) await newBotDraft({ check, precondition, ev, stub, until, wait, key, openDialog, typeName, press, dialog });
+  if (want('create-first')) await createFirst({ check, precondition, ev, stub, page, live, until, wait, key, openDialog, typeName, press, dialog, reload: reloadPage });
+  // Connect apps' Bot templates: a pick fills Create new Bot, and Create sends its First message (bot-templates.mjs).
+  if (want('bot-templates')) await retry(() => botTemplates({ check, precondition, ev, stub, open, base, live, click, until, wait, key, press, dialog }));
+  if (want('quiet-stream')) await quietStream({ check, stub, ev, page, live, until, wait, key, openDialog, typeName, press });
   // A made bot's folder comes from its id: an id that gives none makes no conversation (never the
   // shared root in its place); upper-case hex is read as lower.
   const folderMade0 = stub.made.length;
@@ -1161,8 +1480,8 @@ else {
     check('a seeded id whose record is there, off the list, is passed over: Create takes the next, and that record is untouched', t.id === C && JSON.stringify(stub.prefs.get(`barkbot.bot.${O}`)) === JSON.stringify(orphan) && !t.writes.includes(`PUT barkbot.bot.${O}`), { ...t, orphan: stub.prefs.get(`barkbot.bot.${O}`) });
     rmSync(MINT, { force: true }); freshStore();
   }
-  await retryAdopt({ check, stub, ev, ids, freshStore, rec, HOST_ID });
-  await createOnce({ check, ev, stub, freshStore, showing, alertLine, rec, session, ids, botPuts, HOST_ID, S1, KEY, MINT });
+  if (want('retry-adopt')) await retryAdopt({ check, stub, ev, ids, freshStore, rec, HOST_ID });
+  if (want('create-once')) await createOnce({ check, ev, stub, freshStore, showing, alertLine, rec, session, ids, botPuts, HOST_ID, S1, KEY, MINT });
   // A bot already listed when today's bot has not moved in yet: today's bot still moves in.
   const OTHER = '9d2a3b4c-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
   freshStore({ name: 'Legacy Name' }); stub.sessions = [session(S1)];
@@ -1284,70 +1603,162 @@ else {
   check("Bea works while Ada is open: only Bea's tile says Working, then, with no focus, only Bea's says Unread activity", JSON.stringify(during) === JSON.stringify(['BarkBot, Main Bot', 'Ada', 'Bea, Working']) && JSON.stringify(after) === JSON.stringify(['BarkBot, Main Bot', 'Ada', 'Bea, Unread activity']) && (await live()).header === 'Ada', { during, after });
   await windowFocus(true);
   check('control: the window getting focus clears the dot', JSON.stringify(await labels()) === JSON.stringify(['BarkBot, Main Bot', 'Ada', 'Bea']), await labels());
-  await railMain({ check, ev, mainName: 'BarkBot', pinned: ['Ada', 'Bea'], open: 'Ada' });
+  if (want('rail-main')) await retry(() => railMain({ check, ev, mainName: 'BarkBot', pinned: ['Ada', 'Bea'], open: 'Ada' }));
+  // Ada: send, a reply heard live, its rows stored; Bea and back: no New line. Control: a reply stored while on Bea gets it (new-line-read-live.mjs).
+  if (want('new-line-read-live')) await retry(() => newLineReadLive({ check, precondition, ev, open, base, click, key, page, say, until, wait, live, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', text: 'bananas' } }));
   // The tab names the open bot and counts the others with unread replies (tab-title.mjs).
-  await tabTitle({ check, precondition, ev, open, base, until, wait, windowFocus, flip, live, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } });
+  if (want('tab-title')) await retry(() => tabTitle({ check, precondition, ev, open, base, until, wait, windowFocus, flip, live, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
+  // Bea's fleet flips to blocked while Ada is open: the tab reads '(1) Ada · BarkBot', idle takes it back; no count before (tab-title-waiting.mjs).
+  if (want('tab-title-waiting')) await retry(() => tabTitleWaiting({ check, precondition, ev, open, base, until, wait, flip, live, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
+  // Bea's fleet flips to blocked while Ada is open: her tile reads 'Bea, Waiting for you', one alert with no focus, idle clears it; Ada blocked on her own page adds nothing (rail-waiting.mjs).
+  if (want('rail-waiting')) await retry(() => railWaiting({ check, precondition, ev, open, base, until, wait, live, flip, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
+  // Bea hidden from the rail and blocked: the account button shows the waiting mark, 'Waiting for you in a hidden bot', idle takes it away; Bea shown marks her own tile instead (rail-hidden-waiting.mjs).
+  if (want('rail-hidden-waiting')) await retry(() => railHiddenWaiting({ check, precondition, ev, open, base, until, wait, live, flip, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
+  // The tab's icon is BarkBot's own, and gains a dot while another bot has a reply not yet read (tab-icon.mjs).
+  if (want('tab-icon')) await retry(() => tabIcon({ check, precondition, ev, open, base, until, wait, windowFocus, flip, live, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
+  // Ada, then Bea, opened; a later reply row for Ada: a reload on Bea shows Ada's dot and '(1) Bea · BarkBot', opening Ada clears it; no new row, no dot (unread-reload.mjs).
+  if (want('unread-reload')) await retry(() => unreadReload({ check, precondition, ev, open, reload: reloadPage, base, until, wait, windowFocus, live, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
+  // Twenty bots, Bea the last: her reply while the window has no focus raises Unread below at the list's foot, and a press brings her tile into view (rail-unread-edge.mjs).
+  const edgeKept = stub.prefs.get('barkbot.bots'), crowd = many.slice(0, 17);
+  crowd.forEach((id, i) => stub.prefs.set(`barkbot.bot.${id}`, rec(`Bot ${i}`, HOST_ID, null)));
+  if (want('rail-unread-edge')) await retry(() => railUnreadEdge({ check, precondition, ev, until, wait, windowFocus, flip, page, first: { name: 'Ada' }, last: { name: 'Bea', session: SB },
+    load: async (more) => {
+      stub.prefs.set('barkbot.bots', { ids: more ? [ADA, ...crowd, BEA, ...edgeKept.ids.filter((x) => x !== ADA && x !== BEA)] : edgeKept.ids });
+      await open(`${base}/?bot=${ADA}`);
+      await until(async () => { const l = await live(); return l.header === 'Ada' && l.tiles.some((t) => t.startsWith('Bea')); }, 15000, "Ada's page with Bea's tile").catch(() => {});
+      await wait(300);
+    } }));
+  crowd.forEach((id) => stub.prefs.delete(`barkbot.bot.${id}`)); stub.prefs.set('barkbot.bots', edgeKept);
+  // Fourteen bots, Bea the last, flipped to blocked: Waiting below at the list's foot, a press brings her tile into view; idle, no pill (rail-waiting-edge.mjs).
+  if (want('rail-waiting-edge')) await retry(() => railWaitingEdge({ check, precondition, ev, open, base, until, wait, live, flip, page, stub, rec, host: HOST_ID, crowd: many.slice(0, 11), first: { name: 'Ada', id: ADA }, last: { name: 'Bea', id: BEA, session: SB } }));
+  // Fourteen bots: Ada's tile menu closes when a wheel of 120 scrolls the list under it; reopened, r moves to Rename; no scroll, it stays and x moves nothing (tile-menu-scroll.mjs).
+  if (want('tile-menu-scroll')) await retry(() => tileMenuScroll({ check, precondition, ev, open, base, until, wait, live, key, page, stub, rec, host: HOST_ID, crowd: many.slice(0, 11), first: { name: 'Ada', id: ADA }, last: { name: 'Bea', id: BEA } }));
   // Bea's record holds the looks Create stores (a blue heart): her tile, pill and avatar draw them after a reload; Ada has none (bot-looks.mjs).
   const beaRec = stub.prefs.get(`barkbot.bot.${BEA}`);
   stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, shape: 'heart', colour: 'Blue' });
-  await botLooks({ check, precondition, ev, open, base, until, wait, id: BEA, name: 'Bea', mainName: 'BarkBot', plain: 'Ada' });
+  if (want('bot-looks')) await retry(() => botLooks({ check, precondition, ev, open, base, until, wait, id: BEA, name: 'Bea', mainName: 'BarkBot', plain: 'Ada' }));
   // Hovering Bea's tile shows her preview with the blue heart for a face; Ada's keeps the plain face (preview-face.mjs).
-  await previewFace({ check, ev, mouse, wait, until, tileOf, name: 'Bea', plain: 'Ada' });
+  if (want('preview-face')) await previewFace({ check, ev, mouse, wait, until, tileOf, name: 'Bea', plain: 'Ada' });
   stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
   // With Bea's record holding Red, Settings on her page draws its on switches red; Ada, with no colour, keeps the blue (accent-colour.mjs).
   const keptPrefs = stub.prefs.get('barkbot.settings');
   stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, colour: 'Red' }); stub.prefs.set('barkbot.settings', { ...(keptPrefs ?? {}), sendWithCmdEnter: true });
-  await accentColour({ check, precondition, ev, open, base, until, wait, click, key, id: BEA, name: 'Bea', plainId: ADA, plain: 'Ada' });
+  if (want('accent-colour')) await retry(() => accentColour({ check, precondition, ev, open, base, until, wait, click, key, id: BEA, name: 'Bea', plainId: ADA, plain: 'Ada' }));
   if (keptPrefs === undefined) stub.prefs.delete('barkbot.settings'); else stub.prefs.set('barkbot.settings', keptPrefs);
   stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
   // Picking Blue in Bea's avatar editor writes one PATCH set colour, and a reload opens it on Blue; opening and closing it writes nothing (avatar-save.mjs).
-  await avatarSave({ check, precondition, ev, open, base, until, wait, click, writes: () => stub.writes, id: BEA, name: 'Bea' });
+  if (want('avatar-save')) await retry(() => avatarSave({ check, precondition, ev, open, base, until, wait, click, writes: () => stub.writes, id: BEA, name: 'Bea' }));
+  stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
+  // Bea as an orange heart: pick Star then Red, Undo twice puts the orange heart back and saves it; Command+Z undoes Reset in one step (avatar-undo.mjs).
+  stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, shape: 'heart', colour: 'Orange' });
+  if (want('avatar-undo')) await retry(() => avatarUndo({ check, precondition, ev, open, base, until, wait, click, writes: () => stub.writes, id: BEA, name: 'Bea' }));
   stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
   // Hovering Bea's tile shows her stored last reply in plain words; the Main Bot has no conversation, so no line; a turn Bea ends in the background shows its new reply, and a pick reads no preview again (rail-preview.mjs).
   const beaRows = stub.rowsBy.get(SB), marked = '**Here** are the `bananas`.';
   stub.rowsBy.set(SB, [beaRows[0], { ...beaRows[1], source_markdown: marked }]);
   await open(`${base}/?bot=${ADA}`); await until(async () => (await live()).header === 'Ada', 15000, "Ada's page").catch(() => {});
-  await railPreview({ check, precondition, ev, mouse, click, wait, until, tileOf, live, flip, stub, second: { name: 'Bea', id: BEA, session: SB, line: 'Here are the bananas.', stored: marked }, none: 'BarkBot' });
+  if (want('rail-preview')) await railPreview({ check, precondition, ev, mouse, click, wait, until, tileOf, live, flip, stub, second: { name: 'Bea', id: BEA, session: SB, line: 'Here are the bananas.', stored: marked }, none: 'BarkBot' });
+  // Bea's last row written 5 min ago, Ada open: her card says 5 min ago after her name; working, it reads Working...; idle again, her line (preview-when.mjs).
+  if (want('preview-when')) await retry(() => previewWhen({ check, precondition, ev, open, base, mouse, wait, until, tileOf, live, flip, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB, line: 'Here are the bananas.' } }));
+  // Bea's fleet flips to blocked while Ada is open: her card reads Waiting for you in place of her line; idle (and before), her line (preview-waiting.mjs).
+  if (want('preview-waiting')) await retry(() => previewWaiting({ check, precondition, ev, open, base, mouse, wait, until, tileOf, live, flip, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB, line: 'Here are the bananas.' } }));
   // A repeat preview of a 60-row conversation asks only for its newest rows (preview-tail.mjs).
-  await previewTail({ check, precondition, ev, stub, session: SB });
+  if (want('preview-tail')) await previewTail({ check, precondition, ev, stub, session: SB });
   // A 20,000-character last reply answers a preview line of 200 characters and an ellipsis, an emoji at the cut whole; a 150-character one comes back whole (preview-cut.mjs).
-  await previewCut({ check, precondition, ev, stub, session: SB });
+  if (want('preview-cut')) await previewCut({ check, precondition, ev, stub, session: SB });
+  // 199 letters, then a flag or a family emoji, then 500 more: the preview ends in the whole of it or none before the ellipsis; a 200-character line comes back whole (preview-cut-graphemes.mjs).
+  if (want('preview-cut-graphemes')) await previewCutGraphemes({ check, precondition, ev, stub, session: SB });
+  stub.rowsBy.set(SB, beaRows);
+  // Bea's last row Deploy is green, written 5 min ago: her tile's description reads it and 5 min ago, for a screen reader; BarkBot, with no conversation, has none (tile-description.mjs).
+  if (want('tile-description')) await retry(() => tileDescription({ check, precondition, ev, open, base, until, live, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB }, none: 'BarkBot' }));
   stub.rowsBy.set(SB, beaRows);
   // Bea's last reply a table, then a task list: her card shows their plain words, no | --- or [x] (preview-table.mjs).
-  await previewTable({ check, precondition, ev, open, base, mouse, wait, until, tileOf, live, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB } });
+  if (want('preview-table')) await retry(() => previewTable({ check, precondition, ev, open, base, mouse, wait, until, tileOf, live, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB } }));
   // Ada open, Bea ends a turn in the background: with the window focused no notification; without focus one, titled Bea over her new reply; a click opens Bea (other-bot-notify.mjs).
-  await otherBotNotify({ check, precondition, ev, open, base, until, wait, live, flip, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } });
+  if (want('other-bot-notify')) await retry(() => otherBotNotify({ check, precondition, ev, open, base, until, wait, live, flip, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
+  // Bea's desktop alerts switched off in her Activity tab, BarkBot open without focus: her turn end raises none while Ada's raises one; control: alerts on, hers raises one (bot-mute.mjs).
+  if (want('bot-mute')) await retry(() => botMute({ check, precondition, ev, open, base, until, wait, live, flip, stub, click, tileOf, main: 'BarkBot', first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
+  // Bea renamed Ada, BarkBot open without focus: both Adas end a turn, two notifications with different tags; a second reply from one replaces its first; a click on each opens its own bot (notify-same-name.mjs).
+  if (want('notify-same-name')) await retry(() => notifySameName({ check, precondition, ev, open, base, until, wait, live, flip, stub, click, tileOf, main: 'BarkBot', first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
+  // Ada open, Bea ends a turn: focused, or away one minute, no card; away 2 min (clock advanced), While you were away names Bea as replied, and its button opens her (away-card.mjs).
+  if (want('away-card')) await retry(() => awayCard({ check, precondition, ev, open, base, until, wait, live, flip, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
+  // Bea replies while away, opened from the rail, then Ada: the card no longer lists her; BarkBot opened keeps her on it; Bea blocked then idle stops reading waiting (away-card-stale.mjs).
+  if (want('away-card-stale')) await retry(() => awayCardStale({ check, precondition, ev, open, base, until, wait, live, flip, stub, main: { name: 'BarkBot' }, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
+  // Bea replies while away, Tab to Dismiss and Enter, then the same with Escape: the card goes and the focus is in Prompt (away-dismiss-focus.mjs).
+  if (want('away-dismiss-focus')) await retry(() => awayDismissFocus({ check, precondition, ev, open, base, until, wait, live, flip, page, key, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB } }));
   // Eight bots, Bea last, at 1040x560: her card stays 8 inside the window's bottom; Ada's, on the second tile, is centred on it (preview-edge.mjs).
   const pairKept = stub.prefs.get('barkbot.bots'), PLAIN = [1, 2, 3, 4, 5].map((i) => `c0000000-0000-4000-8000-00000000000${i}`);
   PLAIN.forEach((id, i) => stub.prefs.set(`barkbot.bot.${id}`, rec(`Plain ${i + 1}`, HOST_ID, null)));
   stub.prefs.set('barkbot.bots', { ids: [ADA, ...PLAIN, BEA] });
   await open(`${base}/?bot=${ADA}`); await until(async () => (await live()).header === 'Ada' && !!(await tileOf('Bea')), 15000, "Ada's page with eight bots").catch(() => {}); await wait(300);
-  await previewEdge({ check, precondition, ev, mouse, wait, until, page, second: 'Ada', last: 'Bea' });
+  if (want('preview-edge')) await previewEdge({ check, precondition, ev, mouse, wait, until, page, second: 'Ada', last: 'Bea' });
   PLAIN.forEach((id) => stub.prefs.delete(`barkbot.bot.${id}`)); stub.prefs.set('barkbot.bots', pairKept);
   // Typing ada in Create new Bot with Ada in the rail says she is there already, and Create stays on; Ada2 clears it (new-bot-same-name.mjs).
-  await newBotSameName({ check, precondition, ev, open, base, until, wait, click, key, page, id: BEA });
+  if (want('new-bot-same-name')) await retry(() => newBotSameName({ check, precondition, ev, open, base, until, wait, click, key, page, id: BEA }));
+  // Ada a hex in Blue, Bea a cloud in Red: a fresh Create new Bot presses neither pair; the oracle scene keeps its captured pick (new-bot-fresh-looks.mjs).
+  if (want('new-bot-fresh-looks')) await retry(() => newBotFreshLooks({ check, precondition, ev, open, base, until, wait, click, key, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // ⌘2 opens the second bot (Ada) from Bea's page; ⌘5 and a bare 2 change nothing (cmd-switch.mjs).
-  await cmdSwitch({ check, precondition, ev, open, base, until, wait, page, second: ADA, third: BEA });
+  if (want('cmd-switch')) await retry(() => cmdSwitch({ check, precondition, ev, open, base, until, wait, page, second: ADA, third: BEA }));
+  // ⌘K opens Go to bot listing BarkBot, Ada and Bea; typing be leaves Bea, and Enter opens her; a bare k and Escape open nothing (bot-switcher.mjs).
+  if (want('bot-switcher')) await retry(() => botSwitcher({ check, precondition, ev, open, base, until, wait, page, mainName: 'BarkBot', first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
+  // Bea named Zoë Review: ⌘K and zoe lists her alone, review zo too, and Enter opens her; control: zzz lists no bot (switcher-words.mjs).
+  stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, name: 'Zoë Review' });
+  if (want('switcher-words')) await retry(() => switcherWords({ check, precondition, ev, open, base, until, wait, page, first: { name: 'Ada', id: ADA }, second: { name: 'Zoë Review', id: BEA } }));
+  stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
+  // Load on Ada: ⌘K highlights BarkBot; a press on Bea's tile, then ⌘K highlights Ada and Enter opens her; one more ⌘K highlights Bea (switcher-previous.mjs).
+  if (want('switcher-previous')) await retry(() => switcherPrevious({ check, precondition, ev, open, base, until, wait, page, mainName: 'BarkBot', first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // A Command-click, a Ctrl-click or a middle click on Bea's tile from Ada's page opens one new tab for her ?bot=, and Ada stays here; a plain click picks Bea (rail-new-tab.mjs).
-  await railNewTab({ check, precondition, ev, open, base, until, wait, page, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
+  if (want('rail-new-tab')) await retry(() => railNewTab({ check, precondition, ev, open, base, until, wait, page, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
+  // A right-click on Bea's tile opens her menu (Open, Open in new tab, Copy link to this bot, Rename); Copy link copies her ?bot= address, Rename opens her with Bot name focused, Escape gives the tile back; not on the transcript (tile-menu.mjs).
+  if (want('tile-menu')) await retry(() => tileMenu({ check, precondition, ev, open, base, until, wait, page, key, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
+  // No clipboard API: Enter on a code block's Copy in Ada's reply keeps the focus there reading Copied, Could not copy when the copy command refuses; Bea's tile menu's Copy link leaves the focus on her tile; control: the clipboard API copies both (copy-keeps-focus.mjs).
+  if (want('copy-keeps-focus')) await retry(() => copyKeepsFocus({ check, precondition, ev, open, base, until, wait, page, key, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA } }));
+  // Turn off desktop alerts in Bea's tile menu keeps her id in barkbot.mutedBots, ends her label ', Alerts off' and marks her tile over a reload, Ada's unmarked; Turn on takes it away (tile-menu-mute.mjs).
+  if (want('tile-menu-mute')) await retry(() => tileMenuMute({ check, precondition, ev, open, base, until, wait, page, key, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // Down from Ada's tile focuses Bea's, Up Ada's, Home the Main Bot's; one Tab stop; the arrows open nothing (rail-arrows.mjs).
-  await railArrows({ check, precondition, ev, open, base, until, wait, key, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
+  if (want('rail-arrows')) await retry(() => railArrows({ check, precondition, ev, open, base, until, wait, key, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
+  // With Bea's tile focused, Option+Up gives BarkBot, Bea, Ada; ⌘2 opens Bea and a reload keeps the order; Up alone only moves the focus (rail-order.mjs).
+  if (want('rail-order')) await retry(() => railOrder({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, mainName: 'BarkBot', first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
+  // After Option+Up gives BarkBot, Bea, Ada, ⌘K's rows read the same; Tab and Shift+Tab stay in the box; before the move both read record order (switcher-order.mjs).
+  if (want('switcher-order')) await retry(() => switcherOrder({ check, precondition, ev, open, base, until, wait, page, mainName: 'BarkBot', first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
+  // Settings from the Bot's computer card, on General: Bots in the rail reads Bea, Ada (the kept order); 'Ada' in Search settings lists Ada · General and Enter focuses her switch; control: the account menu's Settings shows the same (settings-rail-bots.mjs).
+  if (want('settings-rail-bots')) await retry(() => settingsRailBots({ check, precondition, ev, open, base, click, key, type: insertText, wait, until, stub, host, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
+  // Tab into the rail and Down to Bea shows her chat preview with her last line; Escape hides it, the focus and the panel stay; a click brings none (preview-focus.mjs).
+  if (want('preview-focus')) await retry(() => previewFocus({ check, precondition, ev, open, base, until, wait, key, click, mouse, page, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, line: 'Here are the bananas.' } }));
   // Escape on Ada's page keeps the panel closed on Bea's; opened, it stays open back on Ada's; a reload starts open (panel-kept.mjs).
-  await panelKept({ check, precondition, ev, open, reload, base, until, wait, key, click, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
+  if (want('panel-kept')) await retry(() => panelKept({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, click, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
+  // At 1280 the panel is 320; its edge dragged 100 left makes it 420, still 420 after a reload; a double-click gives 320, Left 336; a drag on the transcript changes nothing (panel-width.mjs).
+  if (want('panel-width')) await retry(() => panelWidth({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, bot: { name: 'Ada', id: ADA } }));
+  // The focused edge: End makes the panel 560 (aria-valuenow 560), Home 280, and a reload keeps 280; control: Left still steps 16 (panel-edge-ends.mjs).
+  if (want('panel-edge-ends')) await retry(() => panelEdgeEnds({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, bot: { name: 'Ada', id: ADA } }));
   // Words typed for Ada wait in her box while Bea is open; a sent message is not kept (draft-kept.mjs).
-  await draftKept({ check, precondition, ev, open, base, until, wait, page, key, click, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
+  if (want('draft-kept')) await retry(() => draftKept({ check, precondition, ev, open, base, until, wait, page, key, click, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
+  // Ada waits on a two-question ask: B picked in question 1, Bea picked, Ada again, a reload: B still pressed, 1 question still needs a choice; another ask id starts blank (ask-picks-kept.mjs).
+  if (want('ask-picks-kept')) await retry(() => askPicksKept({ check, precondition, ev, open, reload: reloadPage, base, until, wait, click, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA } }));
+  // Words typed in Ada's Prompt, then Bea picked: Ada's tile reads Ada, Draft with a pencil mark, Bea's does not; sent, the mark goes (rail-draft.mjs).
+  if (want('rail-draft')) await retry(() => railDraft({ check, precondition, ev, open, base, until, wait, page, key, click, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
+  // A PNG dropped on Ada's box with no words, then Bea picked: Ada's tile reads Ada, Draft; removed, the mark goes; Bea never reads Draft (rail-draft-waiting.mjs).
+  if (want('rail-draft-waiting')) await retry(() => railDraftWaiting({ check, precondition, ev, open, base, until, wait, click, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
+  // Ada's forty rows scrolled to the 10th, Bea picked and Ada again: the 10th is at the same top; left at its end, Ada opens at its end (scroll-kept.mjs).
+  if (want('scroll-kept')) await retry(() => scrollKept({ check, precondition, ev, open, base, until, wait, click, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA } }));
+  // A live reply on Ada scrolled 40 px into, Bea picked and Ada again: the same top, and a reply landing while scrolled up lights the dot; control: stored rows only (scroll-kept-live.mjs).
+  if (want('scroll-kept-live')) await retry(() => scrollKeptLive({ check, precondition, ev, open, base, until, wait, click, stub, say, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA } }));
+  // Ada oak twice, Bea once: Command+F oak reads 1 of 2; Bea picked, within 2 s 1 of 1 with one mark in her transcript; control: typing more on Ada recounts (find-bot-switch.mjs).
+  if (want('find-bot-switch')) await retry(() => findBotSwitch({ check, precondition, ev, open, base, until, wait, page, click, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Words typed for Ada and not sent are in her Prompt after a reload; sent, a reload shows it empty (words-reload.mjs).
-  await wordsReload({ check, precondition, ev, open, reload, base, until, wait, page, key, stub, bot: { name: 'Ada', id: ADA } });
+  if (want('words-reload')) await retry(() => wordsReload({ check, precondition, ev, open, reload: reloadPage, base, until, wait, page, key, stub, bot: { name: 'Ada', id: ADA } }));
+  // A picture and a note.txt waiting in Ada's box are both back after a reload; sent, a reload shows none (waiting-reload.mjs).
+  if (want('waiting-reload')) await retry(() => waitingReload({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, stub, bot: { name: 'Ada', id: ADA } }));
   // Eve at 1.5x picked for Ada is read back after a reload; with the default cleared Bea still reads Helix 1.0x; a failed save says so (voice-kept.mjs).
-  await voiceKept({ check, precondition, ev, open, base, until, wait, page, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
+  if (want('voice-kept')) await retry(() => voiceKept({ check, precondition, ev, open, base, until, wait, page, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // Luna at 1.3x picked on Ada: Bea, with no pick of her own, opens on Luna 1.3x; a pick on Bea stays hers; a junk default shows Helix 1.0x (voice-default.mjs).
-  await voiceDefault({ check, precondition, ev, open, base, until, wait, page, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } });
+  if (want('voice-default')) await retry(() => voiceDefault({ check, precondition, ev, open, base, until, wait, page, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // A failed read of Ada's voice shows Helix 1.0x and says the defaults are shown; a good read shows Aurora 1.5x and no line (voice-unread.mjs).
-  await voiceUnread({ check, precondition, ev, open, base, until, wait, stub, bot: { name: 'Ada', id: ADA } });
+  if (want('voice-unread')) await retry(() => voiceUnread({ check, precondition, ev, open, base, until, wait, stub, bot: { name: 'Ada', id: ADA } }));
   // At 1040x420 the Voice dialog ends inside the window and its grid scrolls to Zenith; at 1040x760 the grid is 322 and the foot 476.5 (voice-short.mjs).
-  await voiceShort({ check, precondition, ev, open, base, wait, until, page });
+  if (want('voice-short')) await retry(() => voiceShort({ check, precondition, ev, open, base, wait, until, page }));
   // A ?bot= naming no listed bot opens Ada, the rail's first, and the address becomes Ada's ?bot=, in place (bot-address.mjs).
-  await botAddress({ check, precondition, ev, open, base, until, wait, live, first: { name: 'Ada', id: ADA }, other: { name: 'Bea', id: BEA } });
+  if (want('bot-address')) await retry(() => botAddress({ check, precondition, ev, open, base, until, wait, live, first: { name: 'Ada', id: ADA }, other: { name: 'Bea', id: BEA } }));
   // The fleet stream refused on its first connect (404): EventSource gives up for good on a non-200,
   // so the page opens it again after a delay, and a later flip still marks the tile, with no reload.
   stub.refuseFleet = 1; const refused0 = stub.fleetRefused, opens0 = stub.fleetOpens;
@@ -1358,14 +1769,20 @@ else {
   const reWorking = await labels();
   check("the fleet stream refused (404) on its first connect: it opens again, and a later flip marks Bea's tile Working with no reload", reFleet.refused === 1 && reFleet.opens === 1 && reWorking.includes('Bea, Working'), { ...reFleet, labels: reWorking });
   stub.refuseFleet = 0; flip(SB, 'idle'); await until(async () => !(await labels()).includes('Bea, Working'), 5000, "Bea's Working to go").catch(() => {});
+  // Refused three times, the fleet stream down says so in one line above the composer, gone with the snapshot (fleet-down-line.mjs).
+  if (want('fleet-down-line')) await retry(() => fleetDownLine({ check, stub, ev, open, base, until, wait, live, bot: { name: 'Ada', id: ADA } }));
   // A fleet frame that does not parse, or lacks session_id or agent_state, is skipped; the next good one applies (fleet-frames.mjs).
-  await fleetFrames({ check, stub, ev, open, base, until, wait, page, key, live, labels, flip, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } });
+  if (want('fleet-frames')) await retry(() => fleetFrames({ check, stub, ev, open, base, until, wait, page, key, live, labels, flip, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } }));
   // A dropped fleet stream connects again within about 1 s ('retry: 1000' first) and its next snapshot reaches the rail (fleet-retry.mjs).
-  await fleetRetry({ check, stub, open, base, until, wait, live, labels, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } });
+  if (want('fleet-retry')) await retry(() => fleetRetry({ check, stub, open, base, until, wait, live, labels, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } }));
   // A fleet connect answered 200 with JSON reaches the browser as 502; the next connect brings a snapshot (fleet-not-events.mjs).
-  await fleetNotEvents({ check, stub, ev, open, base, until, wait, page, key, live, labels, flip, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } });
+  if (want('fleet-not-events')) await retry(() => fleetNotEvents({ check, stub, ev, open, base, until, wait, page, key, live, labels, flip, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } }));
   // Three tabs share one fleet stream; closing the tab that holds it hands it on within 2 s (fleet-tabs.mjs).
-  await fleetTabs({ check, precondition, stub, connect, port: CHROME_PORT, page, ev, open, base, until, wait, flip, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } });
+  if (want('fleet-tabs')) await retry(() => fleetTabs({ check, precondition, stub, connect, port: CHROME_PORT, page, ev, open, base, until, wait, flip, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } }));
+  // Ada's desktop alerts switched off in one tab are off in a second open tab without a reload; control: on there before (tabs-mute.mjs).
+  if (want('tabs-mute')) await retry(() => tabsMute({ check, precondition, connect, port: CHROME_PORT, ev, open, base, until, wait, bot: { name: 'Ada', id: ADA } }));
+  // A Theme picked in one tab applies in a second open tab without a reload; control: not light there before (tabs-theme.mjs).
+  if (want('tabs-theme')) await retry(() => tabsTheme({ check, precondition, connect, port: CHROME_PORT, ev, open, base, click, until, wait, stub, host }));
   // A first message still opening its conversation, then a pick (task-f954370021fb60fb): the
   // message goes once, to the bot it was written to, and never to the bot picked.
   const CLEO = 'c3d4e5f6-a7b8-4c9d-8e0f-1a2b3c4d5e6f';
@@ -1506,6 +1923,7 @@ else {
   await clearPrompt();
   stub.sessions = []; stub.rowsBy.clear(); stub.stateBy.clear(); stub.fleet = null; freshStore(); stub.sent = []; stub.to = []; stub.made = []; stub.refused = [];
 
+  if (want('inline:picking-the-open-bot-again')) {
   console.log('Behaviour · picking the open bot again (the live page, against the stand-in Barkpark)');
   // task-4a719948e5ff5b80: pick Bea with nothing held, then Ada (the open bot) again while Bea's page
   // is still loading (its reads held): the last click wins, and the rail and the page agree.
@@ -1543,7 +1961,9 @@ else {
   const lyn = { mid: lynMid, url: await onBot(), header: (await live()).header, rail: await railOn(), shown: /hello lyn/.test(await words()), bea: /bananas/.test(await words()), sent: stub.sent.slice(lynSent0).map((m) => m.content), to: stub.to.slice(lynTo0), made: stub.made.slice(lynMade0) };
   check("a held pick that goes once the first message went, then the open bot picked again while that page loads: the page and the rail end on the open bot, and the message went once, to it", lyn.mid.rail === 'Bea' && lyn.mid.sent === 1 && lyn.url === LYN && lyn.header === 'Lyn' && lyn.rail === 'Lyn' && lyn.shown && !lyn.bea && JSON.stringify(lyn.sent) === JSON.stringify(['hello lyn']) && JSON.stringify(lyn.to) === JSON.stringify(lyn.made) && lyn.made.length === 1, lyn);
   stub.sessions = []; stub.rowsBy.clear(); stub.stateBy.clear(); stub.fleet = null; freshStore(); stub.sent = []; stub.to = []; stub.made = []; stub.refused = [];
+  } // inline:picking-the-open-bot-again
 
+  if (want('inline:the-computer-goes-away')) {
   console.log('Behaviour · the computer goes away (the live page, against the stand-in Barkpark)');
   const computer = () => ev(() => ({ state: document.querySelector('.computer-state')?.textContent ?? null, alert: document.querySelector('.chat-error')?.textContent ?? null, tile: !!document.querySelector('.computer .thumb'), screen: !!document.querySelector('.computer .thumb .face') }));
   stub.hosts = host(true);
@@ -1589,23 +2009,44 @@ else {
   heldAsk.on = false; await page.send('Fetch.disable').catch(() => {}); stub.hosts = host(true);
   precondition('the page asked again while its slow offline status ask was held (a newer online ask overtook it)', heldAsk.held !== null && heldAsk.after === 1, { held: heldAsk.offline, after: heldAsk.after, seen: [...seenSlow], visible: await ev(() => [document.visibilityState, document.hasFocus()]) });
   check('a slow status ask answering offline lands after a newer one that answered online: the card stays Asleep with no alert throughout', seenSlow.size === 1 && seenSlow.has('Asleep|no alert'), { held: heldAsk.offline, after: heldAsk.after, seen: [...seenSlow] });
+  } // inline:the-computer-goes-away
 
   console.log('Behaviour · the Computer card says Working while the bot works (the live page, against the stand-in Barkpark)');
-  await computerWorking({ check, precondition, ev, open, base, until, wait, stub, flip, host, session, freshStore });
+  if (want('computer-working')) await retry(() => computerWorking({ check, precondition, ev, open, base, until, wait, stub, flip, host, session, freshStore }));
+
+  console.log('Behaviour · the Computer card says Waiting for you while the bot waits on the person (the live page, against the stand-in Barkpark)');
+  if (want('computer-waiting')) await retry(() => computerWaiting({ check, precondition, ev, open, base, until, wait, stub, flip, host, session, freshStore }));
 
   console.log('Behaviour · the computer status ask pauses while the tab is hidden (the live page, against the stand-in Barkpark)');
-  await statusHidden({ check, precondition, ev, open, base, until, wait, stub, host });
+  if (want('status-hidden')) await retry(() => statusHidden({ check, precondition, ev, open, base, until, wait, stub, host }));
 
   // The bot asks leave before it acts (Barkpark's approval_requested, seen live 2026-11-13: plan
   // mode asks for its plan, then for each step). Nothing may be answered until the person presses.
   console.log("Behaviour · Settings shows the live page's own computer and build (the live page, against the stand-in Barkpark)");
-  await settingsLive({ check, precondition, ev, open, base, click, wait, until, stub, host });
+  if (want('settings-live')) await retry(() => settingsLive({ check, precondition, ev, open, base, click, wait, until, stub, host }));
+
+  console.log("Behaviour · Settings' Search settings finds a row on any page and opens it focused (the live page, against the stand-in Barkpark)");
+  if (want('settings-search')) await retry(() => settingsSearch({ check, precondition, ev, open, base, click, key, type: insertText, wait, until, stub, host, page }));
+  console.log('Behaviour · Search settings tells a screen reader how many settings match: 1 setting for spell, No settings match for zzz');
+  if (want('settings-search-count')) await retry(() => settingsSearchCount({ check, precondition, ev, open, base, click, type: insertText, wait, until, stub, host }));
 
   console.log('Behaviour · Settings > Computer names months for a computer not heard from in weeks (the live page, against the stand-in Barkpark)');
-  await settingsAgo({ check, precondition, ev, open, base, click, wait, until, stub, host });
+  if (want('settings-ago')) await retry(() => settingsAgo({ check, precondition, ev, open, base, click, wait, until, stub, host }));
 
   console.log("Behaviour · Settings > Computer names the bot's computer (the live page, against the stand-in Barkpark)");
-  await settingsDevice({ check, precondition, ev, open, base, click, wait, until, stub, host });
+  if (want('settings-device')) await retry(() => settingsDevice({ check, precondition, ev, open, base, click, wait, until, stub, host }));
+
+  console.log('Behaviour · Settings > Computer says Online now, or Unreachable with how to start it (the live page, against the stand-in Barkpark)');
+  if (want('settings-online')) await retry(() => settingsOnline({ check, precondition, ev, open, base, click, wait, until, stub, host }));
+
+  console.log('Behaviour · Copy link, Copy version and Copy npm run host copy without the clipboard API, or say Could not copy (the live page, against the stand-in Barkpark)');
+  if (want('copy-no-clipboard')) await retry(() => copyNoClipboard({ check, precondition, ev, open, base, click, wait, until, key, stub, host, version: PINNED_VERSION }));
+
+  console.log("Behaviour · Settings > Updates' notes mark opens What's new, this build's newest changes (the live page, against the stand-in Barkpark)");
+  if (want('whats-new')) await retry(() => whatsNew({ check, precondition, ev, open, base, click, key, wait, until, stub, host }));
+
+  console.log("Behaviour · a click anywhere else in Settings closes What's new, Settings stays open (the live page, against the stand-in Barkpark)");
+  if (want('whats-new-outside')) await retry(() => whatsNewOutside({ check, precondition, ev, open, base, click, wait, until, stub, host }));
 
   console.log('Behaviour · the bot asks leave (the live page, against the stand-in Barkpark)');
   const SESSION = '00000000-0000-4000-8000-0000000000aa';
@@ -1631,7 +2072,7 @@ else {
   await until(async () => /notes\.txt/.test((await card()).what ?? ''), 5000, 'the card').catch(() => {});
   await wait(600);
   k = await card();
-  check('the bot asks: a card says what for and what with, and nothing is answered (control: no card before the ask); a notebook edit names its notebook and shows its new source, a multi-edit shows each new text', k.shown && /asks to write notes\.txt/.test(k.what ?? '') && k.detail === 'hi' && /asks to change plot\.ipynb/.test(kNb.what ?? '') && kNb.detail === 'plot(x)' && /asks to change a\.py/.test(kMe.what ?? '') && kMe.detail === 'one\n\ntwo' && stub.answers.length === 0, { k, kNb, kMe, answers: stub.answers });
+  check('the bot asks: a card says what for and what with, and nothing is answered (control: no card before the ask); a notebook edit names its notebook and shows its new source, a multi-edit shows each edit, old text out then new text in, in turn', k.shown && /asks to write notes\.txt/.test(k.what ?? '') && k.detail === 'hi' && /asks to change plot\.ipynb/.test(kNb.what ?? '') && kNb.detail === 'plot(x)' && /asks to change a\.py/.test(kMe.what ?? '') && kMe.detail === '-a+one-b+two' && stub.answers.length === 0, { k, kNb, kMe, answers: stub.answers });
   if (k.allow) { await click(...k.allow); await until(() => stub.answers.length > 0, 5000, 'the answer to reach the stand-in').catch(() => {}); await click(...k.allow); await wait(300); }
   k = await card();
   check('Allow: answers that ask once, with allow; a second press sends nothing; the card stays until the bot\'s computer has it', stub.answers.length === 1 && stub.answers[0].request_id === 'ask-1' && stub.answers[0].decision === 'allow' && k.shown && k.locked, { k, answers: stub.answers });
@@ -1644,8 +2085,10 @@ else {
   k = await card();
   if (k.deny) { await click(...k.deny); await until(() => stub.answers.length > 1, 5000, 'the answer to reach the stand-in').catch(() => {}); }
   check('Deny: answers the new ask with deny', /asks to run a command/.test(k.what ?? '') && stub.answers.length === 2 && stub.answers[1].request_id === 'ask-2' && stub.answers[1].decision === 'deny', { k, answers: stub.answers });
-  await askPlan({ check, ev, until, asks, say, card });
-  await askDetail({ check, until, asks, say, card });
+  if (want('ask-plan')) await askPlan({ check, ev, until, asks, say, card });
+  if (want('ask-diff')) await askDiff({ check, ev, until, asks, say, card });
+  if (want('ask-detail')) await askDetail({ check, until, asks, say, card });
+  if (want('ask-answered-card')) await askAnsweredCard({ check, precondition, ev, until, wait, click, stub, asks, say, card });
   // An answer that gets no sure reply: a gateway's 502 may come after Barkpark passed it on; only a 4xx is a sure no.
   const errorLine = () => ev(() => document.querySelector('.chat-error')?.textContent ?? null);
   say('control_completed', { native: { kind: 'control_completed', operation: 'answer_approval' } });
@@ -1700,10 +2143,11 @@ else {
   await until(async () => (await kept()).length > 1, 3000, 'the answered colour card').catch(() => {}); await wait(300);
   const kb = await kept();
   check('the bot confirms a choice before its answer comes back: the card still stays answered, the question and only B green (control: the answer was held when the bot confirmed)', heldB === 1 && stub.choices.length === chb0 + 1 && JSON.stringify(stub.choices.at(-1)?.answers) === '{"Which colour?":"green"}' && kb.length === 2 && kb[1].q === 'Which colour?' && kb[1].letter === 'B' && kb[1].label === 'green' && kb[1].rows === 1 && (await choices()).length === 0, { heldB, kb, choices: stub.choices.slice(chb0) });
-  await askLetters({ check, precondition, ev, page, wait, until, stub, choices, asks, say, clearPrompt });
-  await answerBound({ check, precondition, ev, wait, until, click, stub, choices, asks, say });
-  await askArrows({ check, precondition, ev, wait, until, key, stub, choices, asks, say });
-  await askMissing({ check, precondition, ev, wait, until, click, stub, choices, asks, say });
+  if (want('ask-letters')) await askLetters({ check, precondition, ev, page, wait, until, stub, choices, asks, say, clearPrompt });
+  if (want('answer-bound')) await answerBound({ check, precondition, ev, wait, until, click, stub, choices, asks, say });
+  if (want('ask-arrows')) await askArrows({ check, precondition, ev, wait, until, key, stub, choices, asks, say });
+  if (want('ask-missing')) await askMissing({ check, precondition, ev, wait, until, click, stub, choices, asks, say });
+  if (want('ask-header')) await askHeader({ check, precondition, ev, wait, until, click, stub, choices, asks, say });
   asks('q-2', 'AskUserQuestion', { questions: [{ question: 'Which days?', multiSelect: true, options: ['Mon', 'Tue', 'Wed'] }, { question: 'Morning or evening?', multiSelect: false, options: ['Morning', 'Evening'] }] });
   await until(async () => (await choices()).length === 5, 5000, 'the second question card').catch(() => {});
   c2 = await choices();
@@ -1748,13 +2192,15 @@ else {
   check('a reload after a question was answered: its card is back answered, C plum alone, between the message and the reply; the pick-several one has none; the stream opening again adds no second card (control: no choices to press)', k9.length === 1 && k9[0].q === 'Which fruit?' && k9[0].letter === 'C' && k9[0].label === 'plum' && k9[0].rows === 1 && p9[0] >= 0 && p9[0] < p9[1] && p9[1] < p9[2] && again9.length === 1 && (await choices()).length === 0, { k9, p9, again9 });
 
   // A refused conversation stream opens again (lib/stream-reopen.mjs).
-  await streamReopen({ check, stub, ev, open, base, until, wait, page, key });
+  if (want('stream-reopen')) await retry(() => streamReopen({ check, stub, ev, open, base, until, wait, page, key }));
+  // A stream down longer than 2 s says Reconnecting, and the line goes on the next open (lib/stream-reconnecting.mjs).
+  if (want('stream-reconnecting')) await retry(() => streamReconnecting({ check, stub, ev, open, base, wait }));
   // A conversation stream answered 200 with JSON reaches the browser as 502 and opens again (lib/stream-not-events.mjs).
-  await streamNotEvents({ check, stub, ev, open, base, until, wait });
+  if (want('stream-not-events')) await retry(() => streamNotEvents({ check, stub, ev, open, base, until, wait }));
   // A dropped conversation stream opens again within about a second (lib/stream-retry.mjs).
-  await streamRetry({ check, stub, ev, open, base, until, wait });
+  if (want('stream-retry')) await retry(() => streamRetry({ check, stub, ev, open, base, until, wait }));
   // A closed fleet stream opens again at once on an online event or the tab shown (lib/fleet-wake.mjs).
-  await fleetWake({ check, stub, ev, open, base, until, wait });
+  if (want('fleet-wake')) await retry(() => fleetWake({ check, stub, ev, open, base, until, wait }));
 
   // A picture goes with a message (Barkpark: store it for the conversation, then name it by id).
   console.log('Behaviour · a picture with a message (the live page, against the stand-in Barkpark)');
@@ -1762,7 +2208,8 @@ else {
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
   const pngPath = path('.cache', `behaviour-picture-${CHROME_PORT}.png`); writeFileSync(pngPath, PNG);
   const pngId = createHash('sha256').update(PNG).digest('hex');
-  stub.rows = []; stub.fleet = 'idle';
+  // Earlier rules (waiting-reload.mjs) store pictures and files too; this section counts from none.
+  stub.rows = []; stub.fleet = 'idle'; stub.uploads = [];
   await open(`${base}/`);
   await until(() => stub.streams.length > 0, 30000, 'the conversation stream').catch(() => {});
   await page.send('DOM.enable');
@@ -1790,7 +2237,7 @@ else {
   await ev(() => { window.__opened = []; window.open = (...a) => { window.__opened.push(a); return null; }; });
   const tile = await ev(() => { const r = document.querySelector('.turn-attached .picture-tiles .tile-open')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
   if (tile) await click(...tile);
-  await until(async () => !!(await ev(() => document.querySelector('[role=dialog].viewer'))), 3000, 'the viewer').catch(() => {});
+  await until(async () => (await ev(() => !!document.querySelector('[role=dialog].viewer'))), 3000, 'the viewer').catch(() => {});
   const viewed = await ev(() => ({ opened: window.__opened, img: document.querySelector('.viewer-stage img')?.getAttribute('src'), pill: document.querySelector('.viewer-pill')?.textContent }));
   const url = `/api/chat/${shown.imgs[0]?.[0]?.split('/')[3]}/attachments/${pngId}`;
   check('a press on a picture just sent opens it in our viewer at our route, under the name it was sent with, and no new tab (a new tab before)', !!tile && viewed.opened.length === 0 && viewed.img === url && viewed.pill === `behaviour-picture-${CHROME_PORT}.png`, { tile, viewed, url });
@@ -1891,77 +2338,185 @@ else {
   f = await box();
   check('a reload: the stored row shows its file card by name and size, once (control: the row with no attachments shows none)', f.bubbles === 2 && f.cards.length === 1 && f.cards[0][0] === 'Open note.txt' && f.cards[0][1] === `${NOTE.length}B`, { f });
   stub.rows = [];
-  await openFiles({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION, note: NOTE, noteId });
-  await ownSessionDoors({ check, precondition, ev, base, stub, session: SESSION, hostId: HOST_ID, otherHost: OTHER_HOST, note: NOTE, noteId, rec });
-  await fileBadId({ check, base, stub, session: SESSION, noteId });
-  await fnShapes({ check, precondition, ev, stub, session: SESSION, hostId: HOST_ID });
-  await unreachableLine({ check, precondition, ev, stub, session: SESSION });
-  await createShape({ check, precondition, ev, stub });
-  await uploadShape({ check, precondition, ev, stub, session: SESSION });
-  await ownSessionComposer({ check, precondition, ev, open, base, until, key, page, wait, stub, hostId: HOST_ID });
+  if (want('open-files')) await retry(() => openFiles({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION, note: NOTE, noteId }));
+  if (want('text-reader')) await retry(() => textReader({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION }));
+  if (want('reader-long')) await retry(() => readerLong({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION }));
+  // Command+F in the reader finds needle on line 40000 of 50,000 lines, draws and marks it, 1 of 1 (reader-find.mjs).
+  if (want('reader-find')) await retry(() => readerFind({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION }));
+  if (want('reader-copy')) await retry(() => readerCopy({ check, precondition, ev, open, base, until, wait, stub, click, session: SESSION }));
+  if (want('own-session')) await ownSessionDoors({ check, precondition, ev, base, stub, session: SESSION, hostId: HOST_ID, otherHost: OTHER_HOST, note: NOTE, noteId, rec });
+  if (want('file-bad-id')) await fileBadId({ check, base, session: SESSION, noteId });
+  if (want('fn-shapes')) await fnShapes({ check, precondition, ev, stub, session: SESSION, hostId: HOST_ID });
+  if (want('unreachable-line')) await unreachableLine({ check, precondition, ev, stub, session: SESSION });
+  if (want('html-error')) await htmlError({ check, precondition, ev, stub, session: SESSION });
+  if (want('create-shape')) await createShape({ check, precondition, ev, stub });
+  if (want('upload-shape')) await uploadShape({ check, precondition, ev, stub, session: SESSION });
+  if (want('own-session')) await retry(() => ownSessionComposer({ check, precondition, ev, open, base, until, key, page, wait, stub, hostId: HOST_ID }));
   // Every fleet stream shares one judge (server/fleet.ts): fleetOneRead first, on a judge left
   // stale; fleetCursor next, on a fresh good read; ownFleet last, and its last read (our computer
   // revoked) is let go stale before the pages after it open fleet streams of their own.
-  await fleetOneRead({ check, precondition, base, stub, session: SESSION });
-  await fleetCursor({ check, precondition, base, stub, session: SESSION });
-  await ownFleet({ check, precondition, base, stub, session: SESSION, hostId: HOST_ID });
+  if (want('fleet-one-read')) await fleetOneRead({ check, precondition, base, stub, session: SESSION });
+  if (want('fleet-cursor')) await fleetCursor({ check, precondition, base, stub, session: SESSION });
+  if (want('own-session')) await ownFleet({ check, precondition, base, stub, session: SESSION, hostId: HOST_ID });
   await wait(10500);
-  await hostsUnread({ check, ev, base, until, wait, stub, page });
-  await pictureTwice({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
-  await pictureViewer({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
-  await viewerAnnounce({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
-  await viewerEnds({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
-  await viewerBroken({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
-  await pictureLongName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
-  await pictureNoName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
-  await pictureName({ check, base, stub, session: SESSION });
-  await pictureZoom({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
-  await viewerChecker({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page });
-  await zoomMiddle({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION });
-  await waitingViewer({ check, precondition, ev, open, base, until, key, stub, click });
-  await removeFocus({ check, precondition, ev, open, base, until, key, stub });
-  await waitingFileOpen({ check, precondition, ev, open, base, until, stub, click });
-  await dropAnywhere({ check, precondition, ev, open, base, until, stub });
-  await pastePlain({ check, precondition, ev, open, base, until, stub });
-  await pasteCells({ check, precondition, ev, open, base, until, stub });
-  await sourceFiles({ check, precondition, ev, open, base, until, stub });
-  await waitingRows({ check, precondition, ev, open, base, until, stub });
-  await libraryItems({ check, precondition, ev, open, base, until, stub, click, page, session: SESSION });
-  await libraryArrows({ check, precondition, ev, open, base, until, stub, click, key, page, session: SESSION });
-  await shareCopy({ check, precondition, ev, open, base, until, stub, session: SESSION });
-  await printAll({ check, precondition, ev, open, base, until, wait, stub, page });
-  await shareStatus({ check, precondition, ev, open, base, until, stub });
-  await shareRich({ check, precondition, ev, open, base, until, stub });
-  await headerThrough({ check, precondition, ev, open, base, until, stub });
-  await shareFallback({ check, precondition, ev, open, base, until, stub });
-  await fileNumbers({ check, precondition, ev, open, base, until, key, stub, page, click, path, port: CHROME_PORT, session: SESSION });
-  await fileNumbersTaken({ check, precondition, ev, open, base, until, stub, session: SESSION });
-  await fileNumbersEverywhere({ check, precondition, ev, open, base, until, stub, session: SESSION });
-  await fileNameSafe({ check, base, stub, session: SESSION });
-  await timeRows({ check, precondition, ev, open, base, until, wait, stub, page });
-  await replyMarkdown({ check, precondition, ev, open, base, until, stub });
-  await replyTable({ check, precondition, ev, open, base, until, stub });
-  await replyHeadings({ check, precondition, ev, open, base, until, stub });
-  await replyDeepHeadings({ check, precondition, ev, open, base, until, stub });
-  await replyQuote({ check, precondition, ev, open, base, until, stub });
-  await replyEmphasis({ check, precondition, ev, open, base, until, stub });
-  await replyNestedList({ check, precondition, ev, open, base, until, stub });
-  await replyTasks({ check, precondition, ev, open, base, until, stub });
-  await copyCode({ check, precondition, ev, open, base, until, stub, key });
-  await touchCopy({ check, precondition, ev, open, base, until, wait, stub, page });
-  await copyNoNames({ check, precondition, ev, open, base, until, stub });
-  await replyNotify({ check, precondition, ev, open, base, until, wait, stub, say, page });
-  await notifyCloseFocus({ check, precondition, ev, open, base, until, wait, stub, say, page });
-  await askNotifyFocus({ check, precondition, ev, open, base, until, wait, stub, say, page });
-  await voiceChat({ check, precondition, ev, open, base, until, wait, stub, say });
-  await voiceChatVoice({ check, precondition, ev, open, base, until, wait, stub, say });
-  await speakTable({ check, precondition, ev, open, base, until, wait, stub, say });
-  await speakEmoji({ check, precondition, ev, open, base, until, wait, stub, say });
-  await openWork({ check, precondition, ev, open, base, until, stub });
-  await openWorkRefs({ check, precondition, ev, open, base, until, stub });
-  await openWorkOne({ check, precondition, ev, open, base, until, stub });
-  await openWorkMore({ check, precondition, ev, open, base, until, stub });
+  if (want('hosts-unread')) await hostsUnread({ check, ev, base, until, wait, stub, page });
+  if (want('picture-viewer')) await retry(() => pictureTwice({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
+  if (want('picture-viewer')) await retry(() => pictureViewer({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
+  if (want('viewer-announce')) await retry(() => viewerAnnounce({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
+  if (want('viewer-ends')) await retry(() => viewerEnds({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
+  if (want('viewer-markup')) await retry(() => viewerMarkup({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
+  if (want('markup-undo-keys')) await retry(() => markupUndoKeys({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
+  if (want('markup-kept')) await retry(() => markupKept({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
+  if (want('markup-no-zoom')) await retry(() => markupNoZoom({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
+  if (want('viewer-broken')) await retry(() => viewerBroken({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
+  if (want('viewer-copy')) await retry(() => viewerCopy({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
+  if (want('viewer-phone-name')) await retry(() => viewerPhoneName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
+  if (want('viewer-copy-refused')) await retry(() => viewerCopyRefused({ check, precondition, ev, open, base, until, wait, stub, click, session: SESSION }));
+  if (want('picture-viewer')) await retry(() => pictureLongName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
+  if (want('picture-viewer')) await retry(() => pictureNoName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
+  if (want('tile-names')) await retry(() => tileNames({ check, precondition, ev, open, base, until, stub, session: SESSION, page }));
+  if (want('picture-name')) await pictureName({ check, base, stub, session: SESSION });
+  if (want('picture-viewer')) await retry(() => pictureZoom({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
+  if (want('viewer-checker')) await retry(() => viewerChecker({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
+  if (want('zoom-middle')) await retry(() => zoomMiddle({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
+  if (want('viewer-drag-pan')) await retry(() => viewerDragPan({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
+  if (want('viewer-key-pan')) await retry(() => viewerKeyPan({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
+  if (want('viewer-zoom-steps')) await retry(() => viewerZoomSteps({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
+  if (want('viewer-wheel-zoom')) await retry(() => viewerWheelZoom({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
+  if (want('waiting-viewer')) await retry(() => waitingViewer({ check, precondition, ev, open, base, until, key, stub, click }));
+  if (want('remove-focus')) await retry(() => removeFocus({ check, precondition, ev, open, base, until, key, stub }));
+  if (want('remove-undo')) await retry(() => removeUndo({ check, precondition, ev, open, base, until, wait, stub }));
+  if (want('waiting-file-open')) await retry(() => waitingFileOpen({ check, precondition, ev, open, base, until, stub, click }));
+  if (want('drop-anywhere')) await retry(() => dropAnywhere({ check, precondition, ev, open, base, until, stub }));
+  if (want('picture-shrink')) await retry(() => pictureShrink({ check, precondition, ev, open, base, until, key, page, stub }));
+  if (want('svg-picture')) await retry(() => svgPicture({ check, precondition, ev, open, base, until, key, page, stub }));
+  if (want('drop-zone')) await retry(() => dropZone({ check, precondition, ev, open, base, until, stub }));
+  if (want('drop-zone-count')) await retry(() => dropZoneCount({ check, precondition, ev, open, base, until, stub }));
+  if (want('paste-plain')) await retry(() => pastePlain({ check, precondition, ev, open, base, until, stub }));
+  if (want('paste-cells')) await retry(() => pasteCells({ check, precondition, ev, open, base, until, stub }));
+  if (want('paste-long')) await retry(() => pasteLong({ check, precondition, ev, open, base, until, stub }));
+  if (want('paste-long-full')) await retry(() => pasteLongFull({ check, precondition, ev, open, base, until, stub }));
+  if (want('source-files')) await retry(() => sourceFiles({ check, precondition, ev, open, base, until, stub }));
+  if (want('waiting-rows')) await retry(() => waitingRows({ check, precondition, ev, open, base, until, stub }));
+  if (want('library-items')) await retry(() => libraryItems({ check, precondition, ev, open, base, until, stub, click, page, session: SESSION }));
+  if (want('library-count')) await retry(() => libraryCount({ check, precondition, ev, open, base, until, stub, session: SESSION }));
+  if (want('library-seen-reload')) await retry(() => librarySeenReload({ check, precondition, ev, open, reload: reloadPage, base, until, stub, session: SESSION }));
+  if (want('library-zip')) await retry(() => libraryZip({ check, precondition, ev, open, base, until, stub, session: SESSION }));
+  if (want('library-zip-filter')) await retry(() => libraryZipFilter({ check, precondition, ev, open, base, until, stub, session: SESSION }));
+  if (want('library-zip-progress')) await retry(() => libraryZipProgress({ check, precondition, ev, open, base, until, stub, session: SESSION }));
+  if (want('library-zip-focus')) await retry(() => libraryZipFocus({ check, precondition, ev, open, base, until, wait, key, stub, session: SESSION }));
+  if (want('library-arrows')) await retry(() => libraryArrows({ check, precondition, ev, open, base, until, stub, click, key, page, session: SESSION }));
+  if (want('library-reveal')) await retry(() => libraryReveal({ check, precondition, ev, open, base, until, stub, page, session: SESSION }));
+  if (want('reveal-phone')) await retry(() => revealPhone({ check, precondition, ev, open, base, until, stub, page, session: SESSION }));
+  if (want('library-links')) await retry(() => libraryLinks({ check, precondition, ev, open, base, until, stub, click, page }));
+  if (want('library-link-parens')) await retry(() => libraryLinkParens({ check, precondition, ev, open, base, until, stub }));
+  if (want('library-link-marks')) await retry(() => libraryLinkMarks({ check, precondition, ev, open, base, until, stub }));
+  if (want('library-links-code')) await retry(() => libraryLinksCode({ check, precondition, ev, open, base, until, stub }));
+  if (want('library-kinds')) await retry(() => libraryKinds({ check, precondition, ev, open, base, until, stub, click, key, page, session: SESSION }));
+  if (want('library-when')) await retry(() => libraryWhen({ check, precondition, ev, open, base, until, stub, session: SESSION }));
+  if (want('share-copy')) await retry(() => shareCopy({ check, precondition, ev, open, base, until, stub, session: SESSION }));
+  if (want('save-markdown')) await retry(() => saveMarkdown({ check, precondition, ev, open, base, until, stub, page }));
+  if (want('mobile-code')) await retry(() => mobileCode({ check, precondition, ev, open, base, until }));
+  if (want('print-all')) await retry(() => printAll({ check, precondition, ev, open, base, until, wait, stub, page }));
+  if (want('share-status')) await retry(() => shareStatus({ check, precondition, ev, open, base, until, stub }));
+  if (want('share-rich')) await retry(() => shareRich({ check, precondition, ev, open, base, until, stub }));
+  if (want('header-through')) await retry(() => headerThrough({ check, precondition, ev, open, base, until, stub }));
+  if (want('share-fallback')) await retry(() => shareFallback({ check, precondition, ev, open, base, until, stub }));
+  if (want('share-sheet')) await retry(() => shareSheet({ check, precondition, ev, open, base, until, stub, page }));
+  if (want('file-numbers')) await retry(() => fileNumbers({ check, precondition, ev, open, base, until, key, stub, page, click, path, port: CHROME_PORT, session: SESSION }));
+  if (want('file-numbers-taken')) await retry(() => fileNumbersTaken({ check, precondition, ev, open, base, until, stub, session: SESSION }));
+  if (want('file-numbers-everywhere')) await retry(() => fileNumbersEverywhere({ check, precondition, ev, open, base, until, stub, session: SESSION }));
+  if (want('file-name-safe')) await fileNameSafe({ check, base, stub, session: SESSION });
+  if (want('time-rows')) await retry(() => timeRows({ check, precondition, ev, open, base, until, wait, stub, page }));
+  // A row stored now reads Today; the page's Date past local midnight and visibilitychange: Yesterday (time-rows-rollover.mjs).
+  if (want('time-rows-rollover')) await retry(() => timeRowsRollover({ check, precondition, ev, open, base, until, wait, stub }));
+  // Seen seq 2 kept, rows 1..4: one New separator right above row 3, gone after a send; seen 4: none; tall new replies open with it at the top (new-line.mjs).
+  if (want('new-line')) await retry(() => newLine({ check, precondition, ev, open, reload: reloadPage, base, until, wait, stub, page, session: SESSION }));
+  if (want('time-words')) await retry(() => timeWords({ check, precondition, ev, open, base, until, stub }));
+  if (want('reply-markdown')) await retry(() => replyMarkdown({ check, precondition, ev, open, base, until, stub }));
+  if (want('reply-link-parens')) await retry(() => replyLinkParens({ check, precondition, ev, open, base, until, stub }));
+  if (want('reply-link-title')) await retry(() => replyLinkTitle({ check, precondition, ev, open, base, until, stub }));
+  if (want('own-message-links')) await retry(() => ownMessageLinks({ check, precondition, ev, open, base, until, stub }));
+  // Your own ```ts fence: a reply's code box (caption, colours, Copy code that copies only the code, named Copied after a press) (own-code-box.mjs).
+  if (want('own-code-box')) await retry(() => ownCodeBox({ check, precondition, ev, open, base, until, stub, page }));
+  if (want('reply-table')) await retry(() => replyTable({ check, precondition, ev, open, base, until, stub }));
+  if (want('reply-table-align')) await retry(() => replyTableAlign({ check, precondition, ev, open, base, until, stub }));
+  if (want('reply-table-pipes')) await retry(() => replyTablePipes({ check, precondition, ev, open, base, until, stub }));
+  if (want('reply-table-br')) await retry(() => replyTableBr({ check, precondition, ev, open, base, until, stub }));
+  if (want('reply-headings')) await retry(() => replyHeadings({ check, precondition, ev, open, base, until, stub }));
+  if (want('reply-deep-headings')) await retry(() => replyDeepHeadings({ check, precondition, ev, open, base, until, stub }));
+  if (want('reply-quote')) await retry(() => replyQuote({ check, precondition, ev, open, base, until, stub }));
+  if (want('reply-quote-blocks')) await retry(() => replyQuoteBlocks({ check, precondition, ev, open, base, until, stub }));
+  if (want('reply-quote-tight')) await retry(() => replyQuoteTight({ check, precondition, ev, open, base, until, stub }));
+  if (want('reply-emphasis')) await retry(() => replyEmphasis({ check, precondition, ev, open, base, until, stub }));
+  if (want('reply-nested-marks')) await retry(() => replyNestedMarks({ check, precondition, ev, open, base, until, stub }));
+  if (want('reply-nested-list')) await retry(() => replyNestedList({ check, precondition, ev, open, base, until, stub }));
+  // "1. Install:", an indented ```sh fence, "2. Run": one ol of 2, the code box in the first li, Copy gives npm i (reply-list-code.mjs).
+  if (want('reply-list-code')) await retry(() => replyListCode({ check, precondition, ev, open, base, until, stub }));
+  // "1. Step", blank, "   More about it", blank, "2. Next": one ol of 2, the paragraph in the first li without its indent (reply-list-para.mjs).
+  if (want('reply-list-para')) await retry(() => replyListPara({ check, precondition, ev, open, base, until, stub }));
+  if (want('reply-tasks')) await retry(() => replyTasks({ check, precondition, ev, open, base, until, stub }));
+  if (want('find-bar')) await retry(() => findBar({ check, precondition, ev, open, base, until, stub, key, page }));
+  if (want('find-close')) await retry(() => findClose({ check, precondition, ev, open, base, until, stub, page, click }));
+  // Search oak, Escape, Command+F: oak back, selected, 1 of 2 and its marks; a reload opens empty (find-reopen.mjs).
+  if (want('find-reopen')) await retry(() => findReopen({ check, precondition, ev, open, base, until, stub, page, reloadPage }));
+  // Command+F, oak, a click into the transcript, Command+G twice: 3 of 3; Shift+Command+G: 2 of 3; no bar, none (find-next-keys.mjs).
+  if (want('find-next-keys')) await retry(() => findNextKeys({ check, precondition, ev, open, base, until, stub, page }));
+  // **Oak** floor and a ts fence's const a: each found whole across its formatting, 1 of 1 (find-across.mjs).
+  if (want('find-across')) await retry(() => findAcross({ check, precondition, ev, open, base, until, stub, key, page }));
+  // Command+F over the open text reader: the reader's own find, no bar behind it (find-modal.mjs).
+  if (want('find-modal')) await retry(() => findModal({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION }));
+  if (want('message-keys')) await retry(() => messageKeys({ check, precondition, ev, open, base, until, stub, page }));
+  if (want('copy-code')) await retry(() => copyCode({ check, precondition, ev, open, base, until, stub, key }));
+  // A wide reply table: Tab reaches its box and ArrowRight scrolls it; a narrow one stays out of the tab order (table-keys.mjs).
+  if (want('table-keys')) await retry(() => tableKeys({ check, precondition, ev, open, base, until, wait, key, stub, page }));
+  if (want('code-colours')) await retry(() => codeColours({ check, precondition, ev, open, base, until, stub }));
+  if (want('touch-copy')) await retry(() => touchCopy({ check, precondition, ev, open, base, until, wait, stub, page }));
+  if (want('copy-no-names')) await retry(() => copyNoNames({ check, precondition, ev, open, base, until, stub }));
+  if (want('quote-selection')) await retry(() => quoteSelection({ check, precondition, ev, open, base, until, wait, click, stub }));
+  if (want('message-actions')) await retry(() => messageActions({ check, precondition, ev, open, base, until, wait, key, stub, page, windowFocus }));
+  if (want('message-copy-focus')) await retry(() => messageCopyFocus({ check, precondition, ev, open, base, until, wait, key, stub, windowFocus }));
+  if (want('reply-notify')) await retry(() => replyNotify({ check, precondition, ev, open, base, until, wait, stub, say, page }));
+  if (want('settings-notify')) await retry(() => settingsNotify({ check, precondition, ev, open, base, until, wait, stub, say, click }));
+  // Switching Desktop notifications on asks the browser at once; the row says not allowed yet until it allows (settings-notify-ask.mjs).
+  if (want('settings-notify-ask')) await retry(() => settingsNotifyAsk({ check, precondition, ev, open, base, until, wait, stub, click }));
+  if (want('notify-close-focus')) await retry(() => notifyCloseFocus({ check, precondition, ev, open, base, until, wait, stub, say, page }));
+  if (want('ask-notify-focus')) await retry(() => askNotifyFocus({ check, precondition, ev, open, base, until, wait, stub, say, page }));
+  // An ask's question in a desktop notification: plain words, no stars or backtick marks (ask-notify-plain.mjs).
+  if (want('ask-notify-plain')) await retry(() => askNotifyPlain({ check, precondition, ev, open, base, until, wait, stub, say, page }));
+  if (want('voice-chat')) await retry(() => voiceChat({ check, precondition, ev, open, base, until, wait, stub, say }));
+  // Escape or Start voice input stops a reply read aloud and leaves voice chat on (speak-hush.mjs).
+  if (want('speak-hush')) await retry(() => speakHush({ check, precondition, ev, open, base, until, wait, stub, say, key }));
+  if (want('voice-chat-voice')) await retry(() => voiceChatVoice({ check, precondition, ev, open, base, until, wait, stub, say }));
+  if (want('speak-language-voice')) await retry(() => speakLanguageVoice({ check, precondition, ev, open, base, until, wait, stub, say }));
+  if (want('speak-table')) await retry(() => speakTable({ check, precondition, ev, open, base, until, wait, stub, say }));
+  if (want('speak-links')) await retry(() => speakLinks({ check, precondition, ev, open, base, until, wait, stub, say }));
+  if (want('speak-emoji')) await retry(() => speakEmoji({ check, precondition, ev, open, base, until, wait, stub, say }));
+  if (want('speak-ask')) await retry(() => speakAsk({ check, precondition, ev, open, base, until, wait, stub, say }));
+  if (want('open-work')) await retry(() => openWork({ check, precondition, ev, open, base, until, stub }));
+  if (want('open-work-refs')) await retry(() => openWorkRefs({ check, precondition, ev, open, base, until, stub }));
+  if (want('open-work-one')) await retry(() => openWorkOne({ check, precondition, ev, open, base, until, stub }));
+  if (want('open-work-more')) await retry(() => openWorkMore({ check, precondition, ev, open, base, until, stub }));
+  if (want('activity-turns')) await retry(() => activityTurns({ check, precondition, ev, open, base, until, stub }));
+  if (want('activity-turns-more')) await retry(() => activityTurnsMore({ check, precondition, ev, open, base, until, stub }));
+  if (want('turns-whole')) await retry(() => turnsWhole({ check, precondition, ev, open, base, until, stub }));
+  if (want('turns-tool-names')) await retry(() => turnsToolNames({ check, precondition, ev, open, base, until, wait, stub, say }));
+  if (want('turns-working')) await retry(() => turnsWorking({ check, precondition, ev, open, base, page, key, until, wait, stub, say }));
+  if (want('open-work-commits')) await retry(() => openWorkCommits({ check, precondition, ev, open, base, until, stub }));
+  if (want('open-work-links')) await retry(() => openWorkLinks({ check, precondition, ev, open, base, until, wait, stub, page }));
   [notePath, zipPath, binPath].forEach((x) => rmSync(x, { force: true }));
+
+  // A stream that drops in the middle of a reply and opens again: the reply lands once and whole (lib/reconnect-mid-reply.mjs).
+  console.log('Behaviour · a reply whose stream dropped part way lands once and whole (the live page, against the stand-in Barkpark)');
+  if (want('reconnect-mid-reply')) await retry(() => reconnectMidReply({ check, ev, open, base, say, until, wait, stub }));
+
+  // Your message stays above the reply when the send's 202 comes after the reply (lib/send-order.mjs).
+  console.log("Behaviour · your message sits above the bot's reply whenever the send is answered (the live page, against the stand-in Barkpark)");
+  if (want('send-order')) await retry(() => sendOrder({ check, precondition, ev, open, base, page, key, say, until, wait, stub }));
+
+  // An ask answered elsewhere while the stream was down goes once it opens again (lib/ask-gone-after-drop.mjs).
+  console.log('Behaviour · an ask answered while the stream was down goes when it opens again (the live page, against the stand-in Barkpark)');
+  if (want('ask-gone-after-drop')) await retry(() => askGoneAfterDrop({ check, ev, open, base, say, until, wait, stub }));
 
   // A reload in the middle of a reply: the fresh page hears only the rest of the turn (Barkpark
   // replays stored rows, not a running turn's events; seen live 2026-11-13). The tail is not a
@@ -1995,8 +2550,8 @@ else {
   // The failure line goes once the bot starts its next turn (a send from another tab, a retry that works).
   say('turn_started'); say('item_started', textItem); say('text_delta', { native: { delta: 'It works now.' } }); say('item_completed', textItem); say('turn_completed');
   await until(async () => (await replies()).length > 3, 5000, 'the next turn\'s reply').catch(() => {});
-  const after = { replies: await replies(), line: await ev(() => document.querySelector('.chat-error')?.textContent ?? null) };
-  check('an error event then a turn_started and a reply leave no failure line (control: the line showed before, and a refused answer\'s line stays)', /failed on purpose/.test(cutShort.line ?? '') && after.replies.length === 4 && after.replies[3] === 'It works now.' && after.line === null, after);
+  const recovered = { replies: await replies(), line: await ev(() => document.querySelector('.chat-error')?.textContent ?? null) };
+  check('an error event then a turn_started and a reply leave no failure line (control: the line showed before, and a refused answer\'s line stays)', /failed on purpose/.test(cutShort.line ?? '') && recovered.replies.length === 4 && recovered.replies[3] === 'It works now.' && recovered.line === null, recovered);
 
   // The bot's own summary of the turn (Barkpark #26296: event runtime, kind status, once a turn
   // after turn_started and before the first text): the working line says it, as plain words.
@@ -2052,13 +2607,15 @@ else {
   const nbLine = await line();
   check('an item_started NotebookEdit with notebook_path /x/plot.ipynb shows Editing plot.ipynb on the working line', nbLine === 'Editing plot.ipynb', { nbLine });
   say('turn_completed');
-  await toolWords({ check, ev, say, until, wait, line });
-  await turnEnds({ check, ev, say, until, wait, line, replies });
+  if (want('tool-words')) await toolWords({ check, ev, say, until, wait, line });
+  if (want('turn-ends')) await turnEnds({ check, ev, say, until, wait, line, replies });
+  if (want('send-again')) await sendAgain({ check, precondition, ev, say, until, wait, stub, page, key });
+  if (want('work-time')) await workTime({ check, ev, say, until, wait, line });
 
   // Scroll while a reply lands (QUALITY.md's budget row): the oracle stays 0 pt from the bottom for
   // every frame of a long reply. Ours pins in Transcript.tsx's layout effect; a reader scrolled up stays put.
+  if (want('inline:the-transcript-stays-pinned-to-its-end-while-a')) {
   console.log('Behaviour · the transcript stays pinned to its end while a reply lands (the live page, against the stand-in Barkpark)');
-  {
     const PIN_ROWS = Array.from({ length: 30 }, (_, i) => ({ seq: i + 1, role: i % 2 ? 'assistant' : 'user', source_markdown: `Stored row ${i + 1}: words enough to wrap the column at least once, so thirty of them overflow the transcript by far.` }));
     const scroll = () => ev(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => { const el = document.querySelector('.transcript'); ok(el ? { gap: el.scrollHeight - el.scrollTop - el.clientHeight, top: el.scrollTop, height: el.scrollHeight, client: el.clientHeight } : null); }))));
     // Says a long reply as text blocks in deltas (a block lands as its bubble when it ends); after
@@ -2093,13 +2650,13 @@ else {
     check('scrolled up first, the same reply leaves the reader where they were (control)', !!up && up.top < 1 && upSeen.length === 8 && upSeen.every((s) => s && s.top < 1) && upSeen.at(-1).gap - up.gap > 200, { up, upSeen });
     await wait(800); stub.rows = [];
   }
-  await jumpLatest({ check, precondition, ev, open, base, until, wait, stub });
-  await lineOverJump({ check, precondition, ev, open, base, until, wait, stub });
+  if (want('jump-latest')) await retry(() => jumpLatest({ check, precondition, ev, open, base, until, wait, stub }));
+  if (want('line-over-jump')) await retry(() => lineOverJump({ check, precondition, ev, open, base, until, wait, stub }));
 
   // ── A send that fails keeps its words; the Main Bot is the Main Bot whatever the host id's case
   // (task-2f356974eb9722b6) ──────────────────────────────────────────────────────────────────────
+  if (want('inline:a-failed-send-keeps-its-words-the-host-id-s-case')) {
   console.log('Behaviour · a failed send keeps its words; the host id\'s case (the live page, against the stand-in Barkpark)');
-  {
     const errLine = () => ev(() => document.querySelector('.chat-error')?.textContent ?? null);
     const SF = '00000000-0000-4000-8000-0000000000d7';
     stub.fleet = null; stub.rows = []; freshStore(); stub.sessions = [session(SF)]; stub.failShow.clear();
@@ -2175,8 +2732,8 @@ else {
   }
 
   // ── A Barkpark read is bounded; the move-in does not ask again what it knows (task-b7cd665a7b162544) ──
+  if (want('inline:bounded-reads')) {
   console.log('Behaviour · bounded reads (the live page, against the stand-in Barkpark)');
-  {
     const at = (iso, x) => ({ ...x, inserted_at: iso });
     // A read held open costs the page one bound (8 s, app/src/server/barkpark.ts READ_MS), then it is
     // a failed read: the move-in takes no conversation, not that one and not an older one.
@@ -2233,8 +2790,8 @@ else {
   }
 
   // ── The online dot is the open bot's own computer (task-658f2a8b5536d7ec) ──
+  if (want('inline:the-open-bot-s-own-computer')) {
   console.log("Behaviour · the open bot's own computer (the live page, against the stand-in Barkpark)");
-  {
     // Two of the owner's computers. The open bot lives on the one NOT named BARKBOT_HOST_NAME.
     const NAMED = '00000000-0000-4000-8000-000000000001', OTHER = '00000000-0000-4000-8000-0000000000a2', GONE = '00000000-0000-4000-8000-0000000000a3';
     const OLA = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
@@ -2288,8 +2845,8 @@ else {
   }
 
   // ── A new chat that is not saved to its bot says so (task-2f10df6041bfdf8e) ──
+  if (want('inline:a-new-chat-not-saved-to-its-bot')) {
   console.log('Behaviour · a new chat not saved to its bot (the live page, against the stand-in Barkpark)');
-  {
     const PIA = '1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e', OTHER_TAB = '00000000-0000-4000-8000-0000000002a1';
     const KEYP = `barkbot.bot.${PIA}`, NOT_KEPT = /not saved to the bot/;
     const line = () => ev(() => document.querySelector('.chat-error')?.textContent ?? null);
@@ -2333,6 +2890,8 @@ else {
     const H2 = '00000000-0000-4000-8000-0000000000b2', S_UNS = '00000000-0000-4000-8000-0000000002b9';
     const cases = [
       ['unsure', () => { stub.prefs.set(KEYP, rec('Pia', HOST_ID, S_UNS)); stub.failShow.set(S_UNS, 503); }, (r) => r?.session_id === S_UNS],
+      // A gateway's HTML 404 page for her conversation is not Barkpark saying it is gone: unsure, her pointer stays (review of #687).
+      ['gateway 404 page', () => { stub.prefs.set(KEYP, rec('Pia', HOST_ID, S_UNS)); stub.htmlShow.set(S_UNS, 404); }, (r) => r?.session_id === S_UNS],
       ['read fails', () => { stub.fail.set(`GET ${KEYP}`, 500); }, (r) => r?.session_id === null],
       ['write fails', () => { stub.fail.set(`PATCH ${KEYP}`, 500); }, (r) => r?.session_id === null],
       ['other computer', () => { stub.hosts = [...host(true), { id: H2, name: 'Other Mac', online: true, enrolled: true, revoked: false }]; stub.prefs.set(KEYP, rec('Pia', H2, null)); }, (r) => r?.host_id === H2 && r?.session_id === null],
@@ -2342,7 +2901,7 @@ else {
     for (const [what, meanwhile, recOk] of cases) {
       const t0 = stub.to.length;
       const r = await firstMessage(`first ${what}`, meanwhile);
-      stub.readDelay = 0; stub.fail.clear(); stub.failShow.clear();
+      stub.readDelay = 0; stub.fail.clear(); stub.failShow.clear(); stub.htmlShow.clear();
       await until(() => stub.to.length > t0, 12000, 'the first message').catch(() => {}); await wait(800);
       const lineNow = await line();
       const firstTo = stub.to.slice(t0); const sentFirst = stub.sent.slice(-1)[0]?.content ?? null; const box1 = await promptText();
@@ -2386,8 +2945,8 @@ else {
   }
 
   // ── A rename and a new conversation at the same moment both stay (task-815065d27591f624) ──
+  if (want('inline:a-rename-and-a-new-chat-at-once')) {
   console.log('Behaviour · a rename and a new chat at once (the live page, against the stand-in Barkpark)');
-  {
     const RIA = '2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f', KEYR = `barkbot.bot.${RIA}`;
     const atOnce = async (first, held) => {
       stub.hosts = host(true); stub.sessions = []; freshStore(); stub.prefs.set('barkbot.bots', { ids: [RIA] }); stub.prefs.set(KEYR, rec('Ria', HOST_ID, null));
@@ -2474,8 +3033,8 @@ else {
   }
 
   // ── A first conversation not saved while a pick is held keeps its line (task-97a57c9b49a06691) ──
+  if (want('inline:a-held-pick-and-a-first-conversation-not-saved')) {
   console.log('Behaviour · a held pick and a first conversation not saved (the live page, against the stand-in Barkpark)');
-  {
     const KAI = '4e5f6a7b-8c9d-4e0f-9a1b-2c3d4e5f6a7b', LOU = '5f6a7b8c-9d0e-4f1a-8b2c-3d4e5f6a7b8c';
     const KEYK = `barkbot.bot.${KAI}`;
     const errLine = () => ev(() => document.querySelector('.chat-error')?.textContent ?? null);
@@ -2501,8 +3060,8 @@ else {
   }
 
   // ── Create while a first message is opening (task-37b324b9e0b5b768) ──
+  if (want('inline:create-while-a-first-message-is-opening')) {
   console.log('Behaviour · Create while a first message is opening (the live page, against the stand-in Barkpark)');
-  {
     const CLEO = '8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e1f', DEX = '9d0e1f2a-3b4c-4d5e-9f6a-7b8c9d0e1f2a';
     // A bot with no conversation yet; its first message is typed, then Create makes another bot.
     const firstThenCreate = async (id, n, words, made) => {
@@ -2535,8 +3094,8 @@ else {
   }
 
   // ── A name typed while a pick loads is written to no bot ──
+  if (want('inline:renaming-while-a-pick-loads')) {
   console.log('Behaviour · renaming while a pick loads (the live page, against the stand-in Barkpark)');
-  {
     const RIA = '6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9d', SAM = '7b8c9d0e-1f2a-4b3c-9d4e-5f6a7b8c9d0e';
     const nameOf = (id) => stub.prefs.get(`barkbot.bot.${id}`)?.name;
     // Every write of the typed name, to any bot's record: "<id> <name>".
@@ -2582,17 +3141,20 @@ else {
   }
 
   console.log("Behaviour · Home's own rename save, reached past the panel (the live page, task-42a9dd8ec9408de2)");
-  await renameReach({ check, ev, open, live, until, wait, stub, base, nameIn, freshStore, host, rec, HOST_ID, click, key, page });
+  if (want('rename-reach')) await retry(() => renameReach({ check, ev, open, live, until, wait, stub, base, nameIn, freshStore, host, rec, HOST_ID, click, key, page }));
+
+  console.log("Behaviour · a rename reaches Settings' Bots in the rail and Create new Bot at once");
+  if (want('rename-everywhere')) await retry(() => renameEverywhere({ check, precondition, ev, open, live, until, wait, stub, base, nameIn, freshStore, host, rec, HOST_ID, click, key, page }));
 
   console.log('Behaviour · a rename whose half-made record cannot be removed still says the name is not kept');
-  await renameCleanup({ check, ev, open, live, until, wait, stub, base, freshStore, host, rec, HOST_ID });
+  if (want('rename-cleanup')) await retry(() => renameCleanup({ check, ev, open, live, until, wait, stub, base, freshStore, host, rec, HOST_ID }));
 
   console.log("Behaviour · a bot name's 200-character limit, counted trimmed (Create, Rename, both fields)");
-  await nameLength({ check, ev, open, live, until, wait, stub, base, freshStore, host, rec, HOST_ID, openDialog, press });
+  if (want('name-length')) await retry(() => nameLength({ check, ev, open, live, until, wait, stub, base, freshStore, host, rec, HOST_ID, openDialog, press }));
 
   // ── Create's two writes end in step whatever answer is lost (task-4338079c878d4cc7) ──
+  if (want('inline:create-s-list-add-with-a-lost-answer')) {
   console.log("Behaviour · Create's list add with a lost answer (the live page, against the stand-in Barkpark)");
-  {
     const create = (name) => ev(async (n) => { const m = await import('/src/chat/api.ts'); return m.createBot({ data: { name: n } }).then((v) => ({ v }), (e) => ({ e: String(e?.message ?? e) })); }, name);
     const listed = () => stub.prefs.get('barkbot.bots')?.ids ?? [];
     const dangling = () => listed().filter((id) => !stub.prefs.has(`barkbot.bot.${id}`));
@@ -2648,8 +3210,8 @@ else {
   }
 
   // ── A slow but working Barkpark: a rename is saved (task-80e76dcfeebc7a1a) ──
+  if (want('inline:a-rename-on-a-slow-barkpark')) {
   console.log('Behaviour · a rename on a slow Barkpark (the live page, against the stand-in Barkpark)');
-  {
     // A rename reads the record, the computers and the conversation, then writes. Each read is bounded
     // on its own (8 s); only the write has the queue's 10 s bound (app/src/server/bots.ts WRITE_MS).
     const PAX = '8c9d0e1f-2a3b-4c4d-9e5f-6a7b8c9d0e1f', KEYX = `barkbot.bot.${PAX}`, SPAX = '00000000-0000-4000-8000-0000000002c1';
@@ -2675,8 +3237,8 @@ else {
   }
 
   // ── The 50-bot cap counts bots that show (task-c95974b430641fe6) ──
+  if (want('inline:the-50-bot-cap-and-ids-that-show-no-bot')) {
   console.log('Behaviour · the 50-bot cap and ids that show no bot (the live page, against the stand-in Barkpark)');
-  {
     const create = (name) => ev(async (n) => { const m = await import('/src/chat/api.ts'); return m.createBot({ data: { name: n } }).then((v) => ({ v }), (e) => ({ e: String(e?.message ?? e) })); }, name);
     const listed = () => stub.prefs.get('barkbot.bots')?.ids ?? [];
     const dangling = () => listed().filter((id) => !stub.prefs.has(`barkbot.bot.${id}`));
@@ -2730,8 +3292,8 @@ else {
   }
 
   // ── An unsaved first conversation stays reachable; a taken-back pick's hold is over (task-f54c1a937d06f629) ──
+  if (want('inline:an-unsaved-conversation-and-a-taken-back-pick')) {
   console.log('Behaviour · an unsaved conversation and a taken-back pick (the live page, against the stand-in Barkpark)');
-  {
     const NIA = '6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d', OMI = '7b8c9d0e-1f2a-4b3c-8d4e-5f6a7b8c9d0e';
     const KEYN = `barkbot.bot.${NIA}`;
     const twoBots = async () => {
@@ -2821,8 +3383,8 @@ else {
   }
 
   // ── A first message whose conversation does not open, with no pick (task-252c44a41576121a) ──
+  if (want('inline:a-first-message-whose-conversation-does-not-open')) {
   console.log('Behaviour · a first message whose conversation does not open (the live page, against the stand-in Barkpark)');
-  {
     const DOT = 'ad0e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f3b', EVE = 'be1f2a3b-4c5d-4e6f-9a7b-8c9d0e1f2a4c';
     const fresh = async (id, n) => {
       stub.hosts = host(true); stub.sessions = []; freshStore(); stub.prefs.set('barkbot.bots', { ids: [id] }); stub.prefs.set(`barkbot.bot.${id}`, rec(n, HOST_ID, null));
@@ -2883,8 +3445,8 @@ else {
   }
 
   // ── A send with no answer keeps its words, even when more was typed meanwhile (task-9fd77d2bc8f276e9) ──
+  if (want('inline:words-typed-while-a-send-is-on-its-way')) {
   console.log('Behaviour · words typed while a send is on its way (the live page, against the stand-in Barkpark)');
-  {
     const SQ = '00000000-0000-4000-8000-0000000002d1';
     // The Main Bot's open conversation; Barkpark takes the message and gives no answer until let go (503).
     const heldThenUnsure = async (words, typedMeanwhile) => {
@@ -2965,8 +3527,8 @@ else {
   }
 
   // ── A send carries an Idempotency-Key kept with its words (task-188ff036d1c39132) ──
+  if (want('inline:a-send-that-is-safe-to-send-again')) {
   console.log('Behaviour · a send that is safe to send again (the live page, against the stand-in Barkpark)');
-  {
     const enter = async () => { await ev(() => document.querySelector('.prompt').focus()); await key('Enter'); };
     const userBubbles = (t) => ev((t) => [...document.querySelectorAll('.bubble-user .bubble-text')].filter((b) => b.textContent.trim() === t).length, t);
     const openOn = async (sid) => {
@@ -3286,8 +3848,8 @@ else {
   }
 
   // ── A picture that already went out never comes back into the box (task-9b801b838c6f4078) ──
+  if (want('inline:a-picture-added-while-another-is-read')) {
   console.log('Behaviour · a picture added while another is read (the live page, against the stand-in Barkpark)');
-  {
     const SR = '00000000-0000-4000-8000-0000000003a1';
     stub.hosts = host(true); stub.fleet = null; stub.rows = []; freshStore(); stub.sessions = [session(SR)]; stub.failShow.clear(); stub.opened = [];
     await open(`${base}/`); await until(() => stub.opened.includes(SR), 15000, 'the conversation to open').catch(() => {}); await wait(800); await clearPrompt();
@@ -3303,18 +3865,16 @@ else {
     await pickFile(fastPic);
     await until(async () => (await chipNames()).length === 1, 10000, 'the first chip').catch(() => {});
     const before = await chipNames();
-    // The second is still being read when Enter sends the first.
-    await pickFile(slowPic); await typeSend('the first picture');
-    await until(() => stub.sent.length > s0, 8000, 'the first message').catch(() => {});
-    await wait(2500); // the slow read is done
+    // The second is still being read when Enter is pressed: the send waits for it.
+    await pickFile(slowPic); await typeSend('both pictures');
+    await until(() => stub.sent.length > s0, 8000, 'the message').catch(() => {});
+    await wait(2500); // a picture left behind would land by now
     const box = { before, after: await chipNames() };
-    await ev(() => document.querySelector('.prompt').focus()); await key('Enter');
-    await until(() => stub.sent.length > s0 + 1, 8000, 'the second message').catch(() => {}); await wait(800);
     const ups = stub.uploads.slice(u0);
     const named = stub.sent.slice(s0).map((m) => (m.attachments ?? []).map((a) => (typeof a === 'string' ? a : a.id)));
     const out = { box, ups: { fast: ups.filter((x) => x === fastId).length, slow: ups.filter((x) => x === slowId).length, all: ups.length }, named, chipsEnd: await chipNames() };
     rmSync(fastPic, { force: true }); rmSync(slowPic, { force: true });
-    check('a picture added while another is still being read, then Enter sends the first: the box afterwards holds only the picture not yet sent, and the next Enter sends it alone; each picture is stored once', before.length === 1 && box.after.length === 1 && /slow-/.test(box.after[0] ?? '') && out.ups.fast === 1 && out.ups.slow === 1 && out.ups.all === 2 && JSON.stringify(named) === JSON.stringify([[fastId], [slowId]]) && out.chipsEnd.length === 0, out);
+    check('a picture added while another is still being read, then Enter: one message carries both, nothing comes back into the box, and each picture is stored once', before.length === 1 && box.after.length === 0 && out.ups.fast === 1 && out.ups.slow === 1 && out.ups.all === 2 && JSON.stringify(named) === JSON.stringify([[fastId, slowId]]) && out.chipsEnd.length === 0, out);
     await clearPrompt();
     // Three wait in the box; two more are picked at once and both read late: the limit is counted
     // when each lands, so the box holds four, and the line says why the fifth was not taken.
@@ -3330,10 +3890,12 @@ else {
     await clearPrompt(); await ev(async () => { for (let i = 0; i < 6; i++) { const b = document.querySelector('.attach-pic-remove'); if (!b) break; b.click(); await new Promise((r) => setTimeout(r, 50)); } });
     stub.sessions = []; freshStore();
   }
+  // Enter while a dropped file is still read waits and sends words and file as one message (send-while-reading.mjs).
+  if (want('send-while-reading')) await retry(() => sendWhileReading({ check, precondition, ev, open, base, until, wait, page, key, stub, session, host, freshStore }));
 
   // ── A file that cannot be read is named, and the rest of its pick is still added (task-f50dffe109dfda73) ──
+  if (want('inline:a-file-in-a-pick-that-cannot-be-read')) {
   console.log('Behaviour · a file in a pick that cannot be read (the live page, against the stand-in Barkpark)');
-  {
     const SB = '00000000-0000-4000-8000-0000000003b1';
     stub.hosts = host(true); stub.fleet = null; stub.rows = []; freshStore(); stub.sessions = [session(SB)]; stub.failShow.clear(); stub.opened = [];
     await open(`${base}/`); await until(() => stub.opened.includes(SB), 15000, 'the conversation to open').catch(() => {}); await wait(800); await clearPrompt();
@@ -3376,8 +3938,8 @@ else {
   }
 
   // ── A pick's refusal is said beside a send's may-have-been-sent line, never in its place (task-e1fc137f265fbe22) ──
+  if (want('inline:a-file-refused-after-a-send-had-no-answer')) {
   console.log('Behaviour · a file refused after a send had no answer (the live page, against the stand-in Barkpark)');
-  {
     const SN = '00000000-0000-4000-8000-0000000003d1';
     const chipNames = () => ev(() => [...document.querySelectorAll('.composer-attachments [role=listitem]')].map((x) => x.getAttribute('aria-label')));
     const pick = async (files) => { const { root } = await page.send('DOM.getDocument'); const { nodeId } = await page.send('DOM.querySelector', { nodeId: root.nodeId, selector: '.composer-wrap input[type=file]' }); await page.send('DOM.setFileInputFiles', { nodeId, files }); };
@@ -3472,8 +4034,8 @@ else {
   }
 
   // ── A send that comes back unsent beside four added meanwhile: eight wait, none goes (task-724aa2a5a9b5e5cf) ──
+  if (want('inline:more-than-four-in-the-box-after-a-send-comes')) {
   console.log('Behaviour · more than four in the box after a send comes back (the live page, against the stand-in Barkpark)');
-  {
     const SF = '00000000-0000-4000-8000-0000000003c1';
     stub.hosts = host(true); stub.fleet = null; stub.rows = []; freshStore(); stub.sessions = [session(SF)]; stub.failShow.clear(); stub.opened = [];
     await open(`${base}/`); await until(() => stub.opened.includes(SF), 15000, 'the conversation to open').catch(() => {}); await wait(800); await clearPrompt();
@@ -3512,8 +4074,8 @@ else {
   }
 
   // ── A paste carrying an old send's mark does not move where unsent words come back (task-fad2c995507a70a3) ──
+  if (want('inline:a-marked-paragraph-pasted-while-a-send-is-on')) {
   console.log('Behaviour · a marked paragraph pasted while a send is on its way (the live page, against the stand-in Barkpark)');
-  {
     const SM = '00000000-0000-4000-8000-0000000003e1';
     stub.hosts = host(true); stub.fleet = null; stub.rows = []; freshStore(); stub.sessions = [session(SM)]; stub.failShow.clear(); stub.opened = [];
     await open(`${base}/`); await until(() => stub.opened.includes(SM), 15000, 'the conversation to open').catch(() => {}); await wait(800); await clearPrompt();
@@ -3559,48 +4121,109 @@ else {
 
   // ── Shift+Enter in Prompt (traces/2026-11-08-feel-shift.json, task-d0b878e32a2cd243, item T4) ──
   console.log('Behaviour · Shift+Enter in Prompt (traces/2026-11-08-feel-shift.json, the live page)');
-  await shiftEnter({ check, precondition, ev, open, base, page, wait, until, stub, key, clearPrompt, host, session, freshStore });
+  if (want('shift-enter')) await retry(() => shiftEnter({ check, precondition, ev, open, base, page, wait, until, stub, key, clearPrompt, host, session, freshStore }));
 
   console.log('Behaviour · Up in an empty Prompt brings back the last sent message (the live page)');
-  await promptRecall({ check, precondition, ev, open, base, page, wait, until, stub, key, clearPrompt, host, session, freshStore });
+  if (want('prompt-recall')) await retry(() => promptRecall({ check, precondition, ev, open, base, page, wait, until, stub, key, clearPrompt, host, session, freshStore }));
+
+  console.log('Behaviour · A letter typed with no field focused starts writing in Prompt (the live page)');
+  if (want('type-to-prompt')) await retry(() => typeToPrompt({ check, precondition, ev, open, base, page, wait, until, stub, clearPrompt, host, session, freshStore }));
+
+  console.log('Behaviour · Up and Down in an empty Prompt walk the sent messages, kept after a reload (the live page)');
+  if (want('prompt-history')) await retry(() => promptHistory({ check, precondition, ev, open, reload: reloadPage, base, page, wait, until, stub, key, clearPrompt, host, session, freshStore }));
+
+  console.log('Behaviour · Words with a line break keep it when Up recalls them and after a reload (the live page)');
+  if (want('prompt-lines')) await retry(() => promptLines({ check, precondition, ev, open, reload: reloadPage, base, page, wait, until, stub, key, clearPrompt, host, session, freshStore }));
 
   console.log('Behaviour · A long draft grows the composer up to a limit, then Prompt scrolls (the live page)');
-  await longDraft({ check, precondition, ev, open, base, page, wait, until, stub, clearPrompt, host, session, freshStore });
+  if (want('long-draft')) await retry(() => longDraft({ check, precondition, ev, open, base, page, wait, until, stub, clearPrompt, host, session, freshStore }));
+
+  console.log('Behaviour · Leaving while a message is on its way asks first; idle, it does not (the live page)');
+  if (want('unload-guard')) await retry(() => unloadGuard({ check, precondition, ev, open, base, page, wait, until, stub, key, clearPrompt, host, session, freshStore }));
 
   // ── Start voice input dictates into Prompt (a fake recognizer put in before the page loads) ──
   console.log('Behaviour · Start voice input types what is heard into Prompt (the live page)');
-  await voiceInput({ check, precondition, ev, open, base, page, wait, until, stub, click, key, clearPrompt, host, session, freshStore });
+  if (want('voice-input')) await retry(() => voiceInput({ check, precondition, ev, open, base, page, wait, until, stub, click, key, clearPrompt, host, session, freshStore }));
+
+  console.log('Behaviour · Saying comma, period or new line in English dictation puts the mark or the line break in Prompt (a fake recognizer, the live page)');
+  if (want('dictate-marks')) await retry(() => dictateMarks({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore }));
+
+  console.log('Behaviour · Saying colon, open quote, close quote or new paragraph in English dictation puts the mark or an empty line in Prompt (a fake recognizer, the live page)');
+  if (want('dictate-more-marks')) await retry(() => dictateMoreMarks({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore }));
 
   console.log('Behaviour · Dictation that ends on a network, no-speech or language error says why (a fake recognizer, the live page)');
-  await voiceErrors({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore });
+  if (want('voice-errors')) await retry(() => voiceErrors({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore }));
+
+  console.log('Behaviour · Settings > General\'s Microphone Test shows a moving bar and says if the microphone is heard or refused (a stand-in getUserMedia, the live page)');
+  if (want('mic-test')) await retry(() => micTest({ check, precondition, ev, open, base, click, wait, until, stub, host }));
+
+  console.log('Behaviour · Settings > General\'s Microphone Test left alone ends by itself after ten seconds, and a missing microphone is named (a stand-in getUserMedia, the live page)');
+  if (want('mic-test-end')) await retry(() => micTestEnd({ check, precondition, ev, open, base, click, wait, until, stub, host }));
+
+  console.log('Behaviour · Settings > General\'s Microphone row names the input Test heard, System Default (<name>), and stays System Default when refused (a stand-in getUserMedia, the live page)');
+  if (want('mic-name')) await retry(() => micName({ check, precondition, ev, open, base, click, wait, until, stub, host }));
 
   console.log('Behaviour · Start voice input listens in the Voice chat card\'s language (a fake recognizer, the live page)');
-  await voiceLanguage({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore });
+  if (want('voice-language')) await retry(() => voiceLanguage({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore }));
 
   console.log('Behaviour · Play on a voice in the Voice dialog speaks a sample at its Speed (a stub speechSynthesis, the live page)');
-  await voicePreview({ check, precondition, ev, open, base, page, wait, until, stub, host, session, freshStore });
+  if (want('voice-preview')) await retry(() => voicePreview({ check, precondition, ev, open, base, page, wait, until, stub, host, session, freshStore }));
 
   console.log('Behaviour · A voice preview that is playing shows its Play button pressed, with a stop mark (a stub speechSynthesis, the live page)');
-  await voicePlaying({ check, precondition, ev, open, base, page, wait, until, stub, host, session, freshStore });
+  if (want('voice-playing')) await retry(() => voicePlaying({ check, precondition, ev, open, base, page, wait, until, stub, host, session, freshStore }));
+
+  console.log('Behaviour · Moving Speed while a voice preview plays says it again at the new speed (a stub speechSynthesis, the live page)');
+  if (want('speed-replay')) await retry(() => speedReplay({ check, precondition, ev, open, base, page, wait, until, stub, host, session, freshStore }));
 
   console.log('Behaviour · The first voice preview after a load speaks in the voice later ones use (a stub speechSynthesis with no voices until voiceschanged, the live page)');
-  await voicePreviewVoice({ check, precondition, ev, open, base, page, wait, until, stub, host, session, freshStore });
+  if (want('voice-preview-voice')) await retry(() => voicePreviewVoice({ check, precondition, ev, open, base, page, wait, until, stub, host, session, freshStore }));
+
+  console.log('Behaviour · Each voice card names the system voice its name is spoken with here, and one that sounds like an earlier name says so (a stub speechSynthesis with four voices, the live page)');
+  if (want('voice-system-names')) await retry(() => voiceSystemNames({ check, precondition, ev, open, base, page, wait, until, stub, host, session, freshStore }));
+
+  console.log('Behaviour · In a browser that cannot speak, each Play in the Voice dialog is off and says reading aloud is not available (no speechSynthesis, the live page)');
+  if (want('voice-play-none')) await retry(() => voicePlayNone({ check, precondition, ev, open, base, page, wait, until, stub, host, session, freshStore }));
 
   console.log('Behaviour · Command+D starts and stops voice input, and held it listens until let go (a fake recognizer, the live page)');
-  await dictateKeys({ check, precondition, ev, open, base, page, wait, until, stub, clearPrompt, host, session, freshStore });
+  if (want('dictate-keys')) await retry(() => dictateKeys({ check, precondition, ev, open, base, page, wait, until, stub, clearPrompt, host, session, freshStore }));
 
   console.log('Behaviour · Send with Command+Enter and spell check act on Prompt and are kept (Settings > General, the live page)');
-  await settingsApply({ check, precondition, ev, open, base, page, click, wait, until, stub, key, clearPrompt, host, session, freshStore });
+  if (want('settings-apply')) await retry(() => settingsApply({ check, precondition, ev, open, base, page, click, wait, until, stub, key, clearPrompt, host, session, freshStore }));
+
+  console.log('Behaviour · Settings > General\'s Theme opens Dark, Light and Follow system; Light turns the app light and a reload keeps it before the first paint (the live page)');
+  if (want('settings-theme')) await retry(() => settingsTheme({ check, precondition, ev, open, base, page, click, wait, until, key, stub, host }));
+
+  console.log('Behaviour · Settings > General\'s Text size: Large makes a reply 18px and Prompt 17px, a reload keeps it, Default puts 15px back, and the rail tile never changes (the live page)');
+  if (want('text-size')) await retry(() => textSize({ check, precondition, ev, open, base, page, click, wait, until, key, stub, host, session, freshStore }));
 
   console.log('Behaviour · quick flips of a Settings switch write the first and the last, and keep the last (Settings > General, the live page)');
-  await settingsCoalesce({ check, precondition, ev, open, base, click, wait, until, stub, clearPrompt, host, session, freshStore });
+  if (want('settings-coalesce')) await retry(() => settingsCoalesce({ check, precondition, ev, open, base, click, wait, until, stub, clearPrompt, host, session, freshStore }));
 
   console.log('Behaviour · Hide on the Suggested card hides it for the account (Activity, the live page)');
-  await suggestedHide({ check, precondition, ev, open, base, click, wait, until, stub, host, freshStore });
+  if (want('suggested-hide')) await retry(() => suggestedHide({ check, precondition, ev, open, base, click, wait, until, stub, host, freshStore }));
+
+  console.log('Behaviour · Create a routine says it is not in BarkBot yet, and Hide by keyboard keeps the focus on the Activity tab (Activity, the live page)');
+  if (want('suggested-routine')) await retry(() => suggestedRoutine({ check, precondition, ev, open, base, page, click, key, wait, until, stub, host, freshStore }));
+
+  console.log('Behaviour · the Voice dialog and the Language list open 4 above their rows, also after Hide on Suggested (the oracle scene, then the live page)');
+  if (want('picker-anchor')) await retry(() => pickerAnchor({ check, precondition, ev, open, base, click, key, wait, until, stub, host, freshStore }));
+
+  console.log('Behaviour · the composer\'s + menu opens over the + pressed: at 1600 x 900 and in the picture viewer (gate scenes; control: the held capture)');
+  if (want('composer-menu-anchor')) await retry(() => composerMenuAnchor({ check, precondition, ev, open, base, click, key, wait, until, page }));
 }
 
 console.log('Behaviour · the bot-record queue on its own (the app\'s bots.ts in this Node process, task-2ad4f1be48ff7f4d)');
-await queueProbe({ check, path });
+if (want('queue-probe')) await queueProbe({ check, path });
 
+// Rules that held only on a second run: the flaky list, and a warning on the CI run.
+if (flaky.length) {
+  const file = opt('flaky') ?? path('.cache', 'behaviour-flaky.json');
+  mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, `${JSON.stringify(flaky, null, 2)}\n`);
+  console.log(`Behaviour: ${flaky.length} FLAKY (failed, then held): ${flaky.map((f) => f.rule).join(', ')}; listed in ${file}`);
+  if (process.env.GITHUB_ACTIONS) for (const f of flaky) console.log(`::warning title=Behaviour FLAKY::${f.rule} failed, then held on a second run: ${f.failed.join('; ').replace(/[\r\n]+/g, ' ')}`);
+  if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, `## Behaviour FLAKY\n\nFailed, then held on a second run (not a red):\n\n${flaky.map((f) => `- ${f.rule}: ${f.failed.join('; ').replace(/[\r\n]+/g, ' ')}`).join('\n')}\n`, { flag: 'a' });
+}
+// Under --only: what ran, and any id asked for that names no rule here (a typo, or a rule not wired): a red.
+if (only) { const none = [...only].filter((id) => !seen.has(id)); console.log(`Behaviour (--only): ${seen.size - skipped.size} of ${seen.size} rules run${none.length ? `; no such rule: ${none.join(', ')}` : ''}`); if (none.length) failed++; }
 console.log(failed ? `Behaviour: ${failed} of ${ran} rules fail` : `Behaviour: all ${ran} rules hold`);
 process.exit(failed ? 1 : 0);

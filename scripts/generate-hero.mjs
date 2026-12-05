@@ -7,6 +7,8 @@
 import { writeFileSync, readFileSync } from 'node:fs';
 import { path } from './lib/data.mjs';
 import * as copy from './lib/hero-copy.mjs';
+import { esc } from './lib/svg.mjs';
+import { pathToFileURL } from 'node:url';
 
 // The hero draws the first captured turn (2026-11-08), kept frozen in fixtures/hero/: the gated
 // fixtures/states/ copy is re-captured as the Oracle chat grows and Grok updates, and the picture
@@ -55,7 +57,6 @@ const metric = (s) => { const m = METRICS.strings[s]; if (!m) throw new Error(`n
 
 // ---------- svg helpers (all units are oracle points) ----------
 const f1 = (v) => Math.round(v * 100) / 100;
-const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const INK = '245,245,245';
 // The oracle's own face is lighter than the system face at the same number; this shift matches
 // stroke weight by eye against the capture (425 reads as the system's 365).
@@ -319,7 +320,9 @@ ${comp}
 `;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Run as a script, not imported (check.mjs imports it): compared as URLs, so a checkout whose path has a
+// space or a non-ASCII letter (percent-encoded in import.meta.url) still writes.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const svg = heroSvg();
   if (process.argv.includes('--stdout')) process.stdout.write(svg);
   else writeFileSync(path('docs', 'images', 'hero.svg'), svg);

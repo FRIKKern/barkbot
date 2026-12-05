@@ -1,0 +1,90 @@
+// A place kept after a live turn (app/src/chat/scroll-kept.ts keyOf, Transcript.tsx's `place`): a reply
+// heard live keeps its local key once its stored row claims it, but the replay after a pick keys every
+// row seq-N. Before, the kept row was never found (Ada opened at her end) and the replay never ended,
+// so a reply landing while scrolled up showed no dot on Jump to latest. Ada's forty stored rows and
+// one live reply, scrolled 40 px into that reply, Bea picked and Ada again: the reply is at the same
+// top within 4 px; scrolled up a little more, a new reply lights the dot. Control: with only stored
+// rows (the 10th at the top), the dot already shows. Two bots, `first` (Ada, `session`) and `second` (Bea).
+export async function scrollKeptLive({ check, precondition, ev, open, base, until, wait, click, stub, say, first, second }) {
+  const kept = stub.rowsBy.get(first.session);
+  const stored = () => Array.from({ length: 40 }, (_, i) => ({ seq: i + 1, role: i % 2 ? 'assistant' : 'user', source_markdown: `Stored row ${i + 1}: words enough to wrap the column at least once, so forty of them overflow the transcript by far.` }));
+  const REPLY = Array.from({ length: 30 }, (_, i) => `Live reply part ${i + 1}: a paragraph long enough to wrap the column, so thirty of them are taller than the window.`).join('\n\n');
+  // A stored row written straight to the open stream, as Barkpark sends it after a turn.
+  const row = (r) => stub.streams.forEach((res) => res.write(`id: ${r.seq}\nevent: message\ndata: ${JSON.stringify(r)}\n\n`));
+  const read = (text) => ev((text) => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const el = document.querySelector('.transcript');
+    const b = [...document.querySelectorAll('.transcript .bubble')].find((x) => x.textContent.includes(text));
+    const jump = document.querySelector('button[aria-label="Jump to latest"]');
+    ok({
+      bot: new URLSearchParams(location.search).get('bot'),
+      header: document.querySelector('.convo-head [role=heading]')?.textContent.trim() ?? null,
+      bubbles: document.querySelectorAll('.transcript .bubble').length,
+      top: el && b ? b.getBoundingClientRect().top - el.getBoundingClientRect().top : null,
+      gap: el ? el.scrollHeight - el.scrollTop - el.clientHeight : null,
+      button: !!jump,
+      dot: !!jump?.querySelector('.jump-dot'),
+    });
+  }))), text);
+  const tileOf = (n) => ev((n) => { const t = [...document.querySelectorAll('.rail-main .rail-tile, .rail-list .rail-tile')].find((x) => x.getAttribute('aria-label').split(', ')[0] === n); const r = t?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; }, n);
+  const pick = async (bot, rows, text) => {
+    const at = await tileOf(bot.name);
+    if (at) await click(...at);
+    await until(async () => { const s = await read(text); return s.bot === bot.id && s.header === bot.name && s.bubbles >= rows; }, 10000, `${bot.name}'s page`).catch(() => {});
+    await wait(800);
+    return read(text);
+  };
+  const scroll = (by) => ev((by) => { const el = document.querySelector('.transcript'); el.scrollTop = by === 'end' ? el.scrollHeight : el.scrollTop + by; el.dispatchEvent(new Event('scroll')); }, by);
+  const reply = (text) => { say('turn_started'); say('text_delta', { native: { delta: text } }); say('turn_completed'); };
+  // Ada opened fresh (a navigation: no place kept yet) on her forty stored rows, with Bea's tile.
+  const start = async (text) => {
+    stub.rowsBy.set(first.session, stored());
+    await open(`${base}/?bot=${first.id}`);
+    await until(async () => (await read(text)).bubbles >= 40 && stub.streams.length > 0 && !!(await tileOf(second.name)), 15000, `${first.name}'s forty rows`).catch(() => {});
+    await wait(500);
+  };
+  // Back on Ada scrolled up, scrolled 200 px further up (a reader's own scroll), and a new reply lands live.
+  const fresh = async (tag) => {
+    await scroll(-200);
+    await wait(400);
+    const NEW = `A new reply after the switch (${tag}).`;
+    reply(NEW);
+    await until(async () => (await read(NEW)).top !== null, 5000, 'the new reply').catch(() => {});
+    await until(async () => (await read(NEW)).dot, 2000, 'the dot').catch(() => {});
+    return read(NEW);
+  };
+
+  await start('Live reply part 1:');
+  reply(REPLY);
+  await until(async () => (await read('Live reply part 1:')).top !== null, 5000, 'the live reply').catch(() => {});
+  // Its stored row claims the live bubble, as after any turn; the replay after a pick sends it too.
+  const claim = { seq: 41, role: 'assistant', source_markdown: REPLY };
+  row(claim);
+  stub.rowsBy.set(first.session, [...stored(), claim]);
+  await wait(500);
+  const live = await read('Live reply part 1:');
+  precondition(`${first.name}'s forty stored rows and a live reply taller than the window, pinned to its end, with ${second.name}'s tile`,
+    live.header === first.name && live.bubbles === 41 && live.gap !== null && live.gap < 2 && live.top !== null && live.top < -500 && !!(await tileOf(second.name)), live);
+
+  // The live reply's top 40 px above the transcript's top: it is the top row.
+  await scroll(live.top + 40);
+  await wait(400);
+  const left = await read('Live reply part 1:');
+  await pick(second, 2, 'Live reply part 1:');
+  const back = await pick(first, 41, 'Live reply part 1:');
+  check(`a live reply scrolled 40 px into, ${second.name} picked and ${first.name} again: the reply is at the same top within 4 px, with Jump to latest`,
+    left.top !== null && Math.abs(left.top + 40) < 2 && left.gap > 400 && back.header === first.name && back.top !== null && Math.abs(back.top - left.top) <= 4 && back.button, { left, back });
+  const dot = await fresh('live');
+  check(`after the live turn and the switch, a reply landing while scrolled up lights Jump to latest's dot`, dot.gap > 100 && dot.button && dot.dot, { dot });
+
+  // Control: only stored rows (the 10th at the top, 12 px down): the dot already shows.
+  await start('Stored row 10:');
+  const s = await read('Stored row 10:');
+  await scroll(s.top - 12);
+  await wait(400);
+  await pick(second, 2, 'Stored row 10:');
+  const stay = await pick(first, 40, 'Stored row 10:');
+  const control = await fresh('stored');
+  check(`control: with only stored rows, ${second.name} picked and ${first.name} again, a reply landing while scrolled up lights the dot`,
+    stay.header === first.name && stay.button && control.gap > 100 && control.button && control.dot, { stay, control });
+  stub.rowsBy.set(first.session, kept);
+}

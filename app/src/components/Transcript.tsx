@@ -1,10 +1,18 @@
 // The conversation: a time row, the bubbles, and the working line, pinned to the bottom while
 // anything lands (measured on the oracle: 0 pt from the bottom on every frame).
-import {createElement, Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
+import {createElement, Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode} from 'react'
 import type {Answers, Ask, Bubble, Working} from '../chat/useConversation'
 import {filler} from '../chat/turn'
-import {AnsweredCard, FileCard, PictureTiles, QuestionCard, scenePictureName} from './Cards'
+import {dayWord} from '../chat/when'
+import {AnsweredCard, AskDiff, FileCard, PictureTiles, QuestionCard, scenePictureName} from './Cards'
 import {numberSame} from './fileNumbers'
+import {OwnText, web} from './OwnText'
+import {CodeBlock} from './CodeBlock'
+import {MessageActions} from './MessageActions'
+import {QuoteSelection} from './QuoteSelection'
+import {keep, keptAt, keyOf, rowOf, topOf, type Kept} from '../chat/scroll-kept'
+import {firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../chat/seen'
+import {onReveal, showRow} from './reveal'
 
 /** A message as lengths only (O2): what a gate scene holds (gate/transcripts.ts). */
 export type SceneBubble = {role: 'user' | 'assistant'; paras: {len: number; height?: number; marks?: {tag: 'strong' | 'code'; len: number}[]}[]}
@@ -81,67 +89,96 @@ const heightStyle = (h?: number) => (h ? {height: h, overflow: 'hidden' as const
 // img. Any other scheme (javascript:, data:) stays text. A backslash before a
 // punctuation mark (\*, \_) shows the mark alone. A bare address keeps a (...) pair inside it
 // (wiki/Bash_(Unix_shell)) but ends before a ) it did not open, as in "(see https://example.com/a)".
+// A [words](url) address keeps a (...) pair too, so [Foo](https://en.wikipedia.org/wiki/Foo_(bar)) opens Foo_(bar).
 // An italic or struck mark needs a word edge outside it and no space just inside, so snake_case_name,
 // a_b_c and the lone * in "2 * 3" stay text.
-export const MARK = /(\\[!-\/:-@\[-`{-~]|\*\*[^*]+\*\*|(?<![\w*])\*[^*\s](?:[^*\n]*[^*\s])?\*(?![\w*])|(?<!\w)_[^_\s](?:[^_\n]*[^_\s])?_(?!\w)|(?<![\w~])~~[^~\s](?:[^~\n]*[^~\s])?~~(?![\w~])|`[^`]+`|!\[[^\]\n]*\]\([^)\s]+\)|\[[^\]\n]+\]\([^)\s]+\)|<https?:\/\/[^\s<>]+>|https?:\/\/(?:[^\s<>()]|\([^\s<>()]*\))*(?:[^\s<>().,;:!?'"]|\([^\s<>()]*\)))/
-const web = (url: string) => /^https?:\/\//i.test(url)
-const link = (href: string, words: string, key: number) => (
-  <a key={key} href={href} target="_blank" rel="noopener noreferrer">
+// A [words](url "title") link may carry a quoted title after its address, shown as the link's tooltip.
+// A [words](url) or ![alt](url) part: its words, its address, then its title if any.
+export const MD_LINK = /^!?\[([^\]]*)\]\(((?:[^()\s]|\([^()\s]*\))+)(?: +"([^"\n]*)")?\)$/
+export const MARK = /(\\[!-\/:-@\[-`{-~]|\*\*[^*]+\*\*|(?<![\w*])\*[^*\s](?:[^*\n]*[^*\s])?\*(?![\w*])|(?<!\w)_[^_\s](?:[^_\n]*[^_\s])?_(?!\w)|(?<![\w~])~~[^~\s](?:[^~\n]*[^~\s])?~~(?![\w~])|`[^`]+`|!\[[^\]\n]*\]\((?:[^()\s]|\([^()\s]*\))+(?: +"[^"\n]*")?\)|\[[^\]\n]+\]\((?:[^()\s]|\([^()\s]*\))+(?: +"[^"\n]*")?\)|<https?:\/\/[^\s<>]+>|https?:\/\/(?:[^\s<>()]|\([^\s<>()]*\))*(?:[^\s<>().,;:!?'"]|\([^\s<>()]*\)))/
+const link = (href: string, words: ReactNode, key: number, title?: string) => (
+  <a key={key} href={href} title={title || undefined} target="_blank" rel="noopener noreferrer">
     {words}
   </a>
 )
-function Inline({text}: {text: string}) {
+// The words of a bold run or a link show their own marks (**`npm test`**, [`api.ts`](url));
+// inside a link's words a link stays text, so links never nest.
+// In a table cell (br), which cannot hold a newline, <br>, <br/> or <br /> breaks the line; inside a `code`
+// span it stays text, and no other tag becomes HTML.
+const BR = /<br\s*\/?>/i
+const plain = (part: string, br: boolean, key: number) => (
+  <Fragment key={key}>{br ? part.split(BR).flatMap((s, k) => (k ? [<br key={k} />, s] : [s])) : part}</Fragment>
+)
+function Inline({text, inLink = false, br = false}: {text: string; inLink?: boolean; br?: boolean}) {
   return (
     <>
       {text.split(MARK).map((part, j): ReactNode => {
         if (/^\\[!-\/:-@\[-`{-~]$/.test(part)) return <Fragment key={j}>{part.slice(1)}</Fragment>
         const auto = /^<(https?:\/\/[^\s<>]+)>$/i.exec(part)
-        if (auto) return link(auto[1], auto[1], j)
-        if (part.startsWith('**') && part.endsWith('**') && part.length > 4) return <strong key={j}>{part.slice(2, -2)}</strong>
+        if (auto && !inLink) return link(auto[1], auto[1], j)
+        if (part.startsWith('**') && part.endsWith('**') && part.length > 4) return <strong key={j}><Inline text={part.slice(2, -2)} inLink={inLink} br={br} /></strong>
         if (part.startsWith('`') && part.endsWith('`') && part.length > 2) return <code key={j}>{part.slice(1, -1)}</code>
-        if (j % 2 && /^~~.+~~$/.test(part)) return <del key={j}><Inline text={part.slice(2, -2)} /></del>
-        if (j % 2 && /^([*_]).+\1$/.test(part)) return <em key={j}><Inline text={part.slice(1, -1)} /></em>
-        const md = /^!?\[([^\]]*)\]\(([^)\s]+)\)$/.exec(part)
-        if (md && web(md[2])) return link(md[2], md[1] || 'image', j)
+        if (j % 2 && /^~~.+~~$/.test(part)) return <del key={j}><Inline text={part.slice(2, -2)} inLink={inLink} br={br} /></del>
+        if (j % 2 && /^([*_]).+\1$/.test(part)) return <em key={j}><Inline text={part.slice(1, -1)} inLink={inLink} br={br} /></em>
+        if (inLink) return plain(part, br, j)
+        const md = MD_LINK.exec(part)
+        if (md && web(md[2])) return link(md[2], md[1] ? <Inline text={md[1]} inLink br={br} /> : 'image', j, md[3])
         if (!md && web(part)) return link(part, part, j)
-        return <Fragment key={j}>{part}</Fragment>
+        return plain(part, br, j)
       })}
     </>
   )
 }
 
-type Block = {kind: 'p'; text: string} | {kind: 'pre'; text: string; lang?: string} | {kind: 'h'; level: 1 | 2 | 3 | 4 | 5 | 6; text: string} | {kind: 'hr'} | {kind: 'quote'; text: string} | List | {kind: 'table'; head: string[]; rows: string[][]}
+type Pre = {kind: 'pre'; text: string; lang?: string}
+type Block = {kind: 'p'; text: string} | Pre | {kind: 'h'; level: 1 | 2 | 3 | 4 | 5 | 6; text: string} | {kind: 'hr'} | {kind: 'quote'; text: string} | List | {kind: 'table'; head: string[]; rows: string[][]; align: Align[]}
 // A list item holds its words and the lists indented under it ("1. step" then "   - detail");
-// a "- [ ] " or "- [x] " item is a task, open or done ("[ ]" anywhere else stays text).
-type List = {kind: 'ul' | 'ol'; start: number; items: {text: string; lists: List[]; done?: boolean}[]}
+// a "- [ ] " or "- [x] " item is a task, open or done ("[ ]" anywhere else stays text). A ``` fence
+// indented under an item ("1. Install:" then "   ```sh") is that item's code block, kept in order with its lists.
+type List = {kind: 'ul' | 'ol'; start: number; items: {text: string; lists: (List | Pre)[]; done?: boolean}[]}
 const ITEM = {ul: /^\s*[-*+] (.*)$/, ol: /^\s*(\d+)[.)] (.*)$/}
 const TASK = /^\[([ xX])\] (.*)$/
 // A table: "| a | b |" lines, the first with a "|---|---|" line under it; without that line they stay text.
+// A rule cell ":---:" centres its column and "---:" puts it right; "---" and ":---" leave it left.
+type Align = 'center' | 'right' | undefined
+const align = (cell: string): Align => (/-:$/.test(cell) ? (cell.startsWith(':') ? 'center' : 'right') : undefined)
 const ROW = /^\s*\|.*\|\s*$/
 const RULE = /^\s*\|(\s*:?-+:?\s*\|)+\s*$/
 // A "# " to "###### " line is a heading (seven marks stay text); a line of only --- or *** is a rule.
 const HEAD = /^\s*(#{1,6}) +(.*?)\s*$/
 const HR = /^\s*(-{3,}|\*{3,})\s*$/
-// A run of "> " lines (or a bare ">") is one quote, its lines kept without the marks; a ">" mid-line stays text.
-const QUOTE = /^\s*>(?: (.*))?$/
-const cells = (line: string) => line.trim().slice(1, -1).split('|').map((c) => c.trim())
+// A run of ">" lines is one quote, each line losing one ">" and the space after it (">text" too);
+// ">> inner" keeps "> inner", a quote in the quote. A ">" mid-line stays text.
+const QUOTE = /^\s*> ?(.*)$/
+// A row parts at its pipes, but not at one inside a `code` span or after a backslash; "\|" shows as "|".
+const PIECE = /(`+).+?\1(?!`)|\\.|[^|]|\|/g
+const cells = (line: string) => {
+  const out = ['']
+  for (const [piece] of line.trim().slice(1, -1).matchAll(PIECE)) {
+    if (piece === '|') out.push('')
+    else out[out.length - 1] += piece
+  }
+  return out.map((c) => c.replace(/\\\|/g, '|').trim())
+}
 // Paragraphs part at a blank line; a run of "- " or "1. " lines is a list; a ``` fence keeps its lines.
 export function blocks(text: string): Block[] {
   const out: Block[] = []
   const lines = text.split('\n')
   let para: {kind: 'p'; text: string} | null = null
-  // The open lists, outermost first, with each one's indent; any line but a list item, a blank one or an item's indented next line closes them.
+  // The open lists, outermost first, with each one's indent; any line but a list item, a blank one or an item's indented line closes them.
   let open: {indent: number; list: List; add: (l: List) => void}[] = []
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
     const kind = /^\s*```/.test(line) ? 'pre' : HEAD.test(line) ? 'h' : HR.test(line) ? 'hr' : QUOTE.test(line) ? 'quote' : ROW.test(line) && RULE.test(lines[i + 1] ?? '') ? 'table' : ITEM.ul.test(line) ? 'ul' : ITEM.ol.test(line) ? 'ol' : line === '' ? 'gap' : 'p'
     if (kind === 'p') {
-      // An indented line right under a list item goes on with that item's words, on a line of its own,
-      // in the deepest open item it sits further in than; any other line closes the lists.
+      // An indented line under a list item goes on with that item's words, on a line of its own, in the
+      // deepest open item it sits further in than; after a blank line it is a paragraph of that item, a blank
+      // line before it and its indent gone. Any other line closes the lists.
       const indent = /^\s*/.exec(line)![0].length
-      const host = indent > 0 && lines[i - 1] !== '' ? [...open].reverse().find((o) => o.indent < indent) : undefined
+      const gap = lines[i - 1] === ''
+      const host = indent > 0 && (!gap || line.trim()) ? [...open].reverse().find((o) => o.indent < indent) : undefined
       if (host) {
-        host.list.items.at(-1)!.text += `\n${line.trim()}`
+        host.list.items.at(-1)!.text += `${gap ? '\n\n' : '\n'}${line.trim()}`
         continue
       }
       open = []
@@ -150,7 +187,11 @@ export function blocks(text: string): Block[] {
       continue
     }
     para = null
-    if (kind !== 'ul' && kind !== 'ol' && kind !== 'gap') open = []
+    // An indented fence belongs to the deepest open item it sits further in than; the lists under that item close.
+    const fence = kind === 'pre' ? /^\s*/.exec(line)![0].length : 0
+    const nest = fence > 0 ? [...open].reverse().find((o) => o.indent < fence) : undefined
+    if (nest) open = open.slice(0, open.indexOf(nest) + 1)
+    else if (kind !== 'ul' && kind !== 'ol' && kind !== 'gap') open = []
     if (kind === 'h') {
       const m = HEAD.exec(line)!
       out.push({kind: 'h', level: m[1].length as 1 | 2 | 3 | 4 | 5 | 6, text: m[2]})
@@ -158,7 +199,7 @@ export function blocks(text: string): Block[] {
       out.push({kind: 'hr'})
     } else if (kind === 'quote') {
       const quoted: string[] = []
-      for (; i < lines.length && QUOTE.test(lines[i]); i++) quoted.push(QUOTE.exec(lines[i])![1] ?? '')
+      for (; i < lines.length && QUOTE.test(lines[i]); i++) quoted.push(QUOTE.exec(lines[i])![1])
       out.push({kind: 'quote', text: quoted.join('\n')})
       i--
     } else if (kind === 'pre') {
@@ -166,16 +207,21 @@ export function blocks(text: string): Block[] {
       const stop = end < 0 ? lines.length : end
       // The fence's first word names the snippet's language ("```ts"); a bare fence names none.
       const lang = /^\s*```\s*([^\s`]+)/.exec(line)?.[1]
-      out.push({kind: 'pre', text: lines.slice(i + 1, stop).join('\n'), ...(lang ? {lang} : {})})
+      // Under an item, its lines lose the fence's indent, so Copy gives "npm i", not "   npm i".
+      const lead = new RegExp(`^[ \\t]{0,${fence}}`)
+      const pre: Pre = {kind: 'pre', text: lines.slice(i + 1, stop).map((l) => (nest ? l.replace(lead, '') : l)).join('\n'), ...(lang ? {lang} : {})}
+      if (nest) nest.list.items.at(-1)!.lists.push(pre)
+      else out.push(pre)
       i = stop
     } else if (kind === 'table') {
       const head = cells(line)
+      const rule = cells(lines[i + 1]).map(align)
       const rows: string[][] = []
       for (i += 2; i < lines.length && ROW.test(lines[i]); i++) {
         const row = cells(lines[i])
         rows.push(head.map((_, j) => row[j] ?? ''))
       }
-      out.push({kind: 'table', head, rows})
+      out.push({kind: 'table', head, rows, align: head.map((_, j) => rule[j])})
       i--
     } else if (kind === 'ul' || kind === 'ol') {
       const m = ITEM[kind].exec(line)!
@@ -204,16 +250,38 @@ export function blocks(text: string): Block[] {
   return out.length ? out : [{kind: 'p', text: ''}]
 }
 
-// A reply's code block, with a Copy button at its top right, shown on hover or focus (styles/transcript.css):
-// a press puts the block's own text on the clipboard (no fences, newlines kept) and reads Copied for 2 s.
-// A fence's language word ("```ts") shows as a muted caption at its top left, never copied.
-// A block wider than the bubble takes the keyboard focus (arrow keys scroll it); one that fits stays out of the tab order.
-function CodeBlock({text, lang}: {text: string; lang?: string}) {
-  const [copied, setCopied] = useState(false)
+/** How long a turn has been going: '12s', '1m 05s'. */
+export const elapsed = (ms: number) => {
+  const s = Math.floor(ms / 1000)
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`
+}
+/** The working line's running time, from 10 s on, ticking each second. Its own element, never in the
+ *  label: Gate B's label moments read .work-label alone. It sits after the label's words by a hidden
+ *  copy of them (::before), as the label is placed absolutely. */
+function Elapsed({since, after}: {since: number; after: string}) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [])
+  const ms = now - since
+  if (ms < 10_000) return null
+  return (
+    <span className="work-time" data-after={after} aria-hidden="true">
+      {elapsed(ms)}
+    </span>
+  )
+}
+
+// A reply's table box: one wider than the bubble takes the keyboard focus (arrow keys scroll it), named
+// by its header cells; one that fits stays out of the tab order, as CodeBlock does.
+function TableBox({head, rows, children}: {head: string[]; rows: string[][]; children: ReactNode}) {
+  // Measured again when a cell changes (a streaming reply): the box's own size may not.
+  const cells = JSON.stringify([head, rows])
   const [wide, setWide] = useState(false)
-  const pre = useRef<HTMLPreElement>(null)
+  const box = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    const el = pre.current
+    const el = box.current
     if (!el) return
     const measure = () => setWide(el.scrollWidth > el.clientWidth)
     measure()
@@ -221,37 +289,11 @@ function CodeBlock({text, lang}: {text: string; lang?: string}) {
     const watch = new ResizeObserver(measure)
     watch.observe(el)
     return () => watch.disconnect()
-  }, [text])
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text)
-    } catch {
-      // No clipboard API (an insecure page) or it was refused: a hidden textarea and the old copy command.
-      const area = document.createElement('textarea')
-      area.value = text
-      area.setAttribute('readonly', '')
-      area.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none'
-      document.body.append(area)
-      area.select()
-      const ok = document.execCommand('copy')
-      area.remove()
-      if (!ok) return
-    }
-    setCopied(true)
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => setCopied(false), 2000)
-  }
+  }, [cells])
+  const name = `Table: ${head.map((t) => t.replace(/[*`]/g, '').trim()).join(', ')}`
   return (
-    <div className="code-box" data-lang={lang}>
-      {lang && <span className="code-lang">{lang}</span>}
-      <pre ref={pre} {...(wide ? {tabIndex: 0, 'aria-label': 'Code'} : {})}>
-        <code>{text}</code>
-      </pre>
-      <button type="button" className="code-copy" aria-label="Copy code" onClick={copy}>
-        {copied ? 'Copied' : 'Copy'}
-      </button>
+    <div ref={box} className="table-box" {...(wide ? {tabIndex: 0, role: 'region', 'aria-label': name} : {})}>
+      {children}
     </div>
   )
 }
@@ -263,15 +305,14 @@ function ListView({list}: {list: List}) {
     <li key={j} className={t.done === undefined ? undefined : 'task'}>
       {t.done !== undefined && <span className="task-box" role="img" aria-label={t.done ? 'Done' : 'Not done'} data-done={t.done || undefined} />}
       <Inline text={t.text} />
-      {t.lists.map((l, k) => (
-        <ListView key={k} list={l} />
-      ))}
+      {t.lists.map((l, k) => (l.kind === 'pre' ? <CodeBlock key={k} text={l.text} lang={l.lang} /> : <ListView key={k} list={l} />))}
     </li>
   ))
   return list.kind === 'ul' ? <ul>{items}</ul> : <ol start={list.start}>{items}</ol>
 }
 
 // A reply's paragraphs, headings, rules, quotes, lists, tables and code blocks, with its marks. Your own message stays as typed.
+// A quote's lines are read the same way, so a list, code block, heading or quote inside it shows formatted.
 // A gate scene holds only paragraphs, so its heights still fall one to a paragraph.
 function Rich({text, heights}: {text: string; heights?: number[]}) {
   return (
@@ -287,18 +328,18 @@ function Rich({text, heights}: {text: string; heights?: number[]}) {
           <hr key={i} />
         ) : b.kind === 'quote' ? (
           <blockquote key={i}>
-            <Inline text={b.text} />
+            <Rich text={b.text} />
           </blockquote>
         ) : b.kind === 'pre' ? (
           <CodeBlock key={i} text={b.text} lang={b.lang} />
         ) : b.kind === 'table' ? (
-          <div key={i} className="table-box">
+          <TableBox key={i} head={b.head} rows={b.rows}>
             <table>
               <thead>
                 <tr>
                   {b.head.map((t, j) => (
-                    <th key={j}>
-                      <Inline text={t} />
+                    <th key={j} style={b.align[j] ? {textAlign: b.align[j]} : undefined}>
+                      <Inline text={t} br />
                     </th>
                   ))}
                 </tr>
@@ -307,15 +348,15 @@ function Rich({text, heights}: {text: string; heights?: number[]}) {
                 {b.rows.map((row, r) => (
                   <tr key={r}>
                     {row.map((t, j) => (
-                      <td key={j}>
-                        <Inline text={t} />
+                      <td key={j} style={b.align[j] ? {textAlign: b.align[j]} : undefined}>
+                        <Inline text={t} br />
                       </td>
                     ))}
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableBox>
         ) : (
           <ListView key={i} list={b} />
         ),
@@ -346,12 +387,8 @@ export const laterRow = (before: Bubble | undefined, b: Bubble): string | null =
 const timeOf = (iso: string): string | null => {
   const d = new Date(iso)
   if (!Number.isFinite(d.getTime())) return null
-  const now = new Date()
-  const today = now.toDateString() === d.toDateString()
-  // A date outside this year names its year ("Dec 30, 2025 8:21 PM"); this year's reads "Nov 30 8:21 PM".
-  const year = d.getFullYear() !== now.getFullYear() ? {year: 'numeric' as const} : {}
-  const t = d.toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'})
-  return `${today ? 'Today' : d.toLocaleDateString('en-US', {month: 'short', day: 'numeric', ...year})} ${t}`
+  // "Today", "Yesterday", the weekday this week, else "Nov 30" ("Dec 30, 2025" outside this year).
+  return `${dayWord(d, new Date())} ${d.toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'})}`
 }
 
 // `lift` (gate scenes): where the captured oracle state left its scroll: below 0, the transcript is
@@ -365,7 +402,7 @@ const timeOf = (iso: string): string | null => {
 // (routes/api/chat.$id.attachments.$aid.ts takes a name only when it is plainly safe).
 export const opened = (url: string | null, name: string) => (url ? `${url}?name=${encodeURIComponent(name)}` : null)
 
-export function Transcript({bot, startedAt, bubbles, working, error, picture, ask, onAnswer, onChoose, lift = 0, of}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; error: string | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; lift?: number; of?: {botId: string; hostId: string}}) {
+export function Transcript({bot, startedAt, bubbles, working, error, picture, ask, onAnswer, onChoose, onRetry, lift = 0, of, place}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; error: string | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; lift?: number; of?: {botId: string; hostId: string}; place?: string}) {
   const box = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   const below = Math.max(0, -lift)
@@ -376,14 +413,114 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
   const live = !!of && lift === 0
   const [atEnd, setAtEnd] = useState(true)
   const [fresh, setFresh] = useState(false)
-  const seen = useRef<string | undefined>(undefined)
   const jumping = useRef(false)
+  // `place`: the conversation (scroll-kept.ts). Left scrolled up, it opens at the same bubble and
+  // offset once that bubble has replayed; until it sits there exactly (rows still coming below), the
+  // place is put back on each change and not recorded over. Left at its end, it pins as before.
+  const restore = useRef<Kept | null>(place ? keptAt(place) : null)
+  // Restored, the dot waits for the newest bubble seen when it was left, so the replay is not news.
+  const seen = useRef<string | undefined>(restore.current?.last)
+  const replaying = useRef(!!restore.current?.last)
+  // The New line (seen.ts): what was seen of this conversation, read once as it opens; the line goes
+  // over the first reply stored after that and stays there, until you send (a user bubble of this
+  // page's own) or another conversation opens. `placed`: the opening scroll is settled.
+  const own = bubbles.filter((b) => b.role === 'user' && b.key.startsWith('local-')).length
+  const mark = useRef<{place?: string; seen: number | null; watched: number | null; at: number; own: number; key: string | null; placed: boolean} | null>(null)
+  if (!mark.current || mark.current.place !== place) mark.current = {place, seen: live && place ? seenSeq(place) : null, watched: live && place ? seenAt(place) : null, at: Date.now(), own, key: null, placed: false}
+  const m = mark.current
+  if (own > m.own) m.seen = null
+  m.key = m.seen === null ? null : (m.key ?? firstUnseen(bubbles, m.seen, m.at, m.watched))
+  const latest = useRef(bubbles)
+  latest.current = bubbles
+  // Opening pinned to the end, but never past the New line: when the new replies are taller than
+  // the window, the line sits at the top (where the first row sits scrolled to the top) instead.
+  const keepLine = (el: HTMLDivElement) => {
+    const now = mark.current! // the ResizeObserver's callback is the first render's: read the mark now
+    if (!now.key || now.placed || restore.current || !pinned.current) return
+    const line = el.querySelector<HTMLElement>('.new-line')
+    if (!line) return
+    const room = line.getBoundingClientRect().top - el.getBoundingClientRect().top - (parseFloat(getComputedStyle(el).paddingTop) || 0)
+    if (room >= 0) return
+    now.placed = true
+    el.scrollTop += room
+    pinned.current = false
+    setAtEnd(false)
+  }
+  // `heard`: a reply heard live is on this conversation's page; it is kept as seen by time (seen.ts)
+  // while the tab is visible, as the tab hides, and as you leave. The first render on another
+  // conversation still holds the last one's bubbles, so nothing is kept from it.
+  const heard = useRef(false)
+  const was = useRef(place)
+  useEffect(() => {
+    const moved = was.current !== place
+    was.current = place
+    if (moved) heard.current = false
+    if (!live || !place || moved) return
+    markSeen(place, bubbles)
+    heard.current = heardLive(bubbles)
+    if (heard.current && document.visibilityState === 'visible') markSeenAt(place)
+  }, [bubbles, live, place])
+  // The day words of the time rows (timeOf) read the clock at render: a page left open past midnight
+  // draws them again then ("Today" turns "Yesterday"), and when its tab comes back, since a sleeping
+  // computer's timer fires late. The state is the local day, so a same-day return draws nothing.
+  const [, setDay] = useState(() => new Date().toDateString())
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const redraw = () => {
+      const now = new Date()
+      setDay(now.toDateString())
+      clearTimeout(timer)
+      const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+      timer = setTimeout(redraw, next.getTime() - now.getTime() + 1000)
+    }
+    const back = () => document.visibilityState === 'visible' && redraw()
+    redraw()
+    document.addEventListener('visibilitychange', back)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', back)
+    }
+  }, [])
+  useEffect(() => {
+    if (!live || !place) return
+    const shown = () => {
+      markSeen(place, latest.current)
+      if (heard.current) markSeenAt(place) // shown: watched now; hidden: watched until now
+    }
+    document.addEventListener('visibilitychange', shown)
+    return () => {
+      document.removeEventListener('visibilitychange', shown)
+      if (heard.current && document.visibilityState === 'visible') markSeenAt(place)
+    }
+  }, [live, place])
   useLayoutEffect(() => {
     const el = box.current
-    if (el && pinned.current) pin(el)
+    if (!el) return
+    const at = restore.current
+    const hit = at && bubbles.find((b) => keyOf(b) === at.key)
+    const row = hit ? rowOf(el, hit.key) : null
+    if (at && row) {
+      const shift = () => row.getBoundingClientRect().top - el.getBoundingClientRect().top - at.offset
+      el.scrollTop += shift()
+      if (Math.abs(shift()) < 1) restore.current = null
+      const end = Math.abs(el.scrollHeight - el.scrollTop - el.clientHeight - below) < 2
+      pinned.current = end
+      setAtEnd(end)
+    } else if (pinned.current) pin(el)
+    keepLine(el)
   }, [bubbles, working, error, ask])
   useEffect(() => {
     const last = bubbles.at(-1)
+    // The replay has landed once the newest bubble seen when it was left is back (kept by keyOf).
+    if (replaying.current) {
+      const back = bubbles.find((b) => keyOf(b) === seen.current)
+      if (!back) return
+      replaying.current = false
+      seen.current = back.key
+      // A kept row that did not come back with it never will: the place is let go, so scrolls are kept again.
+      const at = restore.current
+      if (at && !bubbles.some((b) => keyOf(b) === at.key)) restore.current = null
+    }
     if (pinned.current) seen.current = last?.key
     else if (last?.role === 'assistant' && last.key !== seen.current) setFresh(true)
   }, [bubbles])
@@ -398,23 +535,76 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
     seen.current = bubbles.at(-1)?.key
     el.scrollTo({top: el.scrollHeight - el.clientHeight, behavior: still ? 'auto' : 'smooth'})
   }
+  // Show in conversation (a Library item, reveal.ts): the message's row, let go of the end.
+  useEffect(
+    () =>
+      onReveal((key) => {
+        const el = box.current
+        const row = el && rowOf(el, key)
+        if (!el || !row) return
+        pinned.current = false
+        jumping.current = false
+        restore.current = null
+        if (mark.current) mark.current.placed = true
+        showRow(el, row)
+      }),
+    [],
+  )
   // Pinned also when the words reflow (a font arrives, a panel opens or closes, the window resizes).
   useLayoutEffect(() => {
     const el = box.current
     if (!el || typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(() => {
       if (pinned.current) pin(el)
+      keepLine(el)
     })
     el.dataset.hydrated = '' // the server's HTML is not scrolled; Gate A measures after this
     ro.observe(el)
     if (el.firstElementChild) ro.observe(el.firstElementChild)
     return () => ro.disconnect()
   }, [])
+  // Alt+Down and Alt+Up step the focus from message to message ([data-key] rows), Alt+Home and Alt+End
+  // go to the first and last; plain arrows still scroll. scripts/lib/message-keys.mjs holds it.
+  const stepRows = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.nativeEvent.isComposing || e.defaultPrevented) return
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
+    const t = e.target as HTMLElement
+    if (t.closest('input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox]')) return
+    const el = e.currentTarget
+    const rows = [...el.querySelectorAll<HTMLElement>('[data-key]')]
+    if (!rows.length) return
+    // The row holding the focus, or the one just above it (a message's words sit under its files' row).
+    let at = -1
+    if (t !== el) for (const [i, r] of rows.entries()) if (r.contains(t) || r.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING) at = i
+    const to =
+      e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : e.key === 'ArrowDown' ? Math.min(at + 1, rows.length - 1) : at < 0 ? rows.length - 1 : Math.max(at - 1, 0)
+    e.preventDefault()
+    const row = rows[to]
+    if (!row.hasAttribute('tabindex')) row.tabIndex = -1
+    row.focus({preventScroll: true})
+    row.scrollIntoView({block: 'nearest'})
+  }
   return (
     <>
-    <div className="transcript" role="log" aria-label="Conversation transcript" tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onWheel={() => (jumping.current = false)} onTouchStart={() => (jumping.current = false)} onScroll={(e) => {
+    <div className="transcript" role="log" aria-label="Conversation transcript" tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onKeyDown={stepRows} onWheel={() => {
+      jumping.current = false
+      restore.current = null
+      m.placed = true
+    }} onTouchStart={() => {
+      jumping.current = false
+      restore.current = null
+      m.placed = true
+    }} onScroll={(e) => {
       const el = e.currentTarget
       const end = Math.abs(el.scrollHeight - el.scrollTop - el.clientHeight - below) < 2
+      if (live && place && !restore.current) {
+        const t = end ? null : topOf(el)
+        const named = (key: string) => {
+          const b = latest.current.find((x) => x.key === key)
+          return b ? keyOf(b) : key
+        }
+        keep(place, t && {...t, key: named(t.key), last: seen.current && named(seen.current)})
+      }
       if (jumping.current && !end) return
       jumping.current = false
       pinned.current = end
@@ -431,7 +621,7 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
           if (b.answered)
             return (
               // An answered question: a card in a row of its own, no bubble (oracle-choice-answered, article 134).
-              <div role="article" key={b.key} className="turn turn-card">
+              <div role="article" key={b.key} className="turn turn-card" data-key={b.key}>
                 <AnsweredCard {...b.answered} />
               </div>
             )
@@ -442,6 +632,11 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
           const attached = hasAttachments(b)
           return (
             <Fragment key={b.key}>
+              {b.key === m.key && (
+                <div className="new-line" role="separator" aria-label="New messages">
+                  <span>New</span>
+                </div>
+              )}
               {time && (
                 <div className="time-row time-later">
                   <time dateTime={time}>{timeOf(time)}</time>
@@ -449,7 +644,7 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
               )}
               {/* What the message carries, in a row of its own above its bubble (oracle-file-sent 131, -pictures-sent 128). */}
               {attached && (
-                <div role="article" className={`turn turn-${b.role} turn-attached${change}`} data-role={b.role}>
+                <div role="article" className={`turn turn-${b.role} turn-attached${change}`} data-role={b.role} data-key={b.key}>
                   {b.files && b.files.length > 0 && (
                     <div className="file-stack">
                       {/* The card reads the numbered name; the download keeps the name as sent, so note.txt (2) still saves as note.txt. */}
@@ -462,13 +657,16 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
                 </div>
               )}
               {(b.text || !attached) && (
-                <div role="article" className={`turn turn-${b.role}${attached ? '' : change}${joins(bubbles[i - 1], b) && !attached ? ' group-prev' : ''}${joins(bubbles[i + 1], b) && !hasAttachments(bubbles[i + 1]) ? ' group-next' : ''}`}>
-                  <div role="article" className={`bubble bubble-${b.role}`} data-role={b.role}>
+                // On the live page a written message has Copy (a reply also Quote), shown on hover or focus;
+                // tabIndex -1 lets a tap on a touch screen focus the row to show them (MessageActions.tsx).
+                <div role="article" data-key={attached ? undefined : b.key} tabIndex={live && b.text.trim() ? -1 : undefined} className={`turn turn-${b.role}${attached ? '' : change}${joins(bubbles[i - 1], b) && !attached ? ' group-prev' : ''}${joins(bubbles[i + 1], b) && !hasAttachments(bubbles[i + 1]) ? ' group-next' : ''}${live && b.text.trim() ? ' has-actions' : ''}`}>
+                  <div role="article" className={`bubble bubble-${b.role}`} data-role={b.role} data-sending={b.sending ? '' : undefined}>
                     <span className="sr-only">{b.role === 'user' ? 'You' : bot}</span>
                     <div className="bubble-text">
-                      {b.role === 'assistant' ? <Rich text={b.text} heights={b.heights} /> : <p style={heightStyle(b.heights?.[0])}>{b.text}</p>}
+                      {b.role === 'assistant' ? <Rich text={b.text} heights={b.heights} /> : <OwnText text={b.text} style={heightStyle(b.heights?.[0])} />}
                     </div>
                   </div>
+                  {live && b.text.trim() && <MessageActions text={b.text} reply={b.role === 'assistant'} />}
                 </div>
               )}
             </Fragment>
@@ -485,11 +683,12 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
             <span className={`work-label${working.first ? ' first' : ''}`} key={working.label}>
               {working.label}
             </span>
+            <Elapsed key={working.since} since={working.since} after={working.label} />
           </div>
         )}
         {ask?.questions && (
           <div role="article" className="turn turn-card turn-ask">
-            <QuestionCard key={ask.id} bot={bot} questions={ask.questions} locked={!!ask.answering} onChoose={onChoose} />
+            <QuestionCard key={ask.id} id={ask.id} bot={bot} questions={ask.questions} locked={!!ask.answering} onChoose={onChoose} />
           </div>
         )}
         {ask && !ask.questions && (
@@ -498,15 +697,19 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
             <p className="ask-what">
               {bot} asks to {ask.what}
             </p>
-            {/* A plan reads as a reply does (headings, lists, marks); a command or file's text stays as sent. */}
-            {ask.detail &&
+            {/* A change to a file shows its lines out and in; a plan reads as a reply does (headings, lists, marks); a command or file's text stays as sent. */}
+            {ask.diff ? (
+              <AskDiff diff={ask.diff} />
+            ) : (
+              ask.detail &&
               (ask.markdown ? (
                 <div className="ask-detail ask-plan bubble-text">
                   <Rich text={ask.detail} />
                 </div>
               ) : (
                 <pre className="ask-detail">{ask.detail}</pre>
-              ))}
+              ))
+            )}
             <div className="ask-buttons">
               <button className="ask-deny" disabled={!!ask.answering} onClick={() => onAnswer?.('deny')}>
                 Deny
@@ -520,6 +723,12 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
         {error && (
           <p className="chat-error" role="alert">
             {error}
+            {/* A failed run's line: Send again sends the last message once more (useConversation's retry). */}
+            {onRetry && (
+              <button type="button" className="chat-retry" onClick={onRetry}>
+                Send again
+              </button>
+            )}
           </p>
         )}
         {/* Said aloud, out of sight; a question is said as the oracle says it (oracle-ask-choice: span 291). */}
@@ -528,6 +737,9 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
         </div>
       </div>
     </div>
+    {/* Words selected in one reply: a Quote button just above them (live page only, as Jump to latest).
+        Drawn before the dock, so the dock still sits right before the composer (composer.css). */}
+    {live && <QuoteSelection within={box} />}
     {/* A dock of no height between the transcript and the composer: the button floats above the composer. */}
     {live && !atEnd && (
       <div className="jump-dock">

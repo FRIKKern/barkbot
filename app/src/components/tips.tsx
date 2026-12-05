@@ -7,17 +7,20 @@
 //             and colour as its tile draws them; a bot with no looks keeps the grey square), name 13/500, the bot's
 //             last message at 66% ink, two lines at most (1.2.3, oracle-hover-bot-tile-2: 78 tall,
 //             12 above the tile; 0.79.3 showed one line, 60 tall, 3 above), kept 8 inside the
-//             window top and bottom
+//             window top and bottom; after the name, how long ago that message was written
+//             (chat/when.ts agoWord), and while the bot's turn runs, Working... in place of its line
 import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
 import {createPortal} from 'react-dom'
 import {Face, type Looks} from './parts'
+import {agoWord} from '../chat/when'
 
 type Box = {left: number; top: number; right: number; bottom: number; width: number}
 
 // Spread `on` onto the control; `box` is its rectangle while the pointer is over it. With `focus`,
-// also while the keyboard has it (:focus-visible, so a click that focuses brings nothing extra);
-// a bot tile's preview stays on the pointer only. Escape hides a tooltip the focus brought up and
-// is taken (Shell's Escape skips a taken one), so the panel stays open and the focus stays put.
+// also while the keyboard has it (:focus-visible, so a click that focuses brings nothing extra):
+// a tooltip, and a bot tile's preview as Tab or Up and Down reach the tile. Escape hides a box the
+// focus brought up and is taken (Shell's Escape skips a taken one), so the panel stays open and the
+// focus stays put.
 export function useHover({focus = false}: {focus?: boolean} = {}) {
   const [box, setBox] = useState<Box | null>(null)
   const [byFocus, setByFocus] = useState(false)
@@ -91,8 +94,11 @@ export function Keys({keys}: {keys: string[]}) {
 }
 
 // Centred on the tile, as Tooltip is on its control, and kept 8 inside the window top and bottom:
-// the wrap's top is the card's middle (translateY(-50%), base.css).
-export function Preview({box, name, line, looks}: {box: Box | null; name: string; line: string; looks?: Looks}) {
+// the wrap's top is the card's middle (translateY(-50%), base.css). `when`: when the line was
+// written (ISO), shown as a short word after the name; `working`: the bot's turn is running, so its
+// line is stale and the card reads Working... in its place; `waiting`: the bot is stopped on a
+// question for you, so the card reads Waiting for you in its place, as its rail tile does.
+export function Preview({box, name, line, looks, when, working, waiting}: {box: Box | null; name: string; line: string; looks?: Looks; when?: string; working?: boolean; waiting?: boolean}) {
   const ref = useRef<HTMLDivElement>(null)
   const [mid, setMid] = useState<number | null>(null)
   useLayoutEffect(() => {
@@ -100,8 +106,9 @@ export function Preview({box, name, line, looks}: {box: Box | null; name: string
     const h = ref.current.getBoundingClientRect().height
     const centred = (box.top + box.bottom) / 2
     setMid(Math.max(EDGE + h / 2, Math.min(centred, window.innerHeight - EDGE - h / 2)))
-  }, [box, line])
+  }, [box, line, working, waiting])
   if (!box) return null
+  const ago = when ? agoWord(when, new Date()) : null
   return createPortal(
     <div ref={ref} className="preview-wrap" role="presentation" style={{left: box.right + 8, top: mid ?? (box.top + box.bottom) / 2, visibility: mid === null ? 'hidden' : undefined}}>
       <div className="preview" role="dialog" aria-label={`${name} chat preview`}>
@@ -109,8 +116,9 @@ export function Preview({box, name, line, looks}: {box: Box | null; name: string
           <div className="preview-head">
             {looks?.shape || looks?.colour ? <Face size={16} shape={looks.shape} colour={looks.colour} /> : <span className="preview-face" />}
             <span className="preview-name">{name}</span>
+            {ago && <span className="preview-when">{ago}</span>}
           </div>
-          <span className="preview-line">{line}</span>
+          <span className="preview-line">{waiting ? 'Waiting for you' : working ? 'Working...' : line}</span>
         </div>
       </div>
     </div>,

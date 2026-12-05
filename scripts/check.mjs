@@ -1,7 +1,8 @@
 // npm run check: the repo's own rules. Every rule counts what it checked,
 // and a rule that checked nothing fails (no skip-pass).
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import { promisify } from 'node:util';
 import { dirname, join } from 'node:path';
 import { path, read, items, journeys, slices } from './lib/data.mjs';
 import { roadmapSvg } from './generate-roadmap.mjs';
@@ -12,6 +13,7 @@ import { boxCases, boxElements } from './lib/box-cases.mjs';
 import { turnTraces } from './lib/turn-traces.mjs';
 import { EXCEPTIONS, exception, judged } from './lib/versions.mjs';
 import { guardBeforeSend } from './lib/host-guard.mjs';
+import { notOurs, stopOnTimeout } from './lib/cancel-ours.mjs';
 import { cardCases, sceneCard } from './lib/cards.mjs';
 import { hostedNote, CLOCKS } from './lib/gate-b-hosted.mjs';
 import { pickByLabel } from './lib/hover-label.mjs';
@@ -20,6 +22,7 @@ import { CASES as DOOR_CASES } from './lib/session-doors-cases.mjs';
 import { CASES as KEY_CASES, transcriptKeysOf, transcriptReds } from './lib/transcript-keys.mjs';
 import { holds as panelHolds } from './lib/panel-curve.mjs';
 import { VIEWER, dropPicked, labelPressAllowed, markPicked, pickedName, underPoint } from './lib/press-guard.mjs';
+import { plan, behaviourRules, callEnd, CORE } from './gate-fast.mjs';
 
 const fails = [];
 const ran = {};
@@ -136,6 +139,12 @@ for (const f of stateFiles) {
   if (!s) fail(`gate: no Gate A run for ${id}: run npm run gate`);
   else if (!s.cases) fail(`gate: the Gate A run for ${id} checked nothing`);
 }
+// ...and no Gate A record is left for a state that is no longer captured (removed or renamed), as Gate B
+// does for its traces below, so no stale score is read as current.
+for (const f of readdirSync(path('parity', 'gate-a')).filter((x) => x.endsWith('.json'))) {
+  rule('gate records', 1);
+  if (!stateFiles.includes(f)) fail(`parity/gate-a/${f} has no captured state in fixtures/states: remove it`);
+}
 
 // 7b. Gate B: every turn trace names its oracle version; each one Gate B judges has a recorded
 // run that checked something; no record is left for a trace it no longer judges (superseded by a
@@ -184,6 +193,32 @@ for (const [name, seen, bubbles, w, expect] of [
   if (got !== expect) fail(`host guard: ${name}: ${got}, not ${expect}`);
   if (s.sent.length) fail(`host guard: ${name}: the guard sent ${s.sent.length} CDP call(s)`);
 }
+// cancel-live's no-text timeout interrupts only its own turn (scripts/lib/cancel-ours.mjs), with the
+// same user-row test as its main path: a stand-in conversation, a counted interrupt.
+{
+  const MSG = 'the check message', other = { role: 'user', content: 'another client' }, ours = { role: 'user', content: MSG };
+  const started = [[10, 'turn_started']];
+  for (const [name, seen, ended, users, expect] of [
+    ['a second user row not ours lands with turn_started, no delta', started, null, [other], 0],
+    ['ours and then another client\'s row', started, null, [ours, other], 0],
+    ['another client\'s row and then ours', started, null, [other, ours], 0],
+    ['no user row added', started, null, [], 0],
+    ['no turn started', [], null, [ours], 0],
+    ['the turn already ended', started, { type: 'turn_completed' }, [ours], 0],
+    ['only this check\'s row, its turn started', started, null, [ours], 1],
+  ]) {
+    rule('cancel-live ownership', 1);
+    let posts = 0;
+    const line = await stopOnTimeout({ seen, ended, rows: async () => [{ role: 'user', content: 'before' }, ...users], users0: 1, message: MSG, interrupt: async () => { posts++; } });
+    if (posts !== expect) fail(`cancel-live ownership: ${name}: ${posts} interrupt POST(s), not ${expect} (${line})`);
+    if ((notOurs({ seen, ended, users: [{}, ...users], users0: 1, message: MSG }) === null) !== (expect === 1)) fail(`cancel-live ownership: ${name}: the main path's test disagrees`);
+  }
+  const src = read('scripts/cancel-live.mjs');
+  const branch = src.slice(src.indexOf("if (textWait === 'timeout') {"), src.indexOf('\n}\n', src.indexOf("if (textWait === 'timeout') {")));
+  rule('cancel-live ownership', 1);
+  if (!branch.includes('stopOnTimeout(') || branch.split('/interrupt').length !== 2) fail('cancel-live ownership: scripts/cancel-live.mjs: the timeout branch must interrupt only through stopOnTimeout');
+}
+
 // And turn-live sends only through sendText, whose first step is onHost({ before }). Outside its
 // body no line may send by any other door (rev288b, task-908564cd6e7e80a3): a CDP Input.* call, a
 // CDP method named by anything but a plain 'Domain.method' string, a DOM event (dispatchEvent),
@@ -271,8 +306,9 @@ for (const [name, c, want] of [
 // keys in any quote style, and gate-b.mjs sets the tag in one place, inside budget().
 {
   const GONE = 'budget: working line gone ≤ 250 ms after the reply';
-  // Code only: a line comment that names the tag is not a tag.
-  const src = read('scripts/gate-b.mjs').replace(/(^|\s)\/\/.*$/gm, '$1');
+  // Code only: a comment that names the tag is not a tag, and a stop inside a comment is no stop (block
+  // comments first; gate-b.mjs holds no /* inside a string).
+  const src = read('scripts/gate-b.mjs').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
   const called = [...src.matchAll(/\bbudget\(\s*(['"`])((?:(?!\1).)+)\1/g)].map((m) => m[2]);
   for (const k of CLOCKS) { rule('gate b hosted', 1); if (!called.includes(k)) fail(`gate b hosted: CLOCKS names "${k}", but gate-b.mjs no longer judges it through budget()`); }
   rule('gate b hosted', 1);
@@ -290,8 +326,15 @@ for (const [name, c, want] of [
   // A shared key stops the run before anything is judged or written (task-f294c8197a92c306), and the
   // hosted line is given this run's turns.
   const stop = src.search(/const shared = sharedKeys\(report\);\s*if \(shared\.length\) \{[^\n]*process\.exit\(1\); \}/);
-  const first = Math.min(...['writeFileSync(opt(', 'const lower = '].map((n) => src.indexOf(n)).filter((i) => i >= 0));
-  if (stop < 0 || !(stop < first)) fail('gate b hosted: gate-b.mjs no longer stops on a shared key (sharedKeys(report), exit 1) before it compares or writes');
+  // What the stop must come before: the --dump write, the compare and the record write. Each must be
+  // found: a missing one fails by name (Math.min of nothing was Infinity, so any stop anywhere passed).
+  const anchors = ['writeFileSync(opt(', 'const lower = ', 'writeFileSync(`${dir}'];
+  // Each exactly once: a second copy (a decoy string, a moved write) would let indexOf judge the wrong one.
+  const times = (n) => src.split(n).length - 1;
+  const missing = anchors.filter((n) => times(n) === 0), twice = anchors.filter((n) => times(n) > 1);
+  if (missing.length) fail(`gate b hosted: the shared-key stop rule cannot find ${missing.join(' · ')} in gate-b.mjs, so it cannot tell the stop comes first: name the new anchor in check.mjs`);
+  else if (twice.length) fail(`gate b hosted: the shared-key stop rule finds ${twice.map((n) => `${n} ${times(n)} times`).join(' · ')} in gate-b.mjs, not once: it cannot tell which the stop must come before`);
+  else if (stop < 0 || !(stop < Math.min(...anchors.map((n) => src.indexOf(n))))) fail('gate b hosted: gate-b.mjs no longer stops on a shared key (sharedKeys(report), exit 1) before it compares or writes');
   rule('gate b hosted', 1);
   if (!/hostedNote\(flipped, report\)/.test(src)) fail('gate b hosted: gate-b.mjs calls hostedNote without this run\'s turns (report)');
   for (const [name, flipped, want] of [
@@ -862,9 +905,122 @@ for (const [name, c, want] of [
   }
 }
 
-// No skip-pass: every rule must have checked something.
-for (const name of ['own session', 'transcript keys', 'doc caps', 'links', 'items', 'journeys covered', 'fresh pictures', 'secrets', 'controls tracked', 'one oracle version', 'gate records', 'turn records', 'host guard', 'scene cards', 'scene spacers', 'gate b hosted', 'hover label', 'press guard', 'unscored boxes', 'box cases']) {
-  if (!ran[name]) fail(`${name}: checked nothing`);
+// Behaviour rules run by name: gate-fast runs only the rules a pull request reaches (scripts/gate-fast.mjs),
+// so each rule call in behaviour.mjs reads if (want('<its file>')) …, the name being the lib file the function
+// comes from. Ungated, a rule would run in every gate-fast run; under another name, it would run when that
+// other file changed and not when its own did. A call that loads its own page (passes open) runs through
+// retry(() => …), so a flake is FLAKY and not a red; one that goes on from the page before it does not, as a
+// second run would start on its own leftovers.
+{
+  const lines = read('scripts', 'behaviour.mjs').split('\n');
+  const from = new Map();
+  for (const l of lines) { const m = /^import \{ ([^}]+) \} from '\.\/lib\/([\w-]+)\.mjs';$/.exec(l); if (m) for (const n of m[1].split(',')) from.set(n.trim().split(' as ').pop().trim(), m[2]); }
+  lines.forEach((l, i) => {
+    const m = /^\s*(?:if \(want\('([^']+)'\)\) )?await (retry\(\(\) => )?([\w$]+)\(/.exec(l);
+    if (!m || !from.has(m[3])) return;
+    rule('behaviour by name', 1);
+    const [, id, again, fn] = m;
+    const end = callEnd(lines, i);
+    const opens = /\bopen\b/.test(lines.slice(i, end + 1).join('\n'));
+    const want = opens ? `if (want('${from.get(fn)}')) await retry(() => ${fn}(…))` : `if (want('${from.get(fn)}')) await ${fn}(…)`;
+    if (!id) fail(`behaviour by name: behaviour.mjs line ${i + 1} runs ${fn} for every pull request: write ${want}`);
+    else if (id !== from.get(fn)) fail(`behaviour by name: behaviour.mjs line ${i + 1} runs ${fn} as '${id}', but it comes from lib/${from.get(fn)}.mjs`);
+    else if (!!again !== opens) fail(`behaviour by name: behaviour.mjs line ${i + 1}: ${fn} ${opens ? 'loads its own page, so a flake should be retried' : 'goes on from the page before it, so it cannot be retried'}: write ${want}`);
+  });
+}
+
+// gate-fast's plan, on the changes that broke main after merging on check alone and on the edges: a change to
+// speak.ts runs voice-chat (#560), one to transcript.css print-all (#722), a shared file or the behaviour
+// harness every rule, docs none, anything else at least the core rules.
+{
+  const cases = [
+    [['app/src/chat/speak.ts'], (p) => p.mode === 'some' && p.ids.includes('voice-chat'), 'runs voice-chat'],
+    [['app/src/styles/transcript.css', 'app/src/components/MessageActions.tsx'], (p) => p.mode === 'some' && p.ids.includes('print-all'), 'runs print-all'],
+    [['app/src/styles.css'], (p) => p.mode === 'all', 'runs every rule'],
+    [['app/src/components/Shell.tsx', 'README.md'], (p) => p.mode === 'all', 'runs every rule'],
+    [['scripts/lib/data.mjs'], (p) => p.mode === 'all', 'runs every rule: the harness'],
+    [['README.md', 'docs/ROADMAP.md'], (p) => p.mode === 'none', 'runs nothing'],
+    [['scripts/board.mjs'], (p) => p.mode === 'some' && CORE.every((id) => p.ids.includes(id)), 'runs the core rules'],
+    [['scripts/lib/print-all.mjs'], (p) => p.mode === 'some' && p.ids.includes('print-all'), 'runs print-all'],
+    [['app/src/chat/previews.ts'], (p) => p.mode === 'some' && p.ids.includes('preview-cut'), 'runs preview-cut (it imports /src/chat/previews.ts)'],
+    [['scripts/oracle/recipes.mjs'], (p) => p.mode === 'some' && p.ids.includes('shift-enter'), 'runs shift-enter (its file imports it)'],
+    [['app/src/server/barkpark.ts'], (p) => p.mode === 'all', 'runs every rule: the server is shared'],
+  ];
+  for (const [changed, ok, what] of cases) {
+    rule('gate-fast plan', 1);
+    const p = plan(changed);
+    if (!ok(p)) fail(`gate-fast plan: ${changed.join(' + ')} should run ${what.replace(/^runs /, '')}; it ${p.mode === 'all' ? 'runs every rule' : p.mode === 'none' ? 'runs none' : `runs ${p.ids.join(', ')}`}`);
+  }
+  // A CSS change picks by the blocks it is in: a declaration edited inside .away {} runs away-card, and one
+  // edited in another block of the same file does not pull it in.
+  {
+    const lines = read('app', 'src', 'styles', 'convo.css').split('\n');
+    const at = lines.findIndex((l) => /^\s*\.away\b[^{]*\{/.test(l));
+    rule('gate-fast plan', 1);
+    if (at < 0) fail('gate-fast plan: convo.css has no .away block for the CSS case');
+    else {
+      const decl = lines.findIndex((l, i) => i >= at && /;/.test(l));
+      const p = plan(['app/src/styles/convo.css'], { diffLines: () => [{ a: decl + 1, b: decl + 1, text: ['  padding: 0;'] }] });
+      if (!p.ids.includes('away-card')) fail(`gate-fast plan: a declaration edited in convo.css's .away block (line ${decl + 1}) should run away-card; it runs ${p.ids.join(', ')}`);
+    }
+  }
+  // A change in a block with no class (:root's custom properties) counts every class the file defines: the
+  // large-text line in transcript.css runs text-size.
+  {
+    const lines = read('app', 'src', 'styles', 'transcript.css').split('\n');
+    const at = lines.findIndex((l) => /^:root\[/.test(l));
+    rule('gate-fast plan', 1);
+    if (at < 0) fail('gate-fast plan: transcript.css has no :root[...] line for the CSS case');
+    else {
+      const p = plan(['app/src/styles/transcript.css'], { diffLines: () => [{ a: at + 1, b: at + 1, text: [lines[at]] }] });
+      if (!p.ids.includes('text-size')) fail(`gate-fast plan: a change to transcript.css line ${at + 1} (${lines[at].trim().slice(0, 40)}) should run text-size; it runs ${p.ids.join(', ')}`);
+    }
+  }
+  rule('gate-fast plan', 1);
+  const missing = CORE.filter((id) => !behaviourRules().rules.has(id));
+  if (missing.length) fail(`gate-fast plan: CORE names ${missing.join(', ')}, which behaviour.mjs does not run behind want()`);
+}
+
+// Scripts parse: a script that does not parse lands red here, not only in the macOS gate job
+// (behaviour.mjs) or in no CI job at all (turn-live.mjs, cancel-live.mjs, scripts/oracle/*.mjs). Parse
+// only: node --check resolves no import, so a missing module or export still passes. Every tracked
+// scripts/ .mjs, .js or .cjs file and any file whose shebang names node goes through node --check;
+// every .sh and any shebang naming sh through sh -n, or bash -n when it names bash
+// (scripts/vm/barkbot-owner-setup); any other shebang fails as unchecked. Eight at a time. CI's sh is
+// dash, stricter than macOS's bash 3.2, so CI is the authority on a shell script.
+{
+  const run = promisify(execFile);
+  const files = tracked.filter((f) => f.startsWith('scripts/') && existsSync(path(f)));
+  const jobs = [];
+  for (const f of files) {
+    const first = read(f).split('\n')[0], bang = first.startsWith('#!') ? first : '';
+    if (/\.(mjs|js|cjs)$/.test(f) || /\bnode\b/.test(bang)) jobs.push([f, process.execPath, ['--check', path(f)]]);
+    else if (f.endsWith('.sh') || /\b(ba)?sh\b/.test(bang)) jobs.push([f, /\bbash\b/.test(bang) ? 'bash' : 'sh', ['-n', path(f)]]);
+    else if (bang) { rule('scripts parse', 1); fail(`scripts parse: ${f} starts ${bang}, which this rule cannot check: add its parser in check.mjs`); }
+  }
+  const one = async ([f, cmd, args]) => {
+    rule('scripts parse', 1);
+    try { await run(cmd, args, { cwd: path(), timeout: 30000 }); } catch (e) {
+      // node --check: the error line (SyntaxError: …) and where (file:line); sh -n: its first line.
+      const lines = String(e.stderr ?? '').split('\n').map((l) => l.trim().replace(`${path(f)}: `, '')).filter(Boolean);
+      const at = lines.find((l) => l.startsWith(path(f)))?.slice(path(f).length);
+      const line = (lines.find((l) => /^\w*Error\b/.test(l)) ?? lines[0] ?? e.message.split('\n')[0]) + (at && /^:\d+$/.test(at) ? ` (line ${at.slice(1)})` : '');
+      fail(`scripts parse: ${f} does not parse: ${line}`);
+    }
+  };
+  for (let i = 0; i < jobs.length; i += 8) await Promise.all(jobs.slice(i, i + 8).map(one));
+}
+
+// No skip-pass: every rule must have checked something. The list is every name this file passes to
+// rule(), read from its own source, so a new rule cannot be left off (panel curve and controls were).
+// A rule() whose name is not a plain quoted string could not be read, so that fails too.
+{
+  const own = readFileSync(new URL(import.meta.url), 'utf8');
+  const names = new Set([...own.matchAll(/\brule\s*\(\s*'([^'\\\n]+)'/g)].map((m) => m[1]));
+  const calls = [...own.matchAll(/\brule\s*\((?!\s*\))/g)].length; // rule() with nothing inside is this file's prose
+  if (calls !== [...own.matchAll(/\brule\s*\(\s*'[^'\\\n]+'/g)].length) fail('no skip-pass: a rule() call in check.mjs names its rule with something other than a quoted string, so this list cannot read it');
+  if (names.size < 20) fail(`no skip-pass: only ${names.size} rule names read from check.mjs`);
+  for (const name of names) if (!ran[name]) fail(`${name}: checked nothing`);
 }
 
 const summary = Object.entries(ran).map(([k, v]) => `${k} ${v}`).join(' · ');

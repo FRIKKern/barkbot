@@ -4,6 +4,11 @@
 // unreachable: removing it turned no rule red (task-42a9dd8ec9408de2, rev63's mutant #105 on #90).
 // Here the page calls the handler Shell was given, as Shell would if its own check went, and the
 // stand-in Barkpark counts what is written. The control call, for the open bot, shows the reach is live.
+// It also holds three later rename rules: renameBot saves a name with spaces around it trimmed, as
+// Create does (586e94c3fa); an older rename that fails after a newer one saved shows no not-saved line
+// and the composer keeps the newer name (7b457c6ce8 over 47a5852e76; index.tsx numbers its renames, so
+// only the newest one's failure is said); and a name typed into the Bot name field with spaces around it
+// reads trimmed in the field after Enter, as the header does (38878d4).
 export async function renameReach({ check, ev, open, live, until, wait, stub, base, nameIn, freshStore, host, rec, HOST_ID, click, key, page }) {
   const UMA = '8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e1f', VAL = '9d0e1f2a-3b4c-4d5e-9f6a-7b8c9d0e1f2a';
   stub.hosts = host(true); stub.sessions = []; freshStore(); stub.prefs.set('barkbot.bots', { ids: [UMA, VAL] });

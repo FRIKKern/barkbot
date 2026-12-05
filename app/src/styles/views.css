@@ -4,8 +4,8 @@
 /* A neutral placeholder for what the fixture keeps only as a length (owner data, counts, copy). */
 .ph { display: inline-block; vertical-align: middle; border-radius: 4px; background: var(--wash-08); }
 
-/* ── Shared: 900 x 666 centred, 1 pt border, over the scrim (overlays.css) ── */
-.view { position: fixed; z-index: 31; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 900px; height: 666px; border: 1px solid var(--wash-10); border-radius: 14px; font-size: 13px; letter-spacing: normal; color: var(--ink); overflow: hidden; display: flex; flex-direction: column; }
+/* ── Shared: 900 x 666 centred, 1 pt border, over the scrim (overlays.css); a smaller window keeps it 16 pt in, its page scrolling ── */
+.view { position: fixed; z-index: 31; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 900px; height: 666px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); border: 1px solid var(--wash-10); border-radius: 14px; font-size: 13px; letter-spacing: normal; color: var(--ink); overflow: hidden; display: flex; flex-direction: column; }
 .view-close { position: absolute; z-index: 1; top: 10px; right: 10px; border-radius: 9999px; display: grid; place-items: center; }
 .view-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 .view-scroll::-webkit-scrollbar { display: none; }
@@ -29,7 +29,7 @@
 .ca-stack > span + span { margin-left: -6px; }
 .ca-stack > span > span { display: block; width: 18px; height: 18px; border: 0.5px solid var(--wash-06); border-radius: 5px; background: rgb(59 59 59); }
 .ca-tools { margin-top: 18px; display: flex; flex-direction: column; gap: 12px; }
-.ca-search-row { display: flex; gap: 8px; height: 32px; }
+.ca-search-row { position: relative; display: flex; gap: 8px; height: 32px; }
 .ca-search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 12px; background: var(--bg-raised); border: 0.5px solid var(--wash-06); border-radius: 9999px; }
 .ca-search > .icon { width: 14px; height: 14px; flex: none; color: var(--ink-54); }
 .ca-search input { flex: 1; min-width: 0; height: 20px; font-size: 14px; line-height: 20px; letter-spacing: 0.14px; outline: none; }
@@ -38,6 +38,12 @@
 .ca-templates-icon { width: 18px; height: 18px; display: grid; place-items: center; }
 .ca-templates-chev { width: 16px; height: 16px; display: grid; place-items: center; color: var(--ink-54); }
 .ca-templates-chev .icon { width: 12px; height: 12px; }
+.ca-templates-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 2; width: 280px; background: var(--bg-raised); border: 0.5px solid var(--wash-06); border-radius: 16px; }
+.ca-template { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border-radius: 10px; cursor: default; outline: none; }
+.ca-template + .ca-template { margin-top: 2px; }
+.ca-template[data-highlighted], .ca-template:hover { background: var(--wash-04); }
+.ca-template-name { font-size: 14px; line-height: 20px; }
+.ca-template-does { font-size: 12px; line-height: 16px; color: var(--ink-54); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ca-cats { margin: 0 -8px; padding: 0 8px; height: 28px; display: flex; gap: 8px; }
 .ca-cat { height: 28px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 10px; border-radius: 9999px; background: var(--wash-04); }
 .ca-cat[aria-pressed='true'] { background: var(--ink); color: rgb(18 18 18); }
@@ -45,11 +51,12 @@
 .ca-cat .icon { width: 12px; height: 12px; }
 .ca-sections { margin: 20px -12px 0; display: flex; flex-direction: column; gap: 24px; }
 .ca-empty { margin: 0; padding: 7px 12px; font-size: 14px; line-height: 20px; letter-spacing: 0.14px; color: var(--ink-54); }
+.ca-elsewhere { margin-left: 8px; padding: 0 6px; border-radius: 9999px; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 .ca-sec-head { height: 34px; display: flex; align-items: center; justify-content: space-between; }
 .ca-sec-head h3 { margin: 0; padding: 7px 12px; font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: 0.14px; }
 .ca-viewall { height: 20px; margin-right: 4px; padding: 0 6px; border-radius: 9999px; color: var(--ink-66); font-size: 12px; line-height: 16px; letter-spacing: 0.505px; } /* 0.18px in the oracle; the stand-in face runs 2.6 pt short */
 .ca-grid { margin-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
-.ca-app { height: 64px; padding: 12px; border-radius: 16px; display: flex; align-items: center; gap: 12px; }
+.ca-app { position: relative; height: 64px; padding: 12px; border-radius: 16px; display: flex; align-items: center; gap: 12px; }
 .ca-open { flex: 1; min-width: 0; height: 40px; display: flex; align-items: center; gap: 10px; border-radius: 6px; text-align: left; }
 .ca-tile { width: 40px; height: 40px; flex: none; border: 0.5px solid var(--wash-06); border-radius: 11px; background: rgb(59 59 59); }
 /* This Mac: square-cornered Open, a 9 pt tile with a white 24 pt glyph, the name over a line of 12/16. */
@@ -65,6 +72,10 @@
 .ca-name { flex: 1; min-width: 0; }
 .ca-name > span { display: block; }
 .ca-name > span > span { display: block; width: fit-content; max-width: 100%; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A press on Connect or Open: one line under the name, out of the flow so the row keeps its height. */
+.ca-note { position: absolute; left: 62px; right: 12px; bottom: 1px; margin: 0; font-size: 11px; line-height: 13px; color: var(--ink-54); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+/* Your plugins, More or View all pressed: the same line on the title row, between the title and Your plugins. */
+.ca-note-view { left: 130px; right: 180px; top: 0; bottom: auto; line-height: 24px; text-align: right; }
 .ca-connect { height: 26px; padding: 4px 10px; border: 1px solid transparent; border-radius: 13px; background: var(--wash-04); font-size: 12px; line-height: 16px; letter-spacing: 0.18px; }
 /* The label sits centred in a slot of at least 74.9 pt, so Connect and its other states keep one
    width; a longer label (Location's Open settings) widens it. */
@@ -78,6 +89,16 @@
 .avatar-tab { height: 26px; padding: 0 8px; border-radius: 9999px; color: var(--ink-66); }
 .avatar-tab[aria-selected='true'] { background: var(--wash-04); color: var(--ink); }
 .avatar-reset { height: 22px; margin-top: 2px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; color: var(--ink-66); }
+.avatar-actions { display: flex; gap: 2px; }
 .avatar-body { padding: 12px; }
 .avatar-failed { margin: 8px 0 0; color: var(--ink-66); }
 .avatar-none { margin: 0; color: var(--ink-66); }
+
+/* ── Go to bot (⌘K, Switcher.tsx; ours, the oracle has none): 420 wide, near the top, over a light scrim ── */
+.switcher-scrim { position: fixed; inset: 0; z-index: 30; background: rgb(0 0 0 / 0.4); }
+.switcher { position: fixed; z-index: 31; left: 50%; top: 96px; transform: translateX(-50%); width: 420px; background: var(--bg-raised); border: 0.5px solid var(--wash-10); border-radius: 14px; font-size: 13px; line-height: 18px; color: var(--ink); overflow: hidden; }
+.switcher-field { display: block; width: 100%; height: 44px; padding: 0 16px; border: 0; border-bottom: 0.5px solid var(--wash-10); background: none; font: inherit; color: var(--ink); outline: none; }
+.switcher-list { position: relative; max-height: 320px; overflow-y: auto; padding: 6px; }
+.switcher-row { padding: 8px 10px; border-radius: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.switcher-row[aria-selected='true'] { background: var(--wash-08); }
+.switcher-none { padding: 8px 10px; color: var(--ink-64); }

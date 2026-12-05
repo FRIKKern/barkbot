@@ -58,15 +58,26 @@ export const plainLine = (markdown: string) => oneLine(plainText(markdown))
 /** The most characters a hover preview's line carries; the card shows one line, so more is never seen. */
 const PREVIEW_MAX = 200
 
-/** A preview's line cut at PREVIEW_MAX characters, at a whole code point (never half an emoji),
- *  ending in an ellipsis; a line of PREVIEW_MAX or fewer comes back whole. */
+/** Splits a line into what a reader sees as one character each (a flag, a family emoji). */
+const graphemes = new Intl.Segmenter(undefined, {granularity: 'grapheme'})
+
+/** A preview's line cut at PREVIEW_MAX characters, at a whole grapheme (never part of an emoji,
+ *  a flag or a family), ending in an ellipsis; a line of PREVIEW_MAX or fewer comes back whole. */
 export function previewCut(line: string) {
   if (line.length <= PREVIEW_MAX) return line
-  const chars = Array.from(line)
-  return chars.length <= PREVIEW_MAX ? line : chars.slice(0, PREVIEW_MAX).join('') + '\u2026'
+  let count = 0
+  for (const {index} of graphemes.segment(line)) {
+    if (count === PREVIEW_MAX) return line.slice(0, index) + '\u2026'
+    count++
+  }
+  return line
 }
 
-type Row = {seq?: unknown; role?: unknown; source_markdown?: unknown}
+type Row = {seq?: unknown; role?: unknown; source_markdown?: unknown; inserted_at?: unknown}
+
+/** A preview: the last line, and when its row was written (Barkpark's inserted_at; null when the
+ *  row has none that reads as a time). */
+export type Last = {line: string; at: string | null}
 
 /** Rows before a conversation's newest a repeat preview read asks for again. */
 const TAIL = 20
@@ -75,28 +86,32 @@ const KEPT = 500
 /** Each conversation's newest seq as its last preview read saw it. */
 const newest = new Map<string, number>()
 
-/** One read of a conversation's rows after `since`: its last message with words ('' when none),
- *  and its newest seq (null when it answered no row with a seq). */
-async function readAfter(id: string, since: number): Promise<{line: string; top: number | null}> {
+/** One read of a conversation's rows after `since`: its last message with words ('' when none) and
+ *  when that row was written, and its newest seq (null when it answered no row with a seq). */
+async function readAfter(id: string, since: number): Promise<Last & {top: number | null}> {
   const s = await bp<{messages?: Row[]}>(`/v1/chat/sessions/${encodeURIComponent(id)}?since=${since}`)
   const rows = Array.isArray(s?.messages) ? s.messages : []
   let top: number | null = null
   for (const r of rows) if (typeof r?.seq === 'number' && Number.isFinite(r.seq) && (top === null || r.seq > top)) top = r.seq
   for (let i = rows.length - 1; i >= 0; i--) {
     const r = rows[i]
-    if ((r.role === 'user' || r.role === 'assistant') && typeof r.source_markdown === 'string' && plainLine(r.source_markdown)) return {line: plainLine(r.source_markdown), top}
+    if ((r.role === 'user' || r.role === 'assistant') && typeof r.source_markdown === 'string' && plainLine(r.source_markdown)) {
+      const at = typeof r.inserted_at === 'string' && Number.isFinite(Date.parse(r.inserted_at)) ? r.inserted_at : null
+      return {line: plainLine(r.source_markdown), at, top}
+    }
   }
-  return {line: '', top}
+  return {line: '', at: null, top}
 }
 
 /** The last message with words in one of BarkBot's own conversations (yours or the bot's), its
- *  plain words on one line, cut at PREVIEW_MAX characters (previewCut); '' when it has none. A
+ *  plain words on one line, cut at PREVIEW_MAX characters (previewCut), '' when it has none, and
+ *  when it was written (`at`, null when unknown). A
  *  repeat read asks only for the rows after its last newest seq minus TAIL; only when none of those has words, or none is remembered, from 0.
  *  A stranger's conversation, or a read that fails or does not answer within READ_MS, throws: the
  *  page then leaves the line empty. */
 export const lastMessage = createServerFn({method: 'GET'})
   .validator((d: {id: string}) => ({id: typeof d?.id === 'string' ? d.id : ''}))
-  .handler(async ({data}): Promise<string> => {
+  .handler(async ({data}): Promise<Last> => {
     await requireOwnSessionFn(data.id)
     const had = newest.get(data.id)
     const from = had === undefined ? 0 : Math.max(0, had - TAIL)
@@ -107,5 +122,5 @@ export const lastMessage = createServerFn({method: 'GET'})
       newest.set(data.id, got.top)
       if (newest.size > KEPT) newest.delete(newest.keys().next().value as string)
     }
-    return previewCut(got.line)
+    return {line: previewCut(got.line), at: got.at}
   })

@@ -1,0 +1,289 @@
+// The text reader: a press on a sent text or code file's card opens it over the conversation, read
+// from the same attachment route the card's download uses (routes/api/chat.$id.attachments.$aid.ts,
+// same origin). The name and size at the top, Copy, Download and Close; the text in a monospace scroll,
+// each line numbered. A file over 1 MB, or one that is not UTF-8, says so and offers Download only.
+// Modal as the picture viewer is (Viewer.tsx): the page behind is inert, Tab wraps, Escape closes,
+// and the focus goes back to the card. Copy works without the clipboard API too (copyText's hidden
+// textarea), reads Copied for 2 s and says so to a screen reader. Command+F (Ctrl+F off a Mac) opens the
+// reader's own find over the whole text, not only the drawn lines: Enter steps to each match, scrolled
+// into view and marked, with a count; Escape closes the find first, then the reader.
+import {useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode} from 'react'
+import {createPortal} from 'react-dom'
+import {copyText} from '../chat/share'
+import {Icon} from './Composer'
+
+const MAX = 1_000_000
+/** A line's height in px: .reader-text's line-height (styles/cards.css). */
+const LINE = 20
+/** Lines drawn above and below the view, so a short scroll never shows a gap. */
+const MORE = 100
+
+type Read = {lines: string[]; text: string} | {why: string} | null
+
+/** `href`: the file at our route; Download opens it in a new tab, where the route's headers make it a download. */
+export function TextFile({name, size, href, from, onClose}: {name: string; size: string; href: string; from?: HTMLElement | null; onClose: () => void}) {
+  const root = useRef<HTMLDivElement>(null)
+  const [read, setRead] = useState<Read>(null)
+  const [copied, setCopied] = useState(false)
+  /** 0: no find; each Command+F counts up, so a second one takes the field again. */
+  const [find, setFind] = useState(0)
+  const shown = useRef(false)
+  shown.current = !!read && 'text' in read
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const close = useRef(onClose)
+  close.current = onClose
+  useEffect(() => {
+    let live = true
+    fetch(href)
+      .then(async (r) => {
+        if (!r.ok) return {why: 'This file could not be loaded'}
+        const bytes = new Uint8Array(await r.arrayBuffer())
+        if (bytes.length > MAX) return {why: 'This file is over 1 MB, too large to show here'}
+        try {
+          const text = new TextDecoder('utf-8', {fatal: true}).decode(bytes)
+          const lines = text.split(/\r?\n/)
+          if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop()
+          return {lines, text}
+        } catch {
+          return {why: 'This file is not UTF-8 text, so it cannot be shown here'}
+        }
+      })
+      .catch(() => ({why: 'This file could not be loaded'}))
+      .then((r) => live && setRead(r))
+    return () => void (live = false)
+  }, [href])
+  // The page behind is let go before the focus goes back to the card.
+  const behind = useRef<Element[]>([])
+  const shut = () => {
+    behind.current.forEach((c) => c.removeAttribute('inert'))
+    behind.current = []
+    close.current()
+    from?.focus()
+  }
+  useEffect(() => {
+    const el = root.current
+    el?.querySelector<HTMLElement>('[aria-label="Close"]')?.focus()
+    behind.current = [...document.body.children].filter((c) => c !== el && !c.classList.contains('overlay') && !c.hasAttribute('inert'))
+    behind.current.forEach((c) => c.setAttribute('inert', ''))
+    const mac = /Mac|iPhone|iPad/.test(navigator.platform)
+    const key = (e: KeyboardEvent) => {
+      if (e.isComposing || e.defaultPrevented) return
+      if (e.key.toLowerCase() === 'f' && (mac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey) {
+        if (!shown.current) return
+        e.preventDefault()
+        setFind((n) => n + 1)
+        return
+      }
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      shut()
+    }
+    window.addEventListener('keydown', key)
+    return () => {
+      window.removeEventListener('keydown', key)
+      behind.current.forEach((c) => c.removeAttribute('inert'))
+      behind.current = []
+    }
+  }, [])
+  const wrap = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Tab' || !root.current) return
+    const all = [...root.current.querySelectorAll<HTMLElement>('button, input, [tabindex]')].filter((x) => x.tabIndex >= 0 && !x.hasAttribute('disabled'))
+    if (all.length === 0) return
+    const first = all[0], last = all[all.length - 1]
+    const at = document.activeElement
+    if (e.shiftKey ? at === first || !root.current.contains(at) : at === last || !root.current.contains(at)) {
+      e.preventDefault()
+      ;(e.shiftKey ? last : first).focus()
+    }
+  }
+  const text = read && 'text' in read ? read.text : null
+  const copy = async () => {
+    if (text === null) return
+    // The fallback's textarea takes the focus; it comes back to Copy so Tab stays in the reader.
+    const at = document.activeElement
+    const ok = await copyText(text)
+    if (at instanceof HTMLElement && !root.current?.contains(document.activeElement)) at.focus()
+    if (!ok) return
+    setCopied(true)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setCopied(false), 2000)
+  }
+  return createPortal(
+    <div className="text-reader" role="dialog" aria-modal="true" aria-labelledby="text-reader-name" ref={root} onKeyDown={wrap}>
+      <div className="reader-top">
+        <div className="reader-title">
+          <span id="text-reader-name" className="reader-name">{name}</span>
+          <span className="reader-size">{size}</span>
+        </div>
+        <div className="reader-actions">
+          {text !== null && (
+            <>
+              <button className="reader-button" onClick={copy}>
+                {copied ? 'Copied' : 'Copy'}
+              </button>
+              <span className="sr-only reader-said" role="status" aria-live="polite">
+                {copied ? 'Copied' : ''}
+              </span>
+            </>
+          )}
+          <button className="reader-button" onClick={() => window.open(href, '_blank', 'noopener,noreferrer')}>
+            Download
+          </button>
+          <button className="viewer-round" aria-label="Close" onClick={shut}>
+            <Icon d="M4 4l8 8M12 4l-8 8" />
+          </button>
+        </div>
+      </div>
+      {read === null ? (
+        <p className="reader-why" role="status">Loading</p>
+      ) : 'why' in read ? (
+        <p className="reader-why" role="status">{read.why}</p>
+      ) : (
+        <Lines name={name} lines={read.lines} find={find} onFindClose={() => setFind(0)} />
+      )}
+    </div>,
+    document.body,
+  )
+}
+
+/** The text in a scroll that draws only the lines in view and MORE either side, inside a spacer as tall
+ * as every line: a 50,000-line file opens at once. End and Page Down work on what is drawn; the find
+ * (`find` over 0) searches every line and scrolls its match into the drawn window. The spacer is as
+ * wide as the longest line, so the side scroll does not change as other lines come in. */
+function Lines({name, lines, find, onFindClose}: {name: string; lines: string[]; find: number; onFindClose: () => void}) {
+  const box = useRef<HTMLDivElement>(null)
+  const field = useRef<HTMLInputElement>(null)
+  const [query, setQuery] = useState('')
+  const [cur, setCur] = useState(0)
+  const q = find ? query.toLowerCase() : ''
+  // Every match in the file, in order: its line and where in the line it starts.
+  const hits = useMemo(() => {
+    const out: {line: number; col: number}[] = []
+    if (!q) return out
+    lines.forEach((l, line) => {
+      const low = l.toLowerCase()
+      for (let col = low.indexOf(q); col >= 0; col = low.indexOf(q, col + q.length)) out.push({line, col})
+    })
+    return out
+  }, [lines, q])
+  const i = hits.length ? Math.min(cur, hits.length - 1) : 0
+  const hit = hits[i]
+  useEffect(() => {
+    if (find) field.current?.select()
+  }, [find])
+  const step = (by: number) => setCur((n) => (hits.length ? (Math.min(n, hits.length - 1) + by + hits.length) % hits.length : 0))
+  const shut = () => {
+    onFindClose()
+    box.current?.focus()
+  }
+  // A match off the drawn lines: the window scrolls to it first, then it is brought fully into view.
+  const want = useRef(false)
+  const bring = () => {
+    const el = box.current, mark = el?.querySelector('.find-current')
+    if (!el || !mark) return
+    want.current = false
+    const v = el.getBoundingClientRect(), r = mark.getBoundingClientRect()
+    if (r.top < v.top || r.bottom > v.bottom || r.left < v.left || r.right > v.right) mark.scrollIntoView({block: 'nearest', inline: 'nearest'})
+  }
+  useEffect(() => {
+    const el = box.current
+    if (!el || !hit) return
+    if (hit.line * LINE < el.scrollTop || (hit.line + 1) * LINE > el.scrollTop + el.clientHeight - 24) {
+      want.current = true
+      el.scrollTop = Math.max(0, hit.line * LINE - el.clientHeight / 2)
+      look()
+    } else bring()
+  }, [q, i, hit?.line, hit?.col])
+  useLayoutEffect(() => {
+    if (want.current) bring()
+  })
+  const paint = (line: string, n: number) => {
+    if (!q || !line.toLowerCase().includes(q)) return line
+    const low = line.toLowerCase()
+    const out: ReactNode[] = []
+    let from = 0
+    for (let col = low.indexOf(q); col >= 0; col = low.indexOf(q, col + q.length)) {
+      out.push(line.slice(from, col))
+      out.push(
+        <mark key={col} className={hit && hit.line === n && hit.col === col ? 'find-mark find-current' : 'find-mark'}>
+          {line.slice(col, col + q.length)}
+        </mark>,
+      )
+      from = col + q.length
+    }
+    out.push(line.slice(from))
+    return out
+  }
+  const [at, setAt] = useState(0)
+  const [rows, setRows] = useState(() => Math.ceil(window.innerHeight / LINE))
+  const wide = useMemo(() => lines.reduce((m, l) => Math.max(m, l.length), 0), [lines])
+  const look = () => {
+    const el = box.current
+    if (!el) return
+    setAt(Math.floor(el.scrollTop / LINE))
+    setRows(Math.ceil(el.clientHeight / LINE))
+  }
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    look()
+    const seen = new ResizeObserver(look)
+    seen.observe(el)
+    return () => seen.disconnect()
+  }, [])
+  const first = Math.max(0, at - MORE)
+  const last = Math.min(lines.length, at + rows + MORE)
+  return (
+    <>
+      {find > 0 && (
+        <div className="reader-find" role="search" aria-label="Find in file">
+          <input
+            ref={field}
+            className="find-field"
+            autoFocus
+            aria-label="Find in file"
+            placeholder="Find"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value)
+              setCur(0)
+            }}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                step(e.shiftKey ? -1 : 1)
+              } else if (e.key === 'Escape') {
+                e.preventDefault()
+                shut()
+              }
+            }}
+          />
+          <span className="find-count" aria-live="polite">
+            {query ? (hits.length ? `${i + 1} of ${hits.length}` : 'No matches') : ''}
+          </span>
+          <button className="find-step" aria-label="Previous match" disabled={!hits.length} onClick={() => step(-1)}>
+            <Icon d="M4 10l4-4 4 4" />
+          </button>
+          <button className="find-step" aria-label="Next match" disabled={!hits.length} onClick={() => step(1)}>
+            <Icon d="M4 6l4 4 4-4" />
+          </button>
+          <button className="find-step find-close" aria-label="Close find" onClick={shut}>
+            <Icon d="M4 4l8 8M12 4l-8 8" />
+          </button>
+        </div>
+      )}
+      <div className="reader-text" tabIndex={0} role="region" aria-label={`Text of ${name}`} ref={box} onScroll={look}>
+        <div style={{height: lines.length * LINE, paddingTop: first * LINE, minWidth: `calc(${wide}ch + 76px)`}}>
+          {lines.slice(first, last).map((line, j) => (
+            <div className="reader-line" key={first + j}>
+              <span className="reader-num" aria-hidden="true">{first + j + 1}</span>
+              <span className="reader-code">{paint(line, first + j)}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </>
+  )
+}

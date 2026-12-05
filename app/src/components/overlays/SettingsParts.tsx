@@ -1,11 +1,12 @@
 // The pieces every Settings page is built from (fixtures/states/oracle-settings*.json, Grok Bot 1.3.0, decision 0011; first built on 1.2.3).
 // Long descriptions are kept as lengths in the fixtures, so they are placeholders of the captured
 // size: a wrapped one fills its row (lines: 2), a one-line one has its measured width.
-import {createContext, useContext, useState, type ReactNode} from 'react'
+import {createContext, useContext, useEffect, useRef, useState, type ReactNode} from 'react'
 import {Icon} from '../Composer'
 import {SETTINGS, fit} from './fit'
 
 export const x = <Icon d="M4 4l8 8M12 4l-8 8" />
+const tick = <Icon d="M3.5 8.5l3 3 6-7" />
 export const chevronDown = <Icon d="M4.5 6.5L8 10l3.5-3.5" />
 export const info = <Icon d="M8 2.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM8 7.25V11M8 5v.25" />
 export const Bar = ({w, h = 10}: {w: number | string; h?: number}) => <span className="ph" style={{width: w, height: h}} />
@@ -87,14 +88,68 @@ export function SettingRow({label, short, children}: {label: string; short?: boo
   )
 }
 
-export function Select({label, value}: {label: string; value: string}) {
-  return (
-    <button role="combobox" aria-expanded="false" aria-label={label} className="set-select">
+// With `options` and `onPick` (the live Theme row) a click or Down opens a small list under it: the
+// overlay host walks its rows with the Language list's keys (arrows, Home, End, a letter, Enter or
+// Space picks); Escape or a click away closes it, focus back on the row. Without them: look only.
+export function Select({label, value, options, onPick}: {label: string; value: string; options?: string[]; onPick?: (value: string) => void}) {
+  const [open, setOpen] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const live = !!options && !!onPick
+  useEffect(() => {
+    if (open) (list.current?.querySelector<HTMLElement>('[aria-selected=true]') ?? list.current?.querySelector<HTMLElement>('[role=option]'))?.focus()
+  }, [open])
+  const shut = () => {
+    setOpen(false)
+    button.current?.focus()
+  }
+  const select = (
+    <button ref={button} role="combobox" aria-expanded={open} aria-label={label} className="set-select" onClick={() => live && setOpen(!open)}>
       <span>
         <span style={fit(SETTINGS, value)}>{value}</span>
       </span>
       {chevronDown}
     </button>
+  )
+  // Look only: the bare button, as captured (Gate A's rows).
+  if (!live) return select
+  return (
+    <span
+      className="set-select-wrap"
+      onBlur={(e) => open && !e.currentTarget.contains(e.relatedTarget as Node | null) && setOpen(false)}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return
+        if (open && e.key === 'Escape') {
+          e.preventDefault() // the overlay host leaves a taken Escape alone: Settings stays open
+          shut()
+        } else if (!open && e.key === 'ArrowDown' && e.target === button.current) {
+          e.preventDefault()
+          setOpen(true)
+        }
+      }}
+    >
+      {select}
+      {open && options && (
+        <div ref={list} role="listbox" aria-label={label} className="listbox set-list">
+          {options.map((o) => (
+            <div
+              key={o}
+              role="option"
+              aria-selected={o === value}
+              tabIndex={-1}
+              className="option"
+              onClick={() => {
+                onPick?.(o)
+                shut()
+              }}
+            >
+              <span className="option-text">{o}</span>
+              {o === value && <span className="option-check">{tick}</span>}
+            </div>
+          ))}
+        </div>
+      )}
+    </span>
   )
 }
 
@@ -103,12 +158,17 @@ export function Select({label, value}: {label: string; value: string}) {
 // dialog around it a switch keeps its own.
 export const SwitchState = createContext<{flipped: Record<string, boolean>; flip: (label: string, on: boolean) => void} | null>(null)
 
-export function Switch({label, on = true}: {label: string; on?: boolean}) {
+export function Switch({label, on = true, onFlip}: {label: string; on?: boolean; onFlip?: (on: boolean) => void}) {
   const kept = useContext(SwitchState)
   const [own, setOwn] = useState(on)
   const checked = kept ? (kept.flipped[label] ?? on) : own
+  const flip = () => {
+    if (kept) kept.flip(label, !checked)
+    else setOwn(!checked)
+    onFlip?.(!checked)
+  }
   return (
-    <button role="switch" aria-checked={checked} aria-label={label} className="set-switch" onClick={() => (kept ? kept.flip(label, !checked) : setOwn(!checked))}>
+    <button role="switch" aria-checked={checked} aria-label={label} className="set-switch" onClick={flip}>
       <span />
     </button>
   )
