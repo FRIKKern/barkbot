@@ -17,6 +17,7 @@ import {inOrder} from '../chat/in-order'
 import {setTabIcon} from '../chat/tab-icon'
 import {keepWords, readWords} from '../chat/drafts'
 import {keepWaiting, readWaiting} from '../chat/waiting-kept'
+import {useKeptUnread} from '../chat/unread-kept'
 import {languageTags} from '../components/overlays/data'
 import {barkpark, besideOthers, SAFE_AGAIN, useConversation, type BotState, type Outgoing, type Transport} from '../chat/useConversation'
 import {useFleet} from '../chat/useFleet'
@@ -100,7 +101,7 @@ export const Route = createFileRoute('/')({
     const sessions = {...chat.sessions, ...opened}
     const of = (id: string) => fleet(sessions[id] ?? null)
     const working = chat.bots.filter((b) => sessions[b.id] && of(b.id) === 'working').map((b) => b.id)
-    const unread = useUnread(working)
+    const liveUnread = useUnread(working)
     const botId = chat.botId
     // Bots that are not open and halt to ask (the fleet stream says blocked: a question or an
     // Allow/Deny): their tiles say Waiting for you until they are idle or working again. The open
@@ -116,6 +117,10 @@ export const Route = createFileRoute('/')({
     const [previews, setPreviews] = useState<Record<string, string>>({})
     // When each line was written (its row's inserted_at), for the card's "5 min ago".
     const [previewTimes, setPreviewTimes] = useState<Record<string, string>>({})
+    // A bot whose newest row came after it was last seen in this browser keeps its dot after a
+    // reload (chat/unread-kept.ts), beside the dots this page marks itself.
+    const keptUnread = useKeptUnread(botId, previewTimes, liveUnread)
+    const unread = [...new Set([...liveUnread, ...keptUnread])]
     const previewReads = useRef<Record<string, number>>({})
     const lines = useRef<Record<string, string>>({})
     const readPreview = async (id: string, sessionId: string, tell = false) => {

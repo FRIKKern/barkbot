@@ -111,6 +111,7 @@ import { tabTitle } from './lib/tab-title.mjs';
 import { tabTitleWaiting } from './lib/tab-title-waiting.mjs';
 import { railWaiting } from './lib/rail-waiting.mjs';
 import { tabIcon } from './lib/tab-icon.mjs';
+import { unreadReload } from './lib/unread-reload.mjs';
 import { railPreview } from './lib/rail-preview.mjs';
 import { previewTable } from './lib/preview-table.mjs';
 import { previewTail } from './lib/preview-tail.mjs';
@@ -735,9 +736,9 @@ const windowFocus = async (on) => { await page.send('Emulation.setFocusEmulation
 // after load on a first page), and a page read before React owns it fails on what it never ran.
 const hydrated = (what) => until(() => ev(() => { const a = document.querySelector('.app'); return document.readyState === 'complete' && !!a && Object.keys(a).some((k) => k.startsWith('__reactFiber$')); }), 30000, what);
 // Unsent words (barkbot.draft.<bot id>) and sent ones (barkbot.sent.<bot id>) are kept in the
-// browser, as are waiting pictures and files (IndexedDB barkbot-waiting) and the Library counts seen (barkbot.librarySeen.<bot id>): each open starts with none, so one check's words or files never wait in a later check's Prompt. reloadPage() keeps them (words-reload.mjs, waiting-reload.mjs).
+// browser, as are waiting pictures and files (IndexedDB barkbot-waiting) and the Library counts seen (barkbot.librarySeen.<bot id>) and each bot's seen time (barkbot.botSeen.<bot id>): each open starts with none, so one check's words or files never wait in a later check's Prompt. reloadPage() keeps them (words-reload.mjs, waiting-reload.mjs).
 async function open(url) {
-  await ev(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.draft.') || k.startsWith('barkbot.waiting.') || k.startsWith('barkbot.sent.') || k.startsWith('barkbot.seen.') || k.startsWith('barkbot.librarySeen.')) localStorage.removeItem(k); } catch {} try { indexedDB.deleteDatabase('barkbot-waiting'); } catch {} }).catch(() => {});
+  await ev(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.draft.') || k.startsWith('barkbot.waiting.') || k.startsWith('barkbot.sent.') || k.startsWith('barkbot.seen.') || k.startsWith('barkbot.librarySeen.') || k.startsWith('barkbot.botSeen.')) localStorage.removeItem(k); } catch {} try { indexedDB.deleteDatabase('barkbot-waiting'); } catch {} }).catch(() => {});
   await page.send('Page.navigate', { url });
   await hydrated(url);
   await wait(500);
@@ -1597,6 +1598,8 @@ else {
   if (want('rail-waiting')) await retry(() => railWaiting({ check, precondition, ev, open, base, until, wait, live, flip, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // The tab's icon is BarkBot's own, and gains a dot while another bot has a reply not yet read (tab-icon.mjs).
   if (want('tab-icon')) await retry(() => tabIcon({ check, precondition, ev, open, base, until, wait, windowFocus, flip, live, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
+  // Ada, then Bea, opened; a later reply row for Ada: a reload on Bea shows Ada's dot and '(1) Bea · BarkBot', opening Ada clears it; no new row, no dot (unread-reload.mjs).
+  if (want('unread-reload')) await retry(() => unreadReload({ check, precondition, ev, open, reload: reloadPage, base, until, wait, windowFocus, live, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Twenty bots, Bea the last: her reply while the window has no focus raises Unread below at the list's foot, and a press brings her tile into view (rail-unread-edge.mjs).
   const edgeKept = stub.prefs.get('barkbot.bots'), crowd = many.slice(0, 17);
   crowd.forEach((id, i) => stub.prefs.set(`barkbot.bot.${id}`, rec(`Bot ${i}`, HOST_ID, null)));
