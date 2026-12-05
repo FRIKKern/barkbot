@@ -35,7 +35,10 @@ function openWaiting(name: string, data: string) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
-export function Attachments({pictures, files, onRemovePicture, onRemoveFile}: {pictures: Picture[]; files: WaitingFile[]; onRemovePicture: (i: number) => void; onRemoveFile: (i: number) => void}) {
+/** A waiting item just taken out, and where it was, so an Undo can put it back there. */
+export type Removed = {picture: Picture; at: number} | {file: WaitingFile; at: number}
+
+export function Attachments({pictures, files, onRemovePicture, onRemoveFile, onUndoable}: {pictures: Picture[]; files: WaitingFile[]; onRemovePicture: (i: number) => void; onRemoveFile: (i: number) => void; onUndoable?: (r: Removed) => void}) {
   // A press on a waiting picture opens the viewer on the waiting pictures at that one, from their
   // data URLs, by place; nothing is sent or removed, and closing gives focus back to the thumbnail.
   const view = useContext(OpenViewer)
@@ -55,7 +58,7 @@ export function Attachments({pictures, files, onRemovePicture, onRemoveFile}: {p
     next.current = null
     row.current?.querySelectorAll<HTMLElement>('.attach-file-remove, .attach-pic-remove')[at]?.focus()
   })
-  const remove = (e: MouseEvent<HTMLButtonElement>, drop: () => void) => {
+  const remove = (e: MouseEvent<HTMLButtonElement>, drop: () => void, gone: Removed) => {
     const b = e.currentTarget
     if (document.activeElement === b) {
       const all = [...(row.current?.querySelectorAll('.attach-file-remove, .attach-pic-remove') ?? [])]
@@ -64,6 +67,7 @@ export function Attachments({pictures, files, onRemovePicture, onRemoveFile}: {p
       else b.closest('.composer')?.querySelector<HTMLElement>('.prompt')?.focus()
     }
     drop()
+    onUndoable?.(gone)
   }
   return (
     <div className="composer-attachments" role="list" aria-label="Attachments" ref={row}>
@@ -74,11 +78,11 @@ export function Attachments({pictures, files, onRemovePicture, onRemoveFile}: {p
               <PageMark />
               <span className="file-text">
                 <FileName name={shown[i].name} />
-                <span className="file-size">{f.size}</span>
+                <p className="file-size">{f.size}</p>
               </span>
             </button>
             <div className="attach-file-actions">
-              <button className="attach-file-remove" aria-label={`Remove ${f.name}`} onMouseDown={(e) => e.preventDefault()} onClick={(e) => remove(e, () => onRemoveFile(i))}>
+              <button className="attach-file-remove" aria-label={`Remove ${f.name}`} onMouseDown={(e) => e.preventDefault()} onClick={(e) => remove(e, () => onRemoveFile(i), {file: f, at: i})}>
                 <span className="attach-file-x">
                   <svg className="icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
                     <path d="M4 4l8 8M12 4l-8 8" />
@@ -91,10 +95,10 @@ export function Attachments({pictures, files, onRemovePicture, onRemoveFile}: {p
       ))}
       {pictures.map((p, i) => (
         <div className="attach-pic" role="listitem" aria-label={p.name} key={`p-${p.name}-${i}`}>
-          <button className="attach-pic-open" aria-label="Open image full screen" onMouseDown={(e) => e.preventDefault()} onClick={view && p.src ? (e) => open(i, e.currentTarget) : undefined}>
+          <button className="attach-pic-open" aria-label="Open image full screen" aria-description={p.name} onMouseDown={(e) => e.preventDefault()} onClick={view && p.src ? (e) => open(i, e.currentTarget) : undefined}>
             {p.src && <img src={p.src} alt="" />}
           </button>
-          <button className="attach-pic-remove" aria-label={`Remove ${p.name}`} onMouseDown={(e) => e.preventDefault()} onClick={(e) => remove(e, () => onRemovePicture(i))}>
+          <button className="attach-pic-remove" aria-label={`Remove ${p.name}`} onMouseDown={(e) => e.preventDefault()} onClick={(e) => remove(e, () => onRemovePicture(i), {picture: p, at: i})}>
             <Cross />
           </button>
         </div>

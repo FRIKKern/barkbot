@@ -1,11 +1,32 @@
 // Get Grok Bot for mobile (account menu > Get Grok Bot for mobile; fixtures/states/oracle-get-mobile.json):
 // a 320 x 471 dialog centred over the scrim (Grok Bot 1.3.0; 1.2.3: 401), the app's mark, a code to
 // scan in a white frame, three lines, two pills. The oracle's code and its mark are its own art (O2):
-// a plain white frame of the same size stands in for the code; the mark is not drawn, the body's top
-// padding keeps its place (mobile.css), and the code opens nothing here. Open App Store opens nothing yet (0005).
+// the mark is not drawn, the body's top padding keeps its place (mobile.css).
+// The live page passes its own address: BarkBot is a web app, so the frame holds a QR code of it
+// (qr.ts) that a phone's camera opens, and Copy link copies it; on localhost a quiet line says the
+// address opens on this computer only. Copy link copies without the clipboard API too and says
+// Copied, or Could not copy, for 2 s (copied.ts). A gate scene passes none: a plain white frame of
+// the same size, and Open App Store opens nothing (0005). scripts/lib/mobile-code.mjs holds both.
+import {useMemo} from 'react'
 import {Icon} from '../Composer'
+import {qrCode} from './qr'
+import {useCopy} from './copied'
 
-export function GetMobile({onClose}: {onClose?: () => void}) {
+function Code({address}: {address: string}) {
+  const m = useMemo(() => qrCode(address), [address])
+  if (!m) return null
+  const d = m.flatMap((row, y) => row.flatMap((dark, x) => (dark ? [`M${x} ${y}h1v1h-1z`] : []))).join('')
+  // A four-module quiet zone, as the standard asks, inside the white frame.
+  return (
+    <svg viewBox={`-4 -4 ${m.length + 8} ${m.length + 8}`} width="224" height="224" shapeRendering="crispEdges" aria-hidden="true">
+      <path d={d} fill="rgb(0 0 0)" />
+    </svg>
+  )
+}
+
+export function GetMobile({onClose, address}: {onClose?: () => void; address?: string}) {
+  const [said, copy] = useCopy()
+  const local = !!address && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(address).hostname)
   return (
     <>
       <div className="scrim" />
@@ -16,18 +37,30 @@ export function GetMobile({onClose}: {onClose?: () => void}) {
           </span>
         </button>
         <div className="mobile-body">
-          <div className="mobile-code" role="img" aria-label="QR code that opens Grok Bot in your phone's app store" />
+          {address ? (
+            <div className="mobile-code" role="img" aria-label={`QR code that opens ${address}`}>
+              <Code address={address} />
+            </div>
+          ) : (
+            <div className="mobile-code" role="img" aria-label="QR code that opens Grok Bot in your phone's app store" />
+          )}
           <h2>Grok Bot on your phone</h2>
-          <p>Scan with your camera to get the app</p>
+          <p>{address ? 'Scan with your camera to open BarkBot' : 'Scan with your camera to get the app'}</p>
           {/* The stand-in face runs 3 pt wide on these 27 letters at 0.12px. */}
-          <span className="mobile-note" style={{letterSpacing: '0.009px'}}>
-            Works on iPhone and Android
+          <span className="mobile-note" role={address ? 'status' : undefined} style={{letterSpacing: '0.009px'}}>
+            {said ?? (local ? 'This address opens on this computer only' : 'Works on iPhone and Android')}
           </span>
         </div>
         <div className="mobile-foot">
-          <button className="mobile-pill">
-            <span>Open App Store</span>
-          </button>
+          {address ? (
+            <button className="mobile-pill" onClick={() => void copy(address)}>
+              <span>Copy link</span>
+            </button>
+          ) : (
+            <button className="mobile-pill">
+              <span>Open App Store</span>
+            </button>
+          )}
           <button className="mobile-pill primary" onClick={onClose}>
             <span>Done</span>
           </button>

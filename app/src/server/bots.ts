@@ -16,7 +16,7 @@
 // opens no conversation; the next message starts a fresh one and saves its id.
 // No token, credential or enrollment value is ever written in a pref.
 import {createHash} from 'node:crypto'
-import {bp, conf, BarkparkError} from './barkpark'
+import {bp, conf, BarkparkError, gone} from './barkpark'
 import {colours, shapeRows} from '../components/overlays/data'
 
 export type Bot = {id: string; name: string; shape?: string; colour?: string; host_id: string; session_id: string | null; created_at: string}
@@ -133,7 +133,8 @@ export function trusted(id: string, raw: unknown, hosts: OwnHost[]): Bot | null 
 
 /** What a record's session is to its bot:
  *  open    the caller's own registered-host session on the bot's host: opened
- *  none    the record names no session, or Barkpark has none by that id (404) or it is archived:
+ *  none    the record names no session, or Barkpark has none by that id (its own 404, `gone`; a
+ *          gateway's 404 page is unsure) or it is archived:
  *          the bot stays, no conversation opens, the next message starts one and saves its id
  *  unsure  Barkpark could not be asked (any other failure): the bot stays, nothing opens, and the
  *          record keeps its pointer (a new conversation is not saved over it)
@@ -156,7 +157,7 @@ export async function sessionOf(bot: Bot, listed: OwnSession[] = []): Promise<Se
   try {
     return judge(await bp<OwnSession & {archived_at?: string | null}>(`/v1/chat/sessions/${encodeURIComponent(sid)}?since=${NO_MESSAGES}`))
   } catch (e) {
-    if (e instanceof BarkparkError && e.status === 404) return {is: 'none'}
+    if (gone(e)) return {is: 'none'}
     console.warn(`barkbot: could not check a bot's conversation (${(e as Error).message})`)
     return {is: 'unsure'}
   }

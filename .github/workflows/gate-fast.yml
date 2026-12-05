@@ -1,0 +1,101 @@
+name: gate-fast
+# The behaviour rules a pull request can reach, before it merges: scripts/gate-fast.mjs picks them from the
+# changed files (with a core set: printing, voice chat, layout), and scripts/behaviour.mjs --only runs them
+# on macOS, as gate-a does. Shared files (the app's shell, global styles, the build, the behaviour harness)
+# run every rule. Docs-only changes run none. The full gate-a still runs on every push to main (gate.yml).
+#
+# The job to require is gate-fast: it is green only when the plan ran and the rules it picked held (or it
+# picked none). On merge_group too, so it can be a required check under a merge queue.
+#
+# Read only, no secrets: every job runs the pull request's own code, so none may hold a write token.
+on:
+  pull_request:
+  merge_group:
+permissions:
+  contents: read
+concurrency:
+  group: gate-fast-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: plan
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        # Planned by the base's own gate-fast.mjs when it has one, so a pull request that edits the selector is
+        # planned by the one already merged (which runs every rule for a change to gate-fast itself). This guards
+        # against an accidental change only: the PR's own workflow and data.mjs still run, so gate-a on main and
+        # review of workflow changes remain the backstop.
+        run: |
+          if git show "$BASE:scripts/gate-fast.mjs" > scripts/gate-fast-base.mjs 2>/dev/null; then plan=scripts/gate-fast-base.mjs; else plan=scripts/gate-fast.mjs; fi
+          echo "plan: $plan"
+          node "$plan" --base "$BASE" --head HEAD --out rules.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gate-fast-rules
+          path: rules.txt
+  behaviour:
+    needs: plan
+    if: needs.plan.outputs.mode != 'none'
+    # The owner's Mac Studio (self-hosted, label studio-bb) when the repo variable USE_STUDIO_RUNNER is 'true' and
+    # the code is this repository's own: a push, a merge group, or a pull request whose head branch lives here.
+    # Anything else, a fork's pull request above all, runs on GitHub's macos-15. A fork can edit this line in its
+    # own pull request, so it is not the guard: every fork run waits for the owner's approval, and the Studio
+    # runner's job-started hook fails any job from a head that is not this repository before a step runs.
+    # USE_STUDIO_RUNNER=false (or unset) is the off switch: back to macos-15, nothing else changes.
+    runs-on: ${{ (vars.USE_STUDIO_RUNNER == 'true' && (github.event_name == 'push' || github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","studio-bb"]') || 'macos-15' }}
+    timeout-minutes: 45
+    steps:
+      # The Studio's TMPDIR sits under /var, a symlink; the runner's own per-job temp folder is a plain path.
+      - run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: gate-fast-rules
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.0
+      - run: pnpm install --frozen-lockfile
+        working-directory: app
+      # Every rule when the plan says ALL, else only the picked ones. A red.
+      - run: |
+          if [ "$(head -n 1 rules.txt)" = ALL ]; then node scripts/behaviour.mjs
+          else node scripts/behaviour.mjs --only rules.txt; fi
+      # A rule that failed, then held on its second run, is FLAKY (not a red): kept for a task to drain.
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: behaviour-flaky
+          path: .cache/behaviour-flaky.json
+          if-no-files-found: ignore
+  gate-fast:
+    needs: [plan, behaviour]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          PLAN: ${{ needs.plan.result }}
+          MODE: ${{ needs.plan.outputs.mode }}
+          RUN: ${{ needs.behaviour.result }}
+        run: |
+          echo "plan: $PLAN ($MODE), behaviour: $RUN"
+          if [ "$PLAN" != success ]; then echo "::error::gate-fast: the plan did not finish"; exit 1; fi
+          if [ "$MODE" = none ] && [ "$RUN" = skipped ]; then exit 0; fi
+          if [ "$RUN" != success ]; then echo "::error::gate-fast: the behaviour rules did not all hold ($RUN)"; exit 1; fi

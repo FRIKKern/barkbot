@@ -1,5 +1,5 @@
 import {createFileRoute} from '@tanstack/react-router'
-import {BarkparkError, bp} from '../../server/barkpark'
+import {bp, gone} from '../../server/barkpark'
 import {requireOwnSessionRoute} from '../../server/own-session'
 
 const SHA = /^[0-9a-f]{64}$/
@@ -40,12 +40,10 @@ export const Route = createFileRoute('/api/chat/$id/attachments/$aid')({
   server: {
     handlers: {
       GET: async ({params, request}) => {
-        // A malformed file id is refused first, for any conversation, before Barkpark is asked: it
-        // names no file anywhere, so the answer says nothing about whose conversation this is.
-        if (!SHA.test(params.aid)) return new Response('bad id', {status: 400})
         // One of BarkBot's own conversations only (server/own-session.ts): any other id, a malformed one
         // too, is not found.
         await requireOwnSessionRoute(params.id)
+        if (!SHA.test(params.aid)) return new Response('bad id', {status: 400})
         try {
           // A picture's bytes are not bounded (barkpark.ts READ_MS): a slow link is not a hang.
           const {attachment} = await bp<{attachment: {media_type: string; data: string}}>(`/v1/chat/sessions/${params.id}/attachments/${params.aid}`, {unbounded: true})
@@ -66,7 +64,7 @@ export const Route = createFileRoute('/api/chat/$id/attachments/$aid')({
         } catch (e) {
           // Only Barkpark's own 404 is a missing file. A 5xx, a refused token or a dropped link is
           // Barkpark failing just now: 502 with no cache header, so a reload fetches it again.
-          if (e instanceof BarkparkError && e.status === 404) return new Response('not found', {status: 404})
+          if (gone(e)) return new Response('not found', {status: 404})
           return new Response('Barkpark could not give this file just now', {status: 502})
         }
       },

@@ -14,6 +14,13 @@ import { transcriptOf, bubbles } from './lib/transcript.mjs';
 import { cards, sceneCard } from './lib/cards.mjs';
 import { EXCEPTIONS } from './lib/versions.mjs';
 
+// Only --check, or nothing: anything else (a typo like --chek) used to fall through to a write.
+const args = process.argv.slice(2);
+if (args.length > 1 || (args.length === 1 && args[0] !== '--check')) {
+  console.error(`usage: node scripts/transcript-scenes.mjs [--check] (got ${args.join(' ')})`);
+  process.exit(2);
+}
+
 const BASE = 'oracle-turn-1040';
 const state = (id) => JSON.parse(readFileSync(path('fixtures', 'states', `${id}.json`), 'utf8'));
 const short = (id) => id.replace(/^oracle-/, '');
@@ -218,7 +225,7 @@ ${lifts.map(([k, v]) => `  ${JSON.stringify(k)}: ${v},`).join('\n')}
 }
 `;
 const file = path('app', 'src', 'gate', 'transcripts.ts');
-if (process.argv.includes('--check')) {
+if (args[0] === '--check') {
   if (!existsSync(file) || readFileSync(file, 'utf8') !== out) { console.error('app/src/gate/transcripts.ts is stale: node scripts/transcript-scenes.mjs'); process.exit(1); }
   process.exit(0);
 }

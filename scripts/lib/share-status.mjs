@@ -16,7 +16,7 @@ export async function shareStatus({ check, precondition, ev, open, base, until, 
   // Control: no stored rows.
   stub.rows = [];
   await open(`${base}/`);
-  await until(async () => !!(await ev(() => document.querySelector('header.convo-head button.share'))), 30000, 'the Share button').catch(() => {});
+  await until(async () => (await ev(() => !!document.querySelector('header.convo-head button.share'))), 30000, 'the Share button').catch(() => {});
   const before = await look();
   precondition('the status region is on the page before Share is pressed, and empty', before.region && !before.said, before);
   await stubClipboard();

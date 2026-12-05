@@ -1,0 +1,66 @@
+// On a phone (under 600; styles/phone.css) the 88 rail is not drawn beside the conversation: the
+// transcript spans the window, and a round Bots button at the header's left opens the rail as a
+// drawer over a dimmed backdrop (Shell.tsx railOpen). A tile press opens that bot and closes the
+// drawer; a press on the backdrop and Escape close it too. Before, a 390 window gave 88 of its width
+// to the rail at x 0 and had no Bots button. Control: at 1040 there is no Bots button and the rail is
+// at x 0, 88 wide, as captured.
+// `show(n)` loads the live page with n bots: the Main Bot ("Kept Name") first, then "Bot 0", …
+export async function railPhone({ check, precondition, ev, wait, until, page, click, show }) {
+  const size = (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: false });
+  const look = () => ev(() => {
+    const box = (el) => { const r = el?.getBoundingClientRect(); return r ? { left: r.left, right: r.right, width: r.width, top: r.top, height: r.height } : null; };
+    const rail = document.querySelector('aside.rail'), bots = document.querySelector('.convo-head button.rail-toggle');
+    const tile = [...document.querySelectorAll('.rail-list .rail-tile')].find((t) => t.getAttribute('aria-label').split(', ')[0] === 'Bot 0');
+    return {
+      w: innerWidth, rail: box(rail), railShown: rail ? getComputedStyle(rail).visibility === 'visible' : null,
+      log: box(document.querySelector('[role=log][aria-label="Conversation transcript"]')),
+      bots: box(bots), expanded: bots?.getAttribute('aria-expanded') ?? null,
+      scrim: box(document.querySelector('.rail-scrim')), tile: box(tile),
+      header: document.querySelector('.convo-head [role=heading]')?.textContent.trim() ?? null,
+    };
+  });
+  const near = (a, b) => typeof a === 'number' && Math.abs(a - b) <= 0.5;
+  const shut = (l) => !!l.rail && l.rail.right <= 0.5 && !l.railShown && l.expanded === 'false';
+  const out = (l) => !!l.rail && near(l.rail.left, 0) && near(l.rail.width, 88) && l.railShown && l.expanded === 'true' && !!l.scrim && near(l.scrim.width, l.w);
+  const settle = async (want, what) => { await until(async () => want(await look()), 3000, what).catch(() => {}); await wait(350); return look(); };
+  const centre = (b) => [b.left + b.width / 2, b.top + b.height / 2];
+  const openRail = async () => { const l = await look(); if (l.bots) await click(...centre(l.bots)); return settle(out, 'the rail drawer to open'); };
+
+  try {
+    await size(390, 800);
+    await show(3);
+    const phone = await settle(shut, 'the rail off screen');
+    precondition('the live page shows Kept Name at 390x800 with a transcript', phone.w === 390 && phone.header === 'Kept Name' && !!phone.log, phone);
+    check('at 390x800 the rail is off screen and hidden, the transcript spans the window (x 0 to 390), and a 36 round Bots button sits at the header\'s left, closed',
+      shut(phone) && near(phone.log.left, 0) && near(phone.log.right, 390) && !!phone.bots && near(phone.bots.width, 36) && near(phone.bots.left, 12), phone);
+
+    const opened = await openRail();
+    check('a press on Bots shows the rail at x 0, 88 wide, over a backdrop the width of the window, and Bots says it is open', out(opened), opened);
+
+    const tile = opened.tile;
+    if (tile) await click(...centre(tile));
+    await until(async () => (await look()).header === 'Bot 0', 15000, 'Bot 0 to open').catch(() => {});
+    const picked = await settle(shut, 'the rail to close after the pick');
+    check('a press on the Bot 0 tile opens Bot 0 and closes the rail', !!tile && picked.header === 'Bot 0' && shut(picked), { tile, picked });
+
+    const again = await openRail();
+    await click(again.w - 40, 400);
+    const backdrop = await settle(shut, 'the backdrop press to close the rail');
+    check('a press on the backdrop closes the rail', out(again) && shut(backdrop), { again, backdrop });
+
+    const third = await openRail();
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    const escaped = await settle(shut, 'Escape to close the rail');
+    check('Escape closes the rail', out(third) && shut(escaped), { third, escaped });
+
+    await size(1040, 720);
+    await show(3);
+    const wide = await look();
+    precondition('the live page shows Kept Name at 1040x720', wide.w === 1040 && wide.header === 'Kept Name', wide);
+    check('control: at 1040 there is no Bots button and no backdrop drawn, and the rail is at x 0, 88 wide, as captured',
+      !!wide.bots && wide.bots.width === 0 && !!wide.scrim && wide.scrim.width === 0 && near(wide.rail?.left, 0) && near(wide.rail?.width, 88) && wide.railShown, wide);
+  } finally {
+    await page.send('Emulation.clearDeviceMetricsOverride');
+  }
+}

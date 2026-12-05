@@ -1,24 +1,32 @@
 // Settings pages beside General (item F14: oracle-settings-computer, -permissions, -updates, Grok Bot 1.3.0, decision 0011; first built on 1.2.3).
-// Look only: the switches toggle; the selects, Update, Reset and Add rule do nothing yet (0005).
-// Open apps opens Connect apps (onApps); Check for updates asks the server which build it runs
-// (chat/version.ts). Nothing here installs, updates or resets anything.
+// Look only: the switches toggle; the selects and Add rule do nothing yet (0005); Check for updates asks the
+// server which build it runs (chat/version.ts);
+// Update and Reset say under their row that they are not in BarkBot yet. Open apps opens Connect apps (onApps). Nothing here installs, updates or resets anything.
 import {useEffect, useState, type ReactNode} from 'react'
 import {Icon} from '../Composer'
 import {SETTINGS, fit} from './fit'
 import {ago} from './ago'
 import {checkForUpdate, updateWords, type Update} from '../../chat/version'
 import {Bar, DescRow, Group, PillButton, PlainRow, Select, Switch, info} from './SettingsParts'
+import {WhatsNew} from './WhatsNew'
+import type {SceneBot} from '../Shell'
+import {useCopy} from './copied'
 
 /** What a page draws from the live page: `seen`, when Barkpark last heard from the bot's computer;
- *  `computerName`, the name Barkpark lists for that computer; `onApps`, Permissions' Open apps
- *  (Settings closes and Connect apps opens). */
-export type PageProps = {seen?: string | null; computerName?: string | null; onApps?: () => void}
+ *  `computerName`, the name Barkpark lists for that computer; `computer`, the page's card word from
+ *  its 5 s check (Unreachable, Asleep, Working); `onApps`, Permissions' Open apps (Settings closes and
+ *  Connect apps opens); `live`, the live page (it saves prefs), not a gate scene; `bots`, the rail's
+ *  bots, for General's Bots in the rail (RailBots.tsx). */
+export type PageProps = {seen?: string | null; computerName?: string | null; computer?: string; onApps?: () => void; live?: boolean; bots?: SceneBot[]}
 
 // The device's line: "Computer · Last opened 13 minutes ago" from the computer's last_seen_at. With no
 // computer, or one never heard from, the time is a placeholder of the captured length, never made up.
+// The live page (a named computer and a card word) says whether it is reachable now, by the same check
+// as the conversation's unreachable line: "Online now" on a green dot, or "Unreachable · Last opened
+// 3 hours ago" on the grey one; the exact time it was last opened shows on hover.
 // With Settings left open the line moves on: one timer re-reads it at each minute boundary of the
 // time since `seen` (13 minutes, 14 minutes, ... 1 hour), cleared when the page goes.
-function DeviceState({seen}: PageProps) {
+function DeviceState({seen, computerName, computer}: PageProps) {
   const [, tick] = useState(0)
   useEffect(() => {
     const t = seen ? Date.parse(seen) : NaN
@@ -35,6 +43,18 @@ function DeviceState({seen}: PageProps) {
     return () => clearTimeout(id)
   }, [seen])
   const when = ago(seen)
+  if (computerName && computer) {
+    const on = computer !== 'Unreachable'
+    const t = seen ? Date.parse(seen) : NaN
+    return (
+      <span className="set-device-state" title={Number.isNaN(t) ? undefined : `Last opened ${new Date(t).toLocaleString()}`}>
+        <span>
+          <span className={on ? 'set-dot on' : 'set-dot'} />
+          {on ? 'Online now' : when ? `Unreachable · Last opened ${when}` : 'Unreachable'}
+        </span>
+      </span>
+    )
+  }
   const text = when ? `Computer · Last opened ${when}` : null
   return (
     <span className="set-device-state">
@@ -50,7 +70,35 @@ function DeviceState({seen}: PageProps) {
   )
 }
 
-function ComputerPage({seen, computerName}: PageProps) {
+// An unreachable computer on the live page: how to start it, with Copy for the command (Copied, or
+// Could not copy, for 2 s; copied.ts).
+function StartHint() {
+  const [said, copy] = useCopy()
+  return (
+    <div className="set-device-hint">
+      <span>
+        Start it with <code>npm run host</code>
+      </span>
+      <button aria-label="Copy npm run host" onClick={() => void copy('npm run host')}>
+        <span>{said ?? 'Copy'}</span>
+      </button>
+    </div>
+  )
+}
+
+// Update and Reset act on nothing yet: a press shows '<control> is not in BarkBot yet' in a polite
+// status line under its row; the next press moves it, and leaving the page (it unmounts) clears it.
+function NotYet({name}: {name: string}) {
+  return (
+    <p className="set-note" role="status" aria-live="polite">
+      {`${name} is not in BarkBot yet`}
+    </p>
+  )
+}
+
+function ComputerPage({seen, computerName, computer}: PageProps) {
+  const hint = !!computerName && computer === 'Unreachable'
+  const [noted, setNoted] = useState<string | null>(null)
   return (
     <>
       <Group title="Your computer">
@@ -62,7 +110,7 @@ function ComputerPage({seen, computerName}: PageProps) {
         </DescRow>
       </Group>
       <Group title="Manage devices">
-        <div className="set-device">
+        <div className={hint ? 'set-device with-hint' : 'set-device'}>
           <span className="set-device-icon">
             <Icon d="M2.5 3.5h11v7h-11zM6 13.5h4M8 10.5v3" />
           </span>
@@ -76,7 +124,8 @@ function ComputerPage({seen, computerName}: PageProps) {
                   <Icon d="M8 2.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM8 7.25V11M8 5v.25" />
                 </span>
               </div>
-              <DeviceState seen={seen} />
+              <DeviceState seen={seen} computerName={computerName} computer={computer} />
+              {hint && <StartHint />}
             </div>
           </div>
         </div>
@@ -91,13 +140,15 @@ function ComputerPage({seen, computerName}: PageProps) {
       </Group>
       <Group title="Bot's computer">
         <DescRow label="Update Bot's computer" desc={{lines: 2}} nested>
-          <PillButton text="Update" label="Update Bot's computer" />
+          <PillButton text="Update" label="Update Bot's computer" onClick={() => setNoted("Update Bot's computer")} />
         </DescRow>
+        {noted === "Update Bot's computer" && <NotYet name={noted} />}
         <DescRow label="Reset Bot's Computer" desc={{lines: 2}}>
-          <button aria-label="Reset Bot's Computer" className="set-danger">
+          <button aria-label="Reset Bot's Computer" className="set-danger" onClick={() => setNoted("Reset Bot's Computer")}>
             <span>Reset</span>
           </button>
         </DescRow>
+        {noted === "Reset Bot's Computer" && <NotYet name={noted} />}
       </Group>
     </>
   )
@@ -151,7 +202,9 @@ function PermissionsPage({onApps}: PageProps) {
   )
 }
 
-function UpdatesPage() {
+const notes = <Icon d="M4 2.5h6l2.5 2.5v8.5H4zM6 8h4.5M6 10.5h4.5" />
+
+function UpdatesPage({live}: PageProps) {
   // Before a check, a placeholder of the captured length (a gate scene keeps it); then Checking…
   // while the server is asked, then its answer: up to date, or a newer build with Reload.
   const [update, setUpdate] = useState<Update | 'checking' | null>(null)
@@ -173,9 +226,9 @@ function UpdatesPage() {
               Version <bdi>{__BARKBOT_VERSION__ ?? <Bar w={34} />}</bdi>
             </span>
             <span className="set-info">{info}</span>
-            <span className="set-info set-notes">
-              <Icon d="M4 2.5h6l2.5 2.5v8.5H4zM6 8h4.5M6 10.5h4.5" />
-            </span>
+            {/* The live page's notes mark opens What's new (WhatsNew.tsx); a gate scene, or a build
+                with no changes known, keeps the captured mark. */}
+            {live && __BARKBOT_CHANGES__ ? <WhatsNew changes={__BARKBOT_CHANGES__}>{notes}</WhatsNew> : <span className="set-info set-notes">{notes}</span>}
           </div>
           <span className="set-uptodate">
             {update === null ? (

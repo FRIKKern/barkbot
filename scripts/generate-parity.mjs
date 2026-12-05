@@ -1,9 +1,11 @@
 // docs/images/journeys.svg and docs/PARITY.md from parity/items/ and
 // JOURNEYS.md. Never edit either output by hand. `--stdout` prints the
-// SVG, `--md` prints the Markdown; `npm run check` uses both for freshness.
+// SVG and `--md` the Markdown, for a person to read; `npm run check` imports
+// journeysSvg and parityMd and compares them in-process for freshness.
 import { writeFileSync } from 'node:fs';
 import { items, journeys, slices, journeyStatus, path } from './lib/data.mjs';
 import { STYLE, esc, wrap } from './lib/svg.mjs';
+import { pathToFileURL } from 'node:url';
 
 const STATE = {
   done: ['BUILT', 'done', '✓'],
@@ -90,7 +92,9 @@ export function parityMd() {
   return out.join('\n') + '\n';
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Run as a script, not imported (check.mjs imports it): compared as URLs, so a checkout whose path has a
+// space or a non-ASCII letter (percent-encoded in import.meta.url) still writes.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.argv.includes('--stdout')) process.stdout.write(journeysSvg());
   else if (process.argv.includes('--md')) process.stdout.write(parityMd());
   else {

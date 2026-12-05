@@ -7,7 +7,7 @@ export async function previewCut({ check, precondition, ev, stub, session }) {
   const kept = stub.rowsBy.get(session) ?? [];
   precondition(`${session}'s conversation has a last row to swap`, kept.length > 0, { rows: kept.length });
   const withLast = (md) => stub.rowsBy.set(session, [...kept.slice(0, -1), { ...kept.at(-1), source_markdown: md }]);
-  const read = () => ev(async (id) => { const m = await import('/src/chat/previews.ts'); try { return { line: await m.lastMessage({ data: { id } }) }; } catch (e) { return { threw: String(e?.message ?? e) }; } }, session);
+  const read = () => ev(async (id) => { const m = await import('/src/chat/previews.ts'); try { return { line: (await m.lastMessage({ data: { id } })).line }; } catch (e) { return { threw: String(e?.message ?? e) }; } }, session);
   const cps = (s) => Array.from(s ?? '');
   const lone = (s) => /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(s ?? '');
   const long = 'x'.repeat(20000);

@@ -31,18 +31,61 @@ export function Section({title, action, children}: {title: string; action?: Reac
   )
 }
 
-export function Row({icon, label, onClick}: {icon: ReactNode; label: string; onClick?: () => void}) {
+// With `href` the row is a link to that page in a new tab, so Command-click, a middle click and Copy
+// link work and a screen reader hears a link; a plain click still opens it through window.open.
+// `note`: one line under the row in a polite live region (outside the button, so its name stays
+// its label), as the account menu's rows with no page in BarkBot say so (overlays/Menus.tsx).
+export function Row({
+  icon,
+  label,
+  onClick,
+  href,
+  note,
+}: {
+  icon: ReactNode
+  label: string
+  onClick?: () => void
+  href?: string
+  note?: string
+}) {
+  const inside = (
+    <>
+      <span className="row-icon">{icon}</span>
+      <span className="row-label">
+        <span>{label}</span>
+      </span>
+      <span className="row-chevron">
+        <Icon d="M6 4l4 4-4 4" />
+      </span>
+    </>
+  )
   return (
     <li>
-      <button className="row" onClick={onClick}>
-        <span className="row-icon">{icon}</span>
-        <span className="row-label">
-          <span>{label}</span>
-        </span>
-        <span className="row-chevron">
-          <Icon d="M6 4l4 4-4 4" />
-        </span>
-      </button>
+      {href ? (
+        <a
+          className="row"
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={(e) => {
+            // A modified click is the browser's own (a background tab, a new window); a plain one opens here.
+            if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+            e.preventDefault()
+            window.open(href, '_blank', 'noopener,noreferrer')
+          }}
+        >
+          {inside}
+        </a>
+      ) : (
+        <button className="row" onClick={onClick}>
+          {inside}
+        </button>
+      )}
+      {note !== undefined && (
+        <p className="row-note" role="status" aria-live="polite">
+          {note}
+        </p>
+      )}
     </li>
   )
 }
