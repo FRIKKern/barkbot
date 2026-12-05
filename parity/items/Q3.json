@@ -3,7 +3,7 @@
  "slice": "S5",
  "journey": "J13",
  "title": "Activity: open work such as a pull request and its state",
- "status": "open",
- "gate": null,
- "evidence": "The Activity tab is built and gated (Details.tsx: Suggested, Computer and Voice chat cards, in every state with the panel open). Missing: open work such as a pull request and its state. The oracle's Activity was never captured with open work (needs a capture while its bot has a pull request open, which needs sends; none left), and nothing is built or read from Barkpark for it."
+ "status": "partial",
+ "gate": "behaviour 6 open-work rule files, run on the live page against the stand-in Barkpark (scripts/behaviour.mjs, the stored-rows section): scripts/lib/open-work.mjs (rows, newest first, each once; control: no links, no card), open-work-refs.mjs (owner/repo#123), open-work-one.mjs (an issue and a pull request of one number are one row), open-work-more.mjs (Show N more and Show less past five), open-work-commits.mjs (a linked commit as owner/repo @abc1234) and open-work-links.mjs (each row a real link; Show N more stays a button)",
+ "evidence": "Built: Activity's Open work card (components/Details.tsx, Section \"Open work\"; styles/details.css) lists the GitHub pull requests, issues and commits the bot's replies in the open conversation linked or cited, newest first, each once (chat/openWork.ts openWork: full links, the short form owner/repo#123 and commit links; the person's own links list nothing; an issue and a pull request of one number are one row). Five rows show, then Show N more opens the rest in place. Each row is a link that opens GitHub in a new tab, and Library does not list it again (chat/links.ts isWork). Missing, so partial: the pull request's state (open, merged) is not read yet (openWork.ts), and the oracle's Activity was never captured with open work (that needs a capture while its bot has a pull request open, which needs sends), so the card's look is ours, not matched 1:1, and no Gate A state holds it. J13 sign-off stays with the owner."
 }
