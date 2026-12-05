@@ -83,6 +83,18 @@ export function Away({bots, states, open, previews, onOpen}: {bots: ChatBot[]; s
   }, [])
   const rows = bots.filter((b) => card[b.id] && b.id !== open)
   const showing = rows.length > 0
+  // The card is named, not announced: an always-present polite status says it once when a bot joins
+  // it (While you were away: Bea replied), and is emptied when the card goes.
+  const [said, setSaid] = useState('')
+  const heard = useRef<string[]>([])
+  const listed = rows.map((b) => b.id).join(' ')
+  useEffect(() => {
+    const ids = rows.map((b) => b.id)
+    const joined = ids.some((id) => !heard.current.includes(id))
+    heard.current = ids
+    if (!ids.length) setSaid('')
+    else if (joined) setSaid(`While you were away: ${rows.map((b) => `${b.name} ${card[b.id] === 'replied' ? 'replied' : 'is waiting for you'}`).join(', ')}`)
+  }, [listed])
   // Escape closes the card first (taken, so the details panel stays as it is), unless a menu,
   // picker or dialog is up, or a field outside the card takes it (takeEscape.ts).
   useEffect(() => {
@@ -128,37 +140,43 @@ export function Away({bots, states, open, previews, onOpen}: {bots: ChatBot[]; s
       setBelow(null)
     }
   }, [showing])
-  if (!showing) return null
   return (
-    <section ref={box} className="away" aria-labelledby="away-title" style={below === null ? undefined : {top: below}}>
-      <h2 id="away-title" className="away-title">While you were away</h2>
-      <ul className="away-list">
-        {rows.map((b) => (
-          <li key={b.id}>
-            <button
-              className="away-bot"
-              onClick={() => {
-                setCard(({[b.id]: _, ...c}) => c)
-                onOpen(b.id)
-              }}
-            >
-              <Face size={20} shape={b.shape} colour={b.colour} />
-              <span className="away-name">{b.name}</span>
-              <span className="away-did">{card[b.id] === 'replied' ? 'replied' : 'is waiting for you'}</span>
-              {previews[b.id] && <span className="away-line" dir="auto">{previews[b.id]}</span>}
-            </button>
-          </li>
-        ))}
-      </ul>
-      <button
-        className="away-dismiss"
-        onClick={() => {
-          handOff(box.current)
-          setCard({})
-        }}
-      >
-        Dismiss
-      </button>
-    </section>
+    <>
+      <div className="sr-only away-said" role="status" aria-live="polite">
+        {said}
+      </div>
+      {showing && (
+        <section ref={box} className="away" aria-labelledby="away-title" style={below === null ? undefined : {top: below}}>
+          <h2 id="away-title" className="away-title">While you were away</h2>
+          <ul className="away-list">
+            {rows.map((b) => (
+              <li key={b.id}>
+                <button
+                  className="away-bot"
+                  onClick={() => {
+                    setCard(({[b.id]: _, ...c}) => c)
+                    onOpen(b.id)
+                  }}
+                >
+                  <Face size={20} shape={b.shape} colour={b.colour} />
+                  <span className="away-name">{b.name}</span>
+                  <span className="away-did">{card[b.id] === 'replied' ? 'replied' : 'is waiting for you'}</span>
+                  {previews[b.id] && <span className="away-line" dir="auto">{previews[b.id]}</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button
+            className="away-dismiss"
+            onClick={() => {
+              handOff(box.current)
+              setCard({})
+            }}
+          >
+            Dismiss
+          </button>
+        </section>
+      )}
+    </>
   )
 }
