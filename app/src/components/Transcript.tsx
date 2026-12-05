@@ -1,6 +1,6 @@
 // The conversation: a time row, the bubbles, and the working line, pinned to the bottom while
 // anything lands (measured on the oracle: 0 pt from the bottom on every frame).
-import {createElement, Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode} from 'react'
+import {createElement, Fragment, memo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode} from 'react'
 import type {Answers, Ask, Bubble, Working} from '../chat/useConversation'
 import {filler} from '../chat/turn'
 import {dayWord} from '../chat/when'
@@ -314,7 +314,8 @@ function ListView({list}: {list: List}) {
 // A reply's paragraphs, headings, rules, quotes, lists, tables and code blocks, with its marks. Your own message stays as typed.
 // A quote's lines are read the same way, so a list, code block, heading or quote inside it shows formatted.
 // A gate scene holds only paragraphs, so its heights still fall one to a paragraph.
-function Rich({text, heights}: {text: string; heights?: number[]}) {
+// Memoised by its text (and heights): a long conversation's every reply is not read and coloured again on each change.
+const Rich = memo(function RichBlocks({text, heights}: {text: string; heights?: number[]}): ReactNode {
   return (
     <>
       {blocks(text).map((b, i) =>
@@ -363,7 +364,7 @@ function Rich({text, heights}: {text: string; heights?: number[]}) {
       )}
     </>
   )
-}
+})
 
 // Two bubbles of one speaker in a row close their corners where they meet; a card between them
 // parts them (oracle-choice-answered), and so do a message's tiles or file (its bubble is round: -pictures-sent 152).
@@ -584,6 +585,12 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
     row.focus({preventScroll: true})
     row.scrollIntoView({block: 'nearest'})
   }
+  // Each row's nearest earlier row with a time, in one pass: not a slice of every earlier row per row.
+  const timedBefore: (Bubble | undefined)[] = []
+  for (let i = 0, last: Bubble | undefined; i < bubbles.length; i++) {
+    timedBefore.push(last)
+    if (bubbles[i].at) last = bubbles[i]
+  }
   return (
     <>
     <div className="transcript" role="log" aria-label="Conversation transcript" tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onKeyDown={stepRows} onWheel={() => {
@@ -625,7 +632,7 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
                 <AnsweredCard {...b.answered} />
               </div>
             )
-          const later = laterRow(bubbles.slice(0, i).filter((x) => x.at).at(-1), b)
+          const later = laterRow(timedBefore[i], b)
           const time = later && timeOf(later) ? later : null
           // A time row parts the speakers itself: the row under it takes no extra space (oracle-file-sent article 79: 2 above).
           const change = i > 0 && bubbles[i - 1].role !== b.role && !time ? ' turn-change' : ''
