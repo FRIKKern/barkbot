@@ -327,8 +327,9 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
     if (copyTimer.current) clearTimeout(copyTimer.current)
     copyTimer.current = setTimeout(() => setCopied(''), 2000)
   }
-  // Mark up starts on a loaded picture, fitted; Done closes the viewer and hands the copy to the
-  // conversation's composer (Composer.tsx), which takes it as a pick, with its refusals.
+  // Mark up starts on a loaded picture, fitted; Done hands the copy to the conversation's composer
+  // (Composer.tsx), which takes it as a pick, with its refusals, and closes the viewer. A box already
+  // holding four turns it back: the viewer stays, and Mark up keeps the drawing and says why.
   const markUp = () => {
     if (marking) return setMarking(null)
     const img = stageRef.current?.querySelector('img')
@@ -338,8 +339,9 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
     setMarking(img)
   }
   const marked = (file: File) => {
-    shut()
-    window.dispatchEvent(new CustomEvent<File[]>(ATTACH_FILES_EVENT, {detail: [file]}))
+    const taken = window.dispatchEvent(new CustomEvent<File[]>(ATTACH_FILES_EVENT, {detail: [file], cancelable: true}))
+    if (taken) shut()
+    return taken
   }
   return (
     <div className="viewer" role="dialog" aria-modal="true" aria-labelledby="viewer-name" ref={root} onKeyDown={wrap}>

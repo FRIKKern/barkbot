@@ -7,17 +7,19 @@
 // clears what Redo could put back. Not while focus is in a text field: there the keys edit its words.
 // Strokes and what Redo could put back are kept by picture src for the page's life, so leaving
 // mark-up (Escape, a second press on Mark up) and coming back to the same picture finds the drawing
-// still there; another picture opens blank. Done, which hands the marked copy on, lets them go.
+// still there; another picture opens blank. Done, which hands the marked copy on, lets them go; a
+// message already holding four turns the copy back (onDone false), and the drawing stays, with a line.
 import {useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent} from 'react'
 
 const PENS = [['Red', '#ff3b30'], ['Yellow', '#ffcc00'], ['Blue', '#0a84ff']] as const
+const FULL = 'The message holds four pictures and files already: remove one to add this copy'
 type Stroke = {colour: string; width: number; points: [number, number][]}
 const kept = new Map<string, {strokes: Stroke[]; undone: Stroke[]}>()
 
 /** The copy's name: the picture's name without its picture extension, then " marked.png". */
 export const markedName = (name: string) => `${name.replace(/\.(png|jpe?g|gif|webp)$/i, '') || 'image'} marked.png`
 
-export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: string; name: string; onDone: (file: File) => void}) {
+export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: string; name: string; onDone: (file: File) => boolean}) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const tools = useRef<HTMLDivElement>(null)
   const strokes = useRef<Stroke[]>(kept.get(src)?.strokes ?? [])
@@ -29,6 +31,7 @@ export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: st
   const keep = () => void kept.set(src, {strokes: strokes.current, undone: undone.current})
   const [pen, setPen] = useState<string>(PENS[0][1])
   const [busy, setBusy] = useState(false)
+  const [full, setFull] = useState(false)
   // Where the picture is drawn, in the viewer's media area (the canvas's positioned parent).
   const [box, setBox] = useState({left: 0, top: 0, width: 0, height: 0})
   const w = img.naturalWidth, h = img.naturalHeight
@@ -77,6 +80,7 @@ export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: st
     e.preventDefault()
     e.currentTarget.setPointerCapture?.(e.pointerId)
     drawing.current = true
+    setFull(false)
     strokes.current = [...strokes.current, {colour: pen, width, points: [at(e)]}]
     undone.current = []
     keep()
@@ -139,8 +143,8 @@ export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: st
     out.toBlob((blob) => {
       setBusy(false)
       if (!blob) return
+      if (!onDone(new File([blob], markedName(name), {type: 'image/png'}))) return setFull(true)
       kept.delete(src)
-      onDone(new File([blob], markedName(name), {type: 'image/png'}))
     }, 'image/png')
   }
   return (
@@ -157,6 +161,7 @@ export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: st
         <button className="markup-word" onClick={redo} disabled={redoCount === 0}>Redo</button>
         <button className="markup-word" onClick={done} disabled={count === 0 || busy}>Done</button>
       </div>
+      <p className="markup-said" role="status">{full ? FULL : ''}</p>
     </>
   )
 }
