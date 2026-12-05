@@ -188,6 +188,7 @@ import { whatsNewOutside } from './lib/whats-new-outside.mjs';
 import { settingsAgo } from './lib/settings-ago.mjs';
 import { PINNED_VERSION } from './lib/pinned-version.mjs';
 import { timeRows } from './lib/time-rows.mjs';
+import { replayLong } from './lib/replay-long.mjs';
 import { timeRowsRollover } from './lib/time-rows-rollover.mjs';
 import { newLine } from './lib/new-line.mjs';
 import { newLineReadLive } from './lib/new-line-read-live.mjs';
@@ -2412,6 +2413,8 @@ else {
   if (want('file-numbers-everywhere')) await retry(() => fileNumbersEverywhere({ check, precondition, ev, open, base, until, stub, session: SESSION }));
   if (want('file-name-safe')) await fileNameSafe({ check, base, stub, session: SESSION });
   if (want('time-rows')) await retry(() => timeRows({ check, precondition, ev, open, base, until, wait, stub, page }));
+  // 1,500 alternating stored rows with times: the last row's words on screen within 2,000 ms of the stream opening, no long task over 200 ms; control: 50 rows (replay-long.mjs).
+  if (want('replay-long')) await retry(() => replayLong({ check, precondition, ev, open, base, until, stub, page }));
   // A row stored now reads Today; the page's Date past local midnight and visibilitychange: Yesterday (time-rows-rollover.mjs).
   if (want('time-rows-rollover')) await retry(() => timeRowsRollover({ check, precondition, ev, open, base, until, wait, stub }));
   // Seen seq 2 kept, rows 1..4: one New separator right above row 3, gone after a send; seen 4: none; tall new replies open with it at the top (new-line.mjs).

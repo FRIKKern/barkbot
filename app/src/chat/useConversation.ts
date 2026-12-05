@@ -260,6 +260,32 @@ const drop = (sessionId: string, e: Unsent) => {
 }
 
 const flat = (s: string) => s.replace(/\s+/g, '')
+/** One message into the transcript: a stored row (seq) already shown is not doubled, and one that
+ *  matches what the page showed live claims it. */
+const merged = (all: Bubble[], b: Omit<Bubble, 'key'>): Bubble[] => {
+  const claim = (x: Bubble): Bubble => ({...x, seq: b.seq, ...(b.at ? {at: b.at} : {}), ...(b.imageKinds ? {imageKinds: b.imageKinds} : {})})
+  // A history row (event: message, replayed on every connect) that matches what we already
+  // showed claims it, instead of doubling it. Barkpark stores a turn as ONE row: today the
+  // text of its last model message (the recorder resets at each turn_started), and if that
+  // is ever fixed, all of them joined. So a row claims one live bubble, or a run of them
+  // whose texts joined are its text. Gate B replays both shapes after a reconnect.
+  if (b.seq !== undefined) {
+    if (all.some((x) => x.seq === b.seq)) return all
+    const want = flat(b.text)
+    // A message of pictures alone has no words to claim by: it claims the live bubble with the same pictures.
+    if (!want) {
+      const same = (x: Bubble) => x.seq === undefined && !x.answered && x.role === b.role && !flat(x.text) && (x.images ?? []).join() === (b.images ?? []).join() && (x.files ?? []).map((f) => f.name).join() === (b.files ?? []).map((f) => f.name).join()
+      return all.some(same) ? all.map((x) => (same(x) && !all.slice(0, all.indexOf(x)).some(same) ? claim(x) : x)) : [...all, {...b, key: `seq-${b.seq}`}]
+    }
+    for (let i = 0; i < all.length; i++) {
+      let got = ''
+      let j = i
+      while (j < all.length && all[j].seq === undefined && !all[j].answered && all[j].role === b.role && got.length < want.length) got += flat(all[j++].text)
+      if (j > i && got === want) return all.map((x, k) => (k >= i && k < j ? claim(x) : x))
+    }
+  }
+  return [...all, {...b, key: b.seq !== undefined ? `seq-${b.seq}` : key()}]
+}
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
 /** Where a conversation's events come from and where a send goes: Barkpark, or Gate B's replay.
@@ -340,35 +366,29 @@ export function useConversation(sessionId: string | null, transport: Transport =
     if (leave.current) clearTimeout(leave.current), (leave.current = null)
     setWorking((w) => (w && !w.leaving && w.label !== 'Typing…' ? (w.ended ? {...w, ended: false} : w) : {label: '', leaving: false, first: fresh(w), held: held(w), since: since(w)}))
   }, [])
-  const land = useCallback((given: Omit<Bubble, 'key'>) => {
+  // Stored rows come in a burst when a stream opens (1,500 for a long conversation): landed one by one,
+  // each is its own render of the whole transcript. They wait for the next frame and land together, in
+  // order; anything else that changes the transcript lands them first (a hidden tab: within 100 ms).
+  const soon = useRef<{rows: Omit<Bubble, 'key'>[]; frame: number; timer: ReturnType<typeof setTimeout>} | null>(null)
+  const flush = useCallback(() => {
+    const s = soon.current
+    if (!s) return
+    soon.current = null
+    cancelAnimationFrame(s.frame), clearTimeout(s.timer)
+    setBubbles((all) => s.rows.reduce(merged, all))
+  }, [])
+  const land = useCallback((given: Omit<Bubble, 'key'>, later = false) => {
     // A message the page shows before Barkpark's row comes is timed by the page's clock; the row's own time replaces it when it claims the bubble.
     const b = given.at || given.seq !== undefined ? given : {...given, at: new Date().toISOString()}
-    const claim = (x: Bubble): Bubble => ({...x, seq: b.seq, ...(b.at ? {at: b.at} : {}), ...(b.imageKinds ? {imageKinds: b.imageKinds} : {})})
     if (b.role === 'assistant' && typing.current !== null) cancelAnimationFrame(typing.current), (typing.current = null)
-    setBubbles((all) => {
-      // A history row (event: message, replayed on every connect) that matches what we already
-      // showed claims it, instead of doubling it. Barkpark stores a turn as ONE row: today the
-      // text of its last model message (the recorder resets at each turn_started), and if that
-      // is ever fixed, all of them joined. So a row claims one live bubble, or a run of them
-      // whose texts joined are its text. Gate B replays both shapes after a reconnect.
-      if (b.seq !== undefined) {
-        if (all.some((x) => x.seq === b.seq)) return all
-        const want = flat(b.text)
-        // A message of pictures alone has no words to claim by: it claims the live bubble with the same pictures.
-        if (!want) {
-          const same = (x: Bubble) => x.seq === undefined && !x.answered && x.role === b.role && !flat(x.text) && (x.images ?? []).join() === (b.images ?? []).join() && (x.files ?? []).map((f) => f.name).join() === (b.files ?? []).map((f) => f.name).join()
-          return all.some(same) ? all.map((x) => (same(x) && !all.slice(0, all.indexOf(x)).some(same) ? claim(x) : x)) : [...all, {...b, key: `seq-${b.seq}`}]
-        }
-        for (let i = 0; i < all.length; i++) {
-          let got = ''
-          let j = i
-          while (j < all.length && all[j].seq === undefined && !all[j].answered && all[j].role === b.role && got.length < want.length) got += flat(all[j++].text)
-          if (j > i && got === want) return all.map((x, k) => (k >= i && k < j ? claim(x) : x))
-        }
-      }
-      return [...all, {...b, key: b.seq !== undefined ? `seq-${b.seq}` : key()}]
-    })
-  }, [])
+    if (later) {
+      soon.current ??= {rows: [], frame: requestAnimationFrame(flush), timer: setTimeout(flush, 100)}
+      soon.current.rows.push(b)
+      return
+    }
+    flush()
+    setBubbles((all) => merged(all, b))
+  }, [flush])
   const end = useCallback(() => {
     // Measured: the line goes ~100 ms after the reply lands, then a 140 ms exit.
     // A turn can end twice (result then exit): one timer only, or the stray one hides the next line.
@@ -452,7 +472,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const imageKinds = pictures.map((a) => a.media_type ?? '')
       const files = held.filter((a) => !isPicture(a.media_type)).map((a) => ({id: a.id, name: a.name || 'file', size: typeof a.byte_size === 'number' ? fileSize(a.byte_size) : ''}))
       if ((m.role === 'user' || m.role === 'assistant') && (m.source_markdown || held.length)) {
-        land({role: m.role, text: m.source_markdown ?? '', seq: m.seq, ...(typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? {at: m.inserted_at} : {}), ...(images.length ? {images, imageNames, imageKinds} : {}), ...(files.length ? {files} : {})})
+        land({role: m.role, text: m.source_markdown ?? '', seq: m.seq, ...(typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? {at: m.inserted_at} : {}), ...(images.length ? {images, imageNames, imageKinds} : {}), ...(files.length ? {files} : {})}, true)
         // A row after a stored ask: that ask is over.
         return setAsk((a) => (a?.stored ? null : a))
       }
@@ -466,14 +486,14 @@ export function useConversation(sessionId: string | null, transport: Transport =
       if (m.role === 'question' && meta?.approval_status === 'allowed' && typeof meta.request_id === 'string' && meta.answers && typeof meta.answers === 'object' && !Array.isArray(meta.answers)) {
         const cards = answeredCards(questionsOf(meta.input), meta.answers as Record<string, unknown>)
         const at = typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? m.inserted_at : new Date().toISOString()
-        if (cards.length) setBubbles((all) => withNew(all, answeredBubbles(meta.request_id as string, cards, at)))
+        if (cards.length) flush(), setBubbles((all) => withNew(all, answeredBubbles(meta.request_id as string, cards, at)))
         return
       }
       // An Allow or Deny already answered: its card is back, where it was asked.
       if ((m.role === 'approval' || m.role === 'plan') && (meta?.approval_status === 'allowed' || meta?.approval_status === 'denied') && typeof meta.request_id === 'string') {
         const at = typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? m.inserted_at : new Date().toISOString()
         const decided = decidedBubble(askOf(meta.request_id, String(meta.tool_name ?? 'a tool'), meta.input), meta.approval_status === 'allowed' ? 'allow' : 'deny', at)
-        return setBubbles((all) => withNew(all, [decided]))
+        return flush(), setBubbles((all) => withNew(all, [decided]))
       }
       if (['approval', 'plan', 'question'].includes(m.role) && meta?.approval_status === 'pending' && typeof meta.request_id === 'string')
         setAsk((a) => (a && !a.stored ? a : {...askOf(meta.request_id, String(meta.tool_name ?? 'a tool'), meta.input), stored: true}))
@@ -653,8 +673,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
       bot.current = null
       if (leave.current) clearTimeout(leave.current)
       if (typing.current !== null) cancelAnimationFrame(typing.current), (typing.current = null)
+      if (soon.current) cancelAnimationFrame(soon.current.frame), clearTimeout(soon.current.timer), (soon.current = null)
     }
-  }, [sessionId, transport, land, show, resume, typingSoon, end, outside, take, used])
+  }, [sessionId, transport, land, flush, show, resume, typingSoon, end, outside, take, used])
   // The page's fleet stream says this bot's state changed.
   useEffect(() => {
     if (outside && sessionId) take(fleetState ?? null)
@@ -756,6 +777,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       // Your bubble is in place before the send is answered, so a reply heard first lands under it
       // (and its tools are filed under it). A send that did not go takes it back, unless its stored row claimed it.
       const k = key()
+      flush()
       setBubbles((all) => [...all, {key: k, role: 'user', text: content, ...(e.images.length ? {images: e.images, imageNames: e.imageNames} : {}), ...(e.files.length ? {files: e.files} : {}), at: new Date().toISOString(), sending: true}])
       const back = (why: string) => (setBubbles((all) => all.filter((b) => b.key !== k || b.seq !== undefined)), why)
       try {
@@ -789,7 +811,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       }
       return null
     },
-    [sessionId, transport],
+    [sessionId, transport, flush],
   )
 
   /** Send again, after a run failed: the person's last message goes once more as a new message, its pictures
@@ -862,11 +884,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
     answered.current = null
     // An Allow or Deny shows only once the bot's computer confirmed it, not when its turn ended or failed.
     if (done.decided) {
-      if (done.sure) setBubbles((all) => withNew(all, [{...done.decided!, at: new Date().toISOString()}]))
+      if (done.sure) flush(), setBubbles((all) => withNew(all, [{...done.decided!, at: new Date().toISOString()}]))
       return
     }
-    if (done.cards.length) setBubbles((all) => withNew(all, answeredBubbles(done.id, done.cards, new Date().toISOString())))
-  }, [ask])
+    if (done.cards.length) flush(), setBubbles((all) => withNew(all, answeredBubbles(done.id, done.cards, new Date().toISOString())))
+  }, [ask, flush])
 
   const picture = useCallback((id: string) => (sessionId && transport.picture ? transport.picture(sessionId, id) : null), [sessionId, transport])
 
