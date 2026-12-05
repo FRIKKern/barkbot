@@ -76,7 +76,8 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   }, [])
   // Any picture zooms in steps: + and = by 25% up to 400%, - back down to fitted, 0 fits it; Command+scroll
   // and a pinch (a wheel with ctrlKey) about the pointer. The scale is of the fitted size and drawn as
-  // width and height; 1 is fitted. A '150%' pill shows for a second after each step. Let go on stepping
+  // width and height; 1 is fitted. A '150%' pill shows for a second after each step, and the polite
+  // status says it. Let go on stepping
   // to another picture. A press-zoomed picture steps on from its own pixel size.
   const [scale, setScale] = useState(1)
   const scaleNow = useRef(1)
@@ -107,6 +108,8 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
     setZoomAt(null)
     setScale(next)
     setPill(`${Math.round(next * 100)}%`)
+    // The pill has no role, so the zoom is said through the polite status too: "150%", or Fitted.
+    setSaid(next === 1 ? 'Fitted' : `${Math.round(next * 100)}%`)
     if (pillTimer.current) clearTimeout(pillTimer.current)
     pillTimer.current = setTimeout(() => setPill(null), 1000)
   }
