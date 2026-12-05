@@ -456,6 +456,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
       }
       // An ask that was still waiting when the page loaded (a reload in the middle of one).
       const meta = m.metadata
+      // An ask answered or decided (in another tab too, its control_completed lost in a drop): over.
+      if (['approval', 'plan', 'question'].includes(m.role) && (meta?.approval_status === 'allowed' || meta?.approval_status === 'denied') && typeof meta.request_id === 'string')
+        setAsk((a) => (a?.id === meta.request_id ? null : a))
       // A question already answered: Barkpark's row keeps the chosen answers (metadata.answers,
       // Barkpark #28852), so after a reload its card is back, answered, where it was asked.
       if (m.role === 'question' && meta?.approval_status === 'allowed' && typeof meta.request_id === 'string' && meta.answers && typeof meta.answers === 'object' && !Array.isArray(meta.answers)) {
@@ -468,8 +471,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       if ((m.role === 'approval' || m.role === 'plan') && (meta?.approval_status === 'allowed' || meta?.approval_status === 'denied') && typeof meta.request_id === 'string') {
         const at = typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? m.inserted_at : new Date().toISOString()
         const decided = decidedBubble(askOf(meta.request_id, String(meta.tool_name ?? 'a tool'), meta.input), meta.approval_status === 'allowed' ? 'allow' : 'deny', at)
-        setBubbles((all) => withNew(all, [decided]))
-        return setAsk((a) => (a?.stored && a.id === meta.request_id ? null : a))
+        return setBubbles((all) => withNew(all, [decided]))
       }
       if (['approval', 'plan', 'question'].includes(m.role) && meta?.approval_status === 'pending' && typeof meta.request_id === 'string')
         setAsk((a) => (a && !a.stored ? a : {...askOf(meta.request_id, String(meta.tool_name ?? 'a tool'), meta.input), stored: true}))
