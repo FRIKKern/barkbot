@@ -25,6 +25,7 @@ import { panelStill } from './lib/panel-still.mjs';
 import { cmdHints, cmdHintsTen } from './lib/cmd-hints.mjs';
 import { cmdSwitch } from './lib/cmd-switch.mjs';
 import { botSwitcher } from './lib/bot-switcher.mjs';
+import { switcherWords } from './lib/switcher-words.mjs';
 import { newBotSameName } from './lib/new-bot-same-name.mjs';
 import { newBotFreshLooks } from './lib/new-bot-fresh-looks.mjs';
 import { railNewTab } from './lib/rail-new-tab.mjs';
@@ -1656,6 +1657,10 @@ else {
   if (want('cmd-switch')) await retry(() => cmdSwitch({ check, precondition, ev, open, base, until, wait, page, second: ADA, third: BEA }));
   // ⌘K opens Go to bot listing BarkBot, Ada and Bea; typing be leaves Bea, and Enter opens her; a bare k and Escape open nothing (bot-switcher.mjs).
   if (want('bot-switcher')) await retry(() => botSwitcher({ check, precondition, ev, open, base, until, wait, page, mainName: 'BarkBot', first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
+  // Bea named Zoë Review: ⌘K and zoe lists her alone, review zo too, and Enter opens her; control: zzz lists no bot (switcher-words.mjs).
+  stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, name: 'Zoë Review' });
+  if (want('switcher-words')) await retry(() => switcherWords({ check, precondition, ev, open, base, until, wait, page, first: { name: 'Ada', id: ADA }, second: { name: 'Zoë Review', id: BEA } }));
+  stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
   // A Command-click, a Ctrl-click or a middle click on Bea's tile from Ada's page opens one new tab for her ?bot=, and Ada stays here; a plain click picks Bea (rail-new-tab.mjs).
   if (want('rail-new-tab')) await retry(() => railNewTab({ check, precondition, ev, open, base, until, wait, page, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // A right-click on Bea's tile opens her menu (Open, Open in new tab, Copy link to this bot, Rename); Copy link copies her ?bot= address, Rename opens her with Bot name focused, Escape gives the tile back; not on the transcript (tile-menu.mjs).

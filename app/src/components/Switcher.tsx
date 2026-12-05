@@ -1,10 +1,12 @@
 // Go to bot (ours; the oracle has none): ⌘K opens a box listing every bot in rail order, the Main Bot
-// first and renamed bots by their new name. Typing narrows it by name, case-insensitive; Up and Down
-// move the highlighted row; Enter opens that bot as a tile press does; Escape or a press outside
+// first and renamed bots by their new name. Typing narrows it by name, its words in any order, case
+// and accents aside (matchWords, as Library and Connect apps: 'zoe' finds Zoë); Up and Down move the
+// highlighted row; Enter opens that bot as a tile press does; Escape or a press outside
 // closes it and gives the focus back. ⌘ and a digit stop at 9, so this is how the 14th bot is reached.
 import {useEffect, useRef, useState} from 'react'
 import type {SceneBot} from './Shell'
 import {arrange, useRailOrder} from '../chat/railOrder'
+import {matchWords} from './overlays/data'
 
 // Not while a dialog, menu or list is open (as Rail.tsx's ⌘ and a digit).
 const BLOCKED = '[role=dialog]:not(.preview), [role=menu], [role=listbox]'
@@ -40,8 +42,8 @@ export function Switcher({bots, names, onPick}: {bots: SceneBot[]; names: Record
   })
   if (!open) return null
   const ordered = [...bots.filter((b) => b.main), ...arrange(bots.filter((b) => !b.main), kept)].map((b) => ({id: b.id, name: names[b.id] ?? b.name}))
-  const q = query.trim().toLowerCase()
-  const rows = ordered.filter((b) => b.name.toLowerCase().includes(q))
+  const holds = matchWords(query)
+  const rows = ordered.filter((b) => holds([b.name]))
   const lit = Math.min(at, rows.length - 1)
   const close = () => {
     setOpen(false)
