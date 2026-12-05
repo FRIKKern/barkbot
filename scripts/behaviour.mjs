@@ -213,6 +213,7 @@ import { replyTasks } from './lib/reply-tasks.mjs';
 import { findBar } from './lib/find-bar.mjs';
 import { findClose } from './lib/find-close.mjs';
 import { findReopen } from './lib/find-reopen.mjs';
+import { findNextKeys } from './lib/find-next-keys.mjs';
 import { findAcross } from './lib/find-across.mjs';
 import { findModal } from './lib/find-modal.mjs';
 import { messageKeys } from './lib/message-keys.mjs';
@@ -2434,6 +2435,8 @@ else {
   if (want('find-close')) await retry(() => findClose({ check, precondition, ev, open, base, until, stub, page, click }));
   // Search oak, Escape, Command+F: oak back, selected, 1 of 2 and its marks; a reload opens empty (find-reopen.mjs).
   if (want('find-reopen')) await retry(() => findReopen({ check, precondition, ev, open, base, until, stub, page, reloadPage }));
+  // Command+F, oak, a click into the transcript, Command+G twice: 3 of 3; Shift+Command+G: 2 of 3; no bar, none (find-next-keys.mjs).
+  if (want('find-next-keys')) await retry(() => findNextKeys({ check, precondition, ev, open, base, until, stub, page }));
   // **Oak** floor and a ts fence's const a: each found whole across its formatting, 1 of 1 (find-across.mjs).
   if (want('find-across')) await retry(() => findAcross({ check, precondition, ev, open, base, until, stub, key, page }));
   // Command+F over the open text reader: the reader's own find, no bar behind it (find-modal.mjs).
