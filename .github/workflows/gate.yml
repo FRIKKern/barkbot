@@ -24,6 +24,10 @@ jobs:
       group: gate-${{ github.ref }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: macos-15
+    # Without a cap a hung run held main's only gate-a slot for the platform's 6 hours (run 47486497059: behaviour
+    # ran past 5 h, 31 commits on main got no gate-a verdict). A green run takes about 39 min (gate.mjs about 2,
+    # behaviour about 36, Gate B under 1), so the job stops red at 80 and the next push run starts.
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -35,8 +39,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
         working-directory: app
       - run: node scripts/gate.mjs --ci
+        timeout-minutes: 15
       # Behaviour: rename, the unread dot, the Working label, each rule against a control. A red.
+      # About 36 min when green; a page that never answers an ev() would wait for ever, so the step stops at 60.
       - run: node scripts/behaviour.mjs
+        timeout-minutes: 60
       # A rule that failed, then held on its second run, is FLAKY (a warning, not a red): its list is kept as
       # the behaviour-flaky artifact for a task to drain.
       - if: always()
