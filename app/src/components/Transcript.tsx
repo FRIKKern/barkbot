@@ -103,22 +103,28 @@ const link = (href: string, words: ReactNode, key: number, title?: string) => (
 )
 // The words of a bold run or a link show their own marks (**`npm test`**, [`api.ts`](url));
 // inside a link's words a link stays text, so links never nest.
-function Inline({text, inLink = false}: {text: string; inLink?: boolean}) {
+// In a table cell (br), which cannot hold a newline, <br>, <br/> or <br /> breaks the line; inside a `code`
+// span it stays text, and no other tag becomes HTML.
+const BR = /<br\s*\/?>/i
+const plain = (part: string, br: boolean, key: number) => (
+  <Fragment key={key}>{br ? part.split(BR).flatMap((s, k) => (k ? [<br key={k} />, s] : [s])) : part}</Fragment>
+)
+function Inline({text, inLink = false, br = false}: {text: string; inLink?: boolean; br?: boolean}) {
   return (
     <>
       {text.split(MARK).map((part, j): ReactNode => {
         if (/^\\[!-\/:-@\[-`{-~]$/.test(part)) return <Fragment key={j}>{part.slice(1)}</Fragment>
         const auto = /^<(https?:\/\/[^\s<>]+)>$/i.exec(part)
         if (auto && !inLink) return link(auto[1], auto[1], j)
-        if (part.startsWith('**') && part.endsWith('**') && part.length > 4) return <strong key={j}><Inline text={part.slice(2, -2)} inLink={inLink} /></strong>
+        if (part.startsWith('**') && part.endsWith('**') && part.length > 4) return <strong key={j}><Inline text={part.slice(2, -2)} inLink={inLink} br={br} /></strong>
         if (part.startsWith('`') && part.endsWith('`') && part.length > 2) return <code key={j}>{part.slice(1, -1)}</code>
-        if (j % 2 && /^~~.+~~$/.test(part)) return <del key={j}><Inline text={part.slice(2, -2)} inLink={inLink} /></del>
-        if (j % 2 && /^([*_]).+\1$/.test(part)) return <em key={j}><Inline text={part.slice(1, -1)} inLink={inLink} /></em>
-        if (inLink) return <Fragment key={j}>{part}</Fragment>
+        if (j % 2 && /^~~.+~~$/.test(part)) return <del key={j}><Inline text={part.slice(2, -2)} inLink={inLink} br={br} /></del>
+        if (j % 2 && /^([*_]).+\1$/.test(part)) return <em key={j}><Inline text={part.slice(1, -1)} inLink={inLink} br={br} /></em>
+        if (inLink) return plain(part, br, j)
         const md = MD_LINK.exec(part)
-        if (md && web(md[2])) return link(md[2], md[1] ? <Inline text={md[1]} inLink /> : 'image', j, md[3])
+        if (md && web(md[2])) return link(md[2], md[1] ? <Inline text={md[1]} inLink br={br} /> : 'image', j, md[3])
         if (!md && web(part)) return link(part, part, j)
-        return <Fragment key={j}>{part}</Fragment>
+        return plain(part, br, j)
       })}
     </>
   )
@@ -333,7 +339,7 @@ function Rich({text, heights}: {text: string; heights?: number[]}) {
                 <tr>
                   {b.head.map((t, j) => (
                     <th key={j} style={b.align[j] ? {textAlign: b.align[j]} : undefined}>
-                      <Inline text={t} />
+                      <Inline text={t} br />
                     </th>
                   ))}
                 </tr>
@@ -343,7 +349,7 @@ function Rich({text, heights}: {text: string; heights?: number[]}) {
                   <tr key={r}>
                     {row.map((t, j) => (
                       <td key={j} style={b.align[j] ? {textAlign: b.align[j]} : undefined}>
-                        <Inline text={t} />
+                        <Inline text={t} br />
                       </td>
                     ))}
                   </tr>
