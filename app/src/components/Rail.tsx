@@ -4,6 +4,7 @@ import type {Scene} from './Shell'
 import {Icon} from './Composer'
 import {Face, type Looks} from './parts'
 import {Preview, Tooltip, useHover} from './tips'
+import {agoWord} from '../chat/when'
 import {RailEdges} from './railEdges'
 import {useTileMenu} from './TileMenu'
 import {useHidden} from '../chat/hidden'
@@ -198,12 +199,18 @@ function Tile({id, shown, label, current, line, when, working, onPick, onRename,
   // A right-click, Shift+F10 or the context-menu key opens the tile's own menu (TileMenu.tsx); the
   // chat preview stays hidden while it shows, as both would sit beside the tile.
   const menu = useTileMenu({id, name: shown, muted, tile: ref, onOpen: () => onPick?.(id), onAway: away, onRename: onRename && (() => onRename(id))})
+  // The hover preview is a dialog at the page's end, tied to no tile, so a screen reader moving along
+  // the rail hears the bot's last line and how long ago it came here: "Deploy is green, 5 min ago".
+  // A bot with no conversation has no line and no description. Not captured on the oracle.
+  const ago = line && when ? agoWord(when, new Date()) : null
+  const said = line ? (ago ? `${line}, ${ago}` : line) : undefined
   return (
     <>
       <button
         ref={ref}
         className="rail-tile"
         aria-label={draft ? `${label}, Draft` : label}
+        aria-description={said}
         aria-current={current ? 'page' : undefined}
         tabIndex={stop ? 0 : -1}
         onClick={(e) => {

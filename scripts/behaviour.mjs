@@ -248,6 +248,7 @@ import { pictureName } from './lib/picture-name.mjs';
 import { waitingViewer } from './lib/waiting-viewer.mjs';
 import { removeFocus } from './lib/remove-focus.mjs';
 import { tileNames } from './lib/tile-names.mjs';
+import { tileDescription } from './lib/tile-description.mjs';
 import { removeUndo } from './lib/remove-undo.mjs';
 import { viewerEnds } from './lib/viewer-ends.mjs';
 import { viewerMarkup } from './lib/viewer-markup.mjs';
@@ -1622,6 +1623,9 @@ else {
   if (want('preview-tail')) await previewTail({ check, precondition, ev, stub, session: SB });
   // A 20,000-character last reply answers a preview line of 200 characters and an ellipsis, an emoji at the cut whole; a 150-character one comes back whole (preview-cut.mjs).
   if (want('preview-cut')) await previewCut({ check, precondition, ev, stub, session: SB });
+  stub.rowsBy.set(SB, beaRows);
+  // Bea's last row Deploy is green, written 5 min ago: her tile's description reads it and 5 min ago, for a screen reader; BarkBot, with no conversation, has none (tile-description.mjs).
+  if (want('tile-description')) await retry(() => tileDescription({ check, precondition, ev, open, base, until, live, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB }, none: 'BarkBot' }));
   stub.rowsBy.set(SB, beaRows);
   // Bea's last reply a table, then a task list: her card shows their plain words, no | --- or [x] (preview-table.mjs).
   if (want('preview-table')) await retry(() => previewTable({ check, precondition, ev, open, base, mouse, wait, until, tileOf, live, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB } }));
