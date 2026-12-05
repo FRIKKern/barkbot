@@ -20,6 +20,23 @@ const REF = /(?<![\w./:@#-])([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)#(\d+)(?![\w-])/g
 // does not list it again.
 export const isWork = (url: string) => new RegExp(`^(?:${WORK.source})`, 'i').test(url) || new RegExp(`^(?:${COMMIT.source})`, 'i').test(url)
 
+// One reply's links and refs, last first, kept by the reply (a bubble keeps its identity while its
+// text stays): a long conversation's every reply is not read again on each change.
+type Found = {at: number; owner: string; repo: string; kind: string; n: string}
+const found = new WeakMap<Bubble, Found[]>()
+const foundIn = (b: Bubble): Found[] => {
+  let got = found.get(b)
+  if (!got) {
+    got = [
+      ...[...b.text.matchAll(WORK)].map((m) => ({at: m.index ?? 0, owner: m[1], repo: m[2], kind: m[3].toLowerCase(), n: m[4]})),
+      ...[...b.text.matchAll(COMMIT)].map((m) => ({at: m.index ?? 0, owner: m[1], repo: m[2], kind: 'commit', n: m[3].toLowerCase()})),
+      ...[...b.text.matchAll(REF)].map((m) => ({at: m.index ?? 0, owner: m[1], repo: m[2], kind: 'ref', n: m[3]})),
+    ].sort((x, y) => y.at - x.at)
+    found.set(b, got)
+  }
+  return got
+}
+
 // Later replies first, and within a reply its last link or ref first; one named again keeps its
 // newest place only. The bot's replies only: a link the person typed is not the bot's work. An
 // issue's label says "issue" so it never reads like a pull request. A short ref does not say which
@@ -31,12 +48,7 @@ export function openWork(bubbles: Bubble[]): OpenWork[] {
   const out: OpenWork[] = []
   for (const b of [...bubbles].reverse()) {
     if (b.role !== 'assistant') continue
-    const found = [
-      ...[...b.text.matchAll(WORK)].map((m) => ({at: m.index ?? 0, owner: m[1], repo: m[2], kind: m[3].toLowerCase(), n: m[4]})),
-      ...[...b.text.matchAll(COMMIT)].map((m) => ({at: m.index ?? 0, owner: m[1], repo: m[2], kind: 'commit', n: m[3].toLowerCase()})),
-      ...[...b.text.matchAll(REF)].map((m) => ({at: m.index ?? 0, owner: m[1], repo: m[2], kind: 'ref', n: m[3]})),
-    ].sort((x, y) => y.at - x.at)
-    for (const {owner, repo, kind, n} of found) {
+    for (const {owner, repo, kind, n} of foundIn(b)) {
       // A commit reads owner/repo @abc1234 (its first seven), once per repository and commit.
       if (kind === 'commit') {
         const short = n.slice(0, 7)

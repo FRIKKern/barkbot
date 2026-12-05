@@ -1,6 +1,6 @@
 // The conversation: a time row, the bubbles, and the working line, pinned to the bottom while
 // anything lands (measured on the oracle: 0 pt from the bottom on every frame).
-import {createElement, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode} from 'react'
+import {createElement, Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode} from 'react'
 import type {Answers, Ask, Bubble, Working} from '../chat/useConversation'
 import {filler} from '../chat/turn'
 import {dayWord} from '../chat/when'
@@ -371,6 +371,47 @@ function Rich({text, heights}: {text: string; heights?: number[]}) {
 const joins = (a: Bubble | undefined, b: Bubble) => !!a && !a.answered && a.role === b.role
 const hasAttachments = (b?: Bubble) => !!b && ((b.images?.length ?? 0) > 0 || (b.files?.length ?? 0) > 0)
 
+// A reply's blocks, read and coloured again only when its text (or heights) change.
+const Reply = memo(Rich)
+
+// One message: its files' row and its bubble. Memoised: a bubble keeps its identity while it stays
+// as it was, so a new message in a long conversation draws its own row (and its neighbour's corners)
+// only, not every earlier one again. The time row and the New line stay with the list: they read the clock and the mark.
+const Row = memo(function Row({b, change, groupPrev, groupNext, live, bot, picture}: {b: Bubble; change: string; groupPrev: boolean; groupNext: boolean; live: boolean; bot: string; picture?: (id: string) => string | null}) {
+  const attached = hasAttachments(b)
+  return (
+    <>
+      {/* What the message carries, in a row of its own above its bubble (oracle-file-sent 131, -pictures-sent 128). */}
+      {attached && (
+        <div role="article" className={`turn turn-${b.role} turn-attached${change}`} data-role={b.role} data-key={b.key}>
+          {b.files && b.files.length > 0 && (
+            <div className="file-stack">
+              {/* The card reads the numbered name; the download keeps the name as sent, so note.txt (2) still saves as note.txt. */}
+              {numberSame(b.files).map((f, j) => (
+                <FileCard key={j} name={f.name} size={f.size} href={f.id && picture ? opened(picture(f.id), b.files![j].name) : null} />
+              ))}
+            </div>
+          )}
+          {b.images && b.images.length > 0 && <PictureTiles ids={b.images} names={b.imageNames} kinds={b.imageKinds} picture={picture} />}
+        </div>
+      )}
+      {(b.text || !attached) && (
+        // On the live page a written message has Copy (a reply also Quote), shown on hover or focus;
+        // tabIndex -1 lets a tap on a touch screen focus the row to show them (MessageActions.tsx).
+        <div role="article" data-key={attached ? undefined : b.key} tabIndex={live && b.text.trim() ? -1 : undefined} className={`turn turn-${b.role}${attached ? '' : change}${groupPrev && !attached ? ' group-prev' : ''}${groupNext ? ' group-next' : ''}${live && b.text.trim() ? ' has-actions' : ''}`}>
+          <div role="article" className={`bubble bubble-${b.role}`} data-role={b.role} data-sending={b.sending ? '' : undefined}>
+            <span className="sr-only">{b.role === 'user' ? 'You' : bot}</span>
+            <div className="bubble-text">
+              {b.role === 'assistant' ? <Reply text={b.text} heights={b.heights} /> : <OwnText text={b.text} style={heightStyle(b.heights?.[0])} />}
+            </div>
+          </div>
+          {live && b.text.trim() && <MessageActions text={b.text} reply={b.role === 'assistant'} />}
+        </div>
+      )}
+    </>
+  )
+})
+
 // Grok 1.2.3 parts a conversation with a time row where a message comes a while after the one
 // before it, and reads that message's time (oracle-file-sent and -pictures-sent: "Today 11:31 PM"
 // over the file sent at 23:31:53 local, 3 h 8 min after the last answer at 20:23; -pictures-waiting:
@@ -590,6 +631,12 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
     row.focus({preventScroll: true})
     row.scrollIntoView({block: 'nearest'})
   }
+  // Each row's nearest earlier row with a time, in one pass: not a slice of every earlier row per row.
+  const timedBefore: (Bubble | undefined)[] = []
+  for (let i = 0, last: Bubble | undefined = undefined; i < bubbles.length; i++) {
+    timedBefore.push(last)
+    if (bubbles[i].at) last = bubbles[i]
+  }
   return (
     <>
     <div className="transcript" role="log" aria-label="Conversation transcript" tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onKeyDown={stepRows} onWheel={() => {
@@ -631,11 +678,10 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
                 <AnsweredCard {...b.answered} />
               </div>
             )
-          const later = laterRow(bubbles.slice(0, i).filter((x) => x.at).at(-1), b)
+          const later = laterRow(timedBefore[i], b)
           const time = later && timeOf(later) ? later : null
           // A time row parts the speakers itself: the row under it takes no extra space (oracle-file-sent article 79: 2 above).
           const change = i > 0 && bubbles[i - 1].role !== b.role && !time ? ' turn-change' : ''
-          const attached = hasAttachments(b)
           return (
             <Fragment key={b.key}>
               {b.key === m.key && (
@@ -648,33 +694,7 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
                   <time dateTime={time}>{timeOf(time)}</time>
                 </div>
               )}
-              {/* What the message carries, in a row of its own above its bubble (oracle-file-sent 131, -pictures-sent 128). */}
-              {attached && (
-                <div role="article" className={`turn turn-${b.role} turn-attached${change}`} data-role={b.role} data-key={b.key}>
-                  {b.files && b.files.length > 0 && (
-                    <div className="file-stack">
-                      {/* The card reads the numbered name; the download keeps the name as sent, so note.txt (2) still saves as note.txt. */}
-                      {numberSame(b.files).map((f, j) => (
-                        <FileCard key={j} name={f.name} size={f.size} href={f.id && picture ? opened(picture(f.id), b.files![j].name) : null} />
-                      ))}
-                    </div>
-                  )}
-                  {b.images && b.images.length > 0 && <PictureTiles ids={b.images} names={b.imageNames} kinds={b.imageKinds} picture={picture} />}
-                </div>
-              )}
-              {(b.text || !attached) && (
-                // On the live page a written message has Copy (a reply also Quote), shown on hover or focus;
-                // tabIndex -1 lets a tap on a touch screen focus the row to show them (MessageActions.tsx).
-                <div role="article" data-key={attached ? undefined : b.key} tabIndex={live && b.text.trim() ? -1 : undefined} className={`turn turn-${b.role}${attached ? '' : change}${joins(bubbles[i - 1], b) && !attached ? ' group-prev' : ''}${joins(bubbles[i + 1], b) && !hasAttachments(bubbles[i + 1]) ? ' group-next' : ''}${live && b.text.trim() ? ' has-actions' : ''}`}>
-                  <div role="article" className={`bubble bubble-${b.role}`} data-role={b.role} data-sending={b.sending ? '' : undefined}>
-                    <span className="sr-only">{b.role === 'user' ? 'You' : bot}</span>
-                    <div className="bubble-text">
-                      {b.role === 'assistant' ? <Rich text={b.text} heights={b.heights} /> : <OwnText text={b.text} style={heightStyle(b.heights?.[0])} />}
-                    </div>
-                  </div>
-                  {live && b.text.trim() && <MessageActions text={b.text} reply={b.role === 'assistant'} />}
-                </div>
-              )}
+              <Row b={b} change={change} groupPrev={joins(bubbles[i - 1], b)} groupNext={joins(bubbles[i + 1], b) && !hasAttachments(bubbles[i + 1])} live={live} bot={bot} picture={picture} />
             </Fragment>
           )
         })}

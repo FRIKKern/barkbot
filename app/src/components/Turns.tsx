@@ -5,13 +5,13 @@
 // No turn with a time, no card (a gate scene passes no bubbles).
 import {useState} from 'react'
 import type {Bubble} from '../chat/useConversation'
-import {turns, type ToolUse} from '../chat/turns'
+import {turns, whenOf, type ToolUse} from '../chat/turns'
 import {reveal} from './reveal'
 import {Section} from './parts'
 
 export function Turns({bubbles, tools, working}: {bubbles: Bubble[]; tools?: ToolUse[]; working?: boolean}) {
   const [all, setAll] = useState(false)
-  const list = turns(bubbles, tools, undefined, working)
+  const list = turns(bubbles, tools, working)
   if (list.length === 0) return null
   const shown = all ? list : list.slice(0, 5)
   return (
@@ -20,7 +20,7 @@ export function Turns({bubbles, tools, working}: {bubbles: Bubble[]; tools?: Too
         <li key={t.key}>
           <button className="row turn" onClick={() => reveal(t.key)}>
             <span className="row-label">
-              <span className="turn-time">{`${t.when} · ${t.took}`}</span>
+              <span className="turn-time">{`${whenOf(t.at)} · ${t.took}`}</span>
               {t.words && <bdi className="turn-words">{t.words}</bdi>}
               {t.tools && <span className="turn-tools">{t.tools}</span>}
             </span>

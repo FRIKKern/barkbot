@@ -7,9 +7,16 @@ import {dayWord} from './when'
 
 /** A tool call heard on the live stream: its tool's name and the person's message it answered. */
 export type ToolUse = {id: string; name: string; turn: string}
-export type Turn = {key: string; when: string; took: string; words: string; tools: string | null}
+/** `at`: when the message was sent; whenOf words it, for the turns on show only (a long conversation's every time is not worded on each change). */
+export type Turn = {key: string; at: number; took: string; words: string; tools: string | null}
 
 const ms = (at?: string) => (at ? Date.parse(at) : NaN)
+
+/** A turn's time as Turns reads it: "Today 9:41 AM", "Yesterday 8:02 PM", "Nov 30 11:31 PM". */
+export const whenOf = (at: number, now = new Date()): string => {
+  const d = new Date(at)
+  return `${dayWord(d, now)} ${d.toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'})}`
+}
 
 /** 72000 -> "1m 12s"; under a minute "12s"; an hour or more "1h 3m". */
 export const tookWords = (span: number): string => {
@@ -55,21 +62,22 @@ export const toolWordsOf = (names: string[]): string | null => {
 /** Every turn, newest first. A message with no reply before the next one (or none yet) reads "no reply yet".
  *  `working`: the bot's turn still runs (the working line is up), so the newest turn reads "Working",
  *  even after an early reply (Looking…); it reads its time once the turn ends. */
-export function turns(bubbles: Bubble[], tools: ToolUse[] = [], now = new Date(), working = false): Turn[] {
+export function turns(bubbles: Bubble[], tools: ToolUse[] = [], working = false): Turn[] {
   const out: Turn[] = []
   bubbles.forEach((b, i) => {
     if (b.role !== 'user' || b.answered || !Number.isFinite(ms(b.at))) return
     let reply: Bubble | undefined
-    for (const n of bubbles.slice(i + 1)) {
+    // Up to the next message only, read in place: no copy of every later row per message.
+    for (let j = i + 1; j < bubbles.length; j++) {
+      const n = bubbles[j]
       if (n.role === 'user' && !n.answered) break
       if (n.role === 'assistant' && !n.answered && Number.isFinite(ms(n.at)) && ms(n.at) >= ms(b.at)) reply = n
     }
-    const d = new Date(ms(b.at))
     // Cut by code points, so an emoji at the edge stays whole (a UTF-16 cut leaves half a pair).
     const words = [...b.text.replace(/\s+/g, ' ').trim()]
     out.push({
       key: b.key,
-      when: `${dayWord(d, now)} ${d.toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'})}`,
+      at: ms(b.at),
       took: reply ? `replied in ${tookWords(ms(reply.at) - ms(b.at))}` : 'no reply yet',
       words: words.length > 60 ? `${words.slice(0, 60).join('').trimEnd()}…` : words.join('') || (b.images?.length || b.files?.length ? 'Sent attachments' : ''),
       tools: toolWordsOf(tools.filter((t) => t.turn === b.key).map((t) => t.name)),

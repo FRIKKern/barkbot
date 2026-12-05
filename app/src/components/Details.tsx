@@ -470,6 +470,14 @@ function RowText({it}: {it: LibraryItem}) {
 // as sent, which the file still opens and downloads under. A reply's web links (links.ts) follow its
 // files, by their words or host and path; one linked again keeps its newest place only.
 type LibraryItem = {key: string; name: string; sent: string; id?: string; href?: string; picture: boolean; bubble: Bubble; at: number}
+// A reply's web links, kept by the reply (its identity holds while its text does): a long
+// conversation's every reply is not read again on each change.
+const links = new WeakMap<Bubble, ReturnType<typeof linksIn>>()
+const linksOf = (b: Bubble) => {
+  let got = links.get(b)
+  if (!got) links.set(b, (got = linksIn(b.text)))
+  return got
+}
 function libraryItems(bubbles: Bubble[]): LibraryItem[] {
   const all: LibraryItem[] = []
   for (const b of bubbles) {
@@ -479,7 +487,7 @@ function libraryItems(bubbles: Bubble[]): LibraryItem[] {
     })
     const files = b.files ?? []
     numberSame(files).forEach((f, i) => all.push({key: `${b.key} f${i}`, name: f.name, sent: files[i].name, id: f.id, picture: false, bubble: b, at: i}))
-    if (b.role === 'assistant') linksIn(b.text).forEach((l, i) => all.push({key: `${b.key} l${i}`, name: l.name, sent: l.name, href: l.href, picture: false, bubble: b, at: i}))
+    if (b.role === 'assistant') linksOf(b).forEach((l, i) => all.push({key: `${b.key} l${i}`, name: l.name, sent: l.name, href: l.href, picture: false, bubble: b, at: i}))
   }
   const seen = new Set<string>()
   return all.reverse().filter((it) => !it.href || (!seen.has(it.href) && !!seen.add(it.href)))
