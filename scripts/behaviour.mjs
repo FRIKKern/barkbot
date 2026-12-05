@@ -116,6 +116,7 @@ import { previewTail } from './lib/preview-tail.mjs';
 import { previewWhen } from './lib/preview-when.mjs';
 import { previewWaiting } from './lib/preview-waiting.mjs';
 import { previewCut } from './lib/preview-cut.mjs';
+import { previewCutGraphemes } from './lib/preview-cut-graphemes.mjs';
 import { otherBotNotify } from './lib/other-bot-notify.mjs';
 import { botMute } from './lib/bot-mute.mjs';
 import { awayCard } from './lib/away-card.mjs';
@@ -1634,6 +1635,8 @@ else {
   if (want('preview-tail')) await previewTail({ check, precondition, ev, stub, session: SB });
   // A 20,000-character last reply answers a preview line of 200 characters and an ellipsis, an emoji at the cut whole; a 150-character one comes back whole (preview-cut.mjs).
   if (want('preview-cut')) await previewCut({ check, precondition, ev, stub, session: SB });
+  // 199 letters, then a flag or a family emoji, then 500 more: the preview ends in the whole of it or none before the ellipsis; a 200-character line comes back whole (preview-cut-graphemes.mjs).
+  if (want('preview-cut-graphemes')) await previewCutGraphemes({ check, precondition, ev, stub, session: SB });
   stub.rowsBy.set(SB, beaRows);
   // Bea's last row Deploy is green, written 5 min ago: her tile's description reads it and 5 min ago, for a screen reader; BarkBot, with no conversation, has none (tile-description.mjs).
   if (want('tile-description')) await retry(() => tileDescription({ check, precondition, ev, open, base, until, live, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB }, none: 'BarkBot' }));
