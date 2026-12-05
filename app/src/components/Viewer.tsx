@@ -330,6 +330,8 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   // Mark up starts on a loaded picture, fitted; Done hands the copy to the conversation's composer
   // (Composer.tsx), which takes it as a pick, with its refusals, and closes the viewer. A box already
   // holding four turns it back: the viewer stays, and Mark up keeps the drawing and says why.
+  // A taken copy leaves the focus in that composer's Prompt, beside it, not on the tile the close
+  // hands it back to (Back to chat and Escape still do).
   const markUp = () => {
     if (marking) return setMarking(null)
     const img = stageRef.current?.querySelector('img')
@@ -340,8 +342,10 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   }
   const marked = (file: File) => {
     const taken = window.dispatchEvent(new CustomEvent<File[]>(ATTACH_FILES_EVENT, {detail: [file], cancelable: true}))
-    if (taken) shut()
-    return taken
+    if (!taken) return false
+    shut()
+    document.querySelector<HTMLElement>('.convo > .composer-wrap .prompt')?.focus()
+    return true
   }
   return (
     <div className="viewer" role="dialog" aria-modal="true" aria-labelledby="viewer-name" ref={root} onKeyDown={wrap}>

@@ -285,6 +285,7 @@ import { viewerEnds } from './lib/viewer-ends.mjs';
 import { viewerMarkup } from './lib/viewer-markup.mjs';
 import { markupUndoKeys } from './lib/markup-undo-keys.mjs';
 import { markupKept } from './lib/markup-kept.mjs';
+import { markupDoneFocus } from './lib/markup-done-focus.mjs';
 import { markupNoZoom } from './lib/markup-no-zoom.mjs';
 import { markupFull } from './lib/markup-full.mjs';
 import { viewerAnnounce } from './lib/viewer-announce.mjs';
@@ -2395,6 +2396,7 @@ else {
   if (want('viewer-markup')) await retry(() => viewerMarkup({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('markup-undo-keys')) await retry(() => markupUndoKeys({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('markup-kept')) await retry(() => markupKept({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
+  if (want('markup-done-focus')) await retry(() => markupDoneFocus({ check, precondition, ev, open, base, until, stub, click, session: SESSION, page }));
   if (want('markup-no-zoom')) await retry(() => markupNoZoom({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('markup-full')) await retry(() => markupFull({ check, precondition, ev, open, base, until, stub, click, page }));
   if (want('viewer-broken')) await retry(() => viewerBroken({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
