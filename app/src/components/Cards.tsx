@@ -72,6 +72,8 @@ export function AnsweredCard({question, letter, label, decision, detail}: {quest
 // the same card, a filled square for each pick). Beside a grey Send, a line counts the questions
 // still without a choice (not read on the oracle). Picks not yet sent are kept by the ask's `id`
 // (chat/askPicks.ts), so switching bots or a reload brings them back; Send drops them.
+// An answer sent while the focus is in the card hands the focus to Prompt: the pressed choice
+// goes with the answered card, and Send's fieldset is disabled, so it would fall to the page.
 export function QuestionCard({id, bot, questions, locked, onChoose}: {id: string; bot: string; questions: Question[]; locked: boolean; onChoose?: (answers: Answers) => void}) {
   const direct = questions.length === 1 && !questions[0].multi
   const [picked, setPicked] = useState<Record<string, string[]>>(() => {
@@ -90,13 +92,19 @@ export function QuestionCard({id, bot, questions, locked, onChoose}: {id: string
   const answers = (p: Record<string, string[]>): Answers => Object.fromEntries(questions.map((q) => [q.question, q.multi ? p[q.question] ?? [] : (p[q.question] ?? [])[0]]))
   const missing = questions.filter((q) => (picked[q.question] ?? []).length === 0).length
   const complete = missing === 0
+  const box = useRef<HTMLDivElement>(null)
+  const toPrompt = () => {
+    if (box.current?.contains(document.activeElement)) document.querySelector<HTMLElement>('.composer .prompt')?.focus()
+  }
   const send = () => {
     keepPicks(id, null)
+    toPrompt()
     onChoose?.(answers(picked))
   }
   const press = (q: Question, label: string) => {
     if (direct) {
       setPicked({[q.question]: [label]})
+      toPrompt()
       return onChoose?.({[q.question]: label})
     }
     setPicked((p) => {
@@ -130,7 +138,7 @@ export function QuestionCard({id, bot, questions, locked, onChoose}: {id: string
     return <AnsweredCard question={questions[0].question} letter={LETTERS[i] ?? '·'} label={chosen} />
   }
   return (
-    <div className="ask qcard" role="group" aria-label={`${bot} asks you something`}>
+    <div className="ask qcard" role="group" aria-label={`${bot} asks you something`} ref={box}>
       <section className="qcard-box">
         {questions.map((q) => (
           <fieldset className="ask-question" key={q.question} disabled={locked} aria-label={q.question} onKeyDown={letterKey(q)}>
