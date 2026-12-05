@@ -13,3 +13,6 @@
    look: no oracle capture holds a filled Library. */
 .library-text { display: flex; flex-direction: column; min-width: 0; }
 .library-when { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 16px; color: var(--ink-54); }
+/* An Open work row with Show in conversation at its right end (parts.tsx Row `after`), as a Library item has. */
+.card > li.row-after { display: flex; align-items: center; gap: 2px; }
+.card > li.row-after > .row { flex: 1; min-width: 0; }

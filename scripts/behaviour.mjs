@@ -298,6 +298,7 @@ import { libraryZipProgress } from './lib/library-zip-progress.mjs';
 import { libraryZipFocus } from './lib/library-zip-focus.mjs';
 import { libraryArrows } from './lib/library-arrows.mjs';
 import { libraryReveal } from './lib/library-reveal.mjs';
+import { openWorkReveal } from './lib/open-work-reveal.mjs';
 import { revealPhone } from './lib/reveal-phone.mjs';
 import { libraryLinks } from './lib/library-links.mjs';
 import { libraryLinkParens } from './lib/library-link-parens.mjs';
@@ -2411,6 +2412,8 @@ else {
   if (want('library-zip-focus')) await retry(() => libraryZipFocus({ check, precondition, ev, open, base, until, wait, key, stub, session: SESSION }));
   if (want('library-arrows')) await retry(() => libraryArrows({ check, precondition, ev, open, base, until, stub, click, key, page, session: SESSION }));
   if (want('library-reveal')) await retry(() => libraryReveal({ check, precondition, ev, open, base, until, stub, page, session: SESSION }));
+  // Show in conversation on an Open work row reveals the reply that linked it (open-work-reveal.mjs).
+  if (want('open-work-reveal')) await retry(() => openWorkReveal({ check, precondition, ev, open, base, until, stub, page }));
   if (want('reveal-phone')) await retry(() => revealPhone({ check, precondition, ev, open, base, until, stub, page, session: SESSION }));
   if (want('library-links')) await retry(() => libraryLinks({ check, precondition, ev, open, base, until, stub, click, page }));
   if (want('library-link-parens')) await retry(() => libraryLinkParens({ check, precondition, ev, open, base, until, stub }));

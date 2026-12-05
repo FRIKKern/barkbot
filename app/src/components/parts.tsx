@@ -35,18 +35,21 @@ export function Section({title, action, children}: {title: string; action?: Reac
 // link work and a screen reader hears a link; a plain click still opens it through window.open.
 // `note`: one line under the row in a polite live region (outside the button, so its name stays
 // its label), as the account menu's rows with no page in BarkBot say so (overlays/Menus.tsx).
+// `after`: a second control at the row's right end, beside it (Open work's Show in conversation).
 export function Row({
   icon,
   label,
   onClick,
   href,
   note,
+  after,
 }: {
   icon: ReactNode
   label: string
   onClick?: () => void
   href?: string
   note?: string
+  after?: ReactNode
 }) {
   const inside = (
     <>
@@ -60,7 +63,7 @@ export function Row({
     </>
   )
   return (
-    <li>
+    <li className={after ? 'row-after' : undefined}>
       {href ? (
         <a
           className="row"
@@ -81,6 +84,7 @@ export function Row({
           {inside}
         </button>
       )}
+      {after}
       {note !== undefined && (
         <p className="row-note" role="status" aria-live="polite">
           {note}
