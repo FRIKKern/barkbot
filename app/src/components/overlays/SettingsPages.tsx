@@ -205,8 +205,9 @@ function PermissionsPage({onApps}: PageProps) {
 const notes = <Icon d="M4 2.5h6l2.5 2.5v8.5H4zM6 8h4.5M6 10.5h4.5" />
 
 function UpdatesPage({live}: PageProps) {
-  // Before a check, a placeholder of the captured length (a gate scene keeps it); then Checking…
-  // while the server is asked, then its answer: up to date, or a newer build with Reload.
+  // Before a check, a placeholder of the captured length; then Checking… while the server is asked,
+  // then its answer: up to date, or a newer build with Reload. Only the live page checks (a gate
+  // scene keeps the placeholder, as it keeps the captured notes mark).
   const [update, setUpdate] = useState<Update | 'checking' | null>(null)
   const check = () => {
     if (update === 'checking') return
@@ -251,7 +252,7 @@ function UpdatesPage({live}: PageProps) {
           </span>
         </div>
         <div>
-          <PillButton text="Check for updates" onClick={check} />
+          <PillButton text="Check for updates" onClick={live ? check : undefined} />
         </div>
       </div>
     </Group>
