@@ -73,6 +73,8 @@
 .markup-pen[aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--ink); }
 .markup-word { height: 28px; padding: 0 12px; border-radius: 9999px; font-size: 13px; color: var(--ink-90); }
 .markup-word:disabled { opacity: 0.4; cursor: default; }
+/* Under the bar: why Done kept the drawing (a message already holding four). */
+.markup-said { position: absolute; top: 128px; left: 50%; transform: translateX(-50%); margin: 0; font-size: 13px; color: var(--ink-90); white-space: nowrap; pointer-events: none; }
 /* Forced colours drop opacity and fills: the shown thumb differed only by those and its ring, so the
    strip read as alike squares and the rounds as bare icons. The shown thumb gets a 2 Highlight outline,
    the others a 1 text-colour edge, and the three rounds keep a 1 text-colour border. */
