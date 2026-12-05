@@ -375,7 +375,7 @@ const hasAttachments = (b?: Bubble) => !!b && ((b.images?.length ?? 0) > 0 || (b
 
 // One row of the conversation: a bubble (its files' row, time row and New line above it), or an
 // answered card. Kept while its props hold: a new message in a 2,000-row conversation draws its own
-// row and the one before it (its corner), not every row again (scripts/lib/long-transcript.mjs).
+// row and the one before it (its corner), not every row again (its rule comes back with task-181819113d8ac05f).
 // `before`: the nearest earlier bubble with a time; `fresh`: the New line goes above it; `day`: the
 // local day, so the time rows' day words are drawn again when it turns (timeOf reads the clock).
 type RowProps = {b: Bubble; prev?: Bubble; next?: Bubble; before?: Bubble; fresh: boolean; live: boolean; bot: string; picture?: (id: string) => string | null; day: string}
@@ -666,7 +666,7 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
   }
   // Each row's element, kept by its bubble while its props hold, and given back as it was: React
   // passes an unchanged element by without a look, and a send makes two elements, not 2,000 (each new
-  // element costs a stack capture in a dev build). scripts/lib/long-transcript.mjs holds it.
+  // element costs a stack capture in a dev build). Its rule comes back with task-181819113d8ac05f.
   const made = useRef(new WeakMap<Bubble, {props: RowProps; el: ReactElement}>())
   const rows = bubbles.map((b, i) => {
     const props: RowProps = {b, prev: bubbles[i - 1], next: bubbles[i + 1], before: timedBefore[i], fresh: b.key === m.key, live, bot, picture, day}

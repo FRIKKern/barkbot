@@ -28,7 +28,7 @@ export const isWork = (url: string) => new RegExp(`^(?:${WORK.source})`, 'i').te
 // repository's issues and pull requests from one counter, so the key is repository and number alone:
 // /issues/12, /pull/12 and #12 there are one row, labelled and linked as its newest place says.
 // A reply's finds, read once per bubble: a bubble keeps its identity until it changes, and the
-// details panel reads Open work on every change (2,000 rows: scripts/lib/long-transcript.mjs).
+// details panel reads Open work on every change (2,000 rows; its rule comes back with task-181819113d8ac05f).
 type Found = {at: number; owner: string; repo: string; kind: string; n: string}
 const read = new WeakMap<Bubble, Found[]>()
 function foundIn(b: Bubble): Found[] {
