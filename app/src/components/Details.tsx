@@ -1,7 +1,7 @@
 // The details panel (aside "Conversation details", 720..1040): the bot, its tabs, and the
 // Activity cards: Suggested, Computer, Voice chat, Notifications (live page: this bot's desktop alerts), Open work (the pull requests the bot linked), and Turns (chat/turns.ts). Library lists the conversation's pictures,
 // files and the web pages the bot linked (newest first, by name) or its empty state, and has a Search button in its header (1.3.0)
-// and, while it holds a picture or file, Download all (one zip of them, chat/zip.ts).
+// and, while it holds a picture or file, Download all (one zip of those the kind filter shows, chat/zip.ts).
 // Grok 1.2.3 (decision 0010): Suggested holds Create a routine only (Add to Slack is gone), and
 // Voice chat has two rows: Voice, a button reading "<voice> <speed>" that opens the Voice dialog
 // with its Speed slider, and Language.
@@ -65,7 +65,8 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
   // Open work shows its five newest links; a last row opens the rest in place. Kept per bot, so
   // another bot's card starts folded.
   const [allWork, setAllWork] = useState<Record<string, boolean>>({})
-  // Download all: every picture and file the Library lists, fetched by our route (which checks the
+  // Download all: every picture and file the Library lists under the picked kind (All, Pictures or
+  // Files; under Links there is none to save, so no button), fetched by our route (which checks the
   // conversation is the caller's own) and saved as one '<bot> files.zip', each under the name Library
   // shows (same names numbered across the whole zip, as fileNumbers.ts does). Web links are pages, not
   // files: they stay out. When some cannot be fetched a line under the header says how many, and the
@@ -76,7 +77,7 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
   const [saving, setSaving] = useState(false)
   const [zipNote, setZipNote] = useState<{bot: string; text: string} | null>(null)
   const listed = libraryItems(bubbles)
-  const keepable = picture ? listed.filter((it) => !it.href && it.id) : []
+  const keepable = picture ? listed.filter((it) => !it.href && it.id && (kind === 'all' || kindOf(it) === kind)) : []
   const downloadAll = async () => {
     if (!picture || saving || keepable.length === 0) return
     setSaving(true)
