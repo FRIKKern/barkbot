@@ -21,6 +21,8 @@
 /* The stand-in face at 600 runs 2.2 narrower over the 25 letters of the captured question (191): +0.09 a letter. */
 .qcard-q span { letter-spacing: 0.24px; }
 .qcard-q.answered span { color: var(--ink-54); }
+/* Not read on the oracle: `code` in a question or a choice, the quiet chip a reply's code is (transcript.css). */
+.qcard-q code, .ask-label code { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.93em; letter-spacing: 0.25px; padding: 0 4px; border-radius: 4px; background: var(--wash-04); }
 /* Not read on the oracle: the bot's short tag for the question, a muted chip 6 above it. */
 .qcard-tag { display: inline-block; margin: 0 0 6px; padding: 1px 8px; border-radius: 8px; background-color: var(--wash-04); color: var(--ink-66); font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.12px; }
 /* The choices: 8 around them, a row each, 40 tall and 1 apart (508, 549, 590), radius 16. */

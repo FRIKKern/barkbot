@@ -383,6 +383,7 @@ import { askPlan } from './lib/ask-plan.mjs';
 import { askDetail } from './lib/ask-detail.mjs';
 import { askDiff } from './lib/ask-diff.mjs';
 import { askAnsweredCard } from './lib/ask-answered-card.mjs';
+import { askMarks } from './lib/ask-marks.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : null);
@@ -2173,6 +2174,7 @@ else {
   if (want('ask-answer-focus')) await askAnswerFocus({ check, precondition, ev, page, wait, until, key, stub, choices, asks, say });
   if (want('ask-missing')) await askMissing({ check, precondition, ev, wait, until, click, stub, choices, asks, say });
   if (want('ask-header')) await askHeader({ check, precondition, ev, wait, until, click, stub, choices, asks, say });
+  if (want('ask-marks')) await retry(() => askMarks({ check, precondition, ev, wait, until, click, stub, choices, asks, say }));
   asks('q-2', 'AskUserQuestion', { questions: [{ question: 'Which days?', multiSelect: true, options: ['Mon', 'Tue', 'Wed'] }, { question: 'Morning or evening?', multiSelect: false, options: ['Morning', 'Evening'] }] });
   await until(async () => (await choices()).length === 5, 5000, 'the second question card').catch(() => {});
   c2 = await choices();
