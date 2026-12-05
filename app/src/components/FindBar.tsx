@@ -18,6 +18,16 @@ import {takeEscape} from './takeEscape'
 // screen reader's speaker name.
 const AREAS = '.transcript .bubble-text, .transcript .qcard'
 const SKIP = 'button, .sr-only'
+const AREA = '.bubble-text, .qcard'
+
+// A change find could see: inside a bubble's text or a card, or one that adds or takes away one.
+// The working line's words and its seconds counter change every step and every second: not one.
+function touchesAreas(r: MutationRecord): boolean {
+  const at = r.target instanceof Element ? r.target : r.target.parentElement
+  if (at?.closest(AREA)) return true
+  const has = (n: Node) => n instanceof Element && (n.matches(AREA) || !!n.querySelector(AREA))
+  return [...r.addedNodes].some(has) || [...r.removedNodes].some(has)
+}
 
 // A match may cross formatting ('**Oak** floor', a coloured 'const a'): each area's text nodes are
 // read as one string, with a line break wherever a block or a skipped node comes between two of them,
@@ -226,12 +236,14 @@ export function FindBar() {
 
   // Watch the transcript while the bar is open, and the box it sits in: a pick puts a new transcript
   // in the old one's place (the empty one while it leaves, then the new bot's), so the watch moves to
-  // it and the bar searches again.
+  // it and the bar searches again. A change outside the searched areas (the working line) is let be.
   useEffect(() => {
     const box = bar.current?.parentElement
     if (!open || !box) return
     let log: Element | null = null
-    const seen = new MutationObserver(() => {
+    const seen = new MutationObserver((records) => {
+      // The box's own children change when a pick puts a new transcript in place: always looked at.
+      if (!records.some((r) => r.target === box || touchesAreas(r))) return
       follow.current()
       setTurn((t) => t + 1)
     })
