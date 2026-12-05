@@ -13,7 +13,7 @@ BarkBot           ─► the same gesture, real Barkpark, real claude ─► sam
 | J02 | S2 | The left rail shows my bots and the active one; new chat, the apps grid and my avatar sit at the bottom. | Gate A |
 | J03 | S2 | The right panel opens and closes: mark, name, Activity and Library tabs, its cards. | Gate A |
 | J04 | S2 | The Computer card tells the truth: asleep, waking or working. | Gate A, host stopped and started |
-| J05 | S3 | Cancel a running reply. It stops at once and the machine has nothing left running. | Gate B, `pgrep` on the host |
+| J05 | S3 | Cancel a running reply. It stops at once and the machine has nothing left running. | Not in phase 1: the oracle has no cancel ([0012](docs/decisions/0012-j05-out-of-phase-1.md)) |
 | J06 | S3 | Close everything and come back: the conversation is there and the bot remembers it. | restart, then a follow-up |
 | J07 | S4 | Attach a file with +. It shows as a card with name and size, and the bot can read it. | Gate A, the bot quotes it |
 | J08 | S4 | The bot replies with pictures: a grid with a +N tile, each opens large. | Gate A |
