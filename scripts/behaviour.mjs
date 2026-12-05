@@ -197,6 +197,7 @@ import { replyHeadings } from './lib/reply-headings.mjs';
 import { replyDeepHeadings } from './lib/reply-deep-headings.mjs';
 import { replyQuote } from './lib/reply-quote.mjs';
 import { replyQuoteBlocks } from './lib/reply-quote-blocks.mjs';
+import { replyQuoteTight } from './lib/reply-quote-tight.mjs';
 import { replyEmphasis } from './lib/reply-emphasis.mjs';
 import { replyNestedMarks } from './lib/reply-nested-marks.mjs';
 import { replyNestedList } from './lib/reply-nested-list.mjs';
@@ -2397,6 +2398,7 @@ else {
   if (want('reply-deep-headings')) await retry(() => replyDeepHeadings({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-quote')) await retry(() => replyQuote({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-quote-blocks')) await retry(() => replyQuoteBlocks({ check, precondition, ev, open, base, until, stub }));
+  if (want('reply-quote-tight')) await retry(() => replyQuoteTight({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-emphasis')) await retry(() => replyEmphasis({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-nested-marks')) await retry(() => replyNestedMarks({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-nested-list')) await retry(() => replyNestedList({ check, precondition, ev, open, base, until, stub }));
