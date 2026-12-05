@@ -95,9 +95,42 @@ export function Away({bots, states, open, previews, onOpen}: {bots: ChatBot[]; s
       },
     )
   }, [showing])
+  // The find bar (FindBar.tsx, Command+F) sits at the same top 60, at the conversation's right: on a
+  // window up to about 1170 wide with the panel open the two meet, and the card hid the find field.
+  // Then the card goes 8 under the bar; where they do not meet it stays at 60. The panel can be dragged
+  // to any width, so this is measured, not a breakpoint.
+  const [below, setBelow] = useState<number | null>(null)
+  useEffect(() => {
+    if (!showing) return
+    let bar: Element | null = null
+    const place = () => {
+      const b = bar?.getBoundingClientRect()
+      const c = box.current?.getBoundingClientRect()
+      setBelow(b && c && b.left < c.right && c.left < b.right ? Math.ceil(b.bottom) + 8 : null)
+    }
+    // The conversation's width changes with the window and the panel; the bar comes and goes.
+    const sized = new ResizeObserver(place)
+    const look = () => {
+      const now = document.querySelector('.find-bar')
+      if (now === bar) return
+      bar = now
+      sized.disconnect()
+      const convo = bar?.closest('.convo')
+      if (convo) sized.observe(convo)
+      place()
+    }
+    const added = new MutationObserver(look)
+    added.observe(document.body, {childList: true, subtree: true})
+    look()
+    return () => {
+      added.disconnect()
+      sized.disconnect()
+      setBelow(null)
+    }
+  }, [showing])
   if (!showing) return null
   return (
-    <section ref={box} className="away" aria-labelledby="away-title">
+    <section ref={box} className="away" aria-labelledby="away-title" style={below === null ? undefined : {top: below}}>
       <h2 id="away-title" className="away-title">While you were away</h2>
       <ul className="away-list">
         {rows.map((b) => (
