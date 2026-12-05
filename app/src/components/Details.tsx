@@ -370,7 +370,7 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
               </Section>
             )}
             {/* The live page only (it saves prefs; a gate scene keeps the captured cards). */}
-            {scene.onPref && active && <BotAlerts id={active} />}
+            {scene.onPref && active && <BotAlerts id={active} notify={scene.prefs?.notify ?? true} />}
             {(() => {
               // The pull requests, issues and commits the bot linked here, newest first; none, no card (a gate scene passes no bubbles).
               const work = openWork(bubbles)
