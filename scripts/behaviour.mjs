@@ -113,6 +113,7 @@ import { tabTitle } from './lib/tab-title.mjs';
 import { tabTitleWaiting } from './lib/tab-title-waiting.mjs';
 import { railWaiting } from './lib/rail-waiting.mjs';
 import { railHiddenWaiting } from './lib/rail-hidden-waiting.mjs';
+import { hiddenUnreadDot } from './lib/hidden-unread-dot.mjs';
 import { tabIcon } from './lib/tab-icon.mjs';
 import { unreadReload } from './lib/unread-reload.mjs';
 import { railPreview } from './lib/rail-preview.mjs';
@@ -1621,6 +1622,8 @@ else {
   if (want('rail-waiting')) await retry(() => railWaiting({ check, precondition, ev, open, base, until, wait, live, flip, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Bea hidden from the rail and blocked: the account button shows the waiting mark, 'Waiting for you in a hidden bot', idle takes it away; Bea shown marks her own tile instead (rail-hidden-waiting.mjs).
   if (want('rail-hidden-waiting')) await retry(() => railHiddenWaiting({ check, precondition, ev, open, base, until, wait, live, flip, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
+  // Bea hidden from the rail, working then idle with no focus: the account button's dot, 'Unread activity in a hidden bot', goes once ⌘K opens her; Bea shown marks her own tile instead (hidden-unread-dot.mjs).
+  if (want('hidden-unread-dot')) await retry(() => hiddenUnreadDot({ check, precondition, ev, open, base, until, wait, windowFocus, page, live, flip, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // The tab's icon is BarkBot's own, and gains a dot while another bot has a reply not yet read (tab-icon.mjs).
   if (want('tab-icon')) await retry(() => tabIcon({ check, precondition, ev, open, base, until, wait, windowFocus, flip, live, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Ada, then Bea, opened; a later reply row for Ada: a reload on Bea shows Ada's dot and '(1) Bea · BarkBot', opening Ada clears it; no new row, no dot (unread-reload.mjs).

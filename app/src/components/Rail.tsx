@@ -44,7 +44,8 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
   // The pinned bots in the order kept in this browser (chat/railOrder.ts); ⌘ digits, Up and Down follow it.
   const pinned = arrange(scene.bots.filter((b) => !b.main), useRailOrder())
   const others = pinned.filter((b) => !hidden.includes(b.id) || b.id === active)
-  const hiddenUnread = scene.bots.some((b) => !b.main && hidden.includes(b.id) && unread.includes(b.id))
+  // Not the open bot's: its dimmed tile carries its own dot (hidden-unread-dot.mjs).
+  const hiddenUnread = scene.bots.some((b) => !b.main && hidden.includes(b.id) && unread.includes(b.id) && b.id !== active)
   const hiddenWaiting = scene.bots.some((b) => !b.main && hidden.includes(b.id) && asking(b.id))
   const held = useCommandHeld()
   const listRef = useRef<HTMLDivElement>(null)
