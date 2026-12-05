@@ -1,6 +1,6 @@
 // The conversation: a time row, the bubbles, and the working line, pinned to the bottom while
 // anything lands (measured on the oracle: 0 pt from the bottom on every frame).
-import {createElement, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode} from 'react'
+import {createElement, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode} from 'react'
 import type {Answers, Ask, Bubble, Working} from '../chat/useConversation'
 import {filler} from '../chat/turn'
 import {dayWord} from '../chat/when'
@@ -527,9 +527,12 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
     if (pinned.current) seen.current = last?.key
     else if (last?.role === 'assistant' && last.key !== seen.current) setFresh(true)
   }, [bubbles])
-  const jump = () => {
+  // At the end the button goes, so a jump from the keyboard (the button had the focus) would drop the
+  // focus to the page: it goes to Prompt instead, as Send again does.
+  const jump = (e: MouseEvent<HTMLButtonElement>) => {
     const el = box.current
     if (!el) return
+    if (document.activeElement === e.currentTarget) e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
     const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
     jumping.current = true
     pinned.current = true

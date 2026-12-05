@@ -238,6 +238,7 @@ import { quoteKey } from './lib/quote-key.mjs';
 import { messageActions } from './lib/message-actions.mjs';
 import { messageCopyFocus } from './lib/message-copy-focus.mjs';
 import { jumpLatest } from './lib/jump-latest.mjs';
+import { jumpLatestFocus } from './lib/jump-latest-focus.mjs';
 import { printAll } from './lib/print-all.mjs';
 import { lineOverJump } from './lib/line-over-jump.mjs';
 import { fileNumbers } from './lib/file-numbers.mjs';
@@ -2682,6 +2683,7 @@ else {
     await wait(800); stub.rows = [];
   }
   if (want('jump-latest')) await retry(() => jumpLatest({ check, precondition, ev, open, base, until, wait, stub }));
+  if (want('jump-latest-focus')) await retry(() => jumpLatestFocus({ check, precondition, ev, open, base, until, wait, stub, key, click }));
   if (want('line-over-jump')) await retry(() => lineOverJump({ check, precondition, ev, open, base, until, wait, stub }));
 
   // ── A send that fails keeps its words; the Main Bot is the Main Bot whatever the host id's case
