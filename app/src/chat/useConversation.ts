@@ -1,8 +1,8 @@
 // One conversation, live: history from Barkpark's stream, then the running turn.
 // Timing follows the oracle (QUALITY.md, feel budgets; Gate B replays its recorded turns): the
-// own bubble lands when Barkpark accepts the send; a working line (the mark alone, then what it
-// is doing) shows while the run goes; a reply bubble lands whole when its text ends ("Typing…"
-// while it is written); the line leaves once the turn ends.
+// own bubble lands as the send goes (marked sending until Barkpark accepts it); a working line
+// (the mark alone, then what it is doing) shows while the run goes; a reply bubble lands whole
+// when its text ends ("Typing…" while it is written); the line leaves once the turn ends.
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {answerApproval, answerQuestion, sendMessage, uploadAttachment, type AttachmentRef} from './api'
 import {NOT_OWN} from './notOwn'
@@ -30,6 +30,8 @@ export type Bubble = {
   /** When the message was written (ISO): Barkpark's inserted_at for a stored row, the page's clock for
    *  one it shows before its row comes. The transcript draws a time row by it (Transcript.tsx laterRow). */
   at?: string
+  /** The page's own message, shown as it goes and before Barkpark has answered the send. */
+  sending?: true
 }
 /** The working line. `held`: the turn has started but the bot's state is not Working yet, so the
  *  row waits (the oracle's row comes with its rail's Working, not with the turn's start).
@@ -751,26 +753,35 @@ export function useConversation(sessionId: string | null, transport: Transport =
       }
       const e = mine
       flying.current = {e, n}
+      // Your bubble is in place before the send is answered, so a reply heard first lands under it
+      // (and its tools are filed under it). A send that did not go takes it back, unless its stored row claimed it.
+      const k = key()
+      setBubbles((all) => [...all, {key: k, role: 'user', text: content, ...(e.images.length ? {images: e.images, imageNames: e.imageNames} : {}), ...(e.files.length ? {files: e.files} : {}), at: new Date().toISOString(), sending: true}])
+      const back = (why: string) => (setBubbles((all) => all.filter((b) => b.key !== k || b.seq !== undefined)), why)
       try {
         asked = true
         const sent = (await transport.send(sessionId, content, e.refs.length ? e.refs : undefined, e.key)) as {refused?: string; failed?: string; unsure?: string; again?: 'safe' | 'look'; key?: string; accepted?: true; replay?: boolean} | undefined
         if (flying.current?.e === e && flying.current.n === n) flying.current = null
         // A 422 idempotency_key_reused: the words went again under a new key, kept from here.
         if (typeof sent?.key === 'string') e.key = sent.key
-        if (typeof sent?.unsure === 'string') return sent.again === 'safe' ? NO_ANSWER_SAFE : NO_ANSWER
+        if (typeof sent?.unsure === 'string') return back(sent.again === 'safe' ? NO_ANSWER_SAFE : NO_ANSWER)
         // Answered for sure: a refusal or failure ends it; taken ends it only for its latest attempt
         // whose words were not given back.
         if (!sent?.accepted || (e.latest === n && e.given !== n)) drop(sessionId, e)
-        if (sent?.refused === 'chat_unsupported') return CANNOT_RUN_HERE
-        if (sent?.refused) return CANNOT_TAKE_FILES
-        if (typeof sent?.failed === 'string') return told(sent.failed)
+        if (sent?.refused === 'chat_unsupported') return back(CANNOT_RUN_HERE)
+        if (sent?.refused) return back(CANNOT_TAKE_FILES)
+        if (typeof sent?.failed === 'string') return back(told(sent.failed))
         // A replay: it went before. The conversation may show it already (its stored row): not twice.
         // Pictures alone have no words, so the last bubble is it only if it holds the same pictures and files too.
-        const last = sent?.replay ? [...shown.current].reverse().find((b) => b.role === 'user') : undefined
-        if (last && flat(last.text) === flat(content) && (last.images ?? []).join() === e.images.join() && (last.files ?? []).map((f) => f.name).join() === e.files.map((f) => f.name).join()) return null
-        land({role: 'user', text: content, ...(e.images.length ? {images: e.images, imageNames: e.imageNames} : {}), ...(e.files.length ? {files: e.files} : {})})
+        const last = sent?.replay ? [...shown.current].reverse().find((b) => b.role === 'user' && b.key !== k) : undefined
+        if (last && flat(last.text) === flat(content) && (last.images ?? []).join() === e.images.join() && (last.files ?? []).map((f) => f.name).join() === e.files.map((f) => f.name).join()) {
+          back('')
+          return null
+        }
+        setBubbles((all) => all.map((b) => (b.key === k ? {...b, sending: undefined} : b)))
       } catch (err) {
         if (flying.current?.e === e && flying.current.n === n) flying.current = null
+        back('')
         // The page's own call was lost on its way back: the message may have gone all the same, and
         // its key is kept, so sending it again is safe.
         if (asked) return NO_ANSWER_SAFE
@@ -778,7 +789,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       }
       return null
     },
-    [sessionId, transport, land],
+    [sessionId, transport],
   )
 
   /** Send again, after a run failed: the person's last message goes once more as a new message, its pictures
