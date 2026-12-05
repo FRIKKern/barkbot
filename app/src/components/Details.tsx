@@ -38,7 +38,7 @@ const ZIP_LIMIT = 0xffffffff
 // (the live page's kept pref; a gate scene passes neither, so every captured state keeps the card).
 // `resize`: the panel's width as Shell holds it, how a drag or key on the left edge sets it, and
 // whether a drag is on (no transition then). Without it no edge is drawn.
-export function Details({scene, name, between, onRename, onClose, resize, bubbles = [], tools, picture, suggestedHidden, onHide}: {scene: Scene; resize?: {width: number; set: (w: number) => void; drag: (on: boolean) => void}; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; bubbles?: Bubble[]; tools?: ToolUse[]; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
+export function Details({scene, name, between, onRename, onClose, resize, bubbles = [], tools, working, picture, suggestedHidden, onHide}: {scene: Scene; resize?: {width: number; set: (w: number) => void; drag: (on: boolean) => void}; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; bubbles?: Bubble[]; tools?: ToolUse[]; working?: boolean; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
   const active = scene.active ?? ''
   const openBot = scene.bots.find((b) => b.id === active)
   const view = useContext(OpenViewer)
@@ -394,7 +394,7 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
                 </Section>
               )
             })()}
-            <Turns bubbles={bubbles} tools={tools} />
+            <Turns bubbles={bubbles} tools={tools} working={working} />
           </div>
         )}
       </div>

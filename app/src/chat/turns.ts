@@ -52,8 +52,10 @@ export const toolWordsOf = (names: string[]): string | null => {
   return line[0].toUpperCase() + line.slice(1)
 }
 
-/** Every turn, newest first. A message with no reply before the next one (or none yet) reads "no reply yet". */
-export function turns(bubbles: Bubble[], tools: ToolUse[] = [], now = new Date()): Turn[] {
+/** Every turn, newest first. A message with no reply before the next one (or none yet) reads "no reply
+ *  yet". `working`: the bot's turn is still running, so the newest reads "Working" even after an early
+ *  reply ("Looking…"), until the turn ends. */
+export function turns(bubbles: Bubble[], tools: ToolUse[] = [], now = new Date(), working = false): Turn[] {
   const out: Turn[] = []
   bubbles.forEach((b, i) => {
     if (b.role !== 'user' || b.answered || !Number.isFinite(ms(b.at))) return
@@ -73,5 +75,7 @@ export function turns(bubbles: Bubble[], tools: ToolUse[] = [], now = new Date()
       tools: toolWordsOf(tools.filter((t) => t.turn === b.key).map((t) => t.name)),
     })
   })
+  const newest = out.at(-1)
+  if (working && newest) newest.took = 'Working'
   return out.reverse()
 }

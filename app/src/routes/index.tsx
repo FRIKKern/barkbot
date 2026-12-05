@@ -675,7 +675,7 @@ function Home({chat, previews, previewTimes, state, working, waitingBots, unread
       workingBots={working}
       waitingBots={waitingBots}
       unreadBots={unread}
-      library={leaving ? undefined : {bubbles: convo.bubbles, picture: convo.picture, tools: convo.tools}}
+      library={leaving ? undefined : {bubbles: convo.bubbles, picture: convo.picture, tools: convo.tools, working: !!convo.working && !convo.working.ended && !convo.working.leaving}}
       onSendAbout={sendAbout}
       transcript={
         leaving ? (
