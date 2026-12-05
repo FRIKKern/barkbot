@@ -74,8 +74,11 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
   // At most AT_ONCE items are fetched at a time. A zip's sizes and offsets are 32-bit (zip.ts), so
   // once the sizes the route reports, or the bytes already held, would take the zip past ZIP_LIMIT,
   // the fetches stop, nothing is saved and the line says the Library is too large.
+  // While it gathers, a status line under the header reads 'Getting n of N' (n: the item it is on,
+  // counting those finished, fetched or not), gone once the zip is saved.
   const [saving, setSaving] = useState(false)
   const [zipNote, setZipNote] = useState<{bot: string; text: string} | null>(null)
+  const [getting, setGetting] = useState<{bot: string; done: number; of: number} | null>(null)
   const listed = libraryItems(bubbles)
   const keepable = picture ? listed.filter((it) => !it.href && it.id && (kind === 'all' || kindOf(it) === kind)) : []
   const downloadAll = async () => {
@@ -90,12 +93,15 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
     let said = 22
     let held = 22
     let next = 0
+    let done = 0
+    const bot = active
+    setGetting({bot, done, of: named.length})
     const one = async () => {
       while (!stop.signal.aborted && next < named.length) {
         const i = next++
-        const url = picture(named[i].id)
-        if (!url) continue
         try {
+          const url = picture(named[i].id)
+          if (!url) continue
           const r = await fetch(url, {signal: stop.signal})
           if (!r.ok) continue
           // A local header and a central record, each with the name.
@@ -108,10 +114,14 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
           got[i] = {name: named[i].name, bytes}
         } catch {
           // Not fetched (or stopped): counted below.
+        } finally {
+          // Finished, fetched or not: the status line counts it.
+          if (!stop.signal.aborted) setGetting({bot, done: ++done, of: named.length})
         }
       }
     }
     await Promise.all(Array.from({length: Math.min(AT_ONCE, named.length)}, one))
+    setGetting(null)
     if (stop.signal.aborted) {
       setZipNote({bot: active, text: 'Too large to save as one zip (over 4 GB)'})
       setSaving(false)
@@ -259,6 +269,11 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
           <div role="tabpanel" aria-labelledby={`${ids}-library`} className="tabpanel library">
             {/* None while the Library is empty, so a gate scene keeps the captured empty state. */}
             {listed.length > 0 && <KindFilter kind={kind} onPick={setKind} />}
+            {getting?.bot === active && (
+              <p className="library-note library-getting" role="status" aria-live="polite">
+                Getting {Math.min(getting.done + 1, getting.of)} of {getting.of}
+              </p>
+            )}
             {zipNote?.bot === active && (
               <p className="library-note" role="status">
                 {zipNote.text}
