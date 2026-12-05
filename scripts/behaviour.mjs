@@ -197,6 +197,7 @@ import { ownCodeBox } from './lib/own-code-box.mjs';
 import { replyTable } from './lib/reply-table.mjs';
 import { replyTableAlign } from './lib/reply-table-align.mjs';
 import { replyTablePipes } from './lib/reply-table-pipes.mjs';
+import { replyTableBr } from './lib/reply-table-br.mjs';
 import { replyHeadings } from './lib/reply-headings.mjs';
 import { replyDeepHeadings } from './lib/reply-deep-headings.mjs';
 import { replyQuote } from './lib/reply-quote.mjs';
@@ -2412,6 +2413,7 @@ else {
   if (want('reply-table')) await retry(() => replyTable({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-table-align')) await retry(() => replyTableAlign({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-table-pipes')) await retry(() => replyTablePipes({ check, precondition, ev, open, base, until, stub }));
+  if (want('reply-table-br')) await retry(() => replyTableBr({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-headings')) await retry(() => replyHeadings({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-deep-headings')) await retry(() => replyDeepHeadings({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-quote')) await retry(() => replyQuote({ check, precondition, ev, open, base, until, stub }));
