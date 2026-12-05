@@ -174,7 +174,7 @@ export function Switch({label, on = true, onFlip}: {label: string; on?: boolean;
   )
 }
 
-// A grey pill button: Check for updates, Update, Open apps. Look only: none acts yet (0005).
+// A grey pill button: Check for updates, Update, Open apps. Each acts only when given onClick.
 export function PillButton({text, label, onClick}: {text: string; label?: string; onClick?: () => void}) {
   return (
     <button aria-label={label} className="pill set-pill" onClick={onClick}>

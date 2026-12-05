@@ -1,10 +1,12 @@
 // Settings pages beside General (item F14: oracle-settings-computer, -permissions, -updates, Grok Bot 1.3.0, decision 0011; first built on 1.2.3).
-// Look only: the switches toggle; the selects, Add rule and Check for Updates do nothing yet (0005);
+// Look only: the switches toggle; the selects and Add rule do nothing yet (0005); Check for updates asks the
+// server which build it runs (chat/version.ts);
 // Update and Reset say under their row that they are not in BarkBot yet. Open apps opens Connect apps (onApps). Nothing here installs, updates or resets anything.
 import {useEffect, useState, type ReactNode} from 'react'
 import {Icon} from '../Composer'
 import {SETTINGS, fit} from './fit'
 import {ago} from './ago'
+import {checkForUpdate, updateWords, type Update} from '../../chat/version'
 import {Bar, DescRow, Group, PillButton, PlainRow, Select, Switch, info} from './SettingsParts'
 import {WhatsNew} from './WhatsNew'
 import type {SceneBot} from '../Shell'
@@ -203,6 +205,15 @@ function PermissionsPage({onApps}: PageProps) {
 const notes = <Icon d="M4 2.5h6l2.5 2.5v8.5H4zM6 8h4.5M6 10.5h4.5" />
 
 function UpdatesPage({live}: PageProps) {
+  // Before a check, a placeholder of the captured length; then Checking… while the server is asked,
+  // then its answer: up to date, or a newer build with Reload. Only the live page checks (a gate
+  // scene keeps the placeholder, as it keeps the captured notes mark).
+  const [update, setUpdate] = useState<Update | 'checking' | null>(null)
+  const check = () => {
+    if (update === 'checking') return
+    setUpdate('checking')
+    void checkForUpdate().then(setUpdate)
+  }
   return (
     <Group title="Grok Bot updates">
       <DescRow label="Automatic updates" desc={{width: 312.2}}>
@@ -220,14 +231,28 @@ function UpdatesPage({live}: PageProps) {
                 with no changes known, keeps the captured mark. */}
             {live && __BARKBOT_CHANGES__ ? <WhatsNew changes={__BARKBOT_CHANGES__}>{notes}</WhatsNew> : <span className="set-info set-notes">{notes}</span>}
           </div>
-          {/* Grok says "You're up to date" here. Nothing checks for updates yet (0005), so nothing may
-              claim it: a placeholder of the captured length. */}
           <span className="set-uptodate">
-            <Bar w={105} />
+            {update === null ? (
+              <Bar w={105} />
+            ) : update === 'checking' ? (
+              'Checking…'
+            ) : (
+              <>
+                {updateWords(update)}
+                {update.state === 'newer' && (
+                  <>
+                    {' '}
+                    <button className="link" onClick={() => location.reload()}>
+                      Reload
+                    </button>
+                  </>
+                )}
+              </>
+            )}
           </span>
         </div>
         <div>
-          <PillButton text="Check for updates" />
+          <PillButton text="Check for updates" onClick={live ? check : undefined} />
         </div>
       </div>
     </Group>

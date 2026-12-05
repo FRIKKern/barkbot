@@ -1,6 +1,6 @@
 // Settings > Permissions' Open apps closes Settings and opens Connect apps, where the apps are listed;
 // Escape there gives the focus back to what had it before Settings opened (the transcript), as Close
-// dialog does. Control: Check for updates on Updates is look only and leaves Settings open.
+// dialog does. Control: Check for updates on Updates leaves Settings open (in this scene it does nothing).
 // The page is the oracle scene /gate/oracle-turn-1040: the real Shell, Settings opened by Command+comma.
 
 const META = 4;

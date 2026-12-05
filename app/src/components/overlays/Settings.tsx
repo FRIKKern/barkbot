@@ -18,9 +18,9 @@ import type {SceneBot} from '../Shell'
 import {THEMES, followTheme, pickTheme, readTheme, type Theme} from '../../chat/theme'
 import {TEXT_SIZES, pickTextSize, readTextSize, type TextSize} from '../../chat/text-size'
 
-// The General switches that act, by label: their positions are the account's kept ones (prefs) and
+// The switches that act (General's, Updates' Automatic updates), by label: their positions are the account's kept ones (prefs) and
 // a flip saves one (onPref). The rest only flip, for the dialog's life.
-const kept: Record<string, keyof Prefs> = {'Send with ⌘↵': 'sendWithCmdEnter', 'Check spelling while typing': 'spellCheck', 'Desktop notifications': 'notify'}
+const kept: Record<string, keyof Prefs> = {'Send with ⌘↵': 'sendWithCmdEnter', 'Check spelling while typing': 'spellCheck', 'Desktop notifications': 'notify', 'Automatic updates': 'autoUpdates'}
 
 // Desktop notifications (live page only, below the captured view): on, a reply or ask heard while
 // BarkBot is away notifies (chat/notify.ts); off, none does. Switching it on asks the browser at once

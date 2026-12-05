@@ -194,6 +194,7 @@ import { settingsSearch } from './lib/settings-search.mjs';
 import { settingsSearchCount } from './lib/settings-search-count.mjs';
 import { settingsRailBots } from './lib/settings-rail-bots.mjs';
 import { settingsDevice } from './lib/settings-device.mjs';
+import { updatesCheck } from './lib/updates-check.mjs';
 import { settingsOnline } from './lib/settings-online.mjs';
 import { copyNoClipboard } from './lib/copy-no-clipboard.mjs';
 import { whatsNew } from './lib/whats-new.mjs';
@@ -2001,6 +2002,9 @@ else {
   check("a held pick that goes once the first message went, then the open bot picked again while that page loads: the page and the rail end on the open bot, and the message went once, to it", lyn.mid.rail === 'Bea' && lyn.mid.sent === 1 && lyn.url === LYN && lyn.header === 'Lyn' && lyn.rail === 'Lyn' && lyn.shown && !lyn.bea && JSON.stringify(lyn.sent) === JSON.stringify(['hello lyn']) && JSON.stringify(lyn.to) === JSON.stringify(lyn.made) && lyn.made.length === 1, lyn);
   stub.sessions = []; stub.rowsBy.clear(); stub.stateBy.clear(); stub.fleet = null; freshStore(); stub.sent = []; stub.to = []; stub.made = []; stub.refused = [];
   } // inline:picking-the-open-bot-again
+
+  // Before the computer goes away: its Fetch listener passes every paused request from then on (updates-check.mjs).
+  if (want('updates-check')) await retry(() => updatesCheck({ check, precondition, ev, open, base, click, wait, until, stub, host, page }));
 
   if (want('inline:the-computer-goes-away')) {
   console.log('Behaviour · the computer goes away (the live page, against the stand-in Barkpark)');

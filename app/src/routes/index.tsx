@@ -1,5 +1,5 @@
 import {createFileRoute, useNavigate, useRouter} from '@tanstack/react-router'
-import {useEffect, useRef, useState} from 'react'
+import {useEffect, useMemo, useRef, useState} from 'react'
 import {Shell, useUnread} from '../components/Shell'
 import {Transcript} from '../components/Transcript'
 import {Away} from '../components/Away'
@@ -15,6 +15,7 @@ import {askWords, hush, speak, speaking} from '../chat/speak'
 import {DEFAULT_PREFS, loadSettings, saveSetting, type Prefs} from '../chat/settings'
 import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '../chat/voice'
 import {inOrder} from '../chat/in-order'
+import {checkForUpdate, updateWords} from '../chat/version'
 import {setTabIcon} from '../chat/tab-icon'
 import {keepWords, readWords} from '../chat/drafts'
 import {keepWaiting, readWaiting} from '../chat/waiting-kept'
@@ -673,6 +674,30 @@ function Home({chat, previews, previewTimes, state, working, waitingBots, unread
     document.addEventListener('visibilitychange', shown)
     return () => { live = false; stop(); document.removeEventListener('visibilitychange', shown) }
   }, [chat.host])
+  // With Automatic updates on, a tab shown again asks the server which build it runs (chat/version.ts);
+  // a newer one is said in the note line with Reload, so a tab left open does not run old code unsaid.
+  // A check that fails keeps what the last one said.
+  const [newer, setNewer] = useState<string | null>(null)
+  useEffect(() => {
+    if (!prefs.autoUpdates) {
+      setNewer(null)
+      return
+    }
+    let live = true
+    const shown = () => {
+      if (document.hidden) return
+      void checkForUpdate().then((u) => { if (live && u.state !== 'failed') setNewer(u.state === 'newer' ? updateWords(u) : null) })
+    }
+    document.addEventListener('visibilitychange', shown)
+    return () => { live = false; document.removeEventListener('visibilitychange', shown) }
+  }, [prefs.autoUpdates])
+  // One note per answer, so the transcript's pin does not run again on every render.
+  const updateNote = useMemo(() => newer && (
+    <>
+      {newer}{' '}
+      <button className="link" onClick={() => location.reload()}>Reload</button>
+    </>
+  ), [newer])
   const openLast = [...convo.bubbles].reverse().find((b) => plainLine(b.text))
   const openLine = plainLine(openLast?.text ?? '')
   const offline = chat.host && !online ? `${name}'s computer is unreachable. Messages wait until it is back. Start it with: npm run host` : null
@@ -708,7 +733,7 @@ function Home({chat, previews, previewTimes, state, working, waitingBots, unread
         leaving ? (
           <div className="transcript" />
         ) : chat.host ? (
-          <Transcript bot={name} startedAt={startedAt} bubbles={convo.bubbles} working={convo.working} error={convo.error ?? failedLine ?? renameNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? chat.notice ?? offline} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready ? convo.retry : undefined} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} />
+          <Transcript bot={name} startedAt={startedAt} bubbles={convo.bubbles} working={convo.working} error={convo.error ?? failedLine ?? renameNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? chat.notice ?? offline ?? updateNote} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready ? convo.retry : undefined} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} />
         ) : (
           <div className="transcript">
             <p className="chat-note">
