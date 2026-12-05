@@ -477,7 +477,7 @@ function RowText({it}: {it: LibraryItem}) {
 // files, by their words or host and path; one linked again keeps its newest place only.
 type LibraryItem = {key: string; name: string; sent: string; id?: string; href?: string; picture: boolean; bubble: Bubble; at: number}
 // A reply's links, read once per bubble: a bubble keeps its identity until it changes, so a new
-// message reads its own words only, not every reply's again (2,000 rows: scripts/lib/long-transcript.mjs).
+// message reads its own words only, not every reply's again (2,000 rows; its rule comes back with task-181819113d8ac05f).
 const linked = new WeakMap<Bubble, ReturnType<typeof linksIn>>()
 const linksOf = (b: Bubble) => {
   const had = linked.get(b)
