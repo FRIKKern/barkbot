@@ -1,6 +1,6 @@
 // The conversation: a time row, the bubbles, and the working line, pinned to the bottom while
 // anything lands (measured on the oracle: 0 pt from the bottom on every frame).
-import {createElement, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode} from 'react'
+import {createElement, Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode} from 'react'
 import type {Answers, Ask, Bubble, Working} from '../chat/useConversation'
 import {filler} from '../chat/turn'
 import {dayWord} from '../chat/when'
@@ -315,7 +315,10 @@ function ListView({list}: {list: List}) {
 // A quote's lines are read the same way, so a list, code block, heading or quote inside it shows formatted.
 // A gate scene holds only paragraphs, so its heights still fall one to a paragraph.
 // Each paragraph, heading and list item takes its direction from its own words (dir=auto), so an Arabic one reads right to left.
-function Rich({text, heights}: {text: string; heights?: number[]}) {
+// Memoised by its words (and heights): a new message in a long conversation draws the whole list
+// again, and blocks() and the code colours ran again for every reply before (scripts/lib/long-transcript.mjs).
+const sameHeights = (a?: number[], b?: number[]) => a === b || (!!a && !!b && a.length === b.length && a.every((h, i) => h === b[i]))
+const Rich = memo(function Rich({text, heights}: {text: string; heights?: number[]}) {
   return (
     <>
       {blocks(text).map((b, i) =>
@@ -364,7 +367,12 @@ function Rich({text, heights}: {text: string; heights?: number[]}) {
       )}
     </>
   )
-}
+}, (a, b) => a.text === b.text && sameHeights(a.heights, b.heights))
+// Your own words and a message's Copy, kept the same way: their props are the bubble's words.
+const Own = memo(function Own({text, height}: {text: string; height?: number}) {
+  return <OwnText text={text} style={heightStyle(height)} />
+})
+const Actions = memo(MessageActions)
 
 // Two bubbles of one speaker in a row close their corners where they meet; a card between them
 // parts them (oracle-choice-answered), and so do a message's tiles or file (its bubble is round: -pictures-sent 152).
@@ -435,6 +443,15 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
   latest.current = bubbles
   // Each bubble by its key, so a scroll event names its top bubble without searching them all.
   const byKey = useMemo(() => new Map(bubbles.map((b) => [b.key, b] as const)), [bubbles])
+  // Each bubble's nearest earlier bubble with a time (laterRow reads it), in one pass over the list.
+  const timedBefore = useMemo(() => {
+    let last: Bubble | undefined
+    return bubbles.map((b) => {
+      const before = last
+      if (b.at) last = b
+      return before
+    })
+  }, [bubbles])
   // Opening pinned to the end, but never past the New line: when the new replies are taller than
   // the window, the line sits at the top (where the first row sits scrolled to the top) instead.
   const keepLine = (el: HTMLDivElement) => {
@@ -631,7 +648,7 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
                 <AnsweredCard {...b.answered} />
               </div>
             )
-          const later = laterRow(bubbles.slice(0, i).filter((x) => x.at).at(-1), b)
+          const later = laterRow(timedBefore[i], b)
           const time = later && timeOf(later) ? later : null
           // A time row parts the speakers itself: the row under it takes no extra space (oracle-file-sent article 79: 2 above).
           const change = i > 0 && bubbles[i - 1].role !== b.role && !time ? ' turn-change' : ''
@@ -669,10 +686,10 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
                   <div role="article" className={`bubble bubble-${b.role}`} data-role={b.role} data-sending={b.sending ? '' : undefined}>
                     <span className="sr-only">{b.role === 'user' ? 'You' : bot}</span>
                     <div className="bubble-text">
-                      {b.role === 'assistant' ? <Rich text={b.text} heights={b.heights} /> : <OwnText text={b.text} style={heightStyle(b.heights?.[0])} />}
+                      {b.role === 'assistant' ? <Rich text={b.text} heights={b.heights} /> : <Own text={b.text} height={b.heights?.[0]} />}
                     </div>
                   </div>
-                  {live && b.text.trim() && <MessageActions text={b.text} reply={b.role === 'assistant'} />}
+                  {live && b.text.trim() && <Actions text={b.text} reply={b.role === 'assistant'} />}
                 </div>
               )}
             </Fragment>
