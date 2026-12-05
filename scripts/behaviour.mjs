@@ -185,6 +185,7 @@ import { turnEnds } from './lib/turn-ends.mjs';
 import { sendAgain } from './lib/send-again.mjs';
 import { sendAgainFocus } from './lib/send-again-focus.mjs';
 import { workTime } from './lib/work-time.mjs';
+import { findQuietWorking } from './lib/find-quiet-working.mjs';
 import { toolWords } from './lib/tool-words.mjs';
 import { settingsLive } from './lib/settings-live.mjs';
 import { settingsSearch } from './lib/settings-search.mjs';
@@ -2654,6 +2655,8 @@ else {
   if (want('send-again')) await sendAgain({ check, precondition, ev, say, until, wait, stub, page, key });
   if (want('send-again-focus')) await sendAgainFocus({ check, precondition, ev, say, until, wait, stub, page, key });
   if (want('work-time')) await workTime({ check, ev, say, until, wait, line });
+  // Find bar open on oak over 300 replies: 20 working-line steps search nothing again; a reply with oak makes it 1 of 2 (find-quiet-working.mjs).
+  if (want('find-quiet-working')) await retry(() => findQuietWorking({ check, precondition, ev, open, base, until, wait, stub, page, say }));
 
   // Scroll while a reply lands (QUALITY.md's budget row): the oracle stays 0 pt from the bottom for
   // every frame of a long reply. Ours pins in Transcript.tsx's layout effect; a reader scrolled up stays put.
