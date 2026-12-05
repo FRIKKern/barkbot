@@ -10,7 +10,7 @@ import {OwnText, web} from './OwnText'
 import {CodeBlock} from './CodeBlock'
 import {MessageActions} from './MessageActions'
 import {QuoteSelection} from './QuoteSelection'
-import {keep, keptAt, rowOf, topOf, type Kept} from '../chat/scroll-kept'
+import {keep, keptAt, keyOf, rowOf, topOf, type Kept} from '../chat/scroll-kept'
 import {firstUnseen, markSeen, seenSeq} from '../chat/seen'
 import {onReveal, showRow} from './reveal'
 
@@ -450,7 +450,8 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
     const el = box.current
     if (!el) return
     const at = restore.current
-    const row = at && bubbles.some((b) => b.key === at.key) ? rowOf(el, at.key) : null
+    const hit = at && bubbles.find((b) => keyOf(b) === at.key)
+    const row = hit ? rowOf(el, hit.key) : null
     if (at && row) {
       const shift = () => row.getBoundingClientRect().top - el.getBoundingClientRect().top - at.offset
       el.scrollTop += shift()
@@ -463,9 +464,15 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
   }, [bubbles, working, error, ask])
   useEffect(() => {
     const last = bubbles.at(-1)
+    // The replay has landed once the newest bubble seen when it was left is back (kept by keyOf).
     if (replaying.current) {
-      if (!bubbles.some((b) => b.key === seen.current)) return
+      const back = bubbles.find((b) => keyOf(b) === seen.current)
+      if (!back) return
       replaying.current = false
+      seen.current = back.key
+      // A kept row that did not come back with it never will: the place is let go, so scrolls are kept again.
+      const at = restore.current
+      if (at && !bubbles.some((b) => keyOf(b) === at.key)) restore.current = null
     }
     if (pinned.current) seen.current = last?.key
     else if (last?.role === 'assistant' && last.key !== seen.current) setFresh(true)
@@ -545,7 +552,11 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
       const end = Math.abs(el.scrollHeight - el.scrollTop - el.clientHeight - below) < 2
       if (live && place && !restore.current) {
         const t = end ? null : topOf(el)
-        keep(place, t && {...t, last: seen.current})
+        const named = (key: string) => {
+          const b = latest.current.find((x) => x.key === key)
+          return b ? keyOf(b) : key
+        }
+        keep(place, t && {...t, key: named(t.key), last: seen.current && named(seen.current)})
       }
       if (jumping.current && !end) return
       jumping.current = false

@@ -5,6 +5,9 @@ export type Kept = {key: string; offset: number; last?: string}
 const kept = new Map<string, Kept>()
 export const keptAt = (place: string): Kept | null => kept.get(place) ?? null
 export const keep = (place: string, at: Kept | null) => (at ? kept.set(place, at) : kept.delete(place))
+/** A bubble's key as a replay names it: a bubble heard live keeps its local key once its stored row
+ *  claims it, but a remount replays that row as `seq-N`, so a kept place names it by its seq when known. */
+export const keyOf = (b: {key: string; seq?: number}) => (b.seq !== undefined ? `seq-${b.seq}` : b.key)
 
 /** The first bubble (its row's data-key) whose bottom is below the box's top, and its top's offset from the box's top. */
 export function topOf(box: HTMLElement): Omit<Kept, 'last'> | null {
