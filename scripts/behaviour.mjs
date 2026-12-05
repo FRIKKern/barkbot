@@ -372,6 +372,7 @@ import { fleetOneRead } from './lib/fleet-one-read.mjs';
 import { askLetters } from './lib/ask-letters.mjs';
 import { answerBound } from './lib/answer-bound.mjs';
 import { askArrows } from './lib/ask-arrows.mjs';
+import { askAnswerFocus } from './lib/ask-answer-focus.mjs';
 import { askMissing } from './lib/ask-missing.mjs';
 import { askHeader } from './lib/ask-header.mjs';
 import { askPlan } from './lib/ask-plan.mjs';
@@ -2163,6 +2164,7 @@ else {
   if (want('ask-letters')) await askLetters({ check, precondition, ev, page, wait, until, stub, choices, asks, say, clearPrompt });
   if (want('answer-bound')) await answerBound({ check, precondition, ev, wait, until, click, stub, choices, asks, say });
   if (want('ask-arrows')) await askArrows({ check, precondition, ev, wait, until, key, stub, choices, asks, say });
+  if (want('ask-answer-focus')) await askAnswerFocus({ check, precondition, ev, page, wait, until, key, stub, choices, asks, say });
   if (want('ask-missing')) await askMissing({ check, precondition, ev, wait, until, click, stub, choices, asks, say });
   if (want('ask-header')) await askHeader({ check, precondition, ev, wait, until, click, stub, choices, asks, say });
   asks('q-2', 'AskUserQuestion', { questions: [{ question: 'Which days?', multiSelect: true, options: ['Mon', 'Tue', 'Wed'] }, { question: 'Morning or evening?', multiSelect: false, options: ['Morning', 'Evening'] }] });
