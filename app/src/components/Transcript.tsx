@@ -11,7 +11,7 @@ import {CodeBlock} from './CodeBlock'
 import {MessageActions} from './MessageActions'
 import {QuoteSelection} from './QuoteSelection'
 import {keep, keptAt, keyOf, rowOf, topOf, type Kept} from '../chat/scroll-kept'
-import {firstUnseen, markSeen, seenSeq} from '../chat/seen'
+import {firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../chat/seen'
 import {onReveal, showRow} from './reveal'
 
 /** A message as lengths only (O2): what a gate scene holds (gate/transcripts.ts). */
@@ -418,11 +418,11 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
   // over the first reply stored after that and stays there, until you send (a user bubble of this
   // page's own) or another conversation opens. `placed`: the opening scroll is settled.
   const own = bubbles.filter((b) => b.role === 'user' && b.key.startsWith('local-')).length
-  const mark = useRef<{place?: string; seen: number | null; at: number; own: number; key: string | null; placed: boolean} | null>(null)
-  if (!mark.current || mark.current.place !== place) mark.current = {place, seen: live && place ? seenSeq(place) : null, at: Date.now(), own, key: null, placed: false}
+  const mark = useRef<{place?: string; seen: number | null; watched: number | null; at: number; own: number; key: string | null; placed: boolean} | null>(null)
+  if (!mark.current || mark.current.place !== place) mark.current = {place, seen: live && place ? seenSeq(place) : null, watched: live && place ? seenAt(place) : null, at: Date.now(), own, key: null, placed: false}
   const m = mark.current
   if (own > m.own) m.seen = null
-  m.key = m.seen === null ? null : (m.key ?? firstUnseen(bubbles, m.seen, m.at))
+  m.key = m.seen === null ? null : (m.key ?? firstUnseen(bubbles, m.seen, m.at, m.watched))
   const latest = useRef(bubbles)
   latest.current = bubbles
   // Opening pinned to the end, but never past the New line: when the new replies are taller than
@@ -439,9 +439,19 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
     pinned.current = false
     setAtEnd(false)
   }
+  // `heard`: a reply heard live is on this conversation's page; it is kept as seen by time (seen.ts)
+  // while the tab is visible, as the tab hides, and as you leave. The first render on another
+  // conversation still holds the last one's bubbles, so nothing is kept from it.
+  const heard = useRef(false)
+  const was = useRef(place)
   useEffect(() => {
-    if (!live || !place) return
+    const moved = was.current !== place
+    was.current = place
+    if (moved) heard.current = false
+    if (!live || !place || moved) return
     markSeen(place, bubbles)
+    heard.current = heardLive(bubbles)
+    if (heard.current && document.visibilityState === 'visible') markSeenAt(place)
   }, [bubbles, live, place])
   // The day words of the time rows (timeOf) read the clock at render: a page left open past midnight
   // draws them again then ("Today" turns "Yesterday"), and when its tab comes back, since a sleeping
@@ -466,9 +476,15 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
   }, [])
   useEffect(() => {
     if (!live || !place) return
-    const shown = () => markSeen(place, latest.current)
+    const shown = () => {
+      markSeen(place, latest.current)
+      if (heard.current) markSeenAt(place) // shown: watched now; hidden: watched until now
+    }
     document.addEventListener('visibilitychange', shown)
-    return () => document.removeEventListener('visibilitychange', shown)
+    return () => {
+      document.removeEventListener('visibilitychange', shown)
+      if (heard.current && document.visibilityState === 'visible') markSeenAt(place)
+    }
   }, [live, place])
   useLayoutEffect(() => {
     const el = box.current

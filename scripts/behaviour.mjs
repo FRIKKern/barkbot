@@ -189,6 +189,7 @@ import { PINNED_VERSION } from './lib/pinned-version.mjs';
 import { timeRows } from './lib/time-rows.mjs';
 import { timeRowsRollover } from './lib/time-rows-rollover.mjs';
 import { newLine } from './lib/new-line.mjs';
+import { newLineReadLive } from './lib/new-line-read-live.mjs';
 import { timeWords } from './lib/time-words.mjs';
 import { replyMarkdown } from './lib/reply-markdown.mjs';
 import { replyLinkParens } from './lib/reply-link-parens.mjs';
@@ -1590,6 +1591,8 @@ else {
   await windowFocus(true);
   check('control: the window getting focus clears the dot', JSON.stringify(await labels()) === JSON.stringify(['BarkBot, Main Bot', 'Ada', 'Bea']), await labels());
   if (want('rail-main')) await retry(() => railMain({ check, ev, mainName: 'BarkBot', pinned: ['Ada', 'Bea'], open: 'Ada' }));
+  // Ada: send, a reply heard live, its rows stored; Bea and back: no New line. Control: a reply stored while on Bea gets it (new-line-read-live.mjs).
+  if (want('new-line-read-live')) await retry(() => newLineReadLive({ check, precondition, ev, open, base, click, key, page, say, until, wait, live, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', text: 'bananas' } }));
   // The tab names the open bot and counts the others with unread replies (tab-title.mjs).
   if (want('tab-title')) await retry(() => tabTitle({ check, precondition, ev, open, base, until, wait, windowFocus, flip, live, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Bea's fleet flips to blocked while Ada is open: the tab reads '(1) Ada · BarkBot', idle takes it back; no count before (tab-title-waiting.mjs).
