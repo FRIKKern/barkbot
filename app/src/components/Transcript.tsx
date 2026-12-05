@@ -102,7 +102,7 @@ const link = (href: string, words: ReactNode, key: number) => (
 )
 // The words of a bold run or a link show their own marks (**`npm test`**, [`api.ts`](url));
 // inside a link's words a link stays text, so links never nest.
-function Inline({text, inLink = false}: {text: string; inLink?: boolean}) {
+export function Inline({text, inLink = false}: {text: string; inLink?: boolean}) {
   return (
     <>
       {text.split(MARK).map((part, j): ReactNode => {
