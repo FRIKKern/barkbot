@@ -360,6 +360,7 @@ import { fleetDownLine } from './lib/fleet-down-line.mjs';
 import { fleetTabs } from './lib/fleet-tabs.mjs';
 import { tabsMute } from './lib/tabs-mute.mjs';
 import { tabsTheme } from './lib/tabs-theme.mjs';
+import { tabsPrefs } from './lib/tabs-prefs.mjs';
 import { fleetOneRead } from './lib/fleet-one-read.mjs';
 import { askLetters } from './lib/ask-letters.mjs';
 import { answerBound } from './lib/answer-bound.mjs';
@@ -4190,6 +4191,9 @@ else {
 
   console.log('Behaviour · Send with Command+Enter and spell check act on Prompt and are kept (Settings > General, the live page)');
   if (want('settings-apply')) await retry(() => settingsApply({ check, precondition, ev, open, base, page, click, wait, until, stub, key, clearPrompt, host, session, freshStore }));
+
+  console.log('Behaviour · two tabs: turning Send with Command+Enter on in A makes Enter in B\'s Prompt add a line instead of sending; control: before the flip Enter in B sends (the live page)');
+  if (want('tabs-prefs')) await retry(() => tabsPrefs({ check, precondition, connect, port: CHROME_PORT, ev, open, base, click, until, wait, stub, host, session, freshStore }));
 
   console.log('Behaviour · Settings > General\'s Theme opens Dark, Light and Follow system; Light turns the app light and a reload keeps it before the first paint (the live page)');
   if (want('settings-theme')) await retry(() => settingsTheme({ check, precondition, ev, open, base, page, click, wait, until, key, stub, host }));
