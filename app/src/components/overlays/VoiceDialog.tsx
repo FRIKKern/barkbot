@@ -16,6 +16,7 @@ import {useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type P
 import {Icon} from '../Composer'
 import {fit} from '../parts'
 import {systemVoice, voicesReady} from '../../chat/speak'
+import {useRowFoot} from './Pickers'
 import {SPEED, languageTags, markedVoices, speedText, voices} from './data'
 
 // The thumb is 20 wide; its left runs 0 .. track - 20 as the step runs 0 .. 15.
@@ -76,6 +77,8 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, 
   const [voice, setVoice] = useState(picked)
   const [speed, setSpeed] = useState(startSpeed)
   const grid = useRef<HTMLDivElement>(null)
+  // Its foot 4 above the Voice row's button wherever that row is now (after Hide on Suggested too).
+  const root = useRowFoot<HTMLDivElement>('[data-picker=voice-picker]', true)
   // The preview speaking now: its name (the button shows pressed) and its utterance.
   const [playing, setPlaying] = useState<string | null>(null)
   const said = useRef<SpeechSynthesisUtterance | null>(null)
@@ -210,7 +213,7 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, 
     onSpeed?.(next)
   }
   return (
-    <div role="presentation" className="pop voice-picker">
+    <div ref={root} role="presentation" className="pop voice-picker">
       <div role="dialog" aria-label="Voice" className="voice-dialog">
         <div className="speed">
           <span className="speed-label" style={fit('Speed')}>
