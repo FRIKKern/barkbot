@@ -38,7 +38,7 @@ const ZIP_LIMIT = 0xffffffff
 // (the live page's kept pref; a gate scene passes neither, so every captured state keeps the card).
 // `resize`: the panel's width as Shell holds it, how a drag or key on the left edge sets it, and
 // whether a drag is on (no transition then). Without it no edge is drawn.
-export function Details({scene, name, between, onRename, onClose, resize, bubbles = [], tools, picture, suggestedHidden, onHide}: {scene: Scene; resize?: {width: number; set: (w: number) => void; drag: (on: boolean) => void}; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; bubbles?: Bubble[]; tools?: ToolUse[]; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
+export function Details({scene, name, between, onRename, onClose, resize, bubbles = [], tools, working, picture, suggestedHidden, onHide}: {scene: Scene; resize?: {width: number; set: (w: number) => void; drag: (on: boolean) => void}; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; bubbles?: Bubble[]; tools?: ToolUse[]; working?: boolean; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
   const active = scene.active ?? ''
   const openBot = scene.bots.find((b) => b.id === active)
   const view = useContext(OpenViewer)
@@ -77,6 +77,8 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
   // While it gathers, a polite status line under the header reads 'Getting n of N' (n: the item it is
   // on, counting those finished, fetched or not), gone once the zip is saved. It is not a
   // .library-note, so it never reads as the could-not-fetch or too-large line.
+  // While saving the button is aria-disabled, not disabled: a disabled button drops the keyboard
+  // focus to body. downloadAll ignores a press then, so no second save starts.
   const [saving, setSaving] = useState(false)
   const [zipNote, setZipNote] = useState<{bot: string; text: string} | null>(null)
   const [getting, setGetting] = useState<{bot: string; done: number; of: number} | null>(null)
@@ -211,7 +213,7 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
           </button>
         )}
         {library && !searching && keepable.length > 0 && (
-          <button className="close lib-download" aria-label="Download all" aria-busy={saving || undefined} disabled={saving} onClick={downloadAll}>
+          <button className="close lib-download" aria-label="Download all" aria-busy={saving || undefined} aria-disabled={saving || undefined} onClick={downloadAll}>
             <Icon d="M8 2.5v8M4.5 7l3.5 3.5L11.5 7M3 13.5h10" />
           </button>
         )}
@@ -420,7 +422,7 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
                 </Section>
               )
             })()}
-            <Turns bubbles={bubbles} tools={tools} />
+            <Turns bubbles={bubbles} tools={tools} working={working} />
           </div>
         )}
       </div>

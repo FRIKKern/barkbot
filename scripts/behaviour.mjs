@@ -111,6 +111,7 @@ import { railReads } from './lib/rail-reads.mjs';
 import { tabTitle } from './lib/tab-title.mjs';
 import { tabTitleWaiting } from './lib/tab-title-waiting.mjs';
 import { railWaiting } from './lib/rail-waiting.mjs';
+import { railHiddenWaiting } from './lib/rail-hidden-waiting.mjs';
 import { tabIcon } from './lib/tab-icon.mjs';
 import { unreadReload } from './lib/unread-reload.mjs';
 import { railPreview } from './lib/rail-preview.mjs';
@@ -290,6 +291,7 @@ import { librarySeenReload } from './lib/library-seen-reload.mjs';
 import { libraryZip } from './lib/library-zip.mjs';
 import { libraryZipFilter } from './lib/library-zip-filter.mjs';
 import { libraryZipProgress } from './lib/library-zip-progress.mjs';
+import { libraryZipFocus } from './lib/library-zip-focus.mjs';
 import { libraryArrows } from './lib/library-arrows.mjs';
 import { libraryReveal } from './lib/library-reveal.mjs';
 import { revealPhone } from './lib/reveal-phone.mjs';
@@ -317,6 +319,7 @@ import { activityTurns } from './lib/activity-turns.mjs';
 import { activityTurnsMore } from './lib/activity-turns-more.mjs';
 import { turnsWhole } from './lib/turns-whole.mjs';
 import { turnsToolNames } from './lib/turns-tool-names.mjs';
+import { turnsWorking } from './lib/turns-working.mjs';
 import { streamReopen } from './lib/stream-reopen.mjs';
 import { streamReconnecting } from './lib/stream-reconnecting.mjs';
 import { reconnectMidReply } from './lib/reconnect-mid-reply.mjs';
@@ -1606,6 +1609,8 @@ else {
   if (want('tab-title-waiting')) await retry(() => tabTitleWaiting({ check, precondition, ev, open, base, until, wait, flip, live, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Bea's fleet flips to blocked while Ada is open: her tile reads 'Bea, Waiting for you', one alert with no focus, idle clears it; Ada blocked on her own page adds nothing (rail-waiting.mjs).
   if (want('rail-waiting')) await retry(() => railWaiting({ check, precondition, ev, open, base, until, wait, live, flip, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
+  // Bea hidden from the rail and blocked: the account button shows the waiting mark, 'Waiting for you in a hidden bot', idle takes it away; Bea shown marks her own tile instead (rail-hidden-waiting.mjs).
+  if (want('rail-hidden-waiting')) await retry(() => railHiddenWaiting({ check, precondition, ev, open, base, until, wait, live, flip, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // The tab's icon is BarkBot's own, and gains a dot while another bot has a reply not yet read (tab-icon.mjs).
   if (want('tab-icon')) await retry(() => tabIcon({ check, precondition, ev, open, base, until, wait, windowFocus, flip, live, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Ada, then Bea, opened; a later reply row for Ada: a reload on Bea shows Ada's dot and '(1) Bea · BarkBot', opening Ada clears it; no new row, no dot (unread-reload.mjs).
@@ -2391,6 +2396,7 @@ else {
   if (want('library-zip')) await retry(() => libraryZip({ check, precondition, ev, open, base, until, stub, session: SESSION }));
   if (want('library-zip-filter')) await retry(() => libraryZipFilter({ check, precondition, ev, open, base, until, stub, session: SESSION }));
   if (want('library-zip-progress')) await retry(() => libraryZipProgress({ check, precondition, ev, open, base, until, stub, session: SESSION }));
+  if (want('library-zip-focus')) await retry(() => libraryZipFocus({ check, precondition, ev, open, base, until, wait, key, stub, session: SESSION }));
   if (want('library-arrows')) await retry(() => libraryArrows({ check, precondition, ev, open, base, until, stub, click, key, page, session: SESSION }));
   if (want('library-reveal')) await retry(() => libraryReveal({ check, precondition, ev, open, base, until, stub, page, session: SESSION }));
   if (want('reveal-phone')) await retry(() => revealPhone({ check, precondition, ev, open, base, until, stub, page, session: SESSION }));
@@ -2487,6 +2493,7 @@ else {
   if (want('activity-turns-more')) await retry(() => activityTurnsMore({ check, precondition, ev, open, base, until, stub }));
   if (want('turns-whole')) await retry(() => turnsWhole({ check, precondition, ev, open, base, until, stub }));
   if (want('turns-tool-names')) await retry(() => turnsToolNames({ check, precondition, ev, open, base, until, wait, stub, say }));
+  if (want('turns-working')) await retry(() => turnsWorking({ check, precondition, ev, open, base, page, key, until, wait, stub, say }));
   if (want('open-work-commits')) await retry(() => openWorkCommits({ check, precondition, ev, open, base, until, stub }));
   if (want('open-work-links')) await retry(() => openWorkLinks({ check, precondition, ev, open, base, until, wait, stub, page }));
   [notePath, zipPath, binPath].forEach((x) => rmSync(x, { force: true }));
