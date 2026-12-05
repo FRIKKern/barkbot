@@ -75,7 +75,10 @@ export const saveVoice = createServerFn({method: 'POST'})
     return {id: d.id, voice: {voice: d.voice, speed: d.speed, language: d.language} as Voice}
   })
   .handler(async ({data}): Promise<void> => {
-    const keep = (key: string) => Promise.all(FIELDS.map((f) => write((signal) => bp(prefs(key), {method: 'PATCH', json: {op: 'set', field: f, item: data.voice[f]}, signal}))))
+    // One field after another: the first set may create the pref, and two at once could each make it.
+    const keep = async (key: string) => {
+      for (const f of FIELDS) await write((signal) => bp(prefs(key), {method: 'PATCH', json: {op: 'set', field: f, item: data.voice[f]}, signal}))
+    }
     await keep(voiceKey(data.id))
     await keep(VOICE_DEFAULT_KEY).catch((e: Error) => console.warn(`barkbot: could not keep the voice default (${e.message})`))
   })
