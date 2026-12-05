@@ -4,7 +4,9 @@
 // every unread tile is in sight. Only the list moves, as for the open bot's tile (Rail.tsx Tile).
 // A bot stopped on a question (its tile's .rail-waiting mark) counts too, and outranks a dot: that
 // side's pill then says Waiting above or Waiting below, since that bot can do nothing until answered.
-import {useEffect, useState, type RefObject} from 'react'
+// Pressed from the keyboard, the focus then goes to that tile: the pill unmounts once the tile is in
+// sight, and the focus on it would fall to the page. A pointer press only scrolls.
+import {useEffect, useState, type MouseEvent, type RefObject} from 'react'
 
 // Each side: no pill, an Unread pill, or a Waiting pill (some tile out of sight there is waiting).
 type Side = '' | 'Unread' | 'Waiting'
@@ -18,7 +20,7 @@ const past = (list: HTMLElement) => {
     .filter((t) => t.querySelector('.unread, .rail-waiting'))
     .map((t) => {
       const r = t.getBoundingClientRect()
-      return {r, waiting: !!t.querySelector('.rail-waiting'), by: r.top < box.top - 0.5 ? r.top - box.top : r.bottom > box.bottom + 0.5 ? r.bottom - box.bottom : 0}
+      return {t, r, waiting: !!t.querySelector('.rail-waiting'), by: r.top < box.top - 0.5 ? r.top - box.top : r.bottom > box.bottom + 0.5 ? r.bottom - box.bottom : 0}
     })
 }
 const side = (out: ReturnType<typeof past>): Side => (out.some((x) => x.waiting) ? 'Waiting' : out.length ? 'Unread' : '')
@@ -49,7 +51,9 @@ export function RailEdges({list, unread, waiting, bots}: {list: RefObject<HTMLDi
     }
   }, [list, key, bots])
 
-  const go = (down: boolean) => {
+  const go = (down: boolean, e: MouseEvent<HTMLButtonElement>) => {
+    // Enter or Space on the focused pill (a click with no pointer press behind it).
+    const keyed = e.detail === 0 && document.activeElement === e.currentTarget
     const l = list.current
     if (!l) return
     const box = l.getBoundingClientRect()
@@ -60,17 +64,18 @@ export function RailEdges({list, unread, waiting, bots}: {list: RefObject<HTMLDi
     if (!near) return
     if (down) l.scrollTop += Math.min(near.r.bottom - box.bottom, near.r.top - box.top)
     else l.scrollTop -= box.top - near.r.top
+    if (keyed) near.t.focus({preventScroll: true})
   }
 
   return (
     <>
       {edges.above && (
-        <button className={edges.above === 'Waiting' ? 'rail-edge rail-edge-waiting' : 'rail-edge'} style={{top: edges.top + 6}} onClick={() => go(false)}>
+        <button className={edges.above === 'Waiting' ? 'rail-edge rail-edge-waiting' : 'rail-edge'} style={{top: edges.top + 6}} onClick={(e) => go(false, e)}>
           {edges.above} above
         </button>
       )}
       {edges.below && (
-        <button className={edges.below === 'Waiting' ? 'rail-edge rail-edge-waiting' : 'rail-edge'} style={{bottom: edges.bottom + 6}} onClick={() => go(true)}>
+        <button className={edges.below === 'Waiting' ? 'rail-edge rail-edge-waiting' : 'rail-edge'} style={{bottom: edges.bottom + 6}} onClick={(e) => go(true, e)}>
           {edges.below} below
         </button>
       )}

@@ -108,6 +108,7 @@ import { railHide } from './lib/rail-hide.mjs';
 import { railHiddenOpen } from './lib/rail-hidden-open.mjs';
 import { railUnreadEdge } from './lib/rail-unread-edge.mjs';
 import { railWaitingEdge } from './lib/rail-waiting-edge.mjs';
+import { railEdgeFocus } from './lib/rail-edge-focus.mjs';
 import { pillLongName } from './lib/pill-long-name.mjs';
 import { railReads } from './lib/rail-reads.mjs';
 import { tabTitle } from './lib/tab-title.mjs';
@@ -1644,6 +1645,8 @@ else {
   crowd.forEach((id) => stub.prefs.delete(`barkbot.bot.${id}`)); stub.prefs.set('barkbot.bots', edgeKept);
   // Fourteen bots, Bea the last, flipped to blocked: Waiting below at the list's foot, a press brings her tile into view; idle, no pill (rail-waiting-edge.mjs).
   if (want('rail-waiting-edge')) await retry(() => railWaitingEdge({ check, precondition, ev, open, base, until, wait, live, flip, page, stub, rec, host: HOST_ID, crowd: many.slice(0, 11), first: { name: 'Ada', id: ADA }, last: { name: 'Bea', id: BEA, session: SB } }));
+  // Twenty bots, Bea the last and unread: Tab to Unread below and Enter puts the focus on Bea's tile as the pill goes; a pointer press scrolls the same way (rail-edge-focus.mjs).
+  if (want('rail-edge-focus')) await retry(() => railEdgeFocus({ check, precondition, ev, open, base, until, wait, live, flip, page, stub, rec, host: HOST_ID, crowd: many.slice(0, 17), windowFocus, key, click, first: { name: 'Ada', id: ADA }, last: { name: 'Bea', id: BEA, session: SB } }));
   // Fourteen bots: Ada's tile menu closes when a wheel of 120 scrolls the list under it; reopened, r moves to Rename; no scroll, it stays and x moves nothing (tile-menu-scroll.mjs).
   if (want('tile-menu-scroll')) await retry(() => tileMenuScroll({ check, precondition, ev, open, base, until, wait, live, key, page, stub, rec, host: HOST_ID, crowd: many.slice(0, 11), first: { name: 'Ada', id: ADA }, last: { name: 'Bea', id: BEA } }));
   // Bea's record holds the looks Create stores (a blue heart): her tile, pill and avatar draw them after a reload; Ada has none (bot-looks.mjs).
