@@ -1,7 +1,7 @@
 // A reply that lands while BarkBot is in the background shows a desktop notification: the bot's
 // name over the reply's first line (an ask the bot halts on: '<bot> is waiting for you'); a click
 // brings the tab forward on that bot. Permission is asked once, on the person's first send or on switching Desktop notifications on in Settings (never on load). Denied, or no Notification API: nothing happens.
-import {oneLine, plainText} from './previews'
+import {oneLine, plainLine, plainText} from './previews'
 
 // Read when called, not at load: the API may be missing (an older browser, a server render).
 const api = () => (typeof Notification === 'undefined' ? null : Notification)
@@ -82,11 +82,11 @@ export function notifyReply(id: string, bot: string, text: string, onOpen: () =>
   if (first) show(id, bot, first, onOpen, true)
 }
 
-/** One ask heard live (the bot halts until someone answers): its question, or what it asks to do.
- *  Shown when away as a reply is: a hidden page, or a visible one whose window lacks focus. */
+/** One ask heard live (the bot halts until someone answers): its question, or what it asks to do,
+ *  in plain words (no stars or backtick marks). Shown when away as a reply is: a hidden page, or a visible one whose window lacks focus. */
 export function notifyAsk(id: string, bot: string, ask: {what: string; questions?: {question: string}[]}, onOpen: () => void) {
   const q = ask.questions?.[0]?.question
-  show(id, `${bot} is waiting for you`, q ? oneLine(q) : `Asks to ${ask.what}`, onOpen, true)
+  show(id, `${bot} is waiting for you`, q ? plainLine(q) : `Asks to ${plainLine(ask.what)}`, onOpen, true)
 }
 
 /** A bot that is not open starts waiting on the person (the fleet stream says blocked): one

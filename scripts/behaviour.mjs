@@ -315,6 +315,7 @@ import { replyNotify } from './lib/reply-notify.mjs';
 import { settingsNotify } from './lib/settings-notify.mjs';
 import { settingsNotifyAsk } from './lib/settings-notify-ask.mjs';
 import { askNotifyFocus } from './lib/ask-notify-focus.mjs';
+import { askNotifyPlain } from './lib/ask-notify-plain.mjs';
 import { notifyCloseFocus } from './lib/notify-close-focus.mjs';
 import { voiceChat } from './lib/voice-chat.mjs';
 import { voiceChatVoice } from './lib/voice-chat-voice.mjs';
@@ -2418,6 +2419,8 @@ else {
   if (want('settings-notify-ask')) await retry(() => settingsNotifyAsk({ check, precondition, ev, open, base, until, wait, stub, click }));
   if (want('notify-close-focus')) await retry(() => notifyCloseFocus({ check, precondition, ev, open, base, until, wait, stub, say, page }));
   if (want('ask-notify-focus')) await retry(() => askNotifyFocus({ check, precondition, ev, open, base, until, wait, stub, say, page }));
+  // An ask's question in a desktop notification: plain words, no stars or backtick marks (ask-notify-plain.mjs).
+  if (want('ask-notify-plain')) await retry(() => askNotifyPlain({ check, precondition, ev, open, base, until, wait, stub, say, page }));
   if (want('voice-chat')) await retry(() => voiceChat({ check, precondition, ev, open, base, until, wait, stub, say }));
   // Escape or Start voice input stops a reply read aloud and leaves voice chat on (speak-hush.mjs).
   if (want('speak-hush')) await retry(() => speakHush({ check, precondition, ev, open, base, until, wait, stub, say, key }));
