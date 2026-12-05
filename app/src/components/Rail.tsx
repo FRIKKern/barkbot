@@ -37,12 +37,15 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
   // A bot switched off in Settings > General > Bots in the rail has no tile and no ⌘ digit; its
   // unread activity shows as a dot on the account button instead (chat/hidden.ts). One opened anyway
   // (⌘K, a ?bot= link) keeps a dimmed tile labelled ', Hidden', still with no ⌘ digit, until
-  // another bot is picked, so the rail's current tile and Tab stop stay on the open bot.
+  // another bot is picked, so the rail's current tile and Tab stop stay on the open bot. A hidden bot
+  // that is not open and halts to ask puts the waiting mark on the account button in the same way,
+  // labelled 'Waiting for you in a hidden bot', until it is idle or working again. Not captured on the oracle.
   const hidden = useHidden()
   // The pinned bots in the order kept in this browser (chat/railOrder.ts); ⌘ digits, Up and Down follow it.
   const pinned = arrange(scene.bots.filter((b) => !b.main), useRailOrder())
   const others = pinned.filter((b) => !hidden.includes(b.id) || b.id === active)
   const hiddenUnread = scene.bots.some((b) => !b.main && hidden.includes(b.id) && unread.includes(b.id))
+  const hiddenWaiting = scene.bots.some((b) => !b.main && hidden.includes(b.id) && asking(b.id))
   const held = useCommandHeld()
   const listRef = useRef<HTMLDivElement>(null)
   // ⌘1 on the main bot, ⌘2 on the first pinned bot, and so on (trace say-hi; only two bots captured).
@@ -168,6 +171,7 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
           <button className="rail-tile rail-me" aria-label="Open account menu" aria-haspopup="menu">
             <span className="me" />
             {hiddenUnread && <span className="unread" role="status" aria-label="Unread activity in a hidden bot" />}
+            {hiddenWaiting && <span className="rail-waiting" role="status" aria-label="Waiting for you in a hidden bot" />}
           </button>
         </div>
       </div>
