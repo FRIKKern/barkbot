@@ -5,10 +5,11 @@
 // the page. Before this the button did nothing and the line was a grey bar.
 // Runs before the computer-goes-away block: that block's Fetch.requestPaused listener passes every
 // paused request once it is done, and cdp.mjs has no way to take a listener off. This one only acts
-// while armed, so later Fetch users are not touched.
+// while armed, and is disarmed however its step ends, so a retry or a later Fetch user is not touched.
 import { PINNED_VERSION } from './pinned-version.mjs';
 
 export async function updatesCheck({ check, precondition, ev, open, base, click, wait, until, stub, host, page }) {
+  console.log("Behaviour · Settings > Updates' Check for updates (the live page, against the stand-in Barkpark)");
   const OTHER = 'abc1234';
   const clickOn = async (sel) => {
     const at = await ev((s) => { const e = document.querySelector(s); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, sel);
@@ -59,12 +60,16 @@ export async function updatesCheck({ check, precondition, ev, open, base, click,
     const headers = responseHeaders.filter((h) => !/^(content-length|content-encoding)$/i.test(h.name));
     await page.send('Fetch.fulfillRequest', { requestId, responseCode: responseStatusCode ?? 200, responseHeaders: headers, body: Buffer.from(t.replaceAll(`"${PINNED_VERSION}"`, `"${OTHER}"`)).toString('base64') }).catch(() => pass());
   });
-  await page.send('Fetch.enable', { patterns: [{ urlPattern: '*', resourceType: 'Fetch', requestStage: 'Response' }] });
-  await updates();
-  await press();
-  await until(async () => /newer/.test((await read()).status ?? ''), 10000, 'the check to answer another build').catch(() => {});
-  const newer = await read();
-  armed.on = false; await page.send('Fetch.disable').catch(() => {});
+  let newer;
+  try {
+    await page.send('Fetch.enable', { patterns: [{ urlPattern: '*', resourceType: 'Fetch', requestStage: 'Response' }] });
+    await updates();
+    await press();
+    await until(async () => /newer/.test((await read()).status ?? ''), 10000, 'the check to answer another build').catch(() => {});
+    newer = await read();
+  } finally {
+    armed.on = false; await page.send('Fetch.disable').catch(() => {});
+  }
   check(`with the version call answered as another build (${OTHER}), Check for updates reads "A newer BarkBot is running (${OTHER})" with a Reload button (control: the same page read up to date above)`, armed.rewritten > 0 && newer.status === `A newer BarkBot is running (${OTHER}) Reload` && newer.reload, { ...newer, rewritten: armed.rewritten });
 
   // Reload reloads the page: a mark left on the window is gone after the press.

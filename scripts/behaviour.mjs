@@ -1962,10 +1962,7 @@ else {
   } // inline:picking-the-open-bot-again
 
   // Before the computer goes away: its Fetch listener passes every paused request from then on (updates-check.mjs).
-  if (want('updates-check')) {
-    console.log("Behaviour · Settings > Updates' Check for updates (the live page, against the stand-in Barkpark)");
-    await updatesCheck({ check, precondition, ev, open, base, click, wait, until, stub, host, page });
-  }
+  if (want('updates-check')) await retry(() => updatesCheck({ check, precondition, ev, open, base, click, wait, until, stub, host, page }));
 
   if (want('inline:the-computer-goes-away')) {
   console.log('Behaviour · the computer goes away (the live page, against the stand-in Barkpark)');
