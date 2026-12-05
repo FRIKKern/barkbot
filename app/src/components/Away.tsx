@@ -113,7 +113,7 @@ export function Away({bots, states, open, previews, onOpen}: {bots: ChatBot[]; s
               <Face size={20} shape={b.shape} colour={b.colour} />
               <span className="away-name">{b.name}</span>
               <span className="away-did">{card[b.id] === 'replied' ? 'replied' : 'is waiting for you'}</span>
-              {previews[b.id] && <span className="away-line">{previews[b.id]}</span>}
+              {previews[b.id] && <span className="away-line" dir="auto">{previews[b.id]}</span>}
             </button>
           </li>
         ))}

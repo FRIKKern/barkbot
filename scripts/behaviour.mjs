@@ -126,6 +126,7 @@ import { otherBotNotify } from './lib/other-bot-notify.mjs';
 import { botMute } from './lib/bot-mute.mjs';
 import { awayCard } from './lib/away-card.mjs';
 import { awayCardStale } from './lib/away-card-stale.mjs';
+import { textRtl } from './lib/text-rtl.mjs';
 import { awayDismissFocus } from './lib/away-dismiss-focus.mjs';
 import { notifySameName } from './lib/notify-same-name.mjs';
 import { previewEdge } from './lib/preview-edge.mjs';
@@ -1673,6 +1674,9 @@ else {
   stub.rowsBy.set(SB, beaRows);
   // Bea's last reply a table, then a task list: her card shows their plain words, no | --- or [x] (preview-table.mjs).
   if (want('preview-table')) await retry(() => previewTable({ check, precondition, ev, open, base, mouse, wait, until, tileOf, live, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB } }));
+  stub.rowsBy.set(SB, beaRows);
+  // Ada's English rows, Bea's English preview and English in Prompt read ltr; Bea's rows in Arabic: her reply, your message, her preview line and Arabic typed into Prompt read rtl (text-rtl.mjs).
+  if (want('text-rtl')) await retry(() => textRtl({ check, precondition, ev, open, base, mouse, wait, until, tileOf, live, stub, page, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB, line: 'Here are the bananas.' } }));
   // Ada open, Bea ends a turn in the background: with the window focused no notification; without focus one, titled Bea over her new reply; a click opens Bea (other-bot-notify.mjs).
   if (want('other-bot-notify')) await retry(() => otherBotNotify({ check, precondition, ev, open, base, until, wait, live, flip, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Bea's desktop alerts switched off in her Activity tab, BarkBot open without focus: her turn end raises none while Ada's raises one; control: alerts on, hers raises one (bot-mute.mjs).

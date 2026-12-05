@@ -53,14 +53,14 @@ export function ownParts(text: string): Part[] {
 
 export function OwnText({text, style}: {text: string; style?: CSSProperties}) {
   const parts = ownParts(text)
-  if (parts.length === 1 && parts[0].kind === 'p') return <p style={style}><Linked text={text} /></p>
+  if (parts.length === 1 && parts[0].kind === 'p') return <p dir="auto" style={style}><Linked text={text} /></p>
   return (
     <>
       {parts.map((p, j) =>
         p.kind === 'pre' ? (
           <CodeBlock key={j} text={p.text} lang={p.lang} />
         ) : (
-          <p key={j}><Linked text={p.text} /></p>
+          <p key={j} dir="auto"><Linked text={p.text} /></p>
         ),
       )}
     </>
