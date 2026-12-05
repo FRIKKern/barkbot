@@ -92,11 +92,12 @@ const heightStyle = (h?: number) => (h ? {height: h, overflow: 'hidden' as const
 // A [words](url) address keeps a (...) pair too, so [Foo](https://en.wikipedia.org/wiki/Foo_(bar)) opens Foo_(bar).
 // An italic or struck mark needs a word edge outside it and no space just inside, so snake_case_name,
 // a_b_c and the lone * in "2 * 3" stay text.
-// A [words](url) or ![alt](url) part: its words, then its address.
-export const MD_LINK = /^!?\[([^\]]*)\]\(((?:[^()\s]|\([^()\s]*\))+)\)$/
-export const MARK = /(\\[!-\/:-@\[-`{-~]|\*\*[^*]+\*\*|(?<![\w*])\*[^*\s](?:[^*\n]*[^*\s])?\*(?![\w*])|(?<!\w)_[^_\s](?:[^_\n]*[^_\s])?_(?!\w)|(?<![\w~])~~[^~\s](?:[^~\n]*[^~\s])?~~(?![\w~])|`[^`]+`|!\[[^\]\n]*\]\((?:[^()\s]|\([^()\s]*\))+\)|\[[^\]\n]+\]\((?:[^()\s]|\([^()\s]*\))+\)|<https?:\/\/[^\s<>]+>|https?:\/\/(?:[^\s<>()]|\([^\s<>()]*\))*(?:[^\s<>().,;:!?'"]|\([^\s<>()]*\)))/
-const link = (href: string, words: ReactNode, key: number) => (
-  <a key={key} href={href} target="_blank" rel="noopener noreferrer">
+// A [words](url "title") link may carry a quoted title after its address, shown as the link's tooltip.
+// A [words](url) or ![alt](url) part: its words, its address, then its title if any.
+export const MD_LINK = /^!?\[([^\]]*)\]\(((?:[^()\s]|\([^()\s]*\))+)(?: +"([^"\n]*)")?\)$/
+export const MARK = /(\\[!-\/:-@\[-`{-~]|\*\*[^*]+\*\*|(?<![\w*])\*[^*\s](?:[^*\n]*[^*\s])?\*(?![\w*])|(?<!\w)_[^_\s](?:[^_\n]*[^_\s])?_(?!\w)|(?<![\w~])~~[^~\s](?:[^~\n]*[^~\s])?~~(?![\w~])|`[^`]+`|!\[[^\]\n]*\]\((?:[^()\s]|\([^()\s]*\))+(?: +"[^"\n]*")?\)|\[[^\]\n]+\]\((?:[^()\s]|\([^()\s]*\))+(?: +"[^"\n]*")?\)|<https?:\/\/[^\s<>]+>|https?:\/\/(?:[^\s<>()]|\([^\s<>()]*\))*(?:[^\s<>().,;:!?'"]|\([^\s<>()]*\)))/
+const link = (href: string, words: ReactNode, key: number, title?: string) => (
+  <a key={key} href={href} title={title || undefined} target="_blank" rel="noopener noreferrer">
     {words}
   </a>
 )
@@ -115,7 +116,7 @@ function Inline({text, inLink = false}: {text: string; inLink?: boolean}) {
         if (j % 2 && /^([*_]).+\1$/.test(part)) return <em key={j}><Inline text={part.slice(1, -1)} inLink={inLink} /></em>
         if (inLink) return <Fragment key={j}>{part}</Fragment>
         const md = MD_LINK.exec(part)
-        if (md && web(md[2])) return link(md[2], md[1] ? <Inline text={md[1]} inLink /> : 'image', j)
+        if (md && web(md[2])) return link(md[2], md[1] ? <Inline text={md[1]} inLink /> : 'image', j, md[3])
         if (!md && web(part)) return link(part, part, j)
         return <Fragment key={j}>{part}</Fragment>
       })}
