@@ -309,6 +309,7 @@ import { computerWaiting } from './lib/computer-waiting.mjs';
 import { statusHidden } from './lib/status-hidden.mjs';
 import { suggestedHide } from './lib/suggested-hide.mjs';
 import { pickerAnchor } from './lib/picker-anchor.mjs';
+import { composerMenuAnchor } from './lib/composer-menu-anchor.mjs';
 import { suggestedRoutine } from './lib/suggested-routine.mjs';
 import { replyNotify } from './lib/reply-notify.mjs';
 import { settingsNotify } from './lib/settings-notify.mjs';
@@ -4130,6 +4131,9 @@ else {
 
   console.log('Behaviour · the Voice dialog and the Language list open 4 above their rows, also after Hide on Suggested (the oracle scene, then the live page)');
   if (want('picker-anchor')) await retry(() => pickerAnchor({ check, precondition, ev, open, base, click, key, wait, until, stub, host, freshStore }));
+
+  console.log('Behaviour · the composer\'s + menu opens over the + pressed: at 1600 x 900 and in the picture viewer (gate scenes; control: the held capture)');
+  if (want('composer-menu-anchor')) await retry(() => composerMenuAnchor({ check, precondition, ev, open, base, click, key, wait, until, page }));
 }
 
 console.log('Behaviour · the bot-record queue on its own (the app\'s bots.ts in this Node process, task-2ad4f1be48ff7f4d)');
