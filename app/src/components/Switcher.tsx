@@ -3,6 +3,8 @@
 // and accents aside (matchWords, as Library and Connect apps: 'zoe' finds Zoë); Up and Down move the
 // highlighted row; Enter opens that bot as a tile press does; Escape or a press outside
 // closes it and gives the focus back. ⌘ and a digit stop at 9, so this is how the 14th bot is reached.
+// It opens on `last`, the bot open before this one (Shell.tsx lastBot), so ⌘K then Enter goes back to
+// it; with no pick since the load, or that bot not listed, on the first row.
 import {useEffect, useRef, useState} from 'react'
 import type {SceneBot} from './Shell'
 import {arrange, useRailOrder} from '../chat/railOrder'
@@ -11,10 +13,11 @@ import {matchWords} from './overlays/data'
 // Not while a dialog, menu or list is open (as Rail.tsx's ⌘ and a digit).
 const BLOCKED = '[role=dialog]:not(.preview), [role=menu], [role=listbox]'
 
-export function Switcher({bots, names, onPick}: {bots: SceneBot[]; names: Record<string, string>; onPick: (id: string) => void}) {
+export function Switcher({bots, names, last, onPick}: {bots: SceneBot[]; names: Record<string, string>; last?: string; onPick: (id: string) => void}) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const [at, setAt] = useState(0)
+  // The highlighted row; null until the box is typed in or moved in, which means `last`'s row.
+  const [at, setAt] = useState<number | null>(null)
   const from = useRef<HTMLElement | null>(null)
   const list = useRef<HTMLDivElement>(null)
   // The pinned bots as the rail orders them (Option+Up/Down or a drag, chat/railOrder.ts).
@@ -26,7 +29,7 @@ export function Switcher({bots, names, onPick}: {bots: SceneBot[]; names: Record
       e.preventDefault()
       from.current = document.activeElement as HTMLElement | null
       setQuery('')
-      setAt(0)
+      setAt(null)
       setOpen(true)
     }
     window.addEventListener('keydown', down)
@@ -44,7 +47,7 @@ export function Switcher({bots, names, onPick}: {bots: SceneBot[]; names: Record
   const ordered = [...bots.filter((b) => b.main), ...arrange(bots.filter((b) => !b.main), kept)].map((b) => ({id: b.id, name: names[b.id] ?? b.name}))
   const holds = matchWords(query)
   const rows = ordered.filter((b) => holds([b.name]))
-  const lit = Math.min(at, rows.length - 1)
+  const lit = at === null ? (rows.length ? Math.max(0, rows.findIndex((b) => b.id === last)) : -1) : Math.min(at, rows.length - 1)
   const close = () => {
     setOpen(false)
     from.current?.focus()
