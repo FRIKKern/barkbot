@@ -672,6 +672,8 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
           role="textbox"
           aria-label="Prompt"
           aria-multiline="true"
+          // Typed Arabic runs right to left from the right edge; English stays left to right.
+          dir="auto"
           contentEditable
           suppressContentEditableWarning
           spellCheck={spellCheck === false ? false : undefined}

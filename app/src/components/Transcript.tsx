@@ -302,7 +302,7 @@ function TableBox({head, rows, children}: {head: string[]; rows: string[][]; chi
 // (not an input: the bot's list is not the person's to tick).
 function ListView({list}: {list: List}) {
   const items = list.items.map((t, j) => (
-    <li key={j} className={t.done === undefined ? undefined : 'task'}>
+    <li key={j} dir="auto" className={t.done === undefined ? undefined : 'task'}>
       {t.done !== undefined && <span className="task-box" role="img" aria-label={t.done ? 'Done' : 'Not done'} data-done={t.done || undefined} />}
       <Inline text={t.text} />
       {t.lists.map((l, k) => (l.kind === 'pre' ? <CodeBlock key={k} text={l.text} lang={l.lang} /> : <ListView key={k} list={l} />))}
@@ -314,16 +314,17 @@ function ListView({list}: {list: List}) {
 // A reply's paragraphs, headings, rules, quotes, lists, tables and code blocks, with its marks. Your own message stays as typed.
 // A quote's lines are read the same way, so a list, code block, heading or quote inside it shows formatted.
 // A gate scene holds only paragraphs, so its heights still fall one to a paragraph.
+// Each paragraph, heading and list item takes its direction from its own words (dir=auto), so an Arabic one reads right to left.
 function Rich({text, heights}: {text: string; heights?: number[]}) {
   return (
     <>
       {blocks(text).map((b, i) =>
         b.kind === 'p' ? (
-          <p key={i} style={heightStyle(heights?.[i])}>
+          <p key={i} dir="auto" style={heightStyle(heights?.[i])}>
             <Inline text={b.text} />
           </p>
         ) : b.kind === 'h' ? (
-          createElement(`h${b.level}`, {key: i}, <Inline text={b.text} />)
+          createElement(`h${b.level}`, {key: i, dir: 'auto'}, <Inline text={b.text} />)
         ) : b.kind === 'hr' ? (
           <hr key={i} />
         ) : b.kind === 'quote' ? (

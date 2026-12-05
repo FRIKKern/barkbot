@@ -118,7 +118,7 @@ export function Preview({box, name, line, looks, when, working, waiting}: {box: 
             <span className="preview-name">{name}</span>
             {ago && <span className="preview-when">{ago}</span>}
           </div>
-          <span className="preview-line">{waiting ? 'Waiting for you' : working ? 'Working...' : line}</span>
+          <span className="preview-line" dir="auto">{waiting ? 'Waiting for you' : working ? 'Working...' : line}</span>
         </div>
       </div>
     </div>,
