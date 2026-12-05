@@ -63,6 +63,28 @@ export async function longTranscript({ check, precondition, ev, open, base, unti
     } catch (e) { console.log('DIAG trace failed ' + e); }
     console.log('DIAG loaf: ' + JSON.stringify(await ev(() => window.__loaf)));
     const landed = await ev((w) => ({ bubbles: document.querySelectorAll('.bubble').length, last: [...document.querySelectorAll('.bubble-user')].at(-1)?.textContent.includes(w) ?? false, long: window.__long }), WORDS);
+    // DIAGNOSTIC: forced layout of one appended row, by variant, in this 2,000-row DOM (median of 7, ms).
+    console.log('DIAG bench: ' + JSON.stringify(await ev(() => {
+      const box = document.querySelector('.transcript'), col = box.querySelector('.column');
+      const css = document.createElement('style'); document.head.appendChild(css);
+      const run = () => { const out = []; for (let k = 0; k < 7; k++) { const d = document.createElement('div'); d.className = 'turn turn-user'; d.innerHTML = '<div class="bubble bubble-user"><div class="bubble-text">x</div></div>'; void box.scrollHeight; const t = performance.now(); col.appendChild(d); void box.scrollHeight; out.push(performance.now() - t); d.remove(); void box.scrollHeight; } out.sort((a, b) => a - b); return Math.round(out[3] * 10) / 10; };
+      const res = {};
+      const v = (name, rules) => { css.textContent = rules; void box.scrollHeight; res[name] = run(); };
+      const NOCV = '.turn.far{content-visibility:visible!important}';
+      v('A cv far (this branch)', '');
+      v('B none', NOCV);
+      v('C block column', NOCV + '.transcript .column{display:block!important}');
+      v('D turn contain layout', NOCV + '.transcript .turn{contain:layout style}');
+      v('E turn contain content', NOCV + '.transcript .turn{contain:content}');
+      v('H bubble-text contain content', NOCV + '.transcript .bubble-text{contain:content}');
+      // Chunks of 100 children, each its own flex column (moves React's nodes: last, the page is done after).
+      const kids = [...col.children]; const chunks = [];
+      for (let i = 0; i < kids.length - 100; i += 100) { const c = document.createElement('div'); c.className = 'chunk'; col.insertBefore(c, kids[i]); kids.slice(i, Math.min(i + 100, kids.length - 100)).forEach((k) => c.appendChild(k)); chunks.push(c); }
+      v('F chunks flex', NOCV + '.chunk{display:flex;flex-direction:column}');
+      v('G chunks flex contain layout', NOCV + '.chunk{display:flex;flex-direction:column;contain:layout style}');
+      v('I chunks block', NOCV + '.chunk{display:block}');
+      return res;
+    })));
     const sent = stub.sent.slice(s0).map((m) => m.content);
     check(`2,000 rows, a message sent: it lands (drawn and taken by the stand-in) with no task over ${LIMIT} ms`,
       landed.last && landed.bubbles > ROWS && sent.includes(WORDS) && Array.isArray(landed.long) && landed.long.every((d) => d <= LIMIT), { landed, sent });
