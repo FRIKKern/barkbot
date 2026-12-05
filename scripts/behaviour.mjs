@@ -126,6 +126,7 @@ import { botMute } from './lib/bot-mute.mjs';
 import { awayCard } from './lib/away-card.mjs';
 import { awayCardStale } from './lib/away-card-stale.mjs';
 import { awayDismissFocus } from './lib/away-dismiss-focus.mjs';
+import { escapeFields } from './lib/escape-fields.mjs';
 import { notifySameName } from './lib/notify-same-name.mjs';
 import { previewEdge } from './lib/preview-edge.mjs';
 import { botLooks } from './lib/bot-looks.mjs';
@@ -1682,6 +1683,8 @@ else {
   if (want('away-card-stale')) await retry(() => awayCardStale({ check, precondition, ev, open, base, until, wait, live, flip, stub, main: { name: 'BarkBot' }, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Bea replies while away, Tab to Dismiss and Enter, then the same with Escape: the card goes and the focus is in Prompt (away-dismiss-focus.mjs).
   if (want('away-dismiss-focus')) await retry(() => awayDismissFocus({ check, precondition, ev, open, base, until, wait, live, flip, page, key, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB } }));
+  // Bea replies while away: Escape in the Library search closes only the search, the card stays; with the find bar open it keeps the bar; Dismiss, the find field and Prompt still close them (escape-fields.mjs).
+  if (want('escape-fields')) await retry(() => escapeFields({ check, precondition, ev, open, base, until, wait, live, flip, page, key, type, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB } }));
   // Eight bots, Bea last, at 1040x560: her card stays 8 inside the window's bottom; Ada's, on the second tile, is centred on it (preview-edge.mjs).
   const pairKept = stub.prefs.get('barkbot.bots'), PLAIN = [1, 2, 3, 4, 5].map((i) => `c0000000-0000-4000-8000-00000000000${i}`);
   PLAIN.forEach((id, i) => stub.prefs.set(`barkbot.bot.${id}`, rec(`Plain ${i + 1}`, HOST_ID, null)));

@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from 'react'
 import type {BotState} from '../chat/useConversation'
 import type {ChatBot} from '../chat/api'
 import {Face} from './parts'
+import {takeEscape} from './takeEscape'
 
 /** How long BarkBot must be hidden or without focus before coming back shows the card. */
 export const AWAY_MS = 2 * 60 * 1000
@@ -83,18 +84,16 @@ export function Away({bots, states, open, previews, onOpen}: {bots: ChatBot[]; s
   const rows = bots.filter((b) => card[b.id] && b.id !== open)
   const showing = rows.length > 0
   // Escape closes the card first (taken, so the details panel stays as it is), unless a menu,
-  // picker or dialog is up: that Escape is theirs.
+  // picker or dialog is up, or a field outside the card takes it (takeEscape.ts).
   useEffect(() => {
     if (!showing) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
-      if (document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
-      e.preventDefault()
-      handOff(box.current)
-      setCard({})
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
+    return takeEscape(
+      () => box.current,
+      () => {
+        handOff(box.current)
+        setCard({})
+      },
+    )
   }, [showing])
   if (!showing) return null
   return (
