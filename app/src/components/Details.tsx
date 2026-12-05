@@ -408,7 +408,7 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
               return (
                 <Section title="Open work">
                   {shown.map((w) => (
-                    <Row key={w.key} icon={<Icon d={w.kind === 'commit' ? 'M1.5 8h4M10.5 8h4M5.5 8a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0' : 'M4.5 3v10M11.5 9v4M4.5 3a1.5 1.5 0 1 1 0 .01M11.5 9V6a2 2 0 0 0-2-2H7'} />} label={w.label} href={w.href} />
+                    <Row key={w.key} icon={<Icon d={w.kind === 'commit' ? 'M1.5 8h4M10.5 8h4M5.5 8a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0' : 'M4.5 3v10M11.5 9v4M4.5 3a1.5 1.5 0 1 1 0 .01M11.5 9V6a2 2 0 0 0-2-2H7'} />} label={w.label} href={w.href} after={<ShowIn name={w.label} bubble={w.bubble} />} />
                   ))}
                   {work.length > 5 && (
                     <li>
@@ -430,7 +430,7 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
   )
 }
 
-// A Library item's second button: the message the item came with, shown in the transcript (reveal.ts).
+// A Library item's or Open work row's second button: the message it came with, shown in the transcript (reveal.ts).
 function ShowIn({name, bubble}: {name: string; bubble: string}) {
   return (
     <button className="library-show" aria-label={`Show ${name} in conversation`} title="Show in conversation" onClick={() => reveal(bubble)}>
