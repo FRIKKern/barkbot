@@ -62,3 +62,5 @@
 .play .icon { width: 14px; height: 14px; fill: currentColor; }
 /* Playing (not measured on the oracle): filled in ink with a square stop mark; a press stops it. */
 .play[aria-pressed='true'] { background: var(--ink); color: var(--bg-raised); }
+/* No speech in this browser (not on the oracle): each Play is dimmed, off, and says why. */
+.play[aria-disabled='true'] { opacity: 0.4; cursor: default; }
