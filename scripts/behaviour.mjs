@@ -26,6 +26,7 @@ import { cmdHints, cmdHintsTen } from './lib/cmd-hints.mjs';
 import { cmdSwitch } from './lib/cmd-switch.mjs';
 import { botSwitcher } from './lib/bot-switcher.mjs';
 import { switcherWords } from './lib/switcher-words.mjs';
+import { switcherPrevious } from './lib/switcher-previous.mjs';
 import { newBotSameName } from './lib/new-bot-same-name.mjs';
 import { newBotFreshLooks } from './lib/new-bot-fresh-looks.mjs';
 import { railNewTab } from './lib/rail-new-tab.mjs';
@@ -1683,6 +1684,8 @@ else {
   stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, name: 'Zoë Review' });
   if (want('switcher-words')) await retry(() => switcherWords({ check, precondition, ev, open, base, until, wait, page, first: { name: 'Ada', id: ADA }, second: { name: 'Zoë Review', id: BEA } }));
   stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
+  // Load on Ada: ⌘K highlights BarkBot; a press on Bea's tile, then ⌘K highlights Ada and Enter opens her; one more ⌘K highlights Bea (switcher-previous.mjs).
+  if (want('switcher-previous')) await retry(() => switcherPrevious({ check, precondition, ev, open, base, until, wait, page, mainName: 'BarkBot', first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // A Command-click, a Ctrl-click or a middle click on Bea's tile from Ada's page opens one new tab for her ?bot=, and Ada stays here; a plain click picks Bea (rail-new-tab.mjs).
   if (want('rail-new-tab')) await retry(() => railNewTab({ check, precondition, ev, open, base, until, wait, page, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // A right-click on Bea's tile opens her menu (Open, Open in new tab, Copy link to this bot, Rename); Copy link copies her ?bot= address, Rename opens her with Bot name focused, Escape gives the tile back; not on the transcript (tile-menu.mjs).

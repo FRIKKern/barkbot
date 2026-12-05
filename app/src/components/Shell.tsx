@@ -89,6 +89,10 @@ let keptPanel: boolean | undefined
 // the focus. Kept here, as keptPanel is, across the remount of a pick.
 let renameNext: string | undefined
 
+// The bot open before the one open now, set on each pick that changes bot (tile, ⌘ and a digit, Go to
+// bot, Rename): Go to bot opens on it (Switcher.tsx). Kept here across the remount of a pick.
+let lastBot: string | undefined
+
 // The details panel's width (--details), dragged on its left edge (Details.tsx): 280 to 560, 320 at
 // first. The live page (`keepWidth`) keeps it in this browser and reads it back on load; a gate
 // scene keeps none, so every captured state stays 320. keptWidth carries it across a pick's remount.
@@ -304,6 +308,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   }, [])
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
   const pick = (id: string) => {
+    if (id !== active && active) lastBot = active
     setRailOpen(false)
     setPicked(id)
     onPickBot?.(id)
@@ -397,7 +402,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
         }} />
         {viewing && <Viewer key={`${viewing.ids.join()} ${viewing.at}`} viewing={viewing} onClose={closeViewer} onSend={onSendAbout} />}
         {/* ⌘K: Go to bot, a pick by typed name (Switcher.tsx). */}
-        <Switcher bots={scene.bots} names={names} onPick={pick} />
+        <Switcher bots={scene.bots} names={names} last={lastBot} onPick={pick} />
       </div>
     </OpenViewer.Provider>
   )
