@@ -9,7 +9,7 @@ All eight slices are phase 1, **recreate** ([0005](decisions/0005-recreate-first
 | S0 | Harness | 1:1 becomes a number | — |
 | S1 | Talk | A BarkBot you can talk to | J01 |
 | S2 | Frame | It looks like the real thing | J02 J03 J04 |
-| S3 | Control | Trusted with long work | J05 J06 |
+| S3 | Control | Trusted with long work | J06 |
 | S4 | Things | It shows its work | J07 J08 J09 |
 | S5 | Ask | It asks before it acts | J10 J11 J13 |
 | S6 | Own computer | It works while you are away | J01 J05 J06 |
