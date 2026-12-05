@@ -140,8 +140,9 @@ const RULE = /^\s*\|(\s*:?-+:?\s*\|)+\s*$/
 // A "# " to "###### " line is a heading (seven marks stay text); a line of only --- or *** is a rule.
 const HEAD = /^\s*(#{1,6}) +(.*?)\s*$/
 const HR = /^\s*(-{3,}|\*{3,})\s*$/
-// A run of "> " lines (or a bare ">") is one quote, its lines kept without the marks; a ">" mid-line stays text.
-const QUOTE = /^\s*>(?: (.*))?$/
+// A run of ">" lines is one quote, each line losing one ">" and the space after it (">text" too);
+// ">> inner" keeps "> inner", a quote in the quote. A ">" mid-line stays text.
+const QUOTE = /^\s*> ?(.*)$/
 // A row parts at its pipes, but not at one inside a `code` span or after a backslash; "\|" shows as "|".
 const PIECE = /(`+).+?\1(?!`)|\\.|[^|]|\|/g
 const cells = (line: string) => {
@@ -189,7 +190,7 @@ export function blocks(text: string): Block[] {
       out.push({kind: 'hr'})
     } else if (kind === 'quote') {
       const quoted: string[] = []
-      for (; i < lines.length && QUOTE.test(lines[i]); i++) quoted.push(QUOTE.exec(lines[i])![1] ?? '')
+      for (; i < lines.length && QUOTE.test(lines[i]); i++) quoted.push(QUOTE.exec(lines[i])![1])
       out.push({kind: 'quote', text: quoted.join('\n')})
       i--
     } else if (kind === 'pre') {
