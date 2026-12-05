@@ -12,13 +12,22 @@ export const daysBack = (d: Date, now: Date): number => {
   return Math.round((b - a) / DAY_MS) // round: a day across a clock change is 23 or 25 h
 }
 
+// Each format is made once: a toLocale*String call makes a new one every time, and the Turns card
+// reads a day and a clock for every message on each change (2,000 rows: scripts/lib/long-transcript.mjs).
+// The same words as toLocale*String with these options; a time that cannot be read is "Invalid Date" as there.
+const said = (f: Intl.DateTimeFormat) => (d: Date) => (Number.isFinite(d.getTime()) ? f.format(d) : 'Invalid Date')
+const weekday = said(new Intl.DateTimeFormat('en-US', {weekday: 'long'}))
+const monthDay = said(new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeric'}))
+const monthDayYear = said(new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeric', year: 'numeric'}))
+/** The clock of a time, "9:05 AM" (toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'})). */
+export const clockOf = said(new Intl.DateTimeFormat('en-US', {hour: 'numeric', minute: '2-digit'}))
+
 export const dayWord = (d: Date, now: Date): string => {
   const back = daysBack(d, now)
   if (back === 0) return 'Today'
   if (back === 1) return 'Yesterday'
-  if (back > 1 && back <= 6) return d.toLocaleDateString('en-US', {weekday: 'long'})
-  const year = d.getFullYear() !== now.getFullYear() ? {year: 'numeric' as const} : {}
-  return d.toLocaleDateString('en-US', {month: 'short', day: 'numeric', ...year})
+  if (back > 1 && back <= 6) return weekday(d)
+  return d.getFullYear() !== now.getFullYear() ? monthDayYear(d) : monthDay(d)
 }
 
 // How long ago a bot's last message was written, for its hover preview: "now" under a minute,
