@@ -290,6 +290,7 @@ import { libraryCount } from './lib/library-count.mjs';
 import { librarySeenReload } from './lib/library-seen-reload.mjs';
 import { libraryZip } from './lib/library-zip.mjs';
 import { libraryZipFilter } from './lib/library-zip-filter.mjs';
+import { libraryZipFocus } from './lib/library-zip-focus.mjs';
 import { libraryArrows } from './lib/library-arrows.mjs';
 import { libraryReveal } from './lib/library-reveal.mjs';
 import { revealPhone } from './lib/reveal-phone.mjs';
@@ -2393,6 +2394,7 @@ else {
   if (want('library-seen-reload')) await retry(() => librarySeenReload({ check, precondition, ev, open, reload: reloadPage, base, until, stub, session: SESSION }));
   if (want('library-zip')) await retry(() => libraryZip({ check, precondition, ev, open, base, until, stub, session: SESSION }));
   if (want('library-zip-filter')) await retry(() => libraryZipFilter({ check, precondition, ev, open, base, until, stub, session: SESSION }));
+  if (want('library-zip-focus')) await retry(() => libraryZipFocus({ check, precondition, ev, open, base, until, wait, key, stub, session: SESSION }));
   if (want('library-arrows')) await retry(() => libraryArrows({ check, precondition, ev, open, base, until, stub, click, key, page, session: SESSION }));
   if (want('library-reveal')) await retry(() => libraryReveal({ check, precondition, ev, open, base, until, stub, page, session: SESSION }));
   if (want('reveal-phone')) await retry(() => revealPhone({ check, precondition, ev, open, base, until, stub, page, session: SESSION }));

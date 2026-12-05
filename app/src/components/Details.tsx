@@ -74,6 +74,8 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
   // At most AT_ONCE items are fetched at a time. A zip's sizes and offsets are 32-bit (zip.ts), so
   // once the sizes the route reports, or the bytes already held, would take the zip past ZIP_LIMIT,
   // the fetches stop, nothing is saved and the line says the Library is too large.
+  // While saving the button is aria-disabled, not disabled: a disabled button drops the keyboard
+  // focus to body. downloadAll ignores a press then, so no second save starts.
   const [saving, setSaving] = useState(false)
   const [zipNote, setZipNote] = useState<{bot: string; text: string} | null>(null)
   const listed = libraryItems(bubbles)
@@ -200,7 +202,7 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
           </button>
         )}
         {library && !searching && keepable.length > 0 && (
-          <button className="close lib-download" aria-label="Download all" aria-busy={saving || undefined} disabled={saving} onClick={downloadAll}>
+          <button className="close lib-download" aria-label="Download all" aria-busy={saving || undefined} aria-disabled={saving || undefined} onClick={downloadAll}>
             <Icon d="M8 2.5v8M4.5 7l3.5 3.5L11.5 7M3 13.5h10" />
           </button>
         )}
