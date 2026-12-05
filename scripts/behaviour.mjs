@@ -304,6 +304,7 @@ import { turnsToolNames } from './lib/turns-tool-names.mjs';
 import { streamReopen } from './lib/stream-reopen.mjs';
 import { streamReconnecting } from './lib/stream-reconnecting.mjs';
 import { reconnectMidReply } from './lib/reconnect-mid-reply.mjs';
+import { sendOrder } from './lib/send-order.mjs';
 import { askGoneAfterDrop } from './lib/ask-gone-after-drop.mjs';
 import { streamNotEvents } from './lib/stream-not-events.mjs';
 import { streamRetry } from './lib/stream-retry.mjs';
@@ -2451,6 +2452,10 @@ else {
   // A stream that drops in the middle of a reply and opens again: the reply lands once and whole (lib/reconnect-mid-reply.mjs).
   console.log('Behaviour · a reply whose stream dropped part way lands once and whole (the live page, against the stand-in Barkpark)');
   if (want('reconnect-mid-reply')) await retry(() => reconnectMidReply({ check, ev, open, base, say, until, wait, stub }));
+
+  // Your message stays above the reply when the send's 202 comes after the reply (lib/send-order.mjs).
+  console.log("Behaviour · your message sits above the bot's reply whenever the send is answered (the live page, against the stand-in Barkpark)");
+  if (want('send-order')) await retry(() => sendOrder({ check, precondition, ev, open, base, page, key, say, until, wait, stub }));
 
   // An ask answered elsewhere while the stream was down goes once it opens again (lib/ask-gone-after-drop.mjs).
   console.log('Behaviour · an ask answered while the stream was down goes when it opens again (the live page, against the stand-in Barkpark)');

@@ -615,7 +615,7 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
                 // On the live page a written message has Copy (a reply also Quote), shown on hover or focus;
                 // tabIndex -1 lets a tap on a touch screen focus the row to show them (MessageActions.tsx).
                 <div role="article" data-key={attached ? undefined : b.key} tabIndex={live && b.text.trim() ? -1 : undefined} className={`turn turn-${b.role}${attached ? '' : change}${joins(bubbles[i - 1], b) && !attached ? ' group-prev' : ''}${joins(bubbles[i + 1], b) && !hasAttachments(bubbles[i + 1]) ? ' group-next' : ''}${live && b.text.trim() ? ' has-actions' : ''}`}>
-                  <div role="article" className={`bubble bubble-${b.role}`} data-role={b.role}>
+                  <div role="article" className={`bubble bubble-${b.role}`} data-role={b.role} data-sending={b.sending ? '' : undefined}>
                     <span className="sr-only">{b.role === 'user' ? 'You' : bot}</span>
                     <div className="bubble-text">
                       {b.role === 'assistant' ? <Rich text={b.text} heights={b.heights} /> : <OwnText text={b.text} style={heightStyle(b.heights?.[0])} />}
