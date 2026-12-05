@@ -1,6 +1,6 @@
 // The conversation: a time row, the bubbles, and the working line, pinned to the bottom while
 // anything lands (measured on the oracle: 0 pt from the bottom on every frame).
-import {createElement, Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode} from 'react'
+import {createElement, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode} from 'react'
 import type {Answers, Ask, Bubble, Working} from '../chat/useConversation'
 import {filler} from '../chat/turn'
 import {dayWord} from '../chat/when'
@@ -433,6 +433,8 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
   m.key = m.seen === null ? null : (m.key ?? firstUnseen(bubbles, m.seen, m.at, m.watched))
   const latest = useRef(bubbles)
   latest.current = bubbles
+  // Each bubble by its key, so a scroll event names its top bubble without searching them all.
+  const byKey = useMemo(() => new Map(bubbles.map((b) => [b.key, b] as const)), [bubbles])
   // Opening pinned to the end, but never past the New line: when the new replies are taller than
   // the window, the line sits at the top (where the first row sits scrolled to the top) instead.
   const keepLine = (el: HTMLDivElement) => {
@@ -601,7 +603,7 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
       if (live && place && !restore.current) {
         const t = end ? null : topOf(el)
         const named = (key: string) => {
-          const b = latest.current.find((x) => x.key === key)
+          const b = byKey.get(key)
           return b ? keyOf(b) : key
         }
         keep(place, t && {...t, key: named(t.key), last: seen.current && named(seen.current)})
