@@ -123,13 +123,15 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   }, [scale])
   const steps = useRef(stepTo)
   steps.current = stepTo
-  // Command+scroll and a pinch: not passive, so the page's own zoom does not take the pinch.
+  // Command+scroll and a pinch: not passive, so the page's own zoom does not take the pinch. While
+  // marking up they zoom nothing: the canvas is placed on the fitted picture, and strokes must land on it.
   useEffect(() => {
     const stage = stageRef.current
     if (!stage) return
     const wheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return
       e.preventDefault()
+      if (markingNow.current) return
       const d = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY
       steps.current((was) => was * Math.exp(-d / 100), {x: e.clientX, y: e.clientY})
     }
