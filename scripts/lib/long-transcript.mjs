@@ -13,6 +13,8 @@ const T0 = Date.parse('2026-11-20T08:00:00Z');
 
 // Watches long tasks from the page's first script, so the load's own tasks are read too.
 const WATCH = `window.__long = []; try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push(Math.round(e.duration)); }).observe({ type: 'longtask', buffered: true }); } catch {}`;
+// DIAGNOSTIC (not for merge): long animation frames with their phases and scripts.
+const LOAF = `window.__loaf = []; try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__loaf.push({ d: Math.round(e.duration), block: Math.round(e.blockingDuration), render: Math.round(e.renderStart ? e.startTime + e.duration - e.renderStart : 0), layout: Math.round(e.styleAndLayoutStart ? e.startTime + e.duration - e.styleAndLayoutStart : 0), scripts: e.scripts.map((x) => ({ inv: x.invoker, fn: x.sourceFunctionName, src: (x.sourceURL || '').split('/').pop(), d: Math.round(x.duration), layout: Math.round(x.forcedStyleAndLayoutDuration) })).filter((x) => x.d > 2) }); }).observe({ type: 'long-animation-frame', buffered: true }); } catch {}`;
 
 export async function longTranscript({ check, precondition, ev, open, base, until, wait, stub, page, key }) {
   stub.fleet = null;
@@ -26,7 +28,7 @@ export async function longTranscript({ check, precondition, ev, open, base, unti
       : `Question ${i + 1}: how would this read at https://example.com/${i + 1}?`,
   }));
   await page.send('Page.enable'); // without it the watch never runs on the new page (turn-live.mjs)
-  const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source: WATCH });
+  const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source: WATCH + LOAF });
   try {
     await open(`${base}/`);
     await until(async () => (await ev(() => document.querySelectorAll('.bubble').length)) >= ROWS && stub.streams.length > 0, 60000, 'the 2,000 stored rows').catch(() => {});
@@ -41,10 +43,18 @@ export async function longTranscript({ check, precondition, ev, open, base, unti
     await page.send('Input.insertText', { text: WORDS });
     await wait(500);
     const s0 = stub.sent.length;
-    await ev(() => { window.__long = []; });
+    await ev(() => { window.__long = []; window.__loaf = []; });
+    await page.send('Profiler.enable'); await page.send('Profiler.setSamplingInterval', { interval: 250 }); await page.send('Profiler.start');
     await key('Enter');
     await until(async () => stub.sent.length > s0 && (await ev(() => document.querySelectorAll('.bubble').length)) > ROWS, 10000, 'the message to land').catch(() => {});
     await wait(1500);
+    try {
+      const { profile } = await page.send('Profiler.stop');
+      const self = new Map(), byId = new Map(profile.nodes.map((n) => [n.id, n]));
+      profile.samples.forEach((id, i) => { const n = byId.get(id); const f = n.callFrame; const k = `${f.functionName || '(anon)'} ${(f.url || '').split('/').pop().split('?')[0]}:${f.lineNumber + 1}`; self.set(k, (self.get(k) ?? 0) + (profile.timeDeltas[i] ?? 0) / 1000); });
+      console.log('DIAG self ms: ' + JSON.stringify([...self].filter(([k]) => !/^\(idle\)/.test(k)).sort((a, b) => b[1] - a[1]).slice(0, 30).map(([k, v]) => [k, Math.round(v * 10) / 10])));
+    } catch (e) { console.log('DIAG profile failed ' + e); }
+    console.log('DIAG loaf: ' + JSON.stringify(await ev(() => window.__loaf)));
     const landed = await ev((w) => ({ bubbles: document.querySelectorAll('.bubble').length, last: [...document.querySelectorAll('.bubble-user')].at(-1)?.textContent.includes(w) ?? false, long: window.__long }), WORDS);
     const sent = stub.sent.slice(s0).map((m) => m.content);
     check(`2,000 rows, a message sent: it lands (drawn and taken by the stand-in) with no task over ${LIMIT} ms`,
