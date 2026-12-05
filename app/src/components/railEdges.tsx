@@ -4,6 +4,8 @@
 // every unread tile is in sight. Only the list moves, as for the open bot's tile (Rail.tsx Tile).
 // A bot stopped on a question (its tile's .rail-waiting mark) counts too, and outranks a dot: that
 // side's pill then says Waiting above or Waiting below, since that bot can do nothing until answered.
+// The press also puts the focus on that tile: the pill goes once it is in sight, and the focus on it
+// would fall to the page. The rail's one Tab stop stays the open bot's, as after Up and Down (Rail.tsx).
 import {useEffect, useState, type RefObject} from 'react'
 
 // Each side: no pill, an Unread pill, or a Waiting pill (some tile out of sight there is waiting).
@@ -18,7 +20,7 @@ const past = (list: HTMLElement) => {
     .filter((t) => t.querySelector('.unread, .rail-waiting'))
     .map((t) => {
       const r = t.getBoundingClientRect()
-      return {r, waiting: !!t.querySelector('.rail-waiting'), by: r.top < box.top - 0.5 ? r.top - box.top : r.bottom > box.bottom + 0.5 ? r.bottom - box.bottom : 0}
+      return {t, r, waiting: !!t.querySelector('.rail-waiting'), by: r.top < box.top - 0.5 ? r.top - box.top : r.bottom > box.bottom + 0.5 ? r.bottom - box.bottom : 0}
     })
 }
 const side = (out: ReturnType<typeof past>): Side => (out.some((x) => x.waiting) ? 'Waiting' : out.length ? 'Unread' : '')
@@ -60,6 +62,7 @@ export function RailEdges({list, unread, waiting, bots}: {list: RefObject<HTMLDi
     if (!near) return
     if (down) l.scrollTop += Math.min(near.r.bottom - box.bottom, near.r.top - box.top)
     else l.scrollTop -= box.top - near.r.top
+    near.t.focus({preventScroll: true})
   }
 
   return (
