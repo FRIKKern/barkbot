@@ -443,6 +443,27 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
     if (!live || !place) return
     markSeen(place, bubbles)
   }, [bubbles, live, place])
+  // The day words of the time rows (timeOf) read the clock at render: a page left open past midnight
+  // draws them again then ("Today" turns "Yesterday"), and when its tab comes back, since a sleeping
+  // computer's timer fires late. The state is the local day, so a same-day return draws nothing.
+  const [, setDay] = useState(() => new Date().toDateString())
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const redraw = () => {
+      const now = new Date()
+      setDay(now.toDateString())
+      clearTimeout(timer)
+      const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+      timer = setTimeout(redraw, next.getTime() - now.getTime() + 1000)
+    }
+    const back = () => document.visibilityState === 'visible' && redraw()
+    redraw()
+    document.addEventListener('visibilitychange', back)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', back)
+    }
+  }, [])
   useEffect(() => {
     if (!live || !place) return
     const shown = () => markSeen(place, latest.current)
