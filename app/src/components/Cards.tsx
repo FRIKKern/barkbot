@@ -90,13 +90,19 @@ export function QuestionCard({id, bot, questions, locked, onChoose}: {id: string
   const answers = (p: Record<string, string[]>): Answers => Object.fromEntries(questions.map((q) => [q.question, q.multi ? p[q.question] ?? [] : (p[q.question] ?? [])[0]]))
   const missing = questions.filter((q) => (picked[q.question] ?? []).length === 0).length
   const complete = missing === 0
+  // Answering takes the pressed button away (the answered card replaces a one-question card, Send's
+  // fieldsets disable), so the focus moves to Prompt first instead of falling to the page.
+  const box = useRef<HTMLDivElement>(null)
+  const toPrompt = () => box.current?.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
   const send = () => {
     keepPicks(id, null)
+    if (onChoose) toPrompt()
     onChoose?.(answers(picked))
   }
   const press = (q: Question, label: string) => {
     if (direct) {
       setPicked({[q.question]: [label]})
+      if (onChoose) toPrompt()
       return onChoose?.({[q.question]: label})
     }
     setPicked((p) => {
@@ -130,7 +136,7 @@ export function QuestionCard({id, bot, questions, locked, onChoose}: {id: string
     return <AnsweredCard question={questions[0].question} letter={LETTERS[i] ?? '·'} label={chosen} />
   }
   return (
-    <div className="ask qcard" role="group" aria-label={`${bot} asks you something`}>
+    <div ref={box} className="ask qcard" role="group" aria-label={`${bot} asks you something`}>
       <section className="qcard-box">
         {questions.map((q) => (
           <fieldset className="ask-question" key={q.question} disabled={locked} aria-label={q.question} onKeyDown={letterKey(q)}>
