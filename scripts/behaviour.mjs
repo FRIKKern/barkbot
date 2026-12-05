@@ -289,6 +289,7 @@ import { libraryZip } from './lib/library-zip.mjs';
 import { libraryZipFilter } from './lib/library-zip-filter.mjs';
 import { libraryArrows } from './lib/library-arrows.mjs';
 import { libraryReveal } from './lib/library-reveal.mjs';
+import { revealPhone } from './lib/reveal-phone.mjs';
 import { libraryLinks } from './lib/library-links.mjs';
 import { libraryLinkParens } from './lib/library-link-parens.mjs';
 import { libraryLinksCode } from './lib/library-links-code.mjs';
@@ -2385,6 +2386,7 @@ else {
   if (want('library-zip-filter')) await retry(() => libraryZipFilter({ check, precondition, ev, open, base, until, stub, session: SESSION }));
   if (want('library-arrows')) await retry(() => libraryArrows({ check, precondition, ev, open, base, until, stub, click, key, page, session: SESSION }));
   if (want('library-reveal')) await retry(() => libraryReveal({ check, precondition, ev, open, base, until, stub, page, session: SESSION }));
+  if (want('reveal-phone')) await retry(() => revealPhone({ check, precondition, ev, open, base, until, stub, page, session: SESSION }));
   if (want('library-links')) await retry(() => libraryLinks({ check, precondition, ev, open, base, until, stub, click, page }));
   if (want('library-link-parens')) await retry(() => libraryLinkParens({ check, precondition, ev, open, base, until, stub }));
   if (want('library-links-code')) await retry(() => libraryLinksCode({ check, precondition, ev, open, base, until, stub }));

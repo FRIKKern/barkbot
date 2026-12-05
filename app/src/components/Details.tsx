@@ -17,7 +17,7 @@ import {linksIn} from '../chat/links'
 import {dayWord} from '../chat/when'
 import {matchWords} from './overlays/data'
 import {OpenViewer} from './Viewer'
-import {reveal} from './reveal'
+import {onReveal, reveal} from './reveal'
 import {Icon} from './Composer'
 import {Face, Pick, Row, Section, VoicePick, blankName, fit} from './parts'
 import {Tooltip, useHover} from './tips'
@@ -131,6 +131,15 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
     }
     setSaving(false)
   }
+  // On a phone (under 600) the open panel is a sheet over the conversation (styles/mobile.css), so
+  // Show in conversation and a Turns row close it: the marked row is in view, not behind the sheet.
+  useEffect(
+    () =>
+      onReveal(() => {
+        if (matchMedia('(max-width: 599.98px)').matches) onClose?.()
+      }),
+    [onClose],
+  )
   const searchButton = useRef<HTMLButtonElement>(null)
   const field = useRef<HTMLInputElement>(null)
   const back = useRef(false)
