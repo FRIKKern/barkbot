@@ -62,6 +62,13 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
   // Library's filter row: All, Pictures, Files or Links (KindFilter). Leaving the Library drops it, as
   // it drops the query; the tab's number stays the whole Library.
   const [kind, setKind] = useState<Kind>('all')
+  // The panel stays mounted across bots, so another bot's Library starts as a fresh one: All, no
+  // search, as leaving the tab does.
+  useEffect(() => {
+    setSearching(false)
+    setQuery('')
+    setKind('all')
+  }, [active])
   // Open work shows its five newest links; a last row opens the rest in place. Kept per bot, so
   // another bot's card starts folded.
   const [allWork, setAllWork] = useState<Record<string, boolean>>({})

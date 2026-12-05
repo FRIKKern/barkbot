@@ -44,6 +44,7 @@ import { askPicksKept } from './lib/ask-picks-kept.mjs';
 import { railDraft } from './lib/rail-draft.mjs';
 import { railDraftWaiting } from './lib/rail-draft-waiting.mjs';
 import { scrollKept } from './lib/scroll-kept.mjs';
+import { libraryBotSwitch } from './lib/library-bot-switch.mjs';
 import { scrollKeptLive } from './lib/scroll-kept-live.mjs';
 import { wordsReload } from './lib/words-reload.mjs';
 import { waitingReload } from './lib/waiting-reload.mjs';
@@ -1714,6 +1715,8 @@ else {
   if (want('rail-draft-waiting')) await retry(() => railDraftWaiting({ check, precondition, ev, open, base, until, wait, click, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // Ada's forty rows scrolled to the 10th, Bea picked and Ada again: the 10th is at the same top; left at its end, Ada opens at its end (scroll-kept.mjs).
   if (want('scroll-kept')) await retry(() => scrollKept({ check, precondition, ev, open, base, until, wait, click, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA } }));
+  // On Ada, Files and 'notes' searched, then Bea picked: her Library is on All with no search and lists her two pictures; control: Activity and back on Ada also resets (library-bot-switch.mjs).
+  if (want('library-bot-switch')) await retry(() => libraryBotSwitch({ check, precondition, ev, open, base, until, wait, page, click, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // A live reply on Ada scrolled 40 px into, Bea picked and Ada again: the same top, and a reply landing while scrolled up lights the dot; control: stored rows only (scroll-kept-live.mjs).
   if (want('scroll-kept-live')) await retry(() => scrollKeptLive({ check, precondition, ev, open, base, until, wait, click, stub, say, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA } }));
   // Words typed for Ada and not sent are in her Prompt after a reload; sent, a reload shows it empty (words-reload.mjs).
