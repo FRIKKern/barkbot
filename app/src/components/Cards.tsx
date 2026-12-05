@@ -5,12 +5,14 @@
 import {useContext, useEffect, useRef, useState, type KeyboardEvent} from 'react'
 import {OpenViewer} from './Viewer'
 import {TextFile} from './TextFile'
+import {Inline} from './Transcript'
 import type {Answers, Question} from '../chat/useConversation'
 import {keepPicks, readPicks} from '../chat/askPicks'
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
-/** The question in bold, over its choices (oracle-ask-choice: p 142, span 143). With `tag`, the bot's
+/** The question in bold, over its choices (oracle-ask-choice: p 142, span 143); its **bold** and `code`
+ *  show as in a reply (Transcript.tsx Inline), as do a choice's. With `tag`, the bot's
  *  short label for the question (AskUserQuestion's header, such as "Auth method") as a muted chip
  *  above it (not read on the oracle). */
 function Head({question, answered, tag}: {question: string; answered?: boolean; tag?: string | null}) {
@@ -18,7 +20,9 @@ function Head({question, answered, tag}: {question: string; answered?: boolean; 
     <div className="qcard-head">
       {tag && <p className="qcard-tag">{tag}</p>}
       <p className={`ask-what qcard-q${answered ? ' answered' : ''}`}>
-        <span>{question}</span>
+        <span>
+          <Inline text={question} />
+        </span>
       </p>
     </div>
   )
@@ -30,7 +34,9 @@ function Choice({letter, label, note, picked}: {letter: string; label: string; n
     <>
       <span className={`ask-letter${picked ? ' picked' : ''}`} aria-hidden="true">{letter}</span>
       <span className="ask-choice-text">
-        <span className="ask-label">{label}</span>
+        <span className="ask-label">
+          <Inline text={label} inLink />
+        </span>
         {note && <span className="ask-note">{note}</span>}
       </span>
     </>
