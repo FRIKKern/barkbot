@@ -4,7 +4,8 @@
 // `first`/`second` are two made bots ({name, id}); the second, with nothing kept, is as a new bot.
 // Control first: nothing kept, the second reads Helix 1.0x. Pick Luna at 1.3x on the first: the
 // second opens on Luna 1.3x. Pick Eve on the second: it reads Eve 1.3x and the first keeps Luna
-// 1.3x. Last, a default holding junk, or one that cannot be read, shows Helix 1.0x.
+// 1.3x, and still does once the default moves. Last, a default holding junk, or one that cannot be
+// read, shows Helix 1.0x.
 export async function voiceDefault({ check, precondition, ev, open, base, until, wait, page, stub, first, second }) {
   const DEFAULT = 'barkbot.voice.default';
   const keyOf = (b) => `barkbot.voice.${b.id}`;
@@ -53,6 +54,11 @@ export async function voiceDefault({ check, precondition, ev, open, base, until,
   await load(first);
   const firstAfter = await card();
   check(`a pick on ${second.name} stays ${second.name}'s (Eve 1.3x) while ${first.name} keeps its own Luna 1.3x`, secondAfter === 'Eve 1.3x' && firstAfter === 'Luna 1.3x', { secondAfter, firstAfter, kept: stub.prefs.get(keyOf(first)) });
+  // The pick kept all three as the bot's own: a default moved by a later pick elsewhere (Luna 1.0x) leaves it.
+  stub.prefs.set(DEFAULT, { voice: 'Luna', speed: 1, language: 'Auto-detect' });
+  await load(second);
+  const moved = { card: await card(), own: stub.prefs.get(keyOf(second)) ?? null };
+  check(`after a pick on ${second.name}, a default moved to Luna 1.0x leaves its card on Eve 1.3x (its pick kept the speed and language it showed)`, moved.card === 'Eve 1.3x', moved);
 
   stub.prefs.delete(keyOf(second));
   stub.prefs.set(DEFAULT, { voice: 'Nobody', speed: 9, language: 'Klingon' });

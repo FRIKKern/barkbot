@@ -1,11 +1,13 @@
 // A bot's Voice chat card: its voice, speed and language, kept for the account in one per-account
-// pref per bot, read with the page and written one field at a time on a pick:
+// pref per bot, read with the page and written whole on a pick (the card as it then reads):
 //
-//   barkbot.voice.<bot id>    {voice: string, speed: number, language: string}   PATCH set, one field
-//   barkbot.voice.default     the same shape: every pick on any bot is also set here
+//   barkbot.voice.<bot id>    {voice: string, speed: number, language: string}   PATCH set, each field
+//   barkbot.voice.default     the same shape: set to the bot's once its own write has landed
 //
 // A bot's field with no valid pick of its own reads the account's default's (so a new bot starts on
 // the last voice, speed and language picked), else the oracle's fresh bot: Helix 1.0x, Auto-detect.
+// The first pick on a bot keeps all three as its own, so a later pick on another bot (which moves
+// the default) never changes a bot that was picked on.
 // A field holding an unknown voice or language or a speed outside 0.5-2 counts as no pick. A failed
 // read of the default reads as no default; a failed read of the bot's own shows Helix 1.0x
 // Auto-detect and names why (readFailed), so the page can say the defaults are shown.
@@ -63,20 +65,17 @@ export const loadVoice = createServerFn({method: 'GET'})
     }
   })
 
-/** One of a bot's voice values saved for the account, and as the account's voice default. Throws if
- *  it is not one, or the bot's write fails; a failed default write is only warned. */
+/** A bot's whole voice saved for the account, then as the account's voice default. Throws if a field
+ *  is not one the card offers, or the bot's write fails; then the default is not touched. A failed
+ *  default write is only warned. */
 export const saveVoice = createServerFn({method: 'POST'})
-  .validator((d: {id: unknown; field: unknown; value: unknown}) => {
+  .validator((d: {id: unknown} & Record<VoiceField, unknown>) => {
     if (typeof d?.id !== 'string' || !BOT_ID.test(d.id)) throw new Error('which bot is not said')
-    if (!FIELDS.includes(d.field as VoiceField) || !valid[d.field as VoiceField](d.value)) throw new Error('that is not a voice, speed or language the card offers')
-    return {id: d.id, field: d.field as VoiceField, value: d.value as string | number}
+    if (!FIELDS.every((f) => valid[f](d[f]))) throw new Error('that is not a voice, speed or language the card offers')
+    return {id: d.id, voice: {voice: d.voice, speed: d.speed, language: d.language} as Voice}
   })
   .handler(async ({data}): Promise<void> => {
-    const set = (key: string) => write((signal) => bp(prefs(key), {method: 'PATCH', json: {op: 'set', field: data.field, item: data.value}, signal}))
-    const usual = set(VOICE_DEFAULT_KEY).catch((e: Error) => console.warn(`barkbot: could not keep the voice default (${e.message})`))
-    try {
-      await set(voiceKey(data.id))
-    } finally {
-      await usual // a pick's answer comes once both writes have landed, so picks stay in order
-    }
+    const keep = (key: string) => Promise.all(FIELDS.map((f) => write((signal) => bp(prefs(key), {method: 'PATCH', json: {op: 'set', field: f, item: data.voice[f]}, signal}))))
+    await keep(voiceKey(data.id))
+    await keep(VOICE_DEFAULT_KEY).catch((e: Error) => console.warn(`barkbot: could not keep the voice default (${e.message})`))
   })
