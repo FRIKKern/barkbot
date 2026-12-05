@@ -231,6 +231,7 @@ import { waitingRows } from './lib/waiting-rows.mjs';
 import { openFiles } from './lib/open-files.mjs';
 import { textReader } from './lib/text-reader.mjs';
 import { readerLong } from './lib/reader-long.mjs';
+import { readerFind } from './lib/reader-find.mjs';
 import { readerCopy } from './lib/reader-copy.mjs';
 import { ownSessionDoors, ownSessionComposer, ownFleet } from './lib/own-session.mjs';
 import { fileBadId } from './lib/file-bad-id.mjs';
@@ -2309,6 +2310,8 @@ else {
   if (want('open-files')) await retry(() => openFiles({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION, note: NOTE, noteId }));
   if (want('text-reader')) await retry(() => textReader({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION }));
   if (want('reader-long')) await retry(() => readerLong({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION }));
+  // Command+F in the reader finds needle on line 40000 of 50,000 lines, draws and marks it, 1 of 1 (reader-find.mjs).
+  if (want('reader-find')) await retry(() => readerFind({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION }));
   if (want('reader-copy')) await retry(() => readerCopy({ check, precondition, ev, open, base, until, wait, stub, click, session: SESSION }));
   if (want('own-session')) await ownSessionDoors({ check, precondition, ev, base, stub, session: SESSION, hostId: HOST_ID, otherHost: OTHER_HOST, note: NOTE, noteId, rec });
   if (want('file-bad-id')) await fileBadId({ check, base, session: SESSION, noteId });
@@ -2419,7 +2422,7 @@ else {
   if (want('find-reopen')) await retry(() => findReopen({ check, precondition, ev, open, base, until, stub, page, reloadPage }));
   // **Oak** floor and a ts fence's const a: each found whole across its formatting, 1 of 1 (find-across.mjs).
   if (want('find-across')) await retry(() => findAcross({ check, precondition, ev, open, base, until, stub, key, page }));
-  // Command+F over the open text reader: the browser's find, no bar behind it (find-modal.mjs).
+  // Command+F over the open text reader: the reader's own find, no bar behind it (find-modal.mjs).
   if (want('find-modal')) await retry(() => findModal({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION }));
   if (want('message-keys')) await retry(() => messageKeys({ check, precondition, ev, open, base, until, stub, page }));
   if (want('copy-code')) await retry(() => copyCode({ check, precondition, ev, open, base, until, stub, key }));
