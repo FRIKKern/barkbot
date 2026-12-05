@@ -125,4 +125,5 @@ a.library-item { text-decoration: none; }
 .who-pencil .icon { width: 14px; height: 14px; opacity: 0; }
 .who-face:hover .who-pencil .icon, .who-face[data-editing] .who-pencil .icon { opacity: 1; }
 .lib-download { right: auto; left: 56px; } /* Download all, beside Search (ours: not on the oracle) */
-.library-note { margin: 0 0 8px; padding: 0 16px; font-size: 13px; line-height: 18px; color: var(--ink-54); }
+/* .library-getting: Download all's Getting n of N while it gathers (Details.tsx). */
+.library-note, .library-getting { margin: 0 0 8px; padding: 0 16px; font-size: 13px; line-height: 18px; color: var(--ink-54); }
