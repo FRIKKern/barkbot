@@ -119,6 +119,7 @@ import { previewCut } from './lib/preview-cut.mjs';
 import { previewCutGraphemes } from './lib/preview-cut-graphemes.mjs';
 import { otherBotNotify } from './lib/other-bot-notify.mjs';
 import { botMute } from './lib/bot-mute.mjs';
+import { botAlertsMaster } from './lib/bot-alerts-master.mjs';
 import { awayCard } from './lib/away-card.mjs';
 import { awayCardStale } from './lib/away-card-stale.mjs';
 import { awayDismissFocus } from './lib/away-dismiss-focus.mjs';
@@ -1653,6 +1654,8 @@ else {
   if (want('other-bot-notify')) await retry(() => otherBotNotify({ check, precondition, ev, open, base, until, wait, live, flip, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Bea's desktop alerts switched off in her Activity tab, BarkBot open without focus: her turn end raises none while Ada's raises one; control: alerts on, hers raises one (bot-mute.mjs).
   if (want('bot-mute')) await retry(() => botMute({ check, precondition, ev, open, base, until, wait, live, flip, stub, click, tileOf, main: 'BarkBot', first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
+  // Settings' Desktop notifications off: Bea's Activity card says Off for every bot in Settings, its switch off and disabled; control: turned back on there, the switch reads on with no line; blocked by the browser, the card names its site settings (bot-alerts-master.mjs).
+  if (want('bot-alerts-master')) await retry(() => botAlertsMaster({ check, precondition, ev, open, base, page, until, wait, live, stub, click, bot: { name: 'Bea', id: BEA } }));
   // Bea renamed Ada, BarkBot open without focus: both Adas end a turn, two notifications with different tags; a second reply from one replaces its first; a click on each opens its own bot (notify-same-name.mjs).
   if (want('notify-same-name')) await retry(() => notifySameName({ check, precondition, ev, open, base, until, wait, live, flip, stub, click, tileOf, main: 'BarkBot', first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Ada open, Bea ends a turn: focused, or away one minute, no card; away 2 min (clock advanced), While you were away names Bea as replied, and its button opens her (away-card.mjs).

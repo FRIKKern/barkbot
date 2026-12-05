@@ -1,6 +1,7 @@
 // A reply that lands while BarkBot is in the background shows a desktop notification: the bot's
 // name over the reply's first line (an ask the bot halts on: '<bot> is waiting for you'); a click
 // brings the tab forward on that bot. Permission is asked once, on the person's first send or on switching Desktop notifications on in Settings (never on load). Denied, or no Notification API: nothing happens.
+import {useEffect, useState} from 'react'
 import {oneLine, plainLine, plainText} from './previews'
 
 // Read when called, not at load: the API may be missing (an older browser, a server render).
@@ -10,6 +11,32 @@ let asked = false
 
 /** The browser's answer so far: granted, denied or default (not asked, or the prompt dismissed); null with no API. */
 export const notifyPermission = () => api()?.permission ?? null
+
+/** notifyPermission, kept current: read again when the browser's permission changes or the window
+ *  takes the focus back. `read` reads it now (after an ask settles). */
+export function useNotifyPermission(): [NotificationPermission | null, () => void] {
+  const [perm, setPerm] = useState(notifyPermission)
+  useEffect(() => {
+    const read = () => setPerm(notifyPermission())
+    let gone = false
+    let status: PermissionStatus | null = null
+    window.addEventListener('focus', read)
+    navigator.permissions?.query({name: 'notifications'}).then(
+      (s) => {
+        if (gone) return
+        status = s
+        s.addEventListener('change', read)
+      },
+      () => {},
+    )
+    return () => {
+      gone = true
+      window.removeEventListener('focus', read)
+      status?.removeEventListener('change', read)
+    }
+  }, [])
+  return [perm, () => setPerm(notifyPermission())]
+}
 
 /** Asks for permission once per page, from a gesture (a send, or Desktop notifications switched on in
  *  Settings: browsers want one). Settles once the browser has answered (at once when nothing is asked). */
