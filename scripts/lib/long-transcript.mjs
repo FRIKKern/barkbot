@@ -44,16 +44,23 @@ export async function longTranscript({ check, precondition, ev, open, base, unti
     await wait(500);
     const s0 = stub.sent.length;
     await ev(() => { window.__long = []; window.__loaf = []; });
-    await page.send('Profiler.enable'); await page.send('Profiler.setSamplingInterval', { interval: 250 }); await page.send('Profiler.start');
+    const traced = []; let traceDone = null; const traceEnd = new Promise((ok) => (traceDone = ok));
+    page.on('Tracing.dataCollected', (p) => traced.push(...p.value)); page.on('Tracing.tracingComplete', () => traceDone());
+    await page.send('Tracing.start', { traceConfig: { includedCategories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'blink', 'v8.execute'] }, transferMode: 'ReportEvents' });
     await key('Enter');
     await until(async () => stub.sent.length > s0 && (await ev(() => document.querySelectorAll('.bubble').length)) > ROWS, 10000, 'the message to land').catch(() => {});
     await wait(1500);
     try {
-      const { profile } = await page.send('Profiler.stop');
-      const self = new Map(), byId = new Map(profile.nodes.map((n) => [n.id, n]));
-      profile.samples.forEach((id, i) => { const n = byId.get(id); const f = n.callFrame; const k = `${f.functionName || '(anon)'} ${(f.url || '').split('/').pop().split('?')[0]}:${f.lineNumber + 1}`; self.set(k, (self.get(k) ?? 0) + (profile.timeDeltas[i] ?? 0) / 1000); });
-      console.log('DIAG self ms: ' + JSON.stringify([...self].filter(([k]) => !/^\(idle\)/.test(k)).sort((a, b) => b[1] - a[1]).slice(0, 30).map(([k, v]) => [k, Math.round(v * 10) / 10])));
-    } catch (e) { console.log('DIAG profile failed ' + e); }
+      await page.send('Tracing.end'); await Promise.race([traceEnd, wait(10000)]);
+      const open = new Map(), paired = [];
+      for (const e of traced) {
+        if (e.ph === 'B') { const st = open.get(e.tid) ?? []; st.push(e); open.set(e.tid, st); }
+        else if (e.ph === 'E') { const b = open.get(e.tid)?.pop(); if (b) paired.push({ ...b, ph: 'X', dur: e.ts - b.ts, args: { ...b.args, endData: e.args?.endData ?? e.args } }); }
+      }
+      const big = [...traced, ...paired].filter((e) => e.ph === 'X' && e.dur > 1500).sort((a, b) => b.dur - a.dur).slice(0, 40)
+        .map((e) => [e.name, Math.round(e.dur / 100) / 10, e.tid, JSON.stringify(e.args?.beginData ?? e.args?.data ?? e.args ?? {}).slice(0, 220), JSON.stringify(e.args?.endData ?? e.args?.endData ?? {}).slice(0, 160)]);
+      console.log('DIAG trace: ' + JSON.stringify(big));
+    } catch (e) { console.log('DIAG trace failed ' + e); }
     console.log('DIAG loaf: ' + JSON.stringify(await ev(() => window.__loaf)));
     const landed = await ev((w) => ({ bubbles: document.querySelectorAll('.bubble').length, last: [...document.querySelectorAll('.bubble-user')].at(-1)?.textContent.includes(w) ?? false, long: window.__long }), WORDS);
     const sent = stub.sent.slice(s0).map((m) => m.content);
