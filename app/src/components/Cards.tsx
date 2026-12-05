@@ -90,14 +90,22 @@ export function QuestionCard({id, bot, questions, locked, onChoose}: {id: string
   const answers = (p: Record<string, string[]>): Answers => Object.fromEntries(questions.map((q) => [q.question, q.multi ? p[q.question] ?? [] : (p[q.question] ?? [])[0]]))
   const missing = questions.filter((q) => (picked[q.question] ?? []).length === 0).length
   const complete = missing === 0
+  // Once an answer goes, the pressed choice turns into the answered card or Send is disabled, and the
+  // focus would fall to the page: with the focus in the card, it goes to Prompt instead.
+  const root = useRef<HTMLDivElement>(null)
+  const toPrompt = () => {
+    if (root.current?.contains(document.activeElement)) document.querySelector<HTMLElement>('.prompt')?.focus()
+  }
   const send = () => {
     keepPicks(id, null)
     onChoose?.(answers(picked))
+    toPrompt()
   }
   const press = (q: Question, label: string) => {
     if (direct) {
       setPicked({[q.question]: [label]})
-      return onChoose?.({[q.question]: label})
+      onChoose?.({[q.question]: label})
+      return toPrompt()
     }
     setPicked((p) => {
       const had = p[q.question] ?? []
@@ -130,7 +138,7 @@ export function QuestionCard({id, bot, questions, locked, onChoose}: {id: string
     return <AnsweredCard question={questions[0].question} letter={LETTERS[i] ?? '·'} label={chosen} />
   }
   return (
-    <div className="ask qcard" role="group" aria-label={`${bot} asks you something`}>
+    <div ref={root} className="ask qcard" role="group" aria-label={`${bot} asks you something`}>
       <section className="qcard-box">
         {questions.map((q) => (
           <fieldset className="ask-question" key={q.question} disabled={locked} aria-label={q.question} onKeyDown={letterKey(q)}>
