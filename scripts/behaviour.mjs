@@ -169,6 +169,7 @@ import { settingsCoalesce } from './lib/settings-coalesce.mjs';
 import { quietStream } from './lib/quiet-stream.mjs';
 import { turnEnds } from './lib/turn-ends.mjs';
 import { sendAgain } from './lib/send-again.mjs';
+import { sendOrder } from './lib/send-order.mjs';
 import { workTime } from './lib/work-time.mjs';
 import { toolWords } from './lib/tool-words.mjs';
 import { settingsLive } from './lib/settings-live.mjs';
@@ -2544,6 +2545,7 @@ else {
   if (want('tool-words')) await toolWords({ check, ev, say, until, wait, line });
   if (want('turn-ends')) await turnEnds({ check, ev, say, until, wait, line, replies });
   if (want('send-again')) await sendAgain({ check, precondition, ev, say, until, wait, stub, page, key });
+  if (want('send-order')) await retry(() => sendOrder({ check, precondition, ev, say, until, wait, stub, page, key }));
   if (want('work-time')) await workTime({ check, ev, say, until, wait, line });
 
   // Scroll while a reply lands (QUALITY.md's budget row): the oracle stays 0 pt from the bottom for

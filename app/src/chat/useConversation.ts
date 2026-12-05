@@ -1,9 +1,10 @@
 // One conversation, live: history from Barkpark's stream, then the running turn.
 // Timing follows the oracle (QUALITY.md, feel budgets; Gate B replays its recorded turns): the
-// own bubble lands when Barkpark accepts the send; a working line (the mark alone, then what it
+// own bubble shows when Barkpark accepts the send (in its place from before the send, so a reply that
+// comes first still sits under it); a working line (the mark alone, then what it
 // is doing) shows while the run goes; a reply bubble lands whole when its text ends ("Typing…"
 // while it is written); the line leaves once the turn ends.
-import {useCallback, useEffect, useRef, useState} from 'react'
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import {answerApproval, answerQuestion, sendMessage, uploadAttachment, type AttachmentRef} from './api'
 import {NOT_OWN} from './notOwn'
 import type {ToolUse} from './turns'
@@ -30,6 +31,9 @@ export type Bubble = {
   /** When the message was written (ISO): Barkpark's inserted_at for a stored row, the page's clock for
    *  one it shows before its row comes. The transcript draws a time row by it (Transcript.tsx laterRow). */
   at?: string
+  /** The person's message on its way: in its place, so the reply and its tools come after it, but
+   *  not shown until Barkpark accepts the send (or its stored row comes); gone if the send fails. */
+  sending?: boolean
 }
 /** The working line. `held`: the turn has started but the bot's state is not Working yet, so the
  *  row waits (the oracle's row comes with its rail's Working, not with the turn's start).
@@ -338,10 +342,10 @@ export function useConversation(sessionId: string | null, transport: Transport =
     if (leave.current) clearTimeout(leave.current), (leave.current = null)
     setWorking((w) => (w && !w.leaving && w.label !== 'Typing…' ? (w.ended ? {...w, ended: false} : w) : {label: '', leaving: false, first: fresh(w), held: held(w), since: since(w)}))
   }, [])
-  const land = useCallback((given: Omit<Bubble, 'key'>) => {
+  const land = useCallback((given: Omit<Bubble, 'key'> & {key?: string}) => {
     // A message the page shows before Barkpark's row comes is timed by the page's clock; the row's own time replaces it when it claims the bubble.
     const b = given.at || given.seq !== undefined ? given : {...given, at: new Date().toISOString()}
-    const claim = (x: Bubble): Bubble => ({...x, seq: b.seq, ...(b.at ? {at: b.at} : {}), ...(b.imageKinds ? {imageKinds: b.imageKinds} : {})})
+    const claim = (x: Bubble): Bubble => ({...x, seq: b.seq, sending: false, ...(b.at ? {at: b.at} : {}), ...(b.imageKinds ? {imageKinds: b.imageKinds} : {})})
     if (b.role === 'assistant' && typing.current !== null) cancelAnimationFrame(typing.current), (typing.current = null)
     setBubbles((all) => {
       // A history row (event: message, replayed on every connect) that matches what we already
@@ -364,7 +368,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
           if (j > i && got === want) return all.map((x, k) => (k >= i && k < j ? claim(x) : x))
         }
       }
-      return [...all, {...b, key: b.seq !== undefined ? `seq-${b.seq}` : key()}]
+      return [...all, {...b, key: b.seq !== undefined ? `seq-${b.seq}` : (b.key ?? key())}]
     })
   }, [])
   const end = useCallback(() => {
@@ -751,6 +755,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
       }
       const e = mine
       flying.current = {e, n}
+      // Its bubble takes its place now, before the send is answered: the reply's events can come
+      // first, and they must land under it. It shows once the send is taken; a failure takes it away.
+      const own = key()
+      land({key: own, role: 'user', text: content, sending: true, ...(e.images.length ? {images: e.images, imageNames: e.imageNames} : {}), ...(e.files.length ? {files: e.files} : {})})
+      let kept = false
       try {
         asked = true
         const sent = (await transport.send(sessionId, content, e.refs.length ? e.refs : undefined, e.key)) as {refused?: string; failed?: string; unsure?: string; again?: 'safe' | 'look'; key?: string; accepted?: true; replay?: boolean} | undefined
@@ -766,15 +775,20 @@ export function useConversation(sessionId: string | null, transport: Transport =
         if (typeof sent?.failed === 'string') return told(sent.failed)
         // A replay: it went before. The conversation may show it already (its stored row): not twice.
         // Pictures alone have no words, so the last bubble is it only if it holds the same pictures and files too.
-        const last = sent?.replay ? [...shown.current].reverse().find((b) => b.role === 'user') : undefined
+        // Its own placed bubble is not that: the last one before it is.
+        const last = sent?.replay ? [...shown.current].reverse().find((b) => b.role === 'user' && b.key !== own) : undefined
         if (last && flat(last.text) === flat(content) && (last.images ?? []).join() === e.images.join() && (last.files ?? []).map((f) => f.name).join() === e.files.map((f) => f.name).join()) return null
-        land({role: 'user', text: content, ...(e.images.length ? {images: e.images, imageNames: e.imageNames} : {}), ...(e.files.length ? {files: e.files} : {})})
+        kept = true
+        setBubbles((all) => all.map((x) => (x.key === own && x.sending ? {...x, sending: false} : x)))
       } catch (err) {
         if (flying.current?.e === e && flying.current.n === n) flying.current = null
         // The page's own call was lost on its way back: the message may have gone all the same, and
         // its key is kept, so sending it again is safe.
         if (asked) return NO_ANSWER_SAFE
         return told(err instanceof Error ? err.message : String(err))
+      } finally {
+        // Not taken, or shown already by its stored row: the placed bubble goes (one its row claimed stays).
+        if (!kept) setBubbles((all) => all.filter((x) => x.key !== own || x.seq !== undefined))
       }
       return null
     },
@@ -860,5 +874,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
   const picture = useCallback((id: string) => (sessionId && transport.picture ? transport.picture(sessionId, id) : null), [sessionId, transport])
 
   const retry = failed !== null && error === failed ? sendAgain : undefined
-  return {bubbles, tools, working, botState, error, ready, stopped, send, retry, giveBack, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
+  // A message on its way keeps its place but is not shown until it is taken.
+  const showing = useMemo(() => (bubbles.some((b) => b.sending) ? bubbles.filter((b) => !b.sending) : bubbles), [bubbles])
+  return {bubbles: showing, tools, working, botState, error, ready, stopped, send, retry, giveBack, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
 }
