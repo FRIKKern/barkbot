@@ -58,12 +58,17 @@ export const plainLine = (markdown: string) => oneLine(plainText(markdown))
 /** The most characters a hover preview's line carries; the card shows one line, so more is never seen. */
 const PREVIEW_MAX = 200
 
-/** A preview's line cut at PREVIEW_MAX characters, at a whole code point (never half an emoji),
- *  ending in an ellipsis; a line of PREVIEW_MAX or fewer comes back whole. */
+/** A preview's line cut at PREVIEW_MAX characters as a reader sees them (graphemes: a flag or a
+ *  family emoji is one, never split into its parts), ending in an ellipsis; a line of PREVIEW_MAX
+ *  or fewer comes back whole. */
 export function previewCut(line: string) {
   if (line.length <= PREVIEW_MAX) return line
-  const chars = Array.from(line)
-  return chars.length <= PREVIEW_MAX ? line : chars.slice(0, PREVIEW_MAX).join('') + '\u2026'
+  const kept: string[] = []
+  for (const {segment} of new Intl.Segmenter(undefined, {granularity: 'grapheme'}).segment(line)) {
+    if (kept.length === PREVIEW_MAX) return kept.join('') + '\u2026'
+    kept.push(segment)
+  }
+  return line
 }
 
 type Row = {seq?: unknown; role?: unknown; source_markdown?: unknown; inserted_at?: unknown}
