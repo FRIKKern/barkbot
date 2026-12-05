@@ -12,6 +12,7 @@
 // searches that bot's conversation, the focus left where the pick put it.
 import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {Icon} from './Composer'
+import {takeEscape} from './takeEscape'
 
 // Where a match may be: a bubble's text and an answered card, never a button's label or the
 // screen reader's speaker name.
@@ -295,25 +296,16 @@ export function FindBar() {
       <button className="find-step find-close" aria-label="Close find" onClick={close}>
         <Icon d="M4 4l8 8M12 4l-8 8" />
       </button>
-      <EscapeTaken onEscape={close} />
+      <EscapeTaken onEscape={close} bar={bar} />
     </div>
   )
 }
 
 // Escape while the bar is open closes it and is taken before Shell's own Escape (the panel's) sees
-// it: a capture listener runs ahead of every bubbling one. An open menu or dialog keeps its own.
-function EscapeTaken({onEscape}: {onEscape: () => void}) {
+// it. An open menu or dialog keeps its own, and so does a field outside the bar (takeEscape.ts).
+function EscapeTaken({onEscape, bar}: {onEscape: () => void; bar: {current: HTMLElement | null}}) {
   const fn = useRef(onEscape)
   fn.current = onEscape
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
-      if (document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
-      e.preventDefault()
-      fn.current()
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [])
+  useEffect(() => takeEscape(() => bar.current, () => fn.current()), [bar])
   return null
 }
