@@ -3,6 +3,7 @@ import {useEffect, useRef, useState} from 'react'
 import {Shell, useUnread} from '../components/Shell'
 import {Transcript} from '../components/Transcript'
 import {Away} from '../components/Away'
+import {ComposerSettings} from '../components/Viewer'
 import {Composer, placeholderFor, type ComposerStart, type Picture, type WaitingFile} from '../components/Composer'
 import {computerOnline, createBot, loadChat, renameBot, startChat, type Chat} from '../chat/api'
 import {CreateRetry} from '../chat/create-unsure'
@@ -686,7 +687,9 @@ function Home({chat, previews, previewTimes, state, working, waitingBots, unread
   const sendAbout = !chat.host || waiting || leaving ? undefined : (text: string, id: string, called: string) => send(text, [], [], [{data: '', name: called, id}])
   // The overlays (Settings' Bots in the rail, Create new Bot's same-name line) read the bots from the
   // scene, so the open bot carries the name it has now, not the one the page was read with.
+  // The picture viewer's box (inside Shell) follows the same settings as Prompt below.
   return (
+    <ComposerSettings.Provider value={{sendWithCmd: prefs.sendWithCmdEnter, spellCheck: prefs.spellCheck, lang: languageTags[voice.language]}}>
     <Shell
       scene={{bots: chat.bots.map((b) => (b.id === chat.botId ? {...b, name} : b)), active: chat.botId, panelOpen: true, computer, seen: chat.host ? seen : null, computerName: chat.host?.name ?? null, voice, previews: openLine ? {...previews, [chat.botId]: openLine} : previews, previewTimes: openLine && openLast?.at ? {...previewTimes, [chat.botId]: openLast.at} : previewTimes, prefs, onPref, address: typeof location === 'undefined' ? undefined : location.origin}}
       keepWidth
@@ -717,6 +720,7 @@ function Home({chat, previews, previewTimes, state, working, waitingBots, unread
       }
       composer={<Composer placeholder={placeholderFor(name, convo.ask)} onSend={send} disabled={!chat.host || !!waiting || leaving} key={stored === null ? 'page' : 'stored'} start={kept ?? stored ?? draft} onDraft={(d) => onDraft(chat.botId, d)} onWords={(w) => keepWords(chat.botId, w)} onWaiting={(p, f) => void keepWaiting(chat.botId, p, f)} historyKey={chat.botId} beside={besideOthers} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} onVoiceChat={toggleVoiceChat} voiceChat={voiceChat} />}
     />
+    </ComposerSettings.Provider>
   )
 }
 

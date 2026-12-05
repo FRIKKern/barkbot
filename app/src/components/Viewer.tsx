@@ -5,7 +5,7 @@
 // of all the message's pictures, and a composer about this picture: Enter sends its words with this
 // picture, by id, as one message, and the viewer closes. Mark up draws on the picture (MarkUp.tsx);
 // its Done puts the marked copy in the conversation's composer and closes the viewer.
-import {createContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent} from 'react'
+import {createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent} from 'react'
 import {ATTACH_FILES_EVENT, Composer, Icon} from './Composer'
 import {MarkUp} from './MarkUp'
 
@@ -16,6 +16,11 @@ export type Viewing = {ids: string[]; names: string[]; kinds?: string[]; at: num
 
 /** Opens the viewer: Shell provides it, a picture tile calls it. Outside a Shell a tile opens nothing. */
 export const OpenViewer = createContext<((v: Viewing) => void) | null>(null)
+
+/** The account's composer settings, as Prompt gets them (Send with ⌘↵, Check spelling while typing,
+ *  the bot's dictation language): the live page provides them round Shell, so the viewer's box
+ *  follows them too. Outside it the box keeps the Composer's defaults. */
+export const ComposerSettings = createContext<{sendWithCmd?: boolean; spellCheck?: boolean; lang?: string}>({})
 
 /** A picture's name as the viewer shows it: the name it was sent with, else "image". */
 const nameOf = (v: Viewing, i: number) => v.names[i] || 'image'
@@ -29,6 +34,7 @@ const saveName = (name: string, kind?: string) => {
 }
 
 export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: () => void; onSend?: (text: string, id: string, name: string) => Promise<string | null>}) {
+  const settings = useContext(ComposerSettings)
   const [at, setAt] = useState(viewing.at)
   const root = useRef<HTMLDivElement>(null)
   const close = useRef(onClose)
@@ -418,7 +424,7 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
       {!viewing.waiting && (
         <div className="viewer-composer">
           <div className="viewer-compose" role="group" aria-label={`Message about “${name}”`}>
-            <Composer placeholder={`Message about ${name}`} onSend={send} disabled={!send} wordsOnly />
+            <Composer placeholder={`Message about ${name}`} onSend={send} disabled={!send} wordsOnly sendWithCmd={settings.sendWithCmd} spellCheck={settings.spellCheck} lang={settings.lang} />
           </div>
         </div>
       )}
