@@ -48,6 +48,7 @@ import { railDraftWaiting } from './lib/rail-draft-waiting.mjs';
 import { scrollKept } from './lib/scroll-kept.mjs';
 import { findBotSwitch } from './lib/find-bot-switch.mjs';
 import { scrollKeptLive } from './lib/scroll-kept-live.mjs';
+import { scrollTopReads } from './lib/scroll-top-reads.mjs';
 import { wordsReload } from './lib/words-reload.mjs';
 import { waitingReload } from './lib/waiting-reload.mjs';
 import { newBotHides } from './lib/new-bot-hides.mjs';
@@ -95,6 +96,7 @@ import { connectNotYet } from './lib/connect-not-yet.mjs';
 import { connectNotYetMore } from './lib/connect-not-yet-more.mjs';
 import { settingsComputerNotYet } from './lib/settings-computer-not-yet.mjs';
 import { connectCats } from './lib/connect-cats.mjs';
+import { connectCatsNarrow } from './lib/connect-cats-narrow.mjs';
 import { panelNarrow } from './lib/panel-narrow.mjs';
 import { panelPhone } from './lib/panel-phone.mjs';
 import { phoneHeight } from './lib/phone-height.mjs';
@@ -124,9 +126,14 @@ import { previewCut } from './lib/preview-cut.mjs';
 import { previewCutGraphemes } from './lib/preview-cut-graphemes.mjs';
 import { otherBotNotify } from './lib/other-bot-notify.mjs';
 import { botMute } from './lib/bot-mute.mjs';
+import { botAlertsMaster } from './lib/bot-alerts-master.mjs';
 import { awayCard } from './lib/away-card.mjs';
 import { awayCardStale } from './lib/away-card-stale.mjs';
+import { awayAnnounce } from './lib/away-announce.mjs';
+import { textRtl } from './lib/text-rtl.mjs';
 import { awayDismissFocus } from './lib/away-dismiss-focus.mjs';
+import { awayFindOverlap } from './lib/away-find-overlap.mjs';
+import { escapeFields } from './lib/escape-fields.mjs';
 import { notifySameName } from './lib/notify-same-name.mjs';
 import { previewEdge } from './lib/preview-edge.mjs';
 import { botLooks } from './lib/bot-looks.mjs';
@@ -135,6 +142,7 @@ import { previewFace } from './lib/preview-face.mjs';
 import { avatarSave } from './lib/avatar-save.mjs';
 import { avatarUndo } from './lib/avatar-undo.mjs';
 import { voiceKept } from './lib/voice-kept.mjs';
+import { voiceDefault } from './lib/voice-default.mjs';
 import { voiceUnread } from './lib/voice-unread.mjs';
 import { voiceShort } from './lib/voice-short.mjs';
 import { renameReach } from './lib/rename-reach.mjs';
@@ -176,7 +184,9 @@ import { settingsCoalesce } from './lib/settings-coalesce.mjs';
 import { quietStream } from './lib/quiet-stream.mjs';
 import { turnEnds } from './lib/turn-ends.mjs';
 import { sendAgain } from './lib/send-again.mjs';
+import { sendAgainFocus } from './lib/send-again-focus.mjs';
 import { workTime } from './lib/work-time.mjs';
+import { findQuietWorking } from './lib/find-quiet-working.mjs';
 import { toolWords } from './lib/tool-words.mjs';
 import { settingsLive } from './lib/settings-live.mjs';
 import { settingsSearch } from './lib/settings-search.mjs';
@@ -228,9 +238,12 @@ import { codeColours } from './lib/code-colours.mjs';
 import { touchCopy } from './lib/touch-copy.mjs';
 import { copyNoNames } from './lib/copy-no-names.mjs';
 import { quoteSelection } from './lib/quote-selection.mjs';
+import { quoteKey } from './lib/quote-key.mjs';
 import { messageActions } from './lib/message-actions.mjs';
 import { messageCopyFocus } from './lib/message-copy-focus.mjs';
 import { jumpLatest } from './lib/jump-latest.mjs';
+import { jumpLatestNew } from './lib/jump-latest-new.mjs';
+import { jumpLatestFocus } from './lib/jump-latest-focus.mjs';
 import { printAll } from './lib/print-all.mjs';
 import { lineOverJump } from './lib/line-over-jump.mjs';
 import { fileNumbers } from './lib/file-numbers.mjs';
@@ -264,6 +277,7 @@ import { zoomMiddle } from './lib/zoom-middle.mjs';
 import { viewerDragPan } from './lib/viewer-drag-pan.mjs';
 import { viewerKeyPan } from './lib/viewer-key-pan.mjs';
 import { viewerZoomSteps } from './lib/viewer-zoom-steps.mjs';
+import { viewerZoomSaid } from './lib/viewer-zoom-said.mjs';
 import { viewerWheelZoom } from './lib/viewer-wheel-zoom.mjs';
 import { pictureName } from './lib/picture-name.mjs';
 import { waitingViewer } from './lib/waiting-viewer.mjs';
@@ -275,7 +289,9 @@ import { viewerEnds } from './lib/viewer-ends.mjs';
 import { viewerMarkup } from './lib/viewer-markup.mjs';
 import { markupUndoKeys } from './lib/markup-undo-keys.mjs';
 import { markupKept } from './lib/markup-kept.mjs';
+import { markupDoneFocus } from './lib/markup-done-focus.mjs';
 import { markupNoZoom } from './lib/markup-no-zoom.mjs';
+import { markupFull } from './lib/markup-full.mjs';
 import { viewerAnnounce } from './lib/viewer-announce.mjs';
 import { waitingFileOpen } from './lib/waiting-file-open.mjs';
 import { dropAnywhere } from './lib/drop-anywhere.mjs';
@@ -302,6 +318,7 @@ import { libraryLinks } from './lib/library-links.mjs';
 import { libraryLinkParens } from './lib/library-link-parens.mjs';
 import { libraryLinkMarks } from './lib/library-link-marks.mjs';
 import { libraryLinksCode } from './lib/library-links-code.mjs';
+import { librarySearchCost } from './lib/library-search-cost.mjs';
 import { libraryKinds } from './lib/library-kinds.mjs';
 import { libraryWhen } from './lib/library-when.mjs';
 import { shareCopy } from './lib/share-copy.mjs';
@@ -318,6 +335,7 @@ import { openWorkOne } from './lib/open-work-one.mjs';
 import { openWorkMore } from './lib/open-work-more.mjs';
 import { openWorkCommits } from './lib/open-work-commits.mjs';
 import { openWorkLinks } from './lib/open-work-links.mjs';
+import { openWorkReveal } from './lib/open-work-reveal.mjs';
 import { activityTurns } from './lib/activity-turns.mjs';
 import { activityTurnsMore } from './lib/activity-turns-more.mjs';
 import { turnsWhole } from './lib/turns-whole.mjs';
@@ -351,6 +369,7 @@ import { speakEmoji } from './lib/speak-emoji.mjs';
 import { speakAsk } from './lib/speak-ask.mjs';
 import { speakTable } from './lib/speak-table.mjs';
 import { speakLinks } from './lib/speak-links.mjs';
+import { speakScriptMore } from './lib/speak-script-more.mjs';
 import { botAddress } from './lib/bot-address.mjs';
 import { fleetFrames } from './lib/fleet-frames.mjs';
 import { fleetRetry } from './lib/fleet-retry.mjs';
@@ -360,10 +379,12 @@ import { fleetDownLine } from './lib/fleet-down-line.mjs';
 import { fleetTabs } from './lib/fleet-tabs.mjs';
 import { tabsMute } from './lib/tabs-mute.mjs';
 import { tabsTheme } from './lib/tabs-theme.mjs';
+import { tabsPrefs } from './lib/tabs-prefs.mjs';
 import { fleetOneRead } from './lib/fleet-one-read.mjs';
 import { askLetters } from './lib/ask-letters.mjs';
 import { answerBound } from './lib/answer-bound.mjs';
 import { askArrows } from './lib/ask-arrows.mjs';
+import { askAnswerFocus } from './lib/ask-answer-focus.mjs';
 import { askMissing } from './lib/ask-missing.mjs';
 import { askHeader } from './lib/ask-header.mjs';
 import { askPlan } from './lib/ask-plan.mjs';
@@ -1088,6 +1109,8 @@ console.log('Behaviour · Connect apps search matches each word in any order: ca
 if (want('connect-words')) await retry(() => connectWords({ check, precondition, ev, open, base, until, type }));
 console.log('Behaviour · Connect apps categories: one Tab stop, arrows, Home and End walk and press them');
 if (want('connect-cats')) await retry(() => connectCats({ check, precondition, ev, open, base, until, key, windowFocus }));
+console.log('Behaviour · at 640x520 Connect apps\' category row wraps: every category inside the dialog, no sideways scroll (control: one 28-tall line at 1040x760)');
+if (want('connect-cats-narrow')) await retry(() => connectCatsNarrow({ check, precondition, ev, open, base, until, wait, page }));
 console.log('Behaviour · Escape in Connect apps search empties it first; a second Escape closes the view');
 if (want('connect-escape')) await retry(() => connectEscape({ check, precondition, ev, open, base, click, until, key, type, wait, windowFocus }));
 console.log('Behaviour · a press on Connect or Open in Connect apps says in its row that connecting is not in BarkBot yet');
@@ -1674,18 +1697,29 @@ else {
   stub.rowsBy.set(SB, beaRows);
   // Bea's last reply a table, then a task list: her card shows their plain words, no | --- or [x] (preview-table.mjs).
   if (want('preview-table')) await retry(() => previewTable({ check, precondition, ev, open, base, mouse, wait, until, tileOf, live, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB } }));
+  stub.rowsBy.set(SB, beaRows);
+  // Ada's English rows, Bea's English preview and English in Prompt read ltr; Bea's rows in Arabic: her reply, your message, her preview line and Arabic typed into Prompt read rtl (text-rtl.mjs).
+  if (want('text-rtl')) await retry(() => textRtl({ check, precondition, ev, open, base, mouse, wait, until, tileOf, live, stub, page, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB, line: 'Here are the bananas.' } }));
   // Ada open, Bea ends a turn in the background: with the window focused no notification; without focus one, titled Bea over her new reply; a click opens Bea (other-bot-notify.mjs).
   if (want('other-bot-notify')) await retry(() => otherBotNotify({ check, precondition, ev, open, base, until, wait, live, flip, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Bea's desktop alerts switched off in her Activity tab, BarkBot open without focus: her turn end raises none while Ada's raises one; control: alerts on, hers raises one (bot-mute.mjs).
   if (want('bot-mute')) await retry(() => botMute({ check, precondition, ev, open, base, until, wait, live, flip, stub, click, tileOf, main: 'BarkBot', first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
+  // With Settings' Desktop notifications off Ada's Desktop alerts for this bot reads off, cannot be pressed and says Off for every bot in Settings; control: turned back on in Settings, it reads on with no line (bot-alerts-master.mjs).
+  if (want('bot-alerts-master')) await retry(() => botAlertsMaster({ check, precondition, ev, open, base, until, wait, live, stub, click, bot: { name: 'Ada', id: ADA } }));
   // Bea renamed Ada, BarkBot open without focus: both Adas end a turn, two notifications with different tags; a second reply from one replaces its first; a click on each opens its own bot (notify-same-name.mjs).
   if (want('notify-same-name')) await retry(() => notifySameName({ check, precondition, ev, open, base, until, wait, live, flip, stub, click, tileOf, main: 'BarkBot', first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Ada open, Bea ends a turn: focused, or away one minute, no card; away 2 min (clock advanced), While you were away names Bea as replied, and its button opens her (away-card.mjs).
   if (want('away-card')) await retry(() => awayCard({ check, precondition, ev, open, base, until, wait, live, flip, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
+  // Away one minute while Bea ends a turn: the polite role=status is there and empty; away 2 min: it reads While you were away: Bea replied (away-announce.mjs).
+  if (want('away-announce')) await retry(() => awayAnnounce({ check, precondition, ev, open, base, until, wait, live, flip, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB } }));
   // Bea replies while away, opened from the rail, then Ada: the card no longer lists her; BarkBot opened keeps her on it; Bea blocked then idle stops reading waiting (away-card-stale.mjs).
   if (want('away-card-stale')) await retry(() => awayCardStale({ check, precondition, ev, open, base, until, wait, live, flip, stub, main: { name: 'BarkBot' }, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Bea replies while away, Tab to Dismiss and Enter, then the same with Escape: the card goes and the focus is in Prompt (away-dismiss-focus.mjs).
   if (want('away-dismiss-focus')) await retry(() => awayDismissFocus({ check, precondition, ev, open, base, until, wait, live, flip, page, key, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB } }));
+  // Bea replies while away, at 1100 x 760 with the panel open: Command+F puts the find bar clear of the card and its field takes typed text; control: at 1600 they never met and the card stays at 60 (away-find-overlap.mjs).
+  if (want('away-find-overlap')) await retry(() => awayFindOverlap({ check, precondition, ev, open, base, until, wait, live, flip, page, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB } }));
+  // Bea replies while away: Escape in the Library search closes only the search, the card stays; with the find bar open it keeps the bar; Dismiss, the find field and Prompt still close them (escape-fields.mjs).
+  if (want('escape-fields')) await retry(() => escapeFields({ check, precondition, ev, open, base, until, wait, live, flip, page, key, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB } }));
   // Eight bots, Bea last, at 1040x560: her card stays 8 inside the window's bottom; Ada's, on the second tile, is centred on it (preview-edge.mjs).
   const pairKept = stub.prefs.get('barkbot.bots'), PLAIN = [1, 2, 3, 4, 5].map((i) => `c0000000-0000-4000-8000-00000000000${i}`);
   PLAIN.forEach((id, i) => stub.prefs.set(`barkbot.bot.${id}`, rec(`Plain ${i + 1}`, HOST_ID, null)));
@@ -1743,14 +1777,18 @@ else {
   if (want('scroll-kept')) await retry(() => scrollKept({ check, precondition, ev, open, base, until, wait, click, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA } }));
   // A live reply on Ada scrolled 40 px into, Bea picked and Ada again: the same top, and a reply landing while scrolled up lights the dot; control: stored rows only (scroll-kept-live.mjs).
   if (want('scroll-kept-live')) await retry(() => scrollKeptLive({ check, precondition, ev, open, base, until, wait, click, stub, say, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA } }));
+  // Ada's 1,000 rows scrolled so row 900 is at the top: one scroll event reads at most 40 rects; control: Bea and Ada again, row 900 at the same top (scroll-top-reads.mjs).
+  if (want('scroll-top-reads')) await retry(() => scrollTopReads({ check, precondition, ev, open, base, until, wait, click, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA } }));
   // Ada oak twice, Bea once: Command+F oak reads 1 of 2; Bea picked, within 2 s 1 of 1 with one mark in her transcript; control: typing more on Ada recounts (find-bot-switch.mjs).
   if (want('find-bot-switch')) await retry(() => findBotSwitch({ check, precondition, ev, open, base, until, wait, page, click, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Words typed for Ada and not sent are in her Prompt after a reload; sent, a reload shows it empty (words-reload.mjs).
   if (want('words-reload')) await retry(() => wordsReload({ check, precondition, ev, open, reload: reloadPage, base, until, wait, page, key, stub, bot: { name: 'Ada', id: ADA } }));
   // A picture and a note.txt waiting in Ada's box are both back after a reload; sent, a reload shows none (waiting-reload.mjs).
   if (want('waiting-reload')) await retry(() => waitingReload({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, stub, bot: { name: 'Ada', id: ADA } }));
-  // Eve at 1.5x picked for Ada is read back after a reload; Bea still reads Helix 1.0x; a failed save says so (voice-kept.mjs).
+  // Eve at 1.5x picked for Ada is read back after a reload; with the default cleared Bea still reads Helix 1.0x; a failed save says so (voice-kept.mjs).
   if (want('voice-kept')) await retry(() => voiceKept({ check, precondition, ev, open, base, until, wait, page, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
+  // Luna at 1.3x picked on Ada: Bea, with no pick of her own, opens on Luna 1.3x; a pick on Bea stays hers; a junk default shows Helix 1.0x (voice-default.mjs).
+  if (want('voice-default')) await retry(() => voiceDefault({ check, precondition, ev, open, base, until, wait, page, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // A failed read of Ada's voice shows Helix 1.0x and says the defaults are shown; a good read shows Aurora 1.5x and no line (voice-unread.mjs).
   if (want('voice-unread')) await retry(() => voiceUnread({ check, precondition, ev, open, base, until, wait, stub, bot: { name: 'Ada', id: ADA } }));
   // At 1040x420 the Voice dialog ends inside the window and its grid scrolls to Zenith; at 1040x760 the grid is 322 and the foot 476.5 (voice-short.mjs).
@@ -2147,6 +2185,7 @@ else {
   if (want('ask-letters')) await askLetters({ check, precondition, ev, page, wait, until, stub, choices, asks, say, clearPrompt });
   if (want('answer-bound')) await answerBound({ check, precondition, ev, wait, until, click, stub, choices, asks, say });
   if (want('ask-arrows')) await askArrows({ check, precondition, ev, wait, until, key, stub, choices, asks, say });
+  if (want('ask-answer-focus')) await askAnswerFocus({ check, precondition, ev, page, wait, until, key, stub, choices, asks, say });
   if (want('ask-missing')) await askMissing({ check, precondition, ev, wait, until, click, stub, choices, asks, say });
   if (want('ask-header')) await askHeader({ check, precondition, ev, wait, until, click, stub, choices, asks, say });
   asks('q-2', 'AskUserQuestion', { questions: [{ question: 'Which days?', multiSelect: true, options: ['Mon', 'Tue', 'Wed'] }, { question: 'Morning or evening?', multiSelect: false, options: ['Morning', 'Evening'] }] });
@@ -2368,7 +2407,9 @@ else {
   if (want('viewer-markup')) await retry(() => viewerMarkup({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('markup-undo-keys')) await retry(() => markupUndoKeys({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('markup-kept')) await retry(() => markupKept({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
+  if (want('markup-done-focus')) await retry(() => markupDoneFocus({ check, precondition, ev, open, base, until, stub, click, session: SESSION, page }));
   if (want('markup-no-zoom')) await retry(() => markupNoZoom({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
+  if (want('markup-full')) await retry(() => markupFull({ check, precondition, ev, open, base, until, stub, click, page }));
   if (want('viewer-broken')) await retry(() => viewerBroken({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
   if (want('viewer-copy')) await retry(() => viewerCopy({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
   if (want('viewer-phone-name')) await retry(() => viewerPhoneName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
@@ -2383,6 +2424,7 @@ else {
   if (want('viewer-drag-pan')) await retry(() => viewerDragPan({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('viewer-key-pan')) await retry(() => viewerKeyPan({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('viewer-zoom-steps')) await retry(() => viewerZoomSteps({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
+  if (want('viewer-zoom-said')) await retry(() => viewerZoomSaid({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('viewer-wheel-zoom')) await retry(() => viewerWheelZoom({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('waiting-viewer')) await retry(() => waitingViewer({ check, precondition, ev, open, base, until, key, stub, click }));
   if (want('remove-focus')) await retry(() => removeFocus({ check, precondition, ev, open, base, until, key, stub }));
@@ -2413,6 +2455,7 @@ else {
   if (want('library-link-parens')) await retry(() => libraryLinkParens({ check, precondition, ev, open, base, until, stub }));
   if (want('library-link-marks')) await retry(() => libraryLinkMarks({ check, precondition, ev, open, base, until, stub }));
   if (want('library-links-code')) await retry(() => libraryLinksCode({ check, precondition, ev, open, base, until, stub }));
+  if (want('library-search-cost')) await retry(() => librarySearchCost({ check, precondition, ev, open, base, until, stub, click, page }));
   if (want('library-kinds')) await retry(() => libraryKinds({ check, precondition, ev, open, base, until, stub, click, key, page, session: SESSION }));
   if (want('library-when')) await retry(() => libraryWhen({ check, precondition, ev, open, base, until, stub, session: SESSION }));
   if (want('share-copy')) await retry(() => shareCopy({ check, precondition, ev, open, base, until, stub, session: SESSION }));
@@ -2475,6 +2518,8 @@ else {
   if (want('touch-copy')) await retry(() => touchCopy({ check, precondition, ev, open, base, until, wait, stub, page }));
   if (want('copy-no-names')) await retry(() => copyNoNames({ check, precondition, ev, open, base, until, stub }));
   if (want('quote-selection')) await retry(() => quoteSelection({ check, precondition, ev, open, base, until, wait, click, stub }));
+  // ⌘⇧. with words selected in a reply quotes them into Prompt; nothing selected, or your own words, leaves it empty (quote-key.mjs).
+  if (want('quote-key')) await retry(() => quoteKey({ check, precondition, ev, open, base, until, wait, page, stub }));
   if (want('message-actions')) await retry(() => messageActions({ check, precondition, ev, open, base, until, wait, key, stub, page, windowFocus }));
   if (want('message-copy-focus')) await retry(() => messageCopyFocus({ check, precondition, ev, open, base, until, wait, key, stub, windowFocus }));
   if (want('reply-notify')) await retry(() => replyNotify({ check, precondition, ev, open, base, until, wait, stub, say, page }));
@@ -2490,6 +2535,8 @@ else {
   if (want('speak-hush')) await retry(() => speakHush({ check, precondition, ev, open, base, until, wait, stub, say, key }));
   if (want('voice-chat-voice')) await retry(() => voiceChatVoice({ check, precondition, ev, open, base, until, wait, stub, say }));
   if (want('speak-language-voice')) await retry(() => speakLanguageVoice({ check, precondition, ev, open, base, until, wait, stub, say }));
+  // Auto-detect reads a Greek reply as el-GR and a Hebrew one as he-IL (speak-script-more.mjs).
+  if (want('speak-script-more')) await retry(() => speakScriptMore({ check, precondition, ev, open, base, until, wait, stub, say }));
   if (want('speak-table')) await retry(() => speakTable({ check, precondition, ev, open, base, until, wait, stub, say }));
   if (want('speak-links')) await retry(() => speakLinks({ check, precondition, ev, open, base, until, wait, stub, say }));
   if (want('speak-emoji')) await retry(() => speakEmoji({ check, precondition, ev, open, base, until, wait, stub, say }));
@@ -2505,6 +2552,8 @@ else {
   if (want('turns-working')) await retry(() => turnsWorking({ check, precondition, ev, open, base, page, key, until, wait, stub, say }));
   if (want('open-work-commits')) await retry(() => openWorkCommits({ check, precondition, ev, open, base, until, stub }));
   if (want('open-work-links')) await retry(() => openWorkLinks({ check, precondition, ev, open, base, until, wait, stub, page }));
+  // Show in conversation on an Open work row reveals the reply that linked it last (lib/open-work-reveal.mjs).
+  if (want('open-work-reveal')) await retry(() => openWorkReveal({ check, precondition, ev, open, base, until, stub, page }));
   [notePath, zipPath, binPath].forEach((x) => rmSync(x, { force: true }));
 
   // A stream that drops in the middle of a reply and opens again: the reply lands once and whole (lib/reconnect-mid-reply.mjs).
@@ -2611,7 +2660,10 @@ else {
   if (want('tool-words')) await toolWords({ check, ev, say, until, wait, line });
   if (want('turn-ends')) await turnEnds({ check, ev, say, until, wait, line, replies });
   if (want('send-again')) await sendAgain({ check, precondition, ev, say, until, wait, stub, page, key });
+  if (want('send-again-focus')) await sendAgainFocus({ check, precondition, ev, say, until, wait, stub, page, key });
   if (want('work-time')) await workTime({ check, ev, say, until, wait, line });
+  // Find bar open on oak over 300 replies: 20 working-line steps search nothing again; a reply with oak makes it 1 of 2 (find-quiet-working.mjs).
+  if (want('find-quiet-working')) await retry(() => findQuietWorking({ check, precondition, ev, open, base, until, wait, stub, page, say }));
 
   // Scroll while a reply lands (QUALITY.md's budget row): the oracle stays 0 pt from the bottom for
   // every frame of a long reply. Ours pins in Transcript.tsx's layout effect; a reader scrolled up stays put.
@@ -2652,6 +2704,8 @@ else {
     await wait(800); stub.rows = [];
   }
   if (want('jump-latest')) await retry(() => jumpLatest({ check, precondition, ev, open, base, until, wait, stub }));
+  if (want('jump-latest-new')) await retry(() => jumpLatestNew({ check, precondition, ev, open, base, until, wait, stub, say }));
+  if (want('jump-latest-focus')) await retry(() => jumpLatestFocus({ check, precondition, ev, open, base, until, wait, stub, key, click }));
   if (want('line-over-jump')) await retry(() => lineOverJump({ check, precondition, ev, open, base, until, wait, stub }));
 
   // ── A send that fails keeps its words; the Main Bot is the Main Bot whatever the host id's case
@@ -4190,6 +4244,9 @@ else {
 
   console.log('Behaviour · Send with Command+Enter and spell check act on Prompt and are kept (Settings > General, the live page)');
   if (want('settings-apply')) await retry(() => settingsApply({ check, precondition, ev, open, base, page, click, wait, until, stub, key, clearPrompt, host, session, freshStore }));
+
+  console.log('Behaviour · two tabs: turning Send with Command+Enter on in A makes Enter in B\'s Prompt add a line instead of sending; control: before the flip Enter in B sends (the live page)');
+  if (want('tabs-prefs')) await retry(() => tabsPrefs({ check, precondition, connect, port: CHROME_PORT, ev, open, base, click, until, wait, stub, host, session, freshStore }));
 
   console.log('Behaviour · Settings > General\'s Theme opens Dark, Light and Follow system; Light turns the app light and a reload keeps it before the first paint (the live page)');
   if (want('settings-theme')) await retry(() => settingsTheme({ check, precondition, ev, open, base, page, click, wait, until, key, stub, host }));

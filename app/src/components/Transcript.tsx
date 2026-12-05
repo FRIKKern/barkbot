@@ -1,6 +1,6 @@
 // The conversation: a time row, the bubbles, and the working line, pinned to the bottom while
 // anything lands (measured on the oracle: 0 pt from the bottom on every frame).
-import {createElement, Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode} from 'react'
+import {createElement, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode} from 'react'
 import type {Answers, Ask, Bubble, Working} from '../chat/useConversation'
 import {filler} from '../chat/turn'
 import {dayWord} from '../chat/when'
@@ -302,7 +302,7 @@ function TableBox({head, rows, children}: {head: string[]; rows: string[][]; chi
 // (not an input: the bot's list is not the person's to tick).
 function ListView({list}: {list: List}) {
   const items = list.items.map((t, j) => (
-    <li key={j} className={t.done === undefined ? undefined : 'task'}>
+    <li key={j} dir="auto" className={t.done === undefined ? undefined : 'task'}>
       {t.done !== undefined && <span className="task-box" role="img" aria-label={t.done ? 'Done' : 'Not done'} data-done={t.done || undefined} />}
       <Inline text={t.text} />
       {t.lists.map((l, k) => (l.kind === 'pre' ? <CodeBlock key={k} text={l.text} lang={l.lang} /> : <ListView key={k} list={l} />))}
@@ -314,16 +314,17 @@ function ListView({list}: {list: List}) {
 // A reply's paragraphs, headings, rules, quotes, lists, tables and code blocks, with its marks. Your own message stays as typed.
 // A quote's lines are read the same way, so a list, code block, heading or quote inside it shows formatted.
 // A gate scene holds only paragraphs, so its heights still fall one to a paragraph.
+// Each paragraph, heading and list item takes its direction from its own words (dir=auto), so an Arabic one reads right to left.
 function Rich({text, heights}: {text: string; heights?: number[]}) {
   return (
     <>
       {blocks(text).map((b, i) =>
         b.kind === 'p' ? (
-          <p key={i} style={heightStyle(heights?.[i])}>
+          <p key={i} dir="auto" style={heightStyle(heights?.[i])}>
             <Inline text={b.text} />
           </p>
         ) : b.kind === 'h' ? (
-          createElement(`h${b.level}`, {key: i}, <Inline text={b.text} />)
+          createElement(`h${b.level}`, {key: i, dir: 'auto'}, <Inline text={b.text} />)
         ) : b.kind === 'hr' ? (
           <hr key={i} />
         ) : b.kind === 'quote' ? (
@@ -432,6 +433,8 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
   m.key = m.seen === null ? null : (m.key ?? firstUnseen(bubbles, m.seen, m.at, m.watched))
   const latest = useRef(bubbles)
   latest.current = bubbles
+  // Each bubble by its key, so a scroll event names its top bubble without searching them all.
+  const byKey = useMemo(() => new Map(bubbles.map((b) => [b.key, b] as const)), [bubbles])
   // Opening pinned to the end, but never past the New line: when the new replies are taller than
   // the window, the line sits at the top (where the first row sits scrolled to the top) instead.
   const keepLine = (el: HTMLDivElement) => {
@@ -524,9 +527,12 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
     if (pinned.current) seen.current = last?.key
     else if (last?.role === 'assistant' && last.key !== seen.current) setFresh(true)
   }, [bubbles])
-  const jump = () => {
+  // At the end the button goes, so a jump from the keyboard (the button had the focus) would drop the
+  // focus to the page: it goes to Prompt instead, as Send again does.
+  const jump = (e: MouseEvent<HTMLButtonElement>) => {
     const el = box.current
     if (!el) return
+    if (document.activeElement === e.currentTarget) e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
     const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
     jumping.current = true
     pinned.current = true
@@ -600,7 +606,7 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
       if (live && place && !restore.current) {
         const t = end ? null : topOf(el)
         const named = (key: string) => {
-          const b = latest.current.find((x) => x.key === key)
+          const b = byKey.get(key)
           return b ? keyOf(b) : key
         }
         keep(place, t && {...t, key: named(t.key), last: seen.current && named(seen.current)})
@@ -723,9 +729,17 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
         {error && (
           <p className="chat-error" role="alert">
             {error}
-            {/* A failed run's line: Send again sends the last message once more (useConversation's retry). */}
+            {/* A failed run's line: Send again sends the last message once more (useConversation's retry).
+                The send clears the line, so the button goes: the focus moves to Prompt first, not to the page. */}
             {onRetry && (
-              <button type="button" className="chat-retry" onClick={onRetry}>
+              <button
+                type="button"
+                className="chat-retry"
+                onClick={(e) => {
+                  e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
+                  onRetry()
+                }}
+              >
                 Send again
               </button>
             )}
@@ -743,7 +757,8 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
     {/* A dock of no height between the transcript and the composer: the button floats above the composer. */}
     {live && !atEnd && (
       <div className="jump-dock">
-        <button type="button" className="jump-latest" aria-label="Jump to latest" title="Jump to latest" data-fresh={fresh ? '' : undefined} onClick={jump}>
+        {/* The dot is drawn only; a screen reader hears it as the button's description, the name kept. */}
+        <button type="button" className="jump-latest" aria-label="Jump to latest" aria-description={fresh ? 'New reply below' : undefined} title="Jump to latest" data-fresh={fresh ? '' : undefined} onClick={jump}>
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             <path d="M8 3v10M3.5 8.5 8 13l4.5-4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
           </svg>

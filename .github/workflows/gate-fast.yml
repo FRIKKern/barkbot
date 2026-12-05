@@ -55,7 +55,9 @@ jobs:
     # runner's job-started hook fails any job from a head that is not this repository before a step runs.
     # USE_STUDIO_RUNNER=false (or unset) is the off switch: back to macos-15, nothing else changes.
     runs-on: ${{ (vars.USE_STUDIO_RUNNER == 'true' && (github.event_name == 'push' || github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","studio-bb"]') || 'macos-15' }}
-    timeout-minutes: 45
+    # An ALL plan takes about 31-35 min on the Studio and 38-40 on GitHub's macos-15 (rising about 2 min a day):
+    # 45 left 5 min before a false red when the Studio is off. 60 matches gate-a's behaviour step.
+    timeout-minutes: 60
     steps:
       # The Studio's TMPDIR sits under /var, a symlink; the runner's own per-job temp folder is a plain path.
       - run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"

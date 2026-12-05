@@ -2,7 +2,8 @@
 // this conversation linked or cited, newest first, each once. Its state (open, merged) is not read yet.
 import type {Bubble} from './useConversation'
 
-export type OpenWork = {key: string; label: string; href: string; kind: 'pull' | 'issue' | 'commit'}
+// `bubble`: the key of the reply whose link the row keeps (its newest place), for Show in conversation.
+export type OpenWork = {key: string; label: string; href: string; kind: 'pull' | 'issue' | 'commit'; bubble: string}
 
 // http or https, www. or not, the host in any case: each opens the same pull request or issue, and
 // the row's href below is always the https://github.com/ form.
@@ -43,7 +44,7 @@ export function openWork(bubbles: Bubble[]): OpenWork[] {
         const key = `${owner}/${repo}@${short}`.toLowerCase()
         if (seen.has(key)) continue
         seen.add(key)
-        out.push({key, label: `${owner}/${repo} @${short}`, href: `https://github.com/${owner}/${repo}/commit/${n}`, kind: 'commit'})
+        out.push({key, label: `${owner}/${repo} @${short}`, href: `https://github.com/${owner}/${repo}/commit/${n}`, kind: 'commit', bubble: b.key})
         continue
       }
       const num = Number(n)
@@ -51,7 +52,7 @@ export function openWork(bubbles: Bubble[]): OpenWork[] {
       if (seen.has(key)) continue
       seen.add(key)
       if (kind === 'ref') {
-        out.push({key, label: `${owner}/${repo} #${num}`, href: `https://github.com/${owner}/${repo}/issues/${num}`, kind: 'issue'})
+        out.push({key, label: `${owner}/${repo} #${num}`, href: `https://github.com/${owner}/${repo}/issues/${num}`, kind: 'issue', bubble: b.key})
         continue
       }
       const issue = kind === 'issues'
@@ -60,6 +61,7 @@ export function openWork(bubbles: Bubble[]): OpenWork[] {
         label: `${owner}/${repo} ${issue ? 'issue ' : ''}#${num}`,
         href: `https://github.com/${owner}/${repo}/${issue ? 'issues' : 'pull'}/${num}`,
         kind: issue ? 'issue' : 'pull',
+        bubble: b.key,
       })
     }
   }

@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from 'react'
 import type {BotState} from '../chat/useConversation'
 import type {ChatBot} from '../chat/api'
 import {Face} from './parts'
+import {takeEscape} from './takeEscape'
 
 /** How long BarkBot must be hidden or without focus before coming back shows the card. */
 export const AWAY_MS = 2 * 60 * 1000
@@ -82,51 +83,100 @@ export function Away({bots, states, open, previews, onOpen}: {bots: ChatBot[]; s
   }, [])
   const rows = bots.filter((b) => card[b.id] && b.id !== open)
   const showing = rows.length > 0
+  // The card is named, not announced: an always-present polite status says it once when a bot joins
+  // it (While you were away: Bea replied), and is emptied when the card goes.
+  const [said, setSaid] = useState('')
+  const heard = useRef<string[]>([])
+  const listed = rows.map((b) => b.id).join(' ')
+  useEffect(() => {
+    const ids = rows.map((b) => b.id)
+    const joined = ids.some((id) => !heard.current.includes(id))
+    heard.current = ids
+    if (!ids.length) setSaid('')
+    else if (joined) setSaid(`While you were away: ${rows.map((b) => `${b.name} ${card[b.id] === 'replied' ? 'replied' : 'is waiting for you'}`).join(', ')}`)
+  }, [listed])
   // Escape closes the card first (taken, so the details panel stays as it is), unless a menu,
-  // picker or dialog is up: that Escape is theirs.
+  // picker or dialog is up, or a field outside the card takes it (takeEscape.ts).
   useEffect(() => {
     if (!showing) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
-      if (document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
-      e.preventDefault()
-      handOff(box.current)
-      setCard({})
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
+    return takeEscape(
+      () => box.current,
+      () => {
+        handOff(box.current)
+        setCard({})
+      },
+    )
   }, [showing])
-  if (!showing) return null
+  // The find bar (FindBar.tsx, Command+F) sits at the same top 60, at the conversation's right: on a
+  // window up to about 1170 wide with the panel open the two meet, and the card hid the find field.
+  // Then the card goes 8 under the bar; where they do not meet it stays at 60. The panel can be dragged
+  // to any width, so this is measured, not a breakpoint.
+  const [below, setBelow] = useState<number | null>(null)
+  useEffect(() => {
+    if (!showing) return
+    let bar: Element | null = null
+    const place = () => {
+      const b = bar?.getBoundingClientRect()
+      const c = box.current?.getBoundingClientRect()
+      setBelow(b && c && b.left < c.right && c.left < b.right ? Math.ceil(b.bottom) + 8 : null)
+    }
+    // The conversation's width changes with the window and the panel; the bar comes and goes.
+    const sized = new ResizeObserver(place)
+    const look = () => {
+      const now = document.querySelector('.find-bar')
+      if (now === bar) return
+      bar = now
+      sized.disconnect()
+      const convo = bar?.closest('.convo')
+      if (convo) sized.observe(convo)
+      place()
+    }
+    const added = new MutationObserver(look)
+    added.observe(document.body, {childList: true, subtree: true})
+    look()
+    return () => {
+      added.disconnect()
+      sized.disconnect()
+      setBelow(null)
+    }
+  }, [showing])
   return (
-    <section ref={box} className="away" aria-labelledby="away-title">
-      <h2 id="away-title" className="away-title">While you were away</h2>
-      <ul className="away-list">
-        {rows.map((b) => (
-          <li key={b.id}>
-            <button
-              className="away-bot"
-              onClick={() => {
-                setCard(({[b.id]: _, ...c}) => c)
-                onOpen(b.id)
-              }}
-            >
-              <Face size={20} shape={b.shape} colour={b.colour} />
-              <span className="away-name">{b.name}</span>
-              <span className="away-did">{card[b.id] === 'replied' ? 'replied' : 'is waiting for you'}</span>
-              {previews[b.id] && <span className="away-line">{previews[b.id]}</span>}
-            </button>
-          </li>
-        ))}
-      </ul>
-      <button
-        className="away-dismiss"
-        onClick={() => {
-          handOff(box.current)
-          setCard({})
-        }}
-      >
-        Dismiss
-      </button>
-    </section>
+    <>
+      <div className="sr-only away-said" role="status" aria-live="polite">
+        {said}
+      </div>
+      {showing && (
+        <section ref={box} className="away" aria-labelledby="away-title" style={below === null ? undefined : {top: below}}>
+          <h2 id="away-title" className="away-title">While you were away</h2>
+          <ul className="away-list">
+            {rows.map((b) => (
+              <li key={b.id}>
+                <button
+                  className="away-bot"
+                  onClick={() => {
+                    setCard(({[b.id]: _, ...c}) => c)
+                    onOpen(b.id)
+                  }}
+                >
+                  <Face size={20} shape={b.shape} colour={b.colour} />
+                  <span className="away-name">{b.name}</span>
+                  <span className="away-did">{card[b.id] === 'replied' ? 'replied' : 'is waiting for you'}</span>
+                  {previews[b.id] && <span className="away-line" dir="auto">{previews[b.id]}</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button
+            className="away-dismiss"
+            onClick={() => {
+              handOff(box.current)
+              setCard({})
+            }}
+          >
+            Dismiss
+          </button>
+        </section>
+      )}
+    </>
   )
 }

@@ -76,7 +76,8 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   }, [])
   // Any picture zooms in steps: + and = by 25% up to 400%, - back down to fitted, 0 fits it; Command+scroll
   // and a pinch (a wheel with ctrlKey) about the pointer. The scale is of the fitted size and drawn as
-  // width and height; 1 is fitted. A '150%' pill shows for a second after each step. Let go on stepping
+  // width and height; 1 is fitted. A '150%' pill shows for a second after each step, and the polite
+  // status says it. Let go on stepping
   // to another picture. A press-zoomed picture steps on from its own pixel size.
   const [scale, setScale] = useState(1)
   const scaleNow = useRef(1)
@@ -107,6 +108,8 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
     setZoomAt(null)
     setScale(next)
     setPill(`${Math.round(next * 100)}%`)
+    // The pill has no role, so the zoom is said through the polite status too: "150%", or Fitted.
+    setSaid(next === 1 ? 'Fitted' : `${Math.round(next * 100)}%`)
     if (pillTimer.current) clearTimeout(pillTimer.current)
     pillTimer.current = setTimeout(() => setPill(null), 1000)
   }
@@ -324,8 +327,11 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
     if (copyTimer.current) clearTimeout(copyTimer.current)
     copyTimer.current = setTimeout(() => setCopied(''), 2000)
   }
-  // Mark up starts on a loaded picture, fitted; Done closes the viewer and hands the copy to the
-  // conversation's composer (Composer.tsx), which takes it as a pick, with its refusals.
+  // Mark up starts on a loaded picture, fitted; Done hands the copy to the conversation's composer
+  // (Composer.tsx), which takes it as a pick, with its refusals, and closes the viewer. A box already
+  // holding four turns it back: the viewer stays, and Mark up keeps the drawing and says why.
+  // A taken copy leaves the focus in that composer's Prompt, beside it, not on the tile the close
+  // hands it back to (Back to chat and Escape still do).
   const markUp = () => {
     if (marking) return setMarking(null)
     const img = stageRef.current?.querySelector('img')
@@ -335,8 +341,11 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
     setMarking(img)
   }
   const marked = (file: File) => {
+    const taken = window.dispatchEvent(new CustomEvent<File[]>(ATTACH_FILES_EVENT, {detail: [file], cancelable: true}))
+    if (!taken) return false
     shut()
-    window.dispatchEvent(new CustomEvent<File[]>(ATTACH_FILES_EVENT, {detail: [file]}))
+    document.querySelector<HTMLElement>('.convo > .composer-wrap .prompt')?.focus()
+    return true
   }
   return (
     <div className="viewer" role="dialog" aria-modal="true" aria-labelledby="viewer-name" ref={root} onKeyDown={wrap}>

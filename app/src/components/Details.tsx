@@ -5,7 +5,7 @@
 // Grok 1.2.3 (decision 0010): Suggested holds Create a routine only (Add to Slack is gone), and
 // Voice chat has two rows: Voice, a button reading "<voice> <speed>" that opens the Voice dialog
 // with its Speed slider, and Language.
-import {useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent} from 'react'
+import {useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent} from 'react'
 import type {Scene} from './Shell'
 import type {Bubble} from '../chat/useConversation'
 import {opened} from './Transcript'
@@ -30,6 +30,9 @@ import type {ToolUse} from '../chat/turns'
 const AT_ONCE = 4
 const ZIP_LIMIT = 0xffffffff
 
+// A gate scene passes no bubbles: one empty list, so Library's items are read once there too.
+const NONE: Bubble[] = []
+
 // Always mounted: closing runs its width 320 -> 0 (styles/details.css), and a closed panel is
 // inert. The tab starts on the scene's and follows clicks.
 // `bubbles`, `picture`: the open conversation and how its pictures load (the live page's; a gate
@@ -38,7 +41,7 @@ const ZIP_LIMIT = 0xffffffff
 // (the live page's kept pref; a gate scene passes neither, so every captured state keeps the card).
 // `resize`: the panel's width as Shell holds it, how a drag or key on the left edge sets it, and
 // whether a drag is on (no transition then). Without it no edge is drawn.
-export function Details({scene, name, between, onRename, onClose, resize, bubbles = [], tools, working, picture, suggestedHidden, onHide}: {scene: Scene; resize?: {width: number; set: (w: number) => void; drag: (on: boolean) => void}; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; bubbles?: Bubble[]; tools?: ToolUse[]; working?: boolean; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
+export function Details({scene, name, between, onRename, onClose, resize, bubbles = NONE, tools, working, picture, suggestedHidden, onHide}: {scene: Scene; resize?: {width: number; set: (w: number) => void; drag: (on: boolean) => void}; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; bubbles?: Bubble[]; tools?: ToolUse[]; working?: boolean; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
   const active = scene.active ?? ''
   const openBot = scene.bots.find((b) => b.id === active)
   const view = useContext(OpenViewer)
@@ -82,7 +85,9 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
   const [saving, setSaving] = useState(false)
   const [zipNote, setZipNote] = useState<{bot: string; text: string} | null>(null)
   const [getting, setGetting] = useState<{bot: string; done: number; of: number} | null>(null)
-  const listed = libraryItems(bubbles)
+  // Read once per conversation change, not on each render: a letter typed in Library's search would
+  // otherwise read every reply's links again (links.ts). The hook keeps `bubbles` until a message lands.
+  const listed = useMemo(() => libraryItems(bubbles), [bubbles])
   const keepable = picture ? listed.filter((it) => !it.href && it.id && (kind === 'all' || kindOf(it) === kind)) : []
   const downloadAll = async () => {
     if (!picture || saving || keepable.length === 0) return
@@ -397,7 +402,7 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
               </Section>
             )}
             {/* The live page only (it saves prefs; a gate scene keeps the captured cards). */}
-            {scene.onPref && active && <BotAlerts id={active} />}
+            {scene.onPref && active && <BotAlerts id={active} notify={scene.prefs?.notify ?? true} />}
             {(() => {
               // The pull requests, issues and commits the bot linked here, newest first; none, no card (a gate scene passes no bubbles).
               const work = openWork(bubbles)
@@ -408,7 +413,7 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
               return (
                 <Section title="Open work">
                   {shown.map((w) => (
-                    <Row key={w.key} icon={<Icon d={w.kind === 'commit' ? 'M1.5 8h4M10.5 8h4M5.5 8a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0' : 'M4.5 3v10M11.5 9v4M4.5 3a1.5 1.5 0 1 1 0 .01M11.5 9V6a2 2 0 0 0-2-2H7'} />} label={w.label} href={w.href} />
+                    <Row key={w.key} icon={<Icon d={w.kind === 'commit' ? 'M1.5 8h4M10.5 8h4M5.5 8a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0' : 'M4.5 3v10M11.5 9v4M4.5 3a1.5 1.5 0 1 1 0 .01M11.5 9V6a2 2 0 0 0-2-2H7'} />} label={w.label} href={w.href} after={<ShowIn name={w.label} bubble={w.bubble} />} />
                   ))}
                   {work.length > 5 && (
                     <li>
@@ -430,7 +435,8 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
   )
 }
 
-// A Library item's second button: the message the item came with, shown in the transcript (reveal.ts).
+// A Library item's or an Open work row's second button: the message the item came with (for a row,
+// the reply that linked it last), shown in the transcript (reveal.ts).
 function ShowIn({name, bubble}: {name: string; bubble: string}) {
   return (
     <button className="library-show" aria-label={`Show ${name} in conversation`} title="Show in conversation" onClick={() => reveal(bubble)}>

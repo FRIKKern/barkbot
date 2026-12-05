@@ -12,11 +12,22 @@
 // searches that bot's conversation, the focus left where the pick put it.
 import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {Icon} from './Composer'
+import {takeEscape} from './takeEscape'
 
 // Where a match may be: a bubble's text and an answered card, never a button's label or the
 // screen reader's speaker name.
 const AREAS = '.transcript .bubble-text, .transcript .qcard'
 const SKIP = 'button, .sr-only'
+const AREA = '.bubble-text, .qcard'
+
+// A change find could see: inside a bubble's text or a card, or one that adds or takes away one.
+// The working line's words and its seconds counter change every step and every second: not one.
+function touchesAreas(r: MutationRecord): boolean {
+  const at = r.target instanceof Element ? r.target : r.target.parentElement
+  if (at?.closest(AREA)) return true
+  const has = (n: Node) => n instanceof Element && (n.matches(AREA) || !!n.querySelector(AREA))
+  return [...r.addedNodes].some(has) || [...r.removedNodes].some(has)
+}
 
 // A match may cross formatting ('**Oak** floor', a coloured 'const a'): each area's text nodes are
 // read as one string, with a line break wherever a block or a skipped node comes between two of them,
@@ -225,12 +236,14 @@ export function FindBar() {
 
   // Watch the transcript while the bar is open, and the box it sits in: a pick puts a new transcript
   // in the old one's place (the empty one while it leaves, then the new bot's), so the watch moves to
-  // it and the bar searches again.
+  // it and the bar searches again. A change outside the searched areas (the working line) is let be.
   useEffect(() => {
     const box = bar.current?.parentElement
     if (!open || !box) return
     let log: Element | null = null
-    const seen = new MutationObserver(() => {
+    const seen = new MutationObserver((records) => {
+      // The box's own children change when a pick puts a new transcript in place: always looked at.
+      if (!records.some((r) => r.target === box || touchesAreas(r))) return
       follow.current()
       setTurn((t) => t + 1)
     })
@@ -295,25 +308,16 @@ export function FindBar() {
       <button className="find-step find-close" aria-label="Close find" onClick={close}>
         <Icon d="M4 4l8 8M12 4l-8 8" />
       </button>
-      <EscapeTaken onEscape={close} />
+      <EscapeTaken onEscape={close} bar={bar} />
     </div>
   )
 }
 
 // Escape while the bar is open closes it and is taken before Shell's own Escape (the panel's) sees
-// it: a capture listener runs ahead of every bubbling one. An open menu or dialog keeps its own.
-function EscapeTaken({onEscape}: {onEscape: () => void}) {
+// it. An open menu or dialog keeps its own, and so does a field outside the bar (takeEscape.ts).
+function EscapeTaken({onEscape, bar}: {onEscape: () => void; bar: {current: HTMLElement | null}}) {
   const fn = useRef(onEscape)
   fn.current = onEscape
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
-      if (document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
-      e.preventDefault()
-      fn.current()
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [])
+  useEffect(() => takeEscape(() => bar.current, () => fn.current()), [bar])
   return null
 }

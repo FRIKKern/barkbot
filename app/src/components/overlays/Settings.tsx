@@ -7,7 +7,7 @@ import {useContext, useEffect, useId, useRef, useState, type KeyboardEvent} from
 import {Icon} from '../Composer'
 import {settingsSections} from './data'
 import {SETTINGS, fit} from './fit'
-import {askToNotify, notifyPermission} from '../../chat/notify'
+import {askToNotify, useNotifyPermission} from '../../chat/notify'
 import {Bar, GroupHead, PlainRow, Select, SettingRow, Switch, SwitchState, chevronDown, info, x} from './SettingsParts'
 import {MicTest} from './MicTest'
 import {RailBots} from './RailBots'
@@ -31,26 +31,7 @@ const NOTIFY = 'Desktop notifications'
 function NotifyRow() {
   const kept = useContext(SwitchState)
   const on = kept?.flipped[NOTIFY] ?? true
-  const [perm, setPerm] = useState(notifyPermission)
-  useEffect(() => {
-    const read = () => setPerm(notifyPermission())
-    let gone = false
-    let status: PermissionStatus | null = null
-    window.addEventListener('focus', read)
-    navigator.permissions?.query({name: 'notifications'}).then(
-      (s) => {
-        if (gone) return
-        status = s
-        s.addEventListener('change', read)
-      },
-      () => {},
-    )
-    return () => {
-      gone = true
-      window.removeEventListener('focus', read)
-      status?.removeEventListener('change', read)
-    }
-  }, [])
+  const [perm, reread] = useNotifyPermission()
   // An answer that changes the row's shape redraws its switch: one that had the focus keeps it.
   const row = useRef<HTMLDivElement>(null)
   const refocus = useRef(false)
@@ -63,7 +44,7 @@ function NotifyRow() {
       void askToNotify().then(() => {
         const had = document.activeElement
         refocus.current = !had || had === document.body || !!row.current?.contains(had)
-        setPerm(notifyPermission())
+        reread()
       })
   }
   if (perm === 'denied')

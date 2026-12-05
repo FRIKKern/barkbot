@@ -58,10 +58,21 @@ export async function railMany({ check, precondition, ev, wait, until, page, sho
     const before = await tileBox('Bot 7');
     await cmd9();
     await until(async () => (await look()).current?.startsWith('Bot 7'), 10000, '⌘9 to pick Bot 7').catch(() => {});
-    await wait(400);
+    const shown7 = async () => { const p = await look(), t = await tileBox('Bot 7'); return inside(t, p.list.top, p.list.bottom); };
+    await until(shown7, 3000, 'Bot 7 in view').catch(() => {});
     const picked = await look(), seven = await tileBox('Bot 7');
     check('⌘9 picks Bot 7, whose tile was cut off at the list\'s foot, and its tile is scrolled fully into view',
       !inside(before, picked.list.top, picked.list.bottom) && picked.current?.startsWith('Bot 7') && inside(seven, picked.list.top, picked.list.bottom), { before, seven, list: picked.list, current: picked.current });
+
+    // A layout that lands after the pick (gate-a once saw the list never scroll): the list is put back
+    // at its top and the window made 20 shorter, which leaves Bot 7 cut off. As the open bot it comes
+    // back fully into view. Before, the tile was scrolled into view once, on the pick, and stayed cut off.
+    await ev(() => { document.querySelector('.rail-list').scrollTop = 0; });
+    await size(700);
+    await until(shown7, 3000, 'Bot 7 in view after the layout').catch(() => {});
+    const later = await look(), again = await tileBox('Bot 7');
+    check('a layout after the pick (the list back at its top, the window 20 shorter) brings the open Bot 7 fully into view again',
+      later.h === 700 && later.current?.startsWith('Bot 7') && inside(again, later.list.top, later.list.bottom), { again, list: later.list, current: later.current, h: later.h });
   } finally {
     await page.send('Emulation.clearDeviceMetricsOverride');
   }

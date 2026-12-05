@@ -29,7 +29,8 @@ const MAX_BYTES = 3_000_000 // and 3 MB each
 const sendableName = (name: string) => name !== '.' && name !== '..' && !/[\/\\\p{Cc}\p{Cf}]/u.test(name) && new TextEncoder().encode(name).length <= 255
 /** The composer menu's "Attach files" asks the composer to open its file chooser. */
 export const ATTACH_EVENT = 'barkbot:attach'
-/** Hands files to the conversation's composer (the viewer's Mark up, Done): they wait as a pick would. */
+/** Hands files to the conversation's composer (the viewer's Mark up, Done): they wait as a pick would.
+ *  Sent cancelable, a hand-over the box has no room for is turned back (preventDefault), untouched. */
 export const ATTACH_FILES_EVENT = 'barkbot:attach-files'
 
 const FOUR_AT_MOST = 'A message takes four pictures and files at most'
@@ -306,7 +307,10 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
     const open = () => chooser.current?.click()
     const given = (e: Event) => {
       const files = (e as CustomEvent<unknown>).detail
-      if (Array.isArray(files) && files.every((f) => f instanceof File)) dropped.current(files)
+      if (!Array.isArray(files) || !files.every((f) => f instanceof File)) return
+      // Mark up's copy into a box already holding four would be refused and lost: the sender keeps it.
+      if (e.cancelable && held.current + files.length > MAX_ATTACHMENTS) return e.preventDefault()
+      dropped.current(files)
     }
     window.addEventListener(ATTACH_EVENT, open)
     window.addEventListener(ATTACH_FILES_EVENT, given)
@@ -672,6 +676,8 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
           role="textbox"
           aria-label="Prompt"
           aria-multiline="true"
+          // Typed Arabic runs right to left from the right edge; English stays left to right.
+          dir="auto"
           contentEditable
           suppressContentEditableWarning
           spellCheck={spellCheck === false ? false : undefined}
