@@ -9,6 +9,30 @@ export const AWAY_MS = 2 * 60 * 1000
 
 type Did = 'replied' | 'waiting'
 
+// The card's entries, kept in this tab (sessionStorage barkbot.away), so a reload after coming back
+// still shows who replied or is waiting until Dismiss or each bot is opened. Blocked storage changes
+// nothing: the card then lasts for the page's life only.
+const KEPT = 'barkbot.away'
+
+function readKept(): Record<string, Did> {
+  try {
+    const v: unknown = JSON.parse(window.sessionStorage.getItem(KEPT) ?? '{}')
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return {}
+    return Object.fromEntries(Object.entries(v).filter((e): e is [string, Did] => e[1] === 'replied' || e[1] === 'waiting'))
+  } catch {
+    return {}
+  }
+}
+
+function keep(card: Record<string, Did>) {
+  try {
+    if (Object.keys(card).length) window.sessionStorage.setItem(KEPT, JSON.stringify(card))
+    else window.sessionStorage.removeItem(KEPT)
+  } catch {
+    return
+  }
+}
+
 /** Closing the card while it holds the focus hands the focus to Prompt, so it does not fall to the page. */
 function handOff(box: HTMLElement | null) {
   if (box?.contains(document.activeElement)) document.querySelector<HTMLElement>('.composer .prompt')?.focus()
@@ -31,6 +55,15 @@ export function Away({bots, states, open, previews, onOpen}: {bots: ChatBot[]; s
   const [card, setCard] = useState<Record<string, Did>>({})
   const box = useRef<HTMLElement>(null)
   const key = Object.entries(states).map(([id, s]) => `${id}=${s}`).join(' ')
+  // The first run reads the kept card back; each change after is kept. Read before the effects below,
+  // so their updates (the open bot leaves, a waiting bot no longer blocked goes) apply on top of it.
+  const loaded = useRef(false)
+  useEffect(() => {
+    if (loaded.current) return keep(card)
+    loaded.current = true
+    const kept = readKept()
+    if (Object.keys(kept).length) setCard(kept)
+  }, [card])
   useEffect(() => {
     const before = was.current
     was.current = states
@@ -43,9 +76,10 @@ export function Away({bots, states, open, previews, onOpen}: {bots: ChatBot[]; s
       if (since.current === null && (document.hidden || !document.hasFocus())) since.current = Date.now()
       if (since.current !== null) seen.current[id] = did
     }
-    // A bot no longer blocked is no longer waiting for you: its line goes.
+    // A bot no longer blocked is no longer waiting for you: its line goes. Not yet known (no
+    // conversation read, or no fleet snapshot yet, as after a reload) is not no longer blocked.
     setCard((c) => {
-      const gone = Object.keys(c).filter((id) => c[id] === 'waiting' && states[id] !== 'blocked')
+      const gone = Object.keys(c).filter((id) => c[id] === 'waiting' && states[id] != null && states[id] !== 'blocked')
       if (!gone.length) return c
       const left = {...c}
       for (const id of gone) delete left[id]
