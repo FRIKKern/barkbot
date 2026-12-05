@@ -44,7 +44,10 @@
 .ca-template[data-highlighted], .ca-template:hover { background: var(--wash-04); }
 .ca-template-name { font-size: 14px; line-height: 20px; }
 .ca-template-does { font-size: 12px; line-height: 16px; color: var(--ink-54); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ca-cats { margin: 0 -8px; padding: 0 8px; height: 28px; display: flex; gap: 8px; }
+/* One 28-tall line at the captured 900; a narrower view wraps it, so Developer tools and More stay inside
+   and the body never scrolls sideways under its hidden bar. */
+.ca-cats { margin: 0 -8px; padding: 0 8px; min-height: 28px; display: flex; flex-wrap: wrap; gap: 8px; }
+.connect-apps .view-scroll { overflow-x: hidden; }
 .ca-cat { height: 28px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 10px; border-radius: 9999px; background: var(--wash-04); }
 .ca-cat[aria-pressed='true'] { background: var(--ink); color: rgb(18 18 18); }
 .ca-cat > span { width: 16px; height: 16px; display: grid; place-items: center; }
