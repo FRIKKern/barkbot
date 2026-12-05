@@ -724,9 +724,17 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
         {error && (
           <p className="chat-error" role="alert">
             {error}
-            {/* A failed run's line: Send again sends the last message once more (useConversation's retry). */}
+            {/* A failed run's line: Send again sends the last message once more (useConversation's retry).
+                The send clears the line, so the button goes: the focus moves to Prompt first, not to the page. */}
             {onRetry && (
-              <button type="button" className="chat-retry" onClick={onRetry}>
+              <button
+                type="button"
+                className="chat-retry"
+                onClick={(e) => {
+                  e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
+                  onRetry()
+                }}
+              >
                 Send again
               </button>
             )}
