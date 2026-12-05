@@ -76,6 +76,7 @@ import { settingsOpenApps } from './lib/settings-open-apps.mjs';
 import { settingsEmpty } from './lib/settings-empty.mjs';
 import { accountRows } from './lib/account-rows.mjs';
 import { viewsSmall } from './lib/views-small.mjs';
+import { dialogsPhone } from './lib/dialogs-phone.mjs';
 import { settingsArrows } from './lib/settings-arrows.mjs';
 import { settingsLast } from './lib/settings-last.mjs';
 import { forcedColors } from './lib/forced-colors.mjs';
@@ -1018,6 +1019,10 @@ if (want('account-rows')) await retry(() => accountRows({ check, precondition, e
 // ── On a window smaller than 900 x 666 Settings, Connect apps and Create new Bot keep inside it, Close reachable (lib/views-small.mjs) ──
 console.log('Behaviour · at 640x520 Settings, Connect apps and Create new Bot fit the window with Close inside it');
 if (want('views-small')) await retry(() => viewsSmall({ check, precondition, ev, open, base, until, wait, page }));
+
+// ── On a phone Create new Bot and Get mobile fit the screen, Close, Create and Done in reach (lib/dialogs-phone.mjs) ──
+console.log('Behaviour · at 375x667 Create new Bot and at 667x375 Get mobile fit the window, Close, Create and Done inside it');
+if (want('dialogs-phone')) await retry(() => dialogsPhone({ check, precondition, ev, open, base, until, wait, page }));
 
 // ── Settings' sidebar answers Up, Down, Home and End and keeps one Tab stop (lib/settings-arrows.mjs) ──
 console.log("Behaviour · Settings' sidebar sections answer Up, Down, Home and End");
