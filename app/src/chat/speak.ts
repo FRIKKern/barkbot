@@ -91,6 +91,8 @@ const scripts: [RegExp, string][] = [
   [/\p{sc=Thai}/u, 'th-TH'],
   [/\p{sc=Devanagari}/u, 'hi-IN'],
   [/\p{sc=Bengali}/u, 'bn-IN'],
+  [/\p{sc=Greek}/u, 'el-GR'],
+  [/\p{sc=Hebrew}/u, 'he-IL'],
 ]
 export function scriptTag(words: string): string | undefined {
   const letters = words.match(/\p{L}/gu) ?? []

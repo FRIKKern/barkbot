@@ -358,6 +358,7 @@ import { speakEmoji } from './lib/speak-emoji.mjs';
 import { speakAsk } from './lib/speak-ask.mjs';
 import { speakTable } from './lib/speak-table.mjs';
 import { speakLinks } from './lib/speak-links.mjs';
+import { speakScriptMore } from './lib/speak-script-more.mjs';
 import { botAddress } from './lib/bot-address.mjs';
 import { fleetFrames } from './lib/fleet-frames.mjs';
 import { fleetRetry } from './lib/fleet-retry.mjs';
@@ -2509,6 +2510,8 @@ else {
   if (want('speak-hush')) await retry(() => speakHush({ check, precondition, ev, open, base, until, wait, stub, say, key }));
   if (want('voice-chat-voice')) await retry(() => voiceChatVoice({ check, precondition, ev, open, base, until, wait, stub, say }));
   if (want('speak-language-voice')) await retry(() => speakLanguageVoice({ check, precondition, ev, open, base, until, wait, stub, say }));
+  // Auto-detect reads a Greek reply as el-GR and a Hebrew one as he-IL (speak-script-more.mjs).
+  if (want('speak-script-more')) await retry(() => speakScriptMore({ check, precondition, ev, open, base, until, wait, stub, say }));
   if (want('speak-table')) await retry(() => speakTable({ check, precondition, ev, open, base, until, wait, stub, say }));
   if (want('speak-links')) await retry(() => speakLinks({ check, precondition, ev, open, base, until, wait, stub, say }));
   if (want('speak-emoji')) await retry(() => speakEmoji({ check, precondition, ev, open, base, until, wait, stub, say }));
