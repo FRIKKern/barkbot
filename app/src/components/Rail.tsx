@@ -192,15 +192,31 @@ function Tile({id, shown, label, current, line, when, working, onPick, onRename,
   // With many bots the list scrolls: the open bot's tile is brought into view, as after ⌘ and a digit.
   // Only the list moves. scrollIntoView also scrolls every scrollable ancestor, the page among them,
   // and moved the whole window up 40 pt on the oracle scene (the rail's hints and the panel's Close
-  // with it; behaviour run 46767472137).
+  // with it; behaviour run 46767472137). Once was not enough: a layout that lands after the pick left
+  // the tile cut off at the list's foot (gate-a, rail-many). So it is brought into view again on the
+  // next frame, when the list's size changes and when tiles come or go, for as long as it is open.
+  // Scrolling by hand changes neither, so the list stays where the person put it.
   useEffect(() => {
     const tile = ref.current
     const list = tile?.closest<HTMLElement>('.rail-list')
     if (!current || !tile || !list) return
-    const t = tile.getBoundingClientRect()
-    const l = list.getBoundingClientRect()
-    if (t.top < l.top) list.scrollTop -= l.top - t.top
-    else if (t.bottom > l.bottom) list.scrollTop += Math.min(t.bottom - l.bottom, t.top - l.top)
+    const reveal = () => {
+      const t = tile.getBoundingClientRect()
+      const l = list.getBoundingClientRect()
+      if (t.top < l.top) list.scrollTop -= l.top - t.top
+      else if (t.bottom > l.bottom) list.scrollTop += Math.min(t.bottom - l.bottom, t.top - l.top)
+    }
+    reveal()
+    const frame = requestAnimationFrame(reveal)
+    const sized = new ResizeObserver(reveal)
+    sized.observe(list)
+    const tiles = new MutationObserver(reveal)
+    tiles.observe(list, {childList: true})
+    return () => {
+      cancelAnimationFrame(frame)
+      sized.disconnect()
+      tiles.disconnect()
+    }
   }, [current])
   // Command (or Ctrl) and a click, or a middle click, opens the bot's page in a new tab as a link
   // would, and this tab stays on the bot it shows: two bots can be watched side by side.
