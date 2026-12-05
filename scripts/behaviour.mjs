@@ -43,6 +43,7 @@ import { askPicksKept } from './lib/ask-picks-kept.mjs';
 import { railDraft } from './lib/rail-draft.mjs';
 import { railDraftWaiting } from './lib/rail-draft-waiting.mjs';
 import { scrollKept } from './lib/scroll-kept.mjs';
+import { scrollKeptLive } from './lib/scroll-kept-live.mjs';
 import { wordsReload } from './lib/words-reload.mjs';
 import { waitingReload } from './lib/waiting-reload.mjs';
 import { newBotHides } from './lib/new-bot-hides.mjs';
@@ -1681,6 +1682,8 @@ else {
   if (want('rail-draft-waiting')) await retry(() => railDraftWaiting({ check, precondition, ev, open, base, until, wait, click, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // Ada's forty rows scrolled to the 10th, Bea picked and Ada again: the 10th is at the same top; left at its end, Ada opens at its end (scroll-kept.mjs).
   if (want('scroll-kept')) await retry(() => scrollKept({ check, precondition, ev, open, base, until, wait, click, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA } }));
+  // A live reply with Ada, scrolled up, Bea picked and Ada again: the reply is at the same top, and a reply landing while scrolled up lights the dot; control: stored rows only (scroll-kept-live.mjs).
+  if (want('scroll-kept-live')) await retry(() => scrollKeptLive({ check, precondition, ev, open, base, until, wait, click, say, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA } }));
   // Words typed for Ada and not sent are in her Prompt after a reload; sent, a reload shows it empty (words-reload.mjs).
   if (want('words-reload')) await retry(() => wordsReload({ check, precondition, ev, open, reload: reloadPage, base, until, wait, page, key, stub, bot: { name: 'Ada', id: ADA } }));
   // A picture and a note.txt waiting in Ada's box are both back after a reload; sent, a reload shows none (waiting-reload.mjs).

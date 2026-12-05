@@ -10,7 +10,7 @@ import {OwnText, web} from './OwnText'
 import {CodeBlock} from './CodeBlock'
 import {MessageActions} from './MessageActions'
 import {QuoteSelection} from './QuoteSelection'
-import {keep, keptAt, rowOf, topOf, type Kept} from '../chat/scroll-kept'
+import {idOf, keep, keptAt, named, rowOf, topOf, type Kept} from '../chat/scroll-kept'
 import {firstUnseen, markSeen, seenSeq} from '../chat/seen'
 import {onReveal, showRow} from './reveal'
 
@@ -450,7 +450,8 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
     const el = box.current
     if (!el) return
     const at = restore.current
-    const row = at && bubbles.some((b) => b.key === at.key) ? rowOf(el, at.key) : null
+    const hit = at && named(bubbles, at.key)
+    const row = hit ? rowOf(el, hit.key) : null
     if (at && row) {
       const shift = () => row.getBoundingClientRect().top - el.getBoundingClientRect().top - at.offset
       el.scrollTop += shift()
@@ -464,7 +465,9 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
   useEffect(() => {
     const last = bubbles.at(-1)
     if (replaying.current) {
-      if (!bubbles.some((b) => b.key === seen.current)) return
+      const hit = named(bubbles, seen.current!)
+      if (!hit) return
+      seen.current = hit.key
       replaying.current = false
     }
     if (pinned.current) seen.current = last?.key
@@ -545,7 +548,9 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
       const end = Math.abs(el.scrollHeight - el.scrollTop - el.clientHeight - below) < 2
       if (live && place && !restore.current) {
         const t = end ? null : topOf(el)
-        keep(place, t && {...t, last: seen.current})
+        // Kept by names a remount's replay gives too (scroll-kept.ts's idOf); still replaying, `seen` is one already.
+        const of = (key: string | undefined) => { const b = latest.current.find((x) => x.key === key); return b ? idOf(b) : key }
+        keep(place, t && {offset: t.offset, key: of(t.key)!, last: replaying.current ? seen.current : of(seen.current)})
       }
       if (jumping.current && !end) return
       jumping.current = false
