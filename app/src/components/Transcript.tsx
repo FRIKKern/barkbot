@@ -109,7 +109,7 @@ const BR = /<br\s*\/?>/i
 const plain = (part: string, br: boolean, key: number) => (
   <Fragment key={key}>{br ? part.split(BR).flatMap((s, k) => (k ? [<br key={k} />, s] : [s])) : part}</Fragment>
 )
-function Inline({text, inLink = false, br = false}: {text: string; inLink?: boolean; br?: boolean}) {
+export function Inline({text, inLink = false, br = false}: {text: string; inLink?: boolean; br?: boolean}) {
   return (
     <>
       {text.split(MARK).map((part, j): ReactNode => {
