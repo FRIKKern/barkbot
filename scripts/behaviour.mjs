@@ -128,6 +128,7 @@ import { botMute } from './lib/bot-mute.mjs';
 import { botAlertsMaster } from './lib/bot-alerts-master.mjs';
 import { awayCard } from './lib/away-card.mjs';
 import { awayCardStale } from './lib/away-card-stale.mjs';
+import { awayAnnounce } from './lib/away-announce.mjs';
 import { textRtl } from './lib/text-rtl.mjs';
 import { awayDismissFocus } from './lib/away-dismiss-focus.mjs';
 import { awayFindOverlap } from './lib/away-find-overlap.mjs';
@@ -1704,6 +1705,8 @@ else {
   if (want('notify-same-name')) await retry(() => notifySameName({ check, precondition, ev, open, base, until, wait, live, flip, stub, click, tileOf, main: 'BarkBot', first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Ada open, Bea ends a turn: focused, or away one minute, no card; away 2 min (clock advanced), While you were away names Bea as replied, and its button opens her (away-card.mjs).
   if (want('away-card')) await retry(() => awayCard({ check, precondition, ev, open, base, until, wait, live, flip, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
+  // Away one minute while Bea ends a turn: the polite role=status is there and empty; away 2 min: it reads While you were away: Bea replied (away-announce.mjs).
+  if (want('away-announce')) await retry(() => awayAnnounce({ check, precondition, ev, open, base, until, wait, live, flip, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB } }));
   // Bea replies while away, opened from the rail, then Ada: the card no longer lists her; BarkBot opened keeps her on it; Bea blocked then idle stops reading waiting (away-card-stale.mjs).
   if (want('away-card-stale')) await retry(() => awayCardStale({ check, precondition, ev, open, base, until, wait, live, flip, stub, main: { name: 'BarkBot' }, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Bea replies while away, Tab to Dismiss and Enter, then the same with Escape: the card goes and the focus is in Prompt (away-dismiss-focus.mjs).
