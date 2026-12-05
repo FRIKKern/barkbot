@@ -1,7 +1,8 @@
 // A bot tile's own menu (Rail.tsx Tile). A right-click on the tile, or Shift+F10 or the context-menu
 // key while it has the focus, opens it beside the tile in place of the browser's menu for a button:
 // Open (as a press), Open in new tab (as a Command-click), Copy link to this bot (the page's
-// /?bot=<id> address, with a short Copied note), Turn off desktop alerts (Turn on desktop alerts while
+// /?bot=<id> address, with a short Copied note, the focus kept on the tile when the copy
+// command's fallback takes it), Turn off desktop alerts (Turn on desktop alerts while
 // they are off: chat/mute.ts, the same choice as the Activity tab's switch) and Rename (Shell opens
 // the bot and puts the focus in the details panel's Bot name, its text selected). Up and Down move along the rows, wrapping, Home
 // and End go to the ends, Enter or Space picks one, Escape or Tab closes it: each gives the focus back
@@ -54,7 +55,12 @@ export function useTileMenu({id, name, muted = false, tile, onOpen, onAway, onRe
     else if (a === 'away') onAway()
     else if (a === 'rename') onRename?.()
     else if (a === 'mute') setMuted(id, !muted)
-    else void copyText(new URL(`/?bot=${encodeURIComponent(id)}`, location.origin).href).then((ok) => say(ok ? 'Copied' : 'Could not copy'))
+    else
+      void copyText(new URL(`/?bot=${encodeURIComponent(id)}`, location.origin).href).then((ok) => {
+        // The copy command's hidden textarea took the focus and dropped it on the page: back to the tile.
+        if (document.activeElement === document.body || !document.activeElement) tile.current?.focus()
+        say(ok ? 'Copied' : 'Could not copy')
+      })
   }
   const on = {
     onContextMenu: (e: {preventDefault: () => void}) => {
