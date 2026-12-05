@@ -20,6 +20,7 @@ import { connect } from './oracle/cdp.mjs';
 import { path } from './lib/data.mjs';
 import { queueProbe } from './lib/queue-probe.mjs';
 import { overlayKeys } from './lib/overlay-keys.mjs';
+import { dialogButtons } from './lib/dialog-buttons.mjs';
 import { panelCurve } from './lib/panel-curve.mjs';
 import { panelStill } from './lib/panel-still.mjs';
 import { cmdHints, cmdHintsTen } from './lib/cmd-hints.mjs';
@@ -947,6 +948,7 @@ check('renaming the second Twin leaves the first tile\'s label as it was', tw.ti
 // ── The overlays' keys and focus (traces/2026-11-09-keys.json, task-4d9930cf48ab41fb) ──────────
 console.log("Behaviour · the overlays' keys and focus (traces/2026-11-09-keys.json)");
 if (want('overlay-keys')) await retry(() => overlayKeys({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
+if (want('dialog-buttons')) await retry(() => dialogButtons({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
 
 // ── The details panel's close and open curve (traces/2026-11-08-feel-panel.json, task-aa111a74d3a95bb4) ──
 console.log("Behaviour · the details panel's close and open curve (traces/2026-11-08-feel-panel.json)");
