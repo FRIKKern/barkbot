@@ -4,8 +4,10 @@
 // each line numbered. A file over 1 MB, or one that is not UTF-8, says so and offers Download only.
 // Modal as the picture viewer is (Viewer.tsx): the page behind is inert, Tab wraps, Escape closes,
 // and the focus goes back to the card. Copy works without the clipboard API too (copyText's hidden
-// textarea), reads Copied for 2 s and says so to a screen reader.
-import {useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent} from 'react'
+// textarea), reads Copied for 2 s and says so to a screen reader. Command+F (Ctrl+F off a Mac) opens the
+// reader's own find over the whole text, not only the drawn lines: Enter steps to each match, scrolled
+// into view and marked, with a count; Escape closes the find first, then the reader.
+import {useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode} from 'react'
 import {createPortal} from 'react-dom'
 import {copyText} from '../chat/share'
 import {Icon} from './Composer'
@@ -23,6 +25,10 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
   const root = useRef<HTMLDivElement>(null)
   const [read, setRead] = useState<Read>(null)
   const [copied, setCopied] = useState(false)
+  /** 0: no find; each Command+F counts up, so a second one takes the field again. */
+  const [find, setFind] = useState(0)
+  const shown = useRef(false)
+  shown.current = !!read && 'text' in read
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
   const close = useRef(onClose)
@@ -60,8 +66,16 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
     el?.querySelector<HTMLElement>('[aria-label="Close"]')?.focus()
     behind.current = [...document.body.children].filter((c) => c !== el && !c.classList.contains('overlay') && !c.hasAttribute('inert'))
     behind.current.forEach((c) => c.setAttribute('inert', ''))
+    const mac = /Mac|iPhone|iPad/.test(navigator.platform)
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented) return
+      if (e.isComposing || e.defaultPrevented) return
+      if (e.key.toLowerCase() === 'f' && (mac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey) {
+        if (!shown.current) return
+        e.preventDefault()
+        setFind((n) => n + 1)
+        return
+      }
+      if (e.key !== 'Escape') return
       e.preventDefault()
       shut()
     }
@@ -74,7 +88,7 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
   }, [])
   const wrap = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'Tab' || !root.current) return
-    const all = [...root.current.querySelectorAll<HTMLElement>('button, [tabindex]')].filter((x) => x.tabIndex >= 0 && !x.hasAttribute('disabled'))
+    const all = [...root.current.querySelectorAll<HTMLElement>('button, input, [tabindex]')].filter((x) => x.tabIndex >= 0 && !x.hasAttribute('disabled'))
     if (all.length === 0) return
     const first = all[0], last = all[all.length - 1]
     const at = document.activeElement
@@ -126,7 +140,7 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
       ) : 'why' in read ? (
         <p className="reader-why" role="status">{read.why}</p>
       ) : (
-        <Lines name={name} lines={read.lines} />
+        <Lines name={name} lines={read.lines} find={find} onFindClose={() => setFind(0)} />
       )}
     </div>,
     document.body,
@@ -134,10 +148,73 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
 }
 
 /** The text in a scroll that draws only the lines in view and MORE either side, inside a spacer as tall
- * as every line: a 50,000-line file opens at once. End, Page Down and find work on what is drawn. The
- * spacer is as wide as the longest line, so the side scroll does not change as other lines come in. */
-function Lines({name, lines}: {name: string; lines: string[]}) {
+ * as every line: a 50,000-line file opens at once. End and Page Down work on what is drawn; the find
+ * (`find` over 0) searches every line and scrolls its match into the drawn window. The spacer is as
+ * wide as the longest line, so the side scroll does not change as other lines come in. */
+function Lines({name, lines, find, onFindClose}: {name: string; lines: string[]; find: number; onFindClose: () => void}) {
   const box = useRef<HTMLDivElement>(null)
+  const field = useRef<HTMLInputElement>(null)
+  const [query, setQuery] = useState('')
+  const [cur, setCur] = useState(0)
+  const q = find ? query.toLowerCase() : ''
+  // Every match in the file, in order: its line and where in the line it starts.
+  const hits = useMemo(() => {
+    const out: {line: number; col: number}[] = []
+    if (!q) return out
+    lines.forEach((l, line) => {
+      const low = l.toLowerCase()
+      for (let col = low.indexOf(q); col >= 0; col = low.indexOf(q, col + q.length)) out.push({line, col})
+    })
+    return out
+  }, [lines, q])
+  const i = hits.length ? Math.min(cur, hits.length - 1) : 0
+  const hit = hits[i]
+  useEffect(() => {
+    if (find) field.current?.select()
+  }, [find])
+  const step = (by: number) => setCur((n) => (hits.length ? (Math.min(n, hits.length - 1) + by + hits.length) % hits.length : 0))
+  const shut = () => {
+    onFindClose()
+    box.current?.focus()
+  }
+  // A match off the drawn lines: the window scrolls to it first, then it is brought fully into view.
+  const want = useRef(false)
+  const bring = () => {
+    const el = box.current, mark = el?.querySelector('.find-current')
+    if (!el || !mark) return
+    want.current = false
+    const v = el.getBoundingClientRect(), r = mark.getBoundingClientRect()
+    if (r.top < v.top || r.bottom > v.bottom || r.left < v.left || r.right > v.right) mark.scrollIntoView({block: 'nearest', inline: 'nearest'})
+  }
+  useEffect(() => {
+    const el = box.current
+    if (!el || !hit) return
+    if (hit.line * LINE < el.scrollTop || (hit.line + 1) * LINE > el.scrollTop + el.clientHeight - 24) {
+      want.current = true
+      el.scrollTop = Math.max(0, hit.line * LINE - el.clientHeight / 2)
+      look()
+    } else bring()
+  }, [q, i, hit?.line, hit?.col])
+  useLayoutEffect(() => {
+    if (want.current) bring()
+  })
+  const paint = (line: string, n: number) => {
+    if (!q || !line.toLowerCase().includes(q)) return line
+    const low = line.toLowerCase()
+    const out: ReactNode[] = []
+    let from = 0
+    for (let col = low.indexOf(q); col >= 0; col = low.indexOf(q, col + q.length)) {
+      out.push(line.slice(from, col))
+      out.push(
+        <mark key={col} className={hit && hit.line === n && hit.col === col ? 'find-mark find-current' : 'find-mark'}>
+          {line.slice(col, col + q.length)}
+        </mark>,
+      )
+      from = col + q.length
+    }
+    out.push(line.slice(from))
+    return out
+  }
   const [at, setAt] = useState(0)
   const [rows, setRows] = useState(() => Math.ceil(window.innerHeight / LINE))
   const wide = useMemo(() => lines.reduce((m, l) => Math.max(m, l.length), 0), [lines])
@@ -158,15 +235,55 @@ function Lines({name, lines}: {name: string; lines: string[]}) {
   const first = Math.max(0, at - MORE)
   const last = Math.min(lines.length, at + rows + MORE)
   return (
-    <div className="reader-text" tabIndex={0} role="region" aria-label={`Text of ${name}`} ref={box} onScroll={look}>
-      <div style={{height: lines.length * LINE, paddingTop: first * LINE, minWidth: `calc(${wide}ch + 76px)`}}>
-        {lines.slice(first, last).map((line, j) => (
-          <div className="reader-line" key={first + j}>
-            <span className="reader-num" aria-hidden="true">{first + j + 1}</span>
-            <span className="reader-code">{line}</span>
-          </div>
-        ))}
+    <>
+      {find > 0 && (
+        <div className="reader-find" role="search" aria-label="Find in file">
+          <input
+            ref={field}
+            className="find-field"
+            autoFocus
+            aria-label="Find in file"
+            placeholder="Find"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value)
+              setCur(0)
+            }}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                step(e.shiftKey ? -1 : 1)
+              } else if (e.key === 'Escape') {
+                e.preventDefault()
+                shut()
+              }
+            }}
+          />
+          <span className="find-count" aria-live="polite">
+            {query ? (hits.length ? `${i + 1} of ${hits.length}` : 'No matches') : ''}
+          </span>
+          <button className="find-step" aria-label="Previous match" disabled={!hits.length} onClick={() => step(-1)}>
+            <Icon d="M4 10l4-4 4 4" />
+          </button>
+          <button className="find-step" aria-label="Next match" disabled={!hits.length} onClick={() => step(1)}>
+            <Icon d="M4 6l4 4 4-4" />
+          </button>
+          <button className="find-step find-close" aria-label="Close find" onClick={shut}>
+            <Icon d="M4 4l8 8M12 4l-8 8" />
+          </button>
+        </div>
+      )}
+      <div className="reader-text" tabIndex={0} role="region" aria-label={`Text of ${name}`} ref={box} onScroll={look}>
+        <div style={{height: lines.length * LINE, paddingTop: first * LINE, minWidth: `calc(${wide}ch + 76px)`}}>
+          {lines.slice(first, last).map((line, j) => (
+            <div className="reader-line" key={first + j}>
+              <span className="reader-num" aria-hidden="true">{first + j + 1}</span>
+              <span className="reader-code">{paint(line, first + j)}</span>
+            </div>
+          ))}
+        </div>
       </div>
-    </div>
+    </>
   )
 }
