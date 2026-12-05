@@ -17,6 +17,18 @@ const LINK =
 const FENCE = /^[ \t]*(`{3,}|~{3,})[^\n]*[\s\S]*?(?:^[ \t]*\1[`~]*[ \t]*$|(?![\s\S]))/gm
 const SPAN = /(?<!`)(`+)(?!`)(?:[^\n]|\n(?![ \t]*\n))*?(?<!`)\1(?!`)/g
 
+// A bare address loses its trailing sentence marks, and the emphasis marks that wrap it: the ** of
+// **https://example.com/a**, the _ of _https://example.org/b_. A mark inside the path (snake_case) and
+// a closing one with no opening run before the address stay.
+const SENTENCE = /[.,;:!?]+$/
+function bare(url: string, before: string): string {
+  const cut = url.replace(SENTENCE, '')
+  const open = /[*_~]+$/.exec(before)?.[0]
+  if (!open) return cut
+  const close = [...open].reverse().join('')
+  return cut.endsWith(close) ? cut.slice(0, -close.length).replace(SENTENCE, '') : cut
+}
+
 // One message's links in the order written. A markdown link's words lose their emphasis marks. An
 // address inside code (a curl line in a fence, a `code span`) is not a link the reader was given.
 // Library (Details.tsx) takes them from the bot's replies only and keeps each link's newest place.
@@ -24,7 +36,7 @@ export function linksIn(text: string): WebLink[] {
   const out: WebLink[] = []
   const prose = text.replace(FENCE, '\n').replace(SPAN, ' ')
   for (const m of prose.matchAll(LINK)) {
-    const raw = m[2] ?? m[3] ?? m[4].replace(/[.,;:!?]+$/, '')
+    const raw = m[2] ?? m[3] ?? bare(m[4], prose.slice(0, m.index))
     if (isWork(raw)) continue
     let url: URL
     try {
