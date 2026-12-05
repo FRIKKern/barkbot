@@ -340,12 +340,32 @@ export function useConversation(sessionId: string | null, transport: Transport =
     if (leave.current) clearTimeout(leave.current), (leave.current = null)
     setWorking((w) => (w && !w.leaving && w.label !== 'Typing…' ? (w.ended ? {...w, ended: false} : w) : {label: '', leaving: false, first: fresh(w), held: held(w), since: since(w)}))
   }, [])
+  // A stream opening replays every stored row at once (1,500 for a long conversation), and each
+  // row its own setBubbles drew the whole transcript again, row by row. Stored rows are gathered and
+  // handed over once a frame (or 100 ms on: a hidden tab has no frames); what lands meanwhile queues behind them.
+  const queued = useRef<((all: Bubble[]) => Bubble[])[]>([])
+  const batch = useRef<{raf: number; timer: ReturnType<typeof setTimeout>} | null>(null)
+  const unqueue = useCallback(() => {
+    if (batch.current) cancelAnimationFrame(batch.current.raf), clearTimeout(batch.current.timer), (batch.current = null)
+    const fs = queued.current
+    queued.current = []
+    return fs
+  }, [])
+  const drain = useCallback(() => {
+    const fs = unqueue()
+    if (fs.length) setBubbles((all) => fs.reduce((now, f) => f(now), all))
+  }, [unqueue])
+  const put = useCallback((f: (all: Bubble[]) => Bubble[], stored: boolean) => {
+    if (!stored && !queued.current.length) return setBubbles(f)
+    queued.current.push(f)
+    batch.current ??= {raf: requestAnimationFrame(drain), timer: setTimeout(drain, 100)}
+  }, [drain])
   const land = useCallback((given: Omit<Bubble, 'key'>) => {
     // A message the page shows before Barkpark's row comes is timed by the page's clock; the row's own time replaces it when it claims the bubble.
     const b = given.at || given.seq !== undefined ? given : {...given, at: new Date().toISOString()}
     const claim = (x: Bubble): Bubble => ({...x, seq: b.seq, ...(b.at ? {at: b.at} : {}), ...(b.imageKinds ? {imageKinds: b.imageKinds} : {})})
     if (b.role === 'assistant' && typing.current !== null) cancelAnimationFrame(typing.current), (typing.current = null)
-    setBubbles((all) => {
+    put((all) => {
       // A history row (event: message, replayed on every connect) that matches what we already
       // showed claims it, instead of doubling it. Barkpark stores a turn as ONE row: today the
       // text of its last model message (the recorder resets at each turn_started), and if that
@@ -367,8 +387,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
         }
       }
       return [...all, {...b, key: b.seq !== undefined ? `seq-${b.seq}` : key()}]
-    })
-  }, [])
+    }, b.seq !== undefined)
+  }, [put])
   const end = useCallback(() => {
     // Measured: the line goes ~100 ms after the reply lands, then a 140 ms exit.
     // A turn can end twice (result then exit): one timer only, or the stray one hides the next line.
@@ -466,14 +486,14 @@ export function useConversation(sessionId: string | null, transport: Transport =
       if (m.role === 'question' && meta?.approval_status === 'allowed' && typeof meta.request_id === 'string' && meta.answers && typeof meta.answers === 'object' && !Array.isArray(meta.answers)) {
         const cards = answeredCards(questionsOf(meta.input), meta.answers as Record<string, unknown>)
         const at = typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? m.inserted_at : new Date().toISOString()
-        if (cards.length) setBubbles((all) => withNew(all, answeredBubbles(meta.request_id as string, cards, at)))
+        if (cards.length) put((all) => withNew(all, answeredBubbles(meta.request_id as string, cards, at)), true)
         return
       }
       // An Allow or Deny already answered: its card is back, where it was asked.
       if ((m.role === 'approval' || m.role === 'plan') && (meta?.approval_status === 'allowed' || meta?.approval_status === 'denied') && typeof meta.request_id === 'string') {
         const at = typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? m.inserted_at : new Date().toISOString()
         const decided = decidedBubble(askOf(meta.request_id, String(meta.tool_name ?? 'a tool'), meta.input), meta.approval_status === 'allowed' ? 'allow' : 'deny', at)
-        return setBubbles((all) => withNew(all, [decided]))
+        return put((all) => withNew(all, [decided]), true)
       }
       if (['approval', 'plan', 'question'].includes(m.role) && meta?.approval_status === 'pending' && typeof meta.request_id === 'string')
         setAsk((a) => (a && !a.stored ? a : {...askOf(meta.request_id, String(meta.tool_name ?? 'a tool'), meta.input), stored: true}))
@@ -653,8 +673,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
       bot.current = null
       if (leave.current) clearTimeout(leave.current)
       if (typing.current !== null) cancelAnimationFrame(typing.current), (typing.current = null)
+      unqueue() // rows still queued were this conversation's
     }
-  }, [sessionId, transport, land, show, resume, typingSoon, end, outside, take, used])
+  }, [sessionId, transport, land, show, resume, typingSoon, end, outside, take, used, put, unqueue])
   // The page's fleet stream says this bot's state changed.
   useEffect(() => {
     if (outside && sessionId) take(fleetState ?? null)
@@ -756,6 +777,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       // Your bubble is in place before the send is answered, so a reply heard first lands under it
       // (and its tools are filed under it). A send that did not go takes it back, unless its stored row claimed it.
       const k = key()
+      drain() // stored rows still queued are older than this message: they go first
       setBubbles((all) => [...all, {key: k, role: 'user', text: content, ...(e.images.length ? {images: e.images, imageNames: e.imageNames} : {}), ...(e.files.length ? {files: e.files} : {}), at: new Date().toISOString(), sending: true}])
       const back = (why: string) => (setBubbles((all) => all.filter((b) => b.key !== k || b.seq !== undefined)), why)
       try {
@@ -789,7 +811,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       }
       return null
     },
-    [sessionId, transport],
+    [sessionId, transport, drain],
   )
 
   /** Send again, after a run failed: the person's last message goes once more as a new message, its pictures

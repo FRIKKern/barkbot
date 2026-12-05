@@ -379,6 +379,7 @@ import { fleetFrames } from './lib/fleet-frames.mjs';
 import { fleetRetry } from './lib/fleet-retry.mjs';
 import { fleetNotEvents } from './lib/fleet-not-events.mjs';
 import { fleetSameState } from './lib/fleet-same-state.mjs';
+import { replayLong } from './lib/replay-long.mjs';
 import { fleetWake } from './lib/fleet-wake.mjs';
 import { fleetDownLine } from './lib/fleet-down-line.mjs';
 import { fleetTabs } from './lib/fleet-tabs.mjs';
@@ -1829,6 +1830,8 @@ else {
   if (want('fleet-not-events')) await retry(() => fleetNotEvents({ check, stub, ev, open, base, until, wait, page, key, live, labels, flip, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } }));
   // With a 300-reply conversation open, fleet frames repeating a bot's state cause no React commit; a flip still does (fleet-same-state.mjs).
   if (want('fleet-same-state')) await retry(() => fleetSameState({ check, precondition, stub, ev, open, base, until, wait, page, live, labels, flip, bot: { name: 'Ada', id: ADA, sid: SA }, other: { name: 'Bea', sid: SB } }));
+  // A 1,500-row conversation shows its newest row within 2 s of its stream opening, no long task over 200 ms; control: 50 rows (replay-long.mjs).
+  if (want('replay-long')) await retry(() => replayLong({ check, precondition, stub, ev, open, base, until, wait, page, bot: { name: 'Ada', id: ADA, sid: SA } }));
   // Three tabs share one fleet stream; closing the tab that holds it hands it on within 2 s (fleet-tabs.mjs).
   if (want('fleet-tabs')) await retry(() => fleetTabs({ check, precondition, stub, connect, port: CHROME_PORT, page, ev, open, base, until, wait, flip, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } }));
   // Ada's desktop alerts switched off in one tab are off in a second open tab without a reload; control: on there before (tabs-mute.mjs).
