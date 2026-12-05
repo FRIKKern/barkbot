@@ -28,8 +28,9 @@
 .menu-group + .menu-group { margin-top: 6px; padding-top: 6px; border-top: 0.5px solid var(--wash-10); }
 
 /* Composer actions: 200 wide, its left 9 pt left of the + button, its foot 4 pt above it
-   (button 112.5, 707.5 -> menu 103.5, 625.5 .. 703.5). */
-.composer-menu { left: calc(var(--rail) + 15.5px); bottom: 56.5px; width: 200px; }
+   (button 112.5, 707.5 -> menu 103.5, 625.5 .. 703.5). Menus.tsx measures the + it opens from and
+   sets --plus-left and --plus-foot; the captured numbers stand until it has. */
+.composer-menu { left: var(--plus-left, calc(var(--rail) + 15.5px)); bottom: var(--plus-foot, 56.5px); width: 200px; }
 .composer-menu .menu-icon .icon { width: 12px; height: 12px; }
 .composer-menu .rec { color: rgb(207 43 53); }
 .composer-menu .rec circle:first-child { fill: none; stroke: currentColor; stroke-width: 1.5; }

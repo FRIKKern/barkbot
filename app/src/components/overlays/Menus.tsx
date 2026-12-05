@@ -2,7 +2,7 @@
 // the rail's account button). Measured on fixtures/states/oracle-{composer,account}-menu.json.
 // Attach files opens the sending composer's file chooser. Teach a task renders 1:1 and does nothing
 // yet (0005); the account menu's rows BarkBot has no page for say so under the row (AccountMenu).
-import {useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type Ref} from 'react'
+import {useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref} from 'react'
 import {ATTACH_EVENT, Icon} from '../Composer'
 import {weeklyUsage} from './data'
 import {useCopy} from './copied'
@@ -42,9 +42,33 @@ function Item({icon, label, trail, onPick, popup, rowRef, onKeyDown, note}: {ico
 
 const chevron = <Icon d="M6 4l4 4-4 4" />
 
+// The + the menu opens from: the picture viewer's while the viewer is open, else the conversation's.
+const PLUS = 'button[aria-label="Composer actions"]'
+
+// The menu's left 9 left of the +, its foot 4 above it, measured: the composer is centred and at most
+// 960 wide, so at 1600 the + is far right of the rail edge the captured 103.5 assumed. It sets
+// --plus-left and --plus-foot, which the stylesheet reads (overlays.css), on open and on a resize.
+function usePlusAnchor() {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const place = () => {
+      const at = (document.querySelector(`.viewer ${PLUS}`) ?? document.querySelector(PLUS))?.getBoundingClientRect()
+      const el = ref.current
+      if (!el || !at || !at.height) return
+      el.style.setProperty('--plus-left', `${at.left - 9}px`)
+      el.style.setProperty('--plus-foot', `${innerHeight - at.top + 4}px`)
+    }
+    place()
+    addEventListener('resize', place)
+    return () => removeEventListener('resize', place)
+  }, [])
+  return ref
+}
+
 export function ComposerMenu({onPick}: {onPick?: () => void}) {
+  const root = usePlusAnchor()
   return (
-    <div role="presentation" className="pop menu-pop composer-menu">
+    <div ref={root} role="presentation" className="pop menu-pop composer-menu">
       <div role="menu" tabIndex={-1} aria-label="Composer actions" className="menu">
         <Item
           icon={<Icon d="M10.5 5.5l-4.25 4.25a1.25 1.25 0 0 0 1.77 1.77l4.6-4.6a2.5 2.5 0 0 0-3.54-3.54L4.5 8a3.75 3.75 0 0 0 5.3 5.3l3.7-3.7" />}
