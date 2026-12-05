@@ -27,17 +27,28 @@ export const isWork = (url: string) => new RegExp(`^(?:${WORK.source})`, 'i').te
 // it is, so its href is /issues/ (GitHub forwards a pull request's number there). GitHub numbers a
 // repository's issues and pull requests from one counter, so the key is repository and number alone:
 // /issues/12, /pull/12 and #12 there are one row, labelled and linked as its newest place says.
+// A reply's finds, read once per bubble: a bubble keeps its identity until it changes, and the
+// details panel reads Open work on every change (2,000 rows: scripts/lib/long-transcript.mjs).
+type Found = {at: number; owner: string; repo: string; kind: string; n: string}
+const read = new WeakMap<Bubble, Found[]>()
+function foundIn(b: Bubble): Found[] {
+  const had = read.get(b)
+  if (had) return had
+  const found = [
+    ...[...b.text.matchAll(WORK)].map((m) => ({at: m.index ?? 0, owner: m[1], repo: m[2], kind: m[3].toLowerCase(), n: m[4]})),
+    ...[...b.text.matchAll(COMMIT)].map((m) => ({at: m.index ?? 0, owner: m[1], repo: m[2], kind: 'commit', n: m[3].toLowerCase()})),
+    ...[...b.text.matchAll(REF)].map((m) => ({at: m.index ?? 0, owner: m[1], repo: m[2], kind: 'ref', n: m[3]})),
+  ].sort((x, y) => y.at - x.at)
+  read.set(b, found)
+  return found
+}
+
 export function openWork(bubbles: Bubble[]): OpenWork[] {
   const seen = new Set<string>()
   const out: OpenWork[] = []
   for (const b of [...bubbles].reverse()) {
     if (b.role !== 'assistant') continue
-    const found = [
-      ...[...b.text.matchAll(WORK)].map((m) => ({at: m.index ?? 0, owner: m[1], repo: m[2], kind: m[3].toLowerCase(), n: m[4]})),
-      ...[...b.text.matchAll(COMMIT)].map((m) => ({at: m.index ?? 0, owner: m[1], repo: m[2], kind: 'commit', n: m[3].toLowerCase()})),
-      ...[...b.text.matchAll(REF)].map((m) => ({at: m.index ?? 0, owner: m[1], repo: m[2], kind: 'ref', n: m[3]})),
-    ].sort((x, y) => y.at - x.at)
-    for (const {owner, repo, kind, n} of found) {
+    for (const {owner, repo, kind, n} of foundIn(b)) {
       // A commit reads owner/repo @abc1234 (its first seven), once per repository and commit.
       if (kind === 'commit') {
         const short = n.slice(0, 7)

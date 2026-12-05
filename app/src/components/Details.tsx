@@ -476,6 +476,16 @@ function RowText({it}: {it: LibraryItem}) {
 // as sent, which the file still opens and downloads under. A reply's web links (links.ts) follow its
 // files, by their words or host and path; one linked again keeps its newest place only.
 type LibraryItem = {key: string; name: string; sent: string; id?: string; href?: string; picture: boolean; bubble: Bubble; at: number}
+// A reply's links, read once per bubble: a bubble keeps its identity until it changes, so a new
+// message reads its own words only, not every reply's again (2,000 rows: scripts/lib/long-transcript.mjs).
+const linked = new WeakMap<Bubble, ReturnType<typeof linksIn>>()
+const linksOf = (b: Bubble) => {
+  const had = linked.get(b)
+  if (had) return had
+  const links = linksIn(b.text)
+  linked.set(b, links)
+  return links
+}
 function libraryItems(bubbles: Bubble[]): LibraryItem[] {
   const all: LibraryItem[] = []
   for (const b of bubbles) {
@@ -485,7 +495,7 @@ function libraryItems(bubbles: Bubble[]): LibraryItem[] {
     })
     const files = b.files ?? []
     numberSame(files).forEach((f, i) => all.push({key: `${b.key} f${i}`, name: f.name, sent: files[i].name, id: f.id, picture: false, bubble: b, at: i}))
-    if (b.role === 'assistant') linksIn(b.text).forEach((l, i) => all.push({key: `${b.key} l${i}`, name: l.name, sent: l.name, href: l.href, picture: false, bubble: b, at: i}))
+    if (b.role === 'assistant') linksOf(b).forEach((l, i) => all.push({key: `${b.key} l${i}`, name: l.name, sent: l.name, href: l.href, picture: false, bubble: b, at: i}))
   }
   const seen = new Set<string>()
   return all.reverse().filter((it) => !it.href || (!seen.has(it.href) && !!seen.add(it.href)))
