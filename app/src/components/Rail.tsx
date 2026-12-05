@@ -35,11 +35,13 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
   const busy = (id: string, label: string) => [label, unread.includes(id) && 'Unread activity', working.includes(id) && id !== active && 'Working', asking(id) && 'Waiting for you', muted.includes(id) && 'Alerts off'].filter(Boolean).join(', ')
   const main = scene.bots.find((b) => b.main)
   // A bot switched off in Settings > General > Bots in the rail has no tile and no ⌘ digit; its
-  // unread activity shows as a dot on the account button instead (chat/hidden.ts).
+  // unread activity shows as a dot on the account button instead (chat/hidden.ts). One opened anyway
+  // (⌘K, a ?bot= link) keeps a dimmed tile labelled ', Hidden', still with no ⌘ digit, until
+  // another bot is picked, so the rail's current tile and Tab stop stay on the open bot.
   const hidden = useHidden()
   // The pinned bots in the order kept in this browser (chat/railOrder.ts); ⌘ digits, Up and Down follow it.
   const pinned = arrange(scene.bots.filter((b) => !b.main), useRailOrder())
-  const others = pinned.filter((b) => !hidden.includes(b.id))
+  const others = pinned.filter((b) => !hidden.includes(b.id) || b.id === active)
   const hiddenUnread = scene.bots.some((b) => !b.main && hidden.includes(b.id) && unread.includes(b.id))
   const held = useCommandHeld()
   const listRef = useRef<HTMLDivElement>(null)
@@ -47,12 +49,12 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
   // Only ⌘1 to ⌘9: no key presses ⌘10, and it does not fit the hint box.
   const hint = (i: number) => (held && i < 9 ? `⌘${i + 1}` : undefined)
   // ⌘1 to ⌘9 pick the bot whose hint they are, in the hints' own order.
-  const order = [...(main ? [main] : []), ...others].map((b) => b.id)
+  const order = [...(main ? [main] : []), ...others].map((b) => b.id).filter((id) => !hidden.includes(id))
   useCommandDigit(order, onPick)
   // One Tab stop among the bot tiles, the open bot's (the first tile if none is open), so Tab leaves
   // the rail in one step. Down and Up move the focus to the next and previous tile, Home and End to
   // the first and last, no wrap; they open nothing. Enter or Space opens the focused bot as a press does.
-  const stop = order.includes(active) ? active : order[0]
+  const stop = active === main?.id || others.some((b) => b.id === active) ? active : order[0]
   // Option+Up or Option+Down on a pinned tile, or a drag onto another, moves that bot to the other's
   // place (before it going up, after it going down); the Main Bot stays first. A screen reader hears
   // the new place. Not captured on the oracle.
@@ -112,7 +114,9 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
       </div>
       <div className="rail-rule" />
       <div className="rail-list" role="list" aria-label="Pinned Bots" ref={listRef}>
-        {others.map((b, i) => (
+        {others.map((b, i) => {
+          const off = hidden.includes(b.id)
+          return (
           <div
             role="listitem"
             key={b.id}
@@ -138,11 +142,12 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
             }}
             onDragEnd={() => setDrag(null)}
           >
-            <Tile id={b.id} shown={shown(b)} label={busy(b.id, shown(b))} current={b.id === active} line={scene.previews?.[b.id]} when={scene.previewTimes?.[b.id]} working={working.includes(b.id)} onPick={onPick} onRename={onRename} unread={unread.includes(b.id)} waiting={asking(b.id)} muted={muted.includes(b.id)} hint={hint(main ? i + 1 : i)} stop={b.id === stop} looks={{shape: b.shape, colour: b.colour}}>
+            <Tile id={b.id} shown={shown(b)} label={busy(b.id, off ? `${shown(b)}, Hidden` : shown(b))} current={b.id === active} line={scene.previews?.[b.id]} when={scene.previewTimes?.[b.id]} working={working.includes(b.id)} onPick={onPick} onRename={onRename} unread={unread.includes(b.id)} waiting={asking(b.id)} muted={muted.includes(b.id)} hint={off ? undefined : hint(order.indexOf(b.id))} stop={b.id === stop} off={off} looks={{shape: b.shape, colour: b.colour}}>
               <Face size={34} shape={b.shape} colour={b.colour} />
             </Tile>
           </div>
-        ))}
+          )
+        })}
       </div>
       <div className="sr-only rail-said" aria-live="polite">
         {said}
@@ -174,7 +179,7 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
 // does the keyboard's focus (Tab into the rail, Up and Down along it); Escape hides it (useHover).
 // `when`: when its line was written (ISO); `working`: its turn runs, so the card reads Working...
 // `waiting`: it is stopped on a question (not the open bot), so the card reads Waiting for you.
-function Tile({id, shown, label, current, line, when, working, onPick, onRename, unread, waiting, muted, hint, stop, looks, children}: {id: string; shown: string; label: string; current?: boolean; line?: string; when?: string; working?: boolean; onPick?: (id: string) => void; onRename?: (id: string) => void; unread?: boolean; waiting?: boolean; muted?: boolean; hint?: string; stop?: boolean; looks?: Looks; children: ReactNode}) {
+function Tile({id, shown, label, current, line, when, working, onPick, onRename, unread, waiting, muted, hint, stop, off, looks, children}: {id: string; shown: string; label: string; current?: boolean; line?: string; when?: string; working?: boolean; onPick?: (id: string) => void; onRename?: (id: string) => void; unread?: boolean; waiting?: boolean; muted?: boolean; hint?: string; stop?: boolean; off?: boolean; looks?: Looks; children: ReactNode}) {
   const h = useHover({focus: true})
   const ref = useRef<HTMLButtonElement>(null)
   // Words waiting unsent in this bot's Prompt (chat/drafts.ts) mark its tile with a pencil and end
@@ -208,7 +213,7 @@ function Tile({id, shown, label, current, line, when, working, onPick, onRename,
     <>
       <button
         ref={ref}
-        className="rail-tile"
+        className={off ? 'rail-tile rail-off' : 'rail-tile'}
         aria-label={draft ? `${label}, Draft` : label}
         aria-description={said}
         aria-current={current ? 'page' : undefined}
