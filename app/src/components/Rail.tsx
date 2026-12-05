@@ -192,15 +192,24 @@ function Tile({id, shown, label, current, line, when, working, onPick, onRename,
   // With many bots the list scrolls: the open bot's tile is brought into view, as after ⌘ and a digit.
   // Only the list moves. scrollIntoView also scrolls every scrollable ancestor, the page among them,
   // and moved the whole window up 40 pt on the oracle scene (the rail's hints and the panel's Close
-  // with it; behaviour run 46767472137).
+  // with it; behaviour run 46767472137). A layout that lands after the pick (the list's or the
+  // tile's size changing) is checked again, at the next frame and on each later size change while
+  // this bot is open: one look at the pick left Bot 7 cut off at the list's foot (gate-a, rail-many).
   useEffect(() => {
     const tile = ref.current
     const list = tile?.closest<HTMLElement>('.rail-list')
     if (!current || !tile || !list) return
-    const t = tile.getBoundingClientRect()
-    const l = list.getBoundingClientRect()
-    if (t.top < l.top) list.scrollTop -= l.top - t.top
-    else if (t.bottom > l.bottom) list.scrollTop += Math.min(t.bottom - l.bottom, t.top - l.top)
+    const show = () => {
+      const t = tile.getBoundingClientRect()
+      const l = list.getBoundingClientRect()
+      if (t.top < l.top) list.scrollTop -= l.top - t.top
+      else if (t.bottom > l.bottom) list.scrollTop += Math.min(t.bottom - l.bottom, t.top - l.top)
+    }
+    show()
+    const sized = new ResizeObserver(show)
+    sized.observe(list)
+    sized.observe(tile)
+    return () => sized.disconnect()
   }, [current])
   // Command (or Ctrl) and a click, or a middle click, opens the bot's page in a new tab as a link
   // would, and this tab stays on the bot it shows: two bots can be watched side by side.

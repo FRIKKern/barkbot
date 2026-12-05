@@ -62,6 +62,16 @@ export async function railMany({ check, precondition, ev, wait, until, page, sho
     const picked = await look(), seven = await tileBox('Bot 7');
     check('⌘9 picks Bot 7, whose tile was cut off at the list\'s foot, and its tile is scrolled fully into view',
       !inside(before, picked.list.top, picked.list.bottom) && picked.current?.startsWith('Bot 7') && inside(seven, picked.list.top, picked.list.bottom), { before, seven, list: picked.list, current: picked.current });
+
+    // A layout that lands after the pick: the list is scrolled back to its top and its box shrinks by
+    // 2 px. Bot 7 is still the open bot, so its tile is brought fully into view again (gate-a run
+    // 47523350074 left it cut off at the foot when the one look at the pick came too early).
+    await ev(() => { const l = document.querySelector('.rail-list'); l.scrollTop = 0; l.style.marginBottom = '2px'; });
+    await wait(400);
+    const late = await look(), lateSeven = await tileBox('Bot 7');
+    await ev(() => { document.querySelector('.rail-list').style.marginBottom = ''; });
+    check('Bot 7 still open, a later layout (the list back at its top, its box 2 px shorter) brings its tile fully into view again',
+      late.current?.startsWith('Bot 7') && late.list.bottom < picked.list.bottom && inside(lateSeven, late.list.top, late.list.bottom), { seven: lateSeven, list: late.list, was: picked.list, current: late.current });
   } finally {
     await page.send('Emulation.clearDeviceMetricsOverride');
   }
