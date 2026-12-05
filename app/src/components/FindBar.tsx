@@ -6,7 +6,9 @@
 // leaves the panel open.
 // A second Command+F while the bar has the focus is the browser's own find. Not drawn until opened.
 // The last search is kept for the page's life: Command+F reopens on it, selected, its marks and count
-// back, so Enter finds it again and typing replaces it.
+// back, so Enter finds it again and typing replaces it. Picking another bot draws the page anew
+// (Home is keyed by the bot): a bar open then stays open on the new page, with its words, and
+// searches that bot's conversation, the focus left where the pick put it.
 import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {Icon} from './Composer'
 
@@ -109,9 +111,16 @@ function unwrap(cuts: Cut[]) {
   }
 }
 
+// The bar's state for the page's life, read when a bar is drawn anew.
+const kept = {open: false, query: ''}
+
 export function FindBar() {
-  const [open, setOpen] = useState(false)
-  const [query, setQuery] = useState('')
+  const [open, setOpen] = useState(() => kept.open)
+  const [query, setQuery] = useState(() => kept.query)
+  useEffect(() => {
+    kept.open = open
+    kept.query = query
+  }, [open, query])
   const [count, setCount] = useState(0)
   const [at, setAt] = useState(0)
   // The page changes under the bar (a reply streaming in): each change searches again.
@@ -120,6 +129,10 @@ export function FindBar() {
   const bar = useRef<HTMLDivElement>(null)
   const cuts = useRef<Cut[]>([])
   const watcher = useRef<MutationObserver | null>(null)
+  // Moves the watch to the transcript now in the page, if it is not the one watched.
+  const follow = useRef(() => {})
+  // Drawn open on a new page (a pick): the field does not take the focus.
+  const quiet = useRef(kept.open)
   // The match last brought into view: a change in the page (turn) searches again but does not scroll.
   const shown = useRef('')
   // Where the focus was when Command+F opened the bar: it goes back there on close.
@@ -127,6 +140,7 @@ export function FindBar() {
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
   const close = () => {
+    quiet.current = false
     setOpen(false)
     setAt(0)
     shown.current = ''
@@ -136,7 +150,7 @@ export function FindBar() {
   }
   // Reopened on the last search: its words selected before any key reaches the field.
   useLayoutEffect(() => {
-    if (open) field.current?.select()
+    if (open && !quiet.current) field.current?.select()
   }, [open])
   const step = (by: number) => setAt((i) => (count ? (i + by + count) % count : 0))
 
@@ -152,8 +166,12 @@ export function FindBar() {
       e.preventDefault()
       const from = document.activeElement
       before.current = from instanceof HTMLElement && from !== document.body ? from : null
+      quiet.current = false
       setOpen(true)
-      requestAnimationFrame(() => field.current?.select())
+      requestAnimationFrame(() => {
+        field.current?.focus()
+        field.current?.select()
+      })
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -176,8 +194,10 @@ export function FindBar() {
         hl.reg.set('find-current', new hl.Mark(found[i]))
       }
     } else if (found.length) cuts.current = wrap(found, i)
-    // The bar's own marks are not a change to search again for.
+    // The bar's own marks are not a change to search again for; a transcript put in place before
+    // them was searched just now, and is watched from here on.
     watcher.current?.takeRecords()
+    follow.current()
     const cur = found[i]
     const which = `${query}\n${i}`
     if (cur && shown.current !== which) {
@@ -188,16 +208,31 @@ export function FindBar() {
     }
   }, [open, query, at, turn])
 
-  // Watch the transcript while the bar is open.
+  // Watch the transcript while the bar is open, and the box it sits in: a pick puts a new transcript
+  // in the old one's place (the empty one while it leaves, then the new bot's), so the watch moves to
+  // it and the bar searches again.
   useEffect(() => {
-    const log = document.querySelector('.transcript')
-    if (!open || !log) return
-    const seen = new MutationObserver(() => setTurn((t) => t + 1))
-    seen.observe(log, {subtree: true, childList: true, characterData: true})
+    const box = bar.current?.parentElement
+    if (!open || !box) return
+    let log: Element | null = null
+    const seen = new MutationObserver(() => {
+      follow.current()
+      setTurn((t) => t + 1)
+    })
+    follow.current = () => {
+      const now = document.querySelector('.transcript')
+      if (now === log) return
+      log = now
+      seen.disconnect()
+      seen.observe(box, {childList: true})
+      if (log) seen.observe(log, {subtree: true, childList: true, characterData: true})
+    }
+    follow.current()
     watcher.current = seen
     return () => {
       seen.disconnect()
       watcher.current = null
+      follow.current = () => {}
     }
   }, [open])
 
@@ -217,7 +252,7 @@ export function FindBar() {
       <input
         ref={field}
         className="find-field"
-        autoFocus
+        autoFocus={!quiet.current}
         aria-label="Find in conversation"
         placeholder="Find"
         value={query}
