@@ -5,7 +5,9 @@
 // Command+F (Prompt, the transcript), if that is still in the page. Escape is taken, so Shell's Escape
 // leaves the panel open.
 // A second Command+F while the bar has the focus is the browser's own find. Not drawn until opened.
-import {useEffect, useRef, useState} from 'react'
+// The last search is kept for the page's life: Command+F reopens on it, selected, its marks and count
+// back, so Enter finds it again and typing replaces it.
+import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {Icon} from './Composer'
 
 // Where a match may be: a bubble's text and an answered card, never a button's label or the
@@ -126,12 +128,16 @@ export function FindBar() {
 
   const close = () => {
     setOpen(false)
-    setQuery('')
+    setAt(0)
     shown.current = ''
     const back = before.current
     before.current = null
     if (back?.isConnected) back.focus()
   }
+  // Reopened on the last search: its words selected before any key reaches the field.
+  useLayoutEffect(() => {
+    if (open) field.current?.select()
+  }, [open])
   const step = (by: number) => setAt((i) => (count ? (i + by + count) % count : 0))
 
   useEffect(() => {
