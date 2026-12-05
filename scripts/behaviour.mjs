@@ -310,6 +310,7 @@ import { libraryLinks } from './lib/library-links.mjs';
 import { libraryLinkParens } from './lib/library-link-parens.mjs';
 import { libraryLinkMarks } from './lib/library-link-marks.mjs';
 import { libraryLinksCode } from './lib/library-links-code.mjs';
+import { librarySearchCost } from './lib/library-search-cost.mjs';
 import { libraryKinds } from './lib/library-kinds.mjs';
 import { libraryWhen } from './lib/library-when.mjs';
 import { shareCopy } from './lib/share-copy.mjs';
@@ -2435,6 +2436,7 @@ else {
   if (want('library-link-parens')) await retry(() => libraryLinkParens({ check, precondition, ev, open, base, until, stub }));
   if (want('library-link-marks')) await retry(() => libraryLinkMarks({ check, precondition, ev, open, base, until, stub }));
   if (want('library-links-code')) await retry(() => libraryLinksCode({ check, precondition, ev, open, base, until, stub }));
+  if (want('library-search-cost')) await retry(() => librarySearchCost({ check, precondition, ev, open, base, until, stub, click, page }));
   if (want('library-kinds')) await retry(() => libraryKinds({ check, precondition, ev, open, base, until, stub, click, key, page, session: SESSION }));
   if (want('library-when')) await retry(() => libraryWhen({ check, precondition, ev, open, base, until, stub, session: SESSION }));
   if (want('share-copy')) await retry(() => shareCopy({ check, precondition, ev, open, base, until, stub, session: SESSION }));
