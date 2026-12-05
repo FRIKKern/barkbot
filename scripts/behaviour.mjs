@@ -44,6 +44,7 @@ import { askPicksKept } from './lib/ask-picks-kept.mjs';
 import { railDraft } from './lib/rail-draft.mjs';
 import { railDraftWaiting } from './lib/rail-draft-waiting.mjs';
 import { scrollKept } from './lib/scroll-kept.mjs';
+import { findBotSwitch } from './lib/find-bot-switch.mjs';
 import { scrollKeptLive } from './lib/scroll-kept-live.mjs';
 import { wordsReload } from './lib/words-reload.mjs';
 import { waitingReload } from './lib/waiting-reload.mjs';
@@ -1715,6 +1716,8 @@ else {
   if (want('scroll-kept')) await retry(() => scrollKept({ check, precondition, ev, open, base, until, wait, click, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA } }));
   // A live reply on Ada scrolled 40 px into, Bea picked and Ada again: the same top, and a reply landing while scrolled up lights the dot; control: stored rows only (scroll-kept-live.mjs).
   if (want('scroll-kept-live')) await retry(() => scrollKeptLive({ check, precondition, ev, open, base, until, wait, click, stub, say, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA } }));
+  // Ada oak twice, Bea once: Command+F oak reads 1 of 2; Bea picked, within 2 s 1 of 1 with one mark in her transcript; control: typing more on Ada recounts (find-bot-switch.mjs).
+  if (want('find-bot-switch')) await retry(() => findBotSwitch({ check, precondition, ev, open, base, until, wait, page, click, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Words typed for Ada and not sent are in her Prompt after a reload; sent, a reload shows it empty (words-reload.mjs).
   if (want('words-reload')) await retry(() => wordsReload({ check, precondition, ev, open, reload: reloadPage, base, until, wait, page, key, stub, bot: { name: 'Ada', id: ADA } }));
   // A picture and a note.txt waiting in Ada's box are both back after a reload; sent, a reload shows none (waiting-reload.mjs).

@@ -120,6 +120,8 @@ export function FindBar() {
   const bar = useRef<HTMLDivElement>(null)
   const cuts = useRef<Cut[]>([])
   const watcher = useRef<MutationObserver | null>(null)
+  // Moves the watch to the transcript now in the page, if it is not the one watched.
+  const follow = useRef(() => {})
   // The match last brought into view: a change in the page (turn) searches again but does not scroll.
   const shown = useRef('')
   // Where the focus was when Command+F opened the bar: it goes back there on close.
@@ -176,8 +178,10 @@ export function FindBar() {
         hl.reg.set('find-current', new hl.Mark(found[i]))
       }
     } else if (found.length) cuts.current = wrap(found, i)
-    // The bar's own marks are not a change to search again for.
+    // The bar's own marks are not a change to search again for; a transcript put in place before
+    // them was searched just now, and is watched from here on.
     watcher.current?.takeRecords()
+    follow.current()
     const cur = found[i]
     const which = `${query}\n${i}`
     if (cur && shown.current !== which) {
@@ -188,16 +192,30 @@ export function FindBar() {
     }
   }, [open, query, at, turn])
 
-  // Watch the transcript while the bar is open.
+  // Watch the transcript while the bar is open, and the box it sits in: picking another bot puts a
+  // new transcript in the old one's place, so the watch moves to it and the bar searches again.
   useEffect(() => {
-    const log = document.querySelector('.transcript')
-    if (!open || !log) return
-    const seen = new MutationObserver(() => setTurn((t) => t + 1))
-    seen.observe(log, {subtree: true, childList: true, characterData: true})
+    const box = bar.current?.parentElement
+    if (!open || !box) return
+    let log: Element | null = null
+    const seen = new MutationObserver(() => {
+      follow.current()
+      setTurn((t) => t + 1)
+    })
+    follow.current = () => {
+      const now = document.querySelector('.transcript')
+      if (now === log) return
+      log = now
+      seen.disconnect()
+      seen.observe(box, {childList: true})
+      if (log) seen.observe(log, {subtree: true, childList: true, characterData: true})
+    }
+    follow.current()
     watcher.current = seen
     return () => {
       seen.disconnect()
       watcher.current = null
+      follow.current = () => {}
     }
   }, [open])
 
