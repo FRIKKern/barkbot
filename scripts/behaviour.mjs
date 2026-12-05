@@ -107,6 +107,7 @@ import { railPhone } from './lib/rail-phone.mjs';
 import { railHide } from './lib/rail-hide.mjs';
 import { railHiddenOpen } from './lib/rail-hidden-open.mjs';
 import { railUnreadEdge } from './lib/rail-unread-edge.mjs';
+import { railEdgeFocus } from './lib/rail-edge-focus.mjs';
 import { railWaitingEdge } from './lib/rail-waiting-edge.mjs';
 import { pillLongName } from './lib/pill-long-name.mjs';
 import { railReads } from './lib/rail-reads.mjs';
@@ -1635,13 +1636,15 @@ else {
   // Twenty bots, Bea the last: her reply while the window has no focus raises Unread below at the list's foot, and a press brings her tile into view (rail-unread-edge.mjs).
   const edgeKept = stub.prefs.get('barkbot.bots'), crowd = many.slice(0, 17);
   crowd.forEach((id, i) => stub.prefs.set(`barkbot.bot.${id}`, rec(`Bot ${i}`, HOST_ID, null)));
-  if (want('rail-unread-edge')) await retry(() => railUnreadEdge({ check, precondition, ev, until, wait, windowFocus, flip, page, first: { name: 'Ada' }, last: { name: 'Bea', session: SB },
-    load: async (more) => {
-      stub.prefs.set('barkbot.bots', { ids: more ? [ADA, ...crowd, BEA, ...edgeKept.ids.filter((x) => x !== ADA && x !== BEA)] : edgeKept.ids });
-      await open(`${base}/?bot=${ADA}`);
-      await until(async () => { const l = await live(); return l.header === 'Ada' && l.tiles.some((t) => t.startsWith('Bea')); }, 15000, "Ada's page with Bea's tile").catch(() => {});
-      await wait(300);
-    } }));
+  const edgeLoad = async (more) => {
+    stub.prefs.set('barkbot.bots', { ids: more ? [ADA, ...crowd, BEA, ...edgeKept.ids.filter((x) => x !== ADA && x !== BEA)] : edgeKept.ids });
+    await open(`${base}/?bot=${ADA}`);
+    await until(async () => { const l = await live(); return l.header === 'Ada' && l.tiles.some((t) => t.startsWith('Bea')); }, 15000, "Ada's page with Bea's tile").catch(() => {});
+    await wait(300);
+  };
+  if (want('rail-unread-edge')) await retry(() => railUnreadEdge({ check, precondition, ev, until, wait, windowFocus, flip, page, first: { name: 'Ada' }, last: { name: 'Bea', session: SB }, load: edgeLoad }));
+  // The same twenty bots: Enter on Unread below puts the focus on Bea's tile; control: a press scrolls the same way (rail-edge-focus.mjs).
+  if (want('rail-edge-focus')) await retry(() => railEdgeFocus({ check, precondition, ev, until, wait, windowFocus, flip, page, key, first: { name: 'Ada' }, last: { name: 'Bea', session: SB }, load: () => edgeLoad(true) }));
   crowd.forEach((id) => stub.prefs.delete(`barkbot.bot.${id}`)); stub.prefs.set('barkbot.bots', edgeKept);
   // Fourteen bots, Bea the last, flipped to blocked: Waiting below at the list's foot, a press brings her tile into view; idle, no pill (rail-waiting-edge.mjs).
   if (want('rail-waiting-edge')) await retry(() => railWaitingEdge({ check, precondition, ev, open, base, until, wait, live, flip, page, stub, rec, host: HOST_ID, crowd: many.slice(0, 11), first: { name: 'Ada', id: ADA }, last: { name: 'Bea', id: BEA, session: SB } }));
