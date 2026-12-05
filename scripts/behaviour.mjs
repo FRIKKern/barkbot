@@ -107,6 +107,7 @@ import { railPhone } from './lib/rail-phone.mjs';
 import { railHide } from './lib/rail-hide.mjs';
 import { railHiddenOpen } from './lib/rail-hidden-open.mjs';
 import { railUnreadEdge } from './lib/rail-unread-edge.mjs';
+import { railEdgeFocus } from './lib/rail-edge-focus.mjs';
 import { railWaitingEdge } from './lib/rail-waiting-edge.mjs';
 import { pillLongName } from './lib/pill-long-name.mjs';
 import { railReads } from './lib/rail-reads.mjs';
@@ -1639,6 +1640,14 @@ else {
   if (want('rail-unread-edge')) await retry(() => railUnreadEdge({ check, precondition, ev, until, wait, windowFocus, flip, page, first: { name: 'Ada' }, last: { name: 'Bea', session: SB },
     load: async (more) => {
       stub.prefs.set('barkbot.bots', { ids: more ? [ADA, ...crowd, BEA, ...edgeKept.ids.filter((x) => x !== ADA && x !== BEA)] : edgeKept.ids });
+      await open(`${base}/?bot=${ADA}`);
+      await until(async () => { const l = await live(); return l.header === 'Ada' && l.tiles.some((t) => t.startsWith('Bea')); }, 15000, "Ada's page with Bea's tile").catch(() => {});
+      await wait(300);
+    } }));
+  // The same twenty bots: Enter on Unread below puts the focus on Bea's tile; a pointer click only scrolls (rail-edge-focus.mjs).
+  if (want('rail-edge-focus')) await retry(() => railEdgeFocus({ check, precondition, ev, until, wait, windowFocus, flip, page, key, last: { name: 'Bea', session: SB },
+    load: async () => {
+      stub.prefs.set('barkbot.bots', { ids: [ADA, ...crowd, BEA, ...edgeKept.ids.filter((x) => x !== ADA && x !== BEA)] });
       await open(`${base}/?bot=${ADA}`);
       await until(async () => { const l = await live(); return l.header === 'Ada' && l.tiles.some((t) => t.startsWith('Bea')); }, 15000, "Ada's page with Bea's tile").catch(() => {});
       await wait(300);
