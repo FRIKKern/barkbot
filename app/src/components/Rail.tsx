@@ -193,14 +193,27 @@ function Tile({id, shown, label, current, line, when, working, onPick, onRename,
   // Only the list moves. scrollIntoView also scrolls every scrollable ancestor, the page among them,
   // and moved the whole window up 40 pt on the oracle scene (the rail's hints and the panel's Close
   // with it; behaviour run 46767472137).
+  // A pick by ⌘ and a digit opens a fresh page (index.tsx keys Home by the bot), so the tile can be
+  // measured before the list has its final height: it is measured again on the next frame and once
+  // more a moment later (behaviour run 47523350074 saw Bot 7 left cut off). Each pass moves only what is still out.
   useEffect(() => {
-    const tile = ref.current
-    const list = tile?.closest<HTMLElement>('.rail-list')
-    if (!current || !tile || !list) return
-    const t = tile.getBoundingClientRect()
-    const l = list.getBoundingClientRect()
-    if (t.top < l.top) list.scrollTop -= l.top - t.top
-    else if (t.bottom > l.bottom) list.scrollTop += Math.min(t.bottom - l.bottom, t.top - l.top)
+    if (!current) return
+    const bring = () => {
+      const tile = ref.current
+      const list = tile?.closest<HTMLElement>('.rail-list')
+      if (!tile || !list) return
+      const t = tile.getBoundingClientRect()
+      const l = list.getBoundingClientRect()
+      if (t.top < l.top) list.scrollTop -= l.top - t.top
+      else if (t.bottom > l.bottom) list.scrollTop += Math.min(t.bottom - l.bottom, t.top - l.top)
+    }
+    bring()
+    const frame = requestAnimationFrame(bring)
+    const later = setTimeout(bring, 150)
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(later)
+    }
   }, [current])
   // Command (or Ctrl) and a click, or a middle click, opens the bot's page in a new tab as a link
   // would, and this tab stays on the bot it shows: two bots can be watched side by side.
