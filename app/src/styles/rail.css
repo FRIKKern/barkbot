@@ -4,6 +4,8 @@
 .rail-tile { position: relative; width: 54px; height: 54px; border-radius: 12px; display: grid; place-items: center; font-size: 16px; line-height: normal; letter-spacing: 0.24px; }
 .rail-me { font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
 .rail-tile[aria-current='page'] { background: var(--wash-08); }
+/* A bot hidden from the rail but open (Rail.tsx): its tile stays, its face dimmed. Not captured on the oracle. */
+.rail-off > * { opacity: 0.45; }
 .face { display: block; background: var(--face); border-radius: 22%; transform: rotate(-14deg); }
 .face-main { width: 34px; height: 34px; border-radius: 50%; background: #fff; transform: none; }
 .badge { position: absolute; left: 33px; top: 33px; width: 12px; height: 12px; border-radius: 9999px; background: var(--badge); box-shadow: inset 0 0 0 0.5px var(--wash-04), 0 0 0 1.5px var(--bg-rail); }
