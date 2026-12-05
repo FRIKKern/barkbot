@@ -204,6 +204,7 @@ import { replyListPara } from './lib/reply-list-para.mjs';
 import { replyTasks } from './lib/reply-tasks.mjs';
 import { findBar } from './lib/find-bar.mjs';
 import { findClose } from './lib/find-close.mjs';
+import { findReopen } from './lib/find-reopen.mjs';
 import { findAcross } from './lib/find-across.mjs';
 import { findModal } from './lib/find-modal.mjs';
 import { messageKeys } from './lib/message-keys.mjs';
@@ -2403,6 +2404,8 @@ else {
   if (want('reply-tasks')) await retry(() => replyTasks({ check, precondition, ev, open, base, until, stub }));
   if (want('find-bar')) await retry(() => findBar({ check, precondition, ev, open, base, until, stub, key, page }));
   if (want('find-close')) await retry(() => findClose({ check, precondition, ev, open, base, until, stub, page, click }));
+  // Search oak, Escape, Command+F: oak back, selected, 1 of 2 and its marks; a reload opens empty (find-reopen.mjs).
+  if (want('find-reopen')) await retry(() => findReopen({ check, precondition, ev, open, base, until, stub, page, reloadPage }));
   // **Oak** floor and a ts fence's const a: each found whole across its formatting, 1 of 1 (find-across.mjs).
   if (want('find-across')) await retry(() => findAcross({ check, precondition, ev, open, base, until, stub, key, page }));
   // Command+F over the open text reader: the browser's find, no bar behind it (find-modal.mjs).
