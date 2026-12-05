@@ -81,6 +81,9 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, 
   const root = useRowFoot<HTMLDivElement>('[data-picker=voice-picker]', true)
   // The preview speaking now: its name (the button shows pressed) and its utterance.
   const [playing, setPlaying] = useState<string | null>(null)
+  // A browser that cannot speak: each Play is off and says so, read after mount (not on the server).
+  const [mute, setMute] = useState(false)
+  useEffect(() => setMute(!speech() || typeof SpeechSynthesisUtterance === 'undefined'), [])
   const said = useRef<SpeechSynthesisUtterance | null>(null)
   const stop = () => {
     said.current = null
@@ -250,7 +253,14 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, 
               </button>
               <div className="voice-top">
                 {markedVoices.has(name) && <span className="voice-mark" role="img" aria-hidden="true" />}
-                <button aria-label={`Play the ${name} preview`} aria-pressed={playing === name || undefined} className="play" onClick={() => play(name)}>
+                <button
+                  aria-label={`Play the ${name} preview`}
+                  aria-pressed={playing === name || undefined}
+                  aria-disabled={mute || undefined}
+                  aria-description={mute ? 'Reading aloud is not available here: this browser has no speech' : undefined}
+                  className="play"
+                  onClick={() => play(name)}
+                >
                   <span>
                     <Icon d={playing === name ? 'M4.5 4.5h7v7h-7z' : 'M5.5 3.5v9l7-4.5z'} />
                   </span>
