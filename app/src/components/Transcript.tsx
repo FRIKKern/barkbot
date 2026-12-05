@@ -757,7 +757,8 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
     {/* A dock of no height between the transcript and the composer: the button floats above the composer. */}
     {live && !atEnd && (
       <div className="jump-dock">
-        <button type="button" className="jump-latest" aria-label="Jump to latest" title="Jump to latest" data-fresh={fresh ? '' : undefined} onClick={jump}>
+        {/* The dot is drawn only; a screen reader hears it as the button's description, the name kept. */}
+        <button type="button" className="jump-latest" aria-label="Jump to latest" aria-description={fresh ? 'New reply below' : undefined} title="Jump to latest" data-fresh={fresh ? '' : undefined} onClick={jump}>
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             <path d="M8 3v10M3.5 8.5 8 13l4.5-4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
