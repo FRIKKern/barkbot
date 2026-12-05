@@ -3,7 +3,7 @@
 // whole turn took (Looking, tools, then the answer minutes later counts to the answer), and the tools
 // the bot used for it while this page was open (the working line's tool calls; a stored row does not keep them).
 import {appOf, type Bubble} from './useConversation'
-import {dayWord} from './when'
+import {clockOf, dayWord} from './when'
 
 /** A tool call heard on the live stream: its tool's name and the person's message it answered. */
 export type ToolUse = {id: string; name: string; turn: string}
@@ -60,7 +60,9 @@ export function turns(bubbles: Bubble[], tools: ToolUse[] = [], now = new Date()
   bubbles.forEach((b, i) => {
     if (b.role !== 'user' || b.answered || !Number.isFinite(ms(b.at))) return
     let reply: Bubble | undefined
-    for (const n of bubbles.slice(i + 1)) {
+    // Read on from here without a copy of the rest: a 2,000-row conversation copied ~1,000 rows per message.
+    for (let j = i + 1; j < bubbles.length; j++) {
+      const n = bubbles[j]
       if (n.role === 'user' && !n.answered) break
       if (n.role === 'assistant' && !n.answered && Number.isFinite(ms(n.at)) && ms(n.at) >= ms(b.at)) reply = n
     }
@@ -69,7 +71,7 @@ export function turns(bubbles: Bubble[], tools: ToolUse[] = [], now = new Date()
     const words = [...b.text.replace(/\s+/g, ' ').trim()]
     out.push({
       key: b.key,
-      when: `${dayWord(d, now)} ${d.toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'})}`,
+      when: `${dayWord(d, now)} ${clockOf(d)}`,
       took: reply ? `replied in ${tookWords(ms(reply.at) - ms(b.at))}` : 'no reply yet',
       words: words.length > 60 ? `${words.slice(0, 60).join('').trimEnd()}…` : words.join('') || (b.images?.length || b.files?.length ? 'Sent attachments' : ''),
       tools: toolWordsOf(tools.filter((t) => t.turn === b.key).map((t) => t.name)),

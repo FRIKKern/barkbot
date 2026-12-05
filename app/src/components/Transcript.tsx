@@ -1,6 +1,6 @@
 // The conversation: a time row, the bubbles, and the working line, pinned to the bottom while
 // anything lands (measured on the oracle: 0 pt from the bottom on every frame).
-import {createElement, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode} from 'react'
+import {createElement, Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode} from 'react'
 import type {Answers, Ask, Bubble, Working} from '../chat/useConversation'
 import {filler} from '../chat/turn'
 import {dayWord} from '../chat/when'
@@ -365,11 +365,75 @@ function Rich({text, heights}: {text: string; heights?: number[]}) {
     </>
   )
 }
+// A bubble's reply kept by its words (and heights): blocks() and the code colours run once for it, not on each change.
+const Reply = memo(Rich)
 
 // Two bubbles of one speaker in a row close their corners where they meet; a card between them
 // parts them (oracle-choice-answered), and so do a message's tiles or file (its bubble is round: -pictures-sent 152).
 const joins = (a: Bubble | undefined, b: Bubble) => !!a && !a.answered && a.role === b.role
 const hasAttachments = (b?: Bubble) => !!b && ((b.images?.length ?? 0) > 0 || (b.files?.length ?? 0) > 0)
+
+// One row of the conversation: a bubble (its files' row, time row and New line above it), or an
+// answered card. Kept while its props hold: a new message in a 2,000-row conversation draws its own
+// row and the one before it (its corner), not every row again (scripts/lib/long-transcript.mjs).
+// `before`: the nearest earlier bubble with a time; `fresh`: the New line goes above it; `day`: the
+// local day, so the time rows' day words are drawn again when it turns (timeOf reads the clock).
+type RowProps = {b: Bubble; prev?: Bubble; next?: Bubble; before?: Bubble; fresh: boolean; live: boolean; bot: string; picture?: (id: string) => string | null; day: string}
+const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture}: RowProps) {
+  if (b.answered)
+    return (
+      // An answered question: a card in a row of its own, no bubble (oracle-choice-answered, article 134).
+      <div role="article" className="turn turn-card" data-key={b.key}>
+        <AnsweredCard {...b.answered} />
+      </div>
+    )
+  const later = laterRow(before, b)
+  const time = later && timeOf(later) ? later : null
+  // A time row parts the speakers itself: the row under it takes no extra space (oracle-file-sent article 79: 2 above).
+  const change = prev && prev.role !== b.role && !time ? ' turn-change' : ''
+  const attached = hasAttachments(b)
+  return (
+    <>
+      {fresh && (
+        <div className="new-line" role="separator" aria-label="New messages">
+          <span>New</span>
+        </div>
+      )}
+      {time && (
+        <div className="time-row time-later">
+          <time dateTime={time}>{timeOf(time)}</time>
+        </div>
+      )}
+      {/* What the message carries, in a row of its own above its bubble (oracle-file-sent 131, -pictures-sent 128). */}
+      {attached && (
+        <div role="article" className={`turn turn-${b.role} turn-attached${change}`} data-role={b.role} data-key={b.key}>
+          {b.files && b.files.length > 0 && (
+            <div className="file-stack">
+              {/* The card reads the numbered name; the download keeps the name as sent, so note.txt (2) still saves as note.txt. */}
+              {numberSame(b.files).map((f, j) => (
+                <FileCard key={j} name={f.name} size={f.size} href={f.id && picture ? opened(picture(f.id), b.files![j].name) : null} />
+              ))}
+            </div>
+          )}
+          {b.images && b.images.length > 0 && <PictureTiles ids={b.images} names={b.imageNames} kinds={b.imageKinds} picture={picture} />}
+        </div>
+      )}
+      {(b.text || !attached) && (
+        // On the live page a written message has Copy (a reply also Quote), shown on hover or focus;
+        // tabIndex -1 lets a tap on a touch screen focus the row to show them (MessageActions.tsx).
+        <div role="article" data-key={attached ? undefined : b.key} tabIndex={live && b.text.trim() ? -1 : undefined} className={`turn turn-${b.role}${attached ? '' : change}${joins(prev, b) && !attached ? ' group-prev' : ''}${joins(next, b) && !hasAttachments(next) ? ' group-next' : ''}${live && b.text.trim() ? ' has-actions' : ''}`}>
+          <div role="article" className={`bubble bubble-${b.role}`} data-role={b.role} data-sending={b.sending ? '' : undefined}>
+            <span className="sr-only">{b.role === 'user' ? 'You' : bot}</span>
+            <div className="bubble-text">
+              {b.role === 'assistant' ? <Reply text={b.text} heights={b.heights} /> : <OwnText text={b.text} style={heightStyle(b.heights?.[0])} />}
+            </div>
+          </div>
+          {live && b.text.trim() && <MessageActions text={b.text} reply={b.role === 'assistant'} />}
+        </div>
+      )}
+    </>
+  )
+})
 
 // Grok 1.2.3 parts a conversation with a time row where a message comes a while after the one
 // before it, and reads that message's time (oracle-file-sent and -pictures-sent: "Today 11:31 PM"
@@ -435,6 +499,16 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
   latest.current = bubbles
   // Each bubble by its key, so a scroll event names its top bubble without searching them all.
   const byKey = useMemo(() => new Map(bubbles.map((b) => [b.key, b] as const)), [bubbles])
+  // Each bubble's nearest earlier bubble with a time (its time row reads it), in one pass: each row
+  // sliced every row before it, n squared over 2 for a long conversation.
+  const timedBefore = useMemo(() => {
+    let last: Bubble | undefined
+    return bubbles.map((b) => {
+      const before = last
+      if (b.at) last = b
+      return before
+    })
+  }, [bubbles])
   // Opening pinned to the end, but never past the New line: when the new replies are taller than
   // the window, the line sits at the top (where the first row sits scrolled to the top) instead.
   const keepLine = (el: HTMLDivElement) => {
@@ -466,7 +540,7 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
   // The day words of the time rows (timeOf) read the clock at render: a page left open past midnight
   // draws them again then ("Today" turns "Yesterday"), and when its tab comes back, since a sleeping
   // computer's timer fires late. The state is the local day, so a same-day return draws nothing.
-  const [, setDay] = useState(() => new Date().toDateString())
+  const [day, setDay] = useState(() => new Date().toDateString())
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
     const redraw = () => {
@@ -623,61 +697,9 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
             <time dateTime={startedAt}>{timeOf(startedAt)}</time>
           </div>
         )}
-        {bubbles.map((b, i) => {
-          if (b.answered)
-            return (
-              // An answered question: a card in a row of its own, no bubble (oracle-choice-answered, article 134).
-              <div role="article" key={b.key} className="turn turn-card" data-key={b.key}>
-                <AnsweredCard {...b.answered} />
-              </div>
-            )
-          const later = laterRow(bubbles.slice(0, i).filter((x) => x.at).at(-1), b)
-          const time = later && timeOf(later) ? later : null
-          // A time row parts the speakers itself: the row under it takes no extra space (oracle-file-sent article 79: 2 above).
-          const change = i > 0 && bubbles[i - 1].role !== b.role && !time ? ' turn-change' : ''
-          const attached = hasAttachments(b)
-          return (
-            <Fragment key={b.key}>
-              {b.key === m.key && (
-                <div className="new-line" role="separator" aria-label="New messages">
-                  <span>New</span>
-                </div>
-              )}
-              {time && (
-                <div className="time-row time-later">
-                  <time dateTime={time}>{timeOf(time)}</time>
-                </div>
-              )}
-              {/* What the message carries, in a row of its own above its bubble (oracle-file-sent 131, -pictures-sent 128). */}
-              {attached && (
-                <div role="article" className={`turn turn-${b.role} turn-attached${change}`} data-role={b.role} data-key={b.key}>
-                  {b.files && b.files.length > 0 && (
-                    <div className="file-stack">
-                      {/* The card reads the numbered name; the download keeps the name as sent, so note.txt (2) still saves as note.txt. */}
-                      {numberSame(b.files).map((f, j) => (
-                        <FileCard key={j} name={f.name} size={f.size} href={f.id && picture ? opened(picture(f.id), b.files![j].name) : null} />
-                      ))}
-                    </div>
-                  )}
-                  {b.images && b.images.length > 0 && <PictureTiles ids={b.images} names={b.imageNames} kinds={b.imageKinds} picture={picture} />}
-                </div>
-              )}
-              {(b.text || !attached) && (
-                // On the live page a written message has Copy (a reply also Quote), shown on hover or focus;
-                // tabIndex -1 lets a tap on a touch screen focus the row to show them (MessageActions.tsx).
-                <div role="article" data-key={attached ? undefined : b.key} tabIndex={live && b.text.trim() ? -1 : undefined} className={`turn turn-${b.role}${attached ? '' : change}${joins(bubbles[i - 1], b) && !attached ? ' group-prev' : ''}${joins(bubbles[i + 1], b) && !hasAttachments(bubbles[i + 1]) ? ' group-next' : ''}${live && b.text.trim() ? ' has-actions' : ''}`}>
-                  <div role="article" className={`bubble bubble-${b.role}`} data-role={b.role} data-sending={b.sending ? '' : undefined}>
-                    <span className="sr-only">{b.role === 'user' ? 'You' : bot}</span>
-                    <div className="bubble-text">
-                      {b.role === 'assistant' ? <Rich text={b.text} heights={b.heights} /> : <OwnText text={b.text} style={heightStyle(b.heights?.[0])} />}
-                    </div>
-                  </div>
-                  {live && b.text.trim() && <MessageActions text={b.text} reply={b.role === 'assistant'} />}
-                </div>
-              )}
-            </Fragment>
-          )
-        })}
+        {bubbles.map((b, i) => (
+          <Row key={b.key} b={b} prev={bubbles[i - 1]} next={bubbles[i + 1]} before={timedBefore[i]} fresh={b.key === m.key} live={live} bot={bot} picture={picture} day={day} />
+        ))}
         {/* The row waits for the bot's Working state (held); the status line below does not. */}
         {working && !working.held && (
           <div className={`working${working.leaving ? ' leaving' : ''}`} aria-hidden="true">
