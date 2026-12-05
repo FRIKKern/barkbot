@@ -104,12 +104,13 @@ const link = (href: string, words: ReactNode, key: number, title?: string) => (
 // The words of a bold run or a link show their own marks (**`npm test`**, [`api.ts`](url));
 // inside a link's words a link stays text, so links never nest.
 // In a table cell (br), which cannot hold a newline, <br>, <br/> or <br /> breaks the line; inside a `code`
-// span it stays text, and no other tag becomes HTML.
+// span it stays text, and no other tag becomes HTML. With inLink, a link stays text too (a question
+// card's choice label sits in a button, which cannot hold a link).
 const BR = /<br\s*\/?>/i
 const plain = (part: string, br: boolean, key: number) => (
   <Fragment key={key}>{br ? part.split(BR).flatMap((s, k) => (k ? [<br key={k} />, s] : [s])) : part}</Fragment>
 )
-function Inline({text, inLink = false, br = false}: {text: string; inLink?: boolean; br?: boolean}) {
+export function Inline({text, inLink = false, br = false}: {text: string; inLink?: boolean; br?: boolean}) {
   return (
     <>
       {text.split(MARK).map((part, j): ReactNode => {
