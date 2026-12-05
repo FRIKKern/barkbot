@@ -96,6 +96,7 @@ import { connectNotYet } from './lib/connect-not-yet.mjs';
 import { connectNotYetMore } from './lib/connect-not-yet-more.mjs';
 import { settingsComputerNotYet } from './lib/settings-computer-not-yet.mjs';
 import { connectCats } from './lib/connect-cats.mjs';
+import { connectCatsNarrow } from './lib/connect-cats-narrow.mjs';
 import { panelNarrow } from './lib/panel-narrow.mjs';
 import { panelPhone } from './lib/panel-phone.mjs';
 import { phoneHeight } from './lib/phone-height.mjs';
@@ -1105,6 +1106,8 @@ console.log('Behaviour · Connect apps search matches each word in any order: ca
 if (want('connect-words')) await retry(() => connectWords({ check, precondition, ev, open, base, until, type }));
 console.log('Behaviour · Connect apps categories: one Tab stop, arrows, Home and End walk and press them');
 if (want('connect-cats')) await retry(() => connectCats({ check, precondition, ev, open, base, until, key, windowFocus }));
+console.log('Behaviour · at 640x520 Connect apps\' category row wraps: every category inside the dialog, no sideways scroll (control: one 28-tall line at 1040x760)');
+if (want('connect-cats-narrow')) await retry(() => connectCatsNarrow({ check, precondition, ev, open, base, until, wait, page }));
 console.log('Behaviour · Escape in Connect apps search empties it first; a second Escape closes the view');
 if (want('connect-escape')) await retry(() => connectEscape({ check, precondition, ev, open, base, click, until, key, type, wait, windowFocus }));
 console.log('Behaviour · a press on Connect or Open in Connect apps says in its row that connecting is not in BarkBot yet');
