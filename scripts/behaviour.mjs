@@ -31,6 +31,7 @@ import { newBotSameName } from './lib/new-bot-same-name.mjs';
 import { newBotFreshLooks } from './lib/new-bot-fresh-looks.mjs';
 import { railNewTab } from './lib/rail-new-tab.mjs';
 import { tileMenu } from './lib/tile-menu.mjs';
+import { copyKeepsFocus } from './lib/copy-keeps-focus.mjs';
 import { tileMenuScroll } from './lib/tile-menu-scroll.mjs';
 import { tileMenuMute } from './lib/tile-menu-mute.mjs';
 import { railArrows } from './lib/rail-arrows.mjs';
@@ -1708,6 +1709,8 @@ else {
   if (want('rail-new-tab')) await retry(() => railNewTab({ check, precondition, ev, open, base, until, wait, page, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // A right-click on Bea's tile opens her menu (Open, Open in new tab, Copy link to this bot, Rename); Copy link copies her ?bot= address, Rename opens her with Bot name focused, Escape gives the tile back; not on the transcript (tile-menu.mjs).
   if (want('tile-menu')) await retry(() => tileMenu({ check, precondition, ev, open, base, until, wait, page, key, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
+  // No clipboard API: Enter on a code block's Copy in Ada's reply keeps the focus there reading Copied, Could not copy when the copy command refuses; Bea's tile menu's Copy link leaves the focus on her tile; control: the clipboard API copies both (copy-keeps-focus.mjs).
+  if (want('copy-keeps-focus')) await retry(() => copyKeepsFocus({ check, precondition, ev, open, base, until, wait, page, key, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA } }));
   // Turn off desktop alerts in Bea's tile menu keeps her id in barkbot.mutedBots, ends her label ', Alerts off' and marks her tile over a reload, Ada's unmarked; Turn on takes it away (tile-menu-mute.mjs).
   if (want('tile-menu-mute')) await retry(() => tileMenuMute({ check, precondition, ev, open, base, until, wait, page, key, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // Down from Ada's tile focuses Bea's, Up Ada's, Home the Main Bot's; one Tab stop; the arrows open nothing (rail-arrows.mjs).
