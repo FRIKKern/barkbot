@@ -1,6 +1,7 @@
 // Command+F (Ctrl+F off a Mac): a find bar over the open conversation. Typing marks every match in
 // the bubbles and answered cards (case-insensitive), the current one ringed and scrolled into view,
 // with '3 of 7' beside the field. Enter and Shift+Enter (or the bar's Down and Up) step, wrapping;
+// so do Command+G and Shift+Command+G (Ctrl off a Mac) while the bar is open, wherever the focus is.
 // Escape or the Close button closes it, clears the marks and puts the focus back where it was before
 // Command+F (Prompt, the transcript), if that is still in the page. Escape is taken, so Shell's Escape
 // leaves the panel open.
@@ -158,6 +159,20 @@ export function FindBar() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [mac])
+
+  // Command+G and Shift+Command+G, the standard Find Next and Previous keys, step while the bar is
+  // open, also with the focus on a message or Prompt. Left alone behind an open viewer or reader.
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'g' || !(mac ? e.metaKey : e.ctrlKey) || e.altKey || e.isComposing || e.defaultPrevented) return
+      if (document.querySelector('.transcript')?.closest('[inert]')) return
+      e.preventDefault()
+      step(e.shiftKey ? -1 : 1)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, count, mac])
 
   // Search, mark and bring the current match into view.
   useEffect(() => {
