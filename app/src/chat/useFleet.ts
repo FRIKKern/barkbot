@@ -76,7 +76,11 @@ export function useFleet(url = '/api/chat/events'): (sessionId: string | null) =
       s.addEventListener('state', (e) => {
         const f = read((e as MessageEvent).data)
         if (!ok(f)) return skip('state')
-        setStates((m) => new Map(m ?? []).set(f.session_id, f.agent_state))
+        // Barkpark sends frames for the whole workspace. One that changes no session's state, as the
+        // page reads it (unlisted reads idle), keeps the same Map, so the page draws nothing again.
+        setStates((m) =>
+          m !== null && (m.get(f.session_id) ?? 'idle') === f.agent_state ? m : new Map(m ?? []).set(f.session_id, f.agent_state),
+        )
       })
       s.onerror = () => {
         if (done || s.readyState !== EventSource.CLOSED) return
