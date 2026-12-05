@@ -59,9 +59,9 @@
 .option-check { width: 12px; height: 12px; flex: none; display: grid; place-items: center; color: var(--ink-90); }
 .option-check .icon { width: 12px; height: 12px; }
 
-/* ── Create new Bot: 440 x 579 centred, 70% black scrim; a shorter window keeps it 16 pt in, the name and looks scrolling ── */
+/* ── Create new Bot: 440 x 579 centred, 70% black scrim; a narrower or shorter window (a phone) keeps it 16 pt in, the name and looks scrolling ── */
 .scrim { position: fixed; inset: 0; z-index: 30; background: rgb(0 0 0 / 0.698); }
-.dialog { position: fixed; z-index: 31; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 440px; max-height: calc(100vh - 32px); display: flex; flex-direction: column; background: var(--bg-raised); border: 0.5px solid var(--wash-10); border-radius: 14px; font-size: 13px; letter-spacing: normal; color: var(--ink); }
+.dialog { position: fixed; z-index: 31; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 440px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); display: flex; flex-direction: column; background: var(--bg-raised); border: 0.5px solid var(--wash-10); border-radius: 14px; font-size: 13px; letter-spacing: normal; color: var(--ink); }
 /* 1.2.3: 64% ink on 18 pt lines (0.79.3: 66%, normal). */
 .dialog-close { position: absolute; top: 10px; right: 10px; width: 32px; height: 32px; border-radius: 9999px; display: grid; place-items: center; color: var(--ink-64); line-height: 18px; }
 .dialog-close .icon { width: 14px; height: 14px; }
