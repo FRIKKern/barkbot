@@ -34,6 +34,7 @@
 /* The label: 6 in from the letter's gap, 2 down, 14/20. */
 .ask-choice-text { display: block; flex: 1; min-width: 0; min-height: 22px; padding: 2px 6px 0; }
 .ask-label { display: inline-block; vertical-align: top; font-size: 14px; line-height: 20px; letter-spacing: 0.14px; }
+.qcard-q code, .ask-label code { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.93em; }
 .ask-note { display: block; font-size: 13px; line-height: 18px; color: var(--ink-66); }
 .ask-question:disabled .ask-choice { opacity: 0.5; }
 .qcard .ask-buttons { margin: 0; padding: 0 16px 14px; align-items: center; }
