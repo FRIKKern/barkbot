@@ -222,6 +222,7 @@ import { messageCopyFocus } from './lib/message-copy-focus.mjs';
 import { jumpLatest } from './lib/jump-latest.mjs';
 import { printAll } from './lib/print-all.mjs';
 import { lineOverJump } from './lib/line-over-jump.mjs';
+import { replayLong } from './lib/replay-long.mjs';
 import { fileNumbers } from './lib/file-numbers.mjs';
 import { fileNumbersTaken } from './lib/file-numbers-taken.mjs';
 import { fileNumbersEverywhere } from './lib/file-numbers-everywhere.mjs';
@@ -2609,6 +2610,8 @@ else {
   }
   if (want('jump-latest')) await retry(() => jumpLatest({ check, precondition, ev, open, base, until, wait, stub }));
   if (want('line-over-jump')) await retry(() => lineOverJump({ check, precondition, ev, open, base, until, wait, stub }));
+  console.log('Behaviour · a 1,500-row conversation opens with its newest row on screen within 2 s, no long task over 200 ms (control: 50 rows; the stand-in Barkpark)');
+  if (want('replay-long')) await retry(() => replayLong({ check, precondition, ev, open, base, page, until, wait, stub }));
 
   // ── A send that fails keeps its words; the Main Bot is the Main Bot whatever the host id's case
   // (task-2f356974eb9722b6) ──────────────────────────────────────────────────────────────────────

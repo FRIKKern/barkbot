@@ -540,6 +540,13 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
     row.focus({preventScroll: true})
     row.scrollIntoView({block: 'nearest'})
   }
+  // Each message's last timed message before it, in one pass: a long conversation is not rescanned per row.
+  const timedBefore: (Bubble | undefined)[] = []
+  let timed: Bubble | undefined
+  for (const b of bubbles) {
+    timedBefore.push(timed)
+    if (b.at) timed = b
+  }
   return (
     <>
     <div className="transcript" role="log" aria-label="Conversation transcript" tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onKeyDown={stepRows} onWheel={() => {
@@ -581,7 +588,7 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
                 <AnsweredCard {...b.answered} />
               </div>
             )
-          const later = laterRow(bubbles.slice(0, i).filter((x) => x.at).at(-1), b)
+          const later = laterRow(timedBefore[i], b)
           const time = later && timeOf(later) ? later : null
           // A time row parts the speakers itself: the row under it takes no extra space (oracle-file-sent article 79: 2 above).
           const change = i > 0 && bubbles[i - 1].role !== b.role && !time ? ' turn-change' : ''
