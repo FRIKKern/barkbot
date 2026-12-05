@@ -3,9 +3,10 @@
 // with '3 of 7' beside the field. Enter and Shift+Enter (or the bar's Down and Up) step, wrapping;
 // Escape or the Close button closes it, clears the marks and puts the focus back where it was before
 // Command+F (Prompt, the transcript), if that is still in the page. Escape is taken, so Shell's Escape
-// leaves the panel open.
+// leaves the panel open. The field keeps its words for the page's life: the next Command+F opens on
+// the last search, selected, with its marks and count back, so Enter finds it again or typing replaces it.
 // A second Command+F while the bar has the focus is the browser's own find. Not drawn until opened.
-import {useEffect, useRef, useState} from 'react'
+import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {Icon} from './Composer'
 
 // Where a match may be: a bubble's text and an answered card, never a button's label or the
@@ -126,7 +127,6 @@ export function FindBar() {
 
   const close = () => {
     setOpen(false)
-    setQuery('')
     shown.current = ''
     const back = before.current
     before.current = null
@@ -152,6 +152,12 @@ export function FindBar() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [mac])
+
+  // Opened on the last search: its words selected in the same commit as the field's focus, so the
+  // first key typed replaces them (the frame-later select below is for a bar already open).
+  useLayoutEffect(() => {
+    if (open) field.current?.select()
+  }, [open])
 
   // Search, mark and bring the current match into view.
   useEffect(() => {

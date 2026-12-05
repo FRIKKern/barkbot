@@ -201,6 +201,7 @@ import { findBar } from './lib/find-bar.mjs';
 import { findClose } from './lib/find-close.mjs';
 import { findAcross } from './lib/find-across.mjs';
 import { findModal } from './lib/find-modal.mjs';
+import { findReopen } from './lib/find-reopen.mjs';
 import { messageKeys } from './lib/message-keys.mjs';
 import { copyCode } from './lib/copy-code.mjs';
 import { tableKeys } from './lib/table-keys.mjs';
@@ -2384,6 +2385,8 @@ else {
   if (want('find-across')) await retry(() => findAcross({ check, precondition, ev, open, base, until, stub, key, page }));
   // Command+F over the open text reader: the browser's find, no bar behind it (find-modal.mjs).
   if (want('find-modal')) await retry(() => findModal({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION }));
+  // Search oak, Escape, Command+F: oak back, selected, 1 of 2; after a reload it opens empty (find-reopen.mjs).
+  if (want('find-reopen')) await retry(() => findReopen({ check, precondition, ev, open, base, until, stub, key, page, reload: reloadPage }));
   if (want('message-keys')) await retry(() => messageKeys({ check, precondition, ev, open, base, until, stub, page }));
   if (want('copy-code')) await retry(() => copyCode({ check, precondition, ev, open, base, until, stub, key }));
   // A wide reply table: Tab reaches its box and ArrowRight scrolls it; a narrow one stays out of the tab order (table-keys.mjs).
