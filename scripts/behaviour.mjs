@@ -188,6 +188,7 @@ import { whatsNewOutside } from './lib/whats-new-outside.mjs';
 import { settingsAgo } from './lib/settings-ago.mjs';
 import { PINNED_VERSION } from './lib/pinned-version.mjs';
 import { timeRows } from './lib/time-rows.mjs';
+import { replayLong } from './lib/replay-long.mjs';
 import { timeRowsRollover } from './lib/time-rows-rollover.mjs';
 import { newLine } from './lib/new-line.mjs';
 import { newLineReadLive } from './lib/new-line-read-live.mjs';
@@ -2416,6 +2417,8 @@ else {
   if (want('time-rows-rollover')) await retry(() => timeRowsRollover({ check, precondition, ev, open, base, until, wait, stub }));
   // Seen seq 2 kept, rows 1..4: one New separator right above row 3, gone after a send; seen 4: none; tall new replies open with it at the top (new-line.mjs).
   if (want('new-line')) await retry(() => newLine({ check, precondition, ev, open, reload: reloadPage, base, until, wait, stub, page, session: SESSION }));
+  // 1,500 stored rows: the last one's words on screen within 2 s of the stream opening, no task over 200 ms; control 50 rows (replay-long.mjs).
+  if (want('replay-long')) await retry(() => replayLong({ check, precondition, ev, open, base, until, stub, page }));
   if (want('time-words')) await retry(() => timeWords({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-markdown')) await retry(() => replyMarkdown({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-link-parens')) await retry(() => replyLinkParens({ check, precondition, ev, open, base, until, stub }));
