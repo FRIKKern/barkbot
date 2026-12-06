@@ -4,6 +4,9 @@ name: gate
 # On every push to main. On a pull request only when it carries the gate-a label (when it is added, or
 # on open, reopen or push while labelled): gate-a no longer holds a merge (crucial checks only), and running it on every PR push
 # left main's own run queued behind PR runs for the few macOS runners.
+# And on a pull request that changes the gate or its rules (the `rules` job below), label or not: a
+# rule's own PR must run it where main will. #932 (2,000-row send, 50 ms) and #940 (1,500-row open,
+# 200 ms) passed only the self-hosted behaviour job, skipped gate-a, and turned main red on merge.
 on:
   pull_request:
     types: [opened, reopened, synchronize, labeled]
@@ -12,11 +15,39 @@ on:
 permissions:
   contents: read
 jobs:
+  # Does this pull request change the gate or its rules? Reads the PR's file list only (no checkout).
+  rules:
+    if: github.event_name == 'pull_request' && github.event.action != 'labeled'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      changed: ${{ steps.files.outputs.changed }}
+    steps:
+      - id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')
+          hit=$(printf '%s\n' "$files" | grep -E '^(scripts/behaviour\.mjs|scripts/gate(-b)?\.mjs|scripts/build-check\.mjs|scripts/lib/|parity/gate-[ab]/|traces/|\.github/workflows/gate\.yml)' || true)
+          if [ -n "$hit" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "Gate rules changed, so gate-a runs on this pull request:"; printf '%s\n' "$hit"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
   gate-a:
+    needs: rules
+    # !cancelled(): on a push `rules` is skipped, which would skip this job too without it.
     if: >-
+      !cancelled() && (
       github.event_name == 'push' ||
       (contains(github.event.pull_request.labels.*.name, 'gate-a') &&
-       (github.event.action != 'labeled' || github.event.label.name == 'gate-a'))
+       (github.event.action != 'labeled' || github.event.label.name == 'gate-a')) ||
+      (github.event.action != 'labeled' && needs.rules.outputs.changed == 'true'))
     # One gate run per branch at a time, held at the job so a skipped run (no label, another label)
     # cancels nothing. On main the running gate is never cancelled, so main always gets a verdict, and
     # GitHub keeps only the newest push waiting behind it; on a pull request a newer run cancels the older.
