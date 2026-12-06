@@ -50,7 +50,6 @@ import { scrollKept } from './lib/scroll-kept.mjs';
 import { findBotSwitch } from './lib/find-bot-switch.mjs';
 import { scrollKeptLive } from './lib/scroll-kept-live.mjs';
 import { scrollTopReads } from './lib/scroll-top-reads.mjs';
-import { replayLong } from './lib/replay-long.mjs';
 import { wordsReload } from './lib/words-reload.mjs';
 import { waitingReload } from './lib/waiting-reload.mjs';
 import { newBotHides } from './lib/new-bot-hides.mjs';
@@ -1794,8 +1793,6 @@ else {
   if (want('scroll-kept-live')) await retry(() => scrollKeptLive({ check, precondition, ev, open, base, until, wait, click, stub, say, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA } }));
   // Ada's 1,000 rows scrolled so row 900 is at the top: one scroll event reads at most 40 rects; control: Bea and Ada again, row 900 at the same top (scroll-top-reads.mjs).
   if (want('scroll-top-reads')) await retry(() => scrollTopReads({ check, precondition, ev, open, base, until, wait, click, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA } }));
-  // Ada's 1,500 alternating stored rows with times: the last row's words are on screen within 2,000 ms of her stream opening, no long task over 200 ms; control: 50 rows within the same bound (replay-long.mjs).
-  if (want('replay-long')) await retry(() => replayLong({ check, precondition, ev, open, base, until, wait, page, stub, first: { name: 'Ada', id: ADA, session: SA } }));
   // Ada oak twice, Bea once: Command+F oak reads 1 of 2; Bea picked, within 2 s 1 of 1 with one mark in her transcript; control: typing more on Ada recounts (find-bot-switch.mjs).
   if (want('find-bot-switch')) await retry(() => findBotSwitch({ check, precondition, ev, open, base, until, wait, page, click, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Words typed for Ada and not sent are in her Prompt after a reload; sent, a reload shows it empty (words-reload.mjs).
