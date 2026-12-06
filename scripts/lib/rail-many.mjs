@@ -53,8 +53,9 @@ export async function railMany({ check, precondition, ev, wait, until, page, sho
       !inside(hidden, many.list.top, many.list.bottom) && inside(last, after.list.top, after.list.bottom) && last.bottom <= after.newBot.top, { hidden, last, list: after.list, newBot: after.newBot });
 
     // ⌘9 picks the ninth bot (Bot 7), whose tile is cut off at the list's foot: it is scrolled into view.
-    await ev(() => { document.querySelector('.rail-list').scrollTop = 0; });
-    await wait(150);
+    // At its top and settled there (put there until it stays three frames running), not a fixed wait: a scroll write that
+    // lands late (the router's scroll restoration, Rail.tsx Tile) would otherwise be read as the pick's.
+    await until(() => ev(() => new Promise((ok) => { const l = document.querySelector('.rail-list'); l.scrollTop = 0; let n = 0; const f = () => (l.scrollTop !== 0 ? ok(false) : ++n >= 3 ? ok(true) : requestAnimationFrame(f)); requestAnimationFrame(f); })), 3000, 'the list settled at its top').catch(() => {});
     const before = await tileBox('Bot 7');
     await cmd9();
     await until(async () => (await look()).current?.startsWith('Bot 7'), 10000, '⌘9 to pick Bot 7').catch(() => {});
