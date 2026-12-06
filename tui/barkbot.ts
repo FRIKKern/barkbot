@@ -1623,10 +1623,10 @@ function dogImage(look: Look, frame: { wag: number; open: boolean }, ground: str
   return image
 }
 
-// Every dog is shown through the same window, 32 stitches by 26, centred on the dog, standing on its
+// Every dog is shown through the same window, 36 stitches by 28, centred on the dog, standing on its
 // bottom edge: the same scale for all, so a toy reads small and a giant big.
-const WIN_W = 32
-const WIN_H = 26
+const WIN_W = 38
+const WIN_H = 28
 function windowed(look: Look, f: { wag: number; open: boolean }, ground: string) {
   const g = drawDog(look, f)
   const box = bounds(drawDog(look, { wag: 0, open: true }))

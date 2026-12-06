@@ -38,6 +38,7 @@ screen after. `node features.ts [columns rows]` runs them all; they pass at 80x2
 | Connect apps and bot templates | ConnectApps.tsx | real | real | UI-apps |
 | Create new Bot: its look. The app picks one of 13 shapes and 11 colours; here, a dog: 71 breeds in the 10 FCI groups and mixed, with search | NewBotDialog.tsx; ours | missing | demo | NB-breed-search, NB-browse |
 | Make it yours: coat, second colour, marking, ears, tail, size, pose, tongue; the dog shows each change live | ours | – | demo | NB-look |
+| Each breed drawn to its standard: build, head (wedge, blocky with jowls, flat-faced, domed), coat (incl. the lion clip), and its marks (blaze, chest, socks, tail tip, tan points, mask, saddle, spots); every breed whole in every pose | ours | – | demo | ART-every-breed, `node artsheet.ts` |
 | The creator's steps (Breed, Look, Name, Personality, Review) with progress, back and forth, a click on a step | ours | – | demo | NB-steps-mouse |
 | Create new Bot's name (200 at most, "You already have a bot named …", Create waits for a name), First message, and a half-made bot kept when closed | NewBotDialog.tsx | real (name, first message) | real | J12, NB-draft |
 | Personality at creation: the 28 voices and the speed | overlays/data.ts | – | demo (real lists) | NB-create-restart |
@@ -48,7 +49,7 @@ screen after. `node features.ts [columns rows]` runs them all; they pass at 80x2
 | Unreachable: nothing is sent, the words stay, the line says why | routes/index.tsx | real | real | UI-unreachable |
 | Pictures as images where the terminal can (kitty graphics), half blocks elsewhere | ours | demo | demo | UI-images |
 
-**Counts** (34 features). Pass 7: 18 real, 8 demo, 2 missing. Pass 8: 19 real, 14 demo, 1 missing. Closed in
+**Counts** (35 features). Pass 7: 18 real, 8 demo, 2 missing. Pass 8: 19 real, 15 demo, 1 missing. Closed in
 pass 8: Create new Bot's look, now the Barkie creator. Still missing: J13's open work (no recorded turn links a
 pull request).
 
