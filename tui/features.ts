@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs"
 import { createTestApp } from "tui"
 import { loadFrom, options, reset, saveTo } from "./barkbot.ts"
+import { BREEDS, bounds, drawDog, lookOf, paint, POSES as DOG_POSES, W as DOG_W } from "./dogs.ts"
 
 const columns = Number(process.argv[2] ?? 120)
 const rows = Number(process.argv[3] ?? 40)
@@ -354,7 +355,7 @@ const checks: [string, string, () => void][] = [
     expect("Tan")
     app.press("right")
     run(50)
-    expect("Red")
+    expect("Rust")
     expect("wags")
     for (let i = 0; i < 6; i++) app.press("down")
     app.press("right")
@@ -568,6 +569,27 @@ const checks: [string, string, () => void][] = [
     prompt(2)
     until("Explaining ocean tides")
     expect("working for")
+  }],
+  ["ART-every-breed", "Every breed, in every pose, draws whole: body, legs, head, snout, eye, nose, ears and tail, all inside the window", () => {
+    const problems: string[] = []
+    for (const breed of BREEDS) {
+      for (const pose of DOG_POSES) {
+        for (const open of [false, true]) {
+          const look = { ...lookOf(breed), pose }
+          const g = drawDog(look, { wag: 0, open })
+          const cells = g.flat()
+          for (const part of ["B", "L", "H", "e", "n", "T"]) if (!cells.includes(part)) problems.push(`${breed.id} ${pose}${open ? " barking" : ""}: no ${part}`)
+          if (!cells.includes("S") && breed.head !== "flat") problems.push(`${breed.id} ${pose}: no snout`)
+          if (look.tongue && cells.filter((v) => v === "t").length !== 1) problems.push(`${breed.id} ${pose}: ${cells.filter((v) => v === "t").length} tongue stitches`)
+          const box = bounds(g)
+          if (box.x0 < 1 || box.x1 > DOG_W - 2 || box.y0 < 0) problems.push(`${breed.id} ${pose}: touches the grid's edge`)
+          if (box.x1 - box.x0 + 1 > 38 || box.y1 - box.y0 + 1 > 28) problems.push(`${breed.id} ${pose}: larger than the window`)
+          const colours = new Set(paint(look, g, "#121212").flat().map((p) => p.join(",")))
+          if (colours.size < 3) problems.push(`${breed.id} ${pose}: ${colours.size} colours`)
+        }
+      }
+    }
+    if (problems.length) throw new Error(`${problems.length} problems: ${problems.slice(0, 6).join("; ")}`)
   }],
   ["UI-footer", "The same footer everywhere: the few keys and ? keys", () => {
     fresh()
