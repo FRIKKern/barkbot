@@ -24,6 +24,11 @@
 .turn { padding: 2px 0; display: flex; }
 .turn-user { justify-content: flex-end; }
 .turn-change { padding-top: 14px; }
+/* A row 100 or more from the end (Transcript.tsx NEAR) is laid out only when it comes near the view;
+   off screen it keeps its last drawn height (80 until it is first drawn). A send in a 2,000-row
+   conversation laid out all 67,000 boxes again (30 ms of a 74 ms task on the hosted gate-a runner,
+   scripts/lib/long-transcript.mjs). A conversation of under 100 rows, every gate scene, has none. */
+.turn.far { content-visibility: auto; contain-intrinsic-block-size: auto 80px; }
 .bubble { max-width: min(80%, 560px, calc(100% - 82px)); padding: 7px 12px; border-radius: 18px; font-size: var(--text); line-height: calc(var(--text) + 5px); letter-spacing: 0.15px; white-space: pre-wrap; overflow-wrap: anywhere;
   box-shadow: rgb(255 255 255 / 0.03) 0 0.5px 0 0 inset, rgb(255 255 255 / 0.03) 0 -0.5px 0 0 inset, rgb(245 245 245 / 0.04) 0 0 0 0.5px inset;
   animation: bubble-in 240ms cubic-bezier(0.23, 1, 0.32, 1); }

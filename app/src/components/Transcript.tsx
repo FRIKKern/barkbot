@@ -378,8 +378,11 @@ const hasAttachments = (b?: Bubble) => !!b && ((b.images?.length ?? 0) > 0 || (b
 // row and the one before it (its corner), not every row again (its rule comes back with task-181819113d8ac05f).
 // `before`: the nearest earlier bubble with a time; `fresh`: the New line goes above it; `day`: the
 // local day, so the time rows' day words are drawn again when it turns (timeOf reads the clock).
-type RowProps = {b: Bubble; prev?: Bubble; next?: Bubble; before?: Bubble; fresh: boolean; live: boolean; bot: string; picture?: (id: string) => string | null; day: string}
-const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture}: RowProps) {
+// `far`: the row is more than NEAR rows from the end, so off screen while the conversation is at its end:
+// it is laid out only when it comes near the view (transcript.css .far).
+const NEAR = 100
+type RowProps = {b: Bubble; prev?: Bubble; next?: Bubble; before?: Bubble; fresh: boolean; live: boolean; bot: string; picture?: (id: string) => string | null; day: string; far: boolean}
+const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture, far}: RowProps) {
   if (b.answered)
     return (
       // An answered question: a card in a row of its own, no bubble (oracle-choice-answered, article 134).
@@ -406,7 +409,7 @@ const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture}
       )}
       {/* What the message carries, in a row of its own above its bubble (oracle-file-sent 131, -pictures-sent 128). */}
       {attached && (
-        <div role="article" className={`turn turn-${b.role} turn-attached${change}`} data-role={b.role} data-key={b.key}>
+        <div role="article" className={`turn turn-${b.role} turn-attached${change}${far ? ' far' : ''}`} data-role={b.role} data-key={b.key}>
           {b.files && b.files.length > 0 && (
             <div className="file-stack">
               {/* The card reads the numbered name; the download keeps the name as sent, so note.txt (2) still saves as note.txt. */}
@@ -421,7 +424,7 @@ const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture}
       {(b.text || !attached) && (
         // On the live page a written message has Copy (a reply also Quote), shown on hover or focus;
         // tabIndex -1 lets a tap on a touch screen focus the row to show them (MessageActions.tsx).
-        <div role="article" data-key={attached ? undefined : b.key} tabIndex={live && b.text.trim() ? -1 : undefined} className={`turn turn-${b.role}${attached ? '' : change}${joins(prev, b) && !attached ? ' group-prev' : ''}${joins(next, b) && !hasAttachments(next) ? ' group-next' : ''}${live && b.text.trim() ? ' has-actions' : ''}`}>
+        <div role="article" data-key={attached ? undefined : b.key} tabIndex={live && b.text.trim() ? -1 : undefined} className={`turn turn-${b.role}${attached ? '' : change}${joins(prev, b) && !attached ? ' group-prev' : ''}${joins(next, b) && !hasAttachments(next) ? ' group-next' : ''}${live && b.text.trim() ? ' has-actions' : ''}${far ? ' far' : ''}`}>
           <div role="article" className={`bubble bubble-${b.role}`} data-role={b.role} data-sending={b.sending ? '' : undefined}>
             <span className="sr-only">{b.role === 'user' ? 'You' : bot}</span>
             <div className="bubble-text">
@@ -679,7 +682,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, error, pictur
   // element costs a stack capture in a dev build). Its rule comes back with task-181819113d8ac05f.
   const made = useRef(new WeakMap<Bubble, {props: RowProps; el: ReactElement}>())
   const rows = bubbles.map((b, i) => {
-    const props: RowProps = {b, prev: bubbles[i - 1], next: bubbles[i + 1], before: timedBefore[i], fresh: b.key === m.key, live, bot, picture, day}
+    const props: RowProps = {b, prev: bubbles[i - 1], next: bubbles[i + 1], before: timedBefore[i], fresh: b.key === m.key, live, bot, picture, day, far: i < bubbles.length - NEAR}
     const had = made.current.get(b)
     if (had && (Object.keys(props) as (keyof RowProps)[]).every((k) => had.props[k] === props[k])) return had.el
     const el = <Row key={b.key} {...props} />
