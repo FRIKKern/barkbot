@@ -7,6 +7,8 @@ no chat host, no network, no token. Reply text is written to the recorded length
 
 ![The main chat](shots/main-chat-v7.png)
 
+![Create a Barkie](shots/creator-look.png)
+
 ## Run it
 
 Needs Node 24 or newer (it runs the `.ts` files directly).
@@ -22,7 +24,9 @@ It keeps each bot's conversation in `state.json` beside it as it quits, and brin
 
 - Type and press Enter to send; Tab moves between parts of the screen; Esc closes what is open
 - `?` (on an empty prompt), Ctrl+/ or F1: all shortcuts
-- Ctrl+F attach a file (the composer's +) · Ctrl+P prompts · Ctrl+B go to a bot · Ctrl+N new bot
+- Ctrl+F attach a file (the composer's +) · Ctrl+P prompts · Ctrl+B go to a bot
+- Ctrl+N create a Barkie: a breed (71, in the FCI groups, with search), its look, a name, a voice, then Create;
+  Ctrl+R in there: surprise me
 - Ctrl+T apps · Ctrl+G settings · Enter on a picture opens it large, ← → for the others
 - Ctrl+O show or hide the details panel · Ctrl+L wider or narrower rail · Ctrl+X stop a turn
 - Ctrl+C quits
@@ -36,6 +40,7 @@ It keeps each bot's conversation in `state.json` beside it as it quits, and brin
 ## Other files
 
 - `data.ts` what the demo plays, and where each piece comes from
+- `dogs.ts` the creator's breeds and the one hand that draws them all
 - `FEATURES.md` every BarkBot feature (J01 to J13 and the app's screens), and whether the demo has it as real
   data, as a demo, or not at all
 - `features.ts` uses each feature as a person would, with keys and clicks, and checks the screen:
