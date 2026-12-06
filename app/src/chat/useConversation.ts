@@ -261,6 +261,16 @@ const drop = (sessionId: string, e: Unsent) => {
 }
 
 const flat = (s: string) => s.replace(/\s+/g, '')
+const PER_FRAME = 200 // stored rows drawn in one frame (useConversation's later)
+/** Runs f on the next frame (a hidden tab draws none: a short timer stands in); gives back its stop. */
+const soon = (f: () => void): (() => void) => {
+  if (document.hidden) {
+    const t = setTimeout(f, 16)
+    return () => clearTimeout(t)
+  }
+  const id = requestAnimationFrame(f)
+  return () => cancelAnimationFrame(id)
+}
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
 /** Where a conversation's events come from and where a send goes: Barkpark, or Gate B's replay.
@@ -292,27 +302,22 @@ export function useConversation(sessionId: string | null, transport: Transport =
   // Stored rows come in a burst on every stream open (a long conversation: thousands); each its own
   // render made opening one roughly cubic in its length. They are gathered and drawn once a frame;
   // any other change to the bubbles draws what is gathered first, so the order holds. A hidden tab
-  // draws no frames: there a short timer stands in, so its rows are there all the same.
+  // draws no frames: there a short timer stands in, so its rows are there all the same. A frame draws
+  // at most PER_FRAME of them and asks for the next frame for the rest: one render of a whole long
+  // conversation was one long task (1,500 rows, over 200 ms on a slow machine); rows are memoized
+  // (Transcript.tsx Row), so each later frame renders only its own.
   const gathered = useRef<((all: Bubble[]) => Bubble[])[]>([])
   const frame = useRef<(() => void) | null>(null) // stops the frame (or timer) asked for
-  const draw = useCallback(() => {
+  const draw = useCallback((most = Infinity) => {
     if (frame.current) frame.current(), (frame.current = null)
-    const fs = gathered.current
-    if (!fs.length) return
-    gathered.current = []
-    setNow((all) => fs.reduce((a, f) => f(a), all))
+    const fs = gathered.current.splice(0, most)
+    if (gathered.current.length) frame.current = soon(() => ((frame.current = null), draw(PER_FRAME)))
+    if (fs.length) setNow((all) => fs.reduce((a, f) => f(a), all))
   }, [])
   const setBubbles = useCallback((u: Bubble[] | ((all: Bubble[]) => Bubble[])) => (draw(), setNow(u)), [draw])
   const later = useCallback((f: (all: Bubble[]) => Bubble[]) => {
     gathered.current.push(f)
-    if (frame.current) return
-    if (document.hidden) {
-      const t = setTimeout(draw, 16)
-      frame.current = () => clearTimeout(t)
-    } else {
-      const id = requestAnimationFrame(draw)
-      frame.current = () => cancelAnimationFrame(id)
-    }
+    if (!frame.current) frame.current = soon(() => ((frame.current = null), draw(PER_FRAME)))
   }, [draw])
   // The tools the working line named this page's life, each with the message it answered (Activity's Turns, chat/turns.ts).
   const [tools, setTools] = useState<ToolUse[]>([])
