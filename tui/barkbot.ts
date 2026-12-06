@@ -1163,6 +1163,18 @@ function view(frame: Frame) {
   now = frame.time
   if (forceGraphics) frame.graphics = true
   if (now < SPLASH && !state.skipSplash) return drawSplash(frame)
+  if (creator) {
+    // The creator is the whole screen: nothing behind it is drawn, so no key, Tab or click reaches it.
+    tick()
+    drawCreator(frame)
+    groundPass(frame)
+    if (state.focus) {
+      frame.focused = state.focus
+      state.focus = ""
+      frame.redraw()
+    }
+    return
+  }
   tick()
   autoplay()
   if (now - state.lastSample > 250) {
@@ -1547,6 +1559,7 @@ interface Creator {
   query: string
   react: { kind: "wag" | "bark"; at: number }
   lookAt: string
+  reviewAt: string
 }
 
 let creator: Creator | null = null
@@ -1554,7 +1567,7 @@ let creatorDraft: Creator | null = null
 
 function freshCreator(): Creator {
   const breed = BREEDS[0] as (typeof BREEDS)[number]
-  return { step: 0, look: lookOf(breed), name: "", first: "", voice: "Ara", speed: 1, language: "Auto-detect", query: "", react: { kind: "bark", at: -9999 }, lookAt: "coat" }
+  return { step: 0, look: lookOf(breed), name: "", first: "", voice: "Ara", speed: 1, language: "Auto-detect", query: "", react: { kind: "bark", at: -9999 }, lookAt: "coat", reviewAt: "create" }
 }
 
 /** Opens the creator; a half-made Barkie closed before Create comes back as it was (the real dialog's draft). */
@@ -2026,7 +2039,8 @@ function drawReviewStep(frame: Frame, r: Rect, c: Creator) {
       id: "review",
       label: "Create",
       items: buttons,
-      defaultHighlighted: "create",
+      highlighted: c.reviewAt,
+      onHighlight: (v) => (c.reviewAt = v),
       onValueChange: (v) => {
         if (v === "back") return goStep(3)
         if (!c.name.trim()) return goStep(2)
@@ -2035,7 +2049,7 @@ function drawReviewStep(frame: Frame, r: Rect, c: Creator) {
     },
     (listbox) =>
       Listbox.Content(listbox, { x: card.x, y: by, columns: card.columns, rows: 1 }, (root) => {
-        const lit = root.api.current() || "create"
+        const lit = c.reviewAt
         let bx = card.x + card.columns - 23
         for (const b of buttons) {
           const label = `  ${b.label}  `
@@ -3259,8 +3273,12 @@ function keys(key: Key, frame: Frame) {
       return true
     }
     if (frame.focused.startsWith("breed-search/") && matchesShortcut(key, "down")) return (state.focus = "breeds/content"), true
-    if (frame.focused.startsWith("review/") && (matchesShortcut(key, "left") || matchesShortcut(key, "right"))) return true
-    return true
+    if (frame.focused.startsWith("review/") && (matchesShortcut(key, "left") || matchesShortcut(key, "right"))) {
+      c.reviewAt = c.reviewAt === "back" ? "create" : "back"
+      return true
+    }
+    // Everything else passes on: ctrl+c quits and ctrl+z suspends here as anywhere.
+    return false
   }
   if (state.viewer) {
     const v = state.viewer

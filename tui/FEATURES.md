@@ -36,7 +36,7 @@ screen after. `node features.ts [columns rows]` runs them all; they pass at 80x2
 | Voice: 28 voices, the speed; Language | overlays/data.ts | real | real | UI-voice |
 | Settings: sections and rows; start the computer | Settings.tsx | real (start: demo) | real (start: demo) | UI-settings, J04 |
 | Connect apps and bot templates | ConnectApps.tsx | real | real | UI-apps |
-| Create new Bot: its look. The app picks one of 13 shapes and 11 colours; here, a dog: 71 breeds in the 11 FCI groups and mixed, with search | NewBotDialog.tsx; ours | missing | demo | NB-breed-search, NB-browse |
+| Create new Bot: its look. The app picks one of 13 shapes and 11 colours; here, a dog: 71 breeds in the 10 FCI groups and mixed, with search | NewBotDialog.tsx; ours | missing | demo | NB-breed-search, NB-browse |
 | Make it yours: coat, second colour, marking, ears, tail, size, pose, tongue; the dog shows each change live | ours | – | demo | NB-look |
 | The creator's steps (Breed, Look, Name, Personality, Review) with progress, back and forth, a click on a step | ours | – | demo | NB-steps-mouse |
 | Create new Bot's name (200 at most, "You already have a bot named …", Create waits for a name), First message, and a half-made bot kept when closed | NewBotDialog.tsx | real (name, first message) | real | J12, NB-draft |

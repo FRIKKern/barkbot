@@ -1,5 +1,6 @@
 // Every feature in FEATURES.md, used as a person would (keys and clicks) through tui's test app, and the
 // screen checked after. `node features.ts [columns rows] [id]`; exits 1 on any failure.
+import { readFileSync } from "node:fs"
 import { createTestApp } from "tui"
 import { loadFrom, options, reset, saveTo } from "./barkbot.ts"
 
@@ -392,6 +393,46 @@ const checks: [string, string, () => void][] = [
     run(50)
     expect("Pug")
   }],
+  ["NB-name-rules", "The name keeps the real rules: 200 at most, the duplicate warning, Create waits for a name", () => {
+    fresh()
+    app.press("ctrl+n")
+    app.type("pug")
+    app.press("enter")
+    for (let i = 0; i < 8; i++) app.press("down")
+    app.press("enter")
+    run(50)
+    expect("Create waits for a name.")
+    app.type("oracle")
+    run(50)
+    expect("You already have a bot named Oracle")
+    for (let i = 0; i < 6; i++) app.press("backspace")
+    app.type("x".repeat(230))
+    run(50)
+    app.press("enter")
+    app.press("enter")
+    app.press("enter")
+    app.press("enter") // Create
+    run(4000)
+    saveTo("test-state.json")
+    const kept = JSON.parse(readFileSync("test-state.json", "utf8")).bots.at(-1)
+    if (kept.name.length !== 200) throw new Error(`the name kept ${kept.name.length} characters, not 200`)
+  }],
+  ["BUG-creator-trap", "The creator holds the screen: Tab and typing stay in it (bug: a typed message reached the hidden chat)", () => {
+    fresh()
+    app.press("ctrl+n")
+    for (let i = 0; i < 12; i++) {
+      app.press("tab")
+      const f = app.focused()
+      if (f.startsWith("message/") || f.startsWith("rail/") || f.startsWith("transcript")) throw new Error(`Tab reached ${f} behind the creator`)
+    }
+    app.press("escape")
+    app.press("escape")
+    app.press("escape")
+    app.press("escape")
+    app.press("escape")
+    run(50)
+    absent("Create new Bot")
+  }],
   ["NB-create-restart", "Create: the Barkie joins the rail with its own dog, and is there after a restart", () => {
     fresh()
     makeBarkie("Juniper", true)
@@ -410,6 +451,10 @@ const checks: [string, string, () => void][] = [
     app.press("enter")
     run(100)
     expect("Juniper")
+    // Its dog and its voice were kept too.
+    const kept = JSON.parse(readFileSync("test-state.json", "utf8")).bots.find((b: { name: string }) => b.name === "Juniper")
+    if (kept?.look?.breed !== "dachshund") throw new Error("its dog was not kept")
+    if (!kept?.voice) throw new Error("its voice was not kept")
   }],
   ["UI-turns", "Activity's Turns: each turn, how long it took; enter shows it", () => {
     fresh()

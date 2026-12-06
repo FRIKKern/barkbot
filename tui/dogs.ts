@@ -1,4 +1,4 @@
-// The Barkie creator's dogs: 60 breeds, grouped as the FCI groups them, each drawn in our dog-family
+// The Barkie creator's dogs: 71 breeds, grouped as the FCI groups them (ten groups, then mixed), each drawn in our dog-family
 // hand (look6 marks and the park dogs: square stitches, facing right, one rose stitch at most, the tongue).
 // Ours: BarkBot's real New Bot dialog picks a name, a shape and a colour; breeds, coats and poses are this
 // demo's own. Every dog is built from the same parts (body, legs, neck, head, snout, ears, tail, coat), so
@@ -433,6 +433,12 @@ export function drawDog(look: Look, frame: Frame = { wag: 0, open: false }): str
   }
   void edge
   void filled
+  // The eye and the tongue go on last, so no fringe or beard covers them.
+  set(hx0 + head - 2, hy0 + 1, "e")
+  if (look.tongue) {
+    const ty0 = hy0 + head + (frame.open ? 1 : 0)
+    set(sx0 + Math.max(0, snout - 2), ty0, "t")
+  }
   return g
 }
 
