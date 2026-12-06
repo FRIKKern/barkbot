@@ -2,6 +2,7 @@
 // the reply's events. Before, your bubble landed only on the 202: a reply heard first landed, and
 // your message was put under it. Now it is in place, marked sending, before the send is answered.
 // Uses stub.holdTake (Barkpark takes the message, its 202 waits in stub.heldSends) and say().
+// Let go with 'lost' the answer is lost; with {status, body} Barkpark answers that instead.
 export async function sendOrder({ check, precondition, ev, open, base, page, key, say, until, wait, stub }) {
   const textItem = { native: { params: { item: { type: 'text' } } } };
   const order = () => ev(() => [...document.querySelectorAll('.bubble')].map((b) => ({ who: b.dataset.role, text: b.querySelector('.bubble-text')?.textContent.trim() ?? '', sending: b.hasAttribute('data-sending') })));
@@ -33,4 +34,29 @@ export async function sendOrder({ check, precondition, ev, open, base, page, key
   check('the 202 let go after the reply: your bubble comes before the reply, shown once, and marked sending only until the 202', late.mine >= 0 && late.theirs > late.mine && late.shown === 1 && late.before.find((b) => b.who === 'user' && b.text === 'send order test')?.sending === true && late.after[late.mine]?.sending === false, late);
   const early = await turn('send order control', 'The reply came after.', false);
   check('control: the 202 let go before the reply gives the same order, shown once', early.mine >= 0 && early.theirs > early.mine && early.shown === 1 && early.after[early.mine]?.sending === false, early);
+  // Barkpark stored the message (its row claims your bubble), then the send's answer is lost, or
+  // comes back unsure: the message is in the conversation, so it shows, no longer marked sending.
+  const row = (r) => stub.streams.forEach((res) => res.write(`id: ${r.seq}\nevent: message\ndata: ${JSON.stringify(r)}\n\n`));
+  const stored = async (asked, seq, answer) => {
+    const h0 = stub.heldSends.length, s0 = stub.sent.length;
+    // A send whose answer was lost gives its words back to the box: cleared, so they do not join the next.
+    await ev(() => { const p = document.querySelector('.prompt'); p?.replaceChildren(); p?.dispatchEvent(new InputEvent('input', { bubbles: true })); });
+    stub.holdTake = true;
+    await send(asked);
+    await until(() => stub.heldSends.length > h0, 8000, 'the send on its way').catch(() => {});
+    stub.holdTake = false;
+    row({ seq, role: 'user', source_markdown: asked, inserted_at: new Date().toISOString() });
+    await wait(600);
+    stub.heldSends.splice(h0).forEach((let_go) => let_go(answer));
+    await wait(1200);
+    const after = await order();
+    return { took: stub.sent.slice(s0).map((m) => m.content), after, mine: after.filter((b) => b.who === 'user' && b.text === asked) };
+  };
+  const lost = await stored('stored then lost', 9001, 'lost');
+  precondition('the stand-in took the message whose answer was lost', JSON.stringify(lost.took) === '["stored then lost"]', lost);
+  check('its stored row came, then the send answer was lost: your message shows once, not marked sending', lost.mine.length === 1 && lost.mine[0].sending === false, lost);
+  const unsure = await stored('stored then unsure', 9002, { status: 503, body: { error: { code: 'storage_unavailable', message: 'storage is unavailable' } } });
+  check('its stored row came, then the send answered unsure: your message shows once, not marked sending', unsure.mine.length === 1 && unsure.mine[0].sending === false, unsure);
+  const taken = await stored('stored then taken', 9003);
+  check('control: its stored row came, then the send answered 202: your message shows once, not marked sending', taken.mine.length === 1 && taken.mine[0].sending === false, taken);
 }

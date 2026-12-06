@@ -783,10 +783,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const e = mine
       flying.current = {e, n}
       // Your bubble is in place before the send is answered, so a reply heard first lands under it
-      // (and its tools are filed under it). A send that did not go takes it back, unless its stored row claimed it.
+      // (and its tools are filed under it). A send that did not go takes it back, unless its stored row
+      // claimed it: Barkpark has that message, so it stays, no longer marked sending.
       const k = key()
       setBubbles((all) => [...all, {key: k, role: 'user', text: content, ...(e.images.length ? {images: e.images, imageNames: e.imageNames} : {}), ...(e.files.length ? {files: e.files} : {}), at: new Date().toISOString(), sending: true}])
-      const back = (why: string) => (setBubbles((all) => all.filter((b) => b.key !== k || b.seq !== undefined)), why)
+      const back = (why: string) => (setBubbles((all) => all.filter((b) => b.key !== k || b.seq !== undefined).map((b) => (b.key === k && b.sending ? {...b, sending: undefined} : b))), why)
       try {
         asked = true
         const sent = (await transport.send(sessionId, content, e.refs.length ? e.refs : undefined, e.key)) as {refused?: string; failed?: string; unsure?: string; again?: 'safe' | 'look'; key?: string; accepted?: true; replay?: boolean} | undefined

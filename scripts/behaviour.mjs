@@ -677,7 +677,8 @@ await new Promise((ok) => httpServer((req, res) => {
       // Barkpark's own answer was 202 though the caller never got it (lost on the way, or a gateway's).
       const tookIt = () => idem && Object.assign(idem, { state: 'done', status: 202, body: '{"accepted":true}' });
       // `holdTake`: Barkpark takes the message (its turn goes) and answers 202 only when the rule lets it.
-      if (stub.holdTake) { stub.sent.push(m); stub.to.push(req.url.split('/')[4]); stub.heldSends.push(() => json(202, { accepted: true })); return; }
+      // Let go with 'lost', the answer is lost on its way back; with {status, body}, Barkpark answers that.
+      if (stub.holdTake) { stub.sent.push(m); stub.to.push(req.url.split('/')[4]); stub.heldSends.push((as) => (as === 'lost' ? (tookIt(), req.socket.destroy()) : as ? json(as.status, as.body) : json(202, { accepted: true }))); return; }
       // `holdDrop` (rev63's probe): Barkpark takes it (202, remembered), and the answer is lost when the rule lets go.
       if (stub.holdDrop) { stub.sent.push(m); stub.to.push(req.url.split('/')[4]); tookIt(); stub.heldSends.push(() => req.socket.destroy()); return; }
       // `holdSend`: Barkpark takes the message and does not answer until the rule lets it: 503 then,
