@@ -662,5 +662,11 @@ for (const [id, name, check] of checks) {
     console.log(`✗ ${id.padEnd(15)} ${name}\n    ${(error as Error).message}`)
   }
 }
-console.log(failed ? `\n${failed} of ${checks.length} failed (${columns}x${rows})` : `\nall ${checks.length} features pass (${columns}x${rows})`)
+// A run of one check names a check that exists, so a typo in CI can never pass by running nothing.
+if (only && !checks.some(([id]) => id === only)) {
+  console.log(`no check named ${only}`)
+  process.exit(1)
+}
+const ran = only ? 1 : checks.length
+console.log(failed ? `\n${failed} of ${ran} failed (${columns}x${rows})` : only ? `\n${only} passes (${columns}x${rows})` : `\nall ${ran} features pass (${columns}x${rows})`)
 process.exit(failed ? 1 : 0)
