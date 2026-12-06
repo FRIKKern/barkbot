@@ -13,7 +13,8 @@
 // panels, BarkBot's own dog (mark-barkbot) with its one rose tongue stitch, a type hierarchy of weight
 // and dim in place of borders, and the supervision panel's craft for figures and charts. From Bark Code
 // only its knitted spinner, its state marks and a quiet key line. `--look code` runs the Bark Code pass.
-import { pathToFileURL } from "node:url"
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
+import { fileURLToPath, pathToFileURL } from "node:url"
 import {
   type AppOptions,
   center,
@@ -234,7 +235,9 @@ const state = {
   panel: null as boolean | null,
   tab: "activity",
   query: "",
-  overlay: "" as "" | "settings" | "apps" | "voice" | "language" | "newbot" | "goto" | "shortcuts" | "prompts",
+  overlay: "" as "" | "settings" | "apps" | "voice" | "language" | "newbot" | "goto" | "shortcuts" | "prompts" | "attach",
+  viewer: null as { names: string[]; at: number } | null,
+  attach: [] as string[],
   section: "Computer",
   settingsQuery: "",
   appsQuery: "",
@@ -258,7 +261,10 @@ const state = {
   skipSplash: false,
   railWide: null as boolean | null,
   railAuto: true,
+  activityScroll: 0,
+  autoTyped: "",
 }
+const initialState = structuredClone(state)
 const panelOpen = createSpring(0, { stiffness: 260, damping: 28 })
 let markdown: ReturnType<typeof createMarkdown> | null = null
 
@@ -359,22 +365,8 @@ function play(b: Bot, words: string, rec: Recorded) {
     },
   })
   steps.push({ at: rec.label.t, act: (x) => (x.label = rec.label.text) })
-  const streamed = rec.typing !== undefined ? rec.replies[rec.replies.length - 1] : undefined
-  if (rec.typing !== undefined) {
-    const typing = rec.typing
-    steps.push({
-      at: typing,
-      act: (x) => {
-        x.label = COPY.typing
-        // The text arrives in ~50 ms pieces from "Typing…" until the bubble's time (chat/turn.ts).
-        if (streamed && x.run) x.rows.push({ t: "assistant", text: streamed.text, from: now, to: x.run.base + streamed.t })
-      },
-    })
-  }
-  rec.replies.forEach((reply, index) => {
-    const last = index === rec.replies.length - 1 && !rec.ask
-    steps.push({ at: reply.t, act: (x) => land(x, reply.text, last, reply === streamed) })
-  })
+  if (rec.typing !== undefined) steps.push({ at: rec.typing, act: (x) => (x.label = COPY.typing) })
+  steps.push(...replySteps(rec.replies, rec.typing ?? rec.label.t, !rec.ask))
   if (rec.ask) {
     const ask = rec.ask
     steps.push({
@@ -401,7 +393,33 @@ function play(b: Bot, words: string, rec: Recorded) {
   b.run = { base: now, steps, next: 0, row: b.rows.length, sent: now, words, trace: rec.trace }
 }
 
-/** A reply bubble lands whole, as the oracle's do; the last one ends the turn. */
+/** Each reply arrives word by word and is whole at its recorded time (a demo: the oracle's text is never
+ *  kept, only its length and time). Its words come at a writer's cadence, ~30 ms a character, in the
+ *  window from the turn's label, or the reply before it, to its bubble's time (chat/turn.ts: text_delta
+ *  from the label until the bubble, in ~50 ms pieces). */
+function replySteps(replies: { t: number; text: string }[], start: number, ends: boolean): Step[] {
+  const steps: Step[] = []
+  let from = start
+  replies.forEach((reply, index) => {
+    // The turn's own label stays up for a beat (900 ms) before the words start; then they come at the
+    // writer's cadence, and never in less than 300 ms.
+    const at = Math.min(reply.t - 300, Math.max(from + (index === 0 ? 900 : 0), reply.t - reply.text.length * 30))
+    const last = index === replies.length - 1 && ends
+    steps.push({
+      at,
+      act: (x) => {
+        x.rows.push({ t: "assistant", text: reply.text, from: now, to: (x.run?.base ?? now) + reply.t })
+        x.label = COPY.typing
+        x.landedAt = now
+      },
+    })
+    steps.push({ at: reply.t, act: (x) => land(x, reply.text, last, true) })
+    from = reply.t
+  })
+  return steps
+}
+
+/** A reply bubble is whole; the last one ends the turn. */
 function land(b: Bot, words: string, last: boolean, streamed = false) {
   if (streamed) {
     const row = [...b.rows].reverse().find((r) => r.t === "assistant")
@@ -412,6 +430,7 @@ function land(b: Bot, words: string, last: boolean, streamed = false) {
   b.label = null
   b.working = false
   b.status = COPY.replied(b.name)
+  persist()
   if (b.id !== state.active) b.unread = true
   const run = b.run
   if (run) {
@@ -452,10 +471,7 @@ function answer(b: Bot, value: string) {
     b.working = true
     b.label = pending.rec.label.text
     b.status = COPY.working(b.name)
-    const steps: Step[] = replies.map((reply, index) => ({
-      at: reply.t,
-      act: (x: Bot) => land(x, reply.text, index === replies.length - 1),
-    }))
+    const steps: Step[] = replySteps(replies, 0, true)
     b.run = { base: now, steps, next: 0, row: b.rows.length - 1, sent: now, words: pending.rec.prompt, trace: pending.rec.trace }
   } else {
     const at = pending.choices.indexOf(value)
@@ -463,7 +479,7 @@ function answer(b: Bot, value: string) {
     const steps: Step[] = [
       { at: CHOSEN.working, act: (x) => ((x.working = true), (x.status = COPY.working(x.name))) },
       { at: CHOSEN.label.t, act: (x) => (x.label = CHOSEN.label.text) },
-      { at: CHOSEN.replies[0]?.t ?? 4115, act: (x) => land(x, CHOSEN.reply(value), true) },
+      ...replySteps([{ t: CHOSEN.replies[0]?.t ?? 4115, text: CHOSEN.reply(value) }], CHOSEN.label.t, true),
     ]
     b.run = { base: now, steps, next: 0, row: b.rows.length - 1, sent: now, words: value, trace: CHOSEN.trace }
   }
@@ -472,6 +488,14 @@ function answer(b: Bot, value: string) {
 /** ctrl+x. Not the oracle's (J05 is out of phase 1, decision 0012); Barkpark's interrupt is real. */
 function stop(b: Bot) {
   if (!b.run && !b.sending) return false
+  for (const row of b.rows) {
+    if (row.t === "assistant" && row.from !== undefined && row.to !== undefined && now < row.to) {
+      const share = Math.max(0, Math.min(1, (now - row.from) / Math.max(1, row.to - row.from)))
+      const cut = row.text.lastIndexOf(" ", Math.floor(row.text.length * share))
+      row.text = row.text.slice(0, Math.max(0, cut)) + "…"
+      row.to = now
+    }
+  }
   b.run = null
   b.sending = false
   b.label = null
@@ -534,6 +558,7 @@ function autoplay() {
   if (!rec) return
   const typed = Math.floor(((waited - lead) * TYPE) / 1000)
   state.draft = rec.prompt.slice(0, Math.max(0, typed))
+  state.autoTyped = state.draft
   if (typed > rec.prompt.length + 14) {
     state.draft = ""
     send(b, rec.prompt, rec)
@@ -825,14 +850,57 @@ interface Placement {
   name: string
   dim: boolean
   label?: string
+  group?: string[]
+  index?: number
 }
 let placements: Placement[] = []
+
+/** The picture viewer (Viewer.tsx): one picture large, "3 / 5", ← → for the others, esc closes. */
+function openViewer(names: string[], at: number) {
+  state.viewer = { names, at: Math.max(0, at) }
+  state.focus = "viewer/content"
+}
+
+function drawViewer(frame: Frame) {
+  const v = state.viewer
+  if (!v) return
+  const s = frame.styles
+  const { columns, rows } = frame.rect
+  const ground = "#0a0a0a"
+  for (let y = 0; y < rows; y++) text(frame, 0, y, " ".repeat(columns), s.style({ bg: ground }))
+  const name = v.names[v.at] ?? ""
+  const side = Math.max(4, Math.min(rows - 6, Math.floor((columns - 8) / 2)))
+  const w = side * 2
+  const x = Math.floor((columns - w) / 2)
+  const y = 2
+  panel(frame, { x: x - 1, y: y - 1, columns: w + 2, rows: side + 2 }, "#1a1a1a", ground)
+  drawImage(frame, { x, y, columns: w, rows: side }, picture(name))
+  const caption = `${name}   ${v.at + 1} / ${v.names.length}`
+  text(frame, Math.floor((columns - widthOf(caption)) / 2), y + side + 1, caption, s.style({ fg: INK, bg: ground, bold: true }))
+  text(frame, Math.floor((columns - 46) / 2), y + side + 2, "a stand-in: the repo keeps no pictures (O2)".padStart(45), s.style({ fg: FAINT, bg: ground }))
+  const keys = "← → the others · esc closes"
+  text(frame, Math.floor((columns - widthOf(keys)) / 2), rows - 1, keys, s.style({ fg: FAINT, bg: ground }))
+  // One list to hold the keys while it is open: ← → move, esc closes.
+  Listbox.Root(
+    frame,
+    { id: "viewer", label: "Picture viewer", items: v.names.map((one) => ({ value: one, label: one })), highlighted: name, onHighlight: (value) => (v.at = Math.max(0, v.names.indexOf(value))) },
+    (listbox) => Listbox.Content(listbox, { x: 0, y: rows - 1, columns: 1, rows: 1 }, () => {}),
+  )
+}
 
 /** Draws the pictures whose whole tile is in view: an image is shown whole or not at all. */
 function drawPictures(frame: Frame, view: Rect, offset: number, lift: number) {
   for (const p of placements) {
     const y = view.y + p.line + lift - offset
-    if (y < view.y || y + p.rows > view.y + view.rows) continue
+    if (y + p.rows <= view.y || y >= view.y + view.rows) continue
+    if (y < view.y || y + p.rows > view.y + view.rows) {
+      // Part of the tile is in view: its picture's colour fills what shows; the image waits for the whole.
+      const [r, g, b] = PICTURE_COLOURS[p.name] ?? [0x3a, 0x3a, 0x3a]
+      const k = p.dim ? 0.35 : 1
+      const hex = `#${[r, g, b].map((c) => Math.round(c * k + 18 * (1 - k)).toString(16).padStart(2, "0")).join("")}`
+      for (let row = Math.max(y, view.y); row < Math.min(y + p.rows, view.y + view.rows); row++) text(frame, view.x + p.x, row, " ".repeat(p.columns), frame.styles.style({ bg: p.name.endsWith(".txt") ? "#e8e8e8" : hex }))
+      continue
+    }
     drawImage(frame, { x: view.x + p.x, y, columns: p.columns, rows: p.rows }, picture(p.name, p.dim))
     if (p.label) {
       const lx = view.x + p.x + Math.floor((p.columns - widthOf(p.label)) / 2)
@@ -946,7 +1014,11 @@ function transcript(frame: Frame, b: Bot, columns: number, starts: number[], row
     starts[index] = lines.length
     const prev = b.rows[index - 1]
     if (row.t === "time") {
-      lines.push([], centre(row.text, faint))
+      const seam = "▄▀▄▀▄▀"
+      const t = ` ${row.text} `
+      const lead = Math.max(0, Math.floor((columns - widthOf(t)) / 2) - seam.length)
+      const stitch = s.style({ fg: "#2a2a2a", bg: GROUND })
+      lines.push([], [pad(lead), { text: seam, style: stitch }, { text: t, style: faint }, { text: seam, style: stitch }])
     } else if (row.t === "system") {
       lines.push([])
       for (const one of wrap(row.text, columns - 8)) lines.push(centre(one, faint))
@@ -980,7 +1052,7 @@ function transcript(frame: Frame, b: Bot, columns: number, starts: number[], row
       }
       shown.forEach((name, i) => {
         const rest = i === 2 && row.names.length > 3
-        placements.push({ line: first + 1, x: left + i * (tile + 1) + 1, columns: tile - 2, rows: 4, name, dim: rest, label: rest ? ` +${more} ` : undefined })
+        placements.push({ line: first + 1, x: left + i * (tile + 1) + 1, columns: tile - 2, rows: 4, name, dim: rest, label: rest ? ` +${more} ` : undefined, group: row.names, index: i })
       })
     } else if (row.t === "user") {
       if (prev?.t !== "file" && prev?.t !== "pictures" && prev?.t !== "user") lines.push([])
@@ -991,7 +1063,9 @@ function transcript(frame: Frame, b: Bot, columns: number, starts: number[], row
       if (row.from !== undefined && row.to !== undefined && now < row.to) {
         // Smooth: ~50 ms pieces, the share of the text that has arrived by now, on the bubble laid out whole.
         const share = Math.max(0, Math.min(1, (Math.floor(now / 50) * 50 - row.from) / Math.max(1, row.to - row.from)))
-        reveal = Math.floor(row.text.length * share)
+        const chars = Math.floor(row.text.length * share)
+        const cut = row.text.lastIndexOf(" ", chars)
+        reveal = chars >= row.text.length ? chars : Math.max(0, cut)
       }
       bubble(frame, lines, md.lines(row.text, max - 4), max, columns, false, BOT, ids, reveal)
     } else if (row.t === "answered") {
@@ -1127,9 +1201,12 @@ function view(frame: Frame) {
       value: state.draft,
       placeholder: pending?.kind === "question" ? COPY.answerPlaceholder : COPY.placeholder(b.name),
       onValueChange: (value) => {
+        // You take over from the script: what it had typed goes, what you typed stays.
+        if (!state.manual && state.autoTyped && value.startsWith(state.autoTyped)) value = value.slice(state.autoTyped.length)
+        state.autoTyped = ""
         state.manual = true
         state.idle = now
-        if (value === "?" && state.draft === "") return openOverlay("shortcuts")
+        if (value === "?" && (state.draft === "" || state.draft === state.autoTyped)) return openOverlay("shortcuts")
         state.draft = value
       },
       onSubmit: (value) => submit(b, value),
@@ -1143,7 +1220,8 @@ function view(frame: Frame) {
       const width = Math.min(main.columns, 84)
       const col = { x: main.x + Math.floor((main.columns - width) / 2), y: main.y, columns: width, rows: main.rows }
       const inputRows = Math.min(4, Math.max(1, root.api.rows(Math.max(10, col.columns - 12))))
-      const tray = b.attaching.length ? 4 : 0
+      const waiting = b.attaching.length ? b.attaching : state.attach
+      const tray = waiting.length ? 4 : 0
       const composer = { x: col.x, y: col.y + col.rows - inputRows - 2 - tray, columns: col.columns, rows: inputRows + 2 + tray }
       const ask = { x: col.x, y: composer.y - askRows, columns: col.columns, rows: askRows }
       const chat = { x: col.x, y: col.y, columns: col.columns, rows: Math.max(1, ask.y - col.y - 1) }
@@ -1154,7 +1232,7 @@ function view(frame: Frame) {
       if (state.draft) text(frame, composer.x + composer.columns - 5, composer.y + 1 + tray, " ↑ ", s.style({ fg: GROUND, bg: INK, bold: true }))
       else text(frame, composer.x + composer.columns - 5, composer.y + 1 + tray, " ◉ ", s.style({ fg: MUTED, bg: "#2c2c2c" }))
       // The attachments on their way, in the composer's own list (composer.css .attach-pic: 56 px squares).
-      b.attaching.forEach((name, i) => {
+      waiting.forEach((name, i) => {
         const x = composer.x + 3 + i * 8
         if (x + 6 > composer.x + composer.columns - 2) return
         panel(frame, { x, y: composer.y + 1, columns: 6, rows: 3 }, "#2a2a2a", RAISED)
@@ -1188,6 +1266,30 @@ function view(frame: Frame) {
             const offset = viewport.api.offset()
             drawLines(frame, viewport.rect, lines, offset)
             drawPictures(frame, viewport.rect, offset, lift)
+            const visible = placements.filter((p) => p.group && viewport.rect.y + p.line + lift - offset >= viewport.rect.y && viewport.rect.y + p.line + lift - offset + p.rows <= viewport.rect.y + viewport.rect.rows)
+            if (visible.length) {
+              Listbox.Root(
+                frame,
+                {
+                  id: "tiles",
+                  label: "Pictures",
+                  items: visible.map((p, i) => ({ value: `${i}`, label: p.name })),
+                  onValueChange: (value) => {
+                    const p = visible[Number(value)]
+                    if (p?.group) openViewer(p.group, p.index ?? 0)
+                  },
+                },
+                (listbox) =>
+                  Listbox.Content(listbox, viewport.rect, (tiles) => {
+                    const lit = tiles.api.current()
+                    visible.forEach((p, i) => {
+                      const y = viewport.rect.y + p.line + lift - offset
+                      Listbox.Item(tiles, { x: viewport.rect.x + p.x, y, columns: p.columns, rows: p.rows }, () => {}, { value: `${i}`, label: p.name })
+                      if (tiles.focused && lit === `${i}`) text(frame, viewport.rect.x + p.x - 1, y + p.rows, "▔".repeat(p.columns + 2), s.style({ fg: INK, bg: GROUND }))
+                    })
+                  }),
+              )
+            }
             if (empty && emptyMarkAt >= 0) drawMark(frame, MARK, viewport.rect.x + Math.floor((viewport.rect.columns - 16) / 2), viewport.rect.y + lift + emptyMarkAt - offset, viewport.rect, GROUND)
           })
         },
@@ -1206,6 +1308,7 @@ function view(frame: Frame) {
   )
 
   drawOverlay(frame, b)
+  drawViewer(frame)
   groundPass(frame)
 
   if (state.focusAsk && b.pending && !state.overlay) {
@@ -1313,7 +1416,7 @@ function drawFoot(frame: Frame, r: Rect, b: Bot) {
   let keys: string
   if (state.overlay) keys = "↑ ↓ choose · enter · tab moves · esc closes"
   else if (focus.startsWith("ask/")) keys = b.pending?.kind === "approval" ? "← → Deny or Allow · enter presses · ? keys" : "↑ ↓ or a letter · enter answers · ? keys"
-  else keys = "enter sends · tab moves · ctrl+o details · ctrl+p prompts · ? keys"
+  else keys = "enter sends · ctrl+f attach · ctrl+p prompts · ctrl+o details · ? keys"
   // Narrow: the same keys, said shorter, never cut.
   if (widthOf(keys) > r.x + r.columns - x - 1) keys = focus.startsWith("ask/") ? "← → · enter · ? keys" : "enter · tab · ctrl+o · ? keys"
   const shown = truncate(keys, Math.max(0, r.x + r.columns - x - 1))
@@ -1335,6 +1438,12 @@ function submit(b: Bot, value: string) {
   }
   if (b.run || b.pending || b.sending) return note(`${b.name} is busy: wait for the reply`)
   state.draft = ""
+  if (state.attach.length) {
+    // An attachment goes with your words: the recipe that sent it plays (file, or pictures).
+    const rec = RECORDED.find((r) => r.id === (state.attach[0]?.endsWith(".txt") ? "file" : "pictures"))
+    state.attach = []
+    return send(b, words, rec)
+  }
   send(b, words)
 }
 
@@ -1518,6 +1627,10 @@ function drawRail(frame: Frame, rect: Rect) {
   const wide = rect.columns >= 24
   const fill = s.style({ bg: RAIL })
   for (let y = rect.y; y < rect.y + rect.rows; y++) text(frame, rect.x, y, " ".repeat(rect.columns), fill)
+  // The rail's surface is knitted: a stitch row every third line, two greys apart from the ground, so it
+  // reads as fabric and never as a pattern to look at.
+  for (let y = rect.y + 2; y < rect.y + rect.rows; y += 3) knitRow(frame, rect.x, y, rect.columns - 1, RAIL, "#151515")
+  void fill
   const main = bots.find((one) => one.main)
   const order = [...(main ? [main] : []), ...bots.filter((one) => !one.main)]
   const ax = rect.x + 2 // the avatars' column: one grid for avatars and actions
@@ -1549,7 +1662,7 @@ function drawRail(frame: Frame, rect: Rect) {
       Listbox.Content(listbox, rect, (root) => {
         const lit = root.api.current()
         const focused = root.focused
-        const foot = rect.y + rect.rows - (wide ? 5 : 7)
+        const foot = rect.y + rect.rows - (wide ? 6 : 7)
         let y = rect.y + 1
         order.forEach((one, index) => {
           if (y + AVATAR_H > foot - 1) return
@@ -1561,6 +1674,7 @@ function drawRail(frame: Frame, rect: Rect) {
           // The open bot: a quiet tile with the knit's corners and an ink bar at the rail's edge; under the
           // keys or the pointer, a fainter tile.
           const ground = current ? "#1f1f1f" : keyed || hover ? "#171717" : RAIL
+          for (let r = 0; r < AVATAR_H + 1; r++) text(frame, rect.x, y + r, " ".repeat(rect.columns - 1), s.style({ bg: RAIL }))
           // The open bot's tile is plain (its bar is its mark); a hovered or keyed one gets the knit's corners.
           if (current) for (let r = 0; r < AVATAR_H; r++) text(frame, rect.x + 1, y + r, " ".repeat(rect.columns - 2), s.style({ bg: ground }))
           else if (ground !== RAIL) panel(frame, { x: rect.x + 1, y, columns: rect.columns - 2, rows: AVATAR_H }, ground, RAIL)
@@ -1592,6 +1706,7 @@ function drawRail(frame: Frame, rect: Rect) {
           const hover = hovered(yy, 1)
           const on = (focused && lit === a.value) || hover
           Listbox.Item(root, { x: rect.x, y: yy, columns: rect.columns, rows: 1 }, () => {}, { value: a.value, label: a.label })
+          text(frame, rect.x, yy, " ".repeat(rect.columns - 1), s.style({ bg: RAIL }))
           if (on) panel(frame, { x: rect.x + 1, y: yy, columns: rect.columns - 2, rows: 1 }, "#171717", RAIL)
           const ground = on ? "#171717" : RAIL
           text(frame, ax, yy, a.icon, s.style({ fg: on ? INK : MUTED, bg: ground }))
@@ -1599,6 +1714,7 @@ function drawRail(frame: Frame, rect: Rect) {
           text(frame, ax + 2, yy, truncate(label, rect.columns - 5), s.style({ fg: on ? INK : MUTED, bg: ground }))
         })
         const hint = wide ? "ctrl+l narrower" : "ctrl+l"
+        text(frame, rect.x, rect.y + rect.rows - 1, " ".repeat(rect.columns - 1), s.style({ bg: RAIL }))
         if (!state.railAuto || !wide) text(frame, ax, rect.y + rect.rows - 1, truncate(hint, rect.columns - 3), s.style({ fg: "#4a4a4a", bg: RAIL }))
         // Narrow: the lit or hovered bot's name comes up under its avatar, inside the rail, so it never
         // covers the conversation; its state is the badge beside it.
@@ -1630,6 +1746,7 @@ function openBot(id: string) {
   state.rail = id
   state.reveal = -1
   state.query = ""
+  state.attach = []
   bot(id).unread = false
   state.nameDraft = null
 }
@@ -1648,7 +1765,7 @@ function drawPanel(frame: Frame, rect: Rect, b: Bot, live: boolean) {
   for (let y = rect.y; y < rect.y + rect.rows; y++) text(frame, rect.x, y, " ".repeat(rect.columns), s.style({ bg: GROUND }))
   // The app's inset line at the panel's left (wash-06), and a knitted band across its head.
   for (let y = rect.y; y < rect.y + rect.rows; y++) text(frame, rect.x, y, "▏", s.style({ fg: "#262626", bg: GROUND }))
-  knitRow(frame, rect.x + 1, rect.y, rect.columns - 1, GROUND)
+  knitRow(frame, rect.x + 1, rect.y, rect.columns - 1, GROUND, "#1a1a1a")
   const inner = { x: rect.x + 3, y: rect.y + 2, columns: rect.columns - 6, rows: rect.rows - 3 }
   text(frame, inner.x + inner.columns - 1, inner.y, "✕", ink(frame, "faint", PANEL))
   let y = inner.y
@@ -1656,7 +1773,9 @@ function drawPanel(frame: Frame, rect: Rect, b: Bot, live: boolean) {
   // The face: BarkBot's dog, whole or not at all; the small one when the panel is short.
   const chart = inner.rows >= 38 ? MARK : MARK_SMALL
   const markW = chart[0]?.length ?? 0
-  if (drawMark(frame, chart, inner.x + Math.floor((inner.columns - markW) / 2), y, inner, PANEL)) y += chart.length / 2
+  const emptyChat = b.rows.length === 0 && !b.run && !b.sending
+  if (!emptyChat && drawMark(frame, chart, inner.x + Math.floor((inner.columns - markW) / 2), y, inner, PANEL)) y += chart.length / 2
+  else if (emptyChat) y += 1
   y++
 
   // The name, centred; enter saves it, esc puts the old one back (traces/2026-11-09-rename.json).
@@ -1731,56 +1850,64 @@ interface ActivityRow {
 function drawActivity(frame: Frame, area: Rect, b: Bot, live: boolean) {
   const s = frame.styles
   const rowsOut: { value: string; y: number; h: number }[] = []
+  // Laid out on a tall sheet and shown through the panel's window, scrolled to keep the lit row in view:
+  // on a short screen the Turns are still reachable.
+  const off = state.activityScroll
   let y = area.y
-  const bottom = area.y + area.rows
+  const bottom = area.y + 1000
+  const shown = (yy: number, h = 1) => yy - off >= area.y && yy - off + h <= area.y + area.rows
+  const put = (x: number, yy: number, value: string, style: number) => {
+    if (shown(yy)) text(frame, x, yy - off, value, style, area)
+  }
 
   // Suggested.
   if (!b.suggestedHidden && y + 3 < bottom) {
-    head(frame, area.x, y, area.columns, "Suggested", "Hide")
+    shown(y) && head(frame, area.x, y - off, area.columns, "Suggested", "Hide")
     rowsOut.push({ value: "hide", y, h: 1 })
     y++
     rowsOut.push({ value: "routine", y, h: 1 })
-    text(frame, area.x, y, "◷  Create a routine", ink(frame, "ink", PANEL))
+    put(area.x, y, "◷  Create a routine", ink(frame, "ink", PANEL))
     y++
     if (b.routineNoted) {
-      for (const one of wrap(COPY.routineNote, area.columns - 3)) text(frame, area.x + 3, y++, one, ink(frame, "faint", PANEL))
+      for (const one of wrap(COPY.routineNote, area.columns - 3)) put(area.x + 3, y++, one, ink(frame, "faint", PANEL))
     }
     y++
   }
 
   // Computer: the card the app has, with the panel's craft: the state, a big figure, a live chart.
   if (y + 4 < bottom) {
-    head(frame, area.x, y, area.columns, "Computer")
+    shown(y) && head(frame, area.x, y - off, area.columns, "Computer")
     y++
     rowsOut.push({ value: "computer", y, h: 2 })
-    text(frame, area.x, y, "Bot's computer", ink(frame, "ink", PANEL))
+    put(area.x, y, "Bot's computer", ink(frame, "ink", PANEL))
     const word = `${stateMark(b)} ${b.pending ? "Waiting for you" : b.computer}`
-    text(frame, area.x + area.columns - widthOf(word), y, word, ink(frame, stateTone(b), PANEL, { bold: b.computer !== "Asleep" }))
+    put(area.x + area.columns - widthOf(word), y, word, ink(frame, stateTone(b), PANEL, { bold: b.computer !== "Asleep" }))
     y++
     const seen = b.online ? (b.computer === "Asleep" ? "Online now · sleeps until you send" : "Online now") : `Last opened ${b.lastOpened || "a while ago"}`
-    text(frame, area.x, y, truncate(seen, area.columns), ink(frame, "faint", PANEL))
+    put(area.x, y, truncate(seen, area.columns), ink(frame, "faint", PANEL))
     y += 2
-    const last = b.turns[0]
+    const live = b.run && !b.pending ? { took: `replied in ${Math.max(0, Math.floor((now - b.run.sent) / 1000))}s`, when: "this turn, so far", words: "" } : undefined
+    const last = live ?? b.turns[0]
     if (y + 5 < bottom) {
       if (!last) {
-        text(frame, area.x, y + 1, "No turn yet", ink(frame, "faint", PANEL))
+        put(area.x, y + 1, "No turn yet", ink(frame, "faint", PANEL))
       }
       const figure = last ? (last.took.match(/\d+/)?.[0] ?? "") : ""
-      const w = last ? bigNumber(frame, area.x, y, figure, PANEL) : 0
+      const w = last && shown(y, 3) ? bigNumber(frame, area.x, y - off, figure, PANEL) : last ? 3 : 0
       if (last) {
-      text(frame, area.x + w + 1, y + 2, "s", ink(frame, "ink", PANEL, { bold: true }))
+      put(area.x + w + 1, y + 2, "s", ink(frame, "ink", PANEL, { bold: true }))
       const cx = area.x + w + 4
-      text(frame, cx, y, "the last reply took", ink(frame, "muted", PANEL))
-      text(frame, cx, y + 1, last ? truncate(last.when, area.columns - (cx - area.x)) : "no turn yet", ink(frame, "faint", PANEL))
-      text(frame, cx, y + 2, truncate(b.turns.length ? `${b.turns.length} turns in this chat` : "", area.columns - (cx - area.x)), ink(frame, "faint", PANEL))
+      put(cx, y, live ? "working for" : "the last reply took", ink(frame, "muted", PANEL))
+      put(cx, y + 1, last ? truncate(last.when, area.columns - (cx - area.x)) : "no turn yet", ink(frame, "faint", PANEL))
+      put(cx, y + 2, truncate(b.turns.length ? `${b.turns.length} turns in this chat` : "", area.columns - (cx - area.x)), ink(frame, "faint", PANEL))
       }
       y += 4
       const chartRows = area.rows >= 40 ? 4 : 3
       if (y + chartRows + 1 < bottom) {
-        areaChart(frame, { x: area.x, y, columns: area.columns, rows: chartRows }, b.activity, PANEL)
+        if (shown(y, chartRows)) areaChart(frame, { x: area.x, y: y - off, columns: area.columns, rows: chartRows }, b.activity, PANEL)
         y += chartRows
-        text(frame, area.x, y, "activity, last minute", ink(frame, "faint", PANEL))
-        text(frame, area.x + area.columns - 3, y, "now", ink(frame, "faint", PANEL))
+        put(area.x, y, "activity, last minute", ink(frame, "faint", PANEL))
+        put(area.x + area.columns - 3, y, "now", ink(frame, "faint", PANEL))
         y++
       }
     }
@@ -1789,16 +1916,16 @@ function drawActivity(frame: Frame, area: Rect, b: Bot, live: boolean) {
 
   // Voice chat: Voice and Language, as labelled rows.
   if (y + 3 < bottom) {
-    head(frame, area.x, y, area.columns, "Voice chat")
+    shown(y) && head(frame, area.x, y - off, area.columns, "Voice chat")
     y++
     for (const [value, label, aside] of [
       ["voice", "Voice", `${b.voice} ${speedText(b.speed)}`],
       ["language", "Language", b.language],
     ] as const) {
       rowsOut.push({ value, y, h: 1 })
-      text(frame, area.x, y, label, ink(frame, "ink", PANEL))
-      text(frame, area.x + area.columns - widthOf(aside) - 2, y, aside, ink(frame, "muted", PANEL))
-      text(frame, area.x + area.columns - 1, y, "›", ink(frame, "faint", PANEL))
+      put(area.x, y, label, ink(frame, "ink", PANEL))
+      put(area.x + area.columns - widthOf(aside) - 2, y, aside, ink(frame, "muted", PANEL))
+      put(area.x + area.columns - 1, y, "›", ink(frame, "faint", PANEL))
       y++
     }
     y++
@@ -1806,13 +1933,13 @@ function drawActivity(frame: Frame, area: Rect, b: Bot, live: boolean) {
 
   // Turns: the newest first, "<when> · replied in 5s", the first words asked.
   if (y + 2 < bottom && b.turns.length) {
-    head(frame, area.x, y, area.columns, "Turns", `${b.turns.length}`)
+    shown(y) && head(frame, area.x, y - off, area.columns, "Turns", `${b.turns.length}`)
     y++
     b.turns.forEach((turn, index) => {
       if (y + 1 >= bottom) return
       rowsOut.push({ value: `turn:${index}`, y, h: 2 })
-      text(frame, area.x, y, truncate(turn.words, area.columns), ink(frame, "ink", PANEL))
-      text(frame, area.x, y + 1, truncate(`${turn.took} · ${short(turn.when)}`, area.columns), ink(frame, "faint", PANEL))
+      put(area.x, y, truncate(turn.words, area.columns), ink(frame, "ink", PANEL))
+      put(area.x, y + 1, truncate(`${turn.took} · ${short(turn.when)}`, area.columns), ink(frame, "faint", PANEL))
       y += 2
     })
   }
@@ -1832,8 +1959,20 @@ function drawActivity(frame: Frame, area: Rect, b: Bot, live: boolean) {
       Listbox.Content(listbox, area, (root) => {
         const lit = root.api.current()
         for (const r of rowsOut) {
-          if (live) Listbox.Item(root, { x: area.x, y: r.y, columns: area.columns, rows: r.h }, () => {}, { value: r.value, label: r.value })
-          if (root.focused && lit === r.value) for (let i = 0; i < r.h; i++) text(frame, area.x - 2, r.y + i, "▌", s.style({ fg: INK, bg: PANEL }))
+          if (!shown(r.y, r.h)) continue
+          if (live) Listbox.Item(root, { x: area.x, y: r.y - off, columns: area.columns, rows: r.h }, () => {}, { value: r.value, label: r.value })
+          if (root.focused && lit === r.value) for (let i = 0; i < r.h; i++) text(frame, area.x - 2, r.y - off + i, "▌", s.style({ fg: INK, bg: PANEL }))
+        }
+        // Keep the lit row in view.
+        const at = rowsOut.find((r) => r.value === lit)
+        if (at) {
+          let next = off
+          if (at.y + at.h - next > area.y + area.rows) next = at.y + at.h - area.y - area.rows
+          if (at.y - next < area.y) next = at.y - area.y
+          if (next !== off) {
+            state.activityScroll = Math.max(0, next)
+            frame.animate()
+          }
         }
       }),
   )
@@ -1942,14 +2081,21 @@ function drawLibrary(frame: Frame, rect: Rect, b: Bot, live: boolean) {
       onHighlight: (value) => (state.libraryAt = value),
       onValueChange: (value) => {
         const item = shown[Number(value)]
-        if (item) reveal(b, item.row)
+        if (!item) return
+        const row = b.rows[item.row]
+        if (row?.t === "pictures") openViewer(row.names, row.names.indexOf(item.name))
+        else reveal(b, item.row)
       },
     },
     (listbox) =>
       Listbox.Content(listbox, list, (root) => {
         const lit = root.api.current()
-        shown.slice(0, list.rows).forEach((one, i) => {
-          const yy = list.y + i
+        const litIndex = Math.max(0, Number(lit) || 0)
+        const top = Math.max(0, Math.min(litIndex - list.rows + 1, shown.length - list.rows))
+        const from = root.focused ? Math.max(0, top) : 0
+        shown.slice(from, from + list.rows).forEach((one, k) => {
+          const i = from + k
+          const yy = list.y + k
           const on = root.focused && lit === `${i}`
           const ground = on ? RAISED : PANEL
           if (live) Listbox.Item(root, { x: list.x, y: yy, columns: list.columns, rows: 1 }, () => {}, { value: `${i}`, label: one.name })
@@ -1991,6 +2137,7 @@ function drawOverlay(frame: Frame, b: Bot) {
     goto: [44, 14],
     shortcuts: [86, 26],
     prompts: [88, 16],
+    attach: [56, 12],
   }
   const [w, h] = sizes[state.overlay] ?? [60, 20]
   const box = center(frame.rect, Math.min(w, columns - 2), Math.min(h, rows - 2))
@@ -2003,6 +2150,7 @@ function drawOverlay(frame: Frame, b: Bot) {
     goto: " Go to a bot ",
     shortcuts: " Keyboard shortcuts ",
     prompts: " Recorded prompts (demo helper) ",
+    attach: " Attach files ",
   }
   Dialog.Root(
     frame,
@@ -2025,6 +2173,7 @@ function drawOverlay(frame: Frame, b: Bot) {
         else if (state.overlay === "goto") drawGoto(frame, inner)
         else if (state.overlay === "shortcuts") drawShortcuts(frame, inner)
         else if (state.overlay === "prompts") drawPrompts(frame, inner, b)
+        else if (state.overlay === "attach") drawAttach(frame, inner)
       }),
   )
 }
@@ -2107,7 +2256,7 @@ function drawSettings(frame: Frame, rect: Rect, b: Bot) {
               x.online = true
               x.lastOpened = ""
               x.computer = "Asleep"
-              note(`${x.name}'s computer is Online now; it sleeps until you send`)
+              note(`✓ ${x.name}: Online now, asleep until you send`)
             })
           },
         },
@@ -2383,6 +2532,45 @@ function drawGoto(frame: Frame, rect: Rect) {
   )
 }
 
+// Attach (J07): the composer's + offers the files the recipes sent (scripts/oracle/recipes.mjs): the note,
+// and the five squares. A demo: nothing leaves this terminal.
+const ATTACHABLE = [
+  { value: "note", names: ["oracle-note.txt"], label: "oracle-note.txt", note: "25 bytes · a text file" },
+  { value: "squares", names: ["red.png", "green.png", "blue.png", "yellow.png", "purple.png"], label: "5 pictures", note: "red, green, blue, yellow, purple" },
+]
+
+function drawAttach(frame: Frame, rect: Rect) {
+  const s = frame.styles
+  text(frame, rect.x, rect.y, "The files the oracle's recipes sent; a demo, nothing leaves here.", s.style({ fg: FAINT }), rect)
+  Listbox.Root(
+    frame,
+    {
+      id: "attach",
+      label: "Attach files",
+      items: ATTACHABLE.map((a) => ({ value: a.value, label: a.label })),
+      onValueChange: (value) => {
+        const a = ATTACHABLE.find((one) => one.value === value)
+        state.attach = a ? a.names : []
+        state.overlay = ""
+        state.focus = "message/field"
+      },
+    },
+    (listbox) =>
+      Listbox.Content(listbox, { x: rect.x, y: rect.y + 2, columns: rect.columns, rows: ATTACHABLE.length * 2 }, (root) => {
+        const lit = root.api.current()
+        ATTACHABLE.forEach((a, i) => {
+          const y = rect.y + 2 + i * 2
+          Listbox.Item(root, { x: rect.x, y, columns: rect.columns, rows: 1 }, () => {}, { value: a.value, label: a.label })
+          const on = lit === a.value
+          drawImage(frame, { x: rect.x + 1, y, columns: 2, rows: 1 }, picture(a.names[0] ?? ""))
+          text(frame, rect.x + 4, y, a.label, s.style({ fg: INK, bold: on }))
+          text(frame, rect.x + 6 + widthOf(a.label), y, a.note, s.style({ fg: FAINT }))
+          if (on) text(frame, rect.x - 1, y, "›", s.style({ fg: INK, bold: true }))
+        })
+      }),
+  )
+}
+
 function drawShortcuts(frame: Frame, rect: Rect) {
   const s = frame.styles
   const muted = s.style(frame.theme.muted)
@@ -2451,8 +2639,24 @@ function keys(key: Key, frame: Frame) {
     return true
   }
   const b = bot()
+  if (!state.manual && state.autoTyped && state.draft === state.autoTyped) state.draft = ""
+  state.autoTyped = ""
   state.manual = true
   state.idle = now
+  if (state.viewer) {
+    const v = state.viewer
+    if (matchesShortcut(key, "escape")) {
+      state.viewer = null
+      state.focus = "message/field"
+      return true
+    }
+    if (matchesShortcut(key, "left") || matchesShortcut(key, "right")) {
+      v.at = (v.at + (matchesShortcut(key, "right") ? 1 : v.names.length - 1)) % v.names.length
+      return true
+    }
+    return true
+  }
+  if (matchesShortcut(key, "ctrl+f")) return openOverlay("attach"), true
   if (matchesShortcut(key, "ctrl+l")) {
     state.railWide = !(state.railWide ?? frame.rect.columns >= 140)
     return true
@@ -2512,11 +2716,68 @@ function keys(key: Key, frame: Frame) {
 
 export const options: AppOptions = { view, keys, theme, mouse: true, fps: 30 }
 
+// J06: close everything and come back, and the conversation is there. The demo keeps each bot's
+// conversation and settings in a file beside it (state.json), written as it quits and read as it starts;
+// `--fresh` starts from the recorded conversation again. Nothing leaves this machine.
+let persistPath = ""
+/** Keeps the conversation, when the demo runs for real (never in the checks). */
+function persist() {
+  if (!persistPath) return
+  try {
+    saveTo(persistPath)
+  } catch {
+    // A read-only folder keeps nothing; the demo still runs.
+  }
+}
+
+export function saveTo(path: string) {
+  const kept = bots.map((b) => ({
+    id: b.id,
+    name: b.name,
+    main: b.main ?? false,
+    rows: b.rows.map((r) => (r.t === "assistant" ? { t: r.t, text: r.text } : r)),
+    online: b.online,
+    lastOpened: b.lastOpened,
+    computer: b.computer === "Unreachable" ? "Unreachable" : "Asleep",
+    voice: b.voice,
+    speed: b.speed,
+    language: b.language,
+    turns: b.turns,
+    suggestedHidden: b.suggestedHidden,
+    routineNoted: b.routineNoted,
+    sentHistory: b.sentHistory,
+  }))
+  writeFileSync(path, JSON.stringify({ version: 1, active: state.active, script: state.script, bots: kept }, null, 1))
+}
+
+export function loadFrom(path: string) {
+  if (!existsSync(path)) return false
+  try {
+    const data = JSON.parse(readFileSync(path, "utf8"))
+    if (data.version !== 1 || !Array.isArray(data.bots)) return false
+    const kinds = new Set(["time", "system", "file", "pictures", "user", "assistant", "answered", "decided"])
+    const restored = data.bots
+      .filter((k: unknown): k is Partial<Bot> & { id: string; name: string } => !!k && typeof (k as Bot).id === "string" && typeof (k as Bot).name === "string")
+      .map((k: Partial<Bot> & { id: string; name: string }) => {
+        const rows = (Array.isArray(k.rows) ? k.rows : []).filter((r: unknown) => !!r && kinds.has((r as Row).t))
+        return makeBot(k.id, k.name, { ...k, rows, turns: Array.isArray(k.turns) ? k.turns : [], sentHistory: Array.isArray(k.sentHistory) ? k.sentHistory : [], main: k.main || undefined })
+      })
+    if (!restored.length) return false
+    bots = restored
+    state.active = bots.some((b) => b.id === data.active) ? data.active : (bots[0]?.id ?? "oracle")
+    state.script = Number(data.script) || 0
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** For the snapshots: start again from the top. */
 export function reset() {
   bots = makeBots()
-  Object.assign(state, { active: "oracle", draft: "", manual: false, idle: 0, script: 0, overlay: "", panel: null, skipSplash: false, railWide: null })
+  Object.assign(state, structuredClone(initialState))
   timers.length = 0
+  pendingSince = 0
 }
 
 /** Asks the terminal whether it draws kitty graphics: a one-pixel query (a=q) and device attributes after
@@ -2551,6 +2812,14 @@ let forceGraphics = false
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (!process.argv.includes("--look")) forceGraphics = await probeGraphics()
+  const kept = fileURLToPath(new URL("./state.json", import.meta.url))
+  if (!process.argv.includes("--look")) {
+    if (!process.argv.includes("--fresh")) loadFrom(kept)
+    persistPath = kept
+    process.on("exit", () => persist())
+    // Closing the window sends a hang-up; quit cleanly so the exit handler keeps the conversation.
+    for (const signal of ["SIGHUP", "SIGTERM"] as const) process.on(signal, () => process.exit(0))
+  }
   // `--look code` runs the Bark Code pass (barkbot-code.ts) and `--look v4` the fourth (barkbot-v4.ts), to compare.
   const at = process.argv.indexOf("--look")
   const look = at > 0 ? process.argv[at + 1] : ""

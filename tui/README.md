@@ -5,7 +5,7 @@ details panel, drawn with [tui](https://www.npmjs.com/package/tui). It is a demo
 from the recorded fixtures in this repo (prompts, timings, cards, the app's own words). It calls nothing live:
 no chat host, no network, no token. Reply text is written to the recorded length and the screen says so.
 
-![The main chat](shots/main-chat-v5.png)
+![The main chat](shots/main-chat-v7.png)
 
 ## Run it
 
@@ -15,11 +15,15 @@ Needs Node 24 or newer (it runs the `.ts` files directly).
     npm ci
     node barkbot.ts
 
+It keeps each bot's conversation in `state.json` beside it as it quits, and brings it back next time
+(journey J06); `node barkbot.ts --fresh` starts from the recorded conversation again.
+
 ## Keys
 
 - Type and press Enter to send; Tab moves between parts of the screen; Esc closes what is open
 - `?` (on an empty prompt), Ctrl+/ or F1: all shortcuts
-- Ctrl+B go to a bot · Ctrl+N new bot · Ctrl+P prompts · Ctrl+T apps · Ctrl+G settings
+- Ctrl+F attach a file (the composer's +) · Ctrl+P prompts · Ctrl+B go to a bot · Ctrl+N new bot
+- Ctrl+T apps · Ctrl+G settings · Enter on a picture opens it large, ← → for the others
 - Ctrl+O show or hide the details panel · Ctrl+L wider or narrower rail · Ctrl+X stop a turn
 - Ctrl+C quits
 
@@ -32,6 +36,10 @@ Needs Node 24 or newer (it runs the `.ts` files directly).
 ## Other files
 
 - `data.ts` what the demo plays, and where each piece comes from
+- `FEATURES.md` every BarkBot feature (J01 to J13 and the app's screens), and whether the demo has it as real
+  data, as a demo, or not at all
+- `features.ts` uses each feature as a person would, with keys and clicks, and checks the screen:
+  `node features.ts [columns rows]`
 - `snap.ts` text snapshots through tui's test app: `node snap.ts [columns rows]`
 - `demo.tape` the [VHS](https://github.com/charmbracelet/vhs) script that recorded `demo.gif`
 
