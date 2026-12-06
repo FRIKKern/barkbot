@@ -56,11 +56,22 @@ export async function railMany({ check, precondition, ev, wait, until, page, sho
     await ev(() => { document.querySelector('.rail-list').scrollTop = 0; });
     await wait(150);
     const before = await tileBox('Bot 7');
+    // DIAGNOSTIC (not for merge): every frame and scroll for 3 s after the pick: list scrollTop, Bot 7's and the list's rects, aria-current, visibility.
+    await ev(() => {
+      const list = document.querySelector('.rail-list'); const t0 = performance.now(); const log = (window.__railLog = []);
+      const snap = (why) => { const l = document.querySelector('.rail-list'); const t = [...document.querySelectorAll('.rail-list .rail-tile')].find((x) => x.getAttribute('aria-label').split(', ')[0] === 'Bot 7'); const lr = l?.getBoundingClientRect(), tr = t?.getBoundingClientRect(); log.push([why, Math.round(performance.now() - t0), l === list ? 'same' : 'new', l?.scrollTop, lr && Math.round(lr.bottom * 10) / 10, tr && Math.round(tr.top * 10) / 10, tr && Math.round(tr.bottom * 10) / 10, t?.getAttribute('aria-current'), document.visibilityState, document.hasFocus()]); };
+      const tick = () => { snap('f'); if (performance.now() - t0 < 3000) requestAnimationFrame(tick); };
+      requestAnimationFrame(tick); list.addEventListener('scroll', () => snap('scroll')); addEventListener('keydown', () => snap('keydown'), true);
+      const st = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
+      Object.defineProperty(list, 'scrollTop', { configurable: true, get() { return st.get.call(this); }, set(v) { snap('set ' + Math.round(v * 10) / 10 + ' ' + (new Error().stack.split('\n')[2] || '').trim().slice(0, 80)); st.set.call(this, v); } });
+    });
     await cmd9();
     await until(async () => (await look()).current?.startsWith('Bot 7'), 10000, '⌘9 to pick Bot 7').catch(() => {});
     const shown7 = async () => { const p = await look(), t = await tileBox('Bot 7'); return inside(t, p.list.top, p.list.bottom); };
     await until(shown7, 3000, 'Bot 7 in view').catch(() => {});
     const picked = await look(), seven = await tileBox('Bot 7');
+    const railLog = await ev(() => { const L = window.__railLog || []; const keep = L.filter((e, i) => e[0] !== 'f' || i < 6 || JSON.stringify(e.slice(2)) !== JSON.stringify(L[i - 1]?.slice(2))); return keep.slice(0, 60); });
+    console.log('DIAG rail: ' + JSON.stringify(railLog));
     check('⌘9 picks Bot 7, whose tile was cut off at the list\'s foot, and its tile is scrolled fully into view',
       !inside(before, picked.list.top, picked.list.bottom) && picked.current?.startsWith('Bot 7') && inside(seven, picked.list.top, picked.list.bottom), { before, seven, list: picked.list, current: picked.current });
 
