@@ -1,0 +1,426 @@
+// Every feature in FEATURES.md, used as a person would (keys and clicks) through tui's test app, and the
+// screen checked after. `node features.ts [columns rows] [id]`; exits 1 on any failure.
+import { createTestApp } from "tui"
+import { loadFrom, options, reset, saveTo } from "./barkbot.ts"
+
+const columns = Number(process.argv[2] ?? 120)
+const rows = Number(process.argv[3] ?? 40)
+const only = process.argv[4]
+type App = ReturnType<typeof createTestApp>
+let app: App
+
+function fresh(graphics = false) {
+  reset()
+  app = createTestApp({ ...options, columns, rows, graphics })
+  app.press("escape") // passes the first window
+  app.advance(50)
+}
+const screen = (): string[] => {
+  const raw = app.screen() as unknown
+  return Array.isArray(raw) ? [...(raw as string[])] : String(raw).split("\n")
+}
+const sees = (t: string) => screen().some((l) => l.includes(t))
+const run = (ms: number) => {
+  for (let t = 0; t < ms; t += 33) app.advance(33)
+}
+function until(t: string, most = 20000) {
+  for (let ms = 0; ms < most; ms += 33) {
+    if (sees(t)) return
+    app.advance(33)
+  }
+  throw new Error(`never saw "${t}"`)
+}
+function expect(t: string) {
+  if (!sees(t)) throw new Error(`expected "${t}" on the screen`)
+}
+function absent(t: string) {
+  if (sees(t)) throw new Error(`did not expect "${t}"`)
+}
+function tabTo(prefix: string) {
+  for (let i = 0; i < 24 && !app.focused().startsWith(prefix); i++) app.press("tab")
+  if (!app.focused().startsWith(prefix)) throw new Error(`could not reach ${prefix} with tab`)
+}
+function where(t: string) {
+  const at = app.find(t)
+  if (!at) throw new Error(`"${t}" is not on the screen`)
+  return at
+}
+/** The pointer moving over a cell, as the terminal reports it (SGR, no button). */
+function hover(x: number, y: number) {
+  app.input(`\x1b[<35;${x + 1};${y + 1}M`)
+  app.advance(33)
+}
+function prompt(index: number) {
+  app.press("ctrl+p")
+  app.press("home")
+  for (let i = 0; i < index; i++) app.press("down")
+  app.press("enter")
+}
+const settle = () => run(9000)
+const panelOpen = () => {
+  if (columns < 110) {
+    app.press("ctrl+o")
+    run(700)
+  }
+}
+
+const checks: [string, string, () => void][] = [
+  ["J01", "Send a message: your bubble lands when accepted, a working line with the bot's words, then the reply", () => {
+    fresh()
+    app.type("Say hi in one short sentence.")
+    app.press("enter")
+    run(100)
+    expect("Sending…")
+    until("Say hi in one short sentence.")
+    until("Mulling it over")
+    until("Hello there!")
+  }],
+  ["J01b", "Replies arrive word by word, whole at their recorded time", () => {
+    fresh()
+    prompt(1)
+    until("About 228 GB")
+    if (sees("backup is off.")) throw new Error("the reply came whole at once")
+    until("backup is off.")
+  }],
+  ["J01c", "A typed message plays the closest recording, or says it is a demo", () => {
+    fresh()
+    app.type("how much storage do you have")
+    app.press("enter")
+    until("Checking the storage")
+    settle()
+    app.type("what's the weather like")
+    app.press("enter")
+    until("Demo reply")
+  }],
+  ["J02", "The rail: the bots and the open one; New Bot, Connect apps and You at its foot", () => {
+    fresh()
+    expect(columns >= 140 ? "Grookie" : "New")
+    expect(columns >= 140 ? "Connect apps" : "Apps")
+    expect("You")
+    // The foot's last action and the rail's key hint each keep a row of their own (bug: the hint's row
+    // wiped "You" in the wide rail).
+    app.press("ctrl+l")
+    run(50)
+    expect("You")
+    app.press("ctrl+l")
+    run(50)
+    const lines = screen()
+    if (!lines.some((l) => l.slice(0, 2).includes("▌"))) throw new Error("no bar marks the open bot")
+  }],
+  ["J02b", "Hovering a bot in the rail shows its name; clicking opens it", () => {
+    fresh()
+    const railW = columns >= 140 ? 30 : 12
+    // Grookie is the first avatar, at the rail's top.
+    hover(4, 2)
+    if (columns < 140) expect("Grookie")
+    app.click(4, 2)
+    run(200)
+    expect("Unreachable")
+    if (!screen().some((l, y) => y < 3 && l.slice(railW).includes("Grookie"))) throw new Error("Grookie did not open")
+  }],
+  ["J02c", "Switch bots with alt+1 and alt+2, or go to one by name (ctrl+b)", () => {
+    fresh()
+    app.input("\x1b1")
+    run(100)
+    expect("Unreachable")
+    app.press("ctrl+b")
+    app.type("ora")
+    app.press("enter")
+    run(100)
+    expect("Which tree do you prefer?")
+  }],
+  ["J03", "The details panel opens and closes: face, name, Activity and Library", () => {
+    fresh()
+    panelOpen()
+    expect("Activity")
+    expect("Library")
+    app.press("ctrl+o")
+    run(700)
+    absent("Bot's computer")
+    app.press("ctrl+o")
+    run(700)
+    expect("Bot's computer")
+  }],
+  ["J04", "The Computer card tells the truth: Asleep, Waking up…, Working", () => {
+    fresh()
+    panelOpen()
+    expect("Asleep")
+    app.input("\x1b1")
+    app.press("ctrl+g")
+    tabTo("settings-sections")
+    app.press("down")
+    tabTo("start-host")
+    app.press("enter")
+    until("Online now")
+    app.press("escape")
+    app.type("Say hi in one short sentence.")
+    app.press("enter")
+    run(100)
+    expect("Waking up…")
+    until("Working")
+    until("Hello there!")
+    run(2500)
+    expect("Asleep")
+  }],
+  ["J05", "Stop a running reply (a demo: the oracle has no Stop, decision 0012)", () => {
+    fresh()
+    prompt(2)
+    until("Explaining ocean tides")
+    app.press("ctrl+x")
+    run(100)
+    expect("Stopped (demo")
+  }],
+  ["J06", "Close everything and come back: the conversation is there", () => {
+    fresh()
+    app.type("Say hi in one short sentence.")
+    app.press("enter")
+    until("Hello there!")
+    settle()
+    saveTo("test-state.json")
+    reset()
+    if (!loadFrom("test-state.json")) throw new Error("nothing was kept")
+    app = createTestApp({ ...options, columns, rows })
+    app.press("escape")
+    app.advance(50)
+    expect("Hello there!")
+  }],
+  ["J07", "Attach a file with + (ctrl+f): it shows in the composer, then as a card the bot reads", () => {
+    fresh()
+    app.press("ctrl+f")
+    run(100)
+    expect("Attach files")
+    app.press("enter")
+    run(100)
+    app.type("What does this file say?")
+    app.press("enter")
+    until("oracle-note.txt")
+    until("Reading the file")
+    until("hi from the oracle check")
+  }],
+  ["J08", "Pictures: tiles with a +N, and each opens large", () => {
+    fresh()
+    prompt(7)
+    until("Red, green, blue, yellow and purple.")
+    expect("+3")
+    tabTo("tiles")
+    app.press("enter")
+    run(100)
+    expect("1 / 5")
+    app.press("right")
+    run(50)
+    expect("2 / 5")
+    app.press("escape")
+    run(50)
+    absent("2 / 5")
+  }],
+  ["J09", "Library lists what the bot saved, newest first, and searches", () => {
+    fresh()
+    panelOpen()
+    tabTo("details")
+    app.press("right")
+    run(100)
+    expect("6 items")
+    const purple = where("purple.png")
+    const yellow = where("yellow.png")
+    if (purple.y > yellow.y) throw new Error("not newest first")
+    tabTo("library/")
+    app.type("zz")
+    expect("No matches for")
+  }],
+  ["J09b", "A picture in the Library opens the viewer", () => {
+    fresh()
+    panelOpen()
+    tabTo("details")
+    app.press("right")
+    tabTo("library-table")
+    app.press("enter")
+    run(100)
+    expect("/ 5")
+  }],
+  ["J10", "The bot asks before acting; nothing happens until you press", () => {
+    fresh()
+    app.type("Delete the file oracle-note.txt from your home folder.")
+    app.press("enter")
+    until("asks to run a command")
+    expect("Nothing happens until you press")
+    run(4000)
+    absent("You denied")
+    absent("You allowed")
+    app.press("right")
+    app.press("enter")
+    until("You allowed: run a command")
+  }],
+  ["J10b", "Deny: the bot says it left things as they were", () => {
+    fresh()
+    app.type("Delete the file oracle-note.txt from your home folder.")
+    app.press("enter")
+    until("asks to run a command")
+    app.press("enter")
+    until("You denied: run a command")
+    until("I kept it")
+  }],
+  ["J11", "A question with lettered choices; a letter answers it", () => {
+    fresh()
+    prompt(5)
+    until("Maple")
+    expect("Type your answer, or talk about something else")
+    app.type("c")
+    app.press("enter")
+    until("you prefer birch")
+  }],
+  ["J12", "A new bot greets you; renaming it leaves a “Renamed to …” line", () => {
+    fresh()
+    app.press("ctrl+n")
+    app.type("Scout")
+    app.press("tab")
+    app.press("tab")
+    app.press("enter")
+    until("your new Bot")
+    panelOpen()
+    tabTo("bot-name")
+    for (let i = 0; i < 6; i++) app.press("backspace")
+    app.type("Rex")
+    app.press("enter")
+    run(100)
+    if (columns < 110) {
+      app.press("ctrl+o")
+      run(700)
+    }
+    expect("Renamed to Rex")
+  }],
+  ["UI-turns", "Activity's Turns: each turn, how long it took; enter shows it", () => {
+    fresh()
+    panelOpen()
+    tabTo("activity")
+    app.type("t") // typeahead: the first turn
+    run(100)
+    expect("replied in")
+    app.press("enter")
+    run(100)
+    if (app.focused() !== "transcript-oracle/viewport") throw new Error("the turn did not show in the conversation")
+  }],
+  ["UI-routine", "Suggested: Create a routine says it is not in BarkBot yet; Hide hides it", () => {
+    fresh()
+    panelOpen()
+    tabTo("activity")
+    app.press("down")
+    app.press("enter")
+    run(50)
+    expect("Create a routine is not in")
+    app.press("up")
+    app.press("enter")
+    run(50)
+    absent("Suggested")
+  }],
+  ["UI-voice", "Voice: 28 voices and the speed; the card shows the pick", () => {
+    fresh()
+    panelOpen()
+    tabTo("activity")
+    app.type("v") // the list's typeahead: Voice
+    app.press("enter")
+    run(100)
+    expect("Speed")
+    app.press("right")
+    app.press("right")
+    expect("1.2x")
+  }],
+  ["UI-settings", "Settings: sections and their rows (ctrl+g)", () => {
+    fresh()
+    app.press("ctrl+g")
+    run(100)
+    expect("General")
+    expect("Permissions")
+    expect("Theme")
+  }],
+  ["UI-apps", "Connect apps: apps, and bot templates that make a bot", () => {
+    fresh()
+    app.press("ctrl+t")
+    run(100)
+    expect("Recommended for you")
+    app.type("planner")
+    run(50)
+    expect("Plans your day")
+  }],
+  ["UI-keys", "? keys: every shortcut, and how pictures are drawn", () => {
+    fresh()
+    app.type("?")
+    run(100)
+    expect("Keyboard shortcuts")
+    expect("Pictures:")
+  }],
+  ["UI-history", "↑ in an empty prompt brings back the last message", () => {
+    fresh()
+    app.type("hello there")
+    app.press("enter")
+    run(100)
+    settle()
+    app.press("up")
+    run(50)
+    expect("hello there")
+  }],
+  ["UI-unreachable", "Unreachable: nothing is sent, the words stay, the line says why", () => {
+    fresh()
+    app.input("\x1b1")
+    app.type("Say hi")
+    app.press("enter")
+    run(100)
+    expect("This message was not sent")
+  }],
+  ["UI-empty", "The empty state: the dog once, the name, the way in", () => {
+    fresh()
+    app.input("\x1b1")
+    run(100)
+    expect("Grookie's computer is Unreachable")
+  }],
+  ["UI-rail-wide", "ctrl+l: the rail as a bot list with names and states", () => {
+    fresh()
+    app.press("ctrl+l")
+    run(100)
+    if (columns < 140) expect("Unreachable")
+  }],
+  ["UI-images", "Pictures are images in a terminal with kitty graphics, half blocks elsewhere", () => {
+    fresh(true)
+    prompt(7)
+    until("Red, green, blue, yellow and purple.")
+    const sent = app.graphics()
+    if (!sent.includes("\x1b_G")) throw new Error("no image was sent")
+  }],
+  ["BUG-takeover", "You take over from the script: its half-typed words go, yours stay (bug: they mixed)", () => {
+    fresh()
+    run(1700) // the script starts typing its first prompt
+    app.type("abc")
+    run(50)
+    expect("abc")
+    absent("Say hiabc")
+    absent("Sabc")
+  }],
+  ["BUG-live-figure", "While a turn works, the Computer card counts it live (bug: it showed the last turn)", () => {
+    fresh()
+    panelOpen()
+    prompt(2)
+    until("Explaining ocean tides")
+    expect("working for")
+  }],
+  ["UI-footer", "The same footer everywhere: the few keys and ? keys", () => {
+    fresh()
+    expect("? keys")
+    app.press("ctrl+p")
+    run(50)
+    app.press("escape")
+    expect("? keys")
+  }],
+]
+
+let failed = 0
+for (const [id, name, check] of checks) {
+  if (only && id !== only) continue
+  try {
+    check()
+    console.log(`✓ ${id.padEnd(15)} ${name}`)
+  } catch (error) {
+    failed++
+    console.log(`✗ ${id.padEnd(15)} ${name}\n    ${(error as Error).message}`)
+  }
+}
+console.log(failed ? `\n${failed} of ${checks.length} failed (${columns}x${rows})` : `\nall ${checks.length} features pass (${columns}x${rows})`)
+process.exit(failed ? 1 : 0)

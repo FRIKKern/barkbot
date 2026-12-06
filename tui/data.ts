@@ -450,6 +450,7 @@ export const SHORTCUTS: { group: string; rows: [string, string, string][] }[] = 
       ["", "/", "Commands, in a list under the input"],
       ["", "ctrl+p", "The oracle's recorded prompts"],
       ["", "ctrl+l", "The bots' rail, wider or narrower"],
+      ["", "ctrl+f", "Attach a file (the composer's +)"],
       ["", "ctrl+n", "New Bot"],
       ["", "ctrl+t", "Connect apps"],
       ["", "ctrl+x", "Stop a reply (J05: not in phase 1, decision 0012)"],
