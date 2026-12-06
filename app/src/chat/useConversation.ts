@@ -1,7 +1,8 @@
 // One conversation, live: history from Barkpark's stream, then the running turn.
 // Timing follows the oracle (QUALITY.md, feel budgets; Gate B replays its recorded turns): the
-// own bubble lands as the send goes (marked sending until Barkpark accepts it); a working line
-// (the mark alone, then what it is doing) shows while the run goes; a reply bubble lands whole
+// own bubble takes its place as the send goes (marked sending until Barkpark accepts it) and shows
+// when Barkpark accepts it, or sooner if a reply lands under it (Transcript.tsx landed); a working
+// line (the mark alone, then what it is doing) shows while the run goes; a reply bubble lands whole
 // when its text ends ("Typing…" while it is written); the line leaves once the turn ends.
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {answerApproval, answerQuestion, sendMessage, uploadAttachment, type AttachmentRef} from './api'

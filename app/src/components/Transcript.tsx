@@ -467,7 +467,17 @@ const timeOf = (iso: string): string | null => {
 // (routes/api/chat.$id.attachments.$aid.ts takes a name only when it is plainly safe).
 export const opened = (url: string | null, name: string) => (url ? `${url}?name=${encodeURIComponent(name)}` : null)
 
-export function Transcript({bot, startedAt, bubbles, working, error, picture, ask, onAnswer, onChoose, onRetry, lift = 0, of, place}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; error: ReactNode; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; lift?: number; of?: {botId: string; hostId: string}; place?: string}) {
+// The oracle draws your bubble when Barkpark takes the send (Gate B times it there, ±150 ms), so a
+// bubble still marked sending at the end of the conversation is held back. It keeps its place
+// (useConversation.ts), so a reply heard before the take shows it at once, above the reply.
+export function landed(all: Bubble[]): Bubble[] {
+  let i = all.length
+  while (i > 0 && all[i - 1].sending) i--
+  return i === all.length ? all : all.slice(0, i)
+}
+
+export function Transcript({bot, startedAt, bubbles: all, working, error, picture, ask, onAnswer, onChoose, onRetry, lift = 0, of, place}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; error: ReactNode; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; lift?: number; of?: {botId: string; hostId: string}; place?: string}) {
+  const bubbles = useMemo(() => landed(all), [all])
   const box = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   const below = Math.max(0, -lift)
