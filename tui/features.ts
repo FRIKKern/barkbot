@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs"
 import { createTestApp } from "tui"
 import { loadFrom, options, reset, saveTo } from "./barkbot.ts"
-import { BREEDS, bounds, drawDog, H as DOG_H, lookOf, paint, POSES as DOG_POSES, W as DOG_W } from "./dogs.ts"
+import { BREEDS, drawDog, EARS, H as DOG_H, lookOf, paint, POSES as DOG_POSES, SIZES, TAILS, W as DOG_W } from "./dogs.ts"
 
 const columns = Number(process.argv[2] ?? 120)
 const rows = Number(process.argv[3] ?? 40)
@@ -570,41 +570,36 @@ const checks: [string, string, () => void][] = [
     until("Explaining ocean tides")
     expect("working for")
   }],
-  ["ART-every-breed", "Every breed, in every pose and wag frame, barking or not, draws whole: body, legs, head, snout, eye, nose, ears and tail, inside the window, no holes, a tongue on the face, an eye you can see", () => {
+  ["ART-every-breed", "Every breed in its standard look, in every pose and wag frame, barking or not, draws whole: body, legs, head, snout, eye, nose, ears and tail, inside the window, no holes, a tongue on the face, an eye you can see", () => {
     const problems: string[] = []
     const lum = (p: number[]) => 0.3 * p[0]! + 0.59 * p[1]! + 0.11 * p[2]!
     for (const breed of BREEDS) {
       for (const pose of DOG_POSES) {
         for (const open of [false, true]) {
           for (const wag of [0, 1]) {
-            const at = `${breed.id} ${pose}${open ? " barking" : ""} wag ${wag}`
             const look = { ...lookOf(breed), pose }
             const g = drawDog(look, { wag, open })
-            const cells = g.flat()
-            const v = (x: number, y: number) => g[y]?.[x] ?? "."
-            const dog = (x: number, y: number) => v(x, y) !== "." && v(x, y) !== "a"
-            for (const part of ["B", "L", "H", "E", "e", "n", "T"]) if (!cells.includes(part)) problems.push(`${at}: no ${part}`)
-            if (!cells.includes("S") && breed.head !== "flat") problems.push(`${at}: no snout`)
-            const tongue = cells.filter((c) => c === "t").length
-            if (look.tongue && tongue !== 1) problems.push(`${at}: ${tongue} tongue stitches`)
-            const box = bounds(g)
-            if (box.x0 < 1 || box.x1 > DOG_W - 2 || box.y0 < 0) problems.push(`${at}: touches the grid's edge`)
-            if (box.x1 - box.x0 + 1 > 38 || box.y1 - box.y0 + 1 > 28) problems.push(`${at}: larger than the window`)
+            const at = `${breed.id} ${pose}${open ? " barking" : ""} wag ${wag}`
+            problems.push(...dogProblems(look, g, at))
+            if (!g.flat().includes("S") && breed.head !== "flat") problems.push(`${at}: no snout`)
+            // The eye stands out from the head round it.
             const painted = paint(look, g, "#121212")
-            for (let y = 0; y < DOG_H; y++) {
-              for (let x = 0; x < DOG_W; x++) {
-                // No blank cell inside the dog: a gap with the dog on all four sides is a hole.
-                if (v(x, y) === "." && dog(x - 1, y) && dog(x + 1, y) && dog(x, y - 1) && dog(x, y + 1)) problems.push(`${at}: a hole at ${x},${y}`)
-                // The tongue hangs from the face, never loose under it.
-                if (v(x, y) === "t" && !["S", "J", "H", "n", "m"].some((p) => [v(x - 1, y), v(x + 1, y), v(x, y - 1), v(x, y + 1)].includes(p))) problems.push(`${at}: the tongue is off the face`)
-                // The eye stands out from the head round it.
-                if (v(x, y) === "e" && x + 1 < DOG_W && v(x - 1, y) === "H" && Math.abs(lum(painted[y]![x]!) - lum(painted[y]![x - 1]!)) < 40) problems.push(`${at}: the eye can't be seen`)
-              }
-            }
+            for (let y = 0; y < DOG_H; y++) for (let x = 1; x < DOG_W; x++) if (g[y]![x] === "e" && g[y]![x - 1] === "H" && Math.abs(lum(painted[y]![x]!) - lum(painted[y]![x - 1]!)) < 40) problems.push(`${at}: the eye can't be seen`)
           }
         }
       }
     }
+    if (problems.length) throw new Error(`${problems.length} problems: ${[...new Set(problems)].slice(0, 8).join("; ")}`)
+  }],
+  ["ART-every-option", "Every breed with every ears, tail and size the creator offers, in every pose and wag frame, barking or not (306,720 drawings): whole, inside the window, no holes, one tongue on the face", () => {
+    const problems: string[] = []
+    let drawn = 0
+    for (const breed of BREEDS) for (const ears of EARS) for (const tail of TAILS) for (const size of SIZES) for (const pose of DOG_POSES) for (const open of [false, true]) for (const wag of [0, 1]) {
+      const look = { ...lookOf(breed), ears, tail, size, pose }
+      problems.push(...dogProblems(look, drawDog(look, { wag, open }), `${breed.id} ${ears} ${tail} ${size} ${pose}${open ? " barking" : ""} wag ${wag}`))
+      drawn++
+    }
+    if (drawn !== BREEDS.length * EARS.length * TAILS.length * SIZES.length * DOG_POSES.length * 4) throw new Error(`only ${drawn} drawn`)
     if (problems.length) throw new Error(`${problems.length} problems: ${[...new Set(problems)].slice(0, 8).join("; ")}`)
   }],
   ["UI-footer", "The same footer everywhere: the few keys and ? keys", () => {
@@ -616,6 +611,31 @@ const checks: [string, string, () => void][] = [
     expect("? keys")
   }],
 ]
+
+/** What is wrong with one drawn dog: a missing part, a tongue that isn't one stitch on the face, a hole,
+ *  a stitch on the grid's edge (the window is its inner 38 columns, all 28 rows), or too big a dog. */
+function dogProblems(look: { tongue: boolean }, g: string[][], at: string) {
+  const problems: string[] = []
+  const v = (x: number, y: number) => g[y]?.[x] ?? "."
+  const dog = (x: number, y: number) => v(x, y) !== "." && v(x, y) !== "a"
+  const seen = new Set<string>()
+  let tongues = 0
+  for (let y = 0; y < DOG_H; y++) {
+    for (let x = 0; x < DOG_W; x++) {
+      const c = v(x, y)
+      seen.add(c)
+      if (c !== "." && (x === 0 || x === DOG_W - 1 || y === 0)) problems.push(`${at}: touches the grid's edge at ${x},${y}`)
+      if (c === "." && dog(x - 1, y) && dog(x + 1, y) && dog(x, y - 1) && dog(x, y + 1)) problems.push(`${at}: a hole at ${x},${y}`)
+      if (c === "t") {
+        tongues++
+        if (![v(x - 1, y), v(x + 1, y), v(x, y - 1), v(x, y + 1)].some((p) => ["S", "J", "H", "n", "m"].includes(p))) problems.push(`${at}: the tongue is off the face`)
+      }
+    }
+  }
+  for (const part of ["B", "L", "H", "E", "e", "n", "T"]) if (!seen.has(part)) problems.push(`${at}: no ${part}`)
+  if (look.tongue && tongues !== 1) problems.push(`${at}: ${tongues} tongue stitches`)
+  return problems
+}
 
 let failed = 0
 for (const [id, name, check] of checks) {
