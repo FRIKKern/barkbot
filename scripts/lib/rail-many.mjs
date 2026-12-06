@@ -75,6 +75,45 @@ export async function railMany({ check, precondition, ev, wait, until, page, sho
     check('⌘9 picks Bot 7, whose tile was cut off at the list\'s foot, and its tile is scrolled fully into view',
       !inside(before, picked.list.top, picked.list.bottom) && picked.current?.startsWith('Bot 7') && inside(seven, picked.list.top, picked.list.bottom), { before, seven, list: picked.list, current: picked.current });
 
+    // DIAGNOSTIC: the pick again 20 times (⌘1 back to the Main Bot between), with a mutation log; failures printed.
+    {
+      const key = async (digit) => {
+        const d = { key: String(digit), code: `Digit${digit}`, windowsVirtualKeyCode: 48 + digit };
+        await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Meta', code: 'MetaLeft', windowsVirtualKeyCode: 91, modifiers: 4 });
+        await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...d, modifiers: 4 });
+        await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...d, modifiers: 4 });
+        await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Meta', code: 'MetaLeft', windowsVirtualKeyCode: 91, modifiers: 0 });
+      };
+      const res = [];
+      for (let k = 0; k < 20; k++) {
+        await key(1);
+        await until(async () => !(await look()).current?.startsWith('Bot 7'), 5000, 'off Bot 7').catch(() => {});
+        await ev(() => { document.querySelector('.rail-list').scrollTop = 0; });
+        await wait(150);
+        const pre = await look();
+        await ev(() => {
+          const list = document.querySelector('.rail-list'); const t0 = performance.now(); const log = (window.__railLog = []);
+          const snap = (why) => { const l = document.querySelector('.rail-list'); const t = [...document.querySelectorAll('.rail-list .rail-tile')].find((x) => x.getAttribute('aria-label').split(', ')[0] === 'Bot 7'); const lr = l?.getBoundingClientRect(), tr = t?.getBoundingClientRect(); log.push([why, Math.round(performance.now() - t0), l === list ? 'same' : 'new', l?.scrollTop, l?.scrollHeight, l?.clientHeight, lr && Math.round(lr.bottom * 10) / 10, tr && Math.round(tr.top * 10) / 10, t?.getAttribute('aria-current'), document.querySelector('.rail [aria-current="page"]')?.getAttribute('aria-label')?.split(', ')[0]]); };
+          const tick = () => { snap('f'); if (performance.now() - t0 < 2000) requestAnimationFrame(tick); };
+          requestAnimationFrame(tick); list.addEventListener('scroll', () => snap('scroll')); addEventListener('keydown', (e) => snap('keydown ' + e.key), true);
+          new MutationObserver((m) => snap('mut ' + m.map((x) => x.type + ':' + (x.target.className || x.target.nodeName) + (x.attributeName ? '@' + x.attributeName : '') + '+' + x.addedNodes.length + '-' + x.removedNodes.length).slice(0, 4).join(' '))).observe(list, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-current', 'class', 'style', 'hidden'] });
+          const st = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
+          Object.defineProperty(list, 'scrollTop', { configurable: true, get() { return st.get.call(this); }, set(v) { snap('set ' + Math.round(v * 10) / 10 + ' ' + (new Error().stack.split('\n')[2] || '').trim().slice(-40)); st.set.call(this, v); } });
+        });
+        await key(9);
+        await until(async () => (await look()).current?.startsWith('Bot 7'), 10000, 'Bot 7').catch(() => {});
+        await until(shown7, 3000, 'Bot 7 in view').catch(() => {});
+        const ok = await shown7();
+        const L = await ev(() => { const L = window.__railLog || []; return L.filter((e, i) => e[0] !== 'f' || i < 3 || JSON.stringify(e.slice(2)) !== JSON.stringify(L[i - 1]?.slice(2))).slice(0, 80); });
+        res.push(ok);
+        if (!ok) console.log('DIAG rail fail ' + k + ' pre=' + JSON.stringify({ current: pre.current, scroll: pre.scroll }) + ' log=' + JSON.stringify(L));
+        else if (k === 0) console.log('DIAG rail pass 0 log=' + JSON.stringify(L));
+      }
+      console.log('DIAG rail loop: ' + res.filter(Boolean).length + '/20 in view');
+      await key(9);
+      await until(async () => (await look()).current?.startsWith('Bot 7'), 10000, 'Bot 7').catch(() => {});
+    }
+
     // A layout that lands after the pick (gate-a once saw the list never scroll): the list is put back
     // at its top and the window made 20 shorter, which leaves Bot 7 cut off. As the open bot it comes
     // back fully into view. Before, the tile was scrolled into view once, on the pick, and stayed cut off.
