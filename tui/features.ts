@@ -170,6 +170,19 @@ const checks: [string, string, () => void][] = [
     run(100)
     expect("Stopped (demo")
   }],
+  ["BUG-stop-streaming", "Stop ends a reply that is still arriving, keeping what came (bug: it typed on)", () => {
+    fresh()
+    prompt(1)
+    until("About 228 GB")
+    app.press("ctrl+x")
+    run(3000)
+    absent("backup is off.")
+    expect("Stopped (demo")
+  }],
+  ["BUG-bad-state", "A broken state.json is ignored, not a crash (bug: any bad row crashed the start)", () => {
+    reset()
+    if (loadFrom("features.ts")) throw new Error("a file that is not state was loaded")
+  }],
   ["J06", "Close everything and come back: the conversation is there", () => {
     fresh()
     app.type("Say hi in one short sentence.")
@@ -224,6 +237,10 @@ const checks: [string, string, () => void][] = [
     const yellow = where("yellow.png")
     if (purple.y > yellow.y) throw new Error("not newest first")
     tabTo("library/")
+    app.type("purple")
+    run(50)
+    expect("purple.png")
+    absent("yellow.png")
     app.type("zz")
     expect("No matches for")
   }],

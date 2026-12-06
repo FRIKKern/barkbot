@@ -14,7 +14,7 @@
 // and dim in place of borders, and the supervision panel's craft for figures and charts. From Bark Code
 // only its knitted spinner, its state marks and a quiet key line. `--look code` runs the Bark Code pass.
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
-import { pathToFileURL } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
 import {
   type AppOptions,
   center,
@@ -430,6 +430,7 @@ function land(b: Bot, words: string, last: boolean, streamed = false) {
   b.label = null
   b.working = false
   b.status = COPY.replied(b.name)
+  persist()
   if (b.id !== state.active) b.unread = true
   const run = b.run
   if (run) {
@@ -487,6 +488,14 @@ function answer(b: Bot, value: string) {
 /** ctrl+x. Not the oracle's (J05 is out of phase 1, decision 0012); Barkpark's interrupt is real. */
 function stop(b: Bot) {
   if (!b.run && !b.sending) return false
+  for (const row of b.rows) {
+    if (row.t === "assistant" && row.from !== undefined && row.to !== undefined && now < row.to) {
+      const share = Math.max(0, Math.min(1, (now - row.from) / Math.max(1, row.to - row.from)))
+      const cut = row.text.lastIndexOf(" ", Math.floor(row.text.length * share))
+      row.text = row.text.slice(0, Math.max(0, cut)) + "…"
+      row.to = now
+    }
+  }
   b.run = null
   b.sending = false
   b.label = null
@@ -1737,6 +1746,7 @@ function openBot(id: string) {
   state.rail = id
   state.reveal = -1
   state.query = ""
+  state.attach = []
   bot(id).unread = false
   state.nameDraft = null
 }
@@ -2709,6 +2719,17 @@ export const options: AppOptions = { view, keys, theme, mouse: true, fps: 30 }
 // J06: close everything and come back, and the conversation is there. The demo keeps each bot's
 // conversation and settings in a file beside it (state.json), written as it quits and read as it starts;
 // `--fresh` starts from the recorded conversation again. Nothing leaves this machine.
+let persistPath = ""
+/** Keeps the conversation, when the demo runs for real (never in the checks). */
+function persist() {
+  if (!persistPath) return
+  try {
+    saveTo(persistPath)
+  } catch {
+    // A read-only folder keeps nothing; the demo still runs.
+  }
+}
+
 export function saveTo(path: string) {
   const kept = bots.map((b) => ({
     id: b.id,
@@ -2734,10 +2755,17 @@ export function loadFrom(path: string) {
   try {
     const data = JSON.parse(readFileSync(path, "utf8"))
     if (data.version !== 1 || !Array.isArray(data.bots)) return false
-    bots = data.bots.map((k: Partial<Bot> & { id: string; name: string }) => makeBot(k.id, k.name, { ...k, main: k.main || undefined }))
+    const kinds = new Set(["time", "system", "file", "pictures", "user", "assistant", "answered", "decided"])
+    const restored = data.bots
+      .filter((k: unknown): k is Partial<Bot> & { id: string; name: string } => !!k && typeof (k as Bot).id === "string" && typeof (k as Bot).name === "string")
+      .map((k: Partial<Bot> & { id: string; name: string }) => {
+        const rows = (Array.isArray(k.rows) ? k.rows : []).filter((r: unknown) => !!r && kinds.has((r as Row).t))
+        return makeBot(k.id, k.name, { ...k, rows, turns: Array.isArray(k.turns) ? k.turns : [], sentHistory: Array.isArray(k.sentHistory) ? k.sentHistory : [], main: k.main || undefined })
+      })
+    if (!restored.length) return false
+    bots = restored
     state.active = bots.some((b) => b.id === data.active) ? data.active : (bots[0]?.id ?? "oracle")
     state.script = Number(data.script) || 0
-    state.manual = true
     return true
   } catch {
     return false
@@ -2784,16 +2812,13 @@ let forceGraphics = false
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (!process.argv.includes("--look")) forceGraphics = await probeGraphics()
-  const kept = new URL("./state.json", import.meta.url).pathname
+  const kept = fileURLToPath(new URL("./state.json", import.meta.url))
   if (!process.argv.includes("--look")) {
     if (!process.argv.includes("--fresh")) loadFrom(kept)
-    process.on("exit", () => {
-      try {
-        saveTo(kept)
-      } catch {
-        // A read-only folder keeps nothing; the demo still runs.
-      }
-    })
+    persistPath = kept
+    process.on("exit", () => persist())
+    // Closing the window sends a hang-up; quit cleanly so the exit handler keeps the conversation.
+    for (const signal of ["SIGHUP", "SIGTERM"] as const) process.on(signal, () => process.exit(0))
   }
   // `--look code` runs the Bark Code pass (barkbot-code.ts) and `--look v4` the fourth (barkbot-v4.ts), to compare.
   const at = process.argv.indexOf("--look")
