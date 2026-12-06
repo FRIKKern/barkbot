@@ -584,6 +584,7 @@ const checks: [string, string, () => void][] = [
             if (!g.flat().includes("S") && breed.head !== "flat") problems.push(`${at}: no snout`)
             // The eye stands out from the head round it.
             const painted = paint(look, g, "#121212")
+            if (painted.flat().some((c) => c.some((n) => !Number.isInteger(n) || n < 0 || n > 255))) problems.push(`${at}: a colour out of range`)
             for (let y = 0; y < DOG_H; y++) for (let x = 1; x < DOG_W; x++) if (g[y]![x] === "e" && g[y]![x - 1] === "H" && Math.abs(lum(painted[y]![x]!) - lum(painted[y]![x - 1]!)) < 40) problems.push(`${at}: the eye can't be seen`)
           }
         }
@@ -591,7 +592,7 @@ const checks: [string, string, () => void][] = [
     }
     if (problems.length) throw new Error(`${problems.length} problems: ${[...new Set(problems)].slice(0, 8).join("; ")}`)
   }],
-  ["ART-every-option", "Every breed with every ears, tail and size the creator offers, in every pose and wag frame, barking or not (306,720 drawings): whole, inside the window, no holes, one tongue on the face", () => {
+  ["ART-every-option", "Every breed with every ears, tail and size the creator offers, in every pose and wag frame, barking or not (306,720 drawings): whole, no stitch off or on the grid's edge, no enclosed gap of any size, one tongue on the face", () => {
     const problems: string[] = []
     let drawn = 0
     for (const breed of BREEDS) for (const ears of EARS) for (const tail of TAILS) for (const size of SIZES) for (const pose of DOG_POSES) for (const open of [false, true]) for (const wag of [0, 1]) {
@@ -614,8 +615,22 @@ const checks: [string, string, () => void][] = [
 
 /** What is wrong with one drawn dog: a missing part, a tongue that isn't one stitch on the face, a hole,
  *  a stitch on the grid's edge (the window is its inner 38 columns, all 28 rows), or too big a dog. */
-function dogProblems(look: { tongue: boolean }, g: string[][], at: string) {
+function dogProblems(look: { tongue: boolean }, g: string[][] & { meta?: { clipped: number } }, at: string) {
   const problems: string[] = []
+  if (g.meta?.clipped) problems.push(`${at}: ${g.meta.clipped} stitches fell off the grid`)
+  // Every empty stitch must reach the grid's edge through empty stitches: no hole of any size.
+  const open = g.map((row) => row.map(() => false))
+  const queue: [number, number][] = []
+  for (let y = 0; y < DOG_H; y++) for (let x = 0; x < DOG_W; x++) if ((x === 0 || y === 0 || x === DOG_W - 1 || y === DOG_H - 1) && (g[y]![x] === "." || g[y]![x] === "a")) (open[y]![x] = true), queue.push([x, y])
+  while (queue.length) {
+    const [qx, qy] = queue.pop()!
+    for (const [nx, ny] of [[qx - 1, qy], [qx + 1, qy], [qx, qy - 1], [qx, qy + 1]] as const) {
+      if (nx < 0 || ny < 0 || nx >= DOG_W || ny >= DOG_H || open[ny]![nx] || (g[ny]![nx] !== "." && g[ny]![nx] !== "a")) continue
+      open[ny]![nx] = true
+      queue.push([nx, ny])
+    }
+  }
+  for (let y = 0; y < DOG_H; y++) for (let x = 0; x < DOG_W; x++) if (g[y]![x] === "." && !open[y]![x]) problems.push(`${at}: an enclosed gap at ${x},${y}`)
   const v = (x: number, y: number) => g[y]?.[x] ?? "."
   const dog = (x: number, y: number) => v(x, y) !== "." && v(x, y) !== "a"
   const seen = new Set<string>()
@@ -625,7 +640,6 @@ function dogProblems(look: { tongue: boolean }, g: string[][], at: string) {
       const c = v(x, y)
       seen.add(c)
       if (c !== "." && (x === 0 || x === DOG_W - 1 || y === 0)) problems.push(`${at}: touches the grid's edge at ${x},${y}`)
-      if (c === "." && dog(x - 1, y) && dog(x + 1, y) && dog(x, y - 1) && dog(x, y + 1)) problems.push(`${at}: a hole at ${x},${y}`)
       if (c === "t") {
         tongues++
         if (![v(x - 1, y), v(x + 1, y), v(x, y - 1), v(x, y + 1)].some((p) => ["S", "J", "H", "n", "m"].includes(p))) problems.push(`${at}: the tongue is off the face`)

@@ -9,6 +9,12 @@ const pose = (process.argv[2] ?? "stand") as Pose
 // `node artsheet.ts stand pug,boxer out.png` draws only those breeds, for a closer look.
 const only = process.argv[3]?.split(",")
 const SHOWN = only ? BREEDS.filter((breed) => only.includes(breed.id)) : BREEDS
+const unknown = only?.filter((id) => !BREEDS.some((breed) => breed.id === id)) ?? []
+if (unknown.length || (only && !process.argv[4])) {
+  // A close look never overwrites the committed sheets: it needs known breeds and its own output path.
+  console.error(unknown.length ? `unknown breeds: ${unknown.join(", ")}` : "give an output path for a close look: node artsheet.ts <pose> <ids> <out.png>")
+  process.exit(1)
+}
 const WIN_W = 38
 const WIN_H = 28
 const SCALE = 4

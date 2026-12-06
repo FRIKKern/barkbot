@@ -266,6 +266,8 @@ export interface Meta {
   bottom: number
   ground: number
   tailCells: [number, number][]
+  /** Stitches that fell off the grid while drawing: always 0. */
+  clipped: number
 }
 
 /** A dog as stitches: each cell a part (B body, L leg, N neck, H head, S snout, J jowl, E ear, T tail,
@@ -285,8 +287,11 @@ export function drawDog(look: Look, frame: Frame = { wag: 0, open: false }): str
   const muzzle = Math.min(bd.muzzle, head - 2)
   const bone = look.size === "toy" ? 1 : bd.bone
   const g = Array.from({ length: H }, () => Array.from({ length: W }, () => ".")) as string[][] & { meta: Meta }
+  // A stitch that would land off the grid is counted, so a check can prove none ever does.
+  let clipped = 0
   const set = (x: number, y: number, v: string) => {
     if (x >= 0 && y >= 0 && x < W && y < H) g[y]![x] = v
+    else clipped++
   }
   const get = (x: number, y: number) => (x >= 0 && y >= 0 && x < W && y < H ? g[y]![x]! : "")
   const fill = (x0: number, y0: number, x1: number, y1: number, v: string) => {
@@ -442,7 +447,9 @@ export function drawDog(look: Look, frame: Frame = { wag: 0, open: false }): str
   const ty = backRear
   const wag = frame.wag ? 1 : 0
   const tailCells: [number, number][] = []
-  const tset = (x: number, y: number) => {
+  // A long tail on a sitting dog lies along the ground rather than through it.
+  const tset = (x: number, ty: number) => {
+    const y = Math.min(ty, ground)
     set(x, y, "T")
     tailCells.push([x, y])
   }
@@ -587,6 +594,35 @@ export function drawDog(look: Look, frame: Frame = { wag: 0, open: false }): str
       set(x, y, around.some((v) => v === "S" || v === "J") ? "m" : (solid.find((v) => v !== "T" && v !== "L") ?? solid[0] ?? "B"))
     }
   }
+  // A larger gap the dog closes in on every side is filled too, from its edges in, with what borders it;
+  // again after the tongue, which can close one.
+  const closeGaps = () => {
+    const open = Array.from({ length: H }, () => Array.from({ length: W }, () => false))
+    const queue: [number, number][] = []
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if ((x === 0 || y === 0 || x === W - 1 || y === H - 1) && (get(x, y) === "." || get(x, y) === "a")) (open[y]![x] = true), queue.push([x, y])
+    while (queue.length) {
+      const [qx, qy] = queue.pop()!
+      for (const [nx, ny] of [[qx - 1, qy], [qx + 1, qy], [qx, qy - 1], [qx, qy + 1]] as const) {
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H || open[ny]![nx] || (get(nx, ny) !== "." && get(nx, ny) !== "a")) continue
+        open[ny]![nx] = true
+        queue.push([nx, ny])
+      }
+    }
+    for (let pass = 0; pass < W; pass++) {
+      let changed = false
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          if (get(x, y) !== "." || open[y]![x]) continue
+          const solid = [get(x - 1, y), get(x + 1, y), get(x, y - 1), get(x, y + 1)].filter((v) => /[A-Z]/.test(v))
+          if (!solid.length) continue
+          set(x, y, solid.find((v) => v !== "T" && v !== "L" && v !== "K") ?? solid[0]!)
+          changed = true
+        }
+      }
+      if (!changed) break
+    }
+  }
+  closeGaps()
   if (look.tongue) {
     // The tongue hangs from the mouth: its usual place, or the first open stitch under the face in its column.
     const tx = sx0 + Math.max(0, snout - 2)
@@ -599,8 +635,9 @@ export function drawDog(look: Look, frame: Frame = { wag: 0, open: false }): str
     }
     set(tx, ty, "t")
   }
+  closeGaps()
 
-  g.meta = { hx0, hy0, head, sx0, snout, muzzle, bx0, x1, top: Math.min(backRear, backFront), bottom: Math.max(bottomRear, bottomFront), ground, tailCells }
+  g.meta = { hx0, hy0, head, sx0, snout, muzzle, bx0, x1, top: Math.min(backRear, backFront), bottom: Math.max(bottomRear, bottomFront), ground, tailCells, clipped }
   return g
 }
 
@@ -720,7 +757,8 @@ export function paint(look: Look, g: string[][] & { meta?: Meta }, ground: strin
       // A dark coat catches the light along its top line, so a black dog keeps its shape on a dark ground.
       // A stand-off coat's ruff and fringe catch the light: a shade paler than the coat.
       if (v === "F" && breed.coat === "puff") colour = [Math.min(255, Math.round(colour[0] * 1.12 + 10)), Math.min(255, Math.round(colour[1] * 1.12 + 10)), Math.min(255, Math.round(colour[2] * 1.12 + 10))]
-      if (far) colour = [Math.round(colour[0] * 0.72), Math.round(colour[1] * 0.72), Math.round(colour[2] * 0.72)]
+      // The far legs a shade darker; where the leg is dark already and darker would vanish, a shade lighter.
+      if (far) colour = lum(colour) < 80 ? [colour[0] + 24, colour[1] + 22, colour[2] + 20] : [Math.round(colour[0] * 0.72), Math.round(colour[1] * 0.72), Math.round(colour[2] * 0.72)]
       if (lum(a) < 80 && lum(colour) < 80 && !filled(x, y - 1)) colour = [Math.min(255, colour[0] + 45), Math.min(255, colour[1] + 43), Math.min(255, colour[2] + 40)]
       return colour
     }),
