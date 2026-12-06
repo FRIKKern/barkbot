@@ -3,18 +3,27 @@
 // (or shots/breeds-sheet-<pose>.png). No dependency: the PNG is written here with node:zlib.
 import { writeFileSync } from "node:fs"
 import { deflateSync } from "node:zlib"
-import { BREEDS, bounds, drawDog, H, lookOf, paint, type Pose } from "./dogs.ts"
+import { BREEDS, drawDog, H, lookOf, paint, type Pose, W } from "./dogs.ts"
 
 const pose = (process.argv[2] ?? "stand") as Pose
+// `node artsheet.ts stand pug,boxer out.png` draws only those breeds, for a closer look.
+const only = process.argv[3]?.split(",")
+const SHOWN = only ? BREEDS.filter((breed) => only.includes(breed.id)) : BREEDS
+const unknown = only?.filter((id) => !BREEDS.some((breed) => breed.id === id)) ?? []
+if (unknown.length || (only && !process.argv[4])) {
+  // A close look never overwrites the committed sheets: it needs known breeds and its own output path.
+  console.error(unknown.length ? `unknown breeds: ${unknown.join(", ")}` : "give an output path for a close look: node artsheet.ts <pose> <ids> <out.png>")
+  process.exit(1)
+}
 const WIN_W = 38
 const WIN_H = 28
 const SCALE = 4
-const LABEL = 22
+const LABEL = 30
 const COLS = 8
 const TILE_W = WIN_W * SCALE
 const TILE_H = WIN_H * SCALE + LABEL
 const PAD = 8
-const rows = Math.ceil(BREEDS.length / COLS)
+const rows = Math.ceil(SHOWN.length / COLS)
 const width = COLS * (TILE_W + PAD) + PAD
 const height = rows * (TILE_H + PAD) + PAD + 30
 const img = new Uint8Array(width * height * 3)
@@ -51,22 +60,20 @@ function label(x: number, y: number, s: string, c: [number, number, number], max
 }
 
 label(PAD, 10, `BARKBOT TUI BREEDS (${BREEDS.length}), ${pose}, BY FCI GROUP`, [245, 245, 245], width)
-BREEDS.forEach((breed, i) => {
+SHOWN.forEach((breed, i) => {
   const tx = PAD + (i % COLS) * (TILE_W + PAD)
   const ty = 30 + PAD + Math.floor(i / COLS) * (TILE_H + PAD)
   const look = { ...lookOf(breed), pose }
   const g = drawDog(look, { wag: 0, open: pose === "bark" })
-  const box = bounds(drawDog(look, { wag: 0, open: true }))
-  const cx = Math.round((box.x0 + box.x1) / 2)
   const painted = paint(look, g, "#1b1b1b")
   for (let y = 0; y < WIN_H; y++) {
     for (let x = 0; x < WIN_W; x++) {
-      const p = painted[H - WIN_H + y]?.[cx - WIN_W / 2 + x] ?? ([27, 27, 27] as [number, number, number])
+      const p = painted[H - WIN_H + y]?.[(W - WIN_W) / 2 + x] ?? ([27, 27, 27] as [number, number, number])
       fillRect(tx + x * SCALE, ty + y * SCALE, SCALE, SCALE, p)
     }
   }
-  label(tx + 2, ty + WIN_H * SCALE + 4, breed.name, [235, 235, 235], TILE_W - 2)
-  label(tx + 2, ty + WIN_H * SCALE + 14, breed.group.split(" ")[0] ?? "", [120, 120, 120], TILE_W - 2)
+  label(tx + 2, ty + WIN_H * SCALE + 5, breed.name, [235, 235, 235], TILE_W - 2)
+  label(tx + 2, ty + WIN_H * SCALE + 18, (breed.group.split(" ")[0] ?? "").replace(/,$/, ""), [120, 120, 120], TILE_W - 2)
 })
 
 // PNG: signature, IHDR, IDAT (filter 0 each row), IEND.
@@ -99,6 +106,6 @@ for (let y = 0; y < height; y++) {
   Buffer.from(img.buffer, y * width * 3, width * 3).copy(raw, y * (width * 3 + 1) + 1)
 }
 const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))])
-const out = pose === "stand" ? "shots/breeds-sheet.png" : `shots/breeds-sheet-${pose}.png`
+const out = process.argv[4] ?? (pose === "stand" ? "shots/breeds-sheet.png" : `shots/breeds-sheet-${pose}.png`)
 writeFileSync(out, png)
-console.log(`${out}: ${BREEDS.length} breeds, ${width}x${height}`)
+console.log(`${out}: ${SHOWN.length} breeds, ${width}x${height}`)

@@ -12,7 +12,7 @@
 
 export type Ears = "prick" | "bat" | "drop" | "long" | "folded" | "rose"
 export type Tail = "curl" | "sickle" | "straight" | "saber" | "docked" | "plume" | "otter" | "whip" | "pom"
-export type Coat = "smooth" | "wire" | "long" | "curly" | "fluffy" | "corded" | "lion"
+export type Coat = "smooth" | "wire" | "long" | "curly" | "fluffy" | "corded" | "lion" | "floor" | "puff"
 export type Size = "toy" | "small" | "medium" | "large" | "giant"
 export type Pose = "stand" | "sit" | "bark" | "play"
 export type Marking = "solid" | "patches" | "saddle" | "merle" | "brindle" | "spots" | "tuxedo" | "mask" | "underside"
@@ -36,6 +36,8 @@ export interface Build {
   keel: number
   /** Leg thickness, 1 or 2. */
   bone: number
+  /** How low the head is carried: 0 high on the neck, 1, 2 level with the back (retrievers, pointers). */
+  carry: number
 }
 
 export interface Breed {
@@ -51,6 +53,8 @@ export interface Breed {
   colours: [string, string, string]
   marking: Marking
   extras: Extra[]
+  /** The tongue's colour, when the standard says it isn't pink: the Chow's blue-black. */
+  tongue?: string
 }
 
 export const COAT_COLOURS: [string, string][] = [
@@ -88,6 +92,7 @@ interface Spec {
   colours: [string, string?, string?]
   marking?: Marking
   extras?: Extra[]
+  tongue?: string
 }
 
 function b(id: string, name: string, group: string, s: Spec): Breed {
@@ -106,6 +111,7 @@ function b(id: string, name: string, group: string, s: Spec): Breed {
     colours: [c(one), c(two ?? one), c(three ?? (s.extras?.includes("ears") && !s.extras.includes("darkmask") ? (two ?? one) : "Black"))],
     marking: s.marking ?? "solid",
     extras: s.extras ?? [],
+    ...(s.tongue ? { tongue: s.tongue } : {}),
   }
 }
 
@@ -145,10 +151,10 @@ export const BREEDS: Breed[] = [
   b("saint-bernard", "Saint Bernard", G2, { ears: "drop", tail: "saber", coat: "fluffy", size: "giant", head: "blocky", build: { depth: 9, bone: 2, muzzle: 3, snout: 3, head: 7, leg: 7 }, colours: ["Red", "White", "Black"], marking: "patches", extras: ["blaze", "muzzle", "collar", "chest", "socks", "tailtip", "darkmask"] }),
   b("newfoundland", "Newfoundland", G2, { ears: "drop", tail: "saber", coat: "fluffy", size: "giant", head: "blocky", build: { depth: 8, bone: 2, muzzle: 3 }, colours: ["Black"] }),
   b("miniature-schnauzer", "Miniature Schnauzer", G2, { ears: "folded", tail: "docked", coat: "wire", size: "small", head: "blocky", build: { body: 12, snout: 4, muzzle: 3 }, colours: ["Silver", "Black", "White"], marking: "saddle", extras: ["points"] }),
-  b("bulldog", "Bulldog", G2, { ears: "rose", tail: "docked", size: "medium", head: "flat", build: { leg: 4, depth: 8, bone: 2, snout: 1, muzzle: 3, body: 13, keel: 1 }, colours: ["White", "Fawn"], marking: "patches", extras: ["darkmask"] }),
+  b("bulldog", "Bulldog", G2, { ears: "rose", tail: "docked", size: "medium", head: "flat", build: { leg: 4, depth: 8, bone: 2, head: 7, snout: 1, muzzle: 3, body: 13, keel: 1 }, colours: ["White", "Fawn"], marking: "patches", extras: ["darkmask"] }),
   // 3 Terriers
   b("jack-russell", "Jack Russell Terrier", G3, { ears: "folded", tail: "straight", size: "small", build: { body: 12 }, colours: ["White", "Tan"], extras: ["ears"] }),
-  b("yorkshire-terrier", "Yorkshire Terrier", G3, { ears: "prick", tail: "straight", coat: "long", size: "toy", head: "domed", build: { body: 12, leg: 6 }, colours: ["Gold", "Blue grey"], marking: "saddle" }),
+  b("yorkshire-terrier", "Yorkshire Terrier", G3, { ears: "prick", tail: "straight", coat: "floor", size: "toy", head: "domed", build: { body: 12, leg: 5 }, colours: ["Blue grey", "Gold", "Gold"], extras: ["face", "ears", "socks"] }),
   b("westie", "West Highland White Terrier", G3, { ears: "prick", tail: "straight", coat: "wire", size: "small", build: { leg: 4, body: 13, muzzle: 3 }, colours: ["White"] }),
   b("scottish-terrier", "Scottish Terrier", G3, { ears: "prick", tail: "straight", coat: "wire", size: "small", head: "wedge", build: { leg: 3, body: 15, depth: 6, snout: 5, muzzle: 3 }, colours: ["Black"] }),
   b("bull-terrier", "Bull Terrier", G3, { ears: "prick", tail: "whip", size: "medium", head: "wedge", build: { snout: 5, muzzle: 3, bone: 2 }, colours: ["White", "Red"], extras: ["ears"] }),
@@ -163,26 +169,26 @@ export const BREEDS: Breed[] = [
   b("alaskan-malamute", "Alaskan Malamute", G5, { ears: "prick", tail: "curl", coat: "fluffy", size: "large", head: "blocky", build: { depth: 7, bone: 2 }, colours: ["Silver", "White"], marking: "underside", extras: ["face", "socks"] }),
   b("shiba-inu", "Shiba Inu", G5, { ears: "prick", tail: "curl", size: "small", head: "wedge", build: { body: 12 }, colours: ["Red", "Cream"], marking: "underside", extras: ["muzzle", "chest"] }),
   b("akita", "Akita", G5, { ears: "prick", tail: "curl", coat: "fluffy", size: "large", head: "blocky", build: { depth: 7, muzzle: 3 }, colours: ["Red", "White"], marking: "underside", extras: ["muzzle", "chest"] }),
-  b("pomeranian", "Pomeranian", G5, { ears: "prick", tail: "plume", coat: "fluffy", size: "toy", head: "domed", build: { body: 10, snout: 2, leg: 5 }, colours: ["Apricot"] }),
+  b("pomeranian", "Pomeranian", G5, { ears: "prick", tail: "plume", coat: "puff", size: "toy", head: "wedge", build: { body: 9, snout: 2, leg: 3, depth: 8, head: 7 }, colours: ["Apricot"] }),
   b("samoyed", "Samoyed", G5, { ears: "prick", tail: "curl", coat: "fluffy", size: "large", head: "wedge", colours: ["White"] }),
   b("norwegian-elkhound", "Norwegian Elkhound", G5, { ears: "prick", tail: "curl", coat: "fluffy", size: "medium", head: "wedge", build: { body: 13 }, colours: ["Silver", "Black"], marking: "saddle", extras: ["darkmask"] }),
   b("basenji", "Basenji", G5, { ears: "bat", tail: "curl", size: "small", head: "wedge", build: { leg: 7, body: 12, tuck: 1 }, colours: ["Red", "White"], extras: ["chest", "socks", "tailtip", "blaze"] }),
-  b("chow-chow", "Chow Chow", G5, { ears: "prick", tail: "curl", coat: "fluffy", size: "medium", head: "flat", build: { snout: 2, muzzle: 3, depth: 7 }, colours: ["Red"] }),
+  b("chow-chow", "Chow Chow", G5, { ears: "prick", tail: "curl", coat: "puff", size: "medium", head: "flat", build: { snout: 2, muzzle: 3, depth: 7, leg: 5, bone: 2, body: 12, head: 7 }, colours: ["Red"], tongue: "#2e3350" }),
   // 6 Scent hounds
   b("beagle", "Beagle", G6, { ears: "long", tail: "sickle", size: "small", build: { body: 13 }, colours: ["Tan", "White", "Black"], marking: "saddle", extras: ["saddle3", "blaze", "muzzle", "chest", "socks", "tailtip"] }),
   b("basset-hound", "Basset Hound", G6, { ears: "long", tail: "saber", size: "medium", head: "blocky", build: { leg: 3, body: 19, depth: 7, bone: 2, muzzle: 3, keel: 1 }, colours: ["Tan", "White", "Black"], marking: "patches", extras: ["blaze", "muzzle", "chest", "socks", "tailtip"] }),
   b("bloodhound", "Bloodhound", G6, { ears: "long", tail: "saber", size: "large", head: "blocky", build: { depth: 7, muzzle: 3, snout: 5 }, colours: ["Red", "Black"], marking: "saddle" }),
-  b("dalmatian", "Dalmatian", G6, { ears: "drop", tail: "whip", size: "large", colours: ["White", "Black"], marking: "spots" }),
-  b("rhodesian-ridgeback", "Rhodesian Ridgeback", G6, { ears: "drop", tail: "saber", size: "large", build: { leg: 9 }, colours: ["Fawn", "Red"], extras: ["darkmask"] }),
+  b("dalmatian", "Dalmatian", G6, { ears: "drop", tail: "whip", size: "large", build: { depth: 7, keel: 1, carry: 1 }, colours: ["White", "Black"], marking: "spots" }),
+  b("rhodesian-ridgeback", "Rhodesian Ridgeback", G6, { ears: "drop", tail: "saber", size: "large", build: { leg: 8, depth: 7, keel: 1, carry: 1 }, colours: ["Fawn", "Red"], extras: ["darkmask"] }),
   // 7 Pointing dogs
-  b("german-shorthaired-pointer", "German Shorthaired Pointer", G7, { ears: "drop", tail: "docked", size: "large", head: "wedge", build: { leg: 9, snout: 5, tuck: 1 }, colours: ["White", "Liver"], marking: "spots", extras: ["face", "ears"] }),
-  b("irish-setter", "Irish Setter", G7, { ears: "long", tail: "plume", coat: "long", size: "large", head: "wedge", build: { leg: 9, snout: 5, muzzle: 2 }, colours: ["Red"] }),
-  b("weimaraner", "Weimaraner", G7, { ears: "drop", tail: "docked", size: "large", head: "wedge", build: { leg: 9, tuck: 1 }, colours: ["Silver"] }),
-  b("vizsla", "Vizsla", G7, { ears: "drop", tail: "whip", size: "large", head: "wedge", build: { leg: 9, tuck: 1 }, colours: ["Rust"] }),
-  b("english-pointer", "English Pointer", G7, { ears: "drop", tail: "whip", size: "large", head: "wedge", build: { leg: 9, neck: 3, tuck: 1 }, colours: ["White", "Liver"], marking: "patches", extras: ["face", "ears"] }),
+  b("german-shorthaired-pointer", "German Shorthaired Pointer", G7, { ears: "drop", tail: "docked", size: "large", head: "wedge", build: { leg: 7, depth: 7, keel: 1, snout: 5, tuck: 1, carry: 2 }, colours: ["White", "Liver"], marking: "spots", extras: ["face", "ears"] }),
+  b("irish-setter", "Irish Setter", G7, { ears: "long", tail: "plume", coat: "long", size: "large", head: "wedge", build: { leg: 7, depth: 7, keel: 1, snout: 5, muzzle: 2, carry: 2 }, colours: ["Red"] }),
+  b("weimaraner", "Weimaraner", G7, { ears: "drop", tail: "docked", size: "large", head: "wedge", build: { leg: 7, depth: 7, keel: 1, tuck: 1, carry: 2 }, colours: ["Silver"] }),
+  b("vizsla", "Vizsla", G7, { ears: "drop", tail: "whip", size: "large", head: "wedge", build: { leg: 7, depth: 7, keel: 1, tuck: 1, carry: 2 }, colours: ["Rust"] }),
+  b("english-pointer", "English Pointer", G7, { ears: "drop", tail: "whip", size: "large", head: "wedge", build: { leg: 7, depth: 7, keel: 1, tuck: 1, carry: 2 }, colours: ["White", "Liver"], marking: "patches", extras: ["face", "ears"] }),
   // 8 Retrievers, flushing and water dogs
-  b("labrador", "Labrador Retriever", G8, { ears: "drop", tail: "otter", size: "large", head: "blocky", build: { depth: 7 }, colours: ["Gold"] }),
-  b("golden-retriever", "Golden Retriever", G8, { ears: "drop", tail: "plume", coat: "long", size: "large", colours: ["Gold", "Cream"], extras: ["chest"] }),
+  b("labrador", "Labrador Retriever", G8, { ears: "drop", tail: "otter", size: "large", head: "blocky", build: { leg: 6, depth: 8, keel: 1, neck: 1, bone: 2, body: 15, carry: 2 }, colours: ["Gold"] }),
+  b("golden-retriever", "Golden Retriever", G8, { ears: "drop", tail: "plume", coat: "long", size: "large", build: { leg: 6, depth: 8, keel: 1, neck: 1, carry: 2 }, colours: ["Gold", "Cream"], extras: ["chest"] }),
   b("cocker-spaniel", "Cocker Spaniel", G8, { ears: "long", tail: "docked", coat: "long", size: "small", head: "domed", build: { body: 12, snout: 3 }, colours: ["Gold"] }),
   b("springer-spaniel", "English Springer Spaniel", G8, { ears: "long", tail: "docked", coat: "long", size: "medium", colours: ["Liver", "White"], marking: "patches", extras: ["blaze", "muzzle", "collar", "chest", "socks"] }),
   b("portuguese-water-dog", "Portuguese Water Dog", G8, { ears: "drop", tail: "pom", coat: "lion", size: "medium", head: "blocky", colours: ["Black", "White"], extras: ["muzzle", "chest"] }),
@@ -190,12 +196,12 @@ export const BREEDS: Breed[] = [
   // 9 Companion and toy dogs
   b("poodle", "Poodle", G9, { ears: "long", tail: "pom", coat: "lion", size: "large", head: "wedge", build: { leg: 8, snout: 5, muzzle: 1, neck: 3 }, colours: ["White"] }),
   b("bichon-frise", "Bichon Frisé", G9, { ears: "drop", tail: "plume", coat: "curly", size: "small", head: "domed", build: { body: 11, snout: 2 }, colours: ["White"] }),
-  b("shih-tzu", "Shih Tzu", G9, { ears: "long", tail: "plume", coat: "long", size: "toy", head: "flat", build: { leg: 4, body: 12, snout: 1 }, colours: ["Gold", "White"], extras: ["blaze", "muzzle", "chest", "tailtip"] }),
-  b("pug", "Pug", G9, { ears: "rose", tail: "curl", size: "small", head: "flat", build: { body: 11, depth: 6, snout: 1, muzzle: 3, bone: 2 }, colours: ["Fawn", "Black"], extras: ["darkmask", "ears"] }),
-  b("french-bulldog", "French Bulldog", G9, { ears: "bat", tail: "docked", size: "small", head: "flat", build: { leg: 4, body: 11, depth: 6, snout: 1, muzzle: 3, bone: 2 }, colours: ["Fawn", "White", "Black"], extras: ["darkmask", "chest"] }),
+  b("shih-tzu", "Shih Tzu", G9, { ears: "long", tail: "plume", coat: "floor", size: "toy", head: "flat", build: { leg: 4, body: 13, snout: 1, head: 7 }, colours: ["Gold", "White"], extras: ["blaze", "muzzle", "chest", "tailtip"] }),
+  b("pug", "Pug", G9, { ears: "rose", tail: "curl", size: "small", head: "flat", build: { body: 12, depth: 7, head: 7, leg: 5, snout: 1, muzzle: 3, bone: 2 }, colours: ["Fawn", "Black"], extras: ["darkmask", "ears"] }),
+  b("french-bulldog", "French Bulldog", G9, { ears: "bat", tail: "docked", size: "small", head: "flat", build: { leg: 5, body: 12, depth: 7, keel: 1, head: 7, snout: 1, muzzle: 3, bone: 2 }, colours: ["Fawn", "White", "Black"], extras: ["darkmask", "chest"] }),
   b("cavalier", "Cavalier King Charles Spaniel", G9, { ears: "long", tail: "plume", coat: "long", size: "small", head: "domed", build: { body: 12, snout: 2 }, colours: ["White", "Red"], marking: "patches", extras: ["blaze", "muzzle", "ears"] }),
   b("chihuahua", "Chihuahua", G9, { ears: "bat", tail: "sickle", size: "toy", head: "domed", build: { body: 10, snout: 2, leg: 6 }, colours: ["Fawn"] }),
-  b("maltese", "Maltese", G9, { ears: "long", tail: "plume", coat: "long", size: "toy", head: "domed", build: { leg: 4, body: 11, snout: 2 }, colours: ["White"] }),
+  b("maltese", "Maltese", G9, { ears: "long", tail: "plume", coat: "floor", size: "toy", head: "domed", build: { leg: 4, body: 13, snout: 2 }, colours: ["White"] }),
   b("boston-terrier", "Boston Terrier", G9, { ears: "bat", tail: "docked", size: "small", head: "flat", build: { body: 11, snout: 1, muzzle: 3 }, colours: ["Black", "White"], extras: ["blaze", "muzzle", "collar", "chest", "socks"] }),
   b("papillon", "Papillon", G9, { ears: "bat", tail: "plume", coat: "long", size: "toy", head: "domed", build: { body: 10, snout: 3, muzzle: 1, leg: 6 }, colours: ["White", "Red"], marking: "patches", extras: ["ears", "blaze"] }),
   // 10 Sighthounds
@@ -237,7 +243,7 @@ export const breedOf = (id: string) => BREEDS.find((one) => one.id === id) ?? (B
 export const W = 40
 export const H = 28
 
-const SCALE: Record<Size, number> = { toy: 0.55, small: 0.72, medium: 0.86, large: 1, giant: 1.04 }
+const SCALE: Record<Size, number> = { toy: 0.72, small: 0.8, medium: 0.9, large: 1, giant: 1.04 }
 
 export interface Frame {
   /** The tail's frame for a wag, 0 or 1. */
@@ -260,6 +266,8 @@ export interface Meta {
   bottom: number
   ground: number
   tailCells: [number, number][]
+  /** Stitches that fell off the grid while drawing: always 0. */
+  clipped: number
 }
 
 /** A dog as stitches: each cell a part (B body, L leg, N neck, H head, S snout, J jowl, E ear, T tail,
@@ -267,11 +275,11 @@ export interface Meta {
 export function drawDog(look: Look, frame: Frame = { wag: 0, open: false }): string[][] & { meta: Meta } {
   const breed = breedOf(look.breed)
   const k = SCALE[look.size]
-  const base: Build = { leg: 7, body: 15, depth: 6, neck: 2, head: 6, snout: 4, muzzle: 2, tuck: 0, keel: 0, bone: 1 }
+  const base: Build = { leg: 7, body: 15, depth: 6, neck: 2, head: 6, snout: 4, muzzle: 2, tuck: 0, keel: 0, bone: 1, carry: 0 }
   const bd: Build = { ...base, ...breed.build }
   const r = (n: number, min = 1) => Math.max(min, Math.round(n * k))
   const leg = r(bd.leg, 2)
-  const body = r(bd.body, 7)
+  let body = r(bd.body, 7)
   const depth = r(bd.depth, 3)
   const neck = r(bd.neck, 1)
   const head = Math.max(4, r(bd.head + (breed.head === "blocky" ? 1 : 0), 4))
@@ -279,8 +287,11 @@ export function drawDog(look: Look, frame: Frame = { wag: 0, open: false }): str
   const muzzle = Math.min(bd.muzzle, head - 2)
   const bone = look.size === "toy" ? 1 : bd.bone
   const g = Array.from({ length: H }, () => Array.from({ length: W }, () => ".")) as string[][] & { meta: Meta }
+  // A stitch that would land off the grid is counted, so a check can prove none ever does.
+  let clipped = 0
   const set = (x: number, y: number, v: string) => {
     if (x >= 0 && y >= 0 && x < W && y < H) g[y]![x] = v
+    else clipped++
   }
   const get = (x: number, y: number) => (x >= 0 && y >= 0 && x < W && y < H ? g[y]![x]! : "")
   const fill = (x0: number, y0: number, x1: number, y1: number, v: string) => {
@@ -294,8 +305,14 @@ export function drawDog(look: Look, frame: Frame = { wag: 0, open: false }): str
   const pose = look.pose
   // The body runs from the rump (bx0) to the chest (x1). Sitting, the rump drops to the ground; in a play
   // bow, the chest drops.
-  // Centred with room for the tail behind and the bark's arcs in front, on every breed.
-  const x0 = Math.max(4, Math.floor((W - (body + head + snout + Math.max(0, neck - 1) + 5)) / 2) + 2)
+  // Centred in the grid's inner 38 columns, with room for the tail behind (its reach depends on the
+  // tail) and the bark's arcs in front, for every breed with every tail, so no frame touches the edge.
+  const reach = Math.max({ curl: 0, sickle: 1, straight: 1, saber: 2, docked: 0, plume: 3, otter: 2, whip: 2, pom: 1 }[look.tail], breed.coat === "floor" || breed.coat === "puff" ? 2 : 1)
+  const behind = 1 + reach
+  // A long dog made giant would run off the grid: it keeps its other parts and gives up body length.
+  body = Math.max(7, body - Math.max(0, behind + body - 1 + Math.max(0, neck - 1) + head + snout + 4 + 1 - (W - 2)))
+  const ahead = body - 1 + Math.max(0, neck - 1) + head + snout + 4
+  const x0 = 1 + behind + Math.max(0, Math.floor((W - 2 - (behind + ahead + 1)) / 2))
   const x1 = x0 + body - 1
   const sitShort = pose === "sit" ? Math.round(body * 0.35) : 0
   const bx0 = x0 + sitShort
@@ -318,13 +335,16 @@ export function drawDog(look: Look, frame: Frame = { wag: 0, open: false }): str
   // Legs: two at the front, two at the back, the far one a leg's width plus a stitch behind.
   const frontX = x1 - 1 - bone
   const rearX = bx0 + 1
-  const gap = bone + 1
-  const drawLeg = (x: number, from: number, to: number) => {
-    for (let i = 0; i < bone; i++) fill(x + i, from, x + i, to, "L")
+  // A long body shows the far leg a leg's width plus a stitch behind; a short one only a stitch behind, so
+  // the front pair and the back pair stay apart.
+  const gap = body >= 4 * bone + 9 ? bone + 1 : 1
+  // The far legs are their own stitch (K), painted a shade darker, so four legs never merge into a block.
+  const drawLeg = (x: number, from: number, to: number, far = false) => {
+    for (let i = 0; i < bone; i++) for (let y = from; y <= to; y++) if (!far || get(x + i, y) !== "L") set(x + i, y, far ? "K" : "L")
   }
   if (pose === "sit") {
     drawLeg(frontX, bottomFront, ground)
-    drawLeg(frontX - gap, bottomFront + 1, ground)
+    drawLeg(frontX - gap, bottomFront + 1, ground, true)
     // The haunch on the ground, its back paw forward.
     fill(bx0 - 1, ground - Math.min(3, depth - 1), bx0 + Math.max(2, Math.round(body * 0.3)), ground, "B")
     fill(bx0 + 1, ground, bx0 + Math.max(4, Math.round(body * 0.42)), ground, "L")
@@ -332,12 +352,12 @@ export function drawDog(look: Look, frame: Frame = { wag: 0, open: false }): str
     // Front legs along the ground, rear legs straight up to a raised rump.
     fill(x1 - 1, ground - 1, x1 + Math.max(3, Math.round(leg * 0.7)), ground, "L")
     drawLeg(rearX + gap, bottomRear, ground)
-    drawLeg(rearX, bottomRear + 1, ground)
+    drawLeg(rearX, bottomRear + 1, ground, true)
   } else {
     drawLeg(frontX, bottomFront + bd.keel, ground)
-    drawLeg(frontX - gap, bottomFront + bd.keel + 1, ground)
+    drawLeg(frontX - gap, bottomFront + bd.keel + 1, ground, true)
     drawLeg(rearX + gap, bottomRear, ground)
-    drawLeg(rearX, bottomRear + 1, ground)
+    drawLeg(rearX, bottomRear + 1, ground, true)
     // Paws forward a stitch; the hock steps back.
     set(frontX + bone, ground, "L")
     if (leg >= 4) set(rearX - 1, ground - 1, "L")
@@ -349,7 +369,9 @@ export function drawDog(look: Look, frame: Frame = { wag: 0, open: false }): str
   const neckTop = backFront - neck - raise
   for (let i = 0; i <= neck + 1; i++) fill(x1 - 2 + i, backFront - i, x1 + i, backFront - i, "N")
   const hx0 = x1 + Math.max(0, neck - 1)
-  const hy0 = neckTop - head + 3 + Math.floor(neck / 2)
+  // The head sits low enough that its ears and topknot stay on the grid.
+  const earsUp = Math.max({ prick: head >= 5 ? 3 : 2, bat: 4, folded: 2, rose: 1, drop: 0, long: 0 }[look.ears], ["curly", "lion", "floor"].includes(breed.coat) ? 2 : breed.coat === "puff" || breed.coat === "corded" ? 1 : 0)
+  const hy0 = Math.max(earsUp + 1, neckTop - head + 3 + Math.floor(neck / 2) + bd.carry)
   // The skull, its back corners rounded; a domed head rounds its front top too.
   fill(hx0, hy0, hx0 + head - 1, hy0 + head - 1, "H")
   set(hx0, hy0, ".")
@@ -357,7 +379,8 @@ export function drawDog(look: Look, frame: Frame = { wag: 0, open: false }): str
   if (breed.head === "domed") set(hx0, hy0 + 1, "H")
   // The snout from the skull's front: a wedge tapers to the nose, a blocky muzzle stays square and drops
   // jowls behind its tip, a flat face is a stitch.
-  const sy0 = hy0 + head - muzzle
+  // A flat face carries its nose at the eye's level, flush with the skull's front.
+  const sy0 = breed.head === "flat" ? hy0 + 2 : hy0 + head - muzzle
   const sx0 = hx0 + head
   fill(sx0, sy0, sx0 + snout - 1, hy0 + head - 1, "S")
   if (breed.head === "wedge" && snout >= 3) {
@@ -368,7 +391,12 @@ export function drawDog(look: Look, frame: Frame = { wag: 0, open: false }): str
     fill(sx0 - 1, hy0 + head, sx0 + snout - 2, hy0 + head, "J")
     set(sx0 + snout - 1, hy0 + head, ".")
   }
-  if (breed.head === "flat") set(sx0, sy0 - 1, "S")
+  if (breed.head === "flat") {
+    // The flat face: a short deep muzzle flush with the skull, a mouth line under the nose, the heavy jaw.
+    set(sx0, sy0 - 1, "S")
+    set(sx0 - 1, hy0 + head - 1, "m")
+    fill(sx0 - 2, hy0 + head, sx0 - 1, hy0 + head, "J")
+  }
   set(sx0 + snout - 1, sy0, "n")
   if (frame.open) {
     // A bark: the jaw drops a stitch and the mouth opens behind the nose; the arcs of the sound.
@@ -389,9 +417,11 @@ export function drawDog(look: Look, frame: Frame = { wag: 0, open: false }): str
       if (head >= 5) set(ex + 1, hy0 - 3, "E")
       break
     case "bat":
-      fill(ex, hy0 - 1, ex + 2, hy0 - 1, "E")
-      fill(ex, hy0 - 2, ex + 1, hy0 - 3, "E")
-      set(ex + 1, hy0 - 4, "E")
+      // Two big upright ears, broad at the base, rounded at the top: the near one and, beside it, the far one.
+      fill(ex, hy0 - 3, ex + 1, hy0 - 1, "E")
+      set(ex, hy0 - 4, "E")
+      fill(ex + 3, hy0 - 2, ex + 4, hy0 - 1, "E")
+      set(ex + 4, hy0 - 3, "E")
       break
     case "folded":
       fill(ex, hy0 - 1, ex + 1, hy0 - 1, "E")
@@ -417,7 +447,9 @@ export function drawDog(look: Look, frame: Frame = { wag: 0, open: false }): str
   const ty = backRear
   const wag = frame.wag ? 1 : 0
   const tailCells: [number, number][] = []
-  const tset = (x: number, y: number) => {
+  // A long tail on a sitting dog lies along the ground rather than through it.
+  const tset = (x: number, ty: number) => {
+    const y = Math.min(ty, ground)
     set(x, y, "T")
     tailCells.push([x, y])
   }
@@ -497,6 +529,39 @@ export function drawDog(look: Look, frame: Frame = { wag: 0, open: false }): str
       fillEmpty(bx0 - 1, backRear, bx0 - 1, backRear + depth - 2, "F")
     }
     if (coat === "corded") fillEmpty(hx0 - 1, hy0 - 1, sx0 + snout - 1, hy0 - 1, "F")
+  } else if (coat === "floor") {
+    // A coat to the floor: a curtain from the back line down, the feet peeking under it; a topknot; the
+    // fall over the ears.
+    for (let x = bx0 - 2; x <= x1 + 1; x++) {
+      let y = 0
+      while (y < ground && !["B", "N", "L", "K"].includes(get(x, y))) y++
+      for (let yy = y < ground ? y : backRear + 2; yy < ground; yy++) if (["." , "L", "K"].includes(get(x, yy))) set(x, yy, "F")
+    }
+    // A rounded topknot over the skull, the fall over the ears, a beard under the face.
+    fillEmpty(hx0 + 1, hy0 - 1, hx0 + head - 2, hy0 - 1, "F")
+    fillEmpty(hx0 - 1, hy0 + 1, hx0, hy0 + head + 1, "F")
+    fillEmpty(sx0 - 3, hy0 + head, sx0 - 1, hy0 + head + 1, "F")
+  } else if (coat === "puff") {
+    // A stand-off coat: a round ruff from the ears to the chest, a fuller outline all round.
+    const rx = Math.ceil(head / 2) + 2
+    const ry = Math.ceil(head / 2) + 2
+    const cx = hx0 + Math.floor(head / 2) - 1
+    const cy = hy0 + Math.floor(head / 2) + 1
+    for (let y = hy0 - 1; y <= cy + ry; y++) for (let x = cx - rx; x <= Math.min(sx0 - 1, cx + rx); x++) if (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1.05 && y < ground) fillEmpty(x, y, x, y, "F")
+    for (let x = bx0; x <= x1; x++) {
+      let y = 0
+      while (y < ground && get(x, y) !== "B") y++
+      if (y < ground) fillEmpty(x, y - 1, x, y - 1, "F")
+    }
+    fillEmpty(bx0 - 1, backRear, bx0 - 1, bottomRear, "F")
+    for (let x = bx0 + 1; x < x1; x += 2) {
+      for (let y = ground - 1; y > 0; y--) {
+        if (get(x, y) === "B") {
+          fillEmpty(x, y + 1, x, y + 1, "F")
+          break
+        }
+      }
+    }
   } else if (coat === "wire") {
     // A beard under the snout, brows, and a broken line along the back.
     fillEmpty(sx0, hy0 + head, sx0 + snout - 1, hy0 + head, "F")
@@ -529,9 +594,50 @@ export function drawDog(look: Look, frame: Frame = { wag: 0, open: false }): str
       set(x, y, around.some((v) => v === "S" || v === "J") ? "m" : (solid.find((v) => v !== "T" && v !== "L") ?? solid[0] ?? "B"))
     }
   }
-  if (look.tongue) set(sx0 + Math.max(0, snout - 2), hy0 + head + (frame.open && snout >= 2 ? 1 : 0) + (breed.head === "blocky" ? 1 : 0), "t")
+  // A larger gap the dog closes in on every side is filled too, from its edges in, with what borders it;
+  // again after the tongue, which can close one.
+  const closeGaps = () => {
+    const open = Array.from({ length: H }, () => Array.from({ length: W }, () => false))
+    const queue: [number, number][] = []
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if ((x === 0 || y === 0 || x === W - 1 || y === H - 1) && (get(x, y) === "." || get(x, y) === "a")) (open[y]![x] = true), queue.push([x, y])
+    while (queue.length) {
+      const [qx, qy] = queue.pop()!
+      for (const [nx, ny] of [[qx - 1, qy], [qx + 1, qy], [qx, qy - 1], [qx, qy + 1]] as const) {
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H || open[ny]![nx] || (get(nx, ny) !== "." && get(nx, ny) !== "a")) continue
+        open[ny]![nx] = true
+        queue.push([nx, ny])
+      }
+    }
+    for (let pass = 0; pass < W; pass++) {
+      let changed = false
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          if (get(x, y) !== "." || open[y]![x]) continue
+          const solid = [get(x - 1, y), get(x + 1, y), get(x, y - 1), get(x, y + 1)].filter((v) => /[A-Z]/.test(v))
+          if (!solid.length) continue
+          set(x, y, solid.find((v) => v !== "T" && v !== "L" && v !== "K") ?? solid[0]!)
+          changed = true
+        }
+      }
+      if (!changed) break
+    }
+  }
+  closeGaps()
+  if (look.tongue) {
+    // The tongue hangs from the mouth: its usual place, or the first open stitch under the face in its column.
+    const tx = sx0 + Math.max(0, snout - 2)
+    const face = (v: string) => ["S", "J", "H", "n", "m"].includes(v)
+    const onFace = (x: number, y: number) => face(get(x - 1, y)) || face(get(x + 1, y)) || face(get(x, y - 1)) || face(get(x, y + 1))
+    let ty = hy0 + head + (frame.open && snout >= 2 ? 1 : 0) + (breed.head === "blocky" ? 1 : 0)
+    if (!onFace(tx, ty)) for (let y = hy0 + 1; y <= hy0 + head + 3; y++) if (!face(get(tx, y)) && face(get(tx, y - 1))) {
+      ty = y
+      break
+    }
+    set(tx, ty, "t")
+  }
+  closeGaps()
 
-  g.meta = { hx0, hy0, head, sx0, snout, muzzle, bx0, x1, top: Math.min(backRear, backFront), bottom: Math.max(bottomRear, bottomFront), ground, tailCells }
+  g.meta = { hx0, hy0, head, sx0, snout, muzzle, bx0, x1, top: Math.min(backRear, backFront), bottom: Math.max(bottomRear, bottomFront), ground, tailCells, clipped }
   return g
 }
 
@@ -541,9 +647,24 @@ const hexRgb = (h: string) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 
 
 /** A seeded number, the same each time for the same stitch, so markings never shimmer. */
 function hash(x: number, y: number, seed: number) {
-  let h = (x * 374761393 + y * 668265263 + seed * 2147483647) >>> 0
-  h = ((h ^ (h >>> 13)) * 1274126177) >>> 0
-  return (h ^ (h >>> 16)) / 4294967296
+  // 32-bit integer maths throughout (Math.imul): a plain multiply loses the low bits past 2^53.
+  let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1274126177)) | 0
+  h = Math.imul(h ^ (h >>> 13), 1274126177)
+  h ^= h >>> 16
+  return (h >>> 0) / 4294967296
+}
+
+/** Smooth seeded noise: the hash on a coarse grid, blended between its corners, so patches are blobs. */
+function noise(x: number, y: number, seed: number) {
+  const x0 = Math.floor(x)
+  const y0 = Math.floor(y)
+  const fx = x - x0
+  const fy = y - y0
+  const sx = fx * fx * (3 - 2 * fx)
+  const sy = fy * fy * (3 - 2 * fy)
+  const top = hash(x0, y0, seed) * (1 - sx) + hash(x0 + 1, y0, seed) * sx
+  const bottom = hash(x0, y0 + 1, seed) * (1 - sx) + hash(x0 + 1, y0 + 1, seed) * sx
+  return top * (1 - sy) + bottom * sy
 }
 
 /** The dog's colours, stitch by stitch: its coat, its marking, the breed standard's marks (blaze, chest,
@@ -562,17 +683,21 @@ export function paint(look: Look, g: string[][] & { meta?: Meta }, ground: strin
   const isTail = (x: number, y: number) => !!m?.tailCells.some(([tx, ty]) => tx === x && ty === y)
   const tailTip = m?.tailCells.slice(-Math.max(1, Math.floor((m?.tailCells.length ?? 0) / 3))) ?? []
   const lum = (p: [number, number, number]) => 0.3 * p[0] + 0.59 * p[1] + 0.11 * p[2]
-  const rim = lum(a) < 80 || lum(s2) < 80
+  const rim = lum(a) < 80
+  // A pattern keeps off the stitches round the eye, so the eye always reads.
+  const nearEye = (x: number, y: number) => !!m && Math.abs(x - (m.hx0 + m.head - 2)) <= 1 && Math.abs(y - (m.hy0 + 1.5)) <= 1.5
   const filled = (x: number, y: number) => (g[y]?.[x] ?? ".") !== "." && g[y]?.[x] !== "a"
   return g.map((row, y) =>
-    row.map((v, x) => {
-      if (v === "." && rim && (filled(x - 1, y) || filled(x + 1, y) || filled(x, y - 1) || filled(x, y + 1))) return [gr[0] + 22, gr[1] + 22, gr[2] + 22] as [number, number, number]
+    row.map((stitch, x) => {
+      const far = stitch === "K"
+      const v = far ? "L" : stitch
+      if (v === "." && rim && (filled(x - 1, y) || filled(x + 1, y) || filled(x, y - 1) || filled(x, y + 1))) return [gr[0] + 40, gr[1] + 40, gr[2] + 40] as [number, number, number]
       if (v === ".") return gr
       // The eye and nose are dark; on a dark coat, or inside a dark mask, the eye is a light stitch.
       if (v === "e") return lum(a) < 80 || extras.has("darkmask") ? [150, 138, 124] : dark
       if (v === "n") return lum(a) < 80 ? [150, 138, 124] : dark
       if (v === "m") return dark
-      if (v === "t") return look.tongue ? rose : a
+      if (v === "t") return look.tongue ? (breed.tongue ? hexRgb(breed.tongue) : rose) : a
       if (v === "a") return hexRgb(ink)
       let colour = a
       const body = m ? { top: m.top, bottom: m.bottom } : { top: 0, bottom: H }
@@ -583,18 +708,19 @@ export function paint(look: Look, g: string[][] & { meta?: Meta }, ground: strin
           if ((v === "B" && y <= body.top + Math.max(1, Math.floor((body.bottom - body.top) * 0.5)) && x < (m?.x1 ?? W) - 1) || v === "T") colour = extras.has("saddle3") ? s3 : s2
           break
         case "patches":
-          if (hash(Math.floor(x / 4), Math.floor(y / 3), seed) > 0.55 && v !== "S" && v !== "J") colour = s2
+          if (noise(x / 5, y / 4, seed) > 0.55 && v !== "S" && v !== "J" && !nearEye(x, y)) colour = s2
           break
         case "spots":
-          // Round spots: two-by-two blobs on a staggered lattice, one block in five.
-          if ((Math.floor(x / 2) * 2 + Math.floor(y / 2) * 3 + seed) % 5 === 0 && (x + y) % 4 !== 3 && v !== "S" && v !== "E" && v !== "J" && !(m && Math.abs(x - (m.hx0 + m.head - 2)) <= 1 && Math.abs(y - (m.hy0 + 1)) <= 1)) colour = s2
+          // Round spots: two-by-two blobs scattered by a seeded hash, never two side by side.
+          if (hash(Math.floor(x / 2), Math.floor(y / 2), seed) > 0.7 && hash(Math.floor(x / 2) - 1, Math.floor(y / 2), seed) <= 0.7 && (x + y) % 4 !== 3 && v !== "S" && v !== "E" && v !== "J" && !nearEye(x, y)) colour = s2
           break
         case "merle":
-          if (hash(Math.floor(x / 2), Math.floor(y / 2), seed) > 0.5) colour = s2
-          if (hash(x, y, seed + 3) > 0.9) colour = hexRgb("#26231f")
+          if (nearEye(x, y)) break
+          // Merle: torn dark patches over the diluted coat (blue merle: black on grey).
+          if (hash(Math.floor(x / 2), Math.floor(y / 2), seed) > 0.62) colour = [Math.round(a[0] * 0.35), Math.round(a[1] * 0.35), Math.round(a[2] * 0.35)]
           break
         case "brindle":
-          if ((v === "B" || v === "L" || v === "N" || v === "H") && (x + Math.floor(y / 2)) % 3 === 0) colour = [Math.round(a[0] * 0.45), Math.round(a[1] * 0.45), Math.round(a[2] * 0.45)]
+          if ((v === "B" || v === "L" || v === "N" || v === "H") && (x + Math.floor(y / 2)) % 3 === 0 && !nearEye(x, y)) colour = [Math.round(a[0] * 0.45), Math.round(a[1] * 0.45), Math.round(a[2] * 0.45)]
           break
         case "tuxedo":
           if (v === "S" || (v === "L" && y >= H - 3) || ((v === "B" || v === "N" || v === "F") && m && x >= m.x1 - 2 && y > m.top)) colour = s2
@@ -628,6 +754,12 @@ export function paint(look: Look, g: string[][] & { meta?: Meta }, ground: strin
         if (extras.has("darkmask") && (((v === "S" || v === "J") && !extras.has("muzzle")) || (v === "H" && x >= eyeX - 1 && y >= hy0 + 1 && y <= hy0 + 2) || (breed.extras.includes("ears") ? false : v === "E" && look.ears !== "drop" && look.ears !== "long"))) colour = s3
         void sx0
       }
+      // A dark coat catches the light along its top line, so a black dog keeps its shape on a dark ground.
+      // A stand-off coat's ruff and fringe catch the light: a shade paler than the coat.
+      if (v === "F" && breed.coat === "puff") colour = [Math.min(255, Math.round(colour[0] * 1.12 + 10)), Math.min(255, Math.round(colour[1] * 1.12 + 10)), Math.min(255, Math.round(colour[2] * 1.12 + 10))]
+      // The far legs a shade darker; where the leg is dark already and darker would vanish, a shade lighter.
+      if (far) colour = lum(colour) < 80 ? [colour[0] + 24, colour[1] + 22, colour[2] + 20] : [Math.round(colour[0] * 0.72), Math.round(colour[1] * 0.72), Math.round(colour[2] * 0.72)]
+      if (lum(a) < 80 && lum(colour) < 80 && !filled(x, y - 1)) colour = [Math.min(255, colour[0] + 45), Math.min(255, colour[1] + 43), Math.min(255, colour[2] + 40)]
       return colour
     }),
   )

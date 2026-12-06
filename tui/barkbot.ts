@@ -62,7 +62,7 @@ import {
   TEMPLATES,
   VOICES,
 } from "./data.ts"
-import { BREEDS, COAT_COLOURS, H as DOG_H, W as DOG_W, EARS, GROUPS, MARKINGS, POSES as DOG_POSES, SIZES, TAILS, bounds, breedOf, drawDog, type Look, lookOf, paint, rgba, surprise } from "./dogs.ts"
+import { BREEDS, COAT_COLOURS, H as DOG_H, W as DOG_W, EARS, GROUPS, MARKINGS, POSES as DOG_POSES, SIZES, TAILS, breedOf, drawDog, type Look, lookOf, paint, rgba, surprise } from "./dogs.ts"
 
 const TONGUE = "#e5577a"
 const GREY = 8
@@ -1623,15 +1623,14 @@ function dogImage(look: Look, frame: { wag: number; open: boolean }, ground: str
   return image
 }
 
-// Every dog is shown through the same window, 36 stitches by 28, centred on the dog, standing on its
+// Every dog is shown through the same window, 38 stitches by 28, centred on the dog, standing on its
 // bottom edge: the same scale for all, so a toy reads small and a giant big.
 const WIN_W = 38
 const WIN_H = 28
 function windowed(look: Look, f: { wag: number; open: boolean }, ground: string) {
   const g = drawDog(look, f)
-  const box = bounds(drawDog(look, { wag: 0, open: true }))
-  const cx = Math.round((box.x0 + box.x1) / 2)
-  const x0 = cx - WIN_W / 2
+  // drawDog centres every dog in the grid's inner 38 columns, so the window is those columns.
+  const x0 = (DOG_W - WIN_W) / 2
   const y0 = DOG_H - WIN_H
   const painted = paint(look, g, ground)
   const fill = hexRgb(ground)
