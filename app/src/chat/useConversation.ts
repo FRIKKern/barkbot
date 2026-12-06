@@ -288,7 +288,32 @@ export const barkpark: Transport = {
  *  `fleetState`: the bot's state as the page's one fleet stream says it (useFleet). Given, the
  *  conversation opens no fleet stream of its own; left out, it opens `transport.fleet` (Gate B). */
 export function useConversation(sessionId: string | null, transport: Transport = barkpark, fleetState?: BotState) {
-  const [bubbles, setBubbles] = useState<Bubble[]>([])
+  const [bubbles, setNow] = useState<Bubble[]>([])
+  // Stored rows come in a burst on every stream open (a long conversation: thousands); each its own
+  // render made opening one roughly cubic in its length. They are gathered and drawn once a frame;
+  // any other change to the bubbles draws what is gathered first, so the order holds. A hidden tab
+  // draws no frames: there a short timer stands in, so its rows are there all the same.
+  const gathered = useRef<((all: Bubble[]) => Bubble[])[]>([])
+  const frame = useRef<(() => void) | null>(null) // stops the frame (or timer) asked for
+  const draw = useCallback(() => {
+    if (frame.current) frame.current(), (frame.current = null)
+    const fs = gathered.current
+    if (!fs.length) return
+    gathered.current = []
+    setNow((all) => fs.reduce((a, f) => f(a), all))
+  }, [])
+  const setBubbles = useCallback((u: Bubble[] | ((all: Bubble[]) => Bubble[])) => (draw(), setNow(u)), [draw])
+  const later = useCallback((f: (all: Bubble[]) => Bubble[]) => {
+    gathered.current.push(f)
+    if (frame.current) return
+    if (document.hidden) {
+      const t = setTimeout(draw, 16)
+      frame.current = () => clearTimeout(t)
+    } else {
+      const id = requestAnimationFrame(draw)
+      frame.current = () => cancelAnimationFrame(id)
+    }
+  }, [draw])
   // The tools the working line named this page's life, each with the message it answered (Activity's Turns, chat/turns.ts).
   const [tools, setTools] = useState<ToolUse[]>([])
   const said = useRef<Bubble[]>(bubbles)
@@ -346,7 +371,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
     const b = given.at || given.seq !== undefined ? given : {...given, at: new Date().toISOString()}
     const claim = (x: Bubble): Bubble => ({...x, seq: b.seq, ...(b.at ? {at: b.at} : {}), ...(b.imageKinds ? {imageKinds: b.imageKinds} : {})})
     if (b.role === 'assistant' && typing.current !== null) cancelAnimationFrame(typing.current), (typing.current = null)
-    setBubbles((all) => {
+    // A stored row waits for the frame; a live message shows at once (after the rows gathered before it).
+    const put = b.seq !== undefined ? later : setBubbles
+    put((all) => {
       // A history row (event: message, replayed on every connect) that matches what we already
       // showed claims it, instead of doubling it. Barkpark stores a turn as ONE row: today the
       // text of its last model message (the recorder resets at each turn_started), and if that
@@ -369,7 +396,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       }
       return [...all, {...b, key: b.seq !== undefined ? `seq-${b.seq}` : key()}]
     })
-  }, [])
+  }, [later, setBubbles])
   const end = useCallback(() => {
     // Measured: the line goes ~100 ms after the reply lands, then a 140 ms exit.
     // A turn can end twice (result then exit): one timer only, or the stray one hides the next line.
@@ -383,6 +410,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
   }, [])
 
   useEffect(() => {
+    gathered.current = [] // the last conversation's rows not drawn yet stay there
     setBubbles([])
     setTools([])
     setWorking(null)
