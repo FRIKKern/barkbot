@@ -36,18 +36,25 @@ screen after. `node features.ts [columns rows]` runs them all; they pass at 80x2
 | Voice: 28 voices, the speed; Language | overlays/data.ts | real | real | UI-voice |
 | Settings: sections and rows; start the computer | Settings.tsx | real (start: demo) | real (start: demo) | UI-settings, J04 |
 | Connect apps and bot templates | ConnectApps.tsx | real | real | UI-apps |
-| Create new Bot: shape and colour pickers | NewBotDialog.tsx | missing | missing | – |
+| Create new Bot: its look. The app picks one of 13 shapes and 11 colours; here, a dog: 71 breeds in the 10 FCI groups and mixed, with search | NewBotDialog.tsx; ours | missing | demo | NB-breed-search, NB-browse |
+| Make it yours: coat, second colour, marking, ears, tail, size, pose, tongue; the dog shows each change live | ours | – | demo | NB-look |
+| The creator's steps (Breed, Look, Name, Personality, Review) with progress, back and forth, a click on a step | ours | – | demo | NB-steps-mouse |
+| Create new Bot's name (200 at most, "You already have a bot named …", Create waits for a name), First message, and a half-made bot kept when closed | NewBotDialog.tsx | real (name, first message) | real | J12, NB-draft |
+| Personality at creation: the 28 voices and the speed | overlays/data.ts | – | demo (real lists) | NB-create-restart |
+| Surprise me: a breed, a coat, a pose, a name and a voice | ours | – | demo | NB-surprise |
+| The new Barkie in the rail with its own dog, kept after a restart | J06; ours | – | demo | NB-create-restart |
 | Keyboard shortcuts | Shortcuts.tsx | real | real | UI-keys |
 | ↑ in an empty prompt brings back the last message | Shortcuts.tsx | real | real | UI-history |
 | Unreachable: nothing is sent, the words stay, the line says why | routes/index.tsx | real | real | UI-unreachable |
 | Pictures as images where the terminal can (kitty graphics), half blocks elsewhere | ours | demo | demo | UI-images |
 
-**Counts** (28 features). Before: 18 real, 5 demo, 5 missing. Now: 18 real, 8 demo, 2 missing. Closed: J06
-(the conversation is kept), J07 (attach with +) and J08's viewer (a picture opens large). Still missing: J13's
-open work (no recorded turn links a pull request) and Create new Bot's shape and colour pickers.
+**Counts** (34 features). Pass 7: 18 real, 8 demo, 2 missing. Pass 8: 19 real, 14 demo, 1 missing. Closed in
+pass 8: Create new Bot's look, now the Barkie creator. Still missing: J13's open work (no recorded turn links a
+pull request).
 
 **Bugs found and turned into checks:** the script's half-typed words mixed with yours (`BUG-takeover`); the
 Computer card showed the last turn's time while a new one ran (`BUG-live-figure`); the rail's name card covered
 the chat (`snap.ts rail`); a dog mark left a stitch behind as it scrolled (`snap.ts scroll`); the Library and
 Activity lists did not scroll on a short screen (`J09`, `UI-turns` at 80x24); the wide rail's key hint wiped
-"You" from its foot (`J02`).
+"You" from its foot (`J02`); the creator's pose list was the avatars' chart table, so ← → on Pose broke
+(`NB-look`); the dog's "wags" showed only on one frame of two (`NB-look`).

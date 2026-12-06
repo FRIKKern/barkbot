@@ -1,5 +1,6 @@
 // Every feature in FEATURES.md, used as a person would (keys and clicks) through tui's test app, and the
 // screen checked after. `node features.ts [columns rows] [id]`; exits 1 on any failure.
+import { readFileSync } from "node:fs"
 import { createTestApp } from "tui"
 import { loadFrom, options, reset, saveTo } from "./barkbot.ts"
 
@@ -50,6 +51,25 @@ function hover(x: number, y: number) {
   app.input(`\x1b[<35;${x + 1};${y + 1}M`)
   app.advance(33)
 }
+/** The creator, start to end: a dachshund, a red coat, a name, a voice, Create. */
+function makeBarkie(name: string, first: boolean) {
+  app.press("ctrl+n")
+  app.type("dachshund")
+  app.press("enter")
+  app.press("right")
+  for (let i = 0; i < 8; i++) app.press("down")
+  app.press("enter") // Next: Name
+  app.type(name)
+  app.press("enter")
+  if (first) app.type("Say hi in one short sentence.")
+  app.press("enter")
+  app.press("enter") // a voice
+  run(50)
+  expect(name)
+  app.press("enter") // Create
+  run(50)
+}
+
 function prompt(index: number) {
   app.press("ctrl+p")
   app.press("home")
@@ -287,11 +307,7 @@ const checks: [string, string, () => void][] = [
   }],
   ["J12", "A new bot greets you; renaming it leaves a “Renamed to …” line", () => {
     fresh()
-    app.press("ctrl+n")
-    app.type("Scout")
-    app.press("tab")
-    app.press("tab")
-    app.press("enter")
+    makeBarkie("Scout", false)
     until("your new Bot")
     panelOpen()
     tabTo("bot-name")
@@ -304,6 +320,141 @@ const checks: [string, string, () => void][] = [
       run(700)
     }
     expect("Renamed to Rex")
+  }],
+  ["NB-breed-search", "Create a Barkie: search the breeds, pick one, and it shows large", () => {
+    fresh()
+    app.press("ctrl+n")
+    run(100)
+    expect("Create new Bot")
+    expect("breeds in 11 groups")
+    app.type("husky")
+    run(50)
+    expect("Siberian Husky")
+    absent("Dachshund")
+    app.press("enter")
+    run(100)
+    expect("a Siberian Husky, made yours")
+  }],
+  ["NB-browse", "Browse the breeds by group with the arrows; the dog follows the highlight", () => {
+    fresh()
+    app.press("ctrl+n")
+    app.press("down")
+    run(50)
+    expect("Sheepdogs and cattle dogs")
+    for (let i = 0; i < 30; i++) app.press("down")
+    run(50)
+    expect("Spitz and primitive types")
+  }],
+  ["NB-look", "Make it yours: ← → changes the coat, the marking, the pose; the dog wags", () => {
+    fresh()
+    app.press("ctrl+n")
+    app.type("beagle")
+    app.press("enter")
+    run(50)
+    expect("Tan")
+    app.press("right")
+    run(50)
+    expect("Red")
+    expect("wags")
+    for (let i = 0; i < 6; i++) app.press("down")
+    app.press("right")
+    run(50)
+    expect("bark")
+  }],
+  ["NB-steps-mouse", "Steps show progress; a click on a step goes there", () => {
+    fresh()
+    app.press("ctrl+n")
+    run(50)
+    const at = where("3 Name")
+    app.click(at.x + 1, at.y)
+    run(50)
+    expect("Bot name")
+    expect("Create waits for a name.")
+  }],
+  ["NB-surprise", "Surprise me (ctrl+r) picks a breed, a name and a voice", () => {
+    fresh()
+    app.press("ctrl+n")
+    app.press("ctrl+r")
+    run(50)
+    app.press("ctrl+r")
+    run(50)
+    expect("barks!")
+  }],
+  ["NB-draft", "Closing before Create keeps the half-made Barkie, as the real dialog does", () => {
+    fresh()
+    app.press("ctrl+n")
+    app.type("pug")
+    app.press("enter")
+    app.press("escape")
+    app.press("escape")
+    run(50)
+    absent("Create new Bot")
+    app.press("ctrl+n")
+    run(50)
+    expect("Pug")
+  }],
+  ["NB-name-rules", "The name keeps the real rules: 200 at most, the duplicate warning, Create waits for a name", () => {
+    fresh()
+    app.press("ctrl+n")
+    app.type("pug")
+    app.press("enter")
+    for (let i = 0; i < 8; i++) app.press("down")
+    app.press("enter")
+    run(50)
+    expect("Create waits for a name.")
+    app.type("oracle")
+    run(50)
+    expect("You already have a bot named Oracle")
+    for (let i = 0; i < 6; i++) app.press("backspace")
+    app.type("x".repeat(230))
+    run(50)
+    app.press("enter")
+    app.press("enter")
+    app.press("enter")
+    app.press("enter") // Create
+    run(4000)
+    saveTo("test-state.json")
+    const kept = JSON.parse(readFileSync("test-state.json", "utf8")).bots.at(-1)
+    if (kept.name.length !== 200) throw new Error(`the name kept ${kept.name.length} characters, not 200`)
+  }],
+  ["BUG-creator-trap", "The creator holds the screen: Tab and typing stay in it (bug: a typed message reached the hidden chat)", () => {
+    fresh()
+    app.press("ctrl+n")
+    for (let i = 0; i < 12; i++) {
+      app.press("tab")
+      const f = app.focused()
+      if (f.startsWith("message/") || f.startsWith("rail/") || f.startsWith("transcript")) throw new Error(`Tab reached ${f} behind the creator`)
+    }
+    app.press("escape")
+    app.press("escape")
+    app.press("escape")
+    app.press("escape")
+    app.press("escape")
+    run(50)
+    absent("Create new Bot")
+  }],
+  ["NB-create-restart", "Create: the Barkie joins the rail with its own dog, and is there after a restart", () => {
+    fresh()
+    makeBarkie("Juniper", true)
+    until("Juniper")
+    run(4000)
+    saveTo("test-state.json")
+    reset()
+    if (!loadFrom("test-state.json")) throw new Error("nothing was kept")
+    app = createTestApp({ ...options, columns, rows })
+    app.press("escape")
+    app.press("ctrl+l")
+    app.advance(50)
+    expect("Juniper")
+    app.press("ctrl+b")
+    app.type("juni")
+    app.press("enter")
+    run(100)
+    expect("Juniper")
+    // Its dog and its voice were kept too.
+    const kept = JSON.parse(readFileSync("test-state.json", "utf8")).bots.find((b: { name: string }) => b.name === "Juniper")
+    if (kept?.look?.breed !== "dachshund") throw new Error("its dog was not kept")
+    if (!kept?.voice) throw new Error("its voice was not kept")
   }],
   ["UI-turns", "Activity's Turns: each turn, how long it took; enter shows it", () => {
     fresh()

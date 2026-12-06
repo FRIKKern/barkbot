@@ -62,6 +62,7 @@ import {
   TEMPLATES,
   VOICES,
 } from "./data.ts"
+import { BREEDS, COAT_COLOURS, H as DOG_H, W as DOG_W, EARS, GROUPS, MARKINGS, POSES as DOG_POSES, SIZES, TAILS, bounds, breedOf, drawDog, type Look, lookOf, paint, rgba, surprise } from "./dogs.ts"
 
 const TONGUE = "#e5577a"
 const GREY = 8
@@ -145,6 +146,8 @@ interface Bot {
   turns: TurnLog[]
   status: string
   landedAt: number
+  /** A Barkie's dog, made in the creator; the recorded bots have none. */
+  look?: Look
   attaching: string[]
   sentHistory: string[]
   activity: number[]
@@ -1160,6 +1163,18 @@ function view(frame: Frame) {
   now = frame.time
   if (forceGraphics) frame.graphics = true
   if (now < SPLASH && !state.skipSplash) return drawSplash(frame)
+  if (creator) {
+    // The creator is the whole screen: nothing behind it is drawn, so no key, Tab or click reaches it.
+    tick()
+    drawCreator(frame)
+    groundPass(frame)
+    if (state.focus) {
+      frame.focused = state.focus
+      state.focus = ""
+      frame.redraw()
+    }
+    return
+  }
   tick()
   autoplay()
   if (now - state.lastSample > 250) {
@@ -1309,6 +1324,7 @@ function view(frame: Frame) {
 
   drawOverlay(frame, b)
   drawViewer(frame)
+  drawCreator(frame)
   groundPass(frame)
 
   if (state.focusAsk && b.pending && !state.overlay) {
@@ -1524,6 +1540,601 @@ function drawAsk(frame: Frame, rect: Rect, b: Bot) {
   )
 }
 
+
+// ---------------------------------------------------------------- the Barkie creator
+
+// BarkBot's New Bot (NewBotDialog.tsx) asks for a name, a first message, a shape and a colour, and keeps a
+// half-made bot when you close it. Ours, on top: a breed, a coat and its marking, ears, tail, size, pose
+// and the tongue, then a voice. The steps, the live dog and "Surprise me" are this demo's own.
+const STEPS = ["Breed", "Look", "Name", "Personality", "Review"]
+
+interface Creator {
+  step: number
+  look: Look
+  name: string
+  first: string
+  voice: string
+  speed: number
+  language: string
+  query: string
+  react: { kind: "wag" | "bark"; at: number }
+  lookAt: string
+  reviewAt: string
+}
+
+let creator: Creator | null = null
+let creatorDraft: Creator | null = null
+
+function freshCreator(): Creator {
+  const breed = BREEDS[0] as (typeof BREEDS)[number]
+  return { step: 0, look: lookOf(breed), name: "", first: "", voice: "Ara", speed: 1, language: "Auto-detect", query: "", react: { kind: "bark", at: -9999 }, lookAt: "coat", reviewAt: "create" }
+}
+
+/** Opens the creator; a half-made Barkie closed before Create comes back as it was (the real dialog's draft). */
+function openCreator() {
+  creator = creatorDraft ?? freshCreator()
+  creatorDraft = null
+  state.manual = true
+  state.focus = FIRST_FOCUS[creator.step] ?? ""
+}
+
+const FIRST_FOCUS = ["breed-search/field", "look/content", "barkie-name/field", "voices/content", "review/content"]
+
+function goStep(step: number) {
+  if (!creator) return
+  creator.step = Math.max(0, Math.min(STEPS.length - 1, step))
+  state.focus = FIRST_FOCUS[creator.step] ?? ""
+  react("wag")
+}
+
+function react(kind: "wag" | "bark") {
+  if (creator) creator.react = { kind, at: now }
+}
+
+function closeCreator(keep: boolean) {
+  if (creator && keep) creatorDraft = creator
+  creator = null
+  state.focus = "message/field"
+}
+
+/** The breeds in the list: Surprise me, then each group's breeds under its name; a search keeps the matches. */
+function breedRows(query: string) {
+  const q = query.trim().toLowerCase()
+  const rows: { value: string; label: string; head?: string }[] = []
+  if (!q) rows.push({ value: "surprise", label: "✦ Surprise me" })
+  for (const group of GROUPS) {
+    const list = BREEDS.filter((one) => one.group === group && (!q || one.name.toLowerCase().includes(q) || group.toLowerCase().includes(q)))
+    list.forEach((one, i) => rows.push({ value: one.id, label: one.name, head: i === 0 ? group : undefined }))
+  }
+  return rows
+}
+
+const dogImages = new Map<string, Image>()
+
+/** The dog as an image, cropped to its stitches with a margin, at `scale` pixels a stitch. */
+function dogImage(look: Look, frame: { wag: number; open: boolean }, ground: string, scale: number) {
+  const key = `${JSON.stringify(look)}:${frame.wag}:${frame.open}:${ground}:${scale}`
+  const known = dogImages.get(key)
+  if (known) return known
+  const { pixels, width, height } = rgba(windowed(look, frame, ground), scale)
+  const image = createImage(pixels, width, height)
+  if (dogImages.size > 400) dogImages.clear()
+  dogImages.set(key, image)
+  return image
+}
+
+// Every dog is shown through the same window, 32 stitches by 26, centred on the dog, standing on its
+// bottom edge: the same scale for all, so a toy reads small and a giant big.
+const WIN_W = 32
+const WIN_H = 26
+function windowed(look: Look, f: { wag: number; open: boolean }, ground: string) {
+  const g = drawDog(look, f)
+  const box = bounds(drawDog(look, { wag: 0, open: true }))
+  const cx = Math.round((box.x0 + box.x1) / 2)
+  const x0 = cx - WIN_W / 2
+  const y0 = DOG_H - WIN_H
+  const painted = paint(look, g, ground)
+  const fill = hexRgb(ground)
+  return Array.from({ length: WIN_H }, (_, y) => Array.from({ length: WIN_W }, (_, x) => painted[y0 + y]?.[x0 + x] ?? fill))
+}
+
+/** The dog in half blocks where there are no images: two stitches a cell, each half its own colour. */
+function drawDogCells(frame: Frame, rect: Rect, look: Look, f: { wag: number; open: boolean }, ground: string) {
+  const rows = windowed(look, f, ground)
+  // As large as fits, a whole number of cells a stitch so every stitch stays square and crisp.
+  const sw = rows[0]?.length ?? 1
+  const sh = rows.length
+  // One scale for every dog, from the whole canvas, so a toy reads small and a giant big.
+  const k = Math.max(1, Math.min(Math.floor(rect.columns / WIN_W), Math.floor((rect.rows * 2) / WIN_H)))
+  const w = sw * k
+  const h = Math.ceil((sh * k) / 2)
+  const ox = rect.x + Math.max(0, Math.floor((rect.columns - w) / 2))
+  const oy = rect.y + Math.max(0, rect.rows - h)
+  const toHex = (p: [number, number, number]) => `#${p.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`
+  const px = (x: number, y: number) => rows[Math.floor(y / k)]?.[Math.floor(x / k)] ?? hexRgb(ground)
+  for (let cy = 0; cy < h && cy < rect.rows; cy++) {
+    for (let cx = 0; cx < w && cx < rect.columns; cx++) {
+      text(frame, ox + cx, oy + cy, "▀", frame.styles.style({ fg: toHex(px(cx, cy * 2)), bg: toHex(px(cx, cy * 2 + 1)) }))
+    }
+  }
+}
+
+function hexRgb(h: string): [number, number, number] {
+  return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]
+}
+
+/** The live dog: wagging a moment after a change, barking after a new breed or a voice. */
+function liveFrame(c: Creator) {
+  const since = now - c.react.at
+  const wag = since < 1400 && c.react.kind === "wag" ? Math.floor(since / 180) % 2 : 0
+  const open = c.look.pose === "bark" ? Math.floor(now / 700) % 2 === 0 : since < 900 && c.react.kind === "bark" && Math.floor(since / 220) % 2 === 0
+  return { wag, open }
+}
+
+function drawPreview(frame: Frame, rect: Rect, look: Look, f: { wag: number; open: boolean }, ground: string) {
+  if (frame.graphics) {
+    const img = dogImage(look, f, ground, 8)
+    // As large as fits, its shape kept: the image is laid out by tui to the rect.
+    drawImage(frame, rect, img)
+  } else drawDogCells(frame, rect, look, f, ground)
+}
+
+function drawCreator(frame: Frame) {
+  const c = creator
+  if (!c) return
+  const s = frame.styles
+  const { columns, rows } = frame.rect
+  for (let y = 0; y < rows; y++) text(frame, 0, y, " ".repeat(columns), s.style({ bg: GROUND }))
+  knitRow(frame, 0, 0, columns, GROUND, "#1a1a1a")
+  // The head: the real dialog's title, and what is ours.
+  const x0 = 2
+  let x = text(frame, x0, 2, COPY.newBot, s.style({ fg: INK, bg: GROUND, bold: true }))
+  const keysHint = "ctrl+r surprise me · esc back"
+  const sub = "make your own Barkie (ours: breeds, coats and poses)"
+  if (x + 2 + widthOf(sub) + 4 + widthOf(keysHint) < columns) text(frame, x + 2, 2, sub, s.style({ fg: FAINT, bg: GROUND }))
+  else if (x + 2 + 20 + widthOf(keysHint) < columns) text(frame, x + 2, 2, "make your own Barkie", s.style({ fg: FAINT, bg: GROUND }))
+  text(frame, columns - widthOf(keysHint) - 2, 2, keysHint, s.style({ fg: FAINT, bg: GROUND }))
+
+  // The steps, with where you are: done ✓, the current one in ink, the rest faint; a click goes there.
+  const stepY = 4
+  Listbox.Root(
+    frame,
+    { id: "steps", label: "Steps", items: STEPS.map((one, i) => ({ value: `${i}`, label: one })), highlighted: `${c.step}`, onValueChange: (v) => goStep(Number(v)) },
+    (listbox) =>
+      Listbox.Content(listbox, { x: x0, y: stepY, columns: columns - 4, rows: 1 }, (root) => {
+        let sx = x0
+        STEPS.forEach((one, i) => {
+          const label = ` ${i < c.step ? "✓" : `${i + 1}`} ${one} `
+          Listbox.Item(root, { x: sx, y: stepY, columns: label.length, rows: 1 }, () => {}, { value: `${i}`, label: one })
+          const style = i === c.step ? s.style({ fg: GROUND, bg: INK, bold: true }) : i < c.step ? s.style({ fg: INK, bg: "#1f1f1f" }) : s.style({ fg: FAINT, bg: GROUND })
+          text(frame, sx, stepY, label, style)
+          sx += label.length
+          if (i < STEPS.length - 1) sx = text(frame, sx, stepY, "  ▄▀  ", s.style({ fg: "#333333", bg: GROUND }))
+        })
+      }),
+  )
+
+  // The live dog on the left, on a raised ground with the knit's corners.
+  const leftW = Math.max(30, Math.floor(columns * 0.46))
+  const stage = { x: x0, y: stepY + 2, columns: leftW, rows: rows - stepY - 5 }
+  panel(frame, stage, "#191919")
+  const breed = breedOf(c.look.breed)
+  const f = liveFrame(c)
+  const art = { x: stage.x + 2, y: stage.y + 1, columns: stage.columns - 4, rows: Math.max(4, stage.rows - 5) }
+  drawPreview(frame, art, c.look, f, "#191919")
+  // The ground line under its paws, knitted.
+  knitRow(frame, stage.x + 2, art.y + art.rows, stage.columns - 4, "#191919", "#2a2a2a")
+  const capY = stage.y + stage.rows - 3
+  text(frame, stage.x + 3, capY, truncate(c.name.trim() || breed.name, stage.columns - 6), s.style({ fg: INK, bg: "#191919", bold: true }))
+  const since = now - c.react.at
+  const reaction = c.look.pose === "bark" || (since < 900 && c.react.kind === "bark") ? "barks!" : since < 1400 ? "wags" : ""
+  // What it does now first, so a narrow stage never cuts it; then what it is.
+  text(frame, stage.x + 3, capY + 1, truncate(`${reaction ? `${reaction} · ` : ""}${c.name.trim() ? `${breed.name} · ` : ""}${breed.group}`, stage.columns - 6), s.style({ fg: MUTED, bg: "#191919" }))
+
+  // The step on the right.
+  const right = { x: stage.x + stage.columns + 3, y: stage.y, columns: columns - stage.columns - x0 - 5, rows: stage.rows }
+  if (c.step === 0) drawBreedStep(frame, right, c)
+  else if (c.step === 1) drawLookStep(frame, right, c)
+  else if (c.step === 2) drawNameStep(frame, right, c)
+  else if (c.step === 3) drawVoiceStep(frame, right, c)
+  else drawReviewStep(frame, right, c)
+
+  const foot = ["↑ ↓ choose · enter picks · type to search", "↑ ↓ a row · ← → change it · enter next", "enter next · tab moves", "↑ ↓ a voice · enter picks · tab: speed", "enter presses · ← → Back or Create"][c.step] ?? ""
+  text(frame, x0, rows - 1, truncate(`${foot} · ctrl+r surprise me · esc ${c.step ? "back" : "closes, keeping it"}`, columns - 4), s.style({ fg: FAINT, bg: GROUND }))
+}
+
+function drawBreedStep(frame: Frame, r: Rect, c: Creator) {
+  const s = frame.styles
+  text(frame, r.x, r.y, "Breed", s.style({ fg: INK, bg: GROUND, bold: true }))
+  text(frame, r.x + 7, r.y, `${BREEDS.length} breeds in ${GROUPS.length} groups`, s.style({ fg: FAINT, bg: GROUND }))
+  panel(frame, { x: r.x, y: r.y + 2, columns: r.columns, rows: 1 }, RAISED)
+  text(frame, r.x + 1, r.y + 2, "⌕", s.style({ fg: FAINT, bg: RAISED }))
+  Input.Root(
+    frame,
+    {
+      id: "breed-search",
+      label: "Search breeds",
+      value: c.query,
+      placeholder: "Search breeds",
+      onValueChange: (v) => (c.query = v),
+      onSubmit: () => {
+        const first = breedRows(c.query).find((row) => row.value !== "surprise")
+        if (first) pickBreed(c, first.value, true)
+      },
+    } as Parameters<typeof Input.Root>[1],
+    (root) => Input.Field(root, { x: r.x + 3, y: r.y + 2, columns: r.columns - 5, rows: 1 }),
+  )
+  const rowsList = breedRows(c.query)
+  const area = { x: r.x, y: r.y + 4, columns: r.columns, rows: r.rows - 4 }
+  if (!rowsList.length) return void text(frame, area.x, area.y, COPY.noMatches(c.query.trim()), s.style({ fg: FAINT, bg: GROUND }))
+  // Lay the rows out with their group heads, then scroll to keep the lit one in view.
+  const layout: { row: (typeof rowsList)[number]; y: number }[] = []
+  let y = 0
+  for (const row of rowsList) {
+    if (row.head) y += y ? 2 : 1
+    layout.push({ row, y })
+    y++
+  }
+  Listbox.Root(
+    frame,
+    {
+      id: "breeds",
+      label: "Breeds",
+      items: rowsList.map((row) => ({ value: row.value, label: row.label })),
+      highlighted: c.look.breed,
+      onHighlight: (value) => {
+        if (value !== "surprise") pickBreed(c, value, false, "wag")
+      },
+      onValueChange: (value) => {
+        if (value === "surprise") return surpriseMe(c)
+        pickBreed(c, value, true)
+      },
+    },
+    (listbox) =>
+      Listbox.Content(listbox, area, (root) => {
+        const lit = root.api.current() || c.look.breed
+        const at = layout.find((one) => one.row.value === lit)?.y ?? 0
+        const offset = Math.max(0, Math.min(at - Math.floor(area.rows / 2), y - area.rows))
+        for (const { row, y: ry } of layout) {
+          const top = area.y + ry - offset
+          if (row.head && top - 1 >= area.y && top - 1 < area.y + area.rows) {
+            const hy = top - 1
+            const end = text(frame, area.x, hy, row.head, s.style({ fg: MUTED, bg: GROUND, bold: true }))
+            text(frame, end + 1, hy, "▄▀▄▀", s.style({ fg: "#2a2a2a", bg: GROUND }))
+          }
+          if (top < area.y || top >= area.y + area.rows) continue
+          Listbox.Item(root, { x: area.x, y: top, columns: area.columns, rows: 1 }, () => {}, { value: row.value, label: row.label })
+          const on = row.value === lit
+          const chosen = row.value === c.look.breed
+          if (on) panel(frame, { x: area.x, y: top, columns: area.columns, rows: 1 }, "#262626")
+          const ground = on ? "#262626" : GROUND
+          text(frame, area.x + 2, top, truncate(row.label, area.columns - 6), s.style({ fg: on || chosen ? INK : MUTED, bg: ground, bold: chosen }))
+          if (chosen && row.value !== "surprise") text(frame, area.x + area.columns - 3, top, "✓", s.style({ fg: INK, bg: ground }))
+        }
+      }),
+  )
+}
+
+function pickBreed(c: Creator, id: string, next: boolean, how: "wag" | "bark" = "bark") {
+  const breed = breedOf(id)
+  if (c.look.breed !== id) {
+    const keep = { pose: c.look.pose, tongue: c.look.tongue }
+    c.look = { ...lookOf(breed), ...keep }
+  }
+  react(how)
+  if (next) goStep(1)
+}
+
+function surpriseMe(c: Creator) {
+  c.look = surprise()
+  if (!c.name.trim()) c.name = ["Biscuit", "Pepper", "Mochi", "Juniper", "Pixel", "Waffles", "Nori", "Sprocket", "Tilda", "Basil"][Math.floor(Math.random() * 10)] ?? "Biscuit"
+  c.voice = VOICES[Math.floor(Math.random() * VOICES.length)]?.[0] ?? "Ara"
+  react("bark")
+}
+
+interface LookRow {
+  key: string
+  label: string
+  values: string[]
+  show: (v: string) => string
+}
+
+const colourName = (hexValue: string) => COAT_COLOURS.find(([, h]) => h === hexValue)?.[0] ?? hexValue
+const lookRows = (): LookRow[] => [
+  { key: "coat", label: "Coat", values: COAT_COLOURS.map(([, h]) => h), show: colourName },
+  { key: "second", label: "Second colour", values: COAT_COLOURS.map(([, h]) => h), show: colourName },
+  { key: "marking", label: "Marking", values: MARKINGS, show: (v) => v },
+  { key: "ears", label: "Ears", values: EARS, show: (v) => v },
+  { key: "tail", label: "Tail", values: TAILS, show: (v) => v },
+  { key: "size", label: "Size", values: SIZES, show: (v) => v },
+  { key: "pose", label: "Pose", values: DOG_POSES, show: (v) => v },
+  { key: "tongue", label: "Tongue", values: ["on", "off"], show: (v) => (v === "on" ? "the one rose stitch" : "off") },
+]
+
+function lookValue(c: Creator, key: string) {
+  const v = (c.look as unknown as Record<string, unknown>)[key]
+  return key === "tongue" ? (v ? "on" : "off") : String(v)
+}
+
+/** ← or → on a Look row: the next value round, and the dog wags (or barks, for the bark pose). */
+function cycleLook(c: Creator, key: string, step: number) {
+  const row = lookRows().find((one) => one.key === key)
+  if (!row) return
+  const at = row.values.indexOf(lookValue(c, key))
+  const next = row.values[(at + step + row.values.length) % row.values.length] ?? row.values[0]!
+  ;(c.look as unknown as Record<string, unknown>)[key] = key === "tongue" ? next === "on" : next
+  react(key === "pose" && next === "bark" ? "bark" : "wag")
+}
+
+function drawLookStep(frame: Frame, r: Rect, c: Creator) {
+  const s = frame.styles
+  text(frame, r.x, r.y, "Look", s.style({ fg: INK, bg: GROUND, bold: true }))
+  text(frame, r.x + 6, r.y, `a ${breedOf(c.look.breed).name}, made yours`, s.style({ fg: FAINT, bg: GROUND }))
+  const rows = lookRows()
+  const items = [...rows.map((one) => ({ value: one.key, label: one.label })), { value: "next", label: "Next: Name" }]
+  Listbox.Root(
+    frame,
+    {
+      id: "look",
+      label: "Look",
+      items,
+      highlighted: c.lookAt,
+      onHighlight: (v) => (c.lookAt = v),
+      onValueChange: (v) => (v === "next" ? goStep(2) : cycleLook(c, v, 1)),
+    },
+    (listbox) =>
+      Listbox.Content(listbox, { x: r.x, y: r.y + 2, columns: r.columns, rows: items.length * 2 }, (root) => {
+        const lit = root.api.current() || c.lookAt
+        // Two rows a choice where there is room, one where there is not.
+        const gap = r.rows >= items.length * 2 + 2 ? 2 : 1
+        rows.forEach((row, i) => {
+          const y = r.y + 2 + i * gap
+          const on = lit === row.key
+          Listbox.Item(root, { x: r.x, y, columns: r.columns, rows: 1 }, () => {}, { value: row.key, label: row.label })
+          if (on) panel(frame, { x: r.x, y, columns: r.columns, rows: 1 }, "#262626")
+          const ground = on ? "#262626" : GROUND
+          text(frame, r.x + 2, y, row.label, s.style({ fg: on ? INK : MUTED, bg: ground }))
+          const v = lookValue(c, row.key)
+          const shown = row.show(v)
+          const vx = r.x + r.columns - widthOf(shown) - 6
+          if (row.key === "coat" || row.key === "second") text(frame, vx - 3, y, "██", s.style({ fg: v, bg: ground }))
+          text(frame, vx, y, shown, s.style({ fg: INK, bg: ground, bold: on }))
+          text(frame, r.x + r.columns - 4, y, on ? "‹ ›" : "   ", s.style({ fg: FAINT, bg: ground }))
+        })
+        const ny = r.y + 2 + rows.length * gap
+        Listbox.Item(root, { x: r.x, y: ny, columns: r.columns, rows: 1 }, () => {}, { value: "next", label: "Next: Name" })
+        const on = lit === "next"
+        text(frame, r.x + 2, ny, "Next: Name  ›", on ? s.style({ fg: GROUND, bg: INK, bold: true }) : s.style({ fg: MUTED, bg: GROUND }))
+      }),
+  )
+}
+
+function drawNameStep(frame: Frame, r: Rect, c: Creator) {
+  const s = frame.styles
+  text(frame, r.x, r.y, "Name", s.style({ fg: INK, bg: GROUND, bold: true }))
+  text(frame, r.x, r.y + 2, "Bot name", s.style({ fg: MUTED, bg: GROUND }))
+  panel(frame, { x: r.x, y: r.y + 3, columns: Math.min(r.columns, 44), rows: 1 }, RAISED)
+  Input.Root(
+    frame,
+    {
+      id: "barkie-name",
+      label: "Bot name",
+      value: c.name,
+      placeholder: "A name",
+      onValueChange: (v) => {
+        c.name = v.slice(0, 200) // NewBotDialog: maxLength 200
+        react("wag")
+      },
+      onSubmit: () => (state.focus = "barkie-first/field"),
+    } as Parameters<typeof Input.Root>[1],
+    (root) => Input.Field(root, { x: r.x + 2, y: r.y + 3, columns: Math.min(r.columns, 44) - 4, rows: 1 }),
+  )
+  // The real dialog's warning for a name already in the rail (trimmed, either case).
+  const typed = c.name.trim().toLowerCase()
+  const same = typed ? bots.find((one) => one.name.trim().toLowerCase() === typed) : undefined
+  if (same) text(frame, r.x, r.y + 4, `You already have a bot named ${same.name.trim()}`, s.style({ fg: RED, bg: GROUND }))
+  text(frame, r.x, r.y + 6, "First message", s.style({ fg: MUTED, bg: GROUND }))
+  panel(frame, { x: r.x, y: r.y + 7, columns: r.columns, rows: 1 }, RAISED)
+  Input.Root(
+    frame,
+    {
+      id: "barkie-first",
+      label: "First message",
+      value: c.first,
+      placeholder: COPY.firstMessage,
+      onValueChange: (v) => (c.first = v),
+      onSubmit: () => {
+        if (c.name.trim()) goStep(3)
+        else state.focus = "barkie-name/field"
+      },
+    } as Parameters<typeof Input.Root>[1],
+    (root) => Input.Field(root, { x: r.x + 2, y: r.y + 7, columns: r.columns - 4, rows: 1 }),
+  )
+  text(frame, r.x, r.y + 9, "Words it gets as it opens, as if typed in its Prompt.", s.style({ fg: FAINT, bg: GROUND }), r)
+  if (!c.name.trim()) text(frame, r.x, r.y + 11, "Create waits for a name.", s.style({ fg: FAINT, bg: GROUND }))
+}
+
+function drawVoiceStep(frame: Frame, r: Rect, c: Creator) {
+  const s = frame.styles
+  text(frame, r.x, r.y, "Personality", s.style({ fg: INK, bg: GROUND, bold: true }))
+  text(frame, r.x + 13, r.y, "its voice: who it is when it talks", s.style({ fg: FAINT, bg: GROUND }))
+  // The Speed slider (0.5x to 2.0x) and the Language, as Voice chat has them.
+  text(frame, r.x, r.y + 2, "Speed", s.style({ fg: MUTED, bg: GROUND }))
+  const track = Math.min(24, r.columns - 16)
+  Tabs.Root(
+    frame,
+    { id: "barkie-speed", label: "Speed", items: Array.from({ length: 16 }, (_, i) => ({ value: (0.5 + i / 10).toFixed(1), label: "" })), value: c.speed.toFixed(1), loop: false, onValueChange: (v) => ((c.speed = Number(v)), react("wag")) },
+    (root) =>
+      Tabs.List(root, { x: r.x + 10, y: r.y + 2, columns: track, rows: 1 }, (list) => {
+        const at = Math.round(((c.speed - 0.5) / 1.5) * (track - 1))
+        for (let i = 0; i < track; i++) text(frame, r.x + 10 + i, r.y + 2, i === at ? "●" : i < at ? (i % 2 ? "▄" : "▀") : "─", s.style({ fg: i <= at ? (list.focused ? INK : MUTED) : "#333333", bg: GROUND, bold: i === at }))
+      }),
+  )
+  text(frame, r.x + 11 + track, r.y + 2, speedText(c.speed), s.style({ fg: INK, bg: GROUND, bold: true }))
+  const area = { x: r.x, y: r.y + 4, columns: r.columns, rows: r.rows - 4 }
+  Listbox.Root(
+    frame,
+    {
+      id: "voices",
+      label: "Voice",
+      items: VOICES.map(([name]) => ({ value: name, label: name })),
+      highlighted: c.voice,
+      onHighlight: (v) => {
+        c.voice = v
+        react("bark")
+      },
+      onValueChange: (v) => {
+        c.voice = v
+        goStep(4)
+      },
+    },
+    (listbox) =>
+      Listbox.Content(listbox, area, (root) => {
+        const lit = root.api.current() || c.voice
+        const index = Math.max(0, VOICES.findIndex(([name]) => name === lit))
+        const offset = Math.max(0, Math.min(index - Math.floor(area.rows / 2), VOICES.length - area.rows))
+        VOICES.slice(offset, offset + area.rows).forEach(([name, line], i) => {
+          const y = area.y + i
+          Listbox.Item(root, { x: area.x, y, columns: area.columns, rows: 1 }, () => {}, { value: name, label: name })
+          const on = name === lit
+          if (on) panel(frame, { x: area.x, y, columns: area.columns, rows: 1 }, "#262626")
+          const ground = on ? "#262626" : GROUND
+          text(frame, area.x + 2, y, name.padEnd(10), s.style({ fg: on ? INK : MUTED, bg: ground, bold: on }))
+          text(frame, area.x + 13, y, truncate(line, area.columns - 15), s.style({ fg: on ? MUTED : FAINT, bg: ground }))
+        })
+      }),
+  )
+}
+
+function drawReviewStep(frame: Frame, r: Rect, c: Creator) {
+  const s = frame.styles
+  const breed = breedOf(c.look.breed)
+  const card = { x: r.x, y: r.y, columns: r.columns, rows: Math.min(r.rows, 17) }
+  panel(frame, card, RAISED)
+  const x = card.x + 3
+  let y = card.y + 1
+  text(frame, x, y, truncate(c.name.trim() || "Needs a name", card.columns - 6), s.style({ fg: c.name.trim() ? INK : RED, bg: RAISED, bold: true }))
+  y += 1
+  text(frame, x, y++, truncate(`${breed.name} · ${breed.group}`, card.columns - 6), s.style({ fg: MUTED, bg: RAISED }))
+  y++
+  const line = (k: string, v: string) => {
+    text(frame, x, y, k, s.style({ fg: FAINT, bg: RAISED }))
+    text(frame, x + 14, y, truncate(v, card.columns - 20), s.style({ fg: INK, bg: RAISED }))
+    y++
+  }
+  line("Coat", `${colourName(c.look.coat)}, ${c.look.marking}${c.look.marking !== "solid" ? ` with ${colourName(c.look.second)}` : ""}`)
+  line("Ears, tail", `${c.look.ears}, ${c.look.tail}`)
+  line("Size, pose", `${c.look.size}, ${c.look.pose}`)
+  line("Tongue", c.look.tongue ? "the one rose stitch" : "off")
+  line("Voice", `${c.voice} ${speedText(c.speed)} · ${VOICES.find(([n]) => n === c.voice)?.[1] ?? ""}`)
+  line("First message", c.first.trim() || "none: it greets you")
+  const buttons = [
+    { value: "back", label: "Back" },
+    { value: "create", label: "Create" },
+  ]
+  const by = card.y + card.rows - 2
+  Listbox.Root(
+    frame,
+    {
+      id: "review",
+      label: "Create",
+      items: buttons,
+      highlighted: c.reviewAt,
+      onHighlight: (v) => (c.reviewAt = v),
+      onValueChange: (v) => {
+        if (v === "back") return goStep(3)
+        if (!c.name.trim()) return goStep(2)
+        createBarkie(c)
+      },
+    },
+    (listbox) =>
+      Listbox.Content(listbox, { x: card.x, y: by, columns: card.columns, rows: 1 }, (root) => {
+        const lit = c.reviewAt
+        let bx = card.x + card.columns - 23
+        for (const b of buttons) {
+          const label = `  ${b.label}  `
+          Listbox.Item(root, { x: bx, y: by, columns: label.length, rows: 1 }, () => {}, b)
+          const on = lit === b.value
+          const style = b.value === "create" ? s.style({ fg: GROUND, bg: c.name.trim() ? INK : "#4a4a4a", bold: true }) : s.style({ fg: INK, bg: on ? "#3a3a3a" : "#2a2a2a", bold: on })
+          text(frame, bx, by, label, style)
+          if (on && root.focused) text(frame, bx - 1, by, "›", s.style({ fg: INK, bg: RAISED, bold: true }))
+          bx += label.length + 2
+        }
+      }),
+  )
+}
+
+/** Create: the Barkie joins the rail with its own avatar and voice, and greets you (or gets its first message). */
+function createBarkie(c: Creator) {
+  const name = c.name.trim()
+  createBot(name, c.first.trim())
+  const b = bots[bots.length - 1]
+  if (b) {
+    b.look = { ...c.look }
+    b.voice = c.voice
+    b.speed = c.speed
+    b.language = c.language
+  }
+  creator = null
+  creatorDraft = null
+  state.focus = "message/field"
+  persist()
+}
+
+// ---------------------------------------------------------------- a Barkie's avatar
+
+const barkieAvatars = new Map<string, Image>()
+
+/** A Barkie's avatar: its dog, sitting as it chose, cropped and fitted to the rail's tile. */
+function barkieChart(look: Look) {
+  const g = drawDog(look, { wag: 0, open: false })
+  // The bust, as BarkBot's own mark is: the head with its ears and snout, the neck, some chest, cropped
+  // square so a long dachshund reads as well as a tall dane in the tile.
+  let x0 = 99
+  let y0 = 99
+  let x1 = 0
+  let y1 = 0
+  g.forEach((row, y) => row.forEach((v, x) => {
+    if ("HSEent".includes(v)) ((x0 = Math.min(x0, x)), (y0 = Math.min(y0, y)), (x1 = Math.max(x1, x)), (y1 = Math.max(y1, y)))
+  }))
+  const side = Math.max(x1 - x0 + 3, y1 - y0 + 4)
+  const box = { x0: Math.max(0, x1 + 1 - side), y0: Math.max(0, y0 - 1), x1: x1 + 1, y1: Math.max(0, y0 - 1) + side - 1 }
+  return { g, box }
+}
+
+function drawBarkieAvatar(frame: Frame, x: number, y: number, look: Look, ground: string, tongue: boolean) {
+  const lookShown = { ...look, tongue: tongue && look.tongue }
+  const { g, box } = barkieChart(lookShown)
+  const painted = paint(lookShown, g, ground)
+  const crop = painted.slice(box.y0, box.y1 + 1).map((row) => row.slice(box.x0, box.x1 + 1))
+  if (frame.graphics) {
+    const key = `${JSON.stringify(lookShown)}:${ground}`
+    let img = barkieAvatars.get(key)
+    if (!img) {
+      const { pixels, width, height } = rgba(crop, 4)
+      img = createImage(pixels, width, height)
+      barkieAvatars.set(key, img)
+    }
+    drawImage(frame, { x, y, columns: AVATAR_W, rows: AVATAR_H }, img)
+    return
+  }
+  // Half blocks: the crop scaled to 8 cells by 8 stitches, nearest stitch, each half its colour.
+  const h = crop.length
+  const w = crop[0]?.length ?? 1
+  const scale = Math.max(w / AVATAR_W, h / (AVATAR_H * 2))
+  const toHex = (p: [number, number, number]) => `#${p.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`
+  const at = (cx: number, py: number) => {
+    const sx = Math.floor((cx + 0.5) * scale - (AVATAR_W * scale - w) / 2)
+    const sy = Math.floor((py + 0.5) * scale - (AVATAR_H * 2 * scale - h))
+    return crop[sy]?.[sx] ?? hexRgb(ground)
+  }
+  for (let row = 0; row < AVATAR_H; row++) {
+    for (let col = 0; col < AVATAR_W; col++) {
+      text(frame, x + col, y + row, "▀", frame.styles.style({ fg: toHex(at(col, row * 2)), bg: toHex(at(col, row * 2 + 1)) }))
+    }
+  }
+}
+
 // ---------------------------------------------------------------- the rail
 
 // Each bot's avatar is one of the dog family (look6 marks.js, the overhaul's D1–D2): the same head,
@@ -1603,6 +2214,7 @@ function drawAvatarCells(frame: Frame, x: number, y: number, pose: string, groun
 }
 
 function drawAvatar(frame: Frame, x: number, y: number, b: Bot, ground: string, tongue: boolean) {
+  if (b.look) return drawBarkieAvatar(frame, x, y, b.look, ground, tongue)
   const ink = b.computer === "Unreachable" ? "#8c8c8c" : INK
   if (frame.graphics) drawImage(frame, { x, y, columns: AVATAR_W, rows: AVATAR_H }, avatarImage(poseOf(b), ground, tongue, ink))
   else drawAvatarCells(frame, x, y, poseOf(b), ground, tongue, ink)
@@ -1652,7 +2264,7 @@ function drawRail(frame: Frame, rect: Rect) {
       onHighlight: (value) => (state.rail = value),
       onValueChange: (value) => {
         state.manual = true
-        if (value === "+new") return openOverlay("newbot")
+        if (value === "+new") return openCreator()
         if (value === "+apps") return openOverlay("apps")
         if (value === "+you") return note("You: the account menu is not in this demo")
         openBot(value)
@@ -1774,7 +2386,12 @@ function drawPanel(frame: Frame, rect: Rect, b: Bot, live: boolean) {
   const chart = inner.rows >= 38 ? MARK : MARK_SMALL
   const markW = chart[0]?.length ?? 0
   const emptyChat = b.rows.length === 0 && !b.run && !b.sending
-  if (!emptyChat && drawMark(frame, chart, inner.x + Math.floor((inner.columns - markW) / 2), y, inner, PANEL)) y += chart.length / 2
+  if (b.look && !emptyChat) {
+    // A Barkie's face here is its own dog, sitting as it was made.
+    const box = { x: inner.x, y, columns: inner.columns, rows: chart.length / 2 }
+    drawPreview(frame, box, b.look, { wag: 0, open: false }, PANEL)
+    y += box.rows
+  } else if (!emptyChat && drawMark(frame, chart, inner.x + Math.floor((inner.columns - markW) / 2), y, inner, PANEL)) y += chart.length / 2
   else if (emptyChat) y += 1
   y++
 
@@ -2643,6 +3260,26 @@ function keys(key: Key, frame: Frame) {
   state.autoTyped = ""
   state.manual = true
   state.idle = now
+  if (creator) {
+    const c = creator
+    if (matchesShortcut(key, "ctrl+r")) return surpriseMe(c), true
+    if (matchesShortcut(key, "escape")) {
+      if (c.step > 0) goStep(c.step - 1)
+      else closeCreator(true)
+      return true
+    }
+    if (frame.focused.startsWith("look/") && (matchesShortcut(key, "left") || matchesShortcut(key, "right"))) {
+      if (c.lookAt !== "next") cycleLook(c, c.lookAt, matchesShortcut(key, "right") ? 1 : -1)
+      return true
+    }
+    if (frame.focused.startsWith("breed-search/") && matchesShortcut(key, "down")) return (state.focus = "breeds/content"), true
+    if (frame.focused.startsWith("review/") && (matchesShortcut(key, "left") || matchesShortcut(key, "right"))) {
+      c.reviewAt = c.reviewAt === "back" ? "create" : "back"
+      return true
+    }
+    // Everything else passes on: ctrl+c quits and ctrl+z suspends here as anywhere.
+    return false
+  }
   if (state.viewer) {
     const v = state.viewer
     if (matchesShortcut(key, "escape")) {
@@ -2671,7 +3308,7 @@ function keys(key: Key, frame: Frame) {
     return true
   }
   if (matchesShortcut(key, "ctrl+b")) return openOverlay("goto"), true
-  if (matchesShortcut(key, "ctrl+n")) return openOverlay("newbot"), true
+  if (matchesShortcut(key, "ctrl+n")) return openCreator(), true
   if (matchesShortcut(key, "ctrl+t")) return openOverlay("apps"), true
   if (matchesShortcut(key, "ctrl+p")) return openOverlay("prompts"), true
   // ctrl+/ arrives as 0x1f, which reads as a ctrl key with an odd base ("\x7f", "_" or "7").
@@ -2746,6 +3383,7 @@ export function saveTo(path: string) {
     suggestedHidden: b.suggestedHidden,
     routineNoted: b.routineNoted,
     sentHistory: b.sentHistory,
+    look: b.look,
   }))
   writeFileSync(path, JSON.stringify({ version: 1, active: state.active, script: state.script, bots: kept }, null, 1))
 }
@@ -2778,6 +3416,8 @@ export function reset() {
   Object.assign(state, structuredClone(initialState))
   timers.length = 0
   pendingSince = 0
+  creator = null
+  creatorDraft = null
 }
 
 /** Asks the terminal whether it draws kitty graphics: a one-pixel query (a=q) and device attributes after
