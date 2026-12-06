@@ -1,0 +1,38 @@
+# BarkBot in the terminal (demo)
+
+A terminal version of the BarkBot app: the rail of bots, the conversation in bubbles, the composer and the
+details panel, drawn with [tui](https://www.npmjs.com/package/tui). It is a demo. It plays canned turns built
+from the recorded fixtures in this repo (prompts, timings, cards, the app's own words). It calls nothing live:
+no chat host, no network, no token. Reply text is written to the recorded length and the screen says so.
+
+![The main chat](shots/main-chat-v5.png)
+
+## Run it
+
+Needs Node 24 or newer (it runs the `.ts` files directly).
+
+    cd tui
+    npm ci
+    node barkbot.ts
+
+## Keys
+
+- Type and press Enter to send; Tab moves between parts of the screen; Esc closes what is open
+- `?` (on an empty prompt), Ctrl+/ or F1: all shortcuts
+- Ctrl+B go to a bot · Ctrl+N new bot · Ctrl+P prompts · Ctrl+T apps · Ctrl+G settings
+- Ctrl+O show or hide the details panel · Ctrl+L wider or narrower rail · Ctrl+X stop a turn
+- Ctrl+C quits
+
+## Looks
+
+- `node barkbot.ts` the current look (it checks whether the terminal can show pictures)
+- `node barkbot.ts --look v4` the fourth pass (`barkbot-v4.ts`), to compare
+- `node barkbot.ts --look code` the "Bark Code" pass (`barkbot-code.ts`), to compare
+
+## Other files
+
+- `data.ts` what the demo plays, and where each piece comes from
+- `snap.ts` text snapshots through tui's test app: `node snap.ts [columns rows]`
+- `demo.tape` the [VHS](https://github.com/charmbracelet/vhs) script that recorded `demo.gif`
+
+This folder is not part of the app, its build, its checks or CI.
