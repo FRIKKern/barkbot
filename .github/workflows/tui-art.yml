@@ -1,26 +1,24 @@
 name: tui-art
 # The TUI demo's dog art (tui/dogs.ts), checked as the creator draws it. Nothing else in CI runs tui/.
-# On a pull request that changes the art or its checks: ART-every-breed, every breed's standard look in every
+# On a pull request that changes tui/'s code (the art in dogs.ts, its checks in features.ts, and the app they
+# load) or its packages: ART-every-breed, every breed's standard look in every
 # pose and wag frame, barking or not (under a second). On main when they change, nightly, and by hand:
 # ART-every-option as well, every breed with every ears, tail and size the creator offers (306,720 drawings,
-# a minute or two), too slow to hold a pull request. A red either way.
+# a minute or two), too slow to hold a pull request. A red either way. Not a required check: path-filtered,
+# it never reports on a pull request that skips it (gate-fast's always-run summary job would be the way).
 #
 # Read only, no secrets: it checks out, installs tui/'s one dependency and runs two checks.
 on:
   pull_request:
     paths:
-      - tui/dogs.ts
-      - tui/artsheet.ts
-      - tui/features.ts
+      - tui/*.ts
       - tui/package.json
       - tui/package-lock.json
       - .github/workflows/tui-art.yml
   push:
     branches: [main]
     paths:
-      - tui/dogs.ts
-      - tui/artsheet.ts
-      - tui/features.ts
+      - tui/*.ts
       - tui/package.json
       - tui/package-lock.json
       - .github/workflows/tui-art.yml
@@ -33,9 +31,9 @@ concurrency:
   group: tui-art-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  art:
+  tui-art:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: tui
@@ -50,4 +48,5 @@ jobs:
       - run: node features.ts 120 40 ART-every-breed
       - if: github.event_name != 'pull_request'
         run: node features.ts 120 40 ART-every-option
-        timeout-minutes: 10
+        # About 2 min on the Mini; room for a runner several times slower before a false red.
+        timeout-minutes: 20
