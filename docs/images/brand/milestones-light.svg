@@ -1,0 +1,221 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="246" viewBox="0 0 760 246" role="img" aria-labelledby="bp-title bp-desc">
+  <title id="bp-title">BarkBot · Milestones</title>
+  <desc id="bp-desc">1 of 8 slices delivered. S0 Harness (done), S1 Talk (in motion), S2 Frame (upcoming), S3 Control (upcoming), S4 Things (upcoming), S5 Ask (upcoming), S6 Own computer (upcoming), S7 Hello (upcoming).</desc>
+  <style>
+text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+.bp-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.bp-halo { animation: bp-halo-breathe 3.2s steps(1, end) infinite; }
+@keyframes bp-halo-breathe {
+  0%, 100% { opacity: .32; }
+  13%, 86% { opacity: .45; }
+  26%, 73% { opacity: .60; }
+  38%, 63% { opacity: .75; }
+  48% { opacity: .90; }
+}
+
+.f1,.f2,.f3,.f4,.f5,.f6,.f7,.f8,.f9,.f10,.f11{opacity:0}
+    .f0{animation:b0 4.2s steps(1,end) infinite}
+    .f1{animation:b1 4.2s steps(1,end) infinite}
+    .f2{animation:b2 4.2s steps(1,end) infinite}
+    .f3{animation:b3 4.2s steps(1,end) infinite}
+    .f4{animation:b4 4.2s steps(1,end) infinite}
+    .f5{animation:b5 4.2s steps(1,end) infinite}
+    .f6{animation:b6 4.2s steps(1,end) infinite}
+    .f7{animation:b7 4.2s steps(1,end) infinite}
+    .f8{animation:b8 4.2s steps(1,end) infinite}
+    .f9{animation:b9 4.2s steps(1,end) infinite}
+    .f10{animation:b10 4.2s steps(1,end) infinite}
+    .f11{animation:b11 4.2s steps(1,end) infinite}
+    @keyframes b0{0%{opacity:1} 29.5238%{opacity:0} 100%{opacity:0}}
+    @keyframes b1{0%{opacity:0} 29.5238%{opacity:1} 31.9048%{opacity:0} 100%{opacity:0}}
+    @keyframes b2{0%{opacity:0} 31.9048%{opacity:1} 42.619%{opacity:0} 100%{opacity:0}}
+    @keyframes b3{0%{opacity:0} 42.619%{opacity:1} 45%{opacity:0} 100%{opacity:0}}
+    @keyframes b4{0%{opacity:0} 45%{opacity:1} 56.9048%{opacity:0} 100%{opacity:0}}
+    @keyframes b5{0%{opacity:0} 56.9048%{opacity:1} 59.5238%{opacity:0} 100%{opacity:0}}
+    @keyframes b6{0%{opacity:0} 59.5238%{opacity:1} 62.381%{opacity:0} 100%{opacity:0}}
+    @keyframes b7{0%{opacity:0} 62.381%{opacity:1} 66.4286%{opacity:0} 70.4762%{opacity:1} 74.5238%{opacity:0} 100%{opacity:0}}
+    @keyframes b8{0%{opacity:0} 66.4286%{opacity:1} 70.4762%{opacity:0} 74.5238%{opacity:1} 78.5714%{opacity:0} 100%{opacity:0}}
+    @keyframes b9{0%{opacity:0} 78.5714%{opacity:1} 87.1429%{opacity:0} 100%{opacity:0}}
+    @keyframes b10{0%{opacity:0} 87.1429%{opacity:1} 92.8571%{opacity:0} 100%{opacity:0}}
+    @keyframes b11{0%{opacity:0} 92.8571%{opacity:1} 100%{opacity:1}}
+    @media (prefers-reduced-motion:reduce){.f0,.f1,.f2,.f3,.f4,.f5,.f6,.f7,.f8,.f9,.f10,.f11{animation:none}}
+@media (prefers-reduced-motion: reduce) {
+  .bp-halo { animation: none; opacity: .55; }
+  [data-emblem] [data-frame] { animation: none; opacity: 0; }
+  [data-emblem] [data-rest] { opacity: 1; }
+}
+</style>
+  <g shape-rendering="crispEdges" aria-hidden="true">
+    <path d="M6 0h748v2h4v4h2v234h-2v4h-4v2H6v-2H2v-4H0V6h2V2h4z" fill="#faf8f4" />
+    <path d="M6 0h748v2h4v4h2v234h-2v4h-4v2H6v-2H2v-4H0V6h2V2h4zM6 1h748v2h4v3h1v234h-1v3h-4v2H6v-2H2v-3H1V6h1V3h4z" fill="#e5dfd5" fill-rule="evenodd" />
+    <rect x="28" y="27" width="6" height="6" fill="#e5577a" />
+    <rect x="78" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="88" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="98" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="108" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="118" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="128" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="138" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="168" y="148" width="21" height="2" fill="#e5577a" />
+    <rect x="195" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="205" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="215" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="225" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="257" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="267" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="277" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="287" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="297" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="307" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="317" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="347" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="357" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="367" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="377" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="387" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="397" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="407" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="437" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="447" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="457" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="467" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="477" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="487" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="497" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="527" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="537" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="547" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="557" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="567" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="577" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="587" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="616" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="626" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="636" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="646" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="656" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="666" y="148" width="4" height="2" fill="#a3998e" />
+    <rect x="676" y="148" width="4" height="2" fill="#a3998e" />
+    <path d="M60 141h12v2h2v12h-2v2h-12v-2h-2v-12h2z" fill="#1c1917" />
+    <rect x="64" y="147" width="4" height="4" fill="#faf8f4" />
+    <path d="M146 135h20v4h4v20h-4v4h-20v-4h-4v-20h4zM148 137h16v4h4v16h-4v4h-16v-4h-4v-16h4z" fill="#e5577a" class="bp-halo" fill-rule="evenodd" />
+    <path d="M150 141h12v2h2v12h-2v2h-12v-2h-2v-12h2z" fill="#1c1917" />
+    <path d="M152 143h8v2h2v8h-2v2h-8v-2h-2v-8h2z" fill="#faf8f4" />
+    <rect x="154" y="147" width="4" height="4" fill="#e5577a" />
+    <path d="M239 141h12v2h2v12h-2v2h-12v-2h-2v-12h2z" fill="#a3998e" />
+    <path d="M241 143h8v2h2v8h-2v2h-8v-2h-2v-8h2z" fill="#faf8f4" />
+    <path d="M329 141h12v2h2v12h-2v2h-12v-2h-2v-12h2z" fill="#a3998e" />
+    <path d="M331 143h8v2h2v8h-2v2h-8v-2h-2v-8h2z" fill="#faf8f4" />
+    <path d="M419 141h12v2h2v12h-2v2h-12v-2h-2v-12h2z" fill="#a3998e" />
+    <path d="M421 143h8v2h2v8h-2v2h-8v-2h-2v-8h2z" fill="#faf8f4" />
+    <path d="M509 141h12v2h2v12h-2v2h-12v-2h-2v-12h2z" fill="#a3998e" />
+    <path d="M511 143h8v2h2v8h-2v2h-8v-2h-2v-8h2z" fill="#faf8f4" />
+    <path d="M598 141h12v2h2v12h-2v2h-12v-2h-2v-12h2z" fill="#a3998e" />
+    <path d="M600 143h8v2h2v8h-2v2h-8v-2h-2v-8h2z" fill="#faf8f4" />
+    <path d="M688 141h12v2h2v12h-2v2h-12v-2h-2v-12h2z" fill="#a3998e" />
+    <path d="M690 143h8v2h2v8h-2v2h-8v-2h-2v-8h2z" fill="#faf8f4" />
+  </g>
+  <g data-emblem="" shape-rendering="crispEdges" aria-hidden="true" transform="translate(126 73) scale(3)">
+    <g class="f0" data-frame="" data-rest="">
+      <path fill="#775e91" d="M5 5h2v1h-2zM13 5h2v1h-2zM5 6h2v1h-2zM13 6h2v1h-2z" />
+      <path fill="#1c1917" d="M4 7h12v1h-12zM4 8h1v1h-1zM15 8h1v1h-1zM4 9h1v1h-1zM7 9h2v1h-2zM11 9h2v1h-2zM15 9h1v1h-1zM4 10h1v1h-1zM7 10h2v1h-2zM11 10h2v1h-2zM15 10h1v1h-1zM4 11h1v1h-1zM15 11h1v1h-1zM4 12h5v1h-5zM11 12h5v1h-5zM5 13h4v1h-4zM11 13h4v1h-4z" />
+      <path fill="#e5577a" d="M9 13h2v1h-2zM9 14h2v1h-2z" />
+    </g>
+    <g class="f1" data-frame="">
+      <path fill="#775e91" d="M14 3h1v1h-1zM13 4h2v1h-2zM5 5h2v1h-2zM13 5h2v1h-2zM5 6h2v1h-2zM13 6h2v1h-2z" />
+      <path fill="#1c1917" d="M4 7h12v1h-12zM4 8h1v1h-1zM15 8h1v1h-1zM4 9h1v1h-1zM7 9h2v1h-2zM11 9h2v1h-2zM15 9h1v1h-1zM4 10h1v1h-1zM7 10h2v1h-2zM11 10h2v1h-2zM15 10h1v1h-1zM4 11h1v1h-1zM15 11h1v1h-1zM4 12h5v1h-5zM11 12h5v1h-5zM5 13h4v1h-4zM11 13h4v1h-4z" />
+      <path fill="#e5577a" d="M9 13h2v1h-2zM9 14h2v1h-2z" />
+    </g>
+    <g class="f2" data-frame="">
+      <path fill="#775e91" d="M13 4h2v1h-2zM5 5h2v1h-2zM13 5h2v1h-2zM5 6h2v1h-2zM13 6h2v1h-2z" />
+      <path fill="#1c1917" d="M4 7h12v1h-12zM4 8h1v1h-1zM15 8h1v1h-1zM4 9h1v1h-1zM8 9h2v1h-2zM12 9h2v1h-2zM15 9h1v1h-1zM4 10h1v1h-1zM8 10h2v1h-2zM12 10h2v1h-2zM15 10h1v1h-1zM4 11h1v1h-1zM15 11h1v1h-1zM4 12h5v1h-5zM11 12h5v1h-5zM5 13h4v1h-4zM11 13h4v1h-4z" />
+      <path fill="#e5577a" d="M9 13h2v1h-2zM9 14h2v1h-2z" />
+    </g>
+    <g class="f3" data-frame="">
+      <path fill="#775e91" d="M5 3h1v1h-1zM5 4h2v1h-2zM13 4h2v1h-2zM5 5h2v1h-2zM13 5h2v1h-2zM5 6h2v1h-2zM13 6h2v1h-2zM9 9h1v1h-1zM13 9h1v1h-1z" />
+      <path fill="#1c1917" d="M4 7h12v1h-12zM4 8h1v1h-1zM15 8h1v1h-1zM4 9h1v1h-1zM7 9h2v1h-2zM11 9h2v1h-2zM15 9h1v1h-1zM4 10h1v1h-1zM7 10h2v1h-2zM11 10h2v1h-2zM15 10h1v1h-1zM4 11h1v1h-1zM15 11h1v1h-1zM4 12h5v1h-5zM11 12h5v1h-5zM5 13h4v1h-4zM11 13h4v1h-4z" />
+      <path fill="#e5577a" d="M9 13h2v1h-2zM9 14h2v1h-2z" />
+      <path fill="#3d2852" d="M9 10h1v1h-1zM13 10h1v1h-1z" />
+    </g>
+    <g class="f4" data-frame="">
+      <path fill="#775e91" d="M5 4h2v1h-2zM13 4h2v1h-2zM5 5h2v1h-2zM13 5h2v1h-2zM5 6h2v1h-2zM13 6h2v1h-2zM7 9h1v1h-1zM11 9h1v1h-1z" />
+      <path fill="#1c1917" d="M4 7h12v1h-12zM4 8h1v1h-1zM15 8h1v1h-1zM4 9h1v1h-1zM6 9h1v1h-1zM10 9h1v1h-1zM15 9h1v1h-1zM4 10h1v1h-1zM6 10h2v1h-2zM10 10h2v1h-2zM15 10h1v1h-1zM4 11h1v1h-1zM15 11h1v1h-1zM4 12h5v1h-5zM11 12h5v1h-5zM5 13h4v1h-4zM11 13h4v1h-4z" />
+      <path fill="#e5577a" d="M9 13h2v1h-2zM9 14h2v1h-2z" />
+    </g>
+    <g class="f5" data-frame="">
+      <path fill="#775e91" d="M5 4h2v1h-2zM13 4h2v1h-2zM5 5h2v1h-2zM13 5h2v1h-2zM5 6h2v1h-2zM13 6h2v1h-2z" />
+      <path fill="#1c1917" d="M4 7h12v1h-12zM4 8h1v1h-1zM15 8h1v1h-1zM4 9h1v1h-1zM15 9h1v1h-1zM4 10h1v1h-1zM6 10h8v1h-8zM15 10h1v1h-1zM4 11h1v1h-1zM15 11h1v1h-1zM4 12h5v1h-5zM11 12h5v1h-5zM5 13h4v1h-4zM11 13h4v1h-4z" />
+      <path fill="#e5577a" d="M9 13h2v1h-2zM9 14h2v1h-2z" />
+    </g>
+    <g class="f6" data-frame="">
+      <path fill="#775e91" d="M5 4h2v1h-2zM13 4h2v1h-2zM5 5h2v1h-2zM13 5h2v1h-2zM5 6h2v1h-2zM13 6h2v1h-2z" />
+      <path fill="#1c1917" d="M4 7h12v1h-12zM4 8h1v1h-1zM15 8h1v1h-1zM4 9h1v1h-1zM7 9h1v1h-1zM12 9h1v1h-1zM15 9h1v1h-1zM4 10h1v1h-1zM6 10h3v1h-3zM11 10h3v1h-3zM15 10h1v1h-1zM4 11h1v1h-1zM15 11h1v1h-1zM4 12h5v1h-5zM11 12h5v1h-5zM5 13h4v1h-4zM11 13h4v1h-4z" />
+      <path fill="#e5577a" d="M9 13h2v1h-2zM9 14h2v1h-2zM9 15h2v1h-2z" />
+    </g>
+    <g class="f7" data-frame="">
+      <path fill="#775e91" d="M6 4h1v1h-1zM14 4h1v1h-1zM5 5h2v1h-2zM13 5h2v1h-2zM5 6h2v1h-2zM13 6h2v1h-2z" />
+      <path fill="#1c1917" d="M4 7h12v1h-12zM4 8h1v1h-1zM15 8h1v1h-1zM4 9h1v1h-1zM7 9h1v1h-1zM12 9h1v1h-1zM15 9h1v1h-1zM4 10h1v1h-1zM6 10h1v1h-1zM8 10h1v1h-1zM11 10h1v1h-1zM13 10h1v1h-1zM15 10h1v1h-1zM4 11h1v1h-1zM15 11h1v1h-1zM4 12h1v1h-1zM6 12h3v1h-3zM11 12h3v1h-3zM15 12h1v1h-1zM5 13h4v1h-4zM11 13h4v1h-4z" />
+      <path fill="#e5577a" d="M5 12h1v1h-1zM14 12h1v1h-1zM9 13h2v1h-2zM9 14h2v1h-2zM8 15h2v1h-2z" />
+    </g>
+    <g class="f8" data-frame="">
+      <path fill="#775e91" d="M5 4h1v1h-1zM13 4h1v1h-1zM5 5h2v1h-2zM13 5h2v1h-2zM5 6h2v1h-2zM13 6h2v1h-2z" />
+      <path fill="#1c1917" d="M4 7h12v1h-12zM4 8h1v1h-1zM15 8h1v1h-1zM4 9h1v1h-1zM7 9h1v1h-1zM12 9h1v1h-1zM15 9h1v1h-1zM4 10h1v1h-1zM6 10h1v1h-1zM8 10h1v1h-1zM11 10h1v1h-1zM13 10h1v1h-1zM15 10h1v1h-1zM4 11h1v1h-1zM15 11h1v1h-1zM4 12h1v1h-1zM6 12h3v1h-3zM11 12h3v1h-3zM15 12h1v1h-1zM5 13h4v1h-4zM11 13h4v1h-4z" />
+      <path fill="#e5577a" d="M5 12h1v1h-1zM14 12h1v1h-1zM9 13h2v1h-2zM9 14h2v1h-2zM10 15h2v1h-2z" />
+    </g>
+    <g class="f9" data-frame="">
+      <path fill="#775e91" d="M5 4h2v1h-2zM5 5h2v1h-2zM5 6h2v1h-2zM13 6h2v1h-2z" />
+      <path fill="#1c1917" d="M4 7h12v1h-12zM4 8h1v1h-1zM15 8h1v1h-1zM4 9h1v1h-1zM7 9h2v1h-2zM11 9h2v1h-2zM15 9h1v1h-1zM4 10h1v1h-1zM15 10h1v1h-1zM4 11h1v1h-1zM15 11h1v1h-1zM4 12h5v1h-5zM11 12h5v1h-5zM5 13h4v1h-4zM11 13h4v1h-4z" />
+      <path fill="#e5577a" d="M9 13h2v1h-2zM9 14h2v1h-2zM9 15h2v1h-2z" />
+    </g>
+    <g class="f10" data-frame="">
+      <path fill="#775e91" d="M13 5h2v1h-2zM5 6h2v1h-2zM13 6h2v1h-2z" />
+      <path fill="#1c1917" d="M4 7h12v1h-12zM4 8h1v1h-1zM15 8h1v1h-1zM4 9h1v1h-1zM7 9h2v1h-2zM11 9h2v1h-2zM15 9h1v1h-1zM4 10h1v1h-1zM7 10h2v1h-2zM11 10h2v1h-2zM15 10h1v1h-1zM4 11h1v1h-1zM15 11h1v1h-1zM4 12h5v1h-5zM11 12h5v1h-5zM5 13h4v1h-4zM11 13h4v1h-4z" />
+      <path fill="#e5577a" d="M9 13h2v1h-2z" />
+    </g>
+    <g class="f11" data-frame="">
+      <path fill="#775e91" d="M5 5h1v1h-1zM13 5h2v1h-2zM5 6h2v1h-2zM13 6h2v1h-2z" />
+      <path fill="#1c1917" d="M4 7h12v1h-12zM4 8h1v1h-1zM15 8h1v1h-1zM4 9h1v1h-1zM7 9h2v1h-2zM11 9h2v1h-2zM15 9h1v1h-1zM4 10h1v1h-1zM7 10h2v1h-2zM11 10h2v1h-2zM15 10h1v1h-1zM4 11h1v1h-1zM15 11h1v1h-1zM4 12h5v1h-5zM11 12h5v1h-5zM5 13h4v1h-4zM11 13h4v1h-4z" />
+      <path fill="#e5577a" d="M9 13h2v1h-2zM9 14h2v1h-2z" />
+    </g>
+  </g>
+  <text x="42" y="34" fill="#1c1917" font-size="14" font-weight="700" text-anchor="start">BarkBot · Milestones</text>
+  <text x="732" y="35" fill="#1c1917" font-size="18" font-weight="700" text-anchor="end" class="bp-mono">1<tspan fill="#61584f" font-weight="400"> / 8</tspan>
+  </text>
+  <text x="732" y="52" fill="#61584f" font-size="11.5" font-weight="400" text-anchor="end">slices delivered</text>
+  <g data-milestone-labels="">
+    <g data-milestone="S0">
+      <text x="66" y="180" fill="#61584f" font-size="11" font-weight="700" text-anchor="middle" class="bp-mono">S0</text>
+      <text x="66" y="198" fill="#1c1917" font-size="12.5" font-weight="600" text-anchor="middle">Harness</text>
+      <text x="66" y="215" fill="#61584f" font-size="10.5" font-weight="400" text-anchor="middle">done</text>
+    </g>
+    <g data-milestone="S1">
+      <text x="156" y="180" fill="#a6274c" font-size="11" font-weight="700" text-anchor="middle" class="bp-mono">S1</text>
+      <text x="156" y="198" fill="#1c1917" font-size="12.5" font-weight="700" text-anchor="middle">Talk</text>
+      <text x="156" y="215" fill="#a6274c" font-size="10.5" font-weight="600" text-anchor="middle">in motion</text>
+    </g>
+    <g data-milestone="S2">
+      <text x="245" y="180" fill="#61584f" font-size="11" font-weight="700" text-anchor="middle" class="bp-mono">S2</text>
+      <text x="245" y="198" fill="#61584f" font-size="12.5" font-weight="600" text-anchor="middle">Frame</text>
+    </g>
+    <g data-milestone="S3">
+      <text x="335" y="180" fill="#61584f" font-size="11" font-weight="700" text-anchor="middle" class="bp-mono">S3</text>
+      <text x="335" y="198" fill="#61584f" font-size="12.5" font-weight="600" text-anchor="middle">Control</text>
+    </g>
+    <g data-milestone="S4">
+      <text x="425" y="180" fill="#61584f" font-size="11" font-weight="700" text-anchor="middle" class="bp-mono">S4</text>
+      <text x="425" y="198" fill="#61584f" font-size="12.5" font-weight="600" text-anchor="middle">Things</text>
+    </g>
+    <g data-milestone="S5">
+      <text x="515" y="180" fill="#61584f" font-size="11" font-weight="700" text-anchor="middle" class="bp-mono">S5</text>
+      <text x="515" y="198" fill="#61584f" font-size="12.5" font-weight="600" text-anchor="middle">Ask</text>
+    </g>
+    <g data-milestone="S6">
+      <text x="604" y="180" fill="#61584f" font-size="11" font-weight="700" text-anchor="middle" class="bp-mono">S6</text>
+      <text x="604" y="198" fill="#61584f" font-size="12.5" font-weight="600" text-anchor="middle">Own computer</text>
+    </g>
+    <g data-milestone="S7">
+      <text x="694" y="180" fill="#61584f" font-size="11" font-weight="700" text-anchor="middle" class="bp-mono">S7</text>
+      <text x="694" y="198" fill="#61584f" font-size="12.5" font-weight="600" text-anchor="middle">Hello</text>
+    </g>
+  </g>
+</svg>
