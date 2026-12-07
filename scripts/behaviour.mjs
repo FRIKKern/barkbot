@@ -757,8 +757,9 @@ if (!base) {
 mkdirSync(PROFILE, { recursive: true });
 // At 2x, as the oracle's screen: on a 1x screen Chrome snaps a 0.5 px border to 1 px (cmd-hints.mjs).
 start(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${CHROME_PORT}`, `--user-data-dir=${PROFILE}`, '--window-size=1040,760', '--force-device-scale-factor=2', 'about:blank']);
+// Let the watchdog report and clean up a startup timeout.
 await withPageDeadline('waiting for Chrome', () =>
-  until(async () => (await fetch(`http://127.0.0.1:${CHROME_PORT}/json/version`)).ok, 30000, 'Chrome'));
+  until(async () => (await fetch(`http://127.0.0.1:${CHROME_PORT}/json/version`)).ok, Infinity, 'Chrome'));
 const chromeJson = (endpoint) => withPageDeadline(`GET /json/${endpoint}`, async () => {
   const response = await fetch(`http://127.0.0.1:${CHROME_PORT}/json/${endpoint}`);
   return response.json();
@@ -1431,6 +1432,7 @@ else {
   // message sent to a stopped computer showed no reply and no reason).
   // ── Create makes a bot (task-b7245cbd7634c631; traces/2026-11-08-create-oracle.json) ──────
   wanted = 'Create makes a bot';
+  const createSection = wanted;
   console.log('Behaviour · Create makes a bot (the live page, against the stand-in Barkpark)');
   stub.sessions = [session(S1)]; stub.rows = []; freshStore();
   await showing('BarkBot');
@@ -1525,6 +1527,7 @@ else {
   // Connect apps' Bot templates: a pick fills Create new Bot, and Create sends its First message (bot-templates.mjs).
   if (want('bot-templates')) await retry(() => botTemplates({ check, precondition, ev, stub, open, base, live, click, until, wait, key, press, dialog }));
   if (want('quiet-stream')) await quietStream({ check, stub, ev, page, live, until, wait, key, openDialog, typeName, press });
+  wanted = createSection;
   // A made bot's folder comes from its id: an id that gives none makes no conversation (never the
   // shared root in its place); upper-case hex is read as lower.
   const folderMade0 = stub.made.length;
@@ -1578,6 +1581,7 @@ else {
   }
   if (want('retry-adopt')) await retryAdopt({ check, stub, ev, ids, freshStore, rec, HOST_ID });
   if (want('create-once')) await createOnce({ check, ev, stub, freshStore, showing, alertLine, rec, session, ids, botPuts, HOST_ID, S1, KEY, MINT });
+  wanted = createSection;
   // A bot already listed when today's bot has not moved in yet: today's bot still moves in.
   const OTHER = '9d2a3b4c-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
   freshStore({ name: 'Legacy Name' }); stub.sessions = [session(S1)];
@@ -1648,6 +1652,7 @@ else {
   // Two bots on one computer, each with its own session and its own rows. One fleet stream tells
   // the page every bot's state; a tile says Working and Unread activity for its own bot only.
   wanted = 'picking a bot';
+  const pickSection = wanted;
   console.log('Behaviour · picking a bot (the live page, against the stand-in Barkpark)');
   const SA = '00000000-0000-4000-8000-0000000000a1', SB = '00000000-0000-4000-8000-0000000000b1';
   const ADA = 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d', BEA = 'b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e';
@@ -1751,6 +1756,7 @@ else {
   // Bea as an orange heart: pick Star then Red, Undo twice puts the orange heart back and saves it; Command+Z undoes Reset in one step (avatar-undo.mjs).
   stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, shape: 'heart', colour: 'Orange' });
   if (want('avatar-undo')) await retry(() => avatarUndo({ check, precondition, ev, open, base, until, wait, click, writes: () => stub.writes, id: BEA, name: 'Bea' }));
+  wanted = pickSection;
   stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
   // Hovering Bea's tile shows her stored last reply in plain words; the Main Bot has no conversation, so no line; a turn Bea ends in the background shows its new reply, and a pick reads no preview again (rail-preview.mjs).
   const beaRows = stub.rowsBy.get(SB), marked = '**Here** are the `bananas`.';
@@ -1798,6 +1804,7 @@ else {
   if (want('away-find-overlap')) await retry(() => awayFindOverlap({ check, precondition, ev, open, base, until, wait, live, flip, page, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB } }));
   // Bea replies while away: Escape in the Library search closes only the search, the card stays; with the find bar open it keeps the bar; Dismiss, the find field and Prompt still close them (escape-fields.mjs).
   if (want('escape-fields')) await retry(() => escapeFields({ check, precondition, ev, open, base, until, wait, live, flip, page, key, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB } }));
+  wanted = pickSection;
   // Eight bots, Bea last, at 1040x560: her card stays 8 inside the window's bottom; Ada's, on the second tile, is centred on it (preview-edge.mjs).
   const pairKept = stub.prefs.get('barkbot.bots'), PLAIN = [1, 2, 3, 4, 5].map((i) => `c0000000-0000-4000-8000-00000000000${i}`);
   PLAIN.forEach((id, i) => stub.prefs.set(`barkbot.bot.${id}`, rec(`Plain ${i + 1}`, HOST_ID, null)));
@@ -1873,6 +1880,7 @@ else {
   if (want('voice-short')) await retry(() => voiceShort({ check, precondition, ev, open, base, wait, until, page }));
   // A ?bot= naming no listed bot opens Ada, the rail's first, and the address becomes Ada's ?bot=, in place (bot-address.mjs).
   if (want('bot-address')) await retry(() => botAddress({ check, precondition, ev, open, base, until, wait, live, first: { name: 'Ada', id: ADA }, other: { name: 'Bea', id: BEA } }));
+  wanted = pickSection;
   // The fleet stream refused on its first connect (404): EventSource gives up for good on a non-200,
   // so the page opens it again after a delay, and a later flip still marks the tile, with no reload.
   stub.refuseFleet = 1; const refused0 = stub.fleetRefused, opens0 = stub.fleetOpens;
@@ -1899,6 +1907,7 @@ else {
   if (want('tabs-mute')) await retry(() => tabsMute({ check, precondition, connect, chromeJson, ev, open, base, until, wait, bot: { name: 'Ada', id: ADA } }));
   // A Theme picked in one tab applies in a second open tab without a reload; control: not light there before (tabs-theme.mjs).
   if (want('tabs-theme')) await retry(() => tabsTheme({ check, precondition, connect, chromeJson, ev, open, base, click, until, wait, stub, host }));
+  wanted = pickSection;
   // A first message still opening its conversation, then a pick (task-f954370021fb60fb): the
   // message goes once, to the bot it was written to, and never to the bot picked.
   const CLEO = 'c3d4e5f6-a7b8-4c9d-8e0f-1a2b3c4d5e6f';
