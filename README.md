@@ -1,22 +1,42 @@
-# BarkBot
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/brand/wordmark-dark.svg"><img src="docs/images/brand/wordmark-light.svg" alt="BarkBot, a Barkpark project" width="480"></picture></p>
 
-![The oracle's screen, recreated: the rail, the conversation, and the bot's Activity panel with Suggested, Computer and Voice chat](docs/images/hero.svg)
+**BarkBot is a chat app for an AI agent with its own computer.** Give it a task and come back to see what it did. The conversation and the record of its work live in [Barkpark](https://github.com/FRIKKern/barkpark).
 
-An AI agent with its own computer. You talk to it here; it works on a machine of its own, keeps going while you are away, and shows its work. Built on [Barkpark](https://github.com/FRIKKern/barkpark): Barkpark keeps the bots, the conversations and the evidence, and a stock `claude -p` on the bot's machine does the work, on the owner's own login.
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/brand/milestones-dark.svg"><img src="docs/images/brand/milestones-light.svg" alt="BarkBot milestones. One of eight slices is complete, with Talk next."></picture></p>
+
+Three things matter most.
+
+1. [Run the agent on a computer you choose.](#run-it)
+2. [See the bot's replies and Activity side by side.](docs/images/hero.svg)
+3. [Measure each workflow against Grok Bot.](#how-we-build-it)
+
+![The oracle's screen, recreated with a bot rail, a conversation, and an Activity panel](docs/images/hero.svg)
+
+## Run it
+
+Use Node 22.18 or newer and pnpm. Sign in to Barkpark with `bp` before opening the app.
+
+```sh
+cd app
+pnpm install
+pnpm dev
+```
+
+Open `http://localhost:3170`. For live replies, use a registered Barkpark chat host. See the host setup and contributor commands in [CONTRIBUTING.md](CONTRIBUTING.md#commands).
+
+## Where we are
+
+One of eight slices is complete. The first put the comparison checks in place. Talk is the next slice to sign off.
 
 [![Roadmap: eight slices, each with the reward it ships](docs/images/roadmap.svg)](docs/ROADMAP.md)
 
 ## How we build it
 
-```
-Grok Bot (the oracle)            BarkBot                          Barkpark
-read · one gesture · read ─────► fixtures/ and traces/
-                                 build one slice ── /v1/chat ───► chat host ─► claude -p
-                                 gates: ours vs oracle, as numbers
-                                 someone else signs the journey
-```
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/brand/architecture-dark.svg"><img src="docs/images/brand/architecture-light.svg" alt="Grok Bot observations guide each BarkBot slice. Messages go through /v1/chat to the Barkpark chat host and claude -p. Gates measure the match and someone else signs off on the journey."></picture>
 
-**Recreate first** ([0005](docs/decisions/0005-recreate-first.md)): every screen, label, size and timing matches Grok Bot before we change anything. We learn it by watching ([0001](docs/decisions/0001-black-box-oracle.md)), never by copying its code, art or font files; those get plain stand-ins of the same size. "1:1" is a number three gates print ([0002](docs/decisions/0002-gates.md)). Each slice is one journey built all the way down, real Barkpark and real `claude` included; the first computer is the owner's Mac. The method in full: [BarkBot Oracle Method](https://guerrilla.barkpark.cloud/papers/barkbot-oracle-method). What gets built: [BarkBot Build Spec](https://guerrilla.barkpark.cloud/papers/barkbot-build-spec).
+**Recreate first.** We match Grok Bot before changing how the app works. We use it as our reference, or oracle, and record what appears and when. BarkBot uses its own code and stand-ins for the oracle's art and fonts. [0005](docs/decisions/0005-recreate-first.md) · [0001](docs/decisions/0001-black-box-oracle.md)
+
+Each slice runs through Barkpark to `claude -p` on the bot's computer. Three gates measure layout, reply order and timing. Someone other than the builder signs off on the journey and names the commit. [0002](docs/decisions/0002-gates.md) · [BarkBot Oracle Method](https://guerrilla.barkpark.cloud/papers/barkbot-oracle-method) · [BarkBot Build Spec](https://guerrilla.barkpark.cloud/papers/barkbot-build-spec)
 
 [![Journeys: one tile per journey, one dot per parity item](docs/images/journeys.svg)](JOURNEYS.md)
 
@@ -34,40 +54,20 @@ read · one gesture · read ─────► fixtures/ and traces/
 - **Long conversations and main's gate:** a send in 2,000 messages, a scroll in 1,000, Library search and repeated fleet frames do a fraction of the work; gate-a stops red at 80 minutes instead of 6 hours ([#932](https://github.com/FRIKKern/barkbot/pull/932), [#885](https://github.com/FRIKKern/barkbot/pull/885), [#896](https://github.com/FRIKKern/barkbot/pull/896), [#925](https://github.com/FRIKKern/barkbot/pull/925), [#914](https://github.com/FRIKKern/barkbot/pull/914), [#878](https://github.com/FRIKKern/barkbot/pull/878))
 <!-- news:end -->
 
-## Where things live (one fact, one home)
+## Where things live
 
 | What | Where |
 |---|---|
-| Slices and who does what | Barkpark goal `task-e7970acf9582cad2` and its children; snapshot in `parity/board.json` |
+| Slice status | Barkpark goal `task-e7970acf9582cad2` and its children. See `parity/board.json` for the snapshot. |
 | Every item and its status, with evidence | [`parity/items/`](parity/items/), one file per item, listed in [`docs/PARITY.md`](docs/PARITY.md) |
-| The spec of "works" | [`JOURNEYS.md`](JOURNEYS.md) |
-| The gates, the oracle rules, the pace rules | [`QUALITY.md`](QUALITY.md) |
-| Why | [`docs/decisions/`](docs/decisions/), one page each, superseded never edited |
+| What each journey should do | [`JOURNEYS.md`](JOURNEYS.md) |
+| Gates and oracle rules | [`QUALITY.md`](QUALITY.md) |
+| Decisions and why we made them | [`docs/decisions/`](docs/decisions/) |
 | Captured oracle states (numbers only) | `fixtures/states/` |
 | Recorded oracle turns (order and timing only) | `traces/` |
-| The app | `app/` (TanStack Start + React); Gate A and the inventory, one file per captured state, in `parity/gate-a/` |
+| App and screen comparison results | `app/` (TanStack Start and React) and `parity/gate-a/` |
 | How we work | [`AGENTS.md`](AGENTS.md), [`CONTRIBUTING.md`](CONTRIBUTING.md) |
 
-## Run it
+The knitted wordmark and milestone art come from the Barkpark brand kit.
 
-Node 22.18 or newer: Gate B (and so `npm run land`) imports the app's TypeScript directly, which older Node 22 refuses without a flag.
-
-```sh
-npm run check    # doc caps, links, items, fresh pictures, no secrets, inventory, one oracle version, gate records, host guard, transcript scenes, host enroll
-npm run board    # snapshot the Barkpark board (needs bp)
-npm run docs     # redraw the pictures and PARITY.md
-npm run gate     # Gate A and the inventory: the app against every captured oracle state
-npm run gate:b   # Gate B: each recorded oracle turn replayed through our chat UI, ±150 ms
-npm run behaviour    # every behaviour rule, driven with real mouse, key and focus events
-node scripts/gate-fast.mjs --base origin/main   # the behaviour rules this branch reaches (gate-fast runs them before a merge)
-npm run build-check  # a production build carries no test hook (BARKBOT_TEST_*)
-npm run land     # from a lane worktree: rebase on main, re-measure the gates, check, push
-npm run host:enroll  # once: make this Mac the bot's computer (token from Studio > Chat hosts; -- --again enrolls anew over a working enrollment)
-npm run host         # keep running while the bot works, or instead:
-npm run host:install-agent  # a LaunchAgent: starts at login, restarts on failure, no terminal (-- --replace stops one in a terminal)
-npm run host:agent-status   # installed, loaded, pid, last exit code, logs (~/Library/Logs/BarkBot); host:uninstall-agent removes it
-npm run test:host-agent     # the LaunchAgent commands against a scratch HOME and a stand-in launchctl (macOS)
-npm run turn:live    # owner-run: one real turn through the app, Barkpark and the bot's computer; needs the owner's Barkpark login and the computer online, not part of land or CI
-node scripts/cancel-live.mjs --session <id> --ssh <user@ip>   # owner-run: interrupt a long reply, check the turn ends and no child is left; same needs, not part of land or CI
-cd app && pnpm install && pnpm dev   # the app on http://localhost:3170
-```
+**Barkpark ecosystem** · [barkpark](https://github.com/FRIKKern/barkpark) · [agility-editor](https://github.com/FRIKKern/agility-editor) · [portable-doc](https://github.com/FRIKKern/portable-doc) · [barkpark-studio](https://github.com/FRIKKern/barkpark-studio) · [fluid-editor](https://github.com/FRIKKern/fluid-editor) · [barkever](https://github.com/FRIKKern/barkever) · [barkbot](https://github.com/FRIKKern/barkbot) · [barkdown](https://github.com/FRIKKern/barkdown) · [minmacs](https://github.com/FRIKKern/minmacs) · [barkpark-supervision](https://github.com/FRIKKern/barkpark-supervision)
