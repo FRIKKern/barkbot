@@ -24,6 +24,16 @@
 .turn { padding: 2px 0; display: flex; }
 .turn-user { justify-content: flex-end; }
 .turn-change { padding-top: 14px; }
+/* A row outside the last 100 messages keeps its most recent height when off screen. Before its
+   first layout, reserve a line of text and the bubble's vertical padding. This keeps plain rows
+   from shifting the scroll when their contents first appear. File and picture rows start taller.
+   Print lays out every row. Hovered and focused message actions can paint past the row's edge. */
+@media screen {
+  .transcript .turn.far:not(:hover, :focus-within, [data-revealed]) { content-visibility: auto; contain-intrinsic-block-size: auto calc(var(--text) + 21px); }
+  .transcript .turn.far.turn-attached { contain-intrinsic-block-size: auto 80px; }
+  /* A stored bubble revealed by scrolling already has a place. Keep its entry animation from moving it. */
+  .transcript .turn.far .bubble { animation: none; }
+}
 .bubble { max-width: min(80%, 560px, calc(100% - 82px)); padding: 7px 12px; border-radius: 18px; font-size: var(--text); line-height: calc(var(--text) + 5px); letter-spacing: 0.15px; white-space: pre-wrap; overflow-wrap: anywhere;
   box-shadow: rgb(255 255 255 / 0.03) 0 0.5px 0 0 inset, rgb(255 255 255 / 0.03) 0 -0.5px 0 0 inset, rgb(245 245 245 / 0.04) 0 0 0 0.5px inset;
   animation: bubble-in 240ms cubic-bezier(0.23, 1, 0.32, 1); }

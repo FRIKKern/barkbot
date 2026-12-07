@@ -9,11 +9,12 @@ import {turns, type ToolUse} from '../chat/turns'
 import {reveal} from './reveal'
 import {Section} from './parts'
 
+const FOLDED = 5
+
 export function Turns({bubbles, tools, working}: {bubbles: Bubble[]; tools?: ToolUse[]; working?: boolean}) {
   const [all, setAll] = useState(false)
-  const list = turns(bubbles, tools, undefined, working)
-  if (list.length === 0) return null
-  const shown = all ? list : list.slice(0, 5)
+  const {shown, total} = turns(bubbles, tools, undefined, working, all ? Infinity : FOLDED)
+  if (total === 0) return null
   return (
     <Section title="Turns">
       {shown.map((t) => (
@@ -27,11 +28,11 @@ export function Turns({bubbles, tools, working}: {bubbles: Bubble[]; tools?: Too
           </button>
         </li>
       ))}
-      {list.length > 5 && (
+      {total > FOLDED && (
         <li>
           <button className="row turns-more" aria-expanded={all} onClick={() => setAll(!all)}>
             <span className="row-label">
-              <span>{all ? 'Show less' : `Show ${list.length - 5} more turns`}</span>
+              <span>{all ? 'Show less' : `Show ${total - FOLDED} more turns`}</span>
             </span>
           </button>
         </li>

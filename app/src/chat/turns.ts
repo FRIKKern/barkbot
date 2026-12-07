@@ -10,6 +10,16 @@ export type ToolUse = {id: string; name: string; turn: string}
 export type Turn = {key: string; when: string; took: string; words: string; tools: string | null}
 
 const ms = (at?: string) => (at ? Date.parse(at) : NaN)
+// Read once per bubble (a bubble keeps its identity until it changes): its time, and its turn's
+// time and first words for a day. A send in a 2,000-row conversation read and formatted every
+// turn's again (scripts/lib/long-transcript.mjs).
+const times = new WeakMap<Bubble, number>()
+const timeOf = (b: Bubble) => {
+  let t = times.get(b)
+  if (t === undefined) times.set(b, (t = ms(b.at)))
+  return t
+}
+const said = new WeakMap<Bubble, {day: string; when: string; words: string}>()
 
 /** 72000 -> "1m 12s"; under a minute "12s"; an hour or more "1h 3m". */
 export const tookWords = (span: number): string => {
@@ -52,31 +62,50 @@ export const toolWordsOf = (names: string[]): string | null => {
   return line[0].toUpperCase() + line.slice(1)
 }
 
-/** Every turn, newest first. A message with no reply before the next one (or none yet) reads "no reply yet".
+/** Turns, newest first, and the total before the display limit. A message with no reply before the next one reads "no reply yet".
  *  `working`: the bot's turn still runs (the working line is up), so the newest turn reads "Working",
  *  even after an early reply (Looking…); it reads its time once the turn ends. */
-export function turns(bubbles: Bubble[], tools: ToolUse[] = [], now = new Date(), working = false): Turn[] {
+export function turns(bubbles: Bubble[], tools: ToolUse[] = [], now = new Date(), working = false, limit = Infinity): {shown: Turn[]; total: number} {
   const out: Turn[] = []
-  bubbles.forEach((b, i) => {
-    if (b.role !== 'user' || b.answered || !Number.isFinite(ms(b.at))) return
+  const day = now.toDateString()
+  let total = 0
+  let end = bubbles.length
+  for (let i = bubbles.length - 1; i >= 0; i--) {
+    const b = bubbles[i]
+    if (b.role !== 'user' || b.answered) continue
+    const next = end
+    end = i
+    const t = timeOf(b)
+    if (!Number.isFinite(t)) continue
+    total++
+    if (total > limit) continue
     let reply: Bubble | undefined
-    // Read on from here without a copy of the rest: a 2,000-row conversation copied ~1,000 rows per message.
-    for (let j = i + 1; j < bubbles.length; j++) {
+    for (let j = next - 1; j > i; j--) {
       const n = bubbles[j]
-      if (n.role === 'user' && !n.answered) break
-      if (n.role === 'assistant' && !n.answered && Number.isFinite(ms(n.at)) && ms(n.at) >= ms(b.at)) reply = n
+      if (n.role === 'assistant' && !n.answered && Number.isFinite(timeOf(n)) && timeOf(n) >= t) {
+        reply = n
+        break
+      }
     }
-    const d = new Date(ms(b.at))
-    // Cut by code points, so an emoji at the edge stays whole (a UTF-16 cut leaves half a pair).
-    const words = [...b.text.replace(/\s+/g, ' ').trim()]
+    let seen = said.get(b)
+    if (seen?.day !== day) {
+      const d = new Date(t)
+      // Cut by code points, so an emoji at the edge stays whole (a UTF-16 cut leaves half a pair).
+      const words = [...b.text.replace(/\s+/g, ' ').trim()]
+      seen = {
+        day,
+        when: `${dayWord(d, now)} ${clockOf(d)}`,
+        words: words.length > 60 ? `${words.slice(0, 60).join('').trimEnd()}…` : words.join('') || (b.images?.length || b.files?.length ? 'Sent attachments' : ''),
+      }
+      said.set(b, seen)
+    }
     out.push({
       key: b.key,
-      when: `${dayWord(d, now)} ${clockOf(d)}`,
-      took: reply ? `replied in ${tookWords(ms(reply.at) - ms(b.at))}` : 'no reply yet',
-      words: words.length > 60 ? `${words.slice(0, 60).join('').trimEnd()}…` : words.join('') || (b.images?.length || b.files?.length ? 'Sent attachments' : ''),
+      when: seen.when,
+      took: working && total === 1 ? 'Working' : reply ? `replied in ${tookWords(timeOf(reply) - t)}` : 'no reply yet',
+      words: seen.words,
       tools: toolWordsOf(tools.filter((t) => t.turn === b.key).map((t) => t.name)),
     })
-  })
-  if (working && out.length) out[out.length - 1].took = 'Working'
-  return out.reverse()
+  }
+  return {shown: out, total}
 }
