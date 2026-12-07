@@ -5,16 +5,16 @@
 const SWITCH = '.set-switch[aria-label="Desktop alerts for this bot"]';
 const state = (s) => document.querySelector(s)?.getAttribute('aria-checked') ?? null;
 
-export async function tabsMute({ check, precondition, connect, port, ev, open, base, until, wait, bot: { name, id } }) {
+export async function tabsMute({ check, precondition, connect, chromeJson, ev, open, base, until, wait, bot: { name, id } }) {
   const url = `${base}/?bot=${id}`;
   await open(url);
   await ev(() => localStorage.removeItem('barkbot.mutedBots'));
   await open(url);
   await until(async () => (await ev(state, SWITCH)) === 'true', 15000, `${name}'s Desktop alerts switch in A`).catch(() => {});
-  const browser = await connect({ webSocketDebuggerUrl: (await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()).webSocketDebuggerUrl }, port);
+  const browser = await connect(await chromeJson('version'));
   const { targetId } = await browser.send('Target.createTarget', { url });
-  const t = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((x) => x.id === targetId);
-  const b = await connect(t, port);
+  const t = (await chromeJson('list')).find((x) => x.id === targetId);
+  const b = await connect(t);
   const inB = () => b.evaluate(state, SWITCH).catch(() => null);
   try {
     await until(async () => (await inB()) === 'true', 20000, `${name}'s Desktop alerts switch in B`).catch(() => {});
