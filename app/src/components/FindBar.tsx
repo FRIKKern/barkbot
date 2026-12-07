@@ -12,6 +12,7 @@
 // searches that bot's conversation, the focus left where the pick put it.
 import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {Icon} from './Composer'
+import {centerInTranscript} from './reveal'
 import {takeEscape} from './takeEscape'
 
 // Where a match may be: a bubble's text and an answered card, never a button's label or the
@@ -147,6 +148,7 @@ export function FindBar() {
   const quiet = useRef(kept.open)
   // The match last brought into view: a change in the page (turn) searches again but does not scroll.
   const shown = useRef('')
+  const cancelJump = useRef<(() => void) | undefined>(undefined)
   // Where the focus was when Command+F opened the bar: it goes back there on close.
   const before = useRef<HTMLElement | null>(null)
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
@@ -156,6 +158,7 @@ export function FindBar() {
     setOpen(false)
     setAt(0)
     shown.current = ''
+    cancelJump.current?.()
     const back = before.current
     before.current = null
     if (back?.isConnected) back.focus()
@@ -224,14 +227,17 @@ export function FindBar() {
     // them was searched just now, and is watched from here on.
     watcher.current?.takeRecords()
     follow.current()
-    const cur = found[i]
+    const cur = hl ? found[i] : document.querySelector<HTMLElement>('.transcript .find-current')
     const which = `${query}\n${i}`
-    if (cur && shown.current !== which) {
-      shown.current = which
-      const box = cur.getBoundingClientRect()
-      const view = document.querySelector('.transcript')?.getBoundingClientRect()
-      if (!view || box.top < view.top + 60 || box.bottom > view.bottom - 80) cur.startContainer.parentElement?.scrollIntoView({block: 'center'})
-    }
+    if (cur && shown.current === which) return
+    cancelJump.current?.()
+    cancelJump.current = undefined
+    shown.current = cur ? which : ''
+    const transcript = document.querySelector<HTMLElement>('.transcript')
+    if (!cur || !transcript) return
+    const box = cur.getBoundingClientRect()
+    const view = transcript.getBoundingClientRect()
+    if (box.top < view.top + 60 || box.bottom > view.bottom - 80) cancelJump.current = centerInTranscript(transcript, cur)
   }, [open, query, at, turn])
 
   // Watch the transcript while the bar is open, and the box it sits in: a pick puts a new transcript
@@ -267,6 +273,7 @@ export function FindBar() {
   // Gone with the bar: the marks too.
   useEffect(
     () => () => {
+      cancelJump.current?.()
       unwrap(cuts.current)
       highlights()?.reg.delete('find')
       highlights()?.reg.delete('find-current')

@@ -17,13 +17,78 @@ export function onReveal(fn: (key: string) => void): () => void {
 }
 
 const marks = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>()
+const centering = new WeakMap<HTMLElement, () => void>()
+const scrollKeys = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']
+
+export const cancelCentering = (box: HTMLElement) => centering.get(box)?.()
+
+/** Center a row or match in the transcript, then let its newly visible neighbors lay out. */
+export function centerInTranscript(box: HTMLElement, target: HTMLElement | Range, smooth = false) {
+  cancelCentering(box)
+  const node = target instanceof Range ? target.commonAncestorContainer : target
+  const topOfTarget = () => {
+    const r = target.getBoundingClientRect()
+    const top = box.scrollTop + r.top - box.getBoundingClientRect().top - (box.clientHeight - r.height) / 2
+    return Math.max(0, Math.min(top, box.scrollHeight - box.clientHeight))
+  }
+  const top = topOfTarget()
+  let previous = box.scrollTop
+  let lastMove = performance.now()
+  let moving = smooth && Math.abs(top - previous) >= 1
+  let stable = 0
+  let settleFrames = 0
+  let frame = 0
+  const listeners = new AbortController()
+  const finish = () => {
+    cancelAnimationFrame(frame)
+    listeners.abort()
+    centering.delete(box)
+  }
+  const cancel = () => {
+    if (centering.get(box) !== cancel) return
+    finish()
+    if (moving && box.isConnected) box.scrollTo({top: box.scrollTop, behavior: 'instant'})
+  }
+  const settle = (now: number) => {
+    if (!box.isConnected || !box.contains(node)) return cancel()
+    if (moving) {
+      // A pause also covers a scroll that clamps or a browser without scrollend.
+      const position = box.scrollTop
+      if (position !== previous) lastMove = now
+      previous = position
+      if (now - lastMove >= 80) moving = false
+    } else {
+      const next = topOfTarget()
+      if (Math.abs(next - box.scrollTop) >= 1) {
+        box.scrollTo({top: next, behavior: 'instant'})
+        stable = 0
+      } else stable++
+      if (++settleFrames >= 12 || stable >= 3) return finish()
+    }
+    frame = requestAnimationFrame(settle)
+  }
+  const {signal} = listeners
+  centering.set(box, cancel)
+  for (const type of ['wheel', 'touchstart', 'pointerdown']) box.addEventListener(type, cancel, {capture: true, passive: true, signal})
+  box.addEventListener('keydown', (e) => {
+    if (!scrollKeys.includes(e.key)) return
+    if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox]')) return
+    cancel()
+  }, {capture: true, signal})
+  box.addEventListener('scrollend', () => {
+    if (!moving) return
+    moving = false
+    stable = 0
+  }, {signal})
+  box.scrollTo({top, behavior: moving ? 'smooth' : 'instant'})
+  frame = requestAnimationFrame(settle)
+  return cancel
+}
 
 /** Scroll `row` to the middle of `box`, focus it, and mark it briefly. */
 export function showRow(box: HTMLElement, row: HTMLElement) {
   const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-  const r = row.getBoundingClientRect()
-  const top = box.scrollTop + r.top - box.getBoundingClientRect().top - (box.clientHeight - r.height) / 2
-  box.scrollTo({top: Math.max(0, top), behavior: still ? 'auto' : 'smooth'})
+  centerInTranscript(box, row, !still)
   if (!row.hasAttribute('tabindex')) row.tabIndex = -1
   row.focus({preventScroll: true})
   if (still) return

@@ -12,7 +12,7 @@ import {MessageActions} from './MessageActions'
 import {QuoteSelection} from './QuoteSelection'
 import {keep, keptAt, keyOf, rowOf, topOf, type Kept} from '../chat/scroll-kept'
 import {firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../chat/seen'
-import {onReveal, showRow} from './reveal'
+import {cancelCentering, onReveal, showRow} from './reveal'
 
 /** A message as lengths only (O2): what a gate scene holds (gate/transcripts.ts). */
 export type SceneBubble = {role: 'user' | 'assistant'; paras: {len: number; height?: number; marks?: {tag: 'strong' | 'code'; len: number}[]}[]}
@@ -597,8 +597,10 @@ export function Transcript({bot, startedAt, bubbles: all, working, error, pictur
         frame = requestAnimationFrame(() => {
           if (restore.current !== at) return
           el.scrollTop += shift()
-          if (Math.abs(shift()) < 1) restore.current = null
+          const remaining = shift()
           const end = Math.abs(el.scrollHeight - el.scrollTop - el.clientHeight - below) < 2
+          // After replay, an offset beyond either scroll bound has gone as far as it can.
+          if (Math.abs(remaining) < 1 || (!replaying.current && (end && remaining > 0 || el.scrollTop <= 0 && remaining < 0))) restore.current = null
           pinned.current = end && !restore.current
           setAtEnd(end)
         })
@@ -627,6 +629,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, error, pictur
   const jump = (e: MouseEvent<HTMLButtonElement>) => {
     const el = box.current
     if (!el) return
+    cancelCentering(el)
     if (document.activeElement === e.currentTarget) e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
     const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
     restore.current = null
