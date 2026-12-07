@@ -13,7 +13,7 @@ export const daysBack = (d: Date, now: Date): number => {
 }
 
 // Each format is made once: a toLocale*String call makes a new one every time, and the Turns card
-// reads a day and a clock for every message on each change (2,000 rows: scripts/lib/long-transcript.mjs).
+// reads a day and a clock for every message on each change (2,000 rows; its rule comes back with task-181819113d8ac05f).
 // The same words as toLocale*String with these options; a time that cannot be read is "Invalid Date" as there.
 const said = (f: Intl.DateTimeFormat) => (d: Date) => (Number.isFinite(d.getTime()) ? f.format(d) : 'Invalid Date')
 const weekday = said(new Intl.DateTimeFormat('en-US', {weekday: 'long'}))

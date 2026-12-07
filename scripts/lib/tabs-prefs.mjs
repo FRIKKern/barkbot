@@ -8,7 +8,7 @@ const SWITCH = `.overlay [role=switch][aria-label="${SEND}"]`;
 const PROMPT = 'main [role=textbox][aria-label="Prompt"]';
 const box = (s) => { const b = document.querySelector(s); return b ? { text: b.innerText, chars: b.innerText.replace(/\n/g, '').trim().length } : null; };
 
-export async function tabsPrefs({ check, precondition, connect, port, ev, open, base, click, until, wait, stub, host, session, freshStore }) {
+export async function tabsPrefs({ check, precondition, connect, chromeJson, ev, open, base, click, until, wait, stub, host, session, freshStore }) {
   const clickOn = async (sel) => {
     const at = await ev((s) => { const e = document.querySelector(s); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, sel);
     if (at) await click(...at);
@@ -24,10 +24,10 @@ export async function tabsPrefs({ check, precondition, connect, port, ev, open, 
   await clickOn('.overlay [data-test-settings]');
   await until(async () => !!(await ev((s) => document.querySelector(s), SWITCH)), 5000, 'Settings > General in A').catch(() => {});
   stub.opened = [];
-  const browser = await connect({ webSocketDebuggerUrl: (await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()).webSocketDebuggerUrl }, port);
+  const browser = await connect(await chromeJson('version'));
   const { targetId } = await browser.send('Target.createTarget', { url: `${base}/` });
-  const t = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((x) => x.id === targetId);
-  const b = await connect(t, port);
+  const t = (await chromeJson('list')).find((x) => x.id === targetId);
+  const b = await connect(t);
   const inB = () => b.evaluate(box, PROMPT).catch(() => null);
   const typeInB = async (text) => {
     await b.send('Page.bringToFront').catch(() => {});

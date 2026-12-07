@@ -62,24 +62,34 @@ export const toolWordsOf = (names: string[]): string | null => {
   return line[0].toUpperCase() + line.slice(1)
 }
 
-/** Every turn, newest first. A message with no reply before the next one (or none yet) reads "no reply yet".
+/** Turns, newest first, and the total before the display limit. A message with no reply before the next one reads "no reply yet".
  *  `working`: the bot's turn still runs (the working line is up), so the newest turn reads "Working",
  *  even after an early reply (Looking…); it reads its time once the turn ends. */
-export function turns(bubbles: Bubble[], tools: ToolUse[] = [], now = new Date(), working = false): Turn[] {
+export function turns(bubbles: Bubble[], tools: ToolUse[] = [], now = new Date(), working = false, limit = Infinity): {shown: Turn[]; total: number} {
   const out: Turn[] = []
   const day = now.toDateString()
-  bubbles.forEach((b, i) => {
-    if (b.role !== 'user' || b.answered || !Number.isFinite(timeOf(b))) return
+  let total = 0
+  let end = bubbles.length
+  for (let i = bubbles.length - 1; i >= 0; i--) {
+    const b = bubbles[i]
+    if (b.role !== 'user' || b.answered) continue
+    const next = end
+    end = i
+    const t = timeOf(b)
+    if (!Number.isFinite(t)) continue
+    total++
+    if (total > limit) continue
     let reply: Bubble | undefined
-    // Read on from here without a copy of the rest: a 2,000-row conversation copied ~1,000 rows per message.
-    for (let j = i + 1; j < bubbles.length; j++) {
+    for (let j = next - 1; j > i; j--) {
       const n = bubbles[j]
-      if (n.role === 'user' && !n.answered) break
-      if (n.role === 'assistant' && !n.answered && Number.isFinite(timeOf(n)) && timeOf(n) >= timeOf(b)) reply = n
+      if (n.role === 'assistant' && !n.answered && Number.isFinite(timeOf(n)) && timeOf(n) >= t) {
+        reply = n
+        break
+      }
     }
     let seen = said.get(b)
     if (seen?.day !== day) {
-      const d = new Date(timeOf(b))
+      const d = new Date(t)
       // Cut by code points, so an emoji at the edge stays whole (a UTF-16 cut leaves half a pair).
       const words = [...b.text.replace(/\s+/g, ' ').trim()]
       seen = {
@@ -92,11 +102,10 @@ export function turns(bubbles: Bubble[], tools: ToolUse[] = [], now = new Date()
     out.push({
       key: b.key,
       when: seen.when,
-      took: reply ? `replied in ${tookWords(timeOf(reply) - timeOf(b))}` : 'no reply yet',
+      took: working && total === 1 ? 'Working' : reply ? `replied in ${tookWords(timeOf(reply) - t)}` : 'no reply yet',
       words: seen.words,
       tools: toolWordsOf(tools.filter((t) => t.turn === b.key).map((t) => t.name)),
     })
-  })
-  if (working && out.length) out[out.length - 1].took = 'Working'
-  return out.reverse()
+  }
+  return {shown: out, total}
 }

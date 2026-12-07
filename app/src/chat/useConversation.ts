@@ -1,7 +1,8 @@
 // One conversation, live: history from Barkpark's stream, then the running turn.
 // Timing follows the oracle (QUALITY.md, feel budgets; Gate B replays its recorded turns): the
-// own bubble lands as the send goes (marked sending until Barkpark accepts it); a working line
-// (the mark alone, then what it is doing) shows while the run goes; a reply bubble lands whole
+// own bubble takes its place as the send goes (marked sending until Barkpark accepts it) and shows
+// when Barkpark accepts it, or sooner if a reply lands under it (Transcript.tsx landed); a working
+// line (the mark alone, then what it is doing) shows while the run goes; a reply bubble lands whole
 // when its text ends ("Typing…" while it is written); the line leaves once the turn ends.
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {answerApproval, answerQuestion, sendMessage, uploadAttachment, type AttachmentRef} from './api'
@@ -260,6 +261,16 @@ const drop = (sessionId: string, e: Unsent) => {
 }
 
 const flat = (s: string) => s.replace(/\s+/g, '')
+const PER_FRAME = 200 // stored rows drawn in one frame (useConversation's later)
+/** Runs f on the next frame (a hidden tab draws none: a short timer stands in); gives back its stop. */
+const soon = (f: () => void): (() => void) => {
+  if (document.hidden) {
+    const t = setTimeout(f, 16)
+    return () => clearTimeout(t)
+  }
+  const id = requestAnimationFrame(f)
+  return () => cancelAnimationFrame(id)
+}
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
 /** Where a conversation's events come from and where a send goes: Barkpark, or Gate B's replay.
@@ -287,7 +298,27 @@ export const barkpark: Transport = {
  *  `fleetState`: the bot's state as the page's one fleet stream says it (useFleet). Given, the
  *  conversation opens no fleet stream of its own; left out, it opens `transport.fleet` (Gate B). */
 export function useConversation(sessionId: string | null, transport: Transport = barkpark, fleetState?: BotState) {
-  const [bubbles, setBubbles] = useState<Bubble[]>([])
+  const [bubbles, setNow] = useState<Bubble[]>([])
+  // Stored rows come in a burst on every stream open (a long conversation: thousands); each its own
+  // render made opening one roughly cubic in its length. They are gathered and drawn once a frame;
+  // any other change to the bubbles draws what is gathered first, so the order holds. A hidden tab
+  // draws no frames: there a short timer stands in, so its rows are there all the same. A frame draws
+  // at most PER_FRAME of them and asks for the next frame for the rest: one render of a whole long
+  // conversation was one long task (1,500 rows, over 200 ms on a slow machine); rows are memoized
+  // (Transcript.tsx Row), so each later frame renders only its own.
+  const gathered = useRef<((all: Bubble[]) => Bubble[])[]>([])
+  const frame = useRef<(() => void) | null>(null) // stops the frame (or timer) asked for
+  const draw = useCallback((most = Infinity) => {
+    if (frame.current) frame.current(), (frame.current = null)
+    const fs = gathered.current.splice(0, most)
+    if (gathered.current.length) frame.current = soon(() => ((frame.current = null), draw(PER_FRAME)))
+    if (fs.length) setNow((all) => fs.reduce((a, f) => f(a), all))
+  }, [])
+  const setBubbles = useCallback((u: Bubble[] | ((all: Bubble[]) => Bubble[])) => (draw(), setNow(u)), [draw])
+  const later = useCallback((f: (all: Bubble[]) => Bubble[]) => {
+    gathered.current.push(f)
+    if (!frame.current) frame.current = soon(() => ((frame.current = null), draw(PER_FRAME)))
+  }, [draw])
   // The tools the working line named this page's life, each with the message it answered (Activity's Turns, chat/turns.ts).
   const [tools, setTools] = useState<ToolUse[]>([])
   const said = useRef<Bubble[]>(bubbles)
@@ -345,7 +376,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
     const b = given.at || given.seq !== undefined ? given : {...given, at: new Date().toISOString()}
     const claim = (x: Bubble): Bubble => ({...x, seq: b.seq, ...(b.at ? {at: b.at} : {}), ...(b.imageKinds ? {imageKinds: b.imageKinds} : {})})
     if (b.role === 'assistant' && typing.current !== null) cancelAnimationFrame(typing.current), (typing.current = null)
-    setBubbles((all) => {
+    // A stored row waits for the frame; a live message shows at once (after the rows gathered before it).
+    const put = b.seq !== undefined ? later : setBubbles
+    put((all) => {
       // A history row (event: message, replayed on every connect) that matches what we already
       // showed claims it, instead of doubling it. Barkpark stores a turn as ONE row: today the
       // text of its last model message (the recorder resets at each turn_started), and if that
@@ -368,7 +401,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       }
       return [...all, {...b, key: b.seq !== undefined ? `seq-${b.seq}` : key()}]
     })
-  }, [])
+  }, [later, setBubbles])
   const end = useCallback(() => {
     // Measured: the line goes ~100 ms after the reply lands, then a 140 ms exit.
     // A turn can end twice (result then exit): one timer only, or the stray one hides the next line.
@@ -382,6 +415,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
   }, [])
 
   useEffect(() => {
+    gathered.current = [] // the last conversation's rows not drawn yet stay there
     setBubbles([])
     setTools([])
     setWorking(null)
@@ -754,10 +788,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const e = mine
       flying.current = {e, n}
       // Your bubble is in place before the send is answered, so a reply heard first lands under it
-      // (and its tools are filed under it). A send that did not go takes it back, unless its stored row claimed it.
+      // (and its tools are filed under it). A send that did not go takes it back, unless its stored row
+      // claimed it: Barkpark has that message, so it stays, no longer marked sending.
       const k = key()
       setBubbles((all) => [...all, {key: k, role: 'user', text: content, ...(e.images.length ? {images: e.images, imageNames: e.imageNames} : {}), ...(e.files.length ? {files: e.files} : {}), at: new Date().toISOString(), sending: true}])
-      const back = (why: string) => (setBubbles((all) => all.filter((b) => b.key !== k || b.seq !== undefined)), why)
+      const back = (why: string) => (setBubbles((all) => all.filter((b) => b.key !== k || b.seq !== undefined).map((b) => (b.key === k && b.sending ? {...b, sending: undefined} : b))), why)
       try {
         asked = true
         const sent = (await transport.send(sessionId, content, e.refs.length ? e.refs : undefined, e.key)) as {refused?: string; failed?: string; unsure?: string; again?: 'safe' | 'look'; key?: string; accepted?: true; replay?: boolean} | undefined

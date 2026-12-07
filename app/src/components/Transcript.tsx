@@ -375,11 +375,10 @@ const hasAttachments = (b?: Bubble) => !!b && ((b.images?.length ?? 0) > 0 || (b
 
 // One row of the conversation: a bubble (its files' row, time row and New line above it), or an
 // answered card. Kept while its props hold: a new message in a 2,000-row conversation draws its own
-// row and the one before it (its corner), not every row again (scripts/lib/long-transcript.mjs).
+// row and updates its neighbor's corner (scripts/lib/long-transcript.mjs).
 // `before`: the nearest earlier bubble with a time; `fresh`: the New line goes above it; `day`: the
 // local day, so the time rows' day words are drawn again when it turns (timeOf reads the clock).
-// `far`: the row is more than NEAR rows from the end, so off screen while the conversation is at its end:
-// it is laid out only when it comes near the view (transcript.css .far).
+// `far`: a row outside the last NEAR messages can skip layout while off screen (transcript.css .far).
 const NEAR = 100
 type RowProps = {b: Bubble; prev?: Bubble; next?: Bubble; before?: Bubble; fresh: boolean; live: boolean; bot: string; picture?: (id: string) => string | null; day: string; far: boolean}
 const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture, far}: RowProps) {
@@ -470,7 +469,17 @@ const timeOf = (iso: string): string | null => {
 // (routes/api/chat.$id.attachments.$aid.ts takes a name only when it is plainly safe).
 export const opened = (url: string | null, name: string) => (url ? `${url}?name=${encodeURIComponent(name)}` : null)
 
-export function Transcript({bot, startedAt, bubbles, working, error, picture, ask, onAnswer, onChoose, onRetry, lift = 0, of, place}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; error: ReactNode; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; lift?: number; of?: {botId: string; hostId: string}; place?: string}) {
+// The oracle draws your bubble when Barkpark takes the send (Gate B times it there, ±150 ms), so a
+// bubble still marked sending at the end of the conversation is held back. It keeps its place
+// (useConversation.ts), so a reply heard before the take shows it at once, above the reply.
+export function landed(all: Bubble[]): Bubble[] {
+  let i = all.length
+  while (i > 0 && all[i - 1].sending) i--
+  return i === all.length ? all : all.slice(0, i)
+}
+
+export function Transcript({bot, startedAt, bubbles: all, working, error, picture, ask, onAnswer, onChoose, onRetry, lift = 0, of, place}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; error: ReactNode; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; lift?: number; of?: {botId: string; hostId: string}; place?: string}) {
+  const bubbles = useMemo(() => landed(all), [all])
   const box = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   const below = Math.max(0, -lift)
@@ -483,8 +492,7 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
   const [fresh, setFresh] = useState(false)
   const jumping = useRef(false)
   // `place`: the conversation (scroll-kept.ts). Left scrolled up, it opens at the same bubble and
-  // offset once that bubble has replayed; until it sits there exactly (rows still coming below), the
-  // place is put back on each change and not recorded over. Left at its end, it pins as before.
+  // offset once that bubble has replayed and its neighbors have laid out. Left at its end, it pins as before.
   const restore = useRef<Kept | null>(place ? keptAt(place) : null)
   // Restored, the dot waits for the newest bubble seen when it was left, so the replay is not news.
   const seen = useRef<string | undefined>(restore.current?.last)
@@ -581,11 +589,21 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
     const row = hit ? rowOf(el, hit.key) : null
     if (at && row) {
       const shift = () => row.getBoundingClientRect().top - el.getBoundingClientRect().top - at.offset
+      pinned.current = false
       el.scrollTop += shift()
-      if (Math.abs(shift()) < 1) restore.current = null
-      const end = Math.abs(el.scrollHeight - el.scrollTop - el.clientHeight - below) < 2
-      pinned.current = end
-      setAtEnd(end)
+      // Bringing the row into view can replace estimated heights above it with actual heights.
+      // Align again after that frame, and keep the saved place through updates during replay.
+      let frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => {
+          if (restore.current !== at) return
+          el.scrollTop += shift()
+          if (Math.abs(shift()) < 1) restore.current = null
+          const end = Math.abs(el.scrollHeight - el.scrollTop - el.clientHeight - below) < 2
+          pinned.current = end && !restore.current
+          setAtEnd(end)
+        })
+      })
+      return () => cancelAnimationFrame(frame)
     } else if (pinned.current) pin(el)
     keepLine(el)
   }, [bubbles, working, error, ask])
@@ -611,6 +629,7 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
     if (!el) return
     if (document.activeElement === e.currentTarget) e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
     const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+    restore.current = null
     jumping.current = true
     pinned.current = true
     setAtEnd(true)
@@ -662,19 +681,27 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
     const to =
       e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : e.key === 'ArrowDown' ? Math.min(at + 1, rows.length - 1) : at < 0 ? rows.length - 1 : Math.max(at - 1, 0)
     e.preventDefault()
+    restore.current = null
     const row = rows[to]
     if (!row.hasAttribute('tabindex')) row.tabIndex = -1
     row.focus({preventScroll: true})
     row.scrollIntoView({block: 'nearest'})
   }
   // Each row's element, kept by its bubble while its props hold, and given back as it was: React
-  // passes an unchanged element by without a look, and a send makes two elements, not 2,000 (each new
-  // element costs a stack capture in a dev build). scripts/lib/long-transcript.mjs holds it.
+  // passes an unchanged element by without a look (each new element costs a stack capture in a dev
+  // build). A send updates only the rows whose contents, grouping or distance from the end changed.
   const made = useRef(new WeakMap<Bubble, {props: RowProps; el: ReactElement}>())
   const rows = bubbles.map((b, i) => {
-    const props: RowProps = {b, prev: bubbles[i - 1], next: bubbles[i + 1], before: timedBefore[i], fresh: b.key === m.key, live, bot, picture, day, far: i < bubbles.length - NEAR}
+    const prev = bubbles[i - 1]
+    const next = bubbles[i + 1]
+    const before = timedBefore[i]
+    const fresh = b.key === m.key
+    const far = i < bubbles.length - NEAR
     const had = made.current.get(b)
-    if (had && (Object.keys(props) as (keyof RowProps)[]).every((k) => had.props[k] === props[k])) return had.el
+    const prior = had?.props
+    if (prior && prior.prev === prev && prior.next === next && prior.before === before && prior.fresh === fresh &&
+        prior.live === live && prior.bot === bot && prior.picture === picture && prior.day === day && prior.far === far) return had.el
+    const props: RowProps = {b, prev, next, before, fresh, live, bot, picture, day, far}
     const el = <Row key={b.key} {...props} />
     made.current.set(b, {props, el})
     return el
@@ -690,9 +717,10 @@ export function Transcript({bot, startedAt, bubbles, working, error, picture, as
       restore.current = null
       m.placed = true
     }} onScroll={(e) => {
+      if (restore.current) return
       const el = e.currentTarget
       const end = Math.abs(el.scrollHeight - el.scrollTop - el.clientHeight - below) < 2
-      if (live && place && !restore.current) {
+      if (live && place) {
         const t = end ? null : topOf(el)
         const named = (key: string) => {
           const b = byKey.get(key)

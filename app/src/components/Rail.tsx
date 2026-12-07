@@ -1,5 +1,6 @@
 // The rail: the main bot, the pinned bots, New Bot, Connect apps, the account (fixture rail, 0..88).
 import {useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode} from 'react'
+import {useRouter} from '@tanstack/react-router'
 import type {Scene} from './Shell'
 import {Icon} from './Composer'
 import {Face, type Looks} from './parts'
@@ -197,6 +198,12 @@ function Tile({id, shown, label, current, line, when, working, onPick, onRename,
   // the tile cut off at the list's foot (gate-a, rail-many). So it is brought into view again on the
   // next frame, when the list's size changes and when tiles come or go, for as long as it is open.
   // Scrolling by hand changes neither, so the list stays where the person put it.
+  // And again after each navigation has rendered: picking a bot navigates, and the router then puts
+  // back every scroll place it remembers for that address (scrollRestoration, router.tsx), the list's
+  // too, with no size or tile change to tell. When that landed after the pick's own reveal, the list
+  // went back and the tile stayed cut off (gate-a, rail-many: ⌘9 picks Bot 7). The router's own
+  // onRendered runs first, as it subscribed first.
+  const router = useRouter({warn: false})
   useEffect(() => {
     const tile = ref.current
     const list = tile?.closest<HTMLElement>('.rail-list')
@@ -213,12 +220,14 @@ function Tile({id, shown, label, current, line, when, working, onPick, onRename,
     sized.observe(list)
     const tiles = new MutationObserver(reveal)
     tiles.observe(list, {childList: true})
+    const rendered = router?.subscribe('onRendered', reveal)
     return () => {
       cancelAnimationFrame(frame)
       sized.disconnect()
       tiles.disconnect()
+      rendered?.()
     }
-  }, [current])
+  }, [current, router])
   // Command (or Ctrl) and a click, or a middle click, opens the bot's page in a new tab as a link
   // would, and this tab stays on the bot it shows: two bots can be watched side by side.
   const away = () => window.open(`/?bot=${encodeURIComponent(id)}`, '_blank', 'noopener')

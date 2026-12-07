@@ -1,0 +1,9 @@
+{
+  "name": "barkbot-tui-demo",
+  "private": true,
+  "type": "module",
+  "description": "BarkBot in the terminal: a demo that plays the oracle's recorded turns, built with tui",
+  "engines": { "node": ">=24" },
+  "scripts": { "start": "node barkbot.ts", "snap": "node snap.ts" },
+  "dependencies": { "tui": "0.2.1" }
+}

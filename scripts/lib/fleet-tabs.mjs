@@ -5,13 +5,13 @@
 // Tabs are opened with CDP Target.createTarget on the browser's own connection.
 const TILES = () => [...document.querySelectorAll('.rail-main .rail-tile, .rail-list .rail-tile')].map((t) => t.getAttribute('aria-label'));
 
-export async function fleetTabs({ check, precondition, stub, connect, port, page, ev, open, base, until, wait, flip, bot: { name, id }, other: { name: otherName, sid: otherSid } }) {
+export async function fleetTabs({ check, precondition, stub, connect, chromeJson, page, ev, open, base, until, wait, flip, bot: { name, id }, other: { name: otherName, sid: otherSid } }) {
   const url = `${base}/?bot=${id}`;
-  const browser = await connect({ webSocketDebuggerUrl: (await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()).webSocketDebuggerUrl }, port);
+  const browser = await connect(await chromeJson('version'));
   const tab = async () => {
     const { targetId } = await browser.send('Target.createTarget', { url });
-    const t = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((x) => x.id === targetId);
-    const c = await connect(t, port);
+    const t = (await chromeJson('list')).find((x) => x.id === targetId);
+    const c = await connect(t);
     await until(async () => (await c.evaluate(TILES).catch(() => [])).includes(name), 20000, `${name}'s page in a new tab`).catch(() => {});
     return { targetId, c, tiles: () => c.evaluate(TILES).catch(() => []) };
   };
