@@ -1370,6 +1370,7 @@ else {
   check('one failed read of today\'s name writes nothing and says so; the next load, whose read works, moves the bot in with that name (control: the first load showed BarkBot)', failedRead.header === 'BarkBot' && failedRead.writes.length === 0 && /could not be read/.test(failedRead.alert ?? '') && s.header === 'Legacy Name' && stub.prefs.get(KEY)?.name === 'Legacy Name' && ids().join() === main, { failedRead, header: s.header, record: stub.prefs.get(KEY), ids: ids() });
   // A prefs answer that is not that key's answer is a failed read too: no default saved over the name (prefs-shape.mjs).
   if (want('prefs-shape')) await prefsShape({ check, stub, freshStore, showing, alertLine, since, KEY, ids, main, restore: 'Legacy Name' });
+  wanted = 'the bot store';
 
   stub.fail.set('GET barkbot.bots', 500); w0 = stub.writes.length;
   let status = (await fetch(`${base}/`)).status;
@@ -2218,6 +2219,7 @@ else {
   if (want('ask-diff')) await askDiff({ check, ev, until, asks, say, card });
   if (want('ask-detail')) await askDetail({ check, until, asks, say, card });
   if (want('ask-answered-card')) await askAnsweredCard({ check, precondition, ev, until, wait, click, stub, asks, say, card });
+  wanted = 'the bot asks leave';
   // An answer that gets no sure reply: a gateway's 502 may come after Barkpark passed it on; only a 4xx is a sure no.
   const errorLine = () => ev(() => document.querySelector('.chat-error')?.textContent ?? null);
   say('control_completed', { native: { kind: 'control_completed', operation: 'answer_approval' } });
@@ -2280,6 +2282,7 @@ else {
   if (want('ask-missing')) await askMissing({ check, precondition, ev, wait, until, click, stub, choices, asks, say });
   if (want('ask-header')) await askHeader({ check, precondition, ev, wait, until, click, stub, choices, asks, say });
   if (want('ask-marks')) await askMarks({ check, precondition, ev, wait, until, click, stub, choices, asks, say });
+  wanted = 'the bot asks a question';
   asks('q-2', 'AskUserQuestion', { questions: [{ question: 'Which days?', multiSelect: true, options: ['Mon', 'Tue', 'Wed'] }, { question: 'Morning or evening?', multiSelect: false, options: ['Morning', 'Evening'] }] });
   await until(async () => (await choices()).length === 5, 5000, 'the second question card').catch(() => {});
   c2 = await choices();

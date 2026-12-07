@@ -122,9 +122,12 @@ function between(start, end) {
   return source.slice(from, to);
 }
 for (const [section, rule, runRule, nextAction] of [
+  ['the bot store', 'prefs-shape', 'prefsShape', '  stub.fail.set('],
   ['Create makes a bot', 'quiet-stream', 'quietStream', '  const folderTry = await'],
   ['Create makes a bot', 'create-once', 'createOnce', '  // A bot already listed when'],
   ['picking a bot', 'bot-address', 'botAddress', '  await open('],
+  ['the bot asks leave', 'ask-answered-card', 'askAnsweredCard', '  const errorLine ='],
+  ['the bot asks a question', 'ask-marks', 'askMarks', '  asks('],
 ]) {
   test(`deadline context returns to ${section} after ${rule}`, async () => {
     const selection = between('const seen = new Set()', 'const freePort =');
@@ -134,7 +137,8 @@ for (const [section, rule, runRule, nextAction] of [
     assert.ok(guard, rule);
     const continuation = between(guard, nextAction);
     const needed = 'ev page live until wait key openDialog typeName press open base ADA BEA'
-      + ' freshStore showing alertLine rec session ids botPuts HOST_ID S1 KEY MINT';
+      + ' freshStore showing alertLine rec session ids botPuts HOST_ID S1 KEY MINT'
+      + ' since main click asks say card choices';
     const context = Object.fromEntries(needed.split(' ').map((name) => [name, null]));
     const observed = [];
     await runInNewContext(`(async () => {
