@@ -5,6 +5,7 @@
 //
 //   node scripts/behaviour.mjs          start the app and a headless Chrome, run every rule, stop both
 //   node scripts/behaviour.mjs --url http://localhost:3170   use an app that is already running
+//   --page-ms <ms>   deadline for each browser operation (30000 by default)
 //
 // Exits 1 if any rule fails, or if a precondition does not hold (then nothing was measured).
 // The app it starts talks to a stand-in Barkpark (below), never a real one.
@@ -13,11 +14,12 @@
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { createServer as httpServer } from 'node:http';
-import { mkdirSync, rmSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync, existsSync, readFileSync, writeSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { createHash } from 'node:crypto';
-import { connect } from './oracle/cdp.mjs';
+import { connect as connectCDP } from './oracle/cdp.mjs';
 import { path } from './lib/data.mjs';
+import { gateArgs } from './lib/gate-args.mjs';
 import { queueProbe } from './lib/queue-probe.mjs';
 import { overlayKeys } from './lib/overlay-keys.mjs';
 import { dialogButtons } from './lib/dialog-buttons.mjs';
@@ -398,20 +400,26 @@ import { askDetail } from './lib/ask-detail.mjs';
 import { askDiff } from './lib/ask-diff.mjs';
 import { askAnsweredCard } from './lib/ask-answered-card.mjs';
 
-const args = process.argv.slice(2);
-const opt = (k) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : null);
+const { opt } = gateArgs(process.argv.slice(2), {
+  name: 'node scripts/behaviour.mjs', values: ['only', 'url', 'flaky'], numbers: ['page-ms'],
+});
+const pageMs = Number(opt('page-ms') ?? 30000);
+if (pageMs < 1 || pageMs > 2147483647) {
+  console.error('Behaviour: --page-ms must be between 1 and 2147483647');
+  process.exit(2);
+}
 // --only <ids>: run only these rules, the rest skipped (gate-fast, scripts/gate-fast.mjs, passes the rules a pull
 // request's changed files reach). An id is a rule file's name under scripts/lib (print-all) or a section's
 // inline:<name> (below, its `if (want(...))`); ids come comma or space separated, or one per line in a file.
 // What is not a rule (the stand-in, the setup sections) always runs. Without --only every rule runs, as before.
 const only = (() => {
-  if (!args.includes('--only')) return null;
   const v = opt('only');
-  if (!v || v.startsWith('--')) { console.error('Behaviour: --only needs rule ids or a file of them'); process.exit(2); }
+  if (v === null) return null;
+  if (!v) { console.error('Behaviour: --only needs rule ids or a file of them'); process.exit(2); }
   return new Set((existsSync(v) ? readFileSync(v, 'utf8') : v).split(/[\s,]+/).filter(Boolean));
 })();
 const seen = new Set(), skipped = new Set();
-let wanted = null; // the rule want() last let run, for retry()
+let wanted = null; // the current named rule or ungated section
 // Whether a rule runs. Under --only each rule that runs says so, so the log shows what ran.
 const want = (id) => {
   seen.add(id);
@@ -433,11 +441,45 @@ async function until(fn, ms, what) {
   throw new Error(`timed out waiting for ${what}`);
 }
 const kids = [];
-process.on('exit', () => { kids.forEach((k) => { try { k.kill('SIGTERM'); } catch {} }); try { rmSync(PROFILE, { recursive: true, force: true }); } catch {} });
+const browserConnections = new Set();
+let pageTimedOut = false;
+const ownProcessGroup = process.platform !== 'win32';
+const start = (command, args, options = {}) => {
+  kids.push(spawn(command, args, { ...options, detached: ownProcessGroup, stdio: 'ignore' }));
+};
+process.on('exit', () => {
+  for (const connection of browserConnections) {
+    try { connection.close(); } catch {}
+  }
+  // The app launcher and Chrome both spawn children. Stop the entire group we started.
+  const signal = pageTimedOut ? 'SIGKILL' : 'SIGTERM';
+  for (const child of kids) {
+    if (child.exitCode !== null || child.signalCode !== null) continue;
+    try {
+      if (ownProcessGroup && child.pid) process.kill(-child.pid, signal);
+      else child.kill(signal);
+    } catch {}
+  }
+  try { rmSync(PROFILE, { recursive: true, force: true }); } catch {}
+  try { rmSync(MINT, { force: true }); } catch {}
+});
 process.on('SIGINT', () => process.exit(130));
 // A cancelled CI job or a timeout wrapper sends SIGTERM: exit through the handler above too, so the app,
 // headless Chrome and its .cache profile go with it (Ctrl-C alone did before).
 process.on('SIGTERM', () => process.exit(143));
+
+// A live CDP socket can leave an operation pending forever, even inside until(). End the
+// run through its exit handler so a retry or an optional probe cannot swallow this failure.
+async function withPageDeadline(action, run) {
+  const where = wanted ? `${wanted} · ${action}` : action;
+  const timer = setTimeout(() => {
+    pageTimedOut = true;
+    writeSync(2, `Behaviour: page deadline exceeded after ${pageMs} ms (${where})\n`);
+    process.exit(1);
+  }, pageMs);
+  try { return await run(); }
+  finally { clearTimeout(timer); }
+}
 
 // A stand-in Barkpark for the live page (/): it answers what loadChat asks (the computers, the
 // sessions, the per-account prefs that hold the bots) and keeps every write, so the rules can count them.
@@ -709,14 +751,29 @@ let base = opt('url');
 if (!base) {
   base = `http://localhost:${APP_PORT}`;
   const env = { ...process.env, BARKPARK_URL: `http://127.0.0.1:${STUB_PORT}`, BARKPARK_TOKEN: 'stand-in', BARKPARK_WORKSPACE: 'default', BARKPARK_PROJECT: 'default', BARKPARK_DATASET: 'production', BARKBOT_NAME: 'BarkBot', BARKBOT_TEST_MINT_FILE: MINT, BARKBOT_VERSION: PINNED_VERSION };
-  kids.push(spawn('pnpm', ['-s', 'dev', '--port', String(APP_PORT), '--strictPort'], { cwd: path('app'), stdio: 'ignore', env }));
+  start('pnpm', ['-s', 'dev', '--port', String(APP_PORT), '--strictPort'], { cwd: path('app'), env });
   await until(async () => (await fetch(base)).status > 0, 90000, `the app on ${base}`);
 }
 mkdirSync(PROFILE, { recursive: true });
 // At 2x, as the oracle's screen: on a 1x screen Chrome snaps a 0.5 px border to 1 px (cmd-hints.mjs).
-kids.push(spawn(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${CHROME_PORT}`, `--user-data-dir=${PROFILE}`, '--window-size=1040,760', '--force-device-scale-factor=2', 'about:blank'], { stdio: 'ignore' }));
-await until(async () => (await fetch(`http://127.0.0.1:${CHROME_PORT}/json/version`)).ok, 30000, 'Chrome');
-const page = await connect(undefined, CHROME_PORT);
+start(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${CHROME_PORT}`, `--user-data-dir=${PROFILE}`, '--window-size=1040,760', '--force-device-scale-factor=2', 'about:blank']);
+await withPageDeadline('waiting for Chrome', () =>
+  until(async () => (await fetch(`http://127.0.0.1:${CHROME_PORT}/json/version`)).ok, 30000, 'Chrome'));
+const chromeJson = (endpoint) => withPageDeadline(`GET /json/${endpoint}`, async () => {
+  const response = await fetch(`http://127.0.0.1:${CHROME_PORT}/json/${endpoint}`);
+  return response.json();
+});
+async function connect(target) {
+  const connection = await withPageDeadline('connecting to Chrome', () => connectCDP(target, CHROME_PORT));
+  browserConnections.add(connection);
+  return {
+    ...connection,
+    send: (method, params) => withPageDeadline(method, () => connection.send(method, params)),
+    evaluate: (fn, ...args) => withPageDeadline('Runtime.evaluate', () => connection.evaluate(fn, ...args)),
+    close: () => { connection.close(); browserConnections.delete(connection); },
+  };
+}
+const page = await connect();
 const ev = (f, ...a) => page.evaluate(f, ...a);
 
 let failed = 0, ran = 0;
@@ -794,6 +851,7 @@ async function reloadPage() {
 // ── Rename: the details panel's Bot name field (traces/2026-11-09-rename.json) ──────────────────
 // Each case opens the page fresh, so it starts from "Oracle" and one failure cannot leak a
 // leftover name into the next. Typing waits until React's own value matches the field's.
+wanted = 'rename';
 console.log('Behaviour · rename (traces/2026-11-09-rename.json)');
 const name = () => ev(() => {
   const i = document.querySelector('.who-name'), a = document.activeElement, cs = getComputedStyle(i), r = i.getBoundingClientRect();
@@ -906,6 +964,7 @@ await into(); await key('End'); await typeIn('X'); await click(44, 155); s = awa
 check('click away on a rail tile: saves, focus goes to what was clicked', s.header === 'OracleX' && s.active === 'OracleX', s);
 
 // ── Unread dot and the Working label (traces/2026-11-09-unread.json, -long-answer.json) ──────────
+wanted = 'unread and working';
 console.log('Behaviour · unread and working (traces/2026-11-09-unread.json, -long-answer.json)');
 const mountWith = async (overlay) => {
   await open(`${base}/gate/oracle-turn-1040`);
@@ -937,6 +996,7 @@ check('Working: not on the open bot; still on a bot that is not open (control)',
 await drive([]);
 
 // ── Bots are known by id: two bots of one name stay two bots (task-e4dc0e4a8fca69b3) ───────
+wanted = 'two bots of one name';
 console.log('Behaviour · two bots of one name');
 await open(`${base}/gate/oracle-turn-1040`);
 await ev(async () => { const m = await import('/src/gate/behaviour.tsx'); document.body.innerHTML = '<div id="t"></div>'; window.__drive = m.mount(document.getElementById('t'), undefined, { bots: [{ id: 'grookie', name: 'Grookie', main: true }, { id: 'twin-1', name: 'Twin' }, { id: 'twin-2', name: 'Twin' }], active: 'twin-1', previews: {} }); });
@@ -1145,6 +1205,7 @@ if (want('popup-opens')) await retry(() => popupOpens({ check, precondition, ev,
 // a click away, and loadChat reads it back. Counted at the stand-in, so a write is a write.
 if (opt('url')) console.log('Behaviour · rename persists: not run with --url (it needs the stand-in Barkpark)');
 else {
+  wanted = 'rename persists';
   console.log('Behaviour · rename persists (the live page, against the stand-in Barkpark)');
   const live = async () => ({ ...(await name()), tiles: await ev(() => [...document.querySelectorAll('.rail-tile[aria-label]')].map((t) => t.getAttribute('aria-label'))) });
   const reload = async (want) => {
@@ -1188,6 +1249,7 @@ else {
   check('click away: writes too, and a reload keeps it', renames().length === 2 && renames()[1]?.name === 'BarkBot TwoX' && s.tiles.includes('BarkBot TwoX, Main Bot') && legacyWrites().length === 0, { writes: stub.writes, s });
 
   // ── The bot store: today's bot moves in, additively; a record is checked, never trusted ─────
+  wanted = 'the bot store';
   console.log('Behaviour · the bot store (the live page, against the stand-in Barkpark)');
   const HOST_ID = host(true)[0].id;
   const S1 = '00000000-0000-4000-8000-0000000000c1', S2 = '00000000-0000-4000-8000-0000000000c2', FOREIGN = '00000000-0000-4000-8000-0000000000ff';
@@ -1368,6 +1430,7 @@ else {
   // The bot's computer stops and comes back while the page is open (seen live 2026-11-11: a
   // message sent to a stopped computer showed no reply and no reason).
   // ── Create makes a bot (task-b7245cbd7634c631; traces/2026-11-08-create-oracle.json) ──────
+  wanted = 'Create makes a bot';
   console.log('Behaviour · Create makes a bot (the live page, against the stand-in Barkpark)');
   stub.sessions = [session(S1)]; stub.rows = []; freshStore();
   await showing('BarkBot');
@@ -1584,6 +1647,7 @@ else {
   // ── Picking a bot shows its own conversation (task-92087f34f4eeeb43) ──────────────────────
   // Two bots on one computer, each with its own session and its own rows. One fleet stream tells
   // the page every bot's state; a tile says Working and Unread activity for its own bot only.
+  wanted = 'picking a bot';
   console.log('Behaviour · picking a bot (the live page, against the stand-in Barkpark)');
   const SA = '00000000-0000-4000-8000-0000000000a1', SB = '00000000-0000-4000-8000-0000000000b1';
   const ADA = 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d', BEA = 'b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e';
@@ -1830,11 +1894,11 @@ else {
   // With a 300-reply conversation open, fleet frames repeating a bot's state cause no React commit; a flip still does (fleet-same-state.mjs).
   if (want('fleet-same-state')) await retry(() => fleetSameState({ check, precondition, stub, ev, open, base, until, wait, page, live, labels, flip, bot: { name: 'Ada', id: ADA, sid: SA }, other: { name: 'Bea', sid: SB } }));
   // Three tabs share one fleet stream; closing the tab that holds it hands it on within 2 s (fleet-tabs.mjs).
-  if (want('fleet-tabs')) await retry(() => fleetTabs({ check, precondition, stub, connect, port: CHROME_PORT, page, ev, open, base, until, wait, flip, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } }));
+  if (want('fleet-tabs')) await retry(() => fleetTabs({ check, precondition, stub, connect, chromeJson, page, ev, open, base, until, wait, flip, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } }));
   // Ada's desktop alerts switched off in one tab are off in a second open tab without a reload; control: on there before (tabs-mute.mjs).
-  if (want('tabs-mute')) await retry(() => tabsMute({ check, precondition, connect, port: CHROME_PORT, ev, open, base, until, wait, bot: { name: 'Ada', id: ADA } }));
+  if (want('tabs-mute')) await retry(() => tabsMute({ check, precondition, connect, chromeJson, ev, open, base, until, wait, bot: { name: 'Ada', id: ADA } }));
   // A Theme picked in one tab applies in a second open tab without a reload; control: not light there before (tabs-theme.mjs).
-  if (want('tabs-theme')) await retry(() => tabsTheme({ check, precondition, connect, port: CHROME_PORT, ev, open, base, click, until, wait, stub, host }));
+  if (want('tabs-theme')) await retry(() => tabsTheme({ check, precondition, connect, chromeJson, ev, open, base, click, until, wait, stub, host }));
   // A first message still opening its conversation, then a pick (task-f954370021fb60fb): the
   // message goes once, to the bot it was written to, and never to the bot picked.
   const CLEO = 'c3d4e5f6-a7b8-4c9d-8e0f-1a2b3c4d5e6f';
@@ -2103,6 +2167,7 @@ else {
   console.log("Behaviour · a click anywhere else in Settings closes What's new, Settings stays open (the live page, against the stand-in Barkpark)");
   if (want('whats-new-outside')) await retry(() => whatsNewOutside({ check, precondition, ev, open, base, click, wait, until, stub, host }));
 
+  wanted = 'the bot asks leave';
   console.log('Behaviour · the bot asks leave (the live page, against the stand-in Barkpark)');
   const SESSION = '00000000-0000-4000-8000-0000000000aa';
   stub.sessions = [{ id: SESSION, execution_target: 'registered_host', execution_host_id: host(true)[0].id, inserted_at: '2026-11-13T10:00:00Z', status: 'active' }];
@@ -2165,6 +2230,7 @@ else {
   check('a turn that starts after a line on a refused answer leaves that line as it is (control for the failure line that goes)', keptLine === on403 && /did not reach the bot/.test(keptLine ?? ''), { keptLine, on403 });
 
   // The bot asks the person to choose (claude's AskUserQuestion, seen live 2026-11-13).
+  wanted = 'the bot asks a question';
   console.log('Behaviour · the bot asks a question (the live page, against the stand-in Barkpark)');
   const choices = () => ev(() => [...document.querySelectorAll('.ask-choice')].map((b) => { const r = b.getBoundingClientRect(); return { letter: b.querySelector('.ask-letter')?.textContent, label: b.querySelector('.ask-label')?.textContent, at: [r.x + r.width / 2, r.y + r.height / 2], pressed: b.getAttribute('aria-pressed') }; }));
   const sendAt = () => ev(() => { const b = document.querySelector('.ask .ask-allow'); const r = b?.getBoundingClientRect(); return b ? { at: [r.x + r.width / 2, r.y + r.height / 2], disabled: b.disabled } : null; });
@@ -2216,6 +2282,7 @@ else {
 
   // A reload in the middle of an ask: Barkpark's stored row brings the card back, but only while
   // the bot is waiting on the person (a stopped turn leaves its row "pending" for ever).
+  wanted = 'an ask after a reload';
   console.log('Behaviour · an ask after a reload (the live page, against the stand-in Barkpark)');
   stub.rows = [{ seq: 1, role: 'user', source_markdown: 'please', metadata: {} }, { seq: 2, role: 'approval', source_markdown: 'Write', metadata: { request_id: 'ask-9', tool_name: 'Write', input: { file_path: '/bot/home/a.txt', content: 'x' }, approval_status: 'pending' } }];
   stub.fleet = 'idle';
@@ -2260,6 +2327,7 @@ else {
   if (want('fleet-wake')) await retry(() => fleetWake({ check, stub, ev, open, base, until, wait }));
 
   // A picture goes with a message (Barkpark: store it for the conversation, then name it by id).
+  wanted = 'a picture with a message';
   console.log('Behaviour · a picture with a message (the live page, against the stand-in Barkpark)');
   // A 1x1 png, written for this run: the chooser is given a real file, as a person's pick is.
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
@@ -2308,6 +2376,7 @@ else {
 
   // A text file goes with a message as a picture does, named by its id and its name; the sent
   // message shows it as a file card (oracle 1.0.3, oracle-file-sent), also after a reload.
+  wanted = 'a text file with a message';
   console.log('Behaviour · a text file with a message (the live page, against the stand-in Barkpark)');
   const NOTE = Buffer.from('The code is K7-PLUM-42.\n'); const noteId = createHash('sha256').update(NOTE).digest('hex');
   const notePath = path('.cache', `note-${CHROME_PORT}.txt`); writeFileSync(notePath, NOTE);
@@ -2589,6 +2658,7 @@ else {
   // A reload in the middle of a reply: the fresh page hears only the rest of the turn (Barkpark
   // replays stored rows, not a running turn's events; seen live 2026-11-13). The tail is not a
   // message; the stored row that follows the turn's end is the whole reply.
+  wanted = 'a page that opens mid-reply';
   console.log('Behaviour · a page that opens mid-reply (the live page, against the stand-in Barkpark)');
   const replies = () => ev(() => [...document.querySelectorAll('.bubble[data-role="assistant"] .bubble-text')].map((x) => x.textContent));
   const textItem = { native: { params: { item: { type: 'text' } } } };
@@ -2623,6 +2693,7 @@ else {
 
   // The bot's own summary of the turn (Barkpark #26296: event runtime, kind status, once a turn
   // after turn_started and before the first text): the working line says it, as plain words.
+  wanted = 'the working line says the bot\'s summary';
   console.log('Behaviour · the working line says the bot\'s summary (the live page, against the stand-in Barkpark)');
   const line = () => ev(() => { const r = document.querySelector('.working:not(.leaving)'); return r ? (r.querySelector('.work-label')?.textContent ?? '') : null; });
   stub.rows = []; stub.fleet = 'working';
@@ -4264,7 +4335,7 @@ else {
   if (want('settings-apply')) await retry(() => settingsApply({ check, precondition, ev, open, base, page, click, wait, until, stub, key, clearPrompt, host, session, freshStore }));
 
   console.log('Behaviour · two tabs: turning Send with Command+Enter on in A makes Enter in B\'s Prompt add a line instead of sending; control: before the flip Enter in B sends (the live page)');
-  if (want('tabs-prefs')) await retry(() => tabsPrefs({ check, precondition, connect, port: CHROME_PORT, ev, open, base, click, until, wait, stub, host, session, freshStore }));
+  if (want('tabs-prefs')) await retry(() => tabsPrefs({ check, precondition, connect, chromeJson, ev, open, base, click, until, wait, stub, host, session, freshStore }));
 
   console.log('Behaviour · Settings > General\'s Theme opens Dark, Light and Follow system; Light turns the app light and a reload keeps it before the first paint (the live page)');
   if (want('settings-theme')) await retry(() => settingsTheme({ check, precondition, ev, open, base, page, click, wait, until, key, stub, host }));
