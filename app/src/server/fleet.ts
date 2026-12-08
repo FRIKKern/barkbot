@@ -13,6 +13,7 @@
 // A comment-only block goes out as one `: keepalive` line, whatever its text, and any `id:` with it
 // is not kept.
 import {ourSessions} from './own-session'
+import {pooled, READ_POOL} from './bots'
 
 type Frame = {id?: string; event?: string; data: string[]; comment: boolean}
 
@@ -23,7 +24,7 @@ function parse(block: string): Frame {
     const at = line.indexOf(':')
     const field = at < 0 ? line : line.slice(0, at)
     const value = at < 0 ? '' : line.slice(at + 1).replace(/^ /, '')
-    if (field === 'id') f.id = value
+    if (field === 'id' && !value.includes('\0')) f.id = value
     else if (field === 'event') f.event = value
     else if (field === 'data') f.data.push(value)
   }
@@ -52,10 +53,11 @@ async function keep(f: Frame, ours: (id: string) => Promise<boolean>): Promise<s
   let data: unknown
   try { data = JSON.parse(f.data.join('\n')) } catch { return '' }
   if (f.event === 'snapshot') {
-    const all = Array.isArray((data as {sessions?: unknown})?.sessions) ? ((data as {sessions: unknown[]}).sessions) : []
-    const kept = []
-    for (const x of all.map(entry)) if (x && (await ours(x.session_id))) kept.push(x)
-    return frame('snapshot', {sessions: kept}, f.id)
+    const all = (data as {sessions?: unknown} | null)?.sessions
+    if (!Array.isArray(all)) return ''
+    const entries = all.map(entry).filter((x) => x !== null)
+    const allowed = await pooled(entries, READ_POOL, (x) => ours(x.session_id))
+    return frame('snapshot', {sessions: entries.filter((_, i) => allowed[i])}, f.id)
   }
   if (f.event === 'state') {
     const x = entry(data)
@@ -74,9 +76,14 @@ export function ourFleet(up: ReadableStream<Uint8Array>): ReadableStream<Uint8Ar
   const dec = new TextDecoder()
   const enc = new TextEncoder()
   let rest = ''
+  let splitCRLF = false
   return up.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
     async transform(chunk, out) {
-      rest = (rest + dec.decode(chunk, {stream: true})).replace(/\r\n/g, '\n')
+      let text = dec.decode(chunk, {stream: true})
+      if (!text) return
+      if (splitCRLF && text.startsWith('\n')) text = text.slice(1)
+      splitCRLF = text.endsWith('\r')
+      rest += text.replace(/\r\n?/g, '\n')
       let at: number
       while ((at = rest.indexOf('\n\n')) >= 0) {
         const block = rest.slice(0, at)

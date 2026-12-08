@@ -20,19 +20,21 @@ import {resolve} from 'node:path'
 import {filler, oracleTurn, replayScript, stateScript, type Milestone, type Shape, type Step, type Trace} from '../chat/turn'
 
 type Run = {
+  trace: string
+  shape: Shape
   steps: Step[]
   states: Step[]
   accept: number
   milestones: Milestone[]
-  write: (s: string) => void
-  close: () => void
-  fleet: (s: string) => void
+  streams: Set<Stream>
+  fleet: Set<Stream>
+  history: {seq: number; frame: string}[]
   state: string
-  timers: ReturnType<typeof setTimeout>[]
   sent: boolean
   connects: number
   rows: number
 }
+type Stream = {write: (s: string) => void; close: () => void}
 const runs = new Map<string, Run>()
 const RUN = /^[\w-]{8,64}$/
 const CLOSE_AFTER = 400 // ms after the turn's last event
@@ -41,7 +43,10 @@ export function loadTrace(id: string): Trace | null {
   if (!/^[\w.-]+$/.test(id)) return null
   try {
     // vite dev runs in app/; the traces live at the repo root.
-    return JSON.parse(readFileSync(resolve(process.cwd(), '..', 'traces', `${id}.json`), 'utf8'))
+    const trace: Trace | null = JSON.parse(readFileSync(resolve(process.cwd(), '..', 'traces', `${id}.json`), 'utf8'))
+    if (!trace || trace.id !== id || !Array.isArray(trace.events) || !trace.events.some((e) => e?.type === 'remove' && e.kind === 'main' && e.tag === 'br')) return null
+    return trace.events.every((e) => e && Number.isFinite(e.t) &&
+      (e.text === undefined || typeof e.text === 'string') && (e.data === undefined || typeof e.data === 'string')) ? trace : null
   } catch {
     return null
   }
@@ -51,53 +56,55 @@ const sse = (s: Step) => `event: runtime\ndata: ${JSON.stringify(s.data)}\n\n`
 const row = (seq: number, role: string, text: string) =>
   `id: ${seq}\nevent: message\ndata: ${JSON.stringify({seq, role, source_markdown: text, metadata: {}, inserted_at: new Date().toISOString()})}\n\n`
 
-const nothing = () => {}
-function runFor(run: string, trace: Trace, shape: Shape): Run {
-  let r = runs.get(run)
-  if (!r) {
-    const {milestones, fleet} = oracleTurn(trace)
-    const {accept, steps} = replayScript(milestones, shape)
-    r = {steps, states: stateScript(fleet), accept, milestones, write: nothing, close: nothing, fleet: nothing, state: 'idle', timers: [], sent: false, connects: 0, rows: 0}
-    runs.set(run, r)
-    setTimeout(() => runs.delete(run), 5 * 60 * 1000)
-  }
+function makeRun(run: string, trace: Trace, shape: Shape): Run {
+  const {milestones, fleet} = oracleTurn(trace)
+  const {accept, steps} = replayScript(milestones, shape)
+  const r: Run = {trace: trace.id, shape, steps, states: stateScript(fleet), accept, milestones, streams: new Set(), fleet: new Set(), history: [], state: 'idle', sent: false, connects: 0, rows: 0}
+  runs.set(run, r)
+  setTimeout(() => {
+    runs.delete(run)
+    for (const stream of r.streams) stream.close()
+    for (const stream of r.fleet) stream.close()
+  }, 5 * 60 * 1000).unref()
   return r
 }
 let fleetSeq = 0
 // Barkpark's fleet frames (ChatController.fleet_*_frame): `id: <epoch>:<seq>`, no message content.
 const fleetFrame = (event: string, data: unknown) => `id: 1:${++fleetSeq}\nevent: ${event}\ndata: ${JSON.stringify(data)}\n\n`
 
-function sseResponse(start: (write: (s: string) => void, close: () => void) => void, signal: AbortSignal): Response {
+function sseResponse(clients: Set<Stream>, signal: AbortSignal, start: (write: Stream['write']) => void): Response {
   const enc = new TextEncoder()
+  let dispose: () => void
   const body = new ReadableStream<Uint8Array>({
     start(c) {
-      const write = (s: string) => {
-        try {
-          c.enqueue(enc.encode(s))
-        } catch {}
-      }
-      const close = () => {
-        try {
+      const stream: Stream = {
+        write: (s) => c.enqueue(enc.encode(s)),
+        close: () => {
+          dispose()
           c.close()
-        } catch {}
+        },
       }
-      start(write, close)
-      signal.addEventListener('abort', close)
+      dispose = () => {
+        clients.delete(stream)
+        signal.removeEventListener('abort', stream.close)
+      }
+      if (signal.aborted) return stream.close()
+      clients.add(stream)
+      signal.addEventListener('abort', stream.close, {once: true})
+      start(stream.write)
     },
+    cancel() { dispose() },
   })
   return new Response(body, {headers: {'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive'}})
 }
 
 /** The stored rows after the turn, as Barkpark replays them on connect. */
-function history(m: Milestone[], cursor: string | null): string {
-  // As Barkpark: no Last-Event-ID, no stored rows at all (chat_controller replay(conn, _id, nil)).
-  if (cursor === null) return ''
-  const since = Number(cursor) || 0
-  const user = m.find((x) => x.kind === 'user')
-  const replies = m.filter((x) => x.kind === 'assistant').map((x) => filler(x.len ?? 0))
-  if (!user || !replies.length) return ''
-  const rows = [row(1, 'user', filler(user.len ?? 0)), row(2, 'assistant', replies.join('\n\n'))]
-  return rows.slice(since).join('') // rows after Last-Event-ID, as Barkpark replays
+function history(r: Run, cursor: string | null): string {
+  if (cursor === null || !r.history.some(({seq}) => seq === 1)) return ''
+  const since = /^\d+$/.test(cursor) ? Number(cursor) : 0
+  const rows = r.history.filter(({seq}) => seq > since).sort((a, b) => a.seq - b.seq)
+  r.rows += rows.length
+  return rows.map(({frame}) => frame).join('')
 }
 
 /** `cursor` is the Last-Event-ID the app would send Barkpark (server/barkpark historyCursor). */
@@ -105,52 +112,61 @@ export function replayStream(id: string, request: Request, cursor: string | null
   const url = new URL(request.url)
   const run = url.searchParams.get('run')
   if (!run || !RUN.test(run)) return new Response('no such run', {status: 404})
+  let r = runs.get(run)
+  if (r && r.trace !== id) return new Response('no such run', {status: 404})
   if (url.searchParams.has('status')) {
-    const r = runs.get(run)
     return Response.json(r ? {connects: r.connects, rows: r.rows, sent: r.sent} : null, {status: r ? 200 : 404})
   }
-  const trace = loadTrace(id)
-  if (!trace) return new Response('no such trace', {status: 404})
   const shape: Shape = url.searchParams.get('shape') === 'legacy' ? 'legacy' : 'items'
-  const r = runFor(run, trace, shape)
+  if (r && r.shape !== shape) return new Response('no such run', {status: 404})
+  if (!r) {
+    const trace = loadTrace(id)
+    if (!trace) return new Response('no such trace', {status: 404})
+    r = makeRun(run, trace, shape)
+  }
+  const current = r
   if (url.searchParams.has('fleet'))
-    return sseResponse((write) => {
-      r.fleet = write
+    return sseResponse(current.fleet, request.signal, (write) => {
       write('retry: 50\n\n')
-      write(fleetFrame('snapshot', {sessions: [{session_id: run, agent_state: r.state, ts: new Date().toISOString(), title: null}]}))
-    }, request.signal)
-  return sseResponse((write, close) => {
-    r.write = write
-    r.close = close
-    r.connects++
+      write(fleetFrame('snapshot', {sessions: [{session_id: run, agent_state: current.state, ts: new Date().toISOString(), title: null}]}))
+    })
+  return sseResponse(current.streams, request.signal, (write) => {
+    current.connects++
     write('retry: 50\n\n') // reconnect soon after a drop; the first bytes also open the EventSource
-    if (r.sent) {
-      const h = history(r.milestones, cursor)
-      r.rows += (h.match(/^event: message$/gm) ?? []).length
-      write(h)
-    }
-  }, request.signal)
+    const h = history(current, cursor)
+    if (h) write(h)
+  })
 }
 
 export async function replaySend(run: string | null): Promise<Response> {
   const r = run ? runs.get(run) : undefined
-  if (!r) return new Response('no stream open for this run', {status: 409})
-  if (r.sent) return new Response('this run already sent', {status: 409})
+  if (r?.sent) return new Response('this run already sent', {status: 409})
+  if (!r?.streams.size) return new Response('no stream open for this run', {status: 409})
   r.sent = true
   // Steps at the same moment go out in one write, as one network read would bring them.
   const at = new Map<number, Step[]>()
-  for (const s of r.steps) at.set(s.t, [...(at.get(s.t) ?? []), s])
-  const run_ = r
-  for (const [t, group] of at) r.timers.push(setTimeout(() => run_.write(group.map(sse).join('')), t))
-  for (const st of r.states)
-    r.timers.push(
-      setTimeout(() => {
-        run_.state = String(st.data.agent_state)
-        run_.fleet(fleetFrame('state', {session_id: run, ...st.data, ts: new Date().toISOString()}))
-      }, st.t),
-    )
-  const last = Math.max(0, ...r.steps.map((s) => s.t))
-  r.timers.push(setTimeout(() => run_.close(), last + CLOSE_AFTER))
+  for (const s of r.steps) {
+    const group = at.get(s.t)
+    if (group) group.push(s)
+    else at.set(s.t, [s])
+  }
+  for (const [t, group] of at) setTimeout(() => {
+    if (group.some((s) => s.data.kind === 'turn_completed')) {
+      const replies = r.milestones.filter((m) => m.kind === 'assistant').map((m) => filler(m.len ?? 0))
+      r.history.push({seq: 2, frame: row(2, 'assistant', replies.join('\n\n'))})
+    }
+    const frames = group.map(sse).join('')
+    for (const stream of r.streams) stream.write(frames)
+  }, t)
+  for (const st of r.states) setTimeout(() => {
+    r.state = String(st.data.agent_state)
+    const frame = fleetFrame('state', {session_id: run, ...st.data, ts: new Date().toISOString()})
+    for (const stream of r.fleet) stream.write(frame)
+  }, st.t)
+  const last = Math.max(r.accept, r.steps.at(-1)?.t ?? 0)
+  setTimeout(() => { for (const stream of r.streams) stream.close() }, last + CLOSE_AFTER)
   await new Promise((ok) => setTimeout(ok, r.accept))
+  const user = r.milestones.find((m) => m.kind === 'user')
+  if (user) r.history.push({seq: 1, frame: row(1, 'user', filler(user.len ?? 0))})
   return Response.json({accepted: true})
 }

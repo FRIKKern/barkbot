@@ -97,6 +97,7 @@ function fromRow(m: Milestone[]): RailState[] {
 
 /** Neutral words of exactly n characters, no space at either end (O2: no conversation text). */
 export function filler(n: number): string {
+  if (!Number.isFinite(n) || n <= 0) return ''
   const words = 'lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua'.split(' ')
   let s = ''
   for (let i = 0; s.length < n; i++) s += (s ? ' ' : '') + words[i % words.length]
@@ -127,21 +128,21 @@ export function replayScript(milestones: Milestone[], shape: Shape = 'items'): {
   const start = Math.min(...starts)
   steps.push({t: start, data: runtime('turn_started')})
   const status = first('label:status')
-  if (status?.text) steps.push({t: status.t, data: runtime('status', {label: status.text})})
+  if (status?.text) steps.push({t: Math.max(start, status.t), data: runtime('status', {label: status.text})})
   const replies = milestones.filter((m) => m.kind === 'assistant')
   let from = start
   replies.forEach((b, i) => {
     const text = filler(b.len ?? 0)
-    const typing = milestones.find((m) => m.kind === 'label:typing' && m.t > from && m.t <= b.t)
+    const typing = milestones.find((m) => m.kind === 'label:typing' && (i === 0 ? m.t >= from : m.t > from) && m.t <= b.t)
     const last = i === replies.length - 1
     const item = {type: 'text', id: `text-${i + 1}`}
     const deltas: Step[] = []
     if (typing && b.t - typing.t >= 1) {
       const n = Math.max(1, Math.floor((b.t - typing.t) / 50))
       const size = Math.ceil(text.length / n)
-      for (let k = 0; k < n; k++) {
+      for (let k = 0; k * size < text.length && k < n; k++) {
         const chunk = text.slice(k * size, (k + 1) * size)
-        if (chunk) deltas.push({t: round(typing.t + ((b.t - typing.t) * k) / n), data: runtime('text_delta', {delta: chunk})})
+        deltas.push({t: round(typing.t + ((b.t - typing.t) * k) / n), data: runtime('text_delta', {delta: chunk})})
       }
     } else if (text) deltas.push({t: b.t, data: runtime('text_delta', {delta: text})})
     if (shape === 'legacy') {
@@ -153,7 +154,7 @@ export function replayScript(milestones: Milestone[], shape: Shape = 'items'): {
     }
     from = b.t
   })
-  return {accept, steps}
+  return {accept, steps: steps.sort((a, b) => a.t - b.t)}
 }
 
 /** The fleet stream's state flips (event: state) at oracleTurn's `fleet` times; replay.ts adds the run's session id. */

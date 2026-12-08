@@ -15,7 +15,7 @@
 // A read that fails or does not answer is never a yes: the door answers as for a stranger's.
 // Known misses (accepted): after a restart, a kept:false conversation is not known until its record
 // is saved; a conversation on a computer that was revoked does not open (the list leaves it out).
-import {bp, conf, BarkparkError} from './barkpark'
+import {bp, conf, gone} from './barkpark'
 import {NOT_OWN} from '../chat/notOwn'
 import {listIds, NO_MESSAGES, READ_CAP, readListed, trusted} from './bots'
 
@@ -24,8 +24,11 @@ type RawHost = {id: string; name: string; online: boolean; enrolled: boolean; re
 
 /** The caller's own computers: enrolled and not revoked, as Barkpark lists them to the caller. */
 export async function ownHosts(): Promise<OwnComputer[]> {
-  const {hosts} = await bp<{hosts: RawHost[]}>(`/w/${conf().workspace}/v1/chat-hosts`)
-  return hosts.filter((x) => x.enrolled && !x.revoked).map((h) => ({id: h.id, name: h.name, online: h.online, lastSeenAt: h.last_seen_at ?? null}))
+  const answer = await bp<{hosts?: RawHost[]} | null>(`/w/${conf().workspace}/v1/chat-hosts`)
+  if (!Array.isArray(answer?.hosts)) throw new Error('Barkpark did not return a host list')
+  return answer.hosts
+    .filter((h) => h?.enrolled === true && h.revoked === false && typeof h.id === 'string' && typeof h.name === 'string')
+    .map((h) => ({id: h.id, name: h.name, online: h.online === true, lastSeenAt: typeof h.last_seen_at === 'string' ? h.last_seen_at : null}))
 }
 
 // The doors' read of our computers (ownSession): one read answers every door for up to 5 s, so a
@@ -45,6 +48,7 @@ function recentHosts(since = -Infinity): Promise<OwnComputer[]> {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export const isSessionId = (id: unknown): id is string => typeof id === 'string' && UUID.test(id)
 const KEEP = 1000
 // Session id → the computer it runs on. `runsOn`: what Barkpark showed (a session's target and host
 // are set when it is made and never change: session.ex casts them in create_changeset only).
@@ -81,35 +85,36 @@ export async function ourRef(): Promise<string | null> {
  *  create answer shows it: its computer is known without another read. Only one whose created_by
  *  is this server's token (ourRef) is kept; never throws. */
 export async function madeHere(s: {id: string; execution_target?: unknown; execution_host_id?: unknown; created_by?: unknown}) {
-  if (s.execution_target !== 'registered_host' || typeof s.execution_host_id !== 'string') return
+  if (!isSessionId(s?.id) || s.execution_target !== 'registered_host' || typeof s.execution_host_id !== 'string' || !s.execution_host_id) return
   const ours = await ourRef()
   if (ours === null || s.created_by !== ours) return
   keep(runsOn, s.id, s.execution_host_id)
   keep(known, s.id, s.execution_host_id)
 }
 
-/** The computer a registered-host session runs on, or null: gone (404), managed, or not that id. */
+/** The computer an active registered-host session runs on, or null when it cannot be matched. */
 async function hostOf(id: string): Promise<string | null> {
   const had = runsOn.get(id)
   if (had) return had
-  let s: {id?: unknown; execution_target?: unknown; execution_host_id?: unknown}
+  let s: {id?: unknown; execution_target?: unknown; execution_host_id?: unknown; archived_at?: unknown} | null
   try {
     s = await bp(`/v1/chat/sessions/${encodeURIComponent(id)}?since=${NO_MESSAGES}`)
   } catch (e) {
-    if (e instanceof BarkparkError && e.status === 404) return null
+    if (gone(e)) return null
     throw e
   }
-  if (s.id !== id || s.execution_target !== 'registered_host' || typeof s.execution_host_id !== 'string') return null
+  if (s?.id !== id || s.execution_target !== 'registered_host' || typeof s.execution_host_id !== 'string' || !s.execution_host_id || s.archived_at != null) return null
   keep(runsOn, id, s.execution_host_id)
   return s.execution_host_id
 }
 
 /** [session id, computer] for every session a bot record (as a load reads them) names on one of
  *  our computers. A record that could not be read names nothing; a failed list read throws. */
-async function namedByRecords(hosts: OwnComputer[]): Promise<[string, string][]> {
+async function namedByRecords(hosts: OwnComputer[], requireAll = false): Promise<[string, string][]> {
   const named: [string, string][] = []
   const ids = (await listIds()) ?? []
   for (const r of await readListed(ids.slice(0, READ_CAP))) {
+    if (requireAll && r.is === 'unread') throw new Error('Barkpark did not return every bot preference')
     if (r.is !== 'there') continue
     const bot = trusted(r.id, r.raw, hosts)
     if (bot?.session_id) named.push([bot.session_id, bot.host_id])
@@ -140,9 +145,8 @@ export function ourSessions(): (id: string) => Promise<boolean> {
   const read = () => (reading ??= (async () => {
     try {
       const own = await ownHosts()
-      const nextNamed = new Map(await namedByRecords(own))
       hosts = new Set(own.map((h) => h.id))
-      named = nextNamed
+      named = new Map(await namedByRecords(own, true))
       at = Date.now()
     } catch (e) {
       console.warn(`barkbot: could not read your bots for the fleet stream (${(e as Error).message})`)
@@ -151,16 +155,25 @@ export function ourSessions(): (id: string) => Promise<boolean> {
     }
   })())
   return async (id) => {
+    if (!isSessionId(id)) return false
     if (Date.now() - at >= 10_000) await read()
     if (Date.now() - at >= STALE) return false
-    const host = known.get(id) ?? named.get(id)
-    return host !== undefined && hosts.has(host)
+    const proven = known.get(id)
+    if (proven !== undefined) return hosts.has(proven)
+    const claimed = named.get(id)
+    if (claimed === undefined || !hosts.has(claimed)) return false
+    try {
+      return (await hostOf(id)) === claimed && named.get(id) === claimed && hosts.has(claimed) && Date.now() - at < STALE
+    } catch (e) {
+      console.warn(`barkbot: could not check a conversation for the fleet stream (${(e as Error).message})`)
+      return false
+    }
   }
 }
 
 /** True only when the session is one of BarkBot's own, as above. Any failure: false. */
 async function ownSession(id: unknown): Promise<boolean> {
-  if (typeof id !== 'string' || !UUID.test(id)) return false
+  if (!isSessionId(id)) return false
   try {
     const asked = Date.now()
     const [kept, host] = await Promise.all([recentHosts(), hostOf(id)])

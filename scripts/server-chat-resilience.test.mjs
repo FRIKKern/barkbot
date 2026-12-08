@@ -1,0 +1,438 @@
+import assert from 'node:assert/strict';
+import {mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {registerHooks, stripTypeScriptTypes} from 'node:module';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {setImmediate as settle} from 'node:timers/promises';
+import test from 'node:test';
+
+// Run the real TS modules and handler bodies without Start's Vite transform or a browser.
+const source = new URL('../app/src/', import.meta.url).href;
+const start = `export function createServerFn() {
+  return { validator: validate => ({ handler: handle => ({data}) => handle({data: validate(data)}) }) }
+}`;
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier === '@tanstack/react-start/server-only') return next('data:text/javascript,', context);
+    if (specifier === '@tanstack/react-start') return next(`data:text/javascript,${encodeURIComponent(start)}`, context);
+    if (context.parentURL?.startsWith(source) && specifier.startsWith('.') && !specifier.endsWith('.ts')) {
+      return next(`${specifier}.ts`, context);
+    }
+    return next(specifier, context);
+  },
+  load(url, context, next) {
+    if (url.startsWith(source) && url.endsWith('.ts')) {
+      const code = readFileSync(new URL(url), 'utf8');
+      return {format: 'module', shortCircuit: true, source: stripTypeScriptTypes(code, {mode: 'transform'})};
+    }
+    return next(url, context);
+  },
+});
+
+Object.assign(process.env, {
+  BARKPARK_URL: 'https://barkpark.invalid',
+  BARKPARK_TOKEN: 'fixture',
+  BARKPARK_WORKSPACE: 'default',
+  BARKPARK_PROJECT: 'default',
+  BARKPARK_DATASET: 'production',
+  BARKBOT_HOST_NAME: 'Test Host',
+});
+
+const {bp, bpStream, gone, READ_MS, StreamOpenTimeout} = await import('../app/src/server/barkpark.ts');
+const {HOLD_MS, WAIT_MS, WRITE_MS, listIds, oneAtATime, sessionOf, setBotField, write} = await import('../app/src/server/bots.ts');
+const {cut, ourFleet} = await import('../app/src/server/fleet.ts');
+const {madeHere, ownHosts, ourSessions, requireOwnSessionFn, requireOwnSessionRoute} = await import('../app/src/server/own-session.ts');
+const {loadTrace, replaySend, replayStream} = await import('../app/src/server/replay.ts');
+const {answerApproval, createBot, sendMessage, startChat, uploadAttachment} = await import('../app/src/chat/api.ts');
+const {CREATE_UNSURE} = await import('../app/src/chat/create-unsure.ts');
+const {NOT_OWN} = await import('../app/src/chat/notOwn.ts');
+const {filler, replayScript} = await import('../app/src/chat/turn.ts');
+
+const BOT = '00000000-0000-4000-8000-000000000001';
+const SESSION = '00000000-0000-4000-8000-000000000002';
+const ARCHIVED = '00000000-0000-4000-8000-000000000003';
+const ELSEWHERE = '00000000-0000-4000-8000-000000000004';
+const HOST = {id: 'test-host', name: 'Test Host', enrolled: true, revoked: false, online: true};
+const recordedAt = '2026-11-15T10:00:00Z';
+const session = (id = SESSION, host = HOST.id) => ({id, execution_host_id: host, execution_target: 'registered_host', inserted_at: recordedAt});
+const bot = (id = SESSION) => ({id: BOT, name: 'Test Bot', host_id: HOST.id, session_id: id, created_at: recordedAt});
+const pref = (key, value) => Response.json({key, dataset: 'production', value});
+const refuse = (status, code) => Response.json({error: {code, message: code}}, {status});
+
+function upstream(t, respond) {
+  return t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const {origin, pathname} = new URL(url);
+    assert.equal(origin, 'https://barkpark.invalid');
+    return respond(pathname, init);
+  });
+}
+
+function deaf(signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) reject(signal.reason);
+    else signal?.addEventListener('abort', () => reject(signal.reason), {once: true});
+  });
+}
+
+function knownSession() {
+  return madeHere({...session(), created_by: 'api_token:fixture'});
+}
+
+function chatUpstream(t, respond) {
+  return upstream(t, (path, init) => {
+    if (path.endsWith('/chat-hosts')) return Response.json({hosts: [HOST]});
+    if (path === '/v1/auth/token') return Response.json({id: 'fixture'});
+    return respond(path, init);
+  });
+}
+
+test('bounded reads honor caller cancellation and keep the read deadline', async (t) => {
+  const deadline = new AbortController();
+  const caller = new AbortController();
+  t.mock.method(AbortSignal, 'timeout', (ms) => {
+    assert.equal(ms, READ_MS);
+    return deadline.signal;
+  });
+  let used;
+  const fetch = upstream(t, (_, {signal}) => {
+    used = signal;
+    return deaf(signal);
+  });
+  const read = bp('/read', {method: 'get', signal: caller.signal});
+  const reason = new DOMException('caller canceled', 'TimeoutError');
+  caller.abort(reason);
+  assert.equal(used.aborted, true);
+  await assert.rejects(read, (e) => e === reason);
+  await assert.rejects(bp('/read', {signal: caller.signal}), (e) => e === reason);
+  assert.equal(fetch.mock.callCount(), 1);
+
+  const second = bp('/read', {signal: new AbortController().signal});
+  deadline.abort(new DOMException('deadline', 'TimeoutError'));
+  await assert.rejects(second, /did not answer a read within 8 s/);
+});
+
+test('fleet stream deadline covers opening headers and leaves an open stream tied to the caller', async (t) => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  let open = false;
+  let upstreamSignal;
+  upstream(t, (_, {signal}) => {
+    upstreamSignal = signal;
+    return open ? new Response('opened') : deaf(signal);
+  });
+  const caller = new AbortController();
+  const pending = bpStream('/events', caller.signal);
+  t.mock.timers.tick(READ_MS);
+  await assert.rejects(pending, StreamOpenTimeout);
+  open = true;
+  assert.equal(await (await bpStream('/events', caller.signal)).text(), 'opened');
+  t.mock.timers.tick(READ_MS);
+  assert.equal(upstreamSignal.aborted, false);
+  caller.abort();
+  assert.equal(upstreamSignal.aborted, true);
+});
+
+test('only a well-formed Barkpark 404 makes a session gone', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  let answer = () => Response.json({error: {code: 12, message: ['missing']}}, {status: 404});
+  upstream(t, () => answer());
+  await assert.rejects(bp('/missing'), (err) => err.code === 'http_404' && !gone(err));
+  assert.deepEqual(await sessionOf(bot()), {is: 'unsure'});
+  answer = () => refuse(404, 'not_found');
+  assert.deepEqual(await sessionOf(bot()), {is: 'none'});
+  answer = () => Response.json({id: SESSION, execution_target: 'registered_host'});
+  assert.deepEqual(await sessionOf(bot()), {is: 'unsure'});
+  answer = () => Response.json(session(SESSION, 'another-host'));
+  assert.deepEqual(await sessionOf(bot()), {is: 'foreign'});
+  answer = () => Response.json(session());
+  assert.equal((await sessionOf(bot())).is, 'open');
+});
+
+test('a synchronous queued failure revokes its write and releases the next change', async (t) => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  let staleWrite;
+  let signal;
+  const first = oneAtATime(BOT, (write) => {
+    staleWrite = write;
+    void write((s) => { signal = s; return deaf(s); }).catch(() => {});
+    throw new Error('synchronous change failure');
+  });
+  const next = oneAtATime(BOT, () => Promise.resolve('next'));
+  await assert.rejects(first, /synchronous change failure/);
+  assert.equal(await next, 'next');
+  assert.equal(signal?.aborted ?? true, true);
+  await assert.rejects(staleWrite(() => assert.fail('an ended change wrote')), /already ended/);
+
+  let failedWriteSignal;
+  await assert.rejects(write((s) => {
+    failedWriteSignal = s;
+    throw new Error('synchronous save failure');
+  }), /synchronous save failure/);
+  t.mock.timers.tick(HOLD_MS + WRITE_MS);
+  assert.equal(failedWriteSignal.aborted, false);
+});
+
+test('a timed-out waiter never runs and cannot let another waiter overtake the holder', async (t) => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const first = oneAtATime(BOT, () => new Promise(() => {}));
+  const waited = oneAtATime(BOT, () => assert.fail('expired waiter ran'));
+  await settle();
+  t.mock.timers.tick(WAIT_MS);
+  await assert.rejects(waited, /still being saved/);
+
+  let ran = false;
+  t.mock.timers.tick(HOLD_MS - WAIT_MS - 100);
+  const next = oneAtATime(BOT, async () => { ran = true; });
+  await settle();
+  assert.equal(ran, false);
+  assert.equal(await oneAtATime(SESSION, () => Promise.resolve('independent')), 'independent');
+  t.mock.timers.tick(100);
+  await assert.rejects(first, /took over 40 s/);
+  await next;
+  assert.equal(ran, true);
+});
+
+test('malformed preference acknowledgments cannot remove a bot record', async (t) => {
+  const key = `barkbot.bot.${BOT}`;
+  let value = null;
+  let wrongKey = false;
+  const methods = [];
+  upstream(t, (path, {method}) => {
+    methods.push(method);
+    if (method === 'DELETE') return new Response(null, {status: 204});
+    if (path.endsWith('/barkbot.bots')) return pref('barkbot.bots', {unexpected: []});
+    return pref(wrongKey ? 'other-key' : key, value);
+  });
+  await assert.rejects(listIds(), /was not its preference/);
+  await assert.rejects(setBotField(BOT, 'name', 'New name'), /was not its preference/);
+  wrongKey = true;
+  value = {name: 'New name'};
+  await assert.rejects(setBotField(BOT, 'name', 'New name'), /was not its preference/);
+  assert.deepEqual(methods, ['GET', 'PATCH', 'PATCH']);
+  wrongKey = false;
+  assert.equal(await setBotField(BOT, 'name', 'New name'), null);
+  assert.deepEqual(methods.slice(-2), ['PATCH', 'DELETE']);
+});
+
+test('host and session guards deny malformed enrollments and archived conversations', async (t) => {
+  t.mock.method(Date, 'now', () => 10_000);
+  upstream(t, (path) => {
+    if (path.endsWith('/chat-hosts')) return Response.json({hosts: [null, {...HOST, id: 'unverified', enrolled: 'false'}, HOST]});
+    if (path.endsWith(ARCHIVED)) return Response.json({...session(ARCHIVED), archived_at: recordedAt});
+    if (path.endsWith('/barkbot.bots')) return pref('barkbot.bots', {ids: [BOT]});
+    return pref(`barkbot.bot.${BOT}`, bot(ARCHIVED));
+  });
+  assert.deepEqual((await ownHosts()).map((host) => host.id), [HOST.id]);
+  await assert.rejects(requireOwnSessionFn(ARCHIVED), {message: NOT_OWN});
+  await assert.rejects(requireOwnSessionRoute(ARCHIVED), (err) => err instanceof Response && err.status === 404);
+});
+
+test('fleet checks a record’s session host and honors a revocation during a failed preference refresh', async (t) => {
+  let now = 20_000;
+  let revoked = false;
+  let missing = false;
+  const otherBot = '00000000-0000-4000-8000-000000000005';
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(console, 'warn', () => {});
+  upstream(t, (path) => {
+    if (path.endsWith('/chat-hosts')) return Response.json({hosts: [{...HOST, revoked}]});
+    if (path.endsWith('/barkbot.bots')) return pref('barkbot.bots', {ids: [BOT, otherBot]});
+    if (path.endsWith(BOT)) return missing ? refuse(503, 'unavailable') : pref(`barkbot.bot.${BOT}`, bot());
+    if (path.endsWith(otherBot)) return pref(`barkbot.bot.${otherBot}`, bot(ELSEWHERE));
+    return Response.json(path.endsWith(ELSEWHERE) ? session(ELSEWHERE, 'another-host') : session());
+  });
+  const ours = ourSessions();
+  assert.equal(await ours(SESSION), true);
+  assert.equal(await ours(ELSEWHERE), false);
+  now += 10_000;
+  missing = true;
+  assert.equal(await ours(SESSION), true);
+  revoked = true;
+  assert.equal(await ours(SESSION), false);
+});
+
+test('fleet preserves frame boundaries across mixed line endings and drops broken snapshots', async () => {
+  const chunks = ['id: 1\r', '\nevent: snapshot\rdata: {}\r', '\rid: 2\r', '\n: ping\r\n', '\r', '\nid: invalid\0\nid: 3\nevent: unknown\n\n'];
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({start(controller) {
+    for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+    controller.close();
+  }});
+  assert.equal(await new Response(ourFleet(stream)).text(), 'id: 1\n\n: keepalive\n\nid: 3\n\n');
+  assert.equal(await cut('id: valid\nid: bad\0\nevent: snapshot\ndata: {"sessions":[]}', async () => false),
+    'id: valid\nevent: snapshot\ndata: {"sessions":[]}\n\n');
+});
+
+test('Create keeps a record when a malformed list acknowledgment leaves the result unknown', async (t) => {
+  let savedId;
+  chatUpstream(t, (path, {method, body}) => {
+    const key = path.split('/').at(-1);
+    if (method === 'GET') return pref('barkbot.bots', {ids: []});
+    if (method === 'PUT') {
+      savedId = key;
+      return pref(key, JSON.parse(body).value);
+    }
+    assert.equal(method, 'PATCH');
+    assert.equal(key, 'barkbot.bots');
+    return Response.json({});
+  });
+  await assert.rejects(createBot({data: {name: 'New Bot'}}), {message: CREATE_UNSURE});
+  assert.match(savedId, /^barkbot\.bot\./);
+});
+
+test('Create retries that already landed return the saved id without further writes', async (t) => {
+  chatUpstream(t, (path, {method}) => {
+    assert.equal(method, 'GET');
+    if (path.endsWith('/barkbot.bots')) return pref('barkbot.bots', {ids: [BOT]});
+    assert.ok(path.endsWith(BOT));
+    return pref(`barkbot.bot.${BOT}`, bot(null));
+  });
+  assert.deepEqual(await createBot({data: {name: 'Test Bot', retry: BOT}}), {id: BOT});
+});
+
+test('Create times out on the record write and returns the same id for retry', async (t) => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  let minted;
+  let writing;
+  chatUpstream(t, (path, {method, signal}) => {
+    if (method === 'GET') return pref('barkbot.bots', null);
+    assert.equal(method, 'PUT');
+    minted = path.split('.').at(-1);
+    writing = signal;
+    return deaf(signal);
+  });
+  const creating = createBot({data: {name: 'New Bot'}});
+  await settle();
+  assert.ok(writing);
+  t.mock.timers.tick(WRITE_MS);
+  assert.deepEqual(await creating, {retry: minted});
+  assert.equal(writing.aborted, true);
+});
+
+test('startChat refuses a foreign host and cannot save a mismatched create response', async (t) => {
+  chatUpstream(t, (path, {method}) => {
+    assert.equal(path, '/v1/chat/sessions');
+    assert.equal(method, 'POST');
+    return Response.json(session(SESSION, 'another-host'), {status: 201});
+  });
+  await assert.rejects(startChat({data: {botId: BOT, hostId: 'another-host'}}), /request was not in the shape/);
+  await assert.rejects(startChat({data: {botId: BOT, hostId: HOST.id}}), /did not return the new session/);
+});
+
+test('chat mutation handlers distinguish malformed acknowledgments, proxy refusals, and valid replies', async (t) => {
+  let response;
+  chatUpstream(t, (_, {method}) => {
+    assert.equal(method, 'POST');
+    return response();
+  });
+  await knownSession();
+  const message = {data: {id: SESSION, content: 'Test message', key: 'test-key'}};
+  const approval = {data: {id: SESSION, requestId: 'r1', decision: 'allow'}};
+  const upload = {data: {id: SESSION, data: 'aGk='}};
+  response = () => Response.json({accepted: false}, {status: 202});
+  assert.deepEqual(await sendMessage(message), {unsure: 'Barkpark did not confirm message acceptance', again: 'safe', key: 'test-key'});
+  response = () => new Response('Gateway page', {status: 404});
+  assert.equal((await sendMessage(message)).again, 'safe');
+  assert.ok('unsure' in await answerApproval(approval));
+  response = () => refuse(422, 'rejected');
+  assert.deepEqual(await sendMessage(message), {failed: 'rejected'});
+  await assert.rejects(answerApproval(approval), {message: 'rejected'});
+  response = () => Response.json({accepted: true}, {status: 202, headers: {'idempotency-replay': 'true'}});
+  assert.deepEqual(await sendMessage(message), {accepted: true, key: 'test-key', replay: true});
+  assert.ok('unsure' in await answerApproval(approval));
+  response = () => new Response(null, {status: 204});
+  assert.deepEqual(await answerApproval(approval), {answered: true});
+  response = () => Response.json({attachment: {id: 'file', media_type: 'text/plain', byte_size: 3}});
+  await assert.rejects(uploadAttachment(upload), /did not return the stored attachment/);
+  response = () => Response.json({attachment: {id: 'file', media_type: 'text/plain', byte_size: 2}});
+  assert.equal((await uploadAttachment(upload)).id, 'file');
+});
+
+test('a message with no acknowledgment by the deadline stays uncertain', async (t) => {
+  const deadline = new AbortController();
+  const timeout = AbortSignal.timeout;
+  t.mock.method(AbortSignal, 'timeout', (ms) => ms === 60_000 ? deadline.signal : timeout(ms));
+  let posting = false;
+  chatUpstream(t, (path, {signal}) => {
+    assert.match(path, /\/messages$/);
+    posting = true;
+    return deaf(signal);
+  });
+  await knownSession();
+  const sending = sendMessage({data: {id: SESSION, content: 'Test message', key: 'test-key'}});
+  await settle();
+  assert.equal(posting, true);
+  const reason = new DOMException('deadline', 'TimeoutError');
+  deadline.abort(reason);
+  assert.deepEqual(await sending, {unsure: reason.message, again: 'look', key: 'test-key'});
+});
+
+test('turn timing emits initial typing at the first turn tick in both replay shapes', () => {
+  const moments = [{kind: 'user', t: 2, len: 4}, {kind: 'label:status', t: 4, text: 'Thinking'},
+    {kind: 'working', t: 10}, {kind: 'label:typing', t: 10}, {kind: 'assistant', t: 120, len: 13}];
+  for (const shape of ['items', 'legacy']) {
+    const {accept, steps} = replayScript(moments, shape);
+    assert.equal(accept, 2);
+    assert.deepEqual(steps.slice(0, 2).map(({t, data}) => [t, data.kind]), [[10, 'turn_started'], [10, 'status']]);
+    assert.equal(steps.find(({data}) => data.kind === 'text_delta').t, 10);
+    assert.equal(steps.at(-1).data.kind, 'turn_completed');
+  }
+  assert.equal(filler(NaN), '');
+});
+
+test('replay reconnects see only committed rows with stable ids and timestamps', async (t) => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const root = mkdtempSync(join(tmpdir(), 'barkbot-replay-'));
+  t.after(() => rmSync(root, {force: true, recursive: true}));
+  mkdirSync(join(root, 'traces'));
+  t.mock.method(process, 'cwd', () => join(root, 'app'));
+  const trace = {id: 'test-trace', events: [
+    {t: 0, type: 'remove', kind: 'main', tag: 'br'},
+    {t: 10, type: 'add', kind: 'bubble:user', role: 'article', textLength: 20},
+    {t: 20, type: 'add', kind: 'main', tag: 'div', data: 'rowKey'},
+    {t: 500, type: 'add', kind: 'bubble:assistant', role: 'article', textLength: 25},
+  ]};
+  writeFileSync(join(root, 'traces', 'test-trace.json'), JSON.stringify(trace));
+  writeFileSync(join(root, 'traces', 'broken.json'), '{}');
+  assert.equal(loadTrace('broken'), null);
+  const run = 'test-run-1';
+  const url = `http://replay.invalid/?run=${run}`;
+  const request = (suffix = '', signal) => new Request(url + suffix, {signal});
+  const decode = new TextDecoder();
+  const next = async (reader) => decode.decode((await reader.read()).value);
+  const open = (cursor = '0', signal) => replayStream(trace.id, request('', signal), cursor).body.getReader();
+  const fleet = replayStream(trace.id, request('&fleet'), null).body.getReader();
+  assert.equal((await replaySend(run)).status, 409);
+  const first = open();
+  assert.match(await next(first), /^retry:/);
+  const sending = replaySend(run);
+  t.mock.timers.tick(10);
+  assert.equal((await sending).status, 200);
+
+  const second = open();
+  await next(second);
+  const user = await next(second);
+  assert.match(user, /^id: 1\nevent: message\n/);
+  assert.doesNotMatch(user, /"role":"assistant"/);
+  t.mock.timers.tick(10);
+  assert.match(await next(second), /turn_started/);
+  assert.match(await next(first), /turn_started/);
+  await first.cancel();
+  t.mock.timers.tick(880);
+  assert.match(await next(second), /turn_completed/);
+  assert.equal((await second.read()).done, true);
+
+  const last = open();
+  await next(last);
+  const rows = await next(last);
+  assert.ok(rows.startsWith(user));
+  assert.match(rows, /id: 2\nevent: message\n.*"role":"assistant"/);
+  const resumed = open('1');
+  await next(resumed);
+  assert.equal(await next(resumed), rows.slice(user.length));
+  assert.equal(replayStream('wrong-trace', request('&status'), null).status, 404);
+  assert.equal(replayStream(trace.id, request('&shape=legacy'), null).status, 404);
+  const stopped = new AbortController();
+  stopped.abort();
+  assert.equal((await open('0', stopped.signal).read()).done, true);
+  await Promise.all([last.cancel(), resumed.cancel(), fleet.cancel()]);
+});
