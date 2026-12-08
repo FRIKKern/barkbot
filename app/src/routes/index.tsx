@@ -6,6 +6,7 @@ import {Away} from '../components/Away'
 import {ComposerSettings} from '../components/Viewer'
 import {Composer, placeholderFor, type ComposerStart, type Picture, type WaitingFile} from '../components/Composer'
 import {computerOnline, createBot, loadChat, renameBot, startChat, type Chat} from '../chat/api'
+import {refusalReason} from '../chat/composer-refusal'
 import {CreateRetry} from '../chat/create-unsure'
 import {saveLook} from '../chat/looks'
 import {lastMessage, plainLine} from '../chat/previews'
@@ -531,7 +532,7 @@ function Home({chat, previews, previewTimes, state, working, waitingBots, unread
           const now = parkedMessage.current
           if (now) {
             setWaiting(null)
-            const why = (e as Error).message
+            const why = refusalReason(e)
             now(why)
             settle(why)
           }

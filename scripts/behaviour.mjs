@@ -611,6 +611,7 @@ await new Promise((ok) => httpServer((req, res) => {
     if (req.url.startsWith('/w/default/v1/chat-hosts')) {
       stub.hostReads++;
       if (stub.failHosts) return json(500, { error: { code: 'internal', message: 'the stand-in fails this read' } });
+      if (stub.malformedHosts) return json(200, {});
       return stub.slowLists ? void setTimeout(() => json(200, { hosts: stub.hosts }), stub.slowLists) : json(200, { hosts: stub.hosts });
     }
     // As Barkpark (studio_chat.ex list_sessions): the list leaves out archived sessions and holds
@@ -639,7 +640,7 @@ await new Promise((ok) => httpServer((req, res) => {
       // `failCreate`: Barkpark cannot make the conversation (after the same hold).
       if (stub.failCreate) return setTimeout(() => json(500, { error: { code: 'internal_error', message: 'the stand-in could not make it' } }), stub.createDelay);
       const b = JSON.parse(body); const x = { id: `00000000-0000-4000-8000-${String(900000000000 + madeN++)}`, execution_target: b.execution_target, execution_host_id: b.execution_host_id, inserted_at: new Date().toISOString(), status: 'active', created_by: stub.madeBy ?? OURS };
-      x.bot_folder = b.bot_folder ?? null; stub.bodies.push({ id: x.id, body: b }); stub.made.push(x.id); stub.sessions.push(x); if (stub.deafNew) stub.deaf.add(x.id); if (stub.slowNew) stub.slow.add(x.id); return setTimeout(() => json(201, x), stub.createDelay);
+      x.bot_folder = b.bot_folder ?? null; stub.bodies.push({ id: x.id, body: b }); stub.made.push(x.id); stub.sessions.push(x); if (stub.deafNew) stub.deaf.add(x.id); if (stub.slowNew) stub.slow.add(x.id); return setTimeout(() => json(201, stub.malformedCreate ? {} : x), stub.createDelay);
     }
     if (/^\/v1\/chat\/sessions\/[^/]+\/events$/.test(req.url) || req.url === '/v1/chat/events') {
       // `deafNew`: a conversation made meanwhile never opens its stream (Barkpark refuses it).
@@ -688,6 +689,7 @@ await new Promise((ok) => httpServer((req, res) => {
       };
       // `failUpload`: that many uploads answer a gateway's 502 (counted in uploadFailures), nothing stored.
       if (stub.failUpload > 0) { stub.failUpload--; stub.uploadFailures++; res.writeHead(502, { 'content-type': 'text/plain' }); return void res.end('Bad Gateway'); }
+      if (stub.malformedUpload) return json(201, {});
       if (stub.holdUpload) { stub.heldUploads.push(take); return; }
       return take();
     }
@@ -2455,6 +2457,14 @@ else {
   f = await box();
   check('an upload that fails with a 502: the line names the file and says nothing was sent, nothing is sent, and the words and the file stay in the box', stub.uploadFailures === uf0 + 1 && stub.sent.length === sent0 + 1 && /blob-\d+ could not be stored, so nothing was sent/.test(f.line ?? '') && f.words === 'and this' && f.chips.length === 1, { failures: stub.uploadFailures - uf0, sent: stub.sent.length - sent0, f });
   stub.failUpload = 0;
+  const badUpload = `${binPath.split('/').pop()} could not be stored, so nothing was sent: Bad Gateway`;
+  const uploadSend0 = stub.keyed.length;
+  stub.malformedUpload = true;
+  await ev(() => document.querySelector('.prompt').focus()); await key('Enter');
+  await until(async () => (await box()).line === badUpload, 5000, 'the malformed-upload refusal').catch(() => {});
+  stub.malformedUpload = false;
+  f = await box();
+  check('a malformed upload reply uses the existing refusal, keeps the words and file, and sends nothing', f.line === badUpload && f.words === 'and this' && f.chips.length === 1 && stub.keyed.length === uploadSend0, { f, sends: stub.keyed.slice(uploadSend0) });
   await ev(() => document.querySelector('.attach-file-remove')?.click());
   await ev(() => { const p = document.querySelector('.prompt'); p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); });
   // A computer that cannot take files (Barkpark's 422): a plain line, the draft kept; once it can, the same draft goes.
@@ -3018,11 +3028,14 @@ else {
     // (app/src/chat/api.ts, the putBot after readBot(main.id)) can meet another load doing the same,
     // and the one refused then shows MAIN_TAKEN before Pia's first message (task-eb43419486f89a63).
     let main = null;
-    const firstMessage = async (words, meanwhile) => {
+    const openPia = async () => {
       stub.sessions = [session(OTHER_TAB)]; freshStore(); stub.prefs.set('barkbot.bots', { ids: main ? [PIA, main[0].slice('barkbot.bot.'.length)] : [PIA] }); stub.prefs.set(KEYP, rec('Pia', HOST_ID, null));
       if (main) stub.prefs.set(...main);
-      const w0 = stub.writes.length;
       await open(`${base}/?bot=${PIA}`); await until(async () => (await live()).header === 'Pia', 15000, "Pia's page").catch(() => {}); await wait(500);
+    };
+    const firstMessage = async (words, meanwhile) => {
+      const w0 = stub.writes.length;
+      await openPia();
       const before = await line();
       meanwhile(); const m0 = stub.made.length;
       await typeSend(words);
@@ -3074,16 +3087,23 @@ else {
       check(`not saved (${what}): one line says so; the first message goes once to the new conversation; the next send goes there too, no second create; the record is not written`, NOT_KEPT.test(lineNow ?? '') && r.made.length === 1 && JSON.stringify(firstTo) === JSON.stringify([r.made[0]]) && sentFirst === `first ${what}` && box1 === '' && JSON.stringify(nextTo) === JSON.stringify([r.made[0]]) && newMade === 0 && recOk(stub.prefs.get(KEYP)), d);
       await clearPrompt(); stub.hosts = host(true);
     }
-    // A create answer naming another maker (created_by; task-7baccaa5734a64bd) cannot be saved
-    // to an otherwise writable record. The 'hello pia' case above is the control.
-    {
-      const t0 = stub.to.length;
-      const r = await firstMessage('first not ours', () => { stub.madeBy = 'api_token:tok-mate'; });
-      stub.madeBy = null;
-      const refused = /Barkpark did not return the new session/;
-      await until(async () => stub.to.length > t0 || refused.test(await refusedLine() ?? ''), 12000, 'the create refusal or a message').catch(() => {});
-      const d = { ...r, refused: await refusedLine(), to: stub.to.slice(t0), recNow: stub.prefs.get(KEYP) ?? null };
-      check("the create answer names another maker: the send is refused, the record stays empty, and no message goes to that conversation", r.made.length === 1 && refused.test(d.refused ?? '') && !d.to.includes(r.made[0]) && d.recNow?.session_id === null, d);
+    // The 'hello pia' case above is the control: a valid create answer saves the session to Pia.
+    const refused = 'This message was not sent: Barkpark did not make its conversation (Bad Gateway). Send it again.';
+    const badStarts = [
+      ['a create reply naming another maker', 'madeBy', 'api_token:tok-mate', 1],
+      ['a malformed create reply', 'malformedCreate', true, 1],
+      ['a malformed host preflight reply', 'malformedHosts', true, 0],
+    ];
+    for (const [what, flag, value, creates] of badStarts) {
+      await openPia();
+      const m0 = stub.made.length, s0 = stub.keyed.length, w0 = stub.writes.length;
+      const draft = `first with ${what}`;
+      stub[flag] = value;
+      await typeSend(draft);
+      await until(async () => stub.keyed.length > s0 || (await refusedLine()) === refused, 12000, 'the create refusal or a send').catch(() => {});
+      delete stub[flag];
+      const d = { made: stub.made.slice(m0), refused: await refusedLine(), draft: await promptText(), sends: stub.keyed.slice(s0), writes: stub.writes.slice(w0), record: stub.prefs.get(KEYP) };
+      check(`${what}: the existing refusal shows, the draft stays, and there is no send or record write`, d.made.length === creates && d.refused === refused && d.draft === draft && d.sends.length === 0 && d.writes.length === 0 && d.record?.session_id === null, d);
       await clearPrompt();
     }
     // Control (task-7baccaa5734a64bd): strict is for adopting and making only, never for what is

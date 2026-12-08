@@ -398,7 +398,8 @@ export const startChat = createServerFn({method: 'POST'})
     // Bounded as a read is: a conversation that does not open in time is said, not waited on forever.
     let s: RawSession
     try {
-      if (!(await ownHosts()).some((host) => host.id === data.hostId)) throw new Error(MALFORMED)
+      const hosts = await ownHosts().catch(() => { throw new Error(BAD_GATEWAY) })
+      if (!hosts.some((host) => host.id === data.hostId)) throw new Error(MALFORMED)
       const opened = await bp<RawSession | null>('/v1/chat/sessions', {method: 'POST', json: {provider: 'claude', execution_target: 'registered_host', execution_host_id: data.hostId, ...(folder ? {bot_folder: folder} : {})}, signal: AbortSignal.timeout(READ_MS)})
       // Prove and remember the maker before saving or returning the session, even if kept:false.
       if (!opened || opened.execution_host_id !== data.hostId || typeof opened.inserted_at !== 'string' || !opened.inserted_at || !(await madeHere(opened))) {
@@ -538,14 +539,16 @@ export const uploadAttachment = createServerFn({method: 'POST'})
   .handler(async ({data}): Promise<{id: string; media_type: string; byte_size: number} | {refused: string}> => {
     await requireOwnSessionFn(data.id)
     if (base64Bytes(data.data) > UPLOAD_MAX) return {refused: 'it is over 3 MB'}
+    const signal = AbortSignal.timeout(SEND_MS)
     try {
-      const r = await bp<{attachment?: {id: string; media_type: string; byte_size: number}} | null>(`/v1/chat/sessions/${encodeURIComponent(data.id)}/attachments`, {method: 'POST', json: {data: data.data}, signal: AbortSignal.timeout(SEND_MS)})
+      const r = await bp<{attachment?: {id: string; media_type: string; byte_size: number}} | null>(`/v1/chat/sessions/${encodeURIComponent(data.id)}/attachments`, {method: 'POST', json: {data: data.data}, signal})
       const attachment = r?.attachment
       if (!attachment || typeof attachment.id !== 'string' || !attachment.id || typeof attachment.media_type !== 'string' || !attachment.media_type || attachment.byte_size !== base64Bytes(data.data)) {
         throw new Error(BAD_GATEWAY)
       }
       return {id: attachment.id, media_type: attachment.media_type, byte_size: attachment.byte_size}
     } catch (e) {
+      if (signal.aborted && e === signal.reason) throw new Error(BAD_GATEWAY)
       if (barkparkRefused(e) && e.status === 400) return {refused: e.message}
       throw e
     }

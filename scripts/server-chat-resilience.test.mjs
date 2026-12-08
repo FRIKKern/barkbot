@@ -48,6 +48,7 @@ const {madeHere, ownHosts, ourSessions, requireOwnSessionFn, requireOwnSessionRo
 const {loadTrace, replaySend, replayStream} = await import('../app/src/server/replay.ts');
 const {Route: {server: {handlers: replayHandlers}}} = await import(replayRoute);
 const {answerApproval, answerQuestion, createBot, sendMessage, startChat, uploadAttachment} = await import('../app/src/chat/api.ts');
+const {refusalReason, uploadFailure} = await import('../app/src/chat/composer-refusal.ts');
 const {CREATE_UNSURE} = await import('../app/src/chat/create-unsure.ts');
 const {NOT_OWN} = await import('../app/src/chat/notOwn.ts');
 const {filler, replayScript} = await import('../app/src/chat/turn.ts');
@@ -57,8 +58,8 @@ const SESSION = '00000000-0000-4000-8000-000000000002';
 const ARCHIVED = '00000000-0000-4000-8000-000000000003';
 const ELSEWHERE = '00000000-0000-4000-8000-000000000004';
 const HOST = {id: 'test-host', name: 'Test Host', enrolled: true, revoked: false, online: true};
-const BAD_GATEWAY = 'Bad Gateway';
-const START_FAILED = `This message was not sent: Barkpark did not make its conversation (${BAD_GATEWAY}). Send it again.`;
+const START_FAILED = 'This message was not sent: Barkpark did not make its conversation (Bad Gateway). Send it again.';
+const UPLOAD_FAILED = 'note.txt could not be stored, so nothing was sent: Bad Gateway';
 const recordedAt = '2026-11-15T10:00:00Z';
 const session = (id = SESSION, host = HOST.id) => ({id, execution_host_id: host, execution_target: 'registered_host', inserted_at: recordedAt});
 const bot = (id = SESSION) => ({id: BOT, name: 'Test Bot', host_id: HOST.id, session_id: id, created_at: recordedAt});
@@ -321,7 +322,26 @@ test('startChat refuses a foreign host and cannot save a mismatched create respo
     return Response.json(session(SESSION, 'another-host'), {status: 201});
   });
   await assert.rejects(startChat({data: {botId: BOT, hostId: 'another-host'}}), /request was not in the shape/);
-  await assert.rejects(startChat({data: {botId: BOT, hostId: HOST.id}}), {message: START_FAILED});
+  assert.equal(await startChat({data: {botId: BOT, hostId: HOST.id}}).catch(refusalReason), START_FAILED);
+});
+
+test('the composer keeps its start refusal when the host preflight or create reply is malformed', async (t) => {
+  let hosts = {};
+  const posts = [];
+  upstream(t, (path, {method}) => {
+    if (path.endsWith('/chat-hosts') && method === 'GET') return Response.json(hosts);
+    assert.equal(method, 'POST');
+    assert.equal(path, '/v1/chat/sessions');
+    posts.push(path);
+    return Response.json({}, {status: 201});
+  });
+  const composerLine = () => startChat({data: {botId: BOT, hostId: HOST.id}}).catch(refusalReason);
+  assert.equal(await composerLine(), START_FAILED);
+  assert.deepEqual(posts, []);
+
+  hosts = {hosts: [HOST]};
+  assert.equal(await composerLine(), START_FAILED);
+  assert.deepEqual(posts, ['/v1/chat/sessions']);
 });
 
 test('startChat saves and returns a session only when its creator is this server', async (t) => {
@@ -379,9 +399,28 @@ test('chat mutation handlers distinguish malformed acknowledgments, proxy refusa
   response = () => new Response(null, {status: 204});
   assert.deepEqual(await answerApproval(approval), {answered: true});
   response = () => Response.json({attachment: {id: 'file', media_type: 'text/plain', byte_size: 3}});
-  await assert.rejects(uploadAttachment(upload), {message: BAD_GATEWAY});
+  assert.equal(await uploadAttachment(upload).catch((err) => uploadFailure('note.txt', err)), UPLOAD_FAILED);
   response = () => Response.json({attachment: {id: 'file', media_type: 'text/plain', byte_size: 2}});
   assert.equal((await uploadAttachment(upload)).id, 'file');
+});
+
+test('an upload deadline uses the existing composer refusal for the file', async (t) => {
+  const deadline = new AbortController();
+  const timeout = AbortSignal.timeout;
+  t.mock.method(AbortSignal, 'timeout', (ms) => ms === 60_000 ? deadline.signal : timeout(ms));
+  let posting = false;
+  chatUpstream(t, (path, {method, signal}) => {
+    assert.equal(path, `/v1/chat/sessions/${SESSION}/attachments`);
+    assert.equal(method, 'POST');
+    posting = true;
+    return deaf(signal);
+  });
+  await knownSession();
+  const line = uploadAttachment({data: {id: SESSION, data: 'aGk='}}).catch((err) => uploadFailure('note.txt', err));
+  await settle();
+  assert.equal(posting, true);
+  deadline.abort(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+  assert.equal(await line, UPLOAD_FAILED);
 });
 
 test('a message with no acknowledgment by the deadline stays uncertain', async (t) => {
