@@ -53,23 +53,29 @@ WANT=$(git -C "$SRC" rev-parse --short=10 origin/main 2>/dev/null || true)
 HAVE=$(cat "$STAMP" 2>/dev/null || true)
 [ -n "$WANT" ] || echo "host: no Barkpark checkout at $SRC (set BARKPARK_SRC); using the host program as built" >&2
 if [ -n "$WANT" ] && { [ ! -f "$BIN" ] || [ ! -x "$BIN" ] || [ "$HAVE" != "$WANT" ]; }; then
-  TMP=$(mktemp -d "${TMPDIR:-/tmp}/barkbot-host.XXXXXX")
-  trap 'rm -rf "$TMP"' EXIT
   # All of internal/, not a list of packages: the host imports more of it over time
   # (internal/textcut arrived in Barkpark b5ce2e033a), and a missed one fails the build.
   # A failed build keeps the program that works, so a restart never takes the host down.
   if ! command -v go >/dev/null 2>&1; then
     echo "host: Go is not installed, so the host program cannot be built from Barkpark $WANT (install Go: https://go.dev/dl or brew install go); keeping the one built from ${HAVE:-none}" >&2
-  elif git -C "$SRC" archive "$WANT" go.mod go.sum cmd/barkpark-chat-host internal | tar -x -C "$TMP" &&
-     (cd "$TMP" && go build -o "$BIN.next" ./cmd/barkpark-chat-host); then
-    mv "$BIN.next" "$BIN"
-    printf '%s\n' "$WANT" > "$STAMP"
-    echo "host: built the host program from Barkpark $WANT (was ${HAVE:-none})" >&2
   else
-    rm -f "$BIN.next"
-    echo "host: could not build the host program from Barkpark $WANT; keeping the one built from ${HAVE:-none}" >&2
+    TMP=$(mktemp -d "$BIN.build.XXXXXX")
+    trap 'rm -rf "$TMP"' EXIT
+    trap 'exit 129' HUP
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    # Check git's exit before reading the archive. A POSIX pipeline only reports tar's exit.
+    if git -C "$SRC" archive "$WANT" go.mod go.sum cmd/barkpark-chat-host internal > "$TMP/source.tar" &&
+       tar -xf "$TMP/source.tar" -C "$TMP" &&
+       (cd "$TMP" && go build -o "$TMP/host" ./cmd/barkpark-chat-host) &&
+       [ ! -d "$BIN" ] && mv -f "$TMP/host" "$BIN"; then
+      printf '%s\n' "$WANT" > "$STAMP"
+      echo "host: built the host program from Barkpark $WANT (was ${HAVE:-none})" >&2
+    else
+      echo "host: could not build the host program from Barkpark $WANT; keeping the one built from ${HAVE:-none}" >&2
+    fi
+    rm -rf "$TMP"; trap - EXIT HUP INT TERM
   fi
-  rm -rf "$TMP"; trap - EXIT
 fi
 if [ ! -f "$BIN" ] || [ ! -x "$BIN" ]; then
   if [ -n "$WANT" ]; then
@@ -94,8 +100,11 @@ other_hosts() {
   ROWS=$(ps -Aww -o pid=,uid=,command=) || { echo "host: could not check for running hosts" >&2; return 1; }
   printf '%s\n' "$ROWS" | P="barkpark-chat-host run --state $STATE" U=$(id -u) A=$(agent_pid) \
     awk 'BEGIN { p = ENVIRON["P"] }
-      $2 == ENVIRON["U"] "" && $1 != ENVIRON["A"] "" &&
-      length($0) >= length(p) && substr($0, length($0) - length(p) + 1) == p { print $1 }'
+      $1 ~ /^[1-9][0-9]*$/ && $2 == ENVIRON["U"] "" && $1 != ENVIRON["A"] "" {
+        cmd = $0
+        sub(/^[[:space:]]*[0-9]+[[:space:]]+[0-9]+[[:space:]]+/, "", cmd)
+        if (cmd == p || (length(cmd) > length(p) && substr(cmd, length(cmd) - length(p)) == "/" p)) print $1
+      }'
 }
 xml() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
 
@@ -203,7 +212,10 @@ case "$CMD" in
       if [ -n "$AGENT" ]; then
         AGENT_CMD=$(ps -ww -o command= -p "$AGENT" 2>/dev/null) ||
           { echo "host: could not check the LaunchAgent process (pid $AGENT); try again" >&2; exit 1; }
-        case "$AGENT_CMD" in *"barkpark-chat-host run --state $STATE") ;; *) AGENT= ;; esac
+        case "$AGENT_CMD" in
+          "barkpark-chat-host run --state $STATE"|*"/barkpark-chat-host run --state $STATE") ;;
+          *) AGENT= ;;
+        esac
       fi
       if [ -n "$AGENT" ]; then
         echo "host: the LaunchAgent $LABEL runs on this enrollment (pid $AGENT); npm run host:uninstall-agent first, then npm run host:enroll -- --again" >&2
@@ -273,6 +285,10 @@ case "$CMD" in
     mac_only
     REPLACE="${2:-}"
     require_enrollment
+    if { [ -e "$PLIST" ] || [ -L "$PLIST" ]; } && [ ! -f "$PLIST" ]; then
+      echo "host: $PLIST must be a regular file before installing" >&2
+      exit 1
+    fi
     # A host in a terminal (npm run host) is stopped only when asked: it may be in the middle of a reply.
     RUNNING=$(other_hosts)
     if [ -n "$RUNNING" ]; then
@@ -295,21 +311,25 @@ case "$CMD" in
     fi
     build
     mkdir -p "$(dirname "$PLIST")" "$LOGS"
-    NEW="$PLIST.new.$$"
+    NEW=$(mktemp "$PLIST.new.XXXXXX")
+    trap 'rm -f "$NEW"' EXIT
+    trap 'exit 129' HUP
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
     plist > "$NEW"
-    plutil -lint -s "$NEW" >/dev/null || { rm -f "$NEW"; echo "host: the generated plist does not lint; nothing installed" >&2; exit 1; }
+    plutil -lint -s "$NEW" >/dev/null || { echo "host: the generated plist does not lint; nothing installed" >&2; exit 1; }
     DOMAIN="gui/$(id -u)"
     LOADED=
     launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1 && LOADED=1
     if [ -n "$LOADED" ] && [ -f "$PLIST" ] && cmp -s "$NEW" "$PLIST"; then
-      rm -f "$NEW"
       echo "host: the LaunchAgent $LABEL is already installed and loaded, unchanged. To restart it on a rebuilt host program: launchctl kickstart -k $DOMAIN/$LABEL" >&2
       exit 0
     fi
     # Changed or not loaded: unload what is there, put the new plist in place, load it.
-    [ -z "$LOADED" ] || launchctl bootout "$DOMAIN/$LABEL" || { rm -f "$NEW"; echo "host: could not unload the old LaunchAgent; nothing changed" >&2; exit 1; }
+    [ -z "$LOADED" ] || launchctl bootout "$DOMAIN/$LABEL" || { echo "host: could not unload the old LaunchAgent; nothing changed" >&2; exit 1; }
     mv "$NEW" "$PLIST"
-    launchctl enable "$DOMAIN/$LABEL" || true # a launchctl disable would otherwise outlive the reinstall
+    # A previous launchctl disable outlives a reinstall, so enabling must succeed.
+    launchctl enable "$DOMAIN/$LABEL" || { echo "host: launchctl enable $DOMAIN/$LABEL failed; the plist is in place, retry npm run host:install-agent" >&2; exit 1; }
     launchctl bootstrap "$DOMAIN" "$PLIST" || { echo "host: launchctl bootstrap $DOMAIN $PLIST failed; the plist is in place, see npm run host:agent-status" >&2; exit 1; }
     echo "host: installed and loaded the LaunchAgent $LABEL: it starts at login and restarts on failure. Logs: $LOGS/chat-host.{out,err}.log" >&2
     ;;

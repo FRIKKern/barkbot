@@ -1,5 +1,8 @@
 // Shared look for every generated picture: one palette, light and dark.
-export const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+export const esc = (s) => String(s)
+  .replace(/[^\u0009\u000a\u000d\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu, '\ufffd')
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const attr = (s) => esc(s).replace(/"/g, '&quot;');
 
 export const STYLE = `<style>
   svg { --bg:#f7f6f3; --card:#ffffff; --line:#e4e1da; --ink:#1c1b19; --muted:#6e6b64; --done:#2f7d52; --now:#c27a12; --todo:#a29f97; --unk:#8569b3; --nowbg:#fff5e3; --accent:#e8962e; }
@@ -29,8 +32,8 @@ export function wrap(text, maxChars) {
 export function mark(cx, cy, r, { fill = '#f4f2ee', ink = '#141414', ear = 'var(--accent)' } = {}) {
   const k = r / 20;
   return `<g transform="translate(${cx - r} ${cy - r}) scale(${k})">
-<path d="M26 3 C33 1 39 4 39 11 C35 9 31 9 28 10 Z" fill="${ear}"/>
-<path d="M20 2 A18 18 0 1 1 6.5 32.5 L2 38 L4.2 29.4 A18 18 0 0 1 20 2 Z" fill="${fill}"/>
-<circle cx="14.5" cy="19" r="2.6" fill="${ink}"/><circle cx="25.5" cy="19" r="2.6" fill="${ink}"/>
+<path d="M26 3 C33 1 39 4 39 11 C35 9 31 9 28 10 Z" fill="${attr(ear)}"/>
+<path d="M20 2 A18 18 0 1 1 6.5 32.5 L2 38 L4.2 29.4 A18 18 0 0 1 20 2 Z" fill="${attr(fill)}"/>
+<circle cx="14.5" cy="19" r="2.6" fill="${attr(ink)}"/><circle cx="25.5" cy="19" r="2.6" fill="${attr(ink)}"/>
 </g>`;
 }

@@ -4,7 +4,7 @@ import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { dirname, join } from 'node:path';
-import { path, read, items, journeys, slices } from './lib/data.mjs';
+import { path, read, readJSON, readState, items, journeys, slices } from './lib/data.mjs';
 import { roadmapSvg } from './generate-roadmap.mjs';
 import { journeysSvg, parityMd } from './generate-parity.mjs';
 import { heroSvg } from './generate-hero.mjs';
@@ -53,7 +53,8 @@ for (const [f, cap] of Object.entries(CAPS)) {
 }
 
 // 2. Local links in tracked Markdown resolve.
-const tracked = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: path(), encoding: 'utf8' }).split('\n').filter(Boolean);
+const tracked = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: path(), encoding: 'utf8' })
+  .split('\0').filter((f) => f && existsSync(path(f)));
 for (const f of tracked.filter((t) => t.endsWith('.md'))) {
   for (const m of read(f).matchAll(/\]\(([^)\s#]+)(#[^)]*)?\)/g)) {
     const target = m[1];
@@ -103,15 +104,16 @@ for (const [f, want] of gen) {
 // 5. No secrets in tracked files.
 const SECRET = /(sk-ant-[A-Za-z0-9_-]{10,}|CLAUDE_CODE_OAUTH_TOKEN\s*=\s*\S{8,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)/;
 for (const f of tracked) {
-  if (/\.(png|jpe?g|webp|gif)$/i.test(f) || !existsSync(path(f))) continue; // a deleted file has nothing to leak
+  if (/\.(png|jpe?g|webp|gif)$/i.test(f)) continue;
   rule('secrets', 1);
   if (SECRET.test(readFileSync(path(f), 'utf8'))) fail(`${f}: looks like a secret`);
 }
 
 // 6. Inventory, offline: every control in every captured state belongs to an item (its `controls`).
 const stateFiles = readdirSync(path('fixtures', 'states')).filter((f) => f.endsWith('.json'));
-for (const f of stateFiles) {
-  const state = judged(JSON.parse(read('fixtures', 'states', f)));
+const captures = new Map(stateFiles.map((f) => [f, readState(f)]));
+for (const [f, capture] of captures) {
+  const state = judged(capture);
   for (const name of new Set(controls(state).map((c) => c.name))) {
     rule('controls tracked', 1);
     if (!its.some((i) => claims(i, name))) fail(`inventory: ${f} has control "${name}" that no item in parity/items/ claims`);
@@ -122,10 +124,8 @@ for (const f of stateFiles) {
 // mix means some states were measured on a different app: re-capture the stale ones. The one
 // way past it is a named exception (scripts/lib/versions.mjs): that state, that version, a reason.
 const versions = new Map();
-for (const f of stateFiles) {
+for (const [f, { id, version: v }] of captures) {
   rule('one oracle version', 1);
-  const id = f.replace(/\.json$/, '');
-  const v = JSON.parse(read('fixtures', 'states', f)).version;
   const ex = exception(id);
   if (!v) fail(`fixtures: ${f} names no oracle version: re-capture it`);
   else if (ex && v !== ex.version) fail(`fixtures: ${f} is excepted for ${ex.version} but was captured on ${v}: re-capture it, or correct the exception`);
@@ -148,7 +148,7 @@ for (const f of stateFiles) {
   rule('gate records', 1);
   const id = f.replace(/\.json$/, '');
   const file = path('parity', 'gate-a', `${id}.json`);
-  const s = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
+  const s = existsSync(file) ? readJSON('parity', 'gate-a', f) : null;
   if (!s) fail(`gate: no Gate A run for ${id}: run npm run gate`);
   else if (!s.cases) fail(`gate: the Gate A run for ${id} checked nothing`);
 }
@@ -167,7 +167,7 @@ for (const t of turns.unversioned) { rule('turn records', 1); fail(`traces: ${t.
 for (const t of turns.judged) {
   rule('turn records', 1);
   const file = path('parity', 'gate-b', `${t.id}.json`);
-  const s = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
+  const s = existsSync(file) ? readJSON('parity', 'gate-b', `${t.id}.json`) : null;
   if (!s) fail(`gate: no Gate B run for ${t.id}: run npm run gate:b`);
   else if (!s.cases) fail(`gate: the Gate B run for ${t.id} checked nothing`);
 }
@@ -406,7 +406,7 @@ for (const [name, c, want] of [
     rule('hover label', 1);
     let got;
     const [file, how] = id.split(':');
-    const state = JSON.parse(read(`fixtures/states/${file}.json`));
+    const state = readState(`${file}.json`);
     try { got = pickByLabel(how === 'cut' ? cut(state, YOURS) : state, prefix).e.i; } catch (e) { got = e.message; }
     const ok = want instanceof RegExp ? typeof got === 'string' && want.test(got) : got === want;
     if (!ok) fail(`hover label: ${name} (${id}): got ${got}, want ${want}`);
@@ -522,7 +522,7 @@ for (const [name, c, want] of [
 // Unscored boxes (task-9350f7d5eee2c573, report only): Gate A prints, per state, the oracle's boxes of
 // 20x20 or more that no case scores. The viewer's picture is one: a box the gate never compares.
 {
-  const at = (id) => JSON.parse(read(`fixtures/states/${id}.json`));
+  const at = (id) => readState(`${id}.json`);
   const viewer = unscoredBoxes(at('oracle-picture-viewer'));
   rule('unscored boxes', 1);
   if (!viewer.some((e) => e.tag === 'img' && e.box.map(Math.round).join() === '436,213,256,256')) fail(`unscored boxes: oracle-picture-viewer's picture (img 436,213 256x256) is not in the unscored count (${viewer.length} boxes)`);
@@ -1003,7 +1003,7 @@ for (const [name, c, want] of [
 // dash, stricter than macOS's bash 3.2, so CI is the authority on a shell script.
 {
   const run = promisify(execFile);
-  const files = tracked.filter((f) => f.startsWith('scripts/') && existsSync(path(f)));
+  const files = tracked.filter((f) => f.startsWith('scripts/'));
   const jobs = [];
   for (const f of files) {
     const first = read(f).split('\n')[0], bang = first.startsWith('#!') ? first : '';

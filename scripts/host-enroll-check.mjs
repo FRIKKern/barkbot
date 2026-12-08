@@ -41,7 +41,11 @@ ${vm ? 'test "$6" = --state && printf "%s\\n" "{}" > "$7" || exit 2' : ''}
 exit "\${HOST_EXIT:-0}"`);
   stub(join(bin, 'claude'), ': > "$SEEN.claude"');
   stub(join(bin, 'launchctl'), '[ -n "$AGENT_PID" ] || exit 113; printf "pid = %s\\n" "$AGENT_PID"');
-  stub(join(bin, 'ps'), '[ "$PS_FAIL" != yes ] || exit 1; printf "%s\\n" "$PS_ROWS"');
+  stub(join(bin, 'ps'), `[ "$PS_FAIL" != yes ] || exit 1
+case " $* " in
+  *' -p '*) printf '%s\n' "$AGENT_CMD" ;;
+  *) printf '%s\n' "$PS_ROWS" ;;
+esac`);
   const script = vm ? path('scripts', 'vm', 'barkbot-owner-setup') : join(checkout, 'scripts', 'host.sh');
   const run = (args = [], input = `${CODE}\n`, override = {}) => {
     const result = spawnSync(vm ? 'bash' : 'sh', [script, ...args], {
@@ -132,10 +136,40 @@ test('host.sh enroll renews only with --again and checks the exact state path wi
   write(f.state, STATE, 0o600);
   stopped(f, f.run(['enroll']), /already enrolled.*--again/);
   stopped(f, f.run(['enroll', '--again'], undefined, { PS_ROWS: row }), /a host is running on this enrollment \(pid 321\)/);
-  stopped(f, f.run(['enroll', '--again'], undefined, { AGENT_PID: '321', PS_ROWS: row }), /LaunchAgent .* runs on this enrollment/);
+  stopped(f, f.run(['enroll', '--again'], undefined, { AGENT_PID: '321', AGENT_CMD: `/some other/barkpark-chat-host run --state ${f.state}` }), /LaunchAgent .* runs on this enrollment/);
   stopped(f, f.run(['enroll', '--again'], undefined, { PS_FAIL: 'yes' }), /could not check for running hosts/);
   assert.equal(f.run(['enroll', '--again'], undefined, { PS_ROWS: `${row}.backup` }).status, 0);
   enrolled(f);
+});
+
+test('host.sh ignores processes whose executable only ends with the chat host name', (t) => {
+  const f = setup(t);
+  const command = `/other/not-barkpark-chat-host run --state ${f.state}`;
+  write(f.state, STATE, 0o600);
+  assert.equal(f.run(['enroll', '--again'], undefined, {
+    AGENT_PID: '321', AGENT_CMD: command, PS_ROWS: `432 ${process.getuid()} ${command}`,
+  }).status, 0);
+  enrolled(f);
+});
+
+test('host.sh keeps the cached program when git archive exits unsuccessfully', (t) => {
+  const f = setup(t);
+  const bin = join(f.root, 'fake bin');
+  const commit = 'deadbeef00';
+  write(f.state, STATE, 0o600);
+  write(`${f.host}.commit`, 'cafe000000\n');
+  // A complete tar stream can arrive before git signals failure. Tar alone will exit 0.
+  stub(join(bin, 'git'), `case "$3" in
+  rev-parse) echo ${commit} ;;
+  archive) tar -cf - -T /dev/null; exit 1 ;;
+  *) exit 2 ;;
+esac`);
+  stub(join(bin, 'go'), `: > "$SEEN.go"; cp "$CACHED_HOST" "$3"`);
+  const result = f.run(['run'], '', { CACHED_HOST: f.host });
+  assert.equal(result.status, 0);
+  assert.match(result.stderr, new RegExp(`could not build .*${commit}.*cafe000000`));
+  assert.ok(!existsSync(`${f.seen}.go`), 'started Go after git failed');
+  assert.equal(readFileSync(`${f.host}.commit`, 'utf8'), 'cafe000000\n');
 });
 
 test('host.sh enroll requires --again to replace broken state and reports host failure as exit 1', (t) => {
