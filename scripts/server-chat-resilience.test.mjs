@@ -358,8 +358,17 @@ function replayableFleet(t, frames, respond) {
     for (const line of chunk.split('\n')) if (line.startsWith('id: ')) lastEventId = line.slice(4);
     return chunk;
   };
+  const readThrough = async (id) => {
+    let text = '';
+    while (lastEventId !== String(id)) {
+      const chunk = await read();
+      assert.notEqual(chunk, null, `stream ended before cursor ${id}`);
+      text += chunk;
+    }
+    return text;
+  };
   return {
-    connect, read, send, cursors,
+    connect, read, readThrough, send, cursors,
     get cursor() { return lastEventId; },
     disconnect: () => reader?.cancel(),
     close: () => source.close(),
@@ -405,7 +414,10 @@ test('archived conversations lose cached ownership in routes, server functions a
     await fleet.connect();
     const snapshot = fleetSnapshot(ids.map((id) => fleetRow(id, 'idle')), 1);
     fleet.send(snapshot);
-    assert.equal(await fleet.read(), snapshot);
+    const initial = await fleet.readThrough(1);
+    assert.ok(initial.startsWith(partialSnapshot([])));
+    for (const id of ids) assert.ok(initial.includes(fleetEvent('state', fleetRow(id, 'idle'))));
+    assert.ok(initial.endsWith(completeSnapshot(1)));
 
     for (const id of ids) archived.add(id);
     await assert.rejects(open(), (err) => err instanceof Response && err.status === 404);
@@ -428,7 +440,72 @@ test('archived conversations lose cached ownership in routes, server functions a
   }
 });
 
-test('fleet delivers proven snapshot and state updates and holds the reconnect cursor during a stalled preference refresh', async (t) => {
+test('fleet keeps unrelated updates flowing during a stalled proven session detail read', {timeout: 5000}, async (t) => {
+  const a = '00000000-0000-4000-8000-000000000014';
+  const b = '00000000-0000-4000-8000-000000000015';
+  const active = Promise.withResolvers();
+  const archived = Promise.withResolvers();
+  const started = [Promise.withResolvers(), Promise.withResolvers()];
+  let held = null;
+  let heldIndex = 0;
+  let aReads = 0;
+  t.mock.method(Date, 'now', () => 55_000);
+  const fleet = replayableFleet(t, [], (path) => {
+    if (path.endsWith('/barkbot.bots')) return pref('barkbot.bots', {ids: []});
+    if (path.endsWith(b)) return Response.json(session(b));
+    assert.ok(path.endsWith(a));
+    aReads++;
+    if (held) {
+      const read = held;
+      held = null;
+      started[heldIndex++].resolve();
+      return read.promise;
+    }
+    return Response.json(session(a));
+  });
+  for (const id of [a, b]) assert.ok(await madeHere({...session(id), created_by: 'api_token:fixture'}));
+  const ping = ': keepalive\n\n';
+  const update = (id, state, cursor) => fleetEvent('state', fleetRow(id, state), cursor);
+  const beforeRelease = async (bState, cursor) => {
+    const frames = [];
+    const ready = (async () => {
+      for (let i = 0; i < 2; i++) frames.push(await fleet.read());
+      return frames;
+    })();
+    assert.deepEqual(await Promise.race([ready, settle('blocked by session A')]), [ping, update(b, bState)]);
+    assert.equal(fleet.cursor, String(cursor), 'the reconnect cursor stays before the unresolved frame');
+  };
+
+  try {
+    await fleet.connect();
+    fleet.send(fleetSnapshot([], 1));
+    assert.equal(await fleet.read(), fleetSnapshot([], 1));
+
+    held = active;
+    fleet.send(update(a, 'working', 2));
+    await started[0].promise;
+    fleet.send(update(a, 'blocked', 3), ping, update(b, 'working', 4));
+    await beforeRelease('working', 1);
+    active.resolve(Response.json(session(a)));
+    assert.equal(await fleet.readThrough(4), update(a, 'working') + update(a, 'blocked', 4), 'session A lands in upstream order');
+
+    held = archived;
+    fleet.send(update(a, 'idle', 5));
+    await started[1].promise;
+    fleet.send(update(a, 'working', 6), ping, update(b, 'idle', 7));
+    await beforeRelease('idle', 4);
+    archived.resolve(Response.json({...session(a), archived_at: recordedAt}));
+    assert.equal(await fleet.readThrough(7), 'id: 7\n\n', 'both archived rows are filtered and the cursor catches up');
+    assert.equal(aReads, 3, 'the archive evicts the proof before the next queued check runs');
+    await assert.rejects(requireOwnSessionFn(a), {message: NOT_OWN});
+  } finally {
+    active.resolve(Response.json(session(a)));
+    archived.resolve(Response.json({...session(a), archived_at: recordedAt}));
+    await fleet.disconnect();
+  }
+});
+
+test('fleet delivers proven snapshot and state updates and holds the reconnect cursor during a stalled preference refresh', {timeout: 5000}, async (t) => {
   const claimed = '00000000-0000-4000-8000-000000000009';
   const otherBot = '00000000-0000-4000-8000-00000000000a';
   const otherClaim = '00000000-0000-4000-8000-00000000000b';
@@ -460,13 +537,20 @@ test('fleet delivers proven snapshot and state updates and holds the reconnect c
   });
   assert.equal(await knownSession(), true);
   const {read} = fleet;
-  const proven = [partialSnapshot([fleetRow(SESSION, 'working')]), fleetEvent('state', fleetRow(SESSION, 'blocked')), fleetEvent('state', fleetRow(SESSION, 'idle'))];
-  const readProven = async () => Promise.race([(async () => [await read(), await read(), await read()])(), settle('preference still stalled')]);
+  const readProven = async () => {
+    const frames = [];
+    const states = (async () => {
+      for (let i = 0; i < proven.length; i++) frames.push(await read());
+      return frames;
+    })();
+    return Promise.race([states, settle(frames)]);
+  };
+  const proven = [partialSnapshot([]), ...['working', 'blocked', 'idle'].map((state) => fleetEvent('state', fleetRow(SESSION, state)))];
 
   try {
     await fleet.connect();
     fleet.send(frames[0]);
-    assert.equal(await read(), frames[0]);
+    assert.equal(await fleet.readThrough(1), partialSnapshot([]) + fleetEvent('state', fleetRow(SESSION, 'idle')) + completeSnapshot(1));
     await settle();
 
     now += 15_000;
@@ -498,7 +582,7 @@ test('fleet delivers proven snapshot and state updates and holds the reconnect c
   }
 });
 
-test('fleet reconnects before a replacement state while its own preference refresh is pending', async (t) => {
+test('fleet reconnects before a replacement state while its own preference refresh is pending', {timeout: 5000}, async (t) => {
   const claimed = '00000000-0000-4000-8000-00000000000c';
   const details = Promise.withResolvers();
   const refresh = Promise.withResolvers();
@@ -531,7 +615,7 @@ test('fleet reconnects before a replacement state while its own preference refre
   try {
     await fleet.connect();
     fleet.send(frames[0]);
-    assert.equal(await fleet.read(), frames[0]);
+    assert.equal(await fleet.readThrough(1), partialSnapshot([]) + fleetEvent('state', fleetRow(SESSION, 'idle')) + completeSnapshot(1));
     await settle();
 
     now += 9_999;
@@ -628,8 +712,11 @@ test('fleet partial snapshot preserves working and blocked states while ownershi
       fleetRow(sessions.denied, 'idle'), fleetRow(SESSION, 'idle'),
     ], 2));
     const partial = await Promise.race([fleet.read(), settle('partial snapshot missing')]);
-    assert.equal(partial, partialSnapshot([fleetRow(SESSION, 'idle')]));
+    assert.equal(partial, partialSnapshot([]));
     consume(partial);
+    const proven = await Promise.race([fleet.read(), settle('verified state missing')]);
+    assert.equal(proven, fleetEvent('state', fleetRow(SESSION, 'idle')));
+    consume(proven);
     assert.equal(status(sessions.working), 'working');
     assert.equal(status(sessions.blocked), 'blocked');
     assert.equal(status(sessions.denied), 'working');

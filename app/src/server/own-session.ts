@@ -148,11 +148,11 @@ async function inRecord(id: string, host: string, hosts: OwnComputer[]): Promise
  *  by, so a conversation saved later is heard, and a revoked computer's stop going out on an open
  *  stream within 10 s (rev299 on #324). The host list and preferences refresh independently. Each
  *  keeps its last good read for up to 15 s and retries a failure on the next frame. Every session
- *  needs a current detail read. A record claim also needs a recent complete preference read, so
- *  the stream can defer checking it while proven sessions continue independently of preferences. */
+ *  needs a current detail read, which the stream can defer. A record claim also needs a recent
+ *  complete preference read, while proven sessions continue independently of preferences. */
 const REFRESH = 10_000
 const STALE = 15_000
-export type FleetCheck = () => Promise<boolean>
+export type FleetCheck = {verify: () => Promise<boolean>; ordered?: true}
 export function ourSessions(): (id: string, defer?: (check: FleetCheck) => void) => Promise<boolean> {
   let hosts: OwnComputer[] = []
   let records: Listed[] = []
@@ -192,7 +192,14 @@ export function ourSessions(): (id: string, defer?: (check: FleetCheck) => void)
       }
     }
     const proven = known.get(id)
-    if (proven !== undefined) return currentHost(proven) && await matchesActiveHost(proven)
+    if (proven !== undefined) {
+      if (!currentHost(proven)) return false
+      const verify = async () => known.get(id) === proven && currentHost(proven) &&
+        await matchesActiveHost(proven) && known.get(id) === proven
+      if (!defer) return verify()
+      defer({verify, ordered: true})
+      return false
+    }
     const fromRecord = async () => {
       if (refreshingRecords) await refreshingRecords
       const claimed = named.get(id)
@@ -200,7 +207,7 @@ export function ourSessions(): (id: string, defer?: (check: FleetCheck) => void)
     }
     const claimed = named.get(id)
     if (defer && (refreshingRecords || (claimed !== undefined && currentClaim(id, claimed)))) {
-      defer(fromRecord)
+      defer({verify: fromRecord})
       return false
     }
     return fromRecord()

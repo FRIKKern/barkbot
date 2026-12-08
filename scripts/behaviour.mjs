@@ -2523,6 +2523,7 @@ else {
       'fleet delivers proven snapshot',
       'fleet reconnects before a replacement state',
       'archived conversations lose cached ownership',
+      'fleet keeps unrelated updates flowing during a stalled proven session detail read',
       'Create reports the HTTP error reason or Bad Gateway for malformed host-list replies',
       'Main Bot move-in only tries',
     ];
