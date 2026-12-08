@@ -2,6 +2,7 @@
 // strips them from the browser bundle), so they may use server/barkpark.
 import {randomUUID} from 'node:crypto'
 import {readFileSync} from 'node:fs'
+import {STATUS_CODES} from 'node:http'
 import {createServerFn} from '@tanstack/react-start'
 import {bp, barkparkRefused, BarkparkError, gone, READ_MS} from '../server/barkpark'
 import {CREATE_UNSURE} from './create-unsure'
@@ -367,6 +368,7 @@ export const computerOnline = createServerFn({method: 'GET'})
  *  or answer of another shape) is refused with this plain line before anything reaches Barkpark: a
  *  number for a bot id once reached botFolder's toLowerCase and answered a bare 500. */
 const MALFORMED = 'This request was not in the shape BarkBot sends, so nothing was sent.'
+const BAD_GATEWAY = STATUS_CODES[502]
 const isStr = (v: unknown): v is string => typeof v === 'string'
 const isRef = (v: unknown): v is AttachmentRef => isStr(v) || (typeof v === 'object' && v !== null && isStr((v as {id?: unknown}).id) && isStr((v as {name?: unknown}).name))
 const isAnswers = (v: unknown): v is Record<string, string | string[]> =>
@@ -400,7 +402,7 @@ export const startChat = createServerFn({method: 'POST'})
       const opened = await bp<RawSession | null>('/v1/chat/sessions', {method: 'POST', json: {provider: 'claude', execution_target: 'registered_host', execution_host_id: data.hostId, ...(folder ? {bot_folder: folder} : {})}, signal: AbortSignal.timeout(READ_MS)})
       // Prove and remember the maker before saving or returning the session, even if kept:false.
       if (!opened || opened.execution_host_id !== data.hostId || typeof opened.inserted_at !== 'string' || !opened.inserted_at || !(await madeHere(opened))) {
-        throw new Error('Barkpark did not return the new session')
+        throw new Error(BAD_GATEWAY)
       }
       s = opened
     } catch (e) {
@@ -540,7 +542,7 @@ export const uploadAttachment = createServerFn({method: 'POST'})
       const r = await bp<{attachment?: {id: string; media_type: string; byte_size: number}} | null>(`/v1/chat/sessions/${encodeURIComponent(data.id)}/attachments`, {method: 'POST', json: {data: data.data}, signal: AbortSignal.timeout(SEND_MS)})
       const attachment = r?.attachment
       if (!attachment || typeof attachment.id !== 'string' || !attachment.id || typeof attachment.media_type !== 'string' || !attachment.media_type || attachment.byte_size !== base64Bytes(data.data)) {
-        throw new Error('Barkpark did not return the stored attachment')
+        throw new Error(BAD_GATEWAY)
       }
       return {id: attachment.id, media_type: attachment.media_type, byte_size: attachment.byte_size}
     } catch (e) {
