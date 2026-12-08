@@ -325,7 +325,7 @@ const fleetSnapshot = (sessions, id) => fleetEvent('snapshot', {sessions}, id);
 const partialSnapshot = (sessions) => fleetEvent('snapshot', {sessions, phase: 'partial'});
 const completeSnapshot = (id) => fleetEvent('snapshot', {sessions: [], phase: 'complete'}, id);
 
-function replayableFleet(t, frames, respond) {
+function replayableFleet(t, frames, respond, snapshot) {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   const cursors = [];
@@ -338,6 +338,7 @@ function replayableFleet(t, frames, respond) {
     const body = new ReadableStream({start(controller) {
       source = controller;
       if (cursor) send(...frames.slice(Number(cursor)));
+      else if (snapshot) send(snapshot());
     }});
     return new Response(body, {headers: {'content-type': 'text/event-stream'}});
   });
@@ -745,6 +746,97 @@ test('fleet partial snapshot preserves working and blocked states while ownershi
   } finally {
     details.resolve();
     refresh.resolve();
+    await fleet.disconnect();
+  }
+});
+
+test('fleet keeps detail slots free while eight unproven rows await a preference refresh', {timeout: 5000}, async (t) => {
+  const refresh = Promise.withResolvers();
+  const ping = ': keepalive\n\n';
+  const strangers = Array.from({length: 8}, (_, i) => `00000000-0000-4000-8000-00000000004${i}`);
+  const idle = fleetRow(SESSION, 'idle');
+  let now = 180_000;
+  let preferenceReads = 0;
+  t.mock.method(Date, 'now', () => now);
+  const fleet = replayableFleet(t, [], (path) => {
+    if (path.endsWith(SESSION)) return Response.json(session());
+    assert.ok(path.endsWith('/barkbot.bots'), 'unproven rows make no detail reads');
+    preferenceReads++;
+    const empty = () => pref('barkbot.bots', {ids: []});
+    return preferenceReads === 1 ? empty() : refresh.promise.then(empty);
+  });
+  assert.equal(await knownSession(), true);
+
+  try {
+    await fleet.connect();
+    fleet.send(fleetEvent('state', fleetRow(SESSION, 'working'), 1));
+    assert.equal(await fleet.readThrough(1), fleetEvent('state', fleetRow(SESSION, 'working'), 1));
+    now += 15_000;
+    fleet.send(...strangers.map((id, i) => fleetEvent('state', fleetRow(id, 'working'), i + 2)), ping);
+    assert.equal(await fleet.read(), ping, 'all eight unproven frames reached the scheduler');
+    assert.equal(preferenceReads, 2, 'all eight share one stalled refresh');
+
+    fleet.send(fleetEvent('state', idle, 10));
+    assert.equal(await Promise.race([fleet.read(), settle('proven idle was blocked')]), fleetEvent('state', idle));
+    assert.equal(fleet.cursor, '1', 'the unproven frames still pin the cursor');
+    refresh.resolve();
+    assert.match(await fleet.readThrough(10), /^(?:id: \d+\n\n)+$/, 'unproven rows are filtered and the cursor catches up');
+  } finally {
+    refresh.resolve();
+    await fleet.disconnect();
+  }
+});
+
+test('fleet queue overflow reconnects without a cursor and recovers a dropped idle state', {timeout: 5000}, async (t) => {
+  const busy = '00000000-0000-4000-8000-000000000050';
+  const details = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  const update = (id, state, cursor) => fleetEvent('state', fleetRow(id, state), cursor);
+  let hold = false;
+  let current = 'working';
+  t.mock.method(Date, 'now', () => 200_000);
+  const fleet = replayableFleet(t, [], (path) => {
+    if (path.endsWith('/barkbot.bots')) return pref('barkbot.bots', {ids: []});
+    if (path.endsWith(SESSION)) return Response.json(session());
+    assert.ok(path.endsWith(busy));
+    if (!hold) return Response.json(session(busy));
+    started.resolve();
+    return details.promise;
+  }, () => fleetSnapshot([fleetRow(SESSION, current)], current === 'working' ? 1 : 1002));
+  assert.equal(await knownSession(), true);
+  assert.equal(await madeHere({...session(busy), created_by: 'api_token:fixture'}), true);
+
+  let states = null;
+  const consume = (text) => {
+    for (const [, kind, data] of text.matchAll(/event: (snapshot|state)\ndata: (.*)/g)) {
+      states = kind === 'snapshot' ? applySnapshot(states, readSnapshot(data)) : applyState(states, readState(data));
+    }
+  };
+
+  try {
+    await fleet.connect();
+    consume(await fleet.readThrough(1));
+    assert.equal(fleetStatus(states, SESSION, null), 'working');
+
+    hold = true;
+    fleet.send(update(busy, 'working', 2));
+    await started.promise;
+    const queued = Array.from({length: 999}, (_, i) => update(busy, i % 2 ? 'working' : 'blocked', i + 3));
+    const ping = ': keepalive\n\n';
+    fleet.send(...queued, ping);
+    assert.equal(await fleet.read(), ping, 'the stream stays open at exactly 1,000 queued transitions');
+    assert.equal(fleet.cursor, '1');
+    current = 'idle';
+    fleet.send(update(SESSION, current, 1002), ping);
+    assert.equal(await Promise.race([fleet.read(), settle('overflow kept the stream open')]), 'id: \n\n');
+    assert.equal(await fleet.read(), null, 'EventSource reaches EOF and reconnects without its old cursor');
+
+    await fleet.connect();
+    assert.deepEqual(fleet.cursors, [undefined, undefined], 'upstream sends a fresh snapshot instead of replaying the full queue');
+    consume(await fleet.readThrough(1002));
+    assert.equal(fleetStatus(states, SESSION, null), 'idle', 'the snapshot recovers idle without a later state event');
+  } finally {
+    details.resolve(Response.json(session(busy)));
     await fleet.disconnect();
   }
 });

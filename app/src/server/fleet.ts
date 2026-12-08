@@ -90,10 +90,9 @@ export function ourFleet(up: ReadableStream<Uint8Array>): ReadableStream<Uint8Ar
   let queued = 0
   let upstreamId: string | undefined
   let sentId: string | undefined
-  // Keep the replay gap even if the pending limit prevents checking a frame on this stream.
-  let overflow: {before: string | undefined} | undefined
   let snapshotPending: Set<string> | null = null
   const checking = new Map<string, Promise<void>>()
+  const waiting = new Map<Promise<void>, Promise<void>>()
   const discard = (item: Pending) => {
     queued -= item.frames.length
     item.frames.length = 0
@@ -102,7 +101,7 @@ export function ourFleet(up: ReadableStream<Uint8Array>): ReadableStream<Uint8Ar
   const cancelPending = () => { supersede(); pending.clear() }
   const publish = (out: Output, body: string) => {
     // Keep each session's replay gap until its queue drains, even when another session finishes first.
-    const first = pending.values().next().value ?? overflow
+    const first = pending.values().next().value
     const cursor = first ? first.before : upstreamId
     const id = cursor === sentId ? undefined : cursor
     // Put the cursor on the completion so a reconnect between these events can still replay it.
@@ -125,10 +124,18 @@ export function ourFleet(up: ReadableStream<Uint8Array>): ReadableStream<Uint8Ar
     } catch { cancelPending() }
   }
   const checkPending = (out: Output) => {
-    // Start checks as slots open. A stalled read occupies one slot for its session only.
+    // Wake all claims sharing a preference refresh without taking up a detail slot.
     for (const [id, item] of pending) {
       if (checking.size >= READ_POOL) break
       if (checking.has(id)) continue
+      const refresh = item.frames[0]?.check.preferenceRefresh
+      if (refresh) {
+        if (!waiting.has(refresh)) waiting.set(refresh, refresh.then(() => {
+          waiting.delete(refresh)
+          checkPending(out)
+        }))
+        continue
+      }
       checking.set(id, resolvePending(out, id, item).finally(() => {
         checking.delete(id)
         checkPending(out)
@@ -170,13 +177,15 @@ export function ourFleet(up: ReadableStream<Uint8Array>): ReadableStream<Uint8Ar
           // Proven sessions keep their state transitions in order. A newer record claim must
           // carry its own proof, so it continues to replace any older deferred claim.
           if (earlier && (!check.ordered || !earlier.frames[0]?.check.ordered)) discard(earlier)
-          const before = overflow ? overflow.before : upstreamId
           if (queued >= MAX_PENDING || (!earlier && pending.size >= MAX_PENDING)) {
-            overflow ??= {before}
-            if (snapshot) snapshotPending = null // Replay must check rows that exceeded the pending limit.
-            continue
+            // Clear EventSource's cursor and end this response. Its automatic reconnect gets
+            // a fresh snapshot, so a dropped transition need not wait for another state change.
+            cancelPending()
+            out.enqueue(enc.encode(withId('', '')))
+            out.terminate()
+            return
           }
-          const item = earlier ?? {frames: [], before}
+          const item = earlier ?? {frames: [], before: upstreamId}
           item.frames.push({row, check})
           queued++
           if (!earlier) pending.set(id, item)
@@ -187,7 +196,9 @@ export function ourFleet(up: ReadableStream<Uint8Array>): ReadableStream<Uint8Ar
         checkPending(out)
       }
     },
-    async flush() { while (checking.size) await Promise.all(checking.values()) },
+    async flush() {
+      while (checking.size || waiting.size) await Promise.all([...checking.values(), ...waiting.values()])
+    },
     cancel: cancelPending,
   }
   return up.pipeThrough(new TransformStream(transform))

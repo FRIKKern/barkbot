@@ -2524,6 +2524,8 @@ else {
       'fleet reconnects before a replacement state',
       'archived conversations lose cached ownership',
       'fleet keeps unrelated updates flowing during a stalled proven session detail read',
+      'fleet keeps detail slots free while eight unproven rows await a preference refresh',
+      'fleet queue overflow reconnects without a cursor',
       'Create reports the HTTP error reason or Bad Gateway for malformed host-list replies',
       'Main Bot move-in only tries',
     ];

@@ -152,7 +152,11 @@ async function inRecord(id: string, host: string, hosts: OwnComputer[]): Promise
  *  complete preference read, while proven sessions continue independently of preferences. */
 const REFRESH = 10_000
 const STALE = 15_000
-export type FleetCheck = {verify: () => Promise<boolean>; ordered?: true}
+export type FleetCheck = {
+  verify: () => Promise<boolean>
+  ordered?: true
+  readonly preferenceRefresh?: Promise<void> | null
+}
 export function ourSessions(): (id: string, defer?: (check: FleetCheck) => void) => Promise<boolean> {
   let hosts: OwnComputer[] = []
   let records: Listed[] = []
@@ -200,17 +204,20 @@ export function ourSessions(): (id: string, defer?: (check: FleetCheck) => void)
       defer({verify, ordered: true})
       return false
     }
-    const fromRecord = async () => {
-      if (refreshingRecords) await refreshingRecords
+    const verify = async () => {
       const claimed = named.get(id)
       return claimed !== undefined && currentClaim(id, claimed) && await matchesActiveHost(claimed) && currentClaim(id, claimed)
     }
     const claimed = named.get(id)
     if (defer && (refreshingRecords || (claimed !== undefined && currentClaim(id, claimed)))) {
-      defer({verify: fromRecord})
+      defer({
+        verify,
+        get preferenceRefresh() { return readingRecords === refreshingRecords ? refreshingRecords : null },
+      })
       return false
     }
-    return fromRecord()
+    if (refreshingRecords) await refreshingRecords
+    return verify()
   }
 }
 
