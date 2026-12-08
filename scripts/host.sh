@@ -19,8 +19,30 @@ SRC="${BARKPARK_SRC:-$ROOT_DIR/../barkpark}"
 LABEL=cloud.barkpark.barkbot.chat-host
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 LOGS="$HOME/Library/Logs/BarkBot"
-CMD="${1:-run}"
+CMD="${1-run}"
 STAMP="$BIN.commit"
+
+check_config() {
+  command -v node >/dev/null 2>&1 || { echo "host: Node.js is required to check the enrollment configuration" >&2; return 1; }
+  BARKPARK_URL="$URL" node "$ROOT_DIR/scripts/host-config.mjs" "$@"
+}
+
+require_enrollment() {
+  [ -f "$STATE" ] && [ -s "$STATE" ] || {
+    echo "host: no enrollment in $STATE; npm run host:enroll first" >&2
+    return 1
+  }
+  check_config state "$STATE" || {
+    echo "host: repair $STATE or re-enroll with npm run host:enroll -- --again" >&2
+    return 1
+  }
+}
+
+# Barkpark mints 32 bytes as unpadded base64url (43 characters).
+valid_enrollment_code() {
+  [ "${#1}" -eq 43 ] || return 1
+  case "$1" in *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-]*) return 1 ;; esac
+}
 
 build() {
 mkdir -p "$HOME_DIR" "$(dirname "$STATE")" "$(dirname "$BIN")"
@@ -30,7 +52,7 @@ mkdir -p "$HOME_DIR" "$(dirname "$STATE")" "$(dirname "$BIN")"
 WANT=$(git -C "$SRC" rev-parse --short=10 origin/main 2>/dev/null || true)
 HAVE=$(cat "$STAMP" 2>/dev/null || true)
 [ -n "$WANT" ] || echo "host: no Barkpark checkout at $SRC (set BARKPARK_SRC); using the host program as built" >&2
-if [ -n "$WANT" ] && { [ ! -x "$BIN" ] || [ "$HAVE" != "$WANT" ]; }; then
+if [ -n "$WANT" ] && { [ ! -f "$BIN" ] || [ ! -x "$BIN" ] || [ "$HAVE" != "$WANT" ]; }; then
   TMP=$(mktemp -d "${TMPDIR:-/tmp}/barkbot-host.XXXXXX")
   trap 'rm -rf "$TMP"' EXIT
   # All of internal/, not a list of packages: the host imports more of it over time
@@ -49,7 +71,7 @@ if [ -n "$WANT" ] && { [ ! -x "$BIN" ] || [ "$HAVE" != "$WANT" ]; }; then
   fi
   rm -rf "$TMP"; trap - EXIT
 fi
-if [ ! -x "$BIN" ]; then
+if [ ! -f "$BIN" ] || [ ! -x "$BIN" ]; then
   if [ -n "$WANT" ]; then
     echo "host: no host program at $BIN: building it from Barkpark $WANT failed (see above)" >&2
   else
@@ -69,8 +91,11 @@ agent_pid() {
 # LaunchAgent's own left out. Matched on the whole command line in awk, through the environment,
 # so the matcher never finds itself; any checkout's build counts, since they share the state file.
 other_hosts() {
-  ps -A -o pid=,uid=,command= | P="barkpark-chat-host run --state $STATE" U=$(id -u) A=$(agent_pid) \
-    awk 'ENVIRON["U"] != "" && $2 == ENVIRON["U"] "" && $1 != ENVIRON["A"] "" && index($0, ENVIRON["P"]) { print $1 }'
+  ROWS=$(ps -Aww -o pid=,uid=,command=) || { echo "host: could not check for running hosts" >&2; return 1; }
+  printf '%s\n' "$ROWS" | P="barkpark-chat-host run --state $STATE" U=$(id -u) A=$(agent_pid) \
+    awk 'BEGIN { p = ENVIRON["P"] }
+      $2 == ENVIRON["U"] "" && $1 != ENVIRON["A"] "" &&
+      length($0) >= length(p) && substr($0, length($0) - length(p) + 1) == p { print $1 }'
 }
 xml() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
 
@@ -142,21 +167,32 @@ USAGE
 
 mac_only() {
   [ "$(uname -s)" = Darwin ] || { echo "host: $CMD is for a Mac (launchd); the VM runs barkbot-host.service" >&2; exit 2; }
+  command -v launchctl >/dev/null 2>&1 || { echo "host: launchctl is unavailable" >&2; exit 1; }
 }
 
-# run, agent-status and uninstall-agent take no argument: a word after them (npm run host -- --replace)
-# is refused before anything runs, not ignored.
 case "$CMD" in
-  run|agent-status|uninstall-agent) [ $# -le 1 ] || { echo "usage: host.sh $CMD (it takes no argument; got: $2)" >&2; exit 2; } ;;
+  enroll|install-agent)
+    case "$CMD" in enroll) FLAG=--again ;; install-agent) FLAG=--replace ;; esac
+    [ $# -le 1 ] || { [ $# -eq 2 ] && [ "$2" = "$FLAG" ]; } ||
+      { echo "usage: host.sh $CMD [$FLAG]" >&2; exit 2; }
+    ;;
+  run|agent-status|uninstall-agent|-h|--help|help)
+    [ $# -le 1 ] || { echo "usage: host.sh $CMD (it takes no argument)" >&2; exit 2; }
+    ;;
 esac
 
 case "$CMD" in
   enroll)
-    AGAIN=
-    case "${2:-}" in --again) AGAIN=1 ;; '') ;; *) echo "usage: host.sh enroll [--again]" >&2; exit 2 ;; esac
+    AGAIN="${2:-}"
+    check_config url
+    if { [ -e "$STATE" ] || [ -L "$STATE" ]; } && [ ! -f "$STATE" ]; then
+      echo "host: $STATE must be a regular file before enrolling" >&2
+      exit 1
+    fi
     # Already enrolled: say so before the code is asked for, so a one-time code is not spent over an
     # enrollment that works, and a host running on it is not cut off (the VM's step does the same).
     if [ -s "$STATE" ] && [ -z "$AGAIN" ]; then
+      require_enrollment
       echo "host: this Mac is already enrolled ($STATE); npm run host:enroll -- --again to enroll it anew" >&2
       exit 1
     fi
@@ -164,14 +200,18 @@ case "$CMD" in
     # with a replaced enrollment: stop first. The LaunchAgent counts only when it runs on this $STATE.
     if [ -n "$AGAIN" ]; then
       AGENT=$(agent_pid)
-      if [ -n "$AGENT" ] && ! ps -o command= -p "$AGENT" 2>/dev/null | grep -qF -- "--state $STATE"; then AGENT=; fi
+      if [ -n "$AGENT" ]; then
+        AGENT_CMD=$(ps -ww -o command= -p "$AGENT" 2>/dev/null) ||
+          { echo "host: could not check the LaunchAgent process (pid $AGENT); try again" >&2; exit 1; }
+        case "$AGENT_CMD" in *"barkpark-chat-host run --state $STATE") ;; *) AGENT= ;; esac
+      fi
       if [ -n "$AGENT" ]; then
         echo "host: the LaunchAgent $LABEL runs on this enrollment (pid $AGENT); npm run host:uninstall-agent first, then npm run host:enroll -- --again" >&2
         exit 1
       fi
-      RUNNING=$(other_hosts | tr '\n' ' ')
+      RUNNING=$(other_hosts)
       if [ -n "$RUNNING" ]; then
-        echo "host: a host is running on this enrollment (pid ${RUNNING% }), likely npm run host in a terminal; Ctrl-C it first, then npm run host:enroll -- --again" >&2
+        echo "host: a host is running on this enrollment (pid $(printf '%s' "$RUNNING" | tr '\n' ' ')), likely npm run host in a terminal; Ctrl-C it first, then npm run host:enroll -- --again" >&2
         exit 1
       fi
     fi
@@ -192,40 +232,49 @@ case "$CMD" in
         exit 1
       fi
     fi
-    printf 'One-time enrollment token: '
+    unset ENROLL_CODE # also removes any export attribute inherited from the caller
     # read fails at the end of input with no newline (a code piped from pbpaste) but keeps what it read.
     if [ -t 0 ]; then
-      trap 'stty echo; printf "\n"; exit 130' INT HUP TERM # Ctrl-C in the hidden read gives echo back
-      stty -echo; read -r TOKEN || [ -n "${TOKEN:-}" ] || TOKEN=; stty echo
+      TTY_MODE=$(stty -g)
+      trap 'stty "$TTY_MODE"; printf "\n"; exit 130' INT HUP TERM
+      stty -echo
+      printf 'One-time enrollment token: '
+      IFS= read -r ENROLL_CODE || :
+      stty "$TTY_MODE"
       trap - INT HUP TERM; printf '\n'
     else
-      read -r TOKEN || [ -n "${TOKEN:-}" ] || TOKEN=
+      printf 'One-time enrollment token: '
+      IFS= read -r ENROLL_CODE || :
     fi
-    [ -n "$TOKEN" ] || { echo "host: no enrollment code given" >&2; exit 1; }
-    if ! printf '%s\n' "$TOKEN" | "$BIN" enroll --url "$URL" --root "$HOME_DIR" --state "$STATE"; then
+    ENROLL_CODE="${ENROLL_CODE:-}"
+    ENROLL_CODE="${ENROLL_CODE#"${ENROLL_CODE%%[![:space:]]*}"}"
+    ENROLL_CODE="${ENROLL_CODE%"${ENROLL_CODE##*[![:space:]]}"}"
+    [ -n "$ENROLL_CODE" ] || { echo "host: no enrollment code given" >&2; exit 1; }
+    valid_enrollment_code "$ENROLL_CODE" ||
+      { echo "host: invalid enrollment code; copy the one-time code from Studio" >&2; exit 1; }
+    if ! printf '%s\n' "$ENROLL_CODE" | "$BIN" enroll --url "$URL" --root "$HOME_DIR" --state "$STATE"; then
       echo "host: enrollment failed. If it asked for --token, the host program predates Barkpark's stdin reader: git -C \"$SRC\" fetch origin, then npm run host:enroll again." >&2
       exit 1
     fi
     ;;
   run)
-    [ -s "$STATE" ] || { echo "host: this Mac is not enrolled ($STATE is missing); npm run host:enroll first" >&2; exit 1; }
+    require_enrollment
     # One host per enrollment: a second one would race the first for the same turns.
     if [ -n "$(agent_pid)" ]; then
       echo "host: the host already runs as the LaunchAgent $LABEL (npm run host:agent-status); npm run host:uninstall-agent to run it here instead" >&2
       exit 1
     fi
-    RUNNING=$(other_hosts | tr '\n' ' ')
+    RUNNING=$(other_hosts)
     [ -z "$RUNNING" ] || { echo "host: a host is already running on this enrollment (pid $RUNNING); stop it first" >&2; exit 1; }
     build
     exec "$BIN" run --state "$STATE"
     ;;
   install-agent)
     mac_only
-    REPLACE=
-    case "${2:-}" in --replace) REPLACE=1 ;; '') ;; *) echo "usage: host.sh install-agent [--replace]" >&2; exit 2 ;; esac
-    [ -s "$STATE" ] || { echo "host: this Mac is not enrolled ($STATE is missing); npm run host:enroll first" >&2; exit 1; }
+    REPLACE="${2:-}"
+    require_enrollment
     # A host in a terminal (npm run host) is stopped only when asked: it may be in the middle of a reply.
-    RUNNING=$(other_hosts | tr '\n' ' ')
+    RUNNING=$(other_hosts)
     if [ -n "$RUNNING" ]; then
       if [ -z "$REPLACE" ]; then
         echo "host: a host is already running outside the LaunchAgent (pid $RUNNING), likely npm run host in a terminal." >&2
@@ -236,9 +285,11 @@ case "$CMD" in
       # shellcheck disable=SC2086 # one pid per word
       kill $RUNNING 2>/dev/null || true
       i=0
-      while [ -n "$(other_hosts)" ]; do
+      while :; do
+        RUNNING=$(other_hosts)
+        [ -n "$RUNNING" ] || break
         i=$((i + 1))
-        [ "$i" -le 20 ] || { echo "host: pid $(other_hosts | tr '\n' ' ')did not stop within 10 s; nothing installed" >&2; exit 1; }
+        [ "$i" -le 20 ] || { echo "host: pid $RUNNING did not stop within 10 s; nothing installed" >&2; exit 1; }
         sleep 0.5
       done
     fi
@@ -282,12 +333,12 @@ case "$CMD" in
     else
       echo "loaded:  no"
     fi
-    RUNNING=$(other_hosts | tr '\n' ' ')
+    RUNNING=$(other_hosts)
     [ -z "$RUNNING" ] || echo "also:    a host outside the LaunchAgent (pid $RUNNING)"
     echo "logs:    $LOGS/chat-host.out.log, $LOGS/chat-host.err.log"
     ;;
   -h|--help|help)
     usage
     ;;
-  *) echo "host.sh: unknown command $CMD" >&2; usage >&2; exit 2 ;;
+  *) echo "host.sh: unknown command" >&2; usage >&2; exit 2 ;;
 esac

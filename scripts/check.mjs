@@ -39,6 +39,19 @@ for (const [f, cap] of Object.entries(CAPS)) {
   if (n > cap) fail(`${f}: ${n} lines, cap ${cap}`);
 }
 
+// The README uses raw HTML pictures, so the Markdown link rule cannot see their SVGs.
+{
+  try {
+    const { count, failures } = JSON.parse(execFileSync('python3', [path('scripts', 'readme-brand.py'), path('README.md')], {
+      encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10000,
+    }));
+    rule('README brand SVGs', count);
+    failures.forEach((problem) => fail(`README.md: ${problem}`));
+  } catch (e) {
+    fail(`README.md: could not check the brand SVGs with Python 3 (${e.code ?? 'invalid checker output'})`);
+  }
+}
+
 // 2. Local links in tracked Markdown resolve.
 const tracked = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: path(), encoding: 'utf8' }).split('\n').filter(Boolean);
 for (const f of tracked.filter((t) => t.endsWith('.md'))) {

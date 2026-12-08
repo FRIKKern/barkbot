@@ -7,6 +7,7 @@
 set -u
 [ "$(uname -s)" = Darwin ] || { echo "✗ test-host-agent needs macOS (plutil, launchd's plist); checked nothing" >&2; exit 1; }
 REPO=$(cd "$(dirname "$0")/.." && pwd)
+NODE=$(command -v node) || { echo "✗ test-host-agent needs Node.js; checked nothing" >&2; exit 1; }
 T=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/barkbot-agent-test.XXXXXX")" && pwd)
 LABEL=cloud.barkpark.barkbot.chat-host
 REAL_PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
@@ -21,13 +22,14 @@ ok() { PASSES=$((PASSES + 1)); }
 no() { FAILS=$((FAILS + 1)); echo "✗ $1" >&2; }
 check() { if eval "$2"; then ok; else no "$1"; fi; }
 
-MAC="$T/mac" H="$T/home" FAKE="$T/fake"
+MAC="$T/mac checkout" H="$T/home & test" FAKE="$T/fake commands"
 mkdir -p "$MAC/scripts" "$MAC/.cache/bin" "$H/.config/barkbot" "$FAKE/bin" "$T/dummy"
-cp "$REPO/scripts/host.sh" "$MAC/scripts/host.sh"
+cp "$REPO/scripts/host.sh" "$REPO/scripts/host-config.mjs" "$MAC/scripts/"
 printf '#!/bin/sh\nexit 0\n' > "$MAC/.cache/bin/barkpark-chat-host"; chmod 755 "$MAC/.cache/bin/barkpark-chat-host"
 STATE="$H/.config/barkbot/chat-host.json"
 SECRET="made-up-credential-$$"
-printf '{"credential":"%s"}\n' "$SECRET" > "$STATE"
+printf '{"server_url":"https://example.test","credential":"%s"}\n' "$SECRET" > "$STATE"
+chmod 600 "$STATE"
 PLIST="$H/Library/LaunchAgents/$LABEL.plist"
 U=$(id -u)
 
@@ -40,8 +42,11 @@ case "\$1" in
          echo "gui/$U/$LABEL = {"; echo "	state = running"
          [ -s "$FAKE/pid" ] && echo "	pid = \$(cat "$FAKE/pid")"
          echo "	last exit code = (never exited)"; echo "}" ;;
-  bootstrap) [ -e "$FAKE/loaded" ] && exit 5; : > "$FAKE/loaded" ;;
-  bootout) [ -e "$FAKE/loaded" ] || exit 3; rm -f "$FAKE/loaded" "$FAKE/pid" ;;
+  bootstrap) printf '%s\n' "\$@" > "$FAKE/bootstrap-argv"
+             [ -e "$FAKE/bootstrap-fails" ] && exit 5
+             [ -e "$FAKE/loaded" ] && exit 5; : > "$FAKE/loaded" ;;
+  bootout) [ -e "$FAKE/bootout-fails" ] && exit 3
+           [ -e "$FAKE/loaded" ] || exit 3; rm -f "$FAKE/loaded" "$FAKE/pid" ;;
   enable) ;;
   *) exit 64 ;;
 esac
@@ -50,7 +55,7 @@ chmod 755 "$FAKE/bin/launchctl"
 
 host() { # host.sh <args>, output in $T/out, launchctl calls of this run only in $FAKE/calls
   : > "$FAKE/calls"
-  HOME="$H" BARKPARK_SRC="$T/no-barkpark" PATH="$FAKE/bin:${EXTRA_PATH:-}/usr/bin:/bin:/usr/sbin:/sbin" \
+  HOME="$H" BARKPARK_SRC="$T/no barkpark" PATH="$FAKE/bin:${EXTRA_PATH:-}$(dirname "$NODE"):/usr/bin:/bin:/usr/sbin:/sbin" \
     sh "$MAC/scripts/host.sh" "$@" > "$T/out" 2>&1
 }
 calls() { cat "$FAKE/calls"; }
@@ -75,6 +80,11 @@ check "install-agent without enrollment writes no plist" '[ ! -e "$PLIST" ]'
 check "install-agent without enrollment calls no bootstrap" '! grep -q bootstrap "$FAKE/calls"'
 host run; RC=$?
 check "run without enrollment exits 1 naming host:enroll (got $RC)" '[ $RC -eq 1 ] && grep -q "npm run host:enroll first" "$T/out"'
+printf '{"credential":null}\n' > "$STATE"
+chmod 600 "$STATE"
+host install-agent --replace; RC=$?
+check "invalid enrollment exits 1 before touching launchd (got $RC)" \
+  '[ $RC -eq 1 ] && grep -q "no host credential" "$T/out" && [ ! -e "$PLIST" ] && [ -z "$(calls)" ]'
 mv "$STATE.away" "$STATE"
 
 # 2. A fresh install: lints, no secret, the host's own command, bootstrap into gui/<uid>.
@@ -84,6 +94,8 @@ check "the plist is in the scratch HOME" '[ -f "$PLIST" ]'
 check "plutil -lint passes on the plist" 'plutil -lint -s "$PLIST"'
 check "launchctl: print, then only enable and bootstrap gui/$U <plist> (got: $(calls | tr '\n' ';'))" \
   'looked && [ "$(acts)" = "$(printf "enable gui/%s/%s\nbootstrap gui/%s %s" "$U" "$LABEL" "$U" "$PLIST")" ]'
+check "launchctl receives the whole plist path as one argument" \
+  '[ "$(cat "$FAKE/bootstrap-argv")" = "$(printf "bootstrap\ngui/%s\n%s" "$U" "$PLIST")" ]'
 check "the plist carries no secret" '! grep -q "$SECRET" "$PLIST"'
 P() { plutil -extract "$1" raw -o - "$PLIST" 2>/dev/null; }
 check "Label is $LABEL" '[ "$(P Label)" = "$LABEL" ]'
@@ -104,6 +116,15 @@ host install-agent; RC=$?
 check "install-agent again exits 0 (got $RC)" '[ $RC -eq 0 ]'
 check "install-agent again only looks (got: $(calls | tr '\n' ';'))" 'looked && [ -z "$(acts)" ]'
 check "install-agent again leaves the plist as it was" 'cmp -s "$PLIST" "$T/first.plist"'
+
+: > "$FAKE/bootout-fails"
+EXTRA_PATH="$T/change path:" host install-agent; RC=$?
+check "a failed bootout exits 1 and keeps the loaded plist (got $RC)" \
+  '[ $RC -eq 1 ] && grep -q "could not unload" "$T/out" && cmp -s "$PLIST" "$T/first.plist" && [ -e "$FAKE/loaded" ] && ! grep -q bootstrap "$FAKE/calls"'
+host uninstall-agent; RC=$?
+check "uninstall after a failed bootout exits 1 and keeps the plist (got $RC)" \
+  '[ $RC -eq 1 ] && grep -q "could not unload" "$T/out" && cmp -s "$PLIST" "$T/first.plist"'
+rm "$FAKE/bootout-fails"
 
 for C in run agent-status uninstall-agent; do
   host "$C" --x; RC=$?
@@ -142,6 +163,15 @@ check "uninstall-agent again exits 0 and only looks (got $RC: $(calls | tr '\n' 
 host agent-status
 check "agent-status after uninstall says none, not loaded" 'grep -q "plist:   none" "$T/out" && grep -q "loaded:  no" "$T/out"'
 
+: > "$FAKE/bootstrap-fails"
+host install-agent; RC=$?
+check "a failed bootstrap exits 1 and leaves a valid plist for retry (got $RC)" \
+  '[ $RC -eq 1 ] && grep -q "bootstrap .* failed" "$T/out" && [ ! -e "$FAKE/loaded" ] && plutil -lint -s "$PLIST"'
+rm "$FAKE/bootstrap-fails"
+host install-agent; RC=$?
+check "a retry after failed bootstrap loads the agent (got $RC)" '[ $RC -eq 0 ] && [ -e "$FAKE/loaded" ]'
+host uninstall-agent
+
 # 7. A host in a terminal: install-agent refuses and names it; run refuses a second one too.
 dummy; TERMHOST=$D
 host install-agent; RC=$?
@@ -168,4 +198,4 @@ check "the real ~/Library/LaunchAgents is as it was ($REAL_BEFORE)" '[ "$REAL_AF
 
 [ $PASSES -gt 0 ] || { echo "✗ test-host-agent: checked nothing" >&2; exit 1; }
 if [ $FAILS -gt 0 ]; then echo "test-host-agent: $FAILS failed, $PASSES passed" >&2; exit 1; fi
-echo "test-host-agent: ok · $PASSES checks · install, idempotent reinstall, change, status, uninstall twice, the agent's own host, a terminal host refused and --replace"
+echo "test-host-agent: ok · $PASSES checks · install, status, uninstall, spaced paths, invalid state, launchctl failures, and the one-host rule"
