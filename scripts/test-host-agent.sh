@@ -47,11 +47,21 @@ case "\$1" in
              [ -e "$FAKE/loaded" ] && exit 5; : > "$FAKE/loaded" ;;
   bootout) [ -e "$FAKE/bootout-fails" ] && exit 3
            [ -e "$FAKE/loaded" ] || exit 3; rm -f "$FAKE/loaded" "$FAKE/pid" ;;
-  enable) ;;
+  enable) [ ! -e "$FAKE/enable-fails" ] || exit 4 ;;
   *) exit 64 ;;
 esac
 EOF
 chmod 755 "$FAKE/bin/launchctl"
+
+cat > "$FAKE/bin/plutil" <<EOF
+#!/bin/sh
+if [ -e "$FAKE/interrupt-lint" ]; then
+  kill -TERM "\$PPID"
+  exit 1
+fi
+exec /usr/bin/plutil "\$@"
+EOF
+chmod 755 "$FAKE/bin/plutil"
 
 host() { # host.sh <args>, output in $T/out, launchctl calls of this run only in $FAKE/calls
   : > "$FAKE/calls"
@@ -162,6 +172,24 @@ host uninstall-agent; RC=$?
 check "uninstall-agent again exits 0 and only looks (got $RC: $(calls | tr '\n' ';'))" '[ $RC -eq 0 ] && looked && [ -z "$(acts)" ]'
 host agent-status
 check "agent-status after uninstall says none, not loaded" 'grep -q "plist:   none" "$T/out" && grep -q "loaded:  no" "$T/out"'
+
+mkdir "$PLIST"
+host install-agent; RC=$?
+check "install refuses a directory at the plist path without touching launchd (got $RC)" \
+  '[ $RC -eq 1 ] && grep -Fq "$PLIST must be a regular file" "$T/out" && [ -z "$(calls)" ] && [ -z "$(ls -A "$PLIST")" ]'
+rm -rf "$PLIST"
+
+: > "$FAKE/interrupt-lint"
+host install-agent; RC=$?
+check "TERM during lint removes the staged plist (got $RC)" \
+  '[ $RC -eq 143 ] && [ -z "$(find "$(dirname "$PLIST")" -name "$LABEL.plist.new.*" -print)" ] && [ ! -e "$PLIST" ] && [ -z "$(acts)" ]'
+rm "$FAKE/interrupt-lint"
+
+: > "$FAKE/enable-fails"
+host install-agent; RC=$?
+check "a failed enable exits 1 without bootstrap and leaves a valid plist for retry (got $RC)" \
+  '[ $RC -eq 1 ] && grep -q "launchctl enable .* failed" "$T/out" && ! grep -q bootstrap "$FAKE/calls" && plutil -lint -s "$PLIST"'
+rm "$FAKE/enable-fails"
 
 : > "$FAKE/bootstrap-fails"
 host install-agent; RC=$?

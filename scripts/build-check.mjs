@@ -21,7 +21,8 @@ try {
   execFileSync('pnpm', ['-s', 'exec', 'vite', 'build'], { cwd: app, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' });
 } catch (e) {
   process.stderr.write(`${e.stdout ?? ''}${e.stderr ?? ''}`);
-  fail(`vite build failed in app/ (its output is above), so nothing was checked`);
+  const reason = e.status != null ? `exit ${e.status}` : e.signal ?? e.code ?? 'unknown error';
+  fail(`pnpm exec vite build failed in app/ (${reason}). No build output was checked.`);
 }
 
 const files = [];

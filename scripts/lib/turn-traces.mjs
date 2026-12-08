@@ -12,7 +12,7 @@
 //                                   what record.mjs writes (`recipe`, `oracle_version`).
 // The old files stay in traces/: the hero, QUALITY.md's budgets and items H3, H7, H8 read them.
 import { readdirSync } from 'node:fs';
-import { path, read } from './data.mjs';
+import { path, readJSON } from './data.mjs';
 import { RECIPES } from '../oracle/recipes.mjs';
 
 const VERSION = /^\d+(\.\d+)*$/;
@@ -25,7 +25,7 @@ export function newer(a, b) {
 
 /** judged: the traces Gate B scores. superseded: {trace, by}, the re-records that replace it.
  *  unversioned: turn traces naming no oracle version; nothing can be said about them. */
-export function turnTraces(all = readdirSync(path('traces')).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(read('traces', f)))) {
+export function turnTraces(all = readdirSync(path('traces')).filter((f) => f.endsWith('.json')).map((f) => readJSON('traces', f))) {
   const turns = all.filter((t) => RECIPES[t.recipe]?.kind === 'send');
   const unversioned = turns.filter((t) => !VERSION.test(t.oracle_version ?? ''));
   const judged = [], superseded = [];

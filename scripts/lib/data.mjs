@@ -8,17 +8,44 @@ export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const path = (...p) => join(ROOT, ...p);
 export const read = (...p) => readFileSync(path(...p), 'utf8');
 
+export function readJSON(...p) {
+  const source = read(...p);
+  try { return JSON.parse(source); } catch {
+    // JSON.parse diagnostics can include input that a capture was meant to redact.
+    throw new Error(`${p.join('/')}: invalid JSON`);
+  }
+}
+
+export function readState(file) {
+  const state = readJSON('fixtures', 'states', file);
+  const name = `fixtures/states/${file}`;
+  if (state?.id !== file.slice(0, -5)) throw new Error(`${name}: state id must match its filename`);
+  if (!Array.isArray(state.elements)) throw new Error(`${name}: expected an elements array`);
+  for (const [i, element] of state.elements.entries()) {
+    if (element?.i !== i) throw new Error(`${name}: element ${i} has an invalid index`);
+    // The collector emits an ancestor before its descendants. A cycle would hang the readers.
+    const { parent, box, style } = element;
+    if (parent !== undefined && (!Number.isInteger(parent) || parent < 0 || parent >= i)) {
+      throw new Error(`${name}: element ${i} has an invalid parent`);
+    }
+    if (!Array.isArray(box) || box.length !== 4 || !box.every(Number.isFinite)) {
+      throw new Error(`${name}: element ${i} has an invalid box`);
+    }
+    if (!style || typeof style !== 'object' || Array.isArray(style) || Object.values(style).some((v) => typeof v !== 'string')) {
+      throw new Error(`${name}: element ${i} has an invalid style`);
+    }
+  }
+  return state;
+}
+
 // One file per item in parity/items/ (decision 0007), ordered by slice, then id (F2 before F10).
 // A file that does not parse names itself; an item with no slice or id sorts first instead of throwing,
 // so check.mjs reaches its own line for it ('names unknown slice', 'holds undefined').
 export function items() {
   const num = (id) => [String(id ?? '').replace(/\d+$/, ''), Number(String(id ?? '').match(/\d+$/)?.[0] ?? 0)];
-  const parse = (f) => {
-    try { return JSON.parse(read('parity', 'items', f)); } catch (e) { throw new Error(`parity/items/${f}: ${e.message}`); }
-  };
   return readdirSync(path('parity', 'items'))
     .filter((f) => f.endsWith('.json'))
-    .map((f) => ({ file: f, ...parse(f) }))
+    .map((f) => ({ file: f, ...readJSON('parity', 'items', f) }))
     .sort((a, b) => String(a.slice ?? '').localeCompare(String(b.slice ?? '')) || num(a.id)[0].localeCompare(num(b.id)[0]) || num(a.id)[1] - num(b.id)[1]);
 }
 
