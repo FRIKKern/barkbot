@@ -9,7 +9,7 @@
 // a message main does not have (the states made by sends: oracle-file-sent, ...) has a conversation
 // of its own, as captured, its cards in place; so does each state with a version exception.
 import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
-import { path } from './lib/data.mjs';
+import { path, readState } from './lib/data.mjs';
 import { transcriptOf, bubbles } from './lib/transcript.mjs';
 import { cards, sceneCard } from './lib/cards.mjs';
 import { EXCEPTIONS } from './lib/versions.mjs';
@@ -22,7 +22,6 @@ if (args.length > 1 || (args.length === 1 && args[0] !== '--check')) {
 }
 
 const BASE = 'oracle-turn-1040';
-const state = (id) => JSON.parse(readFileSync(path('fixtures', 'states', `${id}.json`), 'utf8'));
 const short = (id) => id.replace(/^oracle-/, '');
 // A bubble's top corner on its own side closes to 6 when the bubble above is the same speaker's.
 const corners = (r = '0px') => { const v = r.split(' '); return [v[0], v[1] ?? v[0], v[2] ?? v[0], v[3] ?? v[1] ?? v[0]]; };
@@ -68,8 +67,13 @@ const liftOf = (s) => {
 
 // Every state with a conversation on screen, and what it shows.
 const except = new Set(EXCEPTIONS.map((x) => x.id));
-const all = readdirSync(path('fixtures', 'states')).filter((f) => f.endsWith('.json')).map((f) => state(f.slice(0, -5))).filter((s) => content(s)).map((s) => ({ id: s.id, width: content(s).box[2], rows: rows(s), lift: liftOf(s) }));
+const captures = readdirSync(path('fixtures', 'states')).filter((f) => f.endsWith('.json')).sort().map(readState);
+const all = captures.flatMap((s) => {
+  const transcript = content(s);
+  return transcript ? [{ id: s.id, width: transcript.box[2], rows: rows(s), lift: liftOf(s) }] : [];
+});
 const base = all.find((s) => s.id === BASE);
+if (!base) throw new Error(`fixtures/states/${BASE}.json: the base capture is missing or has no transcript`);
 // Main's messages: each bubble on screen is one of the base's, by speaker and paragraph lengths
 // (a bubble whose paragraphs are all off screen matches any of its speaker's).
 const baseBubbles = base.rows.filter((r) => !r.card);
@@ -148,9 +152,8 @@ const statusOf = (s) => {
   const other = text !== undefined && els.find((e) => e.parent === text && e.i !== nameSpan.i);
   return (other && els.find((e) => e.parent === other.i && e.tag === 'bdi')?.text) || null;
 };
-const statusFiles = readdirSync(path('fixtures', 'states')).filter((f) => f.endsWith('.json')).sort();
-const baseStatus = statusOf(state(BASE));
-const statuses = statusFiles.map((f) => state(f.slice(0, -5))).map((s) => [s.id, statusOf(s)]).filter(([, w]) => w && w !== baseStatus);
+const baseStatus = statusOf(captures.find((s) => s.id === BASE));
+const statuses = captures.map((s) => [s.id, statusOf(s)]).filter(([, w]) => w && w !== baseStatus);
 // A bot's chat preview (the pointer on its tile) shows the bot's last message: live, and kept as a
 // length only (O2). Each capture that shows one gives the length of its line, by the bot's name, and
 // its scene takes that (oracle-hover-bot-tile-2: 185 on 1.2.3, 39 on 1.3.0).
@@ -160,7 +163,7 @@ const previewOf = (s) => {
   const line = box && els.find((e) => e.textLength !== undefined && e.text === undefined && under(e, box));
   return line ? { [box.label.replace(/ chat preview$/, '')]: line.textLength } : null;
 };
-const previews = statusFiles.map((f) => state(f.slice(0, -5))).map((s) => [s.id, previewOf(s)]).filter(([, p]) => p);
+const previews = captures.map((s) => [s.id, previewOf(s)]).filter(([, p]) => p);
 // Create new Bot opens with a shape and a colour picked, and the pick differs capture to capture
 // (oracle-new-bot-dialog: hex on 0.79.3, heart and Orange on 1.2.3, tablet and Blue on 1.3.0;
 // -named: tablet and Cyan): live, so its scene takes the pick its capture shows. The picked shape
@@ -173,7 +176,7 @@ const newBotOf = (s) => {
   const colour = els.find((e) => / character color$/.test(e.label ?? '') && kids(e).some((k) => /\b3px\b/.test(k.style?.['box-shadow'] ?? '')));
   return shape && colour ? { shape: shape.label.replace(/ character shape$/, ''), colour: colour.label.replace(/ character color$/, '') } : null;
 };
-const newBots = statusFiles.map((f) => state(f.slice(0, -5))).map((s) => [s.id, newBotOf(s)]).filter(([, p]) => p);
+const newBots = captures.map((s) => [s.id, newBotOf(s)]).filter(([, p]) => p);
 // The account menu's Weekly usage row ends in the week's usage: live, and kept as a length only (O2).
 // Each capture that shows the row gives its length (oracle-account-menu: 7, set 53.7 wide on 1.2.3,
 // 57 on 1.3.0), and its scene takes that: the placeholder lays itself out from it, no width kept.
@@ -184,7 +187,7 @@ const usageOf = (s) => {
   const line = row && els.find((e) => e.textLength !== undefined && e.text === undefined && under(e, row));
   return line ? line.textLength : null;
 };
-const usages = statusFiles.map((f) => state(f.slice(0, -5))).map((s) => [s.id, usageOf(s)]).filter(([, n]) => n);
+const usages = captures.map((s) => [s.id, usageOf(s)]).filter(([, n]) => n);
 const body = entries.map(([name, id, r]) => `  // ${id}\n  ${JSON.stringify(name)}: ${JSON.stringify(asSent(id, r))},`).join('\n');
 const out = `// Generated by scripts/transcript-scenes.mjs from fixtures/states: do not edit.
 // The conversations on screen in the captured oracle states, as lengths only (O2), and the
