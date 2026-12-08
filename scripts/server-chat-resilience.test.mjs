@@ -52,6 +52,7 @@ const {answerApproval, answerQuestion, createBot, loadChat, sendMessage, startCh
 const {refusalReason, uploadFailure} = await import('../app/src/chat/composer-refusal.ts');
 const {CREATE_UNSURE} = await import('../app/src/chat/create-unsure.ts');
 const {NOT_OWN} = await import('../app/src/chat/notOwn.ts');
+const {lastMessage} = await import('../app/src/chat/previews.ts');
 const {filler, replayScript} = await import('../app/src/chat/turn.ts');
 
 const BOT = '00000000-0000-4000-8000-000000000001';
@@ -153,6 +154,14 @@ test('only a well-formed Barkpark 404 makes a session gone', async (t) => {
   assert.deepEqual(await sessionOf(bot()), {is: 'foreign'});
   answer = () => Response.json(session());
   assert.equal((await sessionOf(bot())).is, 'open');
+});
+
+test('a bodyless HTTP 204 acknowledges a Barkpark write', async (t) => {
+  upstream(t, (_, {method}) => {
+    assert.equal(method, 'DELETE');
+    return new Response(null, {status: 204});
+  });
+  assert.equal(await bp('/record', {method: 'DELETE'}), null);
 });
 
 test('a synchronous queued failure revokes its write and releases the next change', async (t) => {
@@ -516,15 +525,35 @@ test('Create reports the HTTP error reason or Bad Gateway for malformed host-lis
     ['<html>proxy error</html>', 'text/html', '', 'Bad Gateway'],
     ['proxy error', 'text/plain', '  Upstream Unavailable  ', 'Upstream Unavailable'],
     ['proxy error', 'text/plain', '   ', 'Bad Gateway'],
+    ['', 'text/plain', '', 'Bad Gateway'],
+    ['', 'text/plain', '   ', 'Bad Gateway'],
+    ['', 'text/plain', '  Upstream Unavailable  ', 'Upstream Unavailable'],
+    [' \t\n', 'text/plain', '   ', 'Bad Gateway'],
   ]) {
     const headers = {'content-type': contentType};
+    const label = JSON.stringify({body, statusText});
     reply = () => new Response(body, {status: 200, statusText: 'OK', headers});
-    await assert.rejects(create(), {message: 'Bad Gateway'}, contentType);
+    await assert.rejects(create(), {message: 'Bad Gateway'}, label);
     reply = () => new Response(body, {status: 502, statusText, headers});
-    await assert.rejects(create(), {status: 502, code: 'http_502', message}, contentType);
+    await assert.rejects(create(), {status: 502, code: 'http_502', message}, label);
   }
   reply = () => Response.json({}, {status: 503, statusText: 'Service Unavailable'});
   await assert.rejects(create(), {status: 503, code: 'http_503', message: 'Service Unavailable'});
+});
+
+test('hover previews reject empty and whitespace-only HTTP 200 replies', async (t) => {
+  let reply = () => Response.json({messages: []});
+  chatUpstream(t, (path) => {
+    assert.equal(path, `/v1/chat/sessions/${SESSION}`);
+    return reply();
+  });
+  assert.equal(await knownSession(), true);
+  const read = () => lastMessage({data: {id: SESSION}});
+  assert.deepEqual(await read(), {line: '', at: null});
+  for (const body of ['', ' \t\n']) {
+    reply = () => new Response(body, {status: 200});
+    await assert.rejects(read(), {message: 'Bad Gateway'}, JSON.stringify(body));
+  }
 });
 
 test('Create keeps a record when a malformed list acknowledgment leaves the result unknown', async (t) => {

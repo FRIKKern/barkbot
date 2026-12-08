@@ -68,9 +68,9 @@ export const gone = (e: unknown): boolean => barkparkRefused(e) && e.status === 
 export const READ_MS = 8000
 
 /** One JSON call. A refusal throws with Barkpark's own code and message when present. Other HTTP
- *  failures throw BarkparkError(status, 'http_<status>') with the status text or 'Bad Gateway',
- *  including failures with invalid JSON. A successful response with invalid JSON throws a plain
- *  Error saying 'Bad Gateway'.
+ *  failures throw BarkparkError(status, 'http_<status>') with the trimmed status text or 'Bad Gateway'.
+ *  A successful response with invalid JSON throws a plain Error saying 'Bad Gateway'. A bodyless
+ *  204 acknowledgment returns null.
  *  A read past READ_MS throws a plain Error. A connection failure with a code (refused, reset,
  *  DNS, closed mid-read) throws a plain Error saying 'Barkpark could not be reached (<code>)'. */
 export async function bp<T>(path: string, init: {method?: string; json?: unknown; unbounded?: boolean; signal?: AbortSignal; headers?: Record<string, string>; answered?: (res: Response) => void} = {}): Promise<T> {
@@ -101,19 +101,19 @@ export async function bp<T>(path: string, init: {method?: string; json?: unknown
     throw e
   }
   init.answered?.(res)
+  if (res.status === 204 && text === '') return null as T
   let body: ReturnType<typeof JSON.parse>
   try {
-    body = text ? JSON.parse(text) : null
+    body = JSON.parse(text)
   } catch {
     if (res.ok) throw new Error(BAD_GATEWAY)
-    throw new BarkparkError(res.status, 'http_' + res.status, res.statusText.trim() || BAD_GATEWAY)
   }
   if (!res.ok) {
     const {code, message} = body?.error ?? {}
     if (typeof code === 'string' && code.trim() && typeof message === 'string' && message.trim()) {
       throw new BarkparkError(res.status, code, message)
     }
-    throw new BarkparkError(res.status, 'http_' + res.status, res.statusText || BAD_GATEWAY)
+    throw new BarkparkError(res.status, 'http_' + res.status, res.statusText.trim() || BAD_GATEWAY)
   }
   return body as T
 }

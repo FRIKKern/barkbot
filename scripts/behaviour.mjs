@@ -2514,7 +2514,7 @@ else {
     const cases = [
       'fleet delivers proven snapshot',
       'fleet reconnects before a replacement state',
-      'Create exposes the existing Bad Gateway reason',
+      'Create reports the HTTP error reason or Bad Gateway for malformed host-list replies',
       'Main Bot move-in only tries',
     ];
     const run = spawnSync(process.execPath, ['--test', `--test-name-pattern=${cases.join('|')}`, path('scripts', 'server-chat-resilience.test.mjs')], { encoding: 'utf8', timeout: 15000 });
