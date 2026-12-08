@@ -3,20 +3,14 @@
 // page loads stalled. Now the tab holding a Web Lock named for the fleet opens the EventSource and
 // posts each frame to the others over a BroadcastChannel; when that tab closes its lock goes free and
 // the next tab waiting on it opens its own. A tab that joins says hello and the holder replays the last
-// snapshot and the states after it. Without Web Locks or BroadcastChannel each tab opens its own.
+// snapshot with the states confirmed since it began. Without Web Locks or BroadcastChannel each
+// tab opens its own.
+
+import {applySnapshot, applyState, readSnapshot, readState, replaySnapshot, type FleetStates} from './fleet-state'
 
 type Kind = 'snapshot' | 'state'
 type Note = {kind: Kind; data: string} | {kind: 'hello'}
 const CLOSED = 2
-
-const idOf = (data: string): string | null => {
-  try {
-    const f = JSON.parse(data) as {session_id?: unknown} | null
-    return typeof f?.session_id === 'string' ? f.session_id : null
-  } catch {
-    return null
-  }
-}
 
 /** EventSource-like: 'snapshot' and 'state' MessageEvents, onerror, readyState and close. */
 class SharedFleet extends EventTarget {
@@ -27,8 +21,7 @@ class SharedFleet extends EventTarget {
   private stop = new AbortController()
   private release = () => {}
   private leading = false
-  private snapshot: string | null = null
-  private states = new Map<string, string>()
+  private states: FleetStates | null = null
 
   constructor(url: string) {
     super()
@@ -47,9 +40,8 @@ class SharedFleet extends EventTarget {
 
   private heard(m: Note) {
     if (m.kind === 'hello') {
-      if (!this.leading || this.snapshot === null) return
-      this.bc.postMessage({kind: 'snapshot', data: this.snapshot} satisfies Note)
-      for (const data of this.states.values()) this.bc.postMessage({kind: 'state', data} satisfies Note)
+      if (!this.leading || this.states === null) return
+      this.bc.postMessage({kind: 'snapshot', data: JSON.stringify(replaySnapshot(this.states))} satisfies Note)
     } else if (!this.leading) this.dispatchEvent(new MessageEvent(m.kind, {data: m.data}))
   }
 
@@ -61,11 +53,11 @@ class SharedFleet extends EventTarget {
       es.addEventListener(kind, (e) => {
         const data = (e as MessageEvent).data as string
         if (kind === 'snapshot') {
-          this.snapshot = data
-          this.states.clear()
+          const snapshot = readSnapshot(data)
+          if (snapshot) this.states = applySnapshot(this.states, snapshot)
         } else {
-          const id = idOf(data)
-          if (id !== null) this.states.set(id, data)
+          const row = readState(data)
+          if (row) this.states = applyState(this.states, row)
         }
         this.bc.postMessage({kind, data} satisfies Note)
         this.dispatchEvent(new MessageEvent(kind, {data}))

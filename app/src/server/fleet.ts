@@ -8,8 +8,9 @@
 // entry only {session_id, agent_state}, and only for a session that is ours (ourSessions). Every
 // other event, field and session is dropped. `id:` lines advance the reconnect cursor through
 // resolved frames, including filtered ones. While an ownership check is pending, proven updates
-// still go out and Barkpark can replay from before the gap on reconnect. A comment-only block
-// goes out as one `: keepalive` line and its id is ignored.
+// still go out and Barkpark can replay from before the gap on reconnect. A partial snapshot keeps
+// the page's previous states until its completion, without sending the ids of unproven sessions.
+// A comment-only block goes out as one `: keepalive` line and its id is ignored.
 import {ourSessions, type FleetCheck} from './own-session'
 import {pooled, READ_POOL} from './bots'
 
@@ -49,7 +50,7 @@ export async function cut(block: string, ours: (id: string) => Promise<boolean>)
   return withId(f.id, await keep(f, (x) => ours(x.session_id)))
 }
 
-async function keep(f: Frame, allows: (x: Entry) => Promise<boolean>): Promise<string> {
+async function keep(f: Frame, allows: (x: Entry) => Promise<boolean | 'pending'>): Promise<string> {
   let data: unknown
   try { data = JSON.parse(f.data.join('\n')) } catch { return '' }
   if (f.event === 'snapshot') {
@@ -57,11 +58,14 @@ async function keep(f: Frame, allows: (x: Entry) => Promise<boolean>): Promise<s
     if (!Array.isArray(all)) return ''
     const entries = all.map(entry).filter((x) => x !== null)
     const allowed = await pooled(entries, READ_POOL, allows)
-    return frame('snapshot', {sessions: entries.filter((_, i) => allowed[i])})
+    return frame('snapshot', {
+      sessions: entries.filter((_, i) => allowed[i] === true),
+      phase: allowed.includes('pending') ? 'partial' : undefined,
+    })
   }
   if (f.event === 'state') {
     const x = entry(data)
-    return x && (await allows(x)) ? frame('state', x) : ''
+    return x && (await allows(x)) === true ? frame('state', x) : ''
   }
   return ''
 }
@@ -86,6 +90,7 @@ export function ourFleet(up: ReadableStream<Uint8Array>): ReadableStream<Uint8Ar
   let sentId: string | undefined
   // Keep the replay gap even if the pending limit prevents checking a frame on this stream.
   let overflow: {before: string | undefined} | undefined
+  let snapshotPending: Set<string> | null = null
   let checking: Promise<void> | null = null
   const supersede = () => { for (const item of pending.values()) item.row = null }
   const cancelPending = () => { supersede(); pending.clear() }
@@ -93,7 +98,11 @@ export function ourFleet(up: ReadableStream<Uint8Array>): ReadableStream<Uint8Ar
     // Map order keeps the oldest unresolved frame first, even when a later check finishes first.
     const first = pending.values().next().value ?? overflow
     const cursor = first ? first.before : upstreamId
-    const block = withId(cursor === sentId ? undefined : cursor, body)
+    const id = cursor === sentId ? undefined : cursor
+    // Put the cursor on the completion so a reconnect between these events can still replay it.
+    const complete = snapshotPending?.size === 0
+    if (complete) snapshotPending = null
+    const block = complete ? body + withId(id, frame('snapshot', {sessions: [], phase: 'complete'})) : withId(id, body)
     if (block) out.enqueue(enc.encode(block))
     sentId = cursor
   }
@@ -106,6 +115,7 @@ export function ourFleet(up: ReadableStream<Uint8Array>): ReadableStream<Uint8Ar
       // A newer deferred row owns its check and inherits this row's replay gap.
       if (pending.get(id) !== item) return
       pending.delete(id)
+      snapshotPending?.delete(id)
       try { publish(out, allowed && item.row ? frame('state', item.row) : '') } catch { cancelPending() }
     }).then(() => {
       checking = null
@@ -129,18 +139,29 @@ export function ourFleet(up: ReadableStream<Uint8Array>): ReadableStream<Uint8Ar
           let check: FleetCheck | undefined
           const allowed = await ours(row.session_id, (later) => { check = later })
           if (check || pending.has(row.session_id)) changes.push({row, check})
-          return allowed
+          return check ? 'pending' : allowed
         })
-        if (f.event === 'snapshot' && body) supersede()
+        const snapshot = f.event === 'snapshot' && Boolean(body)
+        if (snapshot) {
+          supersede()
+          snapshotPending = changes.some(({check}) => check) ? new Set() : null
+        }
         for (const {row, check} of changes) {
           const earlier = pending.get(row.session_id)
           if (earlier) {
             if (check) pending.set(row.session_id, {row, check, before: earlier.before})
-            else earlier.row = null
+            else {
+              earlier.row = null
+              snapshotPending?.delete(row.session_id)
+            }
           } else if (check) {
             const before = overflow ? overflow.before : upstreamId
             if (pending.size < MAX_PENDING) pending.set(row.session_id, {row, check, before})
             else overflow ??= {before}
+          }
+          if (snapshot && check) {
+            if (pending.has(row.session_id)) snapshotPending?.add(row.session_id)
+            else snapshotPending = null // Replay must check rows that exceeded the pending limit.
           }
         }
         if (f.id !== undefined) upstreamId = f.id

@@ -51,6 +51,7 @@ const {Route: {server: {handlers: replayHandlers}}} = await import(replayRoute);
 const {answerApproval, answerQuestion, createBot, loadChat, sendMessage, startChat, uploadAttachment} = await import('../app/src/chat/api.ts');
 const {refusalReason, uploadFailure} = await import('../app/src/chat/composer-refusal.ts');
 const {CREATE_UNSURE} = await import('../app/src/chat/create-unsure.ts');
+const {applySnapshot, applyState, endedFleetTurns, fleetStatus, readSnapshot, readState, replaySnapshot} = await import('../app/src/chat/fleet-state.ts');
 const {NOT_OWN} = await import('../app/src/chat/notOwn.ts');
 const {lastMessage} = await import('../app/src/chat/previews.ts');
 const {filler, replayScript} = await import('../app/src/chat/turn.ts');
@@ -312,6 +313,8 @@ test('fleet needs fresh hosts for proven sessions and fresh preferences for reco
 const fleetRow = (session_id, agent_state) => ({session_id, agent_state});
 const fleetEvent = (kind, data, id) => `${id === undefined ? '' : `id: ${id}\n`}event: ${kind}\ndata: ${JSON.stringify(data)}\n\n`;
 const fleetSnapshot = (sessions, id) => fleetEvent('snapshot', {sessions}, id);
+const partialSnapshot = (sessions) => fleetEvent('snapshot', {sessions, phase: 'partial'});
+const completeSnapshot = (id) => fleetEvent('snapshot', {sessions: [], phase: 'complete'}, id);
 
 function replayableFleet(t, frames, respond) {
   const encoder = new TextEncoder();
@@ -385,7 +388,7 @@ test('fleet delivers proven snapshot and state updates and holds the reconnect c
   });
   assert.equal(await knownSession(), true);
   const {read} = fleet;
-  const proven = [fleetSnapshot([fleetRow(SESSION, 'working')]), fleetEvent('state', fleetRow(SESSION, 'blocked')), fleetEvent('state', fleetRow(SESSION, 'idle'))];
+  const proven = [partialSnapshot([fleetRow(SESSION, 'working')]), fleetEvent('state', fleetRow(SESSION, 'blocked')), fleetEvent('state', fleetRow(SESSION, 'idle'))];
   const readProven = async () => Promise.race([(async () => [await read(), await read(), await read()])(), settle('preference still stalled')]);
 
   try {
@@ -409,7 +412,7 @@ test('fleet delivers proven snapshot and state updates and holds the reconnect c
 
     fleet.close();
     refresh.resolve();
-    assert.equal(await Promise.race([read(), settle('deferred state missing')]), fleetEvent('state', fleetRow(claimed, 'idle'), 5));
+    assert.equal(await Promise.race([read(), settle('deferred state missing')]), fleetEvent('state', fleetRow(claimed, 'idle')) + completeSnapshot(5));
     assert.equal(fleet.cursor, '5');
 
     details.resolve();
@@ -492,6 +495,111 @@ test('fleet reconnects before a replacement state while its own preference refre
     refresh.resolve();
     await fleet.disconnect();
   }
+});
+
+test('fleet partial snapshot preserves working and blocked states while ownership is pending', {timeout: 5000}, async (t) => {
+  const claims = new Map([
+    ['working', '00000000-0000-4000-8000-000000000010'],
+    ['blocked', '00000000-0000-4000-8000-000000000011'],
+    ['denied', '00000000-0000-4000-8000-000000000012'],
+    ['removed', '00000000-0000-4000-8000-000000000013'],
+  ]);
+  const records = new Map([...claims.values()].map((id, i) => [`00000000-0000-4000-8000-00000000002${i}`, id]));
+  const ids = [...records.keys()];
+  const sessions = Object.fromEntries(claims);
+  const refresh = Promise.withResolvers();
+  const details = Promise.withResolvers();
+  let now = 150_000;
+  t.mock.method(Date, 'now', () => now);
+  const fleet = replayableFleet(t, [], (path) => {
+    if (path.endsWith('/barkbot.bots')) {
+      const index = (owned) => pref('barkbot.bots', {ids: owned});
+      return now === 150_000 ? index(ids) : refresh.promise.then(() => index(ids.slice(0, 2)));
+    }
+    const id = path.split(/[/.]/).at(-1);
+    if (records.has(id)) return pref(`barkbot.bot.${id}`, {...bot(records.get(id)), id});
+    assert.ok([...claims.values()].includes(id));
+    return details.promise.then(() => Response.json(session(id)));
+  });
+  assert.equal(await knownSession(), true);
+
+  let states = null;
+  let working = new Map();
+  const status = (id, absent) => fleetStatus(states, id, absent);
+  const previews = [];
+  const consume = (chunk) => {
+    for (const [, kind, data] of chunk.matchAll(/event: (snapshot|state)\ndata: (.*)/g)) {
+      states = kind === 'snapshot' ? applySnapshot(states, readSnapshot(data)) : applyState(states, readState(data));
+      previews.push(...endedFleetTurns(working, sessions, status));
+      working = new Map([...claims].filter(([, id]) => status(id) === 'working'));
+    }
+  };
+
+  try {
+    await fleet.connect();
+    const initial = [...claims].map(([name, id]) => fleetRow(id, name === 'blocked' ? 'blocked' : 'working'));
+    fleet.send(fleetSnapshot(initial, 1));
+    const awaitingDetails = await fleet.read();
+    assert.equal(awaitingDetails, partialSnapshot([]));
+    consume(awaitingDetails);
+    assert.equal(status(sessions.working), null, 'unproven on first load');
+    details.resolve();
+    while (fleet.cursor !== '1') consume(await fleet.read());
+    assert.equal(status(sessions.working), 'working');
+    assert.equal(status(sessions.blocked), 'blocked');
+
+    now += 10_000;
+    fleet.send(fleetSnapshot([
+      fleetRow(sessions.working, 'idle'), fleetRow(sessions.blocked, 'working'),
+      fleetRow(sessions.denied, 'idle'), fleetRow(SESSION, 'idle'),
+    ], 2));
+    const partial = await Promise.race([fleet.read(), settle('partial snapshot missing')]);
+    assert.equal(partial, partialSnapshot([fleetRow(SESSION, 'idle')]));
+    consume(partial);
+    assert.equal(status(sessions.working), 'working');
+    assert.equal(status(sessions.blocked), 'blocked');
+    assert.equal(status(sessions.denied), 'working');
+    assert.equal(status(sessions.removed), 'working');
+    assert.deepEqual(previews, []);
+    const newTab = applySnapshot(null, replaySnapshot(states));
+    assert.equal(fleetStatus(newTab, sessions.working), null);
+    assert.equal(fleetStatus(newTab, SESSION), 'idle');
+    assert.equal(fleet.cursor, '1');
+
+    fleet.close();
+    refresh.resolve();
+    let resolved = '';
+    for (let chunk; (chunk = await fleet.read()) !== null;) {
+      resolved += chunk;
+      consume(chunk);
+    }
+    assert.ok(resolved.endsWith(completeSnapshot(2)));
+    assert.ok(!resolved.includes(sessions.denied));
+    assert.ok(!resolved.includes(sessions.removed));
+    assert.equal(status(sessions.working), 'idle');
+    assert.equal(status(sessions.blocked), 'working');
+    assert.equal(status(sessions.denied, null), null);
+    assert.equal(status(sessions.removed, null), null);
+    assert.deepEqual(previews, [['working', sessions.working]]);
+  } finally {
+    details.resolve();
+    refresh.resolve();
+    await fleet.disconnect();
+  }
+});
+
+test('fleet partial snapshot is superseded by an authoritative snapshot', () => {
+  const sessions = {testBot: SESSION};
+  const working = new Map(Object.entries(sessions));
+  let states = applySnapshot(null, {sessions: [fleetRow(SESSION, 'working')]});
+  const status = (id, absent) => fleetStatus(states, id, absent);
+  states = applySnapshot(states, {sessions: [], phase: 'partial'});
+  assert.equal(status(SESSION), 'working');
+  states = applySnapshot(states, {sessions: []});
+  assert.equal(status(SESSION), 'idle');
+  assert.equal(status(SESSION, null), null);
+  assert.deepEqual(endedFleetTurns(working, sessions, status), []);
+  assert.deepEqual(replaySnapshot(states), {sessions: [], phase: undefined});
 });
 
 test('fleet preserves frame boundaries across mixed line endings and drops broken snapshots', async () => {

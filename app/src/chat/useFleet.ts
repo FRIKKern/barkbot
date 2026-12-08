@@ -1,17 +1,6 @@
-import {useEffect, useState, useSyncExternalStore} from 'react'
-import type {BotState} from './useConversation'
+import {useCallback, useEffect, useState, useSyncExternalStore} from 'react'
 import {shareFleet} from './fleet-share'
-
-type Row = {session_id: string; agent_state: BotState}
-const read = (data: string): unknown => {
-  try {
-    return JSON.parse(data)
-  } catch {
-    return null
-  }
-}
-const ok = (x: unknown): x is Row =>
-  typeof x === 'object' && x !== null && typeof (x as Row).session_id === 'string' && typeof (x as Row).agent_state === 'string'
+import {applySnapshot, applyState, fleetStatus, readSnapshot, readState, type FleetLookup, type FleetStates} from './fleet-state'
 
 // Whether the fleet stream has been closed 3 s or more and has not brought a snapshot since
 // (FleetNote, Shell.tsx). A blip under 3 s says nothing. Gate scenes open no stream, so it stays false.
@@ -34,10 +23,10 @@ export const useFleetDown = (): boolean => useSyncExternalStore(hear, () => down
  *  `state` flip per session). The browser opens one, whatever the number of bots or tabs (fleet-share.ts), and maps each bot
  *  to its session. Barkpark scopes the stream by workspace, not by a list fixed at connect, so a
  *  conversation started later is heard on it too.
- *  Answers a session's state: null until the snapshot (busy, as useConversation reads null), and
- *  idle for a session the snapshot does not list (as useConversation did). */
-export function useFleet(url = '/api/chat/events'): (sessionId: string | null) => BotState {
-  const [states, setStates] = useState<Map<string, BotState> | null>(null)
+ *  Keeps last-known states during a partial snapshot. Missing sessions read null during that
+ *  snapshot, then idle by default once it is complete. */
+export function useFleet(url = '/api/chat/events'): FleetLookup {
+  const [states, setStates] = useState<FleetStates | null>(null)
   useEffect(() => {
     // EventSource gives up for good on a non-200 answer (the route passes Barkpark's status on), so
     // a closed stream is reopened after a growing delay, 1s up to 15s; the last states stay meanwhile,
@@ -66,21 +55,15 @@ export function useFleet(url = '/api/chat/events'): (sessionId: string | null) =
       s.addEventListener('snapshot', (e) => {
         tries = 0
         back()
-        const f = read((e as MessageEvent).data) as {sessions?: unknown} | null
-        if (typeof f !== 'object' || f === null || (f.sessions !== undefined && !Array.isArray(f.sessions))) return skip('snapshot')
-        const all = (f.sessions ?? []) as unknown[]
-        const rows = all.filter(ok)
-        if (rows.length < all.length) skip('snapshot')
-        setStates(new Map(rows.map((x) => [x.session_id, x.agent_state])))
+        const f = readSnapshot((e as MessageEvent).data)
+        if (!f) return skip('snapshot')
+        if (f.invalidRows) skip('snapshot')
+        setStates((m) => applySnapshot(m, f))
       })
       s.addEventListener('state', (e) => {
-        const f = read((e as MessageEvent).data)
-        if (!ok(f)) return skip('state')
-        // Barkpark sends frames for the whole workspace. One that changes no session's state, as the
-        // page reads it (unlisted reads idle), keeps the same Map, so the page draws nothing again.
-        setStates((m) =>
-          m !== null && (m.get(f.session_id) ?? 'idle') === f.agent_state ? m : new Map(m ?? []).set(f.session_id, f.agent_state),
-        )
+        const f = readState((e as MessageEvent).data)
+        if (!f) return skip('state')
+        setStates((m) => applyState(m, f))
       })
       s.onerror = () => {
         if (done || s.readyState !== EventSource.CLOSED) return
@@ -110,5 +93,5 @@ export function useFleet(url = '/api/chat/events'): (sessionId: string | null) =
       es?.close()
     }
   }, [url])
-  return (id) => (id === null || states === null ? null : (states.get(id) ?? 'idle'))
+  return useCallback((id, absent) => fleetStatus(states, id, absent), [states])
 }

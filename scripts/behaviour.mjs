@@ -2521,6 +2521,11 @@ else {
     const passed = run.stdout?.match(/^ok \d+ - /gm)?.length ?? 0;
     check('fleet updates and reconnect replay during stalled preference reads, Main Bot archive metadata, and New Bot refusal copy', run.status === 0 && passed === cases.length, { status: run.status, stdout: run.stdout, stderr: run.stderr, error: run.error?.message });
   }); // inline:server-chat-resilience
+  if (want('inline:fleet-partial-snapshot')) await retry(() => {
+    const run = spawnSync(process.execPath, ['--test', '--test-name-pattern=fleet partial snapshot', path('scripts', 'server-chat-resilience.test.mjs')], { encoding: 'utf8', timeout: 15000 });
+    const passed = run.stdout?.match(/^ok \d+ - /gm)?.length ?? 0;
+    check('partial fleet snapshots keep pending bots and refresh previews only on a confirmed idle state', run.status === 0 && passed === 2, { status: run.status, stdout: run.stdout, stderr: run.stderr, error: run.error?.message });
+  }); // inline:fleet-partial-snapshot
   await wait(10500);
   if (want('hosts-unread')) await hostsUnread({ check, ev, base, until, wait, stub, page });
   if (want('picture-viewer')) await retry(() => pictureTwice({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
