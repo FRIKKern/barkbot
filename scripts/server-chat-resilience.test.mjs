@@ -516,8 +516,11 @@ test('Create exposes the existing Bad Gateway reason for malformed host-list rep
     ['<html>proxy error</html>', 'text/html', ''],
     ['proxy error', 'text/plain', 'Upstream Unavailable'],
   ]) {
-    reply = () => new Response(body, {status: 502, statusText, headers: {'content-type': contentType}});
-    await assert.rejects(create(), {status: 502, code: 'http_502', message: statusText || 'Bad Gateway'});
+    const headers = {'content-type': contentType};
+    reply = () => new Response(body, {status: 200, statusText: 'OK', headers});
+    await assert.rejects(create(), {message: 'Bad Gateway'}, contentType);
+    reply = () => new Response(body, {status: 502, statusText, headers});
+    await assert.rejects(create(), {status: 502, code: 'http_502', message: 'Bad Gateway'}, contentType);
   }
   reply = () => Response.json({}, {status: 503, statusText: 'Service Unavailable'});
   await assert.rejects(create(), {status: 503, code: 'http_503', message: 'Service Unavailable'});
