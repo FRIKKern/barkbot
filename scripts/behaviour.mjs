@@ -3093,15 +3093,22 @@ else {
       ['a create reply naming another maker', 'madeBy', 'api_token:tok-mate', 1],
       ['a malformed create reply', 'malformedCreate', true, 1],
       ['a malformed host preflight reply', 'malformedHosts', true, 0],
+      ['a malformed selected host', 'hosts', host(true).map((h) => ({ ...h, name: undefined })), 0],
+      ['the selected host removed since page load', 'hosts', [], 0],
     ];
     for (const [what, flag, value, creates] of badStarts) {
       await openPia();
       const m0 = stub.made.length, s0 = stub.keyed.length, w0 = stub.writes.length;
       const draft = `first with ${what}`;
+      const before = stub[flag];
       stub[flag] = value;
-      await typeSend(draft);
-      await until(async () => stub.keyed.length > s0 || (await refusedLine()) === refused, 12000, 'the create refusal or a send').catch(() => {});
-      delete stub[flag];
+      try {
+        await typeSend(draft);
+        await until(async () => stub.keyed.length > s0 || (await refusedLine()) !== null, 12000, 'the create refusal or a send').catch(() => {});
+      } finally {
+        if (before === undefined) delete stub[flag];
+        else stub[flag] = before;
+      }
       const d = { made: stub.made.slice(m0), refused: await refusedLine(), draft: await promptText(), sends: stub.keyed.slice(s0), writes: stub.writes.slice(w0), record: stub.prefs.get(KEYP) };
       check(`${what}: the existing refusal shows, the draft stays, and there is no send or record write`, d.made.length === creates && d.refused === refused && d.draft === draft && d.sends.length === 0 && d.writes.length === 0 && d.record?.session_id === null, d);
       await clearPrompt();

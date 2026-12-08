@@ -42,12 +42,12 @@ Object.assign(process.env, {
 });
 
 const {bp, bpStream, gone, READ_MS, StreamOpenTimeout} = await import('../app/src/server/barkpark.ts');
-const {HOLD_MS, WAIT_MS, WRITE_MS, listIds, oneAtATime, sessionOf, setBotField, write} = await import('../app/src/server/bots.ts');
+const {HOLD_MS, WAIT_MS, WRITE_MS, listIds, mainBotId, oneAtATime, sessionOf, setBotField, write} = await import('../app/src/server/bots.ts');
 const {cut, ourFleet} = await import('../app/src/server/fleet.ts');
 const {madeHere, ownHosts, ourSessions, requireOwnSessionFn, requireOwnSessionRoute} = await import('../app/src/server/own-session.ts');
 const {loadTrace, replaySend, replayStream} = await import('../app/src/server/replay.ts');
 const {Route: {server: {handlers: replayHandlers}}} = await import(replayRoute);
-const {answerApproval, answerQuestion, createBot, sendMessage, startChat, uploadAttachment} = await import('../app/src/chat/api.ts');
+const {answerApproval, answerQuestion, createBot, loadChat, sendMessage, startChat, uploadAttachment} = await import('../app/src/chat/api.ts');
 const {refusalReason, uploadFailure} = await import('../app/src/chat/composer-refusal.ts');
 const {CREATE_UNSURE} = await import('../app/src/chat/create-unsure.ts');
 const {NOT_OWN} = await import('../app/src/chat/notOwn.ts');
@@ -248,13 +248,55 @@ test('fleet checks a record’s session host and honors a revocation during a fa
     return Response.json(path.endsWith(ELSEWHERE) ? session(ELSEWHERE, 'another-host') : session());
   });
   const ours = ourSessions();
+  const beforeRevocation = ourSessions();
   assert.equal(await ours(SESSION), true);
   assert.equal(await ours(ELSEWHERE), false);
+  assert.equal(await beforeRevocation(SESSION), true);
   now += 10_000;
   missing = true;
   assert.equal(await ours(SESSION), true);
   revoked = true;
-  assert.equal(await ours(SESSION), false);
+  assert.equal(await beforeRevocation(SESSION), false);
+});
+
+test('fleet needs fresh hosts for proven sessions and fresh preferences for record claims', async (t) => {
+  const created = '00000000-0000-4000-8000-000000000006';
+  const claimed = '00000000-0000-4000-8000-000000000007';
+  const unreadBot = '00000000-0000-4000-8000-000000000008';
+  let now = 40_000;
+  let readHosts = true;
+  let readPreference = false;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(console, 'warn', () => {});
+  upstream(t, (path) => {
+    if (path === '/v1/auth/token') return Response.json({id: 'fixture'});
+    if (path.endsWith('/chat-hosts')) return readHosts ? Response.json({hosts: [HOST]}) : refuse(503, 'unavailable');
+    if (path.endsWith('/barkbot.bots')) return pref('barkbot.bots', {ids: [BOT, unreadBot]});
+    if (path.endsWith(unreadBot)) return readPreference ? pref(`barkbot.bot.${unreadBot}`, null) : refuse(503, 'unavailable');
+    if (path.endsWith(BOT)) return pref(`barkbot.bot.${BOT}`, bot(claimed));
+    assert.ok(path.endsWith(claimed));
+    return Response.json(session(claimed));
+  });
+  assert.equal(await madeHere({...session(created), created_by: 'api_token:fixture'}), true);
+  const ours = ourSessions();
+  const update = (id) => `id: 1\nevent: state\ndata: ${JSON.stringify({session_id: id, agent_state: 'working'})}`;
+  const sent = (id) => cut(update(id), ours);
+
+  assert.equal(await sent(created), `${update(created)}\n\n`, 'first refresh with an unread preference');
+  assert.equal(await sent(claimed), 'id: 1\n\n', 'an unproven claim has no good read yet');
+  readPreference = true;
+  assert.equal(await sent(claimed), `${update(claimed)}\n\n`, 'successful preference refresh');
+
+  readPreference = false;
+  now += 15_000;
+  assert.equal(await sent(created), `${update(created)}\n\n`, 'expired preferences with refreshed hosts');
+  assert.equal(await sent(claimed), 'id: 1\n\n', 'expired preferences cannot back a claim');
+
+  readHosts = false;
+  readPreference = true;
+  now += 15_000;
+  assert.equal(await sent(created), 'id: 1\n\n', 'expired hosts cannot back a proven session');
+  assert.equal(await sent(claimed), 'id: 1\n\n', 'fresh preferences cannot replace expired hosts');
 });
 
 test('fleet preserves frame boundaries across mixed line endings and drops broken snapshots', async () => {
@@ -315,17 +357,16 @@ test('Create times out on the record write and returns the same id for retry', a
   assert.equal(writing.aborted, true);
 });
 
-test('startChat refuses a foreign host and cannot save a mismatched create response', async (t) => {
+test('startChat cannot save a mismatched create response', async (t) => {
   chatUpstream(t, (path, {method}) => {
     assert.equal(path, '/v1/chat/sessions');
     assert.equal(method, 'POST');
     return Response.json(session(SESSION, 'another-host'), {status: 201});
   });
-  await assert.rejects(startChat({data: {botId: BOT, hostId: 'another-host'}}), /request was not in the shape/);
   assert.equal(await startChat({data: {botId: BOT, hostId: HOST.id}}).catch(refusalReason), START_FAILED);
 });
 
-test('the composer keeps its start refusal when the host preflight or create reply is malformed', async (t) => {
+test('the composer keeps its start refusal when the host preflight fails or the create reply is malformed', async (t) => {
   let hosts = {};
   const posts = [];
   upstream(t, (path, {method}) => {
@@ -337,11 +378,64 @@ test('the composer keeps its start refusal when the host preflight or create rep
   });
   const composerLine = () => startChat({data: {botId: BOT, hostId: HOST.id}}).catch(refusalReason);
   assert.equal(await composerLine(), START_FAILED);
+  hosts = {hosts: [{...HOST, name: undefined}]};
+  assert.equal(await composerLine(), START_FAILED);
+  hosts = {hosts: [{...HOST, id: 'another-host'}]};
+  assert.equal(await composerLine(), START_FAILED);
   assert.deepEqual(posts, []);
 
   hosts = {hosts: [HOST]};
   assert.equal(await composerLine(), START_FAILED);
   assert.deepEqual(posts, ['/v1/chat/sessions']);
+});
+
+test('Main Bot move-in only tries the older session after a conclusive read', async (t) => {
+  const key = `barkbot.bot.${mainBotId(HOST.id)}`;
+  const detail = (s, fields = {}) => ({...s, created_by: 'api_token:fixture', bot_folder: null, ...fields});
+  for (const [i, [label, reply, useOlder]] of [
+    ['null detail', () => Response.json(null), false],
+    ['wrong session id', (s) => Response.json(detail(s, {id: ELSEWHERE})), false],
+    ['wrong host', (s) => Response.json(detail(s, {execution_host_id: 'another-host'})), false],
+    ['malformed folder', (s) => Response.json(detail(s, {bot_folder: {}})), false],
+    ['missing folder', (s) => Response.json(detail(s, {bot_folder: undefined})), false],
+    ['missing creator', (s) => Response.json(detail(s, {created_by: undefined})), false],
+    ['archived', (s) => Response.json(detail(s, {archived_at: recordedAt})), true],
+    ['has a bot folder', (s) => Response.json(detail(s, {bot_folder: 'bot-other'})), true],
+    ['legacy session with no creator', (s) => Response.json(detail(s, {created_by: null})), true],
+    ['gone', () => refuse(404, 'not_found'), true],
+  ].entries()) {
+    await t.test(label, async (t) => {
+      const latest = {...session(`00000000-0000-4000-8000-0000000001a${i}`), inserted_at: '2026-11-15T11:00:00Z'};
+      const older = session(`00000000-0000-4000-8000-0000000001b${i}`);
+      const asked = [];
+      let saved;
+      chatUpstream(t, (path, {method, body}) => {
+        if (path === '/v1/chat/sessions') return Response.json({sessions: [older, latest]});
+        if (path.startsWith('/v1/chat/sessions/')) {
+          const id = path.split('/').at(-1);
+          asked.push(id);
+          if (id === latest.id) return reply(latest);
+          assert.equal(id, older.id);
+          return Response.json(detail(older));
+        }
+        const prefKey = path.split('/').at(-1);
+        if (method === 'GET') return pref(prefKey, null);
+        if (method === 'PUT') {
+          assert.equal(prefKey, key);
+          saved = JSON.parse(body).value;
+          return pref(key, saved);
+        }
+        assert.equal(method, 'PATCH');
+        assert.equal(prefKey, 'barkbot.bots');
+        return pref(prefKey, {ids: [JSON.parse(body).item]});
+      });
+      const chat = await loadChat({data: null});
+      const picked = useOlder ? older.id : null;
+      assert.equal(chat.sessionId, picked);
+      assert.equal(saved?.session_id, picked);
+      assert.deepEqual(asked, useOlder ? [latest.id, older.id] : [latest.id]);
+    });
+  }
 });
 
 test('startChat saves and returns a session only when its creator is this server', async (t) => {

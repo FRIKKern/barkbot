@@ -17,7 +17,7 @@
 // is saved; a conversation on a computer that was revoked does not open (the list leaves it out).
 import {bp, conf, gone} from './barkpark'
 import {NOT_OWN} from '../chat/notOwn'
-import {listIds, NO_MESSAGES, READ_CAP, readListed, trusted} from './bots'
+import {listIds, NO_MESSAGES, READ_CAP, readListed, trusted, type Listed} from './bots'
 
 export type OwnComputer = {id: string; name: string; online: boolean; lastSeenAt: string | null}
 type RawHost = {id: string; name: string; online: boolean; enrolled: boolean; revoked: boolean; last_seen_at?: string | null}
@@ -109,13 +109,16 @@ async function hostOf(id: string): Promise<string | null> {
   return s.execution_host_id
 }
 
-/** [session id, computer] for every session a bot record (as a load reads them) names on one of
- *  our computers. A record that could not be read names nothing; a failed list read throws. */
-async function namedByRecords(hosts: OwnComputer[], requireAll = false): Promise<[string, string][]> {
-  const named: [string, string][] = []
+async function listedRecords(): Promise<Listed[]> {
   const ids = (await listIds()) ?? []
-  for (const r of await readListed(ids.slice(0, READ_CAP))) {
-    if (requireAll && r.is === 'unread') throw new Error('Barkpark did not return every bot preference')
+  return readListed(ids.slice(0, READ_CAP))
+}
+
+/** [session id, computer] for every session a bot record (as a load reads them) names on one of
+ *  our computers. A record that could not be read names nothing. */
+function namedByRecords(records: Listed[], hosts: OwnComputer[]): [string, string][] {
+  const named: [string, string][] = []
+  for (const r of records) {
     if (r.is !== 'there') continue
     const bot = trusted(r.id, r.raw, hosts)
     if (bot?.session_id) named.push([bot.session_id, bot.host_id])
@@ -125,7 +128,7 @@ async function namedByRecords(hosts: OwnComputer[], requireAll = false): Promise
 
 /** Whether one of the bot records names this session on this computer. */
 async function inRecord(id: string, host: string, hosts: OwnComputer[]): Promise<boolean> {
-  return (await namedByRecords(hosts)).some(([s, h]) => s === id && h === host)
+  return namedByRecords(await listedRecords(), hosts).some(([s, h]) => s === id && h === host)
 }
 
 /** For the fleet stream (server/fleet.ts), which takes no id but carries every session the token
@@ -133,38 +136,48 @@ async function inRecord(id: string, host: string, hosts: OwnComputer[]): Promise
  *  and this server made or proved it (madeHere, ownSession), or a bot record names it there. Our
  *  computers and the records are read when first asked and again on any frame once 10 s have gone
  *  by, so a conversation saved later is heard, and a revoked computer's stop going out on an open
- *  stream within 10 s (rev299 on #324). A read that fails keeps the last good one and is tried
- *  again on the next frame, so a turn's end that arrives meanwhile is not dropped; only a read that
- *  works replaces it. A kept read is used for at most STALE (10 s and one retry): past that, with every
- *  read failing, nothing is ours, so a computer revoked just before reads fail stops going out. */
+ *  stream within 10 s (rev299 on #324). The host list and preferences refresh independently. Each
+ *  keeps its last good read for up to 15 s and retries a failure on the next frame. Proven sessions
+ *  need the host list alone. A record claim also needs a recent complete preference read. */
+const REFRESH = 10_000
 const STALE = 15_000
 export function ourSessions(): (id: string) => Promise<boolean> {
+  let hosts: OwnComputer[] = []
+  let records: Listed[] = []
   let named = new Map<string, string>()
-  let hosts = new Set<string>()
-  let at = -Infinity
-  let reading: Promise<void> | null = null
-  const read = () => (reading ??= (async () => {
-    try {
-      const own = await ownHosts()
-      hosts = new Set(own.map((h) => h.id))
-      named = new Map(await namedByRecords(own, true))
-      at = Date.now()
-    } catch (e) {
-      console.warn(`barkbot: could not read your bots for the fleet stream (${(e as Error).message})`)
-    } finally {
-      reading = null
-    }
-  })())
+  let hostsAt = -Infinity
+  let recordsAt = -Infinity
+  let readingHosts: Promise<void> | null = null
+  let readingRecords: Promise<void> | null = null
+  const readHosts = () => (readingHosts ??= ownHosts().then((own) => {
+    hosts = own
+    named = new Map(namedByRecords(records, hosts))
+    hostsAt = Date.now()
+  }).catch((e) => {
+    console.warn(`barkbot: could not read your computers for the fleet stream (${(e as Error).message})`)
+  }).finally(() => { readingHosts = null }))
+  const readRecords = () => (readingRecords ??= listedRecords().then((listed) => {
+    if (listed.some((r) => r.is === 'unread')) throw new Error('Barkpark did not return every bot preference')
+    records = listed
+    named = new Map(namedByRecords(records, hosts))
+    recordsAt = Date.now()
+  }).catch((e) => {
+    console.warn(`barkbot: could not read your bots for the fleet stream (${(e as Error).message})`)
+  }).finally(() => { readingRecords = null }))
+  const currentHost = (id: string) => Date.now() - hostsAt < STALE && hosts.some((h) => h.id === id)
+  const currentClaim = (id: string, host: string) => Date.now() - recordsAt < STALE && named.get(id) === host && currentHost(host)
+
   return async (id) => {
     if (!isSessionId(id)) return false
-    if (Date.now() - at >= 10_000) await read()
-    if (Date.now() - at >= STALE) return false
+    const refreshingRecords = Date.now() - recordsAt >= REFRESH ? readRecords() : null
+    if (Date.now() - hostsAt >= REFRESH) await readHosts()
     const proven = known.get(id)
-    if (proven !== undefined) return hosts.has(proven)
+    if (proven !== undefined) return currentHost(proven)
+    if (refreshingRecords) await refreshingRecords
     const claimed = named.get(id)
-    if (claimed === undefined || !hosts.has(claimed)) return false
+    if (claimed === undefined || !currentClaim(id, claimed)) return false
     try {
-      return (await hostOf(id)) === claimed && named.get(id) === claimed && hosts.has(claimed) && Date.now() - at < STALE
+      return (await hostOf(id)) === claimed && currentClaim(id, claimed)
     } catch (e) {
       console.warn(`barkbot: could not check a conversation for the fleet stream (${(e as Error).message})`)
       return false

@@ -24,6 +24,7 @@ export type ChatBot = {id: string; name: string; main?: boolean; shape?: string;
 export type Chat = {bots: ChatBot[]; botId: string; bot: string; host: Host | null; sessionId: string | null; startedAt: string | null; notice: string | null; sessions: Record<string, string>; wants?: string}
 
 type RawSession = {id: string; execution_target: string; execution_host_id?: string | null; inserted_at: string; status: string; created_by?: string | null}
+type SessionDetails = RawSession & {bot_folder: string | null; created_by: string | null; archived_at?: string | null}
 
 // The computer new bots are made on and the page opens: the caller's own host enrolled under this
 // name (npm run host:enroll). Many bots can live on it.
@@ -51,7 +52,7 @@ async function findHost(): Promise<Host | null> {
 // it is kept for the life of this server and not asked again (with no bot list and the saved name
 // unreadable, every load picks the Main Bot's conversation anew). A read that failed is never kept.
 // The oldest goes first past 500.
-type Shown = {folder: boolean; by: unknown}
+type Shown = {folder: boolean; by: string | null}
 const shownOnce = new Map<string, Shown>()
 const remember = (id: string, shown: Shown) => {
   shownOnce.delete(id)
@@ -65,9 +66,9 @@ const remember = (id: string, shown: Shown) => {
  *  saved it, and the Main Bot works in the computer's shared root, never in a bot's folder. One made
  *  by anyone else, a workspace-mate's token or a person, or with no maker (made before Barkpark kept
  *  one, #28693), is passed over. Barkpark's list carries neither field, so each one is read on its
- *  own, newest first, unless an earlier read already showed it (shownOnce). One that is gone (404) is
- *  passed over; a read that fails, or does not answer within READ_MS, is not "no folder", so none is
- *  picked, and none is when who we are cannot be read. */
+ *  own, newest first, unless an earlier read already showed it (shownOnce). Gone (404) and archived
+ *  conversations are passed over. A failed, malformed or mismatched read ends the search, as does
+ *  a failure to read who we are. */
 async function folderless<S extends OwnSession>(onHost: S[], taken: Set<string | null>): Promise<S | undefined> {
   const candidates = onHost.filter((s) => !taken.has(s.id))
   if (candidates.length === 0) return undefined
@@ -77,9 +78,13 @@ async function folderless<S extends OwnSession>(onHost: S[], taken: Set<string |
     let shown = shownOnce.get(s.id)
     if (!shown) {
       try {
-        const read = await bp<(RawSession & {bot_folder?: unknown; archived_at?: unknown}) | null>(`/v1/chat/sessions/${encodeURIComponent(s.id)}?since=${NO_MESSAGES}`)
-        if (read?.id !== s.id || read.execution_target !== s.execution_target || read.execution_host_id !== s.execution_host_id || read.archived_at != null) continue
-        shown = {folder: !(read.bot_folder === null || read.bot_folder === undefined), by: read.created_by ?? null}
+        const read = await bp<SessionDetails | null>(`/v1/chat/sessions/${encodeURIComponent(s.id)}?since=${NO_MESSAGES}`)
+        if (read?.id !== s.id || read.execution_target !== s.execution_target || read.execution_host_id !== s.execution_host_id ||
+          [read.archived_at ?? null, read.bot_folder, read.created_by].some((field) => field !== null && (typeof field !== 'string' || !field))) {
+          throw new Error('Barkpark did not return matching conversation details')
+        }
+        if (read.archived_at != null) continue
+        shown = {folder: read.bot_folder !== null, by: read.created_by}
         remember(s.id, shown)
       } catch (e) {
         if (gone(e)) continue
@@ -393,16 +398,17 @@ export const startChat = createServerFn({method: 'POST'})
   })
   .handler(async ({data}) => {
     // A bot made with Create works in its own folder on the computer; the Main Bot in the shared root.
-    const folder = botFolder(data.botId, data.hostId)
+    const hostId = isSessionId(data.hostId) ? data.hostId.toLowerCase() : data.hostId
+    const folder = botFolder(data.botId, hostId)
     if (folder !== null && typeof folder === 'object') throw new Error(folder.refused)
     // Bounded as a read is: a conversation that does not open in time is said, not waited on forever.
     let s: RawSession
     try {
       const hosts = await ownHosts().catch(() => { throw new Error(BAD_GATEWAY) })
-      if (!hosts.some((host) => host.id === data.hostId)) throw new Error(MALFORMED)
-      const opened = await bp<RawSession | null>('/v1/chat/sessions', {method: 'POST', json: {provider: 'claude', execution_target: 'registered_host', execution_host_id: data.hostId, ...(folder ? {bot_folder: folder} : {})}, signal: AbortSignal.timeout(READ_MS)})
+      if (!hosts.some((host) => host.id === hostId)) throw new Error(BAD_GATEWAY)
+      const opened = await bp<RawSession | null>('/v1/chat/sessions', {method: 'POST', json: {provider: 'claude', execution_target: 'registered_host', execution_host_id: hostId, ...(folder ? {bot_folder: folder} : {})}, signal: AbortSignal.timeout(READ_MS)})
       // Prove and remember the maker before saving or returning the session, even if kept:false.
-      if (!opened || opened.execution_host_id !== data.hostId || typeof opened.inserted_at !== 'string' || !opened.inserted_at || !(await madeHere(opened))) {
+      if (!opened || opened.execution_host_id !== hostId || typeof opened.inserted_at !== 'string' || !opened.inserted_at || !(await madeHere(opened))) {
         throw new Error(BAD_GATEWAY)
       }
       s = opened
@@ -416,7 +422,7 @@ export const startChat = createServerFn({method: 'POST'})
       kept = await oneAtATime(data.botId, async (write) => {
         const raw = await readBot(data.botId)
         const bot = raw && trusted(data.botId, raw, await ownHosts())
-        const now = bot && bot.host_id === data.hostId ? await sessionOf(bot) : null
+        const now = bot && bot.host_id === hostId ? await sessionOf(bot) : null
         if (bot && now?.is === 'none') {
           // Its own field only: a rename at the same moment stays.
           return (await write((signal) => setBotField(data.botId, 'session_id', s.id, signal))) !== null
