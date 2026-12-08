@@ -3,6 +3,7 @@
 // measured by one instrument. Conversation text is kept as a length; UI labels as text (O2).
 // It runs in the page: no imports, no closures.
 export function collect() {
+  if (!document.body) throw new Error('cannot collect a page without a body');
   const KEYS = ['background-color', 'background-image', 'color', 'opacity', 'border-top-width', 'border-top-color', 'border-radius',
     'font-size', 'font-weight', 'line-height', 'letter-spacing', 'box-shadow', 'text-transform'];
   const DEF = { 'background-color': 'rgba(0, 0, 0, 0)', 'background-image': 'none', opacity: '1', 'border-top-width': '0px', 'border-radius': '0px', 'box-shadow': 'none', 'text-transform': 'none', 'letter-spacing': 'normal' };
@@ -31,7 +32,7 @@ export function collect() {
     const sectionTitle = !inBubble && own && own.length <= 40 && !own.includes('\n');
     const e = {
       i: els.length, tag: el.tagName.toLowerCase(), role: el.getAttribute('role') || undefined,
-      label: el.getAttribute('aria-label')?.slice(0, 80) || undefined, dataRole: el.dataset.role || undefined,
+      label: el.getAttribute('aria-label')?.slice(0, 80) || undefined, dataRole: el.getAttribute('data-role') || undefined,
       // What a press opens (aria-haspopup): 1.2.3's Voice picker is a button that opens a dialog, named by its row.
       popup: el.getAttribute('aria-haspopup') || undefined,
       box: [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10),

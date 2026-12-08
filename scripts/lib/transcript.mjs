@@ -3,7 +3,6 @@
 // code spans are kept as boxes, looks and lengths. Gate A compares what does not depend on the
 // words; scripts/transcript-scenes.mjs turns the lengths into our gate scenes' placeholder text.
 
-const ancestors = (els, e) => { const out = []; let p = e.parent; while (p !== undefined) { out.push(els[p]); p = els[p].parent; } return out; };
 const BUBBLE_KEYS = ['background-color', 'background-image', 'color', 'border-radius', 'font-size', 'font-weight', 'line-height', 'letter-spacing'];
 const TEXT_KEYS = ['color', 'font-size', 'font-weight', 'line-height', 'letter-spacing'];
 const CODE_KEYS = ['background-color', 'color', 'border-radius', 'font-size', 'font-weight', 'line-height'];
@@ -12,16 +11,24 @@ const TOL = 1; // pt
 
 export function bubbles(state) {
   const els = state.elements;
-  const isBubble = (e) => e.role === 'article' && e.style['border-radius'];
-  return els.filter(isBubble).map((b) => {
-    const inside = els.filter((e) => ancestors(els, e).includes(b));
+  const ancestors = [];
+  for (const [i, { parent }] of els.entries()) {
+    if (parent === undefined) ancestors.push([]);
+    else {
+      if (!Number.isInteger(parent) || parent < 0 || parent >= i) throw new Error(`${state.id ?? 'transcript'}: element ${i} has invalid parent ${parent}`);
+      ancestors.push([els[parent], ...ancestors[parent]]);
+    }
+  }
+  return els.flatMap((b, i) => {
+    if (b.role !== 'article' || !b.style['border-radius']) return [];
+    const inside = els.filter((_, j) => ancestors[j].includes(b));
     // The row: the outermost article around the bubble, as wide as the column.
-    const row = ancestors(els, b).filter((a) => a.role === 'article').at(-1) ?? b;
+    const row = ancestors[i].filter((a) => a.role === 'article').at(-1) ?? b;
     const [x, y, w, h] = b.box;
     const own = Math.abs(x + w - (row.box[0] + row.box[2])) <= TOL && x - row.box[0] > TOL;
     const paras = inside.filter((e) => e.tag === 'p');
     const marks = inside.filter((e) => e.tag === 'strong' || e.tag === 'code');
-    return { b, role: own ? 'user' : 'assistant', box: b.box, paras, marks: marks.sort((m, n) => m.box[1] - n.box[1] || m.box[0] - n.box[0]), y, bottom: y + h };
+    return [{ b, role: own ? 'user' : 'assistant', box: b.box, paras, marks: marks.sort((m, n) => m.box[1] - n.box[1] || m.box[0] - n.box[0]), y, bottom: y + h }];
   });
 }
 
@@ -49,7 +56,10 @@ const styleDiff = (keys, a, b, what) => keys.flatMap((k) => {
   const x = a.style[k] ?? DEFAULTS[k], y = b.style[k] ?? DEFAULTS[k];
   return x === y ? [] : [`${what}${k} ${y ?? '—'} ≠ ${x ?? '—'}`];
 });
-const off = (what, ours, theirs) => (Math.abs(ours - theirs) > TOL ? [`${what} off by ${Math.round((ours - theirs) * 10) / 10}`] : []);
+const off = (what, ours, theirs) => {
+  if (!Number.isFinite(ours) || !Number.isFinite(theirs)) return [`${what} has an invalid measurement`];
+  return Math.abs(ours - theirs) > TOL ? [`${what} off by ${Math.round((ours - theirs) * 10) / 10}`] : [];
+};
 const lineHeight = (p) => parseFloat(p.style['line-height']) || 22;
 
 /**
@@ -121,8 +131,8 @@ export function transcriptCases(state, ours) {
     if (!mt) cases.push({ key: 'time', pass: false, why: 'missing' });
     else {
       const why = [...styleDiff(TEXT_KEYS, tt, mt, ''), ...['x', , 'width', 'height'].flatMap((k, i) => (k ? off(k, mt.box[i], tt.box[i]) : []))];
-      if (!mr) why.push('no row under it');
-      else why.push(...off('gap to the first row', mr.box[1] - (mt.box[1] + mt.box[3]), tr.box[1] - (tt.box[1] + tt.box[3])));
+      if (tr && !mr) why.push('no row under it');
+      if (tr && mr) why.push(...off('gap to the first row', mr.box[1] - (mt.box[1] + mt.box[3]), tr.box[1] - (tt.box[1] + tt.box[3])));
       if (mt.text !== tt.text) why.push(`text "${mt.text}" ≠ "${tt.text}"`);
       cases.push({ key: 'time', pass: !why.length, why: why.join('; ') || undefined });
     }

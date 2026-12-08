@@ -14,13 +14,19 @@ export const exception = (id) => EXCEPTIONS.find((x) => x.id === id) ?? null;
 // In an excepted state, the details panel is not judged: the baseline's own states judge it.
 // (0008 left it out because 1.0.3 rebuilt it; under 0011 the 1.3.0 states judge it, not the 1.2.3 exceptions.)
 const NOT_JUDGED = ['Conversation details'];
-const ancestors = (els, e) => { const out = []; let p = e.parent; while (p !== undefined) { out.push(els[p]); p = els[p].parent; } return out; };
 
 /** The state as Gate A, the inventory and the check judge it: an excepted state without its not-judged parts. */
 export function judged(state) {
   if (!exception(state.id)) return state;
-  const els = state.elements;
-  const out = (e) => [e, ...ancestors(els, e)].some((a) => a.tag === 'aside' && NOT_JUDGED.includes(a.label));
   // Boxes of size 0 are never named or counted (lib/controls.mjs); indices and parents stay as captured.
-  return { ...state, elements: els.map((e) => (out(e) ? { ...e, box: [e.box[0], e.box[1], 0, 0], notJudged: true } : e)) };
+  const masked = [];
+  const elements = state.elements.map((e, i) => {
+    const { parent } = e;
+    if (parent !== undefined && (!Number.isInteger(parent) || parent < 0 || parent >= i)) {
+      throw new Error(`${state.id}: element ${i} has invalid parent ${parent}`);
+    }
+    masked[i] = masked[parent] || (e.tag === 'aside' && NOT_JUDGED.includes(e.label));
+    return masked[i] ? { ...e, box: [e.box[0], e.box[1], 0, 0], notJudged: true } : e;
+  });
+  return { ...state, elements };
 }
