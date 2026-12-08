@@ -1,4 +1,4 @@
-// bp() reports a gateway's HTML page as Bad Gateway and preserves the status on HTTP failures.
+// bp() uses Bad Gateway for a gateway's HTTP 200 HTML page and keeps the status and reason on HTTP errors.
 // The stand-in's open conversation is already proven to be ours, so stub.htmlShow answers the
 // preview's own row read as HTML.
 export async function htmlError({ check, precondition, ev, stub, session }) {
@@ -10,11 +10,11 @@ export async function htmlError({ check, precondition, ev, stub, session }) {
   const own = await read();
   stub.failShow.delete(session);
   check('control: a JSON 502 from Barkpark throws its own message', own.threw === 'the stand-in fails this read', { own });
-  for (const status of [502, 504, 404, 200]) {
+  for (const [status, message] of [[502, 'Bad Gateway'], [504, 'Gateway Timeout'], [404, 'Not Found'], [200, 'Bad Gateway']]) {
     stub.htmlShow.set(session, status);
     const got = await read();
     stub.htmlShow.delete(session);
-    check(`a gateway's HTML ${status} page throws 'Bad Gateway'`, got.threw === 'Bad Gateway', { got });
+    check(`a gateway's HTML ${status} page throws '${message}'`, got.threw === message, { got });
   }
   const after = await read();
   check('after the pages, the same read answers a line again', typeof after.line === 'string', { after });

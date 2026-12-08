@@ -68,9 +68,9 @@ export const gone = (e: unknown): boolean => barkparkRefused(e) && e.status === 
 export const READ_MS = 8000
 
 /** One JSON call. A refusal throws with Barkpark's own code and message when present. Other HTTP
- *  failures throw BarkparkError(status, 'http_<status>'). Invalid JSON uses 'Bad Gateway' for
- *  both a plain Error on success and a BarkparkError on HTTP failure. Other HTTP failures use
- *  the status text or 'Bad Gateway'.
+ *  failures throw BarkparkError(status, 'http_<status>') with the status text or 'Bad Gateway',
+ *  including failures with invalid JSON. A successful response with invalid JSON throws a plain
+ *  Error saying 'Bad Gateway'.
  *  A read past READ_MS throws a plain Error. A connection failure with a code (refused, reset,
  *  DNS, closed mid-read) throws a plain Error saying 'Barkpark could not be reached (<code>)'. */
 export async function bp<T>(path: string, init: {method?: string; json?: unknown; unbounded?: boolean; signal?: AbortSignal; headers?: Record<string, string>; answered?: (res: Response) => void} = {}): Promise<T> {
@@ -106,7 +106,7 @@ export async function bp<T>(path: string, init: {method?: string; json?: unknown
     body = text ? JSON.parse(text) : null
   } catch {
     if (res.ok) throw new Error(BAD_GATEWAY)
-    throw new BarkparkError(res.status, 'http_' + res.status, BAD_GATEWAY)
+    throw new BarkparkError(res.status, 'http_' + res.status, res.statusText.trim() || BAD_GATEWAY)
   }
   if (!res.ok) {
     const {code, message} = body?.error ?? {}

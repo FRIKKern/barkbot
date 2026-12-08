@@ -497,7 +497,7 @@ test('fleet preserves frame boundaries across mixed line endings and drops broke
     'id: valid\nevent: snapshot\ndata: {"sessions":[]}\n\n');
 });
 
-test('Create exposes the existing Bad Gateway reason for malformed host-list replies', async (t) => {
+test('Create reports the HTTP error reason or Bad Gateway for malformed host-list replies', async (t) => {
   let reply;
   upstream(t, (path, {method}) => {
     assert.equal(method, 'GET');
@@ -512,15 +512,16 @@ test('Create exposes the existing Bad Gateway reason for malformed host-list rep
     assert.equal(reply().statusText, '');
     await assert.rejects(create(), {status: 502, code: 'http_502', message: 'Bad Gateway'});
   }
-  for (const [body, contentType, statusText] of [
-    ['<html>proxy error</html>', 'text/html', ''],
-    ['proxy error', 'text/plain', 'Upstream Unavailable'],
+  for (const [body, contentType, statusText, message] of [
+    ['<html>proxy error</html>', 'text/html', '', 'Bad Gateway'],
+    ['proxy error', 'text/plain', '  Upstream Unavailable  ', 'Upstream Unavailable'],
+    ['proxy error', 'text/plain', '   ', 'Bad Gateway'],
   ]) {
     const headers = {'content-type': contentType};
     reply = () => new Response(body, {status: 200, statusText: 'OK', headers});
     await assert.rejects(create(), {message: 'Bad Gateway'}, contentType);
     reply = () => new Response(body, {status: 502, statusText, headers});
-    await assert.rejects(create(), {status: 502, code: 'http_502', message: 'Bad Gateway'}, contentType);
+    await assert.rejects(create(), {status: 502, code: 'http_502', message}, contentType);
   }
   reply = () => Response.json({}, {status: 503, statusText: 'Service Unavailable'});
   await assert.rejects(create(), {status: 503, code: 'http_503', message: 'Service Unavailable'});
