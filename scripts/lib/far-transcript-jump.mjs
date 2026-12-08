@@ -72,18 +72,42 @@ export async function farTranscriptJump({ check, precondition, ev, open, base, u
       smooth.focused && !smooth.skipped && Math.abs(smooth.center) <= 2, smooth);
 
     await fresh();
-    const point = await ev(() => {
-      const { x, y, width, height } = document.querySelector('.transcript').getBoundingClientRect();
+    const deltaY = 3600;
+    const point = await ev((target) => {
+      const box = document.querySelector('.transcript');
+      box.scrollBy({ top: -2400, behavior: 'instant' });
+      // Start the reveal before the trusted wheel reaches the transcript's cancel handler.
+      // This gives the wheel an active reveal to interrupt without racing Chrome's animation.
+      window.addEventListener('wheel', (event) => {
+        if (!event.isTrusted || !box.contains(event.target)) return;
+        const scrollTo = box.scrollTo;
+        const scrolls = [];
+        box.scrollTo = function (options) {
+          scrolls.push({ behavior: options.behavior, top: options.top, from: this.scrollTop });
+          return scrollTo.call(this, options);
+        };
+        window.dispatchEvent(new CustomEvent('barkbot:reveal', { detail: `seq-${target}` }));
+        // Keep recording through the wheel's capture handlers, then restore the native method.
+        setTimeout(() => {
+          delete box.scrollTo;
+          window.__revealWheelScrolls = scrolls;
+        }, 0);
+      }, { capture: true, once: true, passive: true });
+      const { x, y, width, height } = box.getBoundingClientRect();
       return { x: Math.round(x + width / 2), y: Math.round(y + height / 2) };
-    });
-    await reveal();
-    await until(async () => (await read()).gap > 100, 1500, 'the smooth reveal to start');
-    const moving = await read();
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', ...point, deltaX: 0, deltaY: 1200 });
+    }, TARGET);
+    const beforeWheel = await read();
+    precondition('one wheel can reach the end from here but falls short from the centered row',
+      beforeWheel.gap > 1000 && beforeWheel.gap < deltaY && beforeWheel.gap - beforeWheel.center > deltaY + 200, beforeWheel);
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', ...point, deltaX: 0, deltaY });
     await wait(1100);
     const interrupted = await read();
+    const scrolls = await ev(() => window.__revealWheelScrolls ?? []);
+    const [revealScroll, cancelScroll] = scrolls;
+    const canceled = revealScroll?.behavior === 'smooth' && revealScroll.top < revealScroll.from - 500 &&
+      cancelScroll?.behavior === 'instant' && Math.abs(cancelScroll.from - cancelScroll.top) < 1;
     check('a wheel toward the end during a reveal lets the reader scroll there',
-      moving.top < -500 && interrupted.top < -500 && interrupted.gap < moving.gap + 200, { moving, interrupted });
+      canceled && interrupted.focused && interrupted.top < -500 && interrupted.gap < 2, { beforeWheel, scrolls, interrupted });
   } finally {
     await motion('').catch(() => {});
     stub.rows = saved;
