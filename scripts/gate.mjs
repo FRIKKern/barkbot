@@ -15,6 +15,8 @@
 // A run with zero cases fails. A pass count lower than the recorded one fails (QUALITY.md);
 // --accept records a lower count on purpose, and says so.
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { setTimeout as wait } from 'node:timers/promises';
 import { PINNED_VERSION } from './lib/pinned-version.mjs';
 import { createServer } from 'node:net';
 import { readFileSync, readdirSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
@@ -34,6 +36,7 @@ const { opt, has } = gateArgs(process.argv.slice(2), { name: 'node scripts/gate.
 const ACCEPT = has('accept');
 // --ci: compare against the recorded run, write nothing (a pull request's check).
 const CI = has('ci');
+if (CI && ACCEPT) { console.error('Gate A: --accept requires a recording run without --ci'); process.exit(2); }
 // Each run takes free ports of its own, so lanes in different worktrees can gate at the same time.
 const freePort = () => new Promise((ok, no) => { const s = createServer().once('error', no).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 const APP_PORT = Number(opt('port')) || await freePort(), CHROME_PORT = Number(opt('chrome-port')) || await freePort();
@@ -43,7 +46,6 @@ const STATE_MS = Number(opt('state-ms')) || 120000; // one state, start to measu
 const STYLE_KEYS = ['background-color', 'color', 'border-radius', 'font-size', 'font-weight', 'line-height'];
 const DEFAULTS = { 'background-color': 'rgba(0, 0, 0, 0)', 'border-radius': '0px' };
 
-const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 async function until(fn, ms, what) {
   const end = Date.now() + ms;
   while (Date.now() < end) { try { if (await fn()) return; } catch {} await wait(200); }
@@ -99,13 +101,16 @@ for (const state of states) {
   // which scores only what the hover changes.
   const talk = !state.changed;
   // A captured state the app has no scene for yet scores 0: every case is open work.
-  if ((await fetch(`${base}/gate/${state.id}`)).status === 404) {
+  const scene = await fetch(`${base}/gate/${state.id}`, { signal: AbortSignal.timeout(STATE_MS) });
+  await scene.body?.cancel();
+  if (scene.status === 404) {
     const keys = [...theirs.map(({ key }) => key), ...(talk ? [...transcriptKeys(state), ...cardKeys(state), ...boxElements(state, { oracle: true }).filter((b) => !b.unknown).map(({ key }) => key)] : [])];
     report.states.push({ id: state.id, captured: state.captured, viewport: state.viewport, cases: keys.length, pass: 0, scene: false, results: keys.map((key) => ({ key, pass: false, why: 'no scene' })) });
     inventory.states.push(inventoryOf(state, null));
     console.log(`Gate A · ${state.id} · 0/${keys.length} pass (no scene yet)`);
     continue;
   }
+  if (!scene.ok) throw new Error(`Gate A: /gate/${state.id} returned HTTP ${scene.status}`);
   // One state, in a Chrome of its own. A Chrome that drops its connection or stops answering
   // must not hang or kill the run (seen on the shared Mac, 2026-11-11 and -13): each try has a
   // time limit, the Chrome is gone before the next one starts on the same port, and a state
@@ -167,10 +172,18 @@ for (const state of states) {
       return await page.evaluate(collect);
     } finally {
       try { page?.close(); } catch {}
+      if (chrome?.pid && chrome.exitCode === null && chrome.signalCode === null) {
+        const cleanup = new AbortController();
+        const { signal } = cleanup;
+        try {
+          const gone = once(chrome, 'exit', { signal });
+          chrome.kill('SIGTERM');
+          await Promise.race([gone, wait(5000, undefined, { signal }).then(() => chrome.kill('SIGKILL'))]);
+        } finally {
+          cleanup.abort();
+        }
+      }
       if (chrome) {
-        const gone = new Promise((ok) => chrome.once('exit', ok));
-        chrome.kill('SIGTERM');
-        await Promise.race([gone, wait(5000).then(() => { try { chrome.kill('SIGKILL'); } catch {} })]);
         kids.splice(kids.indexOf(chrome), 1);
       }
       // The port is free again only when nothing answers on it.

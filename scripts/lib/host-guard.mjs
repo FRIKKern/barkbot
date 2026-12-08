@@ -11,18 +11,28 @@
 //     for, and the page's computer (data-host-id) is HOST's id as Barkpark lists it. The check
 //     after the turn then checks the conversation itself.
 // Nothing here sends input; check.mjs drives guardBeforeSend with a stub page.
-const STREAM = /\/api\/chat\/([0-9a-f-]{36})\/events/i;
+const STREAM = /^\/api\/chat\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/events$/i;
 
 // The newest conversation stream the page opened, or null.
-export const sidOf = (streams) => (Array.isArray(streams) ? streams : []).map((u) => String(u).match(STREAM)?.[1]).filter(Boolean).at(-1) ?? null;
+export function sidOf(streams, origin) {
+  if (!Array.isArray(streams)) return null;
+  for (let i = streams.length - 1; i >= 0; i--) {
+    if (typeof streams[i] !== 'string') continue;
+    const url = URL.parse(streams[i], origin ?? 'http://localhost');
+    if (!url || !['http:', 'https:'].includes(url.protocol) || (origin && url.origin !== origin)) continue;
+    const sid = STREAM.exec(url.pathname)?.[1];
+    if (sid) return sid;
+  }
+  return null;
+}
 
 // seen: { streams, bot, host } read from the page. bubbles: its user + bot bubbles. want: { bot }
 // (--bot, or null) and hostId(), an async read of HOST's id (null: not one of your computers),
 // called only for a new conversation.
 // Returns { sid } (check that conversation), { fresh: true } (a new one, on HOST) or { refuse: why }.
-export async function beforeSend({ streams, bot, host }, bubbles, want) {
+export async function beforeSend({ streams, origin, bot, host }, bubbles, want) {
   if (!Array.isArray(streams)) return { refuse: 'the stream hook never ran on this page (window.__streams is missing), so the open conversation cannot be checked' };
-  const sid = sidOf(streams);
+  const sid = sidOf(streams, origin);
   if (sid) return { sid };
   if (!(bubbles === 0)) return { refuse: `the page shows ${bubbles} bubbles but opened no conversation stream, so the open conversation cannot be checked` };
   // A new conversation: it is made on the page's computer by the first message.
@@ -37,7 +47,7 @@ export async function beforeSend({ streams, bot, host }, bubbles, want) {
 // What the page shows, read in one go: the streams it opened, and the transcript's bot and computer.
 export const readPage = (page) => page.evaluate(() => {
   const t = document.querySelector('.transcript');
-  return { streams: window.__streams, bot: t?.dataset.botId ?? null, host: t?.dataset.hostId ?? null };
+  return { streams: window.__streams, origin: window.location.origin, bot: t?.dataset.botId ?? null, host: t?.dataset.hostId ?? null };
 });
 
 // The read and the decision on a CDP page ({ evaluate }), as turn-live runs it before a send.

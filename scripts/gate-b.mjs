@@ -44,6 +44,7 @@ import { oracleTurn, replayScript, stateScript, filler, awayAtReply } from '../a
 const { opt, has } = gateArgs(process.argv.slice(2), { name: 'node scripts/gate-b.mjs', flags: ['ci', 'accept'], values: ['only', 'url', 'dump', 'shape'], numbers: ['port', 'chrome-port', 'show'] });
 const ACCEPT = has('accept');
 const CI = has('ci');
+if (CI && ACCEPT) { console.error('Gate B: --accept requires a recording run without --ci'); process.exit(2); }
 const W = 150; // ms either side of the oracle's moment
 const FRAME = 1000 / 60;
 const freePort = () => new Promise((ok, no) => { const s = createServer().once('error', no).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
@@ -99,7 +100,6 @@ const chrome = named(spawn(CHROME, ['--headless=new', '--disable-gpu', '--hide-s
 kids.push(chrome);
 await until(async () => (await fetch(`http://127.0.0.1:${CHROME_PORT}/json/version`)).ok, 15000, 'headless Chrome');
 const page = await connect(undefined, CHROME_PORT);
-await page.send('Page.enable');
 
 // Runs inside the page, in the same evaluate as the Enter press: every moment ours shows,
 // timed by performance.now() from the keydown, read by a MutationObserver as the DOM changes.
@@ -272,25 +272,29 @@ function historyCase(key, milestones, { final, status }) {
 }
 
 const report = [];
-for (const trace of traces) {
-  const { milestones, fleet } = oracleTurn(trace);
-  const sent = recipes[trace.recipe].text.length;
-  const own = milestones.find((m) => m.kind === 'user');
-  if (own && own.len !== sent) { console.error(`Gate B: ${trace.id}: the own bubble holds ${own.len} characters, the recipe sent ${sent}: ARTICLE_CHROME in app/src/chat/turn.ts no longer holds`); process.exit(1); }
-  const live = await play(trace, sent);
-  const ui = uiTime(milestones, fleet, live.log, live.arrivals);
-  const skipped = [];
-  const cases = [{ key: 'replay: every scripted event reached the page', pass: ui.precondition.pass, why: ui.precondition.why },
-    { key: `replay: the window ${live.away ? 'had no focus' : 'had focus'} for the whole turn, as the oracle's`, pass: live.windowHeld, why: live.windowHeld ? undefined : 'the page\'s window focus was not what the trace needs, or changed mid-turn: the Unread dot was judged in another window' },
-    ...compare(milestones, ui.log, live.focus, skipped)];
-  cases.push(historyCase('history after a reconnect (one row, every message joined, as Barkpark stores a turn since #25471)', milestones, live));
-  const pass = cases.filter((c) => c.pass).length;
-  report.push({ id: trace.id, captured: trace.captured, oracle_version: trace.oracle_version, cases: cases.length, pass, results: cases, oracle: milestones.map(({ text, ...m }) => m), ours: ui.log.map(({ text, ...m }) => m), standInLate: ui.precondition.late, skipped });
-  console.log(`Gate B · ${trace.id} · ${pass}/${cases.length} pass`);
-  for (const k of skipped) console.log(`  · ${k}`);
-  for (const c of cases.filter((x) => !x.pass).slice(0, Number(opt('show') ?? 20))) console.log(`  ✗ ${c.key}: ${c.why}`);
+try {
+  await page.send('Page.enable');
+  for (const trace of traces) {
+    const { milestones, fleet } = oracleTurn(trace);
+    const sent = recipes[trace.recipe].text.length;
+    const own = milestones.find((m) => m.kind === 'user');
+    if (own && own.len !== sent) throw new Error(`Gate B: ${trace.id}: the own bubble holds ${own.len} characters, the recipe sent ${sent}: ARTICLE_CHROME in app/src/chat/turn.ts no longer holds`);
+    const live = await play(trace, sent);
+    const ui = uiTime(milestones, fleet, live.log, live.arrivals);
+    const skipped = [];
+    const cases = [{ key: 'replay: every scripted event reached the page', pass: ui.precondition.pass, why: ui.precondition.why },
+      { key: `replay: the window ${live.away ? 'had no focus' : 'had focus'} for the whole turn, as the oracle's`, pass: live.windowHeld, why: live.windowHeld ? undefined : 'the page\'s window focus was not what the trace needs, or changed mid-turn: the Unread dot was judged in another window' },
+      ...compare(milestones, ui.log, live.focus, skipped)];
+    cases.push(historyCase('history after a reconnect (one row, every message joined, as Barkpark stores a turn since #25471)', milestones, live));
+    const pass = cases.filter((c) => c.pass).length;
+    report.push({ id: trace.id, captured: trace.captured, oracle_version: trace.oracle_version, cases: cases.length, pass, results: cases, oracle: milestones.map(({ text, ...m }) => m), ours: ui.log.map(({ text, ...m }) => m), standInLate: ui.precondition.late, skipped });
+    console.log(`Gate B · ${trace.id} · ${pass}/${cases.length} pass`);
+    for (const k of skipped) console.log(`  · ${k}`);
+    for (const c of cases.filter((x) => !x.pass).slice(0, Number(opt('show') ?? 20))) console.log(`  ✗ ${c.key}: ${c.why}`);
+  }
+} finally {
+  page.close();
 }
-page.close();
 for (const line of notJudged) console.log(line);
 
 const total = report.reduce((n, s) => n + s.cases, 0), passed = report.reduce((n, s) => n + s.pass, 0);

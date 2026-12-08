@@ -5,6 +5,10 @@
 # The code goes to barkpark-chat-host on stdin (Barkpark #27644), never in its argv.
 set -u
 STATE="$HOME/.config/barkbot/chat-host.json"
+if [ -e "$STATE" ] && [ ! -f "$STATE" ]; then
+  echo "Enrollment state is not a file: $STATE"
+  exit 1
+fi
 if [ -s "$STATE" ]; then
   echo "This host is already enrolled."
 else
@@ -15,11 +19,15 @@ else
   # Trim spaces, tabs and a CR around a pasted code, as host.sh's read does: spaces alone are no code.
   C="${C#"${C%%[![:space:]]*}"}"; C="${C%"${C##*[![:space:]]}"}"
   [ -n "$C" ] || { echo "No enrollment code given. Copy it from Studio > Chat hosts and run this again."; exit 1; }
-  printf '%s\n' "$C" | barkpark-chat-host enroll --url https://guerrilla.barkpark.cloud \
-    --root "$HOME/BarkBot/home" --state "$STATE"
+  (
+    umask 077
+    printf '%s\n' "$C" | barkpark-chat-host enroll --url https://guerrilla.barkpark.cloud \
+      --root "$HOME/BarkBot/home" --state "$STATE"
+  )
   rc=$?; unset C
   [ $rc -eq 0 ] || { echo "Enrollment failed (exit $rc). Mint a new code and run this again."; exit $rc; }
-  chmod 600 "$STATE"
+  [ -f "$STATE" ] && [ -s "$STATE" ] || { echo "Enrollment did not write $STATE."; exit 1; }
+  chmod 600 "$STATE" || exit 1
 fi
 # Checked after enrolling (the enrollment stays), so a missing Claude Code is named, not a bare exec error.
 command -v claude >/dev/null 2>&1 || { echo "Claude Code is not installed on this VM. The enrollment is kept; install Claude Code, then run this again to sign it in."; exit 1; }
