@@ -626,11 +626,15 @@ await new Promise((ok) => httpServer((req, res) => {
       const id = decodeURIComponent(req.url.split('?')[0].split('/')[4]); stub.shown.push(id); const asked = new URL(req.url, 'http://stand-in').searchParams.get('since'); if (asked === '0') stub.fullReads.push(id); if (asked !== null && asked.length < 16) stub.rowReads.push({ id, since: Number(asked) }); const x = stub.sessions.find((y) => y.id === id);
       // A read of every row (?since=0) goes to stub.fullReads too; any read that asks for rows (a
       // ?since= below NO_MESSAGES: a preview card's last message) goes to stub.rowReads with its since.
+      // A rows:<id> fault applies only to a row read, leaving the separate ownership check intact.
+      const readKey = asked !== null && asked.length < 16 ? `rows:${id}` : id;
       // `holdShow`: a read of that session that Barkpark never answers (released by destroying it).
-      if (stub.holdShow.has(id)) return void stub.heldShows.push(res);
-      if (stub.failShow.has(id) || stub.failShow.has('*')) return json(stub.failShow.get(id) ?? stub.failShow.get('*'), { error: { code: 'internal', message: 'the stand-in fails this read' } });
+      if (stub.holdShow.has(readKey) || stub.holdShow.has(id)) return void stub.heldShows.push(res);
+      const failRead = stub.failShow.get(readKey) ?? stub.failShow.get(id) ?? stub.failShow.get('*');
+      if (failRead !== undefined) return json(failRead, { error: { code: 'internal', message: 'the stand-in fails this read' } });
       // `htmlShow` (session id → status): a gateway in front of Barkpark answers its own HTML page, not JSON.
-      if (stub.htmlShow.has(id)) { res.writeHead(stub.htmlShow.get(id), { 'content-type': 'text/html' }); return res.end(`<html><body><h1>${stub.htmlShow.get(id)}</h1><p>nginx</p></body></html>`); }
+      const htmlRead = stub.htmlShow.get(readKey) ?? stub.htmlShow.get(id);
+      if (htmlRead !== undefined) { res.writeHead(htmlRead, { 'content-type': 'text/html' }); return res.end(`<html><body><h1>${htmlRead}</h1><p>nginx</p></body></html>`); }
       // Its stored rows after ?since= (rowsBy): none for no since or one past every row (NO_MESSAGES).
       const since = Number(new URL(req.url, 'http://stand-in').searchParams.get('since') ?? NaN);
       return x ? json(200, { archived_at: null, bot_folder: null, created_by: OURS, ...x, messages: (stub.rowsBy.get(id) ?? []).filter((r) => r.seq > since) }) : json(404, { error: { code: 'not_found', message: 'chat session not found' } });
@@ -739,7 +743,11 @@ await new Promise((ok) => httpServer((req, res) => {
       // Barkpark's shared 422 chat_unsupported for any session (a revoked host, a provider not ready, …).
       if (stub.unsupported) { stub.refused.push({ unsupported: m }); return json(422, { error: { code: 'chat_unsupported', message: "chat is not supported for this session's provider or operation" } }); }
       // A host that does not advertise bot_folders: Barkpark's 422 chat_unsupported for a session with a folder.
-      if (stub.noFolders && stub.sessions.find((x) => x.id === req.url.split('/')[4])?.bot_folder) { stub.refused.push({ folder: m }); return json(422, { error: { code: 'chat_unsupported', message: "chat is not supported for this session's provider or operation" } }); }
+      if (stub.noFolders && stub.sessions.find((x) => x.id === req.url.split('/')[4])?.bot_folder) {
+        if (stub.failRefusedFolderRead) stub.failShow.set(req.url.split('/')[4], 503);
+        stub.refused.push({ folder: m });
+        return json(422, { error: { code: 'chat_unsupported', message: "chat is not supported for this session's provider or operation" } });
+      }
       if (stub.noFiles && (m.attachments ?? []).some((a) => typeof a === 'object')) { stub.refused.push({ message: m }); return json(422, { error: { code: 'host_cannot_receive_attachments', message: "this session's chat host cannot receive attachments of this type — update barkpark-chat-host, or send the text alone" } }); }
       stub.sent.push(m); stub.to.push(req.url.split('/')[4]); return json(202, { accepted: true });
     }
@@ -2514,12 +2522,13 @@ else {
     const cases = [
       'fleet delivers proven snapshot',
       'fleet reconnects before a replacement state',
+      'archived conversations lose cached ownership',
       'Create reports the HTTP error reason or Bad Gateway for malformed host-list replies',
       'Main Bot move-in only tries',
     ];
     const run = spawnSync(process.execPath, ['--test', `--test-name-pattern=${cases.join('|')}`, path('scripts', 'server-chat-resilience.test.mjs')], { encoding: 'utf8', timeout: 15000 });
     const passed = run.stdout?.match(/^ok \d+ - /gm)?.length ?? 0;
-    check('fleet updates and reconnect replay during stalled preference reads, Main Bot archive metadata, and New Bot refusal copy', run.status === 0 && passed === cases.length, { status: run.status, stdout: run.stdout, stderr: run.stderr, error: run.error?.message });
+    check('fleet updates and replay during stalled reads, archived session rejection, Main Bot archive metadata, and New Bot refusal copy', run.status === 0 && passed === cases.length, { status: run.status, stdout: run.stdout, stderr: run.stderr, error: run.error?.message });
   }); // inline:server-chat-resilience
   if (want('inline:fleet-partial-snapshot')) await retry(() => {
     const run = spawnSync(process.execPath, ['--test', '--test-name-pattern=fleet partial snapshot', path('scripts', 'server-chat-resilience.test.mjs')], { encoding: 'utf8', timeout: 15000 });
@@ -2866,10 +2875,10 @@ else {
     const FEN = 'f6a7b8c9-d0e1-4f2a-8b3c-4d5e6f708193';
     await newBot('Fen', FEN);
     const r0 = stub.refused.length; s0 = stub.sent.length;
-    stub.noFolders = true; stub.failShow.set('*', 503); await typeSend('hello fen');
+    stub.noFolders = true; stub.failRefusedFolderRead = true; await typeSend('hello fen');
     await until(() => stub.refused.length > r0, 8000, "Fen's message to be refused").catch(() => {}); await wait(1000);
     const kept2 = { prompt: await promptText(), line: await errLine(), refused: await refusedLine(), sent: stub.sent.slice(s0).length, shown: stub.refused.slice(r0).length };
-    stub.noFolders = false; stub.failShow.clear();
+    stub.noFolders = false; stub.failRefusedFolderRead = false; stub.failShow.clear();
     check("a made bot's first message refused as chat_unsupported, whose folder read fails too: the words stay in the box and one plain line says what Barkpark said, never that it may have been sent; nothing is sent", kept2.prompt === 'hello fen' && /not supported/.test(kept2.line ?? '') && kept2.refused === null && kept2.sent === 0 && kept2.shown === 1 && !/may have been sent/.test(`${kept2.line} ${kept2.refused}`), kept2);
     await clearPrompt();
     // Barkpark takes a message and its answer is lost (the socket drops): it may have gone. The words

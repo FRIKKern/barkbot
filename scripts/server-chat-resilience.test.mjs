@@ -42,11 +42,12 @@ Object.assign(process.env, {
 });
 
 const {bp, bpStream, gone, READ_MS, StreamOpenTimeout} = await import('../app/src/server/barkpark.ts');
-const {HOLD_MS, WAIT_MS, WRITE_MS, listIds, mainBotId, oneAtATime, sessionOf, setBotField, write} = await import('../app/src/server/bots.ts');
+const {HOLD_MS, NO_MESSAGES, WAIT_MS, WRITE_MS, listIds, mainBotId, oneAtATime, sessionOf, setBotField, write} = await import('../app/src/server/bots.ts');
 const {cut, ourFleet} = await import('../app/src/server/fleet.ts');
 const {madeHere, ownHosts, ourSessions, requireOwnSessionFn, requireOwnSessionRoute} = await import('../app/src/server/own-session.ts');
 const {loadTrace, replaySend, replayStream} = await import('../app/src/server/replay.ts');
 const {Route: {server: {handlers: fleetHandlers}}} = await import('../app/src/routes/api/chat.events.ts');
+const {Route: {server: {handlers: sessionHandlers}}} = await import('../app/src/routes/api/chat.$id.events.ts');
 const {Route: {server: {handlers: replayHandlers}}} = await import(replayRoute);
 const {answerApproval, answerQuestion, createBot, loadChat, sendMessage, startChat, uploadAttachment} = await import('../app/src/chat/api.ts');
 const {refusalReason, uploadFailure} = await import('../app/src/chat/composer-refusal.ts');
@@ -71,9 +72,9 @@ const refuse = (status, code) => Response.json({error: {code, message: code}}, {
 
 function upstream(t, respond) {
   return t.mock.method(globalThis, 'fetch', async (url, init) => {
-    const {origin, pathname} = new URL(url);
+    const {origin, pathname, searchParams} = new URL(url);
     assert.equal(origin, 'https://barkpark.invalid');
-    return respond(pathname, init);
+    return respond(pathname, init, searchParams);
   });
 }
 
@@ -89,9 +90,16 @@ function knownSession() {
 }
 
 function chatUpstream(t, respond) {
-  return upstream(t, (path, init) => {
+  return upstream(t, (path, init, query) => {
     if (path.endsWith('/chat-hosts')) return Response.json({hosts: [HOST]});
     if (path === '/v1/auth/token') return Response.json({id: 'fixture'});
+    return respond(path, init, query);
+  });
+}
+
+function chatMutationUpstream(t, respond) {
+  return chatUpstream(t, (path, init, query) => {
+    if (path === `/v1/chat/sessions/${SESSION}` && query.get('since') === NO_MESSAGES) return Response.json(session());
     return respond(path, init);
   });
 }
@@ -285,6 +293,7 @@ test('fleet needs fresh hosts for proven sessions and fresh preferences for reco
     if (path.endsWith('/barkbot.bots')) return pref('barkbot.bots', {ids: [BOT, unreadBot]});
     if (path.endsWith(unreadBot)) return readPreference ? pref(`barkbot.bot.${unreadBot}`, null) : refuse(503, 'unavailable');
     if (path.endsWith(BOT)) return pref(`barkbot.bot.${BOT}`, bot(claimed));
+    if (path.endsWith(created)) return Response.json(session(created));
     assert.ok(path.endsWith(claimed));
     return Response.json(session(claimed));
   });
@@ -322,8 +331,8 @@ function replayableFleet(t, frames, respond) {
   const cursors = [];
   let source;
   const send = (...blocks) => source.enqueue(encoder.encode(blocks.join('')));
-  chatUpstream(t, (path, init) => {
-    if (path !== '/v1/chat/events') return respond(path, init);
+  chatUpstream(t, (path, init, query) => {
+    if (path !== '/v1/chat/events') return respond(path, init, query);
     const cursor = init.headers['last-event-id'];
     cursors.push(cursor);
     const body = new ReadableStream({start(controller) {
@@ -357,6 +366,68 @@ function replayableFleet(t, frames, respond) {
   };
 }
 
+test('archived conversations lose cached ownership in routes, server functions and the fleet', {timeout: 5000}, async (t) => {
+  const opened = '00000000-0000-4000-8000-00000000000d';
+  const created = '00000000-0000-4000-8000-00000000000e';
+  const onFleet = '00000000-0000-4000-8000-00000000000f';
+  const ids = [opened, created, onFleet];
+  const archived = new Set();
+  let streamOpens = 0;
+  let recordReads = 0;
+  t.mock.method(Date, 'now', () => 50_000);
+  const fleet = replayableFleet(t, [], (path, _init, query) => {
+    if (path.endsWith('/barkbot.bots')) return pref('barkbot.bots', {ids: [BOT]});
+    if (path.endsWith(BOT)) {
+      recordReads++;
+      return pref(`barkbot.bot.${BOT}`, bot(opened));
+    }
+    if (path === `/v1/chat/sessions/${opened}/events`) {
+      streamOpens++;
+      return new Response('', {headers: {'content-type': 'text/event-stream'}});
+    }
+    const id = path.split('/').at(-1);
+    assert.ok(ids.includes(id));
+    assert.equal(query.get('since'), NO_MESSAGES, 'authorization reads session metadata only');
+    return Response.json({...session(id), archived_at: archived.has(id) ? recordedAt : null});
+  });
+  const open = () => sessionHandlers.GET({
+    request: new Request(`https://barkbot.invalid/api/chat/${opened}/events`), params: {id: opened},
+  });
+  const make = (id) => madeHere({...session(id), created_by: 'api_token:fixture'});
+  const active = await open();
+  assert.equal(active.status, 200);
+  await active.body.cancel();
+  assert.equal(await make(created), true);
+  assert.equal(await make(onFleet), true);
+  await requireOwnSessionFn(created);
+
+  try {
+    await fleet.connect();
+    const snapshot = fleetSnapshot(ids.map((id) => fleetRow(id, 'idle')), 1);
+    fleet.send(snapshot);
+    assert.equal(await fleet.read(), snapshot);
+
+    for (const id of ids) archived.add(id);
+    await assert.rejects(open(), (err) => err instanceof Response && err.status === 404);
+    assert.equal(streamOpens, 1);
+    await assert.rejects(lastMessage({data: {id: created}}), {message: NOT_OWN});
+    // The fleet has to detect this archive on its own, before a door can evict it.
+    fleet.send(fleetEvent('state', fleetRow(onFleet, 'working'), 2));
+    assert.equal(await fleet.read(), 'id: 2\n\n');
+    fleet.send(fleetSnapshot([fleetRow(onFleet, 'working')], 3));
+    assert.equal(await fleet.read(), fleetSnapshot([], 3));
+
+    archived.clear();
+    const before = recordReads;
+    await requireOwnSessionFn(opened);
+    assert.ok(recordReads > before, 'an active session can be proved again from its bot record');
+    await assert.rejects(requireOwnSessionFn(created), {message: NOT_OWN});
+    await assert.rejects(requireOwnSessionFn(onFleet), {message: NOT_OWN});
+  } finally {
+    await fleet.disconnect();
+  }
+});
+
 test('fleet delivers proven snapshot and state updates and holds the reconnect cursor during a stalled preference refresh', async (t) => {
   const claimed = '00000000-0000-4000-8000-000000000009';
   const otherBot = '00000000-0000-4000-8000-00000000000a';
@@ -377,6 +448,7 @@ test('fleet delivers proven snapshot and state updates and holds the reconnect c
   t.mock.method(Date, 'now', () => now);
   const fleet = replayableFleet(t, frames, (path) => {
     if (path.endsWith('/barkbot.bots')) return pref('barkbot.bots', {ids: now === 60_000 ? [] : [BOT, otherBot]});
+    if (path.endsWith(SESSION)) return Response.json(session());
     if (path.endsWith(BOT)) {
       stalledReads++;
       return refresh.promise.then(() => pref(`barkbot.bot.${BOT}`, bot(claimed)));
@@ -444,6 +516,7 @@ test('fleet reconnects before a replacement state while its own preference refre
   t.mock.method(Date, 'now', () => now);
   const fleet = replayableFleet(t, frames, (path) => {
     if (path.endsWith('/barkbot.bots')) return pref('barkbot.bots', {ids: [BOT]});
+    if (path.endsWith(SESSION)) return Response.json(session());
     if (path.endsWith(BOT)) {
       preferenceReads++;
       const record = () => pref(`barkbot.bot.${BOT}`, bot(claimed));
@@ -516,6 +589,7 @@ test('fleet partial snapshot preserves working and blocked states while ownershi
       const index = (owned) => pref('barkbot.bots', {ids: owned});
       return now === 150_000 ? index(ids) : refresh.promise.then(() => index(ids.slice(0, 2)));
     }
+    if (path.endsWith(SESSION)) return Response.json(session());
     const id = path.split(/[/.]/).at(-1);
     if (records.has(id)) return pref(`barkbot.bot.${id}`, {...bot(records.get(id)), id});
     assert.ok([...claims.values()].includes(id));
@@ -651,9 +725,9 @@ test('Create reports the HTTP error reason or Bad Gateway for malformed host-lis
 
 test('hover previews reject empty and whitespace-only HTTP 200 replies', async (t) => {
   let reply = () => Response.json({messages: []});
-  chatUpstream(t, (path) => {
+  chatUpstream(t, (path, _init, query) => {
     assert.equal(path, `/v1/chat/sessions/${SESSION}`);
-    return reply();
+    return query.get('since') === NO_MESSAGES ? Response.json(session()) : reply();
   });
   assert.equal(await knownSession(), true);
   const read = () => lastMessage({data: {id: SESSION}});
@@ -830,7 +904,7 @@ test('startChat saves and returns a session only when its creator is this server
 
 test('chat mutation handlers distinguish malformed acknowledgments, proxy refusals, and valid replies', async (t) => {
   let response;
-  chatUpstream(t, (_, {method}) => {
+  chatMutationUpstream(t, (_, {method}) => {
     assert.equal(method, 'POST');
     return response();
   });
@@ -862,7 +936,7 @@ test('an upload deadline uses the existing composer refusal for the file', async
   const timeout = AbortSignal.timeout;
   t.mock.method(AbortSignal, 'timeout', (ms) => ms === 60_000 ? deadline.signal : timeout(ms));
   let posting = false;
-  chatUpstream(t, (path, {method, signal}) => {
+  chatMutationUpstream(t, (path, {method, signal}) => {
     assert.equal(path, `/v1/chat/sessions/${SESSION}/attachments`);
     assert.equal(method, 'POST');
     posting = true;
@@ -881,7 +955,7 @@ test('a message with no acknowledgment by the deadline stays uncertain', async (
   const timeout = AbortSignal.timeout;
   t.mock.method(AbortSignal, 'timeout', (ms) => ms === 60_000 ? deadline.signal : timeout(ms));
   let posting = false;
-  chatUpstream(t, (path, {signal}) => {
+  chatMutationUpstream(t, (path, {signal}) => {
     assert.match(path, /\/messages$/);
     posting = true;
     return deaf(signal);
@@ -896,7 +970,7 @@ test('a message with no acknowledgment by the deadline stays uncertain', async (
 });
 
 test('unconfirmed approvals and choices reuse the existing unsure copy', async (t) => {
-  chatUpstream(t, (path, {method}) => {
+  chatMutationUpstream(t, (path, {method}) => {
     assert.match(path, /\/(approval|answer)$/);
     assert.equal(method, 'POST');
     return Response.json({accepted: true}, {status: 202});
