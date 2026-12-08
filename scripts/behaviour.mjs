@@ -2511,10 +2511,15 @@ else {
   if (want('fleet-cursor')) await fleetCursor({ check, precondition, base, stub, session: SESSION });
   if (want('own-session')) await ownFleet({ check, precondition, base, stub, session: SESSION, hostId: HOST_ID });
   if (want('inline:server-chat-resilience')) await retry(() => {
-    const cases = 'fleet delivers proven snapshot|Create exposes the existing Bad Gateway reason|Main Bot move-in only tries';
-    const run = spawnSync(process.execPath, ['--test', `--test-name-pattern=${cases}`, path('scripts', 'server-chat-resilience.test.mjs')], { encoding: 'utf8', timeout: 15000 });
+    const cases = [
+      'fleet delivers proven snapshot',
+      'fleet reconnects before a replacement state',
+      'Create exposes the existing Bad Gateway reason',
+      'Main Bot move-in only tries',
+    ];
+    const run = spawnSync(process.execPath, ['--test', `--test-name-pattern=${cases.join('|')}`, path('scripts', 'server-chat-resilience.test.mjs')], { encoding: 'utf8', timeout: 15000 });
     const passed = run.stdout?.match(/^ok \d+ - /gm)?.length ?? 0;
-    check('fleet updates and reconnect replay during stalled preference reads, Main Bot archive metadata, and New Bot refusal copy', run.status === 0 && passed === 3, { status: run.status, stdout: run.stdout, stderr: run.stderr, error: run.error?.message });
+    check('fleet updates and reconnect replay during stalled preference reads, Main Bot archive metadata, and New Bot refusal copy', run.status === 0 && passed === cases.length, { status: run.status, stdout: run.stdout, stderr: run.stderr, error: run.error?.message });
   }); // inline:server-chat-resilience
   await wait(10500);
   if (want('hosts-unread')) await hostsUnread({ check, ev, base, until, wait, stub, page });

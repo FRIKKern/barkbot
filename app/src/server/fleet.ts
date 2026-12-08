@@ -101,8 +101,11 @@ export function ourFleet(up: ReadableStream<Uint8Array>): ReadableStream<Uint8Ar
     if (checking || !pending.size) return
     const batch = [...pending]
     checking = pooled(batch, READ_POOL, async ([id, item]) => {
+      if (pending.get(id) !== item) return
       const allowed = item.row && await item.check()
-      if (!pending.delete(id)) return
+      // A newer deferred row owns its check and inherits this row's replay gap.
+      if (pending.get(id) !== item) return
+      pending.delete(id)
       try { publish(out, allowed && item.row ? frame('state', item.row) : '') } catch { cancelPending() }
     }).then(() => {
       checking = null
@@ -131,8 +134,10 @@ export function ourFleet(up: ReadableStream<Uint8Array>): ReadableStream<Uint8Ar
         if (f.event === 'snapshot' && body) supersede()
         for (const {row, check} of changes) {
           const earlier = pending.get(row.session_id)
-          if (earlier) earlier.row = check ? row : null
-          else if (check) {
+          if (earlier) {
+            if (check) pending.set(row.session_id, {row, check, before: earlier.before})
+            else earlier.row = null
+          } else if (check) {
             const before = overflow ? overflow.before : upstreamId
             if (pending.size < MAX_PENDING) pending.set(row.session_id, {row, check, before})
             else overflow ??= {before}

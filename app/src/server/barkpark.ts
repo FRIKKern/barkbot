@@ -67,11 +67,11 @@ export const gone = (e: unknown): boolean => barkparkRefused(e) && e.status === 
  *  and it holds only that picture. */
 export const READ_MS = 8000
 
-/** One JSON call. A refusal throws with Barkpark's own code and message (one whose body is not JSON,
- *  such as a gateway's HTML page, throws BarkparkError(status, 'http_<status>'), and an ok answer
- *  that is not JSON a plain Error, both saying 'Barkpark answered <status>…, not JSON'); a read past READ_MS throws a
- *  plain Error (not a BarkparkError: Barkpark did not answer); so does a connection that fails before
- *  any answer (refused, reset, DNS, closed mid-read): 'Barkpark could not be reached (<code>)'. */
+/** One JSON call. A refusal throws with Barkpark's own code and message when present. Other HTTP
+ *  failures throw BarkparkError(status, 'http_<status>') with the status text or 'Bad Gateway'. An
+ *  ok answer that is not JSON throws a plain Error saying 'Barkpark answered <status>…, not JSON'.
+ *  A read past READ_MS throws a plain Error. A connection failure with a code (refused, reset,
+ *  DNS, closed mid-read) throws a plain Error saying 'Barkpark could not be reached (<code>)'. */
 export async function bp<T>(path: string, init: {method?: string; json?: unknown; unbounded?: boolean; signal?: AbortSignal; headers?: Record<string, string>; answered?: (res: Response) => void} = {}): Promise<T> {
   const c = conf()
   const method = init.method ?? 'GET'
@@ -104,12 +104,8 @@ export async function bp<T>(path: string, init: {method?: string; json?: unknown
   try {
     body = text ? JSON.parse(text) : null
   } catch {
-    // Not JSON: a proxy's or gateway's own page (an HTML 502, 504 or 404), never Barkpark's
-    // envelope. A refusal keeps its status for the caller; an ok
-    // answer that is not JSON is no answer to read. The page itself is never quoted.
-    const said = `Barkpark answered ${res.status}${res.statusText ? ' ' + res.statusText : ''}, not JSON`
-    if (!res.ok) throw new BarkparkError(res.status, 'http_' + res.status, said)
-    throw new Error(said)
+    if (res.ok) throw new Error(`Barkpark answered ${res.status}${res.statusText ? ' ' + res.statusText : ''}, not JSON`)
+    body = null
   }
   if (!res.ok) {
     const {code, message} = body?.error ?? {}

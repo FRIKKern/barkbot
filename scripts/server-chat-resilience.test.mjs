@@ -300,52 +300,26 @@ test('fleet needs fresh hosts for proven sessions and fresh preferences for reco
   assert.equal(await sent(claimed), 'id: 1\n\n', 'fresh preferences cannot replace expired hosts');
 });
 
-test('fleet delivers proven snapshot and state updates and holds the reconnect cursor during a stalled preference refresh', async (t) => {
-  const claimed = '00000000-0000-4000-8000-000000000009';
-  const otherBot = '00000000-0000-4000-8000-00000000000a';
-  const otherClaim = '00000000-0000-4000-8000-00000000000b';
-  const refresh = Promise.withResolvers();
-  const details = Promise.withResolvers();
+const fleetRow = (session_id, agent_state) => ({session_id, agent_state});
+const fleetEvent = (kind, data, id) => `${id === undefined ? '' : `id: ${id}\n`}event: ${kind}\ndata: ${JSON.stringify(data)}\n\n`;
+const fleetSnapshot = (sessions, id) => fleetEvent('snapshot', {sessions}, id);
+
+function replayableFleet(t, frames, respond) {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
-  const row = (session_id, agent_state) => ({session_id, agent_state});
-  const event = (kind, data, id) => `${id === undefined ? '' : `id: ${id}\n`}event: ${kind}\ndata: ${JSON.stringify(data)}\n\n`;
-  const snapshot = (sessions, id) => event('snapshot', {sessions}, id);
-  const frames = [
-    snapshot([row(SESSION, 'idle')], 1),
-    snapshot([row(claimed, 'working'), row(SESSION, 'working')], 2),
-    event('state', row(claimed, 'idle'), 3),
-    'id: 4\nevent: title\ndata: {}\n\n',
-    event('state', row(SESSION, 'blocked'), 5),
-    event('state', row(otherClaim, 'working'), 6),
-    event('state', row(SESSION, 'idle'), 7),
-  ];
   const cursors = [];
-  let now = 60_000;
-  let stalledReads = 0;
   let source;
-  t.mock.method(Date, 'now', () => now);
-  chatUpstream(t, (path, {headers}) => {
-    if (path === '/v1/chat/events') {
-      const cursor = headers['last-event-id'];
-      cursors.push(cursor);
-      const body = new ReadableStream({start(controller) {
-        source = controller;
-        if (cursor) source.enqueue(encoder.encode(frames.slice(Number(cursor)).join('')));
-      }});
-      return new Response(body, {headers: {'content-type': 'text/event-stream'}});
-    }
-    if (path.endsWith('/barkbot.bots')) return pref('barkbot.bots', {ids: now === 60_000 ? [] : [BOT, otherBot]});
-    if (path.endsWith(BOT)) {
-      stalledReads++;
-      return refresh.promise.then(() => pref(`barkbot.bot.${BOT}`, bot(claimed)));
-    }
-    if (path.endsWith(otherBot)) return pref(`barkbot.bot.${otherBot}`, {...bot(otherClaim), id: otherBot});
-    if (path.endsWith(otherClaim)) return details.promise.then(() => Response.json(session(otherClaim)));
-    assert.ok(path.endsWith(claimed));
-    return Response.json(session(claimed));
+  const send = (...blocks) => source.enqueue(encoder.encode(blocks.join('')));
+  chatUpstream(t, (path, init) => {
+    if (path !== '/v1/chat/events') return respond(path, init);
+    const cursor = init.headers['last-event-id'];
+    cursors.push(cursor);
+    const body = new ReadableStream({start(controller) {
+      source = controller;
+      if (cursor) send(...frames.slice(Number(cursor)));
+    }});
+    return new Response(body, {headers: {'content-type': 'text/event-stream'}});
   });
-  assert.equal(await knownSession(), true);
 
   let lastEventId;
   let reader;
@@ -363,41 +337,151 @@ test('fleet delivers proven snapshot and state updates and holds the reconnect c
     for (const line of chunk.split('\n')) if (line.startsWith('id: ')) lastEventId = line.slice(4);
     return chunk;
   };
-  const proven = [snapshot([row(SESSION, 'working')]), event('state', row(SESSION, 'blocked')), event('state', row(SESSION, 'idle'))];
+  return {
+    connect, read, send, cursors,
+    get cursor() { return lastEventId; },
+    disconnect: () => reader?.cancel(),
+    close: () => source.close(),
+  };
+}
+
+test('fleet delivers proven snapshot and state updates and holds the reconnect cursor during a stalled preference refresh', async (t) => {
+  const claimed = '00000000-0000-4000-8000-000000000009';
+  const otherBot = '00000000-0000-4000-8000-00000000000a';
+  const otherClaim = '00000000-0000-4000-8000-00000000000b';
+  const refresh = Promise.withResolvers();
+  const details = Promise.withResolvers();
+  const frames = [
+    fleetSnapshot([fleetRow(SESSION, 'idle')], 1),
+    fleetSnapshot([fleetRow(claimed, 'working'), fleetRow(SESSION, 'working')], 2),
+    fleetEvent('state', fleetRow(claimed, 'idle'), 3),
+    'id: 4\nevent: title\ndata: {}\n\n',
+    fleetEvent('state', fleetRow(SESSION, 'blocked'), 5),
+    fleetEvent('state', fleetRow(otherClaim, 'working'), 6),
+    fleetEvent('state', fleetRow(SESSION, 'idle'), 7),
+  ];
+  let now = 60_000;
+  let stalledReads = 0;
+  t.mock.method(Date, 'now', () => now);
+  const fleet = replayableFleet(t, frames, (path) => {
+    if (path.endsWith('/barkbot.bots')) return pref('barkbot.bots', {ids: now === 60_000 ? [] : [BOT, otherBot]});
+    if (path.endsWith(BOT)) {
+      stalledReads++;
+      return refresh.promise.then(() => pref(`barkbot.bot.${BOT}`, bot(claimed)));
+    }
+    if (path.endsWith(otherBot)) return pref(`barkbot.bot.${otherBot}`, {...bot(otherClaim), id: otherBot});
+    if (path.endsWith(otherClaim)) return details.promise.then(() => Response.json(session(otherClaim)));
+    assert.ok(path.endsWith(claimed));
+    return Response.json(session(claimed));
+  });
+  assert.equal(await knownSession(), true);
+  const {read} = fleet;
+  const proven = [fleetSnapshot([fleetRow(SESSION, 'working')]), fleetEvent('state', fleetRow(SESSION, 'blocked')), fleetEvent('state', fleetRow(SESSION, 'idle'))];
   const readProven = async () => Promise.race([(async () => [await read(), await read(), await read()])(), settle('preference still stalled')]);
 
   try {
-    await connect();
-    source.enqueue(encoder.encode(frames[0]));
+    await fleet.connect();
+    fleet.send(frames[0]);
     assert.equal(await read(), frames[0]);
     await settle();
 
     now += 15_000;
-    source.enqueue(encoder.encode(frames.slice(1).join('')));
+    fleet.send(...frames.slice(1));
     assert.deepEqual(await readProven(), proven);
-    assert.equal(lastEventId, '1');
+    assert.equal(fleet.cursor, '1');
     assert.equal(stalledReads, 1);
 
-    await reader.cancel();
-    await connect();
-    assert.deepEqual(cursors, [undefined, '1']);
+    await fleet.disconnect();
+    await fleet.connect();
+    assert.deepEqual(fleet.cursors, [undefined, '1']);
     assert.deepEqual(await readProven(), proven);
-    assert.equal(lastEventId, '1');
+    assert.equal(fleet.cursor, '1');
     assert.equal(stalledReads, 1);
 
-    source.close();
+    fleet.close();
     refresh.resolve();
-    assert.equal(await Promise.race([read(), settle('deferred state missing')]), event('state', row(claimed, 'idle'), 5));
-    assert.equal(lastEventId, '5');
+    assert.equal(await Promise.race([read(), settle('deferred state missing')]), fleetEvent('state', fleetRow(claimed, 'idle'), 5));
+    assert.equal(fleet.cursor, '5');
 
     details.resolve();
     const caughtUp = (async () => [await read(), await read()])();
-    assert.deepEqual(await Promise.race([caughtUp, settle('deferred state missing')]), [event('state', row(otherClaim, 'working'), 7), null]);
-    assert.equal(lastEventId, '7');
+    assert.deepEqual(await Promise.race([caughtUp, settle('deferred state missing')]), [fleetEvent('state', fleetRow(otherClaim, 'working'), 7), null]);
+    assert.equal(fleet.cursor, '7');
   } finally {
     refresh.resolve();
     details.resolve();
-    await reader?.cancel();
+    await fleet.disconnect();
+  }
+});
+
+test('fleet reconnects before a replacement state while its own preference refresh is pending', async (t) => {
+  const claimed = '00000000-0000-4000-8000-00000000000c';
+  const details = Promise.withResolvers();
+  const refresh = Promise.withResolvers();
+  const latest = fleetRow(claimed, 'blocked');
+  const proven = fleetEvent('state', fleetRow(SESSION, 'working'));
+  const frames = [
+    fleetSnapshot([fleetRow(SESSION, 'idle')], 1),
+    fleetEvent('state', fleetRow(claimed, 'working'), 2),
+    fleetEvent('state', latest, 3),
+    fleetEvent('state', fleetRow(SESSION, 'working'), 4),
+  ];
+  let now = 120_000;
+  let preferenceReads = 0;
+  let detailReads = 0;
+  t.mock.method(Date, 'now', () => now);
+  const fleet = replayableFleet(t, frames, (path) => {
+    if (path.endsWith('/barkbot.bots')) return pref('barkbot.bots', {ids: [BOT]});
+    if (path.endsWith(BOT)) {
+      preferenceReads++;
+      const record = () => pref(`barkbot.bot.${BOT}`, bot(claimed));
+      return preferenceReads === 1 ? record() : refresh.promise.then(record);
+    }
+    assert.ok(path.endsWith(claimed));
+    detailReads++;
+    return details.promise.then(() => Response.json(session(claimed)));
+  });
+  assert.equal(await knownSession(), true);
+
+  try {
+    await fleet.connect();
+    fleet.send(frames[0]);
+    assert.equal(await fleet.read(), frames[0]);
+    await settle();
+
+    now += 9_999;
+    fleet.send(frames[1]);
+    await settle();
+    assert.equal(detailReads, 1);
+    assert.equal(preferenceReads, 1);
+
+    now++;
+    fleet.send(...frames.slice(2));
+    assert.equal(await Promise.race([fleet.read(), settle('proven state missing')]), proven);
+    assert.equal(preferenceReads, 2);
+    assert.equal(fleet.cursor, '1');
+
+    const pending = fleet.read();
+    details.resolve();
+    assert.equal(await Promise.race([pending, settle('refresh pending')]), 'refresh pending');
+    assert.equal(fleet.cursor, '1');
+
+    await fleet.disconnect();
+    await fleet.connect();
+    assert.deepEqual(fleet.cursors, [undefined, '1']);
+    assert.equal(await Promise.race([fleet.read(), settle('replayed state missing')]), proven);
+    assert.equal(fleet.cursor, '1');
+    assert.equal(preferenceReads, 2);
+
+    fleet.close();
+    refresh.resolve();
+    assert.equal(await Promise.race([fleet.read(), settle('replacement state missing')]), fleetEvent('state', latest, 4));
+    assert.equal(fleet.cursor, '4');
+    assert.equal(await fleet.read(), null);
+  } finally {
+    details.resolve();
+    refresh.resolve();
+    await fleet.disconnect();
   }
 });
 
@@ -427,6 +511,13 @@ test('Create exposes the existing Bad Gateway reason for malformed host-list rep
     reply = () => Response.json(body, {status: 502});
     assert.equal(reply().statusText, '');
     await assert.rejects(create(), {status: 502, code: 'http_502', message: 'Bad Gateway'});
+  }
+  for (const [body, contentType, statusText] of [
+    ['<html>proxy error</html>', 'text/html', ''],
+    ['proxy error', 'text/plain', 'Upstream Unavailable'],
+  ]) {
+    reply = () => new Response(body, {status: 502, statusText, headers: {'content-type': contentType}});
+    await assert.rejects(create(), {status: 502, code: 'http_502', message: statusText || 'Bad Gateway'});
   }
   reply = () => Response.json({}, {status: 503, statusText: 'Service Unavailable'});
   await assert.rejects(create(), {status: 503, code: 'http_503', message: 'Service Unavailable'});
