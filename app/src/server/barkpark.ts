@@ -42,6 +42,8 @@ export class BarkparkError extends Error {
   }
 }
 
+export const BAD_GATEWAY = 'Bad Gateway'
+
 /** A refusal with Barkpark's error envelope. */
 export const barkparkRefused = (e: unknown): e is BarkparkError => e instanceof BarkparkError && !e.code.startsWith('http_')
 
@@ -114,7 +116,7 @@ export async function bp<T>(path: string, init: {method?: string; json?: unknown
     if (typeof code === 'string' && code.trim() && typeof message === 'string' && message.trim()) {
       throw new BarkparkError(res.status, code, message)
     }
-    throw new BarkparkError(res.status, 'http_' + res.status, res.statusText || `Barkpark answered ${res.status}`)
+    throw new BarkparkError(res.status, 'http_' + res.status, res.statusText || BAD_GATEWAY)
   }
   return body as T
 }

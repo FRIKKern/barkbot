@@ -15,8 +15,7 @@
 // A read that fails or does not answer is never a yes: the door answers as for a stranger's.
 // Known misses (accepted): after a restart, a kept:false conversation is not known until its record
 // is saved; a conversation on a computer that was revoked does not open (the list leaves it out).
-import {STATUS_CODES} from 'node:http'
-import {bp, conf, gone} from './barkpark'
+import {BAD_GATEWAY, bp, conf, gone} from './barkpark'
 import {NOT_OWN} from '../chat/notOwn'
 import {listIds, NO_MESSAGES, READ_CAP, readListed, trusted, type Listed} from './bots'
 
@@ -26,7 +25,7 @@ type RawHost = {id: string; name: string; online: boolean; enrolled: boolean; re
 /** The caller's own computers: enrolled and not revoked, as Barkpark lists them to the caller. */
 export async function ownHosts(): Promise<OwnComputer[]> {
   const answer = await bp<{hosts?: RawHost[]} | null>(`/w/${conf().workspace}/v1/chat-hosts`)
-  if (!Array.isArray(answer?.hosts)) throw new Error(STATUS_CODES[502])
+  if (!Array.isArray(answer?.hosts)) throw new Error(BAD_GATEWAY)
   return answer.hosts
     .filter((h) => h?.enrolled === true && h.revoked === false && typeof h.id === 'string' && typeof h.name === 'string')
     .map((h) => ({id: h.id, name: h.name, online: h.online === true, lastSeenAt: typeof h.last_seen_at === 'string' ? h.last_seen_at : null}))

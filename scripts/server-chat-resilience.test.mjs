@@ -46,6 +46,7 @@ const {HOLD_MS, WAIT_MS, WRITE_MS, listIds, mainBotId, oneAtATime, sessionOf, se
 const {cut, ourFleet} = await import('../app/src/server/fleet.ts');
 const {madeHere, ownHosts, ourSessions, requireOwnSessionFn, requireOwnSessionRoute} = await import('../app/src/server/own-session.ts');
 const {loadTrace, replaySend, replayStream} = await import('../app/src/server/replay.ts');
+const {Route: {server: {handlers: fleetHandlers}}} = await import('../app/src/routes/api/chat.events.ts');
 const {Route: {server: {handlers: replayHandlers}}} = await import(replayRoute);
 const {answerApproval, answerQuestion, createBot, loadChat, sendMessage, startChat, uploadAttachment} = await import('../app/src/chat/api.ts');
 const {refusalReason, uploadFailure} = await import('../app/src/chat/composer-refusal.ts');
@@ -299,57 +300,104 @@ test('fleet needs fresh hosts for proven sessions and fresh preferences for reco
   assert.equal(await sent(claimed), 'id: 1\n\n', 'fresh preferences cannot replace expired hosts');
 });
 
-test('fleet delivers proven snapshot and state updates during a stalled preference refresh', async (t) => {
+test('fleet delivers proven snapshot and state updates and holds the reconnect cursor during a stalled preference refresh', async (t) => {
   const claimed = '00000000-0000-4000-8000-000000000009';
+  const otherBot = '00000000-0000-4000-8000-00000000000a';
+  const otherClaim = '00000000-0000-4000-8000-00000000000b';
   const refresh = Promise.withResolvers();
+  const details = Promise.withResolvers();
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+  const row = (session_id, agent_state) => ({session_id, agent_state});
+  const event = (kind, data, id) => `${id === undefined ? '' : `id: ${id}\n`}event: ${kind}\ndata: ${JSON.stringify(data)}\n\n`;
+  const snapshot = (sessions, id) => event('snapshot', {sessions}, id);
+  const frames = [
+    snapshot([row(SESSION, 'idle')], 1),
+    snapshot([row(claimed, 'working'), row(SESSION, 'working')], 2),
+    event('state', row(claimed, 'idle'), 3),
+    'id: 4\nevent: title\ndata: {}\n\n',
+    event('state', row(SESSION, 'blocked'), 5),
+    event('state', row(otherClaim, 'working'), 6),
+    event('state', row(SESSION, 'idle'), 7),
+  ];
+  const cursors = [];
   let now = 60_000;
   let stalledReads = 0;
+  let source;
   t.mock.method(Date, 'now', () => now);
-  chatUpstream(t, (path) => {
-    if (path.endsWith('/barkbot.bots')) return pref('barkbot.bots', {ids: now === 60_000 ? [] : [BOT]});
+  chatUpstream(t, (path, {headers}) => {
+    if (path === '/v1/chat/events') {
+      const cursor = headers['last-event-id'];
+      cursors.push(cursor);
+      const body = new ReadableStream({start(controller) {
+        source = controller;
+        if (cursor) source.enqueue(encoder.encode(frames.slice(Number(cursor)).join('')));
+      }});
+      return new Response(body, {headers: {'content-type': 'text/event-stream'}});
+    }
+    if (path.endsWith('/barkbot.bots')) return pref('barkbot.bots', {ids: now === 60_000 ? [] : [BOT, otherBot]});
     if (path.endsWith(BOT)) {
       stalledReads++;
       return refresh.promise.then(() => pref(`barkbot.bot.${BOT}`, bot(claimed)));
     }
+    if (path.endsWith(otherBot)) return pref(`barkbot.bot.${otherBot}`, {...bot(otherClaim), id: otherBot});
+    if (path.endsWith(otherClaim)) return details.promise.then(() => Response.json(session(otherClaim)));
     assert.ok(path.endsWith(claimed));
     return Response.json(session(claimed));
   });
   assert.equal(await knownSession(), true);
 
-  const encoder = new TextEncoder();
-  const decoder = new TextDecoder();
-  let source;
-  const input = new ReadableStream({start(controller) { source = controller; }});
-  const reader = ourFleet(input).getReader();
-  const push = (chunk) => source.enqueue(encoder.encode(chunk));
-  const read = async () => decoder.decode((await reader.read()).value);
-  const row = (session_id, agent_state) => ({session_id, agent_state});
-  const event = (kind, data, id) => `${id === undefined ? '' : `id: ${id}\n`}event: ${kind}\ndata: ${JSON.stringify(data)}\n\n`;
-  const snapshot = (sessions, id) => event('snapshot', {sessions}, id);
+  let lastEventId;
+  let reader;
+  const connect = async () => {
+    const request = new Request('https://barkbot.invalid/api/chat/events', {headers: lastEventId ? {'last-event-id': lastEventId} : {}});
+    const response = await fleetHandlers.GET({request});
+    assert.equal(response.status, 200);
+    reader = response.body.getReader();
+    assert.equal(await read(), 'retry: 1000\n\n');
+  };
+  const read = async () => {
+    const {done, value} = await reader.read();
+    if (done) return null;
+    const chunk = decoder.decode(value);
+    for (const line of chunk.split('\n')) if (line.startsWith('id: ')) lastEventId = line.slice(4);
+    return chunk;
+  };
+  const proven = [snapshot([row(SESSION, 'working')]), event('state', row(SESSION, 'blocked')), event('state', row(SESSION, 'idle'))];
+  const readProven = async () => Promise.race([(async () => [await read(), await read(), await read()])(), settle('preference still stalled')]);
 
   try {
-    push(snapshot([row(SESSION, 'idle')], 1));
-    assert.equal(await read(), snapshot([row(SESSION, 'idle')], 1));
+    await connect();
+    source.enqueue(encoder.encode(frames[0]));
+    assert.equal(await read(), frames[0]);
     await settle();
 
     now += 15_000;
-    push(snapshot([row(claimed, 'working'), row(SESSION, 'working')], 2));
-    push(event('state', row(claimed, 'idle'), 3) + event('state', row(SESSION, 'blocked'), 4));
-    const proven = (async () => [await read(), await read(), await read()])();
-    assert.deepEqual(await Promise.race([proven, settle('preference still stalled')]), [
-      snapshot([row(SESSION, 'working')], 2),
-      'id: 3\n\n',
-      event('state', row(SESSION, 'blocked'), 4),
-    ]);
+    source.enqueue(encoder.encode(frames.slice(1).join('')));
+    assert.deepEqual(await readProven(), proven);
+    assert.equal(lastEventId, '1');
+    assert.equal(stalledReads, 1);
+
+    await reader.cancel();
+    await connect();
+    assert.deepEqual(cursors, [undefined, '1']);
+    assert.deepEqual(await readProven(), proven);
+    assert.equal(lastEventId, '1');
     assert.equal(stalledReads, 1);
 
     source.close();
     refresh.resolve();
-    const caughtUp = (async () => [await read(), (await reader.read()).done])();
-    assert.deepEqual(await Promise.race([caughtUp, settle('deferred state missing')]), [event('state', row(claimed, 'idle')), true]);
+    assert.equal(await Promise.race([read(), settle('deferred state missing')]), event('state', row(claimed, 'idle'), 5));
+    assert.equal(lastEventId, '5');
+
+    details.resolve();
+    const caughtUp = (async () => [await read(), await read()])();
+    assert.deepEqual(await Promise.race([caughtUp, settle('deferred state missing')]), [event('state', row(otherClaim, 'working'), 7), null]);
+    assert.equal(lastEventId, '7');
   } finally {
     refresh.resolve();
-    await reader.cancel();
+    details.resolve();
+    await reader?.cancel();
   }
 });
 
@@ -365,13 +413,23 @@ test('fleet preserves frame boundaries across mixed line endings and drops broke
     'id: valid\nevent: snapshot\ndata: {"sessions":[]}\n\n');
 });
 
-test('Create exposes the existing Bad Gateway reason for a malformed host list', async (t) => {
+test('Create exposes the existing Bad Gateway reason for malformed host-list replies', async (t) => {
+  let reply;
   upstream(t, (path, {method}) => {
     assert.equal(method, 'GET');
     assert.ok(path.endsWith('/chat-hosts'));
-    return Response.json({hosts: {}});
+    return reply();
   });
-  await assert.rejects(createBot({data: {name: 'New Bot'}}), {message: 'Bad Gateway'});
+  const create = () => createBot({data: {name: 'New Bot'}});
+  reply = () => Response.json({hosts: {}});
+  await assert.rejects(create(), {message: 'Bad Gateway'});
+  for (const body of [{}, {error: {code: 502, message: []}}]) {
+    reply = () => Response.json(body, {status: 502});
+    assert.equal(reply().statusText, '');
+    await assert.rejects(create(), {status: 502, code: 'http_502', message: 'Bad Gateway'});
+  }
+  reply = () => Response.json({}, {status: 503, statusText: 'Service Unavailable'});
+  await assert.rejects(create(), {status: 503, code: 'http_503', message: 'Service Unavailable'});
 });
 
 test('Create keeps a record when a malformed list acknowledgment leaves the result unknown', async (t) => {
@@ -549,7 +607,7 @@ test('chat mutation handlers distinguish malformed acknowledgments, proxy refusa
   const approval = {data: {id: SESSION, requestId: 'r1', decision: 'allow'}};
   const upload = {data: {id: SESSION, data: 'aGk='}};
   response = () => Response.json({accepted: false}, {status: 202});
-  assert.deepEqual(await sendMessage(message), {unsure: 'Barkpark did not confirm message acceptance', again: 'safe', key: 'test-key'});
+  assert.deepEqual(await sendMessage(message), {unsure: 'Bad Gateway', again: 'safe', key: 'test-key'});
   response = () => new Response('Gateway page', {status: 404});
   assert.equal((await sendMessage(message)).again, 'safe');
   assert.ok('unsure' in await answerApproval(approval));

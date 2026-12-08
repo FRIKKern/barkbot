@@ -2,9 +2,8 @@
 // strips them from the browser bundle), so they may use server/barkpark.
 import {randomUUID} from 'node:crypto'
 import {readFileSync} from 'node:fs'
-import {STATUS_CODES} from 'node:http'
 import {createServerFn} from '@tanstack/react-start'
-import {bp, barkparkRefused, BarkparkError, gone, READ_MS} from '../server/barkpark'
+import {BAD_GATEWAY, bp, barkparkRefused, BarkparkError, gone, READ_MS} from '../server/barkpark'
 import {CREATE_UNSURE} from './create-unsure'
 import {isSessionId, madeHere, ourRef, ownHosts, requireOwnSessionFn} from '../server/own-session'
 import {addId, botFolder, dropBot, freshId, keyTaken, legacyName, listIds, mainBotId, NO_MESSAGES, oneAtATime, putBot, READ_CAP, readBot, readBots, readListed, removeId, sessionOf, setBotField, trusted, validColour, validName, validShape, write, type Bot, type OwnSession, type SessionCheck} from '../server/bots'
@@ -383,7 +382,6 @@ export const computerOnline = createServerFn({method: 'GET'})
  *  or answer of another shape) is refused with this plain line before anything reaches Barkpark: a
  *  number for a bot id once reached botFolder's toLowerCase and answered a bare 500. */
 const MALFORMED = 'This request was not in the shape BarkBot sends, so nothing was sent.'
-const BAD_GATEWAY = STATUS_CODES[502]
 const isStr = (v: unknown): v is string => typeof v === 'string'
 const isRef = (v: unknown): v is AttachmentRef => isStr(v) || (typeof v === 'object' && v !== null && isStr((v as {id?: unknown}).id) && isStr((v as {name?: unknown}).name))
 const isAnswers = (v: unknown): v is Record<string, string | string[]> =>
@@ -508,7 +506,7 @@ export const sendMessage = createServerFn({method: 'POST'})
       for (let tries = 1; ; tries++) {
         try {
           const reply = await bp<{accepted?: unknown} | null>(`/v1/chat/sessions/${encodeURIComponent(data.id)}/messages`, {method: 'POST', json, signal, ...(key ? {headers: {'idempotency-key': key}} : {}), answered: (res) => void (replay = res.headers.get('idempotency-replay') === 'true')})
-          if (reply?.accepted !== true) throw new Error('Barkpark did not confirm message acceptance')
+          if (reply?.accepted !== true) throw new Error(BAD_GATEWAY)
           break
         } catch (e) {
           if (!key || !(e instanceof BarkparkError)) throw e
