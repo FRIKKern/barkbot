@@ -380,7 +380,7 @@ function strings<T>(d: T, ...keys: (keyof T)[]): T {
 /** A new conversation on the bot's computer, kept in the bot's record so a reload opens it again.
  *  Claude starts in plan mode (the host's default). Only a record that is the caller's own, on that
  *  computer, whose session is none or gone, is written; a session Barkpark could not be asked about
- *  is kept. Once the conversation exists this never throws: `kept` is true only when the record was
+ *  is kept. Once Barkpark confirms this server made the conversation, `kept` is true only when the record was
  *  written. It is false when there is no such record (none, not the caller's, another computer),
  *  when the record already names a conversation (another tab saved one), or when a read or the
  *  write failed: the page says so in one line. */
@@ -398,7 +398,8 @@ export const startChat = createServerFn({method: 'POST'})
     try {
       if (!(await ownHosts()).some((host) => host.id === data.hostId)) throw new Error(MALFORMED)
       const opened = await bp<RawSession | null>('/v1/chat/sessions', {method: 'POST', json: {provider: 'claude', execution_target: 'registered_host', execution_host_id: data.hostId, ...(folder ? {bot_folder: folder} : {})}, signal: AbortSignal.timeout(READ_MS)})
-      if (!opened || !isSessionId(opened.id) || opened.execution_target !== 'registered_host' || opened.execution_host_id !== data.hostId || typeof opened.inserted_at !== 'string' || !opened.inserted_at) {
+      // Prove and remember the maker before saving or returning the session, even if kept:false.
+      if (!opened || opened.execution_host_id !== data.hostId || typeof opened.inserted_at !== 'string' || !opened.inserted_at || !(await madeHere(opened))) {
         throw new Error('Barkpark did not return the new session')
       }
       s = opened
@@ -407,9 +408,6 @@ export const startChat = createServerFn({method: 'POST'})
       // Any other failure is said the same way, with Barkpark's own reason (a 502 alone read "Bad Gateway").
       throw new Error(`This message was not sent: Barkpark did not make its conversation (${(e as Error)?.message || String(e)}). Send it again.`)
     }
-    // Made here: its doors open for this server even if the bot record below is not saved
-    // (kept:false), when Barkpark's answer names this server's token its maker.
-    await madeHere(s)
     let kept = false
     try {
       kept = await oneAtATime(data.botId, async (write) => {
@@ -553,6 +551,7 @@ export const uploadAttachment = createServerFn({method: 'POST'})
 
 /** How long an answer waits for Barkpark: 15 s. An answer is passed on at once, never a turn. */
 const ANSWER_MS = 15_000
+const ANSWER_UNSURE = `Barkpark did not answer within ${ANSWER_MS / 1000} s`
 
 /** Posts an answer to the bot. Only Barkpark's 4xx is a sure no, and it is thrown; anything else (a
  *  gateway's 502 or 504, a 5xx, no answer) may come after Barkpark passed the answer on, so it is
@@ -562,12 +561,12 @@ const ANSWER_MS = 15_000
 async function answerOnce(path: string, json: unknown): Promise<{answered: true} | {unsure: string}> {
   try {
     await bp(path, {method: 'POST', json, signal: AbortSignal.timeout(ANSWER_MS), answered: (res) => {
-      if (res.ok && res.status !== 204) throw new Error('Barkpark did not confirm the answer')
+      if (res.ok && res.status !== 204) throw new Error(ANSWER_UNSURE)
     }})
     return {answered: true}
   } catch (e) {
     if (barkparkRefused(e) && e.status >= 400 && e.status < 500 && e.status !== 408) throw e
-    if ((e as Error)?.name === 'TimeoutError') return {unsure: `Barkpark did not answer within ${ANSWER_MS / 1000} s`}
+    if ((e as Error)?.name === 'TimeoutError') return {unsure: ANSWER_UNSURE}
     return {unsure: e instanceof Error ? e.message : String(e)}
   }
 }

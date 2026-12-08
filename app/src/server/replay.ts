@@ -138,8 +138,9 @@ export function replayStream(id: string, request: Request, cursor: string | null
   })
 }
 
-export async function replaySend(run: string | null): Promise<Response> {
+export async function replaySend(trace: string, run: string | null): Promise<Response> {
   const r = run ? runs.get(run) : undefined
+  if (r && r.trace !== trace) return new Response('no such run', {status: 404})
   if (r?.sent) return new Response('this run already sent', {status: 409})
   if (!r?.streams.size) return new Response('no stream open for this run', {status: 409})
   r.sent = true

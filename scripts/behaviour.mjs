@@ -3074,16 +3074,16 @@ else {
       check(`not saved (${what}): one line says so; the first message goes once to the new conversation; the next send goes there too, no second create; the record is not written`, NOT_KEPT.test(lineNow ?? '') && r.made.length === 1 && JSON.stringify(firstTo) === JSON.stringify([r.made[0]]) && sentFirst === `first ${what}` && box1 === '' && JSON.stringify(nextTo) === JSON.stringify([r.made[0]]) && newMade === 0 && recOk(stub.prefs.get(KEYP)), d);
       await clearPrompt(); stub.hosts = host(true);
     }
-    // Barkpark's answer to the new conversation names another maker (created_by not this server's
-    // token; task-7baccaa5734a64bd): it is not taken as made here, so with its record not saved no
-    // message goes to it. The 'write fails' case above is the control: there the first message does.
+    // A create answer naming another maker (created_by; task-7baccaa5734a64bd) cannot be saved
+    // to an otherwise writable record. The 'hello pia' case above is the control.
     {
-      const t0 = stub.to.length; stub.madeBy = 'api_token:tok-mate';
-      const r = await firstMessage('first not ours', () => { stub.fail.set(`PATCH ${KEYP}`, 500); });
-      stub.madeBy = null; stub.fail.clear();
-      await until(() => stub.to.length > t0, 12000, 'a message to it').catch(() => {});
-      const d = { ...r, to: stub.to.slice(t0), recNow: stub.prefs.get(KEYP) ?? null };
-      check("the create answer names another maker and the record is not saved: no message goes to that conversation (control: it was made)", r.made.length === 1 && !d.to.includes(r.made[0]) && d.recNow?.session_id === null, d);
+      const t0 = stub.to.length;
+      const r = await firstMessage('first not ours', () => { stub.madeBy = 'api_token:tok-mate'; });
+      stub.madeBy = null;
+      const refused = /Barkpark did not return the new session/;
+      await until(async () => stub.to.length > t0 || refused.test(await refusedLine() ?? ''), 12000, 'the create refusal or a message').catch(() => {});
+      const d = { ...r, refused: await refusedLine(), to: stub.to.slice(t0), recNow: stub.prefs.get(KEYP) ?? null };
+      check("the create answer names another maker: the send is refused, the record stays empty, and no message goes to that conversation", r.made.length === 1 && refused.test(d.refused ?? '') && !d.to.includes(r.made[0]) && d.recNow?.session_id === null, d);
       await clearPrompt();
     }
     // Control (task-7baccaa5734a64bd): strict is for adopting and making only, never for what is

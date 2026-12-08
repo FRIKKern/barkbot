@@ -83,13 +83,14 @@ export async function ourRef(): Promise<string | null> {
 
 /** A conversation this server just made (startChat), saved to its bot or not, as Barkpark's own
  *  create answer shows it: its computer is known without another read. Only one whose created_by
- *  is this server's token (ourRef) is kept; never throws. */
-export async function madeHere(s: {id: string; execution_target?: unknown; execution_host_id?: unknown; created_by?: unknown}) {
-  if (!isSessionId(s?.id) || s.execution_target !== 'registered_host' || typeof s.execution_host_id !== 'string' || !s.execution_host_id) return
+ *  is this server's token (ourRef) is kept and returns true. */
+export async function madeHere(s: {id: string; execution_target?: unknown; execution_host_id?: unknown; created_by?: unknown}): Promise<boolean> {
+  if (!isSessionId(s?.id) || s.execution_target !== 'registered_host' || typeof s.execution_host_id !== 'string' || !s.execution_host_id) return false
   const ours = await ourRef()
-  if (ours === null || s.created_by !== ours) return
+  if (ours === null || s.created_by !== ours) return false
   keep(runsOn, s.id, s.execution_host_id)
   keep(known, s.id, s.execution_host_id)
+  return true
 }
 
 /** The computer an active registered-host session runs on, or null when it cannot be matched. */

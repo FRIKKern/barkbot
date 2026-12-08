@@ -8,6 +8,7 @@ import test from 'node:test';
 
 // Run the real TS modules and handler bodies without Start's Vite transform or a browser.
 const source = new URL('../app/src/', import.meta.url).href;
+const replayRoute = source + 'routes/api/gate-b.$trace.ts';
 const start = `export function createServerFn() {
   return { validator: validate => ({ handler: handle => ({data}) => handle({data: validate(data)}) }) }
 }`;
@@ -15,6 +16,7 @@ registerHooks({
   resolve(specifier, context, next) {
     if (specifier === '@tanstack/react-start/server-only') return next('data:text/javascript,', context);
     if (specifier === '@tanstack/react-start') return next(`data:text/javascript,${encodeURIComponent(start)}`, context);
+    if (specifier === '@tanstack/react-router') return next('data:text/javascript,export const createFileRoute = () => options => options', context);
     if (context.parentURL?.startsWith(source) && specifier.startsWith('.') && !specifier.endsWith('.ts')) {
       return next(`${specifier}.ts`, context);
     }
@@ -22,7 +24,8 @@ registerHooks({
   },
   load(url, context, next) {
     if (url.startsWith(source) && url.endsWith('.ts')) {
-      const code = readFileSync(new URL(url), 'utf8');
+      let code = readFileSync(new URL(url), 'utf8');
+      if (url === replayRoute) code = code.replaceAll('import.meta.env.DEV', 'true');
       return {format: 'module', shortCircuit: true, source: stripTypeScriptTypes(code, {mode: 'transform'})};
     }
     return next(url, context);
@@ -43,7 +46,8 @@ const {HOLD_MS, WAIT_MS, WRITE_MS, listIds, oneAtATime, sessionOf, setBotField, 
 const {cut, ourFleet} = await import('../app/src/server/fleet.ts');
 const {madeHere, ownHosts, ourSessions, requireOwnSessionFn, requireOwnSessionRoute} = await import('../app/src/server/own-session.ts');
 const {loadTrace, replaySend, replayStream} = await import('../app/src/server/replay.ts');
-const {answerApproval, createBot, sendMessage, startChat, uploadAttachment} = await import('../app/src/chat/api.ts');
+const {Route: {server: {handlers: replayHandlers}}} = await import(replayRoute);
+const {answerApproval, answerQuestion, createBot, sendMessage, startChat, uploadAttachment} = await import('../app/src/chat/api.ts');
 const {CREATE_UNSURE} = await import('../app/src/chat/create-unsure.ts');
 const {NOT_OWN} = await import('../app/src/chat/notOwn.ts');
 const {filler, replayScript} = await import('../app/src/chat/turn.ts');
@@ -318,6 +322,37 @@ test('startChat refuses a foreign host and cannot save a mismatched create respo
   await assert.rejects(startChat({data: {botId: BOT, hostId: HOST.id}}), /did not return the new session/);
 });
 
+test('startChat saves and returns a session only when its creator is this server', async (t) => {
+  const key = `barkbot.bot.${BOT}`;
+  let record = bot(null);
+  let creator = 'api_token:other';
+  let writes = 0;
+  chatUpstream(t, (path, {method, body}) => {
+    if (path === '/v1/chat/sessions') {
+      assert.equal(method, 'POST');
+      return Response.json({...session(), created_by: creator}, {status: 201});
+    }
+    assert.ok(path.endsWith('/' + key));
+    if (method === 'GET') return pref(key, record);
+    assert.equal(method, 'PATCH');
+    assert.deepEqual(JSON.parse(body), {op: 'set', field: 'session_id', item: SESSION});
+    writes++;
+    record = bot();
+    return pref(key, record);
+  });
+  const start = () => startChat({data: {botId: BOT, hostId: HOST.id}});
+  await assert.rejects(start(), /did not return the new session/);
+  creator = null;
+  await assert.rejects(start(), /did not return the new session/);
+  assert.equal(writes, 0);
+  assert.equal(record.session_id, null);
+
+  creator = 'api_token:fixture';
+  assert.deepEqual(await start(), {sessionId: SESSION, startedAt: recordedAt, kept: true});
+  assert.equal(writes, 1);
+  assert.equal(record.session_id, SESSION);
+});
+
 test('chat mutation handlers distinguish malformed acknowledgments, proxy refusals, and valid replies', async (t) => {
   let response;
   chatUpstream(t, (_, {method}) => {
@@ -366,6 +401,19 @@ test('a message with no acknowledgment by the deadline stays uncertain', async (
   assert.deepEqual(await sending, {unsure: reason.message, again: 'look', key: 'test-key'});
 });
 
+test('unconfirmed approvals and choices reuse the existing unsure copy', async (t) => {
+  chatUpstream(t, (path, {method}) => {
+    assert.match(path, /\/(approval|answer)$/);
+    assert.equal(method, 'POST');
+    return Response.json({accepted: true}, {status: 202});
+  });
+  await knownSession();
+  const ask = {id: SESSION, requestId: 'r1'};
+  const existing = {unsure: 'Barkpark did not answer within 15 s'};
+  assert.deepEqual(await answerApproval({data: {...ask, decision: 'allow'}}), existing);
+  assert.deepEqual(await answerQuestion({data: {...ask, answers: {q: 'a'}}}), existing);
+});
+
 test('turn timing emits initial typing at the first turn tick in both replay shapes', () => {
   const moments = [{kind: 'user', t: 2, len: 4}, {kind: 'label:status', t: 4, text: 'Thinking'},
     {kind: 'working', t: 10}, {kind: 'label:typing', t: 10}, {kind: 'assistant', t: 120, len: 13}];
@@ -379,7 +427,7 @@ test('turn timing emits initial typing at the first turn tick in both replay sha
   assert.equal(filler(NaN), '');
 });
 
-test('replay reconnects see only committed rows with stable ids and timestamps', async (t) => {
+function replayFixture(t) {
   t.mock.timers.enable({apis: ['setTimeout']});
   const root = mkdtempSync(join(tmpdir(), 'barkbot-replay-'));
   t.after(() => rmSync(root, {force: true, recursive: true}));
@@ -393,6 +441,34 @@ test('replay reconnects see only committed rows with stable ids and timestamps',
   ]};
   writeFileSync(join(root, 'traces', 'test-trace.json'), JSON.stringify(trace));
   writeFileSync(join(root, 'traces', 'broken.json'), '{}');
+  return trace;
+}
+
+test('a replay POST under another trace leaves the turn available to its own trace', async (t) => {
+  const trace = replayFixture(t);
+  const run = 'trace-binding-run';
+  const wrongTrace = 'wrong-trace';
+  const call = (method, id, suffix = '') => replayHandlers[method]({
+    request: new Request(`http://replay.invalid/api/gate-b/${id}?run=${run}${suffix}`, {method}),
+    params: {trace: id},
+  });
+  const stream = call('GET', trace.id);
+  assert.equal(stream.status, 200);
+  t.after(() => stream.body.cancel());
+  const wrong = call('POST', wrongTrace);
+  t.mock.timers.tick(10);
+  assert.equal((await wrong).status, 404);
+  assert.equal((await replaySend(wrongTrace, run)).status, 404);
+  assert.deepEqual(await call('GET', trace.id, '&status').json(), {connects: 1, rows: 0, sent: false});
+
+  const same = call('POST', trace.id);
+  t.mock.timers.tick(10);
+  assert.deepEqual(await (await same).json(), {accepted: true});
+  assert.equal((await call('POST', trace.id)).status, 409);
+});
+
+test('replay reconnects see only committed rows with stable ids and timestamps', async (t) => {
+  const trace = replayFixture(t);
   assert.equal(loadTrace('broken'), null);
   const run = 'test-run-1';
   const url = `http://replay.invalid/?run=${run}`;
@@ -401,10 +477,10 @@ test('replay reconnects see only committed rows with stable ids and timestamps',
   const next = async (reader) => decode.decode((await reader.read()).value);
   const open = (cursor = '0', signal) => replayStream(trace.id, request('', signal), cursor).body.getReader();
   const fleet = replayStream(trace.id, request('&fleet'), null).body.getReader();
-  assert.equal((await replaySend(run)).status, 409);
+  assert.equal((await replaySend(trace.id, run)).status, 409);
   const first = open();
   assert.match(await next(first), /^retry:/);
-  const sending = replaySend(run);
+  const sending = replaySend(trace.id, run);
   t.mock.timers.tick(10);
   assert.equal((await sending).status, 200);
 
