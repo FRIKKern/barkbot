@@ -299,6 +299,60 @@ test('fleet needs fresh hosts for proven sessions and fresh preferences for reco
   assert.equal(await sent(claimed), 'id: 1\n\n', 'fresh preferences cannot replace expired hosts');
 });
 
+test('fleet delivers proven snapshot and state updates during a stalled preference refresh', async (t) => {
+  const claimed = '00000000-0000-4000-8000-000000000009';
+  const refresh = Promise.withResolvers();
+  let now = 60_000;
+  let stalledReads = 0;
+  t.mock.method(Date, 'now', () => now);
+  chatUpstream(t, (path) => {
+    if (path.endsWith('/barkbot.bots')) return pref('barkbot.bots', {ids: now === 60_000 ? [] : [BOT]});
+    if (path.endsWith(BOT)) {
+      stalledReads++;
+      return refresh.promise.then(() => pref(`barkbot.bot.${BOT}`, bot(claimed)));
+    }
+    assert.ok(path.endsWith(claimed));
+    return Response.json(session(claimed));
+  });
+  assert.equal(await knownSession(), true);
+
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+  let source;
+  const input = new ReadableStream({start(controller) { source = controller; }});
+  const reader = ourFleet(input).getReader();
+  const push = (chunk) => source.enqueue(encoder.encode(chunk));
+  const read = async () => decoder.decode((await reader.read()).value);
+  const row = (session_id, agent_state) => ({session_id, agent_state});
+  const event = (kind, data, id) => `${id === undefined ? '' : `id: ${id}\n`}event: ${kind}\ndata: ${JSON.stringify(data)}\n\n`;
+  const snapshot = (sessions, id) => event('snapshot', {sessions}, id);
+
+  try {
+    push(snapshot([row(SESSION, 'idle')], 1));
+    assert.equal(await read(), snapshot([row(SESSION, 'idle')], 1));
+    await settle();
+
+    now += 15_000;
+    push(snapshot([row(claimed, 'working'), row(SESSION, 'working')], 2));
+    push(event('state', row(claimed, 'idle'), 3) + event('state', row(SESSION, 'blocked'), 4));
+    const proven = (async () => [await read(), await read(), await read()])();
+    assert.deepEqual(await Promise.race([proven, settle('preference still stalled')]), [
+      snapshot([row(SESSION, 'working')], 2),
+      'id: 3\n\n',
+      event('state', row(SESSION, 'blocked'), 4),
+    ]);
+    assert.equal(stalledReads, 1);
+
+    source.close();
+    refresh.resolve();
+    const caughtUp = (async () => [await read(), (await reader.read()).done])();
+    assert.deepEqual(await Promise.race([caughtUp, settle('deferred state missing')]), [event('state', row(claimed, 'idle')), true]);
+  } finally {
+    refresh.resolve();
+    await reader.cancel();
+  }
+});
+
 test('fleet preserves frame boundaries across mixed line endings and drops broken snapshots', async () => {
   const chunks = ['id: 1\r', '\nevent: snapshot\rdata: {}\r', '\rid: 2\r', '\n: ping\r\n', '\r', '\nid: invalid\0\nid: 3\nevent: unknown\n\n'];
   const encoder = new TextEncoder();
@@ -309,6 +363,15 @@ test('fleet preserves frame boundaries across mixed line endings and drops broke
   assert.equal(await new Response(ourFleet(stream)).text(), 'id: 1\n\n: keepalive\n\nid: 3\n\n');
   assert.equal(await cut('id: valid\nid: bad\0\nevent: snapshot\ndata: {"sessions":[]}', async () => false),
     'id: valid\nevent: snapshot\ndata: {"sessions":[]}\n\n');
+});
+
+test('Create exposes the existing Bad Gateway reason for a malformed host list', async (t) => {
+  upstream(t, (path, {method}) => {
+    assert.equal(method, 'GET');
+    assert.ok(path.endsWith('/chat-hosts'));
+    return Response.json({hosts: {}});
+  });
+  await assert.rejects(createBot({data: {name: 'New Bot'}}), {message: 'Bad Gateway'});
 });
 
 test('Create keeps a record when a malformed list acknowledgment leaves the result unknown', async (t) => {
@@ -391,22 +454,28 @@ test('the composer keeps its start refusal when the host preflight fails or the 
 
 test('Main Bot move-in only tries the older session after a conclusive read', async (t) => {
   const key = `barkbot.bot.${mainBotId(HOST.id)}`;
-  const detail = (s, fields = {}) => ({...s, created_by: 'api_token:fixture', bot_folder: null, ...fields});
-  for (const [i, [label, reply, useOlder]] of [
-    ['null detail', () => Response.json(null), false],
-    ['wrong session id', (s) => Response.json(detail(s, {id: ELSEWHERE})), false],
-    ['wrong host', (s) => Response.json(detail(s, {execution_host_id: 'another-host'})), false],
-    ['malformed folder', (s) => Response.json(detail(s, {bot_folder: {}})), false],
-    ['missing folder', (s) => Response.json(detail(s, {bot_folder: undefined})), false],
-    ['missing creator', (s) => Response.json(detail(s, {created_by: undefined})), false],
-    ['archived', (s) => Response.json(detail(s, {archived_at: recordedAt})), true],
-    ['has a bot folder', (s) => Response.json(detail(s, {bot_folder: 'bot-other'})), true],
-    ['legacy session with no creator', (s) => Response.json(detail(s, {created_by: null})), true],
-    ['gone', () => refuse(404, 'not_found'), true],
+  const detail = (s, fields = {}) => ({...s, created_by: 'api_token:fixture', bot_folder: null, archived_at: null, ...fields});
+  for (const [i, [label, reply, picked]] of [
+    ['null detail', () => Response.json(null), null],
+    ['wrong session id', (s) => Response.json(detail(s, {id: ELSEWHERE})), null],
+    ['wrong host', (s) => Response.json(detail(s, {execution_host_id: 'another-host'})), null],
+    ['malformed folder', (s) => Response.json(detail(s, {bot_folder: {}})), null],
+    ['missing folder', (s) => Response.json(detail(s, {bot_folder: undefined})), null],
+    ['missing creator', (s) => Response.json(detail(s, {created_by: undefined})), null],
+    ['missing archive field', (s) => Response.json(detail(s, {archived_at: undefined})), null],
+    ['unparseable archive timestamp', (s) => Response.json(detail(s, {archived_at: 'never'})), null],
+    ['date-only archive field', (s) => Response.json(detail(s, {archived_at: '2026-11-15'})), null],
+    ['impossible archive date', (s) => Response.json(detail(s, {archived_at: '2026-02-30T10:00:00Z'})), null],
+    ['explicitly active', (s) => Response.json(detail(s)), 'latest'],
+    ['archived', (s) => Response.json(detail(s, {archived_at: '2026-11-15T10:00:00.123456Z'})), 'older'],
+    ['has a bot folder', (s) => Response.json(detail(s, {bot_folder: 'bot-other'})), 'older'],
+    ['legacy session with no creator', (s) => Response.json(detail(s, {created_by: null})), 'older'],
+    ['gone', () => refuse(404, 'not_found'), 'older'],
   ].entries()) {
     await t.test(label, async (t) => {
-      const latest = {...session(`00000000-0000-4000-8000-0000000001a${i}`), inserted_at: '2026-11-15T11:00:00Z'};
-      const older = session(`00000000-0000-4000-8000-0000000001b${i}`);
+      const suffix = i.toString(16);
+      const latest = {...session(`00000000-0000-4000-8000-0000000001a${suffix}`), inserted_at: '2026-11-15T11:00:00Z'};
+      const older = session(`00000000-0000-4000-8000-0000000001b${suffix}`);
       const asked = [];
       let saved;
       chatUpstream(t, (path, {method, body}) => {
@@ -430,10 +499,10 @@ test('Main Bot move-in only tries the older session after a conclusive read', as
         return pref(prefKey, {ids: [JSON.parse(body).item]});
       });
       const chat = await loadChat({data: null});
-      const picked = useOlder ? older.id : null;
-      assert.equal(chat.sessionId, picked);
-      assert.equal(saved?.session_id, picked);
-      assert.deepEqual(asked, useOlder ? [latest.id, older.id] : [latest.id]);
+      const expected = picked ? {latest, older}[picked].id : null;
+      assert.equal(chat.sessionId, expected);
+      assert.equal(saved?.session_id, expected);
+      assert.deepEqual(asked, picked === 'older' ? [latest.id, older.id] : [latest.id]);
     });
   }
 });

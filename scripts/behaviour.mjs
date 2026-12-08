@@ -11,7 +11,7 @@
 // The app it starts talks to a stand-in Barkpark (below), never a real one.
 // Sources: traces/2026-11-09-rename.json, traces/2026-11-09-unread.json,
 // traces/2026-11-09-long-answer.json (all Grok 0.79.3).
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import { createServer as httpServer } from 'node:http';
 import { mkdirSync, rmSync, writeFileSync, existsSync, readFileSync, writeSync } from 'node:fs';
@@ -2510,6 +2510,12 @@ else {
   if (want('fleet-one-read')) await fleetOneRead({ check, precondition, base, stub, session: SESSION });
   if (want('fleet-cursor')) await fleetCursor({ check, precondition, base, stub, session: SESSION });
   if (want('own-session')) await ownFleet({ check, precondition, base, stub, session: SESSION, hostId: HOST_ID });
+  if (want('inline:server-chat-resilience')) {
+    const cases = 'fleet delivers proven snapshot|Create exposes the existing Bad Gateway reason|Main Bot move-in only tries';
+    const run = spawnSync(process.execPath, ['--test', `--test-name-pattern=${cases}`, path('scripts', 'server-chat-resilience.test.mjs')], { encoding: 'utf8', timeout: 15000 });
+    const passed = run.stdout?.match(/^ok \d+ - /gm)?.length ?? 0;
+    check('fleet updates during stalled preference reads, Main Bot archive metadata, and New Bot refusal copy', run.status === 0 && passed === 3, { status: run.status, stdout: run.stdout, stderr: run.stderr, error: run.error?.message });
+  } // inline:server-chat-resilience
   await wait(10500);
   if (want('hosts-unread')) await hostsUnread({ check, ev, base, until, wait, stub, page });
   if (want('picture-viewer')) await retry(() => pictureTwice({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));

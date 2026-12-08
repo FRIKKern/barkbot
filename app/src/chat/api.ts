@@ -24,7 +24,16 @@ export type ChatBot = {id: string; name: string; main?: boolean; shape?: string;
 export type Chat = {bots: ChatBot[]; botId: string; bot: string; host: Host | null; sessionId: string | null; startedAt: string | null; notice: string | null; sessions: Record<string, string>; wants?: string}
 
 type RawSession = {id: string; execution_target: string; execution_host_id?: string | null; inserted_at: string; status: string; created_by?: string | null}
-type SessionDetails = RawSession & {bot_folder: string | null; created_by: string | null; archived_at?: string | null}
+type SessionDetails = RawSession & {bot_folder: string | null; created_by: string | null; archived_at: string | null}
+
+const ARCHIVE_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/
+function validArchivedAt(value: unknown): boolean {
+  if (value === null) return true
+  if (typeof value !== 'string' || !ARCHIVE_TIMESTAMP.test(value) || !Number.isFinite(Date.parse(value))) return false
+  // Date.parse normalizes impossible dates such as February 30.
+  const day = value.slice(0, 10)
+  return new Date(`${day}T00:00:00Z`).toISOString().startsWith(day)
+}
 
 // The computer new bots are made on and the page opens: the caller's own host enrolled under this
 // name (npm run host:enroll). Many bots can live on it.
@@ -80,10 +89,11 @@ async function folderless<S extends OwnSession>(onHost: S[], taken: Set<string |
       try {
         const read = await bp<SessionDetails | null>(`/v1/chat/sessions/${encodeURIComponent(s.id)}?since=${NO_MESSAGES}`)
         if (read?.id !== s.id || read.execution_target !== s.execution_target || read.execution_host_id !== s.execution_host_id ||
-          [read.archived_at ?? null, read.bot_folder, read.created_by].some((field) => field !== null && (typeof field !== 'string' || !field))) {
+          !validArchivedAt(read.archived_at) ||
+          [read.bot_folder, read.created_by].some((field) => field !== null && (typeof field !== 'string' || !field))) {
           throw new Error('Barkpark did not return matching conversation details')
         }
-        if (read.archived_at != null) continue
+        if (read.archived_at !== null) continue
         shown = {folder: read.bot_folder !== null, by: read.created_by}
         remember(s.id, shown)
       } catch (e) {

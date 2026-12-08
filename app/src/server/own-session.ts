@@ -15,6 +15,7 @@
 // A read that fails or does not answer is never a yes: the door answers as for a stranger's.
 // Known misses (accepted): after a restart, a kept:false conversation is not known until its record
 // is saved; a conversation on a computer that was revoked does not open (the list leaves it out).
+import {STATUS_CODES} from 'node:http'
 import {bp, conf, gone} from './barkpark'
 import {NOT_OWN} from '../chat/notOwn'
 import {listIds, NO_MESSAGES, READ_CAP, readListed, trusted, type Listed} from './bots'
@@ -25,7 +26,7 @@ type RawHost = {id: string; name: string; online: boolean; enrolled: boolean; re
 /** The caller's own computers: enrolled and not revoked, as Barkpark lists them to the caller. */
 export async function ownHosts(): Promise<OwnComputer[]> {
   const answer = await bp<{hosts?: RawHost[]} | null>(`/w/${conf().workspace}/v1/chat-hosts`)
-  if (!Array.isArray(answer?.hosts)) throw new Error('Barkpark did not return a host list')
+  if (!Array.isArray(answer?.hosts)) throw new Error(STATUS_CODES[502])
   return answer.hosts
     .filter((h) => h?.enrolled === true && h.revoked === false && typeof h.id === 'string' && typeof h.name === 'string')
     .map((h) => ({id: h.id, name: h.name, online: h.online === true, lastSeenAt: typeof h.last_seen_at === 'string' ? h.last_seen_at : null}))
@@ -138,10 +139,12 @@ async function inRecord(id: string, host: string, hosts: OwnComputer[]): Promise
  *  by, so a conversation saved later is heard, and a revoked computer's stop going out on an open
  *  stream within 10 s (rev299 on #324). The host list and preferences refresh independently. Each
  *  keeps its last good read for up to 15 s and retries a failure on the next frame. Proven sessions
- *  need the host list alone. A record claim also needs a recent complete preference read. */
+ *  need the host list alone. A record claim also needs a recent complete preference read. The
+ *  stream can defer checks that would wait on preferences or session details. */
 const REFRESH = 10_000
 const STALE = 15_000
-export function ourSessions(): (id: string) => Promise<boolean> {
+export type FleetCheck = () => Promise<boolean>
+export function ourSessions(): (id: string, defer?: (check: FleetCheck) => void) => Promise<boolean> {
   let hosts: OwnComputer[] = []
   let records: Listed[] = []
   let named = new Map<string, string>()
@@ -167,21 +170,29 @@ export function ourSessions(): (id: string) => Promise<boolean> {
   const currentHost = (id: string) => Date.now() - hostsAt < STALE && hosts.some((h) => h.id === id)
   const currentClaim = (id: string, host: string) => Date.now() - recordsAt < STALE && named.get(id) === host && currentHost(host)
 
-  return async (id) => {
+  return async (id, defer) => {
     if (!isSessionId(id)) return false
     const refreshingRecords = Date.now() - recordsAt >= REFRESH ? readRecords() : null
     if (Date.now() - hostsAt >= REFRESH) await readHosts()
     const proven = known.get(id)
     if (proven !== undefined) return currentHost(proven)
-    if (refreshingRecords) await refreshingRecords
+    const fromRecord = async () => {
+      if (refreshingRecords) await refreshingRecords
+      const claimed = named.get(id)
+      if (claimed === undefined || !currentClaim(id, claimed)) return false
+      try {
+        return (await hostOf(id)) === claimed && currentClaim(id, claimed)
+      } catch (e) {
+        console.warn(`barkbot: could not check a conversation for the fleet stream (${(e as Error).message})`)
+        return false
+      }
+    }
     const claimed = named.get(id)
-    if (claimed === undefined || !currentClaim(id, claimed)) return false
-    try {
-      return (await hostOf(id)) === claimed && currentClaim(id, claimed)
-    } catch (e) {
-      console.warn(`barkbot: could not check a conversation for the fleet stream (${(e as Error).message})`)
+    if (defer && (refreshingRecords || (claimed !== undefined && currentClaim(id, claimed) && !runsOn.has(id)))) {
+      defer(fromRecord)
       return false
     }
+    return fromRecord()
   }
 }
 
