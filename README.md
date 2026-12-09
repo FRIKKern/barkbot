@@ -43,9 +43,10 @@ Each slice runs through Barkpark to `claude -p` on the bot's computer. Three gat
 ## News
 
 <!-- news:start -->
-**Tuesday 8 December.** Six pull requests merged in BarkBot. The README shows how capture, chat and independent sign-off fit together. Startup keeps the cached host executable when an archive download fails, and enrollment and browser checks handle more failure cases. [The full day](docs/news/2026-12-08.md)
+**Tuesday 8 December.** Six pull requests merged in BarkBot. The README shows how capture, chat and independent sign-off fit together. Startup keeps the cached host executable when git archive fails in the local Barkpark checkout, and enrollment and browser checks handle more failure cases. [The full day](docs/news/2026-12-08.md)
 - **Getting started:** Find the quick start and the workflow illustration alongside light and dark artwork. ([#956](https://github.com/FRIKKern/barkbot/pull/956), [#957](https://github.com/FRIKKern/barkbot/pull/957))
 - **Startup and checks:** Keep the cached host executable, reject malformed enrollment records, and handle browser-check timeouts and cleanup. ([#958](https://github.com/FRIKKern/barkbot/pull/958), [#959](https://github.com/FRIKKern/barkbot/pull/959), [#960](https://github.com/FRIKKern/barkbot/pull/960))
+- **News:** Read Monday’s recap of long conversations and browser test deadlines. ([#962](https://github.com/FRIKKern/barkbot/pull/962))
 
 **Monday 7 December.** Four pull requests merged in BarkBot. Sending in a 2,000-row conversation now leaves distant rows out of layout until they near the view and reuses work in the Activity panel. The browser test runner reports a stalled operation after 30 seconds by default and cleans up its processes. [The full day](docs/news/2026-12-07.md)
 - **Long conversations:** Lay out distant rows near the view and cache the time and text used by Activity’s Turns card. ([#936](https://github.com/FRIKKern/barkbot/pull/936))
