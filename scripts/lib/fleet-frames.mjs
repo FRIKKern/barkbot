@@ -29,3 +29,15 @@ export async function fleetFrames({ check, stub, ev, open, base, until, wait, pa
   flip(otherSid, 'idle'); stub.fleet = 'idle';
   await until(async () => !(await labels()).includes(`${otherName}, Working`), 5000, `${otherName}'s Working to go`).catch(() => {});
 }
+
+// Read the initial snapshot once the stream has decided all its pending rows.
+export function fleetSnapshotRows(text) {
+  let rows = null;
+  for (const [, kind, data] of text.matchAll(/^event: (snapshot|state)\ndata: (.*)\n\n/gm)) {
+    const frame = JSON.parse(data);
+    if (kind === 'state') rows?.push(frame);
+    else if (frame.phase === 'partial') rows = frame.sessions;
+    else return frame.phase === 'complete' ? rows : frame.sessions;
+  }
+  return null;
+}

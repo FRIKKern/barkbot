@@ -6,6 +6,7 @@ const ROWS = 220;
 
 export async function farTranscriptJump({ check, precondition, ev, open, base, until, wait, stub, page }) {
   const saved = stub.rows;
+  let watchingWheel = false;
   const motion = (value) => page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
   const read = () => ev((target) => {
     const box = document.querySelector('.transcript');
@@ -71,20 +72,81 @@ export async function farTranscriptJump({ check, precondition, ev, open, base, u
     check('a smooth reveal also stays centered after the skipped neighbors lay out',
       smooth.focused && !smooth.skipped && Math.abs(smooth.center) <= 2, smooth);
 
-    await fresh();
-    const point = await ev(() => {
-      const { x, y, width, height } = document.querySelector('.transcript').getBoundingClientRect();
-      return { x: Math.round(x + width / 2), y: Math.round(y + height / 2) };
-    });
-    await reveal();
-    await until(async () => (await read()).gap > 100, 1500, 'the smooth reveal to start');
-    const moving = await read();
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', ...point, deltaX: 0, deltaY: 1200 });
-    await wait(1100);
-    const interrupted = await read();
-    check('a wheel toward the end during a reveal lets the reader scroll there',
-      moving.top < -500 && interrupted.top < -500 && interrupted.gap < moving.gap + 200, { moving, interrupted });
+    // A frame can finish while DevTools is delivering the wheel. Only retry missed setups.
+    let last;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await fresh();
+      // Move off the pinned end and let this setup scroll finish before starting the reveal.
+      const gap = await ev(() => new Promise((resolve) => {
+        const box = document.querySelector('.transcript');
+        box.addEventListener('scrollend', () => resolve(box.scrollHeight - box.scrollTop - box.clientHeight), { once: true });
+        box.scrollBy({ top: -2400, behavior: 'instant' });
+      }));
+      precondition('the reader is away from the pinned end', gap > 1000, { gap });
+      watchingWheel = true;
+      const moving = await ev((target) => new Promise((resolve) => {
+        const box = document.querySelector('.transcript');
+        const row = box.querySelector(`[data-key="seq-${target}"]`);
+        const nativeScrollTo = box.scrollTo;
+        let revealScroll, wheel;
+        const scrolls = [];
+        const sample = () => {
+          const b = box.getBoundingClientRect(), r = row.getBoundingClientRect();
+          const center = (r.top + r.bottom - b.top - b.bottom) / 2;
+          const position = box.scrollTop;
+          const inFlight = !!revealScroll && revealScroll.from - position > 100 && position > revealScroll.top + 1 && center < -2;
+          return { revealScroll, position, center, inFlight, point: { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) } };
+        };
+        const hearWheel = (event) => {
+          if (!event.isTrusted || !box.contains(event.target)) return;
+          wheel = event;
+          window.__revealWheel.arrival = sample();
+        };
+        // Sample before the browser applies the wheel's default scroll.
+        window.addEventListener('wheel', hearWheel, { capture: true, once: true, passive: false });
+        box.scrollTo = function (options) {
+          const call = { behavior: options.behavior, top: options.top, from: this.scrollTop };
+          if (call.behavior === 'smooth') revealScroll ??= call;
+          if (wheel?.eventPhase) scrolls.push(call);
+          return nativeScrollTo.call(this, options);
+        };
+        window.__revealWheel = { scrolls, cleanup: () => {
+          window.removeEventListener('wheel', hearWheel, true);
+          delete box.scrollTo;
+          delete window.__revealWheel;
+        } };
+
+        window.dispatchEvent(new CustomEvent('barkbot:reveal', { detail: `seq-${target}` }));
+        // Take the first frame with progress and size the wheel to reach the end from any frame.
+        const deadline = performance.now() + 1500;
+        const frame = () => {
+          const progress = sample();
+          if (!progress.inFlight && performance.now() < deadline) return requestAnimationFrame(frame);
+          resolve({ ...progress, deltaY: box.scrollHeight });
+        };
+        requestAnimationFrame(frame);
+      }), TARGET);
+      last = { moving };
+      if (!moving.inFlight) continue;
+      const wheel = { type: 'mouseWheel', deltaX: 0, deltaY: moving.deltaY, ...moving.point };
+      await page.send('Input.dispatchMouseEvent', wheel);
+      const arrival = await ev(() => new Promise((resolve) => requestAnimationFrame(() => resolve(window.__revealWheel.arrival))));
+      last = { moving, arrival };
+      if (!arrival?.inFlight) continue;
+      // Chrome can consume the first tick stopping an active scroll. Continue the gesture and
+      // count a cancellation only during the first tick's dispatch.
+      await page.send('Input.dispatchMouseEvent', wheel);
+      await wait(1100);
+      const interrupted = await read();
+      const scrolls = await ev(() => window.__revealWheel.scrolls);
+      const canceled = scrolls.some(({ behavior, from, top }) => behavior === 'instant' && Math.abs(from - top) < 1);
+      check('a wheel toward the end during a reveal lets the reader scroll there',
+        canceled && interrupted.focused && interrupted.center < -2 && interrupted.gap < 2, { moving, arrival, scrolls, interrupted });
+      return;
+    }
+    precondition('the first trusted wheel arrives during measurable reveal motion', false, last);
   } finally {
+    if (watchingWheel) await ev(() => window.__revealWheel?.cleanup()).catch(() => {});
     await motion('').catch(() => {});
     stub.rows = saved;
   }

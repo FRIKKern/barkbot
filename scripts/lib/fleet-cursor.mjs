@@ -2,6 +2,8 @@
 // Before, the whole frame, id and all, was dropped, so a reconnect resumed after our last frame and
 // Barkpark replayed every foreign frame since. Now it goes out as one `id:` line with no data: the
 // page's Last-Event-ID moves and nothing is dispatched. Control: our own next frame still arrives.
+import { fleetSnapshotRows } from './fleet-frames.mjs';
+
 export async function fleetCursor({ check, precondition, base, stub, session }) {
   const STRANGER = '00000000-0000-4000-8000-000000000177';
   const mine = stub.sessions.find((x) => x.id === session);
@@ -19,7 +21,7 @@ export async function fleetCursor({ check, precondition, base, stub, session }) 
         text += Buffer.from(x.value).toString();
       }
     };
-    await readUntil(() => /event: snapshot\ndata: .*\n\n/.test(text), 8000);
+    await readUntil(() => fleetSnapshotRows(text) !== null, 8000);
     at = text.length;
     const send = (s) => stub.fleets.forEach((res) => res.write(s));
     send(`id: 1:77\nevent: state\ndata: ${JSON.stringify({ session_id: STRANGER, agent_state: 'working', ts: null, title: null })}\n\n`);

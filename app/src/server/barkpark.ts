@@ -42,10 +42,15 @@ export class BarkparkError extends Error {
   }
 }
 
+export const BAD_GATEWAY = 'Bad Gateway'
+
+/** A refusal with Barkpark's error envelope. */
+export const barkparkRefused = (e: unknown): e is BarkparkError => e instanceof BarkparkError && !e.code.startsWith('http_')
+
 /** Barkpark's own 404 (its error envelope, e.g. not_found): the thing asked for is gone. A 404 whose
  *  body is not Barkpark's (a gateway's page, an empty or foreign JSON body: code http_404) proves
  *  nothing, so a caller that would write or answer 'gone' on a 404 asks this, not the status. */
-export const gone = (e: unknown): boolean => e instanceof BarkparkError && e.status === 404 && !e.code.startsWith('http_')
+export const gone = (e: unknown): boolean => barkparkRefused(e) && e.status === 404
 
 /** How long a read (a GET) waits for Barkpark, answer and body: 8 s. A read answers in well under
  *  0.3 s; a slow one under load can take a few seconds and is still an answer (behaviour's slow
@@ -62,45 +67,54 @@ export const gone = (e: unknown): boolean => e instanceof BarkparkError && e.sta
  *  and it holds only that picture. */
 export const READ_MS = 8000
 
-/** One JSON call. A refusal throws with Barkpark's own code and message (one whose body is not JSON,
- *  such as a gateway's HTML page, throws BarkparkError(status, 'http_<status>'), and an ok answer
- *  that is not JSON a plain Error, both saying 'Barkpark answered <status>…, not JSON'); a read past READ_MS throws a
- *  plain Error (not a BarkparkError: Barkpark did not answer); so does a connection that fails before
- *  any answer (refused, reset, DNS, closed mid-read): 'Barkpark could not be reached (<code>)'. */
+/** One JSON call. A refusal throws with Barkpark's own code and message when present. Other HTTP
+ *  failures throw BarkparkError(status, 'http_<status>') with the trimmed status text or 'Bad Gateway'.
+ *  A successful response with invalid JSON throws a plain Error saying 'Bad Gateway'. A bodyless
+ *  204 acknowledgment returns null.
+ *  A read past READ_MS throws a plain Error. A connection failure with a code (refused, reset,
+ *  DNS, closed mid-read) throws a plain Error saying 'Barkpark could not be reached (<code>)'. */
 export async function bp<T>(path: string, init: {method?: string; json?: unknown; unbounded?: boolean; signal?: AbortSignal; headers?: Record<string, string>; answered?: (res: Response) => void} = {}): Promise<T> {
   const c = conf()
   const method = init.method ?? 'GET'
-  const bounded = method === 'GET' && !init.unbounded
+  const deadline = method.toUpperCase() === 'GET' && !init.unbounded ? AbortSignal.timeout(READ_MS) : undefined
+  const signal = deadline && init.signal ? AbortSignal.any([deadline, init.signal]) : deadline ?? init.signal
   let text: string
   let res: Response
   try {
+    signal?.throwIfAborted()
     res = await fetch(c.url + path, {
       method,
       headers: {authorization: `Bearer ${c.token}`, accept: 'application/json', ...(init.json === undefined ? {} : {'content-type': 'application/json'}), ...init.headers},
       body: init.json === undefined ? undefined : JSON.stringify(init.json),
-      signal: bounded ? AbortSignal.timeout(READ_MS) : init.signal,
+      signal,
     })
     text = await res.text()
+    signal?.throwIfAborted()
   } catch (e) {
-    if (bounded && (e as Error)?.name === 'TimeoutError') throw new Error(`Barkpark did not answer a read within ${READ_MS / 1000} s`)
+    if (signal?.aborted) {
+      if (deadline?.aborted && signal.reason === deadline.reason) throw new Error(`Barkpark did not answer a read within ${READ_MS / 1000} s`)
+      throw signal.reason
+    }
     // undici's bare 'fetch failed' (or 'terminated' mid-read) carries the real cause: name it.
     const code = (e as {cause?: {code?: unknown}})?.cause?.code
-    if (e instanceof TypeError && typeof code === 'string' && !init.signal?.aborted) throw new Error(`Barkpark could not be reached (${code})`)
+    if (e instanceof TypeError && typeof code === 'string') throw new Error(`Barkpark could not be reached (${code})`)
     throw e
   }
   init.answered?.(res)
+  if (res.status === 204 && text === '') return null as T
   let body: ReturnType<typeof JSON.parse>
   try {
-    body = text ? JSON.parse(text) : null
+    body = JSON.parse(text)
   } catch {
-    // Not JSON: a proxy's or gateway's own page (an HTML 502, 504 or 404), never Barkpark's
-    // envelope. A refusal keeps its status, so a 404 still reads as gone and a 502 as lost; an ok
-    // answer that is not JSON is no answer to read. The page itself is never quoted.
-    const said = `Barkpark answered ${res.status}${res.statusText ? ' ' + res.statusText : ''}, not JSON`
-    if (!res.ok) throw new BarkparkError(res.status, 'http_' + res.status, said)
-    throw new Error(said)
+    if (res.ok) throw new Error(BAD_GATEWAY)
   }
-  if (!res.ok) throw new BarkparkError(res.status, body?.error?.code ?? 'http_' + res.status, body?.error?.message ?? res.statusText)
+  if (!res.ok) {
+    const {code, message} = body?.error ?? {}
+    if (typeof code === 'string' && code.trim() && typeof message === 'string' && message.trim()) {
+      throw new BarkparkError(res.status, code, message)
+    }
+    throw new BarkparkError(res.status, 'http_' + res.status, res.statusText.trim() || BAD_GATEWAY)
+  }
   return body as T
 }
 
@@ -113,14 +127,17 @@ export class StreamOpenTimeout extends Error {}
 export async function bpStream(path: string, signal: AbortSignal, lastEventId?: string | null): Promise<Response> {
   const c = conf()
   const late = new AbortController()
+  const opening = AbortSignal.any([signal, late.signal])
   const timer = setTimeout(() => late.abort(), READ_MS)
   try {
+    opening.throwIfAborted()
     return await fetch(c.url + path, {
       headers: {authorization: `Bearer ${c.token}`, accept: 'text/event-stream', ...(lastEventId ? {'last-event-id': lastEventId} : {})},
-      signal: AbortSignal.any([signal, late.signal]),
+      signal: opening,
     })
   } catch (e) {
-    if (late.signal.aborted && !signal.aborted) throw new StreamOpenTimeout(`Barkpark did not open the stream within ${READ_MS / 1000} s`)
+    if (late.signal.aborted && opening.reason === late.signal.reason) throw new StreamOpenTimeout(`Barkpark did not open the stream within ${READ_MS / 1000} s`)
+    if (opening.aborted) throw opening.reason
     throw e
   } finally {
     clearTimeout(timer)

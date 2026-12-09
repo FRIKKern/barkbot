@@ -2,7 +2,7 @@
 // (task-26a1a137b955ef3b): the routes under /api/chat/<session>/ and the server functions that send,
 // store or answer for a session. The owner's token can be a global admin, which opens ANY session
 // id, so an id a page sends is a claim. It passes only when both hold:
-//  (a) Barkpark shows it as a registered-host session on one of the caller's own enrolled,
+//  (a) Barkpark shows it as an active registered-host session on one of the caller's own enrolled,
 //      unrevoked computers (ownHosts), and
 //  (b) BarkBot itself knows it: a bot record names it, on that computer, or this server made it
 //      (startChat calls madeHere; that covers a conversation whose record was not saved, kept:false,
@@ -15,17 +15,20 @@
 // A read that fails or does not answer is never a yes: the door answers as for a stranger's.
 // Known misses (accepted): after a restart, a kept:false conversation is not known until its record
 // is saved; a conversation on a computer that was revoked does not open (the list leaves it out).
-import {bp, conf, BarkparkError} from './barkpark'
+import {BAD_GATEWAY, bp, conf, gone} from './barkpark'
 import {NOT_OWN} from '../chat/notOwn'
-import {listIds, NO_MESSAGES, READ_CAP, readListed, trusted} from './bots'
+import {listIds, NO_MESSAGES, READ_CAP, readListed, trusted, type Listed} from './bots'
 
 export type OwnComputer = {id: string; name: string; online: boolean; lastSeenAt: string | null}
 type RawHost = {id: string; name: string; online: boolean; enrolled: boolean; revoked: boolean; last_seen_at?: string | null}
 
 /** The caller's own computers: enrolled and not revoked, as Barkpark lists them to the caller. */
 export async function ownHosts(): Promise<OwnComputer[]> {
-  const {hosts} = await bp<{hosts: RawHost[]}>(`/w/${conf().workspace}/v1/chat-hosts`)
-  return hosts.filter((x) => x.enrolled && !x.revoked).map((h) => ({id: h.id, name: h.name, online: h.online, lastSeenAt: h.last_seen_at ?? null}))
+  const answer = await bp<{hosts?: RawHost[]} | null>(`/w/${conf().workspace}/v1/chat-hosts`)
+  if (!Array.isArray(answer?.hosts)) throw new Error(BAD_GATEWAY)
+  return answer.hosts
+    .filter((h) => h?.enrolled === true && h.revoked === false && typeof h.id === 'string' && typeof h.name === 'string')
+    .map((h) => ({id: h.id, name: h.name, online: h.online === true, lastSeenAt: typeof h.last_seen_at === 'string' ? h.last_seen_at : null}))
 }
 
 // The doors' read of our computers (ownSession): one read answers every door for up to 5 s, so a
@@ -45,16 +48,15 @@ function recentHosts(since = -Infinity): Promise<OwnComputer[]> {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export const isSessionId = (id: unknown): id is string => typeof id === 'string' && UUID.test(id)
 const KEEP = 1000
-// Session id → the computer it runs on. `runsOn`: what Barkpark showed (a session's target and host
-// are set when it is made and never change: session.ex casts them in create_changeset only).
-// `known`: (b) proven. Only yeses are kept; the oldest goes first past KEEP.
-const runsOn = new Map<string, string>()
+// Session id → the computer it runs on, with (b) proven. This remembers ownership only.
+// Archive status can change, so even a known session needs a fresh detail read.
 const known = new Map<string, string>()
-const keep = (m: Map<string, string>, id: string, host: string) => {
-  m.delete(id)
-  m.set(id, host)
-  if (m.size > KEEP) m.delete(m.keys().next().value as string)
+const remember = (id: string, host: string) => {
+  known.delete(id)
+  known.set(id, host)
+  if (known.size > KEEP) known.delete(known.keys().next().value as string)
 }
 
 // Who this server is to Barkpark: "api_token:" and its token's id, as Barkpark writes a session's
@@ -79,37 +81,54 @@ export async function ourRef(): Promise<string | null> {
 
 /** A conversation this server just made (startChat), saved to its bot or not, as Barkpark's own
  *  create answer shows it: its computer is known without another read. Only one whose created_by
- *  is this server's token (ourRef) is kept; never throws. */
-export async function madeHere(s: {id: string; execution_target?: unknown; execution_host_id?: unknown; created_by?: unknown}) {
-  if (s.execution_target !== 'registered_host' || typeof s.execution_host_id !== 'string') return
+ *  is this server's token (ourRef) is kept and returns true. */
+export async function madeHere(s: {id: string; execution_target?: unknown; execution_host_id?: unknown; created_by?: unknown; archived_at?: unknown}): Promise<boolean> {
+  if (!isSessionId(s?.id) || s.execution_target !== 'registered_host' || typeof s.execution_host_id !== 'string' || !s.execution_host_id || s.archived_at != null) return false
   const ours = await ourRef()
-  if (ours === null || s.created_by !== ours) return
-  keep(runsOn, s.id, s.execution_host_id)
-  keep(known, s.id, s.execution_host_id)
+  if (ours === null || s.created_by !== ours) return false
+  remember(s.id, s.execution_host_id)
+  return true
 }
 
-/** The computer a registered-host session runs on, or null: gone (404), managed, or not that id. */
-async function hostOf(id: string): Promise<string | null> {
-  const had = runsOn.get(id)
-  if (had) return had
-  let s: {id?: unknown; execution_target?: unknown; execution_host_id?: unknown}
+async function readSessionHost(id: string): Promise<string | null> {
+  let s: {id?: unknown; execution_target?: unknown; execution_host_id?: unknown; archived_at?: unknown} | null
   try {
     s = await bp(`/v1/chat/sessions/${encodeURIComponent(id)}?since=${NO_MESSAGES}`)
   } catch (e) {
-    if (e instanceof BarkparkError && e.status === 404) return null
-    throw e
+    if (!gone(e)) throw e
+    known.delete(id)
+    return null
   }
-  if (s.id !== id || s.execution_target !== 'registered_host' || typeof s.execution_host_id !== 'string') return null
-  keep(runsOn, id, s.execution_host_id)
+  if (s?.id !== id) return null
+  if (s.archived_at != null) {
+    known.delete(id)
+    return null
+  }
+  if (s.execution_target !== 'registered_host' || typeof s.execution_host_id !== 'string' || !s.execution_host_id) return null
   return s.execution_host_id
 }
 
-/** [session id, computer] for every session a bot record (as a load reads them) names on one of
- *  our computers. A record that could not be read names nothing; a failed list read throws. */
-async function namedByRecords(hosts: OwnComputer[]): Promise<[string, string][]> {
-  const named: [string, string][] = []
+// Concurrent callers can share a detail read. Reuse ends when the read settles, since the next
+// request may be for a session Barkpark archived in the meantime.
+const readingSessionHosts = new Map<string, Promise<string | null>>()
+function hostOf(id: string): Promise<string | null> {
+  const reading = readingSessionHosts.get(id)
+  if (reading) return reading
+  const read = readSessionHost(id).finally(() => { readingSessionHosts.delete(id) })
+  readingSessionHosts.set(id, read)
+  return read
+}
+
+async function listedRecords(): Promise<Listed[]> {
   const ids = (await listIds()) ?? []
-  for (const r of await readListed(ids.slice(0, READ_CAP))) {
+  return readListed(ids.slice(0, READ_CAP))
+}
+
+/** [session id, computer] for every session a bot record (as a load reads them) names on one of
+ *  our computers. A record that could not be read names nothing. */
+function namedByRecords(records: Listed[], hosts: OwnComputer[]): [string, string][] {
+  const named: [string, string][] = []
+  for (const r of records) {
     if (r.is !== 'there') continue
     const bot = trusted(r.id, r.raw, hosts)
     if (bot?.session_id) named.push([bot.session_id, bot.host_id])
@@ -119,7 +138,7 @@ async function namedByRecords(hosts: OwnComputer[]): Promise<[string, string][]>
 
 /** Whether one of the bot records names this session on this computer. */
 async function inRecord(id: string, host: string, hosts: OwnComputer[]): Promise<boolean> {
-  return (await namedByRecords(hosts)).some(([s, h]) => s === id && h === host)
+  return namedByRecords(await listedRecords(), hosts).some(([s, h]) => s === id && h === host)
 }
 
 /** For the fleet stream (server/fleet.ts), which takes no id but carries every session the token
@@ -127,40 +146,84 @@ async function inRecord(id: string, host: string, hosts: OwnComputer[]): Promise
  *  and this server made or proved it (madeHere, ownSession), or a bot record names it there. Our
  *  computers and the records are read when first asked and again on any frame once 10 s have gone
  *  by, so a conversation saved later is heard, and a revoked computer's stop going out on an open
- *  stream within 10 s (rev299 on #324). A read that fails keeps the last good one and is tried
- *  again on the next frame, so a turn's end that arrives meanwhile is not dropped; only a read that
- *  works replaces it. A kept read is used for at most STALE (10 s and one retry): past that, with every
- *  read failing, nothing is ours, so a computer revoked just before reads fail stops going out. */
+ *  stream within 10 s (rev299 on #324). The host list and preferences refresh independently. Each
+ *  keeps its last good read for up to 15 s and retries a failure on the next frame. Every session
+ *  needs a current detail read, which the stream can defer. A record claim also needs a recent
+ *  complete preference read, while proven sessions continue independently of preferences. */
+const REFRESH = 10_000
 const STALE = 15_000
-export function ourSessions(): (id: string) => Promise<boolean> {
+export type FleetCheck = {
+  verify: () => Promise<boolean>
+  ordered?: true
+  readonly preferenceRefresh?: Promise<void> | null
+}
+export function ourSessions(): (id: string, defer?: (check: FleetCheck) => void) => Promise<boolean> {
+  let hosts: OwnComputer[] = []
+  let records: Listed[] = []
   let named = new Map<string, string>()
-  let hosts = new Set<string>()
-  let at = -Infinity
-  let reading: Promise<void> | null = null
-  const read = () => (reading ??= (async () => {
-    try {
-      const own = await ownHosts()
-      const nextNamed = new Map(await namedByRecords(own))
-      hosts = new Set(own.map((h) => h.id))
-      named = nextNamed
-      at = Date.now()
-    } catch (e) {
-      console.warn(`barkbot: could not read your bots for the fleet stream (${(e as Error).message})`)
-    } finally {
-      reading = null
+  let hostsAt = -Infinity
+  let recordsAt = -Infinity
+  let readingHosts: Promise<void> | null = null
+  let readingRecords: Promise<void> | null = null
+  const readHosts = () => (readingHosts ??= ownHosts().then((own) => {
+    hosts = own
+    named = new Map(namedByRecords(records, hosts))
+    hostsAt = Date.now()
+  }).catch((e) => {
+    console.warn(`barkbot: could not read your computers for the fleet stream (${(e as Error).message})`)
+  }).finally(() => { readingHosts = null }))
+  const readRecords = () => (readingRecords ??= listedRecords().then((listed) => {
+    if (listed.some((r) => r.is === 'unread')) throw new Error('Barkpark did not return every bot preference')
+    records = listed
+    named = new Map(namedByRecords(records, hosts))
+    recordsAt = Date.now()
+  }).catch((e) => {
+    console.warn(`barkbot: could not read your bots for the fleet stream (${(e as Error).message})`)
+  }).finally(() => { readingRecords = null }))
+  const currentHost = (id: string) => Date.now() - hostsAt < STALE && hosts.some((h) => h.id === id)
+  const currentClaim = (id: string, host: string) => Date.now() - recordsAt < STALE && named.get(id) === host && currentHost(host)
+
+  return async (id, defer) => {
+    if (!isSessionId(id)) return false
+    const refreshingRecords = Date.now() - recordsAt >= REFRESH ? readRecords() : null
+    if (Date.now() - hostsAt >= REFRESH) await readHosts()
+    const matchesActiveHost = async (host: string) => {
+      try {
+        return (await hostOf(id)) === host && currentHost(host)
+      } catch (e) {
+        console.warn(`barkbot: could not check a conversation for the fleet stream (${(e as Error).message})`)
+        return false
+      }
     }
-  })())
-  return async (id) => {
-    if (Date.now() - at >= 10_000) await read()
-    if (Date.now() - at >= STALE) return false
-    const host = known.get(id) ?? named.get(id)
-    return host !== undefined && hosts.has(host)
+    const proven = known.get(id)
+    if (proven !== undefined) {
+      if (!currentHost(proven)) return false
+      const verify = async () => known.get(id) === proven && currentHost(proven) &&
+        await matchesActiveHost(proven) && known.get(id) === proven
+      if (!defer) return verify()
+      defer({verify, ordered: true})
+      return false
+    }
+    const verify = async () => {
+      const claimed = named.get(id)
+      return claimed !== undefined && currentClaim(id, claimed) && await matchesActiveHost(claimed) && currentClaim(id, claimed)
+    }
+    const claimed = named.get(id)
+    if (defer && (refreshingRecords || (claimed !== undefined && currentClaim(id, claimed)))) {
+      defer({
+        verify,
+        get preferenceRefresh() { return readingRecords === refreshingRecords ? refreshingRecords : null },
+      })
+      return false
+    }
+    if (refreshingRecords) await refreshingRecords
+    return verify()
   }
 }
 
 /** True only when the session is one of BarkBot's own, as above. Any failure: false. */
 async function ownSession(id: unknown): Promise<boolean> {
-  if (typeof id !== 'string' || !UUID.test(id)) return false
+  if (!isSessionId(id)) return false
   try {
     const asked = Date.now()
     const [kept, host] = await Promise.all([recentHosts(), hostOf(id)])
@@ -169,7 +232,7 @@ async function ownSession(id: unknown): Promise<boolean> {
     if (!hosts.some((h) => h.id === host)) return false
     if (known.get(id) === host) return true
     if (!(await inRecord(id, host, hosts))) return false
-    keep(known, id, host)
+    remember(id, host)
     return true
   } catch (e) {
     console.warn(`barkbot: could not check a conversation as one of your bots' (${(e as Error).message})`)

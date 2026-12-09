@@ -16,7 +16,7 @@
 // opens no conversation; the next message starts a fresh one and saves its id.
 // No token, credential or enrollment value is ever written in a pref.
 import {createHash} from 'node:crypto'
-import {bp, conf, BarkparkError, gone} from './barkpark'
+import {bp, conf, barkparkRefused, BarkparkError, gone} from './barkpark'
 import {colours, shapeRows} from '../components/overlays/data'
 
 export type Bot = {id: string; name: string; shape?: string; colour?: string; host_id: string; session_id: string | null; created_at: string}
@@ -30,6 +30,11 @@ export const botKey = (id: string) => `barkbot.bot.${id}`
 export const prefs = (key: string) => {
   const c = conf()
   return `/w/${c.workspace}/p/${c.project}/v1/prefs/${encodeURIComponent(c.dataset)}/${key}`
+}
+
+type Preference = {key?: unknown; dataset?: unknown; value?: unknown}
+function isPreference(answer: Preference | null, key: string): answer is Preference & {value: unknown} {
+  return !!answer && answer.key === key && answer.dataset === conf().dataset && Object.hasOwn(answer, 'value')
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
@@ -98,8 +103,8 @@ export const validColour = (v: unknown): v is string => typeof v === 'string' &&
  *  read, so it is never taken as "unset" and no default is saved over what is there. */
 async function read<T>(key: string): Promise<T | null> {
   const a = await bp<{key?: unknown; dataset?: unknown; value?: T | null} | null>(prefs(key))
-  if (!a || typeof a !== 'object' || a.key !== key || a.dataset !== conf().dataset || !('value' in a)) throw new Error(`Barkpark's answer for ${key} was not its preference`)
-  return a.value ?? null
+  if (!isPreference(a, key)) throw new Error(`Barkpark's answer for ${key} was not its preference`)
+  return a.value as T | null
 }
 
 /** How many records one page load reads. The rest stay in the list, untouched, and are not shown. */
@@ -108,7 +113,8 @@ export const READ_CAP = 50
 /** The ids in rail order, each once, or null when the store was never made. Throws if the read fails. */
 export async function listIds(): Promise<string[] | null> {
   const v = await read<{ids?: unknown}>(LIST_KEY)
-  if (!v || !Array.isArray(v.ids)) return null
+  if (v === null) return null
+  if (!Array.isArray(v.ids)) throw new Error(`Barkpark's answer for ${LIST_KEY} was not its preference`)
   return [...new Set(v.ids.filter((x): x is string => typeof x === 'string' && UUID.test(x)))]
 }
 
@@ -150,9 +156,16 @@ export const NO_MESSAGES = '9223372036854775807'
 export async function sessionOf(bot: Bot, listed: OwnSession[] = []): Promise<SessionCheck> {
   const sid = bot.session_id
   if (sid === null) return {is: 'none'}
-  const judge = (s: OwnSession & {archived_at?: string | null}): SessionCheck =>
-    s.id !== sid || s.execution_target !== 'registered_host' || s.execution_host_id !== bot.host_id ? {is: 'foreign'} : s.archived_at ? {is: 'none'} : {is: 'open', session: {id: s.id, execution_target: s.execution_target, execution_host_id: s.execution_host_id, inserted_at: s.inserted_at}}
-  const hit = listed.find((s) => s.id === sid)
+  const judge = (s: (OwnSession & {archived_at?: string | null}) | null): SessionCheck => {
+    if (typeof s?.id !== 'string' || typeof s.execution_target !== 'string') return {is: 'unsure'}
+    if (s.id !== sid || s.execution_target !== 'registered_host') return {is: 'foreign'}
+    if (s.execution_host_id === undefined) return {is: 'unsure'}
+    if (s.execution_host_id !== bot.host_id) return {is: 'foreign'}
+    if (s.archived_at != null) return typeof s.archived_at === 'string' && s.archived_at ? {is: 'none'} : {is: 'unsure'}
+    if (typeof s.inserted_at !== 'string' || !s.inserted_at) return {is: 'unsure'}
+    return {is: 'open', session: {id: s.id, execution_target: s.execution_target, execution_host_id: s.execution_host_id, inserted_at: s.inserted_at}}
+  }
+  const hit = listed.find((s) => s?.id === sid)
   if (hit) return judge(hit)
   try {
     return judge(await bp<OwnSession & {archived_at?: string | null}>(`/v1/chat/sessions/${encodeURIComponent(sid)}?since=${NO_MESSAGES}`))
@@ -227,17 +240,21 @@ const changing = new Map<string, Promise<void>>()
 /** `write` runs a change's write under WRITE_MS: its `signal` calls the write off at the bound. */
 export type Write = <W>(save: (signal: AbortSignal) => Promise<W>) => Promise<W>
 export const write: Write = (save) => bounded(save)
-function bounded<W>(save: (signal: AbortSignal) => Promise<W>, off?: AbortSignal): Promise<W> {
+async function bounded<W>(save: (signal: AbortSignal) => Promise<W>, off?: AbortSignal): Promise<W> {
   const stop = new AbortController()
   const timer = setTimeout(() => stop.abort(), WRITE_MS)
   const callOff = () => stop.abort()
   off?.addEventListener('abort', callOff)
   const called = new Promise<never>((_, no) => stop.signal.addEventListener('abort', () => no(new Error(off?.aborted ? ENDED : SLOW))))
-  called.catch(() => {}) // called off after the race settled: nobody waits on it then
-  return Promise.race([save(stop.signal), called]).finally(() => {
+  try {
+    return await Promise.race([called, Promise.resolve().then(() => {
+      stop.signal.throwIfAborted()
+      return save(stop.signal)
+    })])
+  } finally {
     clearTimeout(timer)
     off?.removeEventListener('abort', callOff)
-  })
+  }
 }
 export function oneAtATime<T>(id: string, change: (write: Write) => Promise<T>): Promise<T> {
   const before = changing.get(id) ?? Promise.resolve()
@@ -248,17 +265,19 @@ export function oneAtATime<T>(id: string, change: (write: Write) => Promise<T>):
       ok(true)
     })
   })
-  const run = turn.then((mine) => {
+  const run = turn.then(async (mine) => {
     if (!mine) throw new Error(BUSY)
     // This change's own write: refused once the change has ended; one on its way then is called off.
     const over = new AbortController()
     const own: Write = (save) => (over.signal.aborted ? Promise.reject(new Error(ENDED)) : bounded(save, over.signal))
     let timer: ReturnType<typeof setTimeout> | undefined
     const held = new Promise<never>((_, no) => (timer = setTimeout(() => no(new Error(HELD)), HOLD_MS)))
-    return Promise.race([change(own), held]).finally(() => {
+    try {
+      return await Promise.race([held, Promise.resolve().then(() => change(own))])
+    } finally {
       clearTimeout(timer)
       over.abort()
-    })
+    }
   })
   // The next change waits for this one to end, or, if this one gave up, for the one it waited on.
   const after = turn.then((mine) => (mine ? run.then(() => undefined, () => undefined) : before))
@@ -272,7 +291,7 @@ export function oneAtATime<T>(id: string, change: (write: Write) => Promise<T>):
 /** Create's line when Barkpark refused its write because the key already holds a record. */
 export const TAKEN = 'another bot was saved under its new id first, and nothing was written over it. Try again.'
 /** Barkpark refused a create (412): the key already holds a record, another tab's or device's. */
-export const keyTaken = (e: unknown): boolean => e instanceof BarkparkError && e.status === 412
+export const keyTaken = (e: unknown): boolean => barkparkRefused(e) && e.status === 412
 
 /** Makes a bot's own key, whole, and only while it is unset (If-None-Match: *, task-c1f9452e1b8216ee):
  *  a record another tab or device made after the caller read the key is never written over. Then
@@ -282,7 +301,12 @@ export async function putBot(bot: Bot, signal?: AbortSignal): Promise<void> {
   const {id, ...value} = bot
   signal?.throwIfAborted()
   try {
-    await bp(prefs(botKey(id)), {method: 'PUT', json: {value}, headers: {'if-none-match': '*'}, signal})
+    const key = botKey(id)
+    const answer = await bp<Preference | null>(prefs(key), {method: 'PUT', json: {value}, headers: {'if-none-match': '*'}, signal})
+    const saved = isPreference(answer, key) ? answer.value as Record<string, unknown> | null : null
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved) || !Object.entries(value).every(([field, item]) => saved[field] === item)) {
+      throw new Error(`Barkpark's answer for ${key} was not its preference`)
+    }
   } catch (e) {
     throw keyTaken(e) ? new BarkparkError(412, 'precondition_failed', TAKEN) : e
   }
@@ -297,8 +321,13 @@ export async function putBot(bot: Bot, signal?: AbortSignal): Promise<void> {
  *  still null (not kept). A half record left behind is never shown: it fails `trusted`. */
 export async function setBotField(id: string, field: 'name' | 'session_id' | 'shape' | 'colour', item: string, signal?: AbortSignal): Promise<Record<string, unknown> | null> {
   signal?.throwIfAborted()
-  const {value} = await bp<{value: Record<string, unknown> | null}>(prefs(botKey(id)), {method: 'PATCH', json: {op: 'set', field, item}, signal})
-  if (!value || (Object.keys(value).length === 1 && field in value)) {
+  const key = botKey(id)
+  const answer = await bp<Preference | null>(prefs(key), {method: 'PATCH', json: {op: 'set', field, item}, signal})
+  const value = isPreference(answer, key) ? answer.value as Record<string, unknown> | null : null
+  if (!value || typeof value !== 'object' || Array.isArray(value) || value[field] !== item) {
+    throw new Error(`Barkpark's answer for ${key} was not its preference`)
+  }
+  if (Object.keys(value).length === 1) {
     await bp(prefs(botKey(id)), {method: 'DELETE', signal}).catch((e) => console.warn(`barkbot: could not remove a half-made bot record (${(e as Error).message})`))
     return null
   }
@@ -306,19 +335,22 @@ export async function setBotField(id: string, field: 'name' | 'session_id' | 'sh
 }
 
 /** Removes a bot's own key: Create's clean-up when its list add failed, so nothing half-made stays. */
-export async function dropBot(id: string): Promise<void> {
-  if (UUID.test(id)) await bp(prefs(botKey(id)), {method: 'DELETE'})
+export async function dropBot(id: string, signal?: AbortSignal): Promise<void> {
+  if (UUID.test(id)) await bp(prefs(botKey(id)), {method: 'DELETE', signal})
 }
 
 /** Adds an id at the end of the list (idempotent: an id already there stays once). */
-export async function addId(id: string): Promise<void> {
-  await bp(prefs(LIST_KEY), {method: 'PATCH', json: {op: 'add', field: 'ids', item: id}})
+export async function addId(id: string, signal?: AbortSignal): Promise<void> {
+  const answer = await bp<(Preference & {value?: {ids?: unknown}}) | null>(prefs(LIST_KEY), {method: 'PATCH', json: {op: 'add', field: 'ids', item: id}, signal})
+  if (!isPreference(answer, LIST_KEY) || !Array.isArray(answer.value?.ids) || !answer.value.ids.includes(id)) {
+    throw new Error(`Barkpark's answer for ${LIST_KEY} was not its preference`)
+  }
 }
 
 /** Removes an id from the list (row-locked; an id not there is no change). Only for an id whose
  *  record is proven gone (readListed): a record is whole before its id is listed. */
-export async function removeId(id: string): Promise<void> {
-  await bp(prefs(LIST_KEY), {method: 'PATCH', json: {op: 'remove', field: 'ids', item: id}})
+export async function removeId(id: string, signal?: AbortSignal): Promise<void> {
+  await bp(prefs(LIST_KEY), {method: 'PATCH', json: {op: 'remove', field: 'ids', item: id}, signal})
 }
 
 /** A listed record as one read of it answered:
@@ -330,13 +362,12 @@ export type Listed = {id: string; is: 'gone'} | {id: string; is: 'there'; raw: u
 
 /** Each listed record, read once, all at once. */
 export function readListed(ids: string[]): Promise<Listed[]> {
-  const dataset = conf().dataset
   return Promise.all(
     ids.map(async (id): Promise<Listed> => {
       if (!UUID.test(id)) return {id, is: 'unread'}
       const key = botKey(id)
       const a = await bp<{key?: unknown; dataset?: unknown; value?: unknown} | null>(prefs(key)).catch(() => null)
-      if (!a || typeof a !== 'object' || a.key !== key || a.dataset !== dataset || !('value' in a)) return {id, is: 'unread'}
+      if (!isPreference(a, key)) return {id, is: 'unread'}
       return a.value === null ? {id, is: 'gone'} : {id, is: 'there', raw: a.value}
     }),
   )

@@ -6,6 +6,7 @@
 // when its text ends ("Typing…" while it is written); the line leaves once the turn ends.
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {answerApproval, answerQuestion, sendMessage, uploadAttachment, type AttachmentRef} from './api'
+import {uploadFailure} from './composer-refusal'
 import {NOT_OWN} from './notOwn'
 import type {ToolUse} from './turns'
 
@@ -761,7 +762,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
             try {
               r = await transport.upload(sessionId, o.data)
             } catch (err) {
-              refused = `${o.name} could not be stored, so nothing was sent: ${err instanceof Error ? err.message : String(err)}`
+              refused = uploadFailure(o.name, err)
               break
             }
             if ('refused' in r) {

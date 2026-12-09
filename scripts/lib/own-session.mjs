@@ -7,6 +7,7 @@
 // Main Bot's record, and `noteId` is stored for it.
 
 import { createHash } from 'node:crypto';
+import { fleetSnapshotRows } from './fleet-frames.mjs';
 
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -174,7 +175,7 @@ export async function ownFleet({ check, precondition, base, stub, session, hostI
         text += Buffer.from(x.value).toString();
       }
     };
-    await readUntil(() => /event: snapshot\ndata: .*\n\n/.test(text), 8000);
+    await readUntil(() => fleetSnapshotRows(text) !== null, 8000);
     const send = (s) => stub.fleets.forEach((res) => res.write(s));
     send(`id: 9:1\nevent: state\ndata: ${JSON.stringify({ session_id: MATE, agent_state: 'working', ts: null, title: null })}\n\n`);
     send(`event: title\ndata: ${JSON.stringify({ session_id: MATE, title: TITLE })}\n\n`);
@@ -199,7 +200,7 @@ export async function ownFleet({ check, precondition, base, stub, session, hostI
     for (let i = 0; i < 80 && stub.hostReads === h0; i++) await new Promise((ok) => setTimeout(ok, 100));
     stub.failHosts = false;
     send(`id: 9:8\nevent: state\ndata: ${JSON.stringify({ session_id: session, agent_state: 'idle', ts: null, title: null })}\n\n`);
-    await readUntil(() => text.includes('9:8'), 8000);
+    await readUntil(() => /^id: 9:8\n(?:.+\n)*\n/m.test(text.slice(atFail)), 8000);
     failedOnce = text.slice(atFail);
     // Our computer is revoked just after a good read (9:8), and from then on every read fails: the
     // kept read is not used past its bound, so 20 s on, our conversation no longer goes out.
@@ -224,11 +225,13 @@ export async function ownFleet({ check, precondition, base, stub, session, hostI
   } catch (e) { text += `\n[read failed: ${e}]`; } finally { ac.abort(); stub.hosts = hosts0; stub.failHosts = false; }
   stub.sessions = stub.sessions.filter((x) => x.id !== MATE); mine.title = t0; stub.fleet = f0;
   check("the fleet stream: a state that is not one of Barkpark's four words (an object carrying text, an unknown word) never goes out; idle after them does (control)", !/9:3\nevent/.test(odd) && !/9:4\nevent/.test(odd) && !odd.includes(ODD) && /id: 9:5\nevent: state\ndata: \{"session_id":"[^"]+","agent_state":"idle"\}\n\n/.test(odd), { odd: odd.slice(0, 400) });
-  check('the fleet stream: with the chat-hosts read failing once during a turn, the idle flip still reaches the page and the tile leaves Working', /id: 9:7\nevent: state\ndata: \{"session_id":"[^"]+","agent_state":"working"\}\n\n/.test(failedOnce) && /id: 9:8\nevent: state\ndata: \{"session_id":"[^"]+","agent_state":"idle"\}\n\n/.test(failedOnce), { failedOnce: failedOnce.slice(0, 400) });
+  const transitions = [...failedOnce.matchAll(/^event: state\ndata: (.*)\n\n/gm)].map(([, data]) => JSON.parse(data));
+  const failedCursor = [...failedOnce.matchAll(/^id: (.*)$/gm)].at(-1)?.[1];
+  check('the fleet stream: with the chat-hosts read failing once during a turn, Working then idle reach the page', transitions.length === 2 && transitions.every((row, i) => row.session_id === session && row.agent_state === ['working', 'idle'][i]), { transitions });
+  check('the fleet stream: after the failed chat-hosts read, the cursor catches up to the idle flip', failedCursor === '9:8', { failedCursor, failedOnce: failedOnce.slice(0, 400) });
   check('the fleet stream: with every read failing after our computer is revoked, an open stream stops naming our conversation within 20 s (a keepalive after its flip shows the flip was read)', stale.includes(': keepalive') && !/9:9\nevent/.test(stale) && !stale.includes(session), { stale: stale.slice(0, 300) });
   check('the fleet stream: once our computer is revoked, an open stream stops naming our conversation within 10 s (a keepalive after its flip shows the flip was read)', revoked.includes(': keepalive') && !/9:6\nevent/.test(revoked) && !revoked.includes(session), { revoked: revoked.slice(0, 300) });
-  const snap = /event: snapshot\ndata: (.*)\n/.exec(text)?.[1];
-  let entries = null; try { entries = JSON.parse(snap).sessions; } catch {}
+  const entries = fleetSnapshotRows(text);
   check("the fleet stream: a workspace-mate's conversation on our computer never goes out (no id, no state, no title), and no title or heartbeat frame does", !text.includes(MATE) && !text.includes(TITLE) && !/event: (title|heartbeat)/.test(text), { text: text.slice(0, 600) });
   check('the fleet stream, our own conversation (control): the snapshot has it as only {session_id, agent_state}, and its state flip goes out with its id; its title does not', Array.isArray(entries) && entries.some((x) => x.session_id === session && JSON.stringify(Object.keys(x)) === '["session_id","agent_state"]') && /id: 9:2\nevent: state\ndata: \{"session_id":"[^"]+","agent_state":"working"\}\n\n/.test(text) && !text.includes(OURS), { entries, text: text.slice(0, 600) });
 }

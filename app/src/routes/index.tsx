@@ -6,6 +6,7 @@ import {Away} from '../components/Away'
 import {ComposerSettings} from '../components/Viewer'
 import {Composer, placeholderFor, type ComposerStart, type Picture, type WaitingFile} from '../components/Composer'
 import {computerOnline, createBot, loadChat, renameBot, startChat, type Chat} from '../chat/api'
+import {refusalReason} from '../chat/composer-refusal'
 import {CreateRetry} from '../chat/create-unsure'
 import {saveLook} from '../chat/looks'
 import {lastMessage, plainLine} from '../chat/previews'
@@ -23,6 +24,7 @@ import {useKeptUnread} from '../chat/unread-kept'
 import {languageTags} from '../components/overlays/data'
 import {barkpark, besideOthers, SAFE_AGAIN, useConversation, type BotState, type Outgoing, type Transport} from '../chat/useConversation'
 import {useFleet} from '../chat/useFleet'
+import {endedFleetTurns} from '../chat/fleet-state'
 
 // The channel a Settings flip is posted on, so the other open tabs apply it too.
 const PREFS_CHANNEL = 'barkbot.settings'
@@ -173,11 +175,11 @@ export const Route = createFileRoute('/')({
       }
       for (let i = 0; i < PREVIEW_AT_ONCE; i++) void reader()
     }, [])
-    const wasWorking = useRef<string[]>([])
+    const wasWorking = useRef(new Map<string, string>())
     useEffect(() => {
-      for (const id of wasWorking.current) if (!working.includes(id) && of(id) === 'idle' && sessions[id]) void readPreview(id, sessions[id], id !== botId)
-      wasWorking.current = working
-    }, [working.join(' ')])
+      for (const [id, session] of endedFleetTurns(wasWorking.current, sessions, fleet)) void readPreview(id, session, id !== botId)
+      wasWorking.current = new Map(working.map((id) => [id, sessions[id]]))
+    }, [fleet, chat.bots, chat.sessions, opened])
     // A bot that starts waiting raises one desktop alert while BarkBot is away ('<bot> is waiting
     // for you', chat/notify.ts); a click opens that bot. It alerts again only after it stopped waiting.
     const wasWaiting = useRef<string[]>([])
@@ -194,7 +196,7 @@ export const Route = createFileRoute('/')({
       if (asked && chat.host && asked !== botId) navigate({to: '/', search: {bot: botId}, replace: true})
     }, [asked, botId])
     // Each bot with a conversation, as the fleet stream says now: the away card (Away.tsx) reads its flips.
-    const states = Object.fromEntries(chat.bots.filter((b) => sessions[b.id]).map((b) => [b.id, of(b.id)]))
+    const states = Object.fromEntries(chat.bots.filter((b) => sessions[b.id]).map((b) => [b.id, fleet(sessions[b.id], 'unknown')]))
     return (
       <>
         <Away bots={bots} states={states} open={botId} previews={previews} onOpen={(id) => void navigate({to: '/', search: {bot: id}})} />
@@ -531,7 +533,7 @@ function Home({chat, previews, previewTimes, state, working, waitingBots, unread
           const now = parkedMessage.current
           if (now) {
             setWaiting(null)
-            const why = (e as Error).message
+            const why = refusalReason(e)
             now(why)
             settle(why)
           }

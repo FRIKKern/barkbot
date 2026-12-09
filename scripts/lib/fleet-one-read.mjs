@@ -3,6 +3,8 @@
 // each reconnect, read the computers and every bot record again on its first frame. Now two streams
 // opened together read the bot list once between them, and a third opened 2 s later reads it not
 // at all. Run with the judge stale (no fleet frame judged for 10 s): it waits that out first.
+import { fleetSnapshotRows } from './fleet-frames.mjs';
+
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 export async function fleetOneRead({ check, precondition, base, stub, session }) {
@@ -15,7 +17,7 @@ export async function fleetOneRead({ check, precondition, base, stub, session })
     const r = await fetch(`${base}/api/chat/events`, { signal: ac.signal });
     const rd = r.body.getReader(); let text = '';
     const end = Date.now() + 8000;
-    while (!/event: snapshot\ndata: .*\n\n/.test(text) && Date.now() < end) {
+    while (fleetSnapshotRows(text) === null && Date.now() < end) {
       const x = await Promise.race([rd.read(), pause(end - Date.now()).then(() => ({ late: true }))]);
       if (x.late || x.done) break;
       text += Buffer.from(x.value).toString();
@@ -35,6 +37,6 @@ export async function fleetOneRead({ check, precondition, base, stub, session })
     third = listReads(r1);
   } catch (e) { texts.push(`[read failed: ${e}]`); } finally { acs.forEach((ac) => ac.abort()); stub.fleet = f0; }
   // Each stream's snapshot names our conversation, so each one was judged (no skip-pass).
-  const judged = texts.length === 3 && texts.every((t) => t.includes(session));
+  const judged = texts.length === 3 && texts.every((t) => fleetSnapshotRows(t)?.some((row) => row.session_id === session));
   check('two fleet streams opened together make one read of the bot list between them, and a third opened 2 s later makes none', judged && two === 1 && third === 0, { two, third, judged, texts: texts.map((t) => t.slice(0, 200)) });
 }

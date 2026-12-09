@@ -3,9 +3,9 @@
 import {randomUUID} from 'node:crypto'
 import {readFileSync} from 'node:fs'
 import {createServerFn} from '@tanstack/react-start'
-import {bp, BarkparkError, gone, READ_MS} from '../server/barkpark'
+import {BAD_GATEWAY, bp, barkparkRefused, BarkparkError, gone, READ_MS} from '../server/barkpark'
 import {CREATE_UNSURE} from './create-unsure'
-import {madeHere, ourRef, ownHosts, requireOwnSessionFn} from '../server/own-session'
+import {isSessionId, madeHere, ourRef, ownHosts, requireOwnSessionFn} from '../server/own-session'
 import {addId, botFolder, dropBot, freshId, keyTaken, legacyName, listIds, mainBotId, NO_MESSAGES, oneAtATime, putBot, READ_CAP, readBot, readBots, readListed, removeId, sessionOf, setBotField, trusted, validColour, validName, validShape, write, type Bot, type OwnSession, type SessionCheck} from '../server/bots'
 
 /** A computer the bot runs on. `lastSeenAt`: when Barkpark last heard from it (its last_seen_at,
@@ -23,6 +23,16 @@ export type ChatBot = {id: string; name: string; main?: boolean; shape?: string;
 export type Chat = {bots: ChatBot[]; botId: string; bot: string; host: Host | null; sessionId: string | null; startedAt: string | null; notice: string | null; sessions: Record<string, string>; wants?: string}
 
 type RawSession = {id: string; execution_target: string; execution_host_id?: string | null; inserted_at: string; status: string; created_by?: string | null}
+type SessionDetails = RawSession & {bot_folder: string | null; created_by: string | null; archived_at: string | null}
+
+const ARCHIVE_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/
+function validArchivedAt(value: unknown): boolean {
+  if (value === null) return true
+  if (typeof value !== 'string' || !ARCHIVE_TIMESTAMP.test(value) || !Number.isFinite(Date.parse(value))) return false
+  // Date.parse normalizes impossible dates such as February 30.
+  const day = value.slice(0, 10)
+  return new Date(`${day}T00:00:00Z`).toISOString().startsWith(day)
+}
 
 // The computer new bots are made on and the page opens: the caller's own host enrolled under this
 // name (npm run host:enroll). Many bots can live on it.
@@ -50,7 +60,7 @@ async function findHost(): Promise<Host | null> {
 // it is kept for the life of this server and not asked again (with no bot list and the saved name
 // unreadable, every load picks the Main Bot's conversation anew). A read that failed is never kept.
 // The oldest goes first past 500.
-type Shown = {folder: boolean; by: unknown}
+type Shown = {folder: boolean; by: string | null}
 const shownOnce = new Map<string, Shown>()
 const remember = (id: string, shown: Shown) => {
   shownOnce.delete(id)
@@ -64,10 +74,10 @@ const remember = (id: string, shown: Shown) => {
  *  saved it, and the Main Bot works in the computer's shared root, never in a bot's folder. One made
  *  by anyone else, a workspace-mate's token or a person, or with no maker (made before Barkpark kept
  *  one, #28693), is passed over. Barkpark's list carries neither field, so each one is read on its
- *  own, newest first, unless an earlier read already showed it (shownOnce). One that is gone (404) is
- *  passed over; a read that fails, or does not answer within READ_MS, is not "no folder", so none is
- *  picked, and none is when who we are cannot be read. */
-async function folderless<S extends {id: string}>(onHost: S[], taken: Set<string | null>): Promise<S | undefined> {
+ *  own, newest first, unless an earlier read already showed it (shownOnce). Gone (404) and archived
+ *  conversations are passed over. A failed, malformed or mismatched read ends the search, as does
+ *  a failure to read who we are. */
+async function folderless<S extends OwnSession>(onHost: S[], taken: Set<string | null>): Promise<S | undefined> {
   const candidates = onHost.filter((s) => !taken.has(s.id))
   if (candidates.length === 0) return undefined
   const ours = await ourRef()
@@ -76,8 +86,14 @@ async function folderless<S extends {id: string}>(onHost: S[], taken: Set<string
     let shown = shownOnce.get(s.id)
     if (!shown) {
       try {
-        const read = await bp<{bot_folder?: unknown; created_by?: unknown}>(`/v1/chat/sessions/${encodeURIComponent(s.id)}?since=${NO_MESSAGES}`)
-        shown = {folder: !(read.bot_folder === null || read.bot_folder === undefined), by: read.created_by ?? null}
+        const read = await bp<SessionDetails | null>(`/v1/chat/sessions/${encodeURIComponent(s.id)}?since=${NO_MESSAGES}`)
+        if (read?.id !== s.id || read.execution_target !== s.execution_target || read.execution_host_id !== s.execution_host_id ||
+          !validArchivedAt(read.archived_at) ||
+          [read.bot_folder, read.created_by].some((field) => field !== null && (typeof field !== 'string' || !field))) {
+          throw new Error('Barkpark did not return matching conversation details')
+        }
+        if (read.archived_at !== null) continue
+        shown = {folder: read.bot_folder !== null, by: read.created_by}
         remember(s.id, shown)
       } catch (e) {
         if (gone(e)) continue
@@ -93,8 +109,12 @@ async function folderless<S extends {id: string}>(onHost: S[], taken: Set<string
 // The caller's own computers (server/own-session.ts ownHosts) and sessions, as Barkpark lists them
 // to the caller: what a stored bot record is checked against (server/bots.ts trusted).
 async function ownSessions(): Promise<OwnSession[]> {
-  const {sessions} = await bp<{sessions: RawSession[]}>('/v1/chat/sessions')
-  return sessions.filter((s) => s.execution_target === 'registered_host')
+  const answer = await bp<{sessions?: RawSession[]} | null>('/v1/chat/sessions')
+  if (!Array.isArray(answer?.sessions) || answer.sessions.some((s) =>
+    typeof s?.execution_target !== 'string' ||
+    (s.execution_target === 'registered_host' && (!isSessionId(s.id) || typeof s.execution_host_id !== 'string' || typeof s.inserted_at !== 'string'))
+  )) throw new Error('Barkpark did not return a valid session list')
+  return answer.sessions.filter((s) => s.execution_target === 'registered_host')
 }
 
 // A preference that could not be read or saved is said in one plain line; the page goes on.
@@ -172,19 +192,19 @@ export const loadChat = createServerFn({method: 'GET'})
         const session = await sessionOf(bot, sessions)
         if (session.is !== 'foreign') {
           rail = [...rail, {bot, session}]
-          if (!(await got(addId(bot.id), 'add the Main Bot to the list')).ok) notice = NOT_SAVED
+          if (!(await got(write((signal) => addId(bot.id, signal)), 'add the Main Bot to the list')).ok) notice = NOT_SAVED
         }
       }
       if (!there.ok) notice = NOT_READ
       else if (kept) {
         // Made by a load whose list add failed.
         await keep(kept)
-      } else if (!there.v) {
+      } else if (there.v === null) {
         // Nothing half-made: the id joins the list only after its record is whole.
         // Another tab or device may make it after the read above: Barkpark then refuses the write
         // (putBot creates only an unset key), nothing is written over it, and the page says so.
         const moving = await withToday()
-        const failed = await putBot(moving.bot).then(() => null, (e: unknown) => e)
+        const failed = await write((signal) => putBot(moving.bot, signal)).then(() => null, (e: unknown) => e)
         if (failed) {
           if (!keyTaken(failed)) console.warn(`barkbot: could not save the Main Bot (${(failed as Error).message})`)
           // Its key, derived from the computer, was made meanwhile: another load of this user doing
@@ -197,7 +217,7 @@ export const loadChat = createServerFn({method: 'GET'})
           else notice = keyTaken(failed) ? MAIN_TAKEN : NOT_SAVED
         } else {
           rail = [...rail, moving]
-          if (!(await got(addId(main.id), 'add the Main Bot to the list')).ok) notice = NOT_SAVED
+          if (!(await got(write((signal) => addId(main.id, signal)), 'add the Main Bot to the list')).ok) notice = NOT_SAVED
         }
       }
       // A Main Bot key that is there but not well formed is never written over: in memory only.
@@ -222,7 +242,7 @@ export const loadChat = createServerFn({method: 'GET'})
 // tries take first. A line whose record is there, or could not be read, is dropped: the test hook
 // never writes over a record, listed or not.
 async function minter(): Promise<(i: number) => string> {
-  const file = import.meta.env.DEV ? process.env.BARKBOT_TEST_MINT_FILE : undefined
+  const file = import.meta.env?.DEV ? process.env.BARKBOT_TEST_MINT_FILE : undefined
   const given: string[] = []
   if (file) {
     let lines: string[] = []
@@ -246,7 +266,7 @@ async function roomFor(ids: string[]): Promise<string[]> {
   let recs = await readListed(now)
   const gone = recs.filter((r) => r.is === 'gone').map((r) => r.id)
   if (gone.length) {
-    for (const id of gone) await removeId(id).catch(() => { throw new Error('your bot list could not be tidied in Barkpark. Try again.') })
+    for (const id of gone) await write((signal) => removeId(id, signal)).catch(() => { throw new Error('your bot list could not be tidied in Barkpark. Try again.') })
     now = (await listIds().catch(() => { throw new Error('your bots could not be read from Barkpark. Try again.') })) ?? []
     if (now.length < READ_CAP) return now
     recs = await readListed(now) // the list changed meanwhile: what it holds now
@@ -276,7 +296,7 @@ async function roomFor(ids: string[]): Promise<string[]> {
 
 // A record write with no answer: Barkpark may have saved it, or may yet. Like a lost list add it
 // proves nothing, so Create answers `retry` with that bot's id, never "not made" (task-acd834992251353b).
-const lost = (e: unknown) => !(e instanceof BarkparkError) || [502, 503, 504].includes(e.status)
+const lost = (e: unknown) => !barkparkRefused(e) || [408, 502, 503, 504].includes(e.status)
 
 /** Create in the New Bot dialog: a new bot on the enrolled computer, with an empty conversation
  *  that Barkpark makes on its first message (startChat saves it), so a failed Create leaves no
@@ -302,6 +322,12 @@ export const createBot = createServerFn({method: 'POST'})
     let ids = await listIds().catch(() => {
       throw new Error('your bots could not be read from Barkpark. Try again.')
     })
+    if (retry && ids?.includes(retry)) {
+      const saved = await readBot(retry).catch(() => undefined)
+      if (saved === undefined) return {retry}
+      if (trusted(retry, saved, [host])) return {id: retry}
+      throw new Error(CREATE_UNSURE)
+    }
     if (ids && ids.length >= READ_CAP) ids = await roomFor(ids)
     // A retry finishes the bot whose record write got no answer, under that same id, if Create could
     // still take it (a v4 id whose folder no listed bot works in); only an id it cannot take is
@@ -311,7 +337,7 @@ export const createBot = createServerFn({method: 'POST'})
     const id = again ?? freshId(ids ?? [], host.id, await minter())
     if (!id) throw new Error('every id tried gave a folder one of your bots already works in. Try again.')
     const bot: Bot = {id, ...looks, host_id: host.id, session_id: null, created_at: new Date().toISOString()}
-    const failed = await putBot(bot).then(() => null, (e: unknown) => e)
+    const failed = await write((signal) => putBot(bot, signal)).then(() => null, (e: unknown) => e)
     if (failed) {
       // On a retry, a 412 on its own id is the first write, landed: that record, a whole bot on this
       // computer, is the bot (as it was saved then), and its id is added below. Never written over.
@@ -321,7 +347,7 @@ export const createBot = createServerFn({method: 'POST'})
       if (!landed) throw failed
     }
     try {
-      await addId(bot.id)
+      await write((signal) => addId(bot.id, signal))
     } catch (e) {
       // A failed add may still land. Read the list again: the id there means the bot is made. The
       // record is dropped only when Barkpark itself answered the add (its transaction is over) and
@@ -333,7 +359,7 @@ export const createBot = createServerFn({method: 'POST'})
       const now = await listIds().catch(() => undefined)
       if (now?.includes(bot.id)) return {id: bot.id}
       if (now === undefined || !answered) throw new Error(CREATE_UNSURE)
-      await dropBot(bot.id).catch(() => console.warn('barkbot: a bot record whose list add failed could not be removed'))
+      await write((signal) => dropBot(bot.id, signal)).catch(() => console.warn('barkbot: a bot record whose list add failed could not be removed'))
       throw e
     }
     return {id: bot.id}
@@ -369,7 +395,7 @@ function strings<T>(d: T, ...keys: (keyof T)[]): T {
 /** A new conversation on the bot's computer, kept in the bot's record so a reload opens it again.
  *  Claude starts in plan mode (the host's default). Only a record that is the caller's own, on that
  *  computer, whose session is none or gone, is written; a session Barkpark could not be asked about
- *  is kept. Once the conversation exists this never throws: `kept` is true only when the record was
+ *  is kept. Once Barkpark confirms this server made the conversation, `kept` is true only when the record was
  *  written. It is false when there is no such record (none, not the caller's, another computer),
  *  when the record already names a conversation (another tab saved one), or when a read or the
  *  write failed: the page says so in one line. */
@@ -380,26 +406,31 @@ export const startChat = createServerFn({method: 'POST'})
   })
   .handler(async ({data}) => {
     // A bot made with Create works in its own folder on the computer; the Main Bot in the shared root.
-    const folder = botFolder(data.botId, data.hostId)
+    const hostId = isSessionId(data.hostId) ? data.hostId.toLowerCase() : data.hostId
+    const folder = botFolder(data.botId, hostId)
     if (folder !== null && typeof folder === 'object') throw new Error(folder.refused)
     // Bounded as a read is: a conversation that does not open in time is said, not waited on forever.
     let s: RawSession
     try {
-      s = await bp<RawSession>('/v1/chat/sessions', {method: 'POST', json: {provider: 'claude', execution_target: 'registered_host', execution_host_id: data.hostId, ...(folder ? {bot_folder: folder} : {})}, signal: AbortSignal.timeout(READ_MS)})
+      const hosts = await ownHosts().catch(() => { throw new Error(BAD_GATEWAY) })
+      if (!hosts.some((host) => host.id === hostId)) throw new Error(BAD_GATEWAY)
+      const opened = await bp<RawSession | null>('/v1/chat/sessions', {method: 'POST', json: {provider: 'claude', execution_target: 'registered_host', execution_host_id: hostId, ...(folder ? {bot_folder: folder} : {})}, signal: AbortSignal.timeout(READ_MS)})
+      // Prove and remember the maker before saving or returning the session, even if kept:false.
+      if (!opened || opened.execution_host_id !== hostId || typeof opened.inserted_at !== 'string' || !opened.inserted_at || !(await madeHere(opened))) {
+        throw new Error(BAD_GATEWAY)
+      }
+      s = opened
     } catch (e) {
       if ((e as Error)?.name === 'TimeoutError') throw new Error(`This message was not sent: Barkpark did not open its conversation within ${READ_MS / 1000} s. Send it again.`)
       // Any other failure is said the same way, with Barkpark's own reason (a 502 alone read "Bad Gateway").
       throw new Error(`This message was not sent: Barkpark did not make its conversation (${(e as Error)?.message || String(e)}). Send it again.`)
     }
-    // Made here: its doors open for this server even if the bot record below is not saved
-    // (kept:false), when Barkpark's answer names this server's token its maker.
-    await madeHere(s)
     let kept = false
     try {
       kept = await oneAtATime(data.botId, async (write) => {
         const raw = await readBot(data.botId)
         const bot = raw && trusted(data.botId, raw, await ownHosts())
-        const now = bot && bot.host_id === data.hostId ? await sessionOf(bot) : null
+        const now = bot && bot.host_id === hostId ? await sessionOf(bot) : null
         if (bot && now?.is === 'none') {
           // Its own field only: a rename at the same moment stays.
           return (await write((signal) => setBotField(data.botId, 'session_id', s.id, signal))) !== null
@@ -418,7 +449,7 @@ export type AttachmentRef = string | {id: string; name: string}
 
 /** A refusal Barkpark gives before the turn goes: the message was surely not sent. */
 const refusedBeforeSending = (e: BarkparkError) =>
-  (e.status >= 400 && e.status < 500) || (e.status === 503 && (e.code === 'runtime_capacity' || e.code === 'runtime_unavailable'))
+  barkparkRefused(e) && ((e.status >= 400 && e.status < 500 && e.status !== 408) || (e.status === 503 && (e.code === 'runtime_capacity' || e.code === 'runtime_unavailable')))
 
 /** Whether Barkpark shows this conversation as made with a bot folder. A failed read: no. */
 async function askedForFolder(id: string): Promise<boolean> {
@@ -431,9 +462,10 @@ async function askedForFolder(id: string): Promise<boolean> {
 }
 
 /** Barkpark's own 5xx (its error envelope): its key is not remembered, so the same key runs again. */
-const ownFiveHundred = (e: unknown) => e instanceof BarkparkError && e.status >= 500 && !e.code.startsWith('http_')
+const ownFiveHundred = (e: unknown) => barkparkRefused(e) && e.status >= 500
 const IN_USE_MS = 1000
 const IN_USE_TRIES = 8
+const SEND_MS = 60_000
 
 /** Sends one message. A computer that cannot take what it names (Barkpark's 422
  *  host_cannot_receive_attachments), or cannot run the conversation as asked (422 chat_unsupported:
@@ -469,10 +501,12 @@ export const sendMessage = createServerFn({method: 'POST'})
     const json = data.attachments?.length ? {content: data.content, attachments: data.attachments} : {content: data.content}
     let key = data.key
     let replay = false
+    const signal = AbortSignal.timeout(SEND_MS)
     try {
       for (let tries = 1; ; tries++) {
         try {
-          await bp(`/v1/chat/sessions/${encodeURIComponent(data.id)}/messages`, {method: 'POST', json, ...(key ? {headers: {'idempotency-key': key}} : {}), answered: (res) => void (replay = res.headers.get('idempotency-replay') === 'true')})
+          const reply = await bp<{accepted?: unknown} | null>(`/v1/chat/sessions/${encodeURIComponent(data.id)}/messages`, {method: 'POST', json, signal, ...(key ? {headers: {'idempotency-key': key}} : {}), answered: (res) => void (replay = res.headers.get('idempotency-replay') === 'true')})
+          if (reply?.accepted !== true) throw new Error(BAD_GATEWAY)
           break
         } catch (e) {
           if (!key || !(e instanceof BarkparkError)) throw e
@@ -489,7 +523,7 @@ export const sendMessage = createServerFn({method: 'POST'})
         }
       }
     } catch (e) {
-      if (!(e instanceof BarkparkError) || !refusedBeforeSending(e)) return {unsure: (e as Error).message, again: key && !ownFiveHundred(e) ? 'safe' : 'look', key}
+      if (!(e instanceof BarkparkError) || !refusedBeforeSending(e)) return {unsure: e instanceof Error ? e.message : String(e), again: key && !signal.aborted && !ownFiveHundred(e) ? 'safe' : 'look', key}
       if (e.status === 422 && e.code === 'host_cannot_receive_attachments') return {refused: 'host_cannot_receive_attachments'}
       // chat_unsupported is Barkpark's shared code (a revoked host, a provider not ready, …): it is
       // the folder only when this conversation asked for one; otherwise it goes on as any failure.
@@ -519,17 +553,24 @@ export const uploadAttachment = createServerFn({method: 'POST'})
   .handler(async ({data}): Promise<{id: string; media_type: string; byte_size: number} | {refused: string}> => {
     await requireOwnSessionFn(data.id)
     if (base64Bytes(data.data) > UPLOAD_MAX) return {refused: 'it is over 3 MB'}
+    const signal = AbortSignal.timeout(SEND_MS)
     try {
-      const r = await bp<{attachment: {id: string; media_type: string; byte_size: number}}>(`/v1/chat/sessions/${encodeURIComponent(data.id)}/attachments`, {method: 'POST', json: {data: data.data}})
-      return {id: r.attachment.id, media_type: r.attachment.media_type, byte_size: r.attachment.byte_size}
+      const r = await bp<{attachment?: {id: string; media_type: string; byte_size: number}} | null>(`/v1/chat/sessions/${encodeURIComponent(data.id)}/attachments`, {method: 'POST', json: {data: data.data}, signal})
+      const attachment = r?.attachment
+      if (!attachment || typeof attachment.id !== 'string' || !attachment.id || typeof attachment.media_type !== 'string' || !attachment.media_type || attachment.byte_size !== base64Bytes(data.data)) {
+        throw new Error(BAD_GATEWAY)
+      }
+      return {id: attachment.id, media_type: attachment.media_type, byte_size: attachment.byte_size}
     } catch (e) {
-      if (e instanceof BarkparkError && e.status === 400) return {refused: e.message}
+      if (signal.aborted && e === signal.reason) throw new Error(BAD_GATEWAY)
+      if (barkparkRefused(e) && e.status === 400) return {refused: e.message}
       throw e
     }
   })
 
 /** How long an answer waits for Barkpark: 15 s. An answer is passed on at once, never a turn. */
 const ANSWER_MS = 15_000
+const ANSWER_UNSURE = `Barkpark did not answer within ${ANSWER_MS / 1000} s`
 
 /** Posts an answer to the bot. Only Barkpark's 4xx is a sure no, and it is thrown; anything else (a
  *  gateway's 502 or 504, a 5xx, no answer) may come after Barkpark passed the answer on, so it is
@@ -538,11 +579,13 @@ const ANSWER_MS = 15_000
  *  where before it stayed locked with no line for as long as the link stayed up. */
 async function answerOnce(path: string, json: unknown): Promise<{answered: true} | {unsure: string}> {
   try {
-    await bp(path, {method: 'POST', json, signal: AbortSignal.timeout(ANSWER_MS)})
+    await bp(path, {method: 'POST', json, signal: AbortSignal.timeout(ANSWER_MS), answered: (res) => {
+      if (res.ok && res.status !== 204) throw new Error(ANSWER_UNSURE)
+    }})
     return {answered: true}
   } catch (e) {
-    if (e instanceof BarkparkError && e.status >= 400 && e.status < 500) throw e
-    if ((e as Error)?.name === 'TimeoutError') return {unsure: `Barkpark did not answer within ${ANSWER_MS / 1000} s`}
+    if (barkparkRefused(e) && e.status >= 400 && e.status < 500 && e.status !== 408) throw e
+    if ((e as Error)?.name === 'TimeoutError') return {unsure: ANSWER_UNSURE}
     return {unsure: e instanceof Error ? e.message : String(e)}
   }
 }

@@ -11,7 +11,7 @@
 // The app it starts talks to a stand-in Barkpark (below), never a real one.
 // Sources: traces/2026-11-09-rename.json, traces/2026-11-09-unread.json,
 // traces/2026-11-09-long-answer.json (all Grok 0.79.3).
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import { createServer as httpServer } from 'node:http';
 import { mkdirSync, rmSync, writeFileSync, existsSync, readFileSync, writeSync } from 'node:fs';
@@ -611,6 +611,7 @@ await new Promise((ok) => httpServer((req, res) => {
     if (req.url.startsWith('/w/default/v1/chat-hosts')) {
       stub.hostReads++;
       if (stub.failHosts) return json(500, { error: { code: 'internal', message: 'the stand-in fails this read' } });
+      if (stub.malformedHosts) return json(200, {});
       return stub.slowLists ? void setTimeout(() => json(200, { hosts: stub.hosts }), stub.slowLists) : json(200, { hosts: stub.hosts });
     }
     // As Barkpark (studio_chat.ex list_sessions): the list leaves out archived sessions and holds
@@ -625,11 +626,15 @@ await new Promise((ok) => httpServer((req, res) => {
       const id = decodeURIComponent(req.url.split('?')[0].split('/')[4]); stub.shown.push(id); const asked = new URL(req.url, 'http://stand-in').searchParams.get('since'); if (asked === '0') stub.fullReads.push(id); if (asked !== null && asked.length < 16) stub.rowReads.push({ id, since: Number(asked) }); const x = stub.sessions.find((y) => y.id === id);
       // A read of every row (?since=0) goes to stub.fullReads too; any read that asks for rows (a
       // ?since= below NO_MESSAGES: a preview card's last message) goes to stub.rowReads with its since.
+      // A rows:<id> fault applies only to a row read, leaving the separate ownership check intact.
+      const readKey = asked !== null && asked.length < 16 ? `rows:${id}` : id;
       // `holdShow`: a read of that session that Barkpark never answers (released by destroying it).
-      if (stub.holdShow.has(id)) return void stub.heldShows.push(res);
-      if (stub.failShow.has(id) || stub.failShow.has('*')) return json(stub.failShow.get(id) ?? stub.failShow.get('*'), { error: { code: 'internal', message: 'the stand-in fails this read' } });
+      if (stub.holdShow.has(readKey) || stub.holdShow.has(id)) return void stub.heldShows.push(res);
+      const failRead = stub.failShow.get(readKey) ?? stub.failShow.get(id) ?? stub.failShow.get('*');
+      if (failRead !== undefined) return json(failRead, { error: { code: 'internal', message: 'the stand-in fails this read' } });
       // `htmlShow` (session id → status): a gateway in front of Barkpark answers its own HTML page, not JSON.
-      if (stub.htmlShow.has(id)) { res.writeHead(stub.htmlShow.get(id), { 'content-type': 'text/html' }); return res.end(`<html><body><h1>${stub.htmlShow.get(id)}</h1><p>nginx</p></body></html>`); }
+      const htmlRead = stub.htmlShow.get(readKey) ?? stub.htmlShow.get(id);
+      if (htmlRead !== undefined) { res.writeHead(htmlRead, { 'content-type': 'text/html' }); return res.end(`<html><body><h1>${htmlRead}</h1><p>nginx</p></body></html>`); }
       // Its stored rows after ?since= (rowsBy): none for no since or one past every row (NO_MESSAGES).
       const since = Number(new URL(req.url, 'http://stand-in').searchParams.get('since') ?? NaN);
       return x ? json(200, { archived_at: null, bot_folder: null, created_by: OURS, ...x, messages: (stub.rowsBy.get(id) ?? []).filter((r) => r.seq > since) }) : json(404, { error: { code: 'not_found', message: 'chat session not found' } });
@@ -639,7 +644,7 @@ await new Promise((ok) => httpServer((req, res) => {
       // `failCreate`: Barkpark cannot make the conversation (after the same hold).
       if (stub.failCreate) return setTimeout(() => json(500, { error: { code: 'internal_error', message: 'the stand-in could not make it' } }), stub.createDelay);
       const b = JSON.parse(body); const x = { id: `00000000-0000-4000-8000-${String(900000000000 + madeN++)}`, execution_target: b.execution_target, execution_host_id: b.execution_host_id, inserted_at: new Date().toISOString(), status: 'active', created_by: stub.madeBy ?? OURS };
-      x.bot_folder = b.bot_folder ?? null; stub.bodies.push({ id: x.id, body: b }); stub.made.push(x.id); stub.sessions.push(x); if (stub.deafNew) stub.deaf.add(x.id); if (stub.slowNew) stub.slow.add(x.id); return setTimeout(() => json(201, x), stub.createDelay);
+      x.bot_folder = b.bot_folder ?? null; stub.bodies.push({ id: x.id, body: b }); stub.made.push(x.id); stub.sessions.push(x); if (stub.deafNew) stub.deaf.add(x.id); if (stub.slowNew) stub.slow.add(x.id); return setTimeout(() => json(201, stub.malformedCreate ? {} : x), stub.createDelay);
     }
     if (/^\/v1\/chat\/sessions\/[^/]+\/events$/.test(req.url) || req.url === '/v1/chat/events') {
       // `deafNew`: a conversation made meanwhile never opens its stream (Barkpark refuses it).
@@ -688,6 +693,7 @@ await new Promise((ok) => httpServer((req, res) => {
       };
       // `failUpload`: that many uploads answer a gateway's 502 (counted in uploadFailures), nothing stored.
       if (stub.failUpload > 0) { stub.failUpload--; stub.uploadFailures++; res.writeHead(502, { 'content-type': 'text/plain' }); return void res.end('Bad Gateway'); }
+      if (stub.malformedUpload) return json(201, {});
       if (stub.holdUpload) { stub.heldUploads.push(take); return; }
       return take();
     }
@@ -737,7 +743,11 @@ await new Promise((ok) => httpServer((req, res) => {
       // Barkpark's shared 422 chat_unsupported for any session (a revoked host, a provider not ready, …).
       if (stub.unsupported) { stub.refused.push({ unsupported: m }); return json(422, { error: { code: 'chat_unsupported', message: "chat is not supported for this session's provider or operation" } }); }
       // A host that does not advertise bot_folders: Barkpark's 422 chat_unsupported for a session with a folder.
-      if (stub.noFolders && stub.sessions.find((x) => x.id === req.url.split('/')[4])?.bot_folder) { stub.refused.push({ folder: m }); return json(422, { error: { code: 'chat_unsupported', message: "chat is not supported for this session's provider or operation" } }); }
+      if (stub.noFolders && stub.sessions.find((x) => x.id === req.url.split('/')[4])?.bot_folder) {
+        if (stub.failRefusedFolderRead) stub.failShow.set(req.url.split('/')[4], 503);
+        stub.refused.push({ folder: m });
+        return json(422, { error: { code: 'chat_unsupported', message: "chat is not supported for this session's provider or operation" } });
+      }
       if (stub.noFiles && (m.attachments ?? []).some((a) => typeof a === 'object')) { stub.refused.push({ message: m }); return json(422, { error: { code: 'host_cannot_receive_attachments', message: "this session's chat host cannot receive attachments of this type — update barkpark-chat-host, or send the text alone" } }); }
       stub.sent.push(m); stub.to.push(req.url.split('/')[4]); return json(202, { accepted: true });
     }
@@ -2455,6 +2465,14 @@ else {
   f = await box();
   check('an upload that fails with a 502: the line names the file and says nothing was sent, nothing is sent, and the words and the file stay in the box', stub.uploadFailures === uf0 + 1 && stub.sent.length === sent0 + 1 && /blob-\d+ could not be stored, so nothing was sent/.test(f.line ?? '') && f.words === 'and this' && f.chips.length === 1, { failures: stub.uploadFailures - uf0, sent: stub.sent.length - sent0, f });
   stub.failUpload = 0;
+  const badUpload = `${binPath.split('/').pop()} could not be stored, so nothing was sent: Bad Gateway`;
+  const uploadSend0 = stub.keyed.length;
+  stub.malformedUpload = true;
+  await ev(() => document.querySelector('.prompt').focus()); await key('Enter');
+  await until(async () => (await box()).line === badUpload, 5000, 'the malformed-upload refusal').catch(() => {});
+  stub.malformedUpload = false;
+  f = await box();
+  check('a malformed upload reply uses the existing refusal, keeps the words and file, and sends nothing', f.line === badUpload && f.words === 'and this' && f.chips.length === 1 && stub.keyed.length === uploadSend0, { f, sends: stub.keyed.slice(uploadSend0) });
   await ev(() => document.querySelector('.attach-file-remove')?.click());
   await ev(() => { const p = document.querySelector('.prompt'); p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); });
   // A computer that cannot take files (Barkpark's 422): a plain line, the draft kept; once it can, the same draft goes.
@@ -2500,6 +2518,26 @@ else {
   if (want('fleet-one-read')) await fleetOneRead({ check, precondition, base, stub, session: SESSION });
   if (want('fleet-cursor')) await fleetCursor({ check, precondition, base, stub, session: SESSION });
   if (want('own-session')) await ownFleet({ check, precondition, base, stub, session: SESSION, hostId: HOST_ID });
+  if (want('inline:server-chat-resilience')) await retry(() => {
+    const cases = [
+      'fleet delivers proven snapshot',
+      'fleet reconnects before a replacement state',
+      'archived conversations lose cached ownership',
+      'fleet keeps unrelated updates flowing during a stalled proven session detail read',
+      'fleet keeps detail slots free while eight unproven rows await a preference refresh',
+      'fleet queue overflow delivers a blocked bot outside the reconnect snapshot',
+      'Create reports the HTTP error reason or Bad Gateway for malformed host-list replies',
+      'Main Bot move-in only tries',
+    ];
+    const run = spawnSync(process.execPath, ['--test', `--test-name-pattern=${cases.join('|')}`, path('scripts', 'server-chat-resilience.test.mjs')], { encoding: 'utf8', timeout: 15000 });
+    const passed = run.stdout?.match(/^ok \d+ - /gm)?.length ?? 0;
+    check('fleet updates and replay during stalled reads, archived session rejection, Main Bot archive metadata, and New Bot refusal copy', run.status === 0 && passed === cases.length, { status: run.status, stdout: run.stdout, stderr: run.stderr, error: run.error?.message });
+  }); // inline:server-chat-resilience
+  if (want('inline:fleet-partial-snapshot')) await retry(() => {
+    const run = spawnSync(process.execPath, ['--test', '--test-name-pattern=fleet partial snapshot', path('scripts', 'server-chat-resilience.test.mjs')], { encoding: 'utf8', timeout: 15000 });
+    const passed = run.stdout?.match(/^ok \d+ - /gm)?.length ?? 0;
+    check('partial fleet snapshots keep pending bots and refresh previews only on a confirmed idle state', run.status === 0 && passed === 2, { status: run.status, stdout: run.stdout, stderr: run.stderr, error: run.error?.message });
+  }); // inline:fleet-partial-snapshot
   await wait(10500);
   if (want('hosts-unread')) await hostsUnread({ check, ev, base, until, wait, stub, page });
   if (want('picture-viewer')) await retry(() => pictureTwice({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
@@ -2840,10 +2878,10 @@ else {
     const FEN = 'f6a7b8c9-d0e1-4f2a-8b3c-4d5e6f708193';
     await newBot('Fen', FEN);
     const r0 = stub.refused.length; s0 = stub.sent.length;
-    stub.noFolders = true; stub.failShow.set('*', 503); await typeSend('hello fen');
+    stub.noFolders = true; stub.failRefusedFolderRead = true; await typeSend('hello fen');
     await until(() => stub.refused.length > r0, 8000, "Fen's message to be refused").catch(() => {}); await wait(1000);
     const kept2 = { prompt: await promptText(), line: await errLine(), refused: await refusedLine(), sent: stub.sent.slice(s0).length, shown: stub.refused.slice(r0).length };
-    stub.noFolders = false; stub.failShow.clear();
+    stub.noFolders = false; stub.failRefusedFolderRead = false; stub.failShow.clear();
     check("a made bot's first message refused as chat_unsupported, whose folder read fails too: the words stay in the box and one plain line says what Barkpark said, never that it may have been sent; nothing is sent", kept2.prompt === 'hello fen' && /not supported/.test(kept2.line ?? '') && kept2.refused === null && kept2.sent === 0 && kept2.shown === 1 && !/may have been sent/.test(`${kept2.line} ${kept2.refused}`), kept2);
     await clearPrompt();
     // Barkpark takes a message and its answer is lost (the socket drops): it may have gone. The words
@@ -3018,11 +3056,14 @@ else {
     // (app/src/chat/api.ts, the putBot after readBot(main.id)) can meet another load doing the same,
     // and the one refused then shows MAIN_TAKEN before Pia's first message (task-eb43419486f89a63).
     let main = null;
-    const firstMessage = async (words, meanwhile) => {
+    const openPia = async () => {
       stub.sessions = [session(OTHER_TAB)]; freshStore(); stub.prefs.set('barkbot.bots', { ids: main ? [PIA, main[0].slice('barkbot.bot.'.length)] : [PIA] }); stub.prefs.set(KEYP, rec('Pia', HOST_ID, null));
       if (main) stub.prefs.set(...main);
-      const w0 = stub.writes.length;
       await open(`${base}/?bot=${PIA}`); await until(async () => (await live()).header === 'Pia', 15000, "Pia's page").catch(() => {}); await wait(500);
+    };
+    const firstMessage = async (words, meanwhile) => {
+      const w0 = stub.writes.length;
+      await openPia();
       const before = await line();
       meanwhile(); const m0 = stub.made.length;
       await typeSend(words);
@@ -3074,16 +3115,30 @@ else {
       check(`not saved (${what}): one line says so; the first message goes once to the new conversation; the next send goes there too, no second create; the record is not written`, NOT_KEPT.test(lineNow ?? '') && r.made.length === 1 && JSON.stringify(firstTo) === JSON.stringify([r.made[0]]) && sentFirst === `first ${what}` && box1 === '' && JSON.stringify(nextTo) === JSON.stringify([r.made[0]]) && newMade === 0 && recOk(stub.prefs.get(KEYP)), d);
       await clearPrompt(); stub.hosts = host(true);
     }
-    // Barkpark's answer to the new conversation names another maker (created_by not this server's
-    // token; task-7baccaa5734a64bd): it is not taken as made here, so with its record not saved no
-    // message goes to it. The 'write fails' case above is the control: there the first message does.
-    {
-      const t0 = stub.to.length; stub.madeBy = 'api_token:tok-mate';
-      const r = await firstMessage('first not ours', () => { stub.fail.set(`PATCH ${KEYP}`, 500); });
-      stub.madeBy = null; stub.fail.clear();
-      await until(() => stub.to.length > t0, 12000, 'a message to it').catch(() => {});
-      const d = { ...r, to: stub.to.slice(t0), recNow: stub.prefs.get(KEYP) ?? null };
-      check("the create answer names another maker and the record is not saved: no message goes to that conversation (control: it was made)", r.made.length === 1 && !d.to.includes(r.made[0]) && d.recNow?.session_id === null, d);
+    // The 'hello pia' case above is the control: a valid create answer saves the session to Pia.
+    const refused = 'This message was not sent: Barkpark did not make its conversation (Bad Gateway). Send it again.';
+    const badStarts = [
+      ['a create reply naming another maker', 'madeBy', 'api_token:tok-mate', 1],
+      ['a malformed create reply', 'malformedCreate', true, 1],
+      ['a malformed host preflight reply', 'malformedHosts', true, 0],
+      ['a malformed selected host', 'hosts', host(true).map((h) => ({ ...h, name: undefined })), 0],
+      ['the selected host removed since page load', 'hosts', [], 0],
+    ];
+    for (const [what, flag, value, creates] of badStarts) {
+      await openPia();
+      const m0 = stub.made.length, s0 = stub.keyed.length, w0 = stub.writes.length;
+      const draft = `first with ${what}`;
+      const before = stub[flag];
+      stub[flag] = value;
+      try {
+        await typeSend(draft);
+        await until(async () => stub.keyed.length > s0 || (await refusedLine()) !== null, 12000, 'the create refusal or a send').catch(() => {});
+      } finally {
+        if (before === undefined) delete stub[flag];
+        else stub[flag] = before;
+      }
+      const d = { made: stub.made.slice(m0), refused: await refusedLine(), draft: await promptText(), sends: stub.keyed.slice(s0), writes: stub.writes.slice(w0), record: stub.prefs.get(KEYP) };
+      check(`${what}: the existing refusal shows, the draft stays, and there is no send or record write`, d.made.length === creates && d.refused === refused && d.draft === draft && d.sends.length === 0 && d.writes.length === 0 && d.record?.session_id === null, d);
       await clearPrompt();
     }
     // Control (task-7baccaa5734a64bd): strict is for adopting and making only, never for what is

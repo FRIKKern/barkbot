@@ -11,9 +11,9 @@ export const Route = createFileRoute('/api/gate-b/$trace')({
         if (!import.meta.env.DEV) return new Response('not found', {status: 404})
         return replayStream(params.trace, request, historyCursor(request))
       },
-      POST: ({request}) => {
+      POST: ({request, params}) => {
         if (!import.meta.env.DEV) return new Response('not found', {status: 404})
-        return replaySend(new URL(request.url).searchParams.get('run'))
+        return replaySend(params.trace, new URL(request.url).searchParams.get('run'))
       },
     },
   },
