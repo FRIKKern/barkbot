@@ -14,6 +14,9 @@
 import {ourSessions, type FleetCheck} from './own-session'
 import {pooled, READ_POOL} from './bots'
 
+// A workspace-wide feed can keep sending states even while its ownership checks are stalled.
+const MAX_PENDING = 1000
+
 type Frame = {id?: string; event?: string; data: string[]; comment: boolean}
 
 function parse(block: string): Frame {
@@ -55,7 +58,7 @@ async function keep(f: Frame, allows: (x: Entry) => Promise<boolean | 'pending'>
   try { data = JSON.parse(f.data.join('\n')) } catch { return '' }
   if (f.event === 'snapshot') {
     const all = (data as {sessions?: unknown} | null)?.sessions
-    if (!Array.isArray(all)) return ''
+    if (!Array.isArray(all) || all.length > MAX_PENDING) return ''
     const entries = all.map(entry).filter((x) => x !== null)
     const allowed = await pooled(entries, READ_POOL, allows)
     return frame('snapshot', {
@@ -73,8 +76,6 @@ async function keep(f: Frame, allows: (x: Entry) => Promise<boolean | 'pending'>
 // One judge for every open fleet stream, made on first use: the bot records it reads are read once
 // per 10 s however many streams (tabs, reconnects) are open, not again on each one's first frame.
 let judge: ReturnType<typeof ourSessions> | null = null
-// A workspace-wide feed can keep sending states even while its ownership checks are stalled.
-const MAX_PENDING = 1000
 type PendingFrame = {row: Entry; check: FleetCheck}
 type Pending = {frames: PendingFrame[]; before: string | undefined}
 type Output = TransformStreamDefaultController<Uint8Array>
@@ -93,6 +94,14 @@ export function ourFleet(up: ReadableStream<Uint8Array>): ReadableStream<Uint8Ar
   let snapshotPending: Set<string> | null = null
   const checking = new Map<string, Promise<void>>()
   const waiting = new Map<Promise<void>, Promise<void>>()
+  let cancelled = false
+  let resume: (() => void) | undefined
+  const waitForProgress = () => new Promise<void>((resolve) => { resume = resolve })
+  const wakeTransform = () => {
+    const resolve = resume
+    resume = undefined
+    resolve?.()
+  }
   const discard = (item: Pending) => {
     queued -= item.frames.length
     item.frames.length = 0
@@ -139,6 +148,7 @@ export function ourFleet(up: ReadableStream<Uint8Array>): ReadableStream<Uint8Ar
       checking.set(id, resolvePending(out, id, item).finally(() => {
         checking.delete(id)
         checkPending(out)
+        wakeTransform()
       }))
     }
   }
@@ -161,14 +171,20 @@ export function ourFleet(up: ReadableStream<Uint8Array>): ReadableStream<Uint8Ar
           if (check || pending.has(row.session_id)) changes.push({row, check})
           return check ? 'pending' : allowed
         })
+        if (cancelled) return
         const snapshot = f.event === 'snapshot' && Boolean(body)
         if (snapshot) {
+          // Reserve room before staging rows so the partial snapshot always goes out first.
+          while (pending.size + changes.length > MAX_PENDING) {
+            await waitForProgress()
+            if (cancelled) return
+          }
           supersede()
           snapshotPending = changes.some(({check}) => check) ? new Set() : null
         }
         for (const {row, check} of changes) {
           const id = row.session_id
-          const earlier = pending.get(id)
+          let earlier = pending.get(id)
           if (!check) {
             if (earlier) discard(earlier)
             snapshotPending?.delete(id)
@@ -177,13 +193,12 @@ export function ourFleet(up: ReadableStream<Uint8Array>): ReadableStream<Uint8Ar
           // Proven sessions keep their state transitions in order. A newer record claim must
           // carry its own proof, so it continues to replace any older deferred claim.
           if (earlier && (!check.ordered || !earlier.frames[0]?.check.ordered)) discard(earlier)
-          if (queued >= MAX_PENDING || (!earlier && pending.size >= MAX_PENDING)) {
-            // Clear EventSource's cursor and end this response. Its automatic reconnect gets
-            // a fresh snapshot, so a dropped transition need not wait for another state change.
-            cancelPending()
-            out.enqueue(enc.encode(withId('', '')))
-            out.terminate()
-            return
+          while (queued >= MAX_PENDING || (!earlier && pending.size >= MAX_PENDING)) {
+            // Pause input at the limit. Barkpark's replay ring and recent-session snapshot
+            // can both miss these queued transitions, so keep the frame on this stream.
+            await waitForProgress()
+            if (cancelled) return
+            earlier = pending.get(id)
           }
           const item = earlier ?? {frames: [], before: upstreamId}
           item.frames.push({row, check})
@@ -199,7 +214,11 @@ export function ourFleet(up: ReadableStream<Uint8Array>): ReadableStream<Uint8Ar
     async flush() {
       while (checking.size || waiting.size) await Promise.all([...checking.values(), ...waiting.values()])
     },
-    cancel: cancelPending,
+    cancel() {
+      cancelled = true
+      cancelPending()
+      wakeTransform()
+    },
   }
   return up.pipeThrough(new TransformStream(transform))
 }
