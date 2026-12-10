@@ -31,6 +31,6 @@ the app       ─► app/ (TanStack Start); /gate/<state> is Gate A's stage
 - **No skip-pass.** A check with nothing to check fails.
 - **Recreate first** (0005). Match the oracle 1:1; no ideas of our own until the gates say 1:1.
 - **Black box only** (O2). Watch Grok Bot; never copy its code, art or font files.
-- **Never press Connect, Approve or Share on the oracle** (O1).
+- **Never press Connect, Approve, Share, Add to Slack or Create a routine on the oracle, and never answer its permission prompts** (O1): they act on the owner's real accounts.
 - **A Barkpark gap is a Barkpark task**, never a workaround here.
 - **No secrets** in prompts, files or output. Ask before pushing.
