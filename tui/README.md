@@ -37,6 +37,20 @@ It keeps each bot's conversation in `state.json` beside it as it quits, and brin
 - `node barkbot.ts --look v4` the fourth pass (`barkbot-v4.ts`), to compare
 - `node barkbot.ts --look code` the "Bark Code" pass (`barkbot-code.ts`), to compare
 
+## Animal marks
+
+`node marks.ts` shows Barkbot's mark with animal heads (round 2, direction A): an elghund, a beagle, a pug,
+a poodle, a schnauzer and a corgi, an owl and a frog, each in the four states (sover, jobber, venter på deg,
+utilgjengelig) and two sizes: a tile of nine rows and a mark of one row, four cells, for a list. Beside them,
+a rail of bots with their one-row marks, and the amber rule: «venter på deg» on a yellow and an orange bot.
+← → show the other heads when the window holds only some; `s` (or `--still`) shows each state's still, for
+reduced motion; `--blocks` draws the tiles in half blocks in kitty and Ghostty too; q quits. Needs about
+190 columns by 54 rows for everything at once; a smaller window shows fewer heads a page.
+
+![The animal marks](shots/marks-dogs.png)
+
+`marks.tape` is the VHS script that records `marks.gif` (and `marks.mp4`, which git ignores).
+
 ## Other files
 
 - `data.ts` what the demo plays, and where each piece comes from
