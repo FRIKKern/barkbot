@@ -55,7 +55,7 @@ const {CREATE_UNSURE} = await import('../app/src/chat/create-unsure.ts');
 const {applySnapshot, applyState, endedFleetTurns, fleetStatus, readSnapshot, readState, replaySnapshot} = await import('../app/src/chat/fleet-state.ts');
 const {NOT_OWN} = await import('../app/src/chat/notOwn.ts');
 const {lastMessage} = await import('../app/src/chat/previews.ts');
-const {filler, replayScript} = await import('../app/src/chat/turn.ts');
+const {filler, previewFiller, replayScript} = await import('../app/src/chat/turn.ts');
 
 const BOT = '00000000-0000-4000-8000-000000000001';
 const SESSION = '00000000-0000-4000-8000-000000000002';
@@ -1191,6 +1191,24 @@ test('turn timing emits initial typing at the first turn tick in both replay sha
     assert.equal(steps.at(-1).data.kind, 'turn_completed');
   }
   assert.equal(filler(NaN), '');
+});
+
+test('a chat preview\'s placeholder line keeps its length and fits the card\'s 240 on one line', () => {
+  // SF Pro advances at 13 px, weight 425 (opsz 17), and the line's 0.195 tracking; letters
+  // previewFiller uses only. Measured from the font's hmtx; kerning makes real lines a little narrower.
+  const advance = {' ': 3.63, a: 7.21, b: 8.02, d: 8.02, e: 7.46, i: 3.26, l: 3.33, o: 7.71, q: 7.97, r: 5.01, s: 6.85, t: 4.77, u: 7.63, x: 6.88};
+  const width = (s) => [...s].reduce((w, c) => w + advance[c] + 0.195, 0);
+  for (let n = 1; n <= 200; n++) {
+    const line = previewFiller(n);
+    assert.equal(line.length, n, `previewFiller(${n}) has ${n} characters`);
+    assert.equal(line, line.trim(), `previewFiller(${n}) has no space at either end`);
+    assert.ok([...line].every((c) => c in advance), `previewFiller(${n}) uses only measured letters`);
+  }
+  // oracle-hover-bot-tile-2 (GrokBot 1.3.0): a 39-character line on one line, card 60 tall.
+  assert.ok(width(previewFiller(39)) <= 230, `previewFiller(39) is ${width(previewFiller(39)).toFixed(1)} pt`);
+  assert.ok(width(previewFiller(40)) <= 240, 'a line one longer still fits');
+  assert.equal(previewFiller(0), '');
+  assert.equal(filler(39), 'lorem ipsum dolor sit amet consecteturx', 'filler itself is unchanged');
 });
 
 function replayFixture(t) {
