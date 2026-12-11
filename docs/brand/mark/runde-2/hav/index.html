@@ -1,0 +1,805 @@
+<!doctype html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Myk og rund</title>
+<style>
+@font-face { font-family: Geist; src: url("Geist-var-latin.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+
+/* BarkUI base tokens (barkpark js/packages/barkui, panel/v2/barkui/tokens.css), light first. */
+:root {
+  color-scheme: light;
+  --bg: hsl(0 0% 100%);
+  --fg: hsl(0 0% 3.9%);
+  --muted-fg: hsl(0 0% 41.09%);
+  --card: hsl(0 0% 95.54%);
+  --line: hsl(0 0% 87.75%);
+  --selected: hsl(0 0% 87.5%);
+  --bb-bg: rgb(255 255 255);
+  --bb-rail: rgb(246 246 246);
+  --bb-ink: rgb(17 17 17);
+  --bb-ink-54: rgb(17 17 17 / 0.54);
+  --bb-ink-40: rgb(17 17 17 / 0.4);
+  --bb-wash-04: rgb(17 17 17 / 0.04);
+  --bb-wash-08: rgb(17 17 17 / 0.08);
+  --face: rgb(160 160 160);
+  /* The mark's inks. */
+  --mk-ink: rgb(17 17 17 / 0.88);
+  --mk-muted: rgb(17 17 17 / 0.5);
+  --mk-off: rgb(17 17 17 / 0.34);
+  --mk-warm: hsl(35 92% 46%);
+  --mk-eye: rgb(20 18 17);
+  --mk-nose: rgb(24 21 20);
+  --mk-shine: rgb(255 255 255);
+  --mk-cream: rgb(255 252 246);
+  --mk-tongue: #e86f8b;
+  --mk-beak: hsl(6 74% 52%);
+  --mk-beak-base: hsl(30 12% 72%);
+  --mk-sea: hsl(203 58% 55%);
+  --mk-sea-soft: hsl(203 58% 55% / 0.45);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: hsl(0 0% 3.9%); --fg: hsl(0 0% 95%); --muted-fg: hsl(0 0% 60.37%); --card: hsl(0 0% 8.6%); --line: hsl(0 0% 14%); --selected: hsl(0 0% 18.82%);
+    --bb-bg: rgb(18 18 18); --bb-rail: rgb(14 14 14); --bb-ink: rgb(245 245 245); --bb-ink-54: rgb(245 245 245 / 0.54); --bb-ink-40: rgb(245 245 245 / 0.4); --bb-wash-04: rgb(245 245 245 / 0.04); --bb-wash-08: rgb(245 245 245 / 0.08);
+    --face: rgb(124 124 124);
+    --mk-ink: rgb(245 245 245 / 0.92); --mk-muted: rgb(245 245 245 / 0.5); --mk-off: rgb(245 245 245 / 0.32); --mk-warm: hsl(38 94% 56%);
+    --mk-eye: rgb(12 11 10); --mk-cream: rgb(240 236 230); --mk-tongue: #f0849c; --mk-sea: hsl(203 55% 60%); --mk-sea-soft: hsl(203 55% 60% / 0.42);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: hsl(0 0% 3.9%); --fg: hsl(0 0% 95%); --muted-fg: hsl(0 0% 60.37%); --card: hsl(0 0% 8.6%); --line: hsl(0 0% 14%); --selected: hsl(0 0% 18.82%);
+  --bb-bg: rgb(18 18 18); --bb-rail: rgb(14 14 14); --bb-ink: rgb(245 245 245); --bb-ink-54: rgb(245 245 245 / 0.54); --bb-ink-40: rgb(245 245 245 / 0.4); --bb-wash-04: rgb(245 245 245 / 0.04); --bb-wash-08: rgb(245 245 245 / 0.08);
+  --face: rgb(124 124 124);
+  --mk-ink: rgb(245 245 245 / 0.92); --mk-muted: rgb(245 245 245 / 0.5); --mk-off: rgb(245 245 245 / 0.32); --mk-warm: hsl(38 94% 56%);
+  --mk-eye: rgb(12 11 10); --mk-cream: rgb(240 236 230); --mk-tongue: #f0849c; --mk-sea: hsl(203 55% 60%); --mk-sea-soft: hsl(203 55% 60% / 0.42);
+}
+:root {
+  --knit: polygon(0 4px, 2px 4px, 2px 2px, 4px 2px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 2px) calc(100% - 4px), calc(100% - 2px) calc(100% - 2px), calc(100% - 4px) calc(100% - 2px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 4px), 0 calc(100% - 4px));
+  --knit-s: polygon(0 2px, 2px 2px, 2px 0, calc(100% - 2px) 0, calc(100% - 2px) 2px, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 2px calc(100% - 2px), 0 calc(100% - 2px));
+}
+/* The bot colour and its derived inks. Set on any element with --bot; children re-derive. */
+:root { --bot: var(--bot-pick, var(--face)); }
+.mk {
+  --c-a: var(--bot);
+  --c-d: color-mix(in srgb, var(--bot) 66%, rgb(28 20 16));
+  --c-k: color-mix(in srgb, var(--bot) 26%, rgb(30 26 24));
+  --c-l: color-mix(in srgb, var(--bot) 42%, rgb(255 250 244));
+}
+
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 400 14px/20px Geist, system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 24px 16px 64px; }
+h1 { font-size: 28px; line-height: 36px; font-weight: 650; letter-spacing: -0.01em; margin: 0; }
+h2 { font-size: 20px; line-height: 28px; font-weight: 650; margin: 0; }
+h3 { font-size: 13px; line-height: 18px; font-weight: 600; margin: 0; color: var(--muted-fg); }
+p { margin: 0; }
+.lede { color: var(--muted-fg); margin-top: 4px; max-width: 68ch; }
+
+/* Controls */
+.controls { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin-top: 16px; }
+.ctl { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted-fg); flex-wrap: wrap; }
+.seg { display: inline-flex; background: var(--card); padding: 2px; clip-path: var(--knit); }
+.seg button { padding: 4px 10px; font-size: 13px; line-height: 18px; color: var(--fg); clip-path: var(--knit-s); }
+.seg button[aria-pressed="true"] { background: var(--selected); font-weight: 600; }
+.switch { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--fg); }
+.switch .track { position: relative; width: 32px; height: 18px; background: var(--card); clip-path: var(--knit-s); box-shadow: inset 0 0 0 2px var(--line); }
+.switch .thumb { position: absolute; top: 4px; left: 4px; width: 10px; height: 10px; background: var(--muted-fg); transition: transform 160ms steps(4, end); }
+.switch[aria-checked="true"] .track { background: var(--fg); box-shadow: none; }
+.switch[aria-checked="true"] .thumb { transform: translateX(14px); background: var(--bg); }
+.swatches { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.swatches button { width: 20px; height: 20px; clip-path: var(--knit-s); background: var(--c); box-shadow: inset 0 0 0 2px rgb(0 0 0 / 0.12); }
+.swatches button[aria-pressed="true"] { outline: 2px solid var(--fg); outline-offset: 2px; clip-path: none; }
+button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+
+/* Cards */
+.card { background: var(--card); clip-path: var(--knit); padding: 20px; margin-top: 20px; }
+.card-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.tag { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--muted-fg); letter-spacing: 0.04em; }
+.idea { margin-top: 6px; max-width: 74ch; }
+.feel { margin-top: 2px; color: var(--muted-fg); max-width: 74ch; }
+
+/* Notes: Følelse / bra / svakt */
+.notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.note { background: var(--bb-bg); clip-path: var(--knit); padding: 12px 14px; }
+.note h3 { color: var(--fg); margin-bottom: 4px; }
+.note p { color: var(--muted-fg); font-size: 13px; line-height: 19px; }
+
+/* The state grid: sizes down, states across. The knit background sits on ::before so marks may draw past it. */
+.grid { display: grid; grid-template-columns: 132px repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 16px; }
+.grid .colhead { font-size: 13px; line-height: 18px; font-weight: 600; padding: 0 2px 2px; }
+.grid .rowhead { display: flex; flex-direction: column; justify-content: center; font-size: 13px; line-height: 18px; }
+.grid .rowhead small { color: var(--muted-fg); font-size: 12px; }
+.cell { position: relative; display: grid; place-items: center; height: 76px; }
+.cell::before, .m-tile::before, .bgk::before { content: ""; position: absolute; inset: 0; background: var(--bb-bg); clip-path: var(--knit); }
+.cell.rail::before { background: var(--bb-rail); }
+.cell > *, .m-tile > *, .bgk > * { position: relative; }
+.cell.empty::after { content: ""; width: 12px; height: 2px; background: var(--bb-ink-40); position: relative; }
+.rtile { width: 54px; height: 54px; display: grid; place-items: center; position: relative; }
+.thumb { width: 64px; height: 40px; display: grid; place-items: center; position: relative; }
+.thumb::before { content: ""; position: absolute; inset: 0; background: var(--bb-wash-04); clip-path: var(--knit); }
+.thumb > * { position: relative; }
+
+/* The overview: animals down, states across, at 20 px and in the 54 px rail tile. */
+.roster { display: grid; grid-template-columns: 132px repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 16px; }
+.roster .cell { height: 72px; display: flex; align-items: center; justify-content: center; gap: 14px; }
+.roster .cell::before { background: var(--bb-rail); }
+
+/* Amber rule rows */
+.amber { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.amber-col h3 { margin-bottom: 6px; }
+.amber-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.amber-row .cell { height: 96px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+
+/* The mark */
+.mk { display: block; overflow: visible; }
+.c-a { fill: var(--c-a); } .c-d { fill: var(--c-d); } .c-k { fill: var(--c-k); } .c-l { fill: var(--c-l); }
+.c-w { fill: var(--mk-cream); } .c-E { fill: var(--mk-eye); } .c-h { fill: var(--mk-shine); } .c-n { fill: var(--mk-nose); }
+.c-t { fill: var(--mk-tongue); } .c-b { fill: var(--mk-beak); } .c-g { fill: var(--mk-beak-base); }
+.c-S { fill: var(--mk-sea); } .c-s { fill: var(--mk-sea-soft); } .c-m { fill: var(--mk-muted); } .c-o { fill: var(--mk-off); }
+.c-W { fill: var(--mk-warm); } .c-R { fill: var(--mk-ink); }
+
+/* Still frames: the toggle, and the system setting unless the page is told to move anyway. */
+.still .mk g, .still .today * { animation: none !important; }
+.still .mk .fr:not([data-still]) { opacity: 0; }
+.still .mk .mv { transform: var(--st); }
+.still .mk .fx { opacity: var(--so); }
+.still .work-label { animation: none !important; background-position: 0 0; }
+
+/* Today's mark (barkbot app/src/styles/rail.css, transcript.css), for comparison. */
+.today-face { display: block; background: var(--face); border-radius: 22%; transform: rotate(-14deg); }
+.today-dot { position: absolute; left: 35px; top: 11px; width: 8px; height: 8px; border-radius: 9999px; background: rgb(246 148 18); box-shadow: 0 0 0 1.5px var(--bb-rail); }
+.work-squash, .work-tilt { display: block; width: 20px; height: 20px; }
+.work-tilt { background: var(--face); border-radius: 22%; }
+.work-squash { animation: squash 3.8s cubic-bezier(0.22, 1, 0.36, 1) 0.67s infinite; }
+.work-tilt { animation: tilt 3.8s cubic-bezier(0.65, 0, 0.35, 1) 0.67s infinite; }
+@keyframes squash { 0% { transform: scale(1); } 10.5% { transform: scale(0.33); } 25%, 100% { transform: scale(1); } }
+@keyframes tilt { 0%, 50% { transform: rotate(0); } 57.9%, 63.2% { transform: rotate(-15deg); } 72.4%, 100% { transform: rotate(0); } }
+.today-icon { width: 16px; height: 16px; fill: none; stroke: var(--bb-ink-54); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+
+/* The mini mock: rail, conversation, Details. */
+.mock-wrap { margin-top: 16px; }
+.mock-wrap h3 { margin-bottom: 8px; }
+.mock { display: grid; grid-template-columns: 88px minmax(0, 1fr) 248px; background: var(--bb-bg); color: var(--bb-ink); clip-path: var(--knit); min-height: 288px; font-size: 13px; line-height: 18px; }
+.m-rail { background: var(--bb-rail); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 0; }
+.m-tile { width: 54px; height: 54px; display: grid; place-items: center; position: relative; }
+.m-tile::before { background: transparent; }
+.m-tile[aria-current="true"]::before { background: var(--bb-wash-08); }
+.m-tile:hover::before { background: var(--bb-wash-04); }
+.m-main { display: flex; flex-direction: column; min-width: 0; }
+.m-head { height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 16px; font-weight: 600; border-bottom: 1px solid var(--bb-wash-08); }
+.m-convo { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.bubble { align-self: flex-end; max-width: 80%; padding: 8px 12px; background: var(--bb-wash-08); clip-path: var(--knit); }
+.bubble.bot { align-self: flex-start; background: var(--bb-wash-04); }
+.working { height: 35px; display: flex; align-items: center; gap: 13px; padding-left: 12px; }
+.work-label { font-size: 15px; line-height: 22px; white-space: nowrap;
+  background: linear-gradient(90deg, var(--bb-ink-40) 0%, var(--bb-ink-40) 25%, var(--bb-ink) 60%, var(--bb-ink-40) 75%, var(--bb-ink-40) 100%) 0 0 / 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 2.2s steps(60) infinite; }
+.work-label.plain { background: none; color: var(--bb-ink-54); animation: none; white-space: normal; }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.m-details { border-left: 1px solid var(--bb-wash-08); padding: 16px 12px; }
+.m-details h4 { margin: 0 0 6px 8px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--bb-ink-54); }
+.computer { width: 100%; height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 8px; text-align: left; position: relative; }
+.computer::before { content: ""; position: absolute; inset: 0; clip-path: var(--knit); }
+.computer:hover::before { background: var(--bb-wash-04); }
+.computer > * { position: relative; }
+.computer-state { display: block; font-size: 12px; line-height: 16px; color: var(--bb-ink-54); }
+.m-note { margin: 10px 8px 0; font-size: 12px; line-height: 16px; color: var(--bb-ink-54); }
+
+.foot { margin-top: 28px; color: var(--muted-fg); font-size: 13px; max-width: 80ch; padding-left: 18px; }
+.foot li { margin-top: 4px; }
+
+@media (max-width: 860px) {
+  .mock { grid-template-columns: 88px minmax(0, 1fr); }
+  .m-details { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--bb-wash-08); }
+  .notes { grid-template-columns: 1fr; }
+  .amber { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .card { padding: 16px 12px; }
+  .grid, .roster { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .grid .corner, .roster .corner { display: none; }
+  .grid .colhead, .roster .colhead { font-size: 12px; line-height: 16px; }
+  .grid .rowhead, .roster .rowhead { grid-column: 1 / -1; flex-direction: row; gap: 6px; align-items: baseline; margin-top: 6px; }
+  .roster .cell { flex-direction: column; gap: 6px; height: 96px; }
+  .amber-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+</style>
+<style id="kf"></style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Myk og rund</h1>
+    <p class="lede">Barkbot-merket som dyrehoder, runde 2. Fire hunderaser er kjernen (det er tross alt hundeparken), med en sel og en lunde på toppen. Alt er tegnet i hele masker på 2 px, men hver maske har runde hjørner, så figurene blir lubne og myke. Bevegelsen er klem og strekk i trinn.</p>
+    <div class="controls">
+      <div class="ctl">Tema
+        <div class="seg" id="theme" role="group" aria-label="Tema">
+          <button data-v="system" aria-pressed="true">System</button><button data-v="light" aria-pressed="false">Lys</button><button data-v="dark" aria-pressed="false">Mørk</button>
+        </div>
+      </div>
+      <button class="switch" id="still" role="switch" aria-checked="false"><span class="track"><span class="thumb"></span></span>Redusert bevegelse</button>
+      <div class="ctl">Botfarge <div class="swatches" id="colour"></div></div>
+    </div>
+  </header>
+  <main id="main"></main>
+  <ul class="foot" id="foot"></ul>
+</div>
+<script>
+'use strict'
+// ---------------------------------------------------------------------------------------------
+// Stitch grid. Everything sits on whole 2 px stitches (BarkUI glyphs.mjs). The «Myk og rund» twist:
+// every exposed stitch corner is rounded (a quarter circle of 1 or 2 px), so a staircase reads as a
+// soft, plump curve, and eyes, noses and tongues are drawn as pills. Shapes move in whole stitches,
+// squash and stretch is a stepped transform scale about the animal's feet, only light fades smoothly.
+// ---------------------------------------------------------------------------------------------
+const C = 2
+const G = () => new Map()
+const K = (x, y) => x + ',' + y
+const put = (g, x, y, k) => g.set(K(x, y), [x, y, k])
+const has = (g, x, y) => g.has(K(x, y))
+const del = (g, x, y) => g.delete(K(x, y))
+const rect = (g, x, y, w, h, k) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) put(g, x + i, y + j, k) }
+const bmp = (g, rows, x, y, k) => rows.forEach((r, j) => [...r].forEach((c, i) => { if (c === '#') put(g, x + i, y + j, k) }))
+const DOTS = new Set(['E', 'h', 'n', 't'])
+
+// One stitch with rounded exposed corners. A corner rounds when both its sides are open; the radius is
+// a whole stitch (2 px) unless a neighbouring corner on the same edge rounds too, then half (1 px).
+function cellPath(x, y, S, X, Y) {
+  const o = (i, j) => !S.has(K(x + i, y + j))
+  const L = o(-1, 0), R = o(1, 0), U = o(0, -1), D = o(0, 1)
+  const q = [U && L, U && R, D && R, D && L] // tl tr br bl
+  const r = i => q[i] ? ((q[(i + 1) % 4] || q[(i + 3) % 4]) ? 1 : 2) : 0
+  const [tl, tr, br, bl] = [0, 1, 2, 3].map(r)
+  let d = `M${X + tl} ${Y}H${X + C - tr}`
+  if (tr) d += `A${tr} ${tr} 0 0 1 ${X + C} ${Y + tr}`
+  d += `V${Y + C - br}`
+  if (br) d += `A${br} ${br} 0 0 1 ${X + C - br} ${Y + C}`
+  d += `H${X + bl}`
+  if (bl) d += `A${bl} ${bl} 0 0 1 ${X} ${Y + C - bl}`
+  d += `V${Y + tl}`
+  if (tl) d += `A${tl} ${tl} 0 0 1 ${X + tl} ${Y}`
+  return d + 'Z'
+}
+// Dots (eyes, nose, tongue, shine): each connected run is a pill or a circle when it is a full rectangle.
+function dotsSVG(dots, ox, oy, pad) {
+  const by = {}
+  for (const [, [x, y, k]] of dots) (by[k] ||= new Map()).set(K(x, y), [x, y, k])
+  let out = ''
+  for (const k of ['E', 'n', 't', 'R', 'W', 'm', 'o', 'h'].filter(k => by[k]).concat(Object.keys(by).filter(k => !'EntRWmoh'.includes(k)))) {
+    const left = new Map(by[k])
+    while (left.size) {
+      const [first] = left.values(), comp = new Map(), stack = [first]
+      left.delete(K(first[0], first[1]))
+      while (stack.length) {
+        const [x, y] = stack.pop(); comp.set(K(x, y), [x, y, k])
+        for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const kk = K(x + i, y + j); if (left.has(kk)) { stack.push(left.get(kk)); left.delete(kk) } }
+      }
+      const xs = [...comp.values()].map(v => v[0]), ys = [...comp.values()].map(v => v[1])
+      const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0 + 1, h = Math.max(...ys) - y0 + 1
+      if (w * h === comp.size) {
+        const rr = Math.min(w, h) * C / 2
+        out += `<rect class="c-${k}" x="${(x0 + ox) * C + pad}" y="${(y0 + oy) * C + pad}" width="${w * C}" height="${h * C}" rx="${rr}"/>`
+      } else {
+        const S = new Set(comp.keys())
+        out += `<path class="c-${k}" d="${[...comp.values()].map(([x, y]) => cellPath(x, y, S, (x + ox) * C + pad, (y + oy) * C + pad)).join('')}"/>`
+      }
+    }
+  }
+  return out
+}
+function frameSVG(fr, ox, oy, pad) {
+  const skin = fr.skin || fr, dots = fr.dots || G()
+  if (fr.square) { const by = {}; for (const [, [x, y, k]] of skin) (by[k] ||= []).push(`M${(x + ox) * C + pad} ${(y + oy) * C + pad}h${C}v${C}h-${C}z`); return Object.entries(by).map(([k, d]) => `<path class="c-${k}" d="${d.join('')}"/>`).join('') }
+  const S = new Set(skin.keys()), by = {}
+  for (const [, [x, y, k]] of skin) (by[k] ||= []).push(cellPath(x, y, S, (x + ox) * C + pad, (y + oy) * C + pad))
+  // An underlay of the coat under the whole silhouette, so a squash never opens a seam between patches.
+  let out = ''
+  if (by.a && Object.keys(by).length > 1) out += `<path class="c-a" d="${[...skin.values()].map(([x, y]) => cellPath(x, y, S, (x + ox) * C + pad, (y + oy) * C + pad)).join('')}"/>`
+  for (const k of Object.keys(by)) out += `<path class="c-${k}" d="${by[k].join('')}"/>`
+  return out + dotsSVG(dots, ox, oy, pad)
+}
+
+// Keyframes, deduplicated.
+const KF = new Map()
+const kf = body => { if (!KF.has(body)) KF.set(body, 'k' + KF.size); return KF.get(body) }
+const pc = x => +(x * 100).toFixed(3) + '%'
+const r3 = v => +v.toFixed(4)
+
+// A track: frames (flipbook, swapped by opacity), slots on a timeline (which frame, how long, a whole-
+// stitch offset, and a squash/stretch scale about the origin), an optional smooth light (fx, opacity
+// only), and what the still frame shows.
+function trackHTML(tr, ox, oy, pad) {
+  const slots = tr.slots || [{f: 0, d: 1}]
+  const T = +slots.reduce((s, x) => s + x.d, 0).toFixed(3)
+  const delay = tr.delay ? `-${tr.delay}s` : '0s'
+  const tf = s => `translate(${(s.dx || 0) * C}px,${(s.dy || 0) * C}px)` + ((s.sx && s.sx !== 1) || (s.sy && s.sy !== 1) ? ` scale(${r3(s.sx || 1)},${r3(s.sy || 1)})` : '')
+  const org = tr.origin ? `transform-origin:${(tr.origin[0] + ox) * C + pad}px ${(tr.origin[1] + oy) * C + pad}px;` : ''
+  let mv = `${org}--st:${tf(slots[tr.stillSlot ?? 0])};`
+  if (slots.length > 1 && slots.some(s => s.dx || s.dy || (s.sx && s.sx !== 1) || (s.sy && s.sy !== 1))) {
+    let acc = 0, b = ''
+    for (const s of slots) { b += `${pc(acc / T)}{transform:${tf(s)}}`; acc += s.d }
+    b += `100%{transform:${tf(slots[0])}}`
+    mv += `animation:${kf(b)} ${T}s step-end ${delay} infinite;`
+  }
+  let inner = ''
+  tr.frames.forEach((g, i) => {
+    let st = ''
+    if (tr.frames.length > 1) {
+      let acc = 0, b = ''
+      for (const s of slots) { b += `${pc(acc / T)}{opacity:${s.f === i ? 1 : 0}}`; acc += s.d }
+      b += `100%{opacity:${slots[0].f === i ? 1 : 0}}`
+      st = ` style="animation:${kf(b)} ${T}s step-end ${delay} infinite"`
+    }
+    inner += `<g class="fr"${i === (tr.still ?? slots[tr.stillSlot ?? 0].f) ? ' data-still' : ''}${st}>${frameSVG(g, ox, oy, pad)}</g>`
+  })
+  const fx = tr.fx ? `animation:${kf(tr.fx[0])} ${tr.fx[1]}s ${tr.fx[2] || 'ease-in-out'} ${delay} infinite;` : ''
+  return `<g class="fx" style="--so:${tr.so ?? 1};${fx}"><g class="mv" style="${mv}">${inner}</g></g>`
+}
+
+// ---------------------------------------------------------------------------------------------
+// Sprites. One hand-drawn head per size (10, 12 and 16 stitches). Letters: a coat (the bot colour),
+// d darker coat, k mask, l light face, w cream, E eye, n nose, b beak, g beak base, m whisker.
+// ---------------------------------------------------------------------------------------------
+const ANIMALS = [
+  {key: 'corgi', name: 'Corgi', group: 'Hund',
+    idea: 'Store ører, hvit bles og en spiss, smilende snute. Jobber med tunga ute og små, sprettende trav; ørene vipper hver sin vei.',
+    rows: {
+      10: ['.a......a.', '.aa....aa.', '.ada..ada.', 'aaaaaaaaaa', 'aaEawwaEaa', 'aaEawwaEaa', '.aawwwwaa.', '.awwnnwwa.', '..awwwwa..', '...aaaa...'],
+      12: ['.aa......aa.', '.ada....ada.', '.adda..adda.', 'aaaaawwaaaaa', 'aaEEawwaEEaa', 'aaEEawwaEEaa', 'aaaawwwwaaaa', '.aawwwwwwaa.', '..awwnnwwa..', '..aawwwwaa..', '....aaaa....'],
+      16: ['.aa..........aa.', '.aaa........aaa.', '.adda......adda.', '.addda....addda.', '.adddaaaaaaddda.', 'aaaaaaawwaaaaaaa', 'aaaaaaawwaaaaaaa', 'aaaEEaawwaaEEaaa', 'aaaEEaawwaaEEaaa', 'aaaaaawwwwaaaaaa', '.aaawwwwwwwwaaa.', '..awwwwnnwwwwa..', '..awwwwnnwwwwa..', '..aawwwwwwwwaa..', '...aaawwwwaaa...', '.....aaaaaa.....'],
+    },
+    tongue: {10: [4, 8], 12: [5, 9], 16: [7, 13]},
+    parts: {
+      earL: (x, y, k, b) => y < b.by + ({10: 3, 12: 3, 16: 4})[b.N] && x < b.bx + b.w / 2,
+      earR: (x, y, k, b) => y < b.by + ({10: 3, 12: 3, 16: 4})[b.N] && x >= b.bx + b.w / 2,
+    },
+  },
+  {key: 'mops', name: 'Mops', group: 'Hund',
+    idea: 'Rundt, flatt fjes med mørk maske og små brettede ører. Den mest «squishy»: jobber med pesende klem, sover med tungespissen ute.',
+    rows: {
+      10: ['..aaaaaa..', '.kaaaaaak.', 'kkadaadakk', 'kaaaaaaaak', 'aaEaaaaEaa', 'aaEakkaEaa', 'aakkkkkkaa', 'aakknnkkaa', '.akkkkkka.', '..aaaaaa..'],
+      12: ['...aaaaaa...', '.kkaaaaaakk.', 'kkkaddddakkk', 'kkaaaaaaaakk', 'kaaaaaaaaaak', 'aaEEaaaaEEaa', 'aaEEakkaEEaa', 'aaaakkkkaaaa', 'aaakknnkkaaa', '.aakkkkkkaa.', '..aakkkkaa..', '...aaaaaa...'],
+      16: ['....aaaaaaaa....', '..kkaaaaaaaakk..', '.kkkaaddddaakkk.', 'kkkaaaaaaaaaakkk', 'kkaaaaddddaaaakk', 'kaaaaaaaaaaaaaak', 'aaaEEaaaaaaEEaaa', 'aaaEEaakkaaEEaaa', 'aaaaaakkkkaaaaaa', 'aaaaakkkkkkaaaaa', 'aaaakkknnkkkaaaa', '.aaakkkkkkkkaaa.', '.aaakkkkkkkkaaa.', '..aaakkkkkkaaa..', '...aaaaaaaaaa...'],
+    },
+    tongue: {10: [4, 8], 12: [5, 10], 16: [7, 12]},
+    parts: {
+      earL: (x, y, k, b) => k === 'k' && y < b.eyes[0].y && x < b.bx + b.w / 2,
+      earR: (x, y, k, b) => k === 'k' && y < b.eyes[0].y && x >= b.bx + b.w / 2,
+    },
+  },
+  {key: 'beagle', name: 'Beagle', group: 'Hund',
+    idea: 'Lange, mørke hengeører og hvit snute. Jobber med nesa i sporet: snuser fra side til side, og ørene svinger etter.',
+    rows: {
+      10: ['..aaaaaa..', '.aaaaaaaa.', 'ddaaaaaadd', 'ddaEaaEadd', 'ddaEaaEadd', 'ddaawwaadd', 'ddawnnwadd', 'ddawwwwadd', 'dd.aaaa.dd', '.d......d.'],
+      12: ['...aaaaaa...', '.aaaaaaaaaa.', 'ddaaawwaaadd', 'ddaEEwwEEadd', 'ddaEEwwEEadd', 'ddaaawwaaadd', 'ddaawwwwaadd', 'ddawwnnwwadd', 'ddawwwwwwadd', 'dd.aaaaaa.dd', '.d........d.'],
+      16: ['.....aaaaaa.....', '...aaaaaaaaaa...', '..aaaaaaaaaaaa..', 'dddaaaawwaaaaddd', 'dddaaaawwaaaaddd', 'dddaEEawwaEEaddd', 'dddaEEawwaEEaddd', 'dddaaaawwaaaaddd', 'dddaaawwwwaaaddd', 'dddaawwwwwwaaddd', 'dddawwwnnwwwaddd', 'dddawwwwwwwwaddd', 'dddaawwwwwwaaddd', 'ddd.aaaaaaaa.ddd', '.dd..........dd.', '..d..........d..'],
+    },
+    tongue: {10: [4, 7], 12: [5, 8], 16: [7, 12]},
+    parts: {
+      earL: (x, y, k, b) => k === 'd' && x < b.bx + b.w / 2,
+      earR: (x, y, k, b) => k === 'd' && x >= b.bx + b.w / 2,
+    },
+  },
+  {key: 'puddel', name: 'Puddel', group: 'Hund',
+    idea: 'Topp-pompong og runde ørepomponger rundt et smalt, lyst fjes. Jobber som en dans: hopper med klem og strekk, og toppen dumper etter.',
+    rows: {
+      10: ['..aaaaaa..', '.aaaaaaaa.', '.aaaaaaaa.', 'aallllllaa', 'aalEllElaa', 'aalEllElaa', 'aallllllaa', 'aa.llll.aa', '.a..nn..a.'],
+      12: ['....aaaa....', '...aaaaaa...', '..aaaaaaaa..', '.aaaaaaaaaa.', 'aaallllllaaa', 'aaalEllElaaa', 'aaalEllElaaa', 'aaallllllaaa', 'aaa.llll.aaa', '.aa.llll.aa.', '....lnnl....'],
+      16: ['.....aaaaaa.....', '....aadaadaa....', '...aaaaaaaaaa...', '...adaaaadaaaa..', '.aaaaaaaaaaaaaa.', 'aaaallllllllaaaa', 'aaaalEEllEElaaaa', 'aaaalEEllEElaaaa', 'aaaallllllllaaaa', 'adaallllllllaada', 'aaaa.llllll.aaaa', 'aaaa.llllll.aaaa', '.ada..llll..ada.', '..a...lnnl...a..'],
+    },
+    tongue: {10: [4, 9], 12: [5, 11], 16: [7, 14]},
+    parts: {
+      knot: (x, y, k, b) => y < b.by + ({10: 3, 12: 4, 16: 5})[b.N],
+      ears: (x, y, k, b) => (k === 'a' || k === 'd') && y >= b.by + ({10: 3, 12: 4, 16: 5})[b.N],
+    },
+  },
+  {key: 'sel', name: 'Sel', group: 'Hav',
+    idea: 'Glatt, rundt hode med store blanke øyne og værhår, med vannlinja foran. Jobber ved å duppe opp og ned i bølgene.',
+    lift: 1,
+    rows: {
+      10: ['...aaaa...', '.aaaaaaaa.', '.aEEaaEEa.', '.aEEaaEEa.', '.aaannaaa.', 'mallllllam', '.alllllla.', '..aaaaaa..'],
+      12: ['....aaaa....', '..aaaaaaaa..', '.aaaaaaaaaa.', '.aEEaaaaEEa.', '.aEEaaaaEEa.', '.aaaannaaaa.', 'mmallllllamm', '.aallllllaa.', '..aaaaaaaa..'],
+      16: ['.....aaaaaa.....', '...aaaaaaaaaa...', '..aaaaaaaaaaaa..', '.aaaaaaaaaaaaaa.', '.aaEEEaaaaEEEaa.', '.aaEEEaaaaEEEaa.', '.aaEEEaaaaEEEaa.', '.aaaaaannaaaaaa.', 'mmmaallllllaammm', '..aallllllllaa..', '.mmallllllllamm.', '...aaaaaaaaaa...', '.....aaaaaa.....'],
+    },
+    parts: {
+      whisk: (x, y, k) => k === 'm',
+    },
+  },
+  {key: 'lunde', name: 'Lunde', group: 'Hav',
+    idea: 'Profil med hvitt kinn og det store, røde trekantnebbet. Jobber med nebbet: klapper det opp og igjen og nikker i takt.',
+    rows: {
+      10: ['..aaaaa...', '.aaaaaaa..', 'aaaawwwagb', 'aaawEwwgbb', 'aaawwwwgbb', 'aaawwwwgbb', 'aaaawwwgb.', '.aaaaaaab.', '..aaaaa...'],
+      12: ['...aaaaa....', '.aaaaaaaa...', 'aaaaaaaaaa..', 'aaaaawwwwagb', 'aaaawEEwwgbb', 'aaaawEEwwgbb', 'aaaawwwwwgbb', 'aaaawwwwwgbb', 'aaaaawwwwgb.', '.aaaaaaaaab.', '..aaaaaaa...'],
+      16: ['....aaaaaa......', '..aaaaaaaaaa....', '.aaaaaaaaaaaa...', 'aaaaaaaaaaaaa...', 'aaaaaaawwwwwag..', 'aaaaaawwwwwwgbb.', 'aaaaaawEEwwwgbbb', 'aaaaaawEEwwwgbbb', 'aaaaaawwwwwwgbbb', 'aaaaaawwwwwwgbbb', 'aaaaaaawwwwwgbb.', '.aaaaaaawwwwgbb.', '..aaaaaaaaaagb..', '....aaaaaaaa....'],
+    },
+    parts: {
+      beakLo: (x, y, k, b) => (k === 'b' || k === 'g') && y >= b.beakMid,
+    },
+  },
+]
+const AN = Object.fromEntries(ANIMALS.map(a => [a.key, a]))
+
+// Parse and align a sprite into an N×N box: centred, resting on the bottom row (or lifted for water).
+const BASE = new Map()
+function base(A, N) {
+  const id = A.key + N
+  if (BASE.has(id)) return BASE.get(id)
+  const rows = A.rows[N], raw = []
+  rows.forEach((r, y) => { if (r.length !== N) console.warn(A.key, N, 'row', y, 'is', r.length); [...r].forEach((c, x) => { if (c !== '.') raw.push([x, y, c]) }) })
+  const xs = raw.map(v => v[0]), ys = raw.map(v => v[1])
+  const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0 + 1, h = Math.max(...ys) - y0 + 1
+  const sx = Math.floor((N - w) / 2) - x0, sy = N - 1 - (A.lift || 0) - (h - 1) - y0
+  const all = G(); for (const [x, y, k] of raw) put(all, x + sx, y + sy, k)
+  // Eyes: connected runs of E, left to right.
+  const eyes = [], seen = new Set()
+  for (const [key, [x, y, k]] of all) if (k === 'E' && !seen.has(key)) {
+    let ex = x, ey = y, ew = 0, eh = 0
+    while (all.get(K(ex + ew, ey))?.[2] === 'E') ew++
+    while (all.get(K(ex, ey + eh))?.[2] === 'E') eh++
+    for (let j = 0; j < eh; j++) for (let i = 0; i < ew; i++) seen.add(K(ex + i, ey + j))
+    eyes.push({x: ex, y: ey, w: ew, h: eh})
+  }
+  eyes.sort((a, b) => a.x - b.x)
+  const nose = [...all.values()].filter(v => v[2] === 'n')
+  // The coat under the dots: the most common coat letter around each dot.
+  const skin = G()
+  for (const [, [x, y, k]] of all) if (!DOTS.has(k)) put(skin, x, y, k)
+  for (const [, [x, y, k]] of all) if (DOTS.has(k)) {
+    const cnt = {}
+    for (let r = 1; r <= 3; r++) { for (const [i, j] of [[-r, 0], [r, 0], [0, -r], [0, r]]) { const v = skin.get(K(x + i, y + j)); if (v) cnt[v[2]] = (cnt[v[2]] || 0) + 1 } if (Object.keys(cnt).length) break }
+    put(skin, x, y, Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0] || 'a')
+  }
+  const beak = [...all.values()].filter(v => v[2] === 'b' || v[2] === 'g').map(v => v[1])
+  const b = {N, sx, sy, bx: x0 + sx, by: y0 + sy, w, h, eyes, nose, skin, beakMid: beak.length ? Math.round((Math.min(...beak) + Math.max(...beak) + 1) / 2) : 0}
+  b.origin = [b.bx + w / 2, b.by + h]
+  BASE.set(id, b)
+  return b
+}
+
+// A frame: the base head with eyes in a mood, parts nudged by whole stitches, tongue in or out.
+function frame(A, N, o = {}) {
+  const b = base(A, N), skin = new Map(b.skin), dots = G()
+  for (const [part, [dx, dy]] of Object.entries(o.move || {})) {
+    const pred = A.parts[part], moved = []
+    for (const [, v] of skin) if (pred(v[0], v[1], v[2], b)) moved.push(v)
+    for (const [x, y] of moved) del(skin, x, y)
+    for (const [x, y, k] of moved) put(skin, x + dx, y + dy, k)
+  }
+  if (o.ghost) {
+    const g = G()
+    for (const [, [x, y]] of skin) if (!has(skin, x - 1, y) || !has(skin, x + 1, y) || !has(skin, x, y - 1) || !has(skin, x, y + 1)) put(g, x, y, 'o')
+    b.eyes.forEach((e, i) => { const cx = e.w === 1 ? (i ? e.x : e.x - 1) : e.x; rect(g, cx, e.y + e.h - 1, Math.max(2, e.w), 1, 'o') })
+    return {skin: g, dots: G()}
+  }
+  const [lx, ly] = o.look || [0, 0]
+  b.eyes.forEach((e, i) => {
+    const X = e.x + lx, Y = e.y + ly, side = i ? 1 : 0
+    const mode = o.eyes || 'open'
+    if (mode === 'open') { rect(dots, X, Y, e.w, e.h, 'E'); if (e.w >= 2 && e.h >= 2) put(dots, X, Y, 'h') }
+    if (mode === 'wide') { rect(dots, X, Y - 1, e.w, e.h + 1, 'E'); if (e.w >= 2) put(dots, X, Y - 1, 'h') }
+    if (mode === 'focus') rect(dots, X, Y + (e.h >= 2 ? 1 : 0), e.w, Math.max(1, e.h - 1), 'E')
+    if (mode === 'closed' || mode === 'blink') {
+      const r = mode === 'closed' ? Y + e.h - 1 : Y + Math.floor(e.h / 2)
+      if (e.w === 1) rect(dots, side ? X : X - 1, r, 2, 1, 'E')
+      else if (mode === 'closed' && e.w >= 2 && N >= 16) { rect(dots, X, r, e.w, 1, 'E'); put(dots, X - 1, r - 1, 'E'); put(dots, X + e.w, r - 1, 'E') }
+      else rect(dots, X, r, e.w, 1, 'E')
+    }
+  })
+  const [nx, ny] = o.nose || [0, 0]
+  for (const [x, y] of b.nose) put(dots, x + nx, y + ny, 'n')
+  if (o.tongue && A.tongue) {
+    const [tx, ty] = A.tongue[N]
+    rect(dots, tx + b.sx, ty + b.sy, 2, o.tongue, 't')
+  }
+  for (const [x, y, k] of o.add || []) put(skin, x, y, k)
+  return {skin, dots}
+}
+
+// Squash and stretch, in whole stitches of the head's own box (so the outline lands on the grid).
+const SQ = b => ({sx: (b.w + 2) / b.w, sy: (b.h - 1) / b.h})
+const ST = b => ({sx: (b.w - 2) / b.w, sy: (b.h + 1) / b.h})
+const IN = b => ({sx: (b.w + 1) / b.w, sy: (b.h + 1) / b.h})
+const s = (f, d, o = {}) => ({f, d, ...o})
+
+// Rising z's (stepped one stitch at a time, fading smoothly).
+const Z = {4: ['####', '..#.', '.#..', '####'], 5: ['#####', '...#.', '..#..', '.#...', '#####']}
+function zTrack(x, y, size, {T = 4.4, rise = 3, delay = 0, stillSlot = 1, so = 1, drift = true} = {}) {
+  const g = G(); bmp(g, Z[size], x, y, 'm')
+  const slots = []
+  for (let i = 0; i <= rise; i++) slots.push({f: 0, d: +(T / (rise + 1)).toFixed(3), dx: drift ? Math.floor(i / 2) : 0, dy: -i})
+  return {frames: [{skin: g, square: true}], slots, stillSlot, so, delay, fx: ['0%{opacity:0}14%{opacity:1}62%{opacity:1}100%{opacity:0}', T, 'ease-in-out']}
+}
+function zs(b, T, tile) {
+  // Two z's that never cross: the big one rises straight up, the small one starts higher and to the right.
+  const big = b.N >= 14 ? 5 : 4, x = b.bx + b.w - big, y = b.by - big - 1
+  return [zTrack(x, y, big, {T, rise: 2, stillSlot: 0, drift: false}), zTrack(x + big, y - 3, 4, {T, rise: 2, delay: T / 2, stillSlot: 1, so: .55, drift: false})]
+}
+
+// The «venter på deg» bubble: an amber speech bubble with an ink rim and a tail that points at the
+// animal. The rim and the shape carry it on a yellow or orange coat; the double knock carries it in motion.
+function bubble(b, T) {
+  const n = b.N >= 14 ? 5 : 4, x = b.bx + b.w - n + 2, y = b.by - n + 1
+  const g = G()
+  rect(g, x, y, n, n, 'R'); rect(g, x + 1, y + 1, n - 2, n - 2, 'W')
+  put(g, x, y + n, 'R') // the tail
+  const k = .11
+  return {frames: [{skin: g}], slots: [s(0, .5), s(0, k, {dy: -1}), s(0, k), s(0, k, {dy: -1}), s(0, +(T - .5 - 3 * k).toFixed(3))]}
+}
+
+// Water in front of the seal: crests that roll one stitch at a time over a calm line.
+function water(b, T, k = 'S', still = false) {
+  const N = b.N, y = b.by + b.h - 1, frames = []
+  const L = -1, R = N
+  for (let p = 0; p < 4; p++) {
+    const g = G()
+    for (let x = L; x <= R; x++) { put(g, x, y + 1, k); if (!still && ((x + p) % 4 + 4) % 4 < 2) put(g, x, y, k === 'S' ? 's' : k) }
+    frames.push({skin: g})
+    if (still) break
+  }
+  if (still) return {frames}
+  const d = +(T / 4).toFixed(3)
+  return {frames, slots: [s(0, d), s(1, d), s(2, d), s(3, d)]}
+}
+
+// ---------------------------------------------------------------------------------------------
+// Choreography. Each animal moves like itself; all of it is stepped, only the light is smooth.
+// ---------------------------------------------------------------------------------------------
+function draw(A, state, N, tile) {
+  const b = base(A, N), F = o => frame(A, N, o), O = b.origin
+  const sq = SQ(b), st = ST(b), inh = IN(b)
+  const out = []
+  const sea = A.key === 'sel'
+  if (state === 'away') {
+    const g = F({ghost: true})
+    out.push({frames: [g], fx: ['0%{opacity:.55}50%{opacity:1}100%{opacity:.55}', 7], so: .85})
+    if (sea) out.push(water(b, 1, 'o', true))
+    return out
+  }
+  if (state === 'asleep') {
+    const T = 4.6
+    const mods = {
+      corgi: {move: {earL: [0, 1], earR: [0, 1]}},     // ears sink
+      mops: {tongue: 1},                               // a sleepy blep
+      beagle: {move: {earL: [0, 1], earR: [0, 1]}},    // ears slump
+      puddel: {move: {knot: [0, 1]}},                  // the pompom settles
+      sel: {},
+      lunde: {},
+    }[A.key]
+    out.push({frames: [F({eyes: 'closed', ...mods})], origin: O, slots: [s(0, 2.4), s(0, 2.2, sea ? {dy: -1} : inh)]})
+    if (sea) out.push(water(b, T * 2))
+    out.push(...zs(b, T, tile))
+    return out
+  }
+  if (state === 'waiting') {
+    let body
+    if (A.key === 'corgi') {
+      // Ears shoot up when it hops: «yes? me?»
+      const f = F({eyes: 'wide', tongue: 1, move: {earL: [0, -1], earR: [0, -1]}}), g = F({eyes: 'wide', tongue: 1}), k = F({eyes: 'blink', tongue: 1})
+      body = {frames: [g, f, k], still: 1, slots: [s(0, 1.0), s(0, .1, sq), s(1, .12, {dy: -1, ...st}), s(1, .3, {dy: -1}), s(0, .1, sq), s(0, .7), s(2, .12), s(0, .3), s(2, .1), s(0, .6)]}
+    } else if (A.key === 'beagle') {
+      const f = F({eyes: 'wide', move: {earL: [-1, -1], earR: [1, -1]}}), g = F({eyes: 'wide'}), k = F({eyes: 'blink'})
+      body = {frames: [g, f, k], still: 1, slots: [s(0, 1.0), s(0, .1, sq), s(1, .12, {dy: -1, ...st}), s(1, .3, {dy: -1}), s(0, .1, sq), s(0, .7), s(2, .12), s(0, .3), s(2, .1), s(0, .6)]}
+    } else if (A.key === 'sel') {
+      // Pops up out of the water and looks at you.
+      const g = F({eyes: 'wide'}), k = F({eyes: 'blink'})
+      body = {frames: [g, k], slots: [s(0, .9), s(0, .1, sq), s(0, .14, {dy: -1, ...st}), s(0, .9, {dy: -2}), s(1, .12, {dy: -2}), s(0, .5, {dy: -2}), s(0, .14, {dy: -1}), s(0, .1, sq), s(0, .54)]}
+    } else if (A.key === 'lunde') {
+      // Opens its beak: «hey!»
+      const g = F({eyes: 'wide'}), o = F({eyes: 'wide', move: {beakLo: [0, 1]}}), k = F({eyes: 'blink'})
+      body = {frames: [g, o, k], still: 1, slots: [s(0, 1.0), s(0, .1, sq), s(1, .12, {dy: -1, ...st}), s(1, .3, {dy: -1}), s(0, .1, sq), s(0, .7), s(2, .12), s(0, .3), s(2, .1), s(0, .6)]}
+    } else if (A.key === 'puddel') {
+      const g = F({eyes: 'wide'}), u = F({eyes: 'wide', move: {knot: [0, -1]}}), k = F({eyes: 'blink'})
+      body = {frames: [g, u, k], still: 0, slots: [s(0, 1.0), s(0, .1, sq), s(0, .12, {dy: -1, ...st}), s(1, .3, {dy: -1}), s(1, .1, sq), s(0, .7), s(2, .12), s(0, .3), s(2, .1), s(0, .6)]}
+    } else {
+      // Mops: a hopeful wiggle, tongue out.
+      const g = F({eyes: 'wide', tongue: 1}), k = F({eyes: 'blink', tongue: 1})
+      body = {frames: [g, k], slots: [s(0, 1.0), s(0, .1, sq), s(0, .12, {dy: -1, ...st}), s(0, .3, {dy: -1}), s(0, .1, sq), s(0, .7), s(1, .12), s(0, .3), s(1, .1), s(0, .6)]}
+    }
+    body.origin = O
+    const T = +body.slots.reduce((a, x) => a + x.d, 0).toFixed(3)
+    out.push(body)
+    if (sea) out.push(water(b, 2.4))
+    out.push(bubble(b, T))
+    return out
+  }
+  // Working.
+  if (A.key === 'corgi') {
+    // Panting trot: tongue out, bounce with squash and stretch, ears flick one at a time.
+    const a = F({eyes: 'focus', look: [1, 0], tongue: 2}), c = F({eyes: 'focus', look: [1, 0], tongue: 1})
+    const l = F({eyes: 'focus', look: [1, 0], tongue: 2, move: {earL: [-1, 1]}}), r = F({eyes: 'focus', look: [-1, 0], tongue: 1, move: {earR: [1, 1]}})
+    out.push({frames: [a, c, l, r], origin: O, still: 0, slots: [
+      s(0, .16), s(1, .1, sq), s(1, .1, {dy: -1, ...st}), s(0, .14, {dy: -1}), s(1, .1, sq), s(2, .2),
+      s(1, .1, sq), s(3, .1, {dy: -1, ...st}), s(3, .14, {dy: -1}), s(1, .1, sq), s(0, .22)]})
+  } else if (A.key === 'mops') {
+    // Huff, huff, hop: a squishy pant, the whole face squashes on each breath.
+    const a = F({eyes: 'focus', tongue: 2}), c = F({eyes: 'focus', tongue: 1}), w = F({eyes: 'open', tongue: 2})
+    out.push({frames: [a, c, w], origin: O, still: 0, stillSlot: 1, slots: [
+      s(0, .14, sq), s(1, .14), s(0, .14, sq), s(1, .14), s(0, .14, sq), s(1, .12), s(2, .1, {dy: -1, ...st}), s(2, .16, {dy: -1}), s(0, .12, sq), s(1, .3)]})
+  } else if (A.key === 'beagle') {
+    // Nose in the trail: head sweeps left and right, nose twitches, ears swing after the head.
+    const L = F({eyes: 'focus', look: [-1, 1], move: {earL: [1, 0], earR: [1, 0]}}), Ln = F({eyes: 'focus', look: [-1, 1], nose: [0, -1], move: {earL: [1, 0], earR: [1, 0]}})
+    const R = F({eyes: 'focus', look: [1, 1], move: {earL: [-1, 0], earR: [-1, 0]}}), Rn = F({eyes: 'focus', look: [1, 1], nose: [0, -1], move: {earL: [-1, 0], earR: [-1, 0]}})
+    const M = F({eyes: 'focus', look: [0, 1]})
+    out.push({frames: [M, L, Ln, R, Rn], origin: O, still: 1, slots: [
+      s(1, .16, {dx: -1}), s(2, .08, {dx: -1}), s(1, .08, {dx: -1}), s(2, .08, {dx: -1}), s(1, .14, {dx: -1}), s(0, .1, sq),
+      s(3, .16, {dx: 1}), s(4, .08, {dx: 1}), s(3, .08, {dx: 1}), s(4, .08, {dx: 1}), s(3, .14, {dx: 1}), s(0, .1, sq)]})
+  } else if (A.key === 'puddel') {
+    // A little dance: crouch, spring (stretch), float, land (squash); the pompom lags behind each move.
+    const m = F({eyes: 'focus'}), dn = F({eyes: 'focus', move: {knot: [0, 1], ears: [0, -1]}}), up = F({eyes: 'focus', move: {knot: [0, -1], ears: [0, 1]}})
+    out.push({frames: [m, dn, up], origin: O, still: 0, slots: [
+      s(0, .2), s(0, .1, sq), s(1, .1, {dy: -1, ...st}), s(1, .1, {dy: -2}), s(0, .1, {dy: -2}), s(2, .1, {dy: -1}), s(2, .1, sq), s(0, .1), s(1, .1), s(0, .3)]})
+  } else if (A.key === 'sel') {
+    // Bobbing in the swell: rise with a stretch, settle with a squash; whiskers twitch; waves roll.
+    const a = F({eyes: 'focus', look: [1, 0]}), c = F({eyes: 'focus', look: [-1, 0], move: {whisk: [0, -1]}})
+    out.push({frames: [a, c], origin: O, slots: [s(0, .36), s(0, .12, {dy: -1, ...st}), s(0, .3, {dy: -1}), s(1, .3, {dy: -1}), s(1, .12, sq), s(1, .36), s(0, .1, sq)]})
+    out.push(water(b, 1.2))
+  } else if (A.key === 'lunde') {
+    // Beak chatter, then a nod with squash and stretch.
+    const c = F({eyes: 'focus', look: [1, 0]}), o = F({eyes: 'focus', look: [1, 0], move: {beakLo: [0, 1]}})
+    out.push({frames: [c, o], origin: O, slots: [s(0, .16), s(1, .1), s(0, .1), s(1, .1), s(0, .1), s(1, .1), s(0, .14, sq), s(0, .12, {dy: -1, ...st}), s(0, .14, {dy: -1}), s(0, .1, sq), s(0, .24)]})
+  }
+  return out
+}
+
+// ---------------------------------------------------------------------------------------------
+// The page
+// ---------------------------------------------------------------------------------------------
+const STATES = [['asleep', 'Sover'], ['working', 'Jobber'], ['waiting', 'Venter på deg'], ['away', 'Utenfor rekkevidde']]
+const SIZES = [
+  {key: 'rail', label: 'Sidelinja', note: '34 px i flisen', W: 16, H: 16, pw: 34, ph: 34, pad: 1},
+  {key: 'head', label: 'Topplinja', note: '24 px', W: 12, H: 12, pw: 24, ph: 24, pad: 0},
+  {key: 'work', label: '«Jobber»-linja', note: '20 px', W: 10, H: 10, pw: 20, ph: 20, pad: 0},
+  {key: 'tile', label: 'Datamaskin-flisen', note: '64 × 40', W: 32, H: 20, pw: 64, ph: 40, pad: 0},
+]
+const SZ = Object.fromEntries(SIZES.map(s => [s.key, s]))
+const box = sz => sz.W === sz.H ? {N: sz.W, ox: 0, oy: 0, tile: false} : {N: 16, ox: 8, oy: 2, tile: true}
+function mark(A, state, sizeKey) {
+  const sz = SZ[sizeKey], {N, ox, oy, tile} = box(sz)
+  const tracks = draw(A, state, N, tile)
+  return `<svg class="mk" width="${sz.pw}" height="${sz.ph}" viewBox="0 0 ${sz.pw} ${sz.ph}" aria-hidden="true">${tracks.map(t => trackHTML(t, ox, oy, sz.pad)).join('')}</svg>`
+}
+const wrapSize = (key, inner) => key === 'rail' ? `<div class="rtile">${inner}</div>` : key === 'tile' ? `<div class="thumb">${inner}</div>` : inner
+
+// Today's mark (barkbot app: Face, FacePicture, .work-mark, the Details thumb).
+function todayFace(size) { return `<span class="today-face" style="width:${size}px;height:${size * .88}px"></span>` }
+function todayPicture(size) {
+  const r = 14 * Math.PI / 180, w = size / (Math.cos(r) + .88 * Math.sin(r)), h = w * .88, c = size / 2
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><rect x="${c - w / 2}" y="${c - h / 2}" width="${w}" height="${h}" rx="${w * .22}" ry="${h * .22}" transform="rotate(-14 ${c} ${c})" style="fill:var(--face)"/></svg>`
+}
+function todayCell(state, key) {
+  if (key === 'rail') return `<div class="rtile">${todayFace(34)}${state === 'waiting' ? '<span class="today-dot"></span>' : ''}</div>`
+  if (key === 'head') return todayPicture(24)
+  if (key === 'work') return state === 'working' ? '<span class="work-squash"><span class="work-tilt"></span></span>' : ''
+  return `<div class="thumb">${state === 'away' ? '<svg class="today-icon" viewBox="0 0 16 16"><path d="M3 3l10 10M5.5 5.5A4 4 0 0 0 8 12.5M10.5 10.5A4 4 0 0 0 8 3.5"/></svg>' : todayFace(20)}</div>`
+}
+
+function grid(cellFn) {
+  let h = '<div class="grid"><div class="corner"></div>' + STATES.map(([, l]) => `<div class="colhead">${l}</div>`).join('')
+  for (const sz of SIZES) {
+    h += `<div class="rowhead">${sz.label} <small>${sz.note}</small></div>`
+    for (const [s] of STATES) { const inner = cellFn(s, sz.key); h += `<div class="cell ${sz.key === 'rail' ? 'rail' : ''} ${inner ? '' : 'empty'}" data-state="${s}" data-size="${sz.key}">${inner}</div>` }
+  }
+  return h + '</div>'
+}
+function roster() {
+  let h = '<div class="roster"><div class="corner"></div>' + STATES.map(([, l]) => `<div class="colhead">${l}</div>`).join('')
+  for (const A of ANIMALS) {
+    h += `<div class="rowhead">${A.name} <small>${A.group}</small></div>`
+    for (const [s] of STATES) h += `<div class="cell" data-animal="${A.key}" data-state="${s}">${mark(A, s, 'work')}${mark(A, s, 'rail')}</div>`
+  }
+  return h + '</div>'
+}
+function amber() {
+  const col = (name, c) => `<div class="amber-col" style="--bot:${c}"><h3>${name} bot</h3><div class="amber-row">${ANIMALS.map(A =>
+    `<div class="cell bgk" title="${A.name}">${mark(A, 'waiting', 'work')}${mark(A, 'waiting', 'rail')}</div>`).join('')}</div></div>`
+  return `<div class="amber">${col('Gul', YELLOW)}${col('Oransje', ORANGE)}</div>`
+}
+
+// The mock: six bots in the rail, each its own animal and state; press one to open it.
+const YELLOW = 'rgb(246 196 32)', ORANGE = 'rgb(245 128 28)'
+const BOTS = [
+  {name: 'Oracle', animal: 'corgi', state: 'working', colour: null},
+  {name: 'Post', animal: 'mops', state: 'waiting', colour: YELLOW},
+  {name: 'Notater', animal: 'sel', state: 'asleep', colour: 'rgb(24 132 252)'},
+  {name: 'Kalender', animal: 'beagle', state: 'waiting', colour: ORANGE},
+  {name: 'Bygg', animal: 'puddel', state: 'away', colour: 'rgb(144 90 251)'},
+  {name: 'Fiske', animal: 'lunde', state: 'working', colour: 'rgb(60 60 66)'},
+]
+const WORD = Object.fromEntries(STATES)
+function mockHTML(open) {
+  const bot = BOTS[open], c = b => b.colour ? ` style="--bot:${b.colour}"` : '', A = AN[bot.animal]
+  const rail = BOTS.map((b, i) => `<button class="m-tile" aria-label="${b.name}, ${WORD[b.state]}" aria-current="${i === open}" data-open="${i}"${c(b)}>${mark(AN[b.animal], b.state, 'rail')}</button>`).join('')
+  let line = ''
+  if (bot.state === 'working') line = `<div class="working">${mark(A, 'working', 'work')}<span class="work-label">Jobber …</span></div>`
+  if (bot.state === 'waiting') line = `<div class="bubble bot">Jeg fant 12 gamle tråder. Skal jeg arkivere dem?</div><div class="working">${mark(A, 'waiting', 'work')}<span class="work-label plain">Venter på svaret ditt</span></div>`
+  if (bot.state === 'asleep') line = `<div class="bubble bot">Ferdig. Innboksen er ryddet.</div>`
+  if (bot.state === 'away') line = `<div class="working"><span class="work-label plain">Meldingene venter til datamaskinen er tilbake.</span></div>`
+  return `<nav class="m-rail" aria-label="Boter">${rail}</nav>
+  <div class="m-main"${c(bot)}><div class="m-head">${mark(A, bot.state, 'head')}<span>${bot.name}</span></div>
+    <div class="m-convo"><div class="bubble">Kan du rydde i innboksen min?</div>${line}</div></div>
+  <aside class="m-details"${c(bot)}><h4>Datamaskin</h4>
+    <button class="computer"><span><span>Botens datamaskin</span><span class="computer-state">${WORD[bot.state]}</span></span><span class="thumb">${mark(A, bot.state, 'tile')}</span></button>
+    <p class="m-note">Trykk på en bot i sidelinja for å åpne den. Merkene får tegne litt utenfor flisen (z-er, hopp, boblen) uten å bli klipt.</p></aside>`
+}
+
+function render() {
+  KF.clear()
+  let h = `<section class="card" id="today"><div class="card-head"><span class="tag">I DAG</span><h2>Slik er merket nå</h2></div>
+    <p class="idea">En grå, skrå flis. Bare «Jobber»-linja beveger seg (klem og skråstilling); venter vises som en oransje prikk, borte som et ikon.</p>
+    <div class="today">${grid(todayCell)}</div></section>`
+  h += `<section class="card" id="notes"><div class="card-head"><span class="tag">STIL</span><h2>Myk og rund</h2></div>
+    <div class="notes">
+      <div class="note"><h3>Følelse</h3><p>Lubne, myke kosedyr i pikselstrikk. Varme og litt tullete: de puster, peser, spretter og klemmes flate når de lander. Mer «kjæledyr» enn «maskin».</p></div>
+      <div class="note"><h3>Det som er bra</h3><p>Hundene leses på 20 px: corgien på ørene, mopsen på masken, beaglen på hengeørene, puddelen på pompongene. Klem og strekk gjør hver tilstand tydelig uten tekst, og boblen med blekkkant holder «venter på deg» lesbar på gule og oransje boter.</p></div>
+      <div class="note"><h3>Det som er svakt</h3><p>Skalering gir halve piksler inni hodet mens det klemmes, så øyne og bles blir et øyeblikk litt myke; bare omrisset lander på hele masker. Lunden og selen er svakest på 20 px (nebbet og vannlinja bærer dem), og seks dyr er mange å vedlikeholde i tre størrelser.</p></div>
+    </div></section>`
+  h += `<section class="card" id="roster"><div class="card-head"><span class="tag">GJENGEN</span><h2>Alle dyrene, alle tilstander</h2></div>
+    <p class="idea">20 px («Jobber»-linja) og 34 px (sidelinja) side om side. Prøv Botfarge-velgeren: pelsen følger botens farge, alt annet står fast.</p>
+    ${roster()}</section>`
+  h += `<section class="card" id="amber"><div class="card-head"><span class="tag">AMBERREGELEN</span><h2>Venter på deg, på gule og oransje boter</h2></div>
+    <p class="idea">«Venter på deg» er ikke bare en farge. Det er en liten snakkeboble med blekkkant og hale som peker mot dyret, den banker to ganger, og dyret selv spretter opp og ser på deg med store øyne. Kanten skiller amber fra pelsen, så det leses på gult og oransje og i gråtoner.</p>
+    ${amber()}</section>`
+  h += `<section class="card" id="mock"><div class="card-head"><span class="tag">I SAMMENHENG</span><h2>Sidelinja og Detaljer</h2></div>
+    <p class="idea">Seks boter, ett dyr hver. Post er gul og Kalender er oransje, begge venter på deg.</p>
+    <div class="mock-wrap"><div class="mock" id="mockbox">${mockHTML(0)}</div></div></section>`
+  for (const A of ANIMALS) {
+    h += `<section class="card animal" id="a-${A.key}"><div class="card-head"><span class="tag">${A.group.toUpperCase()}</span><h2>${A.name}</h2></div>
+      <p class="idea">${A.idea}</p>
+      ${grid((s, k) => wrapSize(k, mark(A, s, k)))}</section>`
+  }
+  document.getElementById('main').innerHTML = h
+  flush()
+}
+const flush = () => { document.getElementById('kf').textContent = [...KF].map(([b, n]) => `@keyframes ${n}{${b}}`).join('\n') }
+
+document.getElementById('main').addEventListener('click', e => {
+  const t = e.target.closest('[data-open]'); if (!t) return
+  const mock = document.getElementById('mockbox')
+  mock.innerHTML = mockHTML(+t.dataset.open); flush()
+  mock.querySelector(`[data-open="${t.dataset.open}"]`).focus()
+})
+
+// Theme: system by default; Lys / Mørk set data-theme.
+const themeEl = document.getElementById('theme')
+themeEl.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return
+  const v = b.dataset.v
+  if (v === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = v
+  for (const x of themeEl.children) x.setAttribute('aria-pressed', x === b)
+})
+
+// Reduced motion: follows the system setting until the toggle is pressed.
+const stillEl = document.getElementById('still'), rm = matchMedia('(prefers-reduced-motion: reduce)')
+let stillOverride = null
+const setStill = on => { document.documentElement.classList.toggle('still', on); stillEl.setAttribute('aria-checked', on) }
+stillEl.addEventListener('click', () => { stillOverride = stillEl.getAttribute('aria-checked') !== 'true'; setStill(stillOverride) })
+rm.addEventListener('change', () => { if (stillOverride === null) setStill(rm.matches) })
+setStill(rm.matches)
+
+// Bot colour (barkbot's own palette), plus yellow and orange for the amber rule. Grey is today's default.
+const COLOURS = [['Grå', null], ['Brun', 'rgb(161 107 57)'], ['Gul', YELLOW], ['Oransje', ORANGE], ['Blå', 'rgb(24 132 252)'], ['Grønn', 'rgb(20 195 112)'], ['Fiolett', 'rgb(144 90 251)'], ['Rosa', 'rgb(251 52 153)']]
+const colourEl = document.getElementById('colour')
+colourEl.innerHTML = COLOURS.map(([n, c], i) => `<button aria-label="${n}" title="${n}" aria-pressed="${i === 0}" style="--c:${c || 'var(--face)'}" data-c="${c || ''}"></button>`).join('')
+colourEl.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return
+  if (b.dataset.c) document.documentElement.style.setProperty('--bot-pick', b.dataset.c); else document.documentElement.style.removeProperty('--bot-pick')
+  for (const x of colourEl.children) x.setAttribute('aria-pressed', x === b)
+})
+
+document.getElementById('foot').innerHTML = [
+  'Alt står på hele masker på 2 px. Hver maske får runde hjørner der den møter luft (1 eller 2 px), og øyne, neser og tunger er piller og runde prikker.',
+  'Bevegelse bruker bare transform og opacity (og background-position i «Jobber …»-teksten), aldri layout. Klem og strekk er transform: scale i trinn, om dyrets føtter, valgt så omrisset lander på hele masker.',
+  '«Redusert bevegelse» viser ett stillbilde per tilstand. Siden følger systemets innstilling til du trykker på bryteren.',
+  'Amber betyr bare «venter på deg», og bæres alltid av form og bevegelse i tillegg: boblen med blekkkant og hale, og det dobbelte banket.',
+].map(t => `<li>${t}</li>`).join('')
+
+render()
+</script>
+</body>
+</html>
