@@ -1,8 +1,8 @@
 name: gate-fast
 # The behaviour rules a pull request can reach, before it merges: scripts/gate-fast.mjs picks them from the
 # changed files (with a core set: printing, voice chat, layout), and scripts/behaviour.mjs --only runs them
-# in headless Chrome on ubuntu-latest (gate-a runs them all on macos-15). Shared files (the app's shell, global
-# styles, the build, the behaviour harness) run every rule. Docs-only changes run none. The full gate-a still runs on every push to main (gate.yml).
+# on macOS, as gate-a does. Shared files (the app's shell, global styles, the build, the behaviour harness)
+# run every rule. Docs-only changes run none. The full gate-a still runs on every push to main (gate.yml).
 #
 # The job to require is gate-fast: it is green only when the plan ran and the rules it picked held (or it
 # picked none). On merge_group too, so it can be a required check under a merge queue.
@@ -49,27 +49,19 @@ jobs:
   behaviour:
     needs: plan
     if: needs.plan.outputs.mode != 'none'
-    # GitHub's ubuntu-latest. behaviour.mjs drives the web app in headless Chrome over CDP: no AppKit, no window,
-    # no macOS binary, and the rules pick Cmd or Ctrl from navigator.platform (find-bar.mjs and the rest). The
-    # account has five hosted macOS slots, and this job held one for about 40 min per pull request push. Browser
-    # tests still never run on the owner's Mac Studio. gate-a on main (gate.yml) stays on macos-15, so a rule
-    # that holds here and not on a Mac still turns main red there.
-    runs-on: ubuntu-latest
-    # An ALL plan took about 38-40 min on GitHub's macos-15. 60 matches gate-a's behaviour step.
+    # GitHub's macos-15 for every run. behaviour.mjs starts headless Chrome, and browser tests never run on the
+    # owner's Mac Studio, so this job no longer routes to the studio-bb runner.
+    # Not ubuntu-latest: tried in #974 (run 48745788265), the rules hold until 'unread and working', whose
+    # precondition needs a window without focus. With focus emulation off, headless Chrome on macOS reports
+    # document.hasFocus() false and on Linux true, so every rule that blurs the window (windowFocus(false), 38
+    # call sites) cannot hold there without reworking the harness, and gate-a on main judges on macOS.
+    runs-on: macos-15
+    # An ALL plan takes about 38-40 min on GitHub's macos-15 (rising about 2 min a day). 60 matches gate-a's
+    # behaviour step.
     timeout-minutes: 60
     steps:
-      # TMPDIR: the runner's own per-job temp folder, a plain path.
+      # TMPDIR can sit under /var, a symlink; the runner's own per-job temp folder is a plain path.
       - run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
-      # behaviour.mjs starts $CHROME (by default the macOS app path). The runner image's Chrome, through a
-      # wrapper that adds --no-sandbox: Ubuntu 24.04 blocks the user namespaces Chrome's sandbox needs.
-      # The page is this pull request's own app on localhost, in a throwaway VM.
-      - run: |
-          set -eu
-          chrome=$(command -v google-chrome || command -v google-chrome-stable)
-          "$chrome" --version
-          printf '#!/bin/sh\nexec "%s" --no-sandbox "$@"\n' "$chrome" > "$RUNNER_TEMP/chrome"
-          chmod +x "$RUNNER_TEMP/chrome"
-          echo "CHROME=$RUNNER_TEMP/chrome" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false

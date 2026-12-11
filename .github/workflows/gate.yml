@@ -61,6 +61,9 @@ jobs:
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The whole history on a pull request, for the behaviour plan below; a push needs only its commit.
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -71,9 +74,27 @@ jobs:
         working-directory: app
       - run: node scripts/gate.mjs --ci
         timeout-minutes: 15
+      # On a pull request, gate-fast's behaviour job (required, also macos-15, the same merge commit) runs every rule
+      # when its plan says ALL; this job's own run would repeat it, about 36 min of one of the account's five hosted
+      # macOS slots. Planned as gate-fast.yml plans (the base's gate-fast.mjs when it has one); a plan that cannot be
+      # made runs the rules here. A push to main always runs them.
+      - id: behaviour-plan
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git show "$BASE:scripts/gate-fast.mjs" > scripts/gate-fast-base.mjs 2>/dev/null; then plan=scripts/gate-fast-base.mjs; else plan=scripts/gate-fast.mjs; fi
+          if node "$plan" --base "$BASE" --head HEAD --out "$RUNNER_TEMP/rules.txt" && [ "$(head -n 1 "$RUNNER_TEMP/rules.txt")" = ALL ]; then
+            echo "gate-fast runs every behaviour rule on this commit (plan ALL), so gate-a does not repeat them."
+            echo "all=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "gate-fast's plan is not ALL (or could not be made), so gate-a runs every behaviour rule."
+          fi
+          rm -f scripts/gate-fast-base.mjs
       # Behaviour: rename, the unread dot, the Working label, each rule against a control. A red.
       # About 36 min when green; a page that never answers an ev() would wait for ever, so the step stops at 60.
-      - run: node scripts/behaviour.mjs
+      - if: steps.behaviour-plan.outputs.all != 'true'
+        run: node scripts/behaviour.mjs
         timeout-minutes: 60
       # A rule that failed, then held on its second run, is FLAKY (a warning, not a red): its list is kept as
       # the behaviour-flaky artifact for a task to drain.
