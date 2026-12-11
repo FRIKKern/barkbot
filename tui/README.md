@@ -44,7 +44,8 @@ It keeps each bot's conversation in `state.json` beside it as it quits, and brin
 - `artsheet.ts` writes `shots/breeds-sheet.png`, every breed standing in its standard coat, for review:
   `node artsheet.ts [stand|sit|bark|play] [breed-id,...] [out.png]`
 - CI (`.github/workflows/tui-art.yml`) runs `ART-every-breed` on a pull request that changes the art, and
-  `ART-every-option` (every ears, tail and size) on main and nightly. Locally: `node features.ts 120 40 ART-every-option`
+  `ART-every-option` (every ears, tail and size) on main and nightly. Its `tui-art-gate` check reports on every
+  pull request: green at once when no watched tui/ path changed. Locally: `node features.ts 120 40 ART-every-option`
 - `FEATURES.md` every BarkBot feature (J01 to J13 and the app's screens), and whether the demo has it as real
   data, as a demo, or not at all
 - `features.ts` uses each feature as a person would, with keys and clicks, and checks the screen:
