@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
 import { path } from './lib/data.mjs';
@@ -59,19 +58,27 @@ function fakeBrowser({ childProcesses, syncBuiltinESMExports, writeSync }) {
   };
 }
 
+// The harness refuses on a machine marked no-browser (lib/no-browser.mjs: /Users/Shared/fleet/no-browser, then
+// ~/.config/fleet/no-browser). The fake starts no browser, so it also fakes a machine with neither marker: in the
+// harness process, before the guard runs, existsSync says no for exactly those two paths and nothing else. A new
+// HOME no longer hides the machine-wide one, and there is no env switch for this.
+function noMarkers({ fs, syncBuiltinESMExports, NO_BROWSER_MARKERS }) {
+  const realExists = fs.existsSync;
+  fs.existsSync = (p) => !NO_BROWSER_MARKERS.includes(String(p)) && realExists(p);
+  syncBuiltinESMExports();
+}
+const guard = pathToFileURL(path('scripts', 'lib', 'no-browser.mjs')).href;
 const preload = 'data:text/javascript,' + encodeURIComponent(`
   import childProcesses from 'node:child_process';
+  import fs, { writeSync } from 'node:fs';
   import { syncBuiltinESMExports } from 'node:module';
-  import { writeSync } from 'node:fs';
+  import { NO_BROWSER_MARKERS } from ${JSON.stringify(guard)};
+  (${noMarkers})({ fs, syncBuiltinESMExports, NO_BROWSER_MARKERS });
   (${fakeBrowser})({ childProcesses, syncBuiltinESMExports, writeSync });
 `);
-// The harness refuses on a machine marked no-browser (lib/no-browser.mjs, ~/.config/fleet/no-browser). The fake
-// starts no browser, so it runs with a home that holds no marker, on the Studio too.
-const home = mkdtempSync(join(tmpdir(), 'behaviour-deadline-home-'));
-process.on('exit', () => rmSync(home, { recursive: true, force: true }));
 const run = (stall, ...args) => spawnSync(process.execPath, [
   '--import', preload, path('scripts', 'behaviour.mjs'), '--url', 'http://127.0.0.1', ...args,
-], { env: { ...process.env, HOME: home, CHROME: 'true', STALL: stall }, encoding: 'utf8', timeout: 4000 });
+], { env: { ...process.env, CHROME: 'true', STALL: stall }, encoding: 'utf8', timeout: 4000 });
 
 for (const [stall, action] of [
   ['startup', 'waiting for Chrome'],
