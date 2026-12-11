@@ -28,7 +28,7 @@ export const transcripts: Record<string, SceneRow[]> = {
   // oracle-pictures-sent
   "pictures-sent": [{"card":"question","question":null,"answered":{"letter":"B","label":"Cedar"}},{"role":"assistant","paras":[{"len":70,"height":44}]},{"card":"time","time":"11:31 PM"},{"card":"file","files":[{"name":"oracle-note.txt","size":3}]},{"role":"user","paras":[{"len":24,"height":22}]},{"role":"assistant","paras":[{"len":15,"height":22}]},{"role":"assistant","paras":[{"len":35,"height":22}]},{"card":"pictures","count":5},{"role":"user","paras":[{"len":43,"height":22}]},{"role":"assistant","paras":[{"len":33,"height":22}]}],
   // oracle-pictures-waiting
-  "pictures-waiting": [{"role":"assistant","paras":[{"len":270,"height":110},{"len":289,"height":110},{"len":303,"height":110}]},{"card":"time","time":"8:21 PM"},{"card":"file","files":[{"name":"oracle-note.txt","size":3}]},{"role":"user","paras":[{"len":24,"height":22}]},{"role":"assistant","paras":[{"len":15,"height":22}]},{"role":"assistant","paras":[{"len":35,"height":22}]}],
+  "pictures-waiting": [{"role":"assistant","paras":[{"len":428,"height":164},{"len":270,"height":110},{"len":289,"height":110},{"len":303,"height":110}]},{"card":"time","time":"8:21 PM"},{"card":"file","files":[{"name":"oracle-note.txt","size":3}]},{"role":"user","paras":[{"len":24,"height":22}]},{"role":"assistant","paras":[{"len":15,"height":22}]},{"role":"assistant","paras":[{"len":35,"height":22}]}],
 }
 
 // The Bot's computer status word a capture shows, where it is not oracle-turn-1040's (Asleep):

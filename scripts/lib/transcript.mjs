@@ -38,18 +38,47 @@ export function bubbles(state) {
 const markLength = (els, m) => (m.textLength ?? 0) + els.filter((e) => e.parent === m.i).reduce((n, e) => n + (e.textLength ?? 0), 0);
 const paraLength = (els, p) => (p.textLength ?? 0) + els.filter((e) => e.parent === p.i && (e.tag === 'strong' || e.tag === 'code')).reduce((n, e) => n + markLength(els, e), 0);
 
+// Our reply's paragraphs sit 10 apart (Transcript.tsx), as the oracle's do.
+const PARA_GAP = 10;
+
+/**
+ * What a bubble scrolled partly above the window holds out of sight: collect.mjs keeps no box that
+ * ends above the window, so its first paragraphs are not in the capture. Their height is the
+ * distance from the top of the paragraphs' block to the first one captured, less the gap before it
+ * (oracle-pictures-waiting: the bot's long answer, 538 tall at -245.5, its block at -238.5 and its
+ * first captured paragraph at -64.5: 174, so one of 164 and its gap of 10). Zero when nothing is
+ * missing.
+ */
+export function hiddenAbove(state, { paras }) {
+  if (!paras.length) return 0;
+  const block = state.elements[paras[0].parent];
+  if (!block) return 0;
+  const missing = paras[0].box[1] - block.box[1];
+  if (missing <= TOL) return 0;
+  const gap = paras.length > 1 ? paras[1].box[1] - (paras[0].box[1] + paras[0].box[3]) : PARA_GAP;
+  return Math.max(0, missing - gap);
+}
+
 /** A transcript as lengths, for a gate scene: [{role, paras: [{len, height, marks: [{tag, len}]}]}]. */
 export function transcriptOf(state) {
   const els = state.elements;
-  return bubbles(state).map(({ role, paras }) => ({
-    role,
-    paras: paras.map((p) => {
+  return bubbles(state).map((b) => {
+    const paras = b.paras.map((p) => {
       const marks = els.filter((e) => e.parent === p.i && (e.tag === 'strong' || e.tag === 'code')).sort((m, n) => m.box[1] - n.box[1] || m.box[0] - n.box[0]);
       // Its height too: placeholder words wrap differently from the real ones, and a bubble's
       // height decides where every bubble above it sits (the transcript is pinned at its end).
       return { len: paraLength(els, p), height: p.box[3], ...(marks.length ? { marks: marks.map((m) => ({ tag: m.tag, len: markLength(els, m) })) } : {}) };
-    }),
-  }));
+    });
+    // A paragraph out of sight above the window (hiddenAbove) stands in for what the capture left
+    // out, at that height and with as many letters per point as the paragraphs captured, so the
+    // bubble is as tall as the oracle's and its top sits where the oracle's does. Ours is collected
+    // the same way, so this paragraph is out of our capture too and the captured ones still pair.
+    const hidden = hiddenAbove(state, b);
+    if (!hidden) return { role: b.role, paras };
+    const shown = paras.reduce((n, p) => n + p.height, 0);
+    const len = shown ? Math.max(1, Math.round((hidden * paras.reduce((n, p) => n + p.len, 0)) / shown)) : 1;
+    return { role: b.role, paras: [{ len, height: hidden }, ...paras] };
+  });
 }
 
 const styleDiff = (keys, a, b, what) => keys.flatMap((k) => {
