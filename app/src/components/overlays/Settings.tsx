@@ -13,6 +13,8 @@ import {MicTest} from './MicTest'
 import {RailBots} from './RailBots'
 import {arrange, useRailOrder} from '../../chat/railOrder'
 import {pages, type PageProps} from './SettingsPages'
+import {filler} from '../../chat/turn'
+import {Art} from './Art'
 import type {Prefs} from '../../chat/settings'
 import type {SceneBot} from '../Shell'
 import {THEMES, followTheme, pickTheme, readTheme, type Theme} from '../../chat/theme'
@@ -176,6 +178,26 @@ function TextSizeRow() {
   )
 }
 
+// The promo's copy under its title: oracle-settings keeps it as a length only (p 368, 154 characters,
+// three 13/18 lines in 340 x 54). A gate scene shows that length as placeholder words, so Gate A
+// scores the oracle's text box (box:page › p#1); the live page keeps its bars (check.mjs holds the
+// length to the capture).
+const PROMO_LEN = 154
+
+// The pictures General shows, as plain squares at their captured boxes (Art; O2: never the pictures
+// themselves), each left, top, width and height from its holder's outer edge (scripts/lib/settings-art.mjs,
+// check.mjs holds them to oracle-settings). The promo's art (img 372) is far larger than its 250 x 127
+// frame, which cuts it; on it sit four logos (img 375, 377, 382, 386), each in its 32 slot, 7 apart, the
+// row 51 in and 48 down. The owner's photo (img 398) fills the 44 disc inside its 0.5 ring.
+const promoArt = [-15.6, -111.8, 348.5, 249]
+const promoLogos = [
+  [4, 2.7, 23.5, 26.7],
+  [0, 0, 32, 32],
+  [2.7, 2.7, 26.7, 26.7],
+  [0, 0, 32, 32],
+]
+const photoArt = [0.5, 0.5, 43, 43]
+
 function GeneralPage({live, bots}: PageProps) {
   return (
     <>
@@ -183,26 +205,43 @@ function GeneralPage({live, bots}: PageProps) {
         <div className="set-promo-text">
           <div>
             <p style={fit(SETTINGS, 'Unlock the ultimate AI subscription')}>Unlock the ultimate AI subscription</p>
-            <p className="set-promo-copy">
-              <Bar w="100%" />
-              <Bar w="100%" />
-              <Bar w="60%" />
-            </p>
+            {live ? (
+              <p className="set-promo-copy">
+                <Bar w="100%" />
+                <Bar w="100%" />
+                <Bar w="60%" />
+              </p>
+            ) : (
+              <p className="set-promo-copy set-promo-words" data-barkbot-placeholder="">
+                {filler(PROMO_LEN)}
+              </p>
+            )}
           </div>
           <button className="set-cta">
             <span>Get started</span>
           </button>
         </div>
-        <div className="set-promo-art" />
+        <div className="set-promo-art" aria-hidden="true">
+          <Art box={promoArt} className="set-art" />
+          <div className="set-promo-logos">
+            {promoLogos.map((box, i) => (
+              <span key={i}>
+                <Art box={box} className="set-art set-logo" />
+              </span>
+            ))}
+          </div>
+        </div>
       </section>
       <section>
         <GroupHead title="Account" />
         <div className="set-card">
           <div className="set-account">
             <div className="set-who">
-              {/* The owner's photo is theirs (O2): a plain disc of the captured size. Look only. */}
+              {/* The owner's photo is theirs (O2): a plain disc at the photo's captured box. Look only. */}
               <button aria-label="Change profile photo" className="set-photo">
-                <span className="set-avatar" />
+                <span className="set-avatar">
+                  <Art box={photoArt} className="set-photo-art" />
+                </span>
               </button>
               <div role="status" className="set-id">
                 <span>

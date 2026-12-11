@@ -41,9 +41,17 @@
 .set-promo-text { width: 340px; }
 .set-promo-text p { margin: 0; font-weight: 510; line-height: 21px; width: fit-content; }
 .set-promo-text p.set-promo-copy { width: auto; height: 54px; margin-top: 4px; padding-top: 4px; display: flex; flex-direction: column; gap: 8px; }
+/* A gate scene's copy: placeholder words of the captured length in the oracle's 13/18 lines (p 368: 340 x 54, three lines). */
+.set-promo-text p.set-promo-words { padding-top: 0; display: block; overflow: hidden; font-weight: 425; line-height: 18px; letter-spacing: -0.24px; color: var(--ink-66); }
 .set-cta { margin-top: 16px; height: 32px; padding: 0 12px; border-radius: 9999px; background: var(--ink); color: rgb(18 18 18); line-height: 20px; letter-spacing: normal; }
 .set-cta > span { display: block; }
-.set-promo-art { width: 250px; height: 127px; border-radius: 8px; background: var(--wash-04); }
+/* The frame paints nothing of its own (div 371): its picture, a plain square cut by the frame, does. */
+.set-promo-art { position: relative; overflow: hidden; width: 250px; height: 127px; border-radius: 8px; }
+.set-promo-logos { position: absolute; left: 51px; top: 48px; display: flex; gap: 7px; }
+.set-promo-logos > span { position: relative; width: 32px; height: 32px; }
+/* Art (overlays/Art.tsx) places from a tile's outer edge, back by its 0.5 border; frame and slots have none. */
+.ca-art.set-art { margin: 0; border-radius: 0; background: var(--wash-04); }
+.ca-art.set-logo { border-radius: 22%; background: var(--wash-10); }
 /* Group titles carry 17.8 pt of trailing room the capture measured, so the info marks sit where the oracle's do. */
 .set-group-head { height: 16px; display: flex; align-items: center; gap: 8px; }
 .set-group-head h3 { margin: 0; padding-right: 17.8px; font-size: 12px; font-weight: 425; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-66); }
@@ -52,7 +60,8 @@
 .set-account { height: 72px; padding: 0 16px; display: flex; align-items: center; gap: 14px; }
 .set-who { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; }
 .set-photo { width: 44px; height: 44px; flex: none; border-radius: 9999px; color: rgb(255 255 255); letter-spacing: 0.195px; }
-.set-avatar { display: block; width: 44px; height: 44px; border-radius: 9999px; border: 0.5px solid var(--wash-04); background: var(--wash-04); }
+.set-avatar { position: relative; overflow: hidden; display: block; width: 44px; height: 44px; border-radius: 9999px; border: 0.5px solid var(--wash-04); background: var(--wash-04); }
+.ca-art.set-photo-art { border-radius: 9999px; background: var(--wash-10); }
 .set-id { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .set-id > span:first-child { height: 18px; display: flex; align-items: center; }
 .set-email { height: 20px; display: flex; align-items: center; gap: 8px; }
