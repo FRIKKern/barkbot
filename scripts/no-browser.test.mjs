@@ -1,4 +1,5 @@
-// The no-browser guard (scripts/lib/no-browser.mjs), owner rule 2026-12-11. With the marker (a temp file here, never
+// The no-browser guard (scripts/lib/no-browser.mjs), owner rule 2026-12-11. Two markers: the machine-wide
+// /Users/Shared/fleet/no-browser first, then ~/.config/fleet/no-browser. With a marker (a temp file here, never
 // the real one) every launcher refuses with FLEET_NO_BROWSER and the message that names mac-run.sh, before it starts
 // anything; with no marker the guard returns. No test here starts a browser: the real entry points run only with a
 // marker, where they stop first. The last test is a fence: every file that starts Chrome, Playwright or the oracle's
@@ -8,9 +9,15 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import { path } from './lib/data.mjs';
-import { NO_BROWSER_MARKER, NO_BROWSER_MESSAGE, assertBrowserAllowed } from './lib/no-browser.mjs';
+import {
+  NO_BROWSER_MARKER, NO_BROWSER_MARKERS, NO_BROWSER_MESSAGE, assertBrowserAllowed, noBrowserMessage,
+} from './lib/no-browser.mjs';
+
+// What a real launcher says here: on a machine with the machine-wide marker (the Studio) that one is found first.
+const HERE_SAYS = existsSync(NO_BROWSER_MARKERS[0]) ? noBrowserMessage(NO_BROWSER_MARKERS[0]) : NO_BROWSER_MESSAGE;
 
 function temp(t) {
   const dir = mkdtempSync(join(tmpdir(), 'barkbot-no-browser-'));
@@ -18,28 +25,61 @@ function temp(t) {
   return dir;
 }
 
-test('the marker is ~/.config/fleet/no-browser', () => {
+test('the markers are /Users/Shared/fleet/no-browser, then ~/.config/fleet/no-browser', () => {
   assert.equal(NO_BROWSER_MARKER, join(homedir(), '.config', 'fleet', 'no-browser'));
+  assert.deepEqual(NO_BROWSER_MARKERS, ['/Users/Shared/fleet/no-browser', NO_BROWSER_MARKER]);
+  assert.ok(Object.isFrozen(NO_BROWSER_MARKERS));
+  assert.match(NO_BROWSER_MESSAGE, /^Nettleseren startes ikke her: maskinen er merket med ~\/\.config\/fleet\/no-browser/);
+  assert.ok(NO_BROWSER_MESSAGE.includes("zsh ~/rex-tailscale-setup/scripts/mac-run.sh mac-mini '<kommando>'"));
 });
 
-test('a marker refuses with FLEET_NO_BROWSER and the words that name mac-run.sh', (t) => {
+test('a marker refuses with FLEET_NO_BROWSER and the words that name it and mac-run.sh', (t) => {
   const marker = join(temp(t), 'no-browser');
   writeFileSync(marker, '');
   assert.throws(() => assertBrowserAllowed(marker), (e) => {
     assert.equal(e.code, 'FLEET_NO_BROWSER');
-    assert.equal(e.message, NO_BROWSER_MESSAGE);
-    assert.match(e.message, /^Nettleseren startes ikke her: maskinen er merket med ~\/\.config\/fleet\/no-browser/);
-    assert.ok(e.message.includes("zsh ~/rex-tailscale-setup/scripts/mac-run.sh mac-mini '<kommando>'"));
+    assert.equal(e.marker, marker);
+    assert.equal(e.message, noBrowserMessage(marker));
     return true;
   });
 });
 
+test('the machine-wide marker comes first and is named', (t) => {
+  const dir = temp(t);
+  const shared = join(dir, 'shared'), home = join(dir, 'home');
+  writeFileSync(shared, '');
+  writeFileSync(home, '');
+  assert.throws(() => assertBrowserAllowed([shared, home]), (e) => {
+    assert.equal(e.code, 'FLEET_NO_BROWSER');
+    assert.equal(e.marker, shared);
+    assert.ok(e.message.includes(`merket med ${shared} (eierens`));
+    assert.ok(e.message.includes('mac-run.sh mac-mini'));
+    return true;
+  });
+});
+
+test('only the home marker: refuses as before, with ~/.config/fleet/no-browser in the words', (t) => {
+  const home = temp(t);
+  mkdirSync(join(home, '.config', 'fleet'), { recursive: true });
+  writeFileSync(join(home, '.config', 'fleet', 'no-browser'), '');
+  const js = `import { NO_BROWSER_MARKER, assertBrowserAllowed } from ${JSON.stringify(pathToFileURL(path('scripts', 'lib', 'no-browser.mjs')).href)};
+    try { assertBrowserAllowed([process.argv[1], NO_BROWSER_MARKER]); } catch (e) { console.log(JSON.stringify([e.code, e.marker, e.message])); }`;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', js, join(home, 'no-shared')], {
+    env: { ...process.env, HOME: home }, encoding: 'utf8', timeout: 30000,
+  });
+  assert.ifError(r.error);
+  assert.deepEqual(JSON.parse(r.stdout), ['FLEET_NO_BROWSER', join(home, '.config', 'fleet', 'no-browser'), NO_BROWSER_MESSAGE]);
+});
+
 test('no marker: the guard returns', (t) => {
-  assert.equal(assertBrowserAllowed(join(temp(t), 'no-browser')), undefined);
+  const dir = temp(t);
+  assert.equal(assertBrowserAllowed(join(dir, 'no-browser')), undefined);
+  assert.equal(assertBrowserAllowed([join(dir, 'shared'), join(dir, 'home')]), undefined);
 });
 
 // The real entry points, with HOME at a temp folder that holds the marker: each exits before its app, its Chrome
-// or its profile. Not one runs without a marker, so none can start a browser.
+// or its profile (on the Studio the machine-wide marker is found first and named). Not one runs without a marker,
+// so none can start a browser.
 const ENTRIES = [
   ['scripts/behaviour.mjs', '--url', 'http://127.0.0.1:9'], ['scripts/gate.mjs'], ['scripts/gate-b.mjs'], ['scripts/turn-live.mjs'],
   ['scripts/hero/measure-text.mjs'], ['scripts/oracle/capture.mjs', 'x'], ['scripts/oracle/sweep.mjs'],
@@ -56,7 +96,7 @@ test('every launcher stops first with the message on a machine with the marker',
     });
     assert.ifError(r.error);
     assert.notEqual(r.status, 0, file);
-    assert.ok(r.stderr.includes(NO_BROWSER_MESSAGE), `${file} did not refuse with the message:\n${r.stderr.slice(0, 400)}`);
+    assert.ok(r.stderr.includes(HERE_SAYS), `${file} did not refuse with the message:\n${r.stderr.slice(0, 400)}`);
     assert.match(r.stderr, /FLEET_NO_BROWSER/, file);
   }
   assert.deepEqual(cache(), before, 'a launcher made a Chrome profile before it refused');
