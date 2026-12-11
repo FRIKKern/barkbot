@@ -102,10 +102,10 @@ function ComputerPage({seen, computerName, computer}: PageProps) {
   return (
     <>
       <Group title="Your computer">
-        <DescRow label="Execution on this computer" desc={{lines: 2}}>
+        <DescRow label="Execution on this computer" desc={{lines: 2, len: 98}}>
           <Select label="Execution on this computer" value="Always allow" />
         </DescRow>
-        <DescRow label="Route traffic through this computer" desc={{lines: 2}}>
+        <DescRow label="Route traffic through this computer" desc={{lines: 2, len: 127}}>
           <Switch label="Route traffic through this computer" />
         </DescRow>
       </Group>
@@ -139,7 +139,7 @@ function ComputerPage({seen, computerName, computer}: PageProps) {
         </DescRow>
       </Group>
       <Group title="Bot's computer">
-        <DescRow label="Update Bot's computer" desc={{lines: 2}} nested>
+        <DescRow label="Update Bot's computer" desc={{lines: 2, len: 136}} nested>
           <PillButton text="Update" label="Update Bot's computer" onClick={() => setNoted("Update Bot's computer")} />
         </DescRow>
         {noted === "Update Bot's computer" && <NotYet name={noted} />}
@@ -182,7 +182,7 @@ function PermissionsPage({onApps}: PageProps) {
     <>
       <section>
         <div className="set-card flush">
-          <DescRow label="Approvals" desc={{lines: 2}}>
+          <DescRow label="Approvals" desc={{lines: 2, len: 78}}>
             <Select label="Approvals" value="Auto-review" />
           </DescRow>
         </div>

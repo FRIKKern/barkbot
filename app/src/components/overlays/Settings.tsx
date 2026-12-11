@@ -8,7 +8,7 @@ import {Icon} from '../Composer'
 import {settingsSections} from './data'
 import {SETTINGS, fit} from './fit'
 import {askToNotify, useNotifyPermission} from '../../chat/notify'
-import {Bar, GroupHead, PlainRow, Select, SettingRow, Switch, SwitchState, chevronDown, info, x} from './SettingsParts'
+import {Bar, GroupHead, PlainRow, SceneText, Select, SettingRow, Switch, SwitchState, chevronDown, info, x} from './SettingsParts'
 import {MicTest} from './MicTest'
 import {RailBots} from './RailBots'
 import {arrange, useRailOrder} from '../../chat/railOrder'
@@ -429,7 +429,9 @@ export function Settings({page, seen, computerName, computer, bots, prefs, onPre
             <div className="view-scroll">
               <div ref={body} className="set-body">
                 <SwitchState.Provider value={{flipped, flip}}>
-                  {Page ? <Page seen={seen} computerName={computerName} computer={computer} onApps={onApps} live={!!onPref} bots={bots} /> : <p className="set-empty">{shown} is not in BarkBot yet</p>}
+                  <SceneText.Provider value={!onPref}>
+                    {Page ? <Page seen={seen} computerName={computerName} computer={computer} onApps={onApps} live={!!onPref} bots={bots} /> : <p className="set-empty">{shown} is not in BarkBot yet</p>}
+                  </SceneText.Provider>
                 </SwitchState.Provider>
               </div>
             </div>
