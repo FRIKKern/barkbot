@@ -4,17 +4,19 @@ name: tui-art
 # load) or its packages: ART-every-breed, every breed's standard look in every
 # pose and wag frame, barking or not (under a second). On main when they change, nightly, and by hand:
 # ART-every-option as well, every breed with every ears, tail and size the creator offers (306,720 drawings,
-# a minute or two), too slow to hold a pull request. A red either way. Not a required check: path-filtered,
-# it never reports on a pull request that skips it (gate-fast's always-run summary job would be the way).
+# a minute or two), too slow to hold a pull request. A red either way.
+#
+# The job to require is tui-art-gate, as gate-fast is in gate-fast.yml. A path filter on pull_request left the
+# check unreported on every pull request that skipped it, so it could not be required. Now every pull request
+# (and merge group) runs: `changes` diffs it against its base, tui-art runs only when a watched path changed
+# (WATCH below: the push filter's paths), and tui-art-gate is green when the diff ran and either nothing
+# watched changed (tui-art skipped, said so in the log and the step summary) or tui-art held. A diff or match
+# that cannot be read runs the art tests rather than skipping them.
 #
 # Read only, no secrets: it checks out, installs tui/'s one dependency and runs two checks.
 on:
   pull_request:
-    paths:
-      - tui/*.ts
-      - tui/package.json
-      - tui/package-lock.json
-      - .github/workflows/tui-art.yml
+  merge_group:
   push:
     branches: [main]
     paths:
@@ -31,7 +33,57 @@ concurrency:
   group: tui-art-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  # Did this pull request (or merge group) change a watched path? Those events only: a push to main is
+  # path-filtered above, and the nightly and manual runs always run the art.
+  changes:
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      art: ${{ steps.diff.outputs.art }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          # The push filter's paths as one regex: tui/*.ts (top level only, as the glob), tui's packages, this file.
+          WATCH: '^(tui/[^/]*\.ts|tui/package\.json|tui/package-lock\.json|\.github/workflows/tui-art\.yml)$'
+        run: |
+          set -uo pipefail
+          if files=$(git diff --name-only --no-renames "$BASE...HEAD"); then
+            n=$(printf '%s\n' "$files" | grep -c . || true)
+            # grep: 0 a match, 1 none, anything else an error, which runs the art tests (never a silent skip).
+            rc=0; hit=$(printf '%s\n' "$files" | grep -E "$WATCH") || rc=$?
+            if [ "$rc" -gt 1 ]; then
+              art=true; hit=""; why="Could not match the changed files against WATCH (grep $rc), so the art tests run."
+              echo "::warning title=tui-art::$why"
+            elif [ -n "$hit" ]; then
+              art=true; why="Watched paths changed against base ${BASE:0:12}, so the art tests run:"
+            else
+              art=false; why="No watched path changed against base ${BASE:0:12} ($n files changed), so the art tests are not needed and tui-art-gate passes without them."
+            fi
+          else
+            art=true; hit=""; why="Could not diff against base '${BASE}', so the art tests run."
+            echo "::warning title=tui-art::$why"
+          fi
+          echo "art=$art" >> "$GITHUB_OUTPUT"
+          echo "$why"
+          if [ -n "$hit" ]; then printf '%s\n' "$hit" | sed 's/^/  /'; fi
+          {
+            if [ "$art" = true ]; then echo "### tui-art: art tests run"; else echo "### tui-art: art tests skipped"; fi
+            echo "$why"
+            if [ -n "$hit" ]; then printf '%s\n' "$hit" | sed 's/^/- `/; s/$/`/'; fi
+          } >> "$GITHUB_STEP_SUMMARY"
   tui-art:
+    needs: changes
+    # !cancelled(): on a push, the schedule or by hand `changes` is skipped, which would skip this job too without it.
+    if: >-
+      !cancelled() && (
+      needs.changes.outputs.art == 'true' ||
+      (github.event_name != 'pull_request' && github.event_name != 'merge_group'))
     runs-on: ubuntu-latest
     timeout-minutes: 25
     defaults:
@@ -46,7 +98,30 @@ jobs:
           node-version: 24
       - run: npm ci
       - run: node features.ts 120 40 ART-every-breed
-      - if: github.event_name != 'pull_request'
+      - if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
         run: node features.ts 120 40 ART-every-option
         # About 2 min on the Mini; room for a runner several times slower before a false red.
         timeout-minutes: 20
+  # The job to require. Green when the diff ran and either nothing watched changed or the art tests held.
+  tui-art-gate:
+    needs: [changes, tui-art]
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          DIFF: ${{ needs.changes.result }}
+          ART: ${{ needs.changes.outputs.art }}
+          RUN: ${{ needs.tui-art.result }}
+        run: |
+          echo "changes: $DIFF (art=$ART), tui-art: $RUN"
+          if [ "$DIFF" != success ]; then echo "::error::tui-art-gate: the diff against the base did not finish"; exit 1; fi
+          if [ "$ART" = false ] && [ "$RUN" = skipped ]; then
+            msg="No watched tui/ path changed: the art tests were not needed. Pass."
+            echo "$msg"
+            printf '### tui-art-gate: pass, nothing to check\n%s\n' "$msg" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$RUN" != success ]; then echo "::error::tui-art-gate: the art tests did not hold ($RUN)"; exit 1; fi
+          echo "The art tests ran and held. Pass."
+          echo "### tui-art-gate: pass, the art tests ran and held" >> "$GITHUB_STEP_SUMMARY"
