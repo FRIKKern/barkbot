@@ -95,15 +95,26 @@ function fromRow(m: Milestone[]): RailState[] {
   return line ? [{t: line.t, state: 'working'}, ...(idle ? [{t: idle.t, state: 'idle' as const}] : [])] : []
 }
 
+const LOREM = 'lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua'
+
 /** Neutral words of exactly n characters, no space at either end (O2: no conversation text). */
-export function filler(n: number): string {
+export function filler(n: number, from: string = LOREM): string {
   if (!Number.isFinite(n) || n <= 0) return ''
-  const words = 'lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua'.split(' ')
+  const words = from.split(' ')
   let s = ''
   for (let i = 0; s.length < n; i++) s += (s ? ' ' : '') + words[i % words.length]
   s = s.slice(0, n)
   return s.endsWith(' ') ? s.slice(0, -1) + 'x' : s
 }
+
+/** The lorem words with no m, short ones first: about 5.8 pt a character at 13 px against lorem's
+ *  6.6 (SF Pro 425, 0.195 tracking). */
+const NARROW = 'sit elit sed do ut et dolore labore aliqua dolor'
+
+/** filler for a bot's chat preview line, which is 240 wide. oracle-hover-bot-tile-2's 39 characters
+ *  sit on one line there (card 60 tall). filler(39) comes to ~256 pt, so it wraps to two lines (card
+ *  78 tall, its name 9 too high). previewFiller(39) comes to ~225. */
+export const previewFiller = (n: number) => filler(n, NARROW)
 
 const runtime = (kind: string, extra: Record<string, unknown> = {}) => {
   // Barkpark's runtime event as /v1/chat/sessions/:id/events sends it for a registered host.

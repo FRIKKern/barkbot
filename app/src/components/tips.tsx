@@ -6,7 +6,7 @@
 //   preview   260 wide, 8 right of the bot's tile and centred on it: face 16 (the bot's own shape
 //             and colour as its tile draws them; a bot with no looks keeps the grey square), name 13/500, the bot's
 //             last message at 66% ink, two lines at most (1.2.3, oracle-hover-bot-tile-2: 78 tall,
-//             12 above the tile; 0.79.3 showed one line, 60 tall, 3 above), kept 8 inside the
+//             12 above the tile; 0.79.3 and 1.3.0's 39 characters show one line, 60 tall, 3 above), kept 8 inside the
 //             window top and bottom; after the name, how long ago that message was written
 //             (chat/when.ts agoWord), and while the bot's turn runs, Working... in place of its line
 import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
