@@ -133,17 +133,20 @@ function trackHTML(tr, ox, oy, pad) {
 }
 
 // ------------------------------------------------------------------ shared tracks
-const ZB = {4: ['####', '..#.', '.#..', '####'], 3: ['###', '.#.', '###']}
+// The small z (only the 10 and 12 stitch marks use it) is 3 wide and 4 tall: a 3 x 3 one has no room for its
+// diagonal and reads as an I. At 16 stitches both z's are 4 x 4, the second fainter, so each reads as a z.
+const ZB = {4: ['####', '..#.', '.#..', '####'], 3: ['###', '.#.', '#..', '###']}
 function zTrack(x, y, size, {T = 4.6, rise = 3, delay = 0, stillSlot = 1, so = 1} = {}) {
   const g = G(); ZB[size].forEach((r, j) => [...r].forEach((c, i) => { if (c === '#') put(g, x + i, y + j, 'm') }))
   const slots = []
   for (let i = 0; i <= rise; i++) slots.push({f: 0, d: +(T / (rise + 1)).toFixed(3), dx: Math.floor(i / 2), dy: -i})
   return {frames: [g], slots, stillSlot, so, delay, fx: ['0%{opacity:0}14%{opacity:1}62%{opacity:1}100%{opacity:0}', T, 'ease-in-out']}
 }
-// Two z's that rise beside the head, top right.
+// Two z's that rise beside the head, top right. The second starts one stitch clear of the first, which drifts a
+// stitch right as it rises, so the two never overlap. It is the same size at 16 stitches, and fainter.
 const zs = (N, x, y, T = 4.6) => [
   zTrack(x, y, N >= 16 ? 4 : 3, {T, rise: N >= 16 ? 3 : 2, stillSlot: 0, so: 1}),
-  zTrack(x + (N >= 16 ? 4 : 3), y - (N >= 16 ? 3 : 2), 3, {T, rise: N >= 16 ? 3 : 2, delay: T / 2, stillSlot: 1, so: .55}),
+  zTrack(x + (N >= 16 ? 5 : 4), y - (N >= 16 ? 3 : 2), N >= 16 ? 4 : 3, {T, rise: N >= 16 ? 3 : 2, delay: T / 2, stillSlot: 1, so: .55}),
 ]
 // The «venter på deg» badge: an amber core inside an ink ring (a shape, not only a colour), top right,
 // partly outside the box. It pulses in light only.
