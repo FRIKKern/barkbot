@@ -1,5 +1,5 @@
 // Library's header gains a Search button in Grok 1.3.0 (oracle-library: a 36 round button at the
-// panel's left, 732,12, drawn as Close is). It belongs to the Library tab: Activity has none.
+// panel's left, 732,12, a disc as Close is, drawn on a div under a clear button). It belongs to the Library tab: Activity has none.
 // What it does, measured on Grok 1.3.0 (2026-11-29, task-5ead377f77510a2d): a press puts a field
 // (aria-label and placeholder Search, 760,13 194x34) in its place with the focus in it, and a Close
 // search button (954,18 24x24); typing filters the Library live, and with no match it reads
@@ -26,6 +26,16 @@ export async function librarySearch({ check, precondition, ev, open, base, until
       focus: (() => { const f = document.activeElement; return f && f !== document.body ? `${f.tagName.toLowerCase()} ${f.getAttribute('aria-label') ?? ''}`.trim() : null; })(),
       empty: document.querySelector('aside.details .library-empty p')?.textContent ?? null,
       inert: document.querySelector('aside.details')?.inert ?? null,
+      // Search as oracle-library draws it: a clear button in white ink over a disc (its parent, the
+      // same box) that holds the glyph and paints the raised ground (elements 206 and 209).
+      disc: (() => {
+        const b = document.querySelector('aside.details .details-head button[aria-label="Search"]');
+        const d = b?.parentElement;
+        if (!b || !d) return null;
+        const r = (e) => { const x = e.getBoundingClientRect(); return [x.x, x.y, x.width, x.height].join(); };
+        const bs = getComputedStyle(b), ds = getComputedStyle(d);
+        return { button: [bs.backgroundColor, bs.color], disc: d.tagName.toLowerCase(), ground: ds.backgroundColor, ink: ds.color, same: r(b) === r(d), glyph: !!d.querySelector(':scope > svg'), empty: b.childElementCount === 0 };
+      })(),
     };
   });
   const tab = (name) => ev((n) => [...document.querySelectorAll('aside.details [role=tab]')].find((t) => t.textContent.trim() === n)?.click(), name);
@@ -41,6 +51,10 @@ export async function librarySearch({ check, precondition, ev, open, base, until
   const library = await look();
   const [x, y, w, h] = library.search ?? [];
   check('on Library the header shows Search, 36 round at the panel\'s left (12 in, 12 down: oracle-library 1.3.0), and Close stays', library.tab === 'Library' && w === 36 && h === 36 && x === library.panel[0] + 12 && y === 12 && !!library.close, library);
+
+  const disc = library.disc;
+  check('Search is drawn as the oracle draws it (oracle-library 206, 209): a clear button in white ink over a div disc of the same box on the raised ground, at 90% ink, holding the glyph',
+    !!disc && disc.button[0] === 'rgba(0, 0, 0, 0)' && disc.button[1] === 'rgb(255, 255, 255)' && disc.disc === 'div' && disc.ground === 'rgb(31, 31, 31)' && disc.ink === 'rgba(245, 245, 245, 0.9)' && disc.same && disc.glyph && disc.empty, disc);
 
   check('control: before a press there is no search field, and the Library says its empty line', library.field === null && library.empty === 'Pages, files, and apps this Bot makes show up here', library);
 
