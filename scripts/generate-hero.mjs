@@ -27,14 +27,22 @@ import { pathToFileURL } from 'node:url';
 import { path } from './lib/data.mjs';
 import { esc } from './lib/svg.mjs';
 
+import { MARKS, turned } from './marks/glyphs.mjs';
+import { CANON as DOG } from './marks/dogs.mjs';
+
 const { A, ART, KF, frame, trackHTML } = createRequire(import.meta.url)('./marks/marks.cjs');
 const FONT = readFileSync(path('scripts', 'hero', 'Geist-var-latin.woff2')).toString('base64');
+const MONO = readFileSync(path('scripts', 'hero', 'GeistMono-var-latin.woff2')).toString('base64');
+// How much of BarkUI the window wears: 1 knit corners, mono labels and pixel glyphs on Barkbot's own surfaces;
+// 2 also BarkUI's surfaces, edges and stepped shadow, chips, underlined tabs and a solid ink send; 3 also the dotted
+// ground, the Barkpark dog in the rail and a dotted line down the steps. Round 6's sketches compare them.
+export const LEVEL = +(process.env.HERO_LEVEL || 2);
 const WIDTHS_FILE = path('scripts', 'hero', 'text-widths.json');
 
 // ---------- the words ----------
 export const COPY = {
   bot: 'Ada',
-  time: 'Today 9:41',
+  time: 'Today 09:41',
   ask: 'Can you put last month’s receipts into one spreadsheet and add them up?',
   askLines: ['Can you put last month’s receipts into one', 'spreadsheet and add them up?'],
   working: ['Looking through Mail', 'Reading 23 receipts', 'Making november.xlsx'],
@@ -88,7 +96,21 @@ const THEME = {
 function botInks(ink) { // a bot's line: its colour, 72 %, over the ink (generate-marks.mjs)
   return Object.fromEntries(Object.entries(BOTS).map(([k, c]) => [`--ln-${k}`, `rgb(${c.map((v, i) => Math.round(v * 0.72 + ink[i] * 0.28)).join(' ')})`]));
 }
-const vars = (t) => Object.entries(THEME[t]).map(([k, v]) => `${k}:${v}`).join(';');
+// BarkUI's surfaces and edges (level 2 and up): Owner Studio's BarkUI theme, p-neutral (pilot-kit panel/v2/barkui/
+// themes.css): base, sunken, raised, muted and selected grounds, a border and an input edge, the solid ink primary,
+// and the stepped shadow's grey. The bots' amber and green stay BarkUI's official warning and success.
+const BARKUI = {
+  light: { '--i': '22 22 22', '--bg': '#ffffff', '--rail': '#f8f8f8', '--raised': '#ffffff', '--file': '#ffffff', '--screen': '#f8f8f8', '--bub': '#f5f5f5', '--ub': '#ebebeb',
+    '--bd': '#c1c1c1', '--in': '#828282', '--mf': '#4a4a4a', '--pr': '#121212', '--pf': '#ffffff', '--sel': '#ebebeb', '--shc': '#cacaca', '--dot': 'rgb(0 0 0 / 0.05)' },
+  dark: { '--i': '235 235 235', '--bg': '#141414', '--rail': '#0e0e0e', '--raised': '#1f1f1f', '--file': '#1f1f1f', '--screen': '#0e0e0e', '--bub': '#242424', '--ub': '#2e2e2e',
+    '--bd': '#555555', '--in': '#7c7c7c', '--mf': '#c1c1c1', '--pr': '#dedede', '--pf': '#141414', '--sel': '#2e2e2e', '--shc': '#383838', '--dot': 'rgb(255 255 255 / 0.05)' },
+};
+// Level 1 keeps Barkbot's own surfaces; its edges and labels read from the same names.
+const OWN = {
+  light: { '--bd': 'rgb(17 17 17 / 0.16)', '--in': 'rgb(17 17 17 / 0.3)', '--mf': 'rgb(17 17 17 / 0.54)', '--pr': 'rgb(17 17 17)', '--pf': '#ffffff', '--sel': 'rgb(17 17 17 / 0.08)', '--shc': 'transparent', '--dot': 'rgb(0 0 0 / 0.05)' },
+  dark: { '--bd': 'rgb(245 245 245 / 0.14)', '--in': 'rgb(245 245 245 / 0.3)', '--mf': 'rgb(245 245 245 / 0.54)', '--pr': 'rgb(245 245 245)', '--pf': '#121212', '--sel': 'rgb(245 245 245 / 0.08)', '--shc': 'transparent', '--dot': 'rgb(255 255 255 / 0.05)' },
+};
+const vars = (t) => Object.entries({ ...THEME[t], ...(LEVEL >= 2 ? { ...BARKUI[t], ...botInks(BARKUI[t]['--i'].split(' ').map(Number)) } : OWN[t]) }).map(([k, v]) => `${k}:${v}`).join(';');
 const ink = (a = 1) => (a === 1 ? 'rgb(var(--i))' : `rgb(var(--i) / ${a})`);
 const WARM = 'var(--warm)';
 
@@ -103,16 +125,17 @@ const PX = WIN.w - PANEL; // the panel's left edge, 550
 let WIDTHS = {};
 try { WIDTHS = JSON.parse(readFileSync(WIDTHS_FILE, 'utf8')); } catch {}
 const need = new Set();
-function tw(s, size, wt = 400) {
-  const k = `${size}/${wt}/${s}`;
+function tw(s, size, wt = 400, mono = false) {
+  const k = `${mono ? 'M' : ''}${size}/${wt}/${s}`;
   need.add(k);
   return WIDTHS[k] ?? s.length * size * 0.55;
 }
 const f2 = (v) => +(+v).toFixed(2);
 const sty = (o) => { const s = Object.entries(o).filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => `${k}:${v}`).join(';'); return s ? ` style="${s}"` : ''; };
 // A line of text on a baseline. Weights: 400 body, 500 names. Sizes: 9 (the tiny screen), 12, 13, 14, 15, 17.
-function text(x, y, s, { size = 15, wt = 400, fill, anchor, cls } = {}) {
-  tw(s, size, wt);
+function text(x, y, s, { size = 15, wt = 400, fill, anchor, cls, mono = false } = {}) {
+  tw(s, size, wt, mono);
+  if (mono) cls = cls ? `${cls} mo` : 'mo';
   const a = [`x="${f2(x)}"`, `y="${f2(y)}"`, `font-size="${size}"`];
   if (wt !== 400) a.push(`font-weight="${wt}"`);
   if (anchor) a.push(`text-anchor="${anchor}"`);
@@ -127,8 +150,34 @@ function rr(x, y, w, h, [a, b, c, d]) {
   return `M${f2(x + a)} ${f2(y)}H${f2(x + w - b)}A${b} ${b} 0 0 1 ${f2(x + w)} ${f2(y + b)}V${f2(y + h - c)}A${c} ${c} 0 0 1 ${f2(x + w - c)} ${f2(y + h)}H${f2(x + d)}A${d} ${d} 0 0 1 ${f2(x)} ${f2(y + h - d)}V${f2(y + a)}A${a} ${a} 0 0 1 ${f2(x + a)} ${f2(y)}Z`;
 }
 
+// ---------- BarkUI's shapes ----------
+// A knit box: its corner steps in by c px in 2 px stitches (BarkUI's data-corner: stitch 2, soft 4, round 6).
+function knitPts(x, y, w, h, c = 4, s = 2) {
+  const tl = [];
+  for (let i = 0; i < c / s; i++) tl.push([x + i * s, y + c - i * s], [x + (i + 1) * s, y + c - i * s]);
+  tl.push([x + c, y]);
+  const mx = ([a, b]) => [2 * x + w - a, b], my = ([a, b]) => [a, 2 * y + h - b];
+  const tr = tl.map(mx).reverse(), br = tr.map(my).reverse(), bl = tl.map(my).reverse();
+  return [...tl, ...tr, ...br, ...bl].map(([a, b]) => [f2(a), f2(b)]);
+}
+const ptsD = (pts) => `M${pts.map(([a, b]) => `${a} ${b}`).join('L')}Z`;
+// The box filled, and its 1 px edge stitched along the cut (a 1 px line through the edge pixels' centres, miter
+// joins: every edge pixel whole, at 1x and 2x).
+const knit = (x, y, w, h, fill, { c = 4, edge, more = '' } = {}) => `<path d="${ptsD(knitPts(x, y, w, h, c))}"${sty({ fill })}${more}/>`
+  + (edge ? `<path d="${ptsD(knitPts(x + 0.5, y + 0.5, w - 1, h - 1, c))}"${sty({ fill: 'none', stroke: edge, 'stroke-width': 1, 'stroke-linejoin': 'miter' })}/>` : '');
+// The same cut as a CSS clip (on a box's own fill-box: x 0, y 0).
+const knitClip = (w, h, c = 4) => `clip-path:polygon(${knitPts(0, 0, w, h, c).map(([a, b]) => `${a}px ${b}px`).join(',')})`;
+// A pixel glyph from Barkpark's set (2 px a stitch), in a fill.
+function glyph(rows, x, y, fill, cell = 2) {
+  let d = '';
+  rows.forEach((r, j) => { for (let i = 0; i < r.length;) { if (r[i] !== '#') { i++; continue; } let k = i; while (r[k] === '#') k++; d += `M${f2(x + i * cell)} ${f2(y + j * cell)}h${(k - i) * cell}v${cell}h-${(k - i) * cell}z`; i = k; } });
+  return `<path d="${d}" shape-rendering="crispEdges"${sty({ fill })}/>`;
+}
+// Geist Mono micro-labels (Owner Studio: 12/16, the muted ink, tabular figures).
+const mono = (x, y, s, { size = 12, fill = 'var(--mf)', anchor, wt = 400 } = {}) => text(x, y, s, { size, fill, anchor, wt, mono: true });
+
 // ---------- the turn, derived: each moment follows from the one before ----------
-export const L = 24;
+export const L = 25;
 const typing = (() => { // a person's pace, a letter at a time: quicker inside words, a breath at each space
   let seed = 11, t = 0.8;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -160,17 +209,22 @@ export const T = (() => {
   t.step[2] = t.counted + 0.3;                 // made the file
   t.labels = [t.awake, t.step[0], t.step[1]];
   t.bobs = [t.step[0], t.step[1], t.step[2]];  // Ada's one-stitch nod as each step completes
-  t.answer = t.step[2] + 0.5;                  // the working line becomes the reply
-  t.lines = []; let at = t.answer + 0.06;      // the first words start as the line gives way
-  for (const l of COPY.answer) { const d = +(0.22 + tw(l, 15) / 700).toFixed(3); t.lines.push([at, d]); at += d + 0.08; }
-  t.card = at;                                 // the file slides out below the reply
+  t.answer = t.step[2] + 0.5;                  // the working line becomes the reply: its label has gone, its mark goes
+  // The reply's first line is written from that frame, the bubble widening with it. Each further line waits for the
+  // bubble to open a line (in whole stitches, on the same curve), then is written. Never text before its room.
+  t.lines = []; t.opens = []; let at = t.answer;
+  COPY.answer.forEach((l, i) => {
+    if (i) { t.opens.push([at + 0.06, M.base]); at += 0.06 + M.base; }
+    const d = +(0.22 + tw(l, 15) / 700).toFixed(3); t.lines.push([at, d]); at += d;
+  });
+  t.card = at + 0.08;                          // the file slides out below the reply
   t.library = t.card + 0.3;                    // and lands in Library
   t.sleep = t.card + 1.2;                      // work done: Ada goes back to sleep
   t.slept = t.sleep + 2 * M.frame;
   t.faceBack = t.sleep + 0.7;                  // the dimmed screen shows Ada asleep again
-  t.still = 18.5;                              // reduced motion: the finished turn
-  t.reset = 20.6;                              // the conversation scrolls away; then the panel clears
-  t.panelReset = t.reset + 0.5;
+  t.still = 19;                                // reduced motion: the finished turn
+  t.reset = 21;                                // the conversation scrolls away; then the panel clears
+  t.panelReset = t.reset + 0.95;               // the panel clears once the conversation has scrolled away
   t.rest = t.panelReset + 1.0;                 // all clear: a calm rest until the next question
   return t;
 })();
@@ -212,6 +266,22 @@ function riseIn(a, z, { dy = 4, d = M.base, out = M.short, back = dy } = {}) {
   const pts = [[0, `${HID};${tf(0, dy)}`, S], [a, `${HID};${tf(0, dy)}`, M.out], [a + d, `${VIS};${tf()}`, S]];
   if (z !== undefined) pts.push([z, `${VIS};${tf()}`, M.exit], [z + out, `${HID};${tf(0, -back)}`, S], [Math.min(z + out + 0.05, L), `${HID};${tf(0, dy)}`, S]);
   return anim(pts, `${HID};${tf(0, dy)}`);
+}
+
+// A knit edge moves only in whole 2 px stitches. An eased move (curve `glide` or `out`) is followed by six straight
+// segments, each stepping a whole stitch at a time with steps(n): exact stitches, the curve's shape, few keyframes.
+const bez = (x1, y1, x2, y2) => { const B = (a, b, t) => 3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + t ** 3; return (x) => { let lo = 0, hi = 1; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (B(x1, x2, m) < x) lo = m; else hi = m; } return B(y1, y2, (lo + hi) / 2); }; };
+const CURVES = { glide: bez(0.3, 0, 0.2, 1), out: bez(0.22, 1, 0.36, 1) };
+function stitched(from, to, t0, d, curve = 'glide', segs = 6) {
+  const f = CURVES[curve], snap = (v) => from + Math.round((v - from) / 2) * 2, pts = [];
+  let prev = from;
+  for (let j = 1; j <= segs; j++) {
+    const v = j === segs ? to : snap(from + (to - from) * f(j / segs)), n = Math.abs(v - prev) / 2;
+    pts.push([t0 + (d * (j - 1)) / segs, prev, n ? `steps(${n},end)` : S]);
+    prev = v;
+  }
+  pts.push([t0 + d, to, S]);
+  return pts;
 }
 
 // ---------- the marks ----------
@@ -262,7 +332,7 @@ function ada(N, x, y, { scale = 1, beat = 0, z = true } = {}) {
   for (const t of T.bobs) pts.push([t, tf(0, -nod), S], [t + 0.07, tf(), S]);
   b += g(during(T.awake, T.sleep), g(anim(pts, tf()), place('lab', x, y, scale, tracks('lab', 'working', N, { beat }))));
   if (z) {
-    const zs = anim([[0, `${VIS};${tf()}`, S], [T.wake, `${VIS};${tf()}`, M.exit], [T.wake + 0.4, `${HID};${tf(0, -Z_LIFT)}`, S],
+    const zs = anim([[0, `${VIS};${tf()}`, S], [T.eyesOpen, `${VIS};${tf()}`, M.out], [T.eyesOpen + 0.13, `${HID};${tf(0, -4)}`, S],
       [T.slept, `${HID};${tf(0, Z_LIFT / 2)}`, M.out], [T.slept + 0.5, `${VIS};${tf()}`, S]], VIS);
     b += g(zs, place('lab', x, y, scale, tracks('lab', 'asleep', N, { beat, part: 'z' })));
   }
@@ -271,46 +341,56 @@ function ada(N, x, y, { scale = 1, beat = 0, z = true } = {}) {
 
 // ---------- the parts ----------
 function shadow() {
-  // Calm depth without a blur filter (a filter repaints with every frame): eight faint steps out from the window,
-  // each 4 px wider and 1.5 px lower, so the light falls from above. The widest reaches the picture's edge.
   let b = '';
+  // Level 3: BarkUI's dotted ground (Owner Studio: a 1 px dot every 16 px, 5 % ink) under the window.
+  if (LEVEL >= 3) b += `<rect width="${VW}" height="${VH}" fill="url(#dots)"/>`;
+  // BarkUI's overlays cast a crisp stepped shadow: the same knit box, 4 px down and right, in the shadow grey.
+  // Level 1 keeps the soft one: eight faint steps out from the window, light from above, no blur filter.
+  if (LEVEL >= 2) return b + knit(WIN.x + 4, WIN.y + 4, WIN.w, WIN.h, 'var(--shc)');
   for (let i = 8; i >= 1; i--) {
     const s = i * 4;
     b += `<rect x="${WIN.x - s / 2}" y="${WIN.y - s / 2 + i * 1.5}" width="${WIN.w + s}" height="${WIN.h + s}" rx="${WIN.r + s / 2}" style="fill:rgb(0 0 0 / var(--sh))"/>`;
   }
   return b;
 }
-
+const DOG_ROWS = DOG.map((r) => r.replace(/T/g, '.')), DOG_TONGUE = DOG.map((r) => r.replace(/[^T]/g, '.').replace(/T/g, '#'));
+const RAIL_TOP = LEVEL >= 3 ? 72 : 16; // level 3: the Barkpark dog heads the rail, the bots below a rule
 function rail() {
-  let b = `<path d="${rr(0, 0, RAIL, WIN.h, [WIN.r, 0, 0, WIN.r])}" style="fill:var(--rail)"/>`;
-  b += rect(RAIL - 0.5, 0, 0.5, WIN.h, 0, ink(0.06));
-  const tile = (i) => 16 + i * 56;
-  b += rect(12, tile(0), 48, 48, 12, ink(0.08));
+  // The rail is the window's sunken strip: its left corners take the window's cut, its right edge a 1 px line.
+  const k = knitPts(0, 0, RAIL, WIN.h), pts = [...k.slice(0, 5), [RAIL, 0], [RAIL, WIN.h], ...k.slice(-5)];
+  let b = `<path d="${ptsD(pts)}" style="fill:var(--rail)"/>` + rect(RAIL - 1, 0, 1, WIN.h, 0, 'var(--bd)');
+  if (LEVEL >= 3) b += glyph(DOG_ROWS, 20, 16, 'var(--pr)') + glyph(DOG_TONGUE, 20, 16, '#e5577a') + rect(16, 59, 40, 1, 0, 'var(--bd)');
+  const tile = (i) => RAIL_TOP + i * 56;
+  b += knit(12, tile(0), 48, 48, 'var(--sel)');
   b += ada(16, 20, tile(0) + 8, { beat: 1.2 });
   b += mark('corgi', 'waiting', 16, 20, tile(1) + 8, { beat: 0 });
   b += mark('pug', 'asleep', 16, 20, tile(2) + 8, { beat: 2.3 });
   b += mark('frog', 'asleep', 16, 20, tile(3) + 8, { beat: 0.4 });
   b += mark('snail', 'away', 16, 20, tile(4) + 8, { beat: 3.1 });
-  const fy = WIN.h - 88; // foot: new bot, and you
-  b += line(`M30 ${fy}h12M36 ${fy - 6}v12`, ink(0.64), 1.5);
-  b += `<circle cx="36" cy="${WIN.h - 36}" r="16" style="fill:var(--me)"/><circle cx="36" cy="${WIN.h - 39}" r="5.5" style="fill:var(--meI)"/><path d="M26.5 ${WIN.h - 24}c2.5-6.5 16.5-6.5 19 0" style="fill:var(--meI)"/>`;
+  const fy = WIN.h - 92; // foot: new bot (the + glyph), and you
+  b += glyph(MARKS.plus8, 28, fy - 8, 'var(--mf)');
+  b += knit(20, WIN.h - 52, 32, 32, 'var(--me)') + `<circle cx="36" cy="${WIN.h - 39}" r="5"${sty({ fill: 'var(--meI)' })}/><path d="M27 ${WIN.h - 20}c2-6 16-6 18 0z" style="fill:var(--meI)"/>`;
   return b;
 }
 
 function header() {
   const name = COPY.bot, w = Math.round(12 + 20 + 8 + tw(name, 14, 500) + 14);
   const x = COL.x + 16;
-  return rect(x, 12, w, 32, 16, 'var(--raised)') + ring(x, 12, w, 32, 16, 0.06) + ada(10, x + 12, 18, { z: false }) // inside the pill: no z's
-    + text(x + 40, 33, name, { size: 14, wt: 500 }) + text(COL.x + COL.w / 2, 76, COPY.time, { size: 12, fill: ink(0.54), anchor: 'middle' });
+  return knit(x, 12, w, 32, 'var(--raised)', { edge: 'var(--bd)' }) + ada(10, x + 12, 18, { z: false }) // inside the chip: no z's
+    + text(x + 40, 33, name, { size: 14, wt: 500 });
 }
 
 // ---------- the composer: + , the words, the mic, the voice button that turns into send (composer.css) ----------
-const FIELD = (() => { const x = COL.x + 16, w = COL.w - 32, h = 44, y = WIN.h - 16 - h; return { x, y, w, h, cy: y + h / 2, tx: x + 44, room: w - 44 - 80, base: y + h / 2 + 5.4 }; })();
+// The send button: level 1 a 28 px ink square with the enter glyph; level 2 up BarkUI's solid button, 32 tall, the
+// enter glyph and "Send" (as Owner Studio's send).
+const SEND = LEVEL >= 2 ? { w: 78, h: 32 } : { w: 28, h: 28 };
+const FIELD = (() => { const x = COL.x + 16, w = COL.w - 32, h = 44, y = WIN.h - 16 - h; return { x, y, w, h, cy: y + h / 2, tx: x + 36, room: w - 36 - SEND.w - 20, base: y + h / 2 + 5.4 }; })();
 const caret = (x) => `<path d="M${f2(x)} ${FIELD.cy - 9}V${FIELD.cy + 9}"${sty({ stroke: ink(), 'stroke-width': 1.5 })}/>`;
 function composer() {
   const { x, y, w, h, cy, tx, room } = FIELD;
-  let b = rect(x, y, w, h, 22, 'var(--raised)') + ring(x, y, w, h, 22, 0.22); // focused the whole time, as after a send
-  b += `<circle cx="${x + 22}" cy="${cy}" r="14"${sty({ fill: ink(0.04) })}/>` + line(`M${x + 16} ${cy}h12M${x + 22} ${cy - 6}v12`, ink(0.66));
+  // BarkUI's text field: a knit box with the input edge (focused the whole time, as after a send), the + glyph.
+  let b = knit(x, y, w, h, 'var(--raised)', { edge: 'var(--in)' });
+  b += glyph(MARKS.plus8, x + 10, cy - 8, 'var(--mf)');
   // The placeholder goes with the first letter, on the same frame (as an input does), and rises back once the
   // words have left as the bubble.
   const back = T.send + M.quick;
@@ -332,22 +412,17 @@ function composer() {
   const pts = [];
   for (const [a, z] of [[0, T.type], [back, L]]) { for (let t = a; t < z - 0.01; t += 0.5) pts.push([t, Math.round((t - a) / 0.5) % 2 ? HID : VIS, S]); pts.push([z, HID, S]); }
   b += g(anim(pts, VIS), caret(tx - 1));
-  const mx = x + w - 58, vx = x + w - 22;
-  b += `<rect x="${mx - 2.75}" y="${cy - 6.5}" width="5.5" height="9" rx="2.75"${sty({ fill: 'none', stroke: ink(0.66), 'stroke-width': 1.3 })}/>` + line(`M${mx - 5} ${cy - 0.5}c0 5.5 10 5.5 10 0M${mx} ${cy + 4.5}v2`, ink(0.66));
-  // The send button: it turns from voice to send as typing starts (the app's swap), is pressed down and released
-  // (the send), and turns back to voice once the bubble has cleared it.
+  // The send button is pressed down and released (the send): 0.88 for 90 ms, back in 160 ms.
+  const bx = x + w - 6 - SEND.w, by = cy - SEND.h / 2;
   const press = anim([[0, tf(), S], [T.press, tf(), M.out], [T.press + M.press, tf(0, 0, 0.88), M.out], [T.press + M.press + M.release, tf(), S]], `${tf()};${box('center')}`);
-  const voice = anim([[0, `${VIS};${tf()}`, S], [T.type, `${VIS};${tf()}`, M.out], [T.type + 0.2, `${HID};${tf(0, 0, 0.5)}`, S], [T.swapBack, `${HID};${tf()}`, M.line], [T.swapBack + M.quick, `${VIS};${tf()}`, S]], box('center'));
-  const send = anim([[0, `${HID};${tf(0, 0, 0.5)}`, S], [T.type, `${HID};${tf(0, 0, 0.5)}`, M.out], [T.type + 0.2, `${VIS};${tf()}`, S], [T.swapBack, `${VIS};${tf()}`, M.line], [T.swapBack + M.quick, `${HID};${tf()}`, S], [T.swapBack + M.quick + 0.01, `${HID};${tf(0, 0, 0.5)}`, S]], box('center'));
-  b += g(press, `<circle cx="${vx}" cy="${cy}" r="14"${sty({ fill: ink(0.9) })}/>`
-    + g(voice, line(`M${vx - 6} ${cy - 2}v4M${vx - 3} ${cy - 5}v10M${vx} ${cy - 7}v14M${vx + 3} ${cy - 4.5}v9M${vx + 6} ${cy - 2}v4`, 'var(--bg)', 1.8))
-    + g(send, line(`M${vx} ${cy + 6}V${cy - 6}M${vx - 5} ${cy - 1}L${vx} ${cy - 6}L${vx + 5} ${cy - 1}`, 'var(--bg)', 2)));
+  const label = LEVEL >= 2 ? glyph(MARKS.enter8, bx + 12, cy - 8, 'var(--pf)') + text(bx + 34, cy + 5, 'Send', { size: 14, wt: 500, fill: 'var(--pf)' }) : glyph(MARKS.enter8, bx + 6, cy - 8, 'var(--pf)');
+  b += g(press, knit(bx, by, SEND.w, SEND.h, 'var(--pr)') + label);
   return b;
 }
 
 // ---------- the conversation ----------
 const LEFT = COL.x + 16, RIGHT = COL.x + COL.w - 16;
-const TALK_TOP = 86; // the conversation scrolls away under the time row at the reset
+const TALK_TOP = 62; // the conversation fades over the 24 px above this as it scrolls away at the reset
 function bubbleBox(lines) { return { w: Math.ceil(Math.max(...lines.map((l) => tw(l, 15))) + 24), h: 14 + 22 * lines.length }; }
 function transcript() {
   const R = T.reset, gone = R + 0.95; // everything here is out of sight by `gone`, and reset (hidden) just after
@@ -357,63 +432,77 @@ function transcript() {
   const dx = FIELD.tx - (ux + 12), dy = FIELD.base - (uy + 23);
   const fly = anim([[0, tf(dx, dy), S], [T.send, tf(dx, dy), M.glide], [T.send + M.flight, tf(0, -3), M.out], [T.landed, tf(), S], [gone + 0.01, tf(dx, dy), S]], tf(dx, dy));
   const show = anim([[0, HID, S], [T.send, VIS, S], [gone, HID, S]], HID);
-  const user = g(fly, g(show, rect(ux, uy, u.w, u.h, 18, 'var(--ub)') + ring(ux, uy, u.w, u.h, 18, 0.06) + COPY.askLines.map((l, i) => text(ux + 12, uy + 23 + 22 * i, l)).join('')));
+  const user = g(fly, g(show, knit(ux, uy, u.w, u.h, 'var(--ub)') + COPY.askLines.map((l, i) => text(ux + 12, uy + 23 + 22 * i, l)).join('')));
 
   const yWork = uy + u.h + 16;
   // The working line: the app's own entrance (row 0.92 -> 1 in 0.18 s; its label 4 px up, 0.22 s later), then each
   // new label rises in once the last has left upward: forward is up. At the answer its words fade in 0.12 s while
   // the reply opens from its left edge.
   const row = anim([[0, `${HID};${tf(0, 0, 0.92)}`, S], [T.awake, `${HID};${tf(0, 0, 0.92)}`, M.out], [T.awake + M.short, `${VIS};${tf()}`, S],
-    [T.answer, `${VIS};${tf()}`, M.line], [T.answer + 0.12, `${HID};${tf()}`, S], [T.answer + 0.13, `${HID};${tf(0, 0, 0.92)}`, S]], `${HID};${box('left center')}`);
+    [T.answer, `${HID};${tf()}`, S], [T.answer + 0.01, `${HID};${tf(0, 0, 0.92)}`, S]], `${HID};${box('left center')}`);
   const labels = COPY.working.map((s, i) => {
-    const a = T.labels[i] + (i ? M.short : 0.22), z = i + 1 < COPY.working.length ? T.labels[i + 1] : T.answer + 1;
+    const a = T.labels[i] + (i ? M.short : 0.22), z = i + 1 < COPY.working.length ? T.labels[i + 1] : T.answer - M.short; // the last has left by the answer
     return g(riseIn(a, z, { dy: i ? 6 : 4, back: 6 }), text(LEFT + 30, yWork + 22, s, { fill: ink(0.54) }));
   }).join('');
   const working = g(row, mark('lab', 'working', 10, LEFT + 2, yWork + 6) + labels);
 
-  // The reply is the working line, opened: from the line's left edge a bubble as wide as nothing yet (its padding)
-  // follows the first words as they are written (same start, same curve, so its edge stays 12 px past them), then
-  // grows a line, with its rounded corners, as each further line starts. No empty bubble, no blank frame.
-  const a = bubbleBox(COPY.answer), ay = yWork, w1 = tw(COPY.answer[0], 15);
-  const [l0, d0] = T.lines[0];
-  const shape = (w, k) => `clip-path:inset(0 ${f2(a.w - w)}px ${a.h - (14 + 22 * k)}px 0 round 18px)`;
-  const opens = anim([[0, shape(24, 1), S], [l0, shape(24, 1), M.glide], [l0 + d0, shape(24 + w1, 1), M.out], [l0 + d0 + 0.2, shape(a.w, 1), S],
-    ...T.lines.slice(1).flatMap(([s0], i) => [[s0 - 0.05, shape(a.w, i + 1), M.out], [s0 - 0.05 + M.base, shape(a.w, i + 2), S]]), [gone + 0.02, shape(24, 1), S]], shape(24, 1));
+  // The reply is the working line, opened. On the frame its mark goes, a bubble as wide as its own padding stands
+  // where the mark was, and widens as the first line is written (same start, same curve). Then for each further line
+  // the bubble first opens a line, and only then is the line written. The bubble's knit corners stay exact: its fill
+  // is a box opened by a stepped clip, and its four cut corners are notches of the window's ground that move with
+  // the edges, all in whole stitches.
+  const a = bubbleBox(COPY.answer), ay = yWork, [l0, d0] = T.lines[0];
+  const hs = COPY.answer.map((_, k) => 14 + 22 * (k + 1)); // the bubble's height with k + 1 lines
+  const wTrack = stitched(24, a.w, l0, d0, 'glide');
+  const hTrack = T.opens.flatMap(([o, d], i) => stitched(hs[i], hs[i + 1], o, d, 'glide'));
+  const at = (pts, fmt) => pts.map(([t, v, e]) => [t, fmt(v), e]);
+  const clip = (w, h) => `clip-path:inset(0 ${a.w - w}px ${a.h - h}px 0)`, H0 = hs[0];
+  const box2 = anim([[0, clip(24, H0), S], ...at(wTrack, (w) => clip(w, H0)), ...at(hTrack, (h) => clip(a.w, h)), [gone + 0.02, clip(24, H0), S]], clip(24, H0));
+  const notch = (cx, cy, fx, fy) => { // the ground outside one cut corner (fx, fy: which way the corner faces)
+    const p = [[0, 0], [4, 0], [4, 2], [2, 2], [2, 4], [0, 4]].map(([px, py]) => [cx + fx * px, cy + fy * py]);
+    return `<path d="${ptsD(p)}" style="fill:var(--bg)"/>`;
+  };
+  const right = anim([[0, tf(24 - a.w, 0), S], ...at(wTrack, (w) => tf(w - a.w, 0)), [gone + 0.02, tf(24 - a.w, 0), S]], tf(24 - a.w, 0));
+  const down = anim([[0, tf(0, H0 - a.h), S], ...at(hTrack, (h) => tf(0, h - a.h)), [gone + 0.02, tf(0, H0 - a.h), S]], tf(0, H0 - a.h));
+  const both = anim([[0, tf(24 - a.w, H0 - a.h), S], ...at(wTrack, (w) => tf(w - a.w, H0 - a.h)), ...at(hTrack, (h) => tf(0, h - a.h)), [gone + 0.02, tf(24 - a.w, H0 - a.h), S]], tf(24 - a.w, H0 - a.h));
   const shown = anim([[0, HID, S], [T.answer, VIS, S], [gone, HID, S]], HID);
   const words = COPY.answer.map((l, i) => g(write(T.lines[i][0], T.lines[i][1], gone + 0.02), text(LEFT + 12, ay + 23 + 22 * i, l))).join('');
-  const reply = g(shown, g(opens, rect(LEFT, ay, a.w, a.h, 18, 'var(--bub)') + ring(LEFT, ay, a.w, a.h, 18, 0.06) + words));
+  const reply = g(shown, g(box2, rect(LEFT, ay, a.w, a.h, 0, 'var(--bub)')) + notch(LEFT, ay, 1, 1)
+    + g(right, notch(LEFT + a.w, ay, -1, 1)) + g(down, notch(LEFT, ay + a.h, 1, -1)) + g(both, notch(LEFT + a.w, ay + a.h, -1, -1)) + words);
 
   // The file Ada made: the app's file card (cards.css: radius 22, 72 tall, 16 in, 40 icon, 14/500 and 13). It slides
   // down out of a slot 6 px under the reply (a clip at its own top edge), so it never crosses the reply's words.
-  const fy = ay + a.h + 6, fw = 236;
-  const slide = anim([[0, `${HID};${tf(0, -72)}`, S], [T.card, `${VIS};${tf(0, -72)}`, M.glide], [T.card + 0.5, `${VIS};${tf()}`, S], [gone, `${HID};${tf(0, -72)}`, S]], HID);
-  const icon = rect(LEFT + 16, fy + 16, 40, 40, 10, 'var(--ok)') + line(`M${LEFT + 26} ${fy + 28}h20M${LEFT + 26} ${fy + 36}h20M${LEFT + 26} ${fy + 44}h20M${LEFT + 34} ${fy + 24}v24`, 'var(--okI)', 1.5);
-  const card = `<g clip-path="url(#slot)">${g(slide, rect(LEFT, fy, fw, 72, 22, 'var(--file)') + ring(LEFT, fy, fw, 72, 22, 0.12) + icon
-    + text(LEFT + 66, fy + 33, COPY.file[0], { size: 14, wt: 500 }) + text(LEFT + 66, fy + 51, COPY.file[1], { size: 13, fill: ink(0.66) }))}</g>`;
+  const fy = ay + a.h + 6, fw = Math.ceil(66 + Math.max(tw(COPY.file[0], 14, 500), tw(COPY.file[1], 12, 400, true)) + 16); // as wide as its words
+  const slide = anim([[0, `${HID};${tf(0, -74)}`, S], [T.card, `${VIS};${tf(0, -74)}`, M.glide], [T.card + 0.5, `${VIS};${tf()}`, S], [gone, `${HID};${tf(0, -74)}`, S]], HID);
+  const icon = knit(LEFT + 16, fy + 16, 40, 40, 'var(--ok)') + line(`M${LEFT + 26} ${fy + 28}h20M${LEFT + 26} ${fy + 36}h20M${LEFT + 26} ${fy + 44}h20M${LEFT + 34} ${fy + 24}v24`, 'var(--okI)', 1.5);
+  const card = `<g clip-path="url(#slot)">${g(slide, knit(LEFT, fy, fw, 72, 'var(--file)', { edge: 'var(--bd)' }) + icon
+    + text(LEFT + 66, fy + 33, COPY.file[0], { size: 14, wt: 500 }) + mono(LEFT + 66, fy + 51, COPY.file[1]))}</g>`;
   const slotClip = `<clipPath id="slot"><rect x="${LEFT - 2}" y="${fy}" width="${fw + 4}" height="${74}"/></clipPath>`;
 
-  // The reset: the whole conversation scrolls up and out under the time row, as a page does: one move, one direction.
+  // The reset: the whole conversation, its day and time too, scrolls up and out as a page does, fading over the
+  // 24 px under the header: one move, one direction, no hard line.
   const away = anim([[0, tf(), S], [R, tf(), M.calm], [R + 0.9, tf(0, -440), S], [gone + 0.03, tf(), S]], tf());
-  const talkClip = `<clipPath id="talk"><rect x="${COL.x}" y="${TALK_TOP}" width="${COL.w}" height="${WIN.h - TALK_TOP}"/></clipPath>`;
-  return { svg: `<g clip-path="url(#talk)">${g(away, card + user + working + reply)}</g>`, defs: slotClip + talkClip };
+  const day = g(anim([[0, VIS, S], [gone, HID, S], [gone + 0.04, `${HID};${tf(0, 10)}`, S], [L - 0.6, `${HID};${tf(0, 10)}`, M.out], [L - 0.3, `${VIS};${tf()}`, S]], VIS), mono(COL.x + COL.w / 2, 76, COPY.time, { anchor: 'middle' }));
+  const talkMask = `<linearGradient id="talkFade" gradientUnits="userSpaceOnUse" x1="0" y1="${TALK_TOP - 24}" x2="0" y2="${TALK_TOP}"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#fff"/></linearGradient><mask id="talk" maskUnits="userSpaceOnUse" x="${COL.x}" y="0" width="${COL.w}" height="${WIN.h}"><rect x="${COL.x}" y="${TALK_TOP - 24}" width="${COL.w}" height="${WIN.h - TALK_TOP + 24}" fill="url(#talkFade)"/></mask>`;
+  return { svg: `<g mask="url(#talk)">${g(away, day + card + user + working + reply)}</g>`, defs: slotClip + talkMask };
 }
 
 // ---------- Ada's computer, as its screen shows it ----------
 function screen(x, y, w, h) {
   const R = T.panelReset, Z = R + 1; // Z: everything here hidden and reset by then
-  let b = rect(x, y, w, h, 6, 'var(--screen)') + ring(x, y, w, h, 6, 0.08);
+  let b = knit(x, y, w, h, 'var(--screen)', { c: 2, edge: 'var(--bd)' });
   const fx = x + w / 2 - 16, fyy = y + h / 2 - 14;
   // Ada's face on the sleeping screen (the app draws the bot's face there). It wakes with Ada, on the same frames:
   // half open, then open, and on that frame the screen comes on: the face drops 6 px and goes (0.2 s) as Mail rises 8 px
   // and grows from 96 % out of the screen's middle. When Ada sleeps again the face rises back onto the dimmed screen.
   const asleepBody = anim([[0, `${VIS};${tf()}`, S], [T.wake, `${HID};${tf()}`, S], [T.faceBack, `${HID};${tf(0, 6)}`, M.out], [T.faceBack + 0.36, `${VIS};${tf()}`, S]], VIS);
-  const zs = anim([[0, `${VIS};${tf()}`, S], [T.wake, `${VIS};${tf()}`, M.exit], [T.wake + 0.4, `${HID};${tf(0, -Z_LIFT)}`, S], [T.faceBack + 0.1, `${HID};${tf(0, 6)}`, M.out], [T.faceBack + 0.46, `${VIS};${tf()}`, S]], VIS);
+  const zs = anim([[0, `${VIS};${tf()}`, S], [T.eyesOpen, `${VIS};${tf()}`, M.out], [T.eyesOpen + 0.13, `${HID};${tf(0, -4)}`, S], [T.faceBack + 0.1, `${HID};${tf(0, 6)}`, M.out], [T.faceBack + 0.46, `${VIS};${tf()}`, S]], VIS);
   let face = g(asleepBody, place('lab', fx, fyy, 1, tracks('lab', 'asleep', 16, { beat: 0.6, part: 'body' })));
   face += g(zs, place('lab', fx, fyy, 1, tracks('lab', 'asleep', 16, { beat: 0.6, part: 'z' })));
   face += g(during(T.wake, T.eyesOpen), place('lab', fx, fyy, 1, adaFrame(16, 'blink')));
   face += g(anim([[0, `${HID};${tf()}`, S], [T.eyesOpen, `${VIS};${tf()}`, M.exit], [T.eyesOpen + 0.2, `${HID};${tf(0, 6)}`, S]], HID), place('lab', fx, fyy, 1, adaFrame(16, 'open')));
   const bar = (title) => rect(x + 1, y + 1, w - 2, 15, 0, ink(0.04)) + `<circle cx="${x + 9}" cy="${y + 8.5}" r="2"${sty({ fill: ink(0.2) })}/><circle cx="${x + 16}" cy="${y + 8.5}" r="2"${sty({ fill: ink(0.2) })}/>` + text(x + w / 2, y + 12, title, { size: 9, fill: ink(0.54), anchor: 'middle' });
-  const win = (body) => rect(x + 1, y + 1, w - 2, h - 2, 5, 'var(--screen)') + body;
+  const win = (body) => knit(x + 1, y + 1, w - 2, h - 2, 'var(--screen)', { c: 2 }) + body;
   // Mail: a selection steps down the list a message at a time, and each receipt it passes gets its clip.
   const hits = [0, 2, 3, 5];
   let mail = bar('Mail');
@@ -429,9 +518,10 @@ function screen(x, y, w, h) {
         rect(x + w - 22, ry - 1, 10, 6, 1.5, WARM));
     }
   }
-  // Mail comes on as Ada's eyes open; when the sheet slides over it, it shifts 12 px left and dims underneath.
-  const mailWin = anim([[0, `${HID};${tf(0, 8, 0.96)}`, S], [T.eyesOpen, `${HID};${tf(0, 8, 0.96)}`, M.glide], [T.eyesOpen + M.hand, `${VIS};${tf()}`, S],
-    [T.sheet, `${VIS};${tf()}`, M.glide], [T.sheet + M.hand, `opacity:.4;${tf(-12, 0)}`, S], [T.sheet + M.hand + 0.05, `${HID};${tf(0, 8, 0.96)}`, S]], `${HID};${box('center')}`);
+  // The screen comes on as Ada's eyes open: Mail slides up from the screen's bottom edge into place (a move, not a
+  // fade), past the face as it drops away. When the sheet slides over it, it shifts 12 px left and dims underneath.
+  const mailWin = anim([[0, `${VIS};${tf(0, h)}`, S], [T.eyesOpen, `${VIS};${tf(0, h)}`, M.glide], [T.eyesOpen + M.hand, `${VIS};${tf()}`, S],
+    [T.sheet, `${VIS};${tf()}`, M.glide], [T.sheet + M.hand, `opacity:.4;${tf(-12, 0)}`, S], [T.sheet + M.hand + 0.05, `${VIS};${tf(0, h)}`, S]], `${VIS};${tf(0, h)}`);
   b += `<g clip-path="url(#screen)">${g(mailWin, win(mail))}`;
   // The spreadsheet slides in from the right over Mail. The header fills, then each row fills left to right, a cell
   // at a time; the two undated rows mark themselves yellow; the sum line draws and the sum counts up and lands.
@@ -446,59 +536,68 @@ function screen(x, y, w, h) {
     sheet += cell(x + 56, ry, 40 + ((i * 17) % 28), a + T.cellStep, 0.24) + cell(x + w - 10 - tw2, ry, tw2, a + 2 * T.cellStep, 0.32);
   }
   sheet += g(grow(T.total, M.base, Z), `<path d="M${x + 2} ${y + h - 15.5}H${x + w - 2}"${sty({ stroke: ink(0.2), 'stroke-width': 1 })}/>`);
+  // The landing beat: as the total lands, the total row is marked, swept left to right, and the sum turns bold.
+  sheet += g(grow(T.counted, 0.36, Z), rect(x + 2, y + h - 15, w - 4, 13, 0, 'var(--sel)'));
   sheet += g(write(T.total + 0.1, 0.3, Z), text(x + 8, y + h - 5, 'Total', { size: 9, wt: 500, fill: ink(0.66) }));
   COPY.count.forEach((v, i) => {
     const a = T.count[i], last = i + 1 === COPY.count.length;
-    const num = text(x + w - 10, y + h - 5, v, { size: 9, wt: 500, anchor: 'end', cls: 'num' });
+    const num = text(x + w - 10, y + h - 5, v, { size: 9, wt: last ? 700 : 500, anchor: 'end', cls: 'num' });
     // Each sum holds a little longer than the last; the total lands with a 1 px settle.
     sheet += last ? g(anim([[0, `${HID};${tf(0, 1)}`, S], [a, `${VIS};${tf(0, 1)}`, M.out], [a + M.short, `${VIS};${tf()}`, S], [Z, `${HID};${tf(0, 1)}`, S]], HID), num) : g(during(a, T.count[i + 1]), num);
   });
   const sheetWin = anim([[0, `${VIS};${tf(w, 0)}`, S], [T.sheet, `${VIS};${tf(w, 0)}`, M.glide], [T.sheet + M.hand, `${VIS};${tf()}`, S],
-    [R, `${VIS};${tf()}`, M.exit], [R + 0.4, `${VIS};${tf(0, h)}`, S], [R + 0.41, `${VIS};${tf(w, 0)}`, S]], VIS);
+    [R + 0.35, `${VIS};${tf()}`, M.exit], [R + 0.75, `${VIS};${tf(0, h)}`, S], [R + 0.76, `${VIS};${tf(w, 0)}`, S]], VIS);
   b += g(sheetWin, win(sheet));
   // Asleep after the work: the screen's light goes down (an overlay of the screen's own colour, so it changes
   // nothing once the sheet has gone), and Ada's face rises back onto it.
-  b += g(anim([[0, HID, S], [T.sleep, HID, M.glide], [T.sleep + 0.8, 'opacity:.82', S], [R + 0.45, HID, S]], HID), rect(x + 1, y + 1, w - 2, h - 2, 5, 'var(--screen)')) + '</g>';
+  b += g(anim([[0, HID, S], [T.sleep, HID, M.glide], [T.sleep + 0.8, 'opacity:.82', S], [R + 0.8, HID, S]], HID), knit(x + 1, y + 1, w - 2, h - 2, 'var(--screen)', { c: 2 })) + '</g>';
   // The face sits above the windows and the overlay, outside their clip (it never moves past the screen's edge).
-  return { svg: b + face, clip: `<clipPath id="screen"><rect x="${x + 1}" y="${y + 1}" width="${w - 2}" height="${h - 2}" rx="5"/></clipPath>` };
+  return { svg: b + face, clip: `<clipPath id="screen"><path d="${ptsD(knitPts(x + 1, y + 1, w - 2, h - 2, 2))}"/></clipPath>` };
 }
 
 // ---------- the Activity panel ----------
 function panel() {
   const R = T.panelReset, cx = PX + PANEL / 2, D = 10; // D: the panel sits 10 lower, so Ada's z's stay inside the window
-  let b = rect(PX, 0, 0.5, WIN.h, 0, ink(0.06));
-  b += `<circle cx="${WIN.w - 28}" cy="28" r="14" style="fill:var(--raised)"/>` + line(`M${WIN.w - 32} 24l8 8m0-8l-8 8`, ink(0.66));
+  let b = rect(PX, 0, 1, WIN.h, 0, 'var(--bd)');
+  // Close: BarkUI's quiet square button, its x a pixel glyph.
+  b += knit(WIN.w - 44, 14, 28, 28, 'var(--bg)', { edge: 'var(--bd)' }) + glyph(MARKS.x8, WIN.w - 38, 20, 'var(--mf)');
   b += ada(16, cx - 32, 26 + D, { scale: 2, beat: 0.2 });
   b += text(cx, 114 + D, COPY.bot, { size: 17, wt: 500, anchor: 'middle' });
-  // Tabs: when the file lands, Library gains its count: the pair re-centres, the "1" rises in, the new-dot pops.
-  const tA = tw('Activity', 13) + 16, tL0 = tw('Library', 13) + 16, tL1 = tw('Library 1', 13) + 16;
-  const x1 = cx - (tA + 2 + tL1) / 2, x0 = cx - (tA + 2 + tL0) / 2, d = x0 - x1;
-  const shiftRow = anim([[0, tf(d, 0), S], [T.library, tf(d, 0), M.out], [T.library + M.base, tf(), S], [R + 0.3, tf(), M.out], [R + 0.3 + M.base, tf(d, 0), S]], tf(d, 0));
-  const one = tw('Library ', 13), lx = x1 + tA + 2 + 8, ty = 147.5 + D;
-  b += g(shiftRow, rect(x1, 130 + D, tA, 26, 13, ink(0.06)) + text(x1 + tA / 2, ty, 'Activity', { size: 13, anchor: 'middle' }) + text(lx, ty, 'Library', { size: 13, fill: ink(0.66) })
-    + g(riseIn(T.library + 0.04, R + 0.3, { dy: 6, back: -6 }), text(lx + one, ty, '1', { size: 13, fill: ink(0.66) }))
-    + g(anim([[0, tf(0, 0, 0), S], [T.library + 0.2, tf(0, 0, 0), M.pop], [T.library + 0.2 + 0.34, tf(), S], [R + 0.3, tf(), M.exit], [R + 0.3 + M.quick, tf(0, 0, 0), S]], `${tf(0, 0, 0)};${box('center')}`),
-      `<circle cx="${f2(x1 + tA + 2 + tL1 - 4)}" cy="${134 + D}" r="3"${sty({ fill: ink() })}/>`));
-  // Bot's computer: the screen, the name, the state (a new state rises in once the old one has left upward).
+  // Tabs, BarkUI's way: words, the chosen one in ink over a 2 px edge. When the file lands, Library gains its count,
+  // a small ink chip: the pair re-centres, and the chip rises in.
+  const wA = tw('Activity', 13), wL = tw('Library', 13), chip = 18, gap = 20;
+  const x1 = cx - (wA + gap + wL + 6 + chip) / 2, x0 = cx - (wA + gap + wL) / 2, d = x0 - x1, ty = 150 + D;
+  const shiftRow = anim([[0, tf(d, 0), S], [T.library, tf(d, 0), M.out], [T.library + M.base, tf(), S], [R + 0.35, tf(), M.out], [R + 0.35 + M.base, tf(d, 0), S]], tf(d, 0));
+  const lx = x1 + wA + gap, chx = lx + wL + 6;
+  b += g(shiftRow, text(x1, ty, 'Activity', { size: 13, wt: 500 }) + rect(x1, ty + 6, wA, 2, 0, 'var(--pr)') + text(lx, ty, 'Library', { size: 13, fill: 'var(--mf)' })
+    + g(riseIn(T.library + 0.04, R + 0.35, { dy: 6, back: -6 }), knit(chx, ty - 12, chip, 16, 'var(--pr)', { c: 2 }) + mono(chx + chip / 2, ty, '1', { size: 11, fill: 'var(--pf)', anchor: 'middle', wt: 500 })));
+  // Bot's computer: a raised knit card, the screen, the name, the state (a new state rises in once the old has left).
   const L0 = PX + 16, W0 = PANEL - 32;
-  b += text(L0 + 12, 189 + D, 'Bot’s computer', { size: 13, fill: ink(0.66) });
-  b += rect(L0, 200 + D, W0, 182, 12, 'var(--raised)') + ring(L0, 200 + D, W0, 182, 12, 0.06);
+  b += mono(L0 + 2, 189 + D, 'Bot’s computer');
+  b += knit(L0, 200 + D, W0, 182, 'var(--raised)', { edge: 'var(--bd)' });
   const scr = screen(L0 + 8, 208 + D, W0 - 16, 124);
   b += scr.svg;
   b += text(L0 + 12, 357 + D, 'Ada’s computer', { size: 13, wt: 500 });
-  const st = (s, cls) => g(cls, text(L0 + 12, 373 + D, s, { size: 12, fill: ink(0.54) }));
+  const st = (s, cls, x = L0 + 12) => g(cls, text(x, 374 + D, s, { size: 12, fill: 'var(--mf)' }));
   b += st('Asleep', anim([[0, `${VIS};${tf()}`, S], [T.wake, `${VIS};${tf()}`, M.exit], [T.wake + M.short, `${HID};${tf(0, -6)}`, S], [T.sleep + M.short, `${HID};${tf(0, 6)}`, M.out], [T.sleep + M.short + M.base, `${VIS};${tf()}`, S]], VIS));
-  b += st('Working', riseIn(T.wake + M.short, T.sleep, { dy: 6, back: 6 })); // once Asleep has left
-  // What Ada did: as each step completes its check draws, its words are written, and its time arrives.
-  b += text(L0 + 12, 414 + D, 'What Ada did', { size: 13, fill: ink(0.66) });
+  // Working: Owner Studio's pending mark, a pixel arc that turns in four drawn quarter steps, then the word.
+  const spin = [0, 1, 2, 3].map((q) => `<g class="sp${q ? '' : ' sp0'}" style="animation-delay:-${(4 - q) * 0.12}s">${glyph(turned('arc8', q), L0 + 12, 366 + D, 'var(--pr)', 1)}</g>`).join('');
+  b += g(riseIn(T.wake + M.short, T.sleep, { dy: 6, back: 6 }), spin + text(L0 + 24, 374 + D, 'Working', { size: 12, fill: 'var(--mf)' })); // once Asleep has left
+  // What Ada did: as each step completes its pixel check is drawn a stitch at a time, left to right, its words are
+  // written, and its time arrives.
+  b += mono(L0 + 2, 414 + D, 'What Ada did');
   COPY.steps.forEach(([s, t], i) => {
     const y = 438 + D + i * 24, a = T.step[i], z = R + 0.62; // z: hidden again, after the clear
-    const check = `<path d="M${L0 + 12} ${y - 4}l3 3 6-6.5" pathLength="1" class="${anim([[0, 'stroke-dashoffset:1', S], [a, 'stroke-dashoffset:1', M.out], [a + M.base, 'stroke-dashoffset:0', S], [z, 'stroke-dashoffset:1', S]], 'stroke-dashoffset:1')}"${sty({ fill: 'none', stroke: 'var(--ok)', 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-dasharray': 1 })}/>`;
+    const reveal = anim([[0, 'clip-path:inset(0 16px 0 0)', S], ...stitched(16, 0, a, M.base, 'out').map(([tt, v, e]) => [tt, `clip-path:inset(0 ${v}px 0 0)`, e]), [z, 'clip-path:inset(0 16px 0 0)', S]], 'clip-path:inset(0 16px 0 0)');
+    const check = g(reveal, glyph(MARKS.check8, L0 + 8, y - 12, 'var(--ok)'));
     const words = g(write(a + 0.12, 0.36, z), text(L0 + 30, y, s, { size: 13 }));
-    const time = g(riseIn(a + 0.12 + 0.36, z, { dy: 4, out: 0.01 }), text(L0 + W0 - 12, y, t, { size: 12, fill: ink(0.54), anchor: 'end' }));
-    // The steps clear right to left, newest first, when the turn resets.
-    const clear = anim([[0, OPEN, S], [R + 0.1 + 0.08 * (2 - i), OPEN, M.exit], [R + 0.4 + 0.08 * (2 - i), SHUT, S], [z + 0.03, OPEN, S]], OPEN);
-    b += g(clear, check + words + time);
+    const time = g(riseIn(a + 0.12 + 0.36, z, { dy: 4, out: 0.01 }), mono(L0 + W0 - 8, y, t, { anchor: 'end' }));
+    // Level 3: a dotted line down the steps, as Owner Studio's tree, drawn down to each step as it completes.
+    const tree = LEVEL >= 3 && i ? g(anim([[0, 'clip-path:inset(0 0 100% 0)', S], [a - 0.1, 'clip-path:inset(0 0 100% 0)', M.out], [a, 'clip-path:inset(0 0 0 0)', S], [z, 'clip-path:inset(0 0 100% 0)', S]], 'clip-path:inset(0 0 100% 0)'),
+      `<path d="M${L0 + 1.5} ${y - 30}V${y - 6}"${sty({ stroke: 'var(--in)', 'stroke-width': 1, 'stroke-dasharray': '1 3' })}/>`) : '';
+    // The steps clear right to left, newest first, once the conversation has scrolled away.
+    const clear = anim([[0, OPEN, S], [R + 0.08 * (2 - i), OPEN, M.exit], [R + 0.3 + 0.08 * (2 - i), SHUT, S], [z + 0.03, OPEN, S]], OPEN);
+    b += g(clear, check + words + time) + tree;
   });
   return { svg: b, defs: scr.clip };
 }
@@ -510,9 +609,10 @@ function body() {
   css = []; n = 0; KF.clear();
   // The composer comes before the conversation: the question's bubble starts on the field's line, over it.
   const talk = transcript(), side = panel();
-  const parts = [shadow(), `<g transform="translate(${WIN.x} ${WIN.y})">`, rect(0, 0, WIN.w, WIN.h, WIN.r, 'var(--bg)'), rail(), header(), composer(), talk.svg, side.svg,
-    ring(0, 0, WIN.w, WIN.h, WIN.r, 'var(--edge)'), '</g>'];
-  const defs = `<linearGradient id="fieldEdge"><stop offset="0" style="stop-color:var(--raised)"/><stop offset=".3" style="stop-color:var(--raised)"/><stop offset="1" style="stop-color:var(--raised);stop-opacity:0"/></linearGradient><clipPath id="field"><rect x="${FIELD.tx - 2}" y="${FIELD.y}" width="${FIELD.room + 4}" height="${FIELD.h}"/></clipPath>${talk.defs}${side.defs}`;
+  // The window is a knit box; the header comes after the conversation, so the page fades under its chip.
+  const parts = [shadow(), `<g transform="translate(${WIN.x} ${WIN.y})">`, knit(0, 0, WIN.w, WIN.h, 'var(--bg)'), rail(), composer(), talk.svg, header(), side.svg,
+    knit(0, 0, WIN.w, WIN.h, 'none', { edge: 'var(--bd)' }), '</g>'];
+  const defs = `<pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="1" height="1" style="fill:var(--dot)"/></pattern><linearGradient id="fieldEdge"><stop offset="0" style="stop-color:var(--raised)"/><stop offset=".3" style="stop-color:var(--raised)"/><stop offset="1" style="stop-color:var(--raised);stop-opacity:0"/></linearGradient><clipPath id="field"><rect x="${FIELD.tx - 2}" y="${FIELD.y}" width="${FIELD.room + 4}" height="${FIELD.h}"/></clipPath>${talk.defs}${side.defs}`;
   return { svg: parts.join('\n'), defs, css: [MARK_CSS, ...[...KF].map(([b, k]) => `@keyframes ${k}{${b}}`), ...css].join('\n') };
 }
 const TITLE = 'BarkBot: Ada, a Labrador bot, puts last month’s receipts in one spreadsheet on its own computer';
@@ -526,9 +626,11 @@ function wrap(themeCss) {
 <style>
 @font-face{font-family:"Geist";src:url(data:font/woff2;base64,${FONT}) format("woff2");font-weight:100 900}
 ${themeCss}
-text{font-family:Geist,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;fill:rgb(var(--i))}.num{font-variant-numeric:tabular-nums}
+@font-face{font-family:"Geist Mono";src:url(data:font/woff2;base64,${MONO}) format("woff2");font-weight:100 900}
+@keyframes sp{0%{opacity:1}25%,100%{opacity:0}}.sp{opacity:0;animation:sp .48s step-end infinite}
+text{font-family:Geist,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;fill:rgb(var(--i))}.mo{font-family:"Geist Mono",ui-monospace,"SF Mono",Menlo,monospace}.num,.mo{font-variant-numeric:tabular-nums}
 ${BODY.css}
-@media (prefers-reduced-motion:reduce){.t{animation-delay:-${T.still}s!important;animation-play-state:paused!important}.fx,.mv,.fr{animation:none!important}.fr:not([data-still]){opacity:0}.mv{transform:var(--st)}.fx{opacity:var(--so)}}
+@media (prefers-reduced-motion:reduce){.t{animation-delay:-${T.still}s!important;animation-play-state:paused!important}.fx,.mv,.fr{animation:none!important}.fr:not([data-still]){opacity:0}.mv{transform:var(--st)}.fx{opacity:var(--so)}.sp{animation:none!important}.sp0{opacity:1}}
 </style>
 <defs>${BODY.defs}</defs>
 ${BODY.svg}
