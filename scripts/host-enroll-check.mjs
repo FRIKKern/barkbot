@@ -17,6 +17,15 @@ function write(file, data, mode) {
 }
 const stub = (file, body) => write(file, `#!/bin/sh\n${body}\n`, 0o755);
 
+// A script that stops before it reads stdin (an enrolled VM, a missing host program)
+// closes the pipe while spawnSync may still be writing the input. That EPIPE only says
+// the child did not read its input: its status and output are still real, so the error
+// is dropped. Every other spawn error stays on the result.
+function spawnInput(command, args, options) {
+  const result = spawnSync(command, args, options);
+  return result.error?.code === 'EPIPE' ? { ...result, error: undefined } : result;
+}
+
 function setup(t, vm = false) {
   const root = mkdtempSync(join(tmpdir(), 'barkbot enroll '));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -48,7 +57,7 @@ case " $* " in
 esac`);
   const script = vm ? path('scripts', 'vm', 'barkbot-owner-setup') : join(checkout, 'scripts', 'host.sh');
   const run = (args = [], input = `${CODE}\n`, override = {}) => {
-    const result = spawnSync(vm ? 'bash' : 'sh', [script, ...args], {
+    const result = spawnInput(vm ? 'bash' : 'sh', [script, ...args], {
       cwd: root, input, encoding: 'utf8', timeout: 5000,
       env: { HOME: home, BARKPARK_SRC: join(root, 'no Barkpark source'), SEEN: seen, PATH: `${bin}:${BIN_PATH}`, ...override },
     });
@@ -75,6 +84,16 @@ function stopped(fixture, result, message, { status = 1, prompted = false } = {}
   assert.equal(/One-time enrollment (token|code)/.test(result.stdout), prompted);
   assert.ok(!existsSync(`${fixture.seen}.argv`), 'started the host program');
 }
+
+test('a script that exits without reading a large input keeps its status and output', () => {
+  // 1 MiB is past any pipe buffer, so the write is still pending when the child exits.
+  const options = { input: 'x'.repeat(1 << 20), encoding: 'utf8', timeout: 5000 };
+  const result = spawnInput('sh', ['-c', 'printf out; printf err >&2; exit 3'], options);
+  assert.ifError(result.error);
+  assert.equal(result.signal, null);
+  assert.deepEqual([result.status, result.stdout, result.stderr], [3, 'out', 'err']);
+  assert.equal(spawnInput(join(tmpdir(), 'barkbot no such program'), [], options).error?.code, 'ENOENT');
+});
 
 for (const [name, input] of [
   ['a line', `${CODE}\n`], ['no trailing newline', CODE], ['a padded CRLF paste', ` \t${CODE}\t \r\n`],
