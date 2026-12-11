@@ -4,6 +4,7 @@
 import {createContext, useContext, useEffect, useRef, useState, type ReactNode} from 'react'
 import {Icon} from '../Composer'
 import {SETTINGS, fit} from './fit'
+import {filler} from '../../chat/turn'
 
 export const x = <Icon d="M4 4l8 8M12 4l-8 8" />
 const tick = <Icon d="M3.5 8.5l3 3 6-7" />
@@ -11,10 +12,25 @@ export const chevronDown = <Icon d="M4.5 6.5L8 10l3.5-3.5" />
 export const info = <Icon d="M8 2.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM8 7.25V11M8 5v.25" />
 export const Bar = ({w, h = 10}: {w: number | string; h?: number}) => <span className="ph" style={{width: w, height: h}} />
 
-export type Desc = {lines: 2} | {width: number}
+// `len`: the length of the oracle's copy there, when a capture shows it (fixtures/states/oracle-settings-*.json
+// textLength; npm run check holds each to its capture).
+export type Desc = {lines: 2; len?: number} | {width: number}
+
+// A gate scene (no live page under it): a wrapped description its capture shows is placeholder words
+// of the captured length, marked so Gate A judges it as the oracle's redacted text, a text box by
+// its place (the Weekly usage rule, task-f19cd92181342b3b). The live page keeps the bars: it has no
+// copy to show.
+export const SceneText = createContext(false)
 
 export function Description({desc}: {desc: Desc}) {
   const two = 'lines' in desc
+  const scene = useContext(SceneText)
+  if (two && scene && desc.len)
+    return (
+      <span className="set-desc two" data-barkbot-placeholder="">
+        {filler(desc.len)}
+      </span>
+    )
   return (
     <span className={`set-desc${two ? ' two' : ''}`}>
       {two ? (

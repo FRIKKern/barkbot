@@ -18,6 +18,7 @@ import { notOurs, stopOnTimeout } from './lib/cancel-ours.mjs';
 import { cardCases, sceneCard } from './lib/cards.mjs';
 import { hostedNote, CLOCKS } from './lib/gate-b-hosted.mjs';
 import { pickByLabel } from './lib/hover-label.mjs';
+import { capturedDescs, sourceDescs } from './lib/settings-descs.mjs';
 import { appSources, doorReds } from './lib/session-doors.mjs';
 import { CASES as DOOR_CASES } from './lib/session-doors-cases.mjs';
 import { CASES as KEY_CASES, transcriptKeysOf, transcriptReds } from './lib/transcript-keys.mjs';
@@ -1029,6 +1030,28 @@ for (const [name, c, want] of [
     }
   };
   for (let i = 0; i < jobs.length; i += 8) await Promise.all(jobs.slice(i, i + 8).map(one));
+}
+
+// Settings descriptions: a gate scene shows a wrapped one its capture holds as placeholder words of
+// the captured length (SettingsParts.tsx Description), so each `len` in SettingsPages.tsx is the
+// length some capture shows under that label, and a row a capture shows as a length has its `len`
+// (else the scene draws bars and Gate A reads the oracle's text box as missing).
+{
+  const src = read('app/src/components/overlays/SettingsPages.tsx');
+  const shown = new Map();
+  for (const [f, capture] of captures) if (f.startsWith('oracle-settings')) for (const [label, n] of capturedDescs(capture)) shown.set(label, [...(shown.get(label) ?? []), [f, n]]);
+  const given = new Map(sourceDescs(src));
+  for (const [label, n] of given) {
+    rule('settings descriptions', 1);
+    const at = shown.get(label);
+    if (!at) fail(`settings descriptions: "${label}" has len ${n} in SettingsPages.tsx, but no oracle-settings capture shows a description under it`);
+    else for (const [f, m] of at) if (m !== n) fail(`settings descriptions: "${label}" has len ${n} in SettingsPages.tsx, ${f} shows ${m}`);
+  }
+  for (const [label, at] of shown) {
+    if (given.has(label) || !src.includes(`<DescRow label="${label}"`)) continue;
+    rule('settings descriptions', 1);
+    fail(`settings descriptions: ${at[0][0]} shows "${label}"'s description as ${at[0][1]} characters; give its DescRow desc={{lines: 2, len: ${at[0][1]}}}`);
+  }
 }
 
 // No skip-pass: every rule must have checked something. The list is every name this file passes to
