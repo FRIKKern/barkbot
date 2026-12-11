@@ -98,6 +98,7 @@ const gen = [
   ['docs/images/oracle-hero.svg', oracleHeroSvg()],
   [HERO.light, hero.light],
   [HERO.dark, hero.dark],
+  [HERO.auto, hero.auto],
   ['docs/images/roadmap.svg', roadmapSvg()],
   ['docs/images/journeys.svg', journeysSvg()],
   ['docs/PARITY.md', parityMd()],
