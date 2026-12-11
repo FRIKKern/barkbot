@@ -13,9 +13,10 @@ on:
   merge_group:
 permissions:
   contents: read
+# A newer push to a pull request cancels its older run; a merge group's run is never cancelled.
 concurrency:
   group: gate-fast-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   plan:
     runs-on: ubuntu-latest
@@ -50,6 +51,10 @@ jobs:
     if: needs.plan.outputs.mode != 'none'
     # GitHub's macos-15 for every run. behaviour.mjs starts headless Chrome, and browser tests never run on the
     # owner's Mac Studio, so this job no longer routes to the studio-bb runner.
+    # Not ubuntu-latest: tried in #974 (run 48745788265), the rules hold until 'unread and working', whose
+    # precondition needs a window without focus. With focus emulation off, headless Chrome on macOS reports
+    # document.hasFocus() false and on Linux true, so every rule that blurs the window (windowFocus(false), 38
+    # call sites) cannot hold there without reworking the harness, and gate-a on main judges on macOS.
     runs-on: macos-15
     # An ALL plan takes about 38-40 min on GitHub's macos-15 (rising about 2 min a day). 60 matches gate-a's
     # behaviour step.
