@@ -50,7 +50,8 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           # The push filter's paths as one regex: tui/*.ts (top level only, as the glob), tui's packages, this file.
-          WATCH: '^(tui/[^/]*\.ts|tui/package\.json|tui/package-lock\.json|\.github/workflows/tui-art\.yml)$'
+          # DEMO ONLY, reverted in the next commit: this file left out of WATCH so this PR shows the fast-pass path.
+          WATCH: '^(tui/[^/]*\.ts|tui/package\.json|tui/package-lock\.json)$'
         run: |
           set -uo pipefail
           if files=$(git diff --name-only --no-renames "$BASE...HEAD"); then
