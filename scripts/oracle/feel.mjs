@@ -7,6 +7,9 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import { connect } from './cdp.mjs';
 import { run, activeBot, ORACLE_BOT, RECIPES } from './recipes.mjs';
 import { path } from '../lib/data.mjs';
+import { assertBrowserAllowed } from '../lib/no-browser.mjs';
+
+assertBrowserAllowed();   // never on a machine marked no-browser (the Studio); before anything starts
 
 // Anything but no arguments or `--only <step>` is refused before connecting: a typo
 // such as `--onyl panel` must not fall through to every step, the send included.

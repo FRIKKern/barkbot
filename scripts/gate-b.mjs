@@ -39,6 +39,7 @@ import { hostedNote, sharedKeys } from './lib/gate-b-hosted.mjs';
 import { gateArgs } from './lib/gate-args.mjs';
 import { named } from './lib/spawn-named.mjs';
 import { oracleTurn, replayScript, stateScript, filler, awayAtReply } from '../app/src/chat/turn.ts';
+import { assertBrowserAllowed } from './lib/no-browser.mjs';
 
 // Read strictly, before the app or Chrome starts: an unknown or valueless flag exits 2 (lib/gate-args.mjs).
 const { opt, has } = gateArgs(process.argv.slice(2), { name: 'node scripts/gate-b.mjs', flags: ['ci', 'accept'], values: ['only', 'url', 'dump', 'shape'], numbers: ['port', 'chrome-port', 'show'] });
@@ -47,6 +48,7 @@ const CI = has('ci');
 if (CI && ACCEPT) { console.error('Gate B: --accept requires a recording run without --ci'); process.exit(2); }
 const W = 150; // ms either side of the oracle's moment
 const FRAME = 1000 / 60;
+assertBrowserAllowed();   // never on a machine marked no-browser (the Studio); before anything starts
 const freePort = () => new Promise((ok, no) => { const s = createServer().once('error', no).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 const APP_PORT = Number(opt('port')) || await freePort(), CHROME_PORT = Number(opt('chrome-port')) || await freePort();
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';

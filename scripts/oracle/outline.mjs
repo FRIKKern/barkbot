@@ -2,6 +2,9 @@
 // Conversation text is never printed, only its length (O2: numbers only).
 // Usage: node scripts/oracle/outline.mjs [maxDepth]
 import { connect } from './cdp.mjs';
+import { assertBrowserAllowed } from '../lib/no-browser.mjs';
+
+assertBrowserAllowed();   // never on a machine marked no-browser (the Studio); before anything starts
 
 const maxDepth = Number(process.argv[2] || 7);
 if (!Number.isInteger(maxDepth) || maxDepth < 0) {

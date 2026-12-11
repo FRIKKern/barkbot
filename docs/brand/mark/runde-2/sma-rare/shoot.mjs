@@ -6,6 +6,9 @@ import { mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { assertBrowserAllowed } from '../../../../../scripts/lib/no-browser.mjs'
+
+assertBrowserAllowed()   // never on a machine marked no-browser (the Studio); before anything starts
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const URL = 'file://' + join(HERE, 'index.html')

@@ -3,6 +3,9 @@ import { execFileSync } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { assertBrowserAllowed } from '../../../../../scripts/lib/no-browser.mjs'
+
+assertBrowserAllowed()   // never on a machine marked no-browser (the Studio); before anything starts
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = dirname(here)

@@ -13,6 +13,9 @@ import { activeBot, ORACLE_BOT } from './recipes.mjs';
 import { collect } from './collect.mjs';
 import { controls } from '../lib/controls.mjs';
 import { path } from '../lib/data.mjs';
+import { assertBrowserAllowed } from '../lib/no-browser.mjs';
+
+assertBrowserAllowed();   // never on a machine marked no-browser (the Studio); before anything starts
 
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const page = await connect();

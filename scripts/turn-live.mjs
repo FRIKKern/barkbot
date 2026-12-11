@@ -43,6 +43,7 @@ import { connect } from './oracle/cdp.mjs';
 import { path } from './lib/data.mjs';
 import { barkparkLive } from './lib/barkpark-live.mjs';
 import { guardBeforeSend, sidOf } from './lib/host-guard.mjs';
+import { assertBrowserAllowed } from './lib/no-browser.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : null);
@@ -76,6 +77,7 @@ const opt = (k) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] :
   if (modes.length > 1) usage(`one mode at a time, not ${modes.map((m) => `--${m}`).join(' and ')}`);
   if (seenFlags.includes('pdf') && !seenFlags.includes('file')) usage('--pdf goes with --file');
 }
+assertBrowserAllowed();   // never on a machine marked no-browser (the Studio); before anything starts
 const freePort = () => new Promise((ok, no) => { const s = createServer().once('error', no).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 const APP_PORT = await freePort(), CHROME_PORT = await freePort();
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';

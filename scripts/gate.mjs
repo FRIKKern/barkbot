@@ -30,6 +30,7 @@ import { judged } from './lib/versions.mjs';
 import { cardCases, cardKeys } from './lib/cards.mjs';
 import { gateArgs } from './lib/gate-args.mjs';
 import { named } from './lib/spawn-named.mjs';
+import { assertBrowserAllowed } from './lib/no-browser.mjs';
 
 // Read strictly, before the app or Chrome starts: an unknown or valueless flag exits 2 (lib/gate-args.mjs).
 const { opt, has } = gateArgs(process.argv.slice(2), { name: 'node scripts/gate.mjs', flags: ['ci', 'accept'], values: ['only', 'url'], numbers: ['port', 'chrome-port', 'state-ms', 'show'], rates: ['throttle'] });
@@ -37,6 +38,7 @@ const ACCEPT = has('accept');
 // --ci: compare against the recorded run, write nothing (a pull request's check).
 const CI = has('ci');
 if (CI && ACCEPT) { console.error('Gate A: --accept requires a recording run without --ci'); process.exit(2); }
+assertBrowserAllowed();   // never on a machine marked no-browser (the Studio); before anything starts
 // Each run takes free ports of its own, so lanes in different worktrees can gate at the same time.
 const freePort = () => new Promise((ok, no) => { const s = createServer().once('error', no).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 const APP_PORT = Number(opt('port')) || await freePort(), CHROME_PORT = Number(opt('chrome-port')) || await freePort();

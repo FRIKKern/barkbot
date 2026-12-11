@@ -7,6 +7,9 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import { connect } from './cdp.mjs';
 import { run, activeBot, RECIPES } from './recipes.mjs';
 import { path } from '../lib/data.mjs';
+import { assertBrowserAllowed } from '../lib/no-browser.mjs';
+
+assertBrowserAllowed();   // never on a machine marked no-browser (the Studio); before anything starts
 
 const args = process.argv.slice(2);
 const recipe = args[0];

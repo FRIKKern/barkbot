@@ -1,0 +1,95 @@
+// The no-browser guard (scripts/lib/no-browser.mjs), owner rule 2026-12-11. With the marker (a temp file here, never
+// the real one) every launcher refuses with FLEET_NO_BROWSER and the message that names mac-run.sh, before it starts
+// anything; with no marker the guard returns. No test here starts a browser: the real entry points run only with a
+// marker, where they stop first. The last test is a fence: every file that starts Chrome, Playwright or the oracle's
+// DevTools connection calls the guard.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join, relative } from 'node:path';
+import { test } from 'node:test';
+import { path } from './lib/data.mjs';
+import { NO_BROWSER_MARKER, NO_BROWSER_MESSAGE, assertBrowserAllowed } from './lib/no-browser.mjs';
+
+function temp(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'barkbot-no-browser-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+test('the marker is ~/.config/fleet/no-browser', () => {
+  assert.equal(NO_BROWSER_MARKER, join(homedir(), '.config', 'fleet', 'no-browser'));
+});
+
+test('a marker refuses with FLEET_NO_BROWSER and the words that name mac-run.sh', (t) => {
+  const marker = join(temp(t), 'no-browser');
+  writeFileSync(marker, '');
+  assert.throws(() => assertBrowserAllowed(marker), (e) => {
+    assert.equal(e.code, 'FLEET_NO_BROWSER');
+    assert.equal(e.message, NO_BROWSER_MESSAGE);
+    assert.match(e.message, /^Nettleseren startes ikke her: maskinen er merket med ~\/\.config\/fleet\/no-browser/);
+    assert.ok(e.message.includes("zsh ~/rex-tailscale-setup/scripts/mac-run.sh mac-mini '<kommando>'"));
+    return true;
+  });
+});
+
+test('no marker: the guard returns', (t) => {
+  assert.equal(assertBrowserAllowed(join(temp(t), 'no-browser')), undefined);
+});
+
+// The real entry points, with HOME at a temp folder that holds the marker: each exits before its app, its Chrome
+// or its profile. Not one runs without a marker, so none can start a browser.
+const ENTRIES = [
+  ['scripts/behaviour.mjs', '--url', 'http://127.0.0.1:9'], ['scripts/gate.mjs'], ['scripts/gate-b.mjs'], ['scripts/turn-live.mjs'],
+  ['scripts/hero/measure-text.mjs'], ['scripts/oracle/capture.mjs', 'x'], ['scripts/oracle/sweep.mjs'],
+];
+test('every launcher stops first with the message on a machine with the marker', (t) => {
+  const home = temp(t);
+  mkdirSync(join(home, '.config', 'fleet'), { recursive: true });
+  writeFileSync(join(home, '.config', 'fleet', 'no-browser'), '');
+  const cache = () => (existsSync(path('.cache')) ? readdirSync(path('.cache')).filter((n) => /chrome/.test(n)).sort() : []);
+  const before = cache();
+  for (const [file, ...args] of ENTRIES) {
+    const r = spawnSync(process.execPath, [path(file), ...args], {
+      env: { ...process.env, HOME: home, CHROME: '/nonexistent/no-chrome-here' }, encoding: 'utf8', timeout: 30000,
+    });
+    assert.ifError(r.error);
+    assert.notEqual(r.status, 0, file);
+    assert.ok(r.stderr.includes(NO_BROWSER_MESSAGE), `${file} did not refuse with the message:\n${r.stderr.slice(0, 400)}`);
+    assert.match(r.stderr, /FLEET_NO_BROWSER/, file);
+  }
+  assert.deepEqual(cache(), before, 'a launcher made a Chrome profile before it refused');
+});
+
+// What starts Chrome, Playwright or a DevTools session on the oracle's window, as written in code. A file with one
+// calls assertBrowserAllowed, or is on SPARED with why.
+const LAUNCH = /--headless|remote-debugging-port|chromium\.launch|puppeteer\.launch|launchPersistentContext|simctl\s+boot|screencapture|--screenshot|oracle\/cdp\.mjs|from '\.\/cdp\.mjs'/;
+const SPARED = {
+  'scripts/oracle/cdp.mjs': 'the DevTools client: it starts nothing, and every entry point that imports it calls the guard first',
+  'scripts/lib-oracle-vm.test.mjs': 'tests cdp.mjs against a stubbed fetch and WebSocket; no browser',
+  'scripts/gate-fast.mjs': 'plans which rules run; names cdp.mjs in a comment and starts nothing',
+  'scripts/no-browser.test.mjs': 'this fence: the spellings are its list',
+};
+function* code(dir) {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) { if (!['node_modules', '.git', '.cache'].includes(e.name)) yield* code(p); }
+    else if (/\.(mjs|cjs|js|ts|tsx|sh|py)$/.test(e.name)) yield p;
+  }
+}
+test('every launcher calls the guard', () => {
+  const found = [], bare = [];
+  for (const top of ['scripts', 'docs/brand', 'app/src', 'tui']) {
+    if (!existsSync(path(top))) continue;
+    for (const file of code(path(top))) {
+      const rel = relative(path(), file);
+      const src = readFileSync(file, 'utf8');
+      if (!LAUNCH.test(src)) continue;
+      found.push(rel);
+      if (!(rel in SPARED) && !/assertBrowserAllowed/.test(src)) bare.push(rel);
+    }
+  }
+  assert.deepEqual(bare, [], 'these start a browser without the no-browser guard (scripts/lib/no-browser.mjs)');
+  assert.ok(found.includes('scripts/behaviour.mjs'), 'the fence read no launcher: it reads the wrong folders');
+});
