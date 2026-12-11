@@ -7,6 +7,9 @@ import { writeFileSync } from 'node:fs';
 import { connect } from './cdp.mjs';
 import { activeBot, ORACLE_BOT } from './recipes.mjs';
 import { path } from '../lib/data.mjs';
+import { assertBrowserAllowed } from '../lib/no-browser.mjs';
+
+assertBrowserAllowed();   // never on a machine marked no-browser (the Studio); before anything starts
 
 const TRIAL = `${ORACLE_BOT} Two`;
 const page = await connect();

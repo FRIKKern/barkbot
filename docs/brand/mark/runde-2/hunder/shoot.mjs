@@ -4,6 +4,9 @@ import { chromium } from '../../tools/node_modules/playwright/index.mjs'
 import { mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { assertBrowserAllowed } from '../../../../../scripts/lib/no-browser.mjs'
+
+assertBrowserAllowed()   // never on a machine marked no-browser (the Studio); before anything starts
 
 const DIR = join(homedir(), 'scratch/bb-mark/r2/hunder')
 const URL = 'file://' + join(DIR, 'index.html')

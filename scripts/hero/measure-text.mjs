@@ -8,6 +8,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { path } from '../lib/data.mjs';
 import { heroSvgs } from '../generate-hero.mjs';
+import { assertBrowserAllowed } from '../lib/no-browser.mjs';
+
+assertBrowserAllowed();   // never on a machine marked no-browser (the Studio); before anything starts
 
 const chrome = [process.env.CHROME, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) => p && existsSync(p));
 if (!chrome) { console.error('no Chrome found: set CHROME=/path/to/chrome'); process.exit(2); }

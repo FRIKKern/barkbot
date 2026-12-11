@@ -7,6 +7,9 @@ import { connect } from './cdp.mjs';
 import { run, activeBot } from './recipes.mjs';
 import { collect } from './collect.mjs';
 import { path } from '../lib/data.mjs';
+import { assertBrowserAllowed } from '../lib/no-browser.mjs';
+
+assertBrowserAllowed();   // never on a machine marked no-browser (the Studio); before anything starts
 
 const args = process.argv.slice(2);
 const usage = 'usage: ORACLE_BOT=Oracle node scripts/oracle/cancel.mjs [--shot file.png]';

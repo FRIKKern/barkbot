@@ -5,6 +5,9 @@ import { writeFileSync } from 'node:fs';
 import { connect } from './cdp.mjs';
 import { path } from '../lib/data.mjs';
 import * as copy from '../lib/hero-copy.mjs';
+import { assertBrowserAllowed } from '../lib/no-browser.mjs';
+
+assertBrowserAllowed();   // never on a machine marked no-browser (the Studio); before anything starts
 
 const page = await connect();
 const strings = [...copy.BUBBLE_TEXT, ...copy.LABELS, copy.PLACEHOLDER, copy.TIME, copy.BOT];

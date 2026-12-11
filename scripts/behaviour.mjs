@@ -402,6 +402,7 @@ import { askPlan } from './lib/ask-plan.mjs';
 import { askDetail } from './lib/ask-detail.mjs';
 import { askDiff } from './lib/ask-diff.mjs';
 import { askAnsweredCard } from './lib/ask-answered-card.mjs';
+import { assertBrowserAllowed } from './lib/no-browser.mjs';
 
 const { opt } = gateArgs(process.argv.slice(2), {
   name: 'node scripts/behaviour.mjs', values: ['only', 'url', 'flaky'], numbers: ['page-ms'],
@@ -411,6 +412,7 @@ if (pageMs < 1 || pageMs > 2147483647) {
   console.error('Behaviour: --page-ms must be between 1 and 2147483647');
   process.exit(2);
 }
+assertBrowserAllowed();   // never on a machine marked no-browser (the Studio); before anything starts
 // --only <ids>: run only these rules, the rest skipped (gate-fast, scripts/gate-fast.mjs, passes the rules a pull
 // request's changed files reach). An id is a rule file's name under scripts/lib (print-all) or a section's
 // inline:<name> (below, its `if (want(...))`); ids come comma or space separated, or one per line in a file.

@@ -11,6 +11,9 @@ import { connect } from './cdp.mjs';
 import { execFileSync } from 'node:child_process';
 import { activeBot, ORACLE_BOT, RECIPES, run } from './recipes.mjs';
 import { path } from '../lib/data.mjs';
+import { assertBrowserAllowed } from '../lib/no-browser.mjs';
+
+assertBrowserAllowed();   // never on a machine marked no-browser (the Studio); before anything starts
 
 const args = process.argv.slice(2);
 const USAGE = 'usage: ORACLE_BOT=Oracle node scripts/oracle/unread.mjs [--id name] [--from <step>] [--send storage]';

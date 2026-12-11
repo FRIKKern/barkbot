@@ -29,6 +29,9 @@ import { controls, namedElements } from '../lib/controls.mjs';
 import { pickByLabel } from '../lib/hover-label.mjs';
 import { VIEWER, dropPicked, labelPressAllowed, markPicked, pickedName, underPoint } from '../lib/press-guard.mjs';
 import { path } from '../lib/data.mjs';
+import { assertBrowserAllowed } from '../lib/no-browser.mjs';
+
+assertBrowserAllowed();   // never on a machine marked no-browser (the Studio); before anything starts
 
 const args = process.argv.slice(2);
 // A valued flag last (or followed by another flag) has no value, and a --settle that is not a whole
