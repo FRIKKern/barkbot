@@ -7,7 +7,8 @@ import { dirname, join } from 'node:path';
 import { path, read, readJSON, readState, items, journeys, slices } from './lib/data.mjs';
 import { roadmapSvg } from './generate-roadmap.mjs';
 import { journeysSvg, parityMd } from './generate-parity.mjs';
-import { heroSvg } from './generate-hero.mjs';
+import { oracleHeroSvg } from './generate-oracle-hero.mjs';
+import { heroSvgs, FILES as HERO } from './generate-hero.mjs';
 import { controls, claims, unscoredBoxes } from './lib/controls.mjs';
 import { boxCases, boxElements } from './lib/box-cases.mjs';
 import { turnTraces } from './lib/turn-traces.mjs';
@@ -90,8 +91,13 @@ for (const j of jIds) {
 }
 
 // 4. Generated files match their sources.
+const hero = heroSvgs();
+rule('hero widths measured', hero.need.length);
+if (hero.missing.length) fail(`scripts/hero/text-widths.json lacks ${hero.missing.length} of the hero's strings: run node scripts/hero/measure-text.mjs`);
 const gen = [
-  ['docs/images/hero.svg', heroSvg()],
+  ['docs/images/oracle-hero.svg', oracleHeroSvg()],
+  [HERO.light, hero.light],
+  [HERO.dark, hero.dark],
   ['docs/images/roadmap.svg', roadmapSvg()],
   ['docs/images/journeys.svg', journeysSvg()],
   ['docs/PARITY.md', parityMd()],

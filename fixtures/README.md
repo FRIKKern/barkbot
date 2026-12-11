@@ -9,6 +9,6 @@ Captured oracle states, numbers only ([0001](../docs/decisions/0001-black-box-or
   "style": { "background-color": "rgb(31, 31, 31)", "border-radius": "22px" } }] }
 ```
 
-UI labels are kept as text; conversation text only as `textLength`. `text-metrics.json` holds the widths and line breaks of the hero's own words in the oracle's font (`scripts/oracle/measure-text.mjs`, which refuses if its font clone measures a live bubble differently).
+UI labels are kept as text; conversation text only as `textLength`. `text-metrics.json` holds the widths and line breaks of the oracle hero's own words (`docs/images/oracle-hero.svg`) in the oracle's font (`scripts/oracle/measure-text.mjs`, which refuses if its font clone measures a live bubble differently).
 
 No Grok Bot code, art or fonts. Screenshots stay out of git. Recapture anything older than 30 days before trusting it.

@@ -1,329 +1,381 @@
-// docs/images/hero.svg: the oracle window, rebuilt from measurements, playing one real turn.
-// Geometry and colours: fixtures/hero/oracle-turn-1040-2026-11-08.json (every box, in oracle points).
-// Text widths and line breaks: fixtures/text-metrics.json (our own words in the oracle's font).
-// Motion: traces/2026-11-08-storage.json (order, times) and -say-hi*.json (curves, offsets).
-// Ours, not the oracle's: the words, the typing, the hold and the loop reset. Art is stand-ins.
-// Never edit the SVG by hand. `--stdout` prints instead of writing.
-import { writeFileSync, readFileSync } from 'node:fs';
-import { path } from './lib/data.mjs';
-import * as copy from './lib/hero-copy.mjs';
-import { esc } from './lib/svg.mjs';
+// The README hero: BarkBot's own window, with the Linjetegning bots (scripts/marks/), playing one calm turn.
+// Writes docs/images/brand/hero-light.svg and hero-dark.svg (npm run hero). Never edit the SVGs by hand.
+//
+// What it shows: a person asks Ada, a Labrador bot, to put last month's receipts in one spreadsheet. Ada wakes,
+// works on its own computer (the Activity panel shows its screen and what it did), answers with the file and goes
+// back to sleep. The rail holds four more bots: one waiting for you, two asleep, one away.
+//
+// Where the looks come from, so nothing here is a palette of its own:
+// - Surfaces, inks, radii and type sizes: app/src/styles/ (base.css, light.css, rail.css, transcript.css,
+//   composer.css, cards.css, details.css).
+// - The face: Geist, BarkUI's interface font (Barkpark js/packages/barkui/fonts), embedded as a data URI so every
+//   viewer sets the same widths. Licence: scripts/hero/Geist-OFL.txt. Widths: scripts/hero/text-widths.json,
+//   measured in Chrome by scripts/hero/measure-text.mjs.
+// - Amber and green: BarkUI's warning and success tokens (neutral skin). The marks' inks: generate-marks.mjs.
+//
+// Motion: shape moves only in whole stitches, as in the mark study; only light and the bubbles' 12 px slide ease.
+// Pure CSS, no script, no foreignObject, so it plays inside GitHub's <img>. With reduced motion every timeline
+// stops at STILL, the finished turn, and every mark holds its still frame.
+import { createRequire } from 'node:module';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { path } from './lib/data.mjs';
+import { esc } from './lib/svg.mjs';
 
-// The hero draws the first captured turn (2026-11-08), kept frozen in fixtures/hero/: the gated
-// fixtures/states/ copy is re-captured as the Oracle chat grows and Grok updates, and the picture
-// would move with it (its first bubble sits under the time row, which a longer chat scrolls away).
-const STATE = JSON.parse(readFileSync(path('fixtures', 'hero', 'oracle-turn-1040-2026-11-08.json'), 'utf8'));
-const METRICS = JSON.parse(readFileSync(path('fixtures', 'text-metrics.json'), 'utf8'));
-const [VW, VH] = STATE.viewport;
+const { A, KF, trackHTML } = createRequire(import.meta.url)('./marks/marks.cjs');
+const FONT = readFileSync(path('scripts', 'hero', 'Geist-var-latin.woff2')).toString('base64');
+const WIDTHS_FILE = path('scripts', 'hero', 'text-widths.json');
 
-// ---------- the oracle, measured ----------
-export const ORACLE = {
-  source: 'fixtures/hero/oracle-turn-1040-2026-11-08.json, fixtures/text-metrics.json, traces/2026-11-08-storage.json, traces/2026-11-08-say-hi.json, traces/2026-11-08-mark.json',
-  userIn: 0.44, workIn: 2.03, ackIn: 3.53, typing: 9.0, replyIn: 9.84, workOut: 9.95,   // s after send
-  enter: { px: 12, ms: 240, ease: 'cubic-bezier(.23,1,.32,1)' },                      // bubbles slide, no fade
-  work: { rowMs: 180, rowScale: 0.92, rowEase: 'cubic-bezier(.22,1,.36,1)', markMs: 340, markScale: 0.6, markEase: 'cubic-bezier(.34,1.56,.64,1)', labelMs: 180, labelDelay: 0.22, labelPx: 4, labelEase: 'cubic-bezier(.22,1,.36,1)' },
-  // The working mark is the bot's own face, upright, 20 pt, centred at x 126 on the label's line.
-  // It is never still: traces/2026-11-08-mark.json caught two moves, frame by frame.
-  face: {
-    size: 20, cx: 126,
-    squash: { downS: 0.4, upS: 0.55, min: 0.33, ease: 'cubic-bezier(.22,1,.36,1)' },   // shrinks to a third, springs back
-    tilt: { deg: -15, outS: 0.3, holdS: 0.2, backS: 0.35, ease: 'cubic-bezier(.65,0,.35,1)' }, // leans left, comes back
-    firstS: 0.45,                                                                        // first move after the label lands
-  },
-  workExit: { ms: 140, scale: 0.92, ease: 'cubic-bezier(.22,1,.36,1)' },
-  // background-position 200% -> -200% over a 200%-wide gradient, steps(60): the bright band
-  // crosses left to right twice per cycle. Dim = 40% ink; peak ink at 60%, back to dim by 75%.
-  shimmer: { cycleS: 2.2, steps: 60, stops: [[0, 0], [0.25, 0], [0.6, 1], [0.75, 0], [1, 0]], dim: 0.4 },
-  sendIcon: { ms: 200, scale: 0.5, ease: 'cubic-bezier(.22,1,.36,1)' },
-  focus: { ms: 150, rest: 0.1, on: 0.22 },
-  sleep: { periodS: 2.4, zStagger: 0.8, rise: 12, zScale: 0.6, breathe: [0.85, 1.04] },
+// ---------- the words ----------
+export const COPY = {
+  bot: 'Ada',
+  time: 'Today 9:41',
+  ask: 'Can you put last month’s receipts into one spreadsheet and add them up?',
+  askLines: ['Can you put last month’s receipts into one', 'spreadsheet and add them up?'],
+  working: ['Looking through Mail', 'Reading 23 receipts', 'Making november.xlsx'],
+  answer: ['Done: the 23 receipts from your November mail', 'are in november.xlsx. They add up to $2,384.50.', 'Two had no date, so I marked them yellow.'],
+  file: ['november.xlsx', 'Spreadsheet · 23 receipts'],
+  placeholder: 'Message Ada',
+  steps: [['Found 23 receipts', '9:41'], ['Read dates and totals', '9:42'], ['Made november.xlsx', '9:43']],
+  total: '$2,384.50',
 };
-// ---------- ours ----------
-export const TIMING = { loop: 24, focus: 0.6, typeStart: 1.0, send: 4.2, hold: 19.6, blur: 21.1 };
-// Ours: the order and spacing of the face's moves (the oracle picks them; a turn shows one or two).
-const FACE_MOVES = [['squash', 0], ['tilt', 1.9], ['squash', 3.8], ['tilt', 5.5]];
-// Ours: the reset leaves gently, newest first.
-const RESET = { s: 0.6, lift: 6, stagger: 0.1, ease: 'cubic-bezier(.65,0,.35,1)' };
-const L = TIMING.loop;
-const at = (k) => TIMING.send + ORACLE[k];
-const EPS = 0.002;
-const IN = 'cubic-bezier(.5,0,.75,0)';
 
-// ---------- fixture lookups ----------
-const byText = (t) => { const e = STATE.elements.find((x) => x.text === t); if (!e) throw new Error(`fixture has no "${t}"`); return e; };
-const byLabel = (l) => { const e = STATE.elements.find((x) => x.label === l); if (!e) throw new Error(`fixture has no label "${l}"`); return e; };
-const metric = (s) => { const m = METRICS.strings[s]; if (!m) throw new Error(`no text metric for "${s}": run node scripts/oracle/measure-text.mjs`); return m; };
+// ---------- the inks (app/src/styles/base.css + light.css; marks as generate-marks.mjs) ----------
+const THEMES = {
+  dark: {
+    ink: [245, 245, 245], bg: 'rgb(18 18 18)', rail: 'rgb(14 14 14)', raised: 'rgb(31 31 31)', fileBox: 'rgb(37 37 37)', screen: 'rgb(10 10 10)',
+    user: 0.18, me: 'rgb(52 56 72)', meInk: 'rgb(86 90 108)',
+    mk: 'rgb(245 245 245 / 0.94)', muted: 'rgb(245 245 245 / 0.5)', off: 'rgb(245 245 245 / 0.34)', shine: 'rgb(18 18 18)',
+    warm: 'hsl(38 94% 56%)', ok: 'hsl(142 52% 52%)', okInk: 'hsl(142 45% 8%)',
+    shadow: 0.07, edge: 0.12,
+  },
+  light: {
+    ink: [17, 17, 17], bg: 'rgb(255 255 255)', rail: 'rgb(246 246 246)', raised: 'rgb(240 240 240)', fileBox: 'rgb(250 250 250)', screen: 'rgb(250 250 250)',
+    user: 0.1, me: 'rgb(52 56 72)', meInk: 'rgb(86 90 108)',
+    mk: 'rgb(17 17 17 / 0.9)', muted: 'rgb(17 17 17 / 0.5)', off: 'rgb(17 17 17 / 0.36)', shine: 'rgb(255 255 255)',
+    warm: 'hsl(35 92% 44%)', ok: 'hsl(142 72% 26%)', okInk: 'rgb(255 255 255)',
+    shadow: 0.016, edge: 0.1,
+  },
+};
+const ROSE = '#e5577a';
+// The bots: Barkbot's bot colours, as in the README's flock.
+const BOTS = { lab: [246, 148, 18], corgi: [249, 103, 14], pug: [24, 132, 252], frog: [20, 195, 112], snail: [144, 90, 251] };
+const WORK_PACE = 1.5; // working runs half again as slow as in the app's 20 px line, as the flock does
+const KNOCK_REST = 3; // the waiting corgi rests 3 s more between its two hops: 5.96 s a knock, not 2.96
 
-// ---------- svg helpers (all units are oracle points) ----------
-const f1 = (v) => Math.round(v * 100) / 100;
-const INK = '245,245,245';
-// The oracle's own face is lighter than the system face at the same number; this shift matches
-// stroke weight by eye against the capture (425 reads as the system's 365).
-const WEIGHT_SHIFT = 60;
-const ink = (a = 1) => (a === 1 ? `rgb(${INK})` : `rgba(${INK},${a})`);
-// Text centred in a line box, held to a measured width so a different font cannot drift.
-function text(x, top, lh, s, { size = 15, weight = 425, fill = ink(), w, anchor, ls, cls = '' } = {}) {
-  const y = top + lh / 2 + 0.36 * size;
-  const fit = w ? ` textLength="${f1(w)}" lengthAdjust="spacing"` : '';
-  return `<text x="${f1(x)}" y="${f1(y)}" font-size="${size}" font-weight="${weight - WEIGHT_SHIFT}" fill="${fill}"${anchor ? ` text-anchor="${anchor}"` : ''}${ls !== undefined ? ` letter-spacing="${ls}"` : ''}${fit}${cls ? ` class="${cls}"` : ''}>${esc(s)}</text>`;
+// ---------- the turn, in seconds of one loop ----------
+export const L = 20;
+export const AT = {
+  focus: 0.5, type: 0.8, send: 3.2, wake: 3.7,
+  work: [3.7, 5.7, 8.2], // the working line's three labels
+  screen2: 5.7, rows: 6.2, rowStep: 0.25, totalIn: 8.8, // Ada's screen: Mail, then the spreadsheet filling
+  steps: [4.8, 8.0, 9.4], // the Activity list
+  answer: 10.2, library: 10.5, sleep: 12.2, blur: 12.8,
+  reset: 18.6, // everything the turn added leaves; the loop starts again at L
+};
+export const STILL = 15; // reduced motion: the finished turn
+const RESET = { s: 0.6, lift: 6, ease: 'cubic-bezier(.65,0,.35,1)' };
+const SLIDE = { px: 12, s: 0.24, ease: 'cubic-bezier(.23,1,.32,1)' }; // transcript.css bubble-in
+const FADE = 0.3;
+
+// ---------- the grid: README width, one unit a CSS pixel ----------
+const VW = 830, VH = 568;
+const WIN = { x: 16, y: 16, w: 798, h: 512, r: 12 };
+const RAIL = 72, PANEL = 248;
+const COL = { x: RAIL, w: WIN.w - RAIL - PANEL }; // 478
+const PX = WIN.w - PANEL; // the panel's left edge, 550
+
+// ---------- text: Geist, measured ----------
+let WIDTHS = {};
+try { WIDTHS = JSON.parse(readFileSync(WIDTHS_FILE, 'utf8')); } catch {}
+const need = new Set();
+const key = (s, size, wt) => `${size}/${wt}/${s}`;
+function tw(s, size, wt = 400) {
+  const k = key(s, size, wt);
+  need.add(k);
+  return WIDTHS[k] ?? s.length * size * 0.55;
 }
-const label = (e, opts = {}) => text(e.box[0], e.box[1], e.box[3], e.text, { size: parseFloat(e.style['font-size']), weight: Number(e.style['font-weight']), fill: e.style.color, w: e.box[2], ls: parseFloat(e.style['letter-spacing']), ...opts });
+let th; // the theme being drawn
+const ink = (a = 1) => (a === 1 ? `rgb(${th.ink.join(' ')})` : `rgb(${th.ink.join(' ')} / ${a})`);
+const f2 = (v) => +v.toFixed(2);
+// A line of text on a baseline. Weights: 400 body, 500 names. Sizes: 12, 13, 14, 15, 17 (the app's scale).
+function text(x, y, s, { size = 15, wt = 400, fill, anchor, cls } = {}) {
+  tw(s, size, wt);
+  const a = [`x="${f2(x)}"`, `y="${f2(y)}"`, `font-size="${size}"`];
+  if (wt !== 400) a.push(`font-weight="${wt}"`);
+  if (fill) a.push(`fill="${fill}"`);
+  if (anchor) a.push(`text-anchor="${anchor}"`);
+  if (cls) a.push(`class="${cls}"`);
+  return `<text ${a.join(' ')}>${esc(s)}</text>`;
+}
+const rect = (x, y, w, h, r, fill, more = '') => `<rect x="${f2(x)}" y="${f2(y)}" width="${f2(w)}" height="${f2(h)}"${r ? ` rx="${r}"` : ''} fill="${fill}"${more}/>`;
+// A 0.5 hairline inside a box's edge: crisp on a 2x screen at the README width.
+const ring = (x, y, w, h, r, a) => `<rect x="${f2(x + 0.25)}" y="${f2(y + 0.25)}" width="${f2(w - 0.5)}" height="${f2(h - 0.5)}" rx="${f2(Math.max(r - 0.25, 0))}" fill="none" stroke="${ink(a)}" stroke-width=".5"/>`;
+// A rounded box with its own corner radii [tl, tr, br, bl].
 function rr(x, y, w, h, [a, b, c, d]) {
-  return `M${f1(x + a)} ${f1(y)}H${f1(x + w - b)}A${b} ${b} 0 0 1 ${f1(x + w)} ${f1(y + b)}V${f1(y + h - c)}A${c} ${c} 0 0 1 ${f1(x + w - c)} ${f1(y + h)}H${f1(x + d)}A${d} ${d} 0 0 1 ${f1(x)} ${f1(y + h - d)}V${f1(y + a)}A${a} ${a} 0 0 1 ${f1(x + a)} ${f1(y)}Z`;
+  return `M${f2(x + a)} ${f2(y)}H${f2(x + w - b)}A${b} ${b} 0 0 1 ${f2(x + w)} ${f2(y + b)}V${f2(y + h - c)}A${c} ${c} 0 0 1 ${f2(x + w - c)} ${f2(y + h)}H${f2(x + d)}A${d} ${d} 0 0 1 ${f2(x)} ${f2(y + h - d)}V${f2(y + a)}A${a} ${a} 0 0 1 ${f2(x + a)} ${f2(y)}Z`;
 }
-const pill = ([x, y, w, h], fill, stroke, sw = 0.5) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h / 2}" fill="${fill}"${stroke ? ` stroke="${stroke}" stroke-width="${sw}"` : ''}/>`;
-// The bots' avatars are art we never copy: a plain tilted rounded square of the same size and grey.
-const avatar = (cx, cy, size, fill = 'rgb(108,108,108)') => `<rect x="${f1(cx - size / 2)}" y="${f1(cy - size * 0.44)}" width="${f1(size)}" height="${f1(size * 0.88)}" rx="${f1(size * 0.2)}" fill="${fill}" transform="rotate(-14 ${f1(cx)} ${f1(cy)})"/>`;
-const chevronR = (x, y) => `<path d="M${x - 2} ${y - 4}l4 4-4 4" class="glyph"/>`;
-const chevronD = (x, y) => `<path d="M${x - 3} ${y - 1.5}l3 3 3-3" class="glyph"/>`;
 
-// ---------- keyframe builder (loop timeline) ----------
-const pct = (s) => `${((Math.min(Math.max(s, 0), L) / L) * 100).toFixed(3)}%`;
-let n = 0;
-const css = [];
+// ---------- the timeline ----------
+const pct = (s) => `${+((Math.min(Math.max(s, 0), L) / L) * 100).toFixed(3)}%`;
+const EPS = 0.002;
+let css = [], n = 0;
+// One element's track over the loop: [time, declarations, easing to the next point].
 function anim(points, base) {
-  const name = `m${++n}`;
-  const pts = [...points].sort((a, b) => a[0] - b[0]);
+  const name = `t${(n++).toString(36)}`;
+  const pts = [...points].sort((p, q) => p[0] - q[0]);
   const fr = [];
   if (pts[0][0] > 0) fr.push(`0%{${pts[0][1]}}`);
   for (const [t, d, e] of pts) fr.push(`${pct(t)}{${d}${e ? `;animation-timing-function:${e}` : ''}}`);
   if (pts.at(-1)[0] < L) fr.push(`100%{${pts.at(-1)[1]}}`);
   css.push(`.${name}{${base};animation:${name} ${L}s linear infinite}@keyframes ${name}{${fr.join('')}}`);
-  return name;
-}
-function ambient(period, frames, base, delay = 0, ease = 'linear') {
-  if (Math.abs(L / period - Math.round(L / period)) > 1e-9) throw new Error(`period ${period}s does not divide the ${L}s loop`);
-  const name = `m${++n}`;
-  css.push(`.${name}{${base};animation:${name} ${period}s ${ease} ${delay}s infinite}@keyframes ${name}{${frames}}`);
-  return name;
+  return `t ${name}`;
 }
 const HID = 'opacity:0', VIS = 'opacity:1';
-const FB = 'transform-box:fill-box;transform-origin:center';
-const shown = (a, b, base = HID) => anim([[0, HID], [a - EPS, HID], [a, VIS], [b - EPS, VIS], [b, HID]], base);
-const ty = (v) => `transform:translateY(${f1(v)}px)`;
-// Present from a to the reset; enters with the oracle's slide (no fade), leaves with our reset fade.
-const slideIn = (a, x) => anim([[0, `opacity:0;${ty(0)}`], [a - EPS, `opacity:0;${ty(0)}`], [a, `opacity:1;${ty(ORACLE.enter.px)}`, ORACLE.enter.ease],
-  [a + ORACLE.enter.ms / 1000, `opacity:1;${ty(0)}`], [x, `opacity:1;${ty(0)}`, RESET.ease], [x + RESET.s, `opacity:0;${ty(-RESET.lift)}`]], `opacity:1;${ty(0)}`);
-
-// ---------- transcript (top-aligned, as a short conversation is) ----------
-const time = byText(STATE.elements.find((e) => e.tag === 'time').text);   // the oracle's time row: box and type
-const BUBBLE = { padX: 12, padY: 7, lh: 22, max: 480, gapRun: 4, gap: 16 };
-const msg = (side, s, id, t) => {
-  const m = metric(s);
-  const w = m.lines.length > 1 ? BUBBLE.max : f1(m.width + BUBBLE.padX * 2);
-  return { side, s, id, t, m, w, h: BUBBLE.padY * 2 + BUBBLE.lh * m.lines.length };
-};
-const rows = [
-  msg('bot', copy.GREETING, 'greet', null),
-  msg('user', copy.DRAFT, 'user', at('userIn')),
-  msg('bot', copy.ACK, 'ack', at('ackIn')),
-  msg('bot', copy.ANSWER, 'reply', at('replyIn')),
-];
-let y = time.box[1] + time.box[3] + 12;            // first bubble: 12 below the time row (116 measured)
-rows.forEach((r, i) => { if (i) y += r.side === rows[i - 1].side ? BUBBLE.gapRun : BUBBLE.gap; r.y = y; y += r.h; });
-const R = Object.fromEntries(rows.map((r) => [r.id, r]));
-const run = (a, b) => a && b && a.side === b.side;
-function corners(i, withNext = true) {
-  const r = rows[i], prev = run(rows[i - 1], r), next = withNext && run(r, rows[i + 1]);
-  return r.side === 'bot' ? [prev ? 6 : 18, 18, 18, next ? 6 : 18] : [18, prev ? 6 : 18, next ? 6 : 18, 18];
+const ty = (v) => `transform:translateY(${v}px)`;
+// Shown from a to b, switched (a stitch's way: no fade).
+const during = (a, b) => anim([[0, HID], [a - EPS, HID], [a, VIS], [b - EPS, VIS], [b, HID]], HID);
+// Fades in at a, stays until the reset, then leaves with it.
+const fadeIn = (a, s = FADE) => anim([[0, HID], [a, HID, 'ease-out'], [a + s, VIS], [AT.reset, VIS, RESET.ease], [AT.reset + RESET.s, HID]], HID);
+// Fades in at a, fades out at b (a label that gives way to the next).
+const fadeSpan = (a, b, s = 0.2) => anim([[0, HID], [a, HID, 'ease-out'], [a + s, VIS], [b, VIS, 'ease-in'], [b + s, HID]], HID);
+// A bubble: slides up 12 px at a (no fade, as the app does), leaves with the reset.
+const slideIn = (a) => anim([[0, `opacity:0;${ty(0)}`], [a - EPS, `opacity:0;${ty(0)}`], [a, `opacity:1;${ty(SLIDE.px)}`, SLIDE.ease], [a + SLIDE.s, `opacity:1;${ty(0)}`],
+  [AT.reset, `opacity:1;${ty(0)}`, RESET.ease], [AT.reset + RESET.s, `opacity:0;${ty(-RESET.lift)}`]], 'opacity:0');
+// A light that repeats on its own clock (the caret's blink); it stops with the timeline under reduced motion.
+function ambient(period, frames, base) {
+  if (Math.abs(L / period - Math.round(L / period)) > 1e-9) throw new Error(`period ${period}s does not divide the ${L}s loop`);
+  const name = `t${(n++).toString(36)}`;
+  css.push(`.${name}{${base};animation:${name} ${period}s step-end infinite}@keyframes ${name}{${frames}}`);
+  return `t ${name}`;
 }
-function bubble(r, i) {
-  const x = r.side === 'user' ? 704 - r.w : 104;
-  const fill = r.side === 'user' ? ink(0.18) : ink(0.04);
-  const shape = (c) => `<path d="${rr(x, r.y, r.w, r.h, c)}" fill="${fill}"/><path d="${rr(x, r.y, r.w, r.h, c)}" fill="url(#${r.side === 'user' ? 'sheenU' : 'sheen'})"/>`;
-  // The short reply stands alone until the answer joins it; then its bottom-left corner tightens to 6.
-  const body = r.id === 'ack'
-    ? `<g class="${shown(0, at('replyIn'))}">${shape(corners(i, false))}</g><g class="${shown(at('replyIn'), L + 1, VIS)}">${shape(corners(i))}</g>`
-    : shape(corners(i));
-  const lines = r.m.lines.map((l, k) => text(x + BUBBLE.padX, r.y + BUBBLE.padY + k * BUBBLE.lh, BUBBLE.lh, l, { w: r.m.lineWidths[k], ls: 0.15 })).join('');
-  const inner = body + lines;
-  return r.t === null ? inner : `<g class="${slideIn(r.t, TIMING.hold + RESET.stagger * (r.id === 'user' ? 2 : r.id === 'ack' ? 1 : 0))}">${inner}</g>`;
-}
+const g = (cls, body, more = '') => `<g class="${cls}"${more}>${body}</g>`;
 
-// ---------- the working line ----------
-// Its row sits 16 below the last bubble, 35 tall; mark centre at +15.5, label at x 149 (say-hi trace).
-const workTop = (afterId) => R[afterId].y + R[afterId].h + 16;
-let clipN = 0;
-const clips = [];
-function workingLine() {
-  const w = ORACLE.work, t0 = at('workIn'), tOut = at('workOut'), tGone = tOut + ORACLE.workExit.ms / 1000;
-  const top0 = workTop('user');
-  // The row moves at once when a bubble lands above it, as the oracle's layout does.
-  const move = anim([[0, ty(0)], [at('ackIn') - EPS, ty(0)], [at('ackIn'), ty(workTop('ack') - top0)], [at('replyIn') - EPS, ty(workTop('ack') - top0)], [at('replyIn'), ty(workTop('reply') - top0)], [tGone + 0.05, ty(workTop('reply') - top0)], [tGone + 0.06, ty(0)]], ty(0));
-  const row = anim([[0, `opacity:0;transform:scale(${w.rowScale})`], [t0, `opacity:0;transform:scale(${w.rowScale})`, w.rowEase], [t0 + w.rowMs / 1000, 'opacity:1;transform:scale(1)'],
-    [tOut, 'opacity:1;transform:scale(1)', ORACLE.workExit.ease], [tGone, `opacity:0;transform:scale(${ORACLE.workExit.scale})`]], `opacity:0;${FB}`);
-  const mark = anim([[0, `opacity:0;transform:scale(${w.markScale})`], [t0, `opacity:0;transform:scale(${w.markScale})`, w.markEase], [t0 + w.markMs / 1000, 'opacity:1;transform:scale(1)']], `opacity:1;${FB}`);
-  const lab = (s, from, to) => {
-    const m = metric(s), lx = 149, ltop = top0 + 6, lh = 22;
-    const id = `c${++clipN}`;
-    clips.push(`<clipPath id="${id}">${text(lx, ltop, lh, s, { w: m.width, ls: 0.15 })}</clipPath>`);
-    const a = from + (from === t0 ? w.labelDelay : 0);
-    const show = anim([[0, `opacity:0;${ty(w.labelPx)}`], [a, `opacity:0;${ty(w.labelPx)}`, w.labelEase], [a + w.labelMs / 1000, `opacity:1;${ty(0)}`], [to - EPS, `opacity:1;${ty(0)}`], [to, `opacity:0;${ty(0)}`]], HID);
-    // The bright band: a gradient twice the label's width, tiled, sliding one tile per half cycle.
-    const W = m.width, half = ORACLE.shimmer.cycleS / 2, st = `steps(${ORACLE.shimmer.steps / 2},end)`;
-    const pts = [[0, 'transform:translateX(0)']];
-    for (let s0 = a; s0 < to; s0 += half) pts.push([s0, 'transform:translateX(0)', st], [Math.min(s0 + half, to) - EPS, `transform:translateX(${f1(2 * W * Math.min(1, (to - s0) / half))}px)`]);
-    pts.push([to, 'transform:translateX(0)']);
-    const slide = anim(pts, 'transform:translateX(0)');
-    const band = `<g class="${slide}"><rect x="${f1(lx - 2 * W)}" y="${ltop}" width="${f1(2 * W)}" height="${lh}" fill="url(#band)"/><rect x="${lx}" y="${ltop}" width="${f1(2 * W)}" height="${lh}" fill="url(#band)"/></g>`;
-    return `<g class="${show}">${text(lx, ltop, lh, s, { w: m.width, ls: 0.15, fill: ink(ORACLE.shimmer.dim) })}<g clip-path="url(#${id})">${band}</g></g>`;
-  };
-  // The face: one group squashes, one tilts, each driven by the move list.
-  const fc = ORACLE.face, sq = fc.squash, tl = fc.tilt, start = t0 + w.labelDelay + fc.firstS;
-  const squashPts = [[0, 'transform:scale(1)']], tiltPts = [[0, 'transform:rotate(0deg)']];
-  for (const [kind, off] of FACE_MOVES) {
-    const s0 = start + off;
-    if (kind === 'squash' && s0 + sq.downS + sq.upS < tOut) squashPts.push([s0, 'transform:scale(1)', sq.ease], [s0 + sq.downS, `transform:scale(${sq.min})`, sq.ease], [s0 + sq.downS + sq.upS, 'transform:scale(1)']);
-    if (kind === 'tilt' && s0 + tl.outS + tl.holdS + tl.backS < tOut) tiltPts.push([s0, 'transform:rotate(0deg)', tl.ease], [s0 + tl.outS, `transform:rotate(${tl.deg}deg)`], [s0 + tl.outS + tl.holdS, `transform:rotate(${tl.deg}deg)`, tl.ease], [s0 + tl.outS + tl.holdS + tl.backS, 'transform:rotate(0deg)']);
+// ---------- the marks ----------
+// The engine writes one square per stitch; runs in a row become one rectangle (same pixels, fewer bytes).
+const runs = (html) => html.replace(/ d="([^"]*)"/g, (_, d) => {
+  const rows = new Map();
+  for (const [, x, y] of d.matchAll(/M(-?\d+) (-?\d+)h2v2h-2z/g)) (rows.get(+y) ?? rows.set(+y, []).get(+y)).push(+x);
+  let out = '';
+  for (const [y, xs] of [...rows].sort((p, q) => p[0] - q[0])) {
+    xs.sort((p, q) => p - q);
+    for (let i = 0; i < xs.length;) { let j = i; while (j + 1 < xs.length && xs[j + 1] === xs[j] + 2) j++; const w = xs[j] - xs[i] + 2; out += `M${xs[i]} ${y}h${w}v2h-${w}z`; i = j + 1; }
   }
-  const squash = anim(squashPts, `transform:scale(1);${FB}`), tilt = anim(tiltPts, `transform:rotate(0deg);${FB}`);
-  const cy = top0 + 17, h = fc.size / 2;
-  const face = `<rect x="${fc.cx - h}" y="${cy - h}" width="${fc.size}" height="${fc.size}" rx="${fc.size * 0.22}" fill="rgb(108,108,108)"/>`;
-  return `<g class="${move}"><g class="${row}"><rect x="104" y="${top0}" width="578" height="35" fill="none"/><g class="${mark}"><g class="${squash}"><g class="${tilt}">${face}</g></g></g>${lab(copy.LABELS[0], t0, at('typing'))}${lab(copy.LABELS[1], at('typing'), tGone)}</g></g>`;
-}
+  return ` d="${out}"`;
+}).replace(/ data-still(?=[ >])/g, ' data-still=""');
 
-// ---------- composer (typing is ours: a person writing) ----------
-function composer() {
-  const box = byLabel('Composer actions'), mic = byLabel('Start voice input'), voice = byLabel('Start voice chat');
-  const field = STATE.elements.find((e) => e.box[0] === 104 && e.box[1] === 700 && e.box[2] === 600 && e.style['background-color']);
-  const [fx, fy, fw, fh] = field.box;
-  let seed = 11;
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const times = [];
-  let t = TIMING.typeStart;
-  for (const c of copy.DRAFT) { times.push(t); t += 0.034 + rnd() * 0.036 + (c === ' ' ? 0.06 : 0) + (c === ',' ? 0.18 : 0); }
-  if (t > TIMING.send - 0.25) throw new Error('typing runs into the send');
-  if (METRICS.prefixes?.length !== copy.DRAFT.length) throw new Error('caret widths are stale: run node scripts/oracle/measure-text.mjs');
-  const T = TIMING, si = ORACLE.sendIcon, fo = ORACLE.focus, fm = fo.ms / 1000;
-  const border = anim([[0, `stroke:${ink(fo.rest)}`], [T.focus, `stroke:${ink(fo.rest)}`, 'ease'], [T.focus + fm, `stroke:${ink(fo.on)}`], [T.blur, `stroke:${ink(fo.on)}`, 'ease'], [T.blur + fm, `stroke:${ink(fo.rest)}`]], `stroke:${ink(fo.rest)}`);
-  const ph = anim([[0, VIS], [T.typeStart - EPS, VIS], [T.typeStart, HID], [T.send - EPS, HID], [T.send, VIS]], VIS);
-  const caretWin = anim([[0, HID], [T.focus - EPS, HID], [T.focus, VIS], [T.typeStart - EPS, VIS], [T.typeStart, HID], [T.send - EPS, HID], [T.send, VIS], [T.blur - EPS, VIS], [T.blur, HID]], HID);
-  const blink = ambient(1, '0%,49%{opacity:1}50%,100%{opacity:0}', 'opacity:1');
-  const cy = fy + fh / 2, tx = 149;
-  const pm = metric(copy.PLACEHOLDER);
-  // Each prefix is measured in proportion to the whole draft, so the caret tracks the real width.
-  const typed = [...copy.DRAFT].map((_, i) => {
-    const a = times[i], b = i + 1 < copy.DRAFT.length ? times[i + 1] : T.send;
-    const s = copy.DRAFT.slice(0, i + 1);
-    const pw = METRICS.prefixes[i];
-    return `<g class="${shown(a, b)}">${text(tx, cy - 11, 22, s, { ls: 0.15, w: pw })}<path d="M${f1(tx + pw + 1)} ${cy - 9}V${cy + 9}" stroke="${ink()}" stroke-width="1.5"/></g>`;
+const mixc = (c, t) => `rgb(${c.map((v, i) => Math.round(v * t + th.ink[i] * (1 - t))).join(' ')})`;
+const alpha = (c, a) => `rgb(${c.join(' ')} / ${a})`;
+const botVars = (k) => `--ln:${mixc(BOTS[k], 0.72)};--fl:${alpha(BOTS[k], 0.22)};--fl2:${alpha(BOTS[k], 0.55)}`;
+// One bot in one state, N stitches (2 px each) at x, y; `beat` sets where in its own clock it starts.
+function mark(k, state, N, x, y, { scale = 1, beat = 0, z = true } = {}) {
+  const isZ = (tr) => state === 'asleep' && tr.fx && tr.slots?.length > 2;
+  const tracks = A[k].draw(state, N).filter((tr) => z || !isZ(tr)).map((tr) => {
+    const t = { ...tr, slots: tr.slots && tr.slots.map((s) => ({ ...s })) };
+    if (state === 'working' && t.slots) for (const s of t.slots) s.d = +(s.d * WORK_PACE).toFixed(3);
+    if (isZ(t)) t.stillSlot = 2; // the z's hold two stitches up, clear of the head
+    if (state === 'waiting' && t.slots && t.slots.length > 4) t.slots[0].d = +(t.slots[0].d + KNOCK_REST).toFixed(3);
+    if (state === 'waiting' && !t.slots && t.fx) t.fx = [t.fx[0], 2.96 + KNOCK_REST];
+    t.delay = +((t.delay || 0) + beat).toFixed(3);
+    if (t.fx && t.fxDelay == null) t.fxDelay = t.delay;
+    return runs(trackHTML(t, 0, 0, 0));
   }).join('');
-  const caretX = tx - 1;
-  const icon = (a, b, base) => anim([[0, `opacity:0;transform:scale(${si.scale})`], [a, `opacity:0;transform:scale(${si.scale})`, si.ease], [a + si.ms / 1000, 'opacity:1;transform:scale(1)'], [b, 'opacity:1;transform:scale(1)', si.ease], [b + si.ms / 1000, `opacity:0;transform:scale(${si.scale})`]], `${base};${FB}`);
-  const sendIcon = icon(T.typeStart, at('userIn'), 'opacity:0');
-  const voiceIcon = anim([[0, 'opacity:1;transform:scale(1)'], [T.typeStart, 'opacity:1;transform:scale(1)', si.ease], [T.typeStart + si.ms / 1000, `opacity:0;transform:scale(${si.scale})`], [at('userIn'), `opacity:0;transform:scale(${si.scale})`, si.ease], [at('userIn') + si.ms / 1000, 'opacity:1;transform:scale(1)']], `opacity:1;${FB}`);
-  const c = (e) => [e.box[0] + e.box[2] / 2, e.box[1] + e.box[3] / 2];
-  const [px, py] = c(box), [mx, my] = c(mic), [vx, vy] = c(voice);
-  return `<rect x="${fx}" y="${fy}" width="${fw}" height="${fh}" rx="${fh / 2}" fill="${field.style['background-color']}" stroke-width=".5" class="${border}"/>
-<circle cx="${px}" cy="${py}" r="14" fill="${ink(0.04)}" stroke="${ink(0.06)}" stroke-width=".5"/><path d="M${px - 6} ${py}h12M${px} ${py - 6}v12" class="glyph"/>
-<g class="${ph}">${text(tx, cy - 11, 22, copy.PLACEHOLDER, { w: pm.width, fill: ink(0.32), ls: 0.15 })}</g>
-<g class="${caretWin}"><path d="M${caretX} ${cy - 9}V${cy + 9}" stroke="${ink()}" stroke-width="1.5" class="${blink}"/></g>
-${typed}
-<circle cx="${mx}" cy="${my}" r="14" fill="${ink(0.04)}" stroke="${ink(0.06)}" stroke-width=".5"/><rect x="${mx - 2.75}" y="${my - 6.5}" width="5.5" height="9" rx="2.75" class="glyph"/><path d="M${mx - 5} ${my - 0.5}c0 5.5 10 5.5 10 0M${mx} ${my + 4.5}v2" class="glyph"/>
-<circle cx="${vx}" cy="${vy}" r="14" fill="${voice.style['background-color']}"/>
-<g class="${voiceIcon}"><path d="M${vx - 6} ${vy - 2}v4M${vx - 3} ${vy - 5}v10M${vx} ${vy - 7}v14M${vx + 3} ${vy - 4.5}v9M${vx + 6} ${vy - 2}v4" stroke="rgb(18,18,18)" stroke-width="1.8" stroke-linecap="round"/></g>
-<g class="${sendIcon}"><path d="M${vx} ${vy + 6}V${vy - 6}M${vx - 5} ${vy - 1}L${vx} ${vy - 6}L${vx + 5} ${vy - 1}" fill="none" stroke="rgb(18,18,18)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+  return `<g transform="translate(${x} ${y})${scale !== 1 ? ` scale(${scale})` : ''}" style="${botVars(k)}">${tracks}</g>`;
+}
+// Ada in its two states over the turn: asleep, working from the wake to the sleep, asleep again.
+const ada = (N, x, y, o = {}) => g(during(AT.wake, AT.sleep), mark('lab', 'working', N, x, y, o)) + g(anim([[0, VIS], [AT.wake - EPS, VIS], [AT.wake, HID], [AT.sleep - EPS, HID], [AT.sleep, VIS]], VIS), mark('lab', 'asleep', N, x, y, o));
+
+// ---------- the parts ----------
+function shadow() {
+  // Calm depth without a blur filter (a filter repaints with every frame): eight faint steps out from the window,
+  // each 4 px wider and 1.5 px lower, so the light falls from above.
+  let b = '';
+  for (let i = 8; i >= 1; i--) { // the widest reaches the picture's edge, 16 out
+    const s = i * 4;
+    b += `<rect x="${WIN.x - s / 2}" y="${WIN.y - s / 2 + i * 1.5}" width="${WIN.w + s}" height="${WIN.h + s}" rx="${WIN.r + s / 2}" fill="rgb(0 0 0 / ${th.shadow})"/>`;
+  }
+  return b;
 }
 
-// ---------- rail, header, panel: drawn from the fixture ----------
-function chrome() {
-  const rail = byLabel('Bots'), badge = byLabel('Main Bot'), tile = byLabel('Oracle');
-  const me = STATE.elements.find((e) => e.tag === 'img' && e.box[0] < 88 && e.box[1] > 600);
-  const head = byLabel('View conversation details'), headName = STATE.elements.find((e) => e.parent !== undefined && e.text === copy.BOT && e.box[1] < 60);
-  const headAv = STATE.elements.find((e) => e.tag === 'img' && e.parent !== undefined && e.box[1] === 18);
-  const share = byLabel('Share'), shareText = byText('Share');
-  const close = byLabel('Close'), panelAv = STATE.elements.find((e) => e.icon && e.box[0] > 800 && e.box[1] < 100), nameBox = byLabel('Bot name');
-  const tabA = byText('Activity'), tabL = byText('Library');
-  const cards = STATE.elements.filter((e) => e.tag === 'ul');
-  const thumb = STATE.elements.find((e) => e.box[0] > 940 && e.box[1] > 400 && e.box[1] < 410 && e.box[2] === 64);
-  const zz = (k) => ambient(ORACLE.sleep.periodS, `0%{opacity:0;transform:translateY(0) scale(${ORACLE.sleep.zScale});animation-timing-function:ease-out}25%{opacity:1;animation-timing-function:ease-out}100%{opacity:0;transform:translateY(-${ORACLE.sleep.rise}px) scale(1)}`, `opacity:0;${FB}`, -k * ORACLE.sleep.zStagger);
-  const breathe = ambient(ORACLE.sleep.periodS, `0%,100%{opacity:${ORACLE.sleep.breathe[0]};transform:scale(1)}50%{opacity:1;transform:scale(${ORACLE.sleep.breathe[1]})}`, `opacity:${ORACLE.sleep.breathe[0]};${FB}`, 0, 'ease-in-out');
-  const combos = STATE.elements.filter((e) => e.role === 'combobox');
-  const comboText = (cb) => STATE.elements.find((e) => e.text && e.i > cb.i && e.box[0] >= cb.box[0] && e.box[1] >= cb.box[1] && e.box[0] + e.box[2] <= cb.box[0] + cb.box[2] + 0.1);
-  const rowLabel = (t) => label(byText(t));
-  const [tx, tyy, tw, th] = thumb.box;
-  return `
-<rect x="0" y="0" width="${rail.box[2]}" height="${VH}" fill="${rail.style['background-color']}"/>
-<g fill="${ink(0.14)}"><circle cx="20" cy="20" r="6"/><circle cx="40" cy="20" r="6"/><circle cx="60" cy="20" r="6"/></g>
-<circle cx="43.8" cy="75" r="17" fill="#fff"/>
-<circle cx="${badge.box[0] + 6}" cy="${badge.box[1] + 6}" r="7.25" fill="${rail.style['background-color']}"/><circle cx="${badge.box[0] + 6}" cy="${badge.box[1] + 6}" r="6" fill="${badge.style['background-color']}"/>
-<path d="M16 112.25H72" stroke="${ink(0.1)}" stroke-width=".5"/>
-<rect x="${tile.box[0]}" y="${tile.box[1]}" width="${tile.box[2]}" height="${tile.box[3]}" rx="12" fill="${tile.style['background-color']}"/>
-${avatar(tile.box[0] + 27, tile.box[1] + 27, 27)}
-<path d="M37 644h14M44 637v14" class="glyph" stroke-width="1.5"/>
-<g class="glyph" stroke-width="1.4" transform="translate(37 671)"><rect x="0" y="0" width="5.5" height="5.5" rx="1"/><rect x="8.5" y="0" width="5.5" height="5.5" rx="1"/><rect x="0" y="8.5" width="5.5" height="5.5" rx="1"/><path d="M11.25 8.5V14M8.5 11.25H14"/></g>
-<circle cx="${me.box[0] + 18}" cy="${me.box[1] + 18}" r="18" fill="rgb(52,56,72)" stroke="${ink(0.06)}" stroke-width=".5"/><circle cx="${me.box[0] + 18}" cy="${me.box[1] + 14}" r="6" fill="rgb(86,90,108)"/><path d="M${me.box[0] + 7} ${me.box[1] + 32}c3-8 19-8 22 0" fill="rgb(86,90,108)"/>
-${pill(head.box, head.style['background-color'], ink(0.06))}
-${avatar(headAv.box[0] + 12, headAv.box[1] + 12, 17)}
-${label(headName)}
-${pill(share.box, share.style['background-color'], ink(0.06), 1)}${label(shareText)}
-${text(time.box[0] + time.box[2] / 2, time.box[1], time.box[3], copy.TIME, { size: 12, fill: time.style.color, anchor: 'middle', ls: 0.12, w: metric(copy.TIME).width * 12 / 15 })}
-<path d="M720.25 0V${VH}" stroke="${ink(0.06)}" stroke-width=".5"/>
-${pill(close.box, close.style['background-color'], ink(0.06), 1)}<path d="M${close.box[0] + 13} ${close.box[1] + 13}l10 10m0-10l-10 10" class="glyph" stroke="${ink()}"/>
-${avatar(panelAv.box[0] + panelAv.box[2] / 2, panelAv.box[1] + panelAv.box[3] / 2, 55)}
-${text(nameBox.box[0] + nameBox.box[2] / 2, nameBox.box[1], nameBox.box[3], copy.BOT, { size: 17, weight: 500, anchor: 'middle' })}
-${pill(tabA.box, tabA.style['background-color'])}${text(tabA.box[0] + tabA.box[2] / 2, tabA.box[1], tabA.box[3], 'Activity', { size: 13, anchor: 'middle', ls: 0.195 })}${text(tabL.box[0] + tabL.box[2] / 2, tabL.box[1], tabL.box[3], 'Library', { size: 13, anchor: 'middle', fill: tabL.style.color, ls: 0.195 })}
-${['Suggested', 'Computer', 'Voice chat'].map((t) => rowLabel(t)).join('')}
-${cards.map((u) => `<rect x="${u.box[0] + 0.25}" y="${u.box[1] + 0.25}" width="${u.box[2] - 0.5}" height="${u.box[3] - 0.5}" rx="12" fill="${u.style['background-color']}" stroke="${ink(0.06)}" stroke-width=".5"/>`).join('')}
-<g transform="translate(753.5 282.5)" fill="${ink(0.66)}"><rect width="6" height="6" rx="1.5"/><rect x="8" width="6" height="6" rx="1.5"/><rect y="8" width="6" height="6" rx="1.5"/><rect x="8" y="8" width="6" height="6" rx="1.5"/></g>
-${rowLabel('Add to Slack')}${chevronR(1004, 289.25)}
-<circle cx="760.5" cy="325.5" r="7.25" class="glyph"/><path d="M760.5 321.5v4l2.5 1.5" class="glyph"/>
-${rowLabel('Create a routine')}${chevronR(1004, 325.25)}
-${rowLabel("Bot's computer")}${rowLabel('Asleep')}
-<rect x="${tx}" y="${tyy}" width="${tw}" height="${th}" rx="8" fill="${ink(0.04)}"/><rect x="${tx}" y="${tyy}" width="${tw}" height="${th}" rx="8" fill="url(#thumbA)"/><rect x="${tx}" y="${tyy}" width="${tw}" height="${th}" rx="8" fill="url(#thumbB)"/>
-<g class="${breathe}">${avatar(tx + 32, tyy + 21, 20, 'rgb(150,150,150)')}</g>
-${[0, 1, 2].map((k) => `<text x="${996 + k * 3}" y="${408 - k * 3}" font-size="${7 + k}" fill="${ink(0.8)}" class="${zz(k)}">z</text>`).join('')}
-${['Voice', 'Speed', 'Language'].map(rowLabel).join('')}
-${combos.map((cb) => { const t = comboText(cb); return `<rect x="${cb.box[0] + 0.5}" y="${cb.box[1] + 0.5}" width="${cb.box[2] - 1}" height="${cb.box[3] - 1}" rx="8" fill="none" stroke="${ink(0.04)}"/>${label(t)}${chevronD(cb.box[0] + cb.box[2] - 10.5, cb.box[1] + 12)}`; }).join('')}`;
+function rail() {
+  let b = `<path d="${rr(0, 0, RAIL, WIN.h, [WIN.r, 0, 0, WIN.r])}" fill="${th.rail}"/>`;
+  b += rect(RAIL - 0.5, 0, 0.5, WIN.h, 0, ink(0.06));
+  const tile = (i) => 16 + i * 56;
+  b += rect(12, tile(0), 48, 48, 12, ink(0.08));
+  b += ada(16, 20, tile(0) + 8, { beat: 1.2 });
+  b += mark('corgi', 'waiting', 16, 20, tile(1) + 8, { beat: 0 });
+  b += mark('pug', 'asleep', 16, 20, tile(2) + 8, { beat: 2.3 });
+  b += mark('frog', 'asleep', 16, 20, tile(3) + 8, { beat: 0.4 });
+  b += mark('snail', 'away', 16, 20, tile(4) + 8, { beat: 3.1 });
+  // Foot: new bot, and you.
+  const fy = WIN.h - 88;
+  b += `<path d="M30 ${fy}h12M36 ${fy - 6}v12" fill="none" stroke="${ink(0.64)}" stroke-width="1.5" stroke-linecap="round"/>`;
+  b += `<circle cx="36" cy="${WIN.h - 36}" r="16" fill="${th.me}"/><circle cx="36" cy="${WIN.h - 39}" r="5.5" fill="${th.meInk}"/><path d="M26.5 ${WIN.h - 24}c2.5-6.5 16.5-6.5 19 0" fill="${th.meInk}"/>`;
+  return b;
 }
 
-export function heroSvg() {
-  n = 0; clipN = 0; css.length = 0; clips.length = 0;
-  const S = 1152 / VW;
-  const transcript = rows.map(bubble).join('\n');
-  const wl = workingLine(), comp = composer(), side = chrome();
-  const band = ORACLE.shimmer.stops.map(([o, a]) => `<stop offset="${o}" stop-color="rgb(${INK})" stop-opacity="${a}"/>`).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="${Math.round(48 + VH * S)}" viewBox="0 0 1200 ${Math.round(48 + VH * S)}" role="img" aria-labelledby="t d">
-<title id="t">The oracle screen, rebuilt from measurements</title>
-<desc id="d">The oracle's window, drawn from a capture of the live app (${VW} by ${VH} points): every box, colour and corner is measured, and the bots' avatars are plain grey stand-ins. It plays one real turn, timed from a recording: a question is typed and sent, the bubble slides up, a working line reads Checking system storage under a moving shimmer, the bot's short reply lands above it, the line changes to Typing, the answer arrives and the line leaves. The bot's computer sleeps on the right. The words, the typing and the loop reset are ours. With reduced motion it shows the finished turn, still. Generated by scripts/generate-hero.mjs.</desc>
+function header() {
+  const name = COPY.bot, w = Math.round(12 + 20 + 8 + tw(name, 14, 500) + 14);
+  const x = COL.x + 16;
+  return rect(x, 12, w, 32, 16, th.raised) + ring(x, 12, w, 32, 16, 0.06) + ada(10, x + 12, 18, { z: false }) + // inside the pill: no z's
+     text(x + 40, 33, name, { size: 14, wt: 500 })
+    + text(COL.x + COL.w / 2, 76, COPY.time, { size: 12, fill: ink(0.54), anchor: 'middle' });
+}
+
+// Bubbles: 15/22, 7 x 12 padding, radius 18 (transcript.css).
+function bubble(side, lines, x, y, cls) {
+  const w = Math.ceil(Math.max(...lines.map((l) => tw(l, 15))) + 24), h = 14 + 22 * lines.length;
+  const bx = side === 'user' ? x - w : x;
+  const fill = side === 'user' ? ink(th.user) : ink(0.04);
+  const body = rect(bx, y, w, h, 18, fill) + ring(bx, y, w, h, 18, 0.06) + lines.map((l, i) => text(bx + 12, y + 7 + 22 * i + 16, l)).join('');
+  return { w, h, svg: g(cls, body) };
+}
+
+const Y = { user: 92 };
+function transcript() {
+  const right = COL.x + COL.w - 16, left = COL.x + 16;
+  const u = bubble('user', COPY.askLines, right, Y.user, slideIn(AT.send + 0.05));
+  const yWork = Y.user + u.h + 16;
+  // The working line: Ada working, and what it is doing, one label after the other.
+  const labels = COPY.working.map((s, i) => g(fadeSpan(AT.work[i] + (i ? 0 : 0.2), i + 1 < AT.work.length ? AT.work[i + 1] - 0.2 : AT.answer - 0.15), text(left + 30, yWork + 22, s, { fill: ink(0.54) }))).join('');
+  const line = g(anim([[0, HID], [AT.wake, HID, 'ease-out'], [AT.wake + 0.2, VIS], [AT.answer - 0.15, VIS, 'ease-in'], [AT.answer, HID]], HID), mark('lab', 'working', 10, left + 2, yWork + 6) + labels);
+  const a = bubble('bot', COPY.answer, left, yWork, slideIn(AT.answer));
+  // The file Ada made: the app's file card (cards.css: radius 22, 72 tall, 16 in, 40 icon, 14/500 and 13).
+  const fy = yWork + a.h + 6, fw = 236;
+  const icon = rect(left + 16, fy + 16, 40, 40, 10, th.ok) + `<path d="M${left + 26} ${fy + 28}h20M${left + 26} ${fy + 36}h20M${left + 26} ${fy + 44}h20M${left + 34} ${fy + 24}v24" fill="none" stroke="${th.okInk}" stroke-width="1.5" stroke-linecap="round"/>`;
+  const card = g(slideIn(AT.answer + 0.12), rect(left, fy, fw, 72, 22, th.fileBox) + ring(left, fy, fw, 72, 22, 0.12) + icon
+    + text(left + 66, fy + 33, COPY.file[0], { size: 14, wt: 500 }) + text(left + 66, fy + 51, COPY.file[1], { size: 13, fill: ink(0.66) }));
+  return u.svg + line + a.svg + card;
+}
+
+// The composer: + , the words, the mic, the voice button that turns into send (composer.css).
+function composer() {
+  const x = COL.x + 16, w = COL.w - 32, h = 44, y = WIN.h - 16 - h, cy = y + h / 2, tx = x + 44;
+  const focus = anim([[0, `stroke:${ink(0.1)}`], [AT.focus, `stroke:${ink(0.1)}`, 'ease'], [AT.focus + 0.15, `stroke:${ink(0.22)}`], [AT.blur, `stroke:${ink(0.22)}`, 'ease'], [AT.blur + 0.15, `stroke:${ink(0.1)}`]], `stroke:${ink(0.1)}`);
+  let b = rect(x, y, w, h, 22, th.raised) + `<rect x="${x + 0.25}" y="${y + 0.25}" width="${w - 0.5}" height="${h - 0.5}" rx="21.75" fill="none" stroke-width=".5" class="${focus}"/>`;
+  b += `<circle cx="${x + 22}" cy="${cy}" r="14" fill="${ink(0.04)}"/><path d="M${x + 16} ${cy}h12M${x + 22} ${cy - 6}v12" fill="none" stroke="${ink(0.66)}" stroke-width="1.3" stroke-linecap="round"/>`;
+  b += g(anim([[0, VIS], [AT.type - EPS, VIS], [AT.type, HID], [AT.send - EPS, HID], [AT.send, VIS]], VIS), text(tx, cy + 5.4, COPY.placeholder, { fill: ink(0.36) }));
+  // The words come in whole words, a person's pace: longer words take longer.
+  const words = COPY.ask.split(' ');
+  let t = AT.type;
+  const times = words.map((wd) => { const at = t; t += 0.06 + wd.length * 0.02; return at; });
+  if (t > AT.send - 0.2) throw new Error('the typing runs into the send');
+  b += words.map((_, i) => {
+    const s = words.slice(0, i + 1).join(' ');
+    const full = tw(s, 15);
+    // A long draft scrolls in the field: the words keep the caret in view, as an input does.
+    const room = w - 44 - 80, shift = Math.max(0, full - room);
+    const until = i + 1 < words.length ? times[i + 1] : AT.send;
+    const edge = shift ? rect(tx - 2, y + 8, 26, h - 16, 0, 'url(#fieldEdge)') : '';
+    return g(during(times[i], until), `<g clip-path="url(#field)">${text(tx - shift, cy + 5.4, s)}</g>${edge}<path d="M${f2(tx + full - shift + 1.5)} ${cy - 9}V${cy + 9}" stroke="${ink()}" stroke-width="1.5"/>`);
+  }).join('');
+  const blink = ambient(1, '0%,49.9%{opacity:1}50%,100%{opacity:0}', VIS);
+  b += g(anim([[0, HID], [AT.focus - EPS, HID], [AT.focus, VIS], [AT.type - EPS, VIS], [AT.type, HID], [AT.send - EPS, HID], [AT.send, VIS], [AT.blur - EPS, VIS], [AT.blur, HID]], HID), `<path d="M${tx - 1} ${cy - 9}V${cy + 9}" stroke="${ink()}" stroke-width="1.5" class="${blink}"/>`);
+  const mx = x + w - 58, vx = x + w - 22;
+  b += `<rect x="${mx - 2.75}" y="${cy - 6.5}" width="5.5" height="9" rx="2.75" fill="none" stroke="${ink(0.66)}" stroke-width="1.3"/><path d="M${mx - 5} ${cy - 0.5}c0 5.5 10 5.5 10 0M${mx} ${cy + 4.5}v2" fill="none" stroke="${ink(0.66)}" stroke-width="1.3" stroke-linecap="round"/>`;
+  b += `<circle cx="${vx}" cy="${cy}" r="14" fill="${ink(0.9)}"/>`;
+  const sw = (a, b2) => anim([[0, `opacity:0;transform:scale(.5)`], [a, `opacity:0;transform:scale(.5)`, 'cubic-bezier(.22,1,.36,1)'], [a + 0.2, 'opacity:1;transform:scale(1)'], [b2, 'opacity:1;transform:scale(1)', 'cubic-bezier(.22,1,.36,1)'], [b2 + 0.2, 'opacity:0;transform:scale(.5)']], 'opacity:0;transform-box:fill-box;transform-origin:center');
+  const voice = anim([[0, 'opacity:1;transform:scale(1)'], [AT.type, 'opacity:1;transform:scale(1)', 'cubic-bezier(.22,1,.36,1)'], [AT.type + 0.2, 'opacity:0;transform:scale(.5)'], [AT.send + 0.05, 'opacity:0;transform:scale(.5)', 'cubic-bezier(.22,1,.36,1)'], [AT.send + 0.25, 'opacity:1;transform:scale(1)']], 'opacity:1;transform-box:fill-box;transform-origin:center');
+  b += g(voice, `<path d="M${vx - 6} ${cy - 2}v4M${vx - 3} ${cy - 5}v10M${vx} ${cy - 7}v14M${vx + 3} ${cy - 4.5}v9M${vx + 6} ${cy - 2}v4" stroke="${th.bg}" stroke-width="1.8" stroke-linecap="round"/>`);
+  b += g(sw(AT.type, AT.send + 0.05), `<path d="M${vx} ${cy + 6}V${cy - 6}M${vx - 5} ${cy - 1}L${vx} ${cy - 6}L${vx + 5} ${cy - 1}" fill="none" stroke="${th.bg}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`);
+  return { svg: b, clip: `<linearGradient id="fieldEdge"><stop offset="0" stop-color="${th.raised}"/><stop offset=".3" stop-color="${th.raised}"/><stop offset="1" stop-color="${th.raised}" stop-opacity="0"/></linearGradient><clipPath id="field"><rect x="${tx - 2}" y="${y}" width="${w - 44 - 80 + 4}" height="${h}"/></clipPath>` };
+}
+
+// Ada's computer, as its screen shows it: asleep, Mail, then the spreadsheet filling row by row.
+function screen(x, y, w, h) {
+  let b = rect(x, y, w, h, 6, th.screen) + ring(x, y, w, h, 6, 0.08);
+  // Asleep: Ada's face on a dark screen (the app draws the bot's face there while it sleeps).
+  b += g(anim([[0, VIS], [AT.wake - EPS, VIS], [AT.wake, HID], [AT.reset + RESET.s, HID], [AT.reset + RESET.s + EPS, VIS]], VIS), mark('lab', 'asleep', 16, x + w / 2 - 16, y + h / 2 - 14, { beat: 0.6 }));
+  const bar = (title) => rect(x + 1, y + 1, w - 2, 15, 0, ink(0.04)) + `<circle cx="${x + 9}" cy="${y + 8.5}" r="2" fill="${ink(0.2)}"/><circle cx="${x + 16}" cy="${y + 8.5}" r="2" fill="${ink(0.2)}"/>` + text(x + w / 2, y + 12, title, { size: 9, fill: ink(0.54), anchor: 'middle' });
+  // Mail: a list of messages, the receipts among them marked with a clip.
+  let mail = bar('Mail');
+  for (let i = 0; i < 6; i++) {
+    const ry = y + 24 + i * 15, hit = i !== 1 && i !== 4;
+    mail += rect(x + 10, ry, 34 + ((i * 11) % 18), 4, 1, ink(0.32)) + rect(x + 64, ry, 70 + ((i * 23) % 40), 4, 1, ink(0.16)) + (hit ? rect(x + w - 22, ry - 1, 10, 6, 1.5, th.warm) : '');
+  }
+  b += g(during(AT.wake, AT.screen2), mail);
+  // The spreadsheet: a header, eight rows coming in one by one, two marked yellow, then the total.
+  let sheet = bar('november.xlsx') + `<path d="M${x + 48} ${y + 16}V${y + h - 1}M${x + 128} ${y + 16}V${y + h - 1}" stroke="${ink(0.08)}" stroke-width="1"/>`;
+  sheet += rect(x + 8, y + 22, 24, 4, 1, ink(0.4)) + rect(x + 56, y + 22, 30, 4, 1, ink(0.4)) + rect(x + w - 40, y + 22, 30, 4, 1, ink(0.4));
+  for (let i = 0; i < 8; i++) {
+    const ry = y + 32 + i * 9, yellow = i === 2 || i === 6, at = AT.rows + i * AT.rowStep;
+    const row = (yellow ? rect(x + 2, ry - 2, w - 4, 8, 1, th.warm, ' opacity=".28"') : '')
+      + rect(x + 8, ry, yellow ? 0 : 26, 3, 1, ink(0.24)) + rect(x + 56, ry, 40 + ((i * 17) % 28), 3, 1, ink(0.24)) + rect(x + w - 10 - (18 + ((i * 7) % 12)), ry, 18 + ((i * 7) % 12), 3, 1, ink(0.32));
+    sheet += g(anim([[0, HID], [at - EPS, HID], [at, VIS], [AT.reset, VIS, RESET.ease], [AT.reset + RESET.s, HID]], HID), row);
+  }
+  sheet += g(anim([[0, HID], [AT.totalIn - EPS, HID], [AT.totalIn, VIS], [AT.reset, VIS, RESET.ease], [AT.reset + RESET.s, HID]], HID), `<path d="M${x + 2} ${y + h - 15.5}H${x + w - 2}" stroke="${ink(0.2)}" stroke-width="1"/>` + text(x + 8, y + h - 5, 'Total', { size: 9, wt: 500, fill: ink(0.66) }) + text(x + w - 10, y + h - 5, COPY.total, { size: 9, wt: 500, anchor: 'end' }));
+  // Asleep after the work: the screen keeps the sheet, dimmed.
+  const dim = anim([[0, HID], [AT.screen2 - EPS, HID], [AT.screen2, VIS], [AT.sleep, VIS, 'ease'], [AT.sleep + 0.6, 'opacity:.5'], [AT.reset, 'opacity:.5', RESET.ease], [AT.reset + RESET.s, HID]], HID);
+  b += g(dim, sheet);
+  return b;
+}
+
+function panel() {
+  const cx = PX + PANEL / 2;
+  let b = rect(PX, 0, 0.5, WIN.h, 0, ink(0.06));
+  b += `<circle cx="${WIN.w - 28}" cy="28" r="14" fill="${th.raised}"/><path d="M${WIN.w - 32} 24l8 8m0-8l-8 8" fill="none" stroke="${ink(0.66)}" stroke-width="1.3" stroke-linecap="round"/>`;
+  b += ada(16, cx - 32, 26, { scale: 2, beat: 0.2 });
+  b += text(cx, 114, COPY.bot, { size: 17, wt: 500, anchor: 'middle' });
+  // Tabs: Activity, and Library, which gets the file (a count and a dot for something new).
+  const tA = tw('Activity', 13) + 16, lib0 = 'Library', lib1 = 'Library 1';
+  const tL0 = tw(lib0, 13) + 16, tL1 = tw(lib1, 13) + 16;
+  const tabs = (lw) => { const total = tA + 2 + lw; return cx - total / 2; };
+  const before = tabs(tL0), after = tabs(tL1);
+  const tabRow = (x0, lw, lab, dot) => rect(x0, 130, tA, 26, 13, ink(0.06)) + text(x0 + tA / 2, 147.5, 'Activity', { size: 13, anchor: 'middle' }) + text(x0 + tA + 2 + lw / 2, 147.5, lab, { size: 13, anchor: 'middle', fill: ink(0.66) }) + (dot ? `<circle cx="${f2(x0 + tA + 2 + lw - 4)}" cy="134" r="3" fill="${ink()}"/>` : '');
+  b += g(anim([[0, VIS], [AT.library - EPS, VIS], [AT.library, HID], [AT.reset + RESET.s, HID], [AT.reset + RESET.s + EPS, VIS]], VIS), tabRow(before, tL0, lib0, false));
+  b += g(anim([[0, HID], [AT.library - EPS, HID], [AT.library, VIS], [AT.reset + RESET.s, VIS], [AT.reset + RESET.s + EPS, HID]], HID), tabRow(after, tL1, lib1, true));
+  // Bot's computer: the screen, the name, the state.
+  const L0 = PX + 16, W0 = PANEL - 32;
+  b += text(L0 + 12, 189, 'Bot’s computer', { size: 13, fill: ink(0.66) });
+  b += rect(L0, 200, W0, 182, 12, th.raised) + ring(L0, 200, W0, 182, 12, 0.06);
+  b += screen(L0 + 8, 208, W0 - 16, 124);
+  b += text(L0 + 12, 357, 'Ada’s computer', { size: 13, wt: 500 });
+  const st = (s, cls) => g(cls, text(L0 + 12, 373, s, { size: 12, fill: ink(0.54) }));
+  b += st('Asleep', anim([[0, VIS], [AT.wake - EPS, VIS], [AT.wake, HID], [AT.sleep - EPS, HID], [AT.sleep, VIS]], VIS)) + st('Working', during(AT.wake, AT.sleep));
+  // What Ada did: one line per step, as it happens.
+  b += text(L0 + 12, 414, 'What Ada did', { size: 13, fill: ink(0.66) });
+  COPY.steps.forEach(([s, t], i) => {
+    const y = 438 + i * 24;
+    b += g(fadeIn(AT.steps[i]), `<path d="M${L0 + 12} ${y - 4}l3 3 6-6.5" fill="none" stroke="${th.ok}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>` + text(L0 + 30, y, s, { size: 13 }) + text(L0 + W0 - 12, y, t, { size: 12, fill: ink(0.54), anchor: 'end' }));
+  });
+  return b;
+}
+
+// ---------- the picture ----------
+function heroSvg(theme) {
+  th = THEMES[theme]; css = []; n = 0; KF.clear();
+  const comp = composer();
+  const body = [shadow(), `<g transform="translate(${WIN.x} ${WIN.y})" fill="${ink()}">`, rect(0, 0, WIN.w, WIN.h, WIN.r, th.bg), rail(), header(), transcript(), comp.svg, panel(), ring(0, 0, WIN.w, WIN.h, WIN.r, th.edge), '</g>'].join('\n');
+  const marks = [`.c-a{fill:var(--ln)}.c-f{fill:var(--fl)}.c-F{fill:var(--fl2)}.c-e,.c-n,.c-k{fill:${th.mk}}.c-h{fill:${th.shine}}`,
+    `.c-r{fill:${ROSE}}.c-w{fill:${th.warm}}.c-m{fill:${th.muted}}.c-o{fill:${th.off}}`, ...[...KF].map(([b, k]) => `@keyframes ${k}{${b}}`)];
+  const title = 'BarkBot: Ada, a Labrador bot, puts last month’s receipts in one spreadsheet on its own computer';
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${VW}" height="${VH}" viewBox="0 0 ${VW} ${VH}" role="img" aria-labelledby="hero-title hero-desc">
+<title id="hero-title">${esc(title)}</title>
+<desc id="hero-desc">BarkBot's window. On the left, a rail of five bots drawn in stitched lines: Ada the Labrador, a corgi waiting for you with an amber dot in a ring, a pug and a frog asleep, a dotted snail away. In the middle, a person asks Ada to put last month's receipts in one spreadsheet and add them up. Ada wakes and works, and its Activity panel on the right shows its computer's screen as it looks through Mail and fills the sheet, with each step listed. Ada answers with the total and the file, november.xlsx, and goes back to sleep. With reduced motion it shows the finished turn, still.</desc>
+<!-- Generated by scripts/generate-hero.mjs (npm run hero). Do not edit by hand. Font: Geist, Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font), SIL Open Font License 1.1 (https://openfontlicense.org); the licence is in scripts/hero/Geist-OFL.txt. -->
 <style>
-  .page { fill: #f4f3ef; } .grid { fill: #dedcd5; }
-  @media (prefers-color-scheme: dark) { .page { fill: #0a0a0b; } .grid { fill: #1c1c1e; } }
-  text { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Helvetica, Arial, sans-serif; }
-  .glyph { fill: none; stroke: ${ink(0.66)}; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
-  ${css.join('\n  ')}
-  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+@font-face{font-family:"Geist";src:url(data:font/woff2;base64,${FONT}) format("woff2");font-weight:100 900}
+text{font-family:Geist,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+${marks.join('\n')}
+${css.join('\n')}
+@media (prefers-reduced-motion:reduce){.t{animation-delay:-${STILL}s!important;animation-play-state:paused!important}.fx,.mv,.fr{animation:none!important}.fr:not([data-still]){opacity:0}.mv{transform:var(--st)}.fx{opacity:var(--so)}}
 </style>
-<defs>
-  <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" class="grid"/></pattern>
-  <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".03"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-  <linearGradient id="sheenU" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".01"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-  <linearGradient id="band">${band}</linearGradient>
-  <radialGradient id="thumbA" cx=".15" cy=".08" r="1" gradientTransform="translate(.15 .08) scale(1.15 .9) translate(-.15 -.08)"><stop offset="0" stop-color="rgb(190,190,190)" stop-opacity=".26"/><stop offset=".68" stop-color="rgb(190,190,190)" stop-opacity="0"/></radialGradient>
-  <radialGradient id="thumbB" cx=".9" cy=".82" r=".85"><stop offset="0" stop-color="rgb(120,120,120)" stop-opacity=".2"/><stop offset=".7" stop-color="rgb(120,120,120)" stop-opacity="0"/></radialGradient>
-  <clipPath id="win"><rect width="${VW}" height="${VH}" rx="11"/></clipPath>
-  ${clips.join('\n  ')}
-</defs>
-<rect class="page" width="1200" height="${Math.round(48 + VH * S)}" rx="18"/>
-<rect width="1200" height="${Math.round(48 + VH * S)}" rx="18" fill="url(#dots)"/>
-<g transform="translate(24 24) scale(${f1(S * 1e4) / 1e4})">
-<rect width="${VW}" height="${VH}" rx="11" fill="rgb(18,18,18)" stroke="${ink(0.12)}" stroke-width=".9"/>
-<g clip-path="url(#win)">
-${side}
-${transcript}
-${wl}
-${comp}
-</g>
-</g>
+<defs>${comp.clip}</defs>
+${body}
 </svg>
 `;
 }
 
-// Run as a script, not imported (check.mjs imports it): compared as URLs, so a checkout whose path has a
-// space or a non-ASCII letter (percent-encoded in import.meta.url) still writes.
+export function heroSvgs() {
+  need.clear();
+  const out = { light: heroSvg('light'), dark: heroSvg('dark') };
+  const missing = [...need].filter((k) => WIDTHS[k] === undefined);
+  return { ...out, need: [...need], missing };
+}
+export const FILES = { light: 'docs/images/brand/hero-light.svg', dark: 'docs/images/brand/hero-dark.svg' };
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const svg = heroSvg();
-  if (process.argv.includes('--stdout')) process.stdout.write(svg);
-  else writeFileSync(path('docs', 'images', 'hero.svg'), svg);
+  const r = heroSvgs();
+  if (r.missing.length) { console.error(`${r.missing.length} strings have no measured width: run node scripts/hero/measure-text.mjs`); process.exit(1); }
+  for (const t of ['light', 'dark']) { writeFileSync(path(FILES[t]), r[t]); console.log(`${FILES[t]}  ${Buffer.byteLength(r[t]).toLocaleString('en')} bytes`); }
 }

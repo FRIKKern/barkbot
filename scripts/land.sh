@@ -14,7 +14,7 @@ set -eu
 SELF=$(git hash-object "$0")   # this run's own script, to notice a newer one after the rebase
 # README.md is NOT here: nothing generates it. Its News block is written by the daily news run
 # (docs/decisions/0009), never by a lane, so a README conflict is a real one.
-GEN='^(docs/PARITY\.md|docs/images/(roadmap|journeys|hero)\.svg|app/src/gate/transcripts\.ts)$'
+GEN='^(docs/PARITY\.md|docs/images/(roadmap|journeys|oracle-hero|brand/hero-(light|dark))\.svg|app/src/gate/transcripts\.ts)$'
 REC='^parity/gate-(a|b)/[^/]+\.json$'
 branch=$(git rev-parse --abbrev-ref HEAD)
 [ "$branch" = main ] && { echo "land: on main; lanes land from their own branch (worktree)" >&2; exit 2; }

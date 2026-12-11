@@ -14,7 +14,7 @@ export const RECIPES = {
   // In the Create new Bot dialog (1.3.0's sentence case): name the throwaway bot and create it (J12 starts here).
   'create-oracle': { kind: 'create', sends: false },
   'say-hi': { kind: 'send', text: 'Say hi in one short sentence.', sends: true },
-  // The hero's turn: the bot checks its own computer before answering.
+  // The oracle hero's turn (docs/images/oracle-hero.svg): the bot checks its own computer before answering.
   storage: { kind: 'send', text: 'How much storage do you have, and where?', sends: true },
   // A reply long enough to scroll the transcript while it streams (owner-approved 2026-11-09).
   'long-answer': { kind: 'send', text: 'Explain in five short paragraphs how ocean tides work.', sends: true },
