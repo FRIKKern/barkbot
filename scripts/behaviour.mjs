@@ -95,6 +95,7 @@ import { connectElsewhere } from './lib/connect-elsewhere.mjs';
 import { connectCount } from './lib/connect-count.mjs';
 import { connectCategorySearch } from './lib/connect-category-search.mjs';
 import { connectWords } from './lib/connect-words.mjs';
+import { connectTiles } from './lib/connect-tiles.mjs';
 import { connectEscape } from './lib/connect-escape.mjs';
 import { connectNotYet } from './lib/connect-not-yet.mjs';
 import { connectNotYetMore } from './lib/connect-not-yet-more.mjs';
@@ -1193,6 +1194,8 @@ console.log('Behaviour · Connect apps search also reads an app\'s category: mac
 if (want('connect-category-search')) await retry(() => connectCategorySearch({ check, precondition, ev, open, base, until, type }));
 console.log('Behaviour · Connect apps search matches each word in any order: cal google lists Google Calendar');
 if (want('connect-words')) await retry(() => connectWords({ check, precondition, ev, open, base, until, type }));
+console.log('Behaviour · Connect apps\' tiles: a plain square where each logo is, Reminders\' dots, Calendar\'s captured day, Bot templates\' glyph box (control: Messages keeps its glyph)');
+if (want('connect-tiles')) await retry(() => connectTiles({ check, precondition, ev, open, base, until }));
 console.log('Behaviour · Connect apps categories: one Tab stop, arrows, Home and End walk and press them');
 if (want('connect-cats')) await retry(() => connectCats({ check, precondition, ev, open, base, until, key, windowFocus }));
 console.log('Behaviour · at 640x520 Connect apps\' category row wraps: every category inside the dialog, no sideways scroll (control: one 28-tall line at 1040x760)');

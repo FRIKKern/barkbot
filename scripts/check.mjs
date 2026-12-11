@@ -19,6 +19,7 @@ import { cardCases, sceneCard } from './lib/cards.mjs';
 import { hostedNote, CLOCKS } from './lib/gate-b-hosted.mjs';
 import { pickByLabel } from './lib/hover-label.mjs';
 import { capturedDescs, sourceDescs } from './lib/settings-descs.mjs';
+import { capturedArt, sourceArt } from './lib/connect-art.mjs';
 import { appSources, doorReds } from './lib/session-doors.mjs';
 import { CASES as DOOR_CASES } from './lib/session-doors-cases.mjs';
 import { CASES as KEY_CASES, transcriptKeysOf, transcriptReds } from './lib/transcript-keys.mjs';
@@ -1052,6 +1053,22 @@ for (const [name, c, want] of [
     rule('settings descriptions', 1);
     fail(`settings descriptions: ${at[0][0]} shows "${label}"'s description as ${at[0][1]} characters; give its DescRow desc={{lines: 2, len: ${at[0][1]}}}`);
   }
+}
+
+// Connect apps' logo stand-ins: each plain square ConnectApps.tsx draws (Art) sits where
+// oracle-connect-apps draws that app's or plugin avatar's logo, and every captured logo has one
+// (else Gate A reads the oracle's img as missing, box:control:Open <app> › img#1).
+{
+  const want = capturedArt(captures.get('oracle-connect-apps.json'));
+  const got = sourceArt(read('app/src/components/overlays/data.ts'));
+  const same = (a, b) => !!a && !!b && a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 0.05);
+  for (const [name, box] of want.apps) {
+    rule('connect logo stand-ins', 1);
+    if (!same(got.apps.get(name), box)) fail(`connect logo stand-ins: ${name}'s art in overlays/data.ts is ${JSON.stringify(got.apps.get(name) ?? null)}, oracle-connect-apps draws its logo at ${JSON.stringify(box)} in the tile`);
+  }
+  for (const name of got.apps.keys()) if (!want.apps.has(name)) fail(`connect logo stand-ins: ${name} has art in overlays/data.ts, but oracle-connect-apps draws no logo in its tile`);
+  rule('connect logo stand-ins', 1);
+  if (want.avatars.length !== 4 || !want.avatars.every((box, i) => same(got.avatars[i], box))) fail(`connect logo stand-ins: pluginAvatars' art in overlays/data.ts is ${JSON.stringify(got.avatars)}, oracle-connect-apps draws Your plugins' logos at ${JSON.stringify(want.avatars)}`);
 }
 
 // No skip-pass: every rule must have checked something. The list is every name this file passes to

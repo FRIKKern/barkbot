@@ -16,7 +16,7 @@
 // makes nothing. Escape, a second press or a click elsewhere closes the list, the view open.
 import {useEffect, useRef, useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
-import {appCategories, appSections, filterSections, labelledConnect, type App} from './data'
+import {appCategories, appSections, filterSections, labelledConnect, pluginAvatars, type App} from './data'
 import {APP, CATEGORY, SECTION, fit} from './fit'
 
 const x = <Icon d="M4 4l8 8M12 4l-8 8" />
@@ -31,11 +31,12 @@ export const botTemplates: BotTemplate[] = [
 ]
 const Bar = ({w, h = 10}: {w: number | string; h?: number}) => <span className="ph" style={{width: w, height: h}} />
 
-// This Mac's tiles: a plain white glyph of our own on the captured colour; Calendar shows the day.
+// This Mac's tiles: a plain white glyph of our own on the captured colour; Calendar shows the day, and
+// Reminders three rows of a coloured dot and a grey line, as captured (on its white tile a white glyph
+// did not show).
 const macGlyphs: Record<string, string> = {
   Messages: 'M12 4.5c4.4 0 8 2.9 8 6.5s-3.6 6.5-8 6.5c-1 0-2-.2-2.9-.5L5 18.5l1.2-3.4C4.8 13.9 4 12.5 4 11c0-3.6 3.6-6.5 8-6.5z',
   Notes: 'M6 4.5h12v15H6zM8.5 9h7M8.5 12h7M8.5 15h4',
-  Reminders: 'M6 7h.01M6 12h.01M6 17h.01M9.5 7h9M9.5 12h9M9.5 17h9',
   Location: 'M19 5L4.5 11l6.5 2 2 6.5z',
   Contacts: 'M12 5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zM5 19.5c.8-3.2 3.6-5 7-5s6.2 1.8 7 5',
 }
@@ -49,14 +50,37 @@ function Day({today}: {today: Date}) {
   )
 }
 
+// oracle-connect-apps span 493-502: rows 25 x 5, 8 apart, each a 5 pt dot and a 17 x 1 line 3 to its right.
+const reminderDots = ['rgb(0, 122, 255)', 'rgb(255, 59, 48)', 'rgb(255, 149, 0)']
+function Reminders() {
+  return (
+    <span className="ca-rem" aria-hidden="true">
+      {reminderDots.map((c) => (
+        <span key={c}>
+          <span style={{background: c}} />
+          <span />
+        </span>
+      ))}
+    </span>
+  )
+}
+
+// A plain square where the oracle draws an app's logo (O2: never the logo itself), at the captured box.
+const Art = ({box: [left, top, width, height = width], dark}: {box: number[]; dark?: boolean}) => (
+  <span className={dark ? 'ca-art ca-art-dark' : 'ca-art'} style={{left, top, width, height}} />
+)
+
 function AppRow({app, mac, today, note, onPress}: {app: App; mac?: boolean; today: Date; note: boolean; onPress: () => void}) {
   const action = app.action ?? 'Connect'
   return (
     <li className="ca-app">
       <button aria-label={`Open ${app.name}`} className={mac ? 'ca-open ca-open-mac' : 'ca-open'} onClick={onPress}>
         <span className={mac ? 'ca-tile ca-tile-mac' : 'ca-tile'} style={app.tile ? {background: app.tile} : undefined}>
+          {app.art && <Art box={app.art} />}
           {app.name === 'Calendar' ? (
             <Day today={today} />
+          ) : app.name === 'Reminders' ? (
+            <Reminders />
           ) : (
             mac &&
             macGlyphs[app.name] && (
@@ -161,9 +185,11 @@ export function ConnectApps({onClose, today, onTemplate}: {onClose?: () => void;
               <div className="ca-plugins-wrap">
                 <button aria-label="Your plugins" className="ca-plugins" onClick={notYet('Your plugins')}>
                   <span className="ca-stack">
-                    {[0, 1, 2, 3].map((i) => (
+                    {pluginAvatars.map((a, i) => (
                       <span key={i}>
-                        <span />
+                        <span style={{background: a.tile}}>
+                          <Art box={a.art} dark={a.dark} />
+                        </span>
                       </span>
                     ))}
                   </span>
@@ -191,7 +217,10 @@ export function ConnectApps({onClose, today, onTemplate}: {onClose?: () => void;
                 </div>
                 <button ref={templatesButton} className="ca-templates" onClick={() => setTemplates((o) => !o)}>
                   <span className="ca-templates-icon">
-                    <Icon d="M3 3h4v4H3zM9 3h4v4H9zM3 9h4v4H3zM9 9h4v4H9z" />
+                    {/* The oracle's glyph box is 27.6 on the 18 slot's centre (svg 375); the drawing keeps the 16 grid's scale. */}
+                    <svg className="icon ca-templates-glyph" viewBox="-5.8 -5.8 27.6 27.6" width="27.6" height="27.6" aria-hidden="true">
+                      <path d="M3 3h4v4H3zM9 3h4v4H9zM3 9h4v4H3zM9 9h4v4H9z" />
+                    </svg>
                   </span>
                   Bot templates
                   <span className="ca-templates-chev">{chevronDown}</span>

@@ -27,7 +27,10 @@
 .ca-stack { display: flex; }
 .ca-stack > span { width: 20px; height: 20px; border: 1px solid var(--bg-raised); border-radius: 6px; background: var(--bg-raised); }
 .ca-stack > span + span { margin-left: -6px; }
-.ca-stack > span > span { display: block; width: 18px; height: 18px; border: 0.5px solid var(--wash-06); border-radius: 5px; background: rgb(59 59 59); }
+.ca-stack > span > span { position: relative; overflow: hidden; display: block; width: 18px; height: 18px; border: 0.5px solid var(--wash-06); border-radius: 5px; background: rgb(59 59 59); }
+/* A logo's plain stand-in (ConnectApps.tsx Art): placed from its tile's outer edge, so back by the tile's 0.5 border. */
+.ca-art { position: absolute; margin: -0.5px 0 0 -0.5px; border-radius: 22%; background: rgb(0 0 0 / 0.1); }
+.ca-art-dark { background: rgb(255 255 255 / 0.16); }
 .ca-tools { margin-top: 18px; display: flex; flex-direction: column; gap: 12px; }
 .ca-search-row { position: relative; display: flex; gap: 8px; height: 32px; }
 .ca-search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 12px; background: var(--bg-raised); border: 0.5px solid var(--wash-06); border-radius: 9999px; }
@@ -36,6 +39,7 @@
 .ca-search input::placeholder { color: var(--ink-40); }
 .ca-templates { flex: none; display: flex; align-items: center; gap: 6px; padding: 0 10px 0 6px; background: var(--bg-raised); border: 0.5px solid var(--wash-06); border-radius: 9999px; }
 .ca-templates-icon { width: 18px; height: 18px; display: grid; place-items: center; }
+.ca-templates-icon > .ca-templates-glyph { display: block; width: 27.6px; height: 27.6px; margin: -4.8px; }
 .ca-templates-chev { width: 16px; height: 16px; display: grid; place-items: center; color: var(--ink-54); }
 .ca-templates-chev .icon { width: 12px; height: 12px; }
 .ca-templates-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 2; width: 280px; background: var(--bg-raised); border: 0.5px solid var(--wash-06); border-radius: 16px; }
@@ -60,11 +64,16 @@
 .ca-grid { margin-top: 8px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 8px; }
 .ca-app { position: relative; height: 64px; padding: 12px; border-radius: 16px; display: flex; align-items: center; gap: 12px; }
 .ca-open { flex: 1; min-width: 0; height: 40px; display: flex; align-items: center; gap: 10px; border-radius: 6px; text-align: left; }
-.ca-tile { width: 40px; height: 40px; flex: none; border: 0.5px solid var(--wash-06); border-radius: 11px; background: rgb(59 59 59); }
+.ca-tile { position: relative; overflow: hidden; width: 40px; height: 40px; flex: none; border: 0.5px solid var(--wash-06); border-radius: 11px; background: rgb(59 59 59); }
 /* This Mac: square-cornered Open, a 9 pt tile with a white 24 pt glyph, the name over a line of 12/16. */
 .ca-open-mac { border-radius: 0; }
 .ca-tile-mac { border-color: rgb(20 20 20 / 0.05); border-radius: 9px; display: grid; place-items: center; color: rgb(255 255 255); }
 .ca-glyph { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+/* Reminders (oracle-connect-apps span 493): 25 x 21, three 5 pt rows 8 apart, a dot and a line 3 to its right. */
+.ca-rem { width: 25px; height: 21px; display: flex; flex-direction: column; gap: 3px; }
+.ca-rem > span { height: 5px; display: flex; align-items: center; gap: 3px; }
+.ca-rem > span > span:first-child { width: 5px; height: 5px; flex: none; border-radius: 2.5px; }
+.ca-rem > span > span:last-child { width: 17px; height: 1px; flex: none; background: rgb(209 209 214); }
 .ca-open-mac .ca-name > span { display: block; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ca-open-mac .ca-name > .ca-desc { font-size: 12px; font-weight: 425; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-66); }
 /* Calendar's tile: the weekday over the date, centred. */

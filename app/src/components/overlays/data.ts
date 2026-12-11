@@ -156,23 +156,26 @@ export const weeklyUsage = '–% used'
 
 // oracle-connect-apps (Grok Bot 1.3.0): the filters and the sections on screen when captured. App names are
 // third-party product names: text only, never their logos (a tile of the captured colour stands in).
+// `art` is where 1.3.0 draws the logo (an img) in the tile: left, top and size, from the tile's outer
+// edge (oracle-connect-apps img 399, 410, 421, 432, 443, 454). Each logo has its own size, and
+// Firecrawl's overhangs the tile by 1.1. A plain square of that box stands in for it (O2).
 // This Mac's apps carry a line under the name, and Location's action is Open settings.
 // Each app carries one of the filters' categories (This Mac's are Mac); the capture shows no app's
 // category, so these are the plain fit, and only narrow the list when a filter is pressed.
 export const appCategories = ['All', 'Mac', 'Password managers', 'Productivity', 'Communication', 'Design & media', 'Developer tools']
-export type App = {name: string; category: string; tile?: string; desc?: string; action?: string}
+export type App = {name: string; category: string; tile?: string; art?: [left: number, top: number, size: number]; desc?: string; action?: string}
 export type AppSection = {title: string; viewAll: boolean; mac?: boolean; apps: App[]}
 export const appSections: AppSection[] = [
   {
     title: 'Recommended for you',
     viewAll: true,
     apps: [
-      {name: 'Google Drive', category: 'Productivity', tile: 'rgb(255, 255, 255)'},
-      {name: 'Google Calendar', category: 'Productivity', tile: 'rgb(255, 255, 255)'},
-      {name: 'Notion', category: 'Productivity', tile: 'rgb(255, 255, 255)'},
-      {name: 'Slack', category: 'Communication', tile: 'rgb(245, 245, 245)'},
-      {name: 'Granola', category: 'Productivity', tile: 'rgb(178, 194, 72)'},
-      {name: 'Firecrawl', category: 'Developer tools', tile: 'rgb(255, 255, 255)'},
+      {name: 'Google Drive', category: 'Productivity', tile: 'rgb(255, 255, 255)', art: [4.2, 4.5, 31.6]},
+      {name: 'Google Calendar', category: 'Productivity', tile: 'rgb(255, 255, 255)', art: [3.6, 4.9, 32.2]},
+      {name: 'Notion', category: 'Productivity', tile: 'rgb(255, 255, 255)', art: [6.4, 6.4, 27.2]},
+      {name: 'Slack', category: 'Communication', tile: 'rgb(245, 245, 245)', art: [2.1, 2.4, 35.2]},
+      {name: 'Granola', category: 'Productivity', tile: 'rgb(178, 194, 72)', art: [0.7, 1, 37.9]},
+      {name: 'Firecrawl', category: 'Developer tools', tile: 'rgb(255, 255, 255)', art: [-1.1, -1.1, 42.2]},
     ],
   },
   {
@@ -192,6 +195,17 @@ export const appSections: AppSection[] = [
   {title: 'Password managers', viewAll: false, apps: [{name: '1Password', category: 'Password managers', tile: 'rgb(48, 49, 54)'}]},
 ]
 export const labelledConnect = new Set(['1Password'])
+
+// Your plugins' four avatars (oracle-connect-apps span 350, 353, 356, 359: 18 square on a 20 ring):
+// each tile's captured colour, and where its logo sits in it (img 351, 354, 357, svg 360): left, top
+// and size (width, height) from the 18 tile's outer edge. The first logo is taller than its tile and
+// is cut by it.
+export const pluginAvatars: {tile: string; dark?: true; art: [left: number, top: number, width: number, height: number]}[] = [
+  {tile: 'rgb(255, 255, 255)', art: [-1.9, -4.6, 21.8, 27.1]},
+  {tile: 'rgb(255, 255, 255)', art: [2, 2, 14, 14]},
+  {tile: 'rgb(255, 255, 255)', art: [1.4, 1.4, 15.2, 15.2]},
+  {tile: 'rgb(36, 41, 47)', dark: true, art: [3.5, 3.5, 11, 11]},
+]
 
 // The sections left by a query and a category (All keeps every app); a section with no app left is
 // dropped. The query is split into words, and an app is kept when every word is part of its name,
