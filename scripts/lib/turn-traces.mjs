@@ -10,7 +10,7 @@
 //                                   a missing re-record never makes a case go away.
 //   why not a list in the trace     a `supersedes` field is a hand-kept list; this is read off
 //                                   what record.mjs writes (`recipe`, `oracle_version`).
-// The old files stay in traces/: the hero, QUALITY.md's budgets and items H3, H7, H8 read them.
+// The old files stay in traces/: the oracle hero (scripts/generate-oracle-hero.mjs), QUALITY.md's budgets and items H3, H7, H8 read them.
 import { readdirSync } from 'node:fs';
 import { path, readJSON } from './data.mjs';
 import { RECIPES } from '../oracle/recipes.mjs';

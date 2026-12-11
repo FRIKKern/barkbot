@@ -1,4 +1,4 @@
-// The hero's own words. Never the oracle's conversation text (O2): these are
+// The oracle hero's own words (scripts/generate-oracle-hero.mjs). Never the oracle's conversation text (O2): these are
 // written by us, then measured in the oracle's own font (fixtures/text-metrics.json).
 export const BOT = 'Oracle';
 export const GREETING = 'Hi! What should we work on first?';

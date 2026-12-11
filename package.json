@@ -8,8 +8,9 @@
   "scripts": {
     "check": "node scripts/check.mjs && node scripts/transcript-scenes.mjs --check && node scripts/generate-marks.mjs --check && node --test scripts/host-enroll-check.mjs scripts/readme-brand.test.mjs scripts/behaviour-deadline-check.mjs scripts/cli-check.test.mjs scripts/server-chat-resilience.test.mjs",
     "board": "node scripts/board.mjs",
-    "docs": "node scripts/generate-hero.mjs && node scripts/generate-roadmap.mjs && node scripts/generate-parity.mjs",
+    "docs": "node scripts/generate-oracle-hero.mjs && node scripts/generate-hero.mjs && node scripts/generate-roadmap.mjs && node scripts/generate-parity.mjs",
     "hero": "node scripts/generate-hero.mjs",
+    "oracle-hero": "node scripts/generate-oracle-hero.mjs",
     "roadmap": "node scripts/generate-roadmap.mjs",
     "parity": "node scripts/generate-parity.mjs",
     "marks": "node scripts/generate-marks.mjs",

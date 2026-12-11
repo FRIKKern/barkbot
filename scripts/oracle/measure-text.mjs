@@ -1,4 +1,4 @@
-// Measure the hero's own strings in the oracle's bubble font: single-line
+// Measure the oracle hero's own strings in the oracle's bubble font: single-line
 // width and where a 456-wide bubble wraps them. Numbers about OUR text only.
 // Writes fixtures/text-metrics.json. Usage: node scripts/oracle/measure-text.mjs
 import { writeFileSync } from 'node:fs';
