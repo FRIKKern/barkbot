@@ -1,0 +1,744 @@
+<!doctype html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strikk og sting</title>
+<style>
+@font-face { font-family: Geist; src: url("Geist-var-latin.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+
+/* BarkUI base tokens (barkpark js/packages/barkui, panel/v2/barkui/tokens.css), light first. */
+:root {
+  color-scheme: light;
+  --bg: hsl(0 0% 100%);
+  --fg: hsl(0 0% 3.9%);
+  --muted-fg: hsl(0 0% 41.09%);
+  --card: hsl(0 0% 95.54%);
+  --line: hsl(0 0% 87.75%);
+  --selected: hsl(0 0% 87.5%);
+  /* Barkbot's own surfaces (app/src/styles/light.css) for the stages and the mock. */
+  --bb-bg: rgb(255 255 255);
+  --bb-rail: rgb(246 246 246);
+  --bb-ink: rgb(17 17 17);
+  --bb-ink-54: rgb(17 17 17 / 0.54);
+  --bb-ink-40: rgb(17 17 17 / 0.4);
+  --bb-wash-04: rgb(17 17 17 / 0.04);
+  --bb-wash-08: rgb(17 17 17 / 0.08);
+  --face: rgb(160 160 160);
+  /* The mark's own inks. */
+  --mk-ink: rgb(17 17 17 / 0.82);
+  --mk-muted: rgb(17 17 17 / 0.5);
+  --mk-off: rgb(17 17 17 / 0.36);
+  --mk-warm: hsl(35 92% 46%);
+  --mk-eye: rgb(17 17 17);
+  --mk-shine: rgb(255 255 255);
+  --mk-rose: #e5577a;
+  --sig-plate: rgb(17 17 17);
+  --sig-mark: hsl(38 96% 56%);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: hsl(0 0% 3.9%); --fg: hsl(0 0% 95%); --muted-fg: hsl(0 0% 60.37%); --card: hsl(0 0% 8.6%); --line: hsl(0 0% 14%); --selected: hsl(0 0% 18.82%);
+    --bb-bg: rgb(18 18 18); --bb-rail: rgb(14 14 14); --bb-ink: rgb(245 245 245); --bb-ink-54: rgb(245 245 245 / 0.54); --bb-ink-40: rgb(245 245 245 / 0.4); --bb-wash-04: rgb(245 245 245 / 0.04); --bb-wash-08: rgb(245 245 245 / 0.08);
+    --face: rgb(118 118 118);
+    --mk-ink: rgb(245 245 245 / 0.86); --mk-muted: rgb(245 245 245 / 0.5); --mk-off: rgb(245 245 245 / 0.34); --mk-warm: hsl(38 94% 56%); --mk-eye: rgb(12 12 12); --mk-shine: rgb(255 255 255); --sig-plate: rgb(240 240 240); --sig-mark: hsl(30 96% 40%);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: hsl(0 0% 3.9%); --fg: hsl(0 0% 95%); --muted-fg: hsl(0 0% 60.37%); --card: hsl(0 0% 8.6%); --line: hsl(0 0% 14%); --selected: hsl(0 0% 18.82%);
+  --bb-bg: rgb(18 18 18); --bb-rail: rgb(14 14 14); --bb-ink: rgb(245 245 245); --bb-ink-54: rgb(245 245 245 / 0.54); --bb-ink-40: rgb(245 245 245 / 0.4); --bb-wash-04: rgb(245 245 245 / 0.04); --bb-wash-08: rgb(245 245 245 / 0.08);
+  --face: rgb(118 118 118);
+  --mk-ink: rgb(245 245 245 / 0.86); --mk-muted: rgb(245 245 245 / 0.5); --mk-off: rgb(245 245 245 / 0.34); --mk-warm: hsl(38 94% 56%); --mk-eye: rgb(12 12 12); --mk-shine: rgb(255 255 255); --sig-plate: rgb(240 240 240); --sig-mark: hsl(30 96% 40%);
+}
+:root {
+  --bot: var(--bot-pick, var(--face));
+  /* The knit corner (barkui overhaul.css --bark-knit, 'soft': two 2px steps). */
+  --knit: polygon(0 4px, 2px 4px, 2px 2px, 4px 2px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 2px) calc(100% - 4px), calc(100% - 2px) calc(100% - 2px), calc(100% - 4px) calc(100% - 2px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 4px), 0 calc(100% - 4px));
+  --knit-s: polygon(0 2px, 2px 2px, 2px 0, calc(100% - 2px) 0, calc(100% - 2px) 2px, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 2px calc(100% - 2px), 0 calc(100% - 2px));
+}
+
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 400 14px/20px Geist, system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 24px 16px 64px; }
+h1 { font-size: 28px; line-height: 36px; font-weight: 650; letter-spacing: -0.01em; margin: 0; }
+h2 { font-size: 20px; line-height: 28px; font-weight: 650; margin: 0; }
+h3 { font-size: 13px; line-height: 18px; font-weight: 600; margin: 0; color: var(--muted-fg); }
+p { margin: 0; }
+.lede { color: var(--muted-fg); margin-top: 4px; max-width: 68ch; }
+/* A running stitch rule (Owner Studio hr.stitch: 4px on, 4px off). */
+hr.stitch { height: 2px; border: 0; margin: 16px 0 0; background: repeating-linear-gradient(90deg, var(--line) 0 4px, transparent 4px 8px); }
+
+/* Controls */
+.controls { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin-top: 16px; }
+.ctl { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; color: var(--muted-fg); }
+.seg { display: inline-flex; background: var(--card); padding: 2px; clip-path: var(--knit); }
+.seg button { padding: 4px 10px; font-size: 13px; line-height: 18px; color: var(--fg); clip-path: var(--knit-s); }
+.seg button[aria-pressed="true"] { background: var(--selected); font-weight: 600; }
+.switch { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--fg); }
+.switch .track { position: relative; width: 32px; height: 18px; background: var(--card); clip-path: var(--knit-s); box-shadow: inset 0 0 0 2px var(--line); }
+.switch .thumb { position: absolute; top: 4px; left: 4px; width: 10px; height: 10px; background: var(--muted-fg); transition: transform 160ms steps(4, end); }
+.switch[aria-checked="true"] .track { background: var(--fg); box-shadow: none; }
+.switch[aria-checked="true"] .thumb { transform: translateX(14px); background: var(--bg); }
+.swatches { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.swatches button { width: 20px; height: 20px; clip-path: var(--knit-s); background: var(--c); box-shadow: inset 0 0 0 2px rgb(0 0 0 / 0.12); }
+.swatches button[aria-pressed="true"] { outline: 2px solid var(--fg); outline-offset: 2px; clip-path: none; }
+button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+
+/* Cards: the BarkUI knit card, cut corners with the 1px edge stitched along the cut (overhaul.css .knit). */
+.card { position: relative; padding: 20px; margin-top: 20px; }
+.card::before { content: ""; position: absolute; inset: 0; z-index: -1; clip-path: var(--knit); background:
+  linear-gradient(var(--line) 0 0) 4px 0 / calc(100% - 8px) 1px no-repeat,
+  linear-gradient(var(--line) 0 0) 4px 100% / calc(100% - 8px) 1px no-repeat,
+  linear-gradient(var(--line) 0 0) 0 4px / 1px calc(100% - 8px) no-repeat,
+  linear-gradient(var(--line) 0 0) 100% 4px / 1px calc(100% - 8px) no-repeat,
+  var(--card); }
+main { position: relative; z-index: 0; }
+.card-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.tag { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--muted-fg); letter-spacing: 0.04em; }
+.idea { margin-top: 6px; max-width: 76ch; }
+.feel { margin-top: 2px; color: var(--muted-fg); max-width: 76ch; }
+
+/* Grids. A cell paints its knit ground on ::before, so the mark itself is never clipped. */
+.grid { display: grid; grid-template-columns: 132px repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 16px; }
+.grid.six { grid-template-columns: 132px repeat(6, minmax(0, 1fr)); }
+.colhead { font-size: 13px; line-height: 18px; font-weight: 600; padding: 0 2px 2px; }
+.rowhead { display: flex; flex-direction: column; justify-content: center; font-size: 13px; line-height: 18px; }
+.rowhead small { color: var(--muted-fg); font-size: 12px; }
+.cell { position: relative; display: flex; gap: 18px; align-items: center; justify-content: center; height: 76px; }
+.cell::before { content: ""; position: absolute; inset: 0; background: var(--bb-bg); clip-path: var(--knit); z-index: -1; }
+.cell.rail::before { background: var(--bb-rail); }
+.cell.rail { height: 80px; }
+.cell.empty::after { content: ""; width: 12px; height: 2px; background: var(--bb-ink-40); }
+.grid, .cell { isolation: isolate; }
+.rtile { width: 54px; height: 54px; display: grid; place-items: center; position: relative; }
+.thumb { width: 64px; height: 40px; display: grid; place-items: center; position: relative; }
+.thumb::before { content: ""; position: absolute; inset: 0; background: var(--bb-wash-04); clip-path: var(--knit); }
+.thumb > * { position: relative; }
+
+/* The mark */
+.mk { display: block; overflow: visible;
+  --bot-d: color-mix(in srgb, var(--bot) 76%, black);
+  --bot-k: color-mix(in srgb, var(--bot) 48%, black);
+  --bot-l: color-mix(in srgb, var(--bot) 40%, white); }
+.c-a { fill: var(--bot); } .c-A { fill: color-mix(in srgb, var(--bot) 86%, black); }
+.c-d { fill: var(--bot-d); } .c-D { fill: color-mix(in srgb, var(--bot-d) 84%, black); }
+.c-l { fill: var(--bot-l); } .c-L { fill: color-mix(in srgb, var(--bot-l) 88%, black); }
+.c-k { fill: var(--bot-k); } .c-e { fill: var(--mk-eye); } .c-h { fill: var(--mk-shine); } .c-r { fill: var(--mk-rose); }
+.c-w { fill: var(--sig-mark); } .c-q { fill: var(--sig-plate); } .c-m { fill: var(--mk-muted); } .c-n { fill: var(--mk-ink); } .c-o { fill: var(--mk-off); }
+
+/* Still frames: the toggle, the system setting, and the «stillbilde» rows that always show them. */
+:is(.still, .fs) .mk g, .still .today * { animation: none !important; }
+:is(.still, .fs) .mk .fr:not([data-still]) { opacity: 0; }
+:is(.still, .fs) .mk .mv { transform: var(--st); }
+:is(.still, .fs) .mk .fx { opacity: var(--so); }
+.still .work-label { animation: none !important; background-position: 0 0; }
+
+/* Today's mark (barkbot app/src/styles/rail.css, transcript.css), for comparison. */
+.today-face { display: block; background: var(--face); border-radius: 22%; transform: rotate(-14deg); }
+.today-dot { position: absolute; left: 35px; top: 11px; width: 8px; height: 8px; border-radius: 9999px; background: rgb(246 148 18); box-shadow: 0 0 0 1.5px var(--bb-rail); }
+.work-squash, .work-tilt { display: block; width: 20px; height: 20px; }
+.work-tilt { background: var(--face); border-radius: 22%; }
+.work-squash { animation: squash 3.8s cubic-bezier(0.22, 1, 0.36, 1) 0.67s infinite; }
+.work-tilt { animation: tilt 3.8s cubic-bezier(0.65, 0, 0.35, 1) 0.67s infinite; }
+@keyframes squash { 0% { transform: scale(1); } 10.5% { transform: scale(0.33); } 25%, 100% { transform: scale(1); } }
+@keyframes tilt { 0%, 50% { transform: rotate(0); } 57.9%, 63.2% { transform: rotate(-15deg); } 72.4%, 100% { transform: rotate(0); } }
+.today-icon { width: 16px; height: 16px; fill: none; stroke: var(--bb-ink-54); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+
+/* The mini mock: rail, conversation, Details. Nothing here clips the marks. */
+.mock-wrap { margin-top: 16px; }
+.mock { position: relative; isolation: isolate; display: grid; grid-template-columns: 88px minmax(0, 1fr) 248px; color: var(--bb-ink); min-height: 288px; font-size: 13px; line-height: 18px; }
+.mock::before { content: ""; position: absolute; inset: 0; background: var(--bb-bg); clip-path: var(--knit); z-index: -1; }
+.m-rail { background: var(--bb-rail); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 0; }
+.m-tile { width: 54px; height: 54px; display: grid; place-items: center; position: relative; isolation: isolate; }
+.m-tile::before { content: ""; position: absolute; inset: 0; clip-path: var(--knit); z-index: -1; }
+.m-tile[aria-current="true"]::before { background: var(--bb-wash-08); }
+.m-tile:hover::before { background: var(--bb-wash-04); }
+.m-main { display: flex; flex-direction: column; min-width: 0; }
+.m-head { height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 16px; font-weight: 600; border-bottom: 1px solid var(--bb-wash-08); }
+.m-convo { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.bubble { align-self: flex-end; max-width: 80%; padding: 8px 12px; background: var(--bb-wash-08); clip-path: var(--knit); }
+.bubble.bot { align-self: flex-start; background: var(--bb-wash-04); }
+.working { height: 35px; display: flex; align-items: center; gap: 16px; padding-left: 12px; }
+.work-label { font-size: 15px; line-height: 22px; white-space: nowrap;
+  background: linear-gradient(90deg, var(--bb-ink-40) 0%, var(--bb-ink-40) 25%, var(--bb-ink) 60%, var(--bb-ink-40) 75%, var(--bb-ink-40) 100%) 0 0 / 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 2.2s steps(60) infinite; }
+.work-label.plain { background: none; color: var(--bb-ink-54); animation: none; white-space: normal; }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.m-details { border-left: 1px solid var(--bb-wash-08); padding: 16px 12px; }
+.m-details h4 { margin: 0 0 6px 8px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--bb-ink-54); }
+.computer { width: 100%; height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 8px; text-align: left; position: relative; isolation: isolate; }
+.computer::before { content: ""; position: absolute; inset: 0; clip-path: var(--knit); z-index: -1; }
+.computer:hover::before { background: var(--bb-wash-04); }
+.computer-state { display: block; font-size: 12px; line-height: 16px; color: var(--bb-ink-54); }
+.m-note { margin: 10px 8px 0; font-size: 12px; line-height: 16px; color: var(--bb-ink-54); }
+
+/* The verdict block */
+.verdict { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 12px; }
+.verdict h3 { color: var(--fg); font-size: 14px; line-height: 20px; }
+.verdict p { margin-top: 4px; color: var(--muted-fg); }
+
+.foot { margin-top: 28px; color: var(--muted-fg); font-size: 13px; max-width: 84ch; padding-left: 18px; }
+.foot li { margin-top: 4px; }
+
+@media (max-width: 860px) {
+  .mock { grid-template-columns: 88px minmax(0, 1fr); }
+  .m-details { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--bb-wash-08); }
+  .verdict { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .card { padding: 16px 12px; }
+  .grid, .grid.six { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .grid.six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .grid .corner { display: none; }
+  .colhead { font-size: 12px; line-height: 16px; }
+  .rowhead { grid-column: 1 / -1; flex-direction: row; gap: 6px; align-items: baseline; margin-top: 6px; }
+  .grid.six .colhead { display: none; }
+  .grid.six .cell::after { content: attr(data-name); position: absolute; left: 6px; bottom: 3px; font-size: 11px; line-height: 14px; color: var(--bb-ink-54); }
+  .cell { gap: 10px; }
+}
+</style>
+<style id="kf"></style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Strikk og sting</h1>
+    <p class="lede">Runde 2: Ansikt med dyrehoder, strikket. Fire hunderaser er kjernen (det er tross alt en hundepark), og to skogsdyr er med på kjøpet. Alle er tegnet i hele masker på 2 px, med glattstrikk (små V-er) i de store størrelsene og ren flate i de små.</p>
+    <div class="controls">
+      <div class="ctl">Tema
+        <div class="seg" id="theme" role="group" aria-label="Tema">
+          <button data-v="system" aria-pressed="true">System</button><button data-v="light" aria-pressed="false">Lys</button><button data-v="dark" aria-pressed="false">Mørk</button>
+        </div>
+      </div>
+      <button class="switch" id="still" role="switch" aria-checked="false"><span class="track"><span class="thumb"></span></span>Redusert bevegelse</button>
+      <div class="ctl">Botfarge <div class="swatches" id="colour"></div></div>
+    </div>
+  </header>
+  <main id="main"></main>
+  <ul class="foot" id="foot"></ul>
+</div>
+<script>
+'use strict'
+// ---------------------------------------------------------------------------------------------
+// Stitch grid. Everything is drawn in whole stitches of 2 px (BarkUI glyphs.mjs: crispEdges, 2 px a
+// stitch). Shape moves only in whole stitches (stepped); only light (opacity) moves smoothly.
+// ---------------------------------------------------------------------------------------------
+const CELL = 2
+const G = () => new Map()
+const put = (g, x, y, k) => g.set(x + ',' + y, [x, y, k])
+const has = (g, x, y) => g.has(x + ',' + y)
+const del = (g, x, y) => g.delete(x + ',' + y)
+const rect = (g, x, y, w, h, k) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) put(g, x + i, y + j, k) }
+function knit(g, x, y, w, h, k) { rect(g, x, y, w, h, k); for (const [a, b] of [[x, y], [x + w - 1, y], [x, y + h - 1], [x + w - 1, y + h - 1]]) del(g, a, b) }
+const merge = (...gs) => { const m = G(); for (const g of gs) if (g) for (const [key, v] of g) m.set(key, v); return m }
+const shift = (g, dx, dy) => { const m = G(); for (const [, [x, y, k]] of g) put(m, x + dx, y + dy, k); return m }
+const mir = (g, N) => { const m = G(); for (const [, [x, y, k]] of g) put(m, N - 1 - x, y, k); return m }
+const clipTo = (g, mask) => { const m = G(); for (const [key, v] of g) if (mask.has(key)) m.set(key, v); return m }
+// ASCII art: '.' is empty, any other letter is a colour key. sym() mirrors a left half into a whole row.
+const asc = (rows, y0 = 0, x0 = 0) => { const g = G(); rows.forEach((r, j) => [...r].forEach((c, i) => { if (c !== '.') put(g, x0 + i, y0 + j, c) })); return g }
+function sym(rows, N) {
+  const g = G()
+  rows.forEach((r, y) => { if (r.length * 2 !== N) console.error('row width', r, N); [...r].forEach((c, x) => { if (c !== '.') { put(g, x, y, c); put(g, N - 1 - x, y, c) } }) })
+  return g
+}
+// A side part given as {row: 'left half'}; both = mirrored to the right too.
+function part(obj, N, both = true) {
+  const g = G()
+  for (const [y, r] of Object.entries(obj)) [...r].forEach((c, x) => { if (c !== '.') { put(g, x, +y, c); if (both) put(g, N - 1 - x, +y, c) } })
+  return g
+}
+const withRows = (rows, repl) => rows.map((r, i) => repl[i] ?? r)
+
+// Knitting. Big sizes get stockinette: rows of small V-s, a shade darker, in the body's own colour.
+// The bobble keys (b) get seed stitch instead, a checker of bumps (poodle curls, hedgehog spines).
+// At 24 px the V-s thin out to every other row; at 20 px the fabric is plain, so the shape reads first.
+function tex(g, level) {
+  const m = G()
+  for (const [, [x, y, k]] of g) {
+    let K = k
+    if (k === 'b') K = level && ((x + y) & 1) === 0 ? 'D' : level ? 'a' : 'a'
+    else if (level && (k === 'a' || k === 'd' || k === 'l')) {
+      const u = ((x % 4) + 4) % 4, v = ((y % 2) + 2) % 2
+      const vee = v === 0 ? (u === 0 || u === 3) : (u === 1 || u === 2)
+      const rowOn = level > 1 || (((y >> 1) & 1) === 0)
+      if (vee && rowOn) K = k.toUpperCase()
+    }
+    put(m, x, y, K)
+  }
+  return m
+}
+
+// Eyes, in A's manner: open, down (nose in the work), wide (looking at you, with a shine), blink, closed.
+function eyes(g, N, E, kind, o = {}) {
+  if (!kind) return g
+  const {lx, ey, ew, eh} = E, rx = N - lx - ew, dx = o.dx || 0, dy = o.dy || 0
+  for (const [ex, side] of [[lx, 0], [rx, 1]]) {
+    const X = ex + dx, Y = ey + dy
+    if (kind === 'open') rect(g, X, Y, ew, eh, 'e')
+    if (kind === 'down') rect(g, X, Y + 1, ew, Math.max(1, eh - 1), 'e')
+    if (kind === 'wide') { if (ew > 1) { rect(g, X, Y - 1, ew, eh + 1, 'e'); put(g, X + (side ? 0 : ew - 1), Y - 1, 'h') } else rect(g, X, Y - 1, 1, eh + 1, 'e') }
+    if (kind === 'blink') rect(g, X, Y + eh - 1, ew, 1, 'e')
+    if (kind === 'closed') {
+      const r = Y + eh - 1
+      if (ew > 1) { put(g, X - 1, r - 1, 'e'); put(g, X, r, 'e'); put(g, X + 1, r, 'e'); put(g, X + 2, r - 1, 'e') }
+      else if (E.narrow) put(g, X, r, 'e')
+      else { put(g, X, r, 'e'); put(g, X + (side ? 1 : -1), r, 'e') }
+    }
+  }
+  return g
+}
+
+// Away: the animal comes unravelled. Its edge stays (with a dropped stitch here and there), the fabric
+// inside thins to a loose seed stitch, and a loose end of yarn hangs from the bottom.
+function unravel(g) {
+  const out = G()
+  const edge = (x, y) => !has(g, x - 1, y) || !has(g, x + 1, y) || !has(g, x, y - 1) || !has(g, x, y + 1)
+  let by = -99, bx = 0
+  for (const [, [x, y]] of g) {
+    if (edge(x, y)) { if ((x * 3 + y * 5) % 7 !== 3) put(out, x, y, 'o') } else if (((x + y) & 1) === 0 && (y & 1) === 0) put(out, x, y, 'o')
+    if (y > by || (y === by && x > bx)) { by = y; bx = x }
+  }
+  put(out, bx - 1, by + 1, 'o'); put(out, bx, by + 2, 'o')
+  return out
+}
+
+// ---------------------------------------------------------------------------------------------
+// Keyframes and tracks (round 1's engine). A track is a flipbook of frames swapped by opacity on
+// a stepped timeline; a slot may also offset the whole track by whole stitches.
+// ---------------------------------------------------------------------------------------------
+const KF = new Map()
+const kf = body => { if (!KF.has(body)) KF.set(body, 'k' + KF.size); return KF.get(body) }
+const pc = x => +(x * 100).toFixed(3) + '%'
+function paths(g, ox, oy, pad) {
+  const by = {}
+  for (const [, [x, y, k]] of g) (by[k] ||= []).push(`M${(x + ox) * CELL + pad} ${(y + oy) * CELL + pad}h${CELL}v${CELL}h-${CELL}z`)
+  return Object.entries(by).map(([k, d]) => `<path class="c-${k}" d="${d.join('')}"/>`).join('')
+}
+function trackHTML(tr, ox, oy, pad) {
+  const slots = tr.slots || [{f: 0, d: 1}]
+  const T = +slots.reduce((s, x) => s + x.d, 0).toFixed(3)
+  const delay = tr.delay ? `-${tr.delay}s` : '0s'
+  const tf = s => `translate(${(s.dx || 0) * CELL}px,${(s.dy || 0) * CELL}px)`
+  let mv = `--st:${tf(slots[tr.stillSlot ?? 0])};`
+  if (slots.length > 1 && slots.some(s => s.dx || s.dy)) {
+    let acc = 0, b = ''
+    for (const s of slots) { b += `${pc(acc / T)}{transform:${tf(s)}}`; acc += s.d }
+    b += `100%{transform:${tf(slots[0])}}`
+    mv += `animation:${kf(b)} ${T}s step-end ${delay} infinite;`
+  }
+  let inner = ''
+  tr.frames.forEach((g, i) => {
+    let st = ''
+    if (tr.frames.length > 1) {
+      let acc = 0, b = ''
+      for (const s of slots) { b += `${pc(acc / T)}{opacity:${s.f === i ? 1 : 0}}`; acc += s.d }
+      b += `100%{opacity:${slots[0].f === i ? 1 : 0}}`
+      st = ` style="animation:${kf(b)} ${T}s step-end ${delay} infinite"`
+    }
+    inner += `<g class="fr"${i === (tr.still ?? slots[tr.stillSlot ?? 0].f) ? ' data-still' : ''}${st}>${paths(g, ox, oy, pad)}</g>`
+  })
+  const fx = tr.fx ? `animation:${kf(tr.fx[0])} ${tr.fx[1]}s ${tr.fx[2] || 'ease-in-out'} ${tr.fxDelay != null ? `-${tr.fxDelay}s` : delay} infinite;` : ''
+  return `<g class="fx" style="--so:${tr.so ?? 1};${fx}"><g class="mv" style="${mv}">${inner}</g></g>`
+}
+const still = g => ({frames: [g]})
+
+// ---------------------------------------------------------------------------------------------
+// The signals, all in the same corner: z-s rising (asleep), a running stitch being sewn (working),
+// a knitted tag with «!» that knocks twice (waiting for you).
+// ---------------------------------------------------------------------------------------------
+const Z = {4: ['####', '..#.', '.#..', '####'], 5: ['#####', '...#.', '..#..', '.#...', '#####']}
+function zTrack(x, y, size, {T = 4.4, rise = 3, delay = 0, stillSlot = 1, so = 1} = {}) {
+  const g = G(); Z[size].forEach((r, j) => [...r].forEach((c, i) => { if (c === '#') put(g, x + i, y + j, 'm') }))
+  const slots = []
+  for (let i = 0; i <= rise; i++) slots.push({f: 0, d: +(T / (rise + 1)).toFixed(3), dx: Math.floor(i / 2), dy: -i})
+  return {sig: 1, frames: [g], slots, stillSlot, so, delay, fx: ['0%{opacity:0}14%{opacity:1}62%{opacity:1}100%{opacity:0}', T, 'ease-in-out']}
+}
+function zSig(N, top, tile) {
+  const L = N >= 14, x = N - (L ? 3 : 2), y = top - (L ? 5 : 4), T = 4.6
+  return [zTrack(x, y, L ? 5 : 4, {T, rise: tile ? 3 : 2, stillSlot: 0}), zTrack(x + (L ? 4 : 3), y - (L ? 3 : 2), 4, {T, rise: tile ? 3 : 2, delay: T / 2, stillSlot: 1, so: .55})]
+}
+// Working: a running stitch, sewn one stitch at a time, then pulled through (gone) and begun again.
+function stitchSig(N, top) {
+  const L = N >= 14, w = L ? 2 : 1, step = w + 1, x0 = N - (L ? 7 : 5), y = top - 2
+  const fr = [0, 1, 2, 3].map(n => { const g = G(); for (let i = 0; i < n; i++) rect(g, x0 + i * step, y, w, 1, 'n'); return g })
+  return [{sig: 1, frames: fr, still: 3, slots: [{f: 0, d: .26}, {f: 1, d: .26}, {f: 2, d: .26}, {f: 3, d: .5}]}]
+}
+// Waiting: a knitted name tag with an amber «!». The tag is the theme's own ink (black in light, white in
+// dark), so it parts from any bot colour, and it always stands one empty stitch clear of the animal.
+function tagSig(N, sil) {
+  const L = N >= 14, bw = L ? 4 : 3, bh = L ? 7 : 6, x0 = N
+  const make = y0 => {
+    const g = G(); knit(g, x0, y0, bw, bh, 'q')
+    if (L) { rect(g, x0 + 1, y0 + 1, 2, 3, 'w'); rect(g, x0 + 1, y0 + 5, 2, 1, 'w') } else { rect(g, x0 + 1, y0 + 1, 1, 2, 'w'); put(g, x0 + 1, y0 + 4, 'w') }
+    return g
+  }
+  const clear = g => { for (const [, [x, y]] of g) for (let j = -1; j <= 2; j++) for (let i = -1; i <= 1; i++) if (has(sil, x + i, y + j)) return false; return true }
+  let y0 = L ? -2 : -2, g = make(y0)
+  while (!clear(g) && y0 > -14) { y0--; g = make(y0) }
+  return [{sig: 1, frames: [g], slots: [{f: 0, d: 1.0}, {f: 0, d: .12, dy: -1}, {f: 0, d: .1}, {f: 0, d: .12, dy: -1}, {f: 0, d: 1.8}]}]
+}
+function signal(state, N, tile, top, sil) {
+  if (state === 'asleep') return zSig(N, top, tile)
+  if (state === 'working') return stitchSig(N, top)
+  if (state === 'waiting') return tagSig(N, sil)
+  return []
+}
+// The waiting body: still, a hop, a blink (A's rhythm, a beat behind the tag's knock).
+const waitSlots = [{f: 0, d: 1.24}, {f: 0, d: .14, dy: -1}, {f: 0, d: .5}, {f: 1, d: .12}, {f: 0, d: 1.14}]
+const breath = [{f: 0, d: 2.4}, {f: 0, d: 2.2, dy: 1}]
+
+// ---------------------------------------------------------------------------------------------
+// The animals. Each is drawn by hand at 16, 12 and 10 stitches (34, 24 and 20 px).
+// ---------------------------------------------------------------------------------------------
+const A = {}
+
+// SPITZ (elghund): Barkpark's own dog. Pointed ears, a ruff, a curled tail that wags.
+A.spitz = {
+  name: 'Spisshund', kind: 'Hund',
+  idea: 'Barkpark-hunden sett forfra: spisse ører, krage og krølla hale. Jobber: halen logrer fra side til side. Venter: ørene står, tunga ute.',
+  16: {head: ['.k......', '.ad.....', '.ala....', 'aalaa...', 'aaaaaaaa', 'aaaaaaaa', 'aaaaaaaa', 'aaaaaaaa', 'laaaaaaa', 'llaaaaaa', '.lllaaaa', '..llllaa', '...lllll', '....llll', '......le', '........'],
+    sleep: {0: '........', 1: '........', 2: 'kd......', 3: 'aada....'}, twitch: {0: 'k.......', 1: '.ad.....'},
+    E: {lx: 4, ey: 6, ew: 2, eh: 2}, tongue: [8, 15], tail: {y0: 11, rows: ['aa..', 'a.a.', 'aaa.', '.aa.']}},
+  12: {head: ['.k....', '.ad...', 'aala..', 'aaaaaa', 'aaaaaa', 'aaaaaa', 'laaaaa', 'llaaaa', '.lllaa', '..llll', '....le', '......'],
+    sleep: {0: '......', 1: '......', 2: 'kda...'}, twitch: {0: 'k.....'},
+    E: {lx: 3, ey: 4, ew: 1, eh: 2}, tongue: [6, 11], tail: {y0: 9, rows: ['aa.', 'a.a', 'aa.']}},
+  10: {head: ['.k...', '.ad..', 'aala.', 'aaaaa', 'aaaaa', 'laaaa', '.llaa', '..lll', '...le', '.....'],
+    sleep: {0: '.....', 1: '.....', 2: 'kda..'}, twitch: {0: 'k....'},
+    E: {lx: 2, ey: 4, ew: 1, eh: 2}, tongue: [5, 9], tail: {y0: 7, rows: ['aa.', 'a.a', '.a.']}},
+  draw(state, N) {
+    const S = this[N]
+    const head = (e, o = {}) => { let rows = S.head; if (o.sleep) rows = withRows(rows, S.sleep); const g = sym(rows, N); if (o.twitch) for (const [y, r] of Object.entries(S.twitch)) { for (let x = 0; x < N / 2; x++) del(g, x, +y); [...r].forEach((c, x) => { if (c !== '.') put(g, x, +y, c) }) } eyes(g, N, S.E, e, o); if (o.tongue) put(g, ...S.tongue, 'r'); return g }
+    const tailL = asc(S.tail.rows, S.tail.y0), tailR = mir(tailL, N)
+    const sil = head(null)
+    if (state === 'asleep') return {sil, tracks: [{frames: [head('closed', {sleep: 1})], slots: breath}]}
+    if (state === 'working') return {sil, tracks: [
+      {frames: [tailL, tailR, G()], still: 0, slots: [{f: 0, d: .15}, {f: 1, d: .15}, {f: 0, d: .15}, {f: 1, d: .15}, {f: 0, d: .15}, {f: 1, d: .15}, {f: 2, d: .9}]},
+      {frames: [head('down'), head('open', {dx: 1}), head('down', {twitch: 1}), head('blink')], still: 0, slots: [{f: 0, d: .9}, {f: 1, d: .5}, {f: 0, d: .4}, {f: 2, d: .16}, {f: 0, d: .5}, {f: 3, d: .1}, {f: 0, d: .3}]}]}
+    if (state === 'waiting') return {sil, tracks: [{frames: [head('wide', {tongue: 1}), head('blink', {tongue: 1})], slots: waitSlots}]}
+    return {sil, tracks: [still(unravel(sil))], away: 1}
+  },
+}
+
+// STØVER (hound): long dark drop ears and a white blaze. Works nose-down on the scent, ears swinging.
+A.stover = {
+  name: 'Støver', kind: 'Hund',
+  idea: 'Norsk støver: lange, mørke hengeører og hvit bles. Jobber: nesa i sporet, hodet nikker og ørene slenger, halen går. Venter: ett øre løftet («hæ?»), tunga ute.',
+  16: {head: ['........', '........', '.....aaa', '....aaal', '....aaal', '....aaal', '....aaaa', '....aaaa', '....aaal', '....aall', '....alll', '...allle', '...allll', '...allll', '....aall', '........'],
+    E: {lx: 5, ey: 6, ew: 2, eh: 2}, tongue: [8, 13],
+    ears: {hang: {3: '..dd', 4: '.ddd', 5: '.ddd', 6: 'dddd', 7: 'dddd', 8: 'dddd', 9: 'dddd', 10: '.ddd', 11: '.dd.'},
+      flap: {3: '.ddd', 4: 'dddd', 5: 'dddd', 6: 'dddd', 7: 'ddd.', 8: 'dd..'},
+      lift: {0: '..d.', 1: '.dd.', 2: 'dddd', 3: 'dddd', 4: 'ddd.', 5: 'dd..'}},
+    tail: {y0: 12, rows: ['l...', '.a..', '..a.', '...a']}},
+  12: {head: ['......', '......', '....aa', '...aal', '...aal', '...aaa', '...aaa', '...aal', '...all', '..alle', '..alll', '...all'],
+    E: {lx: 4, ey: 5, ew: 1, eh: 2, narrow: 1}, tongue: [6, 10],
+    ears: {hang: {2: '..d', 3: '.dd', 4: 'ddd', 5: 'ddd', 6: 'ddd', 7: 'ddd', 8: '.dd'},
+      flap: {2: '.dd', 3: 'ddd', 4: 'ddd', 5: 'dd.', 6: 'd..'},
+      lift: {0: '.d.', 1: 'dd.', 2: 'ddd', 3: 'dd.'}},
+    tail: {y0: 9, rows: ['l..', '.a.', '..a']}},
+  10: {head: ['.....', '.....', '...aa', '..aal', '..aaa', '..aaa', '..all', '.alle', '..all', '.....'],
+    E: {lx: 3, ey: 4, ew: 1, eh: 2, narrow: 1}, tongue: [5, 8],
+    ears: {hang: {2: '.d', 3: 'dd', 4: 'dd', 5: 'dd', 6: '.d'}, flap: {2: 'dd', 3: 'dd', 4: 'd.'}, lift: {0: '.d', 1: 'dd', 2: 'd.'}},
+    tail: {y0: 7, rows: ['l..', '.a.', '..a']}},
+  draw(state, N) {
+    const S = this[N]
+    const ear = (name, side) => { const g = part(S.ears[name], N, false); return side ? mir(g, N) : g }
+    const ears = (l, r) => merge(ear(l, 0), ear(r, 1))
+    const head = (e, o = {}) => { const g = merge(ears(o.l || 'hang', o.r || 'hang'), sym(S.head, N)); eyes(g, N, S.E, e, o); if (o.tongue) put(g, ...S.tongue, 'r'); return g }
+    const tailL = asc(S.tail.rows, S.tail.y0), tailR = mir(tailL, N)
+    const sil = head(null)
+    if (state === 'asleep') return {sil, tracks: [{frames: [head('closed')], slots: breath}]}
+    if (state === 'working') return {sil, tracks: [
+      {frames: [tailL, tailR], slots: [{f: 0, d: .2}, {f: 1, d: .2}]},
+      {frames: [head('down'), head('down', {l: 'flap', r: 'flap'}), head('open', {l: 'flap'})], still: 0, slots: [
+        {f: 0, d: .2}, {f: 1, d: .14, dy: 1}, {f: 0, d: .2}, {f: 1, d: .14, dy: 1}, {f: 0, d: .2}, {f: 1, d: .14, dy: 1}, {f: 0, d: .4}, {f: 2, d: .5}, {f: 0, d: .2}]}]}
+    if (state === 'waiting') return {sil, tracks: [{frames: [head('wide', {l: 'lift', tongue: 1}), head('blink', {l: 'lift', tongue: 1})], slots: waitSlots}]}
+    return {sil, tracks: [still(unravel(sil))], away: 1}
+  },
+}
+
+// PUDDEL (poodle): a bobble-stitch topknot and ear puffs, the knitted dog. The topknot bounces.
+A.puddel = {
+  name: 'Puddel', kind: 'Hund',
+  idea: 'Puddel: topp og øredusker i perlestrikk, som en dusk på en lue. Jobber: dusken spretter i takt og halen med pompong logrer. Venter: hopper på stedet, tunga ute.',
+  16: {pom: ['.....bbb', '...bbbbb', '...bbbbb', '...bbbbb', '....bbbb'],
+    head: ['........', '........', '........', '........', '........', '......aa', '.bb..aaa', 'bbbb.aaa', 'bbbb.aaa', 'bbbb.aal', 'bbbb.all', '.bb..ale', '.....all', '......al', '........', '........'],
+    E: {lx: 6, ey: 7, ew: 1, eh: 2}, tongue: [8, 14], tail: {y0: 12, rows: ['bb..', 'bb..', '..a.', '...a']}},
+  12: {pom: ['...bbb', '..bbbb', '..bbbb', '...bbb'],
+    head: ['......', '......', '......', '......', '....aa', '.b.aaa', 'bb.aaa', 'bb.aaa', 'bb.aal', '.b..le', '....al', '......'],
+    E: {lx: 4, ey: 6, ew: 1, eh: 2}, tongue: [6, 11], tail: {y0: 10, rows: ['bb.', 'bba']}},
+  10: {pom: ['..bbb', '.bbbb', '..bbb'],
+    head: ['.....', '.....', '.....', '...aa', 'bb.aa', 'bb.aa', 'bb.al', '...le', '.....', '.....'],
+    E: {lx: 3, ey: 4, ew: 1, eh: 2, narrow: 1}, tongue: [5, 8], tail: {y0: 7, rows: ['b..', '.a.']}},
+  draw(state, N) {
+    const S = this[N]
+    const pom = sym(S.pom, N)
+    const head = (e, o = {}) => { const g = sym(S.head, N); eyes(g, N, S.E, e, o); if (o.tongue) put(g, ...S.tongue, 'r'); return g }
+    const tailL = asc(S.tail.rows, S.tail.y0), tailR = mir(tailL, N)
+    const sil = merge(pom, head(null))
+    if (state === 'asleep') return {sil, tracks: [{frames: [merge(head('closed'), shift(pom, 0, 1))], slots: breath}]}
+    if (state === 'working') return {sil, tracks: [
+      {frames: [tailL, tailR], slots: [{f: 0, d: .24}, {f: 1, d: .24}]},
+      {frames: [head('down'), head('open', {dx: -1})], slots: [{f: 0, d: 1.2}, {f: 1, d: .5}, {f: 0, d: .2}]},
+      {frames: [pom], slots: [{f: 0, d: .24}, {f: 0, d: .24, dy: -1}]}]}
+    if (state === 'waiting') return {sil, tracks: [{frames: [merge(pom, head('wide', {tongue: 1})), merge(pom, head('blink', {tongue: 1}))], slots: waitSlots}]}
+    return {sil, tracks: [still(unravel(sil))], away: 1}
+  },
+}
+
+// SCHNAUZER: square head, folded ears, bushy brows and a long beard. The brows do the talking.
+A.schnauzer = {
+  name: 'Schnauzer', kind: 'Hund',
+  idea: 'Schnauzer: firkantet hode, buskete bryn og langt skjegg. Jobber: brynene senkes i konsentrasjon og skjegget tygger. Venter: brynene løftes. Sover: brynene faller over øynene.',
+  16: {head: ['........', 'kkkk....', '.kkkaaaa', '.aakaaaa', '.aaaaaaa', '.aaaaaaa', '.aaaaaaa', '.aaaaaaa', '.aaaalee', '.aallll e'.replace(' ', ''), '.lllllll', 'llllllll', 'llllllll', 'llllllll', '.lllllll', '...lllll'],
+    E: {lx: 3, ey: 6, ew: 2, eh: 2}, brow: {up: {4: '..llll'}, mid: {5: '..llll'}, down: {5: '..ll', 6: '....ll'}, sleep: {6: '..llll'}}},
+  12: {head: ['......', 'kkk...', '.kkaaa', '.akaaa', '.aaaaa', '.aaaaa', '.aaaaa', '.aalee', '.allle', 'llllll', 'llllll', '..llll'],
+    E: {lx: 2, ey: 5, ew: 1, eh: 2}, brow: {up: {3: '.lll'}, mid: {4: '.lll'}, down: {4: '.l', 5: '..l'}, sleep: {5: '.lll'}}},
+  10: {head: ['.....', 'kk...', '.kaaa', '.aaaa', '.aaaa', '.aaee', '.llle', 'lllll', '..lll', '.....'],
+    E: {lx: 2, ey: 3, ew: 1, eh: 2}, brow: {up: {1: '.ll'}, mid: {2: '.ll'}, down: {2: '.l', 3: '..l'}, sleep: {3: '.ll'}}},
+  draw(state, N) {
+    const S = this[N]
+    const head = (e, brow, o = {}) => { const g = sym(S.head, N); eyes(g, N, S.E, e, o); for (const [, v] of part(S.brow[brow], N)) put(g, ...v); return g }
+    const sil = sym(S.head, N)
+    if (state === 'asleep') return {sil, tracks: [{frames: [head('closed', 'sleep')], slots: breath}]}
+    if (state === 'working') return {sil, tracks: [
+      {frames: [head('open', 'down'), head('open', 'mid'), head('down', 'down')], still: 0, slots: [
+        {f: 0, d: .7}, {f: 2, d: .16, dy: 1}, {f: 0, d: .16}, {f: 2, d: .16, dy: 1}, {f: 0, d: .5}, {f: 1, d: .3}, {f: 0, d: .4}]}]}
+    if (state === 'waiting') return {sil, tracks: [{frames: [head('wide', 'up'), head('blink', 'up')], slots: waitSlots}]}
+    return {sil, tracks: [still(unravel(sil))], away: 1}
+  },
+}
+
+// UGLE (owl): tufts, two pale face discs, a beak. Turns its head to look around while it works.
+A.ugle = {
+  name: 'Ugle', kind: 'Skog',
+  idea: 'Ugle: fjørtuster, to lyse ansiktsskiver og nebb. Jobber: snur hodet sakte fra side til side. Venter: ser rett på deg og blunker langsomt. Sover: tustene legger seg.',
+  16: {body: ['.k......', '.ad.....', '.aaaaaaa', 'aaaaaaaa', 'aaaaaaaa', 'aaaaaaaa', 'aaaaaaaa', 'aaaaaaaa', 'aaaaaaaa', 'aaaaaaaa', 'aaaaaaaa', 'adaaadaa', 'aadaaada', '.aaaaaaa', '..aaaaaa', '....k...'],
+    disc: [1, 4, 6, 6], beak: [7, 8, 2, 2], E: {lx: 3, ey: 6, ew: 2, eh: 2}, turn: 2},
+  12: {body: ['.k....', '.ad...', '.aaaaa', 'aaaaaa', 'aaaaaa', 'aaaaaa', 'aaaaaa', 'aaaaaa', 'adaada', 'aadaaa', '.aaaaa', '...k..'],
+    disc: [1, 3, 4, 4], beak: [5, 6, 2, 2], E: {lx: 2, ey: 4, ew: 2, eh: 2}, turn: 1},
+  10: {body: ['.k...', '.a...', 'aaaaa', 'aaaaa', 'aaaaa', 'aaaaa', 'aaaaa', 'adada', '.aaaa', '..k..'],
+    disc: [0, 2, 4, 4], beak: [4, 5, 2, 2], E: {lx: 1, ey: 3, ew: 2, eh: 2}, turn: 1},
+  draw(state, N) {
+    const S = this[N]
+    const bodyRows = o => o.sleep ? withRows(S.body, {0: '.'.repeat(N / 2), 1: '.'.repeat(N / 2)}) : S.body
+    const owl = (e, o = {}) => {
+      const body = sym(bodyRows(o), N), dx = o.turn || 0
+      const face = G(), [x, y, w, h] = S.disc
+      knit(face, x + dx, y, w, h, 'l'); knit(face, N - x - w + dx, y, w, h, 'l')
+      const [bx, by, bw, bh] = S.beak; rect(face, bx + dx, by, bw, bh, 'k')
+      eyes(face, N, S.E, e, {dx: dx + (o.look || 0)})
+      return merge(body, clipTo(face, body))
+    }
+    const sil = sym(S.body, N), t = S.turn
+    if (state === 'asleep') return {sil, tracks: [{frames: [owl('closed', {sleep: 1})], slots: breath}]}
+    if (state === 'working') {
+      const F = [owl('open'), owl('open', {turn: 1}), owl('open', {turn: t}), owl('open', {turn: -1}), owl('open', {turn: -t}), owl('blink')]
+      return {sil, tracks: [{frames: F, still: 2, slots: [
+        {f: 0, d: .7}, {f: 1, d: .1}, {f: 2, d: .9}, {f: 1, d: .1}, {f: 0, d: .4}, {f: 5, d: .12}, {f: 0, d: .3}, {f: 3, d: .1}, {f: 4, d: .9}, {f: 3, d: .1}]}]}
+    }
+    if (state === 'waiting') return {sil, tracks: [{frames: [owl('wide'), owl('blink'), owl('closed')], slots: [
+      {f: 0, d: 1.24}, {f: 0, d: .14, dy: -1}, {f: 0, d: .5}, {f: 1, d: .12}, {f: 2, d: .3}, {f: 1, d: .12}, {f: 0, d: .7}]}]}
+    return {sil, tracks: [still(unravel(sil))], away: 1}
+  },
+}
+
+// PINNSVIN (hedgehog): bobble-stitch spines, a pale pointed face. Sniffs along; curls up to sleep.
+A.pinnsvin = {
+  name: 'Pinnsvin', kind: 'Skog',
+  idea: 'Pinnsvin: pigger i perlestrikk og et lyst, spisst fjes. Jobber: snuser seg fram, nesa vrikker. Venter: strekker snuta opp mot deg. Sover: ruller seg sammen til en ball.',
+  16: {body: ['...b..b.', '.b.bb.bb', '..bbbbbb', 'bbbbbbbb', '.bbbbbbb', 'bbbbllll', '.bblllll', 'bbblllll', '.bblllll', 'bbblllll', '.bbbllll', '..bb.lll', '...b..ll', '.......l', '........', '........'],
+    E: {lx: 4, ey: 7, ew: 2, eh: 2}, nose: [7, 14, 2]},
+  12: {body: ['..b.b.', '.bbbbb', 'bbbbbb', '.bbbll', 'bbblll', '.bblll', 'bbblll', '.bbbll', '..b.ll', '.....l', '......', '......'],
+    E: {lx: 4, ey: 5, ew: 1, eh: 2, narrow: 1}, nose: [5, 10, 2]},
+  10: {body: ['.....', '.b.b.', 'bbbbb', '.bbbl', 'bbbll', '.bbll', 'bb.ll', '....l', '.....', '.....'],
+    E: {lx: 3, ey: 4, ew: 1, eh: 2, narrow: 1}, nose: [4, 8, 2]},
+  draw(state, N) {
+    const S = this[N]
+    const hog = (e, o = {}) => { const g = sym(S.body, N); eyes(g, N, S.E, e, o); const [nx, ny, nw] = S.nose; rect(g, nx + (o.nose || 0), ny - (o.up || 0), nw, 1, 'e'); if (o.up) rect(g, nx, ny, nw, 1, 'l'); return g }
+    const sil = hog(null)
+    if (state === 'asleep') {
+      const ball = r => { const g = G(), cx = N / 2, cy = N / 2 + (N >= 14 ? 1.5 : 1); for (let y = 0; y < N + 2; y++) for (let x = 0; x < N; x++) { const dx = x + .5 - cx, dy = y + .5 - cy, d = Math.hypot(dx, dy); if (d <= r) put(g, x, y, 'b'); else if (d <= r + 1 && ((x + y) & 1) === 0 && dy < r * .6) put(g, x, y, 'b') } rect(g, Math.round(cx) - 1, Math.floor(cy + r) - 1, 2, 1, 'l'); return g }
+      const r = N * .36
+      return {sil, tracks: [{frames: [ball(r), ball(r + .5)], slots: [{f: 0, d: 2.4}, {f: 1, d: 2.2}]}], top: Math.floor(N / 2 + 1 - r) - 1}
+    }
+    if (state === 'working') return {sil, tracks: [{frames: [hog('down'), hog('down', {nose: -1, dx: -1}), hog('down', {nose: 1, dx: 1}), hog('open', {up: 1})], still: 0, slots: [
+      {f: 1, d: .16}, {f: 2, d: .16}, {f: 1, d: .16, dx: 1}, {f: 2, d: .16, dx: 1}, {f: 0, d: .3, dx: 1}, {f: 3, d: .4, dx: 1}, {f: 1, d: .16}, {f: 2, d: .16}, {f: 0, d: .5}]}]}
+    if (state === 'waiting') return {sil, tracks: [{frames: [hog('wide', {up: 1}), hog('blink', {up: 1})], slots: waitSlots}]}
+    return {sil, tracks: [still(unravel(sil))], away: 1}
+  },
+}
+const ORDER = ['spitz', 'stover', 'puddel', 'schnauzer', 'ugle', 'pinnsvin']
+
+// ---------------------------------------------------------------------------------------------
+// Sizes and the mark
+// ---------------------------------------------------------------------------------------------
+const STATES = [['asleep', 'Sover'], ['working', 'Jobber'], ['waiting', 'Venter på deg'], ['away', 'Utenfor rekkevidde']]
+const WORD = Object.fromEntries(STATES)
+const SIZES = [
+  {key: 'rail', label: 'Sidelinja', note: '34 px i flisen', N: 16, pw: 34, ph: 34, pad: 1, ox: 0, oy: 0},
+  {key: 'head', label: 'Topplinja', note: '24 px', N: 12, pw: 24, ph: 24, pad: 0, ox: 0, oy: 0},
+  {key: 'work', label: '«Jobber»-linja', note: '20 px', N: 10, pw: 20, ph: 20, pad: 0, ox: 0, oy: 0},
+  {key: 'tile', label: 'Datamaskin-flisen', note: '64 × 40', N: 16, pw: 64, ph: 40, pad: 0, ox: 8, oy: 3, tile: true},
+]
+const SZ = Object.fromEntries(SIZES.map(s => [s.key, s]))
+function topOf(g) { let t = 99; for (const [, [, y]] of g) t = Math.min(t, y); return t }
+function mark(an, state, sizeKey) {
+  const sz = SZ[sizeKey], N = sz.N, level = N >= 14 ? 2 : N >= 12 ? 1 : 0
+  const out = A[an].draw(state, N)
+  const top = out.top ?? Math.max(0, topOf(out.sil))
+  const tracks = [...out.tracks.map(t => ({...t, frames: t.frames.map(f => out.away ? f : tex(f, level))})), ...signal(state, N, sz.tile, top, out.sil)]
+  return `<svg class="mk" width="${sz.pw}" height="${sz.ph}" viewBox="0 0 ${sz.pw} ${sz.ph}" shape-rendering="crispEdges" aria-hidden="true">${tracks.map(t => trackHTML(t, sz.ox, sz.oy, sz.pad)).join('')}</svg>`
+}
+const wrapSize = (key, inner) => key === 'rail' ? `<div class="rtile">${inner}</div>` : key === 'tile' ? `<div class="thumb">${inner}</div>` : inner
+
+// Today's mark (barkbot app: Face, FacePicture, .work-mark, the Details thumb).
+function todayFace(size) { return `<span class="today-face" style="width:${size}px;height:${size * .88}px"></span>` }
+function todayPicture(size) {
+  const r = 14 * Math.PI / 180, w = size / (Math.cos(r) + .88 * Math.sin(r)), h = w * .88, c = size / 2
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><rect x="${c - w / 2}" y="${c - h / 2}" width="${w}" height="${h}" rx="${w * .22}" ry="${h * .22}" transform="rotate(-14 ${c} ${c})" style="fill:var(--face)"/></svg>`
+}
+function todayCell(state, key) {
+  if (key === 'rail') return `<div class="rtile">${todayFace(34)}${state === 'waiting' ? '<span class="today-dot"></span>' : ''}</div>`
+  if (key === 'head') return todayPicture(24)
+  if (key === 'work') return state === 'working' ? '<span class="work-squash"><span class="work-tilt"></span></span>' : ''
+  return `<div class="thumb">${state === 'away' ? '<svg class="today-icon" viewBox="0 0 16 16"><path d="M3 3l10 10M5.5 5.5A4 4 0 0 0 8 12.5M10.5 10.5A4 4 0 0 0 8 3.5"/></svg>' : todayFace(20)}</div>`
+}
+
+function grid(cellFn, {stillRow = false} = {}) {
+  let h = '<div class="grid"><div class="corner"></div>' + STATES.map(([, l]) => `<div class="colhead">${l}</div>`).join('')
+  for (const sz of SIZES) {
+    h += `<div class="rowhead">${sz.label} <small>${sz.note}</small></div>`
+    for (const [s] of STATES) { const inner = cellFn(s, sz.key); h += `<div class="cell ${sz.key === 'rail' ? 'rail' : ''} ${inner ? '' : 'empty'}" data-state="${s}" data-size="${sz.key}">${inner}</div>` }
+  }
+  if (stillRow) {
+    h += `<div class="rowhead">Stillbilde <small>redusert bevegelse</small></div>`
+    for (const [s] of STATES) h += `<div class="cell rail fs" data-state="${s}" data-size="still">${cellFn(s, 'rail')}</div>`
+  }
+  return h + '</div>'
+}
+// The overview: every animal (across) in every state (down), at the rail's 34 px.
+function overview() {
+  let h = '<div class="grid six"><div class="corner"></div>' + ORDER.map(k => `<div class="colhead">${A[k].name}</div>`).join('')
+  for (const [s, l] of STATES) {
+    h += `<div class="rowhead">${l}</div>`
+    for (const k of ORDER) h += `<div class="cell rail" data-name="${A[k].name}">${wrapSize('rail', mark(k, s, 'rail'))}${mark(k, s, 'work')}</div>`
+  }
+  return h + '</div>'
+}
+// The amber rule: every animal waiting on a yellow and an orange bot, beside today's dot on yellow.
+const YELLOW = 'rgb(246 148 18)', ORANGE = 'rgb(249 103 14)'
+function amber() {
+  let h = '<div class="grid six"><div class="corner"></div>' + ORDER.map(k => `<div class="colhead">${A[k].name}</div>`).join('')
+  for (const [c, l] of [[YELLOW, 'Gul bot'], [ORANGE, 'Oransje bot']]) {
+    h += `<div class="rowhead">${l} <small>venter på deg</small></div>`
+    for (const k of ORDER) h += `<div class="cell rail" data-name="${A[k].name}" style="--bot:${c}">${wrapSize('rail', mark(k, 'waiting', 'rail'))}${mark(k, 'waiting', 'work')}</div>`
+  }
+  h += `<div class="rowhead">Jobber <small>samme farger, til sammenligning</small></div>`
+  ORDER.forEach((k, i) => { h += `<div class="cell rail" data-name="${A[k].name}" style="--bot:${i % 2 ? ORANGE : YELLOW}">${wrapSize('rail', mark(k, 'working', 'rail'))}${mark(k, 'working', 'work')}</div>` })
+  return h + '</div>'
+}
+
+// The mock: the six bots in the rail, each in one state; press one to open it.
+const BOTS = [
+  {name: 'Oracle', an: 'spitz', state: 'working', colour: null},
+  {name: 'Post', an: 'stover', state: 'waiting', colour: YELLOW},
+  {name: 'Regnskap', an: 'puddel', state: 'waiting', colour: ORANGE},
+  {name: 'Notater', an: 'schnauzer', state: 'asleep', colour: 'rgb(20 195 112)'},
+  {name: 'Kalender', an: 'ugle', state: 'working', colour: 'rgb(24 132 252)'},
+  {name: 'Bygg', an: 'pinnsvin', state: 'away', colour: 'rgb(144 90 251)'},
+]
+function mockHTML(open) {
+  const bot = BOTS[open], c = b => b.colour ? ` style="--bot:${b.colour}"` : ''
+  const rail = BOTS.map((b, i) => `<button class="m-tile" aria-label="${b.name}, ${WORD[b.state]}" aria-current="${i === open}" data-open="${i}"${c(b)}>${mark(b.an, b.state, 'rail')}</button>`).join('')
+  let line = ''
+  if (bot.state === 'working') line = `<div class="working">${mark(bot.an, 'working', 'work')}<span class="work-label">Jobber …</span></div>`
+  if (bot.state === 'waiting') line = `<div class="bubble bot">Jeg fant 12 gamle tråder. Skal jeg arkivere dem?</div><div class="working">${mark(bot.an, 'waiting', 'work')}<span class="work-label plain">Venter på svaret ditt</span></div>`
+  if (bot.state === 'asleep') line = `<div class="bubble bot">Ferdig. Innboksen er ryddet.</div>`
+  if (bot.state === 'away') line = `<div class="working"><span class="work-label plain">Meldingene venter til datamaskinen er tilbake.</span></div>`
+  return `<nav class="m-rail" aria-label="Boter">${rail}</nav>
+  <div class="m-main"${c(bot)}><div class="m-head">${mark(bot.an, bot.state, 'head')}<span>${bot.name}</span></div>
+    <div class="m-convo"><div class="bubble">Kan du rydde i innboksen min?</div>${line}</div></div>
+  <aside class="m-details"${c(bot)}><h4>Datamaskin</h4>
+    <button class="computer"><span><span>Botens datamaskin</span><span class="computer-state">${WORD[bot.state]}</span></span><span class="thumb">${mark(bot.an, bot.state, 'tile')}</span></button>
+    <p class="m-note">Trykk på en bot i sidelinja for å åpne den. Ingenting her klipper merket: z-ene, lappen og hoppene får tegne utenfor boksen.</p></aside>`
+}
+
+const VERDICT = [
+  ['Følelse', 'Et lite strikket kosedyr som bor i sidelinja. Varmt, håndlaget og litt tullete, mer Barkpark enn app. Hundene gjør det tydelig at dette er hundeparken, og ugla og pinnsvinet gjør flokken til en gjeng.'],
+  ['Det som er bra', 'Rasene skiller seg på silhuetten alene (spisse ører, hengeører, dusk, skjegg), så de fleste leses ved 20 px. Hver tilstand har både en form og en bevegelse: z-er, en søm som sys, en lapp med «!» og et omriss som rakner. Lappen er svart i lyst tema og hvit i mørkt, og står alltid én maske unna dyret, så den leses like godt på gule og oransje boter.'],
+  ['Det som er svakt', 'Strikken synes bare ved 34 px og i flisen. Ved 20 og 24 px er det rene piksler, så «strikk» blir mest en stemning i de små størrelsene. Spisshunden ligner en rev forfra, schnauzeren kan leses som en katt med skjegg, og puddelen er svakest ved 20 px, der dusken og øredottene blir små klumper. Seks dyr med hver sin bevegelse blir mye å vedlikeholde, og mange livlige dyr i en lang sidelinje kan bli travelt.'],
+]
+
+function render() {
+  KF.clear()
+  let h = `<section class="card" id="overview"><div class="card-head"><span class="tag">FLOKKEN</span><h2>Seks dyr, fire tilstander</h2></div>
+    <p class="idea">Hver rute viser dyret i sidelinja (34 px) og i «Jobber»-linja (20 px). Botfargen velger du øverst.</p>${overview()}</section>
+    <section class="card" id="verdict"><div class="card-head"><span class="tag">VURDERING</span><h2>Strikk og sting</h2></div>
+      <div class="verdict">${VERDICT.map(([t, p]) => `<div><h3>${t}</h3><p>${p}</p></div>`).join('')}</div></section>
+    <section class="card" id="amber"><div class="card-head"><span class="tag">AMBERREGELEN</span><h2>«Venter på deg» på gule og oransje boter</h2></div>
+      <p class="idea">«Venter på deg» er en strikket navnelapp med oransje «!» som banker to ganger. Det er formen, kontrasten og bankingen som bærer beskjeden, ikke fargen: lappen er svart i lyst tema og hvit i mørkt, så den skiller seg fra alle botfarger, og den står alltid minst én tom maske unna dyret. I tillegg ser dyret rett på deg, med blank i øynene og tunga ute.</p>${amber()}</section>
+    <section class="card" id="mock-card"><div class="card-head"><span class="tag">I SAMMENHENG</span><h2>Sidelinja, samtalen og Detaljer</h2></div>
+      <div class="mock-wrap"><div class="mock">${mockHTML(0)}</div></div></section>
+    <section class="card" id="today"><div class="card-head"><span class="tag">I DAG</span><h2>Slik er merket nå</h2></div>
+      <p class="idea">En grå, skrå flis. Bare «Jobber»-linja beveger seg; venter vises som en oransje prikk, som forsvinner på en gul bot.</p>
+      <div class="today">${grid(todayCell)}</div></section>`
+  for (const k of ORDER) {
+    const a = A[k]
+    h += `<section class="card an" id="an-${k}"><div class="card-head"><span class="tag">${a.kind.toUpperCase()}</span><h2>${a.name}</h2></div>
+      <p class="idea">${a.idea}</p>${grid((s, key) => wrapSize(key, mark(k, s, key)), {stillRow: true})}</section>`
+  }
+  document.getElementById('main').innerHTML = h
+  flush()
+}
+const flush = () => { document.getElementById('kf').textContent = [...KF].map(([b, n]) => `@keyframes ${n}{${b}}`).join('\n') }
+
+document.getElementById('main').addEventListener('click', e => {
+  const t = e.target.closest('[data-open]'); if (!t) return
+  const mock = t.closest('.mock')
+  mock.innerHTML = mockHTML(+t.dataset.open); flush()
+  mock.querySelector(`[data-open="${t.dataset.open}"]`).focus()
+})
+
+// Theme: system by default; Lys / Mørk set data-theme.
+const themeEl = document.getElementById('theme')
+themeEl.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return
+  const v = b.dataset.v
+  if (v === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = v
+  for (const x of themeEl.children) x.setAttribute('aria-pressed', x === b)
+})
+
+// Reduced motion: follows the system setting until the toggle is pressed.
+const stillEl = document.getElementById('still'), rm = matchMedia('(prefers-reduced-motion: reduce)')
+let stillOverride = null
+const setStill = on => { document.documentElement.classList.toggle('still', on); stillEl.setAttribute('aria-checked', on) }
+stillEl.addEventListener('click', () => { stillOverride = stillEl.getAttribute('aria-checked') !== 'true'; setStill(stillOverride) })
+rm.addEventListener('change', () => { if (stillOverride === null) setStill(rm.matches) })
+setStill(rm.matches)
+
+// Bot colour (barkbot's own palette, components/overlays/data.ts); grey is today's default.
+const COLOURS = [['Grå', null], ['Brun', 'rgb(161 107 57)'], ['Rød', 'rgb(252 44 62)'], ['Oransje', ORANGE], ['Gul', YELLOW], ['Grønn', 'rgb(20 195 112)'], ['Turkis', 'rgb(19 184 163)'], ['Blå', 'rgb(24 132 252)'], ['Fiolett', 'rgb(144 90 251)'], ['Rosa', 'rgb(251 52 153)']]
+const colourEl = document.getElementById('colour')
+colourEl.innerHTML = COLOURS.map(([n, c], i) => `<button aria-label="${n}" title="${n}" aria-pressed="${i === 0}" style="--c:${c || 'var(--face)'}" data-c="${c || ''}"></button>`).join('')
+colourEl.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return
+  if (b.dataset.c) document.documentElement.style.setProperty('--bot-pick', b.dataset.c); else document.documentElement.style.removeProperty('--bot-pick')
+  for (const x of colourEl.children) x.setAttribute('aria-pressed', x === b)
+})
+
+document.getElementById('foot').innerHTML = [
+  'Alt er tegnet i hele masker på 2 px (crispEdges). Form flytter seg bare i hele masker, i trinn; bare lys (gjennomsiktighet) glir mykt.',
+  'Bevegelse bruker bare transform og opacity (og background-position i «Jobber …»-teksten), aldri layout.',
+  'Strikken: glattstrikk (små V-er, en tone mørkere) ved 34 px og i flisen, annenhver rad ved 24 px, ingen ved 20 px. Perlestrikk på puddelens dusker og pinnsvinets pigger.',
+  '«Redusert bevegelse» viser ett stillbilde per tilstand. Siden følger systemets innstilling til du trykker på bryteren; raden «Stillbilde» viser dem alltid.',
+  'Oransje betyr bare «venter på deg», men det er lappen med «!» som bærer det, ikke fargen: lappen er svart i lyst tema og hvit i mørkt, så den skiller seg fra alle botfarger.',
+].map(t => `<li>${t}</li>`).join('')
+
+render()
+</script>
+</body>
+</html>

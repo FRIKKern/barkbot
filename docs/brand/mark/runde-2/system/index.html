@@ -1,0 +1,1048 @@
+<!doctype html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>System og personlighet</title>
+<style>
+@font-face { font-family: Geist; src: url("Geist-var-latin.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+
+/* BarkUI base tokens (barkpark js/packages/barkui, panel/v2/barkui/tokens.css) and Barkbot's own
+   surfaces (app/src/styles/light.css). Light on :root and .th-l, dark on html.dark and .th-d, so a
+   panel can force one theme while the page follows another. */
+:root, .th-l {
+  color-scheme: light;
+  --bg: hsl(0 0% 100%); --fg: hsl(0 0% 3.9%); --muted-fg: hsl(0 0% 41.09%); --card: hsl(0 0% 95.54%);
+  --line: hsl(0 0% 87.75%); --selected: hsl(0 0% 87.5%);
+  --bb-bg: rgb(255 255 255); --bb-rail: rgb(246 246 246); --bb-raised: rgb(240 240 240); --bb-ink: rgb(17 17 17);
+  --bb-ink-54: rgb(17 17 17 / 0.54); --bb-ink-40: rgb(17 17 17 / 0.4); --bb-wash-04: rgb(17 17 17 / 0.04); --bb-wash-08: rgb(17 17 17 / 0.08);
+  --face: rgb(160 160 160);
+  --mk-ink: rgb(17 17 17 / 0.88); --mk-muted: rgb(17 17 17 / 0.5); --mk-off: rgb(17 17 17 / 0.34);
+  --mk-warm: hsl(35 92% 42%); --mk-rose: #e5577a;
+}
+html.dark, .th-d {
+  color-scheme: dark;
+  --bg: hsl(0 0% 3.9%); --fg: hsl(0 0% 95%); --muted-fg: hsl(0 0% 60.37%); --card: hsl(0 0% 8.6%);
+  --line: hsl(0 0% 14%); --selected: hsl(0 0% 18.82%);
+  --bb-bg: rgb(18 18 18); --bb-rail: rgb(14 14 14); --bb-raised: rgb(31 31 31); --bb-ink: rgb(245 245 245);
+  --bb-ink-54: rgb(245 245 245 / 0.54); --bb-ink-40: rgb(245 245 245 / 0.4); --bb-wash-04: rgb(245 245 245 / 0.04); --bb-wash-08: rgb(245 245 245 / 0.08);
+  --face: rgb(108 108 108);
+  --mk-ink: rgb(245 245 245 / 0.92); --mk-muted: rgb(245 245 245 / 0.5); --mk-off: rgb(245 245 245 / 0.32);
+  --mk-warm: hsl(38 94% 56%); --mk-rose: #ef6a8c;
+}
+.th-l, .th-d { background: var(--bg); color: var(--fg); }
+:root {
+  --knit: polygon(0 4px, 2px 4px, 2px 2px, 4px 2px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 2px) calc(100% - 4px), calc(100% - 2px) calc(100% - 2px), calc(100% - 4px) calc(100% - 2px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 4px), 0 calc(100% - 4px));
+  --knit-s: polygon(0 2px, 2px 2px, 2px 0, calc(100% - 2px) 0, calc(100% - 2px) 2px, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 2px calc(100% - 2px), 0 calc(100% - 2px));
+}
+
+/* A bot's colours. JS writes both themes' values on the element (-L / -D); the theme picks one. */
+.bot { --fur: var(--fur-L); --furd: var(--furd-L); --furl: var(--furl-L); --eye: var(--eye-L); --rim: var(--rim-L); --call: var(--call-L); }
+html.dark .bot, html .th-d .bot { --fur: var(--fur-D); --furd: var(--furd-D); --furl: var(--furl-D); --eye: var(--eye-D); --rim: var(--rim-D); --call: var(--call-D); }
+html .th-l .bot { --fur: var(--fur-L); --furd: var(--furd-L); --furl: var(--furl-L); --eye: var(--eye-L); --rim: var(--rim-L); --call: var(--call-L); }
+
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 400 14px/20px Geist, system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
+button, input { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; margin: 0; cursor: pointer; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 24px 16px 64px; }
+h1 { font-size: 28px; line-height: 36px; font-weight: 650; letter-spacing: -0.01em; margin: 0; }
+h2 { font-size: 20px; line-height: 28px; font-weight: 650; margin: 0; }
+h3 { font-size: 13px; line-height: 18px; font-weight: 600; margin: 0; color: var(--muted-fg); }
+p { margin: 0; }
+.lede { color: var(--muted-fg); margin-top: 4px; max-width: 70ch; }
+code, .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; }
+
+/* Controls (round 1 harness) */
+.controls { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin-top: 16px; }
+.ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--muted-fg); }
+.seg { display: inline-flex; background: var(--card); padding: 2px; clip-path: var(--knit); }
+.seg button { padding: 4px 10px; font-size: 13px; line-height: 18px; color: var(--fg); clip-path: var(--knit-s); }
+.seg button[aria-pressed="true"] { background: var(--selected); font-weight: 600; }
+.switch { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--fg); }
+.switch .track { position: relative; width: 32px; height: 18px; background: var(--card); clip-path: var(--knit-s); box-shadow: inset 0 0 0 2px var(--line); }
+.switch .thumb { position: absolute; top: 4px; left: 4px; width: 10px; height: 10px; background: var(--muted-fg); transition: transform 160ms steps(4, end); }
+.switch[aria-checked="true"] .track { background: var(--fg); box-shadow: none; }
+.switch[aria-checked="true"] .thumb { transform: translateX(14px); background: var(--bg); }
+.swatches { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.swatches button { width: 20px; height: 20px; clip-path: var(--knit-s); background: var(--c); box-shadow: inset 0 0 0 2px rgb(0 0 0 / 0.12); }
+.swatches button.own { background: conic-gradient(rgb(161 107 57) 0 25%, rgb(24 132 252) 0 50%, rgb(246 148 18) 0 75%, rgb(20 195 112) 0); }
+.swatches button[aria-pressed="true"] { outline: 2px solid var(--fg); outline-offset: 2px; clip-path: none; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+
+/* Cards */
+.card { background: var(--card); clip-path: var(--knit); padding: 20px; margin-top: 20px; }
+.card-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.tag { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--muted-fg); letter-spacing: 0.04em; }
+.idea { margin-top: 6px; max-width: 76ch; }
+.sub { margin-top: 2px; color: var(--muted-fg); max-width: 76ch; }
+
+/* A knit background drawn by a pseudo element, so nothing that draws outside the mark is clipped. */
+.kn { position: relative; isolation: isolate; }
+.kn::before { content: ""; position: absolute; inset: 0; background: var(--kbg, transparent); clip-path: var(--knit); z-index: -1; }
+
+/* The mark */
+.mk { display: block; overflow: visible; }
+.c-a { fill: var(--fur); } .c-A { fill: var(--rim, var(--fur)); }
+.c-d { fill: var(--furd); } .c-D { fill: var(--rim, var(--furd)); }
+.c-l { fill: var(--furl); } .c-L { fill: var(--rim, var(--furl)); }
+.c-e, .c-n { fill: var(--eye); } .c-h { fill: #fff; } .c-r { fill: var(--mk-rose); }
+.c-i { fill: var(--mk-ink); } .c-m { fill: var(--mk-muted); } .c-o { fill: var(--mk-off); }
+.c-w { fill: var(--call, var(--mk-warm)); } .c-k { fill: var(--surf, var(--bb-bg)); }
+.sil .mk path:not(.c-k) { fill: var(--bb-ink) !important; }
+
+/* Still frames: the toggle, or the system setting until the toggle is pressed. */
+.still .mk g { animation: none !important; }
+.still .mk .fr:not([data-still]) { opacity: 0; }
+.still .mk .mv { transform: var(--st); }
+.still .mk .fx { opacity: var(--so); }
+.still .work-label { animation: none !important; }
+
+/* Surfaces the knockout ring takes its colour from. */
+.s-bg { --surf: var(--bb-bg); }
+.s-rail { --surf: var(--bb-rail); }
+.s-cur { --surf: color-mix(in srgb, var(--bb-ink) 8%, var(--bb-rail)); }
+.s-thumb { --surf: color-mix(in srgb, var(--bb-ink) 4%, var(--bb-bg)); }
+
+/* Rail tiles */
+.rtile { width: 54px; height: 54px; display: grid; place-items: center; --kbg: var(--bb-rail); --surf: var(--bb-rail); }
+.thumb { width: 64px; height: 40px; display: grid; place-items: center; --kbg: var(--bb-wash-04); }
+
+/* «I dag» (barkbot app/src/styles/rail.css, transcript.css), for comparison */
+.today-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 12px; }
+.today-cell { background: var(--bb-bg); clip-path: var(--knit); display: flex; align-items: center; justify-content: center; gap: 14px; height: 76px; }
+.today-face { display: block; background: var(--face); border-radius: 22%; transform: rotate(-14deg); }
+.today-dot { position: absolute; left: 35px; top: 11px; width: 8px; height: 8px; border-radius: 9999px; background: rgb(246 148 18); box-shadow: 0 0 0 1.5px var(--bb-rail); }
+.today-tile { position: relative; width: 54px; height: 54px; display: grid; place-items: center; background: var(--bb-rail); clip-path: var(--knit); }
+.work-squash, .work-tilt { display: block; width: 20px; height: 20px; }
+.work-tilt { background: var(--face); border-radius: 22%; }
+.work-squash { animation: squash 3.8s cubic-bezier(0.22, 1, 0.36, 1) 0.67s infinite; }
+.work-tilt { animation: tilt 3.8s cubic-bezier(0.65, 0, 0.35, 1) 0.67s infinite; }
+@keyframes squash { 0% { transform: scale(1); } 10.5% { transform: scale(0.33); } 25%, 100% { transform: scale(1); } }
+@keyframes tilt { 0%, 50% { transform: rotate(0); } 57.9%, 63.2% { transform: rotate(-15deg); } 72.4%, 100% { transform: rotate(0); } }
+.still .work-squash, .still .work-tilt { animation: none; }
+.today-icon { width: 16px; height: 16px; fill: none; stroke: var(--bb-ink-54); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.today-cap { font-size: 12px; color: var(--muted-fg); margin-top: 4px; }
+
+/* The rail section: the same eight bots in light and dark */
+.rails { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+.rail-panel { clip-path: var(--knit); display: grid; grid-template-columns: 88px minmax(0, 1fr); background: var(--bb-bg); color: var(--bb-ink); }
+.rail-col { background: var(--bb-rail); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 0 16px; }
+.rail-labels { display: flex; flex-direction: column; gap: 8px; padding: 18px 14px 16px; min-width: 0; }
+.rail-label { height: 54px; display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+.rail-label b { font-weight: 600; font-size: 13px; line-height: 18px; }
+.rail-label span { font-size: 12px; line-height: 16px; color: var(--bb-ink-54); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rail-title { grid-column: 1 / -1; font-size: 12px; font-weight: 600; letter-spacing: .04em; color: var(--bb-ink-54); padding: 10px 14px 0; background: var(--bb-bg); }
+
+/* The mini mock: rail, conversation, Details */
+.mock { display: grid; grid-template-columns: 88px minmax(0, 1fr) 248px; background: var(--bb-bg); color: var(--bb-ink); clip-path: var(--knit); min-height: 288px; font-size: 13px; line-height: 18px; margin-top: 16px; }
+.m-rail { background: var(--bb-rail); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 0 16px; }
+.m-tile { --kbg: transparent; }
+.m-tile[aria-current="true"] { --kbg: var(--bb-wash-08); --surf: color-mix(in srgb, var(--bb-ink) 8%, var(--bb-rail)); }
+.m-tile:hover { --kbg: var(--bb-wash-04); }
+.m-main { display: flex; flex-direction: column; min-width: 0; --surf: var(--bb-bg); }
+.m-head { height: 48px; display: flex; align-items: center; gap: 10px; padding: 0 16px; font-weight: 600; border-bottom: 1px solid var(--bb-wash-08); }
+.m-convo { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.bubble { align-self: flex-end; max-width: 80%; padding: 8px 12px; background: var(--bb-wash-08); clip-path: var(--knit); }
+.bubble.bot { align-self: flex-start; background: var(--bb-wash-04); }
+.working { min-height: 35px; display: flex; align-items: center; gap: 14px; padding-left: 12px; }
+.work-label { font-size: 15px; line-height: 22px; white-space: nowrap;
+  background: linear-gradient(90deg, var(--bb-ink-40) 0%, var(--bb-ink-40) 25%, var(--bb-ink) 60%, var(--bb-ink-40) 75%, var(--bb-ink-40) 100%) 0 0 / 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 2.2s steps(60) infinite; }
+.work-label.plain { background: none; color: var(--bb-ink-54); animation: none; white-space: normal; }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.m-details { border-left: 1px solid var(--bb-wash-08); padding: 16px 12px; --surf: var(--bb-bg); }
+.m-details h4 { margin: 0 0 6px 8px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--bb-ink-54); }
+.computer { width: 100%; height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 8px; text-align: left; --kbg: transparent; }
+.computer:hover { --kbg: var(--bb-wash-04); }
+.computer-state { display: block; font-size: 12px; line-height: 16px; color: var(--bb-ink-54); }
+.m-note { margin: 10px 8px 0; font-size: 12px; line-height: 16px; color: var(--bb-ink-54); }
+
+/* Mapping */
+.buckets { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 4px; margin-top: 12px; }
+.bk { background: var(--bb-bg); clip-path: var(--knit); display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 0 6px; --surf: var(--bb-bg); }
+.bk small { font-size: 11px; line-height: 14px; color: var(--muted-fg); }
+.bk.dog small { color: var(--fg); font-weight: 600; }
+.twocol { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 28px; margin-top: 14px; }
+.twocol h3 { color: var(--fg); margin-bottom: 4px; }
+.twocol p, .twocol li { color: var(--muted-fg); }
+.twocol ol, .twocol ul { margin: 4px 0 0; padding-left: 18px; }
+.twocol li { margin-top: 3px; }
+table.assign { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 13px; }
+table.assign th { text-align: left; font-weight: 600; color: var(--muted-fg); font-size: 12px; padding: 4px 8px; }
+table.assign td { padding: 6px 8px; border-top: 1px solid var(--line); vertical-align: middle; }
+table.assign td.m { width: 30px; }
+.moved { color: var(--fg); font-weight: 600; }
+.try { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 16px; }
+.try input { width: 300px; max-width: 100%; padding: 7px 10px; background: var(--bg); border: 0; box-shadow: inset 0 0 0 2px var(--line); clip-path: var(--knit-s); }
+.try-out { display: flex; align-items: center; gap: 12px; min-height: 54px; }
+.try-out .rtile { background: none; }
+.colours { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+.colour-strip { clip-path: var(--knit); background: var(--bb-rail); padding: 14px 10px 8px; --surf: var(--bb-rail); }
+.colour-strip .row { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 4px 2px; justify-items: center; }
+.colour-strip .sw { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 46px; }
+.colour-strip .sw small { font-size: 10px; line-height: 12px; color: var(--bb-ink-54); white-space: nowrap; }
+.colour-strip .cap { font-size: 12px; font-weight: 600; color: var(--bb-ink-54); margin-bottom: 8px; }
+
+/* The set: states across, four sizes in each cell */
+.set { margin-top: 14px; display: grid; grid-template-columns: 170px repeat(4, minmax(0, 1fr)); gap: 6px; }
+.set .colhead { font-size: 13px; line-height: 18px; font-weight: 600; padding: 0 2px 2px; }
+.set .who { display: flex; flex-direction: column; justify-content: center; padding-right: 8px; }
+.set .who b { font-size: 14px; font-weight: 650; }
+.set .who small { font-size: 12px; line-height: 16px; color: var(--muted-fg); }
+.set .who .grp { font-size: 11px; letter-spacing: .04em; font-weight: 600; color: var(--muted-fg); }
+.scell { background: var(--bb-bg); clip-path: none; display: flex; align-items: center; justify-content: space-around; gap: 4px; padding: 16px 6px 8px; --kbg: var(--bb-bg); --surf: var(--bb-bg); min-height: 84px; }
+.scell .rtile { flex: none; }
+.scell .sz { display: grid; place-items: center; flex: none; }
+.set-legend { margin-top: 8px; font-size: 12px; color: var(--muted-fg); }
+
+/* Amber */
+.amber { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+.amber-panel { clip-path: var(--knit); background: var(--bb-bg); color: var(--bb-ink); padding: 12px; --surf: var(--bb-rail); }
+.amber-panel .cap { font-size: 12px; font-weight: 600; color: var(--bb-ink-54); }
+.amber-row { display: grid; grid-template-columns: 74px repeat(10, minmax(0, 1fr)); align-items: center; margin-top: 4px; background: var(--bb-rail); clip-path: var(--knit); padding: 12px 4px 2px; }
+.amber-row > span { font-size: 12px; line-height: 14px; color: var(--bb-ink-54); padding-left: 6px; }
+.amber-row .a20 { display: grid; place-items: center; padding: 6px 0 4px; }
+.amber-row .rtile { width: 100%; max-width: 54px; height: 50px; justify-self: center; }
+.amber-row.bad { outline: 0; }
+.amber-row.bad > span { color: var(--bb-ink); }
+
+.sil-row { display: flex; flex-wrap: wrap; gap: 14px 22px; margin-top: 12px; padding: 18px 16px 14px; background: var(--bb-bg); clip-path: var(--knit); --surf: var(--bb-bg); }
+.sil-row figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.sil-row figcaption { font-size: 11px; color: var(--muted-fg); }
+
+.verdict { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 12px; }
+.verdict h3 { color: var(--fg); }
+.verdict p { margin-top: 4px; color: var(--muted-fg); }
+
+.foot { margin-top: 28px; color: var(--muted-fg); font-size: 13px; max-width: 86ch; }
+.foot li { margin-top: 4px; }
+
+@media (max-width: 1100px) {
+  .set { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .set .corner { display: none; }
+  .set .who { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; margin-top: 8px; }
+  .scell { flex-wrap: wrap; justify-content: center; gap: 10px 8px; }
+}
+@media (max-width: 860px) {
+  .mock { grid-template-columns: 88px minmax(0, 1fr); }
+  .m-details { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--bb-wash-08); }
+  .rails, .amber, .twocol, .colours, .verdict { grid-template-columns: 1fr; }
+  .buckets { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .amber-row { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .amber-row > span { grid-column: 1 / -1; padding-bottom: 4px; }
+}
+@media (max-width: 600px) {
+  .card { padding: 16px 12px; }
+  .set { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .set .colhead { display: none; }
+  .scell::after { content: attr(data-label); width: 100%; text-align: center; font-size: 11px; line-height: 14px; color: var(--muted-fg); }
+  .today-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .colour-strip .sw { width: 40px; }
+  table.assign .hide-s { display: none; }
+}
+
+/* Film mode (#film): only the working and waiting grids, for the short recording. */
+.film .wrap > *:not(#film) { display: none; }
+#film { display: none; }
+.film #film { display: block; }
+.film-grid { display: grid; grid-template-columns: 96px repeat(10, 56px); gap: 6px 4px; align-items: center; }
+.film-grid .lbl { font-size: 13px; font-weight: 600; color: var(--muted-fg); }
+.film-grid .rtile { --kbg: var(--bb-rail); }
+.film-grid .nm { font-size: 11px; text-align: center; color: var(--muted-fg); }
+</style>
+<style id="kf"></style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>System og personlighet</h1>
+    <p class="lede">Hver bot får sitt eget dyr, valgt fra bot-id-en. Det samme dyret hver gang, på hver maskin, uten at noen velger. Kjernen er hunder (dette er hundeparken), med fire gjester fra skogen, havet og krypet. Botfargen blir pelsen. Hodet er tegnet i hele masker på 2 px, slik som merket i retning A.</p>
+    <div class="controls">
+      <div class="ctl">Tema
+        <div class="seg" id="theme" role="group" aria-label="Tema">
+          <button data-v="system" aria-pressed="true">System</button><button data-v="light" aria-pressed="false">Lys</button><button data-v="dark" aria-pressed="false">Mørk</button>
+        </div>
+      </div>
+      <button class="switch" id="still" role="switch" aria-checked="false"><span class="track"><span class="thumb"></span></span>Redusert bevegelse</button>
+      <div class="ctl">Botfarge <div class="swatches" id="colour"></div></div>
+    </div>
+  </header>
+  <main id="main"></main>
+  <ul class="foot" id="foot"></ul>
+  <section id="film"></section>
+</div>
+<script>
+'use strict'
+// =============================================================================================
+// Stitch grid. Every shape is whole 2 px stitches (BarkUI glyphs.mjs: crispEdges). Shapes move only
+// in whole stitches, stepped; only light (opacity) moves smoothly.
+// =============================================================================================
+const CELL = 2
+const G = () => new Map()
+const key = (x, y) => x + ',' + y
+const put = (g, x, y, k) => g.set(key(x, y), [x, y, k])
+const bmp = (g, rows, x, y, k) => rows.forEach((r, j) => [...r].forEach((c, i) => { if (c === '#') put(g, x + i, y + j, k) }))
+const merge = (...gs) => { const m = G(); for (const g of gs) for (const [kk, v] of g) m.set(kk, v); return m }
+const shift = (g, dx, dy) => { const m = G(); for (const [, [x, y, k]] of g) put(m, x + dx, y + dy, k); return m }
+
+// A part: rows of legend letters at an origin. Legend: a fur, d dark fur, l light fur, E eye on fur,
+// F eye on light fur, n nose / beak (eye ink), r rose (tongue, ball). '.' is empty.
+const P = (rows, ox = 0, oy = 0, more = {}) => ({rows, o: [ox, oy], ...more})
+const mirrorPart = (p, M) => ({...p, rows: p.rows.map(r => [...r].reverse().join('')), o: [M - p.o[0] - p.rows[0].length, p.o[1]], side: 1})
+function pair(parts, name, p, M) { parts[name + 'L'] = {...p, side: -1}; parts[name + 'R'] = mirrorPart(p, M) }
+const UNDER = {E: 'a', F: 'l', G: 'd'}
+function stamp(g, rows, ox, oy) {
+  rows.forEach((r, j) => [...r].forEach((c, i) => { if (c !== '.') put(g, ox + i, oy + j, c) }))
+}
+
+// Named variants of a part: shifts in whole stitches. 'out' moves away from the face's centre.
+function variant(part, v) {
+  if (v && typeof v === 'object') return v
+  const s = part.side || 0
+  return ({rest: {}, up: {dy: -1}, up2: {dy: -2}, up3: {dy: -3}, up4: {dy: -4}, down: {dy: 1}, out: {dx: s}, in: {dx: -s}, outup: {dx: s, dy: -1}, L: {dx: -1}, R: {dx: 1}})[v] || {}
+}
+
+// Eyes: find each eye (a connected group of E/F/G), then draw it in a mode.
+function eyeClusters(g) {
+  const seen = new Set(), out = []
+  for (const [kk, [x, y, c]] of g) {
+    if (!UNDER[c] || seen.has(kk)) continue
+    const cl = [], st = [[x, y]]; seen.add(kk)
+    while (st.length) {
+      const [cx, cy] = st.pop(); cl.push([cx, cy, g.get(key(cx, cy))[2]])
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const k2 = key(cx + dx, cy + dy), v = g.get(k2)
+        if (v && UNDER[v[2]] && !seen.has(k2)) { seen.add(k2); st.push([cx + dx, cy + dy]) }
+      }
+    }
+    out.push(cl)
+  }
+  return out
+}
+function eyes(g, mode, look, M) {
+  const isUnder = (x, y, u) => { const v = g.get(key(x, y)); return v && (v[2] === u) }
+  for (const cl of eyeClusters(g)) {
+    const u = UNDER[cl[0][2]]
+    for (const [x, y] of cl) put(g, x, y, u)
+    let cells = cl.map(([x, y]) => [x, y])
+    const [lx, ly] = look || [0, 0]
+    if ((lx || ly) && cells.every(([x, y]) => isUnder(x + lx, y + ly, u) || cells.some(([a, b]) => a === x + lx && b === y + ly))) cells = cells.map(([x, y]) => [x + lx, y + ly])
+    const xs = cells.map(c => c[0]), ys = cells.map(c => c[1])
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), w = x1 - x0 + 1
+    const outward = (x0 + x1) / 2 < (M - 1) / 2 ? -1 : 1
+    if (mode === 'open') for (const [x, y] of cells) put(g, x, y, 'e')
+    if (mode === 'wide') {
+      for (const [x, y] of cells) put(g, x, y, 'e')
+      for (let x = x0; x <= x1; x++) if (isUnder(x, y0 - 1, u)) put(g, x, y0 - 1, 'e')
+      if (w >= 2) put(g, outward < 0 ? x0 : x0, g.has(key(x0, y0 - 1)) && g.get(key(x0, y0 - 1))[2] === 'e' ? y0 - 1 : y0, 'h')
+    }
+    if (mode === 'closed' || mode === 'blink') {
+      for (let x = x0; x <= x1; x++) put(g, x, y1, 'e')
+      if (w === 1) { const ox = outward < 0 ? x0 - 1 : x1 + 1; if (isUnder(ox, y1, u)) put(g, ox, y1, 'e') }
+    }
+    if (mode === 'happy') { // ^ ^ : an arch, for a pleased squint
+      for (let x = x0; x <= x1; x++) put(g, x, y0, 'e')
+      for (const x of [x0 - 1, x1 + 1]) if (isUnder(x, y0 + 1, u)) put(g, x, y0 + 1, 'e')
+    }
+  }
+  return g
+}
+
+// A full pose: base + parts (each part in a variant, or hidden) + eyes in a mode.
+function compose(m, spec = {}) {
+  const g = G(); stamp(g, m.base, 0, 0)
+  for (const [name, part] of Object.entries(m.parts)) {
+    let v = spec.p && name in spec.p ? spec.p[name] : (part.hidden ? null : 'rest')
+    if (v == null || v === false) continue
+    const s = variant(part, v), rows = (s.rows) || (part.alt && part.alt[v]) || part.rows
+    stamp(g, rows, part.o[0] + (s.dx || 0), part.o[1] + (s.dy || 0))
+  }
+  return eyes(g, spec.e || 'open', spec.k, m.M)
+}
+// The silhouette, dithered: away.
+function ghost(g) {
+  const m = G()
+  for (const [, [x, y]] of g) {
+    const edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !g.has(key(x + dx, y + dy)))
+    if (edge || (x + y) % 2 === 0) put(m, x, y, 'o')
+  }
+  return m
+}
+
+// SVG: runs of stitches per row and colour. Fur on the silhouette's edge gets its own class, so a
+// very light or very dark bot can take a contrasting rim (see botVars).
+function paths(g, ox, oy) {
+  const by = {}, rows = {}
+  for (const [, [x, y, k]] of g) {
+    let c = k
+    if ('adl'.includes(k) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !g.has(key(x + dx, y + dy)))) c = k.toUpperCase()
+    ;((rows[c] ||= {})[y] ||= []).push(x)
+  }
+  for (const [c, ys] of Object.entries(rows)) {
+    let d = ''
+    for (const [y, xs] of Object.entries(ys)) {
+      xs.sort((a, b) => a - b)
+      for (let i = 0; i < xs.length;) {
+        let j = i; while (j + 1 < xs.length && xs[j + 1] === xs[j] + 1) j++
+        d += `M${xs[i] * CELL + ox} ${+y * CELL + oy}h${(j - i + 1) * CELL}v${CELL}h-${(j - i + 1) * CELL}z`
+        i = j + 1
+      }
+    }
+    by[c] = d
+  }
+  // Knockout first, then fur, then details on top.
+  const order = 'kAaDdLlenrhimow'
+  return Object.entries(by).sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([c, d]) => `<path class="c-${c}" d="${d}"/>`).join('')
+}
+
+const KF = new Map()
+const kf = body => { if (!KF.has(body)) KF.set(body, 'k' + KF.size); return KF.get(body) }
+const pc = x => +(x * 100).toFixed(3) + '%'
+// A track: frames (a flipbook, swapped by opacity), a timeline seq of [frame, seconds, dy, dx] in whole
+// stitches (stepped), an optional smooth light (fx, opacity only), and what the still frame shows.
+function trackHTML(tr, ox, oy, phase = 0) {
+  const seq = tr.seq || [[0, 1]]
+  const T = +seq.reduce((s, x) => s + x[1], 0).toFixed(3)
+  const delay = `-${((tr.delay || 0) + phase * T).toFixed(3)}s`
+  const tf = s => `translate(${(s[3] || 0) * CELL}px,${(s[2] || 0) * CELL}px)`
+  const si = tr.still ?? 0
+  let mv = `--st:${tf(seq[si])};`
+  if (seq.length > 1 && seq.some(s => s[2] || s[3])) {
+    let acc = 0, b = ''
+    for (const s of seq) { b += `${pc(acc / T)}{transform:${tf(s)}}`; acc += s[1] }
+    b += `100%{transform:${tf(seq[0])}}`
+    mv += `animation:${kf(b)} ${T}s step-end ${delay} infinite;`
+  }
+  let inner = ''
+  tr.frames.forEach((g, i) => {
+    let st = ''
+    if (tr.frames.length > 1) {
+      let acc = 0, b = ''
+      for (const s of seq) { b += `${pc(acc / T)}{opacity:${s[0] === i ? 1 : 0}}`; acc += s[1] }
+      b += `100%{opacity:${seq[0][0] === i ? 1 : 0}}`
+      st = ` style="animation:${kf(b)} ${T}s step-end ${delay} infinite"`
+    }
+    inner += `<g class="fr"${i === seq[si][0] ? ' data-still' : ''}${st}>${paths(g, ox, oy)}</g>`
+  })
+  const fx = tr.fx ? `animation:${kf(tr.fx[0])} ${tr.fx[1]}s ease-in-out -${((tr.fxDelay || 0) + phase * tr.fx[1]).toFixed(3)}s infinite;` : ''
+  return `<g class="fx" style="--so:${tr.so ?? 1};${fx}"><g class="mv" style="${mv}">${inner}</g></g>`
+}
+
+// =============================================================================================
+// The set: six dog breeds and four guests. Each animal is drawn twice by hand: 16 stitches (the
+// 34 px rail avatar and the 64 x 40 Computer tile) and 10 stitches (20 px transcript mark, and the
+// 24 px header avatar with 2 px of air).
+// =============================================================================================
+function master(M, base, parts = {}) { return {M, base, parts} }
+function mk16(fn) { const parts = {}; const base = fn(parts, 16); return master(16, base, parts) }
+function mk10(fn) { const parts = {}; const base = fn(parts, 10); return master(10, base, parts) }
+
+const ANIMALS = {}
+function animal(key, o) { ANIMALS[key] = {key, ...o} }
+
+// ---- Beagle: long ears hang past the jaw. Works at a trot: ears flap, tongue out.
+animal('beagle', {name: 'Beagle', group: 'Hund', dog: true, colour: 'brown',
+  motion: 'Trav: ørene flagrer, tunga ute. Sover med ørene ned, spisser dem når den venter.',
+  m16: mk16((p, M) => {
+    pair(p, 'ear', P(['..dd', '.ddd', 'dddd', 'ddd.', 'ddd.', 'ddd.', 'ddd.', '.dd.', '.d..'], 0, 3), M)
+    p.tongue = P(['rr', 'rr'], 7, 12, {hidden: true})
+    return ['................', '................', '.....aaaaaa.....', '....aaaaaaaa....', '...aaaaaaaaaa...', '...aaaaaaaaaa...', '...aaEEaaEEaa...', '...aaEEaaEEaa...', '...aaaallaaaa...', '...aaallllaaa...', '....allnnlla....', '....llllllll....', '.....llllll.....', '................', '................', '................']
+  }),
+  m10: mk10((p, M) => {
+    pair(p, 'ear', P(['.d', 'dd', 'dd', 'dd', 'dd', 'dd', '.d'], 0, 2), M)
+    p.tongue = P(['rr'], 4, 9, {hidden: true})
+    return ['..........', '..........', '..aaaaaa..', '..aaaaaa..', '..aEaaEa..', '..aEaaEa..', '..aallaa..', '...lnnl...', '...llll...', '..........']
+  }),
+  perk: {earL: 'up', earR: 'up', tongue: 'rest'},
+  work: () => {
+    const t = {tongue: 'rest'}
+    const fr = [{k: [1, 0], p: t}, {k: [1, 0], p: {...t, earL: 'up'}}, {k: [1, 0], p: {...t, earR: 'up'}}, {e: 'blink', p: t}, {k: [-1, 0], p: t}]
+    const trot = [[1, .13, -1], [0, .12], [2, .13, -1], [0, .12]]
+    return {frames: fr, seq: [...trot, ...trot, ...trot, [0, .3], [3, .1], [4, .55], [0, .2]], still: 1}
+  },
+})
+
+// ---- Schæfer: tall upright ears, a long dark muzzle. Works on guard: looks left and right, an ear twitches.
+animal('schaefer', {name: 'Schæfer', group: 'Hund', dog: true, colour: 'black',
+  motion: 'Vakt: ser til siden, ett øre dreier, peser. Legger ørene bakover når den sover.',
+  m16: mk16((p, M) => {
+    pair(p, 'ear', P(['d..', 'dd.', 'dld', 'dld'], 3, 0), M)
+    p.tongue = P(['rr'], 7, 14, {hidden: true})
+    return ['................', '................', '................', '................', '...aaaaaaaaaa...', '..aaaaaaaaaaaa..', '..aaEEaaaaEEaa..', '..aaEEaaaaEEaa..', '..aaaaaddaaaaa..', '...aaaddddaaa...', '....adddddda....', '.....dddddd.....', '.....ddnndd.....', '......dddd......', '................', '................']
+  }),
+  m10: mk10((p, M) => {
+    pair(p, 'ear', P(['d.', 'dd', 'dl'], 1, 0), M)
+    p.tongue = P(['r'], 5, 9, {hidden: true})
+    return ['..........', '..........', '..........', '.aaaaaaaa.', '.aEaaaaEa.', '.aEaaaaEa.', '..aaddaa..', '...dddd...', '....nn....', '..........']
+  }),
+  sleepP: {earL: 'down', earR: 'down'},
+  perk: {tongue: 'rest'},
+  work: () => {
+    const t = {tongue: 'rest'}
+    const fr = [{p: t}, {k: [-1, 0], p: t}, {k: [-1, 0], p: {...t, earL: 'out'}}, {k: [1, 0], p: t}, {k: [1, 0], p: {...t, earR: 'out'}}, {e: 'blink', p: t}]
+    return {frames: fr, seq: [[0, .35], [1, .45], [2, .14], [1, .16], [2, .14], [1, .3], [0, .2], [3, .45], [4, .14], [3, .16], [4, .14], [3, .3], [0, .25], [5, .1], [0, .25], [0, .12, -1], [0, .2]], still: 2}
+  },
+})
+
+// ---- Corgi: huge ears splayed to the corners, a white blaze. Works in happy hops.
+animal('corgi', {name: 'Corgi', group: 'Hund', dog: true, colour: 'orange',
+  motion: 'Glade hopp: to små sprett, ørene vipper ut i lufta, tunga ute.',
+  m16: mk16((p, M) => {
+    pair(p, 'ear', P(['d.....', 'dd....', 'dld...', 'dlld..', '.dlld.', '..ddd.'], 0, 0), M)
+    p.tongue = P(['rr', 'rr'], 7, 13, {hidden: true})
+    return ['................', '................', '................', '................', '....aaaaaaaa....', '...aaaaaaaaaa...', '..aaaaallaaaaa..', '..aaEEallaEEaa..', '..aaEEallaEEaa..', '..aaaallllaaaa..', '...alllllllla...', '....llllllll....', '.....llnnll.....', '......llll......', '................', '................']
+  }),
+  m10: mk10((p, M) => {
+    pair(p, 'ear', P(['d...', 'dd..', 'dld.', '.dd.'], 0, 0), M)
+    p.tongue = P(['r'], 4, 9, {hidden: true})
+    return ['..........', '..........', '...aaaa...', '..aallaa..', '.aEallaEa.', '.aEallaEa.', '..alllla..', '...lnnl...', '....ll....', '..........']
+  }),
+  perk: {tongue: 'rest'},
+  work: () => {
+    const t = {tongue: 'rest'}, o = {...t, earL: 'out', earR: 'out'}
+    const fr = [{p: t}, {p: o}, {e: 'happy', p: t}, {e: 'blink', p: t}, {k: [1, 0], p: t}]
+    return {frames: fr, seq: [[0, .22], [1, .1, -1], [1, .12, -2], [1, .1, -1], [0, .14], [1, .1, -1], [1, .12, -2], [1, .1, -1], [2, .4], [0, .3], [4, .4], [3, .1], [0, .2]], still: 6}
+  },
+})
+
+// ---- Puddel: a pompom on top and fluffy ears. Works with a prancing bounce; the pompom lags behind.
+animal('puddel', {name: 'Puddel', group: 'Hund', dog: true, colour: 'gray',
+  motion: 'Spretter i takt; dusken henger etter og slår over.',
+  m16: mk16((p, M) => {
+    p.pom = P(['.aaaaaa.', 'aalaalaa', 'aaaaaaaa', '.aaaaaa.'], 4, 0)
+    pair(p, 'ear', P(['.aa', 'aaa', 'ala', 'aaa', 'aaa', 'ala', 'aaa', '.a.'], 0, 4), M)
+    return ['................', '................', '................', '................', '.....aaaaaa.....', '....aaaaaaaa....', '....aEEaaEEa....', '....aEEaaEEa....', '....aaaaaaaa....', '.....aaaaaa.....', '......alla......', '......lnnl......', '.......ll.......', '................', '................', '................']
+  }),
+  m10: mk10((p, M) => {
+    p.pom = P(['.aa.', 'aaaa', '.aa.'], 3, 0)
+    pair(p, 'ear', P(['.a', 'aa', 'al', 'aa', '.a'], 0, 3), M)
+    return ['..........', '..........', '..........', '...aaaa...', '..aEaaEa..', '..aEaaEa..', '...aaaa...', '...lnnl...', '....ll....', '..........']
+  }),
+  perk: {earL: 'up', earR: 'up'},
+  work: () => {
+    const fr = [{}, {p: {pom: 'down', earL: 'down', earR: 'down'}}, {p: {pom: 'up'}}, {k: [1, 0]}, {k: [1, 0], p: {pom: 'down', earL: 'down', earR: 'down'}}, {k: [1, 0], p: {pom: 'up'}}, {e: 'blink'}]
+    const b = [[0, .14], [1, .13, -1], [2, .13], [0, .14], [1, .13, -1], [2, .13]]
+    const c = [[3, .14], [4, .13, -1], [5, .13], [3, .14], [4, .13, -1], [5, .13]]
+    return {frames: fr, seq: [...b, ...c, [0, .3], [6, .1], [0, .3]], still: 1}
+  },
+})
+
+// ---- Mops: a wide flat face, a dark mask, little folded ears. Works with tongue bleps and goggle eyes.
+animal('mops', {name: 'Mops', group: 'Hund', dog: true, colour: 'yellow',
+  motion: 'Tunga inn og ut, store øyne som flakker. Et lite snøft-hopp.',
+  m16: mk16((p, M) => {
+    pair(p, 'ear', P(['ddd.', 'dddd', '.dd.'], 0, 3), M)
+    p.tongue = P(['rr', 'rr'], 7, 12, {hidden: true})
+    return ['................', '................', '................', '....aaaaaaaa....', '..aaaaaaaaaaaa..', '.aaaaadaadaaaaa.', '.aaaaaaddaaaaaa.', '.aaEEaaaaaaEEaa.', '.aaEEaaaaaaEEaa.', '.aaaaaddddaaaaa.', '.aaaaddnnddaaaa.', '..aaaddddddaaa..', '...aaaddddaaa...', '.....aaaaaa.....', '................', '................']
+  }),
+  m10: mk10((p, M) => {
+    pair(p, 'ear', P(['dd.', 'ddd'], 0, 1), M)
+    p.tongue = P(['r'], 5, 8, {hidden: true})
+    return ['..........', '..........', '..aaaaaa..', '.aaaddaaa.', '.aEaaaaEa.', '.aEaddaEa.', '.aadnndaa.', '..adddda..', '...aaaa...', '..........']
+  }),
+  perk: {tongue: 'rest'},
+  work: () => {
+    const t = {tongue: 'rest'}
+    const fr = [{p: t}, {}, {k: [-1, 0], p: t}, {k: [1, 0], p: t}, {e: 'blink'}]
+    return {frames: fr, seq: [[0, .28], [1, .16], [0, .28], [1, .16], [2, .42], [3, .42], [0, .16], [0, .1, -1], [0, .14], [4, .1], [1, .3]], still: 2}
+  },
+})
+
+// ---- Schnauzer: a square head, a big beard, bushy brows. Works thinking: brows waggle, head nods.
+animal('schnauzer', {name: 'Schnauzer', group: 'Hund', dog: true, colour: 'cyan',
+  motion: 'Tenker: øyebrynene vrikker, hodet nikker mens den leser.',
+  m16: mk16((p, M) => {
+    pair(p, 'ear', P(['dddd', '.ddd', '..dd'], 1, 1), M)
+    pair(p, 'brow', P(['lll'], 3, 5), M)
+    return ['................', '................', '...aaaaaaaaaa...', '..aaaaaaaaaaaa..', '..aaaaaaaaaaaa..', '..aaaaaaaaaaaa..', '..aaEEaaaaEEaa..', '..aaEEaaaaEEaa..', '..aaaaannaaaaa..', '..aallllllllaa..', '..llllllllllll..', '..llllllllllll..', '...llllllllll...', '....llllllll....', '................', '................']
+  }),
+  m10: mk10((p, M) => {
+    pair(p, 'ear', P(['ddd', '.dd'], 0, 1), M)
+    pair(p, 'brow', P(['ll'], 2, 3), M)
+    return ['..........', '..aaaaaa..', '.aaaaaaaa.', '.aaaaaaaa.', '.aEaaaaEa.', '.aaannaaa.', '.llllllll.', '.llllllll.', '..llllll..', '..........']
+  }),
+  perk: {browL: 'up', browR: 'up'},
+  work: () => {
+    const up = {browL: 'up', browR: 'up'}
+    const fr = [{}, {p: up}, {p: {browL: 'up'}}, {p: {browR: 'up'}}, {k: [1, 0]}, {k: [-1, 0]}, {e: 'blink'}]
+    return {frames: fr, seq: [[0, .3], [1, .18], [0, .14], [2, .16], [3, .16], [2, .16], [0, .3], [4, .3, 1], [4, .26], [5, .3, 1], [5, .26], [6, .1], [0, .2]], still: 2}
+  },
+})
+
+// ---- Ugle (skog): ear tufts, two face discs, a beak. Works the way an owl does: it turns its head
+// right round, through the back of its head, and comes back from the other side.
+animal('ugle', {name: 'Ugle', group: 'Skog', colour: 'violet',
+  motion: 'Snur hodet: til høyre, rundt (bakhodet), inn fra venstre. Blunker sakte.',
+  m16: mk16((p, M) => {
+    pair(p, 'tuft', P(['d..', 'dd.', '.dd'], 1, 0), M)
+    p.face = P(['.llll..llll.', 'llFFllllFFll', 'llFFllllFFll', '.llllnnllll.', '..ll.nn.ll..'], 2, 4)
+    return ['................', '................', '..aaaaaaaaaaaa..', '.aaaaaaaaaaaaaa.', '.aaaaaaaaaaaaaa.', '.aaaaaaaaaaaaaa.', '.aaaaaaaaaaaaaa.', '.aaaaaaaaaaaaaa.', '.aaaaaaaaaaaaaa.', '.aaaaaaaaaaaaaa.', '.aadaadaadaadaa.', '.aaaaaaaaaaaaaa.', '..aadaadaadaa...', '...aaaaaaaaaa...', '....dd....dd....', '................']
+  }),
+  m10: mk10((p, M) => {
+    pair(p, 'tuft', P(['d.', 'dd'], 1, 0), M)
+    p.face = P(['.ll..ll.', 'lFl..lFl', 'lFl..lFl', '.llnnll.'], 1, 3)
+    return ['..........', '..........', '..aaaaaa..', '.aaaaaaaa.', '.aaaaaaaa.', '.aaaaaaaa.', '.aaaaaaaa.', '.adaadada.', '..aaaaaa..', '..d....d..']
+  }),
+  sleepP: {tuftL: 'down', tuftR: 'down'},
+  work: (M) => {
+    const f = d => ({p: {face: d}})
+    // 16: the whole face slides a stitch; 10: only the eyes look (the face is as wide as the head).
+    const fr = M === 16
+      ? [f('rest'), f('R'), f(null), f('L'), {e: 'blink'}]
+      : [{}, {k: [1, 0]}, f(null), {k: [-1, 0]}, {e: 'blink'}]
+    return {frames: fr, seq: [[0, .6], [1, .55], [2, .32], [3, .55], [0, .45], [4, .12], [0, .5]], still: 1}
+  },
+})
+
+// ---- Sel (hav): a smooth dome, whiskers, flippers. Works balancing a ball on its nose; eyes follow it.
+animal('sel', {name: 'Sel', group: 'Hav', colour: 'blue',
+  motion: 'Balanserer en ball; øynene følger den opp og ned. Klapper med luffene når den venter.',
+  m16: mk16((p, M) => {
+    p.ball = P(['.rr.', 'rrrr', 'rrrr', '.rr.'], 6, -2, {hidden: true})
+    pair(p, 'flip', P(['.dd', 'dd.'], 0, 13), M)
+    return ['................', '................', '......aaaa......', '....aaaaaaaa....', '...aaaaaaaaaa...', '...aaaaaaaaaa...', '..aaEEaaaaEEaa..', '..aaEEaaaaEEaa..', '..aaaaaaaaaaaa..', '.aaaaalnnlaaaaa.', 'd.aaallllllaaa.d', '.d.aaallllaaa.d.', '...aaaaaaaaaa...', '..aaaaaaaaaaaa..', '................', '................']
+  }),
+  m10: mk10((p, M) => {
+    p.ball = P(['rr', 'rr'], 4, -1, {hidden: true})
+    pair(p, 'flip', P(['dd'], 0, 8), M)
+    return ['..........', '...aaaa...', '..aaaaaa..', '.aaEaaEaa.', '.aaEaaEaa.', '.aaannaaa.', 'd.alllla.d', '..aaaaaa..', '..aaaaaa..', '..........']
+  }),
+  perk: {flipL: 'up', flipR: 'up'},
+  work: () => {
+    const b = v => ({k: [0, -1], p: {ball: v}})
+    const fr = [b('rest'), b('up'), b('up2'), b('up3'), {e: 'blink', p: {ball: 'rest'}}, {k: [1, 0], p: {ball: 'up'}}]
+    const toss = [[0, .16], [0, .08, 1], [1, .08], [2, .1], [3, .22], [2, .1], [1, .08]]
+    return {frames: fr, seq: [...toss, ...toss, [0, .3], [4, .1], [5, .3], [0, .2]], still: 0}
+  },
+})
+
+// ---- Bie (småkryp): antennae, two wings, a striped body. Works hovering: wings buzz, body bobs.
+animal('bie', {name: 'Bie', group: 'Småkryp', colour: 'green',
+  motion: 'Surrer: vingene slår raskt, kroppen svever opp og ned. Lander og legger vingene ned når den sover.',
+  m16: mk16((p, M) => {
+    pair(p, 'wing', P(['.dd', 'dld', 'dld', '.dd'], 0, 3), M)
+    return ['....n......n....', '.....n....n.....', '......aaaa......', '....aaaaaaaa....', '....aEEaaEEa....', '...aaEEaaEEaa...', '...aaaaaaaaaa...', '...dddddddddd...', '...aaaaaaaaaa...', '...dddddddddd...', '....aaaaaaaa....', '.....dddddd.....', '......aaaa......', '.......nn.......', '................', '................']
+  }),
+  m10: mk10((p, M) => {
+    pair(p, 'wing', P(['dd', 'dl', 'dd'], 0, 2), M)
+    return ['..n....n..', '...aaaa...', '..aEaaEa..', '..aEaaEa..', '..dddddd..', '..aaaaaa..', '..dddddd..', '...aaaa...', '....nn....', '..........']
+  }),
+  sleepP: {wingL: 'down', wingR: 'down'},
+  work: () => {
+    const fr = [{p: {wingL: 'up', wingR: 'up'}}, {}, {k: [1, 0], p: {wingL: 'up', wingR: 'up'}}, {k: [1, 0]}]
+    const s = []
+    for (let i = 0; i < 16; i++) s.push([(i % 2) + (i >= 8 ? 2 : 0), .07, (i % 8) < 4 ? -1 : 0])
+    return {frames: fr, seq: s, still: 0}
+  },
+})
+
+// ---- Frosk (småkryp): eye bumps on top, a wide mouth. Works croaking: the throat puffs, the tongue flicks.
+animal('frosk', {name: 'Frosk', group: 'Småkryp', colour: 'magenta',
+  motion: 'Kvekker: strupen blåses opp, tunga smetter ut etter en flue.',
+  m16: mk16((p, M) => {
+    p.throat = P(['.llll.', 'llllll', '.llll.'], 5, 11, {hidden: true})
+    p.tongue = P(['rrr'], 16, 8, {hidden: true})
+    return ['................', '..aaaa....aaaa..', '.aaEEaa..aaEEaa.', '.aaEEaaaaaaEEaa.', '.aaaaaaaaaaaaaa.', 'aaaaaadaadaaaaaa', 'aaaaaaaaaaaaaaaa', 'adaaaaaaaaaaaada', 'aaddddddddddddaa', '.aaaaaaaaaaaaaa.', '..llllllllllll..', '...llllllllll...', '.aa..........aa.', '................', '................', '................']
+  }),
+  m10: mk10((p, M) => {
+    p.throat = P(['.ll.', 'llll'], 3, 7, {hidden: true})
+    p.tongue = P(['rr'], 10, 5, {hidden: true})
+    return ['..........', '.aa....aa.', 'aaEa..aEaa', 'aaEaaaaEaa', 'aaaaaaaaaa', 'adddddddda', '.aaaaaaaa.', '..llllll..', '.a......a.', '..........']
+  }),
+  work: () => {
+    const fr = [{}, {p: {throat: 'rest'}}, {k: [1, 0]}, {k: [1, 0], p: {tongue: 'rest'}}, {e: 'blink'}]
+    return {frames: fr, seq: [[0, .35], [1, .28], [0, .2], [1, .28], [0, .4], [2, .35], [3, .12], [2, .3], [4, .1], [0, .3]], still: 1}
+  },
+})
+
+const KEYS = Object.keys(ANIMALS)
+const DEF = {beagle: 'beaglen', schaefer: 'schæferen', corgi: 'corgien', puddel: 'puddelen', mops: 'mopsen', schnauzer: 'schnauzeren', ugle: 'ugla', sel: 'selen', bie: 'bia', frosk: 'frosken'}
+const masterOf = (a, M) => M === 16 ? a.m16 : a.m10
+
+// Width check: every row of every drawing must be as wide as its first row.
+for (const a of Object.values(ANIMALS)) for (const M of [16, 10]) {
+  const m = masterOf(a, M)
+  m.base.forEach((r, i) => { if (r.length !== M) console.error(`${a.key} ${M} base row ${i} is ${r.length}`) })
+  if (m.base.length !== M) console.error(`${a.key} ${M} base has ${m.base.length} rows`)
+  for (const [n, pt] of Object.entries(m.parts)) pt.rows.forEach((r, i) => { if (r.length !== pt.rows[0].length) console.error(`${a.key} ${M} ${n} row ${i}`) })
+}
+
+// =============================================================================================
+// The thought slot, top right: z's (asleep), three busy stitches (working), a speech bubble (waiting).
+// =============================================================================================
+const Z = {4: ['####', '..#.', '.#..', '####'], 5: ['#####', '...#.', '..#..', '.#...', '#####']}
+function zTrack(x, y, size, {T = 4.6, rise = 3, delay = 0, still = 1, so = 1} = {}) {
+  const g = G(); bmp(g, Z[size], x, y, 'm')
+  const seq = []
+  for (let i = 0; i <= rise; i++) seq.push([0, +(T / (rise + 1)).toFixed(3), -i, Math.floor(i / 2)])
+  return {frames: [g], seq, still, so, delay, fx: ['0%{opacity:0}14%{opacity:1}62%{opacity:1}100%{opacity:0}', T], fxDelay: delay}
+}
+const SLOT = {16: {zx: 12, zy: -5, dx: 11, dy: -2, bx: 12, by: -6}, 10: {zx: 7, zy: -4, dx: 6, dy: -2, bx: 6, by: -5}}
+const BUBBLE = {16: ['.####.', '######', '######', '.####.', '.#....'], 10: ['.###.', '#####', '.###.', '.#...']}
+function bubbleGrid(M) {
+  const s = SLOT[M], g = G(); bmp(g, BUBBLE[M], s.bx, s.by, 'w')
+  const ring = G()
+  for (const [, [x, y]] of g) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (!g.has(key(x + dx, y + dy))) put(ring, x + dx, y + dy, 'k')
+  return merge(ring, g)
+}
+
+// =============================================================================================
+// States. asleep / working / waiting are the animal's own; away is its silhouette, dithered.
+// =============================================================================================
+const STATES = [['asleep', 'Sover'], ['working', 'Jobber'], ['waiting', 'Venter på deg'], ['away', 'Utenfor rekkevidde']]
+const WORD = Object.fromEntries(STATES)
+
+function tracksFor(a, state, M) {
+  const m = masterOf(a, M), s = SLOT[M]
+  const pose = spec => compose(m, spec)
+  if (state === 'asleep') {
+    const T = 4.6
+    const g = pose({e: 'closed', p: a.sleepP})
+    return [
+      {frames: [g], seq: [[0, 2.4], [0, 2.2, 1]]},
+      zTrack(s.zx, s.zy, M === 16 ? 5 : 4, {T, rise: 3, still: 0}),
+      zTrack(s.zx + (M === 16 ? 4 : 3), s.zy - (M === 16 ? 3 : 2), 4, {T, rise: M === 16 ? 3 : 2, delay: T / 2, still: 1, so: .55}),
+    ]
+  }
+  if (state === 'working') {
+    const w = a.work(M)
+    const dots = [0, 1, 2, 3].map(n => { const g = G(); for (let i = 0; i < n; i++) put(g, s.dx + i * 2, s.dy, 'i'); return g })
+    return [
+      {frames: w.frames.map(pose), seq: w.seq, still: w.still},
+      {frames: dots, seq: [[0, .24], [1, .24], [2, .24], [3, .4]], still: 3},
+    ]
+  }
+  if (state === 'waiting') {
+    // The knock: two quick hops, then stillness, looking right at you.
+    const perk = a.perk || {}
+    const fr = [pose({e: 'wide', p: perk}), pose({e: 'blink', p: perk})]
+    const seq = [[0, 1.0], [0, .12, -1], [0, .1], [0, .12, -1], [0, .9], [1, .1], [0, .5]]
+    const bseq = [[0, 1.0], [0, .12, -1], [0, .1], [0, .12, -1], [0, 1.5]]
+    return [
+      {frames: fr, seq},
+      {frames: [bubbleGrid(M)], seq: bseq, fx: ['0%{opacity:.72}40%{opacity:1}70%{opacity:1}100%{opacity:.72}', 2.94]},
+    ]
+  }
+  const rest = pose({e: 'open'})
+  return [{frames: [ghost(rest)], fx: ['0%{opacity:.6}50%{opacity:1}100%{opacity:.6}', 7], so: .85}]
+}
+
+// Vertical centring per drawing, from the resting pose's bounding box.
+const CENTRE = new Map()
+function centreOf(a, M) {
+  const id = a.key + M
+  if (!CENTRE.has(id)) {
+    const g = compose(masterOf(a, M), {}), ys = [...g.values()].map(v => v[1]), xs = [...g.values()].map(v => v[0])
+    const y0 = Math.min(...ys), y1 = Math.max(...ys), x0 = Math.min(...xs), x1 = Math.max(...xs)
+    CENTRE.set(id, {dy: Math.floor((M - (y1 - y0 + 1)) / 2) - y0, dx: Math.floor((M - (x1 - x0 + 1)) / 2) - x0})
+  }
+  return CENTRE.get(id)
+}
+
+const SIZES = {
+  rail: {M: 16, w: 34, h: 34, px: 1, py: 1, label: '34 px', note: 'sidelinja'},
+  head: {M: 10, w: 24, h: 24, px: 2, py: 2, label: '24 px', note: 'topplinja'},
+  work: {M: 10, w: 20, h: 20, px: 0, py: 0, label: '20 px', note: '«Jobber»-linja'},
+  tile: {M: 16, w: 64, h: 40, px: 16, py: 4, label: '64 × 40', note: 'datamaskin-flisen'},
+}
+function mark(aKey, state, sizeKey, phase = 0) {
+  const a = ANIMALS[aKey], sz = SIZES[sizeKey], c = centreOf(a, sz.M)
+  const tracks = tracksFor(a, state, sz.M)
+  // The animal is centred; the thought slot stays at the box's top right.
+  const html = tracks.map((t, i) => i === 0 ? trackHTML(t, sz.px + c.dx * CELL, sz.py + c.dy * CELL, phase) : trackHTML(t, sz.px, sz.py, phase)).join('')
+  return `<svg class="mk" width="${sz.w}" height="${sz.h}" viewBox="0 0 ${sz.w} ${sz.h}" shape-rendering="crispEdges" aria-hidden="true">${html}</svg>`
+}
+const inTile = (inner, cls = '') => `<div class="rtile kn ${cls}">${inner}</div>`
+const inThumb = inner => `<div class="thumb kn s-thumb">${inner}</div>`
+
+// =============================================================================================
+// Colour: the bot's colour is the fur. Derived shades, eye ink, a rim when the fur nearly matches
+// the surface, and the call colour for «venter på deg».
+// =============================================================================================
+const PALETTE = [ // barkbot app/src/components/overlays/data.ts; Black is the theme's ink.
+  ['black', 'Svart', null], ['brown', 'Brun', [161, 107, 57]], ['red', 'Rød', [252, 44, 62]], ['orange', 'Oransje', [249, 103, 14]],
+  ['yellow', 'Gul', [246, 148, 18]], ['green', 'Grønn', [20, 195, 112]], ['cyan', 'Turkis', [19, 184, 163]], ['blue', 'Blå', [24, 132, 252]],
+  ['violet', 'Fiolett', [144, 90, 251]], ['magenta', 'Magenta', [251, 52, 153]], ['gray', 'Grå', [119, 119, 119]],
+  ['cream', 'Nesten hvit (hex)', [244, 240, 230]], ['coal', 'Nesten svart (hex)', [26, 26, 28]],
+]
+const PAL = Object.fromEntries(PALETTE.map(([k, n, c]) => [k, {n, c}]))
+const SURF = {L: [246, 246, 246], D: [14, 14, 14]}
+const INK = {L: [17, 17, 17], D: [245, 245, 245]}
+const lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }
+const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05) }
+const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t))
+const css = c => `rgb(${c.join(' ')})`
+function hsl([r, g, b]) {
+  r /= 255; g /= 255; b /= 255
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn
+  if (!d) return [0, 0, l]
+  const s = d / (1 - Math.abs(2 * l - 1))
+  let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4
+  return [(h * 60 + 360) % 360, s, l]
+}
+// Is this fur in the warm band that «venter på deg» uses? Hue within 22 degrees of amber (35), saturated.
+const isWarm = c => { const [h, s, l] = hsl(c); return Math.abs(h - 35) <= 22 && s > 0.55 && l > 0.3 && l < 0.8 }
+function derive(c, T) {
+  const Y = lum(c), white = [255, 255, 255], black = [0, 0, 0]
+  const v = {}
+  v.fur = c
+  v.furd = Y < 0.06 ? mix(c, white, 0.24) : mix(c, black, 0.3)
+  v.furl = Y > 0.62 ? mix(c, black, 0.16) : mix(c, white, 0.58)
+  v.eye = contrast(c, [17, 17, 17]) < 3 ? [244, 244, 244] : [17, 17, 17]
+  // A rim only when the fur nearly vanishes into the surface it sits on.
+  if (contrast(c, SURF[T]) < 1.45) v.rim = mix(c, INK[T], 0.42)
+  v.call = isWarm(c) ? null : 'warm'
+  return v
+}
+function botVars(colourKey) {
+  const e = PAL[colourKey] || PAL.gray
+  let s = ''
+  for (const T of ['L', 'D']) {
+    const c = e.c || (T === 'L' ? [17, 17, 17] : [255, 255, 255])
+    const v = derive(c, T)
+    s += `--fur-${T}:${css(v.fur)};--furd-${T}:${css(v.furd)};--furl-${T}:${css(v.furl)};--eye-${T}:${css(v.eye)};`
+    if (v.rim) s += `--rim-${T}:${css(v.rim)};`
+    s += `--call-${T}:${v.call ? 'var(--mk-warm)' : 'var(--mk-ink)'};`
+  }
+  return s
+}
+const swatchCss = k => PAL[k].c ? css(PAL[k].c) : 'var(--bb-ink)'
+
+// =============================================================================================
+// From bot id to animal. FNV-1a over the id's bytes picks one of 16 buckets. Each dog breed has two
+// buckets, each guest one: 12 of 16 buckets are dogs (75 %).
+// =============================================================================================
+const BUCKETS = ['beagle', 'schaefer', 'corgi', 'ugle', 'puddel', 'mops', 'schnauzer', 'sel', 'beagle', 'schaefer', 'corgi', 'bie', 'puddel', 'mops', 'schnauzer', 'frosk']
+function fnv1a(s) { let h = 0x811c9dc5; for (const b of new TextEncoder().encode(s)) { h ^= b; h = Math.imul(h, 0x01000193) } return h >>> 0 }
+const bucketOf = id => { const h = fnv1a(id); return (h ^ (h >>> 16)) & 15 }
+// A new bot: its own bucket, unless one of the owner's bots already has that animal; then the next
+// bucket along, until one is free. With 11 bots or more, only the bot right above it in the rail is
+// avoided. The result is stored on the bot, so it never changes afterwards.
+function assignNew(id, taken) {
+  const b0 = bucketOf(id)
+  const distinct = new Set(taken).size < KEYS.length
+  const blocked = distinct ? new Set(taken) : new Set(taken.slice(-1))
+  for (let i = 0; i < 16; i++) { const k = BUCKETS[(b0 + i) % 16]; if (!blocked.has(k)) return {animal: k, bucket: b0, wanted: BUCKETS[b0], steps: i} }
+  return {animal: BUCKETS[b0], bucket: b0, wanted: BUCKETS[b0], steps: 0}
+}
+function assignAll(ids) { const taken = [], out = []; for (const id of ids) { const r = assignNew(id, taken); taken.push(r.animal); out.push(r) } return out }
+
+// Eight bots, in the order they were made (the rail order).
+const BOTS = [
+  {id: 'bot_01JE9V3K7Q2M8XWRT5HB6N4CZD', name: 'Oracle', state: 'working', colour: 'blue'},
+  {id: 'bot_01JEB2H6RY9T4QKC8M1W7VXPZN', name: 'Planner', state: 'waiting', colour: 'yellow'},
+  {id: 'bot_01JEC7N4WD3F8ZQ2R6TXKB9M5H', name: 'Researcher', state: 'asleep', colour: 'green'},
+  {id: 'bot_01JEF5T9PB2X6KMH3QWZ8RC4VN', name: 'Writer', state: 'waiting', colour: 'orange'},
+  {id: 'bot_01JEH8Q3ZM7C4VXN2RK6TBW9PD', name: 'Coder', state: 'working', colour: 'black'},
+  {id: 'bot_01JEK2W6XN9R5TB8MZ3QHC7VFP', name: 'Tutor', state: 'away', colour: 'violet'},
+  {id: 'bot_01JEM4R8VK6Z2NQ9XT3WHB5CPM', name: 'Grookie', state: 'working', colour: 'brown'},
+  {id: 'bot_01JEP9C5TH3W7MXK2ZRQ8VN6BD', name: 'Notater', state: 'asleep', colour: 'magenta'},
+]
+assignAll(BOTS.map(b => b.id)).forEach((r, i) => Object.assign(BOTS[i], r))
+const phaseOf = id => (fnv1a(id + '#') % 1000) / 1000
+
+// =============================================================================================
+// The page
+// =============================================================================================
+let specimen = 'own' // the Botfarge picker: 'own' gives every animal its showcase colour
+const specColour = a => specimen === 'own' ? a.colour : specimen
+const botAttr = k => `class="bot" style="${botVars(k)}"`
+
+function todayHTML() {
+  const face = s => `<span class="today-face" style="width:${s}px;height:${s * .88}px"></span>`
+  const cells = [
+    ['Sover', `<div class="today-tile">${face(34)}</div>`],
+    ['Jobber', `<div class="today-tile">${face(34)}</div><span class="work-squash"><span class="work-tilt"></span></span>`],
+    ['Venter på deg', `<div class="today-tile">${face(34)}<span class="today-dot"></span></div>`],
+    ['Utenfor rekkevidde', `<div class="today-tile">${face(34)}</div><div class="thumb kn s-thumb"><svg class="today-icon" viewBox="0 0 16 16"><path d="M3 3l10 10M5.5 5.5A4 4 0 0 0 8 12.5M10.5 10.5A4 4 0 0 0 8 3.5"/></svg></div>`],
+  ]
+  return `<section class="card" id="today"><div class="card-head"><span class="tag">I DAG</span><h2>Slik er merket nå</h2></div>
+    <p class="idea">En grå, skrå flis for alle boter. Bare «Jobber»-linja beveger seg; venter er en oransje prikk, borte et ikon. To boter med samme farge ser like ut.</p>
+    <div class="today-grid">${cells.map(([l, h]) => `<div><div class="today-cell">${h}</div><div class="today-cap">${l}</div></div>`).join('')}</div></section>`
+}
+
+function railPanel(theme) {
+  const tiles = BOTS.map(b => `<div ${botAttr(b.colour)}>${inTile(mark(b.animal, b.state, 'rail', phaseOf(b.id)))}</div>`).join('')
+  const labels = BOTS.map(b => `<div class="rail-label"><b>${b.name}</b><span>${ANIMALS[b.animal].name} · ${WORD[b.state].toLowerCase()} · ${PAL[b.colour].n.toLowerCase()}</span></div>`).join('')
+  return `<div class="rail-panel ${theme === 'L' ? 'th-l' : 'th-d'}"><div class="rail-title">${theme === 'L' ? 'LYS' : 'MØRK'}</div><nav class="rail-col" aria-label="Boter, ${theme === 'L' ? 'lys' : 'mørk'}">${tiles}</nav><div class="rail-labels">${labels}</div></div>`
+}
+
+function mockHTML(open) {
+  const bot = BOTS[open]
+  const rail = BOTS.map((b, i) => `<button class="m-tile rtile kn bot ${i === open ? 's-cur' : 's-rail'}" style="${botVars(b.colour)}" aria-label="${b.name}, ${WORD[b.state]}" aria-current="${i === open}" data-open="${i}">${mark(b.animal, b.state, 'rail', phaseOf(b.id))}</button>`).join('')
+  const m = (s, k) => mark(bot.animal, s, k, phaseOf(bot.id))
+  let line = ''
+  if (bot.state === 'working') line = `<div class="working">${m('working', 'work')}<span class="work-label">Jobber …</span></div>`
+  if (bot.state === 'waiting') line = `<div class="bubble bot">Jeg fant 12 gamle tråder. Skal jeg arkivere dem?</div><div class="working">${m('waiting', 'work')}<span class="work-label plain">Venter på svaret ditt</span></div>`
+  if (bot.state === 'asleep') line = `<div class="bubble bot">Ferdig. Innboksen er ryddet.</div><div class="working">${m('asleep', 'work')}<span class="work-label plain">Sover til du skriver</span></div>`
+  if (bot.state === 'away') line = `<div class="working">${m('away', 'work')}<span class="work-label plain">Meldingene venter til datamaskinen er tilbake.</span></div>`
+  return `<nav class="m-rail" aria-label="Boter">${rail}</nav>
+    <div class="m-main bot" style="${botVars(bot.colour)}"><div class="m-head">${m(bot.state, 'head')}<span>${bot.name}</span></div>
+      <div class="m-convo"><div class="bubble">Kan du rydde i innboksen min?</div>${line}</div></div>
+    <aside class="m-details bot" style="${botVars(bot.colour)}"><h4>Datamaskin</h4>
+      <button class="computer kn"><span><span>Botens datamaskin</span><span class="computer-state">${WORD[bot.state]}</span></span>${inThumb(m(bot.state, 'tile'))}</button>
+      <p class="m-note">${ANIMALS[bot.animal].name}, fra <span class="mono">${bot.id.slice(0, 12)}…</span>. Trykk på en bot i sidelinja for å åpne den.</p></aside>`
+}
+
+function railSection() {
+  const dogs = BOTS.filter(b => ANIMALS[b.animal].dog).length
+  return `<section class="card" id="rail"><div class="card-head"><span class="tag">SIDELINJA</span><h2>Åtte boter, åtte dyr</h2></div>
+    <p class="idea">Slik ser sidelinja ut med åtte ekte bot-id-er, blandede tilstander og egne farger. ${dogs} av de åtte er hunder, alle av ulik rase. Ingen to ved siden av hverandre har samme form.</p>
+    <p class="sub">Følelsen: et lite kobbel. Du kjenner igjen ${BOTS[1].name} på ${DEF[BOTS[1].animal]} før du leser navnet, og ser hvem som roper på deg uten å telle prikker. Hver bot har sin egen takt, så sidelinja aldri går i takt som en maskin.</p>
+    <div class="rails">${railPanel('L')}${railPanel('D')}</div>
+    <h3 style="margin-top:18px">I sammenheng (følger temaet over)</h3>
+    <div class="mock" id="mock">${mockHTML(1)}</div></section>`
+}
+
+function mappingSection() {
+  const counts = {}; BUCKETS.forEach(k => counts[k] = (counts[k] || 0) + 1)
+  const bk = BUCKETS.map((k, i) => `<div class="bk ${ANIMALS[k].dog ? 'dog' : ''} bot" style="${botVars('gray')}">${mark(k, 'working', 'work')}<small>${i}</small></div>`).join('')
+  const rows = BOTS.map((b, i) => {
+    const moved = b.steps ? `<span class="moved">${ANIMALS[b.wanted].name} var tatt → ${ANIMALS[b.animal].name}</span>` : ANIMALS[b.animal].name
+    return `<tr><td class="m"><div class="bot" style="${botVars(b.colour)}">${mark(b.animal, 'working', 'work', phaseOf(b.id))}</div></td><td>${b.name}</td><td class="mono hide-s">${b.id}</td><td>${b.bucket}</td><td>${moved}</td></tr>`
+  }).join('')
+  const extremes = ['cream', 'coal', 'black', 'yellow']
+  const strip = (T) => `<div class="colour-strip ${T === 'L' ? 'th-l' : 'th-d'}"><div class="cap">${T === 'L' ? 'LYS' : 'MØRK'}</div><div class="row">${PALETTE.map(([k, n]) => `<div class="sw bot" style="${botVars(k)}">${inTile(mark('beagle', 'working', 'rail', .3), 's-rail').replace('rtile kn', 'rtile')}<small>${n.replace(' (hex)', '')}</small></div>`).join('')}</div></div>`
+  return `<section class="card" id="mapping"><div class="card-head"><span class="tag">REGELEN</span><h2>Slik får en bot dyret sitt</h2></div>
+    <p class="idea">Dyret kommer fra bot-id-en, aldri fra navnet eller fargen. Bytter du navn eller farge, beholder boten dyret sitt.</p>
+    <div class="buckets">${bk}</div>
+    <p class="set-legend">16 bøtter. Hver hunderase har to bøtter, hver gjest én: 12 av 16 er hunder (75 %).</p>
+    <div class="twocol">
+      <div><h3>1 · Hash</h3><p>FNV-1a (32 bit) over id-ens bytes, de øvre 16 bitene XOR-et inn i de nedre, og de fire laveste bitene velger bøtta (0–15). Alltid samme svar for samme id, i appen, på serveren og i panelet.</p></div>
+      <div><h3>2 · Vektingen</h3><p>Seks raser × to bøtter + fire gjester × én bøtte. Det gir hund tre ganger av fire for en ny bot alene. I en sidelinje der alle dyrene er ulike, er minst fire av åtte hunder uansett id-er, fordi det bare finnes fire gjester.</p></div>
+      <div><h3>3 · Ny bot</h3><ol><li>Regn ut bøtta fra id-en.</li><li>Har en annen av eierens boter allerede det dyret, gå videre til neste bøtte til dyret er ledig.</li><li>Fra den ellevte boten holder det at dyret er ulikt boten rett over i sidelinja.</li><li>Lagre dyret på boten. Det endres aldri etterpå, selv om andre boter slettes.</li></ol></div>
+      <div><h3>4 · Hvorfor ikke bare hash</h3><p>Ren hash gir to like dyr side om side for ofte: med åtte boter og denne vektingen har over halvparten av sidelinjene (rundt 55 %) minst ett nabopar med samme dyr. Steg 2 gjør de ti første botene ulike, og dyret er fortsatt helt bestemt av id-ene.</p></div>
+    </div>
+    <table class="assign"><thead><tr><th></th><th>Bot</th><th class="hide-s">Id</th><th>Bøtte</th><th>Dyr</th></tr></thead><tbody>${rows}</tbody></table>
+    <div class="try"><label for="tryid" class="ctl">Prøv en id som ny bot nr. 9</label><input id="tryid" class="mono" value="bot_01JEQ6M2XT8K4RZV9WHN3CB7PF" spellcheck="false"><div class="try-out bot" id="tryout"></div></div>
+    <h3 style="margin-top:20px;color:var(--fg)">Farge blir pels</h3>
+    <div class="twocol" style="margin-top:6px">
+      <div><p>Botfargen er pelsen. Mørke flekker (ører, maske, striper) er pelsen blandet 30 % mot svart; lyse flekker (snute, bryst, ansiktsskiver) er den blandet 58 % mot hvitt. Svart følger temaet, som i Barkbot i dag: svart pels i lys modus, hvit i mørk.</p></div>
+      <div><p>Veldig mørk pels får lyse øyne og nese (når kontrasten mot blekk er under 3:1). Pels som nesten forsvinner mot flaten (kontrast under 1,45:1) får en kant på én maske, blandet mot blekkfargen. Se «Nesten hvit» i lys og «Nesten svart» i mørk.</p></div>
+    </div>
+    <div class="colours">${strip('L')}${strip('D')}</div></section>`
+}
+
+function setSection() {
+  let h = `<div class="set"><div class="corner"></div>${STATES.map(([, l]) => `<div class="colhead">${l}</div>`).join('')}`
+  for (const k of KEYS) {
+    const a = ANIMALS[k]
+    h += `<div class="who"><span class="grp">${a.group.toUpperCase()}</span><b>${a.name}</b><small>${a.motion}</small></div>`
+    for (const [s, l] of STATES) {
+      h += `<div class="scell kn bot spec" data-a="${k}" data-label="${l}" style="${botVars(specColour(a))}">${inTile(mark(k, s, 'rail'))}<span class="sz">${mark(k, s, 'head')}</span><span class="sz">${mark(k, s, 'work')}</span>${inThumb(mark(k, s, 'tile'))}</div>`
+    }
+  }
+  h += '</div>'
+  return `<section class="card" id="set"><div class="card-head"><span class="tag">SETTET</span><h2>Seks raser og fire gjester</h2></div>
+    <p class="idea">Hver celle viser samme tilstand i fire størrelser: 34 px i sidelinja, 24 px i topplinja, 20 px i «Jobber»-linja og datamaskin-flisen på 64 × 40. Sove, vente og være borte gjør alle dyrene likt; det er arbeidet som er deres eget.</p>
+    ${h}<p class="set-legend">Tips: trykk «Redusert bevegelse» for stillbildet av hver tilstand. Botfarge-velgeren over farger hele settet.</p></section>`
+}
+
+function silSection() {
+  const fig = k => `<figure><div class="bot" style="${botVars('gray')}">${mark(k, 'asleep', 'work').replace(/<g class="fx" style="--so:1;animation[^>]*>/, m => m)}</div><figcaption>${ANIMALS[k].name}</figcaption></figure>`
+  return `<section class="card" id="sil"><div class="card-head"><span class="tag">SILHUETTPRØVEN</span><h2>Bare formen, 20 px</h2></div>
+    <p class="idea">Alt fylt med én farge, ingen øyne, ingen pels. Hvis du fortsatt ser forskjell, holder settet i sidelinja også for fargeblinde og på boter med samme farge.</p>
+    <div class="sil-row sil">${KEYS.map(k => `<figure><div class="bot" style="${botVars('gray')}">${mark(k, 'working', 'work')}</div><figcaption>${ANIMALS[k].name}</figcaption></figure>`).join('')}</div></section>`
+}
+
+function amberSection() {
+  const row = (label, colour, cls = '', force) => `<div class="amber-row ${cls}"><span>${label}</span>${KEYS.map(k => `<div class="bot" style="${botVars(colour)}${force ? ';--call-L:var(--mk-warm);--call-D:var(--mk-warm)' : ''}">${inTile(mark(k, 'waiting', 'rail', .1), 's-rail')}<div class="a20 s-rail">${mark(k, 'waiting', 'work', .1)}</div></div>`).join('')}</div>`
+  const panel = T => `<div class="amber-panel ${T === 'L' ? 'th-l' : 'th-d'}"><div class="cap">${T === 'L' ? 'LYS' : 'MØRK'}</div>
+    ${row('Gul', 'yellow')}${row('Oransje', 'orange')}${row('Blå', 'blue')}${row('Gul, uten regelen', 'yellow', 'bad', true)}</div>`
+  return `<section class="card" id="amber"><div class="card-head"><span class="tag">AMBER-REGELEN</span><h2>«Venter på deg» på en gul og en oransje bot</h2></div>
+    <p class="idea">Venter er ikke en farge, men en snakkeboble: en egen form oppe til høyre, med en luke på én maske rundt seg, så den aldri smelter inn i pelsen. Dyret ser rett på deg med store øyne og banker to ganger (to små hopp), og boblen spretter med.</p>
+    <p class="sub">Boblen er varm på alle andre boter. Når pelsen selv ligger i det varme båndet (gul og oransje), blir boblen blekkfarget. Formen, luken og bankingen er den samme, så venter leses likt uansett farge. Nederste rad viser hva som skjer uten regelen.</p>
+    <div class="amber">${panel('L')}${panel('D')}</div></section>`
+}
+
+function verdictSection() {
+  return `<section class="card" id="verdict"><div class="card-head"><span class="tag">VURDERING</span><h2>Følelse, styrker og svakheter</h2></div>
+    <div class="verdict">
+      <div><h3>Følelse</h3><p>Et kobbel i hundeparken. Hver bot er noen: Planner er mopsen, Coder er schæferen. Sidelinja blir varm og levende uten å bli bråkete, fordi hver bot har sin egen takt og bare jobbing beveger seg mye.</p></div>
+      <div><h3>Det som er bra</h3><p>Du finner boten på formen, ikke bare fargen, også på 20 px og for fargeblinde. Ingen trenger å velge noe; dyret følger id-en overalt. Tilstandene er felles for alle dyrene (z-er, tre masker, boble, stiplet silhuett), så du lærer dem én gang. Venter er en form, og fungerer på gul og oransje.</p></div>
+      <div><h3>Det som er svakt</h3><p>Ti håndtegnede dyr i to størrelser er mye å vedlikeholde, og hvert nytt dyr må tegnes to ganger. På 20 px ligner schæfer og corgi hverandre mest (begge har spisse ører); fargen skiller dem ofte, men ikke alltid. 24 px-topplinja bruker 20 px-tegningen med 2 px luft. Eieren kan ikke velge dyr selv i denne versjonen.</p></div>
+    </div></section>`
+}
+
+function render() {
+  KF.clear()
+  document.getElementById('main').innerHTML = todayHTML() + railSection() + amberSection() + mappingSection() + setSection() + silSection() + verdictSection()
+  updateTry()
+  flush()
+}
+const flush = () => { document.getElementById('kf').textContent = [...KF].map(([b, n]) => `@keyframes ${n}{${b}}`).join('\n') }
+
+function updateTry() {
+  const el = document.getElementById('tryid'), out = document.getElementById('tryout')
+  if (!el || !out) return
+  const id = el.value.trim() || 'bot'
+  const r = assignNew(id, BOTS.map(b => b.animal))
+  const colour = specimen === 'own' ? 'gray' : specimen
+  out.setAttribute('style', botVars(colour))
+  out.innerHTML = `${inTile(mark(r.animal, 'waiting', 'rail'), 's-rail')}${mark(r.animal, 'waiting', 'work')}<span>Bøtte ${r.bucket} → ${r.steps ? `${ANIMALS[r.wanted].name} er tatt, ${r.steps} steg videre → ` : ''}<b>${ANIMALS[r.animal].name}</b></span>`
+  flush()
+}
+
+document.getElementById('main').addEventListener('click', e => {
+  const t = e.target.closest('[data-open]'); if (!t) return
+  const mock = document.getElementById('mock')
+  mock.innerHTML = mockHTML(+t.dataset.open); flush()
+  mock.querySelector(`[data-open="${t.dataset.open}"]`).focus()
+})
+document.getElementById('main').addEventListener('input', e => { if (e.target.id === 'tryid') updateTry() })
+
+// Theme: System follows the OS; Lys / Mørk force it.
+const themeEl = document.getElementById('theme'), dm = matchMedia('(prefers-color-scheme: dark)')
+let themeV = 'system'
+const applyTheme = () => document.documentElement.classList.toggle('dark', themeV === 'dark' || (themeV === 'system' && dm.matches))
+themeEl.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return
+  themeV = b.dataset.v; applyTheme()
+  for (const x of themeEl.children) x.setAttribute('aria-pressed', x === b)
+})
+dm.addEventListener('change', applyTheme); applyTheme()
+
+// Reduced motion: follows the system setting until the toggle is pressed.
+const stillEl = document.getElementById('still'), rm = matchMedia('(prefers-reduced-motion: reduce)')
+let stillOverride = null
+const setStill = on => { document.documentElement.classList.toggle('still', on); stillEl.setAttribute('aria-checked', on) }
+stillEl.addEventListener('click', () => { stillOverride = stillEl.getAttribute('aria-checked') !== 'true'; setStill(stillOverride) })
+rm.addEventListener('change', () => { if (stillOverride === null) setStill(rm.matches) })
+setStill(rm.matches)
+
+// Botfarge: the set's colour. «Egne» gives each animal its showcase colour.
+const colourEl = document.getElementById('colour')
+colourEl.innerHTML = `<button class="own" aria-label="Egne farger" title="Egne farger" aria-pressed="true" data-c="own"></button>` +
+  PALETTE.map(([k, n]) => `<button aria-label="${n}" title="${n}" aria-pressed="false" style="--c:${swatchCss(k)}" data-c="${k}"></button>`).join('')
+colourEl.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return
+  specimen = b.dataset.c
+  for (const el of document.querySelectorAll('.spec')) el.setAttribute('style', botVars(specColour(ANIMALS[el.dataset.a])))
+  updateTry()
+  for (const x of colourEl.children) x.setAttribute('aria-pressed', x === b)
+})
+
+document.getElementById('foot').innerHTML = [
+  'Alt er tegnet i hele masker på 2 px (crispEdges). Form flytter seg bare i hele masker, i trinn; bare lys (gjennomsiktighet) glir mykt.',
+  'Bevegelse bruker bare transform og opacity (og background-position i «Jobber …»-teksten), aldri layout.',
+  'Tankeplassen oppe til høyre er felles: z-er når den sover, tre masker når den jobber, en boble når den venter, ingenting når den er borte.',
+  '«Redusert bevegelse» viser ett stillbilde per tilstand. Siden følger systemets innstilling til du trykker på bryteren.',
+  'Z-er, hopp og boble tegnes utenfor boksen; flisene har ingen klipping, så ingenting kuttes.',
+].map(t => `<li>${t}</li>`).join('')
+
+// Film mode: working and waiting for every animal, large, for the short recording.
+function film() {
+  document.documentElement.classList.add('film')
+  const row = (s, label) => `<div class="lbl">${label}</div>` + KEYS.map(k => `<div class="bot" style="${botVars(ANIMALS[k].colour)}">${inTile(mark(k, s, 'rail', .2), 's-rail')}</div>`).join('')
+  const row20 = (s) => `<div class="lbl">20 px</div>` + KEYS.map(k => `<div class="bot" style="${botVars(ANIMALS[k].colour)};display:grid;place-items:center;height:34px">${mark(k, s, 'work', .2)}</div>`).join('')
+  document.getElementById('film').innerHTML = `<div class="film-grid"><div></div>${KEYS.map(k => `<div class="nm">${ANIMALS[k].name}</div>`).join('')}
+    ${row('working', 'Jobber')}${row20('working')}${row('waiting', 'Venter på deg')}${row20('waiting')}</div>`
+  flush()
+}
+if (location.hash === '#film') film(); else render()
+</script>
+</body>
+</html>

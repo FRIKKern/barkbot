@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Barkbot-merket</title>
+<style>
+@font-face { font-family: Geist; src: url("Geist-var-latin.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+
+/* BarkUI base tokens (barkpark js/packages/barkui, panel/v2/barkui/tokens.css), light first. */
+:root {
+  color-scheme: light;
+  --bg: hsl(0 0% 100%);
+  --fg: hsl(0 0% 3.9%);
+  --muted-fg: hsl(0 0% 41.09%);
+  --card: hsl(0 0% 95.54%);
+  --line: hsl(0 0% 87.75%);
+  --selected: hsl(0 0% 87.5%);
+  --warn: hsl(35 92% 38%);
+  /* Barkbot's own surfaces (app/src/styles/light.css) for the stages and the mock. */
+  --bb-bg: rgb(255 255 255);
+  --bb-rail: rgb(246 246 246);
+  --bb-raised: rgb(240 240 240);
+  --bb-ink: rgb(17 17 17);
+  --bb-ink-54: rgb(17 17 17 / 0.54);
+  --bb-ink-40: rgb(17 17 17 / 0.4);
+  --bb-wash-04: rgb(17 17 17 / 0.04);
+  --bb-wash-08: rgb(17 17 17 / 0.08);
+  --face: rgb(160 160 160);
+  /* The mark's inks. */
+  --mk-ink: rgb(17 17 17 / 0.88);
+  --mk-muted: rgb(17 17 17 / 0.5);
+  --mk-off: rgb(17 17 17 / 0.34);
+  --mk-warm: hsl(35 92% 42%);
+  --mk-warm-soft: hsl(35 92% 42% / 0.45);
+  --mk-eye: rgb(17 17 17);
+  --mk-shine: rgb(255 255 255);
+  --mk-rose: #e5577a;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: hsl(0 0% 3.9%); --fg: hsl(0 0% 95%); --muted-fg: hsl(0 0% 60.37%); --card: hsl(0 0% 8.6%); --line: hsl(0 0% 14%); --selected: hsl(0 0% 18.82%); --warn: hsl(38 94% 56%);
+    --bb-bg: rgb(18 18 18); --bb-rail: rgb(14 14 14); --bb-raised: rgb(31 31 31); --bb-ink: rgb(245 245 245); --bb-ink-54: rgb(245 245 245 / 0.54); --bb-ink-40: rgb(245 245 245 / 0.4); --bb-wash-04: rgb(245 245 245 / 0.04); --bb-wash-08: rgb(245 245 245 / 0.08);
+    --face: rgb(108 108 108);
+    --mk-ink: rgb(245 245 245 / 0.92); --mk-muted: rgb(245 245 245 / 0.5); --mk-off: rgb(245 245 245 / 0.32); --mk-warm: hsl(38 94% 56%); --mk-warm-soft: hsl(38 94% 56% / 0.42); --mk-eye: rgb(12 12 12); --mk-shine: rgb(255 255 255);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: hsl(0 0% 3.9%); --fg: hsl(0 0% 95%); --muted-fg: hsl(0 0% 60.37%); --card: hsl(0 0% 8.6%); --line: hsl(0 0% 14%); --selected: hsl(0 0% 18.82%); --warn: hsl(38 94% 56%);
+  --bb-bg: rgb(18 18 18); --bb-rail: rgb(14 14 14); --bb-raised: rgb(31 31 31); --bb-ink: rgb(245 245 245); --bb-ink-54: rgb(245 245 245 / 0.54); --bb-ink-40: rgb(245 245 245 / 0.4); --bb-wash-04: rgb(245 245 245 / 0.04); --bb-wash-08: rgb(245 245 245 / 0.08);
+  --face: rgb(108 108 108);
+  --mk-ink: rgb(245 245 245 / 0.92); --mk-muted: rgb(245 245 245 / 0.5); --mk-off: rgb(245 245 245 / 0.32); --mk-warm: hsl(38 94% 56%); --mk-warm-soft: hsl(38 94% 56% / 0.42); --mk-eye: rgb(12 12 12); --mk-shine: rgb(255 255 255);
+}
+:root {
+  --bot: var(--bot-pick, var(--face));
+  --bot-d: color-mix(in srgb, var(--bot) 80%, black);
+  /* The knit corner (barkui overhaul.css --bark-knit, 'soft': two 2px steps). */
+  --knit: polygon(0 4px, 2px 4px, 2px 2px, 4px 2px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 2px) calc(100% - 4px), calc(100% - 2px) calc(100% - 2px), calc(100% - 4px) calc(100% - 2px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 4px), 0 calc(100% - 4px));
+  --knit-s: polygon(0 2px, 2px 2px, 2px 0, calc(100% - 2px) 0, calc(100% - 2px) 2px, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 2px calc(100% - 2px), 0 calc(100% - 2px));
+}
+
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 400 14px/20px Geist, system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 24px 16px 64px; }
+h1 { font-size: 28px; line-height: 36px; font-weight: 650; letter-spacing: -0.01em; margin: 0; }
+h2 { font-size: 20px; line-height: 28px; font-weight: 650; margin: 0; }
+h3 { font-size: 13px; line-height: 18px; font-weight: 600; margin: 0; color: var(--muted-fg); }
+p { margin: 0; }
+.lede { color: var(--muted-fg); margin-top: 4px; max-width: 64ch; }
+
+/* Controls */
+.controls { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin-top: 16px; }
+.ctl { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted-fg); }
+.seg { display: inline-flex; background: var(--card); padding: 2px; clip-path: var(--knit); }
+.seg button { padding: 4px 10px; font-size: 13px; line-height: 18px; color: var(--fg); clip-path: var(--knit-s); }
+.seg button[aria-pressed="true"] { background: var(--selected); font-weight: 600; }
+.switch { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--fg); }
+.switch .track { position: relative; width: 32px; height: 18px; background: var(--card); clip-path: var(--knit-s); box-shadow: inset 0 0 0 2px var(--line); }
+.switch .thumb { position: absolute; top: 4px; left: 4px; width: 10px; height: 10px; background: var(--muted-fg); transition: transform 160ms steps(4, end); }
+.switch[aria-checked="true"] .track { background: var(--fg); box-shadow: none; }
+.switch[aria-checked="true"] .thumb { transform: translateX(14px); background: var(--bg); }
+.swatches { display: inline-flex; gap: 6px; }
+.swatches button { width: 20px; height: 20px; clip-path: var(--knit-s); background: var(--c); box-shadow: inset 0 0 0 2px rgb(0 0 0 / 0.12); }
+.swatches button[aria-pressed="true"] { outline: 2px solid var(--fg); outline-offset: 2px; clip-path: none; }
+button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+
+/* Cards */
+.card { background: var(--card); clip-path: var(--knit); padding: 20px; margin-top: 20px; }
+.card-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.tag { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--muted-fg); letter-spacing: 0.04em; }
+.idea { margin-top: 6px; max-width: 72ch; }
+.feel { margin-top: 2px; color: var(--muted-fg); }
+
+/* The state grid: sizes down, states across. */
+.grid { display: grid; grid-template-columns: 132px repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 16px; }
+.grid .colhead { font-size: 13px; line-height: 18px; font-weight: 600; padding: 0 2px 2px; }
+.grid .rowhead { display: flex; flex-direction: column; justify-content: center; font-size: 13px; line-height: 18px; }
+.grid .rowhead small { color: var(--muted-fg); font-size: 12px; }
+.cell { background: var(--bb-bg); clip-path: var(--knit); display: grid; place-items: center; height: 76px; }
+.cell.rail { background: var(--bb-rail); height: 80px; }
+.cell.empty::after { content: ""; width: 12px; height: 2px; background: var(--bb-ink-40); }
+.rtile { width: 54px; height: 54px; display: grid; place-items: center; position: relative; }
+.thumb { width: 64px; height: 40px; background: var(--bb-wash-04); clip-path: var(--knit); display: grid; place-items: center; overflow: visible; }
+.thumb.on-bg { clip-path: none; position: relative; }
+.thumb.on-bg::before { content: ""; position: absolute; inset: 0; background: var(--bb-wash-04); clip-path: var(--knit); }
+.thumb.on-bg > * { position: relative; }
+
+/* The mark */
+.mk { display: block; overflow: visible; }
+.c-a { fill: var(--bot); } .c-d { fill: var(--bot-d); } .c-e { fill: var(--mk-eye); } .c-h { fill: var(--mk-shine); }
+.c-r { fill: var(--mk-rose); } .c-w { fill: var(--mk-warm); } .c-v { fill: var(--mk-warm-soft); } .c-m { fill: var(--mk-muted); }
+.c-o { fill: var(--mk-off); } .c-n { fill: var(--mk-ink); }
+
+/* Still frames: the toggle, and the system setting unless the page is told to move anyway. */
+.still .mk g, .still .today * { animation: none !important; }
+.still .mk .fr:not([data-still]) { opacity: 0; }
+.still .mk .mv { transform: var(--st); }
+.still .mk .fx { opacity: var(--so); }
+.still .work-label { animation: none !important; background-position: 0 0; }
+
+/* Today's mark (barkbot app/src/styles/rail.css, transcript.css), for comparison. */
+.today-face { display: block; background: var(--face); border-radius: 22%; transform: rotate(-14deg); }
+.today-dot { position: absolute; left: 35px; top: 11px; width: 8px; height: 8px; border-radius: 9999px; background: rgb(246 148 18); box-shadow: 0 0 0 1.5px var(--bb-rail); }
+.work-squash, .work-tilt { display: block; width: 20px; height: 20px; }
+.work-tilt { background: var(--face); border-radius: 22%; }
+.work-squash { animation: squash 3.8s cubic-bezier(0.22, 1, 0.36, 1) 0.67s infinite; }
+.work-tilt { animation: tilt 3.8s cubic-bezier(0.65, 0, 0.35, 1) 0.67s infinite; }
+@keyframes squash { 0% { transform: scale(1); } 10.5% { transform: scale(0.33); } 25%, 100% { transform: scale(1); } }
+@keyframes tilt { 0%, 50% { transform: rotate(0); } 57.9%, 63.2% { transform: rotate(-15deg); } 72.4%, 100% { transform: rotate(0); } }
+.today-icon { width: 16px; height: 16px; fill: none; stroke: var(--bb-ink-54); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+
+/* The mini mock: rail, conversation, Details. */
+.mock-wrap { margin-top: 16px; }
+.mock-wrap h3 { margin-bottom: 8px; }
+.mock { display: grid; grid-template-columns: 88px minmax(0, 1fr) 248px; background: var(--bb-bg); color: var(--bb-ink); clip-path: var(--knit); min-height: 288px; font-size: 13px; line-height: 18px; }
+.m-rail { background: var(--bb-rail); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 0; }
+.m-tile { width: 54px; height: 54px; display: grid; place-items: center; clip-path: var(--knit); position: relative; }
+.m-tile[aria-current="true"] { background: var(--bb-wash-08); }
+.m-tile:hover { background: var(--bb-wash-04); }
+.m-main { display: flex; flex-direction: column; min-width: 0; }
+.m-head { height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 16px; font-weight: 600; border-bottom: 1px solid var(--bb-wash-08); }
+.m-convo { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.bubble { align-self: flex-end; max-width: 80%; padding: 8px 12px; background: var(--bb-wash-08); clip-path: var(--knit); }
+.bubble.bot { align-self: flex-start; background: var(--bb-wash-04); }
+.working { height: 35px; display: flex; align-items: center; gap: 13px; padding-left: 12px; }
+.work-label { font-size: 15px; line-height: 22px; white-space: nowrap;
+  background: linear-gradient(90deg, var(--bb-ink-40) 0%, var(--bb-ink-40) 25%, var(--bb-ink) 60%, var(--bb-ink-40) 75%, var(--bb-ink-40) 100%) 0 0 / 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 2.2s steps(60) infinite; }
+.work-label.plain { background: none; color: var(--bb-ink-54); animation: none; }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.m-details { border-left: 1px solid var(--bb-wash-08); padding: 16px 12px; }
+.m-details h4 { margin: 0 0 6px 8px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--bb-ink-54); }
+.computer { width: 100%; height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 8px; clip-path: var(--knit); text-align: left; }
+.computer:hover { background: var(--bb-wash-04); }
+.computer-state { display: block; font-size: 12px; line-height: 16px; color: var(--bb-ink-54); }
+.m-big { display: grid; place-items: center; padding: 8px 0 18px; }
+.m-note { margin: 10px 8px 0; font-size: 12px; line-height: 16px; color: var(--bb-ink-54); }
+
+.foot { margin-top: 28px; color: var(--muted-fg); font-size: 13px; max-width: 80ch; }
+.foot li { margin-top: 4px; }
+
+@media (max-width: 860px) {
+  .mock { grid-template-columns: 88px minmax(0, 1fr); }
+  .m-details { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--bb-wash-08); }
+}
+@media (max-width: 600px) {
+  .wrap { padding-inline: 16px; }
+  .card { padding: 16px 12px; }
+  .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .grid .corner { display: none; }
+  .grid .colhead { font-size: 12px; line-height: 16px; }
+  .grid .rowhead { grid-column: 1 / -1; flex-direction: row; gap: 6px; align-items: baseline; margin-top: 6px; }
+}
+</style>
+<style id="kf"></style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Barkbot-merket</h1>
+    <p class="lede">Tre retninger for det levende merket, runde 1. Hver rad viser de fire tilstandene i de størrelsene de faktisk brukes i. Velg én, så bygger vi den inn i Barkbot i runde 2.</p>
+    <div class="controls">
+      <div class="ctl">Tema
+        <div class="seg" id="theme" role="group" aria-label="Tema">
+          <button data-v="system" aria-pressed="true">System</button><button data-v="light" aria-pressed="false">Lys</button><button data-v="dark" aria-pressed="false">Mørk</button>
+        </div>
+      </div>
+      <button class="switch" id="still" role="switch" aria-checked="false"><span class="track"><span class="thumb"></span></span>Redusert bevegelse</button>
+      <div class="ctl">Botfarge <div class="swatches" id="colour"></div></div>
+    </div>
+  </header>
+  <main id="main"></main>
+  <ul class="foot" id="foot"></ul>
+</div>
+<script>
+'use strict'
+// ---------------------------------------------------------------------------------------------
+// Stitch grid. Everything is drawn in whole stitches of 2 px (BarkUI glyphs.mjs: crispEdges, 2 px
+// a stitch). Shape moves only in whole stitches (stepped); light (opacity) may move smoothly.
+// ---------------------------------------------------------------------------------------------
+const CELL = 2
+const G = () => new Map()
+const put = (g, x, y, k) => g.set(x + ',' + y, [x, y, k])
+const has = (g, x, y) => g.has(x + ',' + y)
+const del = (g, x, y) => g.delete(x + ',' + y)
+const rect = (g, x, y, w, h, k) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) put(g, x + i, y + j, k) }
+function knit(g, x, y, w, h, k, step = 1, {top = true, bottom = true} = {}) {
+  rect(g, x, y, w, h, k)
+  const R = x + w - 1, B = y + h - 1
+  if (top) { del(g, x, y); del(g, R, y); if (step > 1) { del(g, x + 1, y); del(g, x, y + 1); del(g, R - 1, y); del(g, R, y + 1) } }
+  if (bottom) { del(g, x, B); del(g, R, B); if (step > 1) { del(g, x + 1, B); del(g, x, B - 1); del(g, R - 1, B); del(g, R, B - 1) } }
+}
+const bmp = (g, rows, x, y, k) => rows.forEach((r, j) => [...r].forEach((c, i) => { if (c === '#') put(g, x + i, y + j, k) }))
+const merge = (...gs) => { const m = G(); for (const g of gs) for (const [key, v] of g) m.set(key, v); return m }
+const disc = (g, N, r, k, cx = N / 2, cy = N / 2) => { for (let y = -4; y < N + 4; y++) for (let x = -4; x < N + 4; x++) { const dx = x + .5 - cx, dy = y + .5 - cy; if (dx * dx + dy * dy <= r * r) put(g, x, y, k) } }
+// A ring between r1 and r2; keep(angle) can leave a gap (0 deg = right, 90 deg = down).
+function ring(g, N, r1, r2, k, keep = () => true) {
+  for (let y = -4; y < N + 4; y++) for (let x = -4; x < N + 4; x++) {
+    const dx = x + .5 - N / 2, dy = y + .5 - N / 2, d2 = dx * dx + dy * dy
+    if (d2 > r1 * r1 && d2 <= r2 * r2 && keep(Math.atan2(dy, dx) * 180 / Math.PI)) put(g, x, y, k)
+  }
+}
+// A quarter turn clockwise about the box's centre: every frame stays on whole stitches (glyphs.mjs turned()).
+const turn = (g, N) => { const m = G(); for (const [, [x, y, k]] of g) put(m, N - 1 - y, x, k); return m }
+
+function paths(g, ox, oy, pad) {
+  const by = {}
+  for (const [, [x, y, k]] of g) (by[k] ||= []).push(`M${(x + ox) * CELL + pad} ${(y + oy) * CELL + pad}h${CELL}v${CELL}h-${CELL}z`)
+  return Object.entries(by).map(([k, d]) => `<path class="c-${k}" d="${d.join('')}"/>`).join('')
+}
+
+// Keyframes, deduplicated.
+const KF = new Map()
+const kf = body => { if (!KF.has(body)) KF.set(body, 'k' + KF.size); return KF.get(body) }
+const pc = x => +(x * 100).toFixed(3) + '%'
+
+// A track: frames (flipbook, swapped by opacity), slots on a timeline (which frame, how long, and a
+// whole-stitch offset), an optional smooth light (fx, opacity only), and what the still frame shows.
+function trackHTML(tr, ox, oy, pad) {
+  const slots = tr.slots || [{f: 0, d: 1}]
+  const T = +slots.reduce((s, x) => s + x.d, 0).toFixed(3)
+  const delay = tr.delay ? `-${tr.delay}s` : '0s'
+  const tf = s => `translate(${(s.dx || 0) * CELL}px,${(s.dy || 0) * CELL}px)`
+  let mv = `--st:${tf(slots[tr.stillSlot ?? 0])};`
+  if (slots.length > 1 && slots.some(s => s.dx || s.dy)) {
+    let acc = 0, b = ''
+    for (const s of slots) { b += `${pc(acc / T)}{transform:${tf(s)}}`; acc += s.d }
+    b += `100%{transform:${tf(slots[0])}}`
+    mv += `animation:${kf(b)} ${T}s step-end ${delay} infinite;`
+  }
+  let inner = ''
+  tr.frames.forEach((g, i) => {
+    let st = ''
+    if (tr.frames.length > 1) {
+      let acc = 0, b = ''
+      for (const s of slots) { b += `${pc(acc / T)}{opacity:${s.f === i ? 1 : 0}}`; acc += s.d }
+      b += `100%{opacity:${slots[0].f === i ? 1 : 0}}`
+      st = ` style="animation:${kf(b)} ${T}s step-end ${delay} infinite"`
+    }
+    inner += `<g class="fr"${i === (tr.still ?? slots[tr.stillSlot ?? 0].f) ? ' data-still' : ''}${st}>${paths(g, ox, oy, pad)}</g>`
+  })
+  const fx = tr.fx ? `animation:${kf(tr.fx[0])} ${tr.fx[1]}s ${tr.fx[2] || 'ease-in-out'} ${tr.fxDelay != null ? `-${tr.fxDelay}s` : delay} infinite;` : ''
+  return `<g class="fx" style="--so:${tr.so ?? 1};${fx}"><g class="mv" style="${mv}">${inner}</g></g>`
+}
+
+// ---------------------------------------------------------------------------------------------
+// Shared bits
+// ---------------------------------------------------------------------------------------------
+const Z = {
+  4: ['####', '..#.', '.#..', '####'],
+  5: ['#####', '...#.', '..#..', '.#...', '#####'],
+}
+// A z that rises one stitch at a time (stepped) and fades in and out (smooth).
+function zTrack(x, y, size, {T = 4.4, rise = 3, delay = 0, stillSlot = 1, so = 1, k = 'm', drift = true} = {}) {
+  const g = G(); bmp(g, Z[size], x, y, k)
+  const slots = []
+  for (let i = 0; i <= rise; i++) slots.push({f: 0, d: +(T / (rise + 1)).toFixed(3), dx: drift ? Math.floor(i / 2) : 0, dy: -i})
+  return {frames: [g], slots, stillSlot, so, delay, fx: ['0%{opacity:0}14%{opacity:1}62%{opacity:1}100%{opacity:0}', T, 'ease-in-out']}
+}
+const zs = (N, x, y, T, tile) => {
+  const big = N >= 14 ? 5 : 4
+  return [zTrack(x, y, big, {T, rise: tile ? 3 : 2, stillSlot: 0, so: 1}), zTrack(x + (tile ? 4 : 2), y - (tile ? 3 : 2), 4, {T, rise: tile ? 3 : 2, delay: T / 2, stillSlot: 1, so: .55})]
+}
+
+// ---------------------------------------------------------------------------------------------
+// A · Ansikt: the tile gets two eyes. Character animation: moods, squash and hop, a blink.
+// ---------------------------------------------------------------------------------------------
+function geomA(N) {
+  const h = N - Math.round(N / 8), top = N - h, ew = N >= 14 ? 2 : 1, eh = N >= 14 ? 3 : 2
+  const lx = Math.round(N * 0.27), rx = N - lx - ew, ey = top + Math.round(h * 0.3)
+  return {h, top, ew, eh, lx, rx, ey}
+}
+function faceA(N, o = {}) {
+  const g = G(), {h, top, ew, eh, lx, rx, ey} = geomA(N)
+  let bx = 0, bw = N, by = top, bh = h
+  if (o.squash) { bx = -1; bw = N + 2; by = top + 1; bh = h - 1 }
+  if (o.grow) { by = top - 1; bh = h + 1 }
+  knit(g, bx, by, bw, bh, o.k || 'a', N >= 14 ? 2 : 1)
+  if (o.ghost) {
+    const edge = new Set([...g.values()].filter(([x, y]) => !has(g, x - 1, y) || !has(g, x + 1, y) || !has(g, x, y - 1) || !has(g, x, y + 1)).map(([x, y]) => x + ',' + y))
+    for (const [key, [x, y]] of [...g]) if (!edge.has(key) && (x + y) % 2) g.delete(key)
+    return g
+  }
+  const sq = o.squash ? 1 : 0, [lo, vo] = o.look || [0, 0]
+  for (const [ex, side] of [[lx, 0], [rx, 1]]) {
+    const X = ex + lo, Y = ey + vo + sq, cx = side ? X : X - 1
+    if (o.eyes === 'open') rect(g, X, Y, ew, eh, 'e')
+    if (o.eyes === 'focus') rect(g, X, Y + 1, ew, eh - 1, 'e')
+    if (o.eyes === 'wide') { rect(g, X, Y - 1, ew, eh + 1, 'e'); if (ew === 2) put(g, X + (side ? 0 : 1), Y - 1, 'h') }
+    if (o.eyes === 'closed') { const r = Y + eh - 1; if (N >= 14) { put(g, cx, r - 1, 'e'); put(g, cx + ew, r - 1, 'e'); for (let i = 1; i < ew; i++) put(g, cx + i, r, 'e') } else rect(g, cx, r, ew + 1, 1, 'e') }
+    if (o.eyes === 'blink') rect(g, cx, Y + Math.floor(eh / 2), ew + 1, 1, 'e')
+  }
+  if (o.mouth) {
+    const mw = N >= 14 ? 6 : 4, cL = (N - mw) / 2, y = ey + eh + 1 + sq
+    put(g, cL, y, 'e'); put(g, cL + mw - 1, y, 'e'); for (let x = cL + 1; x < cL + mw - 1; x++) put(g, x, y + 1, 'e')
+    if (N >= 12) put(g, N / 2, y + 2, 'r')
+  }
+  return g
+}
+function drawA(state, N, tile) {
+  const {top} = geomA(N)
+  if (state === 'asleep') {
+    const T = 4.6
+    return [
+      {frames: [faceA(N, {eyes: 'closed'}), faceA(N, {eyes: 'closed', grow: 1})], slots: [{f: 0, d: 2.4}, {f: 1, d: 2.2}]},
+      ...zs(N, N - 2, top - (N >= 14 ? 5 : 4), T, tile),
+    ]
+  }
+  if (state === 'working') {
+    const F = [faceA(N, {eyes: 'focus', look: [1, 0]}), faceA(N, {eyes: 'focus', look: [1, 0], squash: 1}), faceA(N, {eyes: 'focus', look: [-1, 0]})]
+    const up = N >= 14 ? -2 : -1
+    // Busy dots beside the head: one, two, three, none (stepped). The still frame keeps all three.
+    const dots = [0, 1, 2, 3].map(n => { const g = G(); for (let i = 0; i < n; i++) put(g, N - 5 + i * 2, top - 2, 'n'); return g })
+    return [{frames: dots, still: 3, slots: [{f: 0, d: .22}, {f: 1, d: .22}, {f: 2, d: .22}, {f: 3, d: .34}]}, {frames: F, still: 0, slots: [
+      {f: 0, d: .22}, {f: 1, d: .09}, {f: 0, d: .07, dy: -1}, {f: 0, d: .13, dy: up}, {f: 0, d: .07, dy: -1}, {f: 1, d: .09},
+      {f: 0, d: .14}, {f: 1, d: .07}, {f: 0, d: .09, dy: -1}, {f: 1, d: .06}, {f: 0, d: .1}, {f: 2, d: .32}, {f: 0, d: .1},
+    ]}]
+  }
+  if (state === 'waiting') {
+    const dot = G(); rect(dot, N - 1, top - 3, 2, 2, 'w')
+    return [
+      {frames: [faceA(N, {eyes: 'wide', mouth: 1}), faceA(N, {eyes: 'blink', mouth: 1})], slots: [{f: 0, d: 1.3}, {f: 0, d: .34, dy: -1}, {f: 0, d: .7}, {f: 1, d: .12}, {f: 0, d: .26}, {f: 1, d: .1}, {f: 0, d: .9}]},
+      {frames: [dot], fx: ['0%{opacity:.3}50%{opacity:1}100%{opacity:.3}', 1.9]},
+    ]
+  }
+  return [{frames: [faceA(N, {ghost: 1, k: 'o'})], fx: ['0%{opacity:.6}50%{opacity:1}100%{opacity:.6}', 7], so: .85}]
+}
+
+// ---------------------------------------------------------------------------------------------
+// B · Strikk: the mark is a piece of knitting on a needle. Working knits row after row; waiting
+// leaves the next stitch to you (a blinking caret); away is a dropped, unravelled outline.
+// ---------------------------------------------------------------------------------------------
+// Rows: loops over the needle (top), the needle, the live row, then the fabric down to a cast-on edge.
+function geomB(N) { const top = N >= 14 ? 2 : 1; return {top, needle: top + 1, live: top + 2, fab: top + 3} }
+function fabricB(N, phase) {
+  const g = G(), {fab, top} = geomB(N)
+  for (let x = 0; x < N; x += 2) put(g, x, top, 'a') // the stitches sitting on the needle
+  for (let y = fab; y < N - 1; y++) for (let x = 0; x < N; x++) put(g, x, y, (x + y + phase) % 2 ? 'd' : 'a')
+  for (let x = phase; x < N; x += 2) put(g, x, N - 1, 'a') // cast-on edge, a fringe of stitches
+  return g
+}
+// The needle: a knob on the left, the shaft through the loops, a point out on the right.
+function needleB(N, k = 'n') { const g = G(), {needle} = geomB(N); rect(g, -2, needle - 1, 2, 2, k); rect(g, 0, needle, N + 1, 1, k); return g }
+function liveB(N, k, tip) {
+  const g = G(), {live, needle} = geomB(N)
+  for (let x = 0; x < k; x++) put(g, x, live, (x + live) % 2 ? 'd' : 'a')
+  if (tip && k < N) { put(g, k, live, 'n'); put(g, k, needle + 0, 'n'); put(g, k + 1, needle - 1, 'n') }
+  return g
+}
+function drawB(state, N, tile) {
+  const {top, live, needle} = geomB(N)
+  if (state === 'working') {
+    const frames = [], slots = [], step = k => k === N ? .2 : (k % 2 ? .05 : .085)
+    for (let k = 0; k <= N; k++) frames.push(liveB(N, k, true))
+    for (let r = 0; r < 2; r++) for (let k = 0; k <= N; k++) slots.push({f: k, d: step(k)})
+    const row = +[...Array(N + 1).keys()].reduce((s, k) => s + step(k), 0).toFixed(3)
+    return [
+      {frames: [fabricB(N, 0), fabricB(N, 1)], slots: [{f: 0, d: row}, {f: 1, d: row}]},
+      {frames, slots, still: Math.ceil(N * .6)},
+      {frames: [needleB(N)]},
+    ]
+  }
+  if (state === 'asleep') {
+    const all = merge(fabricB(N, 0), liveB(N, N, false), needleB(N))
+    return [
+      {frames: [all], slots: [{f: 0, d: 2.4}, {f: 0, d: 2.2, dy: 1}]},
+      ...zs(N, N - 1, top - (N >= 14 ? 6 : 5), 4.6, tile),
+    ]
+  }
+  if (state === 'waiting') {
+    const k = Math.ceil(N / 2), caret = G()
+    rect(caret, k, needle - (N >= 14 ? 2 : 1), 1, N >= 14 ? 4 : 3, 'w')
+    return [
+      {frames: [merge(fabricB(N, 0), liveB(N, k, false), needleB(N))]},
+      {frames: [caret, G()], slots: [{f: 0, d: .62}, {f: 1, d: .46}]},
+    ]
+  }
+  // Away: an empty needle; the stitches have dropped off and lie as a broken outline below it.
+  const g = needleB(N, 'o'), {fab} = geomB(N), B = N - 1
+  for (let x = 0; x < N; x++) for (const y of [fab, B]) if ((x + y) % 2 === 0) put(g, x, y, 'o')
+  for (let y = fab; y <= B; y++) for (const x of [0, N - 1]) if ((x + y) % 2 === 0) put(g, x, y, 'o')
+  return [{frames: [g]}]
+}
+
+// ---------------------------------------------------------------------------------------------
+// C · Lykt: the mark is a small light. Asleep, a moon that breathes; working, a core inside BarkUI's
+// bark-arc; waiting, a warm double knock of rings; away, unlit and unplugged.
+// ---------------------------------------------------------------------------------------------
+const geomC = N => ({rc: N * .26, r1: N * .26 + 1, r2: N / 2 - .05})
+function drawC(state, N) {
+  const {rc, r1, r2} = geomC(N)
+  if (state === 'working') {
+    const arc = G(); ring(arc, N, r1, r2, 'n', a => !(a >= -90 && a < 0))
+    const core = G(); disc(core, N, rc - .25, 'a')
+    const t1 = turn(arc, N), t2 = turn(t1, N), t3 = turn(t2, N)
+    return [
+      {frames: [core], fx: ['0%{opacity:1}30%{opacity:.72}46%{opacity:1}72%{opacity:.84}100%{opacity:1}', 1.3]},
+      {frames: [arc, t1, t2, t3], slots: [{f: 0, d: .2}, {f: 1, d: .2}, {f: 2, d: .2}, {f: 3, d: .2}]},
+    ]
+  }
+  if (state === 'asleep') {
+    const mr = rc + 1.1
+    const moon = G(); disc(moon, N, mr, 'a')
+    const bite = G(); disc(bite, N, rc + .75, 'x', N / 2 + rc * .78, N / 2 - rc * .62)
+    for (const key of bite.keys()) moon.delete(key)
+    const halo = G(); ring(halo, N, mr + .55, r2 + .5, 'm')
+    return [
+      {frames: [halo], fx: ['0%{opacity:0}50%{opacity:.6}100%{opacity:0}', 5], so: 0},
+      {frames: [moon], fx: ['0%{opacity:.7}50%{opacity:1}100%{opacity:.7}', 5], so: 1},
+    ]
+  }
+  if (state === 'waiting') {
+    const core = G(); disc(core, N, rc + .2, 'a')
+    const glow = G(); ring(glow, N, rc + .2, rc + 1.05, 'w')
+    const a = G(); ring(a, N, rc + 1.05, rc + 2, 'w')
+    const b = G(); ring(b, N, rc + 2, N / 2 + (N >= 14 ? 1.6 : .9), 'v')
+    return [
+      {frames: [core]},
+      {frames: [glow], fx: ['0%{opacity:.55}50%{opacity:1}100%{opacity:.55}', 2.6], so: 1},
+      {frames: [G(), a, b], still: 1, slots: [{f: 0, d: .9}, {f: 1, d: .18}, {f: 2, d: .24}, {f: 0, d: .14}, {f: 1, d: .18}, {f: 2, d: .24}, {f: 0, d: .72}]},
+    ]
+  }
+  const g = G(); ring(g, N, rc - .35, rc + .75, 'o', a => !(a > 18 && a < 72))
+  const p = Math.round(N / 2 + (rc + 1.9) * Math.SQRT1_2 - .5); put(g, p, p, 'o')
+  return [{frames: [g]}]
+}
+
+// ---------------------------------------------------------------------------------------------
+// The page
+// ---------------------------------------------------------------------------------------------
+const STATES = [['asleep', 'Sover'], ['working', 'Jobber'], ['waiting', 'Venter på deg'], ['away', 'Utenfor rekkevidde']]
+const SIZES = [
+  {key: 'rail', label: 'Sidelinja', note: '34 px i flisen', W: 16, H: 16, pw: 34, ph: 34, pad: 1},
+  {key: 'head', label: 'Topplinja', note: '24 px', W: 12, H: 12, pw: 24, ph: 24, pad: 0},
+  {key: 'work', label: '«Jobber»-linja', note: '20 px', W: 10, H: 10, pw: 20, ph: 20, pad: 0},
+  {key: 'tile', label: 'Datamaskin-flisen', note: '64 × 40', W: 32, H: 20, pw: 64, ph: 40, pad: 0},
+]
+const SZ = Object.fromEntries(SIZES.map(s => [s.key, s]))
+const DIRS = [
+  {key: 'A', name: 'Ansikt', draw: drawA,
+    idea: 'Flisen får to øyne og blir en liten skapning: den sover med lukkede øyne, jobber med nesen i arbeidet og små hopp, ser rett på deg og smiler når den trenger deg, og er et blekt omriss når den er borte.',
+    feel: 'Følelse: en leken følgesvenn. Mest personlighet, mest «Barkbot er noen».'},
+  {key: 'B', name: 'Strikk', draw: drawB,
+    idea: 'Merket er et strikketøy på en pinne. Når boten jobber, strikkes rad etter rad; når den venter, står neste maske og blinker for deg; når den er borte, er maskene sluppet.',
+    feel: 'Følelse: håndlaget, rolig flid. Mest Barkpark, minst figur.'},
+  {key: 'C', name: 'Lykt', draw: drawC,
+    idea: 'Merket er et lite lys. Det sover som en måne som puster, jobber inne i bark-buen, banker to varme ringer ut mot deg når det venter, og er slukket og frakoblet når det er borte.',
+    feel: 'Følelse: stille, varm tilstedeværelse. Roligst i en lang liste.'},
+]
+const box = sz => sz.W === sz.H ? {N: sz.W, ox: 0, oy: 0, tile: false} : {N: 14, ox: Math.floor((sz.W - 14) / 2), oy: Math.floor((sz.H - 14) / 2), tile: true}
+function mark(dir, state, sizeKey) {
+  const sz = SZ[sizeKey], {N, ox, oy, tile} = box(sz)
+  const tracks = dir.draw(state, N, tile)
+  return `<svg class="mk" width="${sz.pw}" height="${sz.ph}" viewBox="0 0 ${sz.pw} ${sz.ph}" shape-rendering="crispEdges" aria-hidden="true">${tracks.map(t => trackHTML(t, ox, oy, sz.pad)).join('')}</svg>`
+}
+const wrapSize = (key, inner) => key === 'rail' ? `<div class="rtile">${inner}</div>` : key === 'tile' ? `<div class="thumb">${inner}</div>` : inner
+
+// Today's mark (barkbot app: Face, FacePicture, .work-mark, the Details thumb).
+function todayFace(size) { return `<span class="today-face" style="width:${size}px;height:${size * .88}px"></span>` }
+function todayPicture(size) {
+  const r = 14 * Math.PI / 180, w = size / (Math.cos(r) + .88 * Math.sin(r)), h = w * .88, c = size / 2
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><rect x="${c - w / 2}" y="${c - h / 2}" width="${w}" height="${h}" rx="${w * .22}" ry="${h * .22}" transform="rotate(-14 ${c} ${c})" style="fill:var(--face)"/></svg>`
+}
+function todayCell(state, key) {
+  if (key === 'rail') return `<div class="rtile">${todayFace(34)}${state === 'waiting' ? '<span class="today-dot"></span>' : ''}</div>`
+  if (key === 'head') return todayPicture(24)
+  if (key === 'work') return state === 'working' ? '<span class="work-squash"><span class="work-tilt"></span></span>' : ''
+  return `<div class="thumb">${state === 'away' ? '<svg class="today-icon" viewBox="0 0 16 16"><path d="M3 3l10 10M5.5 5.5A4 4 0 0 0 8 12.5M10.5 10.5A4 4 0 0 0 8 3.5"/></svg>' : todayFace(20)}</div>`
+}
+
+function grid(cellFn) {
+  let h = '<div class="grid"><div class="corner"></div>' + STATES.map(([, l]) => `<div class="colhead">${l}</div>`).join('')
+  for (const sz of SIZES) {
+    h += `<div class="rowhead">${sz.label} <small>${sz.note}</small></div>`
+    for (const [s] of STATES) { const inner = cellFn(s, sz.key); h += `<div class="cell ${sz.key === 'rail' ? 'rail' : ''} ${inner ? '' : 'empty'}" data-state="${s}" data-size="${sz.key}">${inner}</div>` }
+  }
+  return h + '</div>'
+}
+
+// The mock: four bots in the rail, each in one state; press one to open it.
+const BOTS = [
+  {name: 'Oracle', state: 'working', colour: null},
+  {name: 'Post', state: 'waiting', colour: 'rgb(24 132 252)'},
+  {name: 'Notater', state: 'asleep', colour: 'rgb(20 195 112)'},
+  {name: 'Bygg', state: 'away', colour: 'rgb(144 90 251)'},
+]
+const WORD = Object.fromEntries(STATES)
+function mockHTML(dir, open) {
+  const bot = BOTS[open], c = b => b.colour ? ` style="--bot:${b.colour}"` : ''
+  const rail = BOTS.map((b, i) => `<button class="m-tile" aria-label="${b.name}, ${WORD[b.state]}" aria-current="${i === open}" data-open="${i}"${c(b)}>${mark(dir, b.state, 'rail')}</button>`).join('')
+  let line = ''
+  if (bot.state === 'working') line = `<div class="working">${mark(dir, 'working', 'work')}<span class="work-label">Jobber …</span></div>`
+  if (bot.state === 'waiting') line = `<div class="bubble bot">Jeg fant 12 gamle tråder. Skal jeg arkivere dem?</div><div class="working">${mark(dir, 'waiting', 'work')}<span class="work-label plain">Venter på svaret ditt</span></div>`
+  if (bot.state === 'asleep') line = `<div class="bubble bot">Ferdig. Innboksen er ryddet.</div>`
+  if (bot.state === 'away') line = `<div class="working"><span class="work-label plain">Meldingene venter til datamaskinen er tilbake.</span></div>`
+  return `<nav class="m-rail" aria-label="Boter">${rail}</nav>
+  <div class="m-main"${c(bot)}><div class="m-head">${mark(dir, bot.state, 'head')}<span>${bot.name}</span></div>
+    <div class="m-convo"><div class="bubble">Kan du rydde i innboksen min?</div>${line}</div></div>
+  <aside class="m-details"${c(bot)}><h4>Datamaskin</h4>
+    <button class="computer"><span><span>Botens datamaskin</span><span class="computer-state">${WORD[bot.state]}</span></span><span class="thumb on-bg">${mark(dir, bot.state, 'tile')}</span></button>
+    <p class="m-note">Trykk på en bot i sidelinja for å åpne den.</p></aside>`
+}
+
+function render() {
+  KF.clear()
+  let h = `<section class="card" id="today"><div class="card-head"><span class="tag">I DAG</span><h2>Slik er merket nå</h2></div>
+    <p class="idea">En grå, skrå flis. Bare «Jobber»-linja beveger seg (klem og skråstilling); venter vises som en oransje prikk, borte som et ikon.</p>
+    <div class="today">${grid(todayCell)}</div></section>`
+  for (const d of DIRS) {
+    h += `<section class="card dir" id="dir-${d.key}"><div class="card-head"><span class="tag">RETNING ${d.key}</span><h2>${d.name}</h2></div>
+      <p class="idea">${d.idea}</p><p class="feel">${d.feel}</p>
+      ${grid((s, k) => wrapSize(k, mark(d, s, k)))}
+      <div class="mock-wrap"><h3>I sammenheng</h3><div class="mock" data-dir="${d.key}">${mockHTML(d, 0)}</div></div></section>`
+  }
+  document.getElementById('main').innerHTML = h
+  flush()
+}
+const flush = () => { document.getElementById('kf').textContent = [...KF].map(([b, n]) => `@keyframes ${n}{${b}}`).join('\n') }
+
+document.getElementById('main').addEventListener('click', e => {
+  const t = e.target.closest('[data-open]'); if (!t) return
+  const mock = t.closest('.mock'), d = DIRS.find(x => x.key === mock.dataset.dir)
+  mock.innerHTML = mockHTML(d, +t.dataset.open); flush()
+  mock.querySelector(`[data-open="${t.dataset.open}"]`).focus()
+})
+
+// Theme: system by default; Lys / Mørk set data-theme.
+const themeEl = document.getElementById('theme')
+themeEl.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return
+  const v = b.dataset.v
+  if (v === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = v
+  for (const x of themeEl.children) x.setAttribute('aria-pressed', x === b)
+})
+
+// Reduced motion: follows the system setting until the toggle is pressed.
+const stillEl = document.getElementById('still'), rm = matchMedia('(prefers-reduced-motion: reduce)')
+let stillOverride = null
+const setStill = on => { document.documentElement.classList.toggle('still', on); stillEl.setAttribute('aria-checked', on) }
+stillEl.addEventListener('click', () => { stillOverride = stillEl.getAttribute('aria-checked') !== 'true'; setStill(stillOverride) })
+rm.addEventListener('change', () => { if (stillOverride === null) setStill(rm.matches) })
+setStill(rm.matches)
+
+// Bot colour (barkbot's own palette, overlays/data.ts), grey is today's default.
+const COLOURS = [['Grå', null], ['Brun', 'rgb(161 107 57)'], ['Blå', 'rgb(24 132 252)'], ['Grønn', 'rgb(20 195 112)'], ['Fiolett', 'rgb(144 90 251)'], ['Rosa', 'rgb(251 52 153)']]
+const colourEl = document.getElementById('colour')
+colourEl.innerHTML = COLOURS.map(([n, c], i) => `<button aria-label="${n}" title="${n}" aria-pressed="${i === 0}" style="--c:${c || 'var(--face)'}" data-c="${c || ''}"></button>`).join('')
+colourEl.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return
+  if (b.dataset.c) document.documentElement.style.setProperty('--bot-pick', b.dataset.c); else document.documentElement.style.removeProperty('--bot-pick')
+  for (const x of colourEl.children) x.setAttribute('aria-pressed', x === b)
+})
+
+document.getElementById('foot').innerHTML = [
+  'Alt er tegnet i hele masker på 2 px (crispEdges). Form flytter seg bare i hele masker, i trinn; bare lys (gjennomsiktighet) glir mykt.',
+  'Bevegelse bruker bare transform og opacity (og background-position i «Jobber …»-teksten), aldri layout.',
+  '«Redusert bevegelse» viser ett stillbilde per tilstand. Siden følger systemets innstilling til du trykker på bryteren.',
+  'Oransje betyr bare «venter på deg» i alle tre retningene, slik prikken i sidelinja gjør i dag.',
+].map(t => `<li>${t}</li>`).join('')
+
+render()
+</script>
+</body>
+</html>
