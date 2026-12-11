@@ -1,16 +1,25 @@
 // Get Grok Bot for mobile (account menu > Get Grok Bot for mobile; fixtures/states/oracle-get-mobile.json):
 // a 320 x 471 dialog centred over the scrim (Grok Bot 1.3.0; 1.2.3: 401), the app's mark, a code to
 // scan in a white frame, three lines, two pills. The oracle's code and its mark are its own art (O2):
-// the mark is not drawn, the body's top padding keeps its place (mobile.css).
+// each is a plain square at its captured box (Art), never the picture: the mark's in the body's top
+// padding (markArt, from the body's outer edge: span 333), and in a gate scene the code's inside the
+// frame (codeArt, from the frame's: svg 339). check.mjs holds both boxes to the capture
+// (scripts/lib/mobile-art.mjs); scripts/lib/mobile-pictures.mjs draws them.
 // The live page passes its own address: BarkBot is a web app, so the frame holds a QR code of it
 // (qr.ts) that a phone's camera opens, and Copy link copies it; on localhost a quiet line says the
 // address opens on this computer only. Copy link copies without the clipboard API too and says
-// Copied, or Could not copy, for 2 s (copied.ts). A gate scene passes none: a plain white frame of
-// the same size, and Open App Store opens nothing (0005). scripts/lib/mobile-code.mjs holds both.
+// Copied, or Could not copy, for 2 s (copied.ts). A gate scene passes none: the white frame of the
+// same size holds the code's plain square, and Open App Store opens nothing (0005).
+// scripts/lib/mobile-code.mjs holds both.
 import {useMemo} from 'react'
 import {Icon} from '../Composer'
 import {qrCode} from './qr'
 import {useCopy} from './copied'
+import {Art} from './Art'
+
+// left, top, width (square) from the holder's outer edge, as oracle-get-mobile draws them.
+const markArt = [135, 24, 50]
+const codeArt = [12, 12, 200]
 
 function Code({address}: {address: string}) {
   const m = useMemo(() => qrCode(address), [address])
@@ -37,12 +46,15 @@ export function GetMobile({onClose, address}: {onClose?: () => void; address?: s
           </span>
         </button>
         <div className="mobile-body">
+          <Art box={markArt} className="mobile-mark" />
           {address ? (
             <div className="mobile-code" role="img" aria-label={`QR code that opens ${address}`}>
               <Code address={address} />
             </div>
           ) : (
-            <div className="mobile-code" role="img" aria-label="QR code that opens Grok Bot in your phone's app store" />
+            <div className="mobile-code" role="img" aria-label="QR code that opens Grok Bot in your phone's app store">
+              <Art box={codeArt} className="mobile-code-art" />
+            </div>
           )}
           <h2>Grok Bot on your phone</h2>
           <p>{address ? 'Scan with your camera to open BarkBot' : 'Scan with your camera to get the app'}</p>

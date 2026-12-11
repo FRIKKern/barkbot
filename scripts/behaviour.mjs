@@ -334,6 +334,7 @@ import { libraryWhen } from './lib/library-when.mjs';
 import { shareCopy } from './lib/share-copy.mjs';
 import { saveMarkdown } from './lib/save-markdown.mjs';
 import { mobileCode } from './lib/mobile-code.mjs';
+import { mobilePictures } from './lib/mobile-pictures.mjs';
 import { shareStatus } from './lib/share-status.mjs';
 import { shareRich } from './lib/share-rich.mjs';
 import { headerThrough } from './lib/header-through.mjs';
@@ -1035,6 +1036,10 @@ if (want('overlay-keys')) await retry(() => overlayKeys({ check, precondition, e
 // ── The close buttons of Create new Bot and Get mobile, pressed (lib/dialog-buttons.mjs) ──
 console.log('Behaviour · Cancel, Done and Close dialog close Create new Bot and Get mobile, the focus back on their opener');
 if (want('dialog-buttons')) await retry(() => dialogButtons({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
+
+// ── Get mobile draws a plain square where the oracle's mark and code are (lib/mobile-pictures.mjs) ──
+console.log('Behaviour · Get mobile: a plain square at the app\'s mark and, in the scene, at the QR code inside its white frame (control: the title and the pills hold no square)');
+if (want('mobile-pictures')) await retry(() => mobilePictures({ check, precondition, ev, open, base, until }));
 
 // ── The details panel's close and open curve (traces/2026-11-08-feel-panel.json, task-aa111a74d3a95bb4) ──
 console.log("Behaviour · the details panel's close and open curve (traces/2026-11-08-feel-panel.json)");
