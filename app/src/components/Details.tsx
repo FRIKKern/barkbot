@@ -210,12 +210,15 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
       {resize && <PanelEdge {...resize} />}
       <header className="details-head">
         {/* Grok 1.3.0 (decision 0011, oracle-library): Library's header gains a Search button at its
-            left, drawn as Close is. Pressed, the field takes its place (760,13 194x34 in a 320 panel)
-            and Close search sits at its right end (954,18 24x24). The field's look is not captured. */}
+            left, 36 round at 732,12. Unlike Close, the oracle draws its disc on a div (206: the raised
+            ground, the hairline, the 90% glyph) and lays the button over it, clear, in white ink (209).
+            Pressed, the field takes its place (760,13 194x34 in a 320 panel) and Close search sits at
+            its right end (954,18 24x24). The field's look is not captured. */}
         {library && !searching && (
-          <button ref={searchButton} className="close lib-search" aria-label="Search" onClick={() => setSearching(true)}>
+          <div className="close lib-search">
             <Icon d="M7 2.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9M10.5 10.5l3 3" />
-          </button>
+            <button ref={searchButton} className="lib-search-hit" aria-label="Search" onClick={() => setSearching(true)} />
+          </div>
         )}
         {library && !searching && keepable.length > 0 && (
           <button className="close lib-download" aria-label="Download all" aria-busy={saving || undefined} aria-disabled={saving || undefined} onClick={downloadAll}>
