@@ -100,7 +100,7 @@ function botInks(ink) { // a bot's line: its colour, 72 %, over the ink (generat
 const BARKUI = {
   light: { '--i': '22 22 22', '--bg': '#ffffff', '--rail': '#f8f8f8', '--raised': '#ffffff', '--file': '#ffffff', '--screen': '#f8f8f8', '--bub': '#f5f5f5', '--ub': '#ebebeb',
     '--bd': '#c1c1c1', '--in': '#828282', '--mf': '#4a4a4a', '--pr': '#121212', '--prp': '#343434', '--pf': '#ffffff', '--sel': '#ebebeb', '--shc': '#cacaca', '--dot': 'rgb(0 0 0 / 0.05)' },
-  dark: { '--i': '235 235 235', '--bg': '#141414', '--rail': '#0e0e0e', '--raised': '#1f1f1f', '--file': '#1f1f1f', '--screen': '#0e0e0e', '--bub': '#242424', '--ub': '#2e2e2e',
+  dark: { '--i': '235 235 235', '--bg': '#141414', '--rail': '#0e0e0e', '--raised': '#1f1f1f', '--file': '#1f1f1f', '--screen': '#0e0e0e', '--bub': '#1f1f1f', '--ub': '#333333',
     '--bd': '#555555', '--in': '#7c7c7c', '--mf': '#c1c1c1', '--pr': '#dedede', '--prp': '#bbbbbb', '--pf': '#141414', '--sel': '#2e2e2e', '--shc': '#383838', '--dot': 'rgb(255 255 255 / 0.05)' },
 };
 // Level 1 keeps Barkbot's own surfaces; its edges and labels read from the same names.
@@ -317,7 +317,8 @@ const CALM_WORK = [{ f: 0, d: 1.2 }, { f: 1, d: 0.5 }, { f: 0, d: 0.9 }, { f: 2,
 // One bot in one state: its tracks from the engine. part: 'all', 'body' (no z's) or 'z' (only the z's).
 // The hero is calmer than the flock: a sleeping bot shows one z (or none), on a slower 7 s cycle, appearing and going
 // in whole steps like every other mark; the waiting dot's pulse steps too.
-const Z_CYCLE = 7, Z_FX = '0%{opacity:0}20%{opacity:1}80%{opacity:0}', DOT_FX = '0%{opacity:1}70%{opacity:.4}85%{opacity:1}';
+const Z_CYCLE = 7, Z_FX = '0%{opacity:0}20%{opacity:1}70%{opacity:.5}80%{opacity:0}', DOT_FX = '0%{opacity:1}70%{opacity:.4}85%{opacity:1}';
+const AWAY_FX = '0%{opacity:.6}50%{opacity:.85}'; // the away bot's dotted outline breathes in two steps
 function tracks(k, state, N, { beat = 0, part = 'all', z = 'one' } = {}) {
   return A[k].draw(state, N).filter((tr) => !(isZ(state, tr) && (z === 'none' || tr.so !== 1)))
     .filter((tr) => part === 'all' || (part === 'z') === isZ(state, tr)).map((tr) => {
@@ -325,11 +326,12 @@ function tracks(k, state, N, { beat = 0, part = 'all', z = 'one' } = {}) {
     if (state === 'working' && k === 'lab' && t.frames.length === 4) { t.slots = CALM_WORK.map((s) => ({ ...s })); t.still = 0; }
     if (isZ(state, t)) { // the z holds two stitches up, clear of the head
       t.stillSlot = 2; const f = Z_CYCLE / t.slots.reduce((a, x) => a + x.d, 0);
-      for (const sl of t.slots) sl.d = +(sl.d * f).toFixed(3);
+      for (const sl of t.slots) { sl.d = +(sl.d * f).toFixed(3); sl.dy = (sl.dy || 0) - 2; } // starts two stitches up, above the head
       t.fx = [Z_FX, Z_CYCLE, 'step-end'];
     }
     if (state === 'waiting' && t.slots && t.slots.length > 4) t.slots[0].d = +(t.slots[0].d + KNOCK_REST).toFixed(3);
     if (state === 'waiting' && !t.slots && t.fx) t.fx = [DOT_FX, 2.96 + KNOCK_REST, 'step-end'];
+    if (state === 'away' && t.fx) t.fx = [AWAY_FX, t.fx[1], 'step-end'];
     t.delay = +((t.delay || 0) + beat).toFixed(3);
     if (t.fx && t.fxDelay == null) t.fxDelay = t.delay;
     return runs(trackHTML(t, 0, 0, 0));
@@ -421,7 +423,7 @@ function composer() {
   // widths are each prefix's own, measured. They go on the send's release frame: the bubble carries them from there.
   const chars = [...COPY.ask], gone = T.send; // the field clears on the release frame, as an input does on send
   const P = chars.map((_, i) => tw(chars.slice(0, i + 1).join(''), 15)), shiftOf = (p) => Math.max(0, p - room);
-  const open = (p) => `clip-path:inset(-6px calc(100% - ${f2(p + 1)}px) -6px 0)`;
+  const open = (p) => (p ? `clip-path:inset(-6px calc(100% - ${f2(p + 1)}px) -6px 0)` : 'clip-path:inset(-6px 100% -6px 0)'); // shut is wholly shut
   const opened = anim([[0, open(0), S], ...P.map((p, i) => [typing.at[i], open(p), S]), [gone, open(0), S]], open(0));
   const scroll = anim([[0, tf(), S], ...P.map((p, i) => [typing.at[i], tf(-shiftOf(p), 0), S]), [gone, tf(), S]], tf());
   const caretAt = anim([[0, `${HID};${tf()}`, S], ...P.map((p, i) => [typing.at[i], `${VIS};${tf(p - shiftOf(p), 0)}`, S]), [T.send, `${HID};${tf()}`, S]], HID);
@@ -447,6 +449,8 @@ const LEFT = COL.x + 16, RIGHT = COL.x + COL.w - 16;
 // The conversation is a list anchored to the bottom, just above the composer, as in a chat app: a new message enters
 // at the bottom with a short, small rise, and the list scrolls up smoothly to make room. Nothing crosses the window.
 const LIST_BOTTOM = () => FIELD.y - 16;
+// The spreadsheet, as a pixel glyph on the file card: a header row, then a grid (8 x 6 stitches, 2 px each).
+const SHEET = ['########', '########', '#..#...#', '########', '#..#...#', '########'];
 // A bubble's width is a whole number of stitches.
 function bubbleBox(lines) { return { w: 2 * Math.ceil((Math.max(...lines.map((l) => tw(l, 15))) + 24) / 2), h: 14 + 22 * lines.length }; }
 const enter = (a, z, { dy = 8, from = 0.98, origin = 'center bottom' } = {}) => anim([[0, `${HID};${tf(0, dy, from)}`, S], [a, `${HID};${tf(0, dy, from)}`, M.out], [a + M.enter, `${VIS};${tf()}`, S], [z, `${HID};${tf(0, dy, from)}`, S]], `${HID};${box(origin)}`);
@@ -495,7 +499,7 @@ function transcript() {
 
   // The file Ada made, after the text: the app's file card, entering as a message does.
   const fw = Math.ceil(66 + Math.max(tw(COPY.file[0], 14, 500), tw(COPY.file[1], 12, 400, true)) + 16);
-  const icon = knit(LEFT + 16, fy + 16, 40, 40, 'var(--ok)') + line(`M${LEFT + 26} ${fy + 28}h20M${LEFT + 26} ${fy + 36}h20M${LEFT + 26} ${fy + 44}h20M${LEFT + 34} ${fy + 24}v24`, 'var(--okI)', 1.5);
+  const icon = knit(LEFT + 16, fy + 16, 40, 40, 'var(--ok)') + glyph(SHEET, LEFT + 28, fy + 30, 'var(--okI)'); // a pixel sheet, 2 px cells
   const card = g(enter(T.card, gone, { origin: 'left bottom' }), knit(LEFT, fy, fw, FH, 'var(--file)', { edge: 'var(--bd)' }) + icon
     + text(LEFT + 66, fy + 33, COPY.file[0], { size: 14, wt: 500 }) + mono(LEFT + 66, fy + 51, COPY.file[1]));
 
@@ -551,7 +555,7 @@ function screen(x, y, w, h) {
   b += `<g clip-path="url(#screen)">${g(mailWin, win(mail))}`;
   // The spreadsheet slides in from the right over Mail. The header fills, then each row fills left to right, a cell
   // at a time; the two undated rows mark themselves yellow; the sum line draws and the sum counts up and lands.
-  let sheet = bar('november.xlsx') + `<path d="M${x + 48} ${y + 16}V${y + h - 1}M${x + 128} ${y + 16}V${y + h - 1}"${sty({ stroke: ink(0.08), 'stroke-width': 1 })}/>`;
+  let sheet = bar('november.xlsx') + `<path d="M${x + 48} ${y + 16}V${y + h - 16}M${x + 128} ${y + 16}V${y + h - 16}"${sty({ stroke: ink(0.08), 'stroke-width': 1 })}/>`;
   const cell = (cx, cy, cw, a, alpha) => g(grow(a, M.base, Z), rect(cx, cy, cw, 3, 1, ink(alpha)));
   sheet += [[x + 8, 24], [x + 56, 30], [x + w - 40, 30]].map(([cx, cw], c) => g(grow(T.sheet + M.hand + c * T.cellStep, M.base, Z), rect(cx, y + 22, cw, 4, 1, ink(0.4)))).join('');
   for (let i = 0; i < 8; i++) {
@@ -588,24 +592,24 @@ function panel() {
   // Close: BarkUI's quiet square button, its x a pixel glyph.
   b += knit(WIN.w - 44, 14, 28, 28, 'var(--bg)', { edge: 'var(--bd)' }) + glyph(MARKS.x8, WIN.w - 38, 20, 'var(--mf)');
   b += ada(16, cx - 32, 26 + D, { scale: 2, beat: 0.2 });
-  b += text(cx, 114 + D, COPY.bot, { size: 17, wt: 500, anchor: 'middle' });
+  b += text(cx, 114 + D, COPY.bot, { size: 16, wt: 600, anchor: 'middle' }); // BarkUI's title: 16, semibold
   // Tabs, BarkUI's way: words, the chosen one in ink over a 2 px edge. When the file lands, Library gains its count,
   // a small ink chip: the pair re-centres, and the chip rises in.
-  const wA = tw('Activity', 13), wL = tw('Library', 13), chip = 18, gap = 20;
+  const wA = tw('Activity', 14, 500), wL = tw('Library', 14), chip = 18, gap = 20;
   const x1 = Math.round(cx - (wA + gap + wL + 6 + chip) / 2), x0 = Math.round(cx - (wA + gap + wL) / 2), d = x0 - x1, ty = 150 + D; // whole pixels
   const shiftRow = anim([[0, tf(d, 0), S], [T.library, tf(d, 0), M.out], [T.library + M.base, tf(), S], [R + 0.35, tf(), M.out], [R + 0.35 + M.base, tf(d, 0), S]], tf(d, 0));
   const lx = Math.round(x1 + wA + gap), chx = Math.round(lx + wL + 6);
-  b += g(shiftRow, text(x1, ty, 'Activity', { size: 13, wt: 500 }) + rect(x1, ty + 6, Math.round(wA), 2, 0, 'var(--pr)') + text(lx, ty, 'Library', { size: 13, fill: 'var(--mf)' })
+  b += g(shiftRow, text(x1, ty, 'Activity', { size: 14, wt: 500 }) + rect(x1, ty + 6, Math.round(wA), 2, 0, 'var(--pr)') + text(lx, ty, 'Library', { size: 14, fill: 'var(--mf)' })
     // The count chip grows from its left edge in stitches as the tabs slide, and shrinks back the same way.
     + g(anim([[0, `clip-path:inset(0 ${chip}px 0 0)`, S], ...stitched(chip, 0, T.library, M.base, 'out').map(([t, v, e]) => [t, `clip-path:inset(0 ${v}px 0 0)`, e]),
-      ...stitched(0, chip, R + 0.35, M.base, 'exit').map(([t, v, e]) => [t, `clip-path:inset(0 ${v}px 0 0)`, e])], `clip-path:inset(0 ${chip}px 0 0)`), knit(chx, ty - 12, chip, 16, 'var(--pr)', { c: 2 }) + mono(chx + chip / 2, ty, '1', { size: 11, fill: 'var(--pf)', anchor: 'middle', wt: 500 })));
+      ...stitched(0, chip, R + 0.35, M.base, 'exit').map(([t, v, e]) => [t, `clip-path:inset(0 ${v}px 0 0)`, e])], `clip-path:inset(0 ${chip}px 0 0)`), knit(chx, ty - 12, chip, 16, 'var(--pr)', { c: 2 }) + mono(chx + chip / 2, ty - 1, '1', { size: 12, fill: 'var(--pf)', anchor: 'middle', wt: 500 })));
   // Bot's computer: a raised knit card, the screen, the name, the state (a new state rises in once the old has left).
   const L0 = PX + 16, W0 = PANEL - 32;
   b += mono(L0 + 2, 189 + D, 'Computer'); // one name: the card below is Ada's computer
   b += knit(L0, 200 + D, W0, 182, 'var(--raised)', { edge: 'var(--bd)' });
   const scr = screen(L0 + 8, 208 + D, W0 - 16, 124);
   b += scr.svg;
-  b += text(L0 + 12, 357 + D, 'Ada’s computer', { size: 13, wt: 500 });
+  b += text(L0 + 12, 357 + D, 'Ada’s computer', { size: 14, wt: 500 });
   const st = (s, cls, x = L0 + 12) => g(cls, text(x, 374 + D, s, { size: 12, fill: 'var(--mf)' }));
   // The state changes on one frame, with the screen: Working as Ada's eyes open, Asleep as they close.
   b += st('Asleep', anim([[0, VIS, S], [T.eyesOpen, HID, S], [T.slept, VIS, S]], VIS));
@@ -619,7 +623,7 @@ function panel() {
     const y = 438 + D + i * 24, a = T.step[i], z = R + 0.62; // z: hidden again, after the clear
     const reveal = anim([[0, 'clip-path:inset(0 16px 0 0)', S], ...stitched(16, 0, a, M.base, 'out').map(([tt, v, e]) => [tt, `clip-path:inset(0 ${v}px 0 0)`, e]), [z, 'clip-path:inset(0 16px 0 0)', S]], 'clip-path:inset(0 16px 0 0)');
     const check = g(reveal, glyph(MARKS.check8, L0 + 8, y - 12, 'var(--ok)'));
-    const words = g(write(a + 0.12, 0.36, z), text(L0 + 30, y, s, { size: 13 }));
+    const words = g(write(a + 0.12, 0.36, z), text(L0 + 30, y, s, { size: 14 }));
     const time = g(riseIn(a + 0.12 + 0.36, z, { dy: 4, out: 0.01 }), mono(L0 + W0 - 8, y, t, { anchor: 'end' }));
     // Level 3: a dotted line down the steps, as Owner Studio's tree, drawn down to each step as it completes.
     const tree = LEVEL >= 3 && i ? g(anim([[0, 'clip-path:inset(0 0 100% 0)', S], [a - 0.1, 'clip-path:inset(0 0 100% 0)', M.out], [a, 'clip-path:inset(0 0 0 0)', S], [z, 'clip-path:inset(0 0 100% 0)', S]], 'clip-path:inset(0 0 100% 0)'),
