@@ -45,14 +45,13 @@ Each slice runs through Barkpark to `claude -p` on the bot's computer. Three gat
 ## News
 
 <!-- news:start -->
+**Thursday 10 December.** Two pull requests merged in BarkBot, both text. The agent guide now lists all five buttons an agent must never press on the reference app, where it used to list three. The README gained Wednesday’s recap. [The full day](docs/news/2026-12-10.md)
+- **Agent guide:** Read the full list of five forbidden buttons on the reference app, with the reason, in AGENTS.md. ([#965](https://github.com/FRIKKern/barkbot/pull/965))
+- **Documentation:** Read Wednesday’s chat recovery recap from the README. ([#964](https://github.com/FRIKKern/barkbot/pull/964))
+
 **Wednesday 9 December.** BarkBot now keeps unfinished replies out of the chat history after a reconnect. The server cleans up canceled queue reads and handles failures from retries and malformed chat responses. The second merge adds Tuesday’s recap to the README. [The full day](docs/news/2026-12-09.md)
 - **Chat recovery:** Reconnect without replaying unfinished replies, and handle canceled queue reads and malformed responses. ([#961](https://github.com/FRIKKern/barkbot/pull/961))
 - **Documentation:** Read Tuesday’s capture, chat and startup recap. ([#963](https://github.com/FRIKKern/barkbot/pull/963))
-
-**Tuesday 8 December.** Six pull requests merged in BarkBot. The README shows how capture, chat and independent sign-off fit together. Startup keeps the cached host executable when git archive fails in the local Barkpark checkout, and enrollment and browser checks handle more failure cases. [The full day](docs/news/2026-12-08.md)
-- **Getting started:** Find the quick start and the workflow illustration alongside light and dark artwork. ([#956](https://github.com/FRIKKern/barkbot/pull/956), [#957](https://github.com/FRIKKern/barkbot/pull/957))
-- **Startup and checks:** Keep the cached host executable, reject malformed enrollment records, and handle browser-check timeouts and cleanup. ([#958](https://github.com/FRIKKern/barkbot/pull/958), [#959](https://github.com/FRIKKern/barkbot/pull/959), [#960](https://github.com/FRIKKern/barkbot/pull/960))
-- **News:** Read Monday’s recap of long conversations and browser test deadlines. ([#962](https://github.com/FRIKKern/barkbot/pull/962))
 <!-- news:end -->
 
 ## Where things live
