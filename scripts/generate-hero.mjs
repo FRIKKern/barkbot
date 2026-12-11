@@ -15,9 +15,8 @@
 // - Amber and green: BarkUI's warning and success tokens (neutral skin). The marks' inks: generate-marks.mjs.
 // - Motion: MOTION below, from Barkpark's design tokens and Barkbot's own curves.
 //
-// The motion rule: every move has a cause and a direction; nothing fades in from nothing. Things that arrive come
-// from where they were made (the question rises out of the composer, the file card slides out from under the
-// reply); words are written in reading direction; marks change in whole stitches, a frame at a time. Only
+// The motion rule: the chat moves as good chat apps do (a bottom-anchored list, small entrances, streamed replies);
+// Ada's computer and the Activity list show the work with calm, directed moves; marks change in whole stitches. Only
 // transform, opacity, clip-path and a check's stroke offset animate: no filter, no blur. Pure CSS, no script and no
 // foreignObject, so it plays inside GitHub's <img>. With reduced motion every timeline stops at T.still, the
 // finished turn, and every mark holds its still frame.
@@ -55,18 +54,17 @@ export const COPY = {
 };
 
 // ---------- motion ----------
-// Durations: Barkpark's design tokens (design/tokens.json motion: dur-1 0.15, dur-2 0.18, dur-3 0.28) and Barkbot's
-// panel (300 ms). Curves: `out` settles (Barkbot's unread dot and details), `pop` is Barkbot's working-mark spring.
-// `glide` (ours) carries every hand-over from one object to the next (the question's flight, the screen coming on,
-// Mail giving way to the sheet, the working line becoming the reply, the file card) and writes words: brisk, then
-// gentle, peaking near 1,300 px/s on the question's 0.75 s flight. `exit` speeds up as things leave; `calm` is the reset.
+// The chat moves as good chat apps do (iMessage, ChatGPT, Claude): messages enter at the bottom of a bottom-anchored
+// list with a short, small rise; the list scrolls up smoothly as it grows; replies stream in word chunks. One curve
+// for every entrance and scroll, `out`; durations are Barkpark's tokens (0.15, 0.18, 0.28 s) and nothing but a scroll or
+// a stream runs past 0.4 s. `glide` moves windows on Ada's screen; `exit` speeds up as things leave; `calm` clears the
+// turn at the loop's end.
 export const MOTION = {
-  quick: 0.15, short: 0.18, base: 0.28, panel: 0.3,
-  press: 0.09, release: 0.16, // the send button: down, then back
-  flight: 0.9, settle: 0.16, // the question's flight from the composer (peak about 1,000 px/s), then its last 3 px
-  hand: 0.32, // a hand-over: screen on, Mail to sheet, the reply opening
+  quick: 0.15, short: 0.18, base: 0.28, panel: 0.3, enter: 0.22, scroll: 0.24, chunk: 0.12,
+  press: 0.09, release: 0.16, // the send button: down (its pressed fill), then back
+  hand: 0.32, // a hand-over on Ada's screen: screen on, Mail to sheet
   frame: 0.12, // one stitched frame of a mark's wake or sleep
-  out: 'cubic-bezier(.22,1,.36,1)', pop: 'cubic-bezier(.34,1.56,.64,1)', glide: 'cubic-bezier(.3,0,.2,1)',
+  out: 'cubic-bezier(.2,.8,.2,1)', glide: 'cubic-bezier(.3,0,.2,1)',
   exit: 'cubic-bezier(.5,0,.75,0)', calm: 'cubic-bezier(.65,0,.35,1)',
   step: 'step-end', line: 'linear',
 };
@@ -177,24 +175,36 @@ function glyph(rows, x, y, fill, cell = 2) {
 const mono = (x, y, s, { size = 12, fill = 'var(--mf)', anchor, wt = 400 } = {}) => text(x, y, s, { size, fill, anchor, wt, mono: true });
 
 // ---------- the turn, derived: each moment follows from the one before ----------
-export const L = 25;
-const typing = (() => { // a person's pace, a letter at a time: quicker inside words, a breath at each space
+const typing = (() => { // a person typing: 35-70 ms a letter with jitter, longer after a space, longer after punctuation
   let seed = 11, t = 0.8;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const at = [...COPY.ask].map((c) => { const now = t; t += 0.026 + rnd() * 0.02 + (c === ' ' ? 0.026 : 0); return +now.toFixed(3); });
+  const at = [...COPY.ask].map((c) => { const now = t; t += 0.035 + rnd() * 0.035 + (c === ' ' ? 0.05 + rnd() * 0.04 : 0) + (/[,.?]/.test(c) ? 0.16 : 0); return +now.toFixed(3); });
   return { at, end: +t.toFixed(3) };
+})();
+// The reply streams as chat apps stream: word chunks of one to three words, about 25 words a second in small bursts.
+const stream = (() => {
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, sizes = [2, 1, 3, 2, 2, 3, 1, 2, 3, 2];
+  const chunks = []; let k = 0;
+  COPY.answer.forEach((line, li) => {
+    const words = line.split(' ');
+    for (let w = 0; w < words.length;) {
+      const n = Math.min(sizes[k++ % sizes.length], words.length - w), from = words.slice(0, w).join(' ').length + (w ? 1 : 0);
+      const to = words.slice(0, w + n).join(' ').length;
+      chunks.push({ li, from, to, pause: n * 0.04 + rnd() * 0.035 }); w += n;
+    }
+  });
+  return chunks;
 })();
 // The sum's holds as the sheet adds it: quick at first, slower as it nears the total (s; the last value then stays).
 const COUNT_HOLD = [0.07, 0.08, 0.095, 0.115, 0.14, 0.17, 0.22];
 export const T = (() => {
   const t = { type: typing.at[0], typeEnd: typing.end };
-  t.press = t.typeEnd + 0.3;                   // a beat to read it over, then the send button goes down
-  t.send = t.press + M.press;                  // on its release the words become the bubble, on the same frame
-  t.landed = t.send + M.flight + M.settle;     // the question in place
-  t.swapBack = t.send + 0.12;                  // the button turns back to voice once the bubble has cleared it
-  t.wake = t.send + 0.45;                      // Ada notices as it lands: half open, open, wide
+  t.press = t.typeEnd + 0.35;                  // a beat to read it over, then the send button goes down
+  t.send = t.press + M.press;                  // on its release the field clears and the question enters the list
+  t.wake = t.send + 0.4;                       // Ada notices: half open, open, wide
   t.eyesOpen = t.wake + M.frame;               // the frame Ada's eyes open, its computer's screen comes on
-  t.awake = t.wake + 3 * M.frame;              // and work starts
+  t.awake = t.wake + 3 * M.frame;              // and work starts: the working indicator enters under the question
   t.mailUp = t.eyesOpen + 0.2;                 // Mail rises once the screen's face has dropped out
   t.scan = t.mailUp + M.hand + 0.25; t.scanStep = 0.26; // Mail, a message at a time
   t.step = [];
@@ -210,25 +220,22 @@ export const T = (() => {
   t.step[2] = t.counted + 0.3;                 // made the file
   t.labels = [t.awake, t.step[0], t.step[1]];
   t.bobs = [t.step[0], t.step[1], t.step[2]];  // Ada's one-stitch nod as each step completes
-  t.answer = t.step[2] + 0.5;                  // the working line becomes the reply: its label has gone, its mark goes
-  // The reply's first line is written from that frame, the bubble widening with it. Each further line waits for the
-  // bubble to open a line (in whole stitches, on the same curve), then is written. Never text before its room.
-  t.lines = []; t.opens = []; let at = t.answer;
-  COPY.answer.forEach((l, i) => {
-    if (i) { t.opens.push([at + 0.06, M.base]); at += 0.06 + M.base; }
-    const d = +(0.22 + tw(l, 15) / 700).toFixed(3); t.lines.push([at, d]); at += d;
-  });
-  t.card = at + 0.08;                          // the file slides out below the reply
+  t.answer = t.step[2] + 0.4;                  // the reply replaces the working indicator, in place
+  let at = t.answer; t.chunks = stream.map((ch) => { const c2 = { ...ch, t: +at.toFixed(3) }; at += ch.pause; return c2; });
+  t.lineStart = COPY.answer.map((_, li) => t.chunks.find((ch) => ch.li === li).t);
+  t.streamEnd = at;
+  t.card = t.streamEnd + 0.25;                 // the file follows the text
   t.library = t.card + 0.3;                    // and lands in Library
   t.sleep = t.card + 1.2;                      // work done: Ada goes back to sleep
   t.slept = t.sleep + 2 * M.frame;
   t.faceBack = t.sleep + 0.7;                  // the dimmed screen shows Ada asleep again
-  t.still = 19;                                // reduced motion: the finished turn
-  t.reset = 21;                                // the conversation scrolls away; then the panel clears
-  t.panelReset = t.reset + 0.95;               // the panel clears once the conversation has scrolled away
+  t.still = Math.ceil(t.faceBack + 1.5);       // reduced motion: the finished turn
+  t.reset = t.still + 2;                       // the conversation clears; then the panel
+  t.panelReset = t.reset + 0.5;
   t.rest = t.panelReset + 1.0;                 // all clear: a calm rest until the next question
   return t;
 })();
+export const L = Math.ceil(T.rest + 2.6 - T.type); // the loop: the turn, then about 2.6 s of rest
 if (T.faceBack + 1 > T.still || T.still + 1 > T.reset || L + T.type - T.rest < 2.5) throw new Error('the turn does not fit the loop');
 
 // ---------- the timeline ----------
@@ -274,7 +281,7 @@ function riseIn(a, z, { dy = 4, d = M.base, out = M.short, back = dy } = {}) {
 // A knit edge moves only in whole 2 px stitches. An eased move (curve `glide` or `out`) is followed by six straight
 // segments, each stepping a whole stitch at a time with steps(n): exact stitches, the curve's shape, few keyframes.
 const bez = (x1, y1, x2, y2) => { const B = (a, b, t) => 3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + t ** 3; return (x) => { let lo = 0, hi = 1; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (B(x1, x2, m) < x) lo = m; else hi = m; } return B(y1, y2, (lo + hi) / 2); }; };
-const CURVES = { glide: bez(0.3, 0, 0.2, 1), out: bez(0.22, 1, 0.36, 1), exit: bez(0.5, 0, 0.75, 0) };
+const CURVES = { glide: bez(0.3, 0, 0.2, 1), out: bez(0.2, 0.8, 0.2, 1), exit: bez(0.5, 0, 0.75, 0) };
 function stitched(from, to, t0, d, curve = 'glide', segs = 6) {
   if ((to - from) % 2) throw new Error(`a stitched move must cover whole 2 px stitches: ${from} -> ${to}`);
   const f = CURVES[curve], snap = (v) => from + Math.round((v - from) / 2) * 2, pts = [];
@@ -406,8 +413,8 @@ function composer() {
   b += glyph(MARKS.plus8, x + 10, cy - 8, 'var(--mf)');
   // The placeholder goes with the first letter, on the same frame (as an input does), and rises back once the
   // words have left as the bubble.
-  const back = T.send + 0.3; // once the leaving words are well out of the field
-  b += g(anim([[0, `${VIS};${tf()}`, S], [T.type, `${HID};${tf(0, 4)}`, S], [back, `${HID};${tf(0, 4)}`, M.out], [back + M.base, `${VIS};${tf()}`, S]], VIS),
+  const back = T.send; // the input empties on send and shows its placeholder at once, as an input does
+  b += g(anim([[0, VIS, S], [T.type, HID, S], [back, VIS, S]], VIS),
     text(tx, FIELD.base, COPY.placeholder, { fill: ink(0.36) }));
   // The words, a letter at a time: one line of text, opened by a clip that steps one letter wider each time, scrolled
   // left under a soft edge once it is longer than the field, with the caret at its end. Three stepped tracks; the
@@ -421,9 +428,10 @@ function composer() {
   const firstShift = P.findIndex((p) => shiftOf(p) > 0);
   const edge = firstShift < 0 ? '' : g(anim([[0, HID, S], [typing.at[firstShift], VIS, S], [gone, HID, S]], HID), rect(tx - 2, y + 8, 26, h - 16, 0, 'url(#fieldEdge)'));
   b += `<g clip-path="url(#field)">${g(scroll, `<text x="${tx}" y="${f2(FIELD.base)}" font-size="15" class="${opened}">${esc(COPY.ask)}</text>`)}</g>${edge}${g(caretAt, caret(tx + 1.5))}`;
-  // The empty field's caret blinks (0.5 s on, 0.5 s off); while typing the caret above holds still at the words' end.
+  // The empty field's caret blinks; while typing the caret above holds still at the words' end.
   const pts = [];
-  for (const [a, z] of [[0, T.type], [back, L]]) { for (let t = a; t < z - 0.01; t += 0.5) pts.push([t, Math.round((t - a) / 0.5) % 2 ? HID : VIS, S]); pts.push([z, HID, S]); }
+  const BLINK = 0.53; // a caret's blink: 530 ms on, 530 ms off
+  for (const [a, z] of [[0, T.type], [back, L]]) { for (let t = a; t < z - 0.01; t += BLINK) pts.push([t, Math.round((t - a) / BLINK) % 2 ? HID : VIS, S]); pts.push([z, HID, S]); }
   b += g(anim(pts, VIS), caret(tx - 1));
   // The send button is pressed down and released (the send): 0.88 for 90 ms, back in 160 ms.
   const bx = x + w - 6 - SEND.w, by = cy - SEND.h / 2;
@@ -436,82 +444,63 @@ function composer() {
 
 // ---------- the conversation ----------
 const LEFT = COL.x + 16, RIGHT = COL.x + COL.w - 16;
-const TALK_TOP = 62; // the conversation fades over the 24 px above this as it scrolls away at the reset
-// A bubble's width is a whole number of stitches, so its edges move only in whole stitches.
-// The question's flight: on the send's release frame the field clears, and the bubble rises out through the
-// composer's top edge (a clip there: nothing of it ever shows over the field or below the window), its second line
-// ending where the typed words ended.
-function flight() {
-  const u = bubbleBox(COPY.askLines), uy = 92, ux = LEFT + COL.w - 32 - u.w;
-  const endX = FIELD.tx + Math.min(tw(COPY.ask, 15), FIELD.room);
-  return { u, uy, ux, dx: Math.round(endX - (ux + 12 + tw(COPY.askLines[1], 15))), dy: FIELD.y - uy };
-}
+// The conversation is a list anchored to the bottom, just above the composer, as in a chat app: a new message enters
+// at the bottom with a short, small rise, and the list scrolls up smoothly to make room. Nothing crosses the window.
+const LIST_BOTTOM = () => FIELD.y - 16;
+// A bubble's width is a whole number of stitches.
 function bubbleBox(lines) { return { w: 2 * Math.ceil((Math.max(...lines.map((l) => tw(l, 15))) + 24) / 2), h: 14 + 22 * lines.length }; }
+const enter = (a, z, { dy = 8, from = 0.98, origin = 'center bottom' } = {}) => anim([[0, `${HID};${tf(0, dy, from)}`, S], [a, `${HID};${tf(0, dy, from)}`, M.out], [a + M.enter, `${VIS};${tf()}`, S], [z, `${HID};${tf(0, dy, from)}`, S]], `${HID};${box(origin)}`);
 function transcript() {
-  const R = T.reset, gone = R + 0.95; // everything here is out of sight by `gone`, and reset (hidden) just after
-  // The question: on the send's release frame the bubble takes the words where they were, its first line on the
-  // field's line, at full opacity; then it flies up to its place (0.75 s), overshoots 3 px and settles.
-  const { u, uy, ux, dx, dy } = flight();
-  const fly = anim([[0, tf(dx, dy), S], [T.send, tf(dx, dy), M.glide], [T.send + M.flight, tf(0, -3), M.out], [T.landed, tf(), S], [gone + 0.01, tf(dx, dy), S]], tf(dx, dy));
-  const show = anim([[0, HID, S], [T.send, VIS, S], [gone, HID, S]], HID);
-  const user = `<g clip-path="url(#aboveField)">` + g(fly, g(show, knit(ux, uy, u.w, u.h, 'var(--ub)') + COPY.askLines.map((l, i) => text(ux + 12, uy + 23 + 22 * i, l)).join(''))) + '</g>';
+  const R = T.reset, gone = R + 0.32; // the turn clears in 0.3 s, then everything here is reset, out of sight
+  // List coordinates, top to bottom: the day, the question, a 16 px gap, the working indicator or the reply, the file.
+  const u = bubbleBox(COPY.askLines), a = bubbleBox(COPY.answer), uy = 28, ux = RIGHT - u.w, slot = uy + u.h + 16;
+  const ROW = 28, hs = COPY.answer.map((_, k) => 14 + 22 * (k + 1)), fy = slot + a.h + 6, FH = 72;
+  // The list's height over the turn; at each change the list scrolls up by the difference, on `out`, in 0.24 s.
+  const heights = [[T.send, slot - 16], [T.awake, slot + ROW], [T.answer, slot + hs[0]], ...T.lineStart.slice(1).map((t, i) => [t, slot + hs[i + 1]]), [T.card, fy + FH]];
+  const B = LIST_BOTTOM(), pts = [[0, tf(0, B - heights[0][1]), S]];
+  heights.forEach(([t, h], i) => { if (i) pts.push([t, tf(0, B - heights[i - 1][1]), M.out], [t + M.scroll, tf(0, B - h), S]); });
+  pts.push([gone + 0.01, tf(0, B - heights[0][1]), S]);
+  const scroll = anim(pts, tf(0, B - heights[0][1]));
+  const clear = anim([[0, VIS, S], [R, VIS, M.calm], [R + 0.3, HID, S], [gone + 0.02, VIS, S]], VIS);
 
-  const yWork = uy + u.h + 16;
-  // The working line: the app's own entrance (row 0.92 -> 1 in 0.18 s; its label 4 px up, 0.22 s later), then each
-  // new label rises in once the last has left upward: forward is up. At the answer its words fade in 0.12 s while
-  // the reply opens from its left edge.
-  // The line arrives without a fade: Ada's mark is wiped in from its left edge in stitches, then the first label is
-  // written; each later label rises in once the last has left upward. The mark goes on the reply's first frame.
-  const row = anim([[0, HID, S], [T.awake, VIS, S], [T.answer, HID, S]], HID);
-  const markIn = anim([[0, 'clip-path:inset(0 20px 0 0)', S], ...stitched(20, 0, T.awake, M.short, 'out').map(([t, v, e]) => [t, `clip-path:inset(0 ${v}px 0 0)`, e])], 'clip-path:inset(0 20px 0 0)');
-  const labels = COPY.working.map((s, i) => {
-    const a = T.labels[i] + (i ? M.short : 0.22), z = i + 1 < COPY.working.length ? T.labels[i + 1] : T.answer - M.short; // the last has left by the answer
-    const label = text(LEFT + 30, yWork + 22, s, { fill: ink(0.54) });
-    if (i) return g(riseIn(a, z, { dy: 6, back: 6 }), label);
-    return g(anim([[0, `${VIS};${tf()}`, S], [z, `${VIS};${tf()}`, M.exit], [z + M.short, `${HID};${tf(0, -6)}`, S], [z + M.short + 0.05, `${VIS};${tf()}`, S]], VIS), g(write(a, 0.36, z + M.short), label));
+  // The day, and the question: they enter together on the send's release frame (the field clears at once).
+  const day = g(enter(T.send, gone, { dy: 8, from: 1 }), mono(COL.x + COL.w / 2, 14, COPY.time, { anchor: 'middle' }));
+  const user = g(enter(T.send, gone, { origin: 'right bottom' }), knit(ux, uy, u.w, u.h, 'var(--ub)') + COPY.askLines.map((l, i) => text(ux + 12, uy + 23 + 22 * i, l)).join(''));
+
+  // The working indicator, where the reply will appear: Ada at work and a quiet status line under a soft shimmer.
+  // A new status rolls up a little as the last leaves. The reply replaces it in place.
+  const indicator = anim([[0, `${HID};${tf(0, 8)}`, S], [T.awake, `${HID};${tf(0, 8)}`, M.out], [T.awake + M.enter, `${VIS};${tf()}`, S], [T.answer, `${VIS};${tf()}`, M.out], [T.answer + M.chunk, `${HID};${tf()}`, S], [T.answer + M.chunk + 0.01, `${HID};${tf(0, 8)}`, S]], HID);
+  const shims = [];
+  const labels = COPY.working.map((st, i) => {
+    const a0 = T.labels[i] + (i ? 0.1 : 0.05), z = i + 1 < COPY.working.length ? T.labels[i + 1] : T.answer + 1, x = LEFT + 30, y = slot + 19, w = tw(st, 15);
+    const id = `shim${i}`;
+    shims.push(`<clipPath id="${id}">${text(x, y, st)}</clipPath>`);
+    const band = `<g clip-path="url(#${id})"><g class="shim" style="--sw:${Math.round(w + 120)}px">${`<rect x="${f2(x - 60)}" y="${y - 14}" width="60" height="18" fill="url(#shimBand)"/>`}</g></g>`;
+    return g(riseIn(a0, z, { dy: 4, d: M.enter, out: M.quick, back: 4 }), text(x, y, st, { fill: ink(0.5) }) + band);
   }).join('');
-  const working = g(row, g(markIn, mark('lab', 'working', 10, LEFT + 2, yWork + 6)) + labels);
+  const working = g(indicator, mark('lab', 'working', 10, LEFT + 2, slot + 4) + labels);
 
-  // The reply is the working line, opened. On the frame its mark goes, a bubble as wide as its own padding stands
-  // where the mark was, and widens as the first line is written (same start, same curve). Then for each further line
-  // the bubble first opens a line, and only then is the line written. The bubble's knit corners stay exact: its fill
-  // is a box opened by a stepped clip, and its four cut corners are notches of the window's ground that move with
-  // the edges, all in whole stitches.
-  const a = bubbleBox(COPY.answer), ay = yWork, [l0, d0] = T.lines[0];
-  const hs = COPY.answer.map((_, k) => 14 + 22 * (k + 1)); // the bubble's height with k + 1 lines
-  const wTrack = stitched(24, a.w, l0, d0, 'glide');
-  const hTrack = T.opens.flatMap(([o, d], i) => stitched(hs[i], hs[i + 1], o, d, 'glide'));
-  const at = (pts, fmt) => pts.map(([t, v, e]) => [t, fmt(v), e]);
-  const clip = (w, h) => `clip-path:inset(0 ${a.w - w}px ${a.h - h}px 0)`, H0 = hs[0];
-  const box2 = anim([[0, clip(24, H0), S], ...at(wTrack, (w) => clip(w, H0)), ...at(hTrack, (h) => clip(a.w, h)), [gone + 0.02, clip(24, H0), S]], clip(24, H0));
-  const notch = (cx, cy, fx, fy) => { // the ground outside one cut corner (fx, fy: which way the corner faces)
-    const p = [[0, 0], [4, 0], [4, 2], [2, 2], [2, 4], [0, 4]].map(([px, py]) => [cx + fx * px, cy + fy * py]);
-    return `<path d="${ptsD(p)}" style="fill:var(--bg)"/>`;
-  };
-  const right = anim([[0, tf(24 - a.w, 0), S], ...at(wTrack, (w) => tf(w - a.w, 0)), [gone + 0.02, tf(24 - a.w, 0), S]], tf(24 - a.w, 0));
-  const down = anim([[0, tf(0, H0 - a.h), S], ...at(hTrack, (h) => tf(0, h - a.h)), [gone + 0.02, tf(0, H0 - a.h), S]], tf(0, H0 - a.h));
-  const both = anim([[0, tf(24 - a.w, H0 - a.h), S], ...at(wTrack, (w) => tf(w - a.w, H0 - a.h)), ...at(hTrack, (h) => tf(0, h - a.h)), [gone + 0.02, tf(24 - a.w, H0 - a.h), S]], tf(24 - a.w, H0 - a.h));
-  const shown = anim([[0, HID, S], [T.answer, VIS, S], [gone, HID, S]], HID);
-  const words = COPY.answer.map((l, i) => g(write(T.lines[i][0], T.lines[i][1], gone + 0.02), text(LEFT + 12, ay + 23 + 22 * i, l))).join('');
-  const reply = g(shown, g(box2, rect(LEFT, ay, a.w, a.h, 0, 'var(--bub)')) + notch(LEFT, ay, 1, 1)
-    + g(right, notch(LEFT + a.w, ay, -1, 1)) + g(down, notch(LEFT, ay + a.h, 1, -1)) + g(both, notch(LEFT + a.w, ay + a.h, -1, -1)) + words);
+  // The reply streams in word chunks, each fading in over 0.12 s. Its bubble is laid out again as the text arrives,
+  // as a chat app does: as wide as the first line so far, then full width, a line taller as each new line starts.
+  const L0 = COPY.answer[0], shapes = [];
+  T.chunks.forEach((ch, i) => { if (ch.li === 0) shapes.push([ch.t, 2 * Math.ceil((tw(L0.slice(0, ch.to), 15) + 24) / 2), hs[0]]); });
+  T.lineStart.slice(1).forEach((t, i) => shapes.push([t, a.w, hs[i + 1]]));
+  const bubble = shapes.map(([t, w, h], i) => g(during(t, i + 1 < shapes.length ? shapes[i + 1][0] : gone), knit(LEFT, slot, w, h, 'var(--bub)'))).join('');
+  const bubbleIn = anim([[0, HID, S], [T.answer, HID, M.out], [T.answer + M.chunk, VIS, S], [gone, HID, S]], HID);
+  const words = T.chunks.map((ch) => {
+    const line = COPY.answer[ch.li], x = LEFT + 12 + tw(line.slice(0, ch.from), 15);
+    return g(anim([[0, HID, S], [ch.t, HID, M.out], [ch.t + M.chunk, VIS, S], [gone, HID, S]], HID), text(x, slot + 23 + 22 * ch.li, line.slice(ch.from, ch.to)));
+  }).join('');
+  const reply = g(bubbleIn, bubble) + words;
 
-  // The file Ada made: the app's file card (cards.css: radius 22, 72 tall, 16 in, 40 icon, 14/500 and 13). It slides
-  // down out of a slot 6 px under the reply (a clip at its own top edge), so it never crosses the reply's words.
-  const fy = ay + a.h + 6, fw = Math.ceil(66 + Math.max(tw(COPY.file[0], 14, 500), tw(COPY.file[1], 12, 400, true)) + 16); // as wide as its words
-  const slide = anim([[0, `${HID};${tf(0, -74)}`, S], [T.card, `${VIS};${tf(0, -74)}`, M.glide], [T.card + 0.5, `${VIS};${tf()}`, S], [gone, `${HID};${tf(0, -74)}`, S]], HID);
+  // The file Ada made, after the text: the app's file card, entering as a message does.
+  const fw = Math.ceil(66 + Math.max(tw(COPY.file[0], 14, 500), tw(COPY.file[1], 12, 400, true)) + 16);
   const icon = knit(LEFT + 16, fy + 16, 40, 40, 'var(--ok)') + line(`M${LEFT + 26} ${fy + 28}h20M${LEFT + 26} ${fy + 36}h20M${LEFT + 26} ${fy + 44}h20M${LEFT + 34} ${fy + 24}v24`, 'var(--okI)', 1.5);
-  const card = `<g clip-path="url(#slot)">${g(slide, knit(LEFT, fy, fw, 72, 'var(--file)', { edge: 'var(--bd)' }) + icon
-    + text(LEFT + 66, fy + 33, COPY.file[0], { size: 14, wt: 500 }) + mono(LEFT + 66, fy + 51, COPY.file[1]))}</g>`;
-  const aboveClip = `<clipPath id="aboveField"><rect x="${COL.x}" y="-600" width="${COL.w}" height="${FIELD.y + 600}"/></clipPath>`;
-  const slotClip = `<clipPath id="slot"><rect x="${LEFT - 2}" y="${fy}" width="${fw + 4}" height="${74}"/></clipPath>`;
+  const card = g(enter(T.card, gone, { origin: 'left bottom' }), knit(LEFT, fy, fw, FH, 'var(--file)', { edge: 'var(--bd)' }) + icon
+    + text(LEFT + 66, fy + 33, COPY.file[0], { size: 14, wt: 500 }) + mono(LEFT + 66, fy + 51, COPY.file[1]));
 
-  // The reset: the whole conversation, its day and time too, scrolls up and out as a page does, fading over the
-  // 24 px under the header: one move, one direction, no hard line.
-  const away = anim([[0, tf(), S], [R, tf(), M.calm], [R + 0.9, tf(0, -440), S], [gone + 0.03, tf(), S]], tf());
-  const day = g(anim([[0, VIS, S], [gone, HID, S], [gone + 0.04, `${HID};${tf(0, 10)}`, S], [L - 0.6, `${HID};${tf(0, 10)}`, M.out], [L - 0.3, `${VIS};${tf()}`, S]], VIS), mono(COL.x + COL.w / 2, 76, COPY.time, { anchor: 'middle' }));
-  const talkMask = `<linearGradient id="talkFade" gradientUnits="userSpaceOnUse" x1="0" y1="${TALK_TOP - 24}" x2="0" y2="${TALK_TOP}"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#fff"/></linearGradient><mask id="talk" maskUnits="userSpaceOnUse" x="${COL.x}" y="0" width="${COL.w}" height="${WIN.h}"><rect x="${COL.x}" y="${TALK_TOP - 24}" width="${COL.w}" height="${WIN.h - TALK_TOP + 24}" fill="url(#talkFade)"/></mask>`;
-  return { svg: `<g mask="url(#talk)">${g(away, day + card + user + working + reply)}</g>`, defs: slotClip + talkMask + aboveClip };
+  const band = `<linearGradient id="shimBand"><stop offset="0" style="stop-color:rgb(var(--i));stop-opacity:0"/><stop offset=".5" style="stop-color:rgb(var(--i));stop-opacity:.85"/><stop offset="1" style="stop-color:rgb(var(--i));stop-opacity:0"/></linearGradient>`;
+  return { svg: g(clear, g(scroll, day + user + working + reply + card)), defs: band + shims.join('') };
 }
 
 // ---------- Ada's computer, as its screen shows it ----------
@@ -656,7 +645,7 @@ function body() {
   return { svg: parts.join('\n'), defs, css: [MARK_CSS, ...[...KF].map(([b, k]) => `@keyframes ${k}{${b}}`), ...css].join('\n') };
 }
 const TITLE = 'BarkBot: Ada, a Labrador bot, puts last month’s receipts in one spreadsheet on its own computer';
-const DESC = "BarkBot's window. On the left, a rail of five bots drawn in stitched lines: Ada the Labrador, a corgi waiting for you with an amber dot in a ring, a pug and a frog asleep, a dotted snail away. In the middle, a person types a question to Ada: put last month's receipts in one spreadsheet and add them up. They press send and the question flies up from the box into the conversation. Ada wakes, and so does its computer: the Activity panel on the right shows its screen as it goes through Mail and fills the sheet row by row, with each step checked off. Ada writes back with the total, $2,384.50, and the file, november.xlsx, and goes back to sleep. With reduced motion it shows the finished turn, still.";
+const DESC = "BarkBot's window. On the left, a rail of five bots drawn in stitched lines: Ada the Labrador, a corgi waiting for you with an amber dot in a ring, a pug and a frog asleep, a dotted snail away. In the middle, a person types a question to Ada: put last month's receipts in one spreadsheet and add them up. They press send and the question appears at the bottom of the conversation, above the box. Ada wakes, and so does its computer: the Activity panel on the right shows its screen as it goes through Mail and fills the sheet row by row, with each step checked off. Ada's reply streams in with the total, $2,384.50, followed by the file, november.xlsx, and Ada goes back to sleep. With reduced motion it shows the finished turn, still.";
 function wrap(themeCss) {
   BODY ??= body();
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${VW}" height="${VH}" viewBox="0 0 ${VW} ${VH}" role="img" aria-labelledby="hero-title hero-desc">
@@ -667,10 +656,11 @@ function wrap(themeCss) {
 @font-face{font-family:"Geist";src:url(data:font/woff2;base64,${FONT}) format("woff2");font-weight:100 900}
 ${themeCss}
 @font-face{font-family:"Geist Mono";src:url(data:font/woff2;base64,${MONO}) format("woff2");font-weight:100 900}
+@keyframes shim{0%{transform:translateX(0)}100%{transform:translateX(var(--sw))}}.shim{animation:shim 1.8s linear infinite}
 @keyframes sp{0%{opacity:1}25.5%,100%{opacity:0}}.sp{opacity:0;animation:sp .48s step-end infinite}
 text{font-family:Geist,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;fill:rgb(var(--i))}.mo{font-family:"Geist Mono",ui-monospace,"SF Mono",Menlo,monospace}.num,.mo{font-variant-numeric:tabular-nums}
 ${BODY.css}
-@media (prefers-reduced-motion:reduce){.t{animation-delay:-${T.still}s!important;animation-play-state:paused!important}.fx,.mv,.fr{animation:none!important}.fr:not([data-still]){opacity:0}.mv{transform:var(--st)}.fx{opacity:var(--so)}.sp{animation:none!important}.sp0{opacity:1}}
+@media (prefers-reduced-motion:reduce){.t{animation-delay:-${T.still}s!important;animation-play-state:paused!important}.fx,.mv,.fr{animation:none!important}.fr:not([data-still]){opacity:0}.mv{transform:var(--st)}.fx{opacity:var(--so)}.sp{animation:none!important}.shim{animation:none!important}.sp0{opacity:1}}
 </style>
 <defs>${BODY.defs}</defs>
 ${BODY.svg}
