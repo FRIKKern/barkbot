@@ -12,12 +12,12 @@ claim slice task ─► capture unread items ─► build in a worktree ─► n
 - `check` and `gate-fast` hold a merge. `gate-fast` runs the behaviour rules reached by changed files, plus core rules for printing, voice chat and layout. Preview the plan with `node scripts/gate-fast.mjs --base origin/main`. Shared app and harness files run every rule. For docs alone, the plan selects zero behaviour rules. Gate A runs on GitHub's `macos-15` on pushes to main, PRs labeled `gate-a` and PRs touching gate rules. The `gate-fast` behaviour job uses the owner's Mac Studio (`studio-bb`) for branches in this repo when `USE_STUDIO_RUNNER=true`. Other runs use GitHub's `macos-15` and fork PRs need owner approval first.
 - Handoffs are one screen: Why, Fix, Evidence, Limits, Next. They go on the task.
 - Evidence lives on the task and in Barkpark media, never in git.
-- Generated files are never edited by hand: `docs/images/hero.svg`, `docs/images/roadmap.svg`, `docs/images/journeys.svg`, `docs/PARITY.md`, the README News block and `docs/news/` (the daily news run), `parity/gate-a/` (`npm run gate`), `parity/gate-b/` (`npm run gate:b`), `parity/board.json` (`npm run board`), `app/src/gate/transcripts.ts` (`node scripts/transcript-scenes.mjs`).
+- Generated files are never edited by hand: `docs/images/hero.svg`, `docs/images/roadmap.svg`, `docs/images/journeys.svg`, `docs/PARITY.md`, the README News block and `docs/news/` (the daily news run), `parity/gate-a/` (`npm run gate`), `parity/gate-b/` (`npm run gate:b`), `parity/board.json` (`npm run board`), `app/src/gate/transcripts.ts` (`node scripts/transcript-scenes.mjs`), `docs/images/brand/marks-light.svg` and `marks-dark.svg` (`npm run marks`, from the mark art in `scripts/marks/`).
 
 ## Commands
 
 - `npm run check` checks docs, parity records, generated files, script syntax and offline host and transcript rules.
-- `npm run board` snapshots the Barkpark board with `bp`. `npm run docs` redraws the pictures and rebuilds `docs/PARITY.md`.
+- `npm run board` snapshots the Barkpark board with `bp`. `npm run docs` redraws the pictures and rebuilds `docs/PARITY.md`. `npm run marks` redraws the README's five bots.
 - `npm run gate` compares captured screens and checks the control inventory. `npm run gate:b` replays recorded turns through chat with a ±150 ms timing tolerance.
 - `npm run behaviour` drives rules with real mouse, keyboard and focus events.
 - `npm run build-check` checks the production build for test hooks.
