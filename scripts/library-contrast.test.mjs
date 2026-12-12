@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { declarations, lightContrast, lightRoot } from '../lib/css-contrast.mjs';
-import { read } from '../lib/data.mjs';
+import { declarations, lightContrast, lightRoot } from './lib/css-contrast.mjs';
+import { read } from './lib/data.mjs';
 
 test('Library empty-state text meets WCAG AA in Light', () => {
   const details = read('app/src/components/Details.tsx');
