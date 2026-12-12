@@ -31,7 +31,9 @@ export async function hostsUnread({check, ev, open, base, until, stub, page}) {
   });
   const press = async (key, windowsVirtualKeyCode) => {
     const event = {key, code: key, windowsVirtualKeyCode};
-    await page.send('Input.dispatchKeyEvent', {...event, type: 'keyDown'});
+    // Enter's keyDown carries its text, as behaviour.mjs's key() does: without it Chrome makes no keypress and a
+    // focused button is never pressed (Tab moves focus on the keyDown alone).
+    await page.send('Input.dispatchKeyEvent', {...event, type: 'keyDown', ...(key === 'Enter' && {text: '\r'})});
     await page.send('Input.dispatchKeyEvent', {...event, type: 'keyUp'});
   };
   const fail = async (status = 503) => {
