@@ -1,11 +1,13 @@
 import type {ZipEntry} from './zip'
 
 // Library's Download all holds every file it fetched in memory, then copies them once more into the
-// ZIP's Blob, so the batch is capped well below what a browser tab can spare: 32 MiB of file bytes,
-// counted as each body is read (a server's Content-Length can stop it earlier). Bytes of a file that
-// fails part-way are let go and count no more. The cap also keeps every ZIP far under the 4 GB its
-// 32-bit sizes allow (zip.ts).
-export const ZIP_BUDGET = 32 * 1024 * 1024
+// ZIP's Blob, so the batch is capped at what a browser tab can spare twice over: 256 MiB of file
+// bytes, counted as each body is read (a server's Content-Length can stop it earlier). Bytes of a file
+// that fails part-way are let go and count no more. The cap also keeps every ZIP far under the 4 GB
+// its 32-bit sizes allow (zip.ts). Writing the ZIP straight to disk as it arrives would lift the cap,
+// but it needs a save picker opened before the first fetch, a ZIP written in order with its CRCs
+// after each entry, and zip64 past 4 GB, so the batch stays in memory for now.
+export const ZIP_BUDGET = 256 * 1024 * 1024
 const AT_ONCE = 4
 // The status line names this many files per reason, then "and N more"; MISSING.txt names them all.
 const NAMED = 2
@@ -73,7 +75,12 @@ function missingReport(missed: Missed[]): Uint8Array {
   return new TextEncoder().encode(`These files from the Library are not in this ZIP:\n\n${lines.join('\n')}\n`)
 }
 
-export async function gatherLibraryFiles(files: File[], urlFor: (id: string) => string | null, progress: (done: number) => void): Promise<Result> {
+export async function gatherLibraryFiles(
+  files: File[],
+  urlFor: (id: string) => string | null,
+  progress: (done: number) => void,
+  budget = ZIP_BUDGET,
+): Promise<Result> {
   const got: (Uint8Array | null)[] = files.map(() => null)
   const why: (Failure | null)[] = files.map(() => null)
   const stop = new AbortController()
@@ -102,7 +109,7 @@ export async function gatherLibraryFiles(files: File[], urlFor: (id: string) => 
         chunks.push(value)
         size += value.length
         held += value.length
-        if (held > ZIP_BUDGET) over()
+        if (held > budget) over()
       }
     } catch (error) {
       held -= size
@@ -137,7 +144,7 @@ export async function gatherLibraryFiles(files: File[], urlFor: (id: string) => 
         }
         claim = Number(response.headers.get('content-length')) || 0
         said += claim
-        if (said > ZIP_BUDGET) over()
+        if (said > budget) over()
         got[i] = await read(response)
       } catch {
         said -= claim
@@ -173,8 +180,11 @@ function someNames(names: string[]): string {
   return names.length > NAMED ? `${shown} and ${names.length - NAMED} more` : shown
 }
 
+export const TOO_LARGE =
+  'Too large to save as one ZIP: Download all builds the ZIP in this tab’s memory, so it stops at 256 MiB of files. Show only Pictures or Files to download fewer at once, or open files one by one.'
+
 export function libraryDownloadMessage(result: Result, total: number): {text: string; visible: boolean} {
-  if (result.tooLarge) return {text: 'Too large to save as one ZIP (over 32 MiB). Download fewer files at once: show only Pictures or Files, or open files one by one.', visible: true}
+  if (result.tooLarge) return {text: TOO_LARGE, visible: true}
   const {saved, missed} = result
   if (saved === total) return {text: `Download started for ${fileCount(saved)}.`, visible: false}
 

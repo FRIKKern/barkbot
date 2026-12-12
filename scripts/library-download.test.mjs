@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { gatherLibraryFiles, libraryDownloadMessage } from '../app/src/chat/library-download.ts';
+import { TOO_LARGE, ZIP_BUDGET, gatherLibraryFiles, libraryDownloadMessage } from '../app/src/chat/library-download.ts';
 import { zip } from '../app/src/chat/zip.ts';
 import { readZip } from './lib/library-zip.mjs';
 
@@ -104,20 +104,54 @@ function chunkedResponse({ count, bytes = MiB, value = 0, onChunk = () => {}, on
   }, { highWaterMark: 0 }));
 }
 
-test('the 32 MiB cap cancels real chunked bodies before fully reading an oversized batch', async (t) => {
+test('a 48 MiB batch, over the old 32 MiB cap, is kept whole under the 256 MiB cap', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (url) => chunkedResponse({ count: 16, value: Number(url.split('-').at(-1)) }));
+
+  const result = await gatherLibraryFiles(filesFor('part-1', 'part-2', 'part-3'), urlFor, () => {});
+  assert.equal(result.tooLarge, false);
+  assert.deepEqual(result.missed, []);
+  assert.deepEqual(result.entries.map(({ name, bytes }) => [name, bytes.length]), [
+    ['part-1.txt', 16 * MiB], ['part-2.txt', 16 * MiB], ['part-3.txt', 16 * MiB],
+  ]);
+  result.entries.forEach(({ bytes }, i) => assert.ok(bytes.every((byte) => byte === i + 1)));
+  assert.deepEqual(libraryDownloadMessage(result, 3), { text: 'Download started for 3 files.', visible: false });
+});
+
+test('the 256 MiB cap cancels real chunked bodies just past it, before an oversized batch is read', async (t) => {
+  assert.equal(ZIP_BUDGET, 256 * MiB);
   let produced = 0;
   let cancelled = 0;
   t.mock.method(globalThis, 'fetch', async () => chunkedResponse({
-    count: 20,
+    count: 50,
+    bytes: 4 * MiB,
+    value: 7,
     onChunk: (bytes) => { produced += bytes; },
     onCancel: () => { cancelled++; },
   }));
 
   const result = await gatherLibraryFiles(filesFor('large-a', 'large-b'), urlFor, () => {});
   assert.equal(result.tooLarge, true);
-  assert.match(libraryDownloadMessage(result, 2).text, /32 MiB.*fewer files/i);
-  assert.ok(produced > 32 * MiB && produced <= 34 * MiB, `pulled ${produced / MiB} MiB`);
+  assert.ok(produced > 256 * MiB && produced <= 264 * MiB, `pulled ${produced / MiB} MiB of 400`);
   assert.equal(cancelled, 2);
+  const { text, visible } = libraryDownloadMessage(result, 2);
+  assert.equal(visible, true);
+  assert.equal(text, TOO_LARGE);
+  assert.match(text, /memory.*256 MiB/);
+  assert.match(text, /Show only Pictures or Files.*fewer at once/);
+});
+
+test('Content-Length past the 256 MiB cap stops the batch: one file before its body is read, three said to be 100 MB each', async (t) => {
+  let pulled = 0;
+  const said = (bytes) => async () => {
+    const response = chunkedResponse({ count: 1, bytes: 1, onChunk: () => { pulled++; } });
+    return new Response(response.body, { headers: { 'content-length': String(bytes) } });
+  };
+  t.mock.method(globalThis, 'fetch', said(300 * MiB));
+  assert.equal((await gatherLibraryFiles(filesFor('huge'), urlFor, () => {})).tooLarge, true);
+  assert.equal(pulled, 0);
+
+  t.mock.method(globalThis, 'fetch', said(100_000_000));
+  assert.equal((await gatherLibraryFiles(filesFor('a', 'b', 'c'), urlFor, () => {})).tooLarge, true);
 });
 
 test('bytes from an interrupted body give their budget back to the next file', async (t) => {
@@ -129,7 +163,8 @@ test('bytes from an interrupted body give their budget back to the next file', a
     return chunkedResponse({ count: 20, value: 42 });
   });
 
-  const result = await gatherLibraryFiles(filesFor('interrupted', 'kept'), urlFor, resume);
+  // A 32 MiB budget: the 20 MiB read before the break and the 20 MiB kept would not both fit.
+  const result = await gatherLibraryFiles(filesFor('interrupted', 'kept'), urlFor, resume, 32 * MiB);
   assert.equal(result.tooLarge, false);
   const [kept, report] = await contents(result);
   assert.equal(kept.name, 'kept.txt');

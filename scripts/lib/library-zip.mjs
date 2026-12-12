@@ -5,12 +5,14 @@
 // still holds the other three, plus a MISSING.txt that names it. The download is caught in the page: each <a download> click is
 // recorded with its name and the bytes of the Blob behind it, and goes no further.
 // Twelve pictures: the page counts its item fetches in flight, and the most at once is 4 or fewer,
-// while the zip still names all twelve. Three items whose route says 20 MB each: past Download all's
-// 32 MiB cap, the line says the Library is too large and nothing is saved (a body read past the cap is
-// covered with real chunked bodies in library-download.test.mjs).
+// while the zip still names all twelve. Three items whose route says 100 MB each: past Download all's
+// 256 MiB cap, the line says the Library is too large, why, and how to download fewer, and nothing is
+// saved (a body read past the cap is covered with real chunked bodies in library-download.test.mjs).
 // Control: an empty Library shows no Download all.
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, beside libraryItems).
 import { createHash } from 'node:crypto';
+
+const TOO_LARGE = 'Too large to save as one ZIP: Download all builds the ZIP in this tab’s memory, so it stops at 256 MiB of files. Show only Pictures or Files to download fewer at once, or open files one by one.';
 
 // The entries a zip's central directory names, with each one's bytes read from its local header.
 export function readZip(buf) {
@@ -151,17 +153,17 @@ export async function libraryZip({ check, precondition, ev, open, base, until, s
     most > 0 && most <= 4 && dozen.saved.length === 1 && dozenNames.length === 12 && [...many].reverse().every((n, i) => dozenNames[i] === n) && dozen.note === null,
     { most, names: dozenNames, note: dozen.note });
 
-  // Three pictures whose route says 20 MB each: past the 32 MiB cap, so a line says so and nothing is saved.
+  // Three pictures whose route says 100 MB each: past the 256 MiB cap, so a line says so and nothing is saved.
   stub.rows = stub.rows.slice(0, 3);
   await open(`${base}/`);
   await toLibrary(3);
-  await watch(20000000);
+  await watch(100000000);
   await catchDownloads();
   await ev(() => document.querySelector('aside.details .details-head button[aria-label="Download all"]')?.click());
   await until(async () => (await look()).note !== null, 10000, 'the too-large line').catch(() => {});
   const huge = await look();
-  check("three items the route says are 20 MB each: Download all says it is too large for one ZIP (over 32 MiB) and saves nothing",
-    huge.note === 'Too large to save as one ZIP (over 32 MiB). Download fewer files at once: show only Pictures or Files, or open files one by one.' && huge.saved.length === 0,
+  check('three items the route says are 100 MB each: Download all says it is too large for one ZIP, names the 256 MiB limit and the Pictures or Files filter, and saves nothing',
+    huge.note === TOO_LARGE && /256 MiB/.test(huge.note) && /Pictures or Files/.test(huge.note) && huge.saved.length === 0,
     { note: huge.note, saved: huge.saved.map((s) => s.name) });
 
   stub.rows = [];
