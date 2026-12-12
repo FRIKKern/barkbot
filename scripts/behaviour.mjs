@@ -336,6 +336,7 @@ import { libraryLinksCode } from './lib/library-links-code.mjs';
 import { librarySearchCost } from './lib/library-search-cost.mjs';
 import { libraryKinds } from './lib/library-kinds.mjs';
 import { libraryWhen } from './lib/library-when.mjs';
+import { detailsDayTurn } from './lib/details-day-turn.mjs';
 import { shareCopy } from './lib/share-copy.mjs';
 import { saveMarkdown } from './lib/save-markdown.mjs';
 import { mobileCode } from './lib/mobile-code.mjs';
@@ -2622,6 +2623,8 @@ else {
   if (want('library-search-cost')) await retry(() => librarySearchCost({ check, precondition, ev, open, base, until, stub, click, page }));
   if (want('library-kinds')) await retry(() => libraryKinds({ check, precondition, ev, open, base, until, stub, click, key, page, session: SESSION }));
   if (want('library-when')) await retry(() => libraryWhen({ check, precondition, ev, open, base, until, stub, session: SESSION }));
+  // The page's clock 20 s before its midnight: the panel's Library and Turns rows of 11:58 PM read Today, then Yesterday with nothing pressed (details-day-turn.mjs).
+  if (want('details-day-turn')) await retry(() => detailsDayTurn({ check, precondition, ev, open, base, until, page, stub, session: SESSION }));
   if (want('share-copy')) await retry(() => shareCopy({ check, precondition, ev, open, base, until, stub, session: SESSION }));
   if (want('save-markdown')) await retry(() => saveMarkdown({ check, precondition, ev, open, base, until, stub, page }));
   if (want('mobile-code')) await retry(() => mobileCode({ check, precondition, ev, open, base, until }));
