@@ -11,6 +11,8 @@ node scripts/oracle/sweep.mjs [--list] [--only <id>]             # every state r
 ORACLE_BOT=Oracle node scripts/oracle/record.mjs say-hi          # a turn -> traces/
 ORACLE_BOT=Oracle node scripts/oracle/feel.mjs [--only shift|send|panel]   # gate C budgets
 node scripts/oracle/measure-text.mjs                             # our words in the oracle's font
+ORACLE_BOT=Oracle node scripts/oracle/record.mjs file-sizes --id held --max 5    # look only: a 2.6 KB and a 1.3 MB file wait, nothing sent
+node scripts/oracle/capture.mjs oracle-file-sizes                                 #   their waiting cards (A1's size wording); then Remove both, rm traces/held.json
 ORACLE_BOT=Oracle node scripts/oracle/<cancel|rename|unread|voice-picker>.mjs   # owner-approved probes, one at a time
 osascript -e 'tell application "Grok Bot" to quit' && open -a "Grok Bot"   # port closed
 ```
