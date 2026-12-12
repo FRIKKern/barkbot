@@ -83,7 +83,7 @@ export function voiceWords(note: VoiceNote): string {
 
 /** When a saved Try again takes its line away, button and all, the focus goes to Prompt (as Send
  *  again's does), but only while the button still has it: focus the person moved elsewhere stays. */
-export function focusAfterSaved(doc: Pick<Document, 'activeElement' | 'querySelector'>): void {
+export function focusAfterVoiceSaved(doc: Pick<Document, 'activeElement' | 'querySelector'>): void {
   if (doc.activeElement?.matches('.chat-error .voice-again')) doc.querySelector<HTMLElement>('.convo > .composer-wrap .prompt')?.focus()
 }
 

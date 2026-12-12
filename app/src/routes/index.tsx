@@ -21,7 +21,7 @@ import {setTabIcon} from '../chat/tab-icon'
 import {keepWords, readWords} from '../chat/drafts'
 import {keepWaiting, readWaiting} from '../chat/waiting-kept'
 import {useKeptUnread} from '../chat/unread-kept'
-import {focusAfterSaved, voiceSaver, voiceWords, type VoiceNote} from '../chat/voice-again'
+import {focusAfterVoiceSaved, voiceSaver, voiceWords, type VoiceNote} from '../chat/voice-again'
 import {languageTags} from '../components/overlays/data'
 import {barkpark, besideOthers, SAFE_AGAIN, useConversation, type BotState, type Outgoing, type Transport} from '../chat/useConversation'
 import {useFleet} from '../chat/useFleet'
@@ -454,7 +454,7 @@ function Home({chat, previews, previewTimes, state, working, waitingBots, unread
     (id, card) => onVoice(id, card),
     (note) => {
       if (note && !note.trying) console.warn(`barkbot: could not save the voice pick (${note.why})`)
-      if (!note) focusAfterSaved(document)
+      if (!note) focusAfterVoiceSaved(document)
       setVoiceFailed(note)
     },
   )

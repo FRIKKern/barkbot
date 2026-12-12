@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { inOrder } from '../app/src/chat/in-order.ts';
-import { cardWords, focusAfterSaved, keepFields, NOT_OFFERED, refusedBeforeWrite, UNSURE, voiceSaver, voiceWords } from '../app/src/chat/voice-again.ts';
+import { cardWords, focusAfterVoiceSaved, keepFields, NOT_OFFERED, refusedBeforeWrite, UNSURE, voiceSaver, voiceWords } from '../app/src/chat/voice-again.ts';
 
 const HELIX = { voice: 'Helix', speed: 1, language: 'Auto-detect' };
 const EVE = { voice: 'Eve', speed: 1, language: 'Auto-detect' };
@@ -49,7 +49,7 @@ function barkpark() {
 
 // The page above the remounts (index.tsx's Route: `voices`, by bot id, and onVoice) and one Home
 // mount of it: its saver wired as Home wires it (save through inOrder; put is onVoice; show sets
-// its line and, on null, moves the focus as focusAfterSaved does), with the page-wide `kept`.
+// its line and, on null, moves the focus as focusAfterVoiceSaved does), with the page-wide `kept`.
 function pageOf(server) {
   const voices = {};
   const kept = new Map();
@@ -176,8 +176,8 @@ test('focus goes to Prompt after a saved Try again only while the button still h
   const focused = [];
   const prompt = { focus: () => focused.push('prompt') };
   const doc = (on) => ({ activeElement: { matches: (s) => s === '.chat-error .voice-again' && on }, querySelector: (s) => (s === '.convo > .composer-wrap .prompt' ? prompt : null) });
-  focusAfterSaved(doc(true));
-  focusAfterSaved(doc(false));
+  focusAfterVoiceSaved(doc(true));
+  focusAfterVoiceSaved(doc(false));
   assert.deepEqual(focused, ['prompt']);
 });
 
