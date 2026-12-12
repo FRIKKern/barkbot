@@ -1,16 +1,17 @@
 // The picture viewer's failure line (app/src/components/pictureFailure.ts, Viewer.tsx): a lasting
 // failure (gone, no access, not a picture) offers nothing to press; one that may pass (the link dropped,
-// our route's 502, a 5xx, 429) offers Try again; 401 asks to sign in again. The behaviour rule
+// our route's 502, a 5xx, 429) offers Try again; a 401 is no access (no sign-in to send anyone to). The behaviour rule
 // scripts/lib/viewer-broken.mjs holds it on the live page; this holds the sorting, the no-cache ask,
-// the retry address, the said-once status and the line's contrast in both themes. Node only: starts no browser.
+// the retry address, the said-once status, a late Try again's failure kept to its own picture, and the
+// line's and the caption's contrast in both themes. Node only: starts no browser.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-const { FAILURE, failureOf, probe, retryUrl, sayAgain } = await import('../app/src/components/pictureFailure.ts');
+const { FAILURE, failedAfter, failureOf, probe, retryUrl, sayAgain } = await import('../app/src/components/pictureFailure.ts');
 const read = (p) => readFileSync(new URL(`../app/src/${p}`, import.meta.url), 'utf8');
 
-test('lasting answers offer nothing to press; passing ones offer Try again; 401 asks to sign in', () => {
+test('lasting answers offer nothing to press; passing ones offer Try again; 401 is no access', () => {
   const sort = (s) => [failureOf(s), FAILURE[failureOf(s)].retry];
   assert.deepEqual(sort(404), ['gone', false]);
   assert.deepEqual(sort(410), ['gone', false]);
@@ -20,8 +21,11 @@ test('lasting answers offer nothing to press; passing ones offer Try again; 401 
   // The bytes came (200) but would not draw: the picture itself, so it lasts.
   assert.deepEqual(sort(200), ['unreadable', false]);
   for (const s of [502, 500, 503, 504, 429, 408, 'offline']) assert.deepEqual(sort(s), ['later', true], `status ${s}`);
-  assert.deepEqual(sort(401), ['signin', true]);
-  assert.match(FAILURE.signin.line, /sign in again/i);
+  // Our route never answers 401 (a token Barkpark refuses is the host's, answered 502), and BarkBot has
+  // no sign-in page a new tab could show: a 401 is no access, with nothing to press.
+  assert.deepEqual(sort(401), ['denied', false]);
+  assert.ok(!Object.values(FAILURE).some((f) => /sign in/i.test(f.line)), 'no line asks to sign in');
+  assert.doesNotMatch(read('components/Viewer.tsx'), /Sign in again|signin/);
   // Each says something different, and none is the old catch-all.
   const lines = Object.values(FAILURE).map((f) => f.line);
   assert.equal(new Set(lines).size, lines.length);
@@ -37,7 +41,7 @@ test('probe asks the address once more without the cache, reads only its status,
   };
   assert.equal(await probe('/api/chat/s/attachments/a', answer(502)), 'later');
   assert.equal(await probe('/api/chat/s/attachments/a', answer(404)), 'gone');
-  assert.equal(await probe('/api/chat/s/attachments/a', answer(401)), 'signin');
+  assert.equal(await probe('/api/chat/s/attachments/a', answer(401)), 'denied');
   assert.deepEqual(asked, Array(3).fill(['/api/chat/s/attachments/a', 'no-store']));
   assert.equal(cancelled, 3);
   // A dropped link (fetch rejects) may pass.
@@ -56,6 +60,26 @@ test('Try again loads a fresh address that keeps the name and changes nothing el
   assert.equal(retryUrl('/api/chat/s/attachments/a?retry=2', 3), '/api/chat/s/attachments/a?retry=3');
   assert.equal(retryUrl('/p?retry=1&name=x', 2), '/p?name=x&retry=2');
   assert.equal(retryUrl('blob:http://localhost/1', 4), 'blob:http://localhost/1');
+});
+
+test('a Try again that fails after a step to another picture leaves that picture as it is', () => {
+  const A = '/api/chat/s/attachments/a';
+  const B = '/api/chat/s/attachments/b';
+  // A failed; Try again is loading A when the person steps to B, which fails too and says why.
+  const onB = { src: B, why: 'gone' };
+  // Then A's late Try again fails: B's line stays as it is (before, it was replaced by A's, so B's line
+  // went, its <img> was asked again, and its failure was said once more).
+  assert.equal(failedAfter(onB, A, B), onB);
+  // B loaded fine (no failure): A's late failure starts nothing on B either.
+  assert.equal(failedAfter(null, A, B), null);
+  // A failure for the picture shown still starts its line, and keeps the one it has.
+  assert.deepEqual(failedAfter(null, B, B), { src: B, why: null });
+  assert.equal(failedAfter(onB, B, B), onB);
+  assert.deepEqual(failedAfter({ src: A, why: 'later' }, B, B), { src: B, why: null });
+  // Back on A, its own late Try again failure is A's again.
+  assert.deepEqual(failedAfter(null, A, A), { src: A, why: null });
+  // The viewer asks it with the picture shown now, not the one the failure was for.
+  assert.match(read('components/Viewer.tsx'), /setFailed\(\(f\) => failedAfter\(f, of, srcNow\.current\)\)/);
 });
 
 test('the same line said for a new failure still changes the polite status, so it is said once per failure', () => {
@@ -90,11 +114,17 @@ const token = (css, name) => {
   return [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]];
 };
 
-test('the failure line is 4.5:1 and its focus ring 3:1 on the viewer, dark and light (WCAG 1.4.3, 1.4.11)', () => {
+test('the failure line and the caption are 4.5:1 and the focus ring 3:1 on the viewer, dark and light (WCAG 1.4.3, 1.4.11)', () => {
   const css = read('styles/viewer.css');
   const line = css.match(/\.viewer-broken \{[^}]*color: var\((--[\w-]+)\)/)?.[1];
+  const caption = css.match(/\.viewer-caption \{[^}]*color: var\((--[\w-]+)\)/)?.[1];
   const ring = css.match(/\.viewer-retry:focus-visible \{[^}]*outline: 2px solid var\((--[\w-]+)\)/)?.[1];
-  assert.ok(line && ring, 'the line and the ring name a token');
+  assert.ok(line && caption && ring, 'the line, the caption and the ring name a token');
+  // The caption is inside .viewer-media, so that fill is its ground too.
+  const v = read('components/Viewer.tsx');
+  const inMedia = v.indexOf('className="viewer-media"');
+  const cap = v.indexOf('className="viewer-caption"');
+  assert.ok(inMedia > 0 && cap > inMedia && v.indexOf('className="viewer-composer"') > cap, 'the caption is in .viewer-media');
   // The line sits in .viewer-media, whose own fill lies over the theme's --bg: that is its ground, not --bg.
   const media = css.match(/\.viewer-media \{[^}]*background: rgb\((\d+) (\d+) (\d+)(?: \/ ([\d.]+))?\)/);
   assert.ok(media, '.viewer-media names its fill');
@@ -105,8 +135,10 @@ test('the failure line is 4.5:1 and its focus ring 3:1 on the viewer, dark and l
     const t = read(file);
     const ground = over(fill, token(t, '--bg').slice(0, 3));
     const l = ratio(of(t, line), ground);
+    const c = ratio(of(t, caption), ground);
     const r = ratio(of(t, ring), ground);
     assert.ok(l >= 4.5, `${theme}: the line ${line} reads ${l.toFixed(2)}:1`);
+    assert.ok(c >= 4.5, `${theme}: the caption ${caption} reads ${c.toFixed(2)}:1`);
     assert.ok(r >= 3, `${theme}: the ring ${ring} reads ${r.toFixed(2)}:1`);
     // Try again's label on its own fill, at rest and hovered (the fill lies on the media ground).
     const label = of(t, css.match(/\.viewer-retry \{[^}]*color: var\((--[\w-]+)\)/)[1]);
@@ -116,7 +148,7 @@ test('the failure line is 4.5:1 and its focus ring 3:1 on the viewer, dark and l
       assert.ok(b >= 4.5, `${theme}: Try again's label ${state} reads ${b.toFixed(2)}:1`);
     }
   }
-  // Before: the theme's --ink-66 (and --ink-54, main's line) on Light's near-black media ground, about 1:1.
+  // Before: the theme's --ink-66 (and --ink-54, main's line and caption) on Light's near-black media ground, about 1:1.
   const light = read('styles/light.css');
   const lightGround = over(fill, token(light, '--bg').slice(0, 3));
   for (const name of ['--ink-54', '--ink-66']) assert.ok(ratio(token(light, name), lightGround) < 1.5, `${name} on Light's media ground`);

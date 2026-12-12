@@ -8,7 +8,7 @@
 import {createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent} from 'react'
 import {ATTACH_FILES_EVENT, Composer, Icon} from './Composer'
 import {MarkUp} from './MarkUp'
-import {FAILURE, probe, retryUrl, sayAgain, type PictureFailure} from './pictureFailure'
+import {FAILURE, failedAfter, probe, retryUrl, sayAgain, type PictureFailure} from './pictureFailure'
 
 /** What is open: the message's pictures by id, name and media type (`kinds`, where known), which
  *  one, how each loads, and the tile pressed, which gets focus back when the viewer closes. `waiting`: pictures still in the composer,
@@ -57,7 +57,7 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   // plain line in the stage, not the browser's broken-image mark, and cannot be downloaded. Held for
   // the picture shown only: stepping away and back asks for it again. `why` is null while the address
   // is asked once more for its status (pictureFailure.ts probe); then the line says why, the polite
-  // status says it once, and a failure that may pass offers Try again (401: Sign in again too).
+  // status says it once, and a failure that may pass offers Try again.
   const [failed, setFailed] = useState<{src: string; why: PictureFailure | null} | null>(null)
   const broken = !!src && failed?.src === src
   const why = failed && broken ? failed.why : null
@@ -280,7 +280,7 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   // failure is said once through the viewer's own polite status (inside the dialog: aria-modal hides
   // everything outside it). An answer for a picture no longer shown says nothing.
   const fail = (of: string, address: string) => {
-    setFailed((f) => (f?.src === of ? f : {src: of, why: null}))
+    setFailed((f) => failedAfter(f, of, srcNow.current))
     void probe(address).then((w) => {
       if (srcNow.current !== of) return
       setFailed({src: of, why: w})
@@ -304,11 +304,6 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
     }
     im.onerror = () => fail(of, as)
     im.src = as
-  }
-  // Signing in happens on the page the address answers with, in a new tab, so nothing here is lost;
-  // Try again then loads the picture.
-  const signIn = () => {
-    if (src) window.open(src, '_blank', 'noopener,noreferrer')
   }
   // Try again's button goes when the picture loads or the failure turns out lasting: the focus, left
   // on the page, comes back into the viewer, on its box (or Back to chat), as when it opened.
@@ -444,11 +439,6 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
               <p>{why ? FAILURE[why].line : 'This picture could not be loaded'}</p>
               {why && FAILURE[why].retry && (
                 <div className="viewer-broken-actions">
-                  {why === 'signin' && (
-                    <button type="button" className="viewer-retry" onClick={signIn}>
-                      Sign in again
-                    </button>
-                  )}
                   {/* aria-disabled, not disabled, while it loads: a disabled button drops the focus to the page. */}
                   <button type="button" className="viewer-retry" aria-disabled={trying || undefined} aria-busy={trying || undefined} onClick={tryAgain}>
                     {trying ? 'Trying again…' : 'Try again'}

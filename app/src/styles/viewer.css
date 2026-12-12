@@ -35,7 +35,7 @@
    hover fill. The --media-* tokens are the dark theme's own for both: the line 8.0:1 on Light's ground,
    8.2:1 on Dark's (WCAG 1.4.3), the focus ring the same (1.4.11, 3:1), Try again's label 4.5:1 or more
    at rest and hovered. Dark looks as it did. */
-.viewer-media { --media-ink-66: rgb(245 245 245 / 0.66); --media-ink-90: rgb(245 245 245 / 0.9); --media-raised: rgb(31 31 31); --media-wash-08: rgb(245 245 245 / 0.08); --media-wash-10: rgb(245 245 245 / 0.1); }
+.viewer-media { --media-ink-54: rgb(245 245 245 / 0.54); --media-ink-66: rgb(245 245 245 / 0.66); --media-ink-90: rgb(245 245 245 / 0.9); --media-raised: rgb(31 31 31); --media-wash-08: rgb(245 245 245 / 0.08); --media-wash-10: rgb(245 245 245 / 0.1); }
 .viewer-broken { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 0 16px; text-align: center; font-size: 14px; line-height: 20px; color: var(--media-ink-66); }
 .viewer-broken p { margin: 0; }
 .viewer-broken-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
@@ -61,7 +61,9 @@
 .viewer-stage.scaled img { max-width: none; max-height: none; margin: auto; }
 .viewer-stage.zoomed { cursor: grab; }
 .viewer-zoom { position: absolute; top: 84px; left: 50%; transform: translateX(-50%); padding: 4px 10px; border-radius: 9999px; background: var(--bg-raised); border: 0.5px solid var(--wash-06); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; pointer-events: none; }
-.viewer-caption { margin-top: 16px; padding: 8px 0; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-54); white-space: nowrap; max-width: calc(100% - 32px); overflow: hidden; text-overflow: ellipsis; }
+/* The caption sits on the same near-black: --media-ink-54, 5.6:1 in both themes (the theme's --ink-54
+   read 1.0:1 on Light's, WCAG 1.4.3). Dark looks as it did. */
+.viewer-caption { margin-top: 16px; padding: 8px 0; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--media-ink-54); white-space: nowrap; max-width: calc(100% - 32px); overflow: hidden; text-overflow: ellipsis; }
 /* The strip: 48 squares 8 apart, radius 8 (326-335). The others at half opacity with a 0.5 ring at
    10%; the one shown with a 2 ink ring and the picture 2 inside it, radius 4. */
 .viewer-strip { margin-top: 16px; display: flex; gap: 8px; }
