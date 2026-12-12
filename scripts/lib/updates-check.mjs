@@ -8,7 +8,7 @@
 // while armed, and is disarmed however its step ends, so a retry or a later Fetch user is not touched.
 import { PINNED_VERSION } from './pinned-version.mjs';
 
-const SAID = '#barkbot-said';
+const SAID = '#barkbot-said'; // the body's region; while Settings is open its own [data-said] region speaks (components/said.ts)
 const UP = "You're up to date";
 const CHECKING = 'Checking for updates';
 
@@ -90,19 +90,26 @@ export async function updatesCheck({ check, precondition, ev, open, base, click,
   await wait(1000);
 }
 
-// The live region's lines since `listen`, the line, the button's state and where the focus is.
+// The live regions' lines since `listen` (and whether each was said inside the dialog or on the body),
+// the line, the button's state and where the focus is.
 const LISTEN = (sel) => {
-  const r = document.querySelector(sel);
   window.__said = [];
+  window.__saidWhere = [];
   window.__saidObserver?.disconnect();
-  if (!r) return false;
-  window.__saidObserver = new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.textContent) window.__said.push(n.textContent); });
-  window.__saidObserver.observe(r, { childList: true });
+  if (!document.querySelector(sel)) return false;
+  window.__saidObserver = new MutationObserver((ms) => {
+    for (const m of ms) {
+      if (!m.target.hasAttribute?.('data-said')) continue;
+      for (const n of m.addedNodes) if (n.textContent) { window.__said.push(n.textContent); window.__saidWhere.push(m.target.closest('[aria-modal="true"]') ? 'dialog' : 'body'); }
+    }
+  });
+  window.__saidObserver.observe(document.body, { childList: true, subtree: true });
   return true;
 };
 const STATE = (sel) => {
-  const r = document.querySelector(sel);
+  const b = document.querySelector(sel);
   const d = document.querySelector('.overlay [role=dialog]');
+  const r = d && [...d.children].find((c) => c.hasAttribute('data-said'));
   const line = d?.querySelector('.set-uptodate');
   const pill = d && [...d.querySelectorAll('.set-pill')].find((b) => b.textContent.trim() === 'Check for updates');
   return {
@@ -113,8 +120,12 @@ const STATE = (sel) => {
     busy: pill?.getAttribute('aria-busy') ?? null,
     disabled: !!pill?.disabled,
     focused: !!pill && document.activeElement === pill,
-    region: r ? { body: r.parentElement === document.body, inDialog: !!r.closest('.overlay, [role=dialog]'), role: r.getAttribute('role'), live: r.getAttribute('aria-live'), atomic: r.getAttribute('aria-atomic'), count: document.querySelectorAll(sel).length, inert: !!r.closest('[inert]') } : null,
+    // The dialog's own region: macOS hides all outside an aria-modal dialog, so this is the one heard while Settings is open.
+    region: r ? { inDialog: !!r.closest('[aria-modal="true"]'), role: r.getAttribute('role'), live: r.getAttribute('aria-live'), atomic: r.getAttribute('aria-atomic'), count: d.querySelectorAll('[data-said]').length } : null,
+    // The body's region: the one heard once Settings closed.
+    bodyRegion: b ? { body: b.parentElement === document.body, inDialog: !!b.closest('.overlay, [role=dialog]'), role: b.getAttribute('role'), live: b.getAttribute('aria-live'), atomic: b.getAttribute('aria-atomic'), count: document.querySelectorAll(sel).length, inert: !!b.closest('[inert]') } : null,
     said: window.__said ?? null,
+    where: window.__saidWhere ?? null,
   };
 };
 
@@ -149,7 +160,8 @@ async function sayingChecks({ check, precondition, ev, wait, until, page, update
     await updates();
     const listening = await ev(LISTEN, SAID);
     const focused = await focusPill();
-    precondition('Settings > Updates open with the page\'s one live region on the body before any press, and Check for updates holding the focus', listening && focused, await read());
+    const ready = await read();
+    precondition('Settings > Updates open with a live region on the body and one inside the dialog before any press, and Check for updates holding the focus', listening && focused && !!ready.region && !!ready.bodyRegion, ready);
 
     // 1. While the check runs: Checking…, aria-busy, the focus kept, Checking for updates said; a second press asks nothing.
     route.mode = 'hold';
@@ -157,6 +169,9 @@ async function sayingChecks({ check, precondition, ev, wait, until, page, update
     await until(() => route.held.length === 1, 10000, 'the held version check').catch(() => {});
     await until(async () => ((await read()).said ?? []).length >= 1, 5000, 'the start to be said').catch(() => {});
     const during = await read();
+    // What a screen reader is given: the dialog's region in the accessibility tree, not ignored (the body's, for the record:
+    // on macOS it is left out while an aria-modal dialog is open, which is why the message goes inside).
+    const heard = { dialog: await axOf(page, '.overlay [role=dialog] > [data-said]'), body: await axOf(page, SAID) };
     await enter();
     await wait(400);
     const askedDuring = route.asked;
@@ -164,18 +179,20 @@ async function sayingChecks({ check, precondition, ev, wait, until, page, update
     route.mode = 'pass';
     await until(async () => (await read()).status === UP && ((await read()).said ?? []).length >= 2, 10000, 'the held check to answer').catch(() => {});
     const after = await read();
-    check('while Check for updates runs, its line reads Checking…, the button is aria-busy, stays enabled and keeps the focus, "Checking for updates" is said in the live region on the body (outside the dialog), and a second Enter asks the server nothing more',
-      during.status === 'Checking…' && during.busy === 'true' && !during.disabled && during.focused && during.region?.body === true && during.region.inDialog === false && during.region.role === 'status' && during.region.live === 'polite' && during.region.atomic === 'true' && during.region.count === 1 && during.said?.[0] === CHECKING && askedDuring === 1,
+    check('while Check for updates runs, its line reads Checking…, the button is aria-busy, stays enabled and keeps the focus, "Checking for updates" is said once in the polite region inside the dialog (and not on the body), and a second Enter asks the server nothing more',
+      during.status === 'Checking…' && during.busy === 'true' && !during.disabled && during.focused && during.region?.inDialog === true && during.region.role === 'status' && during.region.live === 'polite' && during.region.atomic === 'true' && during.region.count === 1 && during.bodyRegion?.body === true && during.bodyRegion.count === 1 && JSON.stringify(during.said) === JSON.stringify([CHECKING]) && JSON.stringify(during.where) === JSON.stringify(['dialog']) && askedDuring === 1,
       { during, askedDuring });
-    check(`after the check answers, the line reads "${UP}", aria-busy is gone, the focus is still on Check for updates, and the answer is said once`,
-      after.status === UP && after.busy === null && after.focused && JSON.stringify(after.said) === JSON.stringify([CHECKING, UP]), after);
+    check('while Settings is open, the region the message is said in is in the accessibility tree and not ignored',
+      heard.dialog !== null && heard.dialog.ignored === false, heard);
+    check(`after the check answers, the line reads "${UP}", aria-busy is gone, the focus is still on Check for updates, and the answer is said once, inside the dialog`,
+      after.status === UP && after.busy === null && after.focused && JSON.stringify(after.said) === JSON.stringify([CHECKING, UP]) && JSON.stringify(after.where) === JSON.stringify(['dialog', 'dialog']), after);
 
     // 2. The same answer twice is said twice: one line per event, not one per change of words.
     await enter();
     await until(async () => ((await read()).said ?? []).length >= 4, 10000, 'the second check to be said').catch(() => {});
     const twice = await read();
     check(`a second press with the same answer is said again in the same region: ${CHECKING}, ${UP}, ${CHECKING}, ${UP}`,
-      JSON.stringify(twice.said) === JSON.stringify([CHECKING, UP, CHECKING, UP]) && twice.region?.count === 1 && twice.focused, twice);
+      JSON.stringify(twice.said) === JSON.stringify([CHECKING, UP, CHECKING, UP]) && twice.where?.every((w) => w === 'dialog') && twice.region?.count === 1 && twice.bodyRegion?.count === 1 && twice.focused, twice);
 
     // 3. Each failure says whether pressing again can help; 401 asks to sign in again. Focus stays on the button.
     const CASES = [
@@ -195,12 +212,12 @@ async function sayingChecks({ check, precondition, ev, wait, until, page, update
       await enter();
       await until(async () => { const r = await read(); return r.failed === why && (r.said ?? []).length >= 2; }, 10000, `the ${mode} answer`).catch(() => {});
       const r = await read();
-      const ok = r.failed === why && r.button === button && words.test(r.status ?? '') && r.focused && r.busy === null && r.said?.[0] === CHECKING && words.test(r.said?.[1] ?? '') && r.said.length === 2;
+      const ok = r.failed === why && r.button === button && words.test(r.status ?? '') && r.focused && r.busy === null && r.said?.[0] === CHECKING && words.test(r.said?.[1] ?? '') && r.said.length === 2 && r.where?.every((w) => w === 'dialog');
       failures.push({ mode, ok, ...r });
     }
     route.mode = 'pass';
     check('503, 429, 502 and no answer read "did not answer… Check for updates again" with no button; 401 asks to sign in again with a Sign in again button; 403 says pressing again will not help, with no button; 404 offers Reload; each is said once in the live region and the focus stays on Check for updates',
-      failures.every((f) => f.ok), failures.map(({ mode, ok, status, failed, button, focused, said }) => ({ mode, ok, status, failed, button, focused, said })));
+      failures.every((f) => f.ok), failures.map(({ mode, ok, status, failed, button, focused, said, where }) => ({ mode, ok, status, failed, button, focused, said, where })));
     check('a lasting failure (401, 403, 404) never reads like one that passes (no "Check for updates again")',
       failures.filter((f) => typeof f.mode === 'number' && [401, 403, 404].includes(f.mode)).every((f) => !/Check for updates again/.test(f.status ?? '')), failures.map(({ mode, status }) => ({ mode, status })));
 
@@ -217,8 +234,8 @@ async function sayingChecks({ check, precondition, ev, wait, until, page, update
     route.mode = 'pass';
     await until(async () => ((await read()).said ?? []).length >= 2, 10000, 'the answer after Settings closed').catch(() => {});
     const late = await read();
-    check('Settings closed with Escape while a check runs: its answer is still said in the live region on the body',
-      !closed.open && late.region?.body === true && late.region.count === 1 && !late.region.inert && JSON.stringify(late.said) === JSON.stringify([CHECKING, UP]), { closed, late });
+    check('Settings closed with Escape while a check runs: its answer is still said, once, in the live region on the body',
+      !closed.open && late.bodyRegion?.body === true && late.bodyRegion.inDialog === false && late.bodyRegion.count === 1 && !late.bodyRegion.inert && JSON.stringify(late.said) === JSON.stringify([CHECKING, UP]) && JSON.stringify(late.where) === JSON.stringify(['dialog', 'body']), { closed, late });
 
     // 5. 390 px wide, dark and light: the longest line (403) wraps inside the dialog and the window, the
     //    button stays in reach; its text 4.5:1 or more and the focus ring 3:1 or more on what is behind them.
@@ -263,6 +280,22 @@ async function sayingChecks({ check, precondition, ev, wait, until, page, update
     route.on = false;
     await release();
     await page.send('Fetch.disable').catch(() => {});
+  }
+}
+
+// A node's place in the accessibility tree (DevTools Accessibility): ignored or not, and why. Null when it is not there.
+async function axOf(page, selector) {
+  try {
+    await page.send('DOM.enable').catch(() => {});
+    await page.send('Accessibility.enable').catch(() => {});
+    const doc = await page.send('DOM.getDocument', { depth: 0 });
+    const node = await page.send('DOM.querySelector', { nodeId: doc.root.nodeId, selector });
+    if (!node?.nodeId) return null;
+    const tree = await page.send('Accessibility.getPartialAXTree', { nodeId: node.nodeId, fetchRelatives: false });
+    const ax = tree?.nodes?.[0];
+    return ax ? { ignored: !!ax.ignored, why: (ax.ignoredReasons ?? []).map((r) => r.name), role: ax.role?.value ?? null } : null;
+  } catch {
+    return null;
   }
 }
 

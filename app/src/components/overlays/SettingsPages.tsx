@@ -215,9 +215,10 @@ function UpdatesPage({live}: PageProps) {
   // for now (press again later), the sign-in ended (Sign in again), refused for good, or no check on
   // the server (Reload). Only the live page checks (a gate scene keeps the placeholder, as it keeps
   // the captured notes mark).
-  // The press and its answer are also said in the page's one live region (../said.ts), outside this
-  // dialog, so an answer that lands after Settings closed is still said, and a second press with the
-  // same answer is said again. The button stays enabled and keeps the focus throughout; a press while
+  // The press and its answer are also said aloud (../said.ts): in a live region inside this dialog while
+  // it is open (macOS hides everything outside an aria-modal dialog), and in the page's region on the
+  // body once Settings closed, so an answer that lands after Escape is still said; a second press with
+  // the same answer is said again. The button stays enabled and keeps the focus throughout; a press while
   // a check runs is ignored (aria-busy says so).
   const [update, setUpdate] = useState<Update | 'checking' | null>(null)
   const running = useRef(false)
