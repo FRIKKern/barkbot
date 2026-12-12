@@ -16,7 +16,7 @@ import {askWords, hush, speak, speaking} from '../chat/speak'
 import {DEFAULT_PREFS, loadSettings, saveSetting, type Prefs} from '../chat/settings'
 import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '../chat/voice'
 import {inOrder} from '../chat/in-order'
-import {renamer, renameWords, type RenameNote} from '../chat/rename-again'
+import {focusAfterSaved, renamer, renameWords, type RenameNote} from '../chat/rename-again'
 import {checkForUpdate, updateWords} from '../chat/version'
 import {setTabIcon} from '../chat/tab-icon'
 import {keepWords, readWords} from '../chat/drafts'
@@ -466,8 +466,8 @@ function Home({chat, previews, previewTimes, state, working, waitingBots, unread
     (id, name) => renameBot({data: {id, name}}),
     (note) => {
       // A Try again that saves takes its line away, button and all: the focus goes to Prompt first,
-      // as Send again's does, not to the page.
-      if (!note && document.activeElement?.matches('.chat-error .rename-again')) document.querySelector<HTMLElement>('.convo > .composer-wrap .prompt')?.focus()
+      // as Send again's does, not to the page (only while the button still has it).
+      if (!note) focusAfterSaved(document)
       setRenameFailed(note)
     },
   )

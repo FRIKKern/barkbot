@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs'
 import {createServerFn} from '@tanstack/react-start'
 import {BAD_GATEWAY, bp, barkparkRefused, BarkparkError, gone, READ_MS} from '../server/barkpark'
 import {CREATE_UNSURE} from './create-unsure'
+import {NAME_REFUSED, NOT_KEPT} from './rename-again'
 import {isSessionId, madeHere, ourRef, ownHosts, requireOwnSessionFn} from '../server/own-session'
 import {addId, botFolder, dropBot, freshId, keyTaken, legacyName, listIds, mainBotId, NO_MESSAGES, oneAtATime, putBot, READ_CAP, readBot, readBots, readListed, removeId, sessionOf, setBotField, trusted, validColour, validName, validShape, write, type Bot, type OwnSession, type SessionCheck} from '../server/bots'
 
@@ -616,13 +617,12 @@ export const answerQuestion = createServerFn({method: 'POST'})
     return answerOnce(`/v1/chat/sessions/${encodeURIComponent(data.id)}/answer`, {request_id: data.requestId, answers: data.answers})
   })
 
-const NOT_KEPT = 'This bot is not saved yet, so its name is not kept'
 /** Saves the bot's new name, trimmed as Create trims it. Details never sends an empty one (it puts
  *  the old name back); this refuses one anyway, so no path can save a blank bot. */
 export const renameBot = createServerFn({method: 'POST'})
   .validator((d: {id: string; name: unknown}) => {
     strings(d, 'id')
-    if (!validName(d.name)) throw new Error('A bot name is 1 to 200 characters')
+    if (!validName(d.name)) throw new Error(NAME_REFUSED)
     return {id: d.id, name: d.name.trim()}
   })
   .handler(async ({data}) => {
