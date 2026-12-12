@@ -191,9 +191,9 @@ export function Switch({label, on = true, onFlip}: {label: string; on?: boolean;
 }
 
 // A grey pill button: Check for updates, Update, Open apps. Each acts only when given onClick.
-export function PillButton({text, label, onClick}: {text: string; label?: string; onClick?: () => void}) {
+export function PillButton({text, label, onClick, busy}: {text: string; label?: string; onClick?: () => void; busy?: boolean}) {
   return (
-    <button aria-label={label} className="pill set-pill" onClick={onClick}>
+    <button aria-label={label} aria-busy={busy || undefined} className="pill set-pill" onClick={onClick}>
       <span style={fit(SETTINGS, text)}>{text}</span>
     </button>
   )

@@ -1,0 +1,146 @@
+// Create new Bot's half-made bot survives a reload (app/src/chat/new-bot-draft.ts). Before, the name,
+// looks and First message lived in a module variable only, so a reload opened the dialog empty. Each
+// "page" here is a fresh import of the module over one shared localStorage, so a reload, and a second
+// tab, are a second import. Node only: no browser.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+const MODULE = new URL('../app/src/chat/new-bot-draft.ts', import.meta.url).href;
+let pages = 0;
+const page = () => import(`${MODULE}?page=${++pages}`);
+
+// The browser's storage: one per test, shared by every page opened in it.
+function browser({ blocked = false } = {}) {
+  const data = new Map();
+  const no = () => { throw new DOMException('The operation is insecure.', 'SecurityError'); };
+  globalThis.window = {
+    localStorage: blocked
+      ? { getItem: no, setItem: no, removeItem: no }
+      : { getItem: (k) => (data.has(k) ? data.get(k) : null), setItem: (k, v) => data.set(k, String(v)), removeItem: (k) => data.delete(k) },
+  };
+  return data;
+}
+
+const ROBO = { name: 'Robo', shape: 'star', colour: 'Red', first: 'Say hi to the team' };
+const live = { live: true };
+
+test('a reload opens Create new Bot on the name, looks and First message typed before it', async () => {
+  const data = browser();
+  const before = await page();
+  assert.equal(before.openDraft(true), before.BLANK, 'a fresh browser opens blank');
+  before.keepDraft({ name: 'Robo', shape: 'star', colour: 'Red' }, live);
+  before.keepDraft({ first: 'Say hi to the team' }, live);
+  assert.ok(data.has(before.NEW_BOT_KEY), 'kept in the browser under its key');
+  assert.ok(before.NEW_BOT_KEY.startsWith('barkbot.draft.'), 'beside Prompt\'s unsent words, so a check that clears those clears this too');
+  const after = await page();
+  assert.deepEqual(after.openDraft(true), ROBO);
+});
+
+test('a gate scene neither keeps nor reads the browser copy', async () => {
+  const data = browser();
+  const scene = await page();
+  scene.keepDraft({ name: 'Ghost' }, { live: false });
+  assert.equal(data.size, 0, 'a scene writes nothing');
+  const livePage = await page();
+  livePage.keepDraft(ROBO, live);
+  const nextScene = await page();
+  assert.equal(nextScene.openDraft(false), nextScene.BLANK, 'a capture never shows words typed on the live page');
+});
+
+test('a tab left open keeps its own half-made bot over one typed later in another tab', async () => {
+  browser();
+  const old = await page();
+  old.keepDraft(ROBO, live);
+  const other = await page();
+  other.keepDraft({ name: 'Pip', first: 'hello' }, live);
+  assert.deepEqual(old.openDraft(true), ROBO);
+  // The reload reads the newest one typed.
+  const reloaded = await page();
+  assert.equal(reloaded.openDraft(true).name, 'Pip');
+});
+
+test('a Create that lands forgets the kept draft only if it is the bot just made', async () => {
+  const data = browser();
+  const a = await page();
+  a.keepDraft(ROBO, live);
+  const b = await page();
+  b.keepDraft({ name: 'Pip', first: 'hello' }, live);
+  a.madeDraft();
+  assert.equal(a.openDraft(true).name, 'Pip', 'the other tab\'s newer draft stays in the browser');
+  assert.ok(data.has(a.NEW_BOT_KEY));
+  b.madeDraft();
+  assert.ok(!data.has(b.NEW_BOT_KEY), 'made: nothing is left to come back');
+  const reloaded = await page();
+  assert.equal(reloaded.openDraft(true), reloaded.BLANK);
+});
+
+test('a Create with no answer keeps no browser copy, so a reload never offers to make that bot twice', async () => {
+  const data = browser();
+  const p = await page();
+  p.keepDraft(ROBO, live);
+  p.doubtDraft();
+  assert.ok(!data.has(p.NEW_BOT_KEY));
+  p.keepDraft({ first: 'still typing' }, { live: true, unsure: true });
+  assert.ok(!data.has(p.NEW_BOT_KEY), 'an unsure dialog keeps nothing in the browser');
+  assert.equal(p.openDraft(true).first, 'still typing', 'the page still holds it, as before');
+  const reloaded = await page();
+  assert.equal(reloaded.openDraft(true), reloaded.BLANK);
+});
+
+test('a reload while a Create is in flight never offers that bot again; a Create that is refused keeps it again', async () => {
+  const data = browser();
+  const p = await page();
+  p.keepDraft(ROBO, live);
+  // Create pressed: sent, no answer yet (the bot may be made). Typing on while it reads Creating… keeps nothing.
+  p.doubtDraft();
+  p.keepDraft({ first: 'Say hi' }, { live: true, unsure: true });
+  assert.ok(!data.has(p.NEW_BOT_KEY), 'nothing kept while the Create is in flight');
+  const reloaded = await page();
+  assert.equal(reloaded.openDraft(true), reloaded.BLANK, 'a reload mid-Create opens empty');
+  // Barkpark says it was not made: kept again, as typed since.
+  p.keepDraft({}, live);
+  assert.deepEqual(JSON.parse(data.get(p.NEW_BOT_KEY)), { ...ROBO, first: 'Say hi' });
+});
+
+test('looks alone, or a cleared name and First message, keep nothing', async () => {
+  const data = browser();
+  const p = await page();
+  p.keepDraft({ shape: 'star', colour: 'Red' }, live);
+  assert.equal(data.size, 0);
+  p.keepDraft({ name: 'Robo' }, live);
+  assert.equal(data.size, 1);
+  p.keepDraft({ name: '   ' }, live);
+  assert.equal(data.size, 0, 'emptied: the kept copy goes');
+});
+
+test('a kept value that is not a half-made bot opens blank', async () => {
+  const data = browser();
+  const p = await page();
+  for (const bad of ['{', '"Robo"', '[]', JSON.stringify({ name: 1, shape: 'star', colour: 'Red', first: '' })]) {
+    data.set(p.NEW_BOT_KEY, bad);
+    const q = await page();
+    assert.equal(q.openDraft(true), q.BLANK, bad);
+  }
+});
+
+test('blocked storage keeps the half-made bot for the page\'s life, as before', async () => {
+  browser({ blocked: true });
+  const p = await page();
+  assert.doesNotThrow(() => p.keepDraft(ROBO, live));
+  assert.deepEqual(p.openDraft(true), ROBO);
+  assert.doesNotThrow(() => p.madeDraft());
+  assert.equal(p.openDraft(true), p.BLANK);
+});
+
+test('Create new Bot opens on the kept draft on the live page, forgets it once made, and keeps none while unsure', () => {
+  const src = readFileSync(new URL('../app/src/components/overlays/NewBotDialog.tsx', import.meta.url), 'utf8');
+  assert.match(src, /const live = !!onCreate/);
+  assert.match(src, /useState\(\(\) => openDraft\(live\)\)/);
+  assert.match(src, /keepDraft\(d, \{live, unsure: unsure \|\| !!retry \|\| creating\}\)/);
+  assert.match(src, /await onCreate\([^\n]+\)\n\s+madeDraft\(\)/);
+  // Sent: no browser copy until it answers, so a reload mid-Create never offers that bot again.
+  assert.match(src, /setCreating\(true\)[^]*?doubtDraft\(\)[^]*?await onCreate\(/);
+  assert.match(src, /if \(!lost && !\(e instanceof CreateRetry\) && !retry\) keepDraft\(\{\}, \{live\}\)/);
+  assert.doesNotMatch(src, /let draft = BLANK/, 'no second, page-only copy');
+});

@@ -6,6 +6,8 @@
 //   node scripts/behaviour.mjs          start the app and a headless Chrome, run every rule, stop both
 //   node scripts/behaviour.mjs --url http://localhost:3170   use an app that is already running
 //   --page-ms <ms>   deadline for each browser operation (30000 by default)
+//   --workers <n>    run the rules in n workers side by side on this machine (lib/behaviour-workers.mjs); also
+//                    BEHAVIOUR_WORKERS=<n>. 3 under the gate-fast workflow, else 1; BEHAVIOUR_WORKERS=1 runs them in order
 //
 // Exits 1 if any rule fails, or if a precondition does not hold (then nothing was measured).
 // The app it starts talks to a stand-in Barkpark (below), never a real one.
@@ -215,6 +217,7 @@ import { timeRows } from './lib/time-rows.mjs';
 import { timeRowsRollover } from './lib/time-rows-rollover.mjs';
 import { newLine } from './lib/new-line.mjs';
 import { newLineReadLive } from './lib/new-line-read-live.mjs';
+import { statusRepliedOpen } from './lib/status-replied-open.mjs';
 import { timeWords } from './lib/time-words.mjs';
 import { replyMarkdown } from './lib/reply-markdown.mjs';
 import { replyLinkParens } from './lib/reply-link-parens.mjs';
@@ -408,9 +411,10 @@ import { askDetail } from './lib/ask-detail.mjs';
 import { askDiff } from './lib/ask-diff.mjs';
 import { askAnsweredCard } from './lib/ask-answered-card.mjs';
 import { assertBrowserAllowed } from './lib/no-browser.mjs';
+import { workerCount, ruleUnits, planShards, loadWeights, runWorkers } from './lib/behaviour-workers.mjs';
 
 const { opt } = gateArgs(process.argv.slice(2), {
-  name: 'node scripts/behaviour.mjs', values: ['only', 'url', 'flaky'], numbers: ['page-ms'],
+  name: 'node scripts/behaviour.mjs', values: ['only', 'url', 'flaky', 'times'], numbers: ['page-ms', 'workers'],
 });
 const pageMs = Number(opt('page-ms') ?? 30000);
 if (pageMs < 1 || pageMs > 2147483647) {
@@ -428,14 +432,31 @@ const only = (() => {
   if (!v) { console.error('Behaviour: --only needs rule ids or a file of them'); process.exit(2); }
   return new Set((existsSync(v) ? readFileSync(v, 'utf8') : v).split(/[\s,]+/).filter(Boolean));
 })();
+// Side by side (lib/behaviour-workers.mjs): this process only plans the shards, starts a worker per shard (each this
+// script with --only) and joins what they report. Not with --url: the workers would share one app and its Barkpark.
+{
+  let workers;
+  try { workers = workerCount(opt('workers')); } catch (e) { console.error(e.message); process.exit(2); }
+  if (workers > 1 && !opt('url')) {
+    const { shards } = planShards({ units: ruleUnits(), wanted: only, weights: loadWeights(), k: workers });
+    if (shards.length > 1) process.exit(await runWorkers({ shards, script: process.argv[1], pageMs, flakyFile: opt('flaky') ?? path('.cache', 'behaviour-flaky.json') }));
+    console.log(`Behaviour: ${workers} workers asked for, but the rules picked are too few to split; one run, in order`);
+  }
+}
 const seen = new Set(), skipped = new Set();
 let wanted = null; // the current named rule or ungated section
+// Each rule's seconds, from its want() to the next want() (--times <file>: the parallel run's balance table).
+const ruleSeconds = new Map();
+let timing = null;
+const stopTiming = () => { if (timing) ruleSeconds.set(timing.id, (ruleSeconds.get(timing.id) ?? 0) + (Date.now() - timing.at) / 1000); timing = null; };
 // Whether a rule runs. Under --only each rule that runs says so, so the log shows what ran.
 const want = (id) => {
+  stopTiming();
   seen.add(id);
   if (only && !only.has(id)) { skipped.add(id); return false; }
   if (only) console.log(`  · ${id}`);
   wanted = id;
+  timing = { id, at: Date.now() };
   return true;
 };
 const freePort = () => new Promise((ok, no) => { const s = createServer().once('error', no).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
@@ -705,7 +726,14 @@ await new Promise((ok) => httpServer((req, res) => {
     }
     // A read is scoped as Barkpark's (<session>/<sha256>): an id stored in another conversation is a 404.
     // It answers the type sniffed at the upload, as Barkpark does.
-    if (/^\/v1\/chat\/sessions\/[^/]+\/attachments\/[0-9a-f]{64}$/.test(req.url) && req.method === 'GET') { const [, , , , session, , id] = req.url.split('/'); const at = `${session}/${id}`; const held = stub.pictures.get(at); if (held?.status) return json(held.status, { error: { code: 'internal_error', message: 'Barkpark failed' } }); return held ? json(200, { attachment: { id, media_type: held.media_type, byte_size: Buffer.from(held.data, 'base64').length, data: held.data } }) : json(404, { error: { code: 'not_found', message: 'chat attachment not found' } }); }
+    if (/^\/v1\/chat\/sessions\/[^/]+\/attachments\/[0-9a-f]{64}$/.test(req.url) && req.method === 'GET') {
+      const [, , , , session, , id] = req.url.split('/');
+      const file = stub.pictures.get(`${session}/${id}`);
+      if (file?.status) return json(file.status, { error: { code: 'internal_error', message: 'Barkpark failed' } });
+      if (!file) return json(404, { error: { code: 'not_found', message: 'chat attachment not found' } });
+      const answer = () => json(200, { attachment: { id, media_type: file.media_type, byte_size: Buffer.from(file.data, 'base64').length, data: file.data } });
+      return file.wait ? file.wait().then(answer) : answer();
+    }
     if (/^\/v1\/chat\/sessions\/[^/]+\/messages(\?.*)?$/.test(req.url) && req.method === 'POST') {
       const m = JSON.parse(body);
       // Idempotency-Key as Barkpark answers it (PR #26689, plugs/idempotency.ex, bind_request: true):
@@ -841,7 +869,7 @@ async function retry(run) {
 // Real input, as a person gives it.
 const mouse = (type, x, y) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
 const click = async (x, y) => { await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y); await mouse('mouseReleased', x, y); await wait(60); };
-const KEYS = { Escape: [27, ''], Enter: [13, '\r'], Backspace: [8, ''], End: [35, ''], ArrowLeft: [37, ''], ArrowRight: [39, ''], ArrowDown: [40, ''], ArrowUp: [38, ''], Home: [36, ''] };
+const KEYS = { Escape: [27, ''], Enter: [13, '\r'], Tab: [9, ''], Backspace: [8, ''], End: [35, ''], ArrowLeft: [37, ''], ArrowRight: [39, ''], ArrowDown: [40, ''], ArrowUp: [38, ''], Home: [36, ''] };
 const key = async (k) => { const [vk, text] = KEYS[k]; await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k, windowsVirtualKeyCode: vk, text }); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: vk }); await wait(30); };
 const type = async (t) => { await page.send('Input.insertText', { text: t }); await wait(30); };
 // The same, under a name the later text-file block (its own `type`) does not shadow: a rule run above that
@@ -1741,6 +1769,8 @@ else {
   if (want('rail-main')) await retry(() => railMain({ check, ev, mainName: 'BarkBot', pinned: ['Ada', 'Bea'], open: 'Ada' }));
   // Ada: send, a reply heard live, its rows stored; Bea and back: no New line. Control: a reply stored while on Bea gets it (new-line-read-live.mjs).
   if (want('new-line-read-live')) await retry(() => newLineReadLive({ check, precondition, ev, open, base, click, key, page, say, until, wait, live, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', text: 'bananas' } }));
+  // Ada opened on her stored reply: the conversation's status says nothing; control: a reply heard live says Ada is working, then Ada replied; Bea and back: nothing (status-replied-open.mjs).
+  if (want('status-replied-open')) await retry(() => statusRepliedOpen({ check, precondition, ev, open, base, click, key, page, say, until, wait, live, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', text: 'bananas' } }));
   // The tab names the open bot and counts the others with unread replies (tab-title.mjs).
   if (want('tab-title')) await retry(() => tabTitle({ check, precondition, ev, open, base, until, wait, windowFocus, flip, live, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Bea's fleet flips to blocked while Ada is open: the tab reads '(1) Ada · BarkBot', idle takes it back; no count before (tab-title-waiting.mjs).
@@ -2518,7 +2548,7 @@ else {
   check('a reload: the stored row shows its file card by name and size, once (control: the row with no attachments shows none)', f.bubbles === 2 && f.cards.length === 1 && f.cards[0][0] === 'Open note.txt' && f.cards[0][1] === `${NOTE.length}B`, { f });
   stub.rows = [];
   if (want('open-files')) await retry(() => openFiles({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION, note: NOTE, noteId }));
-  if (want('text-reader')) await retry(() => textReader({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION }));
+  if (want('text-reader')) await retry(() => textReader({ check, precondition, ev, open, base, until, stub, page, key, click, session: SESSION }));
   if (want('reader-long')) await retry(() => readerLong({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION }));
   // Command+F in the reader finds needle on line 40000 of 50,000 lines, draws and marks it, 1 of 1 (reader-find.mjs).
   if (want('reader-find')) await retry(() => readerFind({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION }));
@@ -4462,6 +4492,8 @@ if (flaky.length) {
   if (process.env.GITHUB_ACTIONS) for (const f of flaky) console.log(`::warning title=Behaviour FLAKY::${f.rule} failed, then held on a second run: ${f.failed.join('; ').replace(/[\r\n]+/g, ' ')}`);
   if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, `## Behaviour FLAKY\n\nFailed, then held on a second run (not a red):\n\n${flaky.map((f) => `- ${f.rule}: ${f.failed.join('; ').replace(/[\r\n]+/g, ' ')}`).join('\n')}\n`, { flag: 'a' });
 }
+stopTiming();
+if (opt('times')) { const f = opt('times'); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, `${JSON.stringify(Object.fromEntries([...ruleSeconds].map(([id, sec]) => [id, Math.round(sec * 10) / 10])))}\n`); }
 // Under --only: what ran, and any id asked for that names no rule here (a typo, or a rule not wired): a red.
 if (only) { const none = [...only].filter((id) => !seen.has(id)); console.log(`Behaviour (--only): ${seen.size - skipped.size} of ${seen.size} rules run${none.length ? `; no such rule: ${none.join(', ')}` : ''}`); if (none.length) failed++; }
 console.log(failed ? `Behaviour: ${failed} of ${ran} rules fail` : `Behaviour: all ${ran} rules hold`);
