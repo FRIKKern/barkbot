@@ -19,7 +19,7 @@ import { dirname } from 'node:path';
 import { createHash } from 'node:crypto';
 import { connect as connectCDP } from './oracle/cdp.mjs';
 import { path } from './lib/data.mjs';
-import { CHROME, LAUNCH_MS, chromeArgs } from './lib/chrome-launch.mjs';
+import { CHROME, chromeArgs } from './lib/chrome-launch.mjs';
 import { gateArgs } from './lib/gate-args.mjs';
 import { queueProbe } from './lib/queue-probe.mjs';
 import { overlayKeys } from './lib/overlay-keys.mjs';
@@ -477,13 +477,13 @@ process.on('SIGTERM', () => process.exit(143));
 
 // A live CDP socket can leave an operation pending forever, even inside until(). End the
 // run through its exit handler so a retry or an optional probe cannot swallow this failure.
-async function withPageDeadline(action, run, ms = pageMs, what = 'page deadline exceeded') {
+async function withPageDeadline(action, run) {
   const where = wanted ? `${wanted} · ${action}` : action;
   const timer = setTimeout(() => {
     pageTimedOut = true;
-    writeSync(2, `Behaviour: ${what} after ${ms} ms (${where})\n`);
+    writeSync(2, `Behaviour: page deadline exceeded after ${pageMs} ms (${where})\n`);
     process.exit(1);
-  }, ms);
+  }, pageMs);
   try { return await run(); }
   finally { clearTimeout(timer); }
 }
@@ -774,12 +774,9 @@ if (!base) {
 mkdirSync(PROFILE, { recursive: true });
 // At 2x, as the oracle's screen: on a 1x screen Chrome snaps a 0.5 px border to 1 px (cmd-hints.mjs).
 start(CHROME, chromeArgs({ port: CHROME_PORT, profile: PROFILE }, '--window-size=1040,760', '--force-device-scale-factor=2', 'about:blank'));
-// The launch has at most LAUNCH_MS (15 s) whatever --page-ms says; past it the watchdog names the launch and the
-// exit handler kills Chrome's whole group. A shorter --page-ms still wins, as a page deadline.
-const launchMs = Math.min(pageMs, LAUNCH_MS);
+// Let the watchdog report and clean up a startup timeout.
 await withPageDeadline('waiting for Chrome', () =>
-  until(async () => (await fetch(`http://127.0.0.1:${CHROME_PORT}/json/version`)).ok, Infinity, 'Chrome'),
-launchMs, launchMs < pageMs ? 'Chrome launch timed out' : 'page deadline exceeded');
+  until(async () => (await fetch(`http://127.0.0.1:${CHROME_PORT}/json/version`)).ok, Infinity, 'Chrome'));
 const chromeJson = (endpoint) => withPageDeadline(`GET /json/${endpoint}`, async () => {
   const response = await fetch(`http://127.0.0.1:${CHROME_PORT}/json/${endpoint}`);
   return response.json();

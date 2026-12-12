@@ -2,14 +2,15 @@
 // takes its arguments from here; the mark shooters go through Playwright, which passes its own.
 //   --use-mock-keychain: with no usable login keychain (a moved HOME, a locked keychain, a session with no UI)
 //   Chrome otherwise waits forever on a keychain prompt it cannot show (barkpark-supervision #302).
-// Each start has its own --user-data-dir and its own process group, and 15 s to answer: a start that does not is
-// stopped, group and all (SIGTERM, then SIGKILL), and the error names the step that timed out.
+// Each start has its own --user-data-dir and its own process group. A start that does not answer within its wait
+// (LAUNCH_MS, 60 s, unless the caller waits longer: a loaded CI runner can take more than 15 s) is stopped, group
+// and all (SIGTERM, then SIGKILL), and the error names the step that timed out.
 import { spawn } from 'node:child_process';
 import { setTimeout as wait } from 'node:timers/promises';
 
 export const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 export const CHROME_ARGS = Object.freeze(['--headless=new', '--use-mock-keychain', '--disable-gpu', '--hide-scrollbars']);
-export const LAUNCH_MS = 15000;
+export const LAUNCH_MS = 60000;
 
 // One start's arguments: the shared ones, DevTools on `port` (when given), the profile, then the caller's own.
 export const chromeArgs = ({ port, profile }, ...more) => {
@@ -36,7 +37,7 @@ export async function stopChrome(child, ms = 5000) {
   await gone(Date.now() + ms);
 }
 
-// Wait up to LAUNCH_MS for DevTools on `port`. Past it, or if Chrome exits first, the group is stopped and the
+// Wait up to `ms` (LAUNCH_MS by default) for DevTools on `port`. Past it, or if Chrome exits first, the group is stopped and the
 // error says so, named by `step`.
 export async function chromeReady(child, port, step, ms = LAUNCH_MS) {
   const by = Date.now() + ms;
@@ -50,7 +51,7 @@ export async function chromeReady(child, port, step, ms = LAUNCH_MS) {
   throw new Error(`${step}: ${why}: DevTools never answered on port ${port}`);
 }
 
-// Run a one-shot Chrome (--dump-dom and the like) and return what it printed. The whole run has LAUNCH_MS: past
+// Run a one-shot Chrome (--dump-dom and the like) and return what it printed. The whole run has `ms` (LAUNCH_MS): past
 // it the group is stopped and the error names `step`.
 export async function runChrome(bin, where, more, step, ms = LAUNCH_MS) {
   const child = startChrome(bin, where, more, { stdio: ['ignore', 'pipe', 'ignore'] });

@@ -1,6 +1,6 @@
 // The Chrome starts in scripts/lib/chrome-launch.mjs (barkpark-supervision #302): every one has --use-mock-keychain
 // and a profile of its own, no other file builds Chrome launch flags, and a start that does not answer within the
-// launch limit is stopped with its whole group and named. No browser starts here: the "Chrome" is a shell script.
+// launch wait (here a short one, passed in) is stopped with its whole group and named. No browser starts here: the "Chrome" is a shell script.
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -25,10 +25,10 @@ function standIn(dir) {
 }
 const until = async (ok) => { for (let i = 0; i < 100 && !ok(); i++) await new Promise((r) => setTimeout(r, 20)); };
 
-test('every start has --use-mock-keychain and a profile of its own, and the launch limit is at most 15 s', () => {
+test('every start has --use-mock-keychain and a profile of its own, and the launch wait is at least 60 s', () => {
   assert.ok(CHROME_ARGS.includes('--use-mock-keychain'));
   assert.ok(Object.isFrozen(CHROME_ARGS));
-  assert.ok(LAUNCH_MS > 0 && LAUNCH_MS <= 15000);
+  assert.ok(LAUNCH_MS >= 60000);
   const args = chromeArgs({ port: 9, profile: '/tmp/p' }, 'about:blank');
   assert.ok(args.includes('--use-mock-keychain') && args.includes('--user-data-dir=/tmp/p') && args.includes('--remote-debugging-port=9'));
   assert.throws(() => chromeArgs({ port: 9 }), /--user-data-dir of its own/);

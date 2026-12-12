@@ -38,7 +38,7 @@ import { turnTraces } from './lib/turn-traces.mjs';
 import { hostedNote, sharedKeys } from './lib/gate-b-hosted.mjs';
 import { gateArgs } from './lib/gate-args.mjs';
 import { named } from './lib/spawn-named.mjs';
-import { CHROME, chromeReady, startChrome } from './lib/chrome-launch.mjs';
+import { CHROME, chromeArgs } from './lib/chrome-launch.mjs';
 import { oracleTurn, replayScript, stateScript, filler, awayAtReply } from '../app/src/chat/turn.ts';
 import { assertBrowserAllowed } from './lib/no-browser.mjs';
 
@@ -98,9 +98,9 @@ if (!base) {
   await until(async () => (await fetch(base)).status > 0, 90000, `the app on ${base}`);
 }
 mkdirSync(PROFILE, { recursive: true });
-const chrome = named(startChrome(CHROME, { port: CHROME_PORT, profile: PROFILE }, ['--window-size=1040,760', 'about:blank']), 'Gate B', `no Chrome at ${CHROME} (set CHROME)`);
+const chrome = named(spawn(CHROME, chromeArgs({ port: CHROME_PORT, profile: PROFILE }, '--window-size=1040,760', 'about:blank'), { stdio: 'ignore' }), 'Gate B', `no Chrome at ${CHROME} (set CHROME)`);
 kids.push(chrome);
-await chromeReady(chrome, CHROME_PORT, 'Gate B');
+await until(async () => (await fetch(`http://127.0.0.1:${CHROME_PORT}/json/version`)).ok, 15000, 'headless Chrome');
 const page = await connect(undefined, CHROME_PORT);
 
 // Runs inside the page, in the same evaluate as the Enter press: every moment ours shows,

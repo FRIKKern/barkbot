@@ -11,11 +11,11 @@ import { path } from './lib/data.mjs';
 function fakeBrowser({ childProcesses, syncBuiltinESMExports, writeSync }) {
   const stall = process.env.STALL;
   const pending = () => new Promise(() => {});
-  const startupBudget = { 'startup-default': 15000, 'startup-extended': 15000 }[stall];
+  const startupBudget = { 'startup-default': 30000, 'startup-extended': 60000 }[stall];
   let elapsed = 0;
   let expire;
   if (startupBudget) {
-    // Let the next poll run after 31 seconds have passed on the wall clock. Deliver the watchdog
+    // Let the next poll run after 30 seconds have passed on the wall clock. Deliver the watchdog
     // after that poll starts, so the test catches a competing deadline in the polling loop.
     Date.now = () => elapsed;
     const realTimeout = globalThis.setTimeout;
@@ -110,17 +110,15 @@ test('behaviour rejects out-of-range deadlines before starting Chrome', () => {
   }
 });
 
-// The launch limit (lib/chrome-launch.mjs LAUNCH_MS, barkpark-supervision #302): 15 s, which a longer --page-ms
-// does not stretch; past it the run names the launch and force-stops Chrome's process group.
-for (const [stall, probes, args] of [
-  ['startup-default', 2, []],
-  ['startup-extended', 2, ['--page-ms', '60000']],
+for (const [stall, budget, probes, args] of [
+  ['startup-default', 30000, 2, []],
+  ['startup-extended', 60000, 3, ['--page-ms', '60000']],
 ]) {
-  test(`Chrome startup stops at the 15 s launch limit with ${args.join(' ') || 'the default --page-ms'} and force-stops its process group`, () => {
+  test(`Chrome startup uses the ${budget} ms watchdog and force-stops its process group`, () => {
     const result = run(stall, ...args);
     assert.ifError(result.error);
     assert.equal(result.status, 1);
-    assert.equal(result.stderr.trim(), 'Behaviour: Chrome launch timed out after 15000 ms (waiting for Chrome)');
+    assert.equal(result.stderr.trim(), `Behaviour: page deadline exceeded after ${budget} ms (waiting for Chrome)`);
     assert.equal([...result.stdout.matchAll(/^Browser port /gm)].length, probes);
     assert.deepEqual(result.stdout.match(/^Browser stop .*$/gm), ['Browser stop SIGKILL']);
   });
