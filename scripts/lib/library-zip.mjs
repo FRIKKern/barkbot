@@ -1,15 +1,18 @@
 // Library's Download all saves the conversation's pictures and files as one '<bot> files.zip'
 // (Details.tsx downloadAll, chat/zip.ts): a conversation with two pictures and a text file yields a
 // zip whose central directory names those three, newest first, with the text file's bytes intact.
-// With a fourth file the stand-in no longer holds, a line says 'Could not fetch 1 of 4' and the zip
-// still holds the other three. The download is caught in the page: each <a download> click is
+// With a fourth file the stand-in no longer holds, a line names it as unavailable and the zip
+// still holds the other three, plus a MISSING.txt that names it. The download is caught in the page: each <a download> click is
 // recorded with its name and the bytes of the Blob behind it, and goes no further.
 // Twelve pictures: the page counts its item fetches in flight, and the most at once is 4 or fewer,
-// while the zip still names all twelve. Three items whose route says 2 GB each: the line says the
-// Library is too large and nothing is saved.
+// while the zip still names all twelve. Three items whose route says 100 MB each: past Download all's
+// 256 MiB cap, the line says the Library is too large, why, and how to download fewer, and nothing is
+// saved (a body read past the cap is covered with real chunked bodies in library-download.test.mjs).
 // Control: an empty Library shows no Download all.
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, beside libraryItems).
 import { createHash } from 'node:crypto';
+
+const TOO_LARGE = 'Too large to save as one ZIP: Download all builds the ZIP in this tab’s memory, so it stops at 256 MiB of files. Show only Pictures or Files to download fewer at once, or open files one by one.';
 
 // The entries a zip's central directory names, with each one's bytes read from its local header.
 export function readZip(buf) {
@@ -111,9 +114,11 @@ export async function libraryZip({ check, precondition, ev, open, base, until, s
   await toLibrary(4);
   const part = await downloadAll();
   const kept = (part.entries ?? []).map((e) => e.name);
-  check("a fourth file the route answers 404 for: Download all says 'Could not fetch 1 of 4' and the zip still holds the other three",
-    part.note === 'Could not fetch 1 of 4' && part.saved.length === 1 && JSON.stringify(kept) === JSON.stringify(['second.png', 'first.png', 'notes.txt']),
-    { note: part.note, kept });
+  const report = part.entries?.find((e) => e.name === 'MISSING.txt')?.bytes.toString() ?? '';
+  check('a fourth file the route answers 404 for: Download all names the missing file without asking for a retry, and the zip holds the other three and a MISSING.txt naming it',
+    part.note === 'Download started for 3 of 4 files. “gone.txt” is no longer available. See MISSING.txt in the ZIP for details.' && part.saved.length === 1
+      && JSON.stringify(kept) === JSON.stringify(['second.png', 'first.png', 'notes.txt', 'MISSING.txt']) && /"gone\.txt".*no longer available/.test(report),
+    { note: part.note, kept, report });
 
   // Twelve pictures. The page's fetch is wrapped: each item fetch counts as in flight until it
   // answers (held 40 ms, so fetches started together overlap), and `claim`, when given, is the
@@ -148,17 +153,17 @@ export async function libraryZip({ check, precondition, ev, open, base, until, s
     most > 0 && most <= 4 && dozen.saved.length === 1 && dozenNames.length === 12 && [...many].reverse().every((n, i) => dozenNames[i] === n) && dozen.note === null,
     { most, names: dozenNames, note: dozen.note });
 
-  // Three pictures whose route says 2 GB each: past the zip's 4 GB, so a line says so and nothing is saved.
+  // Three pictures whose route says 100 MB each: past the 256 MiB cap, so a line says so and nothing is saved.
   stub.rows = stub.rows.slice(0, 3);
   await open(`${base}/`);
   await toLibrary(3);
-  await watch(2000000000);
+  await watch(100000000);
   await catchDownloads();
   await ev(() => document.querySelector('aside.details .details-head button[aria-label="Download all"]')?.click());
   await until(async () => (await look()).note !== null, 10000, 'the too-large line').catch(() => {});
   const huge = await look();
-  check("three items the route says are 2 GB each: Download all says 'Too large to save as one zip (over 4 GB)' and saves nothing",
-    huge.note === 'Too large to save as one zip (over 4 GB)' && huge.saved.length === 0,
+  check('three items the route says are 100 MB each: Download all says it is too large for one ZIP, names the 256 MiB limit and the Pictures or Files filter, and saves nothing',
+    huge.note === TOO_LARGE && /256 MiB/.test(huge.note) && /Pictures or Files/.test(huge.note) && huge.saved.length === 0,
     { note: huge.note, saved: huge.saved.map((s) => s.name) });
 
   stub.rows = [];

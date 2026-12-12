@@ -64,7 +64,8 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
   useEffect(() => {
     const el = root.current
     el?.querySelector<HTMLElement>('[aria-label="Close"]')?.focus()
-    behind.current = [...document.body.children].filter((c) => c !== el && !c.classList.contains('overlay') && !c.hasAttribute('inert'))
+    // A live region stays out of it, so a Library download that ends behind the reader is still announced.
+    behind.current = [...document.body.children].filter((c) => c !== el && !c.classList.contains('overlay') && !c.hasAttribute('inert') && !c.matches('[aria-live]'))
     behind.current.forEach((c) => c.setAttribute('inert', ''))
     const mac = /Mac|iPhone|iPad/.test(navigator.platform)
     const key = (e: KeyboardEvent) => {

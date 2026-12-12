@@ -38,6 +38,10 @@ export type Scene = {
   /** The bot's computer's name as Barkpark lists it, for Settings > Computer's device row (the live
    *  page; gate scenes give none and keep the captured placeholder). */
   computerName?: string | null
+  /** A gate scene whose capture shows Settings > Computer's device line as "Computer · Online now"
+   *  (gate/transcripts.ts devices): the redacted computer is drawn online. The live page reads it
+   *  from computerName and computer instead. */
+  online?: boolean
   /** The Voice chat card: the voice and its speed (one row on 1.2.3, "Helix 1.0x"), the language. */
   voice?: {voice: string; speed: number; language: string}
   tab?: 'activity' | 'library'

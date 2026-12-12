@@ -1057,6 +1057,39 @@ for (const [name, c, want] of [
   }
 }
 
+// Settings > Computer's device line: where a capture shows it as "Computer · Online now" (1.3.0 caught
+// the owner's Mac online), the Settings overlay and page must carry that state to DeviceState, and
+// its dot must use the captured fill. The fixture has no absolute last-opened time.
+{
+  const devices = read('app/src/gate/transcripts.ts').match(/export const devices[^=]*= \{([^}]*)\}/)?.[1] ?? '';
+  const pages = read('app/src/components/overlays/SettingsPages.tsx');
+  const scenes = read('app/src/gate/scenes.ts');
+  const shell = read('app/src/components/Shell.tsx');
+  const settings = read('app/src/components/overlays/Settings.tsx');
+  const overlays = read('app/src/components/overlays/index.tsx');
+  const computerOverlay = overlays.match(/'settings-computer':\s*\([^)]*\)\s*=>\s*<Settings\b([\s\S]*?)\/>/)?.[1];
+  const css = read('app/src/styles/settings.css').match(/\.set-dot\.on \{[^}]*background: rgb\((\d+) (\d+) (\d+)\)/);
+  for (const [f, capture] of captures) {
+    const line = capture.elements.find((e) => e.text === 'Computer · Online now');
+    if (!line) continue;
+    const id = f.replace(/\.json$/, '');
+    rule('settings device line', 1);
+    if (!devices.includes(`${JSON.stringify(id)}: "Online now"`)) fail(`settings device line: ${f} shows "Computer · Online now", but app/src/gate/transcripts.ts devices does not feed it to ${id}'s scene (node scripts/transcript-scenes.mjs)`);
+    if (!/devices\[id\] === 'Online now' \? \{online: true\}/.test(scenes)) fail('settings device line: gate/scenes.ts sceneFor does not turn a devices entry into the scene\'s online');
+    if (!/<Overlay\s+name=\{scene\.overlay\}\s+scene=\{scene\}/.test(shell)) fail('settings device line: Shell.tsx must pass the scene to Overlay');
+    if (!computerOverlay?.includes('online={scene?.online}')) fail('settings device line: the settings-computer overlay must pass the scene\'s online state to Settings');
+    if (!/<Page\s[^>]*\bonline=\{online\}/.test(settings) || !/<DeviceState\s[^>]*\bonline=\{online\}/.test(pages)) {
+      fail('settings device line: Settings and ComputerPage must pass online to DeviceState');
+    }
+    if (!pages.includes("'Computer · Online now'")) fail(`settings device line: ${f} reads "Computer · Online now"; SettingsPages.tsx DeviceState draws other words`);
+    const dot = capture.elements.find((e) => e.parent === line.i && e.box[2] <= 8)?.style?.['background-color'];
+    const ours = css && `rgb(${css[1]}, ${css[2]}, ${css[3]})`;
+    if (!dot || ours !== dot) fail(`settings device line: ${f} draws Online now's dot ${dot ?? '(none found)'}; settings.css .set-dot.on is ${ours ?? '(no rgb background)'}`);
+    rule('settings device timestamp', 1);
+    if (/\bseen\s*:/.test(scenes)) fail(`settings device timestamp: ${f} supplies no absolute last-opened time; sceneFor must leave seen unset`);
+  }
+}
+
 // Connect apps' logo stand-ins: each plain square ConnectApps.tsx draws (Art) sits where
 // oracle-connect-apps draws that app's or plugin avatar's logo, and every captured logo has one
 // (else Gate A reads the oracle's img as missing, box:control:Open <app> › img#1).
