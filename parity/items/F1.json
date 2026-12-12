@@ -3,13 +3,13 @@
  "slice": "S2",
  "journey": "J02",
  "title": "Left rail: bots, the active one, badge, new chat, apps grid, my avatar",
- "status": "partial",
+ "status": "done",
  "controls": [
   "Bot tile",
   "New Bot",
   "Connect apps",
   "Open account menu"
  ],
- "gate": "Gate A: aside Bots, both Bot tiles, New Bot, Connect apps, Open account menu pass in all five frame states; hover: oracle-hover-new-bot 2/2, -connect-apps 2/2, -open-account-menu 1/1, -bot-tile-2 1/1 (tooltips and the chat preview)",
- "evidence": "Rail.tsx + rail.css; parity/gate-a/oracle-{turn-1040,main-1280,main-1600,panel-closed,library}.json; hover looks in rail.css, tooltips and the bot's chat preview in tips.tsx (preview card, its inner block, name and line on the fixture's boxes to 0.4 pt; its line is placeholder text, O2); behaviour: a press on a bot's tile makes it the active bot (pill, name field, aria-current), and Shell reports it to the page (onPickBot) Done on 0.79.3; on 1.2.3 (decision 0010) oracle-hover-bot-tile-2 is 0/1 (span:Oracle#2); the frame cases and the other three hover states still pass."
+ "gate": "Gate A on the 1.3.0 baseline (decision 0011): aside Bots, both Bot tiles, New Bot, Connect apps, Open account menu pass in all five frame states (oracle-turn-1040 81/81, -main-1280 77/77, -main-1600 77/77, -panel-closed 50/50, -library 64/64); hover: oracle-hover-new-bot 2/2, -connect-apps 2/2, -open-account-menu 1/1, -bot-tile-2 1/1 (tooltips and the chat preview); main's gate run 48903291810 on ab9330c0 (https://github.com/FRIKKern/barkbot/actions/runs/48903291810)",
+ "evidence": "Rail.tsx + rail.css; parity/gate-a/oracle-{turn-1040,main-1280,main-1600,panel-closed,library}.json; hover looks in rail.css, tooltips and the bot's chat preview in tips.tsx (preview card, its inner block, name and line on the fixture's boxes to 0.4 pt; its line is placeholder text, O2); behaviour: a press on a bot's tile makes it the active bot (pill, name field, aria-current), and Shell reports it to the page (onPickBot); parity/gate-a/oracle-hover-{new-bot,connect-apps,open-account-menu,bot-tile-2}.json. Done on 0.79.3, and again on 1.3.0: oracle-hover-bot-tile-2, 0/1 on 1.2.3 (span:Oracle#2), is 1/1 in main's gate run 48903291810 on ab9330c0 (https://github.com/FRIKKern/barkbot/actions/runs/48903291810) and in parity/gate-a/oracle-hover-bot-tile-2.json (run 2026-12-12, recorded in #986)."
 }
