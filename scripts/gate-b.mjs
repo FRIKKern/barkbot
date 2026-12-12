@@ -38,6 +38,7 @@ import { turnTraces } from './lib/turn-traces.mjs';
 import { hostedNote, sharedKeys } from './lib/gate-b-hosted.mjs';
 import { gateArgs } from './lib/gate-args.mjs';
 import { named } from './lib/spawn-named.mjs';
+import { CHROME, chromeReady, startChrome } from './lib/chrome-launch.mjs';
 import { oracleTurn, replayScript, stateScript, filler, awayAtReply } from '../app/src/chat/turn.ts';
 import { assertBrowserAllowed } from './lib/no-browser.mjs';
 
@@ -51,7 +52,6 @@ const FRAME = 1000 / 60;
 assertBrowserAllowed();   // never on a machine marked no-browser (the Studio); before anything starts
 const freePort = () => new Promise((ok, no) => { const s = createServer().once('error', no).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 const APP_PORT = Number(opt('port')) || await freePort(), CHROME_PORT = Number(opt('chrome-port')) || await freePort();
-const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 async function until(fn, ms, what) {
   const end = Date.now() + ms;
@@ -98,9 +98,9 @@ if (!base) {
   await until(async () => (await fetch(base)).status > 0, 90000, `the app on ${base}`);
 }
 mkdirSync(PROFILE, { recursive: true });
-const chrome = named(spawn(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${CHROME_PORT}`, `--user-data-dir=${PROFILE}`, '--window-size=1040,760', 'about:blank'], { stdio: 'ignore' }), 'Gate B', `no Chrome at ${CHROME} (set CHROME)`);
+const chrome = named(startChrome(CHROME, { port: CHROME_PORT, profile: PROFILE }, ['--window-size=1040,760', 'about:blank']), 'Gate B', `no Chrome at ${CHROME} (set CHROME)`);
 kids.push(chrome);
-await until(async () => (await fetch(`http://127.0.0.1:${CHROME_PORT}/json/version`)).ok, 15000, 'headless Chrome');
+await chromeReady(chrome, CHROME_PORT, 'Gate B');
 const page = await connect(undefined, CHROME_PORT);
 
 // Runs inside the page, in the same evaluate as the Enter press: every moment ours shows,

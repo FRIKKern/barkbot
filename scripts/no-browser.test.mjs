@@ -104,12 +104,14 @@ test('every launcher stops first with the message on a machine with the marker',
 
 // What starts Chrome, Playwright or a DevTools session on the oracle's window, as written in code. A file with one
 // calls assertBrowserAllowed, or is on SPARED with why.
-const LAUNCH = /--headless|remote-debugging-port|chromium\.launch|puppeteer\.launch|launchPersistentContext|simctl\s+boot|screencapture|--screenshot|oracle\/cdp\.mjs|from '\.\/cdp\.mjs'/;
+const LAUNCH = /--headless|remote-debugging-port|chromium\.launch|puppeteer\.launch|launchPersistentContext|simctl\s+boot|screencapture|--screenshot|oracle\/cdp\.mjs|from '\.\/cdp\.mjs'|\/chrome-launch\.mjs'/;
 const SPARED = {
   'scripts/oracle/cdp.mjs': 'the DevTools client: it starts nothing, and every entry point that imports it calls the guard first',
   'scripts/lib-oracle-vm.test.mjs': 'tests cdp.mjs against a stubbed fetch and WebSocket; no browser',
   'scripts/gate-fast.mjs': 'plans which rules run; names cdp.mjs in a comment and starts nothing',
   'scripts/no-browser.test.mjs': 'this fence: the spellings are its list',
+  'scripts/lib/chrome-launch.mjs': 'builds the arguments and starts what it is handed; every entry point that imports it calls the guard first',
+  'scripts/chrome-launch.test.mjs': 'tests chrome-launch.mjs with a stand-in that is not a browser',
 };
 function* code(dir) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
