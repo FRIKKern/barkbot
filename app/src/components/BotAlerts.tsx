@@ -5,25 +5,47 @@
 // off, cannot be pressed, and a line under it says so; it reads this bot's own choice again once
 // Settings turns alerts back on. With the browser blocking alerts the line names that instead and
 // the switch still keeps this bot's choice for when the browser allows them.
+// A choice this browser did not keep (here or from the rail tile's menu) stays on the switch, and a
+// line under it says so, why, and offers Try again (chat/kept-list.ts; WCAG 3.3.1 / 3.3.3 / 4.1.3:
+// the oracle has no such line).
+import {useEffect, useRef} from 'react'
 import {Section} from './parts'
-import {setMuted, useMuted} from '../chat/mute'
+import {muteAgain, setMuted, useMuted, useMuteNotes} from '../chat/mute'
 import {useNotifyPermission} from '../chat/notify'
+import {focusBack, keptWords} from '../chat/kept-list'
 
 export const ALERTS_OFF = 'Off for every bot in Settings'
 export const ALERTS_BLOCKED = "Blocked for BarkBot in this browser's site settings"
+/** The not-saved line's pick, and what a reload shows for the other position. */
+export const alertsPick = (muted: boolean) => `Desktop alerts ${muted ? 'off' : 'on'} for this bot`
+export const alertsBack = (muted: boolean) => (muted ? 'them off' : 'them on')
 
 export function BotAlerts({id, notify}: {id: string; notify: boolean}) {
   const [perm] = useNotifyPermission()
   const muted = useMuted()
+  const note = useMuteNotes().find((n) => n.item === id) ?? null
   const why = !notify ? ALERTS_OFF : perm === 'denied' ? ALERTS_BLOCKED : null
   const on = notify && !muted.includes(id)
+  const flip = useRef<HTMLButtonElement>(null)
+  const live = useRef(false)
+  useEffect(() => {
+    live.current = true
+    return () => {
+      live.current = false
+    }
+  }, [])
+  const again = (pressed: HTMLElement) => {
+    void muteAgain(id).then((kept) => {
+      if (kept && live.current) focusBack(document, pressed, flip.current)
+    })
+  }
   return (
     <Section title="Notifications">
       <li className="pick">
         <span className="pick-label">
           <span>Desktop alerts for this bot</span>
         </span>
-        <button role="switch" aria-checked={on} aria-label="Desktop alerts for this bot" className="set-switch" disabled={!notify} onClick={() => setMuted(id, on)}>
+        <button ref={flip} role="switch" aria-checked={on} aria-label="Desktop alerts for this bot" className="set-switch" disabled={!notify} onClick={() => void setMuted(id, on)}>
           <span />
         </button>
       </li>
@@ -31,6 +53,16 @@ export function BotAlerts({id, notify}: {id: string; notify: boolean}) {
         <li>
           <p className="row-note pick-note" role="status" aria-live="polite">
             {why}
+          </p>
+        </li>
+      )}
+      {note && (
+        <li>
+          <p className="row-note pick-note kept-note" role="alert">
+            {keptWords(note, alertsPick(note.inList), alertsBack)}
+            <button className="chat-retry kept-again" aria-disabled={note.trying || undefined} onClick={(e) => !note.trying && again(e.currentTarget)}>
+              Try again
+            </button>
           </p>
         </li>
       )}

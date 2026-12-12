@@ -153,3 +153,10 @@ a.library-item { text-decoration: none; }
 .lib-download { right: auto; left: 56px; } /* Download all, beside Search (ours: not on the oracle) */
 /* .library-getting: Download all's Getting n of N while it gathers (Details.tsx). */
 .library-note, .library-getting { margin: 0 0 8px; padding: 0 16px; font-size: 13px; line-height: 18px; color: var(--ink-54); }
+/* A switch's not-saved line (chat/kept-list.ts: Desktop alerts for this bot here, Bots in the rail in
+   Settings). WCAG 1.4.3: ink-66, not the quiet notes' ink-54, which reads 4.0:1 on Light's raised card;
+   ink-66 reads 5.8:1 there and 7.3:1 on Dark's. Try again is as tall as a 24 px target (WCAG 2.5.8),
+   keeps its words on one line at 390 px, and is marked busy while its try runs. */
+:is(.row-note, .set-note).kept-note { color: var(--ink-66); }
+.chat-retry.kept-again { margin-left: 6px; padding: 3px 0; font-size: inherit; line-height: 18px; white-space: nowrap; }
+.kept-again[aria-disabled='true'] { cursor: progress; text-decoration: none; }

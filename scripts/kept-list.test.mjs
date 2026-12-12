@@ -1,0 +1,299 @@
+// A switch kept in this browser that the browser did not keep (app/src/chat/kept-list.ts, under
+// chat/mute.ts's Desktop alerts for this bot and chat/hidden.ts's Bots in the rail). The switch keeps
+// the pick, and the line is honest: sure ("was not saved in this browser, so a reload will show …")
+// only when setItem threw, so nothing was written; else "may not have been saved …; reload to see
+// what was kept". Try again writes the list once more, busy while it runs. Node only: no browser.
+// Most cases use a stand-in browser whose writes each wait for the test to answer them; keptList
+// starts each write once the one before it has answered.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { NotKept, focusBack, keptList, keptWords, refusal, storageIO } from '../app/src/chat/kept-list.ts';
+
+const pick = (muted) => `Desktop alerts ${muted ? 'off' : 'on'} for this bot`;
+const back = (muted) => (muted ? 'them off' : 'them on');
+const words = (list, id) => {
+  const n = list.notes().find((x) => x.item === id);
+  return n ? keptWords(n, pick(n.inList), back) : null;
+};
+const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+// A browser holding `held` whose every write waits: answer it with keep() or refuse(sure).
+function browser(held = []) {
+  const writes = [];
+  const io = {
+    load: () => [...held],
+    write: (list) =>
+      new Promise((resolve, reject) => {
+        writes.push({
+          list,
+          keep: () => { held = [...list]; resolve(); },
+          refuse: (sure = true, why = 'its storage for this site is full') => reject(new NotKept(sure, why)),
+        });
+      }),
+  };
+  // The i-th write, once it has started (writes go one after another, each after a microtask).
+  const w = async (i) => {
+    for (let n = 0; !writes[i] && n < 50; n++) await tick();
+    assert.ok(writes[i], `write ${i} started`);
+    return writes[i];
+  };
+  return { io, writes, w, held: () => held };
+}
+
+// A Storage stand-in: `fail` decides what setItem and getItem do.
+function storage(fail = {}) {
+  const map = new Map();
+  return {
+    map,
+    getItem: (k) => { if (fail.get) throw fail.get; return fail.drift ?? (map.has(k) ? map.get(k) : null); },
+    setItem: (k, v) => { if (fail.set) throw fail.set; map.set(k, v); },
+  };
+}
+
+test('a write the browser refused keeps the pick on the switch and says for sure what a reload shows, with the cause', async () => {
+  const s = storage({ set: new DOMException('full', 'QuotaExceededError') });
+  const list = keptList(storageIO('barkbot.mutedBots', () => s));
+  const kept = await list.set('ada', true);
+  assert.equal(kept, false);
+  assert.equal(list.has('ada'), true, 'the switch still reads off');
+  assert.equal(s.map.size, 0, 'nothing was written');
+  assert.equal(words(list, 'ada'),
+    "Desktop alerts off for this bot was not saved in this browser, so a reload will show them on: this browser's storage for this site is full. Clear some of its site data, then Try again.");
+});
+
+test("a browser that blocks site data names the browser's site settings as the next step", () => {
+  assert.equal(refusal(new DOMException('no', 'SecurityError')),
+    "this browser does not let this site keep data. Allow it in the browser's site settings, then Try again");
+  assert.equal(refusal(new Error('disk said no')), 'this browser refused it (disk said no). Try again');
+  assert.equal(refusal(undefined), 'this browser refused it (this browser gave no reason). Try again');
+});
+
+test('a write that does not read back the same is hedged: may not have been saved, reload to see what was kept', async () => {
+  const s = storage({ drift: '["someone-else"]' });
+  const list = keptList(storageIO('k', () => s));
+  assert.equal(await list.set('ada', true), false);
+  assert.equal(list.has('ada'), true);
+  const line = words(list, 'ada');
+  assert.match(line, /^Desktop alerts off for this bot may not have been saved in this browser; reload to see what was kept: this browser now holds a different list/);
+  assert.doesNotMatch(line, /was not saved|will show/);
+  const unread = keptList(storageIO('k', () => storage({ get: new DOMException('x', 'SecurityError') })));
+  assert.equal(await unread.set('bea', true), false);
+  assert.match(words(unread, 'bea'), /may not have been saved in this browser; reload to see what was kept: it could not be read back/);
+});
+
+test('a sure refusal after a write that may have landed stays hedged until a write reads back whole', async () => {
+  const b = browser();
+  const list = keptList(b.io);
+  const first = list.set('ada', true);
+  (await b.w(0)).refuse(false, 'it could not be read back');
+  await first;
+  const second = list.set('ada', false);
+  (await b.w(1)).refuse(true);
+  await second;
+  assert.match(words(list, 'ada'), /^Desktop alerts on for this bot may not have been saved/);
+  const third = list.set('ada', true);
+  (await b.w(2)).keep();
+  assert.equal(await third, true);
+  assert.equal(list.notes().length, 0);
+  const fourth = list.set('ada', false);
+  (await b.w(3)).refuse(true);
+  await fourth;
+  assert.match(words(list, 'ada'), /^Desktop alerts on for this bot was not saved in this browser, so a reload will show them off: /);
+});
+
+test('Try again writes the same pick once more, does nothing while it runs, and takes the line away once kept', async () => {
+  const b = browser();
+  const list = keptList(b.io);
+  const flipped = list.set('ada', true);
+  (await b.w(0)).refuse();
+  await flipped;
+  const trying = list.again('ada');
+  assert.equal(list.notes()[0].trying, true, 'busy while it runs');
+  assert.equal(await list.again('ada'), false, 'a second press does nothing');
+  assert.deepEqual((await b.w(1)).list, ['ada']);
+  await tick();
+  assert.equal(b.writes.length, 2, 'one write for the two presses');
+  (await b.w(1)).keep();
+  assert.equal(await trying, true);
+  assert.deepEqual(list.notes(), []);
+  assert.deepEqual(b.held(), ['ada']);
+  assert.equal(list.has('ada'), true);
+});
+
+test('a Try again that fails again says so in other words, so its alert is heard again', async () => {
+  const b = browser();
+  const list = keptList(b.io);
+  const flipped = list.set('ada', true);
+  (await b.w(0)).refuse();
+  await flipped;
+  const once = words(list, 'ada');
+  const trying = list.again('ada');
+  (await b.w(1)).refuse();
+  assert.equal(await trying, false);
+  const twice = words(list, 'ada');
+  assert.notEqual(twice, once);
+  assert.match(twice, /^Desktop alerts off for this bot was still not saved in this browser after 2 tries, so a reload will show them on: /);
+  assert.equal(list.notes()[0].trying, false, 'Try again can be pressed again');
+});
+
+test("only a bot's newest pick sets its line: an older pick's refusal says nothing over a newer pick", async () => {
+  const b = browser();
+  const list = keptList(b.io);
+  const off = list.set('ada', true);
+  const on = list.set('ada', false);
+  assert.equal(list.has('ada'), false, 'the switch shows the newest pick');
+  (await b.w(0)).refuse();
+  assert.equal(await off, false);
+  assert.deepEqual(list.notes(), [], "the older pick's refusal set no line while the newer pick's write runs");
+  (await b.w(1)).keep();
+  assert.equal(await on, true);
+  assert.deepEqual(list.notes(), []);
+  // The newer pick refused after the older one was kept: its line says what a reload shows (the older).
+  const off2 = list.set('ada', true);
+  const second = await b.w(2);
+  assert.deepEqual(second.list, ['ada'], 'a write takes the list as it reads when the write starts');
+  const on2 = list.set('ada', false);
+  second.keep();
+  await off2;
+  assert.deepEqual(list.notes(), [], "the older pick's kept answer sets no line either");
+  (await b.w(3)).refuse();
+  await on2;
+  assert.equal(list.notes().length, 1);
+  assert.equal(list.notes()[0].inList, false);
+  assert.equal(words(list, 'ada'), "Desktop alerts on for this bot was not saved in this browser, so a reload will show them off: its storage for this site is full.");
+  assert.equal(list.has('ada'), false, 'the switch is never put back');
+});
+
+test('a newer pick of the same bot takes its older line away at once', async () => {
+  const b = browser();
+  const list = keptList(b.io);
+  const off = list.set('ada', true);
+  (await b.w(0)).refuse();
+  await off;
+  assert.equal(list.notes().length, 1);
+  void list.set('ada', false);
+  assert.deepEqual(list.notes(), []);
+});
+
+test('(A) bot 1 refused, then bot 2 kept: one write holds the whole list, so bot 1 is saved too and its line goes; bot 2 refused too keeps both lines', async () => {
+  const b = browser();
+  const list = keptList(b.io);
+  const one = list.set('ada', true);
+  (await b.w(0)).refuse();
+  await one;
+  const two = list.set('bea', true);
+  (await b.w(1)).keep();
+  await two;
+  assert.deepEqual(b.held(), ['ada', 'bea'], "bot 1's pick is in the list the browser kept");
+  assert.deepEqual(list.notes(), []);
+
+  const c = browser();
+  const other = keptList(c.io);
+  const a = other.set('ada', true);
+  (await c.w(0)).refuse();
+  await a;
+  const z = other.set('bea', true);
+  (await c.w(1)).refuse();
+  await z;
+  assert.deepEqual(other.notes().map((n) => n.item).sort(), ['ada', 'bea'], "bot 2's refusal leaves bot 1's line standing");
+});
+
+test("(B) both bots refused: Try again on either writes both picks, and both lines go only once that write is kept", async () => {
+  const b = browser();
+  const list = keptList(b.io);
+  const one = list.set('ada', true);
+  const two = list.set('bea', true);
+  (await b.w(0)).refuse();
+  (await b.w(1)).refuse();
+  await Promise.all([one, two]);
+  assert.equal(list.notes().length, 2);
+  const again = list.again('ada');
+  assert.deepEqual((await b.w(2)).list, ['ada', 'bea'], 'the retry holds every pick still missed');
+  (await b.w(2)).refuse();
+  await again;
+  assert.equal(list.notes().length, 2, 'a failed retry leaves both lines');
+  const third = list.again('bea');
+  (await b.w(3)).keep();
+  assert.equal(await third, true);
+  assert.deepEqual(list.notes(), []);
+  assert.deepEqual(b.held(), ['ada', 'bea']);
+});
+
+test('a refusal of a pick the browser already holds from an earlier write sets no line', async () => {
+  const b = browser(['ada']);
+  const list = keptList(b.io);
+  const on = list.set('ada', false);
+  const off = list.set('ada', true);
+  (await b.w(0)).refuse();
+  (await b.w(1)).refuse();
+  assert.equal(await on, false);
+  assert.equal(await off, true, 'the browser still holds ada muted, as the switch reads');
+  assert.deepEqual(list.notes(), []);
+});
+
+test('another tab writing the list keeps an unsaved pick on screen, and drops its line once the list holds it', async () => {
+  const b = browser();
+  const list = keptList(b.io);
+  const off = list.set('ada', true);
+  (await b.w(0)).refuse();
+  await off;
+  // The other tab writes a list without ada: the pick stays, the line too.
+  b.writes.length = 0;
+  void b.io.write(['cy']).catch(() => {});
+  (await b.w(0)).keep();
+  await tick();
+  list.reload();
+  assert.equal(list.has('ada'), true);
+  assert.equal(list.has('cy'), true);
+  assert.equal(list.notes().length, 1);
+  // Then one with ada: the line goes.
+  void b.io.write(['cy', 'ada']).catch(() => {});
+  (await b.w(1)).keep();
+  await tick();
+  list.reload();
+  assert.deepEqual(list.notes(), []);
+});
+
+test('a switch that unmounts stops hearing answers; the store keeps the line for the next one', async () => {
+  const b = browser();
+  const list = keptList(b.io);
+  let heard = 0;
+  const stop = list.subscribe(() => heard++);
+  const off = list.set('ada', true);
+  const before = heard;
+  stop();
+  (await b.w(0)).refuse();
+  await off;
+  assert.equal(heard, before, 'no answer reaches the unmounted switch');
+  assert.equal(list.notes().length, 1, 'a switch mounted later shows the line');
+  const snapshot = list.notes();
+  assert.equal(list.notes(), snapshot, 'the same snapshot until something changes');
+});
+
+test("after a kept Try again the focus goes back to the switch only while the button had it (or it fell to the page)", () => {
+  const body = { id: 'body' };
+  const button = { id: 'button' };
+  const elsewhere = { id: 'prompt' };
+  let focused = 0;
+  const to = { focus: () => focused++, isConnected: true };
+  focusBack({ activeElement: button, body }, button, to);
+  focusBack({ activeElement: body, body }, button, to);
+  focusBack({ activeElement: null, body }, button, to);
+  assert.equal(focused, 3);
+  focusBack({ activeElement: elsewhere, body }, button, to);
+  focusBack({ activeElement: body, body }, button, { ...to, isConnected: false });
+  focusBack({ activeElement: body, body }, button, null);
+  assert.equal(focused, 3, 'focus moved elsewhere, or a switch gone, is left alone');
+});
+
+test('the rail and alerts switches say their line through keptList, and no one reverts the pick', async () => {
+  const { readFileSync } = await import('node:fs');
+  const read = (p) => readFileSync(new URL(`../app/src/${p}`, import.meta.url), 'utf8');
+  for (const p of ['chat/mute.ts', 'chat/hidden.ts']) assert.match(read(p), /keptList\(storageIO\(/, p);
+  for (const p of ['components/BotAlerts.tsx', 'components/overlays/RailBots.tsx']) {
+    const src = read(p);
+    assert.match(src, /role="alert"/, p);
+    assert.match(src, /aria-disabled=\{note\.trying/, p);
+    assert.match(src, /WCAG 3\.3\.1/, p);
+  }
+});

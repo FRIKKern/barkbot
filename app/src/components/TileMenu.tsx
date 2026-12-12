@@ -3,7 +3,8 @@
 // Open (as a press), Open in new tab (as a Command-click), Copy link to this bot (the page's
 // /?bot=<id> address, with a short Copied note, the focus kept on the tile when the copy
 // command's fallback takes it), Turn off desktop alerts (Turn on desktop alerts while
-// they are off: chat/mute.ts, the same choice as the Activity tab's switch) and Rename (Shell opens
+// they are off: chat/mute.ts, the same choice as the Activity tab's switch; one this browser did not
+// keep says so in the tile's note) and Rename (Shell opens
 // the bot and puts the focus in the details panel's Bot name, its text selected). Up and Down move along the rows, wrapping, Home
 // and End go to the ends, Enter or Space picks one, Escape or Tab closes it: each gives the focus back
 // to the tile, but Rename, whose field takes it. A press elsewhere closes it and leaves the focus where
@@ -16,6 +17,8 @@ import {createPortal} from 'react-dom'
 import {copyText} from '../chat/share'
 import {setMuted} from '../chat/mute'
 import {Tooltip} from './tips'
+
+export const MUTE_NOT_SAVED = "Not saved in this browser. The bot's Notifications card says why"
 
 type Act = 'open' | 'away' | 'copy' | 'mute' | 'rename'
 // Rename stays last, so Up from Open still wraps to it.
@@ -33,7 +36,14 @@ export function useTileMenu({id, name, muted = false, tile, onOpen, onAway, onRe
   const [at, setAt] = useState<{left: number; top: number} | null>(null)
   const [note, setNote] = useState<{box: DOMRect; text: string} | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
+  const live = useRef(false)
+  useEffect(() => {
+    live.current = true
+    return () => {
+      live.current = false
+      clearTimeout(timer.current)
+    }
+  }, [])
   const show = () => {
     const r = tile.current?.getBoundingClientRect()
     if (r) setAt({left: r.right + 8, top: r.top})
@@ -42,19 +52,25 @@ export function useTileMenu({id, name, muted = false, tile, onOpen, onAway, onRe
     setAt(null)
     if (back) tile.current?.focus()
   }
-  const say = (text: string) => {
+  const say = (text: string, ms = 1500) => {
     const box = tile.current?.getBoundingClientRect()
     if (!box) return
     clearTimeout(timer.current)
     setNote({box, text})
-    timer.current = setTimeout(() => setNote(null), 1500)
+    timer.current = setTimeout(() => setNote(null), ms)
   }
   const act = (a: Act) => {
     close(a !== 'rename')
     if (a === 'open') onOpen()
     else if (a === 'away') onAway()
     else if (a === 'rename') onRename?.()
-    else if (a === 'mute') setMuted(id, !muted)
+    else if (a === 'mute')
+      // Not kept in this browser: the choice holds for the page, and the bot's Notifications card
+      // carries the line with its cause and Try again (chat/kept-list.ts). WCAG 3.3.1: said here too,
+      // for 6 s, long enough to read (WCAG 2.2.1).
+      void setMuted(id, !muted).then((kept) => {
+        if (!kept && live.current) say(MUTE_NOT_SAVED, 6000)
+      })
     else
       void copyText(new URL(`/?bot=${encodeURIComponent(id)}`, location.origin).href).then((ok) => {
         // The copy command's hidden textarea took the focus and dropped it on the page: back to the tile.
