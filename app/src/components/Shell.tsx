@@ -5,6 +5,7 @@ import {useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, t
 import {flushSync} from 'react-dom'
 import {Composer, Icon, placeholderFor, type ComposerStart} from './Composer'
 import {Rail} from './Rail'
+import {drawerStart, leftDrawer, notePick, takePick} from './railDrawer'
 import {Details, PANEL_WIDTH} from './Details'
 import {FacePicture, type Looks} from './parts'
 import {Overlay, type CreateBot} from './overlays'
@@ -153,13 +154,26 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   // pill, where the panel opens again; the panel turns inert and would drop it on the body.
   const pillRef = useRef<HTMLButtonElement>(null)
   // On a phone (styles/phone.css, under 600) the rail is a drawer the Bots button opens; a pick, a
-  // press on the backdrop or Escape closes it, and the focus goes back to the button.
+  // press on the backdrop or Escape closes it, and the focus goes back to the button. Opening puts the
+  // focus on the rail's Tab stop; a Tab out of it into the conversation closes it; a pick's new page
+  // puts the focus on its own Bots button (railDrawer.ts).
   const [railOpen, setRailOpen] = useState(false)
   const botsRef = useRef<HTMLButtonElement>(null)
   const closeRail = useCallback(() => {
     setRailOpen(false)
     if (document.activeElement?.closest('aside.rail')) botsRef.current?.focus()
   }, [])
+  useEffect(() => {
+    if (!railOpen || !matchMedia(PHONE).matches) return
+    // The drawer is drawn now (its visibility flips at once on open), so its tiles take the focus.
+    drawerStart(botsRef.current?.closest('.app')?.querySelector('aside.rail'))?.focus()
+    const shut = (e: FocusEvent) => {
+      if (!matchMedia(PHONE).matches || !(e.target as Element | null)?.closest?.('aside.rail')) return
+      if (leftDrawer(e.relatedTarget as Element | null)) setRailOpen(false)
+    }
+    document.addEventListener('focusout', shut)
+    return () => document.removeEventListener('focusout', shut)
+  }, [railOpen])
   const closePanel = useCallback(() => {
     const inPanel = !!document.activeElement?.closest('aside.details')
     if (narrow) setNarrowOpen(false)
@@ -313,10 +327,18 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
   const pick = (id: string) => {
     if (id !== active && active) lastBot = active
+    // From the open drawer, the focus goes to Bots now and to the picked page's own Bots when it comes.
+    const fromDrawer = railOpen && matchMedia(PHONE).matches && !!document.activeElement?.closest('aside.rail')
+    notePick(id, fromDrawer && id !== active)
+    if (fromDrawer) botsRef.current?.focus()
     setRailOpen(false)
     setPicked(id)
     onPickBot?.(id)
   }
+  // This page was opened by a pick in the drawer: its Bots button takes the focus the pick left.
+  useEffect(() => {
+    if (takePick(active) && matchMedia(PHONE).matches) botsRef.current?.focus()
+  }, [])
   // Rename opens the bot (a pick, unless it is open) and the details panel, then puts the focus in
   // Bot name with its text selected, once the field is that bot's own: not while its pick loads.
   // A pick that ends on another bot drops the ask.
