@@ -2,7 +2,7 @@
 // writes scripts/hero/text-widths.json. Run it after changing the hero's words: node scripts/hero/measure-text.mjs
 // Needs a Chrome or Chromium: CHROME=/path/to/chrome, or Google Chrome in its usual macOS or Linux place.
 // The widths are the browser's own (canvas measureText: the same shaping and kerning as SVG text).
-import { execFileSync } from 'node:child_process';
+import { runChrome } from '../lib/chrome-launch.mjs';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -36,7 +36,7 @@ Promise.all([face.load(), faceMono.load()]).then(() => {
   document.body.textContent = 'WIDTHS' + JSON.stringify(out) + 'END';
 }, (e) => { document.body.textContent = 'FAILED ' + e; });
 </script>`);
-  const dom = execFileSync(chrome, ['--headless', '--disable-gpu', '--no-first-run', `--user-data-dir=${join(dir, 'profile')}`, '--virtual-time-budget=5000', '--dump-dom', `file://${page}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 60000 });
+  const dom = await runChrome(chrome, { profile: join(dir, 'profile') }, ['--no-first-run', '--virtual-time-budget=5000', '--dump-dom', `file://${page}`], 'measure-text');
   const m = /WIDTHS(.*)END/s.exec(dom);
   if (!m) { console.error('Chrome did not measure:', dom.slice(0, 200)); process.exit(1); }
   const widths = JSON.parse(m[1]);

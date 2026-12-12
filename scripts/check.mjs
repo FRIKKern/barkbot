@@ -25,6 +25,7 @@ import { appSources, doorReds } from './lib/session-doors.mjs';
 import { CASES as DOOR_CASES } from './lib/session-doors-cases.mjs';
 import { CASES as KEY_CASES, transcriptKeysOf, transcriptReds } from './lib/transcript-keys.mjs';
 import { holds as panelHolds } from './lib/panel-curve.mjs';
+import { zzzReds } from './lib/computer-zzz.mjs';
 import { VIEWER, dropPicked, labelPressAllowed, markPicked, pickedName, underPoint } from './lib/press-guard.mjs';
 import { plan, behaviourRules, callEnd, CORE } from './gate-fast.mjs';
 
@@ -1110,6 +1111,15 @@ for (const [name, c, want] of [
   if (want.logos.length !== 4 || got.logos.length !== 4 || !want.logos.every((box, i) => same(got.logos[i], box))) fail(`settings picture stand-ins: promoLogos in Settings.tsx are ${JSON.stringify(got.logos)}, oracle-settings draws the promo's logos at ${JSON.stringify(want.logos)}`);
   rule('settings picture stand-ins', 1);
   if (got.promoLen !== want.promoLen) fail(`settings picture stand-ins: PROMO_LEN in Settings.tsx is ${got.promoLen}, oracle-settings keeps the promo's copy as ${want.promoLen} characters`);
+}
+
+// F4: the Computer card asleep breathes and three z's rise, as the turn traces recorded it; details.css
+// keeps the traces' keyframes and times, and its z places put every 1.3.0 capture's z's where the
+// keyframes say (scripts/lib/computer-zzz.mjs). Each capture held is one more count.
+{
+  const { reds, held } = zzzReds(read('app/src/styles/details.css'), [...captures.values()]);
+  rule('computer asleep zzz', 1 + held);
+  for (const r of reds) fail(`computer asleep zzz: ${r}`);
 }
 
 // No skip-pass: every rule must have checked something. The list is every name this file passes to

@@ -73,6 +73,30 @@ a.row { color: inherit; text-decoration: none; }
 .computer-name { font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
 .computer-state { min-height: 16px; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-54); }
 .thumb { width: 64px; height: 40px; border-radius: 8px; background: var(--wash-04); display: grid; place-items: center; }
+/* Asleep (F4): the oracle's face sits in a 24 box centred in the tile and breathes; three z's (11 pt,
+   600, ink 54%, drawn by ::before as the capture shows no text of theirs) start 20, 24 and 28 in from
+   that box's left and 7 above its top, each rising 12 and growing from 0.6 as it fades in and out.
+   Keyframes, times and stagger: traces/2026-11-08-say-hi.json and -storage.json (sand-12vywve-B, sand-6fenen-B);
+   places and phases hold in all 43 1.3.0 captures of the card (scripts/lib/computer-zzz.mjs, npm run check). */
+.sleeper { position: relative; width: 24px; height: 24px; display: grid; place-items: center; }
+.sleeper-face { display: grid; place-items: center; animation: computer-breathe 2.4s ease-in-out infinite; }
+.sleeper-z { position: absolute; top: -7px; font-size: 11px; font-weight: 600; line-height: 11px; color: var(--ink-54); animation: computer-z 2.4s ease-out infinite; }
+.sleeper-z::before { content: 'z'; }
+.sleeper-z.z1 { left: 20px; animation-delay: 0s; }
+.sleeper-z.z2 { left: 24px; animation-delay: -0.8s; }
+.sleeper-z.z3 { left: 28px; animation-delay: -1.6s; }
+@keyframes computer-breathe {
+  0% { opacity: 0.85; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.04); }
+  100% { opacity: 0.85; transform: scale(1); }
+}
+@keyframes computer-z {
+  0% { opacity: 0; transform: translateY(0px) scale(0.6); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-12px) scale(1); }
+}
+/* Reduced motion: one still frame of the same stagger (each z held at its own delay), nothing moves. */
+@media (prefers-reduced-motion: reduce) { .sleeper-face, .sleeper-z { animation-play-state: paused; } }
 .pick { height: 30px; display: flex; align-items: center; justify-content: space-between; padding: 0 3px 0 8px; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
 .pick-value { height: 24px; display: flex; align-items: center; gap: 4px; padding: 0 4px 0 6px; border-radius: 8px; border: 1px solid var(--wash-04); letter-spacing: -0.08px; }
 .pick-value .icon { width: 10px; height: 10px; color: var(--ink-64); }

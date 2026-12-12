@@ -45,13 +45,14 @@ Each slice runs through Barkpark to `claude -p` on the bot's computer. Three gat
 ## News
 
 <!-- news:start -->
+**Friday 11 December.** 15 pull requests merged in BarkBot. The README now opens with a moving picture of BarkBot’s own window, a bot answering a question with a spreadsheet, and a row of the five new line-drawn bots in their four states. Four screens now match the reference app more closely, including a settings page and the Library’s Search button. A test that failed 6 of main’s last 20 check runs was fixed, and browser tests no longer start on the owner’s work machine. [The full day](docs/news/2026-12-11.md)
+- **README and brand:** Watch BarkBot’s own window answer a question in the README, see the five line-drawn bots asleep, working, waiting and away, and browse the record of the mark work. ([#970](https://github.com/FRIKKern/barkbot/pull/970), [#969](https://github.com/FRIKKern/barkbot/pull/969), [#967](https://github.com/FRIKKern/barkbot/pull/967), [#968](https://github.com/FRIKKern/barkbot/pull/968), [#973](https://github.com/FRIKKern/barkbot/pull/973))
+- **Closer to the reference app:** A long answer scrolled out of sight, the Library’s Search button, a bot’s chat preview and four settings descriptions now line up with the measured reference screens. ([#976](https://github.com/FRIKKern/barkbot/pull/976), [#977](https://github.com/FRIKKern/barkbot/pull/977), [#978](https://github.com/FRIKKern/barkbot/pull/978), [#979](https://github.com/FRIKKern/barkbot/pull/979))
+- **Checks and machines:** The art check runs on every PR, browser tests refuse a machine marked no-browser, a macOS run is no longer repeated, and a flaky enrolment test is fixed. ([#966](https://github.com/FRIKKern/barkbot/pull/966), [#971](https://github.com/FRIKKern/barkbot/pull/971), [#974](https://github.com/FRIKKern/barkbot/pull/974), [#972](https://github.com/FRIKKern/barkbot/pull/972), [#975](https://github.com/FRIKKern/barkbot/pull/975), [#980](https://github.com/FRIKKern/barkbot/pull/980))
+
 **Thursday 10 December.** Two pull requests merged in BarkBot, both text. The agent guide now lists all five buttons an agent must never press on the reference app, where it used to list three. The README gained Wednesday’s recap. [The full day](docs/news/2026-12-10.md)
 - **Agent guide:** Read the full list of five forbidden buttons on the reference app, with the reason, in AGENTS.md. ([#965](https://github.com/FRIKKern/barkbot/pull/965))
 - **Documentation:** Read Wednesday’s chat recovery recap from the README. ([#964](https://github.com/FRIKKern/barkbot/pull/964))
-
-**Wednesday 9 December.** BarkBot now keeps unfinished replies out of the chat history after a reconnect. The server cleans up canceled queue reads and handles failures from retries and malformed chat responses. The second merge adds Tuesday’s recap to the README. [The full day](docs/news/2026-12-09.md)
-- **Chat recovery:** Reconnect without replaying unfinished replies, and handle canceled queue reads and malformed responses. ([#961](https://github.com/FRIKKern/barkbot/pull/961))
-- **Documentation:** Read Tuesday’s capture, chat and startup recap. ([#963](https://github.com/FRIKKern/barkbot/pull/963))
 <!-- news:end -->
 
 ## Where things live
