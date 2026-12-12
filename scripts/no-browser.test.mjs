@@ -86,20 +86,21 @@ const ENTRIES = [
 ];
 test('every launcher stops first with the message on a machine with the marker', (t) => {
   const home = temp(t);
+  const cacheDir = join(home, 'cache');
   mkdirSync(join(home, '.config', 'fleet'), { recursive: true });
   writeFileSync(join(home, '.config', 'fleet', 'no-browser'), '');
-  const cache = () => (existsSync(path('.cache')) ? readdirSync(path('.cache')).filter((n) => /chrome/.test(n)).sort() : []);
-  const before = cache();
   for (const [file, ...args] of ENTRIES) {
     const r = spawnSync(process.execPath, [path(file), ...args], {
-      env: { ...process.env, HOME: home, CHROME: '/nonexistent/no-chrome-here' }, encoding: 'utf8', timeout: 30000,
+      env: { ...process.env, HOME: home, BARKBOT_TEST_CACHE_DIR: cacheDir, CHROME: '/nonexistent/no-chrome-here' },
+      encoding: 'utf8', timeout: 30000,
     });
     assert.ifError(r.error);
     assert.notEqual(r.status, 0, file);
     assert.ok(r.stderr.includes(HERE_SAYS), `${file} did not refuse with the message:\n${r.stderr.slice(0, 400)}`);
     assert.match(r.stderr, /FLEET_NO_BROWSER/, file);
   }
-  assert.deepEqual(cache(), before, 'a launcher made a Chrome profile before it refused');
+  const profiles = existsSync(cacheDir) ? readdirSync(cacheDir).filter((n) => /chrome/.test(n)) : [];
+  assert.deepEqual(profiles, [], 'a launcher made a Chrome profile before it refused');
 });
 
 // What starts Chrome, Playwright or a DevTools session on the oracle's window, as written in code. A file with one
