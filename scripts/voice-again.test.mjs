@@ -15,6 +15,11 @@ const HELIX = { voice: 'Helix', speed: 1, language: 'Auto-detect' };
 const EVE = { voice: 'Eve', speed: 1, language: 'Auto-detect' };
 const EVE_FAST = { voice: 'Eve', speed: 1.5, language: 'Auto-detect' };
 const LUNA = { voice: 'Luna', speed: 1, language: 'Auto-detect' };
+const LUNA_13 = { voice: 'Luna', speed: 1.3, language: 'Auto-detect' };
+const NOVA = { voice: 'Nova', speed: 1, language: 'Auto-detect' };
+// As loadVoice reads a bot whose own record holds all three fields: `own`, so a pick on another bot
+// (which moves the account default) cannot change what a reload shows.
+const OWN_HELIX = { ...HELIX, own: true };
 const FIELDS = ['voice', 'speed', 'language'];
 let n = 0;
 const botId = () => `b0000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
@@ -50,10 +55,11 @@ function barkpark() {
 // The page above the remounts (index.tsx's Route: `voices`, by bot id, and onVoice) and one Home
 // mount of it: its saver wired as Home wires it (save through inOrder; put is onVoice; show sets
 // its line and, on null, moves the focus as focusAfterVoiceSaved does), with the page-wide `kept`.
-function pageOf(server) {
+// `loaded` is what the page read per bot (loadVoice); a bot not in it holds its own Helix 1.0x.
+function pageOf(server, loaded = {}) {
   const voices = {};
   const kept = new Map();
-  const card = (id) => voices[id] ?? HELIX;
+  const card = (id) => voices[id] ?? loaded[id] ?? OWN_HELIX;
   const mount = () => {
     const lines = [];
     const saver = voiceSaver((id, c) => inOrder(`voice:${id}`, () => server(id, c)), (id, c) => { voices[id] = c; }, (note) => lines.push(note), kept);
@@ -65,7 +71,7 @@ function pageOf(server) {
   return { voices, kept, card, mount };
 }
 
-test('a first PATCH Barkpark refuses wrote nothing: the line is sure and names the card a reload shows, the card keeps the pick', async () => {
+test('a first PATCH Barkpark refuses wrote nothing: the line is sure and, for a bot with its own record, names the card a reload shows; the card keeps the pick', async () => {
   const bp = barkpark();
   const page = pageOf(bp.server);
   const home = page.mount();
@@ -151,6 +157,48 @@ test('a partial write (the 2nd PATCH refused, voice already written) is not sure
   await bp.answer(refuse());
   await two;
   assert.equal(voiceWords(home.note()), '“Luna 1.0x, Auto-detect” was not saved, so a reload will show Eve 1.0x, Auto-detect: Barkpark refused it before anything was written (the stand-in fails this write)');
+});
+
+test('a bot with no record of its own reads the account default, which a kept pick on another bot moves: its sure line names no card (Helix would be stale)', async () => {
+  const bp = barkpark();
+  const a = botId();
+  const b = botId();
+  const c = botId();
+  // A and B have no record and read the default (Helix 1.0x); C holds its own Helix 1.0x.
+  const page = pageOf(bp.server, { [a]: HELIX, [b]: HELIX, [c]: OWN_HELIX });
+  const home = page.mount();
+  // Eve on A, refused for good (Barkpark's own 429): sure, and no card named.
+  const eve = home.pick(a, EVE);
+  await bp.answer(refuse());
+  assert.equal(await eve, false);
+  assert.equal(home.note().sure, true);
+  assert.equal(home.note().back, null);
+  assert.equal(voiceWords(home.note()), '“Eve 1.0x, Auto-detect” was not saved: Barkpark refused it before anything was written (the stand-in fails this write)');
+  // Luna 1.3x on B is kept: the account default is Luna 1.3x now, so a reload of A shows Luna 1.3x.
+  const luna = home.pick(b, LUNA_13);
+  await bp.keepAll();
+  assert.equal(await luna, true);
+  // Nova on A, refused: still sure, and it does not say a reload shows Helix 1.0x.
+  const nova = home.pick(a, NOVA);
+  await bp.answer(refuse());
+  assert.equal(await nova, false);
+  assert.equal(home.note().sure, true);
+  assert.doesNotMatch(voiceWords(home.note()), /will show/);
+  assert.equal(voiceWords(home.note()), '“Nova 1.0x, Auto-detect” was not saved: Barkpark refused it before anything was written (the stand-in fails this write)');
+  // C holds its own record: the default moving leaves it, so its line names it.
+  const onC = home.pick(c, EVE);
+  await bp.answer(refuse());
+  await onC;
+  assert.equal(voiceWords(home.note()), '“Eve 1.0x, Auto-detect” was not saved, so a reload will show Helix 1.0x, Auto-detect: Barkpark refused it before anything was written (the stand-in fails this write)');
+  // A save of A kept makes A's own record known: the next sure refusal names it.
+  const kept = home.pick(a, EVE_FAST);
+  await bp.keepAll();
+  assert.equal(await kept, true);
+  const again = home.pick(a, LUNA);
+  await bp.answer(refuse());
+  await again;
+  assert.equal(voiceWords(home.note()), '“Luna 1.0x, Auto-detect” was not saved, so a reload will show Eve 1.5x, Auto-detect: Barkpark refused it before anything was written (the stand-in fails this write)');
+  assert.deepEqual(page.kept.get(a), EVE_FAST);
 });
 
 test('Try again that saves takes the line away; one press is one save while it runs', async () => {
@@ -255,6 +303,11 @@ test('the page wires it: no card put back, Shell and the Voice dialog untouched,
   const dialog = readFileSync(new URL('../app/src/components/overlays/VoiceDialog.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(dialog, /setVoice\(picked\)/);
   const voice = readFileSync(new URL('../app/src/chat/voice.ts', import.meta.url), 'utf8');
+  // loadVoice says `own` only when all three fields are the bot's own, and the page passes its card as read.
+  assert.match(voice, /const own = FIELDS\.every\(\(f\) => valid\[f\]\(/);
+  assert.match(voice, /return \{\.\.\.readVoice\(value, await usual\), \.\.\.\(own \? \{own\} : \{\}\)\}/);
+  assert.match(pick, /voiceSaves\.current!\.pick\(id, now, id === chat\.botId && !voiceUnread \? voice : null\)/);
+  assert.match(home, /voice=\{voices\[botId\] \?\? voice\}/);
   assert.match(voice, /keepFields\(FIELDS, keep\(voiceKey\(data\.id\)\), \(e\) => barkparkRefused\(e\) && refusedBeforeWrite\(e\.status\)\)/);
 });
 

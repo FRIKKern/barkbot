@@ -445,7 +445,8 @@ function Home({chat, previews, previewTimes, state, working, waitingBots, unread
   // A pick that was not saved keeps its card (a card put back may not be what Barkpark holds), and
   // the line says sure or not and offers Try again (chat/voice-again.ts, numbered there). This page
   // remounts per bot (Home key={botId}): once it is gone its saver's answers set no line and move no
-  // focus, and no answer shows a card: `onVoice` runs only at the pick.
+  // focus, and no answer shows a card: `onVoice` runs only at the pick. `voice` carries loadVoice's
+  // `own`: only a card all of the bot's own record is named as what a reload shows (voice-again.ts).
   const [voiceUnreadNote, setVoiceUnreadNote] = useState<string | null>(voiceUnread ? `${VOICE_NOT_READ}: ${voiceUnread}` : null)
   const [voiceFailed, setVoiceFailed] = useState<VoiceNote | null>(null)
   const voiceSaves = useRef<ReturnType<typeof voiceSaver> | null>(null)

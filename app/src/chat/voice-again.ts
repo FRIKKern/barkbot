@@ -28,6 +28,12 @@
 // (`mount`'s cleanup) its answers set no line and move no focus. What Barkpark is known to hold, per
 // bot, lives in `kept`, one store for the whole page above the remounts: one bot's saves go in order
 // (chat/in-order.ts), so each answer, from whichever saver, tells what it holds now.
+//
+// A reload's card is named only for a bot known to hold a record of its own: one of its saves was
+// kept on this page, or the page read all three fields from its own record (loadVoice's `own`). A
+// bot with no record, or with part of one, reads the account default (chat/voice.ts), and every
+// kept pick on another bot moves that default, so the card it showed before is no promise of what
+// a reload shows. Its line still says for sure that the pick was not saved, and names no card.
 import type {Voice} from './voice'
 
 /** `sure`: nothing of `wanted` was written. `back`: the card a reload shows, when that is sure too. */
@@ -87,9 +93,10 @@ export function focusAfterVoiceSaved(doc: Pick<Document, 'activeElement' | 'quer
   if (doc.activeElement?.matches('.chat-error .voice-again')) doc.querySelector<HTMLElement>('.convo > .composer-wrap .prompt')?.focus()
 }
 
-/** What Barkpark is known to hold, per bot, for the page's life: a card; null when the page could
- *  not read it; UNSURE after a save that may have written part of a pick (until one is kept). A bot
- *  with no entry has had no pick on this page. */
+/** What Barkpark is known to hold, per bot, for the page's life: a card of the bot's own record;
+ *  null when that is not known (the page could not read it, or the card read the account default,
+ *  which another bot's pick moves); UNSURE after a save that may have written part of a pick (until
+ *  one is kept). A bot with no entry has had no pick on this page. */
 export const UNSURE = 'unsure'
 export type Kept = Map<string, Voice | null | typeof UNSURE>
 const PAGE_KEPT: Kept = new Map()
@@ -127,9 +134,11 @@ export function voiceSaver(save: (id: string, card: Voice) => Promise<unknown>, 
   return {
     /** A pick on bot `id`'s card, `card` as it now reads, `before` as it read before the pick (null:
      *  not read): shown, saved, and an older line goes. `before` counts as what Barkpark holds only
-     *  for the bot's first pick on this page; after that the answers tell. */
-    pick(id: string, card: Voice, before: Voice | null): Promise<boolean> {
-      if (!kept.has(id)) kept.set(id, before)
+     *  for the bot's first pick on this page, and only when it is all the bot's own record (`own`,
+     *  from loadVoice): one that read the account default may already have moved. After that the
+     *  answers tell. */
+    pick(id: string, card: Voice, before: (Voice & {own?: boolean}) | null): Promise<boolean> {
+      if (!kept.has(id)) kept.set(id, before?.own ? {voice: before.voice, speed: before.speed, language: before.language} : null)
       put(id, card)
       if (note) set(null)
       return run(id, card, 1)

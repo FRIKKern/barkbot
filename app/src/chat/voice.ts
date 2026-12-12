@@ -11,6 +11,8 @@
 // A field holding an unknown voice or language or a speed outside 0.5-2 counts as no pick. A failed
 // read of the default reads as no default; a failed read of the bot's own shows Helix 1.0x
 // Auto-detect and names why (readFailed), so the page can say the defaults are shown.
+// `own` says the bot's own record held all three fields, so no later pick on another bot changes
+// what a reload shows (chat/voice-again.ts names that card only then).
 import {createServerFn} from '@tanstack/react-start'
 import {bp, barkparkRefused} from '../server/barkpark'
 import {prefs, write} from '../server/bots'
@@ -48,10 +50,11 @@ export function readVoice(v: unknown, fallback?: unknown): Voice {
 }
 
 /** One bot's kept voice; the defaults when the id is not a bot's or the read fails (then with
- *  readFailed, why). Never throws. */
+ *  readFailed, why). `own` when every field is the bot's own (none read the account default). Never
+ *  throws. */
 export const loadVoice = createServerFn({method: 'GET'})
   .validator((id: unknown) => (typeof id === 'string' ? id : ''))
-  .handler(async ({data: id}): Promise<Voice & {readFailed?: string}> => {
+  .handler(async ({data: id}): Promise<Voice & {readFailed?: string; own?: boolean}> => {
     if (!BOT_ID.test(id)) return {...DEFAULT_VOICE}
     const usual = bp<{value: unknown}>(prefs(VOICE_DEFAULT_KEY)).then(
       (r) => r?.value,
@@ -59,7 +62,8 @@ export const loadVoice = createServerFn({method: 'GET'})
     )
     try {
       const {value} = await bp<{value: unknown}>(prefs(voiceKey(id)))
-      return readVoice(value, await usual)
+      const own = FIELDS.every((f) => valid[f]((value && typeof value === 'object' ? (value as Record<string, unknown>) : {})[f]))
+      return {...readVoice(value, await usual), ...(own ? {own} : {})}
     } catch (e) {
       console.warn(`barkbot: could not read a bot's voice (${(e as Error).message})`)
       return {...DEFAULT_VOICE, readFailed: (e as Error).message}

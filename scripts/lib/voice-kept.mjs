@@ -6,8 +6,9 @@
 // cleared a reload reads Eve 1.5x and the second bot still Helix 1.0x (voice-default.mjs holds the
 // default). Last, a pick whose save fails keeps its card (a card put back may not be what Barkpark
 // holds) and its line offers Try again, which saves the same pick once more (chat/voice-again.ts):
-// a first write Barkpark refused wrote nothing, so the line is sure and names the card a reload
-// shows; a write with no answer may have landed, so that line says the pick may not have been saved.
+// a first write Barkpark refused wrote nothing, so the line is sure and, for a bot with a record of
+// its own (a card read from the account default may move), names the card a reload shows; a write
+// with no answer may have landed, so that line says the pick may not have been saved.
 // Oracle deviation, WCAG 3.3.1 / 3.3.3 / 4.1.3: the oracle has no such line (its picks are local);
 // the line names what was not kept and how to put it right, and a repeat failure is heard again.
 export async function voiceKept({ check, precondition, ev, open, base, until, wait, page, stub, first, second }) {
@@ -64,7 +65,9 @@ export async function voiceKept({ check, precondition, ev, open, base, until, wa
   await load(second);
   const odd = await card();
   check('a kept unknown voice or a speed outside 0.5-2 falls back to Helix 1.0x', odd === 'Helix 1.0x', { odd });
-  stub.prefs.delete(keyOf(second));
+  // The second bot's own record, read with the page: a reload shows it whatever the default does.
+  stub.prefs.set(keyOf(second), { voice: 'Helix', speed: 1, language: 'Auto-detect' });
+  await load(second);
 
   stub.fail.set(`PATCH ${keyOf(second)}`, 500);
   await openDialog();
