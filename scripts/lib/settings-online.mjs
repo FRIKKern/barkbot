@@ -4,6 +4,7 @@
 // "Unreachable · Last opened 3 hours ago" on a grey one, with "Start it with npm run host" and Copy,
 // when it is not, while Settings stays open. Before this the live row always said Last opened.
 export async function settingsOnline({ check, precondition, ev, open, base, click, wait, until, stub, host }) {
+  const onlineLine = 'Computer · Online now';
   const clickOn = async (sel) => {
     const at = await ev((s) => { const e = document.querySelector(s); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, sel);
     if (at) await click(...at);
@@ -40,7 +41,7 @@ export async function settingsOnline({ check, precondition, ev, open, base, clic
   await clickOn('.overlay [data-test-tab="Computer"]');
   const on = await read();
   precondition('Settings > Computer opened on the live page with the stand-in computer online', on.head === 'Computer', on);
-  check("with the stand-in computer online Settings > Computer reads 'Computer · Online now', Grok's words, on Grok's green dot rgb(14, 159, 90), the exact last-opened time on hover, and no start line", on.device === 'Computer · Online now' && on.dot === 'rgb(14, 159, 90)' && green(on.dot) && /^Last opened /.test(on.title ?? '') && on.hint === null && !on.copy, on);
+  check("with the stand-in computer online Settings > Computer reads 'Computer · Online now', Grok's words, on Grok's green dot rgb(14, 159, 90), the exact last-opened time on hover, and no start line", on.device === onlineLine && on.dot === 'rgb(14, 159, 90)' && green(on.dot) && /^Last opened /.test(on.title ?? '') && on.hint === null && !on.copy, on);
 
   // The computer stops, Settings still open: the page's next check (every 5 s) finds it.
   stub.hosts = host(false).map((h) => ({ ...h, last_seen_at: new Date(Date.now() - 3 * 3600_000).toISOString() }));
@@ -48,7 +49,7 @@ export async function settingsOnline({ check, precondition, ev, open, base, clic
   await until(async () => /^Unreachable/.test((await read()).device ?? ''), 7000, 'the row to read Unreachable').catch(() => {});
   const took = Date.now() - t0;
   const off = await read();
-  check("set offline, within 7 s and without reopening Settings, the row reads 'Unreachable · Last opened 3 hours ago' on a grey dot, with 'Start it with npm run host' and a Copy button; the conversation's unreachable line says so too (control: online it read Computer · Online now)", off.head === 'Computer' && off.device === 'Unreachable · Last opened 3 hours ago' && grey(off.dot) && off.hint === 'Start it with npm run host' && off.copy && took <= 7000 && /npm run host/.test(off.alert ?? '') && on.device === 'Online now', { off, took, on: on.device });
+  check("set offline, within 7 s and without reopening Settings, the row reads 'Unreachable · Last opened 3 hours ago' on a grey dot, with 'Start it with npm run host' and a Copy button; the conversation's unreachable line says so too (control: online it read Computer · Online now)", off.head === 'Computer' && off.device === 'Unreachable · Last opened 3 hours ago' && grey(off.dot) && off.hint === 'Start it with npm run host' && off.copy && took <= 7000 && /npm run host/.test(off.alert ?? '') && on.device === onlineLine, { off, took, on: on.device });
 
   stub.hosts = host(true);
 }
