@@ -7,7 +7,7 @@
   2
  ],
  "cases": 53,
- "pass": 49,
+ "pass": 50,
  "results": [
   {
    "key": "aside:Bots",
@@ -99,8 +99,7 @@
   },
   {
    "key": "bubble:assistant#1 place",
-   "pass": false,
-   "why": "top off by 173.5"
+   "pass": true
   },
   {
    "key": "bubble:user#1 look",
@@ -226,7 +225,7 @@
    "why": "extra: the oracle draws no box here"
   }
  ],
- "run": "2026-11-27T09:15:19.813Z",
+ "run": "2026-12-12T01:39:20.959Z",
  "inventory": {
   "id": "oracle-pictures-waiting",
   "controls": [

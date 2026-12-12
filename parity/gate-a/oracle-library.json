@@ -7,7 +7,7 @@
   2
  ],
  "cases": 64,
- "pass": 62,
+ "pass": 64,
  "results": [
   {
    "key": "aside:Bots",
@@ -71,8 +71,7 @@
   },
   {
    "key": "control:Search",
-   "pass": false,
-   "why": "background-color rgb(31, 31, 31) ≠ rgba(0, 0, 0, 0); color rgba(245, 245, 245, 0.9) ≠ rgb(255, 255, 255)"
+   "pass": true
   },
   {
    "key": "control:Close",
@@ -256,8 +255,7 @@
   },
   {
    "key": "box:aside:Conversation details › div#1",
-   "pass": false,
-   "why": "missing"
+   "pass": true
   },
   {
    "key": "box:control:Edit Bot avatar › svg#1",
@@ -268,7 +266,7 @@
    "pass": true
   }
  ],
- "run": "2026-11-27T10:52:29.308Z",
+ "run": "2026-12-12T01:39:05.703Z",
  "inventory": {
   "id": "oracle-library",
   "controls": [
