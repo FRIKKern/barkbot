@@ -1,10 +1,11 @@
 import {createFileRoute, useNavigate, useRouter} from '@tanstack/react-router'
-import {useEffect, useMemo, useRef, useState} from 'react'
+import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react'
 import {Shell, useUnread} from '../components/Shell'
 import {Transcript} from '../components/Transcript'
 import {Away} from '../components/Away'
+import {ChatLoadFailure} from '../components/ChatLoadFailure'
 import {ComposerSettings} from '../components/Viewer'
-import {Composer, placeholderFor, type ComposerStart, type Picture, type WaitingFile} from '../components/Composer'
+import {Composer, placeholderFor, type ComposerDraft, type ComposerStart, type Picture, type WaitingFile} from '../components/Composer'
 import {computerOnline, createBot, loadChat, renameBot, startChat, type Chat} from '../chat/api'
 import {refusalReason} from '../chat/composer-refusal'
 import {CreateRetry} from '../chat/create-unsure'
@@ -37,200 +38,226 @@ const PREFS_CHANNEL = 'barkbot.settings'
 export const Route = createFileRoute('/')({
   validateSearch: (s: Record<string, unknown>): {bot?: string} => (typeof s.bot === 'string' ? {bot: s.bot} : {}),
   loaderDeps: ({search}) => ({bot: search.bot ?? null}),
-  // The account's kept Settings switches are read with the page (chat/settings.ts), and so is the
-  // open bot's Voice chat card (chat/voice.ts): the asked-for bot's at once, else once it is known.
-  // A voice that could not be read shows the defaults, and the page says so (voiceReadFailed).
-  loader: async ({deps}) => {
-    const unread = (e: Error) => ({...DEFAULT_VOICE, readFailed: e.message})
-    const asked = deps.bot ? loadVoice({data: deps.bot}).catch(unread) : null
-    const [chat, settings] = await Promise.all([loadChat({data: deps.bot}), loadSettings()])
-    const {readFailed: voiceReadFailed, ...voice} = asked && chat.botId === deps.bot ? await asked : await loadVoice({data: chat.botId}).catch(unread)
-    return {...chat, settings, voice, voiceReadFailed, asked: deps.bot}
-  },
-  // A load that throws (Barkpark cannot list the computers, or the conversations) says so in one
-  // plain line, with Check again, as the no-computer note does; never the framework's error box.
-  errorComponent: function LoadFailed({error}) {
+  loader: ({deps}) => loadPage(deps.bot),
+  errorComponent: function LoadFailed() {
     const router = useRouter()
-    useEffect(() => console.warn(`barkbot: could not load the page (${error instanceof Error ? error.message : String(error)})`), [error])
-    return (
-      <div className="transcript load-failed">
-        <p className="chat-note">
-          Barkpark could not be read just now, so your bots cannot be shown.{' '}
-          <button className="link" onClick={() => router.invalidate()}>Check again</button>
-        </p>
-      </div>
-    )
+    return <ChatLoadFailure failure="unavailable" onRetry={() => router.invalidate({sync: true})} />
   },
   component: function Page() {
-    const {settings, voice, voiceReadFailed, asked, ...chat} = Route.useLoaderData()
-    // The switches as flipped on this page; each flip is saved for the account (a reload reads it back).
-    // Flips of one switch are saved in order (chat/in-order.ts), so the last flip is the one kept.
-    // A switch whose save fails, or switches that could not be read, say so in one line where a
-    // Voice pick's does; only the newest flip's answer sets or clears it.
-    const {readFailed, ...read} = settings
-    const [prefs, setPrefs] = useState<Prefs>(read)
-    const [prefsNote, setPrefsNote] = useState<string | null>(readFailed ? `${SETTINGS_NOT_READ}: ${readFailed}` : null)
-    const flips = useRef(0)
-    // Read by the turn-end preview reads, which may run from an older render's closure.
-    const notifyOn = useRef(prefs.notify)
-    notifyOn.current = prefs.notify
-    // Each flip is also posted to the other open tabs (PREFS_CHANNEL), and this page applies the
-    // flips it hears, so a switch turned off in one tab acts in all of them without a read of Barkpark.
-    const shared = useRef<BroadcastChannel | null>(null)
-    useEffect(() => {
-      if (typeof BroadcastChannel === 'undefined') return
-      const bc = (shared.current = new BroadcastChannel(PREFS_CHANNEL))
-      bc.onmessage = (e: MessageEvent) => {
-        const {field, on} = (e.data ?? {}) as {field?: unknown; on?: unknown}
-        if (typeof field === 'string' && field in DEFAULT_PREFS && typeof on === 'boolean') setPrefs((p) => ({...p, [field as keyof Prefs]: on}))
-      }
+    const data = Route.useLoaderData()
+    const router = useRouter()
+    // Capture focus just before the panel leaves, including any move during the request.
+    const focusRemoved = useRef(false)
+    const failurePanel = useCallback((panel: HTMLElement | null) => {
+      if (!panel) return
+      focusRemoved.current = false
       return () => {
-        bc.close()
-        shared.current = null
+        focusRemoved.current = panel.contains(document.activeElement)
       }
     }, [])
-    const setPref = (field: keyof Prefs, on: boolean) => {
-      const n = ++flips.current
-      setPrefs((p) => ({...p, [field]: on}))
-      shared.current?.postMessage({field, on})
-      inOrder(`setting:${field}`, () => saveSetting({data: {field, on}})).then(
-        () => void (flips.current === n && setPrefsNote(null)),
-        (e: Error) => {
-          console.warn(`barkbot: could not save a setting (${e.message})`)
-          if (flips.current === n) setPrefsNote(`${SETTING_NOT_KEPT}: ${e.message}`)
-        },
-      )
-    }
-    const navigate = useNavigate()
-    const fleet = useFleet()
-    // A conversation opened on this page (the first message), by bot id, until a reload reads it back.
-    const [opened, setOpened] = useState<Record<string, string>>({})
-    // A first message given up on when a held pick went through: its words wait in that bot's box.
-    const [kept, setKept] = useState<Record<string, ComposerStart>>({})
-    // What each bot's box held when the page left it (Composer's onDraft): it waits there on return.
-    // A given-up line wins over it. Its words are also kept in this browser (Home's stored words).
-    const [drafts, setDrafts] = useState<Record<string, ComposerStart>>({})
-    // A conversation opened on this page that could not be saved to its bot (startChat's kept:
-    // false): picking away and back opens it again, for this page's life, unless the bot's record
-    // names a conversation of its own (another tab saved one): the record wins. Only a reload,
-    // which reads the record, may not open it (the line said so).
-    const [unsaved, setUnsaved] = useState<Record<string, Started>>({})
-    // Voice chat values picked on this page, by bot id: picking away and back shows them, saved or not.
-    const [voices, setVoices] = useState<Record<string, Voice>>({})
-    // Names given on this page, by bot id: the away card and the next bot's page say them at once,
-    // before Barkpark's list is read again (a pick may show its cached read first).
-    const [renamed, setRenamed] = useState<Record<string, string>>({})
-    const bots = chat.bots.map((b) => (renamed[b.id] !== undefined ? {...b, name: renamed[b.id]} : b))
-    const sessions = {...chat.sessions, ...opened}
-    const of = (id: string) => fleet(sessions[id] ?? null)
-    const working = chat.bots.filter((b) => sessions[b.id] && of(b.id) === 'working').map((b) => b.id)
-    const liveUnread = useUnread(working)
-    const botId = chat.botId
-    // Bots that are not open and halt to ask (the fleet stream says blocked: a question or an
-    // Allow/Deny): their tiles say Waiting for you until they are idle or working again. The open
-    // bot's own ask shows on its page (Home's notifyAsk), so it is never in this list.
-    const waitingBots = chat.bots.filter((b) => b.id !== botId && sessions[b.id] && of(b.id) === 'blocked').map((b) => b.id)
-    // Each bot's last message, for its tile's preview card: read once per page (a pick keeps them),
-    // only for the conversations loadChat checked as the caller's own, a few at a time, and read again
-    // for a bot whose turn ends (the fleet stream says working, then idle), so a reply made in the
-    // background shows. A read that fails leaves that line as it was; only a bot's newest read lands.
-    // The open bot's line is its newest bubble (Home), so a reply lands in it as it comes.
-    // A turn-end read for a bot that is not open (tell) that brings a new line also shows a desktop
-    // notification while BarkBot is away (chat/notify.ts: one per bot); a click opens that bot.
-    const [previews, setPreviews] = useState<Record<string, string>>({})
-    // When each line was written (its row's inserted_at), for the card's "5 min ago".
-    const [previewTimes, setPreviewTimes] = useState<Record<string, string>>({})
-    // A bot whose newest row came after it was last seen in this browser keeps its dot after a
-    // reload (chat/unread-kept.ts), beside the dots this page marks itself.
-    const keptUnread = useKeptUnread(botId, previewTimes, liveUnread)
-    const unread = [...new Set([...liveUnread, ...keptUnread])]
-    const previewReads = useRef<Record<string, number>>({})
-    const lines = useRef<Record<string, string>>({})
-    const readPreview = async (id: string, sessionId: string, tell = false) => {
-      const n = (previewReads.current[id] = (previewReads.current[id] ?? 0) + 1)
-      try {
-        const {line, at} = await lastMessage({data: {id: sessionId}})
-        if (previewReads.current[id] !== n || !line) return
-        const before = lines.current[id]
-        lines.current[id] = line
-        setPreviews((p) => ({...p, [id]: line}))
-        setPreviewTimes((t) => {
-          const next = {...t}
-          if (at) next[id] = at
-          else delete next[id]
-          return next
-        })
-        const name = chat.bots.find((b) => b.id === id)?.name
-        if (tell && name && line !== before && notifyOn.current && !isMuted(id)) notifyReply(id, name, line, () => void navigate({to: '/', search: {bot: id}}))
-      } catch {}
-    }
-    useEffect(() => {
-      const todo = chat.bots.filter((b) => chat.sessions[b.id]).slice(0, PREVIEW_CAP)
-      let next = 0
-      const reader = async () => {
-        while (next < todo.length) {
-          const b = todo[next++]
-          await readPreview(b.id, chat.sessions[b.id])
-        }
+    const failed = 'loadFailure' in data
+    const hasComputer = !failed && !!data.host
+    useLayoutEffect(() => {
+      if (failed || !focusRemoved.current) return
+      focusRemoved.current = false
+      if (document.activeElement === document.body) {
+        document.querySelector<HTMLElement>(hasComputer ? '.convo .prompt' : '.load-empty-check')?.focus()
       }
-      for (let i = 0; i < PREVIEW_AT_ONCE; i++) void reader()
-    }, [])
-    const wasWorking = useRef(new Map<string, string>())
-    useEffect(() => {
-      for (const [id, session] of endedFleetTurns(wasWorking.current, sessions, fleet)) void readPreview(id, session, id !== botId)
-      wasWorking.current = new Map(working.map((id) => [id, sessions[id]]))
-    }, [fleet, chat.bots, chat.sessions, opened])
-    // A bot that starts waiting raises one desktop alert while BarkBot is away ('<bot> is waiting
-    // for you', chat/notify.ts); a click opens that bot. It alerts again only after it stopped waiting.
-    const wasWaiting = useRef<string[]>([])
-    useEffect(() => {
-      for (const id of waitingBots) {
-        const name = chat.bots.find((b) => b.id === id)?.name
-        if (!wasWaiting.current.includes(id) && name && notifyOn.current && !isMuted(id)) notifyWaiting(id, name, () => void navigate({to: '/', search: {bot: id}}))
-      }
-      wasWaiting.current = waitingBots
-    }, [waitingBots.join(' ')])
-    // A ?bot= naming no bot in the rail opened the first one: the address is put right, in place
-    // (no new history entry), so a reload or a copied link names the bot that is open.
-    useEffect(() => {
-      if (asked && chat.host && asked !== botId) navigate({to: '/', search: {bot: botId}, replace: true})
-    }, [asked, botId])
-    // Each bot with a conversation, as the fleet stream says now: the away card (Away.tsx) reads its flips.
-    const states = Object.fromEntries(chat.bots.filter((b) => sessions[b.id]).map((b) => [b.id, fleet(sessions[b.id], 'unknown')]))
-    return (
-      <>
-        <Away bots={bots} states={states} open={botId} previews={previews} onOpen={(id) => void navigate({to: '/', search: {bot: id}})} />
-        <Home
-          key={botId}
-          chat={{...chat, bots, bot: renamed[botId] ?? chat.bot}}
-          onRenamed={(id, name) => setRenamed((r) => ({...r, [id]: name}))}
-          previews={previews}
-          previewTimes={previewTimes}
-          voice={voices[botId] ?? voice}
-          voiceUnread={voices[botId] ? undefined : voiceReadFailed}
-          onVoice={(id, v) => setVoices((m) => ({...m, [id]: v}))}
-          prefs={prefs}
-          onPref={setPref}
-          prefsNote={prefsNote}
-          state={of(botId)}
-          working={working}
-          waitingBots={waitingBots}
-          unread={unread}
-          onOpened={(made) => {
-            setOpened((o) => ({...o, [botId]: made.sessionId}))
-            if (!made.kept) setUnsaved((u) => ({...u, [botId]: {sessionId: made.sessionId, startedAt: made.startedAt}}))
-          }}
-          unsaved={unsaved[botId]}
-          kept={kept[botId]}
-          onKeep={(id, start) => setKept(({[id]: _, ...k}) => (start ? {...k, [id]: start} : k))}
-          draft={drafts[botId]}
-          onDraft={(id, start) => setDrafts(({[id]: _, ...d}) => (start ? {...d, [id]: start} : d))}
-          onPick={(id) => navigate({to: '/', search: {bot: id}})}
-        />
-      </>
-    )
+    }, [failed, hasComputer])
+    if (failed) {
+      return <ChatLoadFailure failure={data.loadFailure} panelRef={failurePanel} onRetry={() => router.invalidate({sync: true})} />
+    }
+    return <LoadedPage data={data} />
   },
 })
+
+// Start the requested bot's voice and the account settings alongside the bot list.
+// A voice that could not be read uses the defaults and carries its own note.
+async function loadPage(asked: string | null) {
+  const unread = (e: Error) => ({...DEFAULT_VOICE, readFailed: e.message})
+  const voiceRead = asked ? loadVoice({data: asked}).catch(unread) : null
+  // A failed bot list can be shown while the settings read is still in flight.
+  // A Settings transport failure uses the same retry view, even if the bot list was read.
+  const settingsRead = loadSettings().catch(() => null)
+  const chat = await loadChat({data: asked}).catch(() => ({loadFailure: 'unavailable' as const}))
+  if ('loadFailure' in chat) return chat
+  const settings = await settingsRead
+  if (!settings) return {loadFailure: 'unavailable' as const}
+  const {readFailed: voiceReadFailed, ...voice} = voiceRead && chat.botId === asked ? await voiceRead : await loadVoice({data: chat.botId}).catch(unread)
+  return {...chat, settings, voice, voiceReadFailed, asked}
+}
+
+type PageData = Exclude<Awaited<ReturnType<typeof loadPage>>, {loadFailure: unknown}>
+
+function LoadedPage({data}: {data: PageData}) {
+  const {settings, voice, voiceReadFailed, asked, ...chat} = data
+  // The switches as flipped on this page; each flip is saved for the account (a reload reads it back).
+  // Flips of one switch are saved in order (chat/in-order.ts), so the last flip is the one kept.
+  // A switch whose save fails, or switches that could not be read, say so in one line where a
+  // Voice pick's does; only the newest flip's answer sets or clears it.
+  const {readFailed, ...read} = settings
+  const [prefs, setPrefs] = useState<Prefs>(read)
+  const [prefsNote, setPrefsNote] = useState<string | null>(readFailed ? `${SETTINGS_NOT_READ}: ${readFailed}` : null)
+  const flips = useRef(0)
+  // Read by the turn-end preview reads, which may run from an older render's closure.
+  const notifyOn = useRef(prefs.notify)
+  notifyOn.current = prefs.notify
+  // Each flip is also posted to the other open tabs (PREFS_CHANNEL), and this page applies the
+  // flips it hears, so a switch turned off in one tab acts in all of them without a read of Barkpark.
+  const shared = useRef<BroadcastChannel | null>(null)
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return
+    const bc = (shared.current = new BroadcastChannel(PREFS_CHANNEL))
+    bc.onmessage = (e: MessageEvent) => {
+      const {field, on} = (e.data ?? {}) as {field?: unknown; on?: unknown}
+      if (typeof field === 'string' && field in DEFAULT_PREFS && typeof on === 'boolean') setPrefs((p) => ({...p, [field as keyof Prefs]: on}))
+    }
+    return () => {
+      bc.close()
+      shared.current = null
+    }
+  }, [])
+  const setPref = (field: keyof Prefs, on: boolean) => {
+    const n = ++flips.current
+    setPrefs((p) => ({...p, [field]: on}))
+    shared.current?.postMessage({field, on})
+    inOrder(`setting:${field}`, () => saveSetting({data: {field, on}})).then(
+      () => void (flips.current === n && setPrefsNote(null)),
+      (e: Error) => {
+        console.warn(`barkbot: could not save a setting (${e.message})`)
+        if (flips.current === n) setPrefsNote(`${SETTING_NOT_KEPT}: ${e.message}`)
+      },
+    )
+  }
+  const navigate = useNavigate()
+  const fleet = useFleet()
+  // A conversation opened on this page (the first message), by bot id, until a reload reads it back.
+  const [opened, setOpened] = useState<Record<string, string>>({})
+  // A first message given up on when a held pick went through: its words wait in that bot's box.
+  const [kept, setKept] = useState<Record<string, ComposerStart>>({})
+  // What each bot's box held when the page left it (Composer's onDraft): it waits there on return.
+  // A given-up line wins over it. Its words are also kept in this browser (Home's stored words).
+  const [drafts, setDrafts] = useState<Record<string, ComposerStart>>({})
+  // A conversation opened on this page that could not be saved to its bot (startChat's kept:
+  // false): picking away and back opens it again, for this page's life, unless the bot's record
+  // names a conversation of its own (another tab saved one): the record wins. Only a reload,
+  // which reads the record, may not open it (the line said so).
+  const [unsaved, setUnsaved] = useState<Record<string, Started>>({})
+  // Voice chat values picked on this page, by bot id: picking away and back shows them, saved or not.
+  const [voices, setVoices] = useState<Record<string, Voice>>({})
+  // Names given on this page, by bot id: the away card and the next bot's page say them at once,
+  // before Barkpark's list is read again (a pick may show its cached read first).
+  const [renamed, setRenamed] = useState<Record<string, string>>({})
+  const bots = chat.bots.map((b) => (renamed[b.id] !== undefined ? {...b, name: renamed[b.id]} : b))
+  const sessions = {...chat.sessions, ...opened}
+  const of = (id: string) => fleet(sessions[id] ?? null)
+  const working = chat.bots.filter((b) => sessions[b.id] && of(b.id) === 'working').map((b) => b.id)
+  const liveUnread = useUnread(working)
+  const botId = chat.botId
+  // Bots that are not open and halt to ask (the fleet stream says blocked: a question or an
+  // Allow/Deny): their tiles say Waiting for you until they are idle or working again. The open
+  // bot's own ask shows on its page (Home's notifyAsk), so it is never in this list.
+  const waitingBots = chat.bots.filter((b) => b.id !== botId && sessions[b.id] && of(b.id) === 'blocked').map((b) => b.id)
+  // Each bot's last message, for its tile's preview card: read once per page (a pick keeps them),
+  // only for the conversations loadChat checked as the caller's own, a few at a time, and read again
+  // for a bot whose turn ends (the fleet stream says working, then idle), so a reply made in the
+  // background shows. A read that fails leaves that line as it was; only a bot's newest read lands.
+  // The open bot's line is its newest bubble (Home), so a reply lands in it as it comes.
+  // A turn-end read for a bot that is not open (tell) that brings a new line also shows a desktop
+  // notification while BarkBot is away (chat/notify.ts: one per bot); a click opens that bot.
+  const [previews, setPreviews] = useState<Record<string, string>>({})
+  // When each line was written (its row's inserted_at), for the card's "5 min ago".
+  const [previewTimes, setPreviewTimes] = useState<Record<string, string>>({})
+  // A bot whose newest row came after it was last seen in this browser keeps its dot after a
+  // reload (chat/unread-kept.ts), beside the dots this page marks itself.
+  const keptUnread = useKeptUnread(botId, previewTimes, liveUnread)
+  const unread = [...new Set([...liveUnread, ...keptUnread])]
+  const previewReads = useRef<Record<string, number>>({})
+  const lines = useRef<Record<string, string>>({})
+  const readPreview = async (id: string, sessionId: string, tell = false) => {
+    const n = (previewReads.current[id] = (previewReads.current[id] ?? 0) + 1)
+    try {
+      const {line, at} = await lastMessage({data: {id: sessionId}})
+      if (previewReads.current[id] !== n || !line) return
+      const before = lines.current[id]
+      lines.current[id] = line
+      setPreviews((p) => ({...p, [id]: line}))
+      setPreviewTimes((t) => {
+        const next = {...t}
+        if (at) next[id] = at
+        else delete next[id]
+        return next
+      })
+      const name = chat.bots.find((b) => b.id === id)?.name
+      if (tell && name && line !== before && notifyOn.current && !isMuted(id)) notifyReply(id, name, line, () => void navigate({to: '/', search: {bot: id}}))
+    } catch {}
+  }
+  useEffect(() => {
+    const todo = chat.bots.filter((b) => chat.sessions[b.id]).slice(0, PREVIEW_CAP)
+    let next = 0
+    const reader = async () => {
+      while (next < todo.length) {
+        const b = todo[next++]
+        await readPreview(b.id, chat.sessions[b.id])
+      }
+    }
+    for (let i = 0; i < PREVIEW_AT_ONCE; i++) void reader()
+  }, [])
+  const wasWorking = useRef(new Map<string, string>())
+  useEffect(() => {
+    for (const [id, session] of endedFleetTurns(wasWorking.current, sessions, fleet)) void readPreview(id, session, id !== botId)
+    wasWorking.current = new Map(working.map((id) => [id, sessions[id]]))
+  }, [fleet, chat.bots, chat.sessions, opened])
+  // A bot that starts waiting raises one desktop alert while BarkBot is away ('<bot> is waiting
+  // for you', chat/notify.ts); a click opens that bot. It alerts again only after it stopped waiting.
+  const wasWaiting = useRef<string[]>([])
+  useEffect(() => {
+    for (const id of waitingBots) {
+      const name = chat.bots.find((b) => b.id === id)?.name
+      if (!wasWaiting.current.includes(id) && name && notifyOn.current && !isMuted(id)) notifyWaiting(id, name, () => void navigate({to: '/', search: {bot: id}}))
+    }
+    wasWaiting.current = waitingBots
+  }, [waitingBots.join(' ')])
+  // A ?bot= naming no bot in the rail opened the first one: the address is put right, in place
+  // (no new history entry), so a reload or a copied link names the bot that is open.
+  useEffect(() => {
+    if (asked && chat.host && asked !== botId) navigate({to: '/', search: {bot: botId}, replace: true})
+  }, [asked, botId])
+  // Each bot with a conversation, as the fleet stream says now: the away card (Away.tsx) reads its flips.
+  const states = Object.fromEntries(chat.bots.filter((b) => sessions[b.id]).map((b) => [b.id, fleet(sessions[b.id], 'unknown')]))
+  return (
+    <>
+      <Away bots={bots} states={states} open={botId} previews={previews} onOpen={(id) => void navigate({to: '/', search: {bot: id}})} />
+      <Home
+        key={botId}
+        chat={{...chat, bots, bot: renamed[botId] ?? chat.bot}}
+        onRenamed={(id, name) => setRenamed((r) => ({...r, [id]: name}))}
+        previews={previews}
+        previewTimes={previewTimes}
+        voice={voices[botId] ?? voice}
+        voiceUnread={voices[botId] ? undefined : voiceReadFailed}
+        onVoice={(id, v) => setVoices((m) => ({...m, [id]: v}))}
+        prefs={prefs}
+        onPref={setPref}
+        prefsNote={prefsNote}
+        state={of(botId)}
+        working={working}
+        waitingBots={waitingBots}
+        unread={unread}
+        onOpened={(made) => {
+          setOpened((o) => ({...o, [botId]: made.sessionId}))
+          if (!made.kept) setUnsaved((u) => ({...u, [botId]: {sessionId: made.sessionId, startedAt: made.startedAt}}))
+        }}
+        unsaved={unsaved[botId]}
+        kept={kept[botId]}
+        onKeep={(id, start) => setKept(({[id]: _, ...k}) => (start ? {...k, [id]: start} : k))}
+        draft={drafts[botId]}
+        onDraft={(id, start) => setDrafts(({[id]: _, ...d}) => (start ? {...d, [id]: start} : d))}
+        onPick={(id) => navigate({to: '/', search: {bot: id}})}
+      />
+    </>
+  )
+}
 
 // The conversation's own events and sends; the bot's state comes from the page's fleet stream.
 const live: Transport = {...barkpark, fleet: undefined}
@@ -286,15 +313,14 @@ function Home({chat, previews, previewTimes, state, working, waitingBots, unread
   const leaving = target !== null
   // This bot's stored words and waiting pictures and files (chat/waiting-kept.ts), read once after the
   // page is up (the server has no storage). They start the box only when this page held nothing of its
-  // own for it at first; the box then starts again with them. The words are read once the pictures and
-  // files are, so any typed meanwhile (kept on each change) come back too.
-  const [stored, setStored] = useState<ComposerStart | null>(null)
+  // own for it at first. Apply them to the mounted box when storage answers.
+  const [stored, setStored] = useState<ComposerDraft>()
   useEffect(() => {
     if (kept || draft) return
     let gone = false
     void readWaiting(chat.botId).then((w) => {
       const words = readWords(chat.botId)
-      if (!gone && (words || w)) setStored({draft: words || undefined, pictures: w?.pictures, files: w?.files, focus: true})
+      if (!gone && (words || w)) setStored({draft: words || undefined, pictures: w?.pictures, files: w?.files})
     })
     return () => {
       gone = true
@@ -740,12 +766,12 @@ function Home({chat, previews, previewTimes, state, working, waitingBots, unread
           <div className="transcript">
             <p className="chat-note">
               {name} has no computer yet: none named {chat.wants ?? 'BarkBot Mac'} is enrolled. Enroll one: <code>npm run host:enroll</code>, then <code>npm run host</code>.{' '}
-              <button className="link" onClick={() => router.invalidate()}>Check again</button>
+              <button className="link load-empty-check" onClick={() => router.invalidate()}>Check again</button>
             </p>
           </div>
         )
       }
-      composer={<Composer placeholder={placeholderFor(name, convo.ask)} onSend={send} disabled={!chat.host || !!waiting || leaving} key={stored === null ? 'page' : 'stored'} start={kept ?? stored ?? draft} onDraft={(d) => onDraft(chat.botId, d)} onWords={(w) => keepWords(chat.botId, w)} onWaiting={(p, f) => void keepWaiting(chat.botId, p, f)} historyKey={chat.botId} beside={besideOthers} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} onVoiceChat={toggleVoiceChat} voiceChat={voiceChat} />}
+      composer={<Composer placeholder={placeholderFor(name, convo.ask)} onSend={send} disabled={!chat.host || !!waiting || leaving} start={kept ?? draft} restored={stored} onDraft={(d) => onDraft(chat.botId, d)} onWords={(w) => keepWords(chat.botId, w)} onWaiting={(p, f) => void keepWaiting(chat.botId, p, f)} historyKey={chat.botId} beside={besideOthers} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} onVoiceChat={toggleVoiceChat} voiceChat={voiceChat} />}
     />
     </ComposerSettings.Provider>
   )
