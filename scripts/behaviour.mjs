@@ -19,6 +19,7 @@ import { dirname } from 'node:path';
 import { createHash } from 'node:crypto';
 import { connect as connectCDP } from './oracle/cdp.mjs';
 import { path } from './lib/data.mjs';
+import { CHROME, chromeArgs } from './lib/chrome-launch.mjs';
 import { gateArgs } from './lib/gate-args.mjs';
 import { queueProbe } from './lib/queue-probe.mjs';
 import { overlayKeys } from './lib/overlay-keys.mjs';
@@ -437,7 +438,6 @@ const want = (id) => {
 };
 const freePort = () => new Promise((ok, no) => { const s = createServer().once('error', no).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 const APP_PORT = await freePort(), CHROME_PORT = await freePort();
-const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PROFILE = path('.cache', `behaviour-chrome-${CHROME_PORT}`);
 // The ids the app's Create tries first, one per line (app/src/chat/api.ts minter); absent: random.
 const MINT = path('.cache', `behaviour-mint-${CHROME_PORT}`);
@@ -773,7 +773,7 @@ if (!base) {
 }
 mkdirSync(PROFILE, { recursive: true });
 // At 2x, as the oracle's screen: on a 1x screen Chrome snaps a 0.5 px border to 1 px (cmd-hints.mjs).
-start(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${CHROME_PORT}`, `--user-data-dir=${PROFILE}`, '--window-size=1040,760', '--force-device-scale-factor=2', 'about:blank']);
+start(CHROME, chromeArgs({ port: CHROME_PORT, profile: PROFILE }, '--window-size=1040,760', '--force-device-scale-factor=2', 'about:blank'));
 // Let the watchdog report and clean up a startup timeout.
 await withPageDeadline('waiting for Chrome', () =>
   until(async () => (await fetch(`http://127.0.0.1:${CHROME_PORT}/json/version`)).ok, Infinity, 'Chrome'));

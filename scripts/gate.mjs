@@ -15,7 +15,6 @@
 // A run with zero cases fails. A pass count lower than the recorded one fails (QUALITY.md);
 // --accept records a lower count on purpose, and says so.
 import { spawn } from 'node:child_process';
-import { once } from 'node:events';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PINNED_VERSION } from './lib/pinned-version.mjs';
 import { createServer } from 'node:net';
@@ -30,6 +29,7 @@ import { judged } from './lib/versions.mjs';
 import { cardCases, cardKeys } from './lib/cards.mjs';
 import { gateArgs } from './lib/gate-args.mjs';
 import { named } from './lib/spawn-named.mjs';
+import { CHROME, chromeReady, startChrome, stopChrome } from './lib/chrome-launch.mjs';
 import { assertBrowserAllowed } from './lib/no-browser.mjs';
 
 // Read strictly, before the app or Chrome starts: an unknown or valueless flag exits 2 (lib/gate-args.mjs).
@@ -42,7 +42,6 @@ assertBrowserAllowed();   // never on a machine marked no-browser (the Studio); 
 // Each run takes free ports of its own, so lanes in different worktrees can gate at the same time.
 const freePort = () => new Promise((ok, no) => { const s = createServer().once('error', no).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 const APP_PORT = Number(opt('port')) || await freePort(), CHROME_PORT = Number(opt('chrome-port')) || await freePort();
-const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const TOL = 1; // pt, each edge
 const STATE_MS = Number(opt('state-ms')) || 120000; // one state, start to measured
 const STYLE_KEYS = ['background-color', 'color', 'border-radius', 'font-size', 'font-weight', 'line-height'];
@@ -122,9 +121,9 @@ for (const state of states) {
     let page;
     chrome = undefined;
     try {
-    chrome = named(spawn(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${CHROME_PORT}`, `--user-data-dir=${PROFILE}`, `--window-size=${w},${h}`, `--force-device-scale-factor=${dpr}`, 'about:blank'], { stdio: 'ignore' }), 'Gate A', `no Chrome at ${CHROME} (set CHROME)`);
+    chrome = named(startChrome(CHROME, { port: CHROME_PORT, profile: PROFILE }, [`--window-size=${w},${h}`, `--force-device-scale-factor=${dpr}`, 'about:blank']), 'Gate A', `no Chrome at ${CHROME} (set CHROME)`);
     kids.push(chrome);
-    await until(async () => (await fetch(`http://127.0.0.1:${CHROME_PORT}/json/version`)).ok, 15000, 'headless Chrome');
+    await chromeReady(chrome, CHROME_PORT, `Gate A · ${state.id}`);
     page = await connect(undefined, CHROME_PORT);
     await page.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: false });
     await page.send('Page.enable');
@@ -174,17 +173,8 @@ for (const state of states) {
       return await page.evaluate(collect);
     } finally {
       try { page?.close(); } catch {}
-      if (chrome?.pid && chrome.exitCode === null && chrome.signalCode === null) {
-        const cleanup = new AbortController();
-        const { signal } = cleanup;
-        try {
-          const gone = once(chrome, 'exit', { signal });
-          chrome.kill('SIGTERM');
-          await Promise.race([gone, wait(5000, undefined, { signal }).then(() => chrome.kill('SIGKILL'))]);
-        } finally {
-          cleanup.abort();
-        }
-      }
+      // Its whole group: SIGTERM, then SIGKILL after 5 s (lib/chrome-launch.mjs).
+      await stopChrome(chrome);
       if (chrome) {
         kids.splice(kids.indexOf(chrome), 1);
       }
