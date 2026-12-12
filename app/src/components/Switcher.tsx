@@ -64,6 +64,7 @@ export function Switcher({bots, names, last, onPick}: {bots: SceneBot[]; names: 
           className="switcher-field"
           autoFocus
           role="combobox"
+          aria-autocomplete="list"
           aria-expanded="true"
           aria-controls="switcher-list"
           aria-activedescendant={lit >= 0 ? `switcher-${lit}` : undefined}
@@ -98,8 +99,8 @@ export function Switcher({bots, names, last, onPick}: {bots: SceneBot[]; names: 
               {b.name}
             </div>
           ))}
-          {!rows.length && <div className="switcher-none">No bot by that name</div>}
         </div>
+        <div className="switcher-none" role="status">{rows.length ? null : 'No bot by that name'}</div>
       </div>
     </>
   )
