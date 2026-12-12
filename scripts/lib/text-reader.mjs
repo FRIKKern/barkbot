@@ -77,6 +77,10 @@ export async function textReader({ check, precondition, ev, open, base, until, s
   const retryPath = `${session}/${retryId}`;
   try {
     await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 0, mobile: false });
+    // The route keeps a file's bytes a year (immutable), so once retry.txt has loaded, the next round
+    // would read it from the browser's cache and never meet the stand-in's failure. setCacheDisabled
+    // has no effect until the Network domain is enabled.
+    await page.send('Network.enable');
     await page.send('Network.setCacheDisabled', { cacheDisabled: true });
     for (const theme of ['dark', 'light']) {
       await ev((theme) => document.documentElement.setAttribute('data-theme', theme), theme);
@@ -140,6 +144,7 @@ export async function textReader({ check, precondition, ev, open, base, until, s
     await ev((theme) => theme === null ? document.documentElement.removeAttribute('data-theme') : document.documentElement.setAttribute('data-theme', theme), themeBefore);
     await page.send('Emulation.clearDeviceMetricsOverride');
     await page.send('Network.setCacheDisabled', { cacheDisabled: false });
+    await page.send('Network.disable');
     stub.rows = [];
     for (const id of [noteId, oddId, retryId]) stub.pictures.delete(`${session}/${id}`);
   }

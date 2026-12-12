@@ -252,7 +252,7 @@ async function ownSession(id: unknown): Promise<boolean | null> {
 export async function requireOwnSessionRoute(id: unknown): Promise<void> {
   const own = await ownSession(id)
   if (own) return
-  throw new Response(NOT_OWN, {status: own === null ? 502 : 404, headers: {'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff'}})
+  throw new Response(NOT_OWN, {status: own === null ? 502 : 404, headers: {'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store'}})
 }
 
 /** A server function's guard: Error(NOT_OWN), which its caller gets as a throw. Never a Response:

@@ -283,6 +283,47 @@ test('attachment route distinguishes Barkpark access refusals from a missing fil
   assert.equal((await readAttachment()).status, 502);
 });
 
+test('attachment route lets the browser keep a file but never a refusal or a failure', async (t) => {
+  let answer;
+  t.mock.method(console, 'warn', () => {});
+  chatMutationUpstream(t, (path) => {
+    if (path.endsWith('/barkbot.bots')) return pref('barkbot.bots', {ids: [BOT]});
+    if (path.endsWith(`/barkbot.bot.${BOT}`)) return pref(`barkbot.bot.${BOT}`, bot());
+    if (path.endsWith(ELSEWHERE)) return Response.json(session(ELSEWHERE));
+    assert.equal(path, ATTACHMENT_PATH);
+    return answer();
+  });
+  const file = (media_type) => () => Response.json({attachment: {media_type, data: Buffer.from('note').toString('base64')}});
+  for (const type of ['text/plain', 'image/png', 'application/pdf']) {
+    answer = file(type);
+    const kept = await readAttachment();
+    assert.equal(kept.status, 200);
+    assert.equal(kept.headers.get('cache-control'), 'private, max-age=31536000, immutable');
+  }
+  const failures = [
+    ['401', () => refuse(401, 'unauthorized'), 401],
+    ['403', () => refuse(403, 'forbidden'), 403],
+    ['404', () => refuse(404, 'not_found'), 404],
+    ['503', () => refuse(503, 'unavailable'), 502],
+    ['a network failure', () => { throw new TypeError('fetch failed'); }, 502],
+    ['a type it will not send', file('text/html'), 415],
+  ];
+  for (const [what, fail, status] of failures) {
+    answer = fail;
+    const refused = await readAttachment();
+    assert.equal(refused.status, status, what);
+    assert.equal(refused.headers.get('cache-control'), 'no-store', what);
+  }
+  const badId = await attachmentHandlers.GET({
+    request: new Request(`https://barkbot.invalid/api/chat/${SESSION}/attachments/nope`),
+    params: {id: SESSION, aid: 'nope'},
+  });
+  assert.equal(badId.status, 400);
+  assert.equal(badId.headers.get('cache-control'), 'no-store');
+  answer = () => assert.fail('a conversation that is not ours never reads the file');
+  await assert.rejects(readAttachment(ELSEWHERE), (err) => err instanceof Response && err.status === 404 && err.headers.get('cache-control') === 'no-store');
+});
+
 test('attachment route fails closed on a temporary session read failure and lets the next request recover', async (t) => {
   let readSession;
   let attachmentReads = 0;
