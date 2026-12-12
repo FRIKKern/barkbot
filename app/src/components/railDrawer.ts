@@ -1,7 +1,7 @@
 // The phone's rail drawer and the keyboard (Shell.tsx railOpen, styles/phone.css: under 600 the rail
 // is a drawer the Bots button opens). No oracle state was captured under 720, so none of this is the
-// oracle's; it is the dialog pattern a drawer over a dimmed backdrop is held to (WCAG 2.4.3 focus order,
-// 2.4.11 focus not obscured).
+// oracle's; it is the dialog pattern a drawer over a dimmed backdrop is held to. Deviation, if a phone
+// state is ever captured: «WCAG 2.4.3» (focus order) and «WCAG 2.4.11» (focus not obscured).
 //
 //   Bots ─open─► the rail's own Tab stop (the open bot's tile) takes the focus
 //   Tab out of the drawer into the conversation behind it ─► the drawer closes, so the focus is not
