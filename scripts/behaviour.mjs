@@ -103,6 +103,7 @@ import { connectNotYet } from './lib/connect-not-yet.mjs';
 import { connectNotYetMore } from './lib/connect-not-yet-more.mjs';
 import { settingsComputerNotYet } from './lib/settings-computer-not-yet.mjs';
 import { settingsPictures } from './lib/settings-pictures.mjs';
+import { settingsDeviceScene } from './lib/settings-device-scene.mjs';
 import { connectCats } from './lib/connect-cats.mjs';
 import { connectCatsNarrow } from './lib/connect-cats-narrow.mjs';
 import { panelNarrow } from './lib/panel-narrow.mjs';
@@ -1172,6 +1173,9 @@ if (want('dialogs-phone')) await retry(() => dialogsPhone({ check, precondition,
 console.log('Behaviour · Settings\' General: a plain square at the promo\'s art, its four logos and the profile photo, the promo copy as 154 placeholder characters (control: the title keeps its words; Get started holds no square)');
 if (want('settings-pictures')) await retry(() => settingsPictures({ check, precondition, ev, open, base, until }));
 
+console.log('Behaviour · Settings > Computer displays the gate fixture’s online status without a last-opened tooltip');
+if (want('settings-device-scene')) await retry(() => settingsDeviceScene({ check, precondition, ev, open, base, until }));
+
 // ── Settings' sidebar answers Up, Down, Home and End and keeps one Tab stop (lib/settings-arrows.mjs) ──
 console.log("Behaviour · Settings' sidebar sections answer Up, Down, Home and End");
 if (want('settings-arrows')) await retry(() => settingsArrows({ check, precondition, ev, open, base, until, key, wait, page }));
@@ -2194,7 +2198,7 @@ else {
   console.log("Behaviour · Settings > Computer names the bot's computer (the live page, against the stand-in Barkpark)");
   if (want('settings-device')) await retry(() => settingsDevice({ check, precondition, ev, open, base, click, wait, until, stub, host }));
 
-  console.log('Behaviour · Settings > Computer says Online now, or Unreachable with how to start it (the live page, against the stand-in Barkpark)');
+  console.log("Behaviour · Settings > Computer says Computer · Online now on Grok's green dot, or Unreachable with how to start it (the live page, against the stand-in Barkpark)");
   if (want('settings-online')) await retry(() => settingsOnline({ check, precondition, ev, open, base, click, wait, until, stub, host }));
 
   console.log('Behaviour · Copy link, Copy version and Copy npm run host copy without the clipboard API, or say Could not copy (the live page, against the stand-in Barkpark)');
