@@ -48,6 +48,7 @@ const {madeHere, ownHosts, ourSessions, requireOwnSessionFn, requireOwnSessionRo
 const {loadTrace, replaySend, replayStream} = await import('../app/src/server/replay.ts');
 const {Route: {server: {handlers: fleetHandlers}}} = await import('../app/src/routes/api/chat.events.ts');
 const {Route: {server: {handlers: sessionHandlers}}} = await import('../app/src/routes/api/chat.$id.events.ts');
+const {Route: {server: {handlers: attachmentHandlers}}} = await import('../app/src/routes/api/chat.$id.attachments.$aid.ts');
 const {Route: {server: {handlers: replayHandlers}}} = await import(replayRoute);
 const {answerApproval, answerQuestion, createBot, loadChat, sendMessage, startChat, uploadAttachment} = await import('../app/src/chat/api.ts');
 const {refusalReason, uploadFailure} = await import('../app/src/chat/composer-refusal.ts');
@@ -250,6 +251,125 @@ test('host and session guards deny malformed enrollments and archived conversati
   assert.deepEqual((await ownHosts()).map((host) => host.id), [HOST.id]);
   await assert.rejects(requireOwnSessionFn(ARCHIVED), {message: NOT_OWN});
   await assert.rejects(requireOwnSessionRoute(ARCHIVED), (err) => err instanceof Response && err.status === 404);
+});
+
+const ATTACHMENT = 'a'.repeat(64);
+const SESSION_DETAIL = `/v1/chat/sessions/${SESSION}`;
+const ATTACHMENT_PATH = `${SESSION_DETAIL}/attachments/${ATTACHMENT}`;
+const readAttachment = (id = SESSION) => attachmentHandlers.GET({
+  request: new Request(`https://barkbot.invalid/api/chat/${id}/attachments/${ATTACHMENT}?name=note.txt`),
+  params: {id, aid: ATTACHMENT},
+});
+
+test('attachment route distinguishes Barkpark access refusals from a missing file or a temporary failure', async (t) => {
+  let refusal;
+  chatMutationUpstream(t, (path) => {
+    if (path.endsWith('/barkbot.bots')) return pref('barkbot.bots', {ids: [BOT]});
+    if (path.endsWith(`/barkbot.bot.${BOT}`)) return pref(`barkbot.bot.${BOT}`, bot());
+    assert.equal(path, ATTACHMENT_PATH);
+    return refusal();
+  });
+  for (const [status, code] of [[401, 'unauthorized'], [403, 'forbidden']]) {
+    refusal = () => refuse(status, code);
+    const response = await readAttachment();
+    assert.equal(response.status, status);
+    assert.equal(await response.text(), 'You don’t have access to this file');
+  }
+  for (const [status, code, expected] of [[404, 'not_found', 404], [503, 'unavailable', 502]]) {
+    refusal = () => refuse(status, code);
+    assert.equal((await readAttachment()).status, expected);
+  }
+  refusal = () => { throw new TypeError('fetch failed'); };
+  assert.equal((await readAttachment()).status, 502);
+});
+
+test('attachment route lets the browser keep a file but never a refusal or a failure', async (t) => {
+  let answer;
+  t.mock.method(console, 'warn', () => {});
+  chatMutationUpstream(t, (path) => {
+    if (path.endsWith('/barkbot.bots')) return pref('barkbot.bots', {ids: [BOT]});
+    if (path.endsWith(`/barkbot.bot.${BOT}`)) return pref(`barkbot.bot.${BOT}`, bot());
+    if (path.endsWith(ELSEWHERE)) return Response.json(session(ELSEWHERE));
+    assert.equal(path, ATTACHMENT_PATH);
+    return answer();
+  });
+  const file = (media_type) => () => Response.json({attachment: {media_type, data: Buffer.from('note').toString('base64')}});
+  for (const type of ['text/plain', 'image/png', 'application/pdf']) {
+    answer = file(type);
+    const kept = await readAttachment();
+    assert.equal(kept.status, 200);
+    assert.equal(kept.headers.get('cache-control'), 'private, max-age=31536000, immutable');
+  }
+  const failures = [
+    ['401', () => refuse(401, 'unauthorized'), 401],
+    ['403', () => refuse(403, 'forbidden'), 403],
+    ['404', () => refuse(404, 'not_found'), 404],
+    ['503', () => refuse(503, 'unavailable'), 502],
+    ['a network failure', () => { throw new TypeError('fetch failed'); }, 502],
+    ['a type it will not send', file('text/html'), 415],
+  ];
+  for (const [what, fail, status] of failures) {
+    answer = fail;
+    const refused = await readAttachment();
+    assert.equal(refused.status, status, what);
+    assert.equal(refused.headers.get('cache-control'), 'no-store', what);
+  }
+  const badId = await attachmentHandlers.GET({
+    request: new Request(`https://barkbot.invalid/api/chat/${SESSION}/attachments/nope`),
+    params: {id: SESSION, aid: 'nope'},
+  });
+  assert.equal(badId.status, 400);
+  assert.equal(badId.headers.get('cache-control'), 'no-store');
+  answer = () => assert.fail('a conversation that is not ours never reads the file');
+  await assert.rejects(readAttachment(ELSEWHERE), (err) => err instanceof Response && err.status === 404 && err.headers.get('cache-control') === 'no-store');
+});
+
+test('attachment route fails closed on a temporary session read failure and lets the next request recover', async (t) => {
+  let readSession;
+  let attachmentReads = 0;
+  t.mock.method(console, 'warn', () => {});
+  chatUpstream(t, (path, _init, query) => {
+    if (path === SESSION_DETAIL) {
+      assert.equal(query.get('since'), NO_MESSAGES);
+      return readSession();
+    }
+    assert.equal(path, ATTACHMENT_PATH);
+    attachmentReads++;
+    return Response.json({attachment: {media_type: 'text/plain', data: Buffer.from('note').toString('base64')}});
+  });
+  await knownSession();
+
+  readSession = () => { throw new TypeError('fetch failed'); };
+  await assert.rejects(readAttachment(), (err) => err instanceof Response && err.status === 502);
+  readSession = () => refuse(503, 'unavailable');
+  await assert.rejects(readAttachment(), (err) => err instanceof Response && err.status === 502);
+  readSession = () => refuse(404, 'not_found');
+  await assert.rejects(readAttachment(), (err) => err instanceof Response && err.status === 404);
+  assert.equal(attachmentReads, 0);
+
+  await knownSession();
+  readSession = () => Response.json(session());
+  const restored = await readAttachment();
+  assert.equal(restored.status, 200);
+  assert.equal(await restored.text(), 'note');
+  assert.equal(attachmentReads, 1);
+});
+
+test('attachment route distinguishes an unread bot record from one that does not name the session', async (t) => {
+  const key = `barkbot.bot.${BOT}`;
+  let readRecord;
+  t.mock.method(console, 'warn', () => {});
+  const fetch = chatUpstream(t, (path) => {
+    if (path.endsWith(ELSEWHERE)) return Response.json(session(ELSEWHERE));
+    if (path.endsWith('/barkbot.bots')) return pref('barkbot.bots', {ids: [BOT]});
+    assert.ok(path.endsWith(key));
+    return readRecord();
+  });
+  readRecord = () => { throw new TypeError('fetch failed'); };
+  await assert.rejects(readAttachment(ELSEWHERE), (err) => err instanceof Response && err.status === 502);
+  readRecord = () => pref(key, bot());
+  await assert.rejects(readAttachment(ELSEWHERE), (err) => err instanceof Response && err.status === 404);
+  assert.ok(fetch.mock.calls.every(({arguments: [url]}) => !url.includes('/attachments/')));
 });
 
 test('fleet checks a record’s session host and honors a revocation during a failed preference refresh', async (t) => {

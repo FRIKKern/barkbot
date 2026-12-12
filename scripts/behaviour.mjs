@@ -705,7 +705,14 @@ await new Promise((ok) => httpServer((req, res) => {
     }
     // A read is scoped as Barkpark's (<session>/<sha256>): an id stored in another conversation is a 404.
     // It answers the type sniffed at the upload, as Barkpark does.
-    if (/^\/v1\/chat\/sessions\/[^/]+\/attachments\/[0-9a-f]{64}$/.test(req.url) && req.method === 'GET') { const [, , , , session, , id] = req.url.split('/'); const at = `${session}/${id}`; const held = stub.pictures.get(at); if (held?.status) return json(held.status, { error: { code: 'internal_error', message: 'Barkpark failed' } }); return held ? json(200, { attachment: { id, media_type: held.media_type, byte_size: Buffer.from(held.data, 'base64').length, data: held.data } }) : json(404, { error: { code: 'not_found', message: 'chat attachment not found' } }); }
+    if (/^\/v1\/chat\/sessions\/[^/]+\/attachments\/[0-9a-f]{64}$/.test(req.url) && req.method === 'GET') {
+      const [, , , , session, , id] = req.url.split('/');
+      const file = stub.pictures.get(`${session}/${id}`);
+      if (file?.status) return json(file.status, { error: { code: 'internal_error', message: 'Barkpark failed' } });
+      if (!file) return json(404, { error: { code: 'not_found', message: 'chat attachment not found' } });
+      const answer = () => json(200, { attachment: { id, media_type: file.media_type, byte_size: Buffer.from(file.data, 'base64').length, data: file.data } });
+      return file.wait ? file.wait().then(answer) : answer();
+    }
     if (/^\/v1\/chat\/sessions\/[^/]+\/messages(\?.*)?$/.test(req.url) && req.method === 'POST') {
       const m = JSON.parse(body);
       // Idempotency-Key as Barkpark answers it (PR #26689, plugs/idempotency.ex, bind_request: true):
@@ -841,7 +848,7 @@ async function retry(run) {
 // Real input, as a person gives it.
 const mouse = (type, x, y) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
 const click = async (x, y) => { await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y); await mouse('mouseReleased', x, y); await wait(60); };
-const KEYS = { Escape: [27, ''], Enter: [13, '\r'], Backspace: [8, ''], End: [35, ''], ArrowLeft: [37, ''], ArrowRight: [39, ''], ArrowDown: [40, ''], ArrowUp: [38, ''], Home: [36, ''] };
+const KEYS = { Escape: [27, ''], Enter: [13, '\r'], Tab: [9, ''], Backspace: [8, ''], End: [35, ''], ArrowLeft: [37, ''], ArrowRight: [39, ''], ArrowDown: [40, ''], ArrowUp: [38, ''], Home: [36, ''] };
 const key = async (k) => { const [vk, text] = KEYS[k]; await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k, windowsVirtualKeyCode: vk, text }); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: vk }); await wait(30); };
 const type = async (t) => { await page.send('Input.insertText', { text: t }); await wait(30); };
 // The same, under a name the later text-file block (its own `type`) does not shadow: a rule run above that
@@ -2518,7 +2525,7 @@ else {
   check('a reload: the stored row shows its file card by name and size, once (control: the row with no attachments shows none)', f.bubbles === 2 && f.cards.length === 1 && f.cards[0][0] === 'Open note.txt' && f.cards[0][1] === `${NOTE.length}B`, { f });
   stub.rows = [];
   if (want('open-files')) await retry(() => openFiles({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION, note: NOTE, noteId }));
-  if (want('text-reader')) await retry(() => textReader({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION }));
+  if (want('text-reader')) await retry(() => textReader({ check, precondition, ev, open, base, until, stub, page, key, click, session: SESSION }));
   if (want('reader-long')) await retry(() => readerLong({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION }));
   // Command+F in the reader finds needle on line 40000 of 50,000 lines, draws and marks it, 1 of 1 (reader-find.mjs).
   if (want('reader-find')) await retry(() => readerFind({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION }));
