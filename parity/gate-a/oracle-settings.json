@@ -7,7 +7,7 @@
   2
  ],
  "cases": 130,
- "pass": 123,
+ "pass": 130,
  "results": [
   {
    "key": "aside:Bots",
@@ -487,33 +487,27 @@
   },
   {
    "key": "box:page › p#1",
-   "pass": false,
-   "why": "missing"
+   "pass": true
   },
   {
    "key": "box:page › img#1",
-   "pass": false,
-   "why": "box off by 15.6,111.8,-98.5,-122"
+   "pass": true
   },
   {
    "key": "box:page › img#2",
-   "pass": false,
-   "why": "missing"
+   "pass": true
   },
   {
    "key": "box:page › img#3",
-   "pass": false,
-   "why": "missing"
+   "pass": true
   },
   {
    "key": "box:page › img#4",
-   "pass": false,
-   "why": "missing"
+   "pass": true
   },
   {
    "key": "box:page › img#5",
-   "pass": false,
-   "why": "missing"
+   "pass": true
   },
   {
    "key": "box:page › div#3",
@@ -521,8 +515,7 @@
   },
   {
    "key": "box:control:Change profile photo › img#1",
-   "pass": false,
-   "why": "missing"
+   "pass": true
   },
   {
    "key": "box:page › div#4",
@@ -537,7 +530,7 @@
    "pass": true
   }
  ],
- "run": "2026-11-27T10:30:00.289Z",
+ "run": "2026-12-12T01:23:20.391Z",
  "inventory": {
   "id": "oracle-settings",
   "controls": [

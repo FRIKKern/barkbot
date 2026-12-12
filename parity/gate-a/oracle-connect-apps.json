@@ -6,8 +6,8 @@
   760,
   2
  ],
- "cases": 179,
- "pass": 168,
+ "cases": 178,
+ "pass": 177,
  "results": [
   {
    "key": "aside:Bots",
@@ -371,13 +371,12 @@
   },
   {
    "key": "span:Fri",
-   "pass": false,
-   "why": "missing"
+   "pass": true
   },
   {
    "key": "span:27",
    "pass": false,
-   "why": "missing"
+   "why": "box off by 1.6,0,-3.2,0"
   },
   {
    "key": "span:Calendar",
@@ -625,8 +624,7 @@
   },
   {
    "key": "box:control:Your plugins › img#1",
-   "pass": false,
-   "why": "missing"
+   "pass": true
   },
   {
    "key": "box:page › div#3",
@@ -634,8 +632,7 @@
   },
   {
    "key": "box:control:Bot templates › svg#1",
-   "pass": false,
-   "why": "missing"
+   "pass": true
   },
   {
    "key": "box:control:Open Google Drive › span#1",
@@ -643,8 +640,7 @@
   },
   {
    "key": "box:control:Open Google Drive › img#1",
-   "pass": false,
-   "why": "missing"
+   "pass": true
   },
   {
    "key": "box:control:Open Google Calendar › span#1",
@@ -652,8 +648,7 @@
   },
   {
    "key": "box:control:Open Google Calendar › img#1",
-   "pass": false,
-   "why": "missing"
+   "pass": true
   },
   {
    "key": "box:control:Open Notion › span#1",
@@ -661,8 +656,7 @@
   },
   {
    "key": "box:control:Open Notion › img#1",
-   "pass": false,
-   "why": "missing"
+   "pass": true
   },
   {
    "key": "box:control:Open Slack › span#1",
@@ -670,8 +664,7 @@
   },
   {
    "key": "box:control:Open Slack › img#1",
-   "pass": false,
-   "why": "missing"
+   "pass": true
   },
   {
    "key": "box:control:Open Granola › span#1",
@@ -679,8 +672,7 @@
   },
   {
    "key": "box:control:Open Granola › img#1",
-   "pass": false,
-   "why": "missing"
+   "pass": true
   },
   {
    "key": "box:control:Open Firecrawl › span#1",
@@ -688,8 +680,7 @@
   },
   {
    "key": "box:control:Open Firecrawl › img#1",
-   "pass": false,
-   "why": "missing"
+   "pass": true
   },
   {
    "key": "box:control:Open Messages › span#1",
@@ -730,14 +721,9 @@
   {
    "key": "box:control:Open Contacts › i#1",
    "pass": true
-  },
-  {
-   "key": "box:extra › svg@111,624,24,24",
-   "pass": false,
-   "why": "extra: the oracle draws no box here"
   }
  ],
- "run": "2026-11-27T15:15:59.912Z",
+ "run": "2026-12-12T01:07:30.819Z",
  "inventory": {
   "id": "oracle-connect-apps",
   "controls": [

@@ -44,6 +44,7 @@ import { path } from './lib/data.mjs';
 import { barkparkLive } from './lib/barkpark-live.mjs';
 import { guardBeforeSend, sidOf } from './lib/host-guard.mjs';
 import { assertBrowserAllowed } from './lib/no-browser.mjs';
+import { CHROME, chromeReady, startChrome } from './lib/chrome-launch.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : null);
@@ -80,7 +81,6 @@ const opt = (k) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] :
 assertBrowserAllowed();   // never on a machine marked no-browser (the Studio); before anything starts
 const freePort = () => new Promise((ok, no) => { const s = createServer().once('error', no).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 const APP_PORT = await freePort(), CHROME_PORT = await freePort();
-const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PROFILE = path('.cache', `live-chrome-${CHROME_PORT}`);
 const MESSAGE = 'Say hi in one short sentence.';
 const RESUME = args.includes('--resume');
@@ -146,9 +146,10 @@ if (!base) {
   app.off('exit', died);
 }
 mkdirSync(PROFILE, { recursive: true });
-kids.push(spawn(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${CHROME_PORT}`, `--user-data-dir=${PROFILE}`, '--window-size=1040,760', 'about:blank'], { stdio: 'ignore' })
-  .once('error', (e) => stopWith(e.code === 'ENOENT' ? `no Chrome at ${CHROME} (set CHROME)` : `Chrome at ${CHROME}: ${e.message} (set CHROME)`)));
-await until(async () => (await fetch(`http://127.0.0.1:${CHROME_PORT}/json/version`)).ok, 30000, 'Chrome');
+const chrome = startChrome(CHROME, { port: CHROME_PORT, profile: PROFILE }, ['--window-size=1040,760', 'about:blank'])
+  .once('error', (e) => stopWith(e.code === 'ENOENT' ? `no Chrome at ${CHROME} (set CHROME)` : `Chrome at ${CHROME}: ${e.message} (set CHROME)`));
+kids.push(chrome);
+await chromeReady(chrome, CHROME_PORT, 'Live turn').catch((e) => stopWith(e.message));
 const page = await connect(undefined, CHROME_PORT);
 // Each stream the page opens, by URL: /api/chat/<conversation>/events names the conversation a turn went to.
 await page.send('Page.enable'); // without it the script below never runs (probed 2026-11-19)

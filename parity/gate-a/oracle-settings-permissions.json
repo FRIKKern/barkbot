@@ -7,7 +7,7 @@
   2
  ],
  "cases": 111,
- "pass": 110,
+ "pass": 111,
  "results": [
   {
    "key": "aside:Bots",
@@ -443,8 +443,7 @@
   },
   {
    "key": "box:page › span#1",
-   "pass": false,
-   "why": "missing"
+   "pass": true
   },
   {
    "key": "box:page › combobox#1",
@@ -455,7 +454,7 @@
    "pass": true
   }
  ],
- "run": "2026-11-27T10:30:00.289Z",
+ "run": "2026-12-12T01:39:36.293Z",
  "inventory": {
   "id": "oracle-settings-permissions",
   "controls": [
