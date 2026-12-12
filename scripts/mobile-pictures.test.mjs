@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
-import { mobilePictures } from '../lib/mobile-pictures.mjs';
+import { mobilePictures } from './lib/mobile-pictures.mjs';
 
 function node({x, y, width, height, ...state}) {
   return {

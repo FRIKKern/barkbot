@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { declarations, lightContrast, lightRoot } from '../lib/css-contrast.mjs';
-import { read } from '../lib/data.mjs';
+import { declarations, lightContrast, lightRoot } from './lib/css-contrast.mjs';
+import { read } from './lib/data.mjs';
 
 test('Get mobile text meets WCAG AA in Light', () => {
   const css = read('app/src/styles/mobile.css');
