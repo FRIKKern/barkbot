@@ -337,7 +337,12 @@ export function useConversation(sessionId: string | null, transport: Transport =
   const [ask, setAsk] = useState<Ask | null>(null)
   const answered = useRef<{id: string; cards: NonNullable<Bubble['answered']>[]; decided?: Bubble; sure?: boolean} | null>(null) // an answer given, until its card goes
   const [ready, setReady] = useState(false) // the live stream is open: a send now cannot miss its run
-  const [stopped, setStopped] = useState(false) // the stream gave up for good: no send can be heard until a reload
+  const [stopped, setStopped] = useState(false) // the stream gave up for good: no send can be heard until Listen again or a reload
+  // Listen again, pressed on the stop line: the stream is tried once more while `trying`; `relistened` counts the
+  // presses that opened it, so the page can say so once and put the focus back in Prompt.
+  const [trying, setTrying] = useState(false)
+  const [relistened, setRelistened] = useState(0)
+  const relisten = useRef<(() => void) | null>(null)
   const text = useRef<string | null>(null) // the reply block being written, not shown until it ends
   const leave = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [botState, setBotState] = useState<BotState>(null)
@@ -425,6 +430,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     answered.current = null // another conversation: an answer given in the last one stays there
     setReady(false)
     setStopped(false)
+    setTrying(false)
     setBotState(null)
     if (!sessionId) return
     // EventSource gives up for good on a non-200 answer (the route answers 404 when an ownership read
@@ -437,7 +443,13 @@ export function useConversation(sessionId: string | null, transport: Transport =
     let tries = 0
     let gone = false
     let asleep = false // gave up: the browser coming back online, or the tab being shown, tries once more
-    const STOPPED = 'The conversation stopped listening for replies. Reload the page to hear them.'
+    let pressed = false // the try under way is Listen again's
+    const STOPPED = 'The conversation stopped listening for replies. Listen again, or reload the page to hear them.'
+    // Listen again's lines: while its one try is under way, and when that try was refused too. Each reads
+    // differently from the one before it, so the alert says every outcome once.
+    const TRYING = 'Listening for replies again…'
+    const STILL = 'The conversation is still not listening for replies. Listen again, or reload the page to hear them.'
+    const deaf = (e: string | null) => e === STOPPED || e === STILL || e === TRYING || e === RECONNECTING
     // A drop not healed within 2 s says so; the next open puts back the line it covered (a run failure
     // said before the drop), or takes it away. A line said meanwhile stays.
     const RECONNECTING = 'Reconnecting to the conversation… replies will show once it is back'
@@ -457,14 +469,22 @@ export function useConversation(sessionId: string | null, transport: Transport =
         setStopped(false)
         const back = covered
         covered = null
-        setError((e) => (e === STOPPED || e === RECONNECTING ? back : e))
+        setError((e) => (deaf(e) ? back : e))
+        if (pressed) (pressed = false), setTrying(false), setRelistened((n) => n + 1)
       }
       s.onerror = () => {
         setReady(false)
-        if (!gone && down === undefined) down = setTimeout(() => setError((e) => { if (e !== RECONNECTING && e !== STOPPED) covered = e; return RECONNECTING }), 2000)
+        if (!gone && down === undefined) down = setTimeout(() => setError((e) => { if (!deaf(e)) covered = e; return RECONNECTING }), 2000)
         if (gone || s.readyState !== EventSource.CLOSED) return
         s.close()
-        if (tries >= 5) return clearTimeout(down), (asleep = true), setStopped(true), setError(STOPPED)
+        if (tries >= 5) {
+          clearTimeout(down)
+          asleep = true
+          setStopped(true)
+          setError(pressed ? STILL : STOPPED)
+          if (pressed) (pressed = false), setTrying(false)
+          return
+        }
         retry = setTimeout(open, 1000 * 2 ** tries++)
       }
     }
@@ -475,6 +495,15 @@ export function useConversation(sessionId: string | null, transport: Transport =
       open()
     }
     const shown = () => document.visibilityState === 'visible' && wake()
+    // Listen again: the same one more try, asked for on the stop line. Its line says it is trying until
+    // the stream opens (the line goes) or is refused again (the line says it is still not listening).
+    relisten.current = () => {
+      if (!asleep || gone || pressed) return
+      pressed = true
+      setTrying(true)
+      setError(TRYING)
+      wake()
+    }
     window.addEventListener('online', wake)
     document.addEventListener('visibilitychange', shown)
     const row = (e: Event) => {
@@ -678,6 +707,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     open()
     return () => {
       gone = true
+      relisten.current = null
       clearTimeout(retry)
       clearTimeout(down)
       window.removeEventListener('online', wake)
@@ -907,5 +937,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
   const picture = useCallback((id: string) => (sessionId && transport.picture ? transport.picture(sessionId, id) : null), [sessionId, transport])
 
   const retry = failed !== null && error === failed ? sendAgain : undefined
-  return {bubbles, tools, working, botState, error, ready, stopped, send, retry, giveBack, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
+  // Listen again: offered while the stream has given up; pressed, it stays (`trying`) until the try is answered.
+  const listenAgain = useCallback(() => relisten.current?.(), [])
+  const listen = stopped || trying ? listenAgain : undefined
+  return {bubbles, tools, working, botState, error, ready, stopped, send, retry, listen, trying, relistened, giveBack, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
 }
