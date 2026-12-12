@@ -12,6 +12,7 @@ import {MessageActions} from './MessageActions'
 import {QuoteSelection} from './QuoteSelection'
 import {keep, keptAt, keyOf, rowOf, topOf, type Kept} from '../chat/scroll-kept'
 import {firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../chat/seen'
+import {statusLine} from '../chat/status-line'
 import {cancelCentering, onReveal, showRow} from './reveal'
 
 /** A message as lengths only (O2): what a gate scene holds (gate/transcripts.ts). */
@@ -501,9 +502,11 @@ export function Transcript({bot, startedAt, bubbles: all, working, error, pictur
   // over the first reply stored after that and stays there, until you send (a user bubble of this
   // page's own) or another conversation opens. `placed`: the opening scroll is settled.
   const own = bubbles.filter((b) => b.role === 'user' && b.key.startsWith('local-')).length
-  const mark = useRef<{place?: string; seen: number | null; watched: number | null; at: number; own: number; key: string | null; placed: boolean} | null>(null)
-  if (!mark.current || mark.current.place !== place) mark.current = {place, seen: live && place ? seenSeq(place) : null, watched: live && place ? seenAt(place) : null, at: Date.now(), own, key: null, placed: false}
+  // `turned`: this page saw a turn of this conversation (Working or a question): the status line's reply is then news (status-line.ts).
+  const mark = useRef<{place?: string; seen: number | null; watched: number | null; at: number; own: number; key: string | null; placed: boolean; turned: boolean} | null>(null)
+  if (!mark.current || mark.current.place !== place) mark.current = {place, seen: live && place ? seenSeq(place) : null, watched: live && place ? seenAt(place) : null, at: Date.now(), own, key: null, placed: false, turned: false}
   const m = mark.current
+  if (ask || (working && !working.leaving && !working.ended)) m.turned = true
   if (own > m.own) m.seen = null
   m.key = m.seen === null ? null : (m.key ?? firstUnseen(bubbles, m.seen, m.at, m.watched))
   const latest = useRef(bubbles)
@@ -811,9 +814,10 @@ export function Transcript({bot, startedAt, bubbles: all, working, error, pictur
             )}
           </p>
         )}
-        {/* Said aloud, out of sight; a question is said as the oracle says it (oracle-ask-choice: span 291). */}
+        {/* Said aloud, out of sight; a question is said as the oracle says it (oracle-ask-choice: span 291); a reply only when it
+            lands while the conversation is open, not one replayed as it opens (status-line.ts). */}
         <div className="sr-status" role="status" aria-live="polite">
-          <span>{ask?.questions ? `${bot} asked: ${ask.questions[0].question}` : ask ? `${bot} asks to ${ask.what}` : working && !working.leaving && !working.ended ? `${bot} is working` : bubbles.at(-1)?.role === 'assistant' ? `${bot} replied` : ''}</span>
+          <span>{statusLine(bot, {ask, working, bubbles, live, openedAt: m.at, turned: m.turned})}</span>
         </div>
       </div>
     </div>
