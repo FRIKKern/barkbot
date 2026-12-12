@@ -2,6 +2,7 @@
 // from the same attachment route the card's download uses (routes/api/chat.$id.attachments.$aid.ts,
 // same origin). The name and size at the top, Copy, Download and Close; the text in a monospace scroll,
 // each line numbered. A file over 1 MB, or one that is not UTF-8, says so and offers Download only.
+// A temporary fetch failure also offers Try again in the same dialog.
 // Modal as the picture viewer is (Viewer.tsx): the page behind is inert, Tab wraps, Escape closes,
 // and the focus goes back to the card. Copy works without the clipboard API too (copyText's hidden
 // textarea), reads Copied for 2 s and says so to a screen reader. Command+F (Ctrl+F off a Mac) opens the
@@ -18,12 +19,14 @@ const LINE = 20
 /** Lines drawn above and below the view, so a short scroll never shows a gap. */
 const MORE = 100
 
-type Read = {lines: string[]; text: string} | {why: string} | null
+type Read = {lines: string[]; text: string} | {why: string; retry?: boolean} | null
 
 /** `href`: the file at our route; Download opens it in a new tab, where the route's headers make it a download. */
 export function TextFile({name, size, href, from, onClose}: {name: string; size: string; href: string; from?: HTMLElement | null; onClose: () => void}) {
   const root = useRef<HTMLDivElement>(null)
+  const closeButton = useRef<HTMLButtonElement>(null)
   const [read, setRead] = useState<Read>(null)
+  const [attempt, setAttempt] = useState(0)
   const [copied, setCopied] = useState(false)
   /** 0: no find; each Command+F counts up, so a second one takes the field again. */
   const [find, setFind] = useState(0)
@@ -34,10 +37,10 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
   const close = useRef(onClose)
   close.current = onClose
   useEffect(() => {
-    let live = true
-    fetch(href)
+    const request = new AbortController()
+    fetch(href, {signal: request.signal})
       .then(async (r) => {
-        if (!r.ok) return {why: 'This file could not be loaded'}
+        if (!r.ok) return {why: 'This file could not be loaded', retry: r.status >= 500 || r.status === 429}
         const bytes = new Uint8Array(await r.arrayBuffer())
         if (bytes.length > MAX) return {why: 'This file is over 1 MB, too large to show here'}
         try {
@@ -49,10 +52,18 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
           return {why: 'This file is not UTF-8 text, so it cannot be shown here'}
         }
       })
-      .catch(() => ({why: 'This file could not be loaded'}))
-      .then((r) => live && setRead(r))
-    return () => void (live = false)
-  }, [href])
+      .catch(() => ({why: 'This file could not be loaded', retry: true}))
+      .then((r) => {
+        if (!request.signal.aborted) setRead(r)
+      })
+    return () => request.abort()
+  }, [href, attempt])
+  const retry = () => {
+    // The retry button goes during the request. Close stays in the tab order throughout.
+    closeButton.current?.focus()
+    setRead(null)
+    setAttempt((n) => n + 1)
+  }
   // The page behind is let go before the focus goes back to the card.
   const behind = useRef<Element[]>([])
   const shut = () => {
@@ -63,7 +74,7 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
   }
   useEffect(() => {
     const el = root.current
-    el?.querySelector<HTMLElement>('[aria-label="Close"]')?.focus()
+    closeButton.current?.focus()
     behind.current = [...document.body.children].filter((c) => c !== el && !c.classList.contains('overlay') && !c.hasAttribute('inert'))
     behind.current.forEach((c) => c.setAttribute('inert', ''))
     const mac = /Mac|iPhone|iPad/.test(navigator.platform)
@@ -130,15 +141,16 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
           <button className="reader-button" onClick={() => window.open(href, '_blank', 'noopener,noreferrer')}>
             Download
           </button>
-          <button className="viewer-round" aria-label="Close" onClick={shut}>
+          <button ref={closeButton} className="viewer-round" aria-label="Close" onClick={shut}>
             <Icon d="M4 4l8 8M12 4l-8 8" />
           </button>
         </div>
       </div>
-      {read === null ? (
-        <p className="reader-why" role="status">Loading</p>
-      ) : 'why' in read ? (
-        <p className="reader-why" role="status">{read.why}</p>
+      {read === null || 'why' in read ? (
+        <div className="reader-state">
+          <p className="reader-why" role="status">{read?.why ?? 'Loading'}</p>
+          {read?.retry && <button type="button" className="reader-button reader-retry" onClick={retry}>Try again</button>}
+        </div>
       ) : (
         <Lines name={name} lines={read.lines} find={find} onFindClose={() => setFind(0)} />
       )}

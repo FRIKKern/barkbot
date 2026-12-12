@@ -1,7 +1,8 @@
 // A sent text file opens in a reader inside BarkBot (components/TextFile.tsx), read from our attachment
 // route, never as a download in a new tab: its name and size at the top, its lines numbered, Copy,
 // Download and Close; Escape closes it and the focus goes back to the card. A file that is not UTF-8
-// says so, with Download only. Run inside the stand-in's open conversation (behaviour.mjs, after openFiles).
+// says so, with Download only. A temporary Barkpark failure can be retried in the same dialog.
+// Run inside the stand-in's open conversation (behaviour.mjs, after openFiles).
 import { createHash } from 'node:crypto';
 
 const sha = (b) => createHash('sha256').update(b).digest('hex');
@@ -16,14 +17,15 @@ export const downloadAndClose = (ev) => ev(() => {
 export async function textReader({ check, precondition, ev, open, base, until, stub, page, click, session }) {
   const NOTE = Buffer.from('first line\nsecond line\n');
   const ODD = Buffer.from([0xff, 0xfe, 0x00, 0x41]);
-  const [noteId, oddId] = [NOTE, ODD].map(sha);
+  const RECOVERED = Buffer.from('This preview recovered.');
+  const [noteId, oddId, retryId] = [NOTE, ODD, RECOVERED].map(sha);
   for (const [id, bytes] of [[noteId, NOTE], [oddId, ODD]]) stub.pictures.set(`${session}/${id}`, { data: bytes.toString('base64'), media_type: 'text/plain' });
   const ref = (id, bytes, name) => ({ id, media_type: 'text/plain', byte_size: bytes.length, url: `/v1/chat/sessions/${session}/attachments/${id}`, name });
-  stub.rows = [{ seq: 1, role: 'user', source_markdown: 'read these', attachments: [ref(noteId, NOTE, 'note.txt'), ref(oddId, ODD, 'odd.txt')] }];
+  stub.rows = [{ seq: 1, role: 'user', source_markdown: 'read these', attachments: [ref(noteId, NOTE, 'note.txt'), ref(oddId, ODD, 'odd.txt'), ref(retryId, RECOVERED, 'retry.txt')] }];
   await open(`${base}/`);
   const cards = () => ev(() => [...document.querySelectorAll('.turn-attached .file-card')].map((x) => x.getAttribute('aria-label')));
-  await until(async () => (await cards()).length === 2, 30000, 'the two file cards').catch(() => {});
-  precondition('the stored row shows note.txt and odd.txt as cards', JSON.stringify(await cards()) === '["Open note.txt","Open odd.txt"]', { cards: await cards() });
+  await until(async () => (await cards()).length === 3, 30000, 'the three file cards').catch(() => {});
+  precondition('the stored row shows the three text files as cards', JSON.stringify(await cards()) === '["Open note.txt","Open odd.txt","Open retry.txt"]', { cards: await cards() });
 
   await ev(() => { window.__opened = []; window.open = (...a) => { window.__opened.push(a); return null; }; });
   const reader = () => ev(() => {
@@ -39,7 +41,10 @@ export async function textReader({ check, precondition, ev, open, base, until, s
     const at = await ev((n) => { const r = document.querySelectorAll('.turn-attached .file-card')[n]?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; }, i);
     if (at) await click(...at);
   };
-  const escape = async () => { for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); };
+  const key = async (key, windowsVirtualKeyCode) => {
+    for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode });
+  };
+  const escape = () => key('Escape', 27);
   const focused = () => ev(() => document.activeElement?.getAttribute('aria-label') ?? null);
 
   await press(0);
@@ -62,6 +67,47 @@ export async function textReader({ check, precondition, ev, open, base, until, s
   await escape();
   check('a sent file that is not UTF-8 opens the reader saying so, with Download and Close only and no lines; its Download opens the file at our route in a new tab',
     odd?.label === 'odd.txt' && /not UTF-8/.test(odd.why ?? '') && odd.lines.length === 0 && JSON.stringify(odd.buttons) === '["Download","Close"]' && saved.length === 1 && saved[0][0] === `/api/chat/${session}/attachments/${oddId}?name=odd.txt` && saved[0][2] === 'noopener,noreferrer', { odd, saved });
-  stub.rows = [];
-  for (const id of [noteId, oddId]) stub.pictures.delete(`${session}/${id}`);
+  const themeBefore = await ev(() => document.documentElement.getAttribute('data-theme'));
+  const retryPath = `${session}/${retryId}`;
+  try {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 0, mobile: false });
+    await page.send('Network.setCacheDisabled', { cacheDisabled: true });
+    for (const theme of ['dark', 'light']) {
+      await ev((theme) => document.documentElement.setAttribute('data-theme', theme), theme);
+      stub.pictures.set(retryPath, { status: 503 });
+      await ev(() => document.querySelector('.file-card[aria-label="Open retry.txt"]').focus());
+      await key('Enter', 13);
+      await until(async () => /could not be loaded/.test((await reader())?.why ?? ''), 8000, 'the preview error').catch(() => {});
+      const failed = await reader();
+      await key('Tab', 9);
+      const action = await ev(() => {
+        const button = document.activeElement;
+        const r = button.getBoundingClientRect();
+        const outline = getComputedStyle(button);
+        return {
+          retry: button.matches('.reader-retry') && button.textContent.trim() === 'Try again',
+          fits: r.width > 0 && r.height > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight,
+          focus: outline.outlineStyle !== 'none' && parseFloat(outline.outlineWidth) >= 2,
+        };
+      });
+      check(`at 390px in ${theme} mode the preview error offers a visible, keyboard-focused Try again button`,
+        failed?.label === 'retry.txt' && failed.lines.length === 0 && failed.buttons.includes('Try again') && action.retry && action.fits && action.focus, { failed, action });
+
+      stub.pictures.set(retryPath, { data: RECOVERED.toString('base64'), media_type: 'text/plain' });
+      await key('Enter', 13);
+      await until(async () => (await reader())?.lines[0] === RECOVERED.toString(), 8000, 'the recovered preview').catch(() => {});
+      const recovered = await reader();
+      const during = await focused();
+      await escape();
+      const back = await focused();
+      check(`in ${theme} mode pressing Enter on Try again reads the file in the same dialog, keeps focus on Close, and Escape returns it to the card`,
+        recovered?.label === 'retry.txt' && recovered.lines[0] === RECOVERED.toString() && recovered.why === null && during === 'Close' && back === 'Open retry.txt', { recovered, during, back });
+    }
+  } finally {
+    await ev((theme) => theme === null ? document.documentElement.removeAttribute('data-theme') : document.documentElement.setAttribute('data-theme', theme), themeBefore);
+    await page.send('Emulation.clearDeviceMetricsOverride');
+    await page.send('Network.setCacheDisabled', { cacheDisabled: false });
+    stub.rows = [];
+    for (const id of [noteId, oddId, retryId]) stub.pictures.delete(`${session}/${id}`);
+  }
 }
