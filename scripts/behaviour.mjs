@@ -356,6 +356,7 @@ import { turnsWhole } from './lib/turns-whole.mjs';
 import { turnsToolNames } from './lib/turns-tool-names.mjs';
 import { turnsWorking } from './lib/turns-working.mjs';
 import { streamReopen } from './lib/stream-reopen.mjs';
+import { streamListenAgain } from './lib/stream-listen-again.mjs';
 import { streamReconnecting } from './lib/stream-reconnecting.mjs';
 import { reconnectMidReply } from './lib/reconnect-mid-reply.mjs';
 import { sendOrder } from './lib/send-order.mjs';
@@ -2362,6 +2363,8 @@ else {
 
   // A refused conversation stream opens again (lib/stream-reopen.mjs).
   if (want('stream-reopen')) await retry(() => streamReopen({ check, stub, ev, open, base, until, wait, page, key }));
+  // A stream that gave up opens again from its line's Listen again, no reload (lib/stream-listen-again.mjs).
+  if (want('stream-listen-again')) await retry(() => streamListenAgain({ check, stub, ev, open, base, until, wait, key }));
   // A stream down longer than 2 s says Reconnecting, and the line goes on the next open (lib/stream-reconnecting.mjs).
   if (want('stream-reconnecting')) await retry(() => streamReconnecting({ check, stub, ev, open, base, wait }));
   // A conversation stream answered 200 with JSON reaches the browser as 502 and opens again (lib/stream-not-events.mjs).
