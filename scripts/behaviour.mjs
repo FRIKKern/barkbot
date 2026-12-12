@@ -883,8 +883,15 @@ const windowFocus = async (on) => { await page.send('Emulation.setFocusEmulation
 const hydrated = (what) => until(() => ev(() => { const a = document.querySelector('.app'); return document.readyState === 'complete' && !!a && Object.keys(a).some((k) => k.startsWith('__reactFiber$')); }), 30000, what);
 // Unsent words (barkbot.draft.<bot id>) and sent ones (barkbot.sent.<bot id>) are kept in the
 // browser, as are waiting pictures and files (IndexedDB barkbot-waiting) and the Library counts seen (barkbot.librarySeen.<bot id>) and each bot's seen time (barkbot.botSeen.<bot id>), and the away card kept in the tab (sessionStorage barkbot.away): each open starts with none, so one check's words or files never wait in a later check's Prompt. reloadPage() keeps them (words-reload.mjs, waiting-reload.mjs).
+// Nor does a scroll carry over. Chrome treats Page.navigate to the address already open as a reload, which
+// keeps history.state and with it the router's key for the entry (__TSR_key, @tanstack/history); the router
+// (scrollRestoration, router.tsx) then puts back the window and list scrolls it saved for that key on
+// pagehide (sessionStorage tsr-scroll-restoration-v1_3). One rule that left the oracle scene 40 pt up (the
+// page can scroll that far there, Rail.tsx) left every later open of it 40 pt up, retries too: panel-curve
+// pressed Close above the window and cmd-hints read its hints 40 high (train #1008, w1). The state is
+// dropped first, so the open is a new entry with a new key and nothing to put back; reloadPage() keeps it.
 async function open(url) {
-  await ev(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.draft.') || k.startsWith('barkbot.waiting.') || k.startsWith('barkbot.sent.') || k.startsWith('barkbot.seen.') || k.startsWith('barkbot.librarySeen.') || k.startsWith('barkbot.botSeen.')) localStorage.removeItem(k); } catch {} try { indexedDB.deleteDatabase('barkbot-waiting'); } catch {} try { sessionStorage.removeItem('barkbot.away'); } catch {} }).catch(() => {});
+  await ev(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.draft.') || k.startsWith('barkbot.waiting.') || k.startsWith('barkbot.sent.') || k.startsWith('barkbot.seen.') || k.startsWith('barkbot.librarySeen.') || k.startsWith('barkbot.botSeen.')) localStorage.removeItem(k); } catch {} try { indexedDB.deleteDatabase('barkbot-waiting'); } catch {} try { sessionStorage.removeItem('barkbot.away'); } catch {} try { history.replaceState(null, ''); } catch {} }).catch(() => {});
   await page.send('Page.navigate', { url });
   await hydrated(url);
   await wait(500);
