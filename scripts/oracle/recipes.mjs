@@ -41,7 +41,134 @@ export const RECIPES = {
   // past bytes can be read. 2,600 bytes is 2.6 KB counted in thousands and 2.54 in 1,024s; 1,300,000 bytes is 1.3 MB
   // and 1.24: the wording read tells both the unit and the rounding. Remove each file after the capture.
   'file-sizes': { kind: 'hold', sends: false, files: [{ name: 'oracle-kb.txt', bytes: 2_600 }, { name: 'oracle-mb.txt', bytes: 1_300_000 }] },
+  // Look only (F5): the pointer rests, one fixed point at a time, on the empty top strip of the rail (above the bot
+  // list) and along the top bar, never on a control, a bot tile or a message, and stops on the first point where a
+  // control appears that was not there before (a sidebar toggle shown on hover). No press, no key, nothing typed.
+  'top-bar-hover': { kind: 'hover-scan', sends: false, look: true, maxMs: 30_000 },
+  // Look only (A2): in Oracle's conversation with the five pictures, the first tile's opener opens the picture
+  // viewer (opens only, as the sweep's oracle-picture-viewer), then only the arrow keys, in this fixed order, and
+  // Escape to close it. Left first at picture 1 and Right once past picture 5 show whether it wraps or stops.
+  'viewer-arrows': { kind: 'keys', sends: false, look: true, maxMs: 20_000, opener: 'Open image full screen', keys: ['ArrowLeft', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowLeft'] },
+  // Look only (F4): reads the Bot's computer card in the details panel and does nothing else; record.mjs then
+  // watches it for --max seconds. The recipe never stops, starts or wakes the computer and never sends.
+  'computer-card': { kind: 'watch', sends: false, look: true, maxMs: 5_000 },
 };
+// The only keys a look-only recipe may press. Enter is not one of them, so a look can never send.
+export const LOOK_KEYS = Object.freeze({ ArrowLeft: 37, ArrowRight: 39, Escape: 27 });
+// A look's pauses; ORACLE_PAUSE_MS only for the recipe test (0: no waiting).
+const pause = (ms) => new Promise((ok) => setTimeout(ok, process.env.ORACLE_PAUSE_MS === undefined ? ms : Number(process.env.ORACLE_PAUSE_MS)));
+// Every look stops after its fixed time, whatever the page does.
+const deadline = (name, ms) => { const end = Date.now() + ms; return () => { if (Date.now() > end) throw new Error(`${name}: stopped after its fixed ${ms / 1000} s`); }; };
+async function lookKey(page, key) {
+  if (!Object.hasOwn(LOOK_KEYS, key)) throw new Error(`refusing to press "${key}": a look presses only ${Object.keys(LOOK_KEYS).join(', ')}`);
+  for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: LOOK_KEYS[key], nativeVirtualKeyCode: LOOK_KEYS[key] });
+}
+
+// Run IN THE PAGE (page.evaluate serialises them).
+// The top-bar points: the rail's strip above its bot list, then the top bar's middle row, 16 and 24 apart.
+function topBarPoints() {
+  const rail = document.querySelector('aside[aria-label="Bots"]')?.getBoundingClientRect();
+  const bar = document.querySelector('main header')?.getBoundingClientRect();
+  if (!rail || !bar) return null;
+  const list = document.querySelector('aside[aria-label="Bots"] [role=region]')?.getBoundingClientRect();
+  const strip = Math.max(0, Math.min(list ? list.top : 44, 44));
+  const pts = [];
+  if (strip >= 16) for (let x = rail.left + 12; x <= rail.right - 12; x += 16) pts.push([Math.round(x), Math.round(strip / 2)]);
+  for (let x = bar.left + 8; x <= bar.right - 8; x += 24) pts.push([Math.round(x), Math.round(bar.top + bar.height / 2)]);
+  return pts;
+}
+// Whether the pointer may rest at (x, y): nothing there that a hover could act on or that is the owner's (O1).
+function restIsSafe(x, y) {
+  const el = document.elementFromPoint(x, y);
+  if (!el) return false;
+  return !el.closest('button, a, input, textarea, select, [role=button], [role=textbox], [role=link], [role=tab], [role=separator], [role=article], [role=region], [contenteditable=true], [data-rowkey]');
+}
+// The names of the controls on screen in the window's top 64 pt (the rail's top and the top bar). 'Hide' (Suggested)
+// comes and goes with the pointer over the window, as in the sweep's signature, so it never counts as shown by a hover.
+function topControls() {
+  const shown = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && r.top < 64 && cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0; };
+  return [...new Set([...document.querySelectorAll('button, [role=button]')].filter(shown).map((b) => (b.getAttribute('aria-label') || b.innerText || '').trim().slice(0, 60)).filter((n) => n && n !== 'Hide'))].sort();
+}
+// Presses the first picture opener wholly on screen; it opens the viewer and acts on nothing.
+function openFirstPicture(label) {
+  const b = [...document.querySelectorAll('main button')].find((x) => { if (x.getAttribute('aria-label') !== label) return false; const r = x.getBoundingClientRect(); return r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && r.width > 0; });
+  if (!b) return `no "${label}" wholly on screen: open Oracle's conversation with the five pictures`;
+  b.click();
+  return 'ok';
+}
+// The viewer's place ("Media 2 of 5"), or null when it is not open. Out of any text field and any picker first,
+// so an arrow key reaches the viewer and never moves a caret or picks a radio. Answers what focus held, if anything.
+function viewerReady() {
+  if (!document.querySelector('button[aria-label="Back to chat"]')) return { open: false };
+  const a = document.activeElement;
+  let left = null;
+  if (a && a !== document.body && a.closest('input, textarea, select, [contenteditable=true], [role=textbox], [role=radiogroup], [role=radio], [role=listbox], [role=option], [role=menu], [role=menuitem], [role=slider]')) { left = a.getAttribute('aria-label') || a.tagName.toLowerCase(); a.blur(); }
+  const still = document.activeElement;
+  if (still && still !== document.body && still.closest('input, textarea, select, [contenteditable=true], [role=textbox], [role=radiogroup], [role=listbox], [role=menu], [role=slider]')) return { open: true, stuck: true };
+  const place = [...document.querySelectorAll('[role=group][aria-label]')].map((g) => g.getAttribute('aria-label')).find((l) => /^Media \d+ of \d+$/.test(l)) ?? null;
+  return { open: true, place, left };
+}
+// The Bot's computer card's status word, read only. A word longer than a status is kept as a length (O2).
+function computerStatus() {
+  const panel = document.querySelector('aside[aria-label="Conversation details"]');
+  if (!panel) return { card: false };
+  const bdis = [...panel.querySelectorAll('bdi')];
+  const at = bdis.findIndex((b) => b.innerText.trim() === "Bot's computer");
+  if (at < 0) return { card: false };
+  const word = bdis[at + 1]?.innerText.trim() ?? '';
+  return word.length <= 24 ? { card: true, status: word } : { card: true, statusLength: word.length };
+}
+
+async function look(page, name, r) {
+  const due = deadline(name, r.maxMs);
+  await page.send('Page.bringToFront'); // a window behind others does not paint a hover
+  if (r.kind === 'watch') {
+    const got = await page.evaluate(computerStatus);
+    if (!got?.card) throw new Error("the Bot's computer card is not on screen: open the details panel on Activity first");
+    console.error(`computer-card: the card reads ${got.status !== undefined ? `"${got.status}"` : `${got.statusLength} characters`}; watching only`);
+    return got;
+  }
+  if (r.kind === 'hover-scan') {
+    const points = await page.evaluate(topBarPoints);
+    if (!points?.length) throw new Error('no rail or top bar on screen');
+    const before = await page.evaluate(topControls);
+    let rested = 0;
+    for (const [x, y] of points) {
+      due();
+      if (!(await page.evaluate(restIsSafe, x, y))) continue;
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+      rested++;
+      await pause(350);
+      const now = await page.evaluate(topControls);
+      const shown = now.filter((n) => !before.includes(n));
+      if (shown.length) { console.error(`top-bar-hover: at (${x}, ${y}) a control appeared: ${shown.join(', ')}; the pointer stays there`); return { at: [x, y], shown, rested }; }
+    }
+    console.error(`top-bar-hover: ${rested} points rested on, no control appeared`);
+    return { at: null, shown: [], rested };
+  }
+  if (r.kind === 'keys') {
+    const opened = await page.evaluate(openFirstPicture, r.opener);
+    if (opened !== 'ok') throw new Error(opened);
+    let ready = { open: false };
+    for (let t = 0; t < 30 && !ready.open; t++) { due(); await pause(100); ready = await page.evaluate(viewerReady); }
+    if (!ready.open) throw new Error('the picture viewer did not open in 3 s; no key pressed');
+    await pause(600);
+    const places = [ready.place];
+    for (const key of r.keys) {
+      due();
+      const now = await page.evaluate(viewerReady);
+      if (!now.open) throw new Error(`the viewer closed before ${key}; stopping, no other key pressed`);
+      if (now.stuck) throw new Error(`focus stays in a field or picker before ${key}; stopping, no key pressed there`);
+      await lookKey(page, key);
+      await pause(700);
+      places.push((await page.evaluate(viewerReady)).place ?? null);
+    }
+    console.error(`viewer-arrows: ${places.join(' -> ')} (keys ${r.keys.join(', ')})`);
+    if ((await page.evaluate(viewerReady)).open) await lookKey(page, 'Escape'); // only while the viewer is open: elsewhere Escape closes the panel
+    return { places };
+  }
+  throw new Error(`${name}: no look of kind ${r.kind}`);
+}
 // A text file of exactly `bytes` bytes, one plain line made here over and over (ASCII: a byte a character).
 export const sized = (bytes) => 'oracle size check\n'.repeat(Math.ceil(bytes / 18)).slice(0, bytes);
 // How long attach waits for the composer to take the files; ORACLE_ATTACH_MS only for the recipe test.
@@ -88,11 +215,13 @@ export async function activeBot(page) {
 export async function run(page, name) {
   const r = RECIPES[name];
   if (!r) throw new Error(`unknown recipe ${name}; known: ${Object.keys(RECIPES).join(', ')}`);
-  // A held recipe sends nothing, but it still puts files in a composer: only the throwaway bot's (O1).
-  if (r.sends || r.kind === 'hold') {
+  // A held recipe sends nothing, but it still puts files in a composer: only the throwaway bot's (O1). A look
+  // sends nothing either, and it too runs only in the throwaway bot.
+  if (r.sends || r.kind === 'hold' || r.look) {
     const bot = await activeBot(page);
-    if (bot !== ORACLE_BOT) throw new Error(`refusing to send: the open bot is "${bot}", not the throwaway "${ORACLE_BOT}" (O1)`);
+    if (bot !== ORACLE_BOT) throw new Error(`refusing to ${r.sends ? 'send' : 'look'}: the open bot is "${bot}", not the throwaway "${ORACLE_BOT}" (O1)`);
   }
+  if (r.look) return look(page, name, r);
   if (r.kind === 'create') {
     const ok = await page.evaluate(() => {
       const d = document.querySelector('[role=dialog]');
