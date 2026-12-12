@@ -26,6 +26,10 @@ test('an unknown word is read as typed; a bare, blank or plain-text fence is jus
 });
 
 // The block itself: JSX that Node cannot run, so its source is read. Each line is one guard; removing it fails here.
+test('a fence word that names a built-in property is read as typed, never as that property', () => {
+  for (const word of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf']) assert.equal(codeName(word), `${word} code`);
+});
+
 const src = readFileSync(new URL('../app/src/components/CodeBlock.tsx', import.meta.url), 'utf8');
 
 test('CodeBlock names its box a group by the language', () => {

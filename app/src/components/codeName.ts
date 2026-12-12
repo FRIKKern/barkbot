@@ -19,5 +19,7 @@ const PLAIN = new Set(['text', 'txt', 'plain', 'plaintext'])
 export function codeName(lang?: string): string {
   const word = lang?.trim() ?? ''
   if (!word || PLAIN.has(word.toLowerCase())) return 'Code'
-  return `${NAMES[word.toLowerCase()] ?? word} code`
+  // Own keys only: a fence word from a reply like `constructor` or `__proto__` must not read a built-in property.
+  const key = word.toLowerCase()
+  return `${Object.prototype.hasOwnProperty.call(NAMES, key) ? NAMES[key] : word} code`
 }
