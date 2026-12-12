@@ -44,10 +44,11 @@ Object.assign(process.env, {
 const {bp, bpStream, gone, READ_MS, StreamOpenTimeout} = await import('../app/src/server/barkpark.ts');
 const {HOLD_MS, NO_MESSAGES, WAIT_MS, WRITE_MS, listIds, mainBotId, oneAtATime, sessionOf, setBotField, write} = await import('../app/src/server/bots.ts');
 const {cut, ourFleet} = await import('../app/src/server/fleet.ts');
-const {madeHere, ownHosts, ourSessions, requireOwnSessionFn, requireOwnSessionRoute} = await import('../app/src/server/own-session.ts');
+const {NOT_CHECKED, madeHere, ownHosts, ourSessions, requireOwnSessionFn, requireOwnSessionRoute} = await import('../app/src/server/own-session.ts');
 const {loadTrace, replaySend, replayStream} = await import('../app/src/server/replay.ts');
 const {Route: {server: {handlers: fleetHandlers}}} = await import('../app/src/routes/api/chat.events.ts');
 const {Route: {server: {handlers: sessionHandlers}}} = await import('../app/src/routes/api/chat.$id.events.ts');
+const {Route: {server: {handlers: attachmentHandlers}}} = await import('../app/src/routes/api/chat.$id.attachments.$aid.ts');
 const {Route: {server: {handlers: replayHandlers}}} = await import(replayRoute);
 const {answerApproval, answerQuestion, createBot, loadChat, sendMessage, startChat, uploadAttachment} = await import('../app/src/chat/api.ts');
 const {refusalReason, uploadFailure} = await import('../app/src/chat/composer-refusal.ts');
@@ -250,6 +251,157 @@ test('host and session guards deny malformed enrollments and archived conversati
   assert.deepEqual((await ownHosts()).map((host) => host.id), [HOST.id]);
   await assert.rejects(requireOwnSessionFn(ARCHIVED), {message: NOT_OWN});
   await assert.rejects(requireOwnSessionRoute(ARCHIVED), (err) => err instanceof Response && err.status === 404);
+});
+
+// Backlog 123: a route's guard told "not ours" and "could not check" apart by neither: both were 404,
+// and the picture viewer said "no longer there" with no Try again for an expired token or a 5xx.
+async function guardAnswer(id) {
+  try {
+    await requireOwnSessionRoute(id);
+  } catch (e) {
+    if (e instanceof Response) return {status: e.status, store: e.headers.get('cache-control'), text: await e.text()};
+    throw e;
+  }
+  return {status: 200};
+}
+const NOT_OURS = {status: 404, store: null, text: NOT_OWN};
+const UNCHECKED = {status: 503, store: 'no-store', text: NOT_CHECKED};
+
+test('a route answers 503 no-store when Barkpark fails the check, and 404 only when the conversation is not ours', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  let now = 7_000_000;
+  t.mock.method(Date, 'now', () => now);
+  const ours = '00000000-0000-4000-8000-000000000123';
+  const missing = '00000000-0000-4000-8000-000000000124';
+  const stranger = '00000000-0000-4000-8000-000000000125';
+  const otherBot = '00000000-0000-4000-8000-000000000126';
+  let hosts = () => Response.json({hosts: [HOST]});
+  let detail = () => null;
+  let records = () => pref('barkbot.bots', {ids: [BOT, otherBot]});
+  let record = (id) => pref(`barkbot.bot.${id}`, id === BOT ? bot(ours) : null);
+  const reads = [];
+  upstream(t, (path) => {
+    reads.push(path);
+    if (path.endsWith('/chat-hosts')) return hosts();
+    const asked = path.match(/\/v1\/chat\/sessions\/([^/]+)$/)?.[1];
+    if (asked) return detail(asked) ?? (asked === missing ? refuse(404, 'not_found') : Response.json(session(asked, asked === stranger ? 'their-host' : HOST.id)));
+    if (path.endsWith('/barkbot.bots')) return records();
+    return record(path.split('barkbot.bot.')[1]);
+  });
+  const step = () => { now += 60_000; reads.length = 0; };
+
+  // Barkpark answers: ours opens; a missing one and a stranger's are the lasting 404.
+  assert.deepEqual(await guardAnswer(ours), {status: 200});
+  step();
+  assert.deepEqual(await guardAnswer(missing), NOT_OURS);
+  step();
+  assert.deepEqual(await guardAnswer(stranger), NOT_OURS);
+
+  // An expired token, a 5xx, a dropped link, a timeout on the computers' read: 503, and the same for
+  // ours, a missing id and a stranger's (it says nothing of which exists).
+  for (const fail of [() => refuse(401, 'unauthorized'), () => new Response('', {status: 502}), () => Response.error(), () => { throw new Error(`Barkpark did not answer a read within ${READ_MS / 1000} s`); }]) {
+    hosts = fail;
+    for (const id of [ours, missing, stranger]) {
+      step();
+      assert.deepEqual(await guardAnswer(id), UNCHECKED, `${id} while the computers' read fails`);
+    }
+  }
+  hosts = () => Response.json({hosts: [HOST]});
+
+  // The session's own read failing just now: 503. Barkpark's own refusal of that session: 404.
+  for (const [answer, want] of [[refuse(401, 'unauthorized'), UNCHECKED], [refuse(429, 'rate_limited'), UNCHECKED], [new Response('busy', {status: 503}), UNCHECKED], [new Response('<html>', {status: 404}), UNCHECKED], [refuse(403, 'forbidden'), NOT_OURS], [refuse(404, 'not_found'), NOT_OURS]]) {
+    detail = (id) => (id === ours ? answer.clone() : null);
+    step();
+    assert.deepEqual(await guardAnswer(ours), want, `the session read answering ${answer.status}`);
+  }
+  detail = () => null;
+
+  // A bot record that could not be read might be the one that names it: 503, not "not ours". Once
+  // every record is read and none names it: 404.
+  const fresh = '00000000-0000-4000-8000-000000000127';
+  record = (id) => (id === BOT ? new Response('', {status: 500}) : pref(`barkbot.bot.${id}`, null));
+  step();
+  assert.deepEqual(await guardAnswer(fresh), UNCHECKED);
+  records = () => new Response('', {status: 500});
+  step();
+  assert.deepEqual(await guardAnswer(fresh), UNCHECKED);
+  records = () => pref('barkbot.bots', {ids: [BOT, otherBot]});
+  record = (id) => pref(`barkbot.bot.${id}`, id === BOT ? bot(ours) : null);
+  step();
+  assert.deepEqual(await guardAnswer(fresh), NOT_OURS);
+
+  // A stranger's session on a computer the kept list lacks asks for our computers again; that second
+  // read failing is still the 404 a missing id gets, so the answer does not say the session exists.
+  step();
+  assert.deepEqual(await guardAnswer(missing), NOT_OURS);
+  now += 1_000;
+  hosts = () => new Response('', {status: 502});
+  reads.length = 0;
+  assert.deepEqual(await guardAnswer(stranger), NOT_OURS);
+  assert.equal(reads.filter((p) => p.endsWith('/chat-hosts')).length, 1, 'the kept computers, then one read again that failed');
+
+  // A server function says NOT_OWN either way: nothing was done.
+  step();
+  await assert.rejects(requireOwnSessionFn(ours), {message: NOT_OWN});
+});
+
+test('the picture route answers a failed check 503 no-store without asking for the bytes, and a stranger 404', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  let now = 8_000_000;
+  t.mock.method(Date, 'now', () => now);
+  const ours = '00000000-0000-4000-8000-000000000128';
+  const aid = 'a'.repeat(64);
+  let failing = true;
+  const bytes = [];
+  upstream(t, (path) => {
+    if (path.endsWith('/chat-hosts')) return failing ? refuse(401, 'unauthorized') : Response.json({hosts: [HOST]});
+    if (path.endsWith(`/attachments/${aid}`)) {
+      bytes.push(path);
+      return Response.json({attachment: {media_type: 'image/png', data: Buffer.from('png').toString('base64')}});
+    }
+    if (path.endsWith(ours)) return Response.json(session(ours));
+    if (path.endsWith('/barkbot.bots')) return pref('barkbot.bots', {ids: []});
+    if (path === '/v1/auth/token') return Response.json({id: 'fixture'});
+    throw new Error(`unexpected ${path}`);
+  });
+  const get = () => attachmentHandlers.GET({request: new Request(`https://barkbot.invalid/api/chat/${ours}/attachments/${aid}`), params: {id: ours, aid}});
+  const refused = async () => {
+    try {
+      await get();
+    } catch (e) {
+      if (e instanceof Response) return {status: e.status, store: e.headers.get('cache-control'), text: await e.text()};
+      throw e;
+    }
+    assert.fail('the route gave the picture');
+  };
+  assert.deepEqual(await refused(), UNCHECKED);
+  assert.deepEqual(bytes, []);
+  failing = false;
+  now += 60_000;
+  assert.deepEqual(await refused(), NOT_OURS);
+  assert.deepEqual(bytes, []);
+  assert.equal(await madeHere({...session(ours), created_by: 'api_token:fixture'}), true);
+  now += 60_000;
+  const shown = await get();
+  assert.equal(shown.status, 200);
+  assert.equal(shown.headers.get('content-type'), 'image/png');
+  assert.equal(bytes.length, 1);
+});
+
+test('the conversation stream answers a failed check 503 no-store, and does not open Barkpark\'s stream', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  t.mock.method(Date, 'now', () => 9_000_000);
+  const ours = '00000000-0000-4000-8000-000000000129';
+  const opened = [];
+  upstream(t, (path) => {
+    if (path.endsWith('/chat-hosts')) return new Response('', {status: 504});
+    if (path.endsWith('/events')) { opened.push(path); return new Response('', {headers: {'content-type': 'text/event-stream'}}); }
+    return Response.json(session(ours));
+  });
+  const answer = await sessionHandlers.GET({request: new Request(`https://barkbot.invalid/api/chat/${ours}/events`), params: {id: ours}}).catch((e) => e);
+  assert.ok(answer instanceof Response);
+  assert.deepEqual({status: answer.status, store: answer.headers.get('cache-control'), text: await answer.text()}, UNCHECKED);
+  assert.deepEqual(opened, []);
 });
 
 test('fleet checks a record’s session host and honors a revocation during a failed preference refresh', async (t) => {
