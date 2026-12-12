@@ -103,6 +103,8 @@
 .avatar-actions { display: flex; gap: 2px; }
 .avatar-body { padding: 12px; }
 .avatar-failed { margin: 8px 0 0; color: var(--ink-66); }
+/* A look's Try again (chat/look-again.ts), while its try runs: as Send again's and Listen again's. */
+.look-again[aria-disabled='true'] { cursor: progress; text-decoration: none; }
 .avatar-none { margin: 0; color: var(--ink-66); }
 
 /* ── Go to bot (⌘K, Switcher.tsx; ours, the oracle has none): up to 420 wide, near the top, over a scrim ── */

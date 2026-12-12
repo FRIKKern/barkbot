@@ -13,6 +13,8 @@ import {Transcript, fromScene, type SceneRow} from './Transcript'
 import {scenePicture} from './Cards'
 import {OpenViewer, Viewer, type Viewing} from './Viewer'
 import type {LookField} from '../chat/looks'
+import {focusAfterSaved, lookSaver, lookWords, type LookChange, type LookNote} from '../chat/look-again'
+import {inOrder} from '../chat/in-order'
 import type {Voice, VoiceField} from '../chat/voice'
 import type {Bubble} from '../chat/useConversation'
 import type {ToolUse} from '../chat/turns'
@@ -205,10 +207,10 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   const [opened, setOpened] = useState<string | null>(null)
   // `picked` from the page, when it gives one, is the tile the rail shows as open (a pick it holds or takes back).
   // A look picked in the avatar editor, by bot id: the tile, pill and avatar draw it at once, before
-  // its save answers; a save that fails puts the old look back (pickLook below).
+  // its save answers; a save that fails keeps the pick on the face, says what a reload shows and
+  // offers Try again (pickLook below).
   const [looks, setLooks] = useState<Record<string, Looks>>({})
-  const [lookNote, setLookNote] = useState<string | null>(null)
-  const lookTurns = useRef<Record<string, number>>({})
+  const [lookNote, setLookNote] = useState<LookNote | null>(null)
   const bots = start.bots.map((b) => (looks[b.id] ? {...b, ...looks[b.id]} : b))
   const scene: Scene = {...start, bots, panelOpen, voice, active: pageActive ?? picked ?? start.active}
   const talk = useMemo(() => (start.transcript ? fromScene(start.transcript.bubbles) : null), [start.transcript])
@@ -238,21 +240,33 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   const [names, setNames] = useState<Record<string, string>>({})
   const openBot = scene.bots.find((b) => b.id === active)
   const shown = names[active] ?? openBot?.name ?? ''
-  // Each pick of one look of one bot is numbered: only the newest one's failure puts back the look
-  // it replaced and says so, so an older answer landing late never undoes a later pick.
-  const pickLook = (field: LookField, value: string) => {
-    const id = active
-    const was = openBot?.[field]
-    const turn = `${id} ${field}`
-    const n = (lookTurns.current[turn] = (lookTurns.current[turn] ?? 0) + 1)
-    setLooks((m) => ({...m, [id]: {...m[id], [field]: value}}))
-    setLookNote(null)
-    void onSaveLook?.(id, field, value).catch((e: Error) => {
-      if (lookTurns.current[turn] !== n) return
-      setLooks((m) => ({...m, [id]: {...m[id], [field]: was}}))
-      setLookNote(`The new look was not saved, so the old one is back: ${e.message}`)
-    })
+  // One step of the avatar editor (a pick, Reset, Undo), shown at once and saved (chat/look-again.ts:
+  // numbered per look, a line and Try again on failure). The saves of one look of one bot go in order
+  // (chat/in-order.ts), so the last one answered is the one Barkpark holds. This Shell is made anew
+  // for each bot (Home key={botId}): once it is gone its saver's answers write nothing.
+  const saveLookNow = useRef(onSaveLook)
+  saveLookNow.current = onSaveLook
+  const lookSaves = useRef<ReturnType<typeof lookSaver> | null>(null)
+  lookSaves.current ??= lookSaver(
+    (id, field, value) => inOrder(`look:${id}:${field}`, async () => saveLookNow.current?.(id, field, value)),
+    (id, put) => setLooks((m) => ({...m, [id]: {...m[id], ...put}})),
+    (note) => {
+      if (note && !note.trying) console.warn(`barkbot: could not save the avatar look (${note.why})`)
+      setLookNote(note)
+    },
+    () => focusAfterSaved(document),
+  )
+  useEffect(() => {
+    const saves = lookSaves.current!
+    saves.revive()
+    return () => saves.drop()
+  }, [])
+  const pickLook = (step: LookChange[]) => {
+    const kept = start.bots.find((b) => b.id === active)
+    void lookSaves.current!.pick(active, {shape: kept?.shape, colour: kept?.colour}, step)
   }
+  // One line per answer, so the editor's alert is not made anew on every render.
+  const lookLine = useMemo(() => lookNote && lookNote.id === active ? {text: lookWords(lookNote), trying: lookNote.trying, again: () => void lookSaves.current!.again()} : null, [lookNote, active])
   // Share: the open conversation as text, and as formatted text beside it, on the clipboard
   // (chat/share.ts; on a phone or tablet the system share sheet instead), and a short line under the button saying what happened, also read out by a screen reader. With no message yet nothing is copied.
   const [shareNote, setShareNote] = useState<{box: DOMRect; text: string} | null>(null)
@@ -397,7 +411,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
           setNames((m) => ({...m, [active]: n}))
           onRenameBot?.(active, n)
         }} onClose={closePanel} resize={{width, set: setWidth, drag: setSizing}} bubbles={library?.bubbles} tools={library?.tools} working={library?.working} picture={library?.picture} suggestedHidden={scene.prefs?.suggestedHidden} onHide={scene.onPref && (() => scene.onPref?.('suggestedHidden', true))} />
-        <Overlay name={scene.overlay} scene={scene} onOpenChange={setOpened} onCreateBot={onCreateBot} look={{pick: pickLook, note: lookNote}} onChoose={(overlay, value) => {
+        <Overlay name={scene.overlay} scene={scene} onOpenChange={setOpened} onCreateBot={onCreateBot} look={{pick: pickLook, note: lookLine}} onChoose={(overlay, value) => {
           const key = voiceRows[overlay]
           if (!key || !voice) return
           const now = {...voice, [key]: value}

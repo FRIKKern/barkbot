@@ -3,19 +3,22 @@
 import {createServerFn} from '@tanstack/react-start'
 import {ownHosts} from '../server/own-session'
 import {readBot, sessionOf, setBotField, trusted, validColour, validShape, write} from '../server/bots'
+import {COLOUR_REFUSED, LOOK_NOT_KEPT, NO_BOT, NOT_A_LOOK, SHAPE_REFUSED} from './look-again'
 
 export type LookField = 'shape' | 'colour'
-const NOT_KEPT = 'This bot is not saved yet, so its look is not kept'
+// The refusals' words live in look-again.ts: the page reads them to tell a refusal made before
+// anything is written (sure) from a failure that may have come after the write.
+const NOT_KEPT = LOOK_NOT_KEPT
 
 /** Saves one of the bot's looks, as renameBot saves its name: only on a record that is the caller's
  *  own, one field by PATCH set (row-locked), so a name or conversation saved at the same moment
  *  stays. Only one of the New Bot dialog's own shapes and colours is taken. */
 export const saveLook = createServerFn({method: 'POST'})
   .validator((d: {id: unknown; field: unknown; value: unknown}) => {
-    if (typeof d.id !== 'string') throw new Error('which bot is not said')
-    if (d.field === 'shape' && !validShape(d.value)) throw new Error('that shape is not one of the shapes')
-    if (d.field === 'colour' && !validColour(d.value)) throw new Error('that colour is not one of the colours')
-    if (d.field !== 'shape' && d.field !== 'colour') throw new Error('a look is a shape or a colour')
+    if (typeof d.id !== 'string') throw new Error(NO_BOT)
+    if (d.field === 'shape' && !validShape(d.value)) throw new Error(SHAPE_REFUSED)
+    if (d.field === 'colour' && !validColour(d.value)) throw new Error(COLOUR_REFUSED)
+    if (d.field !== 'shape' && d.field !== 'colour') throw new Error(NOT_A_LOOK)
     return {id: d.id, field: d.field as LookField, value: d.value as string}
   })
   .handler(async ({data}) => {
