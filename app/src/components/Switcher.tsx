@@ -100,7 +100,7 @@ export function Switcher({bots, names, last, onPick}: {bots: SceneBot[]; names: 
             </div>
           ))}
         </div>
-        <div className="switcher-none" role="status">{rows.length ? null : 'No bot by that name'}</div>
+        <div className="switcher-none" role="status" aria-live="polite">{rows.length ? null : 'No bot by that name'}</div>
       </div>
     </>
   )
