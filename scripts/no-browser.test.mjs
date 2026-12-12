@@ -11,7 +11,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
-import { path } from './lib/data.mjs';
+import { path, ROOT } from './lib/data.mjs';
 import {
   NO_BROWSER_MARKER, NO_BROWSER_MARKERS, NO_BROWSER_MESSAGE, assertBrowserAllowed, noBrowserMessage,
 } from './lib/no-browser.mjs';
@@ -77,6 +77,17 @@ test('no marker: the guard returns', (t) => {
   assert.equal(assertBrowserAllowed([join(dir, 'shared'), join(dir, 'home')]), undefined);
 });
 
+function chromeProfiles(cacheDir) {
+  try {
+    return readdirSync(cacheDir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && /chrome/.test(entry.name))
+      .map((entry) => entry.name);
+  } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  }
+}
+
 // The real entry points, with HOME at a temp folder that holds the marker: each exits before its app, its Chrome
 // or its profile (on the Studio the machine-wide marker is found first and named). Not one runs without a marker,
 // so none can start a browser.
@@ -89,6 +100,9 @@ test('every launcher stops first with the message on a machine with the marker',
   const cacheDir = join(home, 'cache');
   mkdirSync(join(home, '.config', 'fleet'), { recursive: true });
   writeFileSync(join(home, '.config', 'fleet', 'no-browser'), '');
+  // A launcher might bypass the test cache override and write to the repo's cache.
+  const repoCache = join(ROOT, '.cache');
+  const existingProfiles = new Set(chromeProfiles(repoCache));
   for (const [file, ...args] of ENTRIES) {
     const r = spawnSync(process.execPath, [path(file), ...args], {
       env: { ...process.env, HOME: home, BARKBOT_TEST_CACHE_DIR: cacheDir, CHROME: '/nonexistent/no-chrome-here' },
@@ -99,8 +113,9 @@ test('every launcher stops first with the message on a machine with the marker',
     assert.ok(r.stderr.includes(HERE_SAYS), `${file} did not refuse with the message:\n${r.stderr.slice(0, 400)}`);
     assert.match(r.stderr, /FLEET_NO_BROWSER/, file);
   }
-  const profiles = existsSync(cacheDir) ? readdirSync(cacheDir).filter((n) => /chrome/.test(n)) : [];
-  assert.deepEqual(profiles, [], 'a launcher made a Chrome profile before it refused');
+  assert.deepEqual(chromeProfiles(cacheDir), [], 'a launcher made a Chrome profile in the test cache before it refused');
+  const newProfiles = chromeProfiles(repoCache).filter((name) => !existingProfiles.has(name));
+  assert.deepEqual(newProfiles, [], 'a launcher made a Chrome profile in the repo cache before it refused');
 });
 
 // What starts Chrome, Playwright or a DevTools session on the oracle's window, as written in code. A file with one
