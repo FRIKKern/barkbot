@@ -1,7 +1,7 @@
 // Library's Download all saves the conversation's pictures and files as one '<bot> files.zip'
 // (Details.tsx downloadAll, chat/zip.ts): a conversation with two pictures and a text file yields a
 // zip whose central directory names those three, newest first, with the text file's bytes intact.
-// With a fourth file the stand-in no longer holds, a line says 'Could not fetch 1 of 4' and the zip
+// With a fourth file the stand-in no longer holds, a line says it is unavailable and the zip
 // still holds the other three. The download is caught in the page: each <a download> click is
 // recorded with its name and the bytes of the Blob behind it, and goes no further.
 // Twelve pictures: the page counts its item fetches in flight, and the most at once is 4 or fewer,
@@ -111,8 +111,8 @@ export async function libraryZip({ check, precondition, ev, open, base, until, s
   await toLibrary(4);
   const part = await downloadAll();
   const kept = (part.entries ?? []).map((e) => e.name);
-  check("a fourth file the route answers 404 for: Download all says 'Could not fetch 1 of 4' and the zip still holds the other three",
-    part.note === 'Could not fetch 1 of 4' && part.saved.length === 1 && JSON.stringify(kept) === JSON.stringify(['second.png', 'first.png', 'notes.txt']),
+  check('a fourth file the route answers 404 for: Download all explains the missing file without asking for a retry, and the zip still holds the other three',
+    part.note === 'Download started for 3 of 4 files. 1 file is no longer available.' && part.saved.length === 1 && JSON.stringify(kept) === JSON.stringify(['second.png', 'first.png', 'notes.txt']),
     { note: part.note, kept });
 
   // Twelve pictures. The page's fetch is wrapped: each item fetch counts as in flight until it

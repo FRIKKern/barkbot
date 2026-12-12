@@ -1,6 +1,6 @@
 // Library's Download all says how far it is while it gathers (Details.tsx downloadAll): with three
 // pictures, each held 400 ms by the page's fetch (one after another, so they finish one at a time),
-// a polite status line under the header reads 'Getting 1 of 3' after the press, and n counts up.
+// a progress line under the header reads 'Getting 1 of 3' after the press, and n counts up.
 // Control: once the zip is saved the line is gone, and the zip names all three.
 // The download is caught in the page as library-zip.mjs catches it.
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, beside libraryZip).
@@ -19,7 +19,7 @@ export async function libraryZipProgress({ check, precondition, ev, open, base, 
     tab: document.querySelector('aside.details [role=tab][aria-selected=true]')?.textContent.trim() ?? null,
     names: [...document.querySelectorAll('aside.details .library-items .library-name')].map((n) => n.textContent),
     button: !!document.querySelector('aside.details .details-head button[aria-label="Download all"]'),
-    status: [...document.querySelectorAll('aside.details [role=status][aria-live=polite]')].map((s) => s.textContent.trim()).find((t) => t.startsWith('Getting')) ?? null,
+    status: document.querySelector('aside.details .library-getting')?.textContent.trim() ?? null,
     saved: (window.__saved ?? []).map((s) => ({ name: s.name, b64: s.b64 })),
   }));
 
