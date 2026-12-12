@@ -59,6 +59,13 @@
 .option-text > div, .option-text span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .option-check { width: 12px; height: 12px; flex: none; display: grid; place-items: center; color: var(--ink-90); }
 .option-check .icon { width: 12px; height: 12px; }
+/* WCAG 2.4.7: a menu or list row reached by the keyboard shows where the focus is. The oracle's rows
+   draw no ring (oracle-{composer,account}-menu, oracle-language-picker), and .menu-item, .option and
+   .ca-template set outline: none, so arrowing through the Composer actions, Account, Support, Language
+   and Settings lists moved an unseen focus. :focus-visible only: a pointer (or a hover that focuses a
+   row) draws nothing new, so the captured look stays. Inset so the menu's 6 pt padding never clips it;
+   --ink-66 reads at least 3:1 on --bg-raised in both themes (scripts/menu-row-focus.test.mjs). */
+.menu-item:focus-visible, .option:focus-visible, .ca-template:focus-visible { outline: 2px solid var(--ink-66); outline-offset: -2px; }
 
 /* ── Create new Bot: 440 x 579 centred, 70% black scrim; a narrower or shorter window (a phone) keeps it 16 pt in, the name and looks scrolling ── */
 .scrim { position: fixed; inset: 0; z-index: 30; background: rgb(0 0 0 / 0.698); }
