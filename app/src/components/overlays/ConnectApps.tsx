@@ -18,6 +18,7 @@ import {useEffect, useRef, useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
 import {appCategories, appSections, filterSections, labelledConnect, pluginAvatars, type App} from './data'
 import {APP, CATEGORY, SECTION, fit} from './fit'
+import {Art} from './Art'
 
 const x = <Icon d="M4 4l8 8M12 4l-8 8" />
 const chevronDown = <Icon d="M4.5 6.5L8 10l3.5-3.5" />
@@ -65,10 +66,7 @@ function Reminders() {
   )
 }
 
-// A plain square where the oracle draws an app's logo (O2: never the logo itself), at the captured box.
-const Art = ({box: [left, top, width, height = width], dark}: {box: number[]; dark?: boolean}) => (
-  <span className={dark ? 'ca-art ca-art-dark' : 'ca-art'} style={{left, top, width, height}} />
-)
+// Art (./Art.tsx): a plain square where the oracle draws an app's logo (O2: never the logo itself), at the captured box.
 
 function AppRow({app, mac, today, note, onPress}: {app: App; mac?: boolean; today: Date; note: boolean; onPress: () => void}) {
   const action = app.action ?? 'Connect'
