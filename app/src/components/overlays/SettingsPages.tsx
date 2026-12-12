@@ -1,12 +1,13 @@
 // Settings pages beside General (item F14: oracle-settings-computer, -permissions, -updates, Grok Bot 1.3.0, decision 0011; first built on 1.2.3).
 // Look only: the switches toggle; the selects and Add rule do nothing yet (0005); Check for updates asks the
-// server which build it runs (chat/version.ts);
+// server which build it runs (chat/version.ts) and says its answer, or why it could not ask;
 // Update and Reset say under their row that they are not in BarkBot yet. Open apps opens Connect apps (onApps). Nothing here installs, updates or resets anything.
-import {useEffect, useState, type ReactNode} from 'react'
+import {useEffect, useRef, useState, type ReactNode} from 'react'
 import {Icon} from '../Composer'
 import {SETTINGS, fit} from './fit'
 import {ago} from './ago'
 import {checkForUpdate, updateWords, type Update} from '../../chat/version'
+import {say, sayReady} from '../said'
 import {Bar, DescRow, Group, PillButton, PlainRow, Select, Switch, info} from './SettingsParts'
 import {WhatsNew} from './WhatsNew'
 import type {SceneBot} from '../Shell'
@@ -210,14 +211,33 @@ const notes = <Icon d="M4 2.5h6l2.5 2.5v8.5H4zM6 8h4.5M6 10.5h4.5" />
 
 function UpdatesPage({live}: PageProps) {
   // Before a check, a placeholder of the captured length; then Checking… while the server is asked,
-  // then its answer: up to date, or a newer build with Reload. Only the live page checks (a gate
-  // scene keeps the placeholder, as it keeps the captured notes mark).
+  // then its answer: up to date, a newer build with Reload, or why it could not check (chat/version.ts):
+  // for now (press again later), the sign-in ended (Sign in again), refused for good, or no check on
+  // the server (Reload). Only the live page checks (a gate scene keeps the placeholder, as it keeps
+  // the captured notes mark).
+  // The press and its answer are also said in the page's one live region (../said.ts), outside this
+  // dialog, so an answer that lands after Settings closed is still said, and a second press with the
+  // same answer is said again. The button stays enabled and keeps the focus throughout; a press while
+  // a check runs is ignored (aria-busy says so).
   const [update, setUpdate] = useState<Update | 'checking' | null>(null)
+  const running = useRef(false)
+  useEffect(() => {
+    if (live) sayReady()
+  }, [live])
   const check = () => {
-    if (update === 'checking') return
+    if (running.current) return
+    running.current = true
     setUpdate('checking')
-    void checkForUpdate().then(setUpdate)
+    void say('Checking for updates')
+    void checkForUpdate().then((u) => {
+      running.current = false
+      setUpdate(u)
+      void say(updateWords(u))
+    })
   }
+  // Reload loads the build the server runs; behind a sign-in, it is also what signs in again.
+  const done = update === null || update === 'checking' ? null : update
+  const again = done?.state === 'newer' || (done?.state === 'failed' && done.why === 'not-found') ? 'Reload' : done?.state === 'failed' && done.why === 'unauthorized' ? 'Sign in again' : null
   return (
     <Group title="Grok Bot updates">
       <DescRow label="Automatic updates" desc={{width: 312.2}}>
@@ -235,7 +255,7 @@ function UpdatesPage({live}: PageProps) {
                 with no changes known, keeps the captured mark. */}
             {live && __BARKBOT_CHANGES__ ? <WhatsNew changes={__BARKBOT_CHANGES__}>{notes}</WhatsNew> : <span className="set-info set-notes">{notes}</span>}
           </div>
-          <span className="set-uptodate">
+          <span className="set-uptodate" data-failed={done?.state === 'failed' ? done.why : undefined}>
             {update === null ? (
               <Bar w={105} />
             ) : update === 'checking' ? (
@@ -243,11 +263,11 @@ function UpdatesPage({live}: PageProps) {
             ) : (
               <>
                 {updateWords(update)}
-                {update.state === 'newer' && (
+                {again && (
                   <>
                     {' '}
                     <button className="link" onClick={() => location.reload()}>
-                      Reload
+                      {again}
                     </button>
                   </>
                 )}
@@ -256,7 +276,7 @@ function UpdatesPage({live}: PageProps) {
           </span>
         </div>
         <div>
-          <PillButton text="Check for updates" onClick={live ? check : undefined} />
+          <PillButton text="Check for updates" onClick={live ? check : undefined} busy={update === 'checking'} />
         </div>
       </div>
     </Group>
