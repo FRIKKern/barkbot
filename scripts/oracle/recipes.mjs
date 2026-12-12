@@ -37,7 +37,15 @@ export const RECIPES = {
   file: { kind: 'send', text: 'What does this file say?', sends: true, files: [{ name: 'oracle-note.txt', text: 'hi from the oracle check\n' }] },
   // Five pictures with the message (A2): squares of one colour each, made here. Five, to see a +N tile if there is one.
   pictures: { kind: 'send', text: 'Name the colour of each square in one line.', sends: true, files: ['red', 'green', 'blue', 'yellow', 'purple'].map((c) => ({ name: `${c}.png`, square: c })) },
+  // Look only (A1): two text files made here wait in the composer, nothing typed, nothing sent, so the card's size
+  // past bytes can be read. 2,600 bytes is 2.6 KB counted in thousands and 2.54 in 1,024s; 1,300,000 bytes is 1.3 MB
+  // and 1.24: the wording read tells both the unit and the rounding. Remove each file after the capture.
+  'file-sizes': { kind: 'hold', sends: false, files: [{ name: 'oracle-kb.txt', bytes: 2_600 }, { name: 'oracle-mb.txt', bytes: 1_300_000 }] },
 };
+// A text file of exactly `bytes` bytes, one plain line made here over and over (ASCII: a byte a character).
+export const sized = (bytes) => 'oracle size check\n'.repeat(Math.ceil(bytes / 18)).slice(0, bytes);
+// How long attach waits for the composer to take the files; ORACLE_ATTACH_MS only for the recipe test.
+const ATTACH_MS = () => Number(process.env.ORACLE_ATTACH_MS ?? 2500);
 const COLOURS = { red: [220, 30, 30], green: [30, 160, 60], blue: [40, 70, 220], yellow: [235, 200, 40], purple: [140, 60, 190] };
 // A square png of one colour, made here.
 function squarePng(n, [r, g, b]) {
@@ -51,7 +59,7 @@ function squarePng(n, [r, g, b]) {
 // Puts a recipe's files into the composer's own file input, as a person picking them would.
 async function attach(page, files) {
   const dir = mkdtempSync(join(tmpdir(), 'oracle-files-'));
-  const paths = files.map((f) => { const at = join(dir, f.name); writeFileSync(at, f.square ? squarePng(256, COLOURS[f.square]) : f.text); return at; });
+  const paths = files.map((f) => { const at = join(dir, f.name); writeFileSync(at, f.square ? squarePng(256, COLOURS[f.square]) : f.bytes ? sized(f.bytes) : f.text); return at; });
   // The files go onto the composer's own file input from inside the page, as picking them does.
   // (Through the debug port, answering the Attach files chooser or dropping on the composer
   // leaves it empty in this app, 1.0.3.)
@@ -67,7 +75,7 @@ async function attach(page, files) {
     return 'ok';
   }, made);
   if (got !== 'ok') throw new Error(got);
-  await new Promise((ok) => setTimeout(ok, 2500));
+  await new Promise((ok) => setTimeout(ok, ATTACH_MS()));
 }
 
 export async function activeBot(page) {
@@ -80,7 +88,8 @@ export async function activeBot(page) {
 export async function run(page, name) {
   const r = RECIPES[name];
   if (!r) throw new Error(`unknown recipe ${name}; known: ${Object.keys(RECIPES).join(', ')}`);
-  if (r.sends) {
+  // A held recipe sends nothing, but it still puts files in a composer: only the throwaway bot's (O1).
+  if (r.sends || r.kind === 'hold') {
     const bot = await activeBot(page);
     if (bot !== ORACLE_BOT) throw new Error(`refusing to send: the open bot is "${bot}", not the throwaway "${ORACLE_BOT}" (O1)`);
   }
@@ -146,6 +155,7 @@ export async function run(page, name) {
   });
   if (!focused) throw new Error('could not focus the Prompt box');
   if (r.files) await attach(page, r.files);
+  if (r.kind === 'hold') return; // the files wait in the composer: nothing typed, no key pressed
   if (!(await page.evaluate((t) => document.querySelector('main [role=textbox][aria-label="Prompt"]').innerText.trim() === t, r.text))) await page.send('Input.insertText', { text: r.text });
   if (process.env.ORACLE_HOLD) return; // typed and attached, not sent: for a look at the waiting composer
   await new Promise((ok) => setTimeout(ok, 250));
