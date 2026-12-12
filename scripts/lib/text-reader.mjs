@@ -14,7 +14,7 @@ export const downloadAndClose = (ev) => ev(() => {
   d?.querySelector('[aria-label="Close"]')?.click();
 });
 
-export async function textReader({ check, precondition, ev, open, base, until, stub, page, click, session }) {
+export async function textReader({ check, precondition, ev, open, base, until, stub, page, key, click, session }) {
   const NOTE = Buffer.from('first line\nsecond line\n');
   const ODD = Buffer.from([0xff, 0xfe, 0x00, 0x41]);
   const RECOVERED = Buffer.from('This preview recovered.');
@@ -35,17 +35,23 @@ export async function textReader({ check, precondition, ev, open, base, until, s
     const nums = [...d.querySelectorAll('.reader-num')].map((n) => n.textContent);
     const lines = [...d.querySelectorAll('.reader-code')].map((n) => n.textContent);
     const buttons = [...d.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? b.textContent.trim());
-    return { label, nums, lines, buttons, why: d.querySelector('.reader-why')?.textContent ?? null, focusIn: d.contains(document.activeElement) };
+    const active = document.activeElement;
+    return {
+      label, nums, lines, buttons, why: d.querySelector('.reader-why')?.textContent ?? null,
+      focusIn: d.contains(active), closeFocused: active === d.querySelector('[aria-label="Close"]'),
+      sameDialog: d === window.__retryReader,
+    };
   });
   const press = async (i) => {
     const at = await ev((n) => { const r = document.querySelectorAll('.turn-attached .file-card')[n]?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; }, i);
     if (at) await click(...at);
   };
-  const key = async (key, windowsVirtualKeyCode) => {
-    for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode });
-  };
-  const escape = () => key('Escape', 27);
+  const escape = () => key('Escape');
   const focused = () => ev(() => document.activeElement?.getAttribute('aria-label') ?? null);
+  const openRetryFile = async () => {
+    await ev(() => document.querySelector('.file-card[aria-label="Open retry.txt"]').focus());
+    await key('Enter');
+  };
 
   await press(0);
   await until(async () => ((await reader())?.lines.length ?? 0) > 0, 8000, 'the reader to show the text').catch(() => {});
@@ -75,11 +81,10 @@ export async function textReader({ check, precondition, ev, open, base, until, s
     for (const theme of ['dark', 'light']) {
       await ev((theme) => document.documentElement.setAttribute('data-theme', theme), theme);
       stub.pictures.set(retryPath, { status: 503 });
-      await ev(() => document.querySelector('.file-card[aria-label="Open retry.txt"]').focus());
-      await key('Enter', 13);
+      await openRetryFile();
       await until(async () => /could not be loaded/.test((await reader())?.why ?? ''), 8000, 'the preview error').catch(() => {});
       const failed = await reader();
-      await key('Tab', 9);
+      await key('Tab');
       const action = await ev(() => {
         const button = document.activeElement;
         const r = button.getBoundingClientRect();
@@ -93,17 +98,45 @@ export async function textReader({ check, precondition, ev, open, base, until, s
       check(`at 390px in ${theme} mode the preview error offers a visible, keyboard-focused Try again button`,
         failed?.label === 'retry.txt' && failed.lines.length === 0 && failed.buttons.includes('Try again') && action.retry && action.fits && action.focus, { failed, action });
 
-      stub.pictures.set(retryPath, { data: RECOVERED.toString('base64'), media_type: 'text/plain' });
-      await key('Enter', 13);
+      await ev(() => { window.__retryReader = document.querySelector('[role="dialog"].text-reader'); });
+      const response = Promise.withResolvers();
+      let requested = false;
+      stub.pictures.set(retryPath, {
+        data: RECOVERED.toString('base64'),
+        media_type: 'text/plain',
+        wait: () => { requested = true; return response.promise; },
+      });
+      let during;
+      try {
+        await key('Enter');
+        await until(async () => requested && (await reader())?.why === 'Loading', 8000, 'the retry to start loading').catch(() => {});
+        during = await reader();
+        check(`in ${theme} mode pressing Enter on Try again starts a request and keeps focus on Close in the same dialog while loading`,
+          requested && during?.sameDialog && during.why === 'Loading' && during.lines.length === 0 && !during.buttons.includes('Try again') && during.closeFocused, { requested, during });
+      } finally {
+        response.resolve();
+      }
       await until(async () => (await reader())?.lines[0] === RECOVERED.toString(), 8000, 'the recovered preview').catch(() => {});
       const recovered = await reader();
-      const during = await focused();
       await escape();
       const back = await focused();
-      check(`in ${theme} mode pressing Enter on Try again reads the file in the same dialog, keeps focus on Close, and Escape returns it to the card`,
-        recovered?.label === 'retry.txt' && recovered.lines[0] === RECOVERED.toString() && recovered.why === null && during === 'Close' && back === 'Open retry.txt', { recovered, during, back });
+      check(`in ${theme} mode the retry reads the file in the same dialog with focus still on Close, and Escape returns it to the card`,
+        recovered?.sameDialog && recovered.label === 'retry.txt' && recovered.lines[0] === RECOVERED.toString() && recovered.why === null && recovered.closeFocused && back === 'Open retry.txt', { recovered, back });
+    }
+    for (const status of [401, 403]) {
+      stub.pictures.set(retryPath, { status });
+      await openRetryFile();
+      await until(async () => {
+        const state = await reader();
+        return state?.why && state.why !== 'Loading';
+      }, 8000, 'the refused preview').catch(() => {});
+      const denied = await reader();
+      check(`when Barkpark answers ${status}, the reader says you don’t have access to the file and offers no retry`,
+        denied?.label === 'retry.txt' && denied.why === 'You don’t have access to this file' && denied.lines.length === 0 && !denied.buttons.includes('Try again'), { denied });
+      await escape();
     }
   } finally {
+    await ev(() => { delete window.__retryReader; });
     await ev((theme) => theme === null ? document.documentElement.removeAttribute('data-theme') : document.documentElement.setAttribute('data-theme', theme), themeBefore);
     await page.send('Emulation.clearDeviceMetricsOverride');
     await page.send('Network.setCacheDisabled', { cacheDisabled: false });

@@ -1,5 +1,5 @@
 import {createFileRoute} from '@tanstack/react-router'
-import {bp, gone} from '../../server/barkpark'
+import {BarkparkError, bp, gone} from '../../server/barkpark'
 import {requireOwnSessionRoute} from '../../server/own-session'
 
 const SHA = /^[0-9a-f]{64}$/
@@ -62,9 +62,11 @@ export const Route = createFileRoute('/api/chat/$id/attachments/$aid')({
           if (type === 'application/pdf') return new Response(bytes, {headers: {...common, 'content-type': 'application/pdf', 'content-disposition': named('attachment'), 'content-security-policy': 'sandbox'}})
           return new Response('not a picture, a text file or a PDF', {status: 415})
         } catch (e) {
-          // Only Barkpark's own 404 is a missing file. A 5xx, a refused token or a dropped link is
-          // Barkpark failing just now: 502 with no cache header, so a reload fetches it again.
+          // Only Barkpark's own 404 proves the file is missing.
           if (gone(e)) return new Response('not found', {status: 404})
+          if (e instanceof BarkparkError && (e.status === 401 || e.status === 403)) {
+            return new Response('You don’t have access to this file', {status: e.status})
+          }
           return new Response('Barkpark could not give this file just now', {status: 502})
         }
       },

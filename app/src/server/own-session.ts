@@ -12,7 +12,7 @@
 // (chat_controller.ex create; host_execution_gate.ex authorize_turn passes every registered-host
 // turn). Since #28693 Barkpark records who made a session (created_by) and lets only an owner or
 // admin seat, or a token an owner holds, make or drive one on a registered computer.
-// A read that fails or does not answer is never a yes: the door answers as for a stranger's.
+// A read that fails or does not answer never opens the door. Routes report the failed check.
 // Known misses (accepted): after a restart, a kept:false conversation is not known until its record
 // is saved; a conversation on a computer that was revoked does not open (the list leaves it out).
 import {BAD_GATEWAY, bp, conf, gone} from './barkpark'
@@ -138,7 +138,10 @@ function namedByRecords(records: Listed[], hosts: OwnComputer[]): [string, strin
 
 /** Whether one of the bot records names this session on this computer. */
 async function inRecord(id: string, host: string, hosts: OwnComputer[]): Promise<boolean> {
-  return namedByRecords(await listedRecords(), hosts).some(([s, h]) => s === id && h === host)
+  const records = await listedRecords()
+  if (namedByRecords(records, hosts).some(([s, h]) => s === id && h === host)) return true
+  if (records.some((r) => r.is === 'unread')) throw new Error('Barkpark did not return every bot preference')
+  return false
 }
 
 /** For the fleet stream (server/fleet.ts), which takes no id but carries every session the token
@@ -221,8 +224,8 @@ export function ourSessions(): (id: string, defer?: (check: FleetCheck) => void)
   }
 }
 
-/** True only when the session is one of BarkBot's own, as above. Any failure: false. */
-async function ownSession(id: unknown): Promise<boolean> {
+/** True when ownership is verified, false when denied, null when the check fails. */
+async function ownSession(id: unknown): Promise<boolean | null> {
   if (!isSessionId(id)) return false
   try {
     const asked = Date.now()
@@ -236,7 +239,7 @@ async function ownSession(id: unknown): Promise<boolean> {
     return true
   } catch (e) {
     console.warn(`barkbot: could not check a conversation as one of your bots' (${(e as Error).message})`)
-    return false
+    return null
   }
 }
 
@@ -245,10 +248,11 @@ async function ownSession(id: unknown): Promise<boolean> {
 // returns nothing when the session is one of BarkBot's own and otherwise throws, so there is no
 // answer to test and no `if` to get wrong.
 
-/** A server route's guard: a 404 Response that says NOT_OWN, which Start sends as the route's answer. */
+/** A server route's guard: Start sends the thrown Response as the route's answer. */
 export async function requireOwnSessionRoute(id: unknown): Promise<void> {
-  if (await ownSession(id)) return
-  throw new Response(NOT_OWN, {status: 404, headers: {'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff'}})
+  const own = await ownSession(id)
+  if (own) return
+  throw new Response(NOT_OWN, {status: own === null ? 502 : 404, headers: {'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff'}})
 }
 
 /** A server function's guard: Error(NOT_OWN), which its caller gets as a throw. Never a Response:

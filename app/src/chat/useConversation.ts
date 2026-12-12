@@ -427,8 +427,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
     setStopped(false)
     setBotState(null)
     if (!sessionId) return
-    // EventSource gives up for good on a non-200 answer (the route answers 404 when an ownership read
-    // fails, and passes Barkpark's own status on): the stream is reopened after a growing delay, 1s up
+    // EventSource gives up for good on a non-200 answer (404 for a denied session, 502 if the
+    // ownership check fails, or Barkpark's stream status): the stream is reopened after a growing delay, 1s up
     // to 16s, five tries, then the conversation's line says so. History replays from 0; land() dedups by seq.
     const heard: [string, (e: Event) => void][] = []
     const on = (type: string, f: (e: Event) => void) => heard.push([type, f])

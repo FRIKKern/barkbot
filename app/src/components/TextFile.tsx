@@ -40,6 +40,7 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
     const request = new AbortController()
     fetch(href, {signal: request.signal})
       .then(async (r) => {
+        if (r.status === 401 || r.status === 403) return {why: 'You don’t have access to this file'}
         if (!r.ok) return {why: 'This file could not be loaded', retry: r.status >= 500 || r.status === 429}
         const bytes = new Uint8Array(await r.arrayBuffer())
         if (bytes.length > MAX) return {why: 'This file is over 1 MB, too large to show here'}
