@@ -3,7 +3,7 @@
 import {createServerFn} from '@tanstack/react-start'
 import {ownHosts} from '../server/own-session'
 import {readBot, sessionOf, setBotField, trusted, validColour, validShape, write} from '../server/bots'
-import {COLOUR_REFUSED, LOOK_NOT_KEPT, NO_BOT, NOT_A_LOOK, SHAPE_REFUSED} from './look-again'
+import {COLOUR_REFUSED, LOOK_GONE, LOOK_NOT_KEPT, NO_BOT, NOT_A_LOOK, SHAPE_REFUSED} from './look-again'
 
 export type LookField = 'shape' | 'colour'
 // The refusals' words live in look-again.ts: the page reads them to tell a refusal made before
@@ -25,6 +25,8 @@ export const saveLook = createServerFn({method: 'POST'})
     const raw = await readBot(data.id)
     const bot = raw && trusted(data.id, raw, await ownHosts())
     if (!bot || (await sessionOf(bot)).is === 'foreign') throw new Error(NOT_KEPT)
-    if (!(await write((signal) => setBotField(data.id, data.field, data.value, signal)))) throw new Error(NOT_KEPT)
+    // A record gone by the time of the PATCH: the set made a half record and took it away again
+    // (setBotField), so this comes after a write and is not said as "nothing written".
+    if (!(await write((signal) => setBotField(data.id, data.field, data.value, signal)))) throw new Error(LOOK_GONE)
     return {field: data.field, value: data.value}
   })

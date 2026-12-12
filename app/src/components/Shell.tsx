@@ -13,7 +13,7 @@ import {Transcript, fromScene, type SceneRow} from './Transcript'
 import {scenePicture} from './Cards'
 import {OpenViewer, Viewer, type Viewing} from './Viewer'
 import type {LookField} from '../chat/looks'
-import {focusAfterSaved, lookSaver, lookWords, type LookChange, type LookNote} from '../chat/look-again'
+import {focusAfterSaved, lineFor, lookSaver, lookWords, type LookChange, type LookNote} from '../chat/look-again'
 import {inOrder} from '../chat/in-order'
 import type {Voice, VoiceField} from '../chat/voice'
 import type {Bubble} from '../chat/useConversation'
@@ -210,7 +210,8 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   // its save answers; a save that fails keeps the pick on the face, says what a reload shows and
   // offers Try again (pickLook below).
   const [looks, setLooks] = useState<Record<string, Looks>>({})
-  const [lookNote, setLookNote] = useState<LookNote | null>(null)
+  // Each bot's line (chat/look-again.ts: all its looks that may not be kept), by bot id.
+  const [lookNotes, setLookNotes] = useState<Record<string, LookNote>>({})
   const bots = start.bots.map((b) => (looks[b.id] ? {...b, ...looks[b.id]} : b))
   const scene: Scene = {...start, bots, panelOpen, voice, active: pageActive ?? picked ?? start.active}
   const talk = useMemo(() => (start.transcript ? fromScene(start.transcript.bubbles) : null), [start.transcript])
@@ -250,9 +251,14 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   lookSaves.current ??= lookSaver(
     (id, field, value) => inOrder(`look:${id}:${field}`, async () => saveLookNow.current?.(id, field, value)),
     (id, put) => setLooks((m) => ({...m, [id]: {...m[id], ...put}})),
-    (note) => {
+    (note, id) => {
       if (note && !note.trying) console.warn(`barkbot: could not save the avatar look (${note.why})`)
-      setLookNote(note)
+      setLookNotes((m) => {
+        const next = {...m}
+        if (note) next[id] = note
+        else delete next[id]
+        return next
+      })
     },
     () => focusAfterSaved(document),
   )
@@ -265,8 +271,9 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
     const kept = start.bots.find((b) => b.id === active)
     void lookSaves.current!.pick(active, {shape: kept?.shape, colour: kept?.colour}, step)
   }
-  // One line per answer, so the editor's alert is not made anew on every render.
-  const lookLine = useMemo(() => lookNote && lookNote.id === active ? {text: lookWords(lookNote), trying: lookNote.trying, again: () => void lookSaves.current!.again()} : null, [lookNote, active])
+  // The open bot's own line only. One line per answer, so the editor's alert is not made anew on every render.
+  const lookNote = lineFor(lookNotes, active)
+  const lookLine = useMemo(() => lookNote ? {text: lookWords(lookNote), trying: lookNote.trying, again: () => void lookSaves.current!.again(lookNote.id)} : null, [lookNote])
   // Share: the open conversation as text, and as formatted text beside it, on the clipboard
   // (chat/share.ts; on a phone or tablet the system share sheet instead), and a short line under the button saying what happened, also read out by a screen reader. With no message yet nothing is copied.
   const [shareNote, setShareNote] = useState<{box: DOMRect; text: string} | null>(null)
