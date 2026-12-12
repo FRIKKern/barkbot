@@ -1,7 +1,6 @@
 import {computers, devices, newBots, previews, usages} from './transcripts'
 import {filler, previewFiller} from '../chat/turn'
 import type {Scene} from '../components/Shell'
-import {seenAtCapture} from './scenes/oracle'
 
 // One scene per fixtures/states/<id>.json, each in its own file, scenes/<id>.ts (default export),
 // so lanes adding scenes never edit the same file. A scene is the UI facts of that state (bot
@@ -16,8 +15,6 @@ export const scenes: Record<string, Scene> = Object.fromEntries(
 // (the gate moves the pointer itself).
 // A follow-up state (-start, -end, -named, -hover) is its overlay's scene; the gate replays the last
 // step (oracle-voice-picker-start: the voice grid wheeled up to its top, as a person scrolls it).
-// Every captured state was taken on the same computer, last heard from 13 minutes before (seenAtCapture),
-// stamped now so the time is the capture's whenever the page is drawn.
 export const sceneFor = (id: string): Scene | undefined => {
   const s = scenes[id] ?? scenes[id.replace(/-(start|end|named|hover)$/, '')] ?? (id.startsWith('oracle-hover-') ? scenes['oracle-turn-1040'] : undefined)
   // The Bot's computer status word, a chat preview's line, Create new Bot's opening pick and the
@@ -26,5 +23,5 @@ export const sceneFor = (id: string): Scene | undefined => {
   // shows what its capture shows, a line or the usage as placeholder words of its length (a preview's
   // line in narrow words, so it stays on one line as the capture's does).
   const line = previews[id] && Object.fromEntries(Object.entries(previews[id]).map(([bot, n]) => [bot, previewFiller(n)]))
-  return s && {...s, seen: seenAtCapture(), ...(s.computer !== undefined && computers[id] ? {computer: computers[id]} : {}), ...(line ? {previews: line} : {}), ...(newBots[id] ? {newBot: newBots[id]} : {}), ...(usages[id] ? {usage: filler(usages[id])} : {}), ...(devices[id] === 'Online now' ? {online: true} : {})}
+  return s && {...s, ...(s.computer !== undefined && computers[id] ? {computer: computers[id]} : {}), ...(line ? {previews: line} : {}), ...(newBots[id] ? {newBot: newBots[id]} : {}), ...(usages[id] ? {usage: filler(usages[id])} : {}), ...(devices[id] === 'Online now' ? {online: true} : {})}
 }

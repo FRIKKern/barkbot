@@ -25,8 +25,8 @@ export type PageProps = {seen?: string | null; computerName?: string | null; com
 // The live page (a named computer and a card word) says whether it is reachable now, by the same check
 // as the conversation's unreachable line: "Computer · Online now" on a green dot, Grok's own words and
 // dot (oracle-settings-computer, 1.3.0, as on 0.79.3), or "Unreachable · Last opened 3 hours ago" on the
-// grey one; the exact time it was last opened shows on hover. A gate scene draws Online now where its
-// capture does (`online`, gate/transcripts.ts devices).
+// grey one; Barkpark's exact last_seen_at shows on hover when available. A gate scene draws Online
+// now where its capture does (`online`, gate/transcripts.ts devices).
 // With Settings left open the line moves on: one timer re-reads it at each minute boundary of the
 // time since `seen` (13 minutes, 14 minutes, ... 1 hour), cleared when the page goes.
 function DeviceState({seen, computerName, computer, online}: PageProps) {
@@ -49,7 +49,7 @@ function DeviceState({seen, computerName, computer, online}: PageProps) {
   const live = !!(computerName && computer)
   if (live || online) {
     const on = live ? computer !== 'Unreachable' : true
-    const t = seen ? Date.parse(seen) : NaN
+    const t = live && seen ? Date.parse(seen) : NaN
     return (
       <span className="set-device-state" title={Number.isNaN(t) ? undefined : `Last opened ${new Date(t).toLocaleString()}`}>
         <span>

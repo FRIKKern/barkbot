@@ -190,8 +190,8 @@ const usageOf = (s) => {
 const usages = captures.map((s) => [s.id, usageOf(s)]).filter(([, n]) => n);
 // Settings > Computer's device line ("Computer · …" under the device's name): live, as the Bot's
 // computer word is. 1.3.0 caught the owner's Mac online (oracle-settings-computer: "Computer · Online
-// now" on a green dot); 1.2.3 caught it away ("Computer · Last opened 13 minutes ago", fed through
-// `seen`). Each capture whose line reads Online now gets an entry, and its scene draws that line.
+// now" on a green dot); 1.2.3 recorded the relative time ("Computer · Last opened 13 minutes ago").
+// Each capture whose line reads Online now gets an entry, and its scene draws that line.
 const deviceOf = (s) => s.elements.find((e) => /^Computer · /.test(e.text ?? ''))?.text.replace(/^Computer · /, '') ?? null;
 const devices = captures.map((s) => [s.id, deviceOf(s)]).filter(([, w]) => w === 'Online now');
 const body = entries.map(([name, id, r]) => `  // ${id}\n  ${JSON.stringify(name)}: ${JSON.stringify(asSent(id, r))},`).join('\n');
