@@ -7,7 +7,7 @@
   2
  ],
  "cases": 118,
- "pass": 112,
+ "pass": 113,
  "results": [
   {
    "key": "aside:Bots",
@@ -235,8 +235,7 @@
   },
   {
    "key": "span:Computer · Online now",
-   "pass": false,
-   "why": "missing"
+   "pass": true
   },
   {
    "key": "h3:Messages",
@@ -248,7 +247,8 @@
   },
   {
    "key": "control:Read texts",
-   "pass": true
+   "pass": false,
+   "why": "background-color rgba(245, 245, 245, 0.35) ≠ rgba(245, 245, 245, 0.04)"
   },
   {
    "key": "span:Send texts",
@@ -256,7 +256,8 @@
   },
   {
    "key": "control:Send texts",
-   "pass": true
+   "pass": false,
+   "why": "background-color rgba(245, 245, 245, 0.35) ≠ rgba(245, 245, 245, 0.04)"
   },
   {
    "key": "h3:Bot's computer",
@@ -457,8 +458,7 @@
   },
   {
    "key": "box:page › span#1",
-   "pass": false,
-   "why": "missing"
+   "pass": true
   },
   {
    "key": "box:page › combobox#1",
@@ -466,8 +466,7 @@
   },
   {
    "key": "box:page › span#2",
-   "pass": false,
-   "why": "missing"
+   "pass": true
   },
   {
    "key": "box:page › div#4",
@@ -485,10 +484,10 @@
   {
    "key": "box:page › span#3",
    "pass": false,
-   "why": "missing"
+   "why": "box off by 0,-2,-89.7,0"
   }
  ],
- "run": "2026-11-27T10:30:00.289Z",
+ "run": "2026-12-12T22:52:39.756Z",
  "inventory": {
   "id": "oracle-settings-computer",
   "controls": [
