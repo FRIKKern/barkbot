@@ -1,14 +1,20 @@
 import type {ZipEntry} from './zip'
 
-// Match the store-only ZIP writer's 32-bit sizes and offsets.
-const ZIP_LIMIT = 0xffffffff
+// Library's Download all holds every file it fetched in memory, then copies them once more into the
+// ZIP's Blob, so the batch is capped well below what a browser tab can spare: 32 MiB of file bytes,
+// counted as each body is read (a server's Content-Length can stop it earlier). Bytes of a file that
+// fails part-way are let go and count no more. The cap also keeps every ZIP far under the 4 GB its
+// 32-bit sizes allow (zip.ts).
+export const ZIP_BUDGET = 32 * 1024 * 1024
 const AT_ONCE = 4
+// The status line names this many files per reason, then "and N more"; MISSING.txt names them all.
+const NAMED = 2
+export const MISSING = 'MISSING.txt'
 
 type Failure = 'signIn' | 'denied' | 'missing' | 'temporary' | 'other'
 type File = {id: string; name: string}
-type Result =
-  | {tooLarge: true}
-  | {tooLarge: false; entries: ZipEntry[]; failures: Partial<Record<Failure, number>>}
+type Missed = {name: string; why: Failure}
+type Result = {tooLarge: true} | {tooLarge: false; entries: ZipEntry[]; saved: number; missed: Missed[]}
 
 function failure(status: number): Failure {
   if (status === 401) return 'signIn'
@@ -18,42 +24,124 @@ function failure(status: number): Failure {
   return 'other'
 }
 
+// A name as an entry of the ZIP: composed (NFC), with no path separator, no `..` and no control
+// character, so every entry unpacks as one file beside the others.
+function entryName(name: string): string {
+  const clean = name
+    .normalize('NFC')
+    .replace(/[\u0000-\u001f\u007f/\\]/g, '-')
+    .replace(/\.{2,}/g, '-')
+  return clean || 'file'
+}
+
+const sameAs = (name: string) => name.toLowerCase()
+
+// Unique ZIP names, as case-insensitive filesystems (macOS, Windows) compare them: a file keeps its
+// own name when no earlier file or reserved name has it in any case, else it reads "name (2).ext",
+// the first number no name already takes.
+export function zipNames(names: string[], reserved: string[] = []): string[] {
+  const cleaned = names.map(entryName)
+  const taken = new Set(reserved.map(sameAs))
+  const own = cleaned.map((name) => {
+    if (taken.has(sameAs(name))) return null
+    taken.add(sameAs(name))
+    return name
+  })
+  return own.map((name, i) => {
+    if (name !== null) return name
+    const full = cleaned[i]
+    const dot = full.lastIndexOf('.')
+    const [stem, ext] = dot > 0 ? [full.slice(0, dot), full.slice(dot)] : [full, '']
+    let k = 2
+    while (taken.has(sameAs(`${stem} (${k})${ext}`))) k++
+    const numbered = `${stem} (${k})${ext}`
+    taken.add(sameAs(numbered))
+    return numbered
+  })
+}
+
+const REASON: Record<Failure, string> = {
+  signIn: 'Sign in to Barkpark again, then try Download all again.',
+  denied: 'You don’t have permission to download this file.',
+  missing: 'This file is no longer available.',
+  other: 'Barkpark refused this file.',
+  temporary: 'Could not be fetched right now. Try Download all again.',
+}
+
+function missingReport(missed: Missed[]): Uint8Array {
+  const lines = missed.map(({name, why}) => `${JSON.stringify(name)}: ${REASON[why]}`)
+  return new TextEncoder().encode(`These files from the Library are not in this ZIP:\n\n${lines.join('\n')}\n`)
+}
+
 export async function gatherLibraryFiles(files: File[], urlFor: (id: string) => string | null, progress: (done: number) => void): Promise<Result> {
-  const got: (ZipEntry | null)[] = files.map(() => null)
-  const failures: Partial<Record<Failure, number>> = {}
-  const enc = new TextEncoder()
+  const got: (Uint8Array | null)[] = files.map(() => null)
+  const why: (Failure | null)[] = files.map(() => null)
   const stop = new AbortController()
-  // 22 bytes for the ZIP end record. Track lengths reported by the server and bytes read.
-  let said = 22
-  let held = 22
+  // Bytes the servers said they would send, and bytes read and kept.
+  let said = 0
+  let held = 0
   let next = 0
   let done = 0
-  const count = (kind: Failure) => { failures[kind] = (failures[kind] ?? 0) + 1 }
+  const over = () => {
+    stop.abort()
+    throw new Error('Too large')
+  }
+  // A body read chunk by chunk, so the cap holds while it arrives. Stopping cancels every body in flight.
+  const read = async (response: Response): Promise<Uint8Array> => {
+    const reader = response.body?.getReader()
+    if (!reader) return new Uint8Array(0)
+    const cancel = () => void reader.cancel().catch(() => {})
+    stop.signal.addEventListener('abort', cancel)
+    const chunks: Uint8Array[] = []
+    let size = 0
+    try {
+      for (;;) {
+        const {done: end, value} = await reader.read()
+        if (stop.signal.aborted) throw new Error('Stopped')
+        if (end) break
+        chunks.push(value)
+        size += value.length
+        held += value.length
+        if (held > ZIP_BUDGET) over()
+      }
+    } catch (error) {
+      held -= size
+      throw error
+    } finally {
+      stop.signal.removeEventListener('abort', cancel)
+    }
+    if (chunks.length === 1) return chunks[0]
+    const bytes = new Uint8Array(size)
+    let at = 0
+    for (const chunk of chunks) {
+      bytes.set(chunk, at)
+      at += chunk.length
+    }
+    return bytes
+  }
   const worker = async () => {
     while (!stop.signal.aborted && next < files.length) {
       const i = next++
-      const {id, name} = files[i]
+      let claim = 0
       try {
-        const url = urlFor(id)
+        const url = urlFor(files[i].id)
         if (!url) {
-          count('missing')
+          why[i] = 'missing'
           continue
         }
         const response = await fetch(url, {signal: stop.signal})
         if (!response.ok) {
-          count(failure(response.status))
+          why[i] = failure(response.status)
+          void response.body?.cancel().catch(() => {})
           continue
         }
-        // A local header and a central record, each with the name.
-        const head = 76 + 2 * enc.encode(name).length
-        said += head + (Number(response.headers.get('content-length')) || 0)
-        if (said > ZIP_LIMIT) return stop.abort()
-        const bytes = new Uint8Array(await response.arrayBuffer())
-        held += head + bytes.length
-        if (held > ZIP_LIMIT) return stop.abort()
-        got[i] = {name, bytes}
+        claim = Number(response.headers.get('content-length')) || 0
+        said += claim
+        if (said > ZIP_BUDGET) over()
+        got[i] = await read(response)
       } catch {
-        if (!stop.signal.aborted) count('temporary')
+        said -= claim
+        if (!stop.signal.aborted) why[i] = 'temporary'
       } finally {
         if (!stop.signal.aborted) progress(++done)
       }
@@ -61,22 +149,43 @@ export async function gatherLibraryFiles(files: File[], urlFor: (id: string) => 
   }
   await Promise.all(Array.from({length: Math.min(AT_ONCE, files.length)}, worker))
   if (stop.signal.aborted) return {tooLarge: true}
-  return {tooLarge: false, entries: got.filter((entry): entry is ZipEntry => entry !== null), failures}
+
+  const missed: Missed[] = []
+  const kept: ZipEntry[] = []
+  files.forEach(({name}, i) => {
+    const failed = why[i]
+    const bytes = got[i]
+    if (failed) missed.push({name, why: failed})
+    else if (bytes) kept.push({name, bytes})
+  })
+  if (kept.length === 0) return {tooLarge: false, entries: [], saved: 0, missed}
+  const names = zipNames(kept.map((entry) => entry.name), missed.length ? [MISSING] : [])
+  const entries: ZipEntry[] = kept.map((entry, i) => ({name: names[i], bytes: entry.bytes}))
+  if (missed.length) entries.push({name: MISSING, bytes: missingReport(missed)})
+  return {tooLarge: false, entries, saved: kept.length, missed}
 }
 
 export const fileCount = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`
 
+// The first names, then how many more: “a.txt”, “b.txt” and 3 more.
+function someNames(names: string[]): string {
+  const shown = names.slice(0, NAMED).map((name) => `“${name}”`).join(', ')
+  return names.length > NAMED ? `${shown} and ${names.length - NAMED} more` : shown
+}
+
 export function libraryDownloadMessage(result: Result, total: number): {text: string; visible: boolean} {
-  if (result.tooLarge) return {text: 'Too large to save as one zip (over 4 GB)', visible: true}
-  const {entries, failures: {signIn, denied, missing, temporary, other}} = result
-  const saved = entries.length
+  if (result.tooLarge) return {text: 'Too large to save as one ZIP (over 32 MiB). Download fewer files at once: show only Pictures or Files, or open files one by one.', visible: true}
+  const {saved, missed} = result
   if (saved === total) return {text: `Download started for ${fileCount(saved)}.`, visible: false}
 
+  const named = (kind: Failure) => missed.filter((m) => m.why === kind).map((m) => m.name)
+  const [signIn, denied, missing, other, temporary] = (['signIn', 'denied', 'missing', 'other', 'temporary'] as const).map(named)
   const lines = [saved ? `Download started for ${saved} of ${fileCount(total)}.` : 'No files downloaded.']
-  if (signIn) lines.push(`Sign in to Barkpark again to download ${fileCount(signIn)}.`)
-  if (denied) lines.push(`You don’t have permission to download ${fileCount(denied)}.`)
-  if (missing) lines.push(`${fileCount(missing)} ${missing === 1 ? 'is' : 'are'} no longer available.`)
-  if (other) lines.push(`Barkpark refused ${fileCount(other)}.`)
-  if (temporary) lines.push(`${fileCount(temporary)} could not be fetched right now. Try Download all again.`)
+  if (signIn.length) lines.push(`Sign in to Barkpark again to download ${someNames(signIn)}.`)
+  if (denied.length) lines.push(`You don’t have permission to download ${someNames(denied)}.`)
+  if (missing.length) lines.push(`${someNames(missing)} ${missing.length === 1 ? 'is' : 'are'} no longer available.`)
+  if (other.length) lines.push(`Barkpark refused ${someNames(other)}.`)
+  if (temporary.length) lines.push(`${someNames(temporary)} could not be fetched right now. Try Download all again.`)
+  if (saved && missed.length) lines.push(`See ${MISSING} in the ZIP for details.`)
   return {text: lines.join(' '), visible: true}
 }

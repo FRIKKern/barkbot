@@ -5,6 +5,7 @@
 // Grok 1.2.3 (decision 0010): Suggested holds Create a routine only (Add to Slack is gone), and
 // Voice chat has two rows: Voice, a button reading "<voice> <speed>" that opens the Voice dialog
 // with its Speed slider, and Language.
+import {createPortal} from 'react-dom'
 import {useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent} from 'react'
 import type {Scene} from './Shell'
 import type {Bubble} from '../chat/useConversation'
@@ -66,6 +67,10 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
   const [allWork, setAllWork] = useState<Record<string, boolean>>({})
   // One archive per press, for the selected kind. The button stays focused and guards against
   // another press while fetching. Announce the start and outcome, with visual counts in between.
+  // The live region sits on the body, outside this panel: closing the panel makes it inert while the
+  // download goes on, and the outcome must still be heard. It mounts after hydration.
+  const [liveRoot, setLiveRoot] = useState<HTMLElement | null>(null)
+  useEffect(() => setLiveRoot(document.body), [])
   const savingNow = useRef(false)
   const [getting, setGetting] = useState<{bot: string; done: number; of: number} | null>(null)
   const [downloadStatus, setDownloadStatus] = useState<{bot: string; event: number; text: string; visible: boolean} | null>(null)
@@ -77,7 +82,8 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
   const downloadAll = async () => {
     if (!picture || savingNow.current || keepable.length === 0) return
     savingNow.current = true
-    const named = numberSame(keepable.map((it) => ({name: it.name.replace(/[/\\]/g, '-'), id: it.id!})))
+    // Names as the Library lists them; gatherLibraryFiles makes them safe and unique inside the ZIP.
+    const named = keepable.map((it) => ({name: it.name, id: it.id!}))
     const report = (text: string, visible = false) => {
       setDownloadStatus((prior) => ({bot: active, event: (prior?.event ?? 0) + 1, text, visible}))
     }
@@ -167,9 +173,13 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
   return (
     <aside className="details" aria-label="Conversation details" inert={!scene.panelOpen}>
       {/* Replace the message, keeping its live region, so identical results can be announced again. */}
-      <span className="sr-only library-download-status" role="status" aria-live="polite" aria-atomic="true">
-        {downloadStatus && <span key={downloadStatus.event}>{downloadStatus.text}</span>}
-      </span>
+      {liveRoot &&
+        createPortal(
+          <span className="sr-only library-download-status" role="status" aria-live="polite" aria-atomic="true">
+            {downloadStatus && <span key={downloadStatus.event}>{downloadStatus.text}</span>}
+          </span>,
+          liveRoot,
+        )}
       {resize && <PanelEdge {...resize} />}
       <header className="details-head">
         {/* Grok 1.3.0 (decision 0011, oracle-library): Library's header gains a Search button at its

@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { gatherLibraryFiles, libraryDownloadMessage } from '../app/src/chat/library-download.ts';
+import { zip } from '../app/src/chat/zip.ts';
+import { readZip } from './lib/library-zip.mjs';
 
 const filesFor = (...ids) => ids.map((id) => ({ id, name: `${id}.txt` }));
 const urlFor = (id) => `/attachments/${id}`;
+const MiB = 1024 * 1024;
+const contents = async (result) => readZip(Buffer.from(await zip(result.entries).arrayBuffer()));
 
 test('a pending attachment keeps the result pending and successes keep their Library order', async (t) => {
   const bodies = new Map();
@@ -23,7 +27,7 @@ test('a pending attachment keeps the result pending and successes keep their Lib
 
   const completed = await result;
   assert.deepEqual(progress, [1, 2]);
-  assert.deepEqual(completed.entries.map(({ name, bytes }) => [name, new TextDecoder().decode(bytes)]), [
+  assert.deepEqual((await contents(completed)).map(({ name, bytes }) => [name, bytes.toString()]), [
     ['newer.txt', 'newer'],
     ['older.txt', 'older'],
   ]);
@@ -42,10 +46,17 @@ test('a partial download distinguishes sign-in, permission, missing files and te
   const result = await gatherLibraryFiles(files, urlFor, (done) => progress.push(done));
 
   assert.deepEqual(progress, [1, 2, 3, 4, 5, 6, 7]);
-  assert.deepEqual(result.failures, { signIn: 1, denied: 1, missing: 1, temporary: 3 });
-  assert.deepEqual(result.entries.map((entry) => entry.name), ['ok.txt']);
+  const entries = await contents(result);
+  assert.deepEqual(entries.map(({ name }) => name), ['ok.txt', 'MISSING.txt']);
+  const report = entries[1].bytes.toString();
+  assert.match(report, /"401\.txt".*sign in/i);
+  assert.match(report, /"403\.txt".*permission/i);
+  assert.match(report, /"404\.txt".*no longer available/i);
+  for (const name of ['429.txt', '503.txt', 'offline.txt']) {
+    assert.ok(report.split('\n').some((line) => line.includes(`"${name}"`) && /try.*again/i.test(line)), report);
+  }
   assert.deepEqual(libraryDownloadMessage(result, files.length), {
-    text: 'Download started for 1 of 7 files. Sign in to Barkpark again to download 1 file. You don’t have permission to download 1 file. 1 file is no longer available. 3 files could not be fetched right now. Try Download all again.',
+    text: 'Download started for 1 of 7 files. Sign in to Barkpark again to download “401.txt”. You don’t have permission to download “403.txt”. “404.txt” is no longer available. “429.txt”, “503.txt” and 1 more could not be fetched right now. Try Download all again. See MISSING.txt in the ZIP for details.',
     visible: true,
   });
 });
@@ -57,7 +68,72 @@ test('permanent failures alone do not suggest retrying or produce a ZIP to save'
 
   assert.deepEqual(result.entries, []);
   assert.deepEqual(libraryDownloadMessage(result, files.length), {
-    text: 'No files downloaded. Sign in to Barkpark again to download 1 file. You don’t have permission to download 1 file. 2 files are no longer available. Barkpark refused 1 file.',
+    text: 'No files downloaded. Sign in to Barkpark again to download “401.txt”. You don’t have permission to download “403.txt”. “404.txt”, “no-url.txt” are no longer available. Barkpark refused “415.txt”.',
     visible: true,
   });
+});
+
+test('ZIP names remain distinct on a case-insensitive filesystem and stay inside the archive root', async (t) => {
+  const names = ['Report.txt', 'report.txt', 'report (2).txt', '../foo\\bar\x00.txt', 'é.txt', 'e\u0301.TXT', 'missing.TXT'];
+  t.mock.method(globalThis, 'fetch', async (url) => url.endsWith('/gone') ? new Response(null, { status: 404 }) : new Response(url));
+  const files = [...names.map((name, i) => ({ id: String(i), name })), ...filesFor('gone')];
+  const result = await gatherLibraryFiles(files, urlFor, () => {});
+  const entries = await contents(result);
+
+  assert.deepEqual(entries.map(({ name }) => name), [
+    'Report.txt', 'report (3).txt', 'report (2).txt', '--foo-bar-.txt', 'é.txt', 'é (2).TXT', 'missing (2).TXT', 'MISSING.txt',
+  ]);
+  assert.deepEqual(entries.slice(0, -1).map(({ bytes }) => bytes.toString()), names.map((_, i) => urlFor(i)));
+
+  const full = await gatherLibraryFiles([{ id: '0', name: 'MISSING.txt' }], urlFor, () => {});
+  assert.deepEqual((await contents(full)).map(({ name }) => name), ['MISSING.txt']);
+});
+
+function chunkedResponse({ count, bytes = MiB, value = 0, onChunk = () => {}, onCancel = () => {}, fail = false }) {
+  return new Response(new ReadableStream({
+    pull(controller) {
+      if (count-- === 0) {
+        if (fail) controller.error(new Error('Connection lost mid-body'));
+        else controller.close();
+        return;
+      }
+      onChunk(bytes);
+      controller.enqueue(new Uint8Array(bytes).fill(value));
+    },
+    cancel: onCancel,
+  }, { highWaterMark: 0 }));
+}
+
+test('the 32 MiB cap cancels real chunked bodies before fully reading an oversized batch', async (t) => {
+  let produced = 0;
+  let cancelled = 0;
+  t.mock.method(globalThis, 'fetch', async () => chunkedResponse({
+    count: 20,
+    onChunk: (bytes) => { produced += bytes; },
+    onCancel: () => { cancelled++; },
+  }));
+
+  const result = await gatherLibraryFiles(filesFor('large-a', 'large-b'), urlFor, () => {});
+  assert.equal(result.tooLarge, true);
+  assert.match(libraryDownloadMessage(result, 2).text, /32 MiB.*fewer files/i);
+  assert.ok(produced > 32 * MiB && produced <= 34 * MiB, `pulled ${produced / MiB} MiB`);
+  assert.equal(cancelled, 2);
+});
+
+test('bytes from an interrupted body give their budget back to the next file', async (t) => {
+  let resume;
+  const mayReadSecond = new Promise((resolve) => { resume = resolve; });
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    if (url.endsWith('/interrupted')) return chunkedResponse({ count: 20, fail: true });
+    await mayReadSecond;
+    return chunkedResponse({ count: 20, value: 42 });
+  });
+
+  const result = await gatherLibraryFiles(filesFor('interrupted', 'kept'), urlFor, resume);
+  assert.equal(result.tooLarge, false);
+  const [kept, report] = await contents(result);
+  assert.equal(kept.name, 'kept.txt');
+  assert.equal(kept.bytes.length, 20 * MiB);
+  assert.ok(kept.bytes.every((byte) => byte === 42));
+  assert.match(report.bytes.toString(), /"interrupted\.txt".*try.*again/i);
 });

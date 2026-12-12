@@ -27,6 +27,8 @@ export async function libraryZipFocus({ check, precondition, ev, open, base, unt
       progress: progress?.textContent ?? null,
       note: note?.textContent ?? null,
       sameRegion: status === window.__libraryStatus,
+      accessibleRegion: !!status && !status.closest('aside.details, [inert], [hidden], [aria-hidden=true]'),
+      panelInert: document.querySelector('aside.details')?.inert,
       regions: document.querySelectorAll('.library-download-status[role=status][aria-live=polite][aria-atomic=true]').length,
       duplicateRegions: Number(progress?.matches('[role=status], [aria-live]') ?? false) + Number(note?.matches('[role=status], [aria-live]') ?? false),
       announcements: window.__libraryAnnouncements ?? [],
@@ -106,7 +108,7 @@ export async function libraryZipFocus({ check, precondition, ev, open, base, unt
   check('one empty, polite live region is already mounted before the press', ready.regions === 1 && ready.status === '', ready);
 
   const started = 'Preparing download for 2 files.';
-  const partial = 'Download started for 1 of 2 files. 1 file could not be fetched right now. Try Download all again.';
+  const partial = 'Download started for 1 of 2 files. “second.png” could not be fetched right now. Try Download all again. See MISSING.txt in the ZIP for details.';
   const complete = 'Download started for 2 files.';
   for (const [i, http] of [429, 503, 200].entries()) {
     await key('Enter');
@@ -139,6 +141,20 @@ export async function libraryZipFocus({ check, precondition, ev, open, base, unt
         { pendingContrast, failedContrast });
     }
   }
+
+  await key('Enter');
+  await until(async () => (await look()).reads === 8, 10000, 'the fourth pair of held fetches').catch(() => {});
+  await ev(() => document.querySelector('aside.details button[aria-label="Close"]')?.click());
+  const closed = await look();
+  await ev(() => window.__libraryHeld.splice(0).forEach((release, i) => release(i === 0 ? 503 : 200)));
+  await until(async () => !(await look()).busy, 10000, 'the download to finish with the panel closed').catch(() => {});
+  const finishedClosed = await look();
+  check('closing the panel during a download leaves the live region accessible and announces the partial result',
+    closed.panelInert && closed.busy && closed.sameRegion && closed.accessibleRegion && closed.status === started
+      && finishedClosed.panelInert && finishedClosed.sameRegion && finishedClosed.accessibleRegion
+      && finishedClosed.status === partial && finishedClosed.saved === 4
+      && JSON.stringify(finishedClosed.announcements.slice(-2)) === JSON.stringify([started, partial]),
+    { closed, finishedClosed });
 
   stub.rows = [];
   for (const p of ids) stub.pictures.delete(`${session}/${p}`);

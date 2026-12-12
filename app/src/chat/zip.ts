@@ -2,8 +2,8 @@
 // CRC-32, and a central directory at the end that names every entry. Names are written as UTF-8
 // (general purpose flag 11), so any name the Library shows survives. Library's Download all uses it
 // (Details.tsx); pictures and most files are compressed already, and storing keeps this small and
-// free of any dependency. No zip here reaches 4 GB (Download all stops short of it), so no zip64
-// record is written.
+// free of any dependency. No zip here reaches 4 GB (Download all stops at 32 MiB,
+// library-download.ts), so no zip64 record is written.
 
 const TABLE = (() => {
   const t = new Uint32Array(256)
