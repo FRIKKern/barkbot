@@ -392,7 +392,20 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
                         screen in it, only a 16 glyph at its centre (oracle-edit-avatar: i 971.5,384.5);
                         Asleep shows the screen (task-eb971645686aa637). The glyph is our own. */}
                     <span className="thumb">
-                      {scene.computer === 'Unreachable' ? <Icon d="M3 3l10 10M5.5 5.5A4 4 0 0 0 8 12.5M10.5 10.5A4 4 0 0 0 8 3.5" /> : <Face size={20} />}
+                      {scene.computer === 'Unreachable' ? (
+                        <Icon d="M3 3l10 10M5.5 5.5A4 4 0 0 0 8 12.5M10.5 10.5A4 4 0 0 0 8 3.5" />
+                      ) : scene.computer === 'Asleep' ? (
+                        // Asleep, the face breathes and three z's rise from its top right, as in every
+                        // 1.3.0 capture of the card (details.css .sleeper; scripts/lib/computer-zzz.mjs).
+                        <span className="sleeper" aria-hidden="true">
+                          <span className="sleeper-face"><Face size={20} /></span>
+                          <span className="sleeper-z z1" />
+                          <span className="sleeper-z z2" />
+                          <span className="sleeper-z z3" />
+                        </span>
+                      ) : (
+                        <Face size={20} />
+                      )}
                     </span>
                   </button>
                 </li>

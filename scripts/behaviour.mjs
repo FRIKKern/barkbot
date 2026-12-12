@@ -25,6 +25,7 @@ import { queueProbe } from './lib/queue-probe.mjs';
 import { overlayKeys } from './lib/overlay-keys.mjs';
 import { dialogButtons } from './lib/dialog-buttons.mjs';
 import { panelCurve } from './lib/panel-curve.mjs';
+import { computerZzz } from './lib/computer-zzz.mjs';
 import { panelStill } from './lib/panel-still.mjs';
 import { cmdHints, cmdHintsTen } from './lib/cmd-hints.mjs';
 import { cmdSwitch } from './lib/cmd-switch.mjs';
@@ -1044,6 +1045,10 @@ if (want('panel-curve')) await retry(() => panelCurve({ check, precondition, ev,
 // ── With reduced motion asked for, the panel opens and closes at once (details.css's reduce block) ──
 console.log('Behaviour · with reduced motion the details panel opens and closes at once');
 if (want('panel-still')) await retry(() => panelStill({ check, precondition, ev, open, base, until, page }));
+
+// ── The Computer card asleep: the face breathes and three z's rise, as the turn traces recorded (lib/computer-zzz.mjs, F4) ──
+console.log("Behaviour · the Computer card asleep breathes and its z's rise (traces' sand-12vywve-B and sand-6fenen-B); still under reduced motion");
+if (want('computer-zzz')) await retry(() => computerZzz({ check, precondition, ev, open, base, until, wait, page }));
 
 // ── The rail's command-key hints (traces/2026-11-09-cmd-hints.json, task-22996e1edb3434d3) ──
 console.log("Behaviour · the rail's command-key hints (traces/2026-11-09-cmd-hints.json)");
