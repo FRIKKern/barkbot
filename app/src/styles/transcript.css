@@ -87,15 +87,19 @@
 @media print { .bubble-text pre { --tok-kw: rgb(102 51 170); --tok-str: rgb(30 110 45); --tok-num: rgb(160 80 0); --tok-com: rgb(17 17 17 / 0.6); } }
 /* A wide code block takes the keyboard focus to scroll (Transcript.tsx CodeBlock): a visible ring when it has it. */
 .bubble-text pre:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }
-/* A code block's Copy button: top right, hidden until the block is hovered or holds focus (Transcript.tsx CodeBlock). */
-.bubble-text .code-box { position: relative; }
-.bubble-text .code-copy { position: absolute; top: 4px; right: 4px; padding: 2px 8px; border: 0; border-radius: 6px; font: inherit; font-size: 12px; line-height: 18px; color: var(--ink-66); background: rgb(245 245 245 / 0.08); cursor: pointer; opacity: 0; }
-.bubble-text .code-box:is(:hover, :focus-within) .code-copy { opacity: 1; }
-/* Where nothing hovers (a phone, an iPad, a touch-only laptop) Copy shows at all times, so a tap finds it. */
-@media (hover: none) { .bubble-text .code-copy { opacity: 1; } }
-/* A fence's language word: a muted caption at the top left, opposite Copy; the code starts under it. */
-.bubble-text .code-lang { position: absolute; top: 6px; left: 10px; font-size: 11px; line-height: 14px; color: var(--ink-66); opacity: 0.7; pointer-events: none; user-select: none; }
-.bubble-text .code-box[data-lang] pre { padding-top: 24px; }
+/* Keep Copy and its feedback above the code, including for fences with no language. */
+.bubble-text .code-box { background: var(--wash-04); border-radius: 8px; }
+.bubble-text .code-box pre { background: none; }
+.bubble-text .code-toolbar { display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border-radius: 8px 8px 0 0; background: var(--bg-raised); }
+.bubble-text .code-lang { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 14px; user-select: none; }
+.bubble-text .code-status { min-width: 0; margin-inline-start: auto; font-size: 12px; line-height: 16px; user-select: none; }
+.bubble-text .code-copy { flex: none; min-height: 24px; padding: 2px 8px; border: 1px solid currentColor; border-radius: 6px; font: inherit; font-size: 12px; line-height: 18px; color: var(--ink); background: var(--wash-08); cursor: pointer; opacity: 0; pointer-events: none; }
+.bubble-text .code-copy:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.bubble-text .code-box:is(:hover, :focus-within) .code-copy { opacity: 1; pointer-events: auto; }
+@media (hover: none) { .bubble-text .code-copy { opacity: 1; pointer-events: auto; } }
+@media print {
+  .bubble-text .code-copy, .bubble-text .code-status, .bubble-text .code-box:not([data-lang]) .code-toolbar { display: none; }
+}
 /* A message's Copy (and a reply's Quote), live page only (MessageActions.tsx): over the bubble's lower edge,
    out of the flow so no row moves, hidden and unpressable until the row is hovered or holds the focus
    (a tap focuses it on a touch screen). */
