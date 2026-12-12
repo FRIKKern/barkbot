@@ -244,6 +244,7 @@ import { findAcross } from './lib/find-across.mjs';
 import { findModal } from './lib/find-modal.mjs';
 import { messageKeys } from './lib/message-keys.mjs';
 import { copyCode } from './lib/copy-code.mjs';
+import { codeCopyStatus } from './lib/code-copy-status.mjs';
 import { tableKeys } from './lib/table-keys.mjs';
 import { codeColours } from './lib/code-colours.mjs';
 import { touchCopy } from './lib/touch-copy.mjs';
@@ -356,6 +357,7 @@ import { turnsWhole } from './lib/turns-whole.mjs';
 import { turnsToolNames } from './lib/turns-tool-names.mjs';
 import { turnsWorking } from './lib/turns-working.mjs';
 import { streamReopen } from './lib/stream-reopen.mjs';
+import { streamListenAgain } from './lib/stream-listen-again.mjs';
 import { streamReconnecting } from './lib/stream-reconnecting.mjs';
 import { reconnectMidReply } from './lib/reconnect-mid-reply.mjs';
 import { sendOrder } from './lib/send-order.mjs';
@@ -2366,6 +2368,8 @@ else {
 
   // A refused conversation stream opens again (lib/stream-reopen.mjs).
   if (want('stream-reopen')) await retry(() => streamReopen({ check, stub, ev, open, base, until, wait, page, key }));
+  // A stream that gave up opens again from its line's Listen again, no reload (lib/stream-listen-again.mjs).
+  if (want('stream-listen-again')) await retry(() => streamListenAgain({ check, stub, ev, open, base, until, wait, key }));
   // A stream down longer than 2 s says Reconnecting, and the line goes on the next open (lib/stream-reconnecting.mjs).
   if (want('stream-reconnecting')) await retry(() => streamReconnecting({ check, stub, ev, open, base, wait }));
   // A conversation stream answered 200 with JSON reaches the browser as 502 and opens again (lib/stream-not-events.mjs).
@@ -2676,6 +2680,7 @@ else {
   if (want('find-modal')) await retry(() => findModal({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION }));
   if (want('message-keys')) await retry(() => messageKeys({ check, precondition, ev, open, base, until, stub, page }));
   if (want('copy-code')) await retry(() => copyCode({ check, precondition, ev, open, base, until, stub, key }));
+  if (want('code-copy-status')) await retry(() => codeCopyStatus({ check, precondition, ev, open, base, until, stub }));
   // A wide reply table: Tab reaches its box and ArrowRight scrolls it; a narrow one stays out of the tab order (table-keys.mjs).
   if (want('table-keys')) await retry(() => tableKeys({ check, precondition, ev, open, base, until, wait, key, stub, page }));
   if (want('code-colours')) await retry(() => codeColours({ check, precondition, ev, open, base, until, stub }));
