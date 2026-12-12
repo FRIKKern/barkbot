@@ -890,8 +890,11 @@ const hydrated = (what) => until(() => ev(() => { const a = document.querySelect
 // page can scroll that far there, Rail.tsx) left every later open of it 40 pt up, retries too: panel-curve
 // pressed Close above the window and cmd-hints read its hints 40 high (train #1008, w1). The state is
 // dropped first, so the open is a new entry with a new key and nothing to put back; reloadPage() keeps it.
+// It is dropped with History's own replaceState, never window.history.replaceState: @tanstack/history wraps that
+// one and tells the router, which then runs the page's loaders once more on the page being left, so every bot
+// read and write of the load came twice (train #1008: 100 record reads for 50, 16 in flight for 8, two PUTs).
 async function open(url) {
-  await ev(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.draft.') || k.startsWith('barkbot.waiting.') || k.startsWith('barkbot.sent.') || k.startsWith('barkbot.seen.') || k.startsWith('barkbot.librarySeen.') || k.startsWith('barkbot.botSeen.')) localStorage.removeItem(k); } catch {} try { indexedDB.deleteDatabase('barkbot-waiting'); } catch {} try { sessionStorage.removeItem('barkbot.away'); } catch {} try { history.replaceState(null, ''); } catch {} }).catch(() => {});
+  await ev(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.draft.') || k.startsWith('barkbot.waiting.') || k.startsWith('barkbot.sent.') || k.startsWith('barkbot.seen.') || k.startsWith('barkbot.librarySeen.') || k.startsWith('barkbot.botSeen.')) localStorage.removeItem(k); } catch {} try { indexedDB.deleteDatabase('barkbot-waiting'); } catch {} try { sessionStorage.removeItem('barkbot.away'); } catch {} try { History.prototype.replaceState.call(history, null, ''); } catch {} }).catch(() => {});
   await page.send('Page.navigate', { url });
   await hydrated(url);
   await wait(500);
