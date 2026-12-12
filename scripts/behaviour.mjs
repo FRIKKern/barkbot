@@ -244,6 +244,7 @@ import { findAcross } from './lib/find-across.mjs';
 import { findModal } from './lib/find-modal.mjs';
 import { messageKeys } from './lib/message-keys.mjs';
 import { copyCode } from './lib/copy-code.mjs';
+import { codeCopyStatus } from './lib/code-copy-status.mjs';
 import { tableKeys } from './lib/table-keys.mjs';
 import { codeColours } from './lib/code-colours.mjs';
 import { touchCopy } from './lib/touch-copy.mjs';
@@ -2672,6 +2673,7 @@ else {
   if (want('find-modal')) await retry(() => findModal({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION }));
   if (want('message-keys')) await retry(() => messageKeys({ check, precondition, ev, open, base, until, stub, page }));
   if (want('copy-code')) await retry(() => copyCode({ check, precondition, ev, open, base, until, stub, key }));
+  if (want('code-copy-status')) await retry(() => codeCopyStatus({ check, precondition, ev, open, base, until, stub }));
   // A wide reply table: Tab reaches its box and ArrowRight scrolls it; a narrow one stays out of the tab order (table-keys.mjs).
   if (want('table-keys')) await retry(() => tableKeys({ check, precondition, ev, open, base, until, wait, key, stub, page }));
   if (want('code-colours')) await retry(() => codeColours({ check, precondition, ev, open, base, until, stub }));

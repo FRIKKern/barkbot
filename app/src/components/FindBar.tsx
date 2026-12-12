@@ -16,9 +16,9 @@ import {centerInTranscript} from './reveal'
 import {takeEscape} from './takeEscape'
 
 // Where a match may be: a bubble's text and an answered card, never a button's label or the
-// screen reader's speaker name.
+// screen reader's speaker name or a copy status.
 const AREAS = '.transcript .bubble-text, .transcript .qcard'
-const SKIP = 'button, .sr-only'
+const SKIP = 'button, .sr-only, .code-status'
 const AREA = '.bubble-text, .qcard'
 
 // A change find could see: inside a bubble's text or a card, or one that adds or takes away one.
