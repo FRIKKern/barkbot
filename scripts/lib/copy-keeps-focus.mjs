@@ -4,6 +4,7 @@
 // its status reads Copied, or Could not copy when the copy command refuses too. The rail tile menu's
 // Copy link to this bot (TileMenu.tsx) leaves the focus on the tile and says Copied. Before, the focus fell to the
 // page and a refused code copy said nothing. Control: with the clipboard API both copy and say Copied.
+// A clipboard that answers late, after the focus moved to Prompt, leaves the focus in Prompt (before: useCopy pulled it back to Copy).
 // Run on the live page with `first` open (its `session`) and `second` on the rail (behaviour.mjs, after tile-menu).
 const TILES = '.rail-main .rail-tile, .rail-list .rail-tile';
 const COPY = '.bubble[data-role="assistant"] button[aria-label="Copy code"]';
@@ -113,6 +114,36 @@ export async function copyKeepsFocus({ check, precondition, ev, open, base, unti
   const api = await link('ok');
   check(`control: with the clipboard API, Copy link to this bot puts ${second.name}'s address on the clipboard (not through the copy command), says Copied and leaves the focus on the tile`,
     JSON.stringify(api.copied) === JSON.stringify([want]) && api.exec.length === 0 && api.said.includes('Copied') && api.tile === second.name, { api, want });
+
+  // A late clipboard: writeText waits until the test lets it go, then refuses, so the copy command copies. In
+  // between the focus moves to Prompt, as a Tab or a click would; when the answer comes it stays there.
+  await ev(() => {
+    window.__copied = [];
+    window.__exec = [];
+    window.__refuse = undefined;
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: () => new Promise((_, no) => { window.__refuse = () => no(new DOMException('Document is not focused.', 'NotAllowedError')); }) },
+    });
+    document.execCommand = (cmd) => {
+      if (cmd !== 'copy') return false;
+      window.__exec.push([...document.querySelectorAll('body > textarea[readonly]')].pop()?.value ?? null);
+      return true;
+    };
+  });
+  await ev((c) => document.querySelector(c)?.focus(), COPY);
+  await key('Enter');
+  await until(() => ev(() => typeof window.__refuse === 'function'), 3000, 'the clipboard asked').catch(() => {});
+  const asked = await ev(() => typeof window.__refuse === 'function' && document.querySelector('.prompt') !== null);
+  precondition('the code block\'s Copy asked the slow clipboard, and Prompt is on the page', asked, {});
+  await ev(() => document.querySelector('.prompt')?.focus());
+  await ev(() => window.__refuse?.());
+  await until(async () => (await read()).word === 'Copied', 3000, 'Copied').catch(() => {});
+  await wait(100);
+  const late = { ...(await read()), inPrompt: await ev(() => document.activeElement?.matches('.prompt') ?? false) };
+  check("a clipboard that refuses late, after the focus moved to Prompt: the copy command copies the code, Copy's status reads Copied, and the focus stays in Prompt (before: it was pulled back to Copy)",
+    JSON.stringify(late.exec) === JSON.stringify([CODE]) && late.word === 'Copied' && late.inPrompt && !late.onCopy && late.left === 0, late);
+  await ev(() => { delete window.__refuse; });
 
   await ev(() => document.activeElement?.blur?.());
   stub.rowsBy.set(first.session, rows);

@@ -112,32 +112,8 @@ export function shareHtml(bubbles: Bubble[], bot: string): string {
     .join('')
 }
 
-// Puts text on the clipboard and answers whether it got there. Given an HTML form too, and where the
-// browser has ClipboardItem, both go as one item (a rich editor pastes the HTML, a plain field the text). Where the page has no clipboard API
-// (BarkBot over plain http from another computer) or it refuses, a hidden textarea and the old copy
-// command, as a code block's Copy does (components/Transcript.tsx).
-export async function copyText(text: string, html?: string): Promise<boolean> {
-  try {
-    if (html && typeof ClipboardItem !== 'undefined' && typeof navigator.clipboard?.write === 'function')
-      await navigator.clipboard.write([new ClipboardItem({'text/plain': new Blob([text], {type: 'text/plain'}), 'text/html': new Blob([html], {type: 'text/html'})})])
-    else await navigator.clipboard.writeText(text)
-    return true
-  } catch {
-    const area = document.createElement('textarea')
-    area.value = text
-    area.setAttribute('readonly', '')
-    area.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none'
-    document.body.append(area)
-    area.select()
-    try {
-      return document.execCommand('copy')
-    } catch {
-      return false
-    } finally {
-      area.remove()
-    }
-  }
-}
+// Copy to the clipboard, with the copy command's fallback (it hands the focus back itself): chat/copy-text.ts.
+export {copyText} from './copy-text'
 
 // The system share sheet (Messages, Mail, Notes), where a phone or tablet offers one: the browser has
 // navigator.share and the main pointer is coarse. Answers 'shared', 'cancelled' (the person closed the
