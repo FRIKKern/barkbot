@@ -199,6 +199,12 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   }, [])
   // The Voice chat card's values as the person picked them (a pick in its picker changes the row).
   const [voice, setVoice] = useState(start.voice)
+  // The card the page shows, when it changes: a pick whose save failed comes back as the last kept
+  // card, and a Try again as the pick (chat/voice-again.ts), so the row follows the page.
+  const given = start.voice
+  useEffect(() => {
+    if (given) setVoice(given)
+  }, [given?.voice, given?.speed, given?.language])
   const [picked, setPicked] = useState<string | undefined>(undefined)
   // The overlay that is up, whether the scene holds it or a click opened it (Overlay's
   // onOpenChange), so its trigger in the panel shows open (Pick's aria-expanded, the pencil).

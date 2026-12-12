@@ -4,7 +4,8 @@
 // Control first: both cards read Helix 1.0x. Then Eve at 1.5x is picked on the first bot: its
 // writes go to its own barkbot.voice.<id> and the account default only, and with the default
 // cleared a reload reads Eve 1.5x and the second bot still Helix 1.0x (voice-default.mjs holds the
-// default). Last, a pick whose save fails stays on the card and the page says it was not kept.
+// default). Last, a pick whose save fails puts the card back to the kept Helix 1.0x, the line names
+// both cards, and its Try again saves the same pick once more (chat/voice-again.ts).
 export async function voiceKept({ check, precondition, ev, open, base, until, wait, page, stub, first, second }) {
   const keyOf = (b) => `barkbot.voice.${b.id}`;
   const DEFAULT = 'barkbot.voice.default';
@@ -66,8 +67,17 @@ export async function voiceKept({ check, precondition, ev, open, base, until, wa
   await pickEve();
   await close();
   await until(() => ev(() => /not saved/.test(document.querySelector('.chat-error')?.textContent ?? '')), 5000, 'the not-kept line').catch(() => {});
-  const failed = { card: await card(), line: await ev(() => document.querySelector('.chat-error')?.textContent ?? null) };
-  check('a pick whose save fails stays on the card and the page says it was not kept', failed.card === 'Eve 1.0x' && /not saved/.test(failed.line ?? ''), failed);
+  const line = () => ev(() => document.querySelector('.chat-error')?.textContent ?? null);
+  const failed = { card: await card(), line: await line(), again: await ev(() => !!document.querySelector('.chat-error button.voice-again')) };
+  check("a pick whose save fails puts the card back to Helix 1.0x, and the line says '“Eve 1.0x, Auto-detect” was not saved, so the card is back to Helix 1.0x, Auto-detect' with Try again",
+    failed.card === 'Helix 1.0x' && /“Eve 1\.0x, Auto-detect” was not saved, so the card is back to Helix 1\.0x, Auto-detect/.test(failed.line ?? '') && failed.again, failed);
   stub.fail.delete(`PATCH ${keyOf(second)}`);
+  // Try again saves the same pick once more: no new pick in the dialog.
+  await ev(() => document.querySelector('.chat-error button.voice-again')?.click());
+  await until(() => stub.prefs.get(keyOf(second))?.voice === 'Eve', 5000, 'the Try again save').catch(() => {});
+  await wait(300);
+  const again = { card: await card(), line: await line(), kept: stub.prefs.get(keyOf(second)) };
+  check('Try again on that line saves Eve 1.0x for the bot: the card reads it again and the line goes',
+    again.card === 'Eve 1.0x' && !/not saved/.test(again.line ?? '') && again.kept?.voice === 'Eve' && again.kept?.speed === 1, again);
   stub.prefs.delete(keyOf(first)); stub.prefs.delete(keyOf(second)); stub.prefs.delete(DEFAULT);
 }

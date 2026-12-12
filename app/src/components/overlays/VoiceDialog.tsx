@@ -76,6 +76,10 @@ type Props = {
 export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, onPick, onSpeed}: Props) {
   const [voice, setVoice] = useState(picked)
   const [speed, setSpeed] = useState(startSpeed)
+  // A pick whose save failed puts the card back while the dialog is open (chat/voice-again.ts): the
+  // picked voice and the slider follow the card, so the dialog never shows a pick that was not kept.
+  useEffect(() => setVoice(picked), [picked])
+  useEffect(() => setSpeed(startSpeed), [startSpeed])
   const grid = useRef<HTMLDivElement>(null)
   // Its foot 4 above the Voice row's button wherever that row is now (after Hide on Suggested too).
   const root = useRowFoot<HTMLDivElement>('[data-picker=voice-picker]', true)
