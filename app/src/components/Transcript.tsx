@@ -13,6 +13,7 @@ import {QuoteSelection} from './QuoteSelection'
 import {keep, keptAt, keyOf, rowOf, topOf, type Kept} from '../chat/scroll-kept'
 import {firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../chat/seen'
 import {cancelCentering, onReveal, showRow} from './reveal'
+import {useLocalDay} from './useLocalDay'
 
 /** A message as lengths only (O2): what a gate scene holds (gate/transcripts.ts). */
 export type SceneBubble = {role: 'user' | 'assistant'; paras: {len: number; height?: number; marks?: {tag: 'strong' | 'code'; len: number}[]}[]}
@@ -566,25 +567,8 @@ export function Transcript({bot, startedAt, bubbles: all, working, error, pictur
   }, [bubbles, live, place])
   // The day words of the time rows (timeOf) read the clock at render: a page left open past midnight
   // draws them again then ("Today" turns "Yesterday"), and when its tab comes back, since a sleeping
-  // computer's timer fires late. The state is the local day, so a same-day return draws nothing.
-  const [day, setDay] = useState(() => new Date().toDateString())
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const redraw = () => {
-      const now = new Date()
-      setDay(now.toDateString())
-      clearTimeout(timer)
-      const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
-      timer = setTimeout(redraw, next.getTime() - now.getTime() + 1000)
-    }
-    const back = () => document.visibilityState === 'visible' && redraw()
-    redraw()
-    document.addEventListener('visibilitychange', back)
-    return () => {
-      clearTimeout(timer)
-      document.removeEventListener('visibilitychange', back)
-    }
-  }, [])
+  // computer's timer fires late. The state is the local day, so a same-day return draws nothing (useLocalDay).
+  const day = useLocalDay()
   useEffect(() => {
     if (!live || !place) return
     const shown = () => {
