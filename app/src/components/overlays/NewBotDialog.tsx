@@ -6,11 +6,14 @@
 // dialog closes once the bot is made. In a gate scene there is no onCreate, and Create does nothing.
 // First message (ours; a gate scene has none, as it cannot create): words Create sends to the new bot
 // as it opens, as if typed in its Prompt. Two lines, growing to four; Command+Enter there is Create.
+// What was typed and picked is a half-made bot (chat/new-bot-draft.ts): the next open, and on the live
+// page a reload, carries on from it; a Create that lands clears it.
 import {useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
 import {colours, shapes, shapeRows} from './data'
 import {blankName, fit} from '../parts'
 import {CREATE_UNSURE, CreateRetry} from '../../chat/create-unsure'
+import {BLANK, doubtDraft, keepDraft, madeDraft, openDraft, setDraft} from '../../chat/new-bot-draft'
 import type {CreateBot} from '.'
 
 export function Shape({name, size}: {name: string; size: number}) {
@@ -21,16 +24,11 @@ export function Shape({name, size}: {name: string; size: number}) {
   )
 }
 
-// A half-made bot: what was typed and picked before Cancel, Close or Escape, kept for the page's
-// life so the next open carries on; a Create that lands clears it. Each keep holds the name and
-// looks, so a draft keeps the looks it opened on as well as those picked; `first` is the First message.
-const BLANK = {name: '', shape: 'hex', colour: 'Blue', first: ''}
-let draft = BLANK
-
-// A Bot template's pick (Connect apps): the draft becomes its name and First message, on looks no bot
-// has, so Create new Bot opens filled in; nothing is made until Create.
+// A Bot template's pick (Connect apps): the half-made bot becomes its name and First message, on looks
+// no bot has, so Create new Bot opens filled in; nothing is made until Create. Each keep holds the name
+// and looks, so a draft keeps the looks it opened on as well as those picked; `first` is the First message.
 export function startFrom(t: {name: string; first: string}, looks: {shape?: string; colour?: string}[] = []) {
-  draft = {...freshLooks(looks), name: t.name, first: t.first}
+  setDraft({...freshLooks(looks), name: t.name, first: t.first})
 }
 
 // The looks a fresh dialog opens on, so a new bot is told apart from the rail at a glance: hex and
@@ -53,11 +51,13 @@ export function freshLooks(looks: {shape?: string; colour?: string}[]): {shape: 
 // word for it ('Unreachable' while the page's check cannot reach it). A quiet line above Create names
 // it, and says when it is unreachable now; Create stays on. A gate scene has neither, and no line.
 export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], computerName, computer}: {onClose?: () => void; onCreate?: CreateBot; pick?: {shape: string; colour: string}; names?: string[]; looks?: {shape?: string; colour?: string}[]; computerName?: string | null; computer?: string}) {
+  // The live page (it can Create) keeps the half-made bot in the browser too; a gate scene never does.
+  const live = !!onCreate
+  const [draft] = useState(() => openDraft(live))
   const [name, setName] = useState(draft.name)
   const [first, setFirst] = useState(draft.first)
   const typed = name.trim().toLowerCase()
   const same = typed ? names.find((n) => n.trim().toLowerCase() === typed) : undefined
-  const keep = (d: Partial<typeof draft>) => (draft = {...draft, ...d})
   const [creating, setCreating] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
   // Barkpark did not say whether the bot was made: the line says so as it is, and Create stays off
@@ -66,13 +66,14 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
   // A record write that got no answer may have saved the bot: its id, kept while this dialog is open
   // so every later Create finishes that same bot and never leaves its record off the list.
   const [retry, setRetry] = useState<string | undefined>()
+  const keep = (d: Parameters<typeof keepDraft>[0]) => keepDraft(d, {live, unsure: unsure || !!retry})
   const create = async () => {
     if (!onCreate || creating || unsure || blankName(name)) return
     setCreating(true)
     setFailed(null)
     try {
       await onCreate({name: name.trim(), shape, colour, ...(retry && {retry}), ...(first.trim() && {first})})
-      draft = BLANK
+      madeDraft()
       onClose?.()
     } catch (e) {
       // A TypeError is the page's own call to its server lost (fetch rejects, "Failed to fetch"): the
@@ -81,6 +82,8 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
       const lost = e instanceof TypeError || why.includes(CREATE_UNSURE)
       if (e instanceof CreateRetry) setRetry(e.retry)
       if (lost) setUnsure(true)
+      // The bot may be made: a reload must not offer to make it again.
+      if (lost || e instanceof CreateRetry) doubtDraft()
       setFailed(e instanceof CreateRetry ? why : lost ? CREATE_UNSURE : `The bot was not made: ${why}`)
       setCreating(false)
     }

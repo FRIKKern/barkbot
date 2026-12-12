@@ -1,0 +1,81 @@
+// Create new Bot's half-made bot: the name, looks and First message typed or picked before Cancel,
+// Close or Escape. The page keeps its own (so the next open carries on), and the live dialog also keeps
+// it in this browser (localStorage barkbot.draft.:new-bot), so a reload or a restart finds it again.
+// Before, a reload lost it, First message and all. The key sits beside Prompt's unsent words
+// (drafts.ts, barkbot.draft.<bot id>); a bot id never starts with a colon.
+// - The page's own draft wins over the kept one, so a tab left open never loses what it holds to a
+//   draft typed later in another tab. A Create that lands forgets the kept one only if it is the bot
+//   just made, so another tab's newer draft stays.
+// - While a Create's outcome is unknown (no answer: the bot may be made), nothing is kept in the
+//   browser. A reload then opens empty, as before, and never offers to make that bot a second time.
+// - Blocked storage keeps it for the page's life only, as before. A gate scene (no Create) reads and
+//   writes the page's own draft only, so a capture never shows words typed on the live page.
+
+export type NewBotDraft = {name: string; shape: string; colour: string; first: string}
+
+export const NEW_BOT_KEY = 'barkbot.draft.:new-bot'
+export const BLANK: NewBotDraft = Object.freeze({name: '', shape: 'hex', colour: 'Blue', first: ''})
+
+let mine: NewBotDraft = BLANK
+
+// Nothing worth a reload: no name and no First message (looks alone are picked again in a moment).
+const empty = (d: NewBotDraft) => !d.name.trim() && !d.first.trim()
+const same = (a: NewBotDraft, b: NewBotDraft) => a.name === b.name && a.shape === b.shape && a.colour === b.colour && a.first === b.first
+
+function stored(): NewBotDraft | null {
+  try {
+    const v: unknown = JSON.parse(window.localStorage.getItem(NEW_BOT_KEY) ?? 'null')
+    if (!v || typeof v !== 'object') return null
+    const {name, shape, colour, first} = v as Record<string, unknown>
+    if (typeof name !== 'string' || typeof shape !== 'string' || typeof colour !== 'string' || typeof first !== 'string') return null
+    const d = {name, shape, colour, first}
+    return empty(d) ? null : d
+  } catch {
+    return null
+  }
+}
+
+function store(d: NewBotDraft) {
+  try {
+    if (empty(d)) window.localStorage.removeItem(NEW_BOT_KEY)
+    else window.localStorage.setItem(NEW_BOT_KEY, JSON.stringify(d))
+  } catch {
+    // Kept for the page's life only.
+  }
+}
+
+// Forgets the kept draft only while it is `d`: a newer one from another tab stays.
+function forget(d: NewBotDraft) {
+  const kept = stored()
+  if (kept && same(kept, d)) store(BLANK)
+}
+
+/** The half-made bot a dialog opens on: the page's own, else (live) the one kept in this browser, else BLANK. */
+export function openDraft(live: boolean): NewBotDraft {
+  if (mine !== BLANK || !live) return mine
+  const kept = stored()
+  if (kept) mine = kept
+  return mine
+}
+
+/** A change to the half-made bot. `live` keeps it in the browser too, unless a Create is `unsure`. */
+export function keepDraft(change: Partial<NewBotDraft>, {live, unsure = false}: {live: boolean; unsure?: boolean}) {
+  mine = {...mine, ...change}
+  if (live && !unsure) store(mine)
+}
+
+/** Replaces the half-made bot (a Bot template's pick); the dialog it opens keeps it. */
+export function setDraft(d: NewBotDraft) {
+  mine = d
+}
+
+/** A Create got no answer, so the bot may be made: the browser keeps no copy a reload could make again. */
+export function doubtDraft() {
+  forget(mine)
+}
+
+/** The bot was made: the half-made bot goes, here and (if it is this one) in the browser. */
+export function madeDraft() {
+  forget(mine)
+  mine = BLANK
+}
