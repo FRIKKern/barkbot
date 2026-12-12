@@ -6,8 +6,52 @@
 // Most cases use a stand-in browser whose writes each wait for the test to answer them; keptList
 // starts each write once the one before it has answered.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { NotKept, focusBack, keptList, keptWords, refusal, storageIO } from '../app/src/chat/kept-list.ts';
+
+const source = (p) => readFileSync(new URL(`../app/src/${p}`, import.meta.url), 'utf8');
+// A component's own lines, from `from` up to (not with) `to`, with the few TypeScript types they
+// carry taken out, so Node can run them against stand-ins (as #1015's Shell wiring test does).
+function lines(p, from, to) {
+  const src = source(p);
+  const a = src.indexOf(from);
+  const b = src.indexOf(to, a + 1);
+  assert.ok(a >= 0 && b > a, `${p} still has ${JSON.stringify(from)} … ${JSON.stringify(to)}`);
+  return src.slice(a, b)
+    .replace(/\b(useState|useRef)<[^()]*?>\(/g, '$1(')
+    .replace(/^export /gm, '')
+    .replace(/\): string \| null =>/g, ') =>')
+    .replace(/\b(\w+): (?:boolean|string|Act|Kept|HTMLElement)\b/g, '$1');
+}
+// React's hooks as a mounted component sees them: a ref is a box, an effect runs at once and its
+// cleanup on unmount(); a state's setter records what it was set to.
+function hooks() {
+  const cleanups = [];
+  const set = {};
+  return {
+    set,
+    useRef: (v) => ({ current: v }),
+    useEffect: (f) => { const c = f(); if (c) cleanups.push(c); },
+    useState: (v) => [v, (x) => { set.last = x; }],
+    unmount: () => cleanups.splice(0).forEach((c) => c()),
+  };
+}
+// setTimeout and clearTimeout on a clock the test moves.
+function clock() {
+  let now = 0;
+  let n = 0;
+  const due = new Map();
+  return {
+    setTimeout: (f, ms) => { due.set(++n, { at: now + ms, f }); return n; },
+    clearTimeout: (id) => void due.delete(id),
+    pending: () => [...due.values()].map((d) => d.at - now),
+    to(ms) {
+      now = ms;
+      for (const [id, d] of [...due].sort((x, y) => x[1].at - y[1].at)) if (d.at <= now) { due.delete(id); d.f(); }
+    },
+  };
+}
 
 const pick = (muted) => `Desktop alerts ${muted ? 'off' : 'on'} for this bot`;
 const back = (muted) => (muted ? 'them off' : 'them on');
@@ -54,7 +98,7 @@ test('a write the browser refused keeps the pick on the switch and says for sure
   const s = storage({ set: new DOMException('full', 'QuotaExceededError') });
   const list = keptList(storageIO('barkbot.mutedBots', () => s));
   const kept = await list.set('ada', true);
-  assert.equal(kept, false);
+  assert.equal(kept, 'refused');
   assert.equal(list.has('ada'), true, 'the switch still reads off');
   assert.equal(s.map.size, 0, 'nothing was written');
   assert.equal(words(list, 'ada'),
@@ -71,13 +115,13 @@ test("a browser that blocks site data names the browser's site settings as the n
 test('a write that does not read back the same is hedged: may not have been saved, reload to see what was kept', async () => {
   const s = storage({ drift: '["someone-else"]' });
   const list = keptList(storageIO('k', () => s));
-  assert.equal(await list.set('ada', true), false);
+  assert.equal(await list.set('ada', true), 'unsure');
   assert.equal(list.has('ada'), true);
   const line = words(list, 'ada');
   assert.match(line, /^Desktop alerts off for this bot may not have been saved in this browser; reload to see what was kept: this browser now holds a different list/);
   assert.doesNotMatch(line, /was not saved|will show/);
   const unread = keptList(storageIO('k', () => storage({ get: new DOMException('x', 'SecurityError') })));
-  assert.equal(await unread.set('bea', true), false);
+  assert.equal(await unread.set('bea', true), 'unsure');
   assert.match(words(unread, 'bea'), /may not have been saved in this browser; reload to see what was kept: it could not be read back/);
 });
 
@@ -89,15 +133,15 @@ test('a sure refusal after a write that may have landed stays hedged until a wri
   await first;
   const second = list.set('ada', false);
   (await b.w(1)).refuse(true);
-  await second;
+  assert.equal(await second, 'unsure', 'the tile says may not, too');
   assert.match(words(list, 'ada'), /^Desktop alerts on for this bot may not have been saved/);
   const third = list.set('ada', true);
   (await b.w(2)).keep();
-  assert.equal(await third, true);
+  assert.equal(await third, 'saved');
   assert.equal(list.notes().length, 0);
   const fourth = list.set('ada', false);
   (await b.w(3)).refuse(true);
-  await fourth;
+  assert.equal(await fourth, 'refused');
   assert.match(words(list, 'ada'), /^Desktop alerts on for this bot was not saved in this browser, so a reload will show them off: /);
 });
 
@@ -143,10 +187,10 @@ test("only a bot's newest pick sets its line: an older pick's refusal says nothi
   const on = list.set('ada', false);
   assert.equal(list.has('ada'), false, 'the switch shows the newest pick');
   (await b.w(0)).refuse();
-  assert.equal(await off, false);
+  assert.equal(await off, 'refused');
   assert.deepEqual(list.notes(), [], "the older pick's refusal set no line while the newer pick's write runs");
   (await b.w(1)).keep();
-  assert.equal(await on, true);
+  assert.equal(await on, 'saved');
   assert.deepEqual(list.notes(), []);
   // The newer pick refused after the older one was kept: its line says what a reload shows (the older).
   const off2 = list.set('ada', true);
@@ -226,8 +270,8 @@ test('a refusal of a pick the browser already holds from an earlier write sets n
   const off = list.set('ada', true);
   (await b.w(0)).refuse();
   (await b.w(1)).refuse();
-  assert.equal(await on, false);
-  assert.equal(await off, true, 'the browser still holds ada muted, as the switch reads');
+  assert.equal(await on, 'refused');
+  assert.equal(await off, 'saved', 'the browser still holds ada muted, as the switch reads');
   assert.deepEqual(list.notes(), []);
 });
 
@@ -297,3 +341,127 @@ test('the rail and alerts switches say their line through keptList, and no one r
     assert.match(src, /WCAG 3\.3\.1/, p);
   }
 });
+
+test('a write that may have landed turns every open line of the list hedged, not only its own', async () => {
+  // ada off: the storage is full, nothing written, her line is sure. Then bea off: setItem takes
+  // ["ada","bea"] but getItem throws, so the browser may hold ada's pick after all.
+  const fail = { set: new DOMException('full', 'QuotaExceededError') };
+  const s = storage(fail);
+  const list = keptList(storageIO('barkbot.mutedBots', () => s));
+  assert.equal(await list.set('ada', true), 'refused');
+  assert.match(words(list, 'ada'), /^Desktop alerts off for this bot was not saved in this browser, so a reload will show them on: /);
+  delete fail.set;
+  fail.get = new DOMException('x', 'SecurityError');
+  assert.equal(await list.set('bea', true), 'unsure');
+  assert.equal(s.map.get('barkbot.mutedBots'), '["ada","bea"]', 'the browser holds ada muted after all');
+  const ada = list.notes().find((n) => n.item === 'ada');
+  assert.equal(ada.sure, false);
+  assert.equal(ada.back, null);
+  const line = words(list, 'ada');
+  assert.match(line, /^Desktop alerts off for this bot may not have been saved in this browser; reload to see what was kept: this browser's storage for this site is full/);
+  assert.doesNotMatch(line, /was not saved|will show/, "ada's line no longer says for sure");
+  assert.match(words(list, 'bea'), /^Desktop alerts off for this bot may not have been saved/);
+  // A sure refusal after it stays hedged too, and the answer says so.
+  delete fail.get;
+  fail.set = new DOMException('full', 'QuotaExceededError');
+  assert.equal(await list.set('cy', true), 'unsure');
+  assert.equal(list.notes().every((n) => !n.sure && n.back === null), true);
+});
+
+test("the tile menu's note: sure words only for a refusal, hedged for an unsure write, none when kept; 6 s, only while mounted, and a newer note replaces it", async () => {
+  // useTileMenu's own lines, from its notes' words to its key handlers, run against stand-ins.
+  const words = lines('components/TileMenu.tsx', 'export const MUTE_NOT_SAVED', '\ntype Act');
+  const body = lines('components/TileMenu.tsx', '  const [at, setAt] = useState', '  const on = {');
+  const make = new Function('d', `const {useState, useRef, useEffect, setTimeout, clearTimeout, setMuted, copyText, location, document, id, muted, tile, onOpen, onAway, onRename} = d;\n${words}\n${body}\nreturn {act, MUTE_NOT_SAVED, MUTE_MAY_NOT};`);
+  const mount = () => {
+    const h = hooks();
+    const t = clock();
+    const answers = [];
+    const hook = make({
+      ...h, ...t, id: 'ada', muted: false, onOpen() {}, onAway() {}, onRename() {},
+      tile: { current: { getBoundingClientRect: () => ({ top: 1 }), focus() {} } },
+      setMuted: () => new Promise((ok) => answers.push(ok)),
+      copyText: async () => true,
+      location: { origin: 'http://barkbot.test' },
+      document: { activeElement: {}, body: {} },
+    });
+    const answer = async (k) => { answers.shift()(k); await tick(); };
+    return { h, t, hook, answer, note: () => h.set.last?.text ?? null };
+  };
+  const { MUTE_NOT_SAVED, MUTE_MAY_NOT } = mount().hook;
+  assert.equal(MUTE_NOT_SAVED, "Not saved in this browser. The bot's Notifications card says why");
+  assert.equal(MUTE_MAY_NOT, 'May not have been saved in this browser; reload to see what was kept');
+
+  for (const [k, said] of [['refused', MUTE_NOT_SAVED], ['unsure', MUTE_MAY_NOT], ['saved', null]]) {
+    const m = mount();
+    m.hook.act('mute');
+    await m.answer(k);
+    assert.equal(m.note(), said, `a ${k} answer`);
+    if (!said) continue;
+    m.t.to(5999);
+    assert.equal(m.note(), said, 'still there just short of 6 s');
+    m.t.to(6000);
+    assert.equal(m.note(), null, 'gone at 6 s');
+  }
+
+  // Unmounted before the answer: no note, no timer.
+  const gone = mount();
+  gone.hook.act('mute');
+  gone.h.unmount();
+  await gone.answer('refused');
+  assert.equal(gone.note(), null, 'a tile no longer mounted says nothing');
+  assert.deepEqual(gone.t.pending(), []);
+
+  // A newer note from the same menu replaces it, and its own clock holds: Copied (1.5 s) after the
+  // 6 s note, and the 6 s note after Copied, whose 1.5 s timer no longer takes it away.
+  const m = mount();
+  m.hook.act('mute');
+  await m.answer('refused');
+  m.t.to(1000);
+  m.hook.act('copy');
+  await tick();
+  assert.equal(m.note(), 'Copied');
+  assert.deepEqual(m.t.pending(), [1500], "the 6 s note's timer is gone");
+  m.t.to(2500);
+  assert.equal(m.note(), null);
+  m.hook.act('copy');
+  await tick();
+  m.hook.act('mute');
+  await m.answer('unsure');
+  assert.equal(m.note(), MUTE_MAY_NOT);
+  m.t.to(2500 + 1500);
+  assert.equal(m.note(), MUTE_MAY_NOT, "Copied's timer does not take the newer note away");
+  m.t.to(2500 + 6000);
+  assert.equal(m.note(), null);
+});
+
+// The Try again wiring of a switch, run as the component writes it: `again` answers kept, and the
+// focus goes back to the switch only while the component is mounted.
+for (const [p, from, call, press] of [
+  ['components/BotAlerts.tsx', '  const live = useRef(false)', 'muteAgain', (again) => again({ id: 'pressed' })],
+  ['components/overlays/RailBots.tsx', '  const live = useRef(false)', 'hiddenAgain', (again) => again('ada', { id: 'pressed' })],
+]) {
+  test(`${p}: a kept Try again moves the focus while mounted, and not once unmounted`, async () => {
+    const body = lines(p, from, '\n  return (\n');
+    const make = new Function('d', `const {useRef, useEffect, focusBack, document, ${call}, id, flip, flips, made} = d;\n${body}\nreturn again;`);
+    const run = async (unmountFirst) => {
+      const h = hooks();
+      const moved = [];
+      let answer;
+      const again = make({
+        ...h, id: 'ada', made: [{}], document: {},
+        flip: { current: { id: 'switch' } },
+        flips: { current: new Map([['ada', { id: 'switch' }]]) },
+        focusBack: (_doc, pressed, to) => moved.push([pressed.id, to?.id]),
+        [call]: () => new Promise((ok) => { answer = ok; }),
+      });
+      press(again);
+      if (unmountFirst) h.unmount();
+      answer(true);
+      await tick();
+      return moved;
+    };
+    assert.deepEqual(await run(false), [['pressed', 'switch']], 'mounted: the focus goes back to the switch');
+    assert.deepEqual(await run(true), [], 'unmounted: its answer moves no focus');
+  });
+}

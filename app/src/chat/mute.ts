@@ -6,7 +6,7 @@
 // (chat/kept-list.ts). A change made in another tab comes as a storage event: this tab reads the
 // list again and tells its subscribers, so the switch and the alerts follow at once.
 import {useSyncExternalStore} from 'react'
-import {keptList, storageIO, type KeptNote} from './kept-list'
+import {keptList, storageIO, type Kept, type KeptNote} from './kept-list'
 
 export const MUTED_KEY = 'barkbot.mutedBots'
 const NONE: string[] = []
@@ -29,8 +29,9 @@ function read(): string[] {
 export const isMuted = (id: string) => read().includes(id)
 
 /** Turn one bot's desktop alerts off or on, and keep the choice in this browser. Answers whether
- *  this browser kept it; the switch shows the choice either way. */
-export function setMuted(id: string, mute: boolean): Promise<boolean> {
+ *  this browser kept it ('saved'), for sure did not ('refused') or may not have ('unsure'); the
+ *  switch shows the choice either way. */
+export function setMuted(id: string, mute: boolean): Promise<Kept> {
   read()
   return list.set(id, mute)
 }

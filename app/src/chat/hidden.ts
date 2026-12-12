@@ -3,7 +3,7 @@
 // (?bot=, ⌘-click) still opens it. A browser that keeps nothing hides for the page's life only, and
 // the switch's line says so and offers Try again (chat/kept-list.ts).
 import {useSyncExternalStore} from 'react'
-import {keptList, storageIO, type KeptNote} from './kept-list'
+import {keptList, storageIO, type Kept, type KeptNote} from './kept-list'
 
 export const HIDDEN_KEY = 'barkbot.hiddenBots'
 const NONE: string[] = []
@@ -11,8 +11,9 @@ const NO_NOTES: KeptNote[] = []
 const list = keptList(storageIO(HIDDEN_KEY, () => window.localStorage))
 
 /** Show or hide one bot's tile, and keep the choice in this browser. Answers whether this browser
- *  kept it; the rail shows the choice either way. */
-export const setHidden = (id: string, hide: boolean): Promise<boolean> => list.set(id, hide)
+ *  kept it ('saved'), for sure did not ('refused') or may not have ('unsure'); the rail shows the
+ *  choice either way. */
+export const setHidden = (id: string, hide: boolean): Promise<Kept> => list.set(id, hide)
 
 /** Try again on a bot's not-saved line. */
 export const hiddenAgain = (id: string) => list.again(id)

@@ -10,7 +10,8 @@
 // was not saved and, when the page knows what this browser holds, what a reload shows. A write the
 // browser took but that does not read back the same (or cannot be read back) may hold anything, so
 // its line says the pick may not have been saved and to reload to see what was kept; so does a sure
-// refusal after such a write, until a write of the list reads back whole.
+// refusal after such a write, until a write of the list reads back whole. Such a write may also have
+// kept a pick whose line said for sure it was not, so every line of the list turns hedged with it.
 //
 // One write holds the whole list, every switch of its kind at once: a write that reads back whole
 // keeps every pick made before it, so it takes their lines away. Writes go one after another. Picks are numbered per bot: only a
@@ -36,6 +37,10 @@ export class NotKept extends Error {
 /** `inList`: the pick (muted, hidden). `sure`: nothing of it was written. `back`: what this bot's
  *  switch reads after a reload, when the page knows it (null: not known). */
 export type KeptNote = {item: string; inList: boolean; sure: boolean; back: boolean | null; why: string; tries: number; trying: boolean}
+
+/** A pick's answer: kept; for sure not kept (nothing was written, and no earlier write may have
+ *  landed part way); or a write whose result the page cannot tell. */
+export type Kept = 'saved' | 'refused' | 'unsure'
 
 export type ListIO = {
   /** The list as this browser holds it; throws when it cannot be read. */
@@ -122,7 +127,7 @@ export function keptList(io: ListIO) {
     return true
   }
   // Answers whether this bot's pick is kept.
-  const run = async (item: string, inList: boolean, tries: number): Promise<boolean> => {
+  const run = async (item: string, inList: boolean, tries: number): Promise<Kept> => {
     const mine = (turns.get(item) ?? 0) + 1
     turns.set(item, mine)
     const at = ++seq
@@ -139,34 +144,43 @@ export function keptList(io: ListIO) {
       // The whole list was written: every pick made before this write is kept.
       for (const [k, n] of notes) if (n.at < at || (k === item && turns.get(item) === mine)) notes.delete(k)
       tell()
-      return true
+      return 'saved'
     } catch (e) {
       const nk = e instanceof NotKept ? e : new NotKept(false, refusal(e))
+      let moved = false
       if (!nk.sure) {
         unsure = true
         stored = null
+        // This write may hold any list, so it may have kept a pick another line says for sure was
+        // not saved: every open line of the list now says it may not have been.
+        for (const [k, n] of notes) {
+          if (!n.sure) continue
+          notes.set(k, {...n, sure: false, back: null})
+          moved = true
+        }
       }
       const newest = turns.get(item) === mine && at > wholeAt
       const sure = nk.sure && !unsure
       const back = sure && stored ? stored.includes(item) : null
       // Nothing was written, and this browser already holds this bot's pick from an earlier write.
       if (back === inList) {
-        if (newest && notes.delete(item)) tell()
-        return true
+        if ((newest && notes.delete(item)) || moved) tell()
+        return 'saved'
       }
       if (newest) {
         notes.set(item, {item, inList, sure, back, why: nk.message || NO_WHY, tries, trying: false, at})
-        tell()
+        moved = true
       }
-      return false
+      if (moved) tell()
+      return sure ? 'refused' : 'unsure'
     }
   }
   return {
     read,
     has: (item: string) => read().includes(item),
     /** A flip of bot `item`'s switch: shown at once, then written; an older line of it goes. */
-    set(item: string, inList: boolean): Promise<boolean> {
-      if (!put(item, inList)) return Promise.resolve(true)
+    set(item: string, inList: boolean): Promise<Kept> {
+      if (!put(item, inList)) return Promise.resolve('saved')
       notes.delete(item)
       tell()
       return run(item, inList, 1)
@@ -179,7 +193,7 @@ export function keptList(io: ListIO) {
       notes.set(item, {...n, trying: true})
       put(item, n.inList)
       tell()
-      return run(item, n.inList, n.tries + 1)
+      return run(item, n.inList, n.tries + 1).then((k) => k === 'saved')
     },
     /** Another tab wrote the list: read it again. A pick this tab could not keep stays on screen,
      *  and its line goes once the list read holds it. */

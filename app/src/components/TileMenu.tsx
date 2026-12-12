@@ -4,7 +4,7 @@
 // /?bot=<id> address, with a short Copied note, the focus kept on the tile when the copy
 // command's fallback takes it), Turn off desktop alerts (Turn on desktop alerts while
 // they are off: chat/mute.ts, the same choice as the Activity tab's switch; one this browser did not
-// keep says so in the tile's note) and Rename (Shell opens
+// keep, or may not have kept, says so in the tile's note) and Rename (Shell opens
 // the bot and puts the focus in the details panel's Bot name, its text selected). Up and Down move along the rows, wrapping, Home
 // and End go to the ends, Enter or Space picks one, Escape or Tab closes it: each gives the focus back
 // to the tile, but Rename, whose field takes it. A press elsewhere closes it and leaves the focus where
@@ -16,9 +16,13 @@ import {useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as Reac
 import {createPortal} from 'react-dom'
 import {copyText} from '../chat/share'
 import {setMuted} from '../chat/mute'
+import type {Kept} from '../chat/kept-list'
 import {Tooltip} from './tips'
 
 export const MUTE_NOT_SAVED = "Not saved in this browser. The bot's Notifications card says why"
+export const MUTE_MAY_NOT = 'May not have been saved in this browser; reload to see what was kept'
+/** The tile's note for a mute's answer: sure words only when nothing was written (none when kept). */
+export const muteNote = (k: Kept): string | null => (k === 'refused' ? MUTE_NOT_SAVED : k === 'unsure' ? MUTE_MAY_NOT : null)
 
 type Act = 'open' | 'away' | 'copy' | 'mute' | 'rename'
 // Rename stays last, so Up from Open still wraps to it.
@@ -65,11 +69,13 @@ export function useTileMenu({id, name, muted = false, tile, onOpen, onAway, onRe
     else if (a === 'away') onAway()
     else if (a === 'rename') onRename?.()
     else if (a === 'mute')
-      // Not kept in this browser: the choice holds for the page, and the bot's Notifications card
-      // carries the line with its cause and Try again (chat/kept-list.ts). WCAG 3.3.1: said here too,
-      // for 6 s, long enough to read (WCAG 2.2.1).
-      void setMuted(id, !muted).then((kept) => {
-        if (!kept && live.current) say(MUTE_NOT_SAVED, 6000)
+      // Not kept (or maybe not) in this browser: the choice holds for the page, and the bot's
+      // Notifications card carries the line with its cause and Try again (chat/kept-list.ts).
+      // WCAG 3.3.1: said here too, for 6 s, long enough to read (WCAG 2.2.1), and only while the
+      // tile is mounted (scripts/kept-list.test.mjs runs this hook's code).
+      void setMuted(id, !muted).then((k) => {
+        const text = muteNote(k)
+        if (text && live.current) say(text, 6000)
       })
     else
       void copyText(new URL(`/?bot=${encodeURIComponent(id)}`, location.origin).href).then((ok) => {
