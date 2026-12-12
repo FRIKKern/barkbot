@@ -100,6 +100,7 @@ import { connectEscape } from './lib/connect-escape.mjs';
 import { connectNotYet } from './lib/connect-not-yet.mjs';
 import { connectNotYetMore } from './lib/connect-not-yet-more.mjs';
 import { settingsComputerNotYet } from './lib/settings-computer-not-yet.mjs';
+import { settingsPictures } from './lib/settings-pictures.mjs';
 import { connectCats } from './lib/connect-cats.mjs';
 import { connectCatsNarrow } from './lib/connect-cats-narrow.mjs';
 import { panelNarrow } from './lib/panel-narrow.mjs';
@@ -1166,6 +1167,10 @@ if (want('views-small')) await retry(() => viewsSmall({ check, precondition, ev,
 // ── On a phone Create new Bot and Get mobile fit the screen, Close, Create and Done in reach (lib/dialogs-phone.mjs) ──
 console.log('Behaviour · at 375x667 Create new Bot and at 667x375 Get mobile fit the window, Close, Create and Done inside it');
 if (want('dialogs-phone')) await retry(() => dialogsPhone({ check, precondition, ev, open, base, until, wait, page }));
+
+// ── Settings' General draws a plain square where each picture is and the promo copy's captured length (lib/settings-pictures.mjs) ──
+console.log('Behaviour · Settings\' General: a plain square at the promo\'s art, its four logos and the profile photo, the promo copy as 154 placeholder characters (control: the title keeps its words; Get started holds no square)');
+if (want('settings-pictures')) await retry(() => settingsPictures({ check, precondition, ev, open, base, until }));
 
 // ── Settings' sidebar answers Up, Down, Home and End and keeps one Tab stop (lib/settings-arrows.mjs) ──
 console.log("Behaviour · Settings' sidebar sections answer Up, Down, Home and End");

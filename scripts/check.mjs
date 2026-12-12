@@ -21,6 +21,7 @@ import { capturedMobileArt, sourceMobileArt } from './lib/mobile-art.mjs';
 import { pickByLabel } from './lib/hover-label.mjs';
 import { capturedDescs, sourceDescs } from './lib/settings-descs.mjs';
 import { capturedArt, sourceArt } from './lib/connect-art.mjs';
+import { capturedSettingsArt, sourceSettingsArt } from './lib/settings-art.mjs';
 import { appSources, doorReds } from './lib/session-doors.mjs';
 import { CASES as DOOR_CASES } from './lib/session-doors-cases.mjs';
 import { CASES as KEY_CASES, transcriptKeysOf, transcriptReds } from './lib/transcript-keys.mjs';
@@ -1083,6 +1084,23 @@ for (const [name, c, want] of [
   for (const name of got.apps.keys()) if (!want.apps.has(name)) fail(`connect logo stand-ins: ${name} has art in overlays/data.ts, but oracle-connect-apps draws no logo in its tile`);
   rule('connect logo stand-ins', 1);
   if (want.avatars.length !== 4 || !want.avatars.every((box, i) => same(got.avatars[i], box))) fail(`connect logo stand-ins: pluginAvatars' art in overlays/data.ts is ${JSON.stringify(got.avatars)}, oracle-connect-apps draws Your plugins' logos at ${JSON.stringify(want.avatars)}`);
+}
+
+// Settings' General pictures: each plain square Settings.tsx draws (Art) sits where oracle-settings
+// draws the promo's art, its four logos and the owner's photo, and the promo copy's placeholder is the
+// captured length (else Gate A reads box:page › img#1-5, the photo's img#1 and p#1 as missing).
+{
+  const want = capturedSettingsArt(captures.get('oracle-settings.json'));
+  const got = sourceSettingsArt(read('app/src/components/overlays/Settings.tsx'));
+  const same = (a, b) => !!a && !!b && a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 0.05);
+  for (const part of ['promo', 'photo']) {
+    rule('settings picture stand-ins', 1);
+    if (!want[part] || !same(got[part], want[part])) fail(`settings picture stand-ins: ${part} in Settings.tsx is ${JSON.stringify(got[part])}, oracle-settings draws it at ${JSON.stringify(want[part])}`);
+  }
+  rule('settings picture stand-ins', 1);
+  if (want.logos.length !== 4 || got.logos.length !== 4 || !want.logos.every((box, i) => same(got.logos[i], box))) fail(`settings picture stand-ins: promoLogos in Settings.tsx are ${JSON.stringify(got.logos)}, oracle-settings draws the promo's logos at ${JSON.stringify(want.logos)}`);
+  rule('settings picture stand-ins', 1);
+  if (got.promoLen !== want.promoLen) fail(`settings picture stand-ins: PROMO_LEN in Settings.tsx is ${got.promoLen}, oracle-settings keeps the promo's copy as ${want.promoLen} characters`);
 }
 
 // No skip-pass: every rule must have checked something. The list is every name this file passes to
