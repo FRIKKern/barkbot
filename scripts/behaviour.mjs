@@ -6,6 +6,8 @@
 //   node scripts/behaviour.mjs          start the app and a headless Chrome, run every rule, stop both
 //   node scripts/behaviour.mjs --url http://localhost:3170   use an app that is already running
 //   --page-ms <ms>   deadline for each browser operation (30000 by default)
+//   --workers <n>    run the rules in n workers side by side on this machine (lib/behaviour-workers.mjs); also
+//                    BEHAVIOUR_WORKERS=<n>. 3 under the gate-fast workflow, else 1; BEHAVIOUR_WORKERS=1 runs them in order
 //
 // Exits 1 if any rule fails, or if a precondition does not hold (then nothing was measured).
 // The app it starts talks to a stand-in Barkpark (below), never a real one.
@@ -409,9 +411,10 @@ import { askDetail } from './lib/ask-detail.mjs';
 import { askDiff } from './lib/ask-diff.mjs';
 import { askAnsweredCard } from './lib/ask-answered-card.mjs';
 import { assertBrowserAllowed } from './lib/no-browser.mjs';
+import { workerCount, ruleUnits, planShards, loadWeights, runWorkers } from './lib/behaviour-workers.mjs';
 
 const { opt } = gateArgs(process.argv.slice(2), {
-  name: 'node scripts/behaviour.mjs', values: ['only', 'url', 'flaky'], numbers: ['page-ms'],
+  name: 'node scripts/behaviour.mjs', values: ['only', 'url', 'flaky', 'times'], numbers: ['page-ms', 'workers'],
 });
 const pageMs = Number(opt('page-ms') ?? 30000);
 if (pageMs < 1 || pageMs > 2147483647) {
@@ -429,14 +432,31 @@ const only = (() => {
   if (!v) { console.error('Behaviour: --only needs rule ids or a file of them'); process.exit(2); }
   return new Set((existsSync(v) ? readFileSync(v, 'utf8') : v).split(/[\s,]+/).filter(Boolean));
 })();
+// Side by side (lib/behaviour-workers.mjs): this process only plans the shards, starts a worker per shard (each this
+// script with --only) and joins what they report. Not with --url: the workers would share one app and its Barkpark.
+{
+  let workers;
+  try { workers = workerCount(opt('workers')); } catch (e) { console.error(e.message); process.exit(2); }
+  if (workers > 1 && !opt('url')) {
+    const { shards } = planShards({ units: ruleUnits(), wanted: only, weights: loadWeights(), k: workers });
+    if (shards.length > 1) process.exit(await runWorkers({ shards, script: process.argv[1], pageMs, flakyFile: opt('flaky') ?? path('.cache', 'behaviour-flaky.json') }));
+    console.log(`Behaviour: ${workers} workers asked for, but the rules picked are too few to split; one run, in order`);
+  }
+}
 const seen = new Set(), skipped = new Set();
 let wanted = null; // the current named rule or ungated section
+// Each rule's seconds, from its want() to the next want() (--times <file>: the parallel run's balance table).
+const ruleSeconds = new Map();
+let timing = null;
+const stopTiming = () => { if (timing) ruleSeconds.set(timing.id, (ruleSeconds.get(timing.id) ?? 0) + (Date.now() - timing.at) / 1000); timing = null; };
 // Whether a rule runs. Under --only each rule that runs says so, so the log shows what ran.
 const want = (id) => {
+  stopTiming();
   seen.add(id);
   if (only && !only.has(id)) { skipped.add(id); return false; }
   if (only) console.log(`  · ${id}`);
   wanted = id;
+  timing = { id, at: Date.now() };
   return true;
 };
 const freePort = () => new Promise((ok, no) => { const s = createServer().once('error', no).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
@@ -4472,6 +4492,8 @@ if (flaky.length) {
   if (process.env.GITHUB_ACTIONS) for (const f of flaky) console.log(`::warning title=Behaviour FLAKY::${f.rule} failed, then held on a second run: ${f.failed.join('; ').replace(/[\r\n]+/g, ' ')}`);
   if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, `## Behaviour FLAKY\n\nFailed, then held on a second run (not a red):\n\n${flaky.map((f) => `- ${f.rule}: ${f.failed.join('; ').replace(/[\r\n]+/g, ' ')}`).join('\n')}\n`, { flag: 'a' });
 }
+stopTiming();
+if (opt('times')) { const f = opt('times'); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, `${JSON.stringify(Object.fromEntries([...ruleSeconds].map(([id, sec]) => [id, Math.round(sec * 10) / 10])))}\n`); }
 // Under --only: what ran, and any id asked for that names no rule here (a typo, or a rule not wired): a red.
 if (only) { const none = [...only].filter((id) => !seen.has(id)); console.log(`Behaviour (--only): ${seen.size - skipped.size} of ${seen.size} rules run${none.length ? `; no such rule: ${none.join(', ')}` : ''}`); if (none.length) failed++; }
 console.log(failed ? `Behaviour: ${failed} of ${ran} rules fail` : `Behaviour: all ${ran} rules hold`);
