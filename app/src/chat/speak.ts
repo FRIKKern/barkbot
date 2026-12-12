@@ -82,6 +82,27 @@ export function systemVoice(s: SpeechSynthesis, name: string, tag?: string) {
   return own.length ? own[voices.findIndex(([n]) => n === name) % own.length] : null
 }
 
+/** A Voice dialog card's third line: the system voice its name is spoken with here, and `like`, the
+ *  earlier name on the same system voice (the card then reads 'sounds like <like>' and is dimmed). */
+export type VoiceLine = {voice: string; like?: string}
+
+/** Each voice name's line (systemVoice, the rule Play and voice chat use), in the dialog's order: a name
+ *  with no system voice has none. Keyed by voiceURI: Chrome may hand out new voice objects on each getVoices. */
+export function voiceLines(s: SpeechSynthesis, tag?: string) {
+  const next: Record<string, VoiceLine> = {}
+  const first = new Map<string, string>()
+  try {
+    for (const [name] of voices) {
+      const v = systemVoice(s, name, tag)
+      if (!v) continue
+      const key = v.voiceURI || `${v.name} ${v.lang}`
+      next[name] = {voice: v.lang ? `${v.name} · ${v.lang}` : v.name, like: first.get(key)}
+      if (!first.has(key)) first.set(key, name)
+    }
+  } catch {}
+  return next
+}
+
 // Auto-detect: words mostly (over half their letters) in one of these scripts take its language.
 // Han with any kana is Japanese, Han alone Chinese.
 const scripts: [RegExp, string][] = [

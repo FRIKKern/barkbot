@@ -15,7 +15,7 @@
 import {useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent} from 'react'
 import {Icon} from '../Composer'
 import {fit} from '../parts'
-import {systemVoice, voicesReady} from '../../chat/speak'
+import {systemVoice, voiceLines, voicesReady, type VoiceLine} from '../../chat/speak'
 import {useRowFoot} from './Pickers'
 import {SPEED, languageTags, markedVoices, speedText, voices} from './data'
 
@@ -139,27 +139,13 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, 
   // Under each card's line, the system voice its name is spoken with here (systemVoice, the rule
   // Play and voice chat use), read once the voices are listed and again on each voiceschanged. A name
   // on the same system voice as an earlier one reads 'sounds like <that name>' and is dimmed. No
-  // speechSynthesis, or no voices yet: no line, the cards as captured.
-  const [system, setSystem] = useState<Record<string, {voice: string; like?: string}>>({})
+  // speechSynthesis, or no voices yet: no line, the cards as captured. The rule itself is chat/speak.ts voiceLines.
+  const [system, setSystem] = useState<Record<string, VoiceLine>>({})
   useEffect(() => {
     const s = speech()
     if (!s) return
     const tag = language ? languageTags[language] : undefined
-    const read = () => {
-      const next: Record<string, {voice: string; like?: string}> = {}
-      // Keyed by voiceURI: Chrome may hand out new voice objects on each getVoices.
-      const first = new Map<string, string>()
-      try {
-        for (const [name] of voices) {
-          const v = systemVoice(s, name, tag)
-          if (!v) continue
-          const key = v.voiceURI || `${v.name} ${v.lang}`
-          next[name] = {voice: v.lang ? `${v.name} · ${v.lang}` : v.name, like: first.get(key)}
-          if (!first.has(key)) first.set(key, name)
-        }
-      } catch {}
-      setSystem(next)
-    }
+    const read = () => setSystem(voiceLines(s, tag))
     read()
     s.addEventListener?.('voiceschanged', read)
     return () => s.removeEventListener?.('voiceschanged', read)
