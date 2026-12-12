@@ -2,15 +2,16 @@
 // An <img> that fails says only that it failed, so the viewer asks the same address once more with
 // fetch (no cache) and reads the status. A lasting answer (gone, no access, not a picture) offers
 // nothing to press, since pressing would only fail again; a passing one (the link dropped, Barkpark
-// failing just now: our route's 502, a 5xx, 429, 408) offers Try again; 401 asks to sign in again.
+// failing just now: our route's 502, a 5xx, 429, 408) offers Try again. There is no sign-in to send
+// anyone to: BarkBot asks Barkpark with the host's own token (server/barkpark.ts), and our route answers
+// a refused one with 502, so a 401 reaching the page is no access, like 403.
 // No imports: scripts/picture-failure.test.mjs loads this file in Node as it is.
 
-export type PictureFailure = 'later' | 'signin' | 'denied' | 'gone' | 'unreadable'
+export type PictureFailure = 'later' | 'denied' | 'gone' | 'unreadable'
 
 /** What the stage says for each failure, and whether Try again is offered. */
 export const FAILURE: Record<PictureFailure, {line: string; retry: boolean}> = {
   later: {line: 'This picture could not be loaded just now', retry: true},
-  signin: {line: 'Your sign-in has ended. Sign in again to see this picture', retry: true},
   denied: {line: 'You no longer have access to this picture', retry: false},
   gone: {line: 'This picture is no longer there', retry: false},
   unreadable: {line: 'This picture cannot be shown', retry: false},
@@ -20,11 +21,18 @@ export const FAILURE: Record<PictureFailure, {line: string; retry: boolean}> = {
  *  came but the browser could not draw them: that is the picture itself, and lasts. */
 export function failureOf(status: number | 'offline'): PictureFailure {
   if (status === 'offline') return 'later'
-  if (status === 401) return 'signin'
-  if (status === 403) return 'denied'
+  if (status === 401 || status === 403) return 'denied'
   if (status === 404 || status === 410) return 'gone'
   if (status === 408 || status === 425 || status === 429 || status >= 500) return 'later'
   return 'unreadable'
+}
+
+/** The viewer's failure after a load of picture `of` failed, while `shown` is the picture on the stage.
+ *  A failure for a picture no longer shown (a Try again that failed after a step to another) leaves the
+ *  stage as it is; one for the shown picture starts its line, or keeps the one it has. */
+export function failedAfter(was: {src: string; why: PictureFailure | null} | null, of: string, shown: string | null): {src: string; why: PictureFailure | null} | null {
+  if (of !== shown) return was
+  return was?.src === of ? was : {src: of, why: null}
 }
 
 /** A local picture (a blob: or data: address, a picture still in the composer) is not fetched again:
