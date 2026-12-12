@@ -1,11 +1,11 @@
 import {createFileRoute, useNavigate, useRouter} from '@tanstack/react-router'
-import {useEffect, useMemo, useRef, useState} from 'react'
+import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react'
 import {Shell, useUnread} from '../components/Shell'
 import {Transcript} from '../components/Transcript'
 import {Away} from '../components/Away'
 import {ChatLoadFailure} from '../components/ChatLoadFailure'
 import {ComposerSettings} from '../components/Viewer'
-import {Composer, placeholderFor, type ComposerStart, type Picture, type WaitingFile} from '../components/Composer'
+import {Composer, placeholderFor, type ComposerDraft, type ComposerStart, type Picture, type WaitingFile} from '../components/Composer'
 import {computerOnline, createBot, loadChat, renameBot, startChat, type Chat} from '../chat/api'
 import {refusalReason} from '../chat/composer-refusal'
 import {CreateRetry} from '../chat/create-unsure'
@@ -46,21 +46,26 @@ export const Route = createFileRoute('/')({
   component: function Page() {
     const data = Route.useLoaderData()
     const router = useRouter()
-    const focusAfterRetry = useRef(false)
+    // Capture focus just before the panel leaves, including any move during the request.
+    const focusRemoved = useRef(false)
+    const failurePanel = useCallback((panel: HTMLElement | null) => {
+      if (!panel) return
+      focusRemoved.current = false
+      return () => {
+        focusRemoved.current = panel.contains(document.activeElement)
+      }
+    }, [])
     const failed = 'loadFailure' in data
     const hasComputer = !failed && !!data.host
-    useEffect(() => {
-      if (failed || !focusAfterRetry.current) return
-      focusAfterRetry.current = false
+    useLayoutEffect(() => {
+      if (failed || !focusRemoved.current) return
+      focusRemoved.current = false
       if (document.activeElement === document.body) {
         document.querySelector<HTMLElement>(hasComputer ? '.convo .prompt' : '.load-empty-check')?.focus()
       }
     }, [failed, hasComputer])
     if (failed) {
-      return <ChatLoadFailure failure={data.loadFailure} onRetry={() => {
-        focusAfterRetry.current = true
-        return router.invalidate({sync: true})
-      }} />
+      return <ChatLoadFailure failure={data.loadFailure} panelRef={failurePanel} onRetry={() => router.invalidate({sync: true})} />
     }
     return <LoadedPage data={data} />
   },
@@ -71,12 +76,13 @@ export const Route = createFileRoute('/')({
 async function loadPage(asked: string | null) {
   const unread = (e: Error) => ({...DEFAULT_VOICE, readFailed: e.message})
   const voiceRead = asked ? loadVoice({data: asked}).catch(unread) : null
-  const settingsRead = loadSettings()
   // A failed bot list can be shown while the settings read is still in flight.
-  settingsRead.catch(() => {})
+  // A Settings transport failure uses the same retry view, even if the bot list was read.
+  const settingsRead = loadSettings().catch(() => null)
   const chat = await loadChat({data: asked}).catch(() => ({loadFailure: 'unavailable' as const}))
   if ('loadFailure' in chat) return chat
   const settings = await settingsRead
+  if (!settings) return {loadFailure: 'unavailable' as const}
   const {readFailed: voiceReadFailed, ...voice} = voiceRead && chat.botId === asked ? await voiceRead : await loadVoice({data: chat.botId}).catch(unread)
   return {...chat, settings, voice, voiceReadFailed, asked}
 }
@@ -307,15 +313,14 @@ function Home({chat, previews, previewTimes, state, working, waitingBots, unread
   const leaving = target !== null
   // This bot's stored words and waiting pictures and files (chat/waiting-kept.ts), read once after the
   // page is up (the server has no storage). They start the box only when this page held nothing of its
-  // own for it at first; the box then starts again with them. The words are read once the pictures and
-  // files are, so any typed meanwhile (kept on each change) come back too.
-  const [stored, setStored] = useState<ComposerStart | null>(null)
+  // own for it at first. Apply them to the mounted box when storage answers.
+  const [stored, setStored] = useState<ComposerDraft>()
   useEffect(() => {
     if (kept || draft) return
     let gone = false
     void readWaiting(chat.botId).then((w) => {
       const words = readWords(chat.botId)
-      if (!gone && (words || w)) setStored({draft: words || undefined, pictures: w?.pictures, files: w?.files, focus: true})
+      if (!gone && (words || w)) setStored({draft: words || undefined, pictures: w?.pictures, files: w?.files})
     })
     return () => {
       gone = true
@@ -766,7 +771,7 @@ function Home({chat, previews, previewTimes, state, working, waitingBots, unread
           </div>
         )
       }
-      composer={<Composer placeholder={placeholderFor(name, convo.ask)} onSend={send} disabled={!chat.host || !!waiting || leaving} key={stored === null ? 'page' : 'stored'} start={kept ?? stored ?? draft} onDraft={(d) => onDraft(chat.botId, d)} onWords={(w) => keepWords(chat.botId, w)} onWaiting={(p, f) => void keepWaiting(chat.botId, p, f)} historyKey={chat.botId} beside={besideOthers} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} onVoiceChat={toggleVoiceChat} voiceChat={voiceChat} />}
+      composer={<Composer placeholder={placeholderFor(name, convo.ask)} onSend={send} disabled={!chat.host || !!waiting || leaving} start={kept ?? draft} restored={stored} onDraft={(d) => onDraft(chat.botId, d)} onWords={(w) => keepWords(chat.botId, w)} onWaiting={(p, f) => void keepWaiting(chat.botId, p, f)} historyKey={chat.botId} beside={besideOthers} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} onVoiceChat={toggleVoiceChat} voiceChat={voiceChat} />}
     />
     </ComposerSettings.Provider>
   )
