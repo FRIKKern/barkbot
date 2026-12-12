@@ -119,12 +119,15 @@ test('the failure line and the caption are 4.5:1 and the focus ring 3:1 on the v
   const line = css.match(/\.viewer-broken \{[^}]*color: var\((--[\w-]+)\)/)?.[1];
   const caption = css.match(/\.viewer-caption \{[^}]*color: var\((--[\w-]+)\)/)?.[1];
   const ring = css.match(/\.viewer-retry:focus-visible \{[^}]*outline: 2px solid var\((--[\w-]+)\)/)?.[1];
-  assert.ok(line && caption && ring, 'the line, the caption and the ring name a token');
+  // The shown thumb's ring is the strip's only mark of which picture is shown (the others are at half opacity).
+  const shown = css.match(/\.viewer-thumb\.on \{[^}]*border: 2px solid var\((--[\w-]+)\)/)?.[1];
+  assert.ok(line && caption && ring && shown, 'the line, the caption, the ring and the shown thumb name a token');
   // The caption is inside .viewer-media, so that fill is its ground too.
   const v = read('components/Viewer.tsx');
   const inMedia = v.indexOf('className="viewer-media"');
   const cap = v.indexOf('className="viewer-caption"');
   assert.ok(inMedia > 0 && cap > inMedia && v.indexOf('className="viewer-composer"') > cap, 'the caption is in .viewer-media');
+  assert.ok(v.indexOf('className="viewer-strip"') > cap && v.indexOf('className="viewer-composer"') > v.indexOf('className="viewer-strip"'), 'the strip is in .viewer-media');
   // The line sits in .viewer-media, whose own fill lies over the theme's --bg: that is its ground, not --bg.
   const media = css.match(/\.viewer-media \{[^}]*background: rgb\((\d+) (\d+) (\d+)(?: \/ ([\d.]+))?\)/);
   assert.ok(media, '.viewer-media names its fill');
@@ -137,9 +140,11 @@ test('the failure line and the caption are 4.5:1 and the focus ring 3:1 on the v
     const l = ratio(of(t, line), ground);
     const c = ratio(of(t, caption), ground);
     const r = ratio(of(t, ring), ground);
+    const s = ratio(of(t, shown), ground);
     assert.ok(l >= 4.5, `${theme}: the line ${line} reads ${l.toFixed(2)}:1`);
     assert.ok(c >= 4.5, `${theme}: the caption ${caption} reads ${c.toFixed(2)}:1`);
     assert.ok(r >= 3, `${theme}: the ring ${ring} reads ${r.toFixed(2)}:1`);
+    assert.ok(s >= 3, `${theme}: the shown thumb's ring ${shown} reads ${s.toFixed(2)}:1`);
     // Try again's label on its own fill, at rest and hovered (the fill lies on the media ground).
     const label = of(t, css.match(/\.viewer-retry \{[^}]*color: var\((--[\w-]+)\)/)[1]);
     for (const [state, rule] of [['at rest', /\.viewer-retry \{[^}]*background: var\((--[\w-]+)\)/], ['hovered', /\.viewer-retry:hover[^{]*\{[^}]*background: var\((--[\w-]+)\)/]]) {
@@ -148,8 +153,8 @@ test('the failure line and the caption are 4.5:1 and the focus ring 3:1 on the v
       assert.ok(b >= 4.5, `${theme}: Try again's label ${state} reads ${b.toFixed(2)}:1`);
     }
   }
-  // Before: the theme's --ink-66 (and --ink-54, main's line and caption) on Light's near-black media ground, about 1:1.
+  // Before: the theme's --ink-66 (and --ink-54, main's line and caption; --ink, the shown thumb's ring) on Light's near-black media ground, about 1:1.
   const light = read('styles/light.css');
   const lightGround = over(fill, token(light, '--bg').slice(0, 3));
-  for (const name of ['--ink-54', '--ink-66']) assert.ok(ratio(token(light, name), lightGround) < 1.5, `${name} on Light's media ground`);
+  for (const name of ['--ink', '--ink-54', '--ink-66']) assert.ok(ratio(token(light, name), lightGround) < 1.5, `${name} on Light's media ground`);
 });
