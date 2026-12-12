@@ -13,7 +13,8 @@ export async function mobilePictures({ check, precondition, ev, open, base, unti
     if (!s) return null;
     const box = (e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; };
     const rel = (e, of) => { const a = box(e), b = box(of); return [a[0] - b[0], a[1] - b[1], a[2], a[3]]; };
-    const painted = (e) => !/^rgba\(.*,\s*0\)$|^transparent$/.test(getComputedStyle(e).backgroundColor);
+    const painted = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+      && !/^rgba\(.*,\s*0\)$|^transparent$/.test(getComputedStyle(e).backgroundColor);
     const body = s.querySelector('.mobile-body');
     const frame = s.querySelector('.mobile-code');
     const arts = (el) => (el ? [...el.children].filter((k) => k.classList.contains('ca-art')) : []);

@@ -18,10 +18,12 @@
 .mobile-body h2 { margin: 19px 0 0; font-size: 15px; font-weight: 500; line-height: 20px; letter-spacing: 0.15px; }
 .mobile-body p { margin: 8px 0 0; color: var(--ink-54); line-height: 18px; letter-spacing: 0.195px; }
 .mobile-note { margin-top: 4px; color: var(--ink-54); font-size: 12px; line-height: 16px; letter-spacing: 0.12px; }
+:root[data-theme='light'] .mobile-body p,
+:root[data-theme='light'] .mobile-note { color: var(--ink-64); }
 /* The foot: 68 tall, two 142 x 30 pills 8 apart, 24 down and 14 in. */
 .mobile-foot { height: 68px; flex: none; padding: 24px 14px 0; display: flex; gap: 8px; }
 .mobile-pill { width: 142px; height: 30px; border-radius: 9999px; display: grid; place-items: center; background: var(--wash-04); color: var(--ink); box-shadow: color(srgb 0.960784 0.960784 0.960784 / 0.15) 0 0 0 0.5px inset; }
-.mobile-pill.primary { background: var(--ink); color: rgb(18 18 18); box-shadow: color(srgb 0.0705882 0.0705882 0.0705882 / 0.15) 0 0 0 0.5px inset; }
+.mobile-pill.primary { background: var(--ink); color: var(--bg); box-shadow: color(srgb 0.0705882 0.0705882 0.0705882 / 0.15) 0 0 0 0.5px inset; }
 /* A phone-width window (under 600): --panel (base.css) is 0 or less there, so the opened details panel
    is a sheet over the whole conversation instead, Close at its top right (scripts/lib/panel-phone.mjs).
    600 and up keep the narrow panel's look (details.css). */
