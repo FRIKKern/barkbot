@@ -4,8 +4,12 @@
 // Control first: both cards read Helix 1.0x. Then Eve at 1.5x is picked on the first bot: its
 // writes go to its own barkbot.voice.<id> and the account default only, and with the default
 // cleared a reload reads Eve 1.5x and the second bot still Helix 1.0x (voice-default.mjs holds the
-// default). Last, a pick whose save fails puts the card back to the kept Helix 1.0x, the line names
-// both cards, and its Try again saves the same pick once more (chat/voice-again.ts).
+// default). Last, a pick whose save fails keeps its card (a card put back may not be what Barkpark
+// holds) and its line offers Try again, which saves the same pick once more (chat/voice-again.ts):
+// a first write Barkpark refused wrote nothing, so the line is sure and names the card a reload
+// shows; a write with no answer may have landed, so that line says the pick may not have been saved.
+// Oracle deviation, WCAG 3.3.1 / 3.3.3 / 4.1.3: the oracle has no such line (its picks are local);
+// the line names what was not kept and how to put it right, and a repeat failure is heard again.
 export async function voiceKept({ check, precondition, ev, open, base, until, wait, page, stub, first, second }) {
   const keyOf = (b) => `barkbot.voice.${b.id}`;
   const DEFAULT = 'barkbot.voice.default';
@@ -68,16 +72,29 @@ export async function voiceKept({ check, precondition, ev, open, base, until, wa
   await close();
   await until(() => ev(() => /not saved/.test(document.querySelector('.chat-error')?.textContent ?? '')), 5000, 'the not-kept line').catch(() => {});
   const line = () => ev(() => document.querySelector('.chat-error')?.textContent ?? null);
-  const failed = { card: await card(), line: await line(), again: await ev(() => !!document.querySelector('.chat-error button.voice-again')) };
-  check("a pick whose save fails puts the card back to Helix 1.0x, and the line says '“Eve 1.0x, Auto-detect” was not saved, so the card is back to Helix 1.0x, Auto-detect' with Try again",
-    failed.card === 'Helix 1.0x' && /“Eve 1\.0x, Auto-detect” was not saved, so the card is back to Helix 1\.0x, Auto-detect/.test(failed.line ?? '') && failed.again, failed);
+  const tryAgain = () => ev(() => !!document.querySelector('.chat-error button.voice-again'));
+  const failed = { card: await card(), line: await line(), again: await tryAgain() };
+  check("a pick whose first write Barkpark refuses keeps the card on Eve 1.0x, and the line says '“Eve 1.0x, Auto-detect” was not saved, so a reload will show Helix 1.0x, Auto-detect' with Try again",
+    failed.card === 'Eve 1.0x' && /“Eve 1\.0x, Auto-detect” was not saved, so a reload will show Helix 1\.0x, Auto-detect: Barkpark refused it before anything was written \(/.test(failed.line ?? '') && failed.again, failed);
   stub.fail.delete(`PATCH ${keyOf(second)}`);
   // Try again saves the same pick once more: no new pick in the dialog.
   await ev(() => document.querySelector('.chat-error button.voice-again')?.click());
   await until(() => stub.prefs.get(keyOf(second))?.voice === 'Eve', 5000, 'the Try again save').catch(() => {});
   await wait(300);
   const again = { card: await card(), line: await line(), kept: stub.prefs.get(keyOf(second)) };
-  check('Try again on that line saves Eve 1.0x for the bot: the card reads it again and the line goes',
-    again.card === 'Eve 1.0x' && !/not saved/.test(again.line ?? '') && again.kept?.voice === 'Eve' && again.kept?.speed === 1, again);
+  check('Try again on that line saves Eve 1.0x for the bot: the card still reads it and the line goes',
+    again.card === 'Eve 1.0x' && !/saved/.test(again.line ?? '') && again.kept?.voice === 'Eve' && again.kept?.speed === 1, again);
+
+  // A write Barkpark takes and never answers: past the 10 s bound it may have landed, so the line is
+  // not sure, and the card keeps the pick.
+  stub.hangPut = keyOf(second);
+  await openDialog();
+  await ev(() => [...document.querySelectorAll('[role=radio]')].find((r) => r.querySelector('.voice-name')?.textContent === 'Luna')?.click());
+  await close();
+  await until(() => ev(() => /may not have been saved/.test(document.querySelector('.chat-error')?.textContent ?? '')), 15000, 'the may-not-be-saved line').catch(() => {});
+  const slow = { card: await card(), line: await line(), again: await tryAgain() };
+  stub.hangPut = null; stub.hung.splice(0).forEach((r) => r.destroy());
+  check("a pick whose write has no answer keeps the card on Luna 1.0x, and the line says '“Luna 1.0x, Auto-detect” may not have been saved' with Try again, naming no card a reload shows",
+    slow.card === 'Luna 1.0x' && /“Luna 1\.0x, Auto-detect” may not have been saved, so a reload may show other values: /.test(slow.line ?? '') && !/will show/.test(slow.line ?? '') && slow.again, slow);
   stub.prefs.delete(keyOf(first)); stub.prefs.delete(keyOf(second)); stub.prefs.delete(DEFAULT);
 }

@@ -21,7 +21,7 @@ import {setTabIcon} from '../chat/tab-icon'
 import {keepWords, readWords} from '../chat/drafts'
 import {keepWaiting, readWaiting} from '../chat/waiting-kept'
 import {useKeptUnread} from '../chat/unread-kept'
-import {voiceSaver, voiceWords, type VoiceNote} from '../chat/voice-again'
+import {focusAfterSaved, voiceSaver, voiceWords, type VoiceNote} from '../chat/voice-again'
 import {languageTags} from '../components/overlays/data'
 import {barkpark, besideOthers, SAFE_AGAIN, useConversation, type BotState, type Outgoing, type Transport} from '../chat/useConversation'
 import {useFleet} from '../chat/useFleet'
@@ -442,26 +442,26 @@ function Home({chat, previews, previewTimes, state, working, waitingBots, unread
   // failure says it was not kept (an older answer landing late says nothing). A pick saves the bot's
   // whole card as it then reads, one bot's saves in order (chat/in-order.ts), so the last is the one kept.
   // A voice that could not be read says so from the start, until a pick replaces it.
-  // A pick that was not saved puts the card back to the last kept one and offers Try again
-  // (chat/voice-again.ts, numbered there). `onVoice` shows a card: the page's, then Shell's row.
+  // A pick that was not saved keeps its card (a card put back may not be what Barkpark holds), and
+  // the line says sure or not and offers Try again (chat/voice-again.ts, numbered there). This page
+  // remounts per bot (Home key={botId}): once it is gone its saver's answers set no line and move no
+  // focus, and no answer shows a card: `onVoice` runs only at the pick.
   const [voiceUnreadNote, setVoiceUnreadNote] = useState<string | null>(voiceUnread ? `${VOICE_NOT_READ}: ${voiceUnread}` : null)
   const [voiceFailed, setVoiceFailed] = useState<VoiceNote | null>(null)
   const voiceSaves = useRef<ReturnType<typeof voiceSaver> | null>(null)
   voiceSaves.current ??= voiceSaver(
-    voice,
     (id, card) => inOrder(`voice:${id}`, () => saveVoice({data: {id, ...card}})),
     (id, card) => onVoice(id, card),
     (note) => {
       if (note && !note.trying) console.warn(`barkbot: could not save the voice pick (${note.why})`)
-      // A Try again that saves takes its line away, button and all: the focus goes to Prompt first,
-      // as Send again's does, not to the page.
-      if (!note && document.activeElement?.matches('.chat-error .voice-again')) document.querySelector<HTMLElement>('.convo > .composer-wrap .prompt')?.focus()
+      if (!note) focusAfterSaved(document)
       setVoiceFailed(note)
     },
   )
+  useEffect(() => voiceSaves.current!.mount(), [])
   const pickVoice = (id: string, _field: VoiceField, _value: string | number, now: Voice) => {
     setVoiceUnreadNote(null)
-    void voiceSaves.current!.pick(id, now)
+    void voiceSaves.current!.pick(id, now, id === chat.botId && !voiceUnread ? voice : null)
   }
   // One note per answer, so the transcript's pin does not run again on every render.
   const voiceNote = useMemo(() => voiceFailed ? (
