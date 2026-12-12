@@ -7,6 +7,9 @@ name: gate
 # And on a pull request that changes the gate or its rules (the `rules` job below), label or not: a
 # rule's own PR must run it where main will. #932 (2,000-row send, 50 ms) and #940 (1,500-row open,
 # 200 ms) passed only the self-hosted behaviour job, skipped gate-a, and turned main red on merge.
+# On a pull request, both of those hold only on a train (head branch train/*) or with the macos label, the
+# account's five hosted macOS slots being the bottleneck. A train's diff holds every member's diff, so a rules
+# change still runs gate-a before it reaches main. Adding the macos label to a pull request starts a run.
 on:
   pull_request:
     types: [opened, reopened, synchronize, labeled]
@@ -17,7 +20,9 @@ permissions:
 jobs:
   # Does this pull request change the gate or its rules? Reads the PR's file list only (no checkout).
   rules:
-    if: github.event_name == 'pull_request' && github.event.action != 'labeled'
+    if: >-
+      github.event_name == 'pull_request' && (github.event.action != 'labeled' ||
+      (github.event.label.name == 'macos' && !startsWith(github.head_ref, 'train/')))
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read
@@ -42,12 +47,16 @@ jobs:
   gate-a:
     needs: rules
     # !cancelled(): on a push `rules` is skipped, which would skip this job too without it.
+    # A pull request runs it only on a train or with the macos label. `rules` runs on no label event but adding
+    # macos to a pull request that is not a train, so `changed` is empty on every other label event.
     if: >-
       !cancelled() && (
       github.event_name == 'push' ||
-      (contains(github.event.pull_request.labels.*.name, 'gate-a') &&
-       (github.event.action != 'labeled' || github.event.label.name == 'gate-a')) ||
-      (github.event.action != 'labeled' && needs.rules.outputs.changed == 'true'))
+      ((startsWith(github.head_ref, 'train/') || contains(github.event.pull_request.labels.*.name, 'macos')) && (
+       (contains(github.event.pull_request.labels.*.name, 'gate-a') &&
+        (github.event.action != 'labeled' || github.event.label.name == 'gate-a' ||
+         (github.event.label.name == 'macos' && !startsWith(github.head_ref, 'train/')))) ||
+       needs.rules.outputs.changed == 'true')))
     # One gate run per branch at a time, held at the job so a skipped run (no label, another label)
     # cancels nothing. On main the running gate is never cancelled, so main always gets a verdict, and
     # GitHub keeps only the newest push waiting behind it; on a pull request a newer run cancels the older.

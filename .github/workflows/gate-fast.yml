@@ -7,18 +7,29 @@ name: gate-fast
 # The job to require is gate-fast: it is green only when the plan ran and the rules it picked held (or it
 # picked none). On merge_group too, so it can be a required check under a merge queue.
 #
+# macOS only where a verdict counts: behaviour runs on a merge group, on a train (head branch train/*) and on a
+# pull request labelled macos. Other pull requests only merge through a train, which runs every rule they
+# reach, so they plan but skip behaviour, and gate-fast passes with a notice. Adding the macos label starts a
+# run. Any other label (ready, gate-a), or any label on a train, starts a run that plans and judges nothing:
+# its check is named "gate-fast (label event, no verdict)", so it never replaces the gate-fast of the push run,
+# and it sits in its own concurrency group, so it cancels nothing.
+#
 # Read only, no secrets: every job runs the pull request's own code, so none may hold a write token.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   merge_group:
 permissions:
   contents: read
 # A newer push to a pull request cancels its older run; a merge group's run is never cancelled.
 concurrency:
-  group: gate-fast-${{ github.event.pull_request.number || github.ref }}
+  group: gate-fast-${{ github.event.pull_request.number || github.ref }}${{ (github.event.action == 'labeled' && (github.event.label.name != 'macos' || startsWith(github.head_ref, 'train/'))) && format('-label-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   plan:
+    # Not on a label event that judges nothing (see the header).
+    if: >-
+      !(github.event.action == 'labeled' && (github.event.label.name != 'macos' || startsWith(github.head_ref, 'train/')))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -48,7 +59,12 @@ jobs:
           path: rules.txt
   behaviour:
     needs: plan
-    if: needs.plan.outputs.mode != 'none'
+    # Only on a merge group, a train or a pull request labelled macos (see the header).
+    if: >-
+      needs.plan.outputs.mode != 'none' && (
+      github.event_name != 'pull_request' ||
+      startsWith(github.head_ref, 'train/') ||
+      contains(github.event.pull_request.labels.*.name, 'macos'))
     # GitHub's macos-15 for every run. behaviour.mjs starts headless Chrome, and browser tests never run on the
     # owner's Mac Studio, so this job no longer routes to the studio-bb runner.
     # Not ubuntu-latest: tried in #974 (run 48745788265), the rules hold until 'unread and working', whose
@@ -88,6 +104,8 @@ jobs:
           path: .cache/behaviour-flaky.json
           if-no-files-found: ignore
   gate-fast:
+    # Renamed on a label event that judges nothing, so that run never posts a gate-fast check of its own.
+    name: ${{ (github.event.action == 'labeled' && (github.event.label.name != 'macos' || startsWith(github.head_ref, 'train/'))) && 'gate-fast (label event, no verdict)' || 'gate-fast' }}
     needs: [plan, behaviour]
     if: always()
     runs-on: ubuntu-latest
@@ -97,8 +115,13 @@ jobs:
           PLAN: ${{ needs.plan.result }}
           MODE: ${{ needs.plan.outputs.mode }}
           RUN: ${{ needs.behaviour.result }}
+          NOOP: ${{ github.event.action == 'labeled' && (github.event.label.name != 'macos' || startsWith(github.head_ref, 'train/')) }}
+          MAC: ${{ github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || contains(github.event.pull_request.labels.*.name, 'macos') }}
+          LABEL: ${{ github.event.label.name }}
         run: |
-          echo "plan: $PLAN ($MODE), behaviour: $RUN"
+          if [ "$NOOP" = true ]; then echo "Label '$LABEL' added: this run plans and judges nothing; the gate-fast check of the last push stands."; exit 0; fi
+          echo "plan: $PLAN ($MODE), behaviour: $RUN, macOS wanted: $MAC"
           if [ "$PLAN" != success ]; then echo "::error::gate-fast: the plan did not finish"; exit 1; fi
           if [ "$MODE" = none ] && [ "$RUN" = skipped ]; then exit 0; fi
+          if [ "$MAC" != true ] && [ "$RUN" = skipped ]; then echo "::notice::gate-fast: behaviour runs on the train, not here (not train/*, no macos label). Add the macos label to run it on this pull request."; exit 0; fi
           if [ "$RUN" != success ]; then echo "::error::gate-fast: the behaviour rules did not all hold ($RUN)"; exit 1; fi
