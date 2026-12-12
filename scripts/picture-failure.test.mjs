@@ -95,14 +95,29 @@ test('the failure line is 4.5:1 and its focus ring 3:1 on the viewer, dark and l
   const line = css.match(/\.viewer-broken \{[^}]*color: var\((--[\w-]+)\)/)?.[1];
   const ring = css.match(/\.viewer-retry:focus-visible \{[^}]*outline: 2px solid var\((--[\w-]+)\)/)?.[1];
   assert.ok(line && ring, 'the line and the ring name a token');
+  // The line sits in .viewer-media, whose own fill lies over the theme's --bg: that is its ground, not --bg.
+  const media = css.match(/\.viewer-media \{[^}]*background: rgb\((\d+) (\d+) (\d+)(?: \/ ([\d.]+))?\)/);
+  assert.ok(media, '.viewer-media names its fill');
+  const fill = [+media[1], +media[2], +media[3], media[4] === undefined ? 1 : +media[4]];
+  // A token is the theme's, unless viewer.css sets it itself (as on .viewer-media).
+  const of = (t, name) => (new RegExp(`${name}:\\s*rgb`).test(css) ? token(css, name) : token(t, name));
   for (const [theme, file] of [['dark', 'styles/base.css'], ['light', 'styles/light.css']]) {
     const t = read(file);
-    const bg = token(t, '--bg').slice(0, 3);
-    const l = ratio(token(t, line), bg);
-    const r = ratio(token(t, ring), bg);
+    const ground = over(fill, token(t, '--bg').slice(0, 3));
+    const l = ratio(of(t, line), ground);
+    const r = ratio(of(t, ring), ground);
     assert.ok(l >= 4.5, `${theme}: the line ${line} reads ${l.toFixed(2)}:1`);
     assert.ok(r >= 3, `${theme}: the ring ${ring} reads ${r.toFixed(2)}:1`);
+    // Try again's label on its own fill, at rest and hovered (the fill lies on the media ground).
+    const label = of(t, css.match(/\.viewer-retry \{[^}]*color: var\((--[\w-]+)\)/)[1]);
+    for (const [state, rule] of [['at rest', /\.viewer-retry \{[^}]*background: var\((--[\w-]+)\)/], ['hovered', /\.viewer-retry:hover[^{]*\{[^}]*background: var\((--[\w-]+)\)/]]) {
+      const fillOf = over(of(t, css.match(rule)[1]), ground);
+      const b = ratio(label, fillOf);
+      assert.ok(b >= 4.5, `${theme}: Try again's label ${state} reads ${b.toFixed(2)}:1`);
+    }
   }
-  // Before: --ink-54 on the light theme's white, 4.0:1.
-  assert.ok(ratio(token(read('styles/light.css'), '--ink-54'), [255, 255, 255]) < 4.5);
+  // Before: the theme's --ink-66 (and --ink-54, main's line) on Light's near-black media ground, about 1:1.
+  const light = read('styles/light.css');
+  const lightGround = over(fill, token(light, '--bg').slice(0, 3));
+  for (const name of ['--ink-54', '--ink-66']) assert.ok(ratio(token(light, name), lightGround) < 1.5, `${name} on Light's media ground`);
 });
