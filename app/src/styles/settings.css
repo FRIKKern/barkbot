@@ -122,8 +122,8 @@
 .set-device-state > span { display: block; height: 18px; }
 /* Last opened a while ago: a grey dot (1.2.3; 0.79.3's Online now was green). */
 .set-dot { display: inline-block; vertical-align: top; margin: 6px 6px 0 0; width: 6px; height: 6px; border-radius: 50%; background: rgb(245 245 245 / 0.5); }
-/* The live page: Online now on a green dot; an unreachable computer's row grows a line on how to start it. */
-.set-dot.on { background: rgb(34 197 94); }
+/* Online now on Grok's green dot (oracle-settings-computer, 1.3.0: rgb(14, 159, 90), as 0.79.3's); an unreachable computer's row grows a line on how to start it. */
+.set-dot.on { background: rgb(14 159 90); }
 .set-device.with-hint, .set-device.with-hint > div { height: auto; }
 .set-device-hint { margin-top: 6px; display: flex; align-items: center; gap: 8px; color: var(--ink-66); line-height: 18px; letter-spacing: 0.195px; }
 .set-device-hint code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }

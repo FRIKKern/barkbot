@@ -2189,7 +2189,7 @@ else {
   console.log("Behaviour · Settings > Computer names the bot's computer (the live page, against the stand-in Barkpark)");
   if (want('settings-device')) await retry(() => settingsDevice({ check, precondition, ev, open, base, click, wait, until, stub, host }));
 
-  console.log('Behaviour · Settings > Computer says Online now, or Unreachable with how to start it (the live page, against the stand-in Barkpark)');
+  console.log("Behaviour · Settings > Computer says Computer · Online now on Grok's green dot, or Unreachable with how to start it (the live page, against the stand-in Barkpark)");
   if (want('settings-online')) await retry(() => settingsOnline({ check, precondition, ev, open, base, click, wait, until, stub, host }));
 
   console.log('Behaviour · Copy link, Copy version and Copy npm run host copy without the clipboard API, or say Could not copy (the live page, against the stand-in Barkpark)');

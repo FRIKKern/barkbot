@@ -1056,6 +1056,29 @@ for (const [name, c, want] of [
   }
 }
 
+// Settings > Computer's device line: where a capture shows it as "Computer · Online now" (1.3.0 caught
+// the owner's Mac online), that state's scene is fed it (gate/transcripts.ts devices, read by
+// gate/scenes.ts), the page draws Grok's words, and its dot is the captured dot's fill (else Gate A
+// reads span:Computer · Online now as missing: the scene drew "Computer · Last opened 13 minutes ago").
+{
+  const devices = read('app/src/gate/transcripts.ts').match(/export const devices[^=]*= \{([^}]*)\}/)?.[1] ?? '';
+  const pages = read('app/src/components/overlays/SettingsPages.tsx');
+  const scenes = read('app/src/gate/scenes.ts');
+  const css = read('app/src/styles/settings.css').match(/\.set-dot\.on \{[^}]*background: rgb\((\d+) (\d+) (\d+)\)/);
+  for (const [f, capture] of captures) {
+    const line = capture.elements.find((e) => e.text === 'Computer · Online now');
+    if (!line) continue;
+    const id = f.replace(/\.json$/, '');
+    rule('settings device line', 1);
+    if (!devices.includes(`${JSON.stringify(id)}: "Online now"`)) fail(`settings device line: ${f} shows "Computer · Online now", but app/src/gate/transcripts.ts devices does not feed it to ${id}'s scene (node scripts/transcript-scenes.mjs)`);
+    if (!/devices\[id\] === 'Online now' \? \{online: true\}/.test(scenes)) fail('settings device line: gate/scenes.ts sceneFor does not turn a devices entry into the scene\'s online');
+    if (!pages.includes("'Computer · Online now'")) fail(`settings device line: ${f} reads "Computer · Online now"; SettingsPages.tsx DeviceState draws other words`);
+    const dot = capture.elements.find((e) => e.parent === line.i && e.box[2] <= 8)?.style?.['background-color'];
+    const ours = css && `rgb(${css[1]}, ${css[2]}, ${css[3]})`;
+    if (!dot || ours !== dot) fail(`settings device line: ${f} draws Online now's dot ${dot ?? '(none found)'}; settings.css .set-dot.on is ${ours ?? '(no rgb background)'}`);
+  }
+}
+
 // Connect apps' logo stand-ins: each plain square ConnectApps.tsx draws (Art) sits where
 // oracle-connect-apps draws that app's or plugin avatar's logo, and every captured logo has one
 // (else Gate A reads the oracle's img as missing, box:control:Open <app> › img#1).

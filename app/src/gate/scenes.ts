@@ -1,4 +1,4 @@
-import {computers, newBots, previews, usages} from './transcripts'
+import {computers, devices, newBots, previews, usages} from './transcripts'
 import {filler, previewFiller} from '../chat/turn'
 import type {Scene} from '../components/Shell'
 import {seenAtCapture} from './scenes/oracle'
@@ -21,9 +21,10 @@ export const scenes: Record<string, Scene> = Object.fromEntries(
 export const sceneFor = (id: string): Scene | undefined => {
   const s = scenes[id] ?? scenes[id.replace(/-(start|end|named|hover)$/, '')] ?? (id.startsWith('oracle-hover-') ? scenes['oracle-turn-1040'] : undefined)
   // The Bot's computer status word, a chat preview's line, Create new Bot's opening pick and the
-  // Weekly usage text are live (gate/transcripts.ts computers, previews, newBots, usages): the scene
+  // Weekly usage text and Settings > Computer's device line are live (gate/transcripts.ts computers,
+  // previews, newBots, usages, devices): the scene
   // shows what its capture shows, a line or the usage as placeholder words of its length (a preview's
   // line in narrow words, so it stays on one line as the capture's does).
   const line = previews[id] && Object.fromEntries(Object.entries(previews[id]).map(([bot, n]) => [bot, previewFiller(n)]))
-  return s && {...s, seen: seenAtCapture(), ...(s.computer !== undefined && computers[id] ? {computer: computers[id]} : {}), ...(line ? {previews: line} : {}), ...(newBots[id] ? {newBot: newBots[id]} : {}), ...(usages[id] ? {usage: filler(usages[id])} : {})}
+  return s && {...s, seen: seenAtCapture(), ...(s.computer !== undefined && computers[id] ? {computer: computers[id]} : {}), ...(line ? {previews: line} : {}), ...(newBots[id] ? {newBot: newBots[id]} : {}), ...(usages[id] ? {usage: filler(usages[id])} : {}), ...(devices[id] === 'Online now' ? {online: true} : {})}
 }
