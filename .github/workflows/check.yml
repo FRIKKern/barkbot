@@ -6,6 +6,11 @@ on:
 # Read only: the job checks out, installs and runs npm run check and tsc; nothing it does writes.
 permissions:
   contents: read
+# A newer push to a pull request cancels its older run, as gate-fast and tui-art do. A push to main gets a group of
+# its own commit, so it is never cancelled nor left pending behind another push.
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   check:
     runs-on: ubuntu-latest
