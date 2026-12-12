@@ -88,6 +88,21 @@ test('a Create with no answer keeps no browser copy, so a reload never offers to
   assert.equal(reloaded.openDraft(true), reloaded.BLANK);
 });
 
+test('a reload while a Create is in flight never offers that bot again; a Create that is refused keeps it again', async () => {
+  const data = browser();
+  const p = await page();
+  p.keepDraft(ROBO, live);
+  // Create pressed: sent, no answer yet (the bot may be made). Typing on while it reads Creating… keeps nothing.
+  p.doubtDraft();
+  p.keepDraft({ first: 'Say hi' }, { live: true, unsure: true });
+  assert.ok(!data.has(p.NEW_BOT_KEY), 'nothing kept while the Create is in flight');
+  const reloaded = await page();
+  assert.equal(reloaded.openDraft(true), reloaded.BLANK, 'a reload mid-Create opens empty');
+  // Barkpark says it was not made: kept again, as typed since.
+  p.keepDraft({}, live);
+  assert.deepEqual(JSON.parse(data.get(p.NEW_BOT_KEY)), { ...ROBO, first: 'Say hi' });
+});
+
 test('looks alone, or a cleared name and First message, keep nothing', async () => {
   const data = browser();
   const p = await page();
@@ -122,8 +137,10 @@ test('Create new Bot opens on the kept draft on the live page, forgets it once m
   const src = readFileSync(new URL('../app/src/components/overlays/NewBotDialog.tsx', import.meta.url), 'utf8');
   assert.match(src, /const live = !!onCreate/);
   assert.match(src, /useState\(\(\) => openDraft\(live\)\)/);
-  assert.match(src, /keepDraft\(d, \{live, unsure: unsure \|\| !!retry\}\)/);
+  assert.match(src, /keepDraft\(d, \{live, unsure: unsure \|\| !!retry \|\| creating\}\)/);
   assert.match(src, /await onCreate\([^\n]+\)\n\s+madeDraft\(\)/);
-  assert.match(src, /if \(lost \|\| e instanceof CreateRetry\) doubtDraft\(\)/);
+  // Sent: no browser copy until it answers, so a reload mid-Create never offers that bot again.
+  assert.match(src, /setCreating\(true\)[^]*?doubtDraft\(\)[^]*?await onCreate\(/);
+  assert.match(src, /if \(!lost && !\(e instanceof CreateRetry\) && !retry\) keepDraft\(\{\}, \{live\}\)/);
   assert.doesNotMatch(src, /let draft = BLANK/, 'no second, page-only copy');
 });

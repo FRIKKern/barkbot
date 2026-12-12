@@ -6,8 +6,9 @@
 // - The page's own draft wins over the kept one, so a tab left open never loses what it holds to a
 //   draft typed later in another tab. A Create that lands forgets the kept one only if it is the bot
 //   just made, so another tab's newer draft stays.
-// - While a Create's outcome is unknown (no answer: the bot may be made), nothing is kept in the
-//   browser. A reload then opens empty, as before, and never offers to make that bot a second time.
+// - While a Create's outcome is unknown (in flight, or no answer: the bot may be made), nothing is kept
+//   in the browser. A reload then opens empty, as before, and never offers to make that bot a second
+//   time; a Create that answers "not made" keeps it again.
 // - Blocked storage keeps it for the page's life only, as before. A gate scene (no Create) reads and
 //   writes the page's own draft only, so a capture never shows words typed on the live page.
 
@@ -69,7 +70,7 @@ export function setDraft(d: NewBotDraft) {
   mine = d
 }
 
-/** A Create got no answer, so the bot may be made: the browser keeps no copy a reload could make again. */
+/** A Create is sent (or got no answer), so the bot may be made: the browser keeps no copy a reload could make again. */
 export function doubtDraft() {
   forget(mine)
 }

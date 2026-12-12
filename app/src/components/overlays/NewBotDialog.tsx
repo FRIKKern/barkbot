@@ -66,11 +66,13 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
   // A record write that got no answer may have saved the bot: its id, kept while this dialog is open
   // so every later Create finishes that same bot and never leaves its record off the list.
   const [retry, setRetry] = useState<string | undefined>()
-  const keep = (d: Parameters<typeof keepDraft>[0]) => keepDraft(d, {live, unsure: unsure || !!retry})
+  const keep = (d: Parameters<typeof keepDraft>[0]) => keepDraft(d, {live, unsure: unsure || !!retry || creating})
   const create = async () => {
     if (!onCreate || creating || unsure || blankName(name)) return
     setCreating(true)
     setFailed(null)
+    // Until Barkpark answers the bot may be made: a reload or a closed tab must not offer to make it again.
+    doubtDraft()
     try {
       await onCreate({name: name.trim(), shape, colour, ...(retry && {retry}), ...(first.trim() && {first})})
       madeDraft()
@@ -82,8 +84,8 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
       const lost = e instanceof TypeError || why.includes(CREATE_UNSURE)
       if (e instanceof CreateRetry) setRetry(e.retry)
       if (lost) setUnsure(true)
-      // The bot may be made: a reload must not offer to make it again.
-      if (lost || e instanceof CreateRetry) doubtDraft()
+      // Not made, and no record kept to finish: the browser keeps the half-made bot again.
+      if (!lost && !(e instanceof CreateRetry) && !retry) keepDraft({}, {live})
       setFailed(e instanceof CreateRetry ? why : lost ? CREATE_UNSURE : `The bot was not made: ${why}`)
       setCreating(false)
     }
