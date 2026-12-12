@@ -14,19 +14,22 @@ import {useCopy} from './copied'
 
 /** What a page draws from the live page: `seen`, when Barkpark last heard from the bot's computer;
  *  `computerName`, the name Barkpark lists for that computer; `computer`, the page's card word from
- *  its 5 s check (Unreachable, Asleep, Working); `onApps`, Permissions' Open apps (Settings closes and
+ *  its 5 s check (Unreachable, Asleep, Working); `online`, a gate scene whose capture shows the
+ *  computer online (its name and time are redacted, so only the line's state is fed); `onApps`, Permissions' Open apps (Settings closes and
  *  Connect apps opens); `live`, the live page (it saves prefs), not a gate scene; `bots`, the rail's
  *  bots, for General's Bots in the rail (RailBots.tsx). */
-export type PageProps = {seen?: string | null; computerName?: string | null; computer?: string; onApps?: () => void; live?: boolean; bots?: SceneBot[]}
+export type PageProps = {seen?: string | null; computerName?: string | null; computer?: string; online?: boolean; onApps?: () => void; live?: boolean; bots?: SceneBot[]}
 
 // The device's line: "Computer · Last opened 13 minutes ago" from the computer's last_seen_at. With no
 // computer, or one never heard from, the time is a placeholder of the captured length, never made up.
 // The live page (a named computer and a card word) says whether it is reachable now, by the same check
-// as the conversation's unreachable line: "Online now" on a green dot, or "Unreachable · Last opened
-// 3 hours ago" on the grey one; the exact time it was last opened shows on hover.
+// as the conversation's unreachable line: "Computer · Online now" on a green dot, Grok's own words and
+// dot (oracle-settings-computer, 1.3.0, as on 0.79.3), or "Unreachable · Last opened 3 hours ago" on the
+// grey one; Barkpark's exact last_seen_at shows on hover when available. A gate scene draws Online
+// now where its capture does (`online`, gate/transcripts.ts devices).
 // With Settings left open the line moves on: one timer re-reads it at each minute boundary of the
 // time since `seen` (13 minutes, 14 minutes, ... 1 hour), cleared when the page goes.
-function DeviceState({seen, computerName, computer}: PageProps) {
+function DeviceState({seen, computerName, computer, online}: PageProps) {
   const [, tick] = useState(0)
   useEffect(() => {
     const t = seen ? Date.parse(seen) : NaN
@@ -43,14 +46,15 @@ function DeviceState({seen, computerName, computer}: PageProps) {
     return () => clearTimeout(id)
   }, [seen])
   const when = ago(seen)
-  if (computerName && computer) {
-    const on = computer !== 'Unreachable'
-    const t = seen ? Date.parse(seen) : NaN
+  const live = !!(computerName && computer)
+  if (live || online) {
+    const on = live ? computer !== 'Unreachable' : true
+    const t = live && seen ? Date.parse(seen) : NaN
     return (
       <span className="set-device-state" title={Number.isNaN(t) ? undefined : `Last opened ${new Date(t).toLocaleString()}`}>
         <span>
           <span className={on ? 'set-dot on' : 'set-dot'} />
-          {on ? 'Online now' : when ? `Unreachable · Last opened ${when}` : 'Unreachable'}
+          {on ? 'Computer · Online now' : when ? `Unreachable · Last opened ${when}` : 'Unreachable'}
         </span>
       </span>
     )
@@ -96,7 +100,7 @@ function NotYet({name}: {name: string}) {
   )
 }
 
-function ComputerPage({seen, computerName, computer}: PageProps) {
+function ComputerPage({seen, computerName, computer, online}: PageProps) {
   const hint = !!computerName && computer === 'Unreachable'
   const [noted, setNoted] = useState<string | null>(null)
   return (
@@ -124,7 +128,7 @@ function ComputerPage({seen, computerName, computer}: PageProps) {
                   <Icon d="M8 2.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM8 7.25V11M8 5v.25" />
                 </span>
               </div>
-              <DeviceState seen={seen} computerName={computerName} computer={computer} />
+              <DeviceState seen={seen} computerName={computerName} computer={computer} online={online} />
               {hint && <StartHint />}
             </div>
           </div>

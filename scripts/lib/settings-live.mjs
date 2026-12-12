@@ -68,7 +68,7 @@ export async function settingsLive({ check, precondition, ev, open, base, click,
   check("Settings > Computer with no last_seen_at reads 'Unreachable' and no time (control: the same page said 2 hours above)", never.head === 'Computer' && never.device === 'Unreachable' && !never.title && two.device !== never.device, never);
 
   // The computer comes back while Settings is open: the row follows the page's check (every 5 s) and
-  // Barkpark's last_seen_at with no reload: Online now, and the hover time moves on.
+  // Barkpark's last_seen_at with no reload: Computer · Online now, and the hover time moves on.
   stub.hosts = host(false).map((h) => ({ ...h, last_seen_at: new Date(Date.now() - 3 * 3600_000).toISOString() }));
   await open(`${base}/`);
   await until(async () => (await ev(() => !!document.querySelector('button[aria-label^="Open account menu"]') && document.querySelector('.computer-state')?.textContent === 'Unreachable')), 30000, 'the live page with its computer off').catch(() => {});
@@ -77,9 +77,9 @@ export async function settingsLive({ check, precondition, ev, open, base, click,
   const stale = await read();
   precondition('Settings > Computer opened with the computer off, last heard from 3 hours ago', stale.head === 'Computer' && stale.device === 'Unreachable · Last opened 3 hours ago', stale);
   stub.hosts = host(true).map((h) => ({ ...h, last_seen_at: new Date().toISOString() }));
-  await until(async () => (await read()).device === 'Online now', 15000, 'Settings to follow the computer').catch(() => {});
+  await until(async () => (await read()).device === 'Computer · Online now', 15000, 'Settings to follow the computer').catch(() => {});
   const fresh = { ...(await read()), state: await ev(() => document.querySelector('.computer-state')?.textContent ?? null) };
-  check("the computer comes back while Settings is open (last_seen_at 3 hours ago, then now): within 15 s and with no reload, Settings > Computer reads 'Online now' and its hover time moves on (control: it read 3 hours before, and the header now says Asleep)", fresh.head === 'Computer' && fresh.device === 'Online now' && !!fresh.title && fresh.title !== stale.title && fresh.state === 'Asleep', { stale, fresh });
+  check("the computer comes back while Settings is open (last_seen_at 3 hours ago, then now): within 15 s and with no reload, Settings > Computer reads 'Computer · Online now' and its hover time moves on (control: it read 3 hours before, and the header now says Asleep)", fresh.head === 'Computer' && fresh.device === 'Computer · Online now' && !!fresh.title && fresh.title !== stale.title && fresh.state === 'Asleep', { stale, fresh });
 
   // A switch whose save Barkpark refuses says so in one line, where a Voice pick's does; a save that
   // works (the control) says nothing, and clears it.

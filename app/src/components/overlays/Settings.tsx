@@ -322,8 +322,8 @@ function GeneralPage({live, bots}: PageProps) {
 let lastSection: string | undefined
 
 // `seen`: when Barkpark last heard from the bot's computer (Scene.seen), and `computerName`, its name
-// (Scene.computerName), for the Computer page. `computer`: the card word (Scene.computer), whether it is reachable now. `onApps`: Permissions' Open apps (Connect apps in its place).
-export function Settings({page, seen, computerName, computer, bots, prefs, onPref, onClose, onApps}: {page?: string; seen?: string | null; computerName?: string | null; computer?: string; bots?: SceneBot[]; prefs?: Prefs; onPref?: (field: keyof Prefs, on: boolean) => void; onClose?: () => void; onApps?: () => void}) {
+// (Scene.computerName), for the Computer page. `computer`: the card word (Scene.computer), whether it is reachable now. `online`: a gate scene's capture shows the computer online (Scene.online). `onApps`: Permissions' Open apps (Connect apps in its place).
+export function Settings({page, seen, computerName, computer, online, bots, prefs, onPref, onClose, onApps}: {page?: string; seen?: string | null; computerName?: string | null; computer?: string; online?: boolean; bots?: SceneBot[]; prefs?: Prefs; onPref?: (field: keyof Prefs, on: boolean) => void; onClose?: () => void; onApps?: () => void}) {
   const [section, setShown] = useState(page ?? lastSection ?? 'General')
   const setSection = (s: string) => {
     lastSection = s
@@ -469,7 +469,7 @@ export function Settings({page, seen, computerName, computer, bots, prefs, onPre
               <div ref={body} className="set-body">
                 <SwitchState.Provider value={{flipped, flip}}>
                   <SceneText.Provider value={!onPref}>
-                    {Page ? <Page seen={seen} computerName={computerName} computer={computer} onApps={onApps} live={!!onPref} bots={bots} /> : <p className="set-empty">{shown} is not in BarkBot yet</p>}
+                    {Page ? <Page seen={seen} computerName={computerName} computer={computer} online={online} onApps={onApps} live={!!onPref} bots={bots} /> : <p className="set-empty">{shown} is not in BarkBot yet</p>}
                   </SceneText.Provider>
                 </SwitchState.Provider>
               </div>

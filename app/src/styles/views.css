@@ -105,11 +105,21 @@
 .avatar-failed { margin: 8px 0 0; color: var(--ink-66); }
 .avatar-none { margin: 0; color: var(--ink-66); }
 
-/* ── Go to bot (⌘K, Switcher.tsx; ours, the oracle has none): 420 wide, near the top, over a light scrim ── */
+/* ── Go to bot (⌘K, Switcher.tsx; ours, the oracle has none): up to 420 wide, near the top, over a scrim ── */
 .switcher-scrim { position: fixed; inset: 0; z-index: 30; background: rgb(0 0 0 / 0.4); }
-.switcher { position: fixed; z-index: 31; left: 50%; top: 96px; transform: translateX(-50%); width: 420px; background: var(--bg-raised); border: 0.5px solid var(--wash-10); border-radius: 14px; font-size: 13px; line-height: 18px; color: var(--ink); overflow: hidden; }
-.switcher-field { display: block; width: 100%; height: 44px; padding: 0 16px; border: 0; border-bottom: 0.5px solid var(--wash-10); background: none; font: inherit; color: var(--ink); outline: none; }
-.switcher-list { position: relative; max-height: 320px; overflow-y: auto; padding: 6px; }
+.switcher {
+  --switcher-top: min(96px, 18dvh);
+  position: fixed; z-index: 31; left: 50%; top: var(--switcher-top); transform: translateX(-50%);
+  width: min(420px, calc(100% - 32px)); max-height: calc(100dvh - var(--switcher-top) - 16px);
+  display: flex; flex-direction: column; overflow: hidden;
+  background: var(--bg-raised); border: 0.5px solid var(--wash-10); border-radius: 14px;
+  font-size: 13px; line-height: 18px; color: var(--ink);
+}
+.switcher-field { display: block; flex: none; width: 100%; height: 44px; padding: 0 16px; border: 0; border-bottom: 0.5px solid var(--wash-10); background: none; font: inherit; color: var(--ink); outline: none; }
+.switcher-field::placeholder { color: var(--ink-66); opacity: 1; }
+.switcher-field:focus-visible { outline: 2px solid var(--ink-66); outline-offset: -3px; }
+.switcher-list { position: relative; min-height: 0; max-height: 320px; overflow-y: auto; padding: 6px; }
+.switcher-list:empty { padding: 0; }
 .switcher-row { padding: 8px 10px; border-radius: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
-.switcher-row[aria-selected='true'] { background: var(--wash-08); }
-.switcher-none { padding: 8px 10px; color: var(--ink-64); }
+.switcher-row[aria-selected='true'] { background: var(--wash-08); outline: 2px solid var(--ink-66); outline-offset: -2px; }
+.switcher-none:not(:empty) { padding: 14px 16px; color: var(--ink-64); }

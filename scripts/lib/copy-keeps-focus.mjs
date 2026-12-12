@@ -1,8 +1,8 @@
 // Two copies on a page without the clipboard API (a phone at a plain http address), where chat/share.ts
 // copyText falls back to a hidden textarea and the copy command, and the textarea takes the focus:
 // a code block's Copy (CodeBlock.tsx, through overlays/copied.ts useCopy) keeps the focus on itself and
-// reads Copied, or Could not copy when the copy command refuses too; the rail tile menu's Copy link to
-// this bot (TileMenu.tsx) leaves the focus on the tile and says Copied. Before, the focus fell to the
+// its status reads Copied, or Could not copy when the copy command refuses too. The rail tile menu's
+// Copy link to this bot (TileMenu.tsx) leaves the focus on the tile and says Copied. Before, the focus fell to the
 // page and a refused code copy said nothing. Control: with the clipboard API both copy and say Copied.
 // Run on the live page with `first` open (its `session`) and `second` on the rail (behaviour.mjs, after tile-menu).
 const TILES = '.rail-main .rail-tile, .rail-list .rail-tile';
@@ -31,10 +31,13 @@ export async function copyKeepsFocus({ check, precondition, ev, open, base, unti
   }, [mode, ok]);
   const read = () => ev(([c, sel]) => {
     const b = document.querySelector(c);
+    const status = b?.closest('.code-box')?.querySelector('.code-status[role="status"][aria-live="polite"]');
     const f = document.activeElement;
     const tiles = [...document.querySelectorAll(sel)];
     return {
-      word: b?.textContent ?? null,
+      word: status?.textContent ?? null,
+      label: b?.textContent ?? null,
+      focusRing: !!b && b.matches(':focus-visible') && getComputedStyle(b).outlineStyle === 'solid' && parseFloat(getComputedStyle(b).outlineWidth) >= 2,
       onCopy: !!b && f === b,
       tile: tiles.includes(f) ? f.getAttribute('aria-label')?.split(', ')[0] ?? null : null,
       at: f?.getAttribute('aria-label') ?? f?.tagName ?? null,
@@ -64,17 +67,17 @@ export async function copyKeepsFocus({ check, precondition, ev, open, base, unti
   await clip('none', true);
   const code = await press('Copied');
   check("with navigator.clipboard removed, Enter on a code block's Copy copies its text through the copy command, leaves the focus on that button and it reads Copied",
-    code.clipboard === 'undefined' && JSON.stringify(code.exec) === JSON.stringify([CODE]) && code.onCopy && code.word === 'Copied' && code.left === 0, code);
+    code.clipboard === 'undefined' && JSON.stringify(code.exec) === JSON.stringify([CODE]) && code.onCopy && code.focusRing && code.label === 'Copy' && code.word === 'Copied' && code.left === 0, code);
   await wait(2200);
   await clip('none', false);
   const codeNo = await press('Could not copy');
   check("with execCommand('copy') refusing too, the code block's Copy reads Could not copy, the focus still on it",
-    codeNo.word === 'Could not copy' && codeNo.onCopy && codeNo.left === 0, codeNo);
+    JSON.stringify(codeNo.exec) === JSON.stringify([CODE]) && codeNo.word === 'Could not copy' && codeNo.label === 'Copy' && codeNo.onCopy && codeNo.left === 0, codeNo);
   await wait(2200);
   await clip('ok', true);
   const codeYes = await press('Copied');
   check("control: with the clipboard API, the code block's Copy puts its text on the clipboard (not through the copy command) and reads Copied, the focus on it",
-    JSON.stringify(codeYes.copied) === JSON.stringify([CODE]) && codeYes.exec.length === 0 && codeYes.word === 'Copied' && codeYes.onCopy, codeYes);
+    JSON.stringify(codeYes.copied) === JSON.stringify([CODE]) && codeYes.exec.length === 0 && codeYes.word === 'Copied' && codeYes.label === 'Copy' && codeYes.onCopy, codeYes);
 
   // The rail tile menu's Copy link to this bot: a right-click on the second bot's tile, Down twice, Enter.
   const tileAt = () => ev(([sel, n]) => {
