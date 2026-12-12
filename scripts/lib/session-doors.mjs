@@ -7,7 +7,7 @@
 //    judged on its own, never the whole file.
 // A door passes only when its handler's first statement is its own kind's guard, standing alone, on
 // a field of the handler's input: `await requireOwnSessionFn(data.<key>)` for a server function (it
-// throws an Error), `await requireOwnSessionRoute(params.<key>)` for a route (it throws a 404
+// throws an Error), `await requireOwnSessionRoute(params.<key>)` for a route (it throws an error
 // Response); the guard imported from server/own-session, not renamed, not made in the file. Or when
 // it is on OPEN (below) with a reason of 10 characters or more. Anything else is a red, not a pass:
 // a handler passed by name, an expression body, `handlers` the scan cannot read, and createServerFn

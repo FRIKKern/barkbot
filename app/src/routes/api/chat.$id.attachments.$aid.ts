@@ -1,5 +1,5 @@
 import {createFileRoute} from '@tanstack/react-router'
-import {bp, gone} from '../../server/barkpark'
+import {BarkparkError, bp, gone} from '../../server/barkpark'
 import {requireOwnSessionRoute} from '../../server/own-session'
 
 const SHA = /^[0-9a-f]{64}$/
@@ -17,6 +17,10 @@ const cleanName = (name: string) => {
   return new TextEncoder().encode(name).length <= 255 && !/^[_.]*$/.test(clean) ? clean : null
 }
 const utf8Name = (name: string) => encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
+// Only the file's own bytes are kept: an attachment id is the hash of its bytes, so they never change
+// and may be kept a year. A refusal or a failure is never kept, or a retry, or a later read once
+// Barkpark answers again, would get the old failure back from the browser's cache.
+const failed = (body: string, status: number) => new Response(body, {status, headers: {'cache-control': 'no-store'}})
 const disposition = (kind: string, sent: string | null) => {
   const name = sent && cleanName(sent)
   if (!name) return kind
@@ -43,7 +47,7 @@ export const Route = createFileRoute('/api/chat/$id/attachments/$aid')({
         // One of BarkBot's own conversations only (server/own-session.ts): any other id, a malformed one
         // too, is not found.
         await requireOwnSessionRoute(params.id)
-        if (!SHA.test(params.aid)) return new Response('bad id', {status: 400})
+        if (!SHA.test(params.aid)) return failed('bad id', 400)
         try {
           // A picture's bytes are not bounded (barkpark.ts READ_MS): a slow link is not a hang.
           const {attachment} = await bp<{attachment: {media_type: string; data: string}}>(`/v1/chat/sessions/${params.id}/attachments/${params.aid}`, {unbounded: true})
@@ -60,12 +64,14 @@ export const Route = createFileRoute('/api/chat/$id/attachments/$aid')({
           }
           if (type === 'text/plain') return new Response(bytes, {headers: {...common, 'content-type': 'text/plain; charset=utf-8', 'content-disposition': named('attachment'), 'content-security-policy': 'sandbox'}})
           if (type === 'application/pdf') return new Response(bytes, {headers: {...common, 'content-type': 'application/pdf', 'content-disposition': named('attachment'), 'content-security-policy': 'sandbox'}})
-          return new Response('not a picture, a text file or a PDF', {status: 415})
+          return failed('not a picture, a text file or a PDF', 415)
         } catch (e) {
-          // Only Barkpark's own 404 is a missing file. A 5xx, a refused token or a dropped link is
-          // Barkpark failing just now: 502 with no cache header, so a reload fetches it again.
-          if (gone(e)) return new Response('not found', {status: 404})
-          return new Response('Barkpark could not give this file just now', {status: 502})
+          // Only Barkpark's own 404 proves the file is missing.
+          if (gone(e)) return failed('not found', 404)
+          if (e instanceof BarkparkError && (e.status === 401 || e.status === 403)) {
+            return failed('You don’t have access to this file', e.status)
+          }
+          return failed('Barkpark could not give this file just now', 502)
         }
       },
     },
