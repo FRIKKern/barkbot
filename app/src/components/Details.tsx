@@ -5,6 +5,7 @@
 // Grok 1.2.3 (decision 0010): Suggested holds Create a routine only (Add to Slack is gone), and
 // Voice chat has two rows: Voice, a button reading "<voice> <speed>" that opens the Voice dialog
 // with its Speed slider, and Language.
+import {createPortal} from 'react-dom'
 import {useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent} from 'react'
 import type {Scene} from './Shell'
 import type {Bubble} from '../chat/useConversation'
@@ -12,7 +13,8 @@ import {opened} from './Transcript'
 import {numberSame} from './fileNumbers'
 import {libraryCount, librarySeen, markLibrarySeen} from './libraryCount'
 import {openWork} from '../chat/openWork'
-import {zip, type ZipEntry} from '../chat/zip'
+import {zip} from '../chat/zip'
+import {fileCount, gatherLibraryFiles, libraryDownloadMessage} from '../chat/library-download'
 import {linksIn} from '../chat/links'
 import {dayWord} from '../chat/when'
 import {matchWords} from './overlays/data'
@@ -24,11 +26,6 @@ import {Tooltip, useHover} from './tips'
 import {BotAlerts} from './BotAlerts'
 import {Turns} from './Turns'
 import type {ToolUse} from '../chat/turns'
-
-// Download all: how many items it fetches at once, and the largest zip it writes (zip.ts's sizes
-// and offsets are 32-bit, with no zip64 record).
-const AT_ONCE = 4
-const ZIP_LIMIT = 0xffffffff
 
 // A gate scene passes no bubbles: one empty list, so Library's items are read once there too.
 const NONE: Bubble[] = []
@@ -68,86 +65,54 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
   // Open work shows its five newest links; a last row opens the rest in place. Kept per bot, so
   // another bot's card starts folded.
   const [allWork, setAllWork] = useState<Record<string, boolean>>({})
-  // Download all: every picture and file the Library lists under the picked kind (All, Pictures or
-  // Files; under Links there is none to save, so no button), fetched by our route (which checks the
-  // conversation is the caller's own) and saved as one '<bot> files.zip', each under the name Library
-  // shows (same names numbered across the whole zip, as fileNumbers.ts does). Web links are pages, not
-  // files: they stay out. When some cannot be fetched a line under the header says how many, and the
-  // zip still holds the rest; when none can, nothing is saved. The line belongs to the bot it was for.
-  // At most AT_ONCE items are fetched at a time. A zip's sizes and offsets are 32-bit (zip.ts), so
-  // once the sizes the route reports, or the bytes already held, would take the zip past ZIP_LIMIT,
-  // the fetches stop, nothing is saved and the line says the Library is too large.
-  // While it gathers, a polite status line under the header reads 'Getting n of N' (n: the item it is
-  // on, counting those finished, fetched or not), gone once the zip is saved. It is not a
-  // .library-note, so it never reads as the could-not-fetch or too-large line.
-  // While saving the button is aria-disabled, not disabled: a disabled button drops the keyboard
-  // focus to body. downloadAll ignores a press then, so no second save starts.
-  const [saving, setSaving] = useState(false)
-  const [zipNote, setZipNote] = useState<{bot: string; text: string} | null>(null)
+  // One archive per press, for the selected kind. The button stays focused and guards against
+  // another press while fetching. Announce the start and outcome, with visual counts in between.
+  // The live region sits on the body, outside this panel: closing the panel makes it inert while the
+  // download goes on, and the outcome must still be heard. It mounts after hydration.
+  const [liveRoot, setLiveRoot] = useState<HTMLElement | null>(null)
+  useEffect(() => setLiveRoot(document.body), [])
+  const savingNow = useRef(false)
   const [getting, setGetting] = useState<{bot: string; done: number; of: number} | null>(null)
+  const [downloadStatus, setDownloadStatus] = useState<{bot: string; event: number; text: string; visible: boolean} | null>(null)
+  const status = downloadStatus?.bot === active ? downloadStatus : null
   // Read once per conversation change, not on each render: a letter typed in Library's search would
   // otherwise read every reply's links again (links.ts). The hook keeps `bubbles` until a message lands.
   const listed = useMemo(() => libraryItems(bubbles), [bubbles])
   const keepable = picture ? listed.filter((it) => !it.href && it.id && (kind === 'all' || kindOf(it) === kind)) : []
   const downloadAll = async () => {
-    if (!picture || saving || keepable.length === 0) return
-    setSaving(true)
-    setZipNote(null)
-    const named = numberSame(keepable.map((it) => ({name: it.name.replace(/[/\\]/g, '-'), id: it.id!})))
-    const got: (ZipEntry | null)[] = named.map(() => null)
-    const enc = new TextEncoder()
-    const stop = new AbortController()
-    // The zip's size so far: by the lengths the route says, and by the bytes held. 22: the end record.
-    let said = 22
-    let held = 22
-    let next = 0
-    let done = 0
-    const bot = active
-    setGetting({bot, done, of: named.length})
-    const one = async () => {
-      while (!stop.signal.aborted && next < named.length) {
-        const i = next++
+    if (!picture || savingNow.current || keepable.length === 0) return
+    savingNow.current = true
+    // Names as the Library lists them; gatherLibraryFiles makes them safe and unique inside the ZIP.
+    const named = keepable.map((it) => ({name: it.name, id: it.id!}))
+    const report = (text: string, visible = false) => {
+      setDownloadStatus((prior) => ({bot: active, event: (prior?.event ?? 0) + 1, text, visible}))
+    }
+    const progress = (done: number) => setGetting({bot: active, done, of: named.length})
+    progress(0)
+    report(`Preparing download for ${fileCount(named.length)}.`)
+    try {
+      const result = await gatherLibraryFiles(named, picture, progress)
+      if (!result.tooLarge && result.entries.length) {
+        const href = URL.createObjectURL(zip(result.entries))
+        const a = document.createElement('a')
+        a.href = href
+        a.download = `${(name || 'Bot').replace(/[/\\:]/g, '-')} files.zip`
+        document.body.append(a)
         try {
-          const url = picture(named[i].id)
-          if (!url) continue
-          const r = await fetch(url, {signal: stop.signal})
-          if (!r.ok) continue
-          // A local header and a central record, each with the name.
-          const head = 76 + 2 * enc.encode(named[i].name).length
-          said += head + (Number(r.headers.get('content-length')) || 0)
-          if (said > ZIP_LIMIT) return stop.abort()
-          const bytes = new Uint8Array(await r.arrayBuffer())
-          held += head + bytes.length
-          if (held > ZIP_LIMIT) return stop.abort()
-          got[i] = {name: named[i].name, bytes}
-        } catch {
-          // Not fetched (or stopped): counted below.
+          a.click()
         } finally {
-          // Finished, fetched or not: the status line counts it.
-          if (!stop.signal.aborted) setGetting({bot, done: ++done, of: named.length})
+          a.remove()
+          setTimeout(() => URL.revokeObjectURL(href), 10000)
         }
       }
+      const {text, visible} = libraryDownloadMessage(result, named.length)
+      report(text, visible)
+    } catch {
+      report('Could not prepare the ZIP. Try Download all again.', true)
+    } finally {
+      savingNow.current = false
+      setGetting(null)
     }
-    await Promise.all(Array.from({length: Math.min(AT_ONCE, named.length)}, one))
-    setGetting(null)
-    if (stop.signal.aborted) {
-      setZipNote({bot: active, text: 'Too large to save as one zip (over 4 GB)'})
-      setSaving(false)
-      return
-    }
-    const kept = got.filter((e): e is ZipEntry => !!e)
-    if (kept.length < named.length) setZipNote({bot: active, text: `Could not fetch ${named.length - kept.length} of ${named.length}`})
-    if (kept.length > 0) {
-      const href = URL.createObjectURL(zip(kept))
-      const a = document.createElement('a')
-      a.href = href
-      a.download = `${(name || 'Bot').replace(/[/\\:]/g, '-')} files.zip`
-      document.body.append(a)
-      a.click()
-      a.remove()
-      setTimeout(() => URL.revokeObjectURL(href), 10000)
-    }
-    setSaving(false)
   }
   // On a phone (under 600) the open panel is a sheet over the conversation (styles/mobile.css), so
   // Show in conversation and a Turns row close it: the marked row is in view, not behind the sheet.
@@ -207,6 +172,14 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
   }
   return (
     <aside className="details" aria-label="Conversation details" inert={!scene.panelOpen}>
+      {/* Replace the message, keeping its live region, so identical results can be announced again. */}
+      {liveRoot &&
+        createPortal(
+          <span className="sr-only library-download-status" role="status" aria-live="polite" aria-atomic="true">
+            {downloadStatus && <span key={downloadStatus.event}>{downloadStatus.text}</span>}
+          </span>,
+          liveRoot,
+        )}
       {resize && <PanelEdge {...resize} />}
       <header className="details-head">
         {/* Grok 1.3.0 (decision 0011, oracle-library): Library's header gains a Search button at its
@@ -221,7 +194,7 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
           </div>
         )}
         {library && !searching && keepable.length > 0 && (
-          <button className="close lib-download" aria-label="Download all" aria-busy={saving || undefined} aria-disabled={saving || undefined} onClick={downloadAll}>
+          <button className="close lib-download" aria-label="Download all" aria-busy={getting !== null || undefined} aria-disabled={getting !== null || undefined} onClick={downloadAll}>
             <Icon d="M8 2.5v8M4.5 7l3.5 3.5L11.5 7M3 13.5h10" />
           </button>
         )}
@@ -290,13 +263,13 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
             {/* None while the Library is empty, so a gate scene keeps the captured empty state. */}
             {listed.length > 0 && <KindFilter kind={kind} onPick={setKind} />}
             {getting?.bot === active && (
-              <p className="library-getting" role="status" aria-live="polite">
+              <p className="library-getting" aria-hidden="true">
                 Getting {Math.min(getting.done + 1, getting.of)} of {getting.of}
               </p>
             )}
-            {zipNote?.bot === active && (
-              <p className="library-note" role="status">
-                {zipNote.text}
+            {status?.visible && (
+              <p className="library-note" aria-hidden="true">
+                {status.text}
               </p>
             )}
             {(() => {

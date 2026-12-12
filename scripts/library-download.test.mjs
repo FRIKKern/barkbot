@@ -1,0 +1,174 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { TOO_LARGE, ZIP_BUDGET, gatherLibraryFiles, libraryDownloadMessage } from '../app/src/chat/library-download.ts';
+import { zip } from '../app/src/chat/zip.ts';
+import { readZip } from './lib/library-zip.mjs';
+
+const filesFor = (...ids) => ids.map((id) => ({ id, name: `${id}.txt` }));
+const urlFor = (id) => `/attachments/${id}`;
+const MiB = 1024 * 1024;
+const contents = async (result) => readZip(Buffer.from(await zip(result.entries).arrayBuffer()));
+
+test('a pending attachment keeps the result pending and successes keep their Library order', async (t) => {
+  const bodies = new Map();
+  t.mock.method(globalThis, 'fetch', (url) => new Promise((resolve) => bodies.set(url, resolve)));
+  const progress = [];
+  let finished = false;
+  const gathering = gatherLibraryFiles(filesFor('newer', 'older'), urlFor, (done) => progress.push(done));
+  const result = gathering.then((result) => { finished = true; return result; });
+
+  assert.equal(bodies.size, 2);
+  assert.deepEqual(progress, []);
+  bodies.get(urlFor('older'))(new Response('older'));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(finished, false);
+  assert.deepEqual(progress, [1]);
+  bodies.get(urlFor('newer'))(new Response('newer'));
+
+  const completed = await result;
+  assert.deepEqual(progress, [1, 2]);
+  assert.deepEqual((await contents(completed)).map(({ name, bytes }) => [name, bytes.toString()]), [
+    ['newer.txt', 'newer'],
+    ['older.txt', 'older'],
+  ]);
+  assert.deepEqual(libraryDownloadMessage(completed, 2), { text: 'Download started for 2 files.', visible: false });
+});
+
+test('a partial download distinguishes sign-in, permission, missing files and temporary failures', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const id = url.split('/').at(-1);
+    if (id === 'offline') throw new TypeError('Network error');
+    if (id === 'ok') return new Response('kept');
+    return new Response(null, { status: Number(id) });
+  });
+  const files = filesFor('401', '403', '404', '429', '503', 'offline', 'ok');
+  const progress = [];
+  const result = await gatherLibraryFiles(files, urlFor, (done) => progress.push(done));
+
+  assert.deepEqual(progress, [1, 2, 3, 4, 5, 6, 7]);
+  const entries = await contents(result);
+  assert.deepEqual(entries.map(({ name }) => name), ['ok.txt', 'MISSING.txt']);
+  const report = entries[1].bytes.toString();
+  assert.match(report, /"401\.txt".*sign in/i);
+  assert.match(report, /"403\.txt".*permission/i);
+  assert.match(report, /"404\.txt".*no longer available/i);
+  for (const name of ['429.txt', '503.txt', 'offline.txt']) {
+    assert.ok(report.split('\n').some((line) => line.includes(`"${name}"`) && /try.*again/i.test(line)), report);
+  }
+  assert.deepEqual(libraryDownloadMessage(result, files.length), {
+    text: 'Download started for 1 of 7 files. Sign in to Barkpark again to download “401.txt”. You don’t have permission to download “403.txt”. “404.txt” is no longer available. “429.txt”, “503.txt” and 1 more could not be fetched right now. Try Download all again. See MISSING.txt in the ZIP for details.',
+    visible: true,
+  });
+});
+
+test('permanent failures alone do not suggest retrying or produce a ZIP to save', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (url) => new Response(null, { status: Number(url.split('/').at(-1)) }));
+  const files = filesFor('401', '403', '404', '415', 'no-url');
+  const result = await gatherLibraryFiles(files, (id) => id === 'no-url' ? null : urlFor(id), () => {});
+
+  assert.deepEqual(result.entries, []);
+  assert.deepEqual(libraryDownloadMessage(result, files.length), {
+    text: 'No files downloaded. Sign in to Barkpark again to download “401.txt”. You don’t have permission to download “403.txt”. “404.txt”, “no-url.txt” are no longer available. Barkpark refused “415.txt”.',
+    visible: true,
+  });
+});
+
+test('ZIP names remain distinct on a case-insensitive filesystem and stay inside the archive root', async (t) => {
+  const names = ['Report.txt', 'report.txt', 'report (2).txt', '../foo\\bar\x00.txt', 'é.txt', 'e\u0301.TXT', 'missing.TXT'];
+  t.mock.method(globalThis, 'fetch', async (url) => url.endsWith('/gone') ? new Response(null, { status: 404 }) : new Response(url));
+  const files = [...names.map((name, i) => ({ id: String(i), name })), ...filesFor('gone')];
+  const result = await gatherLibraryFiles(files, urlFor, () => {});
+  const entries = await contents(result);
+
+  assert.deepEqual(entries.map(({ name }) => name), [
+    'Report.txt', 'report (3).txt', 'report (2).txt', '--foo-bar-.txt', 'é.txt', 'é (2).TXT', 'missing (2).TXT', 'MISSING.txt',
+  ]);
+  assert.deepEqual(entries.slice(0, -1).map(({ bytes }) => bytes.toString()), names.map((_, i) => urlFor(i)));
+
+  const full = await gatherLibraryFiles([{ id: '0', name: 'MISSING.txt' }], urlFor, () => {});
+  assert.deepEqual((await contents(full)).map(({ name }) => name), ['MISSING.txt']);
+});
+
+function chunkedResponse({ count, bytes = MiB, value = 0, onChunk = () => {}, onCancel = () => {}, fail = false }) {
+  return new Response(new ReadableStream({
+    pull(controller) {
+      if (count-- === 0) {
+        if (fail) controller.error(new Error('Connection lost mid-body'));
+        else controller.close();
+        return;
+      }
+      onChunk(bytes);
+      controller.enqueue(new Uint8Array(bytes).fill(value));
+    },
+    cancel: onCancel,
+  }, { highWaterMark: 0 }));
+}
+
+test('a 48 MiB batch, over the old 32 MiB cap, is kept whole under the 256 MiB cap', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (url) => chunkedResponse({ count: 16, value: Number(url.split('-').at(-1)) }));
+
+  const result = await gatherLibraryFiles(filesFor('part-1', 'part-2', 'part-3'), urlFor, () => {});
+  assert.equal(result.tooLarge, false);
+  assert.deepEqual(result.missed, []);
+  assert.deepEqual(result.entries.map(({ name, bytes }) => [name, bytes.length]), [
+    ['part-1.txt', 16 * MiB], ['part-2.txt', 16 * MiB], ['part-3.txt', 16 * MiB],
+  ]);
+  result.entries.forEach(({ bytes }, i) => assert.ok(bytes.every((byte) => byte === i + 1)));
+  assert.deepEqual(libraryDownloadMessage(result, 3), { text: 'Download started for 3 files.', visible: false });
+});
+
+test('the 256 MiB cap cancels real chunked bodies just past it, before an oversized batch is read', async (t) => {
+  assert.equal(ZIP_BUDGET, 256 * MiB);
+  let produced = 0;
+  let cancelled = 0;
+  t.mock.method(globalThis, 'fetch', async () => chunkedResponse({
+    count: 50,
+    bytes: 4 * MiB,
+    value: 7,
+    onChunk: (bytes) => { produced += bytes; },
+    onCancel: () => { cancelled++; },
+  }));
+
+  const result = await gatherLibraryFiles(filesFor('large-a', 'large-b'), urlFor, () => {});
+  assert.equal(result.tooLarge, true);
+  assert.ok(produced > 256 * MiB && produced <= 264 * MiB, `pulled ${produced / MiB} MiB of 400`);
+  assert.equal(cancelled, 2);
+  const { text, visible } = libraryDownloadMessage(result, 2);
+  assert.equal(visible, true);
+  assert.equal(text, TOO_LARGE);
+  assert.match(text, /memory.*256 MiB/);
+  assert.match(text, /Show only Pictures or Files.*fewer at once/);
+});
+
+test('Content-Length past the 256 MiB cap stops the batch: one file before its body is read, three said to be 100 MB each', async (t) => {
+  let pulled = 0;
+  const said = (bytes) => async () => {
+    const response = chunkedResponse({ count: 1, bytes: 1, onChunk: () => { pulled++; } });
+    return new Response(response.body, { headers: { 'content-length': String(bytes) } });
+  };
+  t.mock.method(globalThis, 'fetch', said(300 * MiB));
+  assert.equal((await gatherLibraryFiles(filesFor('huge'), urlFor, () => {})).tooLarge, true);
+  assert.equal(pulled, 0);
+
+  t.mock.method(globalThis, 'fetch', said(100_000_000));
+  assert.equal((await gatherLibraryFiles(filesFor('a', 'b', 'c'), urlFor, () => {})).tooLarge, true);
+});
+
+test('bytes from an interrupted body give their budget back to the next file', async (t) => {
+  let resume;
+  const mayReadSecond = new Promise((resolve) => { resume = resolve; });
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    if (url.endsWith('/interrupted')) return chunkedResponse({ count: 20, fail: true });
+    await mayReadSecond;
+    return chunkedResponse({ count: 20, value: 42 });
+  });
+
+  // A 32 MiB budget: the 20 MiB read before the break and the 20 MiB kept would not both fit.
+  const result = await gatherLibraryFiles(filesFor('interrupted', 'kept'), urlFor, resume, 32 * MiB);
+  assert.equal(result.tooLarge, false);
+  const [kept, report] = await contents(result);
+  assert.equal(kept.name, 'kept.txt');
+  assert.equal(kept.bytes.length, 20 * MiB);
+  assert.ok(kept.bytes.every((byte) => byte === 42));
+  assert.match(report.bytes.toString(), /"interrupted\.txt".*try.*again/i);
+});
