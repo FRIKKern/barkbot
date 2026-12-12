@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { inOrder } from '../app/src/chat/in-order.ts';
-import { cardWords, focusAfterSaved, keepFields, NOT_OFFERED, UNSURE, voiceSaver, voiceWords } from '../app/src/chat/voice-again.ts';
+import { cardWords, focusAfterSaved, keepFields, NOT_OFFERED, refusedBeforeWrite, UNSURE, voiceSaver, voiceWords } from '../app/src/chat/voice-again.ts';
 
 const HELIX = { voice: 'Helix', speed: 1, language: 'Auto-detect' };
 const EVE = { voice: 'Eve', speed: 1, language: 'Auto-detect' };
@@ -255,5 +255,15 @@ test('the page wires it: no card put back, Shell and the Voice dialog untouched,
   const dialog = readFileSync(new URL('../app/src/components/overlays/VoiceDialog.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(dialog, /setVoice\(picked\)/);
   const voice = readFileSync(new URL('../app/src/chat/voice.ts', import.meta.url), 'utf8');
-  assert.match(voice, /keepFields\(FIELDS, keep\(voiceKey\(data\.id\)\), barkparkRefused\)/);
+  assert.match(voice, /keepFields\(FIELDS, keep\(voiceKey\(data\.id\)\), \(e\) => barkparkRefused\(e\) && refusedBeforeWrite\(e\.status\)\)/);
+});
+
+test("Barkpark's own 408/502/503/504 on the first field may have come after the write: not «refused before anything was written»", async () => {
+  for (const status of [408, 502, 503, 504]) assert.equal(refusedBeforeWrite(status), false, `${status} may have landed`);
+  for (const status of [400, 403, 404, 409, 422, 500]) assert.equal(refusedBeforeWrite(status), true, `${status} is a refusal`);
+  // Through keepFields as saveVoice wires it: Barkpark's own 504 on the first PATCH keeps its words (hedged), a 400 turns sure.
+  const own = (status) => Object.assign(new Error(`barkpark ${status}`), { status, own: true });
+  const refused = (e) => e.own === true && refusedBeforeWrite(e.status);
+  await assert.rejects(keepFields(['voice'], () => Promise.reject(own(504)), refused), (e) => !/before anything was written/.test(e.message));
+  await assert.rejects(keepFields(['voice'], () => Promise.reject(own(400)), refused), /before anything was written/);
 });

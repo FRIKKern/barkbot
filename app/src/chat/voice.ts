@@ -15,7 +15,7 @@ import {createServerFn} from '@tanstack/react-start'
 import {bp, barkparkRefused} from '../server/barkpark'
 import {prefs, write} from '../server/bots'
 import {languages, voices} from '../components/overlays/data'
-import {keepFields, NOT_A_BOT, NOT_OFFERED} from './voice-again'
+import {keepFields, NOT_A_BOT, NOT_OFFERED, refusedBeforeWrite} from './voice-again'
 
 export type Voice = {voice: string; speed: number; language: string}
 export type VoiceField = keyof Voice
@@ -82,6 +82,6 @@ export const saveVoice = createServerFn({method: 'POST'})
   .handler(async ({data}): Promise<void> => {
     // One field after another: the first set may create the pref, and two at once could each make it.
     const keep = (key: string) => (f: VoiceField) => write((signal) => bp(prefs(key), {method: 'PATCH', json: {op: 'set', field: f, item: data.voice[f]}, signal}))
-    await keepFields(FIELDS, keep(voiceKey(data.id)), barkparkRefused)
+    await keepFields(FIELDS, keep(voiceKey(data.id)), (e) => barkparkRefused(e) && refusedBeforeWrite(e.status))
     await keepFields(FIELDS, keep(VOICE_DEFAULT_KEY), () => false).catch((e: Error) => console.warn(`barkbot: could not keep the voice default (${e.message})`))
   })

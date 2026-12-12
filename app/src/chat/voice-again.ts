@@ -56,6 +56,12 @@ export async function keepFields<F>(fields: readonly F[], patch: (f: F) => Promi
 }
 
 /** True when the failure says for sure that nothing was written: a refusal made before the write. */
+/** Barkpark's own answers that may come after the write landed (a timeout, a gateway or an overloaded
+ *  runtime answering for it): the same set chat/api.ts `lost` treats as maybe written. A first field
+ *  refused with one of these is not «refused before anything was written». */
+export const MAYBE_WRITTEN = [408, 502, 503, 504] as const
+export const refusedBeforeWrite = (status: number): boolean => !(MAYBE_WRITTEN as readonly number[]).includes(status)
+
 export const surelyNotSaved = (why: string): boolean => why === NOT_A_BOT || why === NOT_OFFERED || why.startsWith(`${REFUSED} (`)
 
 /** A card as its row reads it, with its language: "Eve 1.5x, Auto-detect". */
