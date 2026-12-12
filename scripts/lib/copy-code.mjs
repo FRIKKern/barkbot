@@ -1,5 +1,5 @@
 // A reply's code block has a Copy code button (app/src/components/Transcript.tsx CodeBlock): a press
-// puts the block's inner text on the clipboard (no fences, newlines kept) and the button reads Copied.
+// puts the block's inner text on the clipboard (no fences, newlines kept) and its status reads Copied.
 // The fence's language word (```ts) is a .code-lang caption on its box and never copied; a bare fence
 // has no caption. Control: a paragraph has none. Run inside the stand-in's open conversation (behaviour.mjs, after replyMarkdown).
 export async function copyCode({ check, precondition, ev, open, base, until, stub, key }) {
@@ -27,11 +27,20 @@ export async function copyCode({ check, precondition, ev, open, base, until, stu
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__copied.push(t); } } });
   });
   await ev(() => document.querySelector('.bubble[data-role="assistant"] button[aria-label="Copy code"]')?.click());
-  await until(async () => (await ev(() => document.querySelector('.bubble[data-role="assistant"] button[aria-label="Copy code"]')?.textContent)) === 'Copied', 3000, 'Copied').catch(() => {});
-  const after = await ev(() => ({ copied: window.__copied, label: document.querySelector('.bubble[data-role="assistant"] button[aria-label="Copy code"]')?.textContent }));
-  check('a stand-in reply with a fenced block: Copy code writes its inner text to a stub clipboard and reads Copied',
+  const readCopy = () => ev(() => {
+    const blocks = document.querySelectorAll('.bubble[data-role="assistant"] .code-box');
+    return {
+      copied: window.__copied,
+      label: blocks[0]?.querySelector('.code-copy')?.textContent,
+      status: blocks[0]?.querySelector('.code-status[role="status"][aria-live="polite"]')?.textContent,
+      otherStatus: blocks[1]?.querySelector('.code-status')?.textContent,
+    };
+  });
+  await until(async () => (await readCopy()).status === 'Copied', 3000, 'Copied').catch(() => {});
+  const after = await readCopy();
+  check('a stand-in reply with a fenced block: Copy code writes its inner text to a stub clipboard and only that block announces Copied',
     before.buttons.length === 2 && before.buttons[0].text === 'Copy' && before.buttons[0].inPre
-      && JSON.stringify(after.copied) === JSON.stringify(['const a = 1\n  return a']) && after.label === 'Copied', { before, after });
+      && JSON.stringify(after.copied) === JSON.stringify(['const a = 1\n  return a']) && after.label === 'Copy' && after.status === 'Copied' && after.otherStatus === '', { before, after });
   check("a fence's language word: a ```ts block shows a 'ts' caption, a bare fence none, and Copy leaves the word out",
     JSON.stringify(before.langs) === JSON.stringify([['ts'], []]) && after.copied.length === 1 && !after.copied[0].includes('ts'), { before, after });
   check('control: a paragraph has no Copy code (nor an inline code chip)', before.paras === 2 && before.paraButtons === 0 && before.buttons.every((b) => !b.inP), { before });
