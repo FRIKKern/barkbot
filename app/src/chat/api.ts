@@ -21,6 +21,25 @@ export type ChatBot = {id: string; name: string; main?: boolean; shape?: string;
  *  by bot id (`sessions`: only sessions checked as the caller's own, for Working and Unread per tile),
  *  and, with no computer, the name of the one it looks for (`wants`). */
 export type Chat = {bots: ChatBot[]; botId: string; bot: string; host: Host | null; sessionId: string | null; startedAt: string | null; notice: string | null; sessions: Record<string, string>; wants?: string}
+export type ChatLoadFailure = 'unavailable' | 'unauthorized' | 'forbidden' | 'not-found' | 'rejected'
+
+function chatLoadFailure(error: unknown): ChatLoadFailure {
+  if (!(error instanceof BarkparkError)) return 'unavailable'
+  const {status} = error
+  if (status === 401) return 'unauthorized'
+  if (status === 403) return 'forbidden'
+  if (status === 404) return 'not-found'
+  if (status >= 400 && status < 500 && status !== 408 && status !== 429) return 'rejected'
+  return 'unavailable'
+}
+
+export const loadChat = createServerFn({method: 'GET'})
+  .validator((botId: string | null | undefined) => (typeof botId === 'string' ? botId : null))
+  .handler(({data}) => readChat(data).catch((error: unknown) => {
+    const loadFailure = chatLoadFailure(error)
+    console.warn(`barkbot: could not load the page (${loadFailure})`)
+    return {loadFailure}
+  }))
 
 type RawSession = {id: string; execution_target: string; execution_host_id?: string | null; inserted_at: string; status: string; created_by?: string | null}
 type SessionDetails = RawSession & {bot_folder: string | null; created_by: string | null; archived_at: string | null}
@@ -143,9 +162,7 @@ const got = <T,>(p: Promise<T>, what: string): Promise<{ok: true; v: T} | {ok: f
  *  nothing more, and says so (`notice`). A Main Bot record already there is kept, never written
  *  over: a load whose list add failed is repaired by the next.
  *  ?bot=<id>: the open bot, else the first in the rail. */
-export const loadChat = createServerFn({method: 'GET'})
-  .validator((botId: string | null | undefined) => (typeof botId === 'string' ? botId : null))
-  .handler(async ({data: want}): Promise<Chat> => {
+async function readChat(want: string | null): Promise<Chat> {
   // The conversations are read beside the computers, not after them: one round trip, not two.
   // With no computer they are not used, so a failed read then fails nothing (the catch); with one it does, as before.
   const reading = ownSessions()
@@ -235,7 +252,7 @@ export const loadChat = createServerFn({method: 'GET'})
   // Each bot's conversation, for the fleet stream's Working and Unread per tile: only a session sessionOf opened.
   const byBot = Object.fromEntries(rail.flatMap((x) => (x.session.is === 'open' ? [[x.bot.id, x.session.session.id]] : [])))
   return {bots: rail.map(({bot}) => ({id: bot.id, name: bot.name, ...(bot.id === main.id && {main: true}), ...(bot.shape && {shape: bot.shape}), ...(bot.colour && {colour: bot.colour})})), botId: open.bot.id, bot: open.bot.name, host: home, sessionId: session?.id ?? null, startedAt: session?.inserted_at ?? null, notice, sessions: byBot}
-})
+}
 
 // Each Create try's id: random. In dev only (vite build leaves it out), BARKBOT_TEST_MINT_FILE, set
 // by scripts/behaviour.mjs against its stand-in Barkpark, names a file whose lines are the ids the
