@@ -4,7 +4,8 @@
 // a stub document.hasFocus (false) go in after each load. Control first: `second` ends a turn with
 // its alerts on, one notification. Then `second`'s page, its switch on by default, pressed off; a
 // reload keeps it off. Then `second` ends a turn: none (its line is read again, so the turn end
-// was seen); `first` ends one: one, titled `first`.
+// was seen); `first` ends one: one, titled `first`. Last, a browser that refuses to keep the switch's
+// change: the switch keeps it, its line says so with Try again, and Try again keeps it.
 export async function botMute({ check, precondition, ev, open, base, until, wait, live, flip, stub, click, tileOf, main, first, second }) {
   const kept = [first, second].map((b) => stub.rowsBy.get(b.session));
   const SWITCH = '.set-switch[aria-label="Desktop alerts for this bot"]';
@@ -69,6 +70,36 @@ export async function botMute({ check, precondition, ev, open, base, until, wait
   const off = { header: h1, mutedRead, firstRead, notes: await notes() };
   check(`with alerts off for ${second.name} (kept over a reload), its background turn end raises no notification while ${first.name}'s raises one titled ${first.name}`,
     h1 === main && mutedRead === 1 && firstRead === 1 && off.notes?.length === 1 && off.notes[0].title === first.name, off);
+
+  // A browser that refuses to keep the change (chat/kept-list.ts): setItem throws a full storage's
+  // error. The switch keeps the pick, and a line under it says it was not saved, what a reload shows,
+  // why, and offers Try again; with the storage working again, Try again keeps it and the line goes.
+  // Oracle deviation, WCAG 3.3.1 / 3.3.3 / 4.1.3: the oracle has no such line (it keeps the choice on
+  // its own disk); before, the switch moved and a reload quietly put it back.
+  await open(`${base}/?bot=${second.id}`);
+  await until(async () => (await live()).header === second.name, 15000, `${second.name}'s page`).catch(() => {});
+  await until(() => ev((s) => !!document.querySelector(s), SWITCH), 5000, 'the Desktop alerts switch').catch(() => {});
+  await ev(() => {
+    const set = Storage.prototype.setItem;
+    window.__setItem = set;
+    Storage.prototype.setItem = function (k, v) {
+      if (k === 'barkbot.mutedBots') throw new DOMException('full', 'QuotaExceededError');
+      return set.call(this, k, v);
+    };
+  });
+  await ev((s) => document.querySelector(s)?.click(), SWITCH);
+  const LINE = '.kept-note[role=alert]';
+  await until(() => ev((l) => !!document.querySelector(l), LINE), 5000, 'the not-saved line').catch(() => {});
+  const seen = () => ev(([s, l]) => ({ now: document.querySelector(s)?.getAttribute('aria-checked') ?? null, line: document.querySelector(l)?.textContent ?? null, again: !!document.querySelector(`${l} button.kept-again`), kept: localStorage.getItem('barkbot.mutedBots') }), [SWITCH, LINE]);
+  const refused = await seen();
+  check(`with this browser refusing to keep it, turning ${second.name}'s alerts back on keeps the switch on, and its line says 'Desktop alerts on for this bot was not saved in this browser, so a reload will show them off' with the cause and Try again`,
+    refused.now === 'true' && /^Desktop alerts on for this bot was not saved in this browser, so a reload will show them off: this browser's storage for this site is full\. Clear some of its site data, then Try again\./.test(refused.line ?? '') && refused.again && JSON.parse(refused.kept ?? '[]').includes(second.id), refused);
+  await ev(() => { Storage.prototype.setItem = window.__setItem; });
+  await ev((l) => document.querySelector(`${l} button.kept-again`)?.click(), LINE);
+  await until(() => ev((l) => !document.querySelector(l), LINE), 5000, 'the line gone').catch(() => {});
+  const again = await seen();
+  check(`Try again on that line keeps alerts on for ${second.name} in this browser: the switch still reads on and the line goes`,
+    again.now === 'true' && again.line === null && !JSON.parse(again.kept ?? '[]').includes(second.id), again);
 
   await ev(() => localStorage.removeItem('barkbot.mutedBots'));
   [first, second].forEach((b, i) => stub.rowsBy.set(b.session, kept[i]));
