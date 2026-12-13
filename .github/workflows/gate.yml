@@ -1,55 +1,36 @@
 name: gate
 # Gate A: the app against every captured oracle state. Fails when a state's pass count goes below
 # its recorded run in parity/gate-a/<state>.json (scripts/gate.mjs), or a captured state has no record.
-# On every push to main. On a pull request only when it carries the gate-a label (when it is added, or
-# on open, reopen or push while labelled): gate-a no longer holds a merge (crucial checks only), and running it on every PR push
-# left main's own run queued behind PR runs for the few macOS runners.
-# And on a pull request that changes the gate or its rules (the `rules` job below), label or not: a
-# rule's own PR must run it where main will. #932 (2,000-row send, 50 ms) and #940 (1,500-row open,
-# 200 ms) passed only the self-hosted behaviour job, skipped gate-a, and turned main red on merge.
+# On every push to main, and on a merge train: a pull request to main from this repository's own train/*
+# branch (the fleet's train builder merges queued pull requests into one). Never on any other pull request,
+# fork or not, label or not: GitHub's hosted macOS slots are the bottleneck, so a pull request runs check,
+# gate-fast and tui-art-gate, and gate-a runs once per train instead of on every push to every pull request.
+# A change to the gate or its rules (#932, #940 turned main red when their PRs skipped gate-a) is caught on
+# its train, before main.
+# main takes a pull request only on a train: the ruleset on main requires check and merge-gate, and only a
+# train publishes a check named merge-gate (gate-fast.yml's train-gate job, which needs this gate-a green).
+# No labeled trigger: a label never starts a run, so a label is not a second run of the same commit. The macos
+# label (gate-fast.yml) runs the behaviour rules a pull request reaches on macOS, never gate-a: gate-a's oracle
+# states and Gate B run on the train that carries the pull request.
 on:
   pull_request:
-    types: [opened, reopened, synchronize, labeled]
+    types: [opened, reopened, synchronize]
   push:
     branches: [main]
 permissions:
   contents: read
 jobs:
-  # Does this pull request change the gate or its rules? Reads the PR's file list only (no checkout).
-  rules:
-    if: github.event_name == 'pull_request' && github.event.action != 'labeled'
-    runs-on: ubuntu-latest
-    permissions:
-      pull-requests: read
-    outputs:
-      changed: ${{ steps.files.outputs.changed }}
-    steps:
-      - id: files
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-          REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')
-          hit=$(printf '%s\n' "$files" | grep -E '^(scripts/behaviour\.mjs|scripts/gate(-b)?\.mjs|scripts/build-check\.mjs|scripts/lib/|parity/gate-[ab]/|fixtures/states/|traces/|\.github/workflows/gate\.yml)' || true)
-          if [ -n "$hit" ]; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "Gate rules changed, so gate-a runs on this pull request:"; printf '%s\n' "$hit"
-          else
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          fi
   gate-a:
-    needs: rules
-    # !cancelled(): on a push `rules` is skipped, which would skip this job too without it.
+    # A push to main, or a train: the same test as the name of gate-fast.yml's train-gate job, so a train
+    # that publishes merge-gate always has a gate-a run on its head. A skipped gate-a is never green there.
     if: >-
-      !cancelled() && (
-      github.event_name == 'push' ||
-      (contains(github.event.pull_request.labels.*.name, 'gate-a') &&
-       (github.event.action != 'labeled' || github.event.label.name == 'gate-a')) ||
-      (github.event.action != 'labeled' && needs.rules.outputs.changed == 'true'))
-    # One gate run per branch at a time, held at the job so a skipped run (no label, another label)
-    # cancels nothing. On main the running gate is never cancelled, so main always gets a verdict, and
+      github.event_name == 'push' || (
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.head.ref, 'train/') &&
+      github.event.pull_request.base.ref == 'main')
+    # One gate run per branch at a time, held at the job so a skipped run (a pull request that is not a
+    # train) cancels nothing. On main the running gate is never cancelled, so main always gets a verdict, and
     # GitHub keeps only the newest push waiting behind it; on a pull request a newer run cancels the older.
     concurrency:
       group: gate-${{ github.ref }}
@@ -61,9 +42,6 @@ jobs:
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
-        with:
-          # The whole history on a pull request, for the behaviour plan below; a push needs only its commit.
-          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -74,23 +52,15 @@ jobs:
         working-directory: app
       - run: node scripts/gate.mjs --ci
         timeout-minutes: 15
-      # On a pull request, gate-fast's behaviour job (required, also macos-15, the same merge commit) runs every rule
-      # when its plan says ALL; this job's own run would repeat it, about 36 min of one of the account's five hosted
-      # macOS slots. Planned as gate-fast.yml plans (the base's gate-fast.mjs when it has one); a plan that cannot be
-      # made runs the rules here. A push to main always runs them.
+      # On a train, gate-fast's behaviour job (also macos-15, the same merge commit) runs every rule: gate-fast.yml
+      # plans ALL for a train, and its train-gate job (the merge-gate check) is green only when that plan was ALL and
+      # every rule held. This job's own run would repeat it, about 36 min of one of the account's five hosted macOS
+      # slots, so on a train gate-a is the oracle states, the build check and Gate B. A push to main always runs them.
       - id: behaviour-plan
         if: github.event_name == 'pull_request'
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          if git show "$BASE:scripts/gate-fast.mjs" > scripts/gate-fast-base.mjs 2>/dev/null; then plan=scripts/gate-fast-base.mjs; else plan=scripts/gate-fast.mjs; fi
-          if node "$plan" --base "$BASE" --head HEAD --out "$RUNNER_TEMP/rules.txt" && [ "$(head -n 1 "$RUNNER_TEMP/rules.txt")" = ALL ]; then
-            echo "gate-fast runs every behaviour rule on this commit (plan ALL), so gate-a does not repeat them."
-            echo "all=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "gate-fast's plan is not ALL (or could not be made), so gate-a runs every behaviour rule."
-          fi
-          rm -f scripts/gate-fast-base.mjs
+          echo "A merge train: gate-fast runs every behaviour rule on this commit (plan ALL, checked by merge-gate), so gate-a does not repeat them."
+          echo "all=true" >> "$GITHUB_OUTPUT"
       # Behaviour: rename, the unread dot, the Working label, each rule against a control. A red.
       # About 36 min when green; a page that never answers an ev() would wait for ever, so the step stops at 60.
       - if: steps.behaviour-plan.outputs.all != 'true'
