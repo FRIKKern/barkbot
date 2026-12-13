@@ -17,6 +17,7 @@ import {askWords, hush, speak, speaking} from '../chat/speak'
 import {DEFAULT_PREFS, loadSettings, saveSetting, type Prefs} from '../chat/settings'
 import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '../chat/voice'
 import {inOrder} from '../chat/in-order'
+import {focusAfterSaved, renamer, renameWords, type RenameNote} from '../chat/rename-again'
 import {checkForUpdate, updateWords} from '../chat/version'
 import {setTabIcon} from '../chat/tab-icon'
 import {keepWords, readWords} from '../chat/drafts'
@@ -464,7 +465,8 @@ function Home({chat, previews, previewTimes, state, working, waitingBots, unread
   }, [])
   // Plain lines when the name or the conversation was not saved (the page goes on). Kept apart, so a
   // saved name clears only its own line; either is shown in the same place.
-  const [renameNote, setRenameNote] = useState<string | null>(null)
+  // A name that was not saved says what a reload shows and offers Try again (chat/rename-again.ts).
+  const [renameFailed, setRenameFailed] = useState<RenameNote | null>(null)
   // A Voice chat pick shows at once and is saved to the bot's own pref; only the newest pick's
   // failure says it was not kept (an older answer landing late says nothing). A pick saves the bot's
   // whole card as it then reads, one bot's saves in order (chat/in-order.ts), so the last is the one kept.
@@ -484,19 +486,30 @@ function Home({chat, previews, previewTimes, state, working, waitingBots, unread
   // While a pick loads that is the picked bot, not this page's, and nothing is written.
   // Renames can be in flight together: each is numbered, and only the newest one's answer sets or
   // clears the line, so an older answer landing late never speaks for the name now shown.
-  const renames = useRef(0)
+  // Numbered in chat/rename-again.ts (renamer).
+  const renames = useRef<ReturnType<typeof renamer> | null>(null)
+  renames.current ??= renamer(
+    (id, name) => renameBot({data: {id, name}}),
+    (note) => {
+      // A Try again that saves takes its line away, button and all: the focus goes to Prompt first,
+      // as Send again's does, not to the page (only while the button still has it).
+      if (!note) focusAfterSaved(document)
+      setRenameFailed(note)
+    },
+  )
   const rename = async (id: string, next: string) => {
     if (id !== chat.botId) return
     setName(next)
     onRenamed(id, next)
-    const n = ++renames.current
-    try {
-      await renameBot({data: {id, name: next}})
-      if (n === renames.current) setRenameNote(null)
-    } catch (e) {
-      if (n === renames.current) setRenameNote(`The new name was not saved: ${(e as Error).message}`)
-    }
+    await renames.current!.rename(id, next)
   }
+  // One note per answer, so the transcript's pin does not run again on every render.
+  const renameNote = useMemo(() => renameFailed && (
+    <>
+      {renameWords(renameFailed)}
+      <button type="button" className="chat-retry rename-again" aria-disabled={renameFailed.trying || undefined} onClick={() => void renames.current!.again()}>Try again</button>
+    </>
+  ), [renameFailed])
 
   // Answers why nothing was sent, if so (the composer then keeps the draft). `stored`: pictures this
   // conversation already holds (the picture viewer's), named by id ahead of the rest.

@@ -9,6 +9,10 @@
 // and the composer keeps the newer name (7b457c6ce8 over 47a5852e76; index.tsx numbers its renames, so
 // only the newest one's failure is said); and a name typed into the Bot name field with spaces around it
 // reads trimmed in the field after Enter, as the header does (38878d4).
+// Any not-saved line for a name, in each wording it has had: 'The new name was not saved: …' (before
+// Try again), '“X” was (still) not saved …' (a sure refusal) and '“X” may (still) not (have) be(en)
+// saved …' (no answer or a network failure). scripts/rename-again.test.mjs proves it on each.
+export const NOT_SAVED_LINE = /\bnot (?:have been |be )?saved\b/;
 export async function renameReach({ check, ev, open, live, until, wait, stub, base, nameIn, freshStore, host, rec, HOST_ID, click, key, page }) {
   const UMA = '8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e1f', VAL = '9d0e1f2a-3b4c-4d5e-9f6a-7b8c9d0e1f2a';
   stub.hosts = host(true); stub.sessions = []; freshStore(); stub.prefs.set('barkbot.bots', { ids: [UMA, VAL] });
@@ -63,8 +67,8 @@ export async function renameReach({ check, ev, open, live, until, wait, stub, ba
   Object.assign(late, { line: await ev(() => document.querySelector('.chat-error')?.textContent ?? null), placeholder: (await live()).placeholder, uma: nameOf(UMA) });
   // The header pill follows only the panel's own names (Shell), never a call past it; the page's
   // composer follows the page's name, so it is what shows the newer name here.
-  check("an older rename that fails after a newer one saved says nothing: no 'The new name was not saved' line shows and the composer keeps the newer name (control: the older write was held, the newer one saved)",
-    late.held && late.newer === 'called' && late.saved === 'Newer' && late.older === 'called' && !/The new name was not saved/.test(late.line ?? '') && late.placeholder === 'Message Newer' && late.uma === 'Newer', { late });
+  check("an older rename that fails after a newer one saved says nothing: no '“Older” may not have been saved' line (or any not-saved line) shows and the composer keeps the newer name (control: the older write was held, the newer one saved)",
+    late.held && late.newer === 'called' && late.saved === 'Newer' && late.older === 'called' && !NOT_SAVED_LINE.test(late.line ?? '') && late.placeholder === 'Message Newer' && late.uma === 'Newer', { late });
   // Typed into the Bot name field with spaces around it, Enter saves the name trimmed and the field
   // then reads the trimmed name, as the header does (the field kept the spaces before).
   w0 = stub.writes.length;

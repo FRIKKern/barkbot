@@ -1,0 +1,239 @@
+// A rename Barkpark did not keep (app/src/chat/rename-again.ts, wired in app/src/routes/index.tsx):
+// the line says what a reload will show and why, and Try again saves the same name once more, which
+// retyping it in the Bot name field never did (the field saves only a change). Node only: no browser.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { focusAfterSaved, NAME_REFUSED, NOT_KEPT, renameWords, renamer } from '../app/src/chat/rename-again.ts';
+import { NOT_SAVED_LINE } from './lib/rename-reach.mjs';
+
+// A stand-in for renameBot: each save waits until the test answers it.
+function saves() {
+  const calls = [];
+  const save = (id, name) => new Promise((ok, no) => calls.push({ id, name, ok, no }));
+  return { calls, save };
+}
+const tick = () => new Promise((r) => setImmediate(r));
+const SLOW = 'Barkpark did not answer the save within 10 s. Reload to see what was kept.';
+
+test('a failed rename says what a reload shows and why, and Try again saves that same name once more', async () => {
+  const { calls, save } = saves();
+  const shown = [];
+  const r = renamer(save, (n) => shown.push(n));
+  const first = r.rename('uma', 'Uma Two');
+  calls[0].no(new Error(SLOW));
+  assert.equal(await first, false);
+  const note = shown.at(-1);
+  assert.deepEqual({ ...note }, { id: 'uma', name: 'Uma Two', why: SLOW, tries: 1, trying: false });
+  // No answer within 10 s: Barkpark may have written the name, so the line does not say it did not.
+  assert.equal(renameWords(note), `“Uma Two” may not have been saved, so a reload may show the old name: ${SLOW}`);
+
+  const again = r.again();
+  assert.equal(calls.length, 2, 'Try again saves without the name being typed again');
+  assert.deepEqual([calls[1].id, calls[1].name], ['uma', 'Uma Two']);
+  assert.equal(shown.at(-1).trying, true, 'Try again is marked busy while it runs');
+  calls[1].ok({ name: 'Uma Two' });
+  assert.equal(await again, true);
+  assert.equal(shown.at(-1), null, 'a kept name takes the line away');
+});
+
+test('a Try again that fails again is said in new words, so the alert is heard again', async () => {
+  const { calls, save } = saves();
+  const shown = [];
+  const r = renamer(save, (n) => shown.push(n));
+  const one = r.rename('uma', 'Uma Two');
+  calls[0].no(new Error('fetch failed'));
+  await one;
+  const lines = [renameWords(shown.at(-1))];
+  for (let i = 1; i <= 2; i++) {
+    const again = r.again();
+    calls[i].no(new Error('fetch failed'));
+    await again;
+    lines.push(renameWords(shown.at(-1)));
+  }
+  assert.equal(lines[1], '“Uma Two” may still not be saved after 2 tries, so a reload may show the old name: fetch failed');
+  assert.equal(new Set(lines).size, 3, `each failure reads differently: ${lines.join(' | ')}`);
+});
+
+test('one press is one save: Try again does nothing while its try runs, or with no line', async () => {
+  const { calls, save } = saves();
+  const r = renamer(save, () => {});
+  assert.equal(await r.again(), false);
+  assert.equal(calls.length, 0, 'no line, no save');
+  const one = r.rename('uma', 'Uma Two');
+  calls[0].no(new Error('fetch failed'));
+  await one;
+  r.again();
+  const second = await r.again();
+  assert.equal(second, false);
+  assert.equal(calls.length, 2, 'a second press while the first try runs saves nothing more');
+});
+
+test('a newer rename takes an older line away at once, and an older answer landing late says nothing', async () => {
+  const { calls, save } = saves();
+  const shown = [];
+  const r = renamer(save, (n) => shown.push(n));
+  const one = r.rename('uma', 'Older');
+  calls[0].no(new Error('fetch failed'));
+  await one;
+  assert.equal(shown.at(-1).name, 'Older');
+  // A newer name typed: the older line (and its Try again, which would save "Older" over it) goes.
+  r.rename('uma', 'Newer');
+  assert.equal(shown.at(-1), null);
+  assert.equal(await r.again(), false, 'no Try again for the older name');
+  assert.equal(calls.length, 2);
+  // Two in flight: the newer saves, then the older fails; only the newest speaks.
+  const held = r.rename('uma', 'Held');
+  const newest = r.rename('uma', 'Newest');
+  calls[3].ok({});
+  await newest;
+  calls[2].no(new Error('fetch failed'));
+  await held;
+  await tick();
+  assert.equal(shown.at(-1), null, 'the older failure shows no line');
+});
+
+test('an error with no words still gives a reason', async () => {
+  const { calls, save } = saves();
+  const shown = [];
+  const r = renamer(save, (n) => shown.push(n));
+  const one = r.rename('uma', 'Uma Two');
+  calls[0].no(new Error(''));
+  await one;
+  assert.match(renameWords(shown.at(-1)), /: Barkpark gave no reason$/);
+});
+
+test('the page wires it: the rename line is renamer\'s, with a Try again button', () => {
+  const page = readFileSync(new URL('../app/src/routes/index.tsx', import.meta.url), 'utf8');
+  assert.match(page, /renamer\(/);
+  assert.match(page, /renameWords\(renameFailed\)/);
+  assert.match(page, /if \(!note\) focusAfterSaved\(document\)/);
+  assert.match(page, /className="chat-retry rename-again"[^>]*onClick=\{\(\) => void renames\.current!\.again\(\)\}>Try again</);
+  assert.doesNotMatch(page, /The new name was not saved: /, 'the old line, with no next step, is gone');
+});
+
+// Each wording a failed rename's line can have, with the error behind it.
+const SURE = [NAME_REFUSED, NOT_KEPT];
+const UNSURE = [SLOW, 'fetch failed', 'Bad Gateway', "Barkpark's answer for barkbot.bot.x was not its preference", ''];
+const wordings = (tries) => [...SURE, ...UNSURE].map((why) => [why, renameWords({ id: 'uma', name: 'Uma Two', why: why || 'Barkpark gave no reason', tries, trying: false })]);
+
+test('only a refusal made before the write says for sure the name was not saved; no answer or a network failure says it may not have been', () => {
+  for (const tries of [1, 3]) {
+    for (const [why, line] of wordings(tries)) {
+      if (SURE.includes(why)) {
+        assert.match(line, tries > 1 ? /^“Uma Two” was still not saved after 3 tries, so a reload will show the old name: / : /^“Uma Two” was not saved, so a reload will show the old name: /, line);
+      } else {
+        assert.match(line, tries > 1 ? /^“Uma Two” may still not be saved after 3 tries, so a reload may show the old name: / : /^“Uma Two” may not have been saved, so a reload may show the old name: /, line);
+        assert.doesNotMatch(line, /was (still )?not saved|will show the old name/, `an unsure failure claims nothing: ${line}`);
+      }
+    }
+  }
+});
+
+test('the sure refusals are the very words renameBot throws', () => {
+  const api = readFileSync(new URL('../app/src/chat/api.ts', import.meta.url), 'utf8');
+  assert.match(api, /import \{NAME_REFUSED, NOT_KEPT\} from '\.\/rename-again'/);
+  const handler = api.slice(api.indexOf('export const renameBot'), api.indexOf('return {name: data.name}'));
+  assert.match(handler, /throw new Error\(NAME_REFUSED\)/);
+  assert.equal(handler.match(/throw new Error\(NOT_KEPT\)/g)?.length, 2);
+  assert.doesNotMatch(handler, /1 to 200 characters'|is not saved yet, so its name/, 'no copy of the words that could drift');
+});
+
+test("rename-reach's not-saved pattern catches every wording, old and new, and nothing else", () => {
+  const lines = ['The new name was not saved: fetch failed', ...wordings(1).map(([, l]) => l), ...wordings(2).map(([, l]) => l)];
+  for (const line of lines) assert.match(line, NOT_SAVED_LINE, line);
+  for (const other of ['', 'This conversation stopped listening. Listen again', '“Uma Two” saved']) assert.doesNotMatch(other, NOT_SAVED_LINE, other);
+});
+
+// A stand-in Barkpark that writes a name when its save is answered: `stored` is what a reload reads.
+function barkpark() {
+  const { calls, save } = saves();
+  const store = { stored: 'Older' };
+  const answer = (name, ok, why = SLOW) => {
+    const c = calls.find((x) => x.name === name && !x.done);
+    if (!c) return false;
+    c.done = true;
+    if (ok) { store.stored = name; c.ok({ name }); } else c.no(new Error(why));
+    return true;
+  };
+  return { calls, save, store, answer };
+}
+
+test('a name typed while Try again runs is sent only after it answers, so the last name typed is the one stored', async () => {
+  const { calls, save, store, answer } = barkpark();
+  store.stored = 'Old';
+  const shown = [];
+  const r = renamer(save, (n) => shown.push(n));
+  const first = r.rename('uma', 'Older');
+  answer('Older', false);
+  await first;
+  const again = r.again();
+  assert.equal(calls.length, 2, 'Try again saves "Older" once more');
+  // The person types a newer name while the Try again runs.
+  const newer = r.rename('uma', 'Newer');
+  await tick();
+  // If "Newer" went at once it saves now, before the Try again answers.
+  answer('Newer', true);
+  await tick();
+  // The Try again lands later and writes "Older".
+  answer('Older', true);
+  assert.equal(await again, true);
+  await tick();
+  answer('Newer', true);
+  assert.equal(await newer, true);
+  assert.deepEqual(calls.map((c) => c.name), ['Older', 'Older', 'Newer'], '"Newer" went only after the Try again answered');
+  assert.equal(store.stored, 'Newer', 'a reload reads the last name typed');
+  assert.equal(shown.at(-1), null, 'no line: the name shown is the name kept');
+});
+
+test('a Try again that fails while a newer name waits says nothing, and the newer name still goes', async () => {
+  const { calls, save, store, answer } = barkpark();
+  const shown = [];
+  const r = renamer(save, (n) => shown.push(n));
+  const first = r.rename('uma', 'Older');
+  answer('Older', false);
+  await first;
+  const again = r.again();
+  const newer = r.rename('uma', 'Newer');
+  assert.equal(shown.at(-1), null, 'the older line goes at once');
+  answer('Older', false, 'fetch failed');
+  assert.equal(await again, false);
+  await tick();
+  assert.equal(shown.at(-1), null, 'the older failure, landing while "Newer" waits, shows no line');
+  assert.equal(calls.at(-1).name, 'Newer');
+  answer('Newer', true);
+  assert.equal(await newer, true);
+  assert.equal(store.stored, 'Newer');
+  assert.equal(shown.at(-1), null);
+});
+
+test("another bot's rename does not wait on this bot's Try again", async () => {
+  const { calls, save, answer } = barkpark();
+  const r = renamer(save, () => {});
+  const first = r.rename('uma', 'Older');
+  answer('Older', false);
+  await first;
+  r.again();
+  r.rename('val', 'Vex');
+  await tick();
+  assert.deepEqual(calls.map((c) => [c.id, c.name]), [['uma', 'Older'], ['uma', 'Older'], ['val', 'Vex']]);
+});
+
+test('a saved Try again moves the focus to Prompt only while the Try again button still has it', () => {
+  const doc = (focused) => {
+    const prompt = { focused: false, focus() { this.focused = true; } };
+    return {
+      prompt,
+      activeElement: { matches: (sel) => sel === '.chat-error .rename-again' && focused === 'try-again' },
+      querySelector: (sel) => (sel === '.convo > .composer-wrap .prompt' ? prompt : null),
+    };
+  };
+  const onButton = doc('try-again');
+  focusAfterSaved(onButton);
+  assert.equal(onButton.prompt.focused, true, 'the button goes with its line: focus to Prompt');
+  const moved = doc('bot-name');
+  focusAfterSaved(moved);
+  assert.equal(moved.prompt.focused, false, 'focus the person moved elsewhere stays there');
+  const none = { activeElement: null, querySelector: () => { throw new Error('not looked up'); } };
+  focusAfterSaved(none);
+});
