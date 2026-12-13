@@ -24,6 +24,7 @@ import {Keys, Tooltip, useHover} from './tips'
 import {FleetNote} from './FleetNote'
 import {Switcher} from './Switcher'
 import {FindBar} from './FindBar'
+import {askRename, canTakeFocus, takeRename} from './renameAsk'
 
 /** A bot as the page knows it: by its id; the name is only its label, so two bots may share one.
  *  `shape` and `colour`: the looks it was made with, drawn on its tile, pill and avatar (parts.tsx Face). */
@@ -93,8 +94,8 @@ const voiceRows: Record<string, keyof NonNullable<Scene['voice']>> = {'voice-pic
 let keptPanel: boolean | undefined
 
 // Rename on a bot tile's menu (TileMenu.tsx): the bot asked for, by id, until its Bot name field has
-// the focus. Kept here, as keptPanel is, across the remount of a pick.
-let renameNext: string | undefined
+// the focus, is kept in renameAsk.ts across the remount of a pick, with whether the person went on
+// elsewhere while that pick loaded.
 
 // The bot open before the one open now, set on each pick that changes bot (tile, ⌘ and a digit, Go to
 // bot, Rename): Go to bot opens on it (Switcher.tsx). Kept here across the remount of a pick.
@@ -362,29 +363,23 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   }, [])
   // Rename opens the bot (a pick, unless it is open) and the details panel, then puts the focus in
   // Bot name with its text selected, once the field is that bot's own: not while its pick loads.
-  // A pick that ends on another bot drops the ask.
-  const [renameAsk, setRenameAsk] = useState(0)
+  // A pick that ends on another bot drops the ask, and so does a key or press of the person's while
+  // the pick loads (renameAsk.ts): the focus stays where they put it.
+  const [renameAsked, setRenameAsked] = useState(0)
   const renameFrom = (id: string) => {
-    renameNext = id
-    if (id === active) setRenameAsk((n) => n + 1)
+    askRename(id, window)
+    if (id === active) setRenameAsked((n) => n + 1)
     else pick(id)
   }
   useEffect(() => {
-    const id = renameNext
-    if (!id || between) return
-    if (id !== active) {
-      renameNext = undefined
-      return
-    }
-    if (!panelOpen) {
-      setPanelOpen(() => true)
-      return
-    }
-    renameNext = undefined
+    const next = takeRename(active, between, panelOpen)
+    if (next === 'open') setPanelOpen(() => true)
+    if (next !== 'focus') return
     const field = document.querySelector<HTMLInputElement>('aside.details .who-name')
+    if (!canTakeFocus(field)) return
     field?.focus()
     field?.select()
-  }, [active, between, panelOpen, renameAsk])
+  }, [active, between, panelOpen, renameAsked])
   return (
     <OpenViewer.Provider value={setViewing}>
       <div className="app" data-panel={panelOpen ? 'open' : 'closed'} data-narrow-open={narrow && narrowOpen ? '' : undefined} data-viewing={viewing ? '' : undefined} data-sizing={sizing ? '' : undefined} data-rail-open={railOpen ? '' : undefined} style={width === PANEL_WIDTH.start ? undefined : ({'--details': `${width}px`} as CSSProperties)}>
