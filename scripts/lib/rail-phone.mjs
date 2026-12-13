@@ -4,6 +4,10 @@
 // drawer; a press on the backdrop and Escape close it too. Before, a 390 window gave 88 of its width
 // to the rail at x 0 and had no Bots button. Control: at 1040 there is no Bots button and the rail is
 // at x 0, 88 wide, as captured.
+// The keyboard's focus (components/railDrawer.ts): opening puts it on the open bot's tile, a pick puts it
+// on the picked page's Bots button, Escape on Bots, and a focus moved out into the conversation closes the
+// drawer. Before, it stayed on Bots at open, dropped to the body after a pick, and left the drawer open
+// over a focused conversation. Not captured on the oracle (nothing under 720).
 // `show(n)` loads the live page with n bots: the Main Bot ("Kept Name") first, then "Bot 0", …
 export async function railPhone({ check, precondition, ev, wait, until, page, click, show }) {
   const size = (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: false });
@@ -17,6 +21,9 @@ export async function railPhone({ check, precondition, ev, wait, until, page, cl
       bots: box(bots), expanded: bots?.getAttribute('aria-expanded') ?? null,
       scrim: box(document.querySelector('.rail-scrim')), tile: box(tile),
       header: document.querySelector('.convo-head [role=heading]')?.textContent.trim() ?? null,
+      focus: document.activeElement?.matches('.convo-head button.rail-toggle') ? 'Bots'
+        : document.activeElement?.matches('aside.rail .rail-tile') ? `tile ${document.activeElement.getAttribute('aria-label').split(', ')[0]}${document.activeElement.getAttribute('aria-current') === 'page' ? ' (open)' : ''}`
+        : document.activeElement?.matches('.convo-head .bot-pill') ? 'pill' : document.activeElement?.tagName ?? null,
     };
   });
   const near = (a, b) => typeof a === 'number' && Math.abs(a - b) <= 0.5;
@@ -36,12 +43,15 @@ export async function railPhone({ check, precondition, ev, wait, until, page, cl
 
     const opened = await openRail();
     check('a press on Bots shows the rail at x 0, 88 wide, over a backdrop the width of the window, and Bots says it is open', out(opened), opened);
+    check('opening the drawer puts the focus on the open bot\'s tile, Kept Name, not on Bots under the drawer', opened.focus === 'tile Kept Name (open)', opened);
 
     const tile = opened.tile;
     if (tile) await click(...centre(tile));
     await until(async () => (await look()).header === 'Bot 0', 15000, 'Bot 0 to open').catch(() => {});
     const picked = await settle(shut, 'the rail to close after the pick');
     check('a press on the Bot 0 tile opens Bot 0 and closes the rail', !!tile && picked.header === 'Bot 0' && shut(picked), { tile, picked });
+    const landed = await until(async () => (await look()).focus === 'Bots', 3000, 'the focus on Bot 0\'s Bots button').then(look, look);
+    check('after a pick in the drawer the focus is on the picked page\'s Bots button, not the page\'s body', landed.focus === 'Bots' && landed.header === 'Bot 0', landed);
 
     const again = await openRail();
     await click(again.w - 40, 400);
@@ -53,6 +63,12 @@ export async function railPhone({ check, precondition, ev, wait, until, page, cl
     await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     const escaped = await settle(shut, 'Escape to close the rail');
     check('Escape closes the rail', out(third) && shut(escaped), { third, escaped });
+    check('Escape puts the focus back on Bots', third.focus === 'tile Bot 0 (open)' && escaped.focus === 'Bots', { third, escaped });
+
+    const fourth = await openRail();
+    await ev(() => document.querySelector('.convo-head .bot-pill')?.focus());
+    const left = await settle(shut, 'a focus in the conversation to close the rail');
+    check('a focus moved out of the drawer into the conversation closes it, so nothing focused sits under it', out(fourth) && shut(left) && left.focus === 'pill', { fourth, left });
 
     await size(1040, 720);
     await show(3);

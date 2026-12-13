@@ -1,0 +1,113 @@
+// The phone's rail drawer and the keyboard (app/src/components/railDrawer.ts, Shell.tsx railOpen): opening
+// puts the focus on the rail's Tab stop, a focus leaving into the conversation closes the drawer, and a
+// pick's new page puts the focus on its own Bots button. Node only: a small stand-in for the page's
+// elements, no browser. The live page is held by scripts/lib/rail-phone.mjs (gate-fast).
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { drawerStart, leftDrawer, notePick, takePick } from '../app/src/components/railDrawer.ts';
+
+// An element: a tag, classes, attributes and a parent. It answers the compound selectors railDrawer.ts
+// asks (tag, .class, [name="value"], :not(…), comma lists); no descendant combinators.
+const el = (tag, { cls = [], attrs = {}, parent = null, name = tag } = {}) => {
+  const node = { tag, cls, attrs, parent, name, kids: [], focused: 0 };
+  node.focus = () => { node.focused += 1; };
+  node.closest = (sel) => { for (let n = node; n; n = n.parent) if (matches(n, sel)) return n; return null; };
+  node.querySelector = (sel) => walk(node).find((n) => n !== node && matches(n, sel)) ?? null;
+  parent?.kids.push(node);
+  return node;
+};
+const walk = (n) => [n, ...n.kids.flatMap(walk)];
+const simple = (n, part) => {
+  let rest = part;
+  const not = [...rest.matchAll(/:not\(([^)]*)\)/g)];
+  rest = rest.replace(/:not\([^)]*\)/g, '');
+  if (not.some(([, inner]) => simple(n, inner))) return false;
+  const attrs = [...rest.matchAll(/\[([\w-]+)="([^"]*)"\]/g)];
+  rest = rest.replace(/\[[^\]]*\]/g, '');
+  if (!attrs.every(([, k, v]) => String(n.attrs[k]) === v)) return false;
+  const [tag, ...cls] = rest.split('.');
+  return (!tag || tag === n.tag) && cls.every((c) => n.cls.includes(c));
+};
+const matches = (n, sel) => sel.split(',').some((part) => simple(n, part.trim()));
+
+// The live page's shape at 390: the rail (main tile, list, foot with the account), the conversation, the
+// details panel, and a menu at the page's end.
+const page = ({ stop = 'b' } = {}) => {
+  const body = el('body');
+  const app = el('div', { cls: ['app'], parent: body });
+  const rail = el('aside', { cls: ['rail'], parent: app });
+  const main = el('div', { cls: ['rail-main'], parent: rail });
+  const tile = (id) => el('button', { cls: ['rail-tile'], attrs: { tabindex: id === stop ? 0 : -1 }, name: id });
+  const mainTile = tile('main');
+  mainTile.parent = main; main.kids.push(mainTile);
+  const list = el('div', { cls: ['rail-list'], parent: rail });
+  for (const id of ['a', 'b', 'c']) { const t = tile(id); t.parent = list; list.kids.push(t); }
+  el('button', { cls: ['rail-tile', 'rail-me'], attrs: { tabindex: 0 }, parent: rail, name: 'account' });
+  const convo = el('main', { cls: ['convo'], parent: app });
+  const head = el('header', { cls: ['convo-head'], parent: convo });
+  const bots = el('button', { cls: ['rail-toggle'], parent: head, name: 'Bots' });
+  const pill = el('button', { cls: ['bot-pill'], parent: head, name: 'pill' });
+  const details = el('aside', { cls: ['details'], parent: app });
+  const name = el('input', { cls: ['who-name'], parent: details, name: 'Bot name' });
+  const menu = el('div', { attrs: { role: 'menu' }, parent: body });
+  const row = el('button', { cls: ['menu-item'], parent: menu, name: 'Rename' });
+  return { rail, bots, pill, name, row };
+};
+
+test('opening the drawer: the focus goes to the rail\'s Tab stop (the open bot\'s tile), not the first tile or the account', () => {
+  const p = page({ stop: 'b' });
+  assert.equal(drawerStart(p.rail)?.name, 'b');
+  // The Main Bot open: its tile is the stop.
+  assert.equal(drawerStart(page({ stop: 'main' }).rail)?.name, 'main');
+  // No tile holds the stop (none yet drawn as it): the first bot tile, never the account button, whose
+  // natural Tab stop the selector would otherwise match.
+  assert.equal(drawerStart(page({ stop: 'none' }).rail)?.name, 'main');
+  // No rail on the page: nothing to focus, nothing thrown.
+  assert.equal(drawerStart(null), null);
+  assert.equal(drawerStart(undefined), null);
+});
+
+test('a focus leaving the drawer closes it only when it lands in what the drawer covers', () => {
+  const p = page();
+  assert.equal(leftDrawer(p.bots), true, 'Tab on from the rail\'s end reaches Bots, under the drawer');
+  assert.equal(leftDrawer(p.pill), true);
+  assert.equal(leftDrawer(p.name), true, 'the details panel is behind the backdrop too');
+  // A tile's menu or the account menu: at the page's end, opened from the rail; the drawer stays.
+  assert.equal(leftDrawer(p.row), false);
+  // Within the rail (Down to the next tile) and out of the window (no new place): the drawer stays.
+  assert.equal(leftDrawer(p.rail.querySelector('.rail-tile')), false);
+  assert.equal(leftDrawer(null), false);
+  assert.equal(leftDrawer(undefined), false);
+  assert.equal(leftDrawer({}), false, 'a place that is not an element (the window) keeps it open');
+});
+
+test('a pick from the drawer is taken once, by the picked bot\'s page only', () => {
+  notePick('b', true);
+  assert.equal(takePick('b'), true, 'the page made for Bot b puts the focus on its Bots button');
+  assert.equal(takePick('b'), false, 'StrictMode\'s second run, or the next page for b, takes nothing');
+
+  // A page opened another way (⌘K, the While you were away card) clears it, so a later page for that
+  // bot does not take the focus.
+  notePick('b', true);
+  assert.equal(takePick('c'), false);
+  assert.equal(takePick('b'), false);
+
+  // A pick that is not from the drawer (a desktop tile, ⌘ and a digit) clears an older drawer pick.
+  notePick('b', true);
+  notePick('c', false);
+  assert.equal(takePick('b'), false);
+  assert.equal(takePick('c'), false);
+});
+
+test('Shell wires the drawer: focus to the Tab stop on open, close on a focus that left, the pick handed to the next page', () => {
+  const shell = readFileSync(new URL('../app/src/components/Shell.tsx', import.meta.url), 'utf8');
+  const opening = shell.slice(shell.indexOf('const [railOpen, setRailOpen]'), shell.indexOf('const closePanel'));
+  assert.match(opening, /if \(!railOpen \|\| !matchMedia\(PHONE\)\.matches\) return\s+[\s\S]*drawerStart\(botsRef\.current\?\.closest\('\.app'\)\?\.querySelector\('aside\.rail'\)\)\?\.focus\(\)/);
+  assert.match(opening, /addEventListener\('focusout', shut\)[\s\S]*removeEventListener\('focusout', shut\)/);
+  assert.match(opening, /leftDrawer\(e\.relatedTarget/);
+  const pick = shell.slice(shell.indexOf('const pick = (id: string)'), shell.indexOf('const [renameAsk'));
+  assert.match(pick, /notePick\(id, fromDrawer && id !== active\)/);
+  assert.match(pick, /if \(fromDrawer\) botsRef\.current\?\.focus\(\)/);
+  assert.match(pick, /useEffect\(\(\) => \{\s+if \(takePick\(active\) && matchMedia\(PHONE\)\.matches\) botsRef\.current\?\.focus\(\)\s+\}, \[\]\)/);
+});
