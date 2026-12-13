@@ -9,8 +9,11 @@
   --ink-90: rgb(17 17 17 / 0.9);
   --ink-66: rgb(17 17 17 / 0.66);
   --ink-64: rgb(17 17 17 / 0.64);
-  --ink-54: rgb(17 17 17 / 0.54);
-  --ink-40: rgb(17 17 17 / 0.4);
+  /* Muted and faint words: 54% read 3.8-4.0:1 and 40% 2.5-2.6:1 on white, the rail and the cards.
+     61% is the least that reads 4.5:1 on each (40% on a picked voice card's 8% wash); the two tiers
+     meet there, as 4.5:1 leaves no fainter words (scripts/contrast.test.mjs). WCAG 1.4.3. */
+  --ink-54: rgb(17 17 17 / 0.61);
+  --ink-40: rgb(17 17 17 / 0.61);
   --wash-04: rgb(17 17 17 / 0.04);
   --wash-06: rgb(17 17 17 / 0.06);
   --wash-08: rgb(17 17 17 / 0.08);
@@ -19,6 +22,11 @@
   --bg-rail: rgb(246 246 246);
   --bg-raised: rgb(240 240 240);
   --face: rgb(160 160 160);
+  /* The unread dot and the Main Bot and Waiting marks: the dark theme's blue and orange read 2.6:1 and
+     2.1:1 on the light rail; these are the nearest that read 3:1 on it, and keep the Waiting pill's dark
+     words at 4.5:1. WCAG 1.4.11. */
+  --unread: rgb(55 135 240);
+  --badge: rgb(214 110 0);
 }
 
 /* transcript.css */
@@ -37,9 +45,15 @@
 :root[data-theme='light'] .ask-deny { background: rgb(17 17 17 / 0.08); }
 :root[data-theme='light'] .ask-allow { color: rgb(255 255 255); }
 :root[data-theme='light'] :is(.chat-error, .picture-refused) { color: rgb(190 50 30); }
+/* A file change's lines: the dark theme's pale red and green read 1.5:1 and 1.2:1 on their wash over
+   white; deep ones read 4.9:1 and 5.0:1. WCAG 1.4.3. */
+:root[data-theme='light'] .diff-del { color: rgb(180 35 25); }
+:root[data-theme='light'] .diff-add { color: rgb(25 110 40); }
 :root[data-theme='light'] :is(.jump-latest, .quote-selection) { box-shadow: 0 2px 8px rgb(0 0 0 / 0.12); }
 
 /* cards.css */
+/* A picked answer's letter: dark ink on the blue read 3.7:1, white 5.1:1. WCAG 1.4.3. */
+:root[data-theme='light'] .ask-letter.picked { color: rgb(255 255 255); }
 :root[data-theme='light'] .file-box { background-color: rgb(250 250 250); box-shadow: rgb(17 17 17 / 0.12) 0 0 0 0.5px; }
 :root[data-theme='light'] .page-sheet { background-color: rgb(255 255 255); box-shadow: rgb(17 17 17 / 0.16) 0 0 0 0.5px; }
 
@@ -48,7 +62,21 @@
 :root[data-theme='light'] .composer:focus-within { border-color: rgb(17 17 17 / 0.22); }
 :root[data-theme='light'] .round.voice:hover { background: rgb(40 40 40); color: var(--bg); }
 :root[data-theme='light'] .attach-file-box { background-color: rgb(250 250 250); box-shadow: rgb(17 17 17 / 0.12) 0 0 0 0.5px; }
+/* Prompt's placeholder: 54% reads 3.9:1 on rgb 240, so 64% (5.4:1). WCAG 1.4.3. */
+:root[data-theme='light'] .prompt:empty::before { color: var(--ink-64); }
 
 /* settings.css: the switch's knob stays white on the accent and on the off wash. */
 :root[data-theme='light'] .set-switch > span { background: rgb(255 255 255); box-shadow: rgb(0 0 0 / 0.15) 0 1px 2px; }
-:root[data-theme='light'] .set-switch[aria-checked='false'] { background: rgb(17 17 17 / 0.12); }
+/* An off switch's track: 12% read 1.3:1 on the list, so the switch was a lone knob; 46% reads 3:1 and the
+   white knob 3.4:1 on it. WCAG 1.4.11. */
+:root[data-theme='light'] .set-switch[aria-checked='false'] { background: rgb(17 17 17 / 0.46); }
+
+/* Words and marks on a fill of their own (WCAG 1.4.3, 1.4.11). settings.css and views.css write the
+   words on the ink fill as rgb(18 18 18): on Light's dark ink that read 1.0:1, so they turn white
+   (18.9:1); Reset's ink on red read 3.6:1, white 5.2:1. */
+:root[data-theme='light'] :is(.set-cta, .ca-cat[aria-pressed='true'], .set-danger) { color: rgb(255 255 255); }
+/* Support's submenu chevron was written in light ink (1.1:1); a picked voice card's edge in light ink
+   too (1.0:1). Each now reads 3:1 or more on the card. WCAG 1.4.11. */
+:root[data-theme='light'] .menu-trail { color: var(--ink-54); }
+:root[data-theme='light'] .voice-card[aria-checked='true'] { border-color: rgb(17 17 17 / 0.46); }
+

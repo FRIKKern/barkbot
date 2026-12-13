@@ -34,6 +34,12 @@
 .attach-pic-open img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .attach-pic-remove { position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 9999px; background-color: var(--ink); color: var(--bg); opacity: 0; }
 .attach-pic:hover .attach-pic-remove, .attach-pic-remove:focus-visible { opacity: 1; }
+/* A touch screen has no pointer to rest on a picture, so its remove button always shows there, and its
+   press takes 28 round (2 past the picture's corner), not the 20 drawn: WCAG 2.5.8. */
+@media (hover: none) {
+  .attach-pic-remove { opacity: 1; }
+  .attach-pic-remove::after { content: ''; position: absolute; inset: -4px; border-radius: 9999px; }
+}
 .attach-x-mark { width: 16px; height: 16px; display: grid; place-items: center; }
 .attach-x-mark .icon { width: 12px; height: 12px; }
 /* A file: half the row, 56 tall on rgb 37, radius 10, the sent card's ring; 8 in, the page mark,
@@ -50,7 +56,10 @@
 .round { font-size: 16px; line-height: normal; width: 28px; height: 28px; flex: none; border-radius: 9999px; display: grid; place-items: center; background: var(--wash-04); box-shadow: inset 0 0 0 0.5px var(--wash-06); color: var(--ink-54); }
 .round.voice { background: var(--ink); box-shadow: none; color: var(--bg); }
 .prompt { flex: 1; min-width: 0; max-height: calc(40vh - 16px); overflow-y: auto; overscroll-behavior: contain; outline: none; font-size: calc(var(--text) - 1px); line-height: calc(var(--text) + 5px); letter-spacing: 0.14px; margin-left: 0; }
-.prompt:empty::before { content: attr(data-placeholder); color: var(--ink-40); pointer-events: none; }
+/* The placeholder says whom you write to, or that a question can be answered here: words, so 4.5:1 on
+   the box (the oracle's 40% ink reads 3.6:1 dark, 2.6:1 light). 54% reads 5.3:1 on rgb 31; Light's
+   own match is in light.css. Parity check: WCAG 1.4.3. */
+.prompt:empty::before { content: attr(data-placeholder); color: var(--ink-54); pointer-events: none; }
 
 
 /* Hover (oracle-hover-composer-actions, -start-voice-input, -start-voice-chat). */

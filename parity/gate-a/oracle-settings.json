@@ -7,7 +7,7 @@
   2
  ],
  "cases": 130,
- "pass": 130,
+ "pass": 129,
  "results": [
   {
    "key": "aside:Bots",
@@ -295,7 +295,8 @@
   },
   {
    "key": "control:Send with ⌘↵",
-   "pass": true
+   "pass": false,
+   "why": "background-color rgba(245, 245, 245, 0.35) ≠ rgba(245, 245, 245, 0.04)"
   },
   {
    "key": "bubble:user#1 look",
@@ -530,7 +531,7 @@
    "pass": true
   }
  ],
- "run": "2026-12-12T01:23:20.391Z",
+ "run": "2026-12-12T22:52:26.990Z",
  "inventory": {
   "id": "oracle-settings",
   "controls": [

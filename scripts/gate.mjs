@@ -31,6 +31,7 @@ import { gateArgs } from './lib/gate-args.mjs';
 import { named } from './lib/spawn-named.mjs';
 import { CHROME, chromeReady, startChrome, stopChrome } from './lib/chrome-launch.mjs';
 import { assertBrowserAllowed } from './lib/no-browser.mjs';
+import { GATE_VOICES_FLAG, fireVoicesChanged, gateVoicesScript } from './lib/gate-voices.mjs';
 
 // Read strictly, before the app or Chrome starts: an unknown or valueless flag exits 2 (lib/gate-args.mjs).
 const { opt, has } = gateArgs(process.argv.slice(2), { name: 'node scripts/gate.mjs', flags: ['ci', 'accept'], values: ['only', 'url'], numbers: ['port', 'chrome-port', 'state-ms', 'show'], rates: ['throttle'] });
@@ -127,10 +128,16 @@ for (const state of states) {
     page = await connect(undefined, CHROME_PORT);
     await page.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: false });
     await page.send('Page.enable');
+    // The same speech voices on every computer (lib/gate-voices.mjs): the Voice dialog's cards read them,
+    // and this Chrome's own list (a Mac's 180, or none) would make the dimmed names differ by host and timing.
+    await page.send('Page.addScriptToEvaluateOnNewDocument', { source: gateVoicesScript });
     // --throttle <n>: slow this Chrome's CPU n times, to rehearse a slow CI runner.
     if (opt('throttle')) await page.send('Emulation.setCPUThrottlingRate', { rate: Number(opt('throttle')) });
     await page.send('Page.navigate', { url: `${base}/gate/${state.id}` });
     await until(() => page.evaluate(() => document.readyState === 'complete' && !!document.querySelector('.app') && document.fonts.status === 'loaded' && !document.querySelector('[data-transcript]:not([data-hydrated])')), 30000, `/gate/${state.id}`);
+    // voiceschanged once, as Chrome fires it when its voices arrive: the cards read the fixed list again
+    // (the same list they read on mount). A page without the stub is not measured.
+    if (!(await page.evaluate(fireVoicesChanged, GATE_VOICES_FLAG))) throw new Error('the fixed speech voices are not in the page (lib/gate-voices.mjs)');
     await wait(300);
     if (state.pointer) {
       // Rest our pointer on our control of the same name, as the capture did on the oracle's.
