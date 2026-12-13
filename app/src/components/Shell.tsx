@@ -5,6 +5,7 @@ import {useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, t
 import {flushSync} from 'react-dom'
 import {Composer, Icon, placeholderFor, type ComposerStart} from './Composer'
 import {Rail} from './Rail'
+import {drawerStart, leftDrawer, notePick, takePick} from './railDrawer'
 import {Details, PANEL_WIDTH} from './Details'
 import {FacePicture, type Looks} from './parts'
 import {Overlay, type CreateBot} from './overlays'
@@ -13,6 +14,8 @@ import {Transcript, fromScene, type SceneRow} from './Transcript'
 import {scenePicture} from './Cards'
 import {OpenViewer, Viewer, type Viewing} from './Viewer'
 import type {LookField} from '../chat/looks'
+import {focusAfterSaved, lineFor, lookSaver, lookWords, type LookChange, type LookNote} from '../chat/look-again'
+import {inOrder} from '../chat/in-order'
 import type {Voice, VoiceField} from '../chat/voice'
 import type {Bubble} from '../chat/useConversation'
 import type {ToolUse} from '../chat/turns'
@@ -21,6 +24,7 @@ import {Keys, Tooltip, useHover} from './tips'
 import {FleetNote} from './FleetNote'
 import {Switcher} from './Switcher'
 import {FindBar} from './FindBar'
+import {askRename, canTakeFocus, takeRename} from './renameAsk'
 
 /** A bot as the page knows it: by its id; the name is only its label, so two bots may share one.
  *  `shape` and `colour`: the looks it was made with, drawn on its tile, pill and avatar (parts.tsx Face). */
@@ -90,8 +94,8 @@ const voiceRows: Record<string, keyof NonNullable<Scene['voice']>> = {'voice-pic
 let keptPanel: boolean | undefined
 
 // Rename on a bot tile's menu (TileMenu.tsx): the bot asked for, by id, until its Bot name field has
-// the focus. Kept here, as keptPanel is, across the remount of a pick.
-let renameNext: string | undefined
+// the focus, is kept in renameAsk.ts across the remount of a pick, with whether the person went on
+// elsewhere while that pick loaded.
 
 // The bot open before the one open now, set on each pick that changes bot (tile, ⌘ and a digit, Go to
 // bot, Rename): Go to bot opens on it (Switcher.tsx). Kept here across the remount of a pick.
@@ -153,13 +157,26 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   // pill, where the panel opens again; the panel turns inert and would drop it on the body.
   const pillRef = useRef<HTMLButtonElement>(null)
   // On a phone (styles/phone.css, under 600) the rail is a drawer the Bots button opens; a pick, a
-  // press on the backdrop or Escape closes it, and the focus goes back to the button.
+  // press on the backdrop or Escape closes it, and the focus goes back to the button. Opening puts the
+  // focus on the rail's Tab stop; a Tab out of it into the conversation closes it; a pick's new page
+  // puts the focus on its own Bots button (railDrawer.ts).
   const [railOpen, setRailOpen] = useState(false)
   const botsRef = useRef<HTMLButtonElement>(null)
   const closeRail = useCallback(() => {
     setRailOpen(false)
     if (document.activeElement?.closest('aside.rail')) botsRef.current?.focus()
   }, [])
+  useEffect(() => {
+    if (!railOpen || !matchMedia(PHONE).matches) return
+    // The drawer is drawn now (its visibility flips at once on open), so its tiles take the focus.
+    drawerStart(botsRef.current?.closest('.app')?.querySelector('aside.rail'))?.focus()
+    const shut = (e: FocusEvent) => {
+      if (!matchMedia(PHONE).matches || !(e.target as Element | null)?.closest?.('aside.rail')) return
+      if (leftDrawer(e.relatedTarget as Element | null)) setRailOpen(false)
+    }
+    document.addEventListener('focusout', shut)
+    return () => document.removeEventListener('focusout', shut)
+  }, [railOpen])
   const closePanel = useCallback(() => {
     const inPanel = !!document.activeElement?.closest('aside.details')
     if (narrow) setNarrowOpen(false)
@@ -205,10 +222,11 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   const [opened, setOpened] = useState<string | null>(null)
   // `picked` from the page, when it gives one, is the tile the rail shows as open (a pick it holds or takes back).
   // A look picked in the avatar editor, by bot id: the tile, pill and avatar draw it at once, before
-  // its save answers; a save that fails puts the old look back (pickLook below).
+  // its save answers; a save that fails keeps the pick on the face, says what a reload shows and
+  // offers Try again (pickLook below).
   const [looks, setLooks] = useState<Record<string, Looks>>({})
-  const [lookNote, setLookNote] = useState<string | null>(null)
-  const lookTurns = useRef<Record<string, number>>({})
+  // Each bot's line (chat/look-again.ts: all its looks that may not be kept), by bot id.
+  const [lookNotes, setLookNotes] = useState<Record<string, LookNote>>({})
   const bots = start.bots.map((b) => (looks[b.id] ? {...b, ...looks[b.id]} : b))
   const scene: Scene = {...start, bots, panelOpen, voice, active: pageActive ?? picked ?? start.active}
   const talk = useMemo(() => (start.transcript ? fromScene(start.transcript.bubbles) : null), [start.transcript])
@@ -238,21 +256,39 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   const [names, setNames] = useState<Record<string, string>>({})
   const openBot = scene.bots.find((b) => b.id === active)
   const shown = names[active] ?? openBot?.name ?? ''
-  // Each pick of one look of one bot is numbered: only the newest one's failure puts back the look
-  // it replaced and says so, so an older answer landing late never undoes a later pick.
-  const pickLook = (field: LookField, value: string) => {
-    const id = active
-    const was = openBot?.[field]
-    const turn = `${id} ${field}`
-    const n = (lookTurns.current[turn] = (lookTurns.current[turn] ?? 0) + 1)
-    setLooks((m) => ({...m, [id]: {...m[id], [field]: value}}))
-    setLookNote(null)
-    void onSaveLook?.(id, field, value).catch((e: Error) => {
-      if (lookTurns.current[turn] !== n) return
-      setLooks((m) => ({...m, [id]: {...m[id], [field]: was}}))
-      setLookNote(`The new look was not saved, so the old one is back: ${e.message}`)
-    })
+  // One step of the avatar editor (a pick, Reset, Undo), shown at once and saved (chat/look-again.ts:
+  // numbered per look, a line and Try again on failure). The saves of one look of one bot go in order
+  // (chat/in-order.ts), so the last one answered is the one Barkpark holds. This Shell is made anew
+  // for each bot (Home key={botId}): once it is gone its saver's answers write nothing.
+  const saveLookNow = useRef(onSaveLook)
+  saveLookNow.current = onSaveLook
+  const lookSaves = useRef<ReturnType<typeof lookSaver> | null>(null)
+  lookSaves.current ??= lookSaver(
+    (id, field, value) => inOrder(`look:${id}:${field}`, async () => saveLookNow.current?.(id, field, value)),
+    (id, put) => setLooks((m) => ({...m, [id]: {...m[id], ...put}})),
+    (note, id) => {
+      if (note && !note.trying) console.warn(`barkbot: could not save the avatar look (${note.why})`)
+      setLookNotes((m) => {
+        const next = {...m}
+        if (note) next[id] = note
+        else delete next[id]
+        return next
+      })
+    },
+    () => focusAfterSaved(document),
+  )
+  useEffect(() => {
+    const saves = lookSaves.current!
+    saves.revive()
+    return () => saves.drop()
+  }, [])
+  const pickLook = (step: LookChange[]) => {
+    const kept = start.bots.find((b) => b.id === active)
+    void lookSaves.current!.pick(active, {shape: kept?.shape, colour: kept?.colour}, step)
   }
+  // The open bot's own line only. One line per answer, so the editor's alert is not made anew on every render.
+  const lookNote = lineFor(lookNotes, active)
+  const lookLine = useMemo(() => lookNote ? {text: lookWords(lookNote), trying: lookNote.trying, again: () => void lookSaves.current!.again(lookNote.id)} : null, [lookNote])
   // Share: the open conversation as text, and as formatted text beside it, on the clipboard
   // (chat/share.ts; on a phone or tablet the system share sheet instead), and a short line under the button saying what happened, also read out by a screen reader. With no message yet nothing is copied.
   const [shareNote, setShareNote] = useState<{box: DOMRect; text: string} | null>(null)
@@ -313,35 +349,37 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
   const pick = (id: string) => {
     if (id !== active && active) lastBot = active
+    // From the open drawer, the focus goes to Bots now and to the picked page's own Bots when it comes.
+    const fromDrawer = railOpen && matchMedia(PHONE).matches && !!document.activeElement?.closest('aside.rail')
+    notePick(id, fromDrawer && id !== active)
+    if (fromDrawer) botsRef.current?.focus()
     setRailOpen(false)
     setPicked(id)
     onPickBot?.(id)
   }
+  // This page was opened by a pick in the drawer: its Bots button takes the focus the pick left.
+  useEffect(() => {
+    if (takePick(active) && matchMedia(PHONE).matches) botsRef.current?.focus()
+  }, [])
   // Rename opens the bot (a pick, unless it is open) and the details panel, then puts the focus in
   // Bot name with its text selected, once the field is that bot's own: not while its pick loads.
-  // A pick that ends on another bot drops the ask.
-  const [renameAsk, setRenameAsk] = useState(0)
+  // A pick that ends on another bot drops the ask, and so does a key or press of the person's while
+  // the pick loads (renameAsk.ts): the focus stays where they put it.
+  const [renameAsked, setRenameAsked] = useState(0)
   const renameFrom = (id: string) => {
-    renameNext = id
-    if (id === active) setRenameAsk((n) => n + 1)
+    askRename(id, window)
+    if (id === active) setRenameAsked((n) => n + 1)
     else pick(id)
   }
   useEffect(() => {
-    const id = renameNext
-    if (!id || between) return
-    if (id !== active) {
-      renameNext = undefined
-      return
-    }
-    if (!panelOpen) {
-      setPanelOpen(() => true)
-      return
-    }
-    renameNext = undefined
+    const next = takeRename(active, between, panelOpen)
+    if (next === 'open') setPanelOpen(() => true)
+    if (next !== 'focus') return
     const field = document.querySelector<HTMLInputElement>('aside.details .who-name')
+    if (!canTakeFocus(field)) return
     field?.focus()
     field?.select()
-  }, [active, between, panelOpen, renameAsk])
+  }, [active, between, panelOpen, renameAsked])
   return (
     <OpenViewer.Provider value={setViewing}>
       <div className="app" data-panel={panelOpen ? 'open' : 'closed'} data-narrow-open={narrow && narrowOpen ? '' : undefined} data-viewing={viewing ? '' : undefined} data-sizing={sizing ? '' : undefined} data-rail-open={railOpen ? '' : undefined} style={width === PANEL_WIDTH.start ? undefined : ({'--details': `${width}px`} as CSSProperties)}>
@@ -397,7 +435,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
           setNames((m) => ({...m, [active]: n}))
           onRenameBot?.(active, n)
         }} onClose={closePanel} resize={{width, set: setWidth, drag: setSizing}} bubbles={library?.bubbles} tools={library?.tools} working={library?.working} picture={library?.picture} suggestedHidden={scene.prefs?.suggestedHidden} onHide={scene.onPref && (() => scene.onPref?.('suggestedHidden', true))} />
-        <Overlay name={scene.overlay} scene={scene} onOpenChange={setOpened} onCreateBot={onCreateBot} look={{pick: pickLook, note: lookNote}} onChoose={(overlay, value) => {
+        <Overlay name={scene.overlay} scene={scene} onOpenChange={setOpened} onCreateBot={onCreateBot} look={{pick: pickLook, note: lookLine}} onChoose={(overlay, value) => {
           const key = voiceRows[overlay]
           if (!key || !voice) return
           const now = {...voice, [key]: value}

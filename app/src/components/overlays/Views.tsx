@@ -6,20 +6,23 @@
 import {useId, useState} from 'react'
 import {CharacterLooks} from './NewBotDialog'
 import type {LookField} from '../../chat/looks'
+import type {LookChange} from '../../chat/look-again'
 
 // The avatar editor opens under the details panel's avatar, centred on it (avatar 848..912 ->
 // editor 731.5..1028.5). It opens on the open bot's own looks; a bot with none opens on the
-// oracle-edit-avatar capture's pick, square and Gray. A pick goes to `onPick` (Shell: the face
-// follows at once and the look is saved); one the bot already has writes nothing. Reset puts
-// Create new Bot's default back (NewBotDialog: hex and Blue). `note`: why the last pick was not kept.
+// oracle-edit-avatar capture's pick, square and Gray. A pick goes to `onPick` as one step (Shell:
+// the face follows at once and the look is saved); one the bot already has writes nothing. Reset
+// puts Create new Bot's default back (NewBotDialog: hex and Blue). `note`: why the last step was not
+// kept, with its Try again (chat/look-again.ts), busy while its try runs.
 // Undo (ours, beside Reset once a pick is made, or Command+Z inside the editor) puts back the looks
 // one pick or Reset replaced, through the same `onPick`; its steps last as long as this opening.
 export const DEFAULT_LOOKS = {shape: 'hex', colour: 'Blue'}
 // The editor's tabs are one Tab stop: Left and Right move round them, Home and End to the first and
 // last, each showing its panel, as the details panel's and Settings' tabs do.
 const TABS = ['Bot', 'Generate', 'Upload']
-export type PickLook = (field: LookField, value: string) => void
-export function AvatarEditor({shape = 'square', colour = 'Gray', onPick, note}: {shape?: string; colour?: string; onPick?: PickLook; note?: string | null}) {
+export type PickLook = (step: LookChange[]) => void
+export type LookLine = {text: string; trying: boolean; again: () => void}
+export function AvatarEditor({shape = 'square', colour = 'Gray', onPick, note}: {shape?: string; colour?: string; onPick?: PickLook; note?: LookLine | null}) {
   const [tab, setTab] = useState('Bot')
   const ids = useId()
   const shown = {shape, colour}
@@ -29,14 +32,15 @@ export function AvatarEditor({shape = 'square', colour = 'Gray', onPick, note}: 
     const step = change(looks)
     if (!step.length || !onPick) return
     setUndo((u) => [...u, step.map(({field}) => ({field, value: shown[field]}))])
-    step.forEach(({field, value}) => onPick(field, value))
+    onPick(step)
   }
   const pick = (field: LookField, value: string) => set([{field, value}])
   const back = () => {
     const step = undo.at(-1)
     if (!step) return
     setUndo((u) => u.slice(0, -1))
-    change(step).forEach(({field, value}) => onPick?.(field, value))
+    const back = change(step)
+    if (back.length) onPick?.(back)
   }
   return (
     <div role="dialog" aria-label="Avatar editor" className="pop avatar-editor" onKeyDown={(e) => {
@@ -81,7 +85,14 @@ export function AvatarEditor({shape = 'square', colour = 'Gray', onPick, note}: 
         ) : (
           <p className="avatar-none">{tab === 'Generate' ? 'Generating' : 'Uploading'} an avatar is not in BarkBot yet</p>
         )}
-        {note && <p className="avatar-failed" role="alert">{note}</p>}
+        {note && (
+          <p className="avatar-failed" role="alert">
+            {note.text}
+            <button type="button" className="chat-retry look-again" aria-disabled={note.trying || undefined} onClick={note.again}>
+              Try again
+            </button>
+          </p>
+        )}
       </div>
     </div>
   )

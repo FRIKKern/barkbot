@@ -171,7 +171,8 @@
 .chat-retry { margin-left: 8px; padding: 0; font-size: 13px; line-height: 18px; color: var(--ink); text-decoration: underline; }
 /* Its ring at full ink: 2 px, over 3:1 on the page in both themes. Listen again's try under way keeps its words at full contrast (the line says it is trying). */
 .chat-retry:focus-visible { outline: 2px solid var(--ink-90); outline-offset: 2px; }
-.chat-listen[aria-disabled='true'] { cursor: progress; text-decoration: none; }
+/* Listen again's and a rename's Try again, while their try runs (chat/rename-again.ts). */
+:is(.chat-listen, .rename-again)[aria-disabled='true'] { cursor: progress; text-decoration: none; }
 .chat-note { max-width: 600px; margin: 0 auto; font-size: 13px; line-height: 18px; color: var(--ink-66); }
 .chat-note code { font-size: 12px; }
 .link { text-decoration: underline; color: var(--ink); }
@@ -216,3 +217,5 @@
    conversation open and visible; a thin rule each side of its word, in the time row's type. */
 .new-line { display: flex; align-items: center; gap: 8px; margin: 16px 0 6px; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-66); }
 .new-line::before, .new-line::after { content: ''; flex: 1; height: 1px; background: var(--ink-40); }
+/* A voice pick's Try again (chat/voice-again.ts), while its try runs: as Listen again's. */
+.voice-again[aria-disabled='true'] { cursor: progress; text-decoration: none; }

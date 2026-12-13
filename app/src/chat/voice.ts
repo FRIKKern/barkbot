@@ -11,10 +11,13 @@
 // A field holding an unknown voice or language or a speed outside 0.5-2 counts as no pick. A failed
 // read of the default reads as no default; a failed read of the bot's own shows Helix 1.0x
 // Auto-detect and names why (readFailed), so the page can say the defaults are shown.
+// `own` says the bot's own record held all three fields, so no later pick on another bot changes
+// what a reload shows (chat/voice-again.ts names that card only then).
 import {createServerFn} from '@tanstack/react-start'
-import {bp} from '../server/barkpark'
+import {bp, barkparkRefused} from '../server/barkpark'
 import {prefs, write} from '../server/bots'
 import {languages, voices} from '../components/overlays/data'
+import {keepFields, NOT_A_BOT, NOT_OFFERED, refusedBeforeWrite} from './voice-again'
 
 export type Voice = {voice: string; speed: number; language: string}
 export type VoiceField = keyof Voice
@@ -47,10 +50,11 @@ export function readVoice(v: unknown, fallback?: unknown): Voice {
 }
 
 /** One bot's kept voice; the defaults when the id is not a bot's or the read fails (then with
- *  readFailed, why). Never throws. */
+ *  readFailed, why). `own` when every field is the bot's own (none read the account default). Never
+ *  throws. */
 export const loadVoice = createServerFn({method: 'GET'})
   .validator((id: unknown) => (typeof id === 'string' ? id : ''))
-  .handler(async ({data: id}): Promise<Voice & {readFailed?: string}> => {
+  .handler(async ({data: id}): Promise<Voice & {readFailed?: string; own?: boolean}> => {
     if (!BOT_ID.test(id)) return {...DEFAULT_VOICE}
     const usual = bp<{value: unknown}>(prefs(VOICE_DEFAULT_KEY)).then(
       (r) => r?.value,
@@ -58,7 +62,8 @@ export const loadVoice = createServerFn({method: 'GET'})
     )
     try {
       const {value} = await bp<{value: unknown}>(prefs(voiceKey(id)))
-      return readVoice(value, await usual)
+      const own = FIELDS.every((f) => valid[f]((value && typeof value === 'object' ? (value as Record<string, unknown>) : {})[f]))
+      return {...readVoice(value, await usual), ...(own ? {own} : {})}
     } catch (e) {
       console.warn(`barkbot: could not read a bot's voice (${(e as Error).message})`)
       return {...DEFAULT_VOICE, readFailed: (e as Error).message}
@@ -67,18 +72,20 @@ export const loadVoice = createServerFn({method: 'GET'})
 
 /** A bot's whole voice saved for the account, then as the account's voice default. Throws if a field
  *  is not one the card offers, or the bot's write fails; then the default is not touched. A failed
- *  default write is only warned. */
+ *  default write is only warned. The page tells from the words alone whether nothing was written
+ *  (chat/voice-again.ts surelyNotSaved): the validator's refusals, and Barkpark refusing the bot's
+ *  first field with its own refusal (an answer: not a timeout, a lost connection, or a gateway's bare
+ *  status, which may have passed the write on), which comes as REFUSED (<its words>) (keepFields).
+ *  A later field refused may leave the first ones written, so it keeps Barkpark's own words. */
 export const saveVoice = createServerFn({method: 'POST'})
   .validator((d: {id: unknown} & Record<VoiceField, unknown>) => {
-    if (typeof d?.id !== 'string' || !BOT_ID.test(d.id)) throw new Error('which bot is not said')
-    if (!FIELDS.every((f) => valid[f](d[f]))) throw new Error('that is not a voice, speed or language the card offers')
+    if (typeof d?.id !== 'string' || !BOT_ID.test(d.id)) throw new Error(NOT_A_BOT)
+    if (!FIELDS.every((f) => valid[f](d[f]))) throw new Error(NOT_OFFERED)
     return {id: d.id, voice: {voice: d.voice, speed: d.speed, language: d.language} as Voice}
   })
   .handler(async ({data}): Promise<void> => {
     // One field after another: the first set may create the pref, and two at once could each make it.
-    const keep = async (key: string) => {
-      for (const f of FIELDS) await write((signal) => bp(prefs(key), {method: 'PATCH', json: {op: 'set', field: f, item: data.voice[f]}, signal}))
-    }
-    await keep(voiceKey(data.id))
-    await keep(VOICE_DEFAULT_KEY).catch((e: Error) => console.warn(`barkbot: could not keep the voice default (${e.message})`))
+    const keep = (key: string) => (f: VoiceField) => write((signal) => bp(prefs(key), {method: 'PATCH', json: {op: 'set', field: f, item: data.voice[f]}, signal}))
+    await keepFields(FIELDS, keep(voiceKey(data.id)), (e) => barkparkRefused(e) && refusedBeforeWrite(e.status))
+    await keepFields(FIELDS, keep(VOICE_DEFAULT_KEY), () => false).catch((e: Error) => console.warn(`barkbot: could not keep the voice default (${e.message})`))
   })
