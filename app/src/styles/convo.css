@@ -1,5 +1,14 @@
 /* Conversation: header 60 over the transcript; composer 600 x 44, 16 from the bottom. */
 .convo { position: relative; min-width: 0; display: flex; flex-direction: column; }
+
+.load-failed { width: min(100%, 520px); margin-inline: auto; padding: 48px 24px; overflow-wrap: anywhere; }
+.load-failed h1 { width: fit-content; margin: 0 0 8px; font-size: 20px; font-weight: 600; }
+.load-failed p { margin: 0; color: var(--ink-66); font-size: 14px; line-height: 20px; }
+.load-failed button { min-height: 44px; margin-top: 16px; padding-inline: 16px; border: 1px solid var(--ink-66); border-radius: 8px; cursor: pointer; }
+.load-failed button:not([aria-disabled='true']):hover { background: var(--bg-raised); }
+.load-failed button[aria-disabled='true'] { cursor: wait; }
+.load-failed :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.load-failed .load-status { margin-top: 8px; }
 .convo-head { position: absolute; inset: 0 0 auto; height: 60px; background-image: linear-gradient(var(--bg), transparent); z-index: 1; pointer-events: none; }
 /* The fade lets presses through to the transcript under it; the pill and Share take their own. */
 .convo-head > .bot-pill, .convo-head > .share { pointer-events: auto; }
