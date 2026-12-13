@@ -66,7 +66,9 @@ export async function settingsTheme({ check, precondition, ev, open, base, page,
   const light = await pick('Light');
   check(`picking Light sets data-theme=light, keeps it in this browser and the body turns ${WHITE}; the list closes and Settings stays open`, light.theme === 'light' && light.kept === 'light' && light.bg === WHITE && light.row === 'Light' && light.options.length === 0 && light.dialog, light);
 
-  // A reload keeps it, on <html> before the first frame.
+  // A reload keeps it, on <html> before the first frame. Page.enable first: without it the script never runs on
+  // the new page when no earlier rule in this run enabled the Page domain (gate-fast's --only subsets; turn-live.mjs).
+  await page.send('Page.enable');
   const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source: FIRST });
   await open(`${base}/`);
   const reloaded = { ...(await read()), first: await ev(() => window.__firstFrame) };
