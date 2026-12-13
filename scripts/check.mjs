@@ -17,6 +17,7 @@ import { guardBeforeSend } from './lib/host-guard.mjs';
 import { notOurs, stopOnTimeout } from './lib/cancel-ours.mjs';
 import { cardCases, sceneCard } from './lib/cards.mjs';
 import { hostedNote, CLOCKS } from './lib/gate-b-hosted.mjs';
+import { capturedMobileArt, sourceMobileArt } from './lib/mobile-art.mjs';
 import { pickByLabel } from './lib/hover-label.mjs';
 import { capturedDescs, sourceDescs } from './lib/settings-descs.mjs';
 import { capturedArt, sourceArt } from './lib/connect-art.mjs';
@@ -1054,6 +1055,19 @@ for (const [name, c, want] of [
     if (given.has(label) || !src.includes(`<DescRow label="${label}"`)) continue;
     rule('settings descriptions', 1);
     fail(`settings descriptions: ${at[0][0]} shows "${label}"'s description as ${at[0][1]} characters; give its DescRow desc={{lines: 2, len: ${at[0][1]}}}`);
+  }
+}
+
+// Get mobile's picture stand-ins: the plain squares GetMobile.tsx draws (Art) sit where
+// oracle-get-mobile draws the app's mark and the QR code (else Gate A reads box:page › svg#1 and
+// box:page › img#1 as missing).
+{
+  const want = capturedMobileArt(captures.get('oracle-get-mobile.json'));
+  const got = sourceMobileArt(read('app/src/components/overlays/GetMobile.tsx'));
+  const same = (a, b) => !!a && !!b && a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 0.05);
+  for (const [part, name, what] of [['mark', 'markArt', "the app's mark"], ['code', 'codeArt', 'the QR code']]) {
+    rule('get mobile picture stand-ins', 1);
+    if (!want[part] || !same(got[part], want[part])) fail(`get mobile picture stand-ins: ${name} in GetMobile.tsx is ${JSON.stringify(got[part])}, oracle-get-mobile draws ${what} at ${JSON.stringify(want[part])}`);
   }
 }
 
