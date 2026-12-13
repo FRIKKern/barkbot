@@ -2,17 +2,28 @@ name: gate-fast
 # The behaviour rules a pull request can reach, before it merges: scripts/gate-fast.mjs picks them from the
 # changed files (with a core set: printing, voice chat, layout), and scripts/behaviour.mjs --only runs them
 # on macOS, as gate-a does. Shared files (the app's shell, global styles, the build, the behaviour harness)
-# run every rule. Docs-only changes run none. The full gate-a still runs on every push to main (gate.yml).
+# run every rule. Docs-only changes run none.
 #
-# The job to require is gate-fast: it is green only when the plan ran and the rules it picked held (or it
-# picked none). On merge_group too, so it can be a required check under a merge queue.
+# Merge trains. main takes a pull request only on a train: a pull request to main from this repository's own
+# train/* branch, which the fleet's train builder makes by merging queued pull requests. A train plans ALL (every
+# rule), and gate.yml runs gate-a on it (on no other pull request). The ruleset on main requires check and
+# merge-gate. merge-gate is the train-gate job below: it is named merge-gate only on a train, and is green only
+# when this plan was ALL and every rule held, gate-fast, gate-a and tui-art-gate are green on the train's head,
+# and that head holds main's newest commit. Any other pull request, a fork's train/* branch too, gets a check
+# named "not a train" instead, so it has no merge-gate at all and cannot merge.
+#
+# gate-fast stays the check for an ordinary pull request (the merge loop waits for it before a PR may ride a
+# train). It is green only when the plan ran and the rules it picked held (or it picked none). On merge_group
+# too, so it can be a required check under a merge queue.
 #
 # macOS only where a verdict counts: behaviour runs on a merge group, on a train (head branch train/*) and on a
 # pull request labelled macos. Other pull requests only merge through a train, which runs every rule they
 # reach, so they plan but skip behaviour, and gate-fast passes with a notice. Adding the macos label starts a
 # run. Any other label (ready, gate-a), or any label on a train, starts a run that plans and judges nothing:
 # its check is named "gate-fast (label event, no verdict)", so it never replaces the gate-fast of the push run,
-# and it sits in its own concurrency group, so it cancels nothing.
+# and it sits in its own concurrency group, so it cancels nothing. Its train-gate is named
+# "merge-gate (label event, no verdict)" and passes without judging, so a label on a train never posts a newer
+# merge-gate (a red one would eject the train; a skipped one would count as passing).
 #
 # Read only, no secrets: every job runs the pull request's own code, so none may hold a write token.
 on:
@@ -45,11 +56,19 @@ jobs:
       - id: plan
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          # The same test as train-gate's name: a train runs every rule, so gate-a skips its own behaviour run there.
+          TRAIN: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.event.pull_request.head.ref, 'train/') && github.event.pull_request.base.ref == 'main') && 'true' || 'false' }}
         # Planned by the base's own gate-fast.mjs when it has one, so a pull request that edits the selector is
         # planned by the one already merged (which runs every rule for a change to gate-fast itself). This guards
         # against an accidental change only: the PR's own workflow and data.mjs still run, so gate-a on main and
         # review of workflow changes remain the backstop.
         run: |
+          if [ "$TRAIN" = true ]; then
+            echo "plan: a merge train runs every behaviour rule (ALL)"
+            echo ALL > rules.txt
+            echo "mode=all" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if git show "$BASE:scripts/gate-fast.mjs" > scripts/gate-fast-base.mjs 2>/dev/null; then plan=scripts/gate-fast-base.mjs; else plan=scripts/gate-fast.mjs; fi
           echo "plan: $plan"
           node "$plan" --base "$BASE" --head HEAD --out rules.txt
@@ -125,3 +144,75 @@ jobs:
           if [ "$MODE" = none ] && [ "$RUN" = skipped ]; then exit 0; fi
           if [ "$MAC" != true ] && [ "$RUN" = skipped ]; then echo "::notice::gate-fast: behaviour runs on the train, not here (not train/*, no macos label). Add the macos label to run it on this pull request."; exit 0; fi
           if [ "$RUN" != success ]; then echo "::error::gate-fast: the behaviour rules did not all hold ($RUN)"; exit 1; fi
+  # The check main requires besides check. Its name comes from GitHub's own event, the same test everywhere:
+  # merge-gate only for a pull request from this repository's train/* branch to main, and "not a train"
+  # otherwise, so an ordinary or fork pull request has no merge-gate check, not a skipped one (a skipped
+  # required check would count as passing). The job id is not merge-gate and the job is never skipped.
+  # A label event that judges nothing (the same test as the plan's if and gate-fast's name) comes first: there
+  # plan and behaviour are skipped, so the job is named "merge-gate (label event, no verdict)" and passes
+  # without judging. The merge-gate of the train's last push stands.
+  # gate-a (gate.yml) and tui-art-gate (tui-art.yml) run in their own workflows on the same head, so this
+  # reads their newest GitHub Actions check runs (app 15368) on it and waits for them to finish.
+  train-gate:
+    name: ${{ (github.event.action == 'labeled' && (github.event.label.name != 'macos' || startsWith(github.head_ref, 'train/'))) && 'merge-gate (label event, no verdict)' || ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.event.pull_request.head.ref, 'train/') && github.event.pull_request.base.ref == 'main') && 'merge-gate' || 'not a train') }}
+    needs: [plan, behaviour, gate-fast]
+    if: always()
+    runs-on: ubuntu-latest
+    # gate-a on a train is the oracle states, the build check and Gate B (about 5 min), and tui-art-gate runs on
+    # ubuntu; both usually finish before this job starts. 45 min covers a gate-a held back by busy macOS slots.
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      checks: read
+    steps:
+      - name: A train to main passed the full gate on main's newest commit
+        env:
+          # The same expressions as the job's name: a label event that judges nothing, then a train.
+          NOOP: ${{ github.event.action == 'labeled' && (github.event.label.name != 'macos' || startsWith(github.head_ref, 'train/')) }}
+          LABEL: ${{ github.event.label.name }}
+          CHECK: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.event.pull_request.head.ref, 'train/') && github.event.pull_request.base.ref == 'main') && 'merge-gate' || 'not a train' }}
+          PLAN: ${{ needs.plan.result }}
+          MODE: ${{ needs.plan.outputs.mode }}
+          RUN: ${{ needs.behaviour.result }}
+          FAST: ${{ needs.gate-fast.result }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          set -uo pipefail
+          if [ "$NOOP" = true ]; then
+            echo "Label '$LABEL' added: this run judges nothing and publishes no merge-gate check; the merge-gate of the last push stands."
+            exit 0
+          fi
+          if [ "$CHECK" != merge-gate ]; then
+            echo "Not a train from this repository to main: this run publishes no merge-gate check, so it cannot merge into main."
+            exit 0
+          fi
+          echo "plan: $PLAN (${MODE:-none}), behaviour: $RUN, gate-fast: $FAST"
+          ok=1
+          [ "$PLAN" = success ] && [ "$MODE" = all ] || { echo "::error::merge-gate: a train must plan every behaviour rule (ALL)"; ok=0; }
+          [ "$RUN" = success ] && [ "$FAST" = success ] || { echo "::error::merge-gate: the behaviour rules did not all hold ($RUN, gate-fast $FAST)"; ok=0; }
+          [ "$ok" = 1 ] || exit 1
+          # The newest GitHub Actions run of a check on this head: success, failure, ..., pending or missing.
+          latest() {
+            gh api -X GET "repos/$REPO/commits/$HEAD_SHA/check-runs" -f check_name="$1" -f app_id=15368 -f filter=latest -F per_page=20 \
+              --jq '.check_runs | sort_by(.started_at // "") | last | if . == null then "missing" elif .status != "completed" then "pending" else (.conclusion // "pending") end'
+          }
+          for name in gate-a tui-art-gate; do
+            deadline=$((SECONDS + 45 * 60))
+            while :; do
+              r=$(latest "$name") || r=unreadable
+              case $r in missing|pending|unreadable) ;; *) break ;; esac
+              [ "$SECONDS" -lt "$deadline" ] || break
+              sleep 30
+            done
+            echo "$name: $r"
+            [ "$r" = success ] || { echo "::error::merge-gate: $name is not green on the train's head ${HEAD_SHA:0:12} ($r)"; ok=0; }
+          done
+          # On main's newest commit: the train holds it, so what passed is what main gets (the ruleset's up-to-date
+          # rule holds this at merge time too).
+          behind=$(gh api "repos/$REPO/compare/$BASE_REF...$HEAD_SHA" --jq .behind_by) || behind=unreadable
+          echo "behind $BASE_REF: $behind"
+          [ "$behind" = 0 ] || { echo "::error::merge-gate: the train does not hold main's newest commit ($behind behind): build it again from main"; ok=0; }
+          [ "$ok" = 1 ]
