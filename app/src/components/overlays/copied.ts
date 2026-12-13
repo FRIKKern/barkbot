@@ -1,10 +1,11 @@
 // A Copy button's word (Get mobile's Copy link, Support's Copy version, Settings' Copy npm run host):
 // copies through copyText (the clipboard API, else the hidden textarea and the copy command, so a page
 // over plain http copies too, chat/share.ts), then says Copied, or Could not copy when both ways fail,
-// for 2 s. The fallback's textarea takes the focus; it goes back to what had it.
+// for 2 s. The fallback's textarea takes the focus, and copyText gives it back before its answer (chat/copy-text.ts):
+// nothing here moves the focus after the await, so a person who has moved on by then is not pulled back to Copy.
 import {useEffect, useRef, useState} from 'react'
 import {flushSync} from 'react-dom'
-import {copyText} from '../../chat/share'
+import {copyText} from '../../chat/copy-text'
 
 export type Said = 'Copied' | 'Could not copy' | null
 
@@ -21,9 +22,7 @@ export function useCopy(): [Said, (text: string) => Promise<void>] {
     }
   }, [])
   const copy = async (text: string) => {
-    const at = document.activeElement
     const ok = await copyText(text)
-    if (at instanceof HTMLElement && at !== document.body && at.isConnected && document.activeElement !== at) at.focus()
     // Give each completed copy its own live-region update, even when results arrive together.
     pending.current = pending.current.then(async () => {
       if (!mounted.current) return
