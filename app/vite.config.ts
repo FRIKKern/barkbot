@@ -32,6 +32,10 @@ export default defineConfig(({mode}) => {
   // browser bundle: the Barkpark token lives only in server functions (D1, T1).
   Object.assign(process.env, loadEnv(mode, '..', ['BARKPARK_']))
   return {
+    // The behaviour run's parallel workers (scripts/lib/behaviour-workers.mjs) each start a dev server: each keeps its
+    // pre-bundled dependencies in a folder of its own (under node_modules), so one server's re-bundle never swaps the
+    // files another is serving. Unset: Vite's own node_modules/.vite.
+    ...(process.env.BARKBOT_VITE_CACHE_DIR ? {cacheDir: process.env.BARKBOT_VITE_CACHE_DIR} : {}),
     server: {port: 3170, strictPort: true},
     define: {__BARKBOT_VERSION__: JSON.stringify(version), __BARKBOT_CHANGES__: JSON.stringify(changes)},
     // Server-only modules imported into browser code fail the build instead of leaking.
