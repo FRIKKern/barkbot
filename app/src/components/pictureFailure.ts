@@ -2,9 +2,10 @@
 // An <img> that fails says only that it failed, so the viewer asks the same address once more with
 // fetch (no cache) and reads the status. A lasting answer (gone, no access, not a picture) offers
 // nothing to press, since pressing would only fail again; a passing one (the link dropped, Barkpark
-// failing just now: our route's 502, a 5xx, 429, 408) offers Try again. There is no sign-in to send
-// anyone to: BarkBot asks Barkpark with the host's own token (server/barkpark.ts), and our route answers
-// a refused one with 502, so a 401 reaching the page is no access, like 403.
+// failing just now: our route's 502, a 5xx, 429, 408) offers Try again. Our route passes Barkpark's own
+// 401 and 403 through as they are (routes/api/chat.$id.attachments.$aid.ts). There is no sign-in to send
+// anyone to: BarkBot asks Barkpark with the host's own token (server/barkpark.ts), so a 401 is no access,
+// like 403, as the text reader reads it too (TextFile.tsx).
 // No imports: scripts/picture-failure.test.mjs loads this file in Node as it is.
 
 export type PictureFailure = 'later' | 'denied' | 'gone' | 'unreadable'

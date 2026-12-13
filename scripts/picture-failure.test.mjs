@@ -21,8 +21,8 @@ test('lasting answers offer nothing to press; passing ones offer Try again; 401 
   // The bytes came (200) but would not draw: the picture itself, so it lasts.
   assert.deepEqual(sort(200), ['unreadable', false]);
   for (const s of [502, 500, 503, 504, 429, 408, 'offline']) assert.deepEqual(sort(s), ['later', true], `status ${s}`);
-  // Our route never answers 401 (a token Barkpark refuses is the host's, answered 502), and BarkBot has
-  // no sign-in page a new tab could show: a 401 is no access, with nothing to press.
+  // Our route passes Barkpark's 401 through, but the token it refused is the host's, and BarkBot has no
+  // sign-in page a new tab could show: a 401 is no access, like 403 and the text reader, with nothing to press.
   assert.deepEqual(sort(401), ['denied', false]);
   assert.ok(!Object.values(FAILURE).some((f) => /sign in/i.test(f.line)), 'no line asks to sign in');
   assert.doesNotMatch(read('components/Viewer.tsx'), /Sign in again|signin/);

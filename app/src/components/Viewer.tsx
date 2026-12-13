@@ -53,7 +53,7 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   const [large, setLarge] = useState<string | null>(null)
   const [zoomAt, setZoomAt] = useState<number | null>(null)
   const zoomable = !!shown && large === shown
-  // A picture whose bytes did not load (the route answered 404 or 502, the link dropped) shows one
+  // A picture whose bytes did not load (the route answered 404, 401/403 or 502, the link dropped) shows one
   // plain line in the stage, not the browser's broken-image mark, and cannot be downloaded. Held for
   // the picture shown only: stepping away and back asks for it again. `why` is null while the address
   // is asked once more for its status (pictureFailure.ts probe); then the line says why, the polite
