@@ -1,5 +1,5 @@
-// A conversation stream Barkpark refuses (the events route answers 404 when an ownership read
-// fails, and passes Barkpark's own status on). EventSource gives up for good on a non-200 answer,
+// The events route passes Barkpark’s stream refusal status on.
+// EventSource gives up for good on a non-200 answer,
 // so one refused connect left the page deaf until a reload. The stream now opens again after a
 // growing delay (1 s up to 16 s, five tries), then the conversation's line says it stopped listening.
 // stub.refuseStreams: that many connects to a conversation's stream answer 404; stub.streamRefusals counts them.

@@ -1,0 +1,29 @@
+// The conversation's live status (Transcript's .sr-status, a polite role=status): what a screen reader
+// hears while the focus stays in Prompt. As the oracle's, it says "<bot> replied" for a reply that
+// lands while the conversation is open (oracle-replying, -after-long, -pictures-sent, -file-sent,
+// -choice-answered), and nothing for one that was already there when it opened: the 1.3.0 captures of
+// a resting conversation whose last row is the bot's (oracle-turn-1040, -main-1280, -library) have the
+// status empty. Ours said "<bot> replied" each time a bot was opened or the page reloaded, as soon as
+// the stored rows replayed: an old reply heard as a new one.
+import type {Ask, Bubble, Working} from './useConversation'
+
+/** A reply that came while this conversation was open: heard live (no stored row yet), stored at or
+ *  after it opened (a reconnect's tail lands the turn as a stored row), or the reply to a turn this
+ *  page saw (Working or a question), whatever the server's clock says. */
+export function newReply(b: Bubble | undefined, openedAt: number, turned: boolean): boolean {
+  if (!b || b.role !== 'assistant') return false
+  if (turned || b.seq === undefined) return true
+  const at = b.at ? Date.parse(b.at) : NaN
+  return Number.isFinite(at) && at >= openedAt
+}
+
+/** The words the status holds now. `live` false (a gate scene): the captured state as it was, a last
+ *  reply said as replied. */
+export function statusLine(bot: string, s: {ask?: Ask | null; working: Working; bubbles: Bubble[]; live: boolean; openedAt: number; turned: boolean}): string {
+  if (s.ask?.questions) return `${bot} asked: ${s.ask.questions[0].question}`
+  if (s.ask) return `${bot} asks to ${s.ask.what}`
+  if (s.working && !s.working.leaving && !s.working.ended) return `${bot} is working`
+  const last = s.bubbles.at(-1)
+  if (!s.live) return last?.role === 'assistant' ? `${bot} replied` : ''
+  return newReply(last, s.openedAt, s.turned) ? `${bot} replied` : ''
+}
