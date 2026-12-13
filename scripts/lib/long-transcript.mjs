@@ -1,15 +1,83 @@
-// A new message in a 2,000-row conversation lands without a long freeze. Transcript.tsx keeps
-// unchanged rows and skips layout of distant content (transcript.css). Activity's folded Turns
-// card (Turns.tsx, turns.ts) formats only the five shown. Exercise both on a synthetic history
-// with time dividers and code fences. Keep the earlier 50 ms budget for every task while the send lands.
-// Run inside the stand-in's open conversation (behaviour.mjs).
+// A new message in a 2,000-row conversation lands without redoing the conversation's work.
+// Transcript.tsx keeps unchanged rows (each row's element is cached and Row is memoized), and
+// transcript.css leaves rows far from the end out of layout. Activity's folded Turns card
+// (Turns.tsx, turns.ts) formats only the five turns it shows. The rule exercises these paths on a
+// synthetic history with time dividers and code fences. It runs inside the stand-in's open
+// conversation (behaviour.mjs).
+// Before #932 and #936, a send drew all 2,000 rows again, formatted about 1,000 turns, and laid out
+// every row. The rule counts that work instead of timing it, so a loaded runner cannot change the
+// result. A long-task budget (50 ms) failed on hosted macOS under load while the app was unchanged.
+// - Rows drawn: React commits are read through a stand-in DevTools hook installed before the page
+//   loads (fleet-same-state.mjs uses the same hook). A transcript Row drew in a commit when its
+//   fiber is new to the tree and has PerformedWork (flag 1). A row that kept its element or passed
+//   memo keeps the old fiber, or gets a clone with its flags cleared.
+// - Date formats: Intl.DateTimeFormat format/formatToParts and Date toLocale*String calls are
+//   counted while the send lands.
+// - Rows in layout: after the send, bubbles that checkVisibility({contentVisibilityAuto: true})
+//   finds rendered. The last NEAR (100) rows stay in layout, plus any far row near the view.
+// Long tasks while the send lands are logged for information only and are not gated.
 const ROWS = 2000;
-const LIMIT = 50;
+const DRAWN = 20; // distinct rows drawn by the send: the new row, its neighbour, and the row that becomes far; 2,001 before #932
+const FORMATS = 100; // date formats while the send lands: a few for the new row and turn; about 1,000 before #936
+const LAID = 150; // bubbles in layout after the send: the last 100 plus margin; 2,001 without .far
 const WORDS = 'one more line at the end';
 const T0 = Date.parse('2026-11-20T08:00:00Z');
 
-// Start before the page loads and clear the records just before measuring the send.
-const WATCH = `window.__long = []; try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push(Math.round(e.duration)); }).observe({ type: 'longtask', buffered: true }); } catch {}`;
+// Start before the page loads and arm just before the send. Exported for the headless check of the hook.
+export const WATCH = `(() => {
+  window.__long = [];
+  try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push(Math.round(e.duration)); }).observe({ type: 'longtask', buffered: true }); } catch {}
+  let on = false;
+  window.__formats = 0;
+  const counted = (fn) => function (...a) { if (on) window.__formats++; return fn.apply(this, a); };
+  for (const k of ['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString']) Date.prototype[k] = counted(Date.prototype[k]);
+  const DTF = Intl.DateTimeFormat.prototype;
+  DTF.formatToParts = counted(DTF.formatToParts);
+  const fmt = Object.getOwnPropertyDescriptor(DTF, 'format');
+  Object.defineProperty(DTF, 'format', { ...fmt, get() { const f = fmt.get.call(this); return (d) => { if (on) window.__formats++; return f(d); }; } });
+  // Transcript rows (Transcript.tsx Row: a component named Row whose props hold a bubble, b) in a
+  // committed tree. The walk does not descend into a row.
+  const isRow = (f) => typeof f.type === 'function' && f.type.name === 'Row' && !!f.memoizedProps && typeof f.memoizedProps === 'object' && 'b' in f.memoizedProps;
+  const rowsOf = (root) => {
+    const out = [], top = root.current;
+    let f = top;
+    while (f) {
+      const row = isRow(f);
+      if (row) out.push(f);
+      if (!row && f.child) { f = f.child; continue; }
+      while (f && f !== top && !f.sibling) f = f.return;
+      if (!f || f === top) break;
+      f = f.sibling;
+    }
+    return out;
+  };
+  const roots = new Set();
+  const seen = new Map(); // root -> its Row fibers at the last commit while armed
+  window.__drawn = [];
+  window.__rowsAt = 0;
+  window.__arm = () => {
+    seen.clear(); window.__drawn = []; window.__formats = 0; window.__long = [];
+    let n = 0;
+    for (const r of roots) { const s = new Set(rowsOf(r)); seen.set(r, s); n += s.size; }
+    window.__rowsAt = n;
+    on = true;
+  };
+  window.__disarm = () => { on = false; };
+  let id = 0;
+  const hook = {
+    renderers: new Map(), supportsFiber: true, isDisabled: false,
+    inject: (r) => { hook.renderers.set(++id, r); return id; },
+    checkDCE() {}, onScheduleFiberRoot() {}, onCommitFiberUnmount() {}, onPostCommitFiberRoot() {},
+    onCommitFiberRoot(_, root) {
+      roots.add(root);
+      if (!on) return;
+      const was = seen.get(root) ?? new Set(), now = rowsOf(root);
+      for (const f of now) if (!was.has(f) && (f.flags & 1)) window.__drawn.push(f.key);
+      seen.set(root, new Set(now));
+    },
+  };
+  window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = hook;
+})();`;
 
 export async function longTranscript({ check, precondition, ev, open, base, until, wait, stub, page, key }) {
   stub.fleet = null;
@@ -35,7 +103,7 @@ export async function longTranscript({ check, precondition, ev, open, base, unti
       code: document.querySelectorAll('.bubble pre').length,
       shownTurns: document.querySelectorAll('aside.details button.turn').length,
       more: document.querySelector('aside.details .turns-more')?.textContent.trim(),
-      watch: Array.isArray(window.__long),
+      watch: Array.isArray(window.__long) && typeof window.__arm === 'function',
     }));
     precondition('2,000 stored rows are drawn, each reply with its code block, parted by time rows, and the stand-in stream is open',
       loaded.bubbles === ROWS && loaded.code === ROWS / 2 && loaded.times > 0 && loaded.watch && stub.streams.length > 0, loaded);
@@ -52,37 +120,44 @@ export async function longTranscript({ check, precondition, ev, open, base, unti
     const far = await first();
     check('the first message is outside layout while the transcript is at its end', far.drawn === false, far);
 
-    // Replay is now drawn over several frames, so use a known long task to control the observer.
-    await ev(() => new Promise((done) => setTimeout(() => {
-      window.__long = [];
-      const end = performance.now() + 75;
-      while (performance.now() < end) { /* hold this control task */ }
-      done();
-    }, 0)));
-    await until(() => ev(() => window.__long.some((d) => d >= 75)), 5000, 'the observer control').catch(() => {});
-    const control = await ev(() => window.__long);
-    check('control: the performance observer records a known long task', control.some((d) => d >= 75), control);
-
     await ev(() => document.querySelector('.prompt')?.focus());
     await page.send('Input.insertText', { text: WORDS });
     await wait(500);
     const s0 = stub.sent.length;
-    await ev(() => { window.__long = []; });
+    // The hook must see every stored row before the send. If it sees none, the count proves nothing.
+    const armed = await ev(() => { window.__arm(); return window.__rowsAt; });
+    precondition('the stand-in React hook sees the 2,000 transcript rows before the send', armed >= ROWS, { armed });
     await key('Enter');
     await until(async () => stub.sent.length > s0 && (await ev(() => document.querySelectorAll('.bubble').length)) > ROWS, 10000, 'the message to land').catch(() => {});
     await wait(1500);
     const landed = await ev((w) => {
+      window.__disarm();
       const transcript = document.querySelector('.transcript');
+      const keys = [...transcript.querySelectorAll('[data-key]')];
       return {
         bubbles: transcript.querySelectorAll('.bubble').length,
         last: [...transcript.querySelectorAll('.bubble-user')].at(-1)?.textContent.includes(w) ?? false,
+        lastKey: keys.at(-1)?.dataset.key ?? null,
         gap: transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight,
+        drawn: [...new Set(window.__drawn)],
+        renders: window.__drawn.length,
+        formats: window.__formats,
+        laid: [...transcript.querySelectorAll('.bubble')].filter((b) => b.checkVisibility({ contentVisibilityAuto: true })).length,
         long: window.__long,
       };
     }, WORDS);
     const sent = stub.sent.slice(s0).map((m) => m.content);
-    check(`2,000 rows, a message sent: it lands (drawn and taken by the stand-in) with no task over ${LIMIT} ms`,
-      landed.last && landed.bubbles > ROWS && landed.gap < 2 && sent.includes(WORDS) && Array.isArray(landed.long) && landed.long.every((d) => d <= LIMIT), { landed, sent });
+    console.log(`  · info (not gated): long tasks while the send landed ${JSON.stringify(landed.long)} ms; ${landed.renders} row renders over ${landed.drawn.length} rows; ${landed.formats} date formats; ${landed.laid} bubbles in layout`);
+    check('2,000 rows, a message sent: it lands, drawn and taken by the stand-in',
+      landed.last && landed.bubbles > ROWS && landed.gap < 2 && sent.includes(WORDS), { landed: { ...landed, drawn: landed.drawn.slice(0, 30) }, sent });
+    // Control for the counter: the new message's row is one the hook saw drawn.
+    check('control: the hook counts the new message\'s row as drawn', !!landed.lastKey && landed.drawn.includes(landed.lastKey), { lastKey: landed.lastKey, drawn: landed.drawn.slice(0, 30) });
+    check(`2,000 rows, a message sent: it draws at most ${DRAWN} rows again, not every row`,
+      landed.drawn.length >= 1 && landed.drawn.length <= DRAWN, { drawn: landed.drawn.length, first: landed.drawn.slice(0, 30) });
+    check(`2,000 rows, a message sent: at most ${FORMATS} date formats while it lands, not one for each turn`,
+      landed.formats <= FORMATS, { formats: landed.formats });
+    check(`2,000 rows, a message sent: at most ${LAID} bubbles are in layout, rows far from the end are left out`,
+      landed.laid >= 1 && landed.laid <= LAID, { laid: landed.laid, bubbles: landed.bubbles });
 
     await ev(() => document.querySelector('.transcript')?.focus({ preventScroll: true }));
     const home = { key: 'Home', code: 'Home', windowsVirtualKeyCode: 36, modifiers: 1 };
