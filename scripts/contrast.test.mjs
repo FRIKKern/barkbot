@@ -167,9 +167,10 @@ export const PAIRS = [
   // Marks and edges a control is known by (WCAG 1.4.11).
   {where: 'Support\'s submenu chevron (.menu-trail)', front: '.menu-trail color', ground: ['var(--bg-raised)', 'var(--wash-04)'], min: 3, fixed: '.menu-trail (Light)'},
   {where: 'a picked voice card\'s edge (.voice-card[aria-checked=\'true\'])', front: ".voice-card[aria-checked='true'] border-color", ground: ['var(--bg-raised)'], min: 3, fixed: '.voice-card (Light)'},
-  // Dark's off track is the oracle's measured 4% wash, judged by Gate A (oracle-settings, -computer): 35% needs
-  // those states re-recorded on a host, so Dark is held as a todo here until then.
-  {where: 'a switch that is off (.set-switch[aria-checked=\'false\'])', front: ".set-switch[aria-checked='false'] background", ground: ['var(--bg-raised)'], min: 3, fixed: '.set-switch off track (Light)', todo: {dark: 'the oracle\'s 4% track reads 1.1:1; 35% waits for a Gate A re-record'}},
+  // An off switch's track, on its card and on the page. Dark's was the oracle's 4% wash at 1.1:1; 35% is a
+  // deliberate deviation from the oracle (WCAG 1.4.11), Gate A's oracle-settings and -computer re-recorded for it.
+  {where: 'a switch that is off (.set-switch[aria-checked=\'false\'])', front: ".set-switch[aria-checked='false'] background", ground: ['var(--bg-raised)'], min: 3, fixed: '.set-switch off track'},
+  {where: 'a switch that is off, on the page (.set-switch[aria-checked=\'false\'])', front: ".set-switch[aria-checked='false'] background", ground: ['var(--bg)'], min: 3, fixed: '.set-switch off track'},
   {where: 'an off switch\'s knob on its track (.set-switch > span)', front: '.set-switch > span background', ground: ['var(--bg-raised)', ".set-switch[aria-checked='false'] background"], min: 3, fixed: '.set-switch off track (Light)'},
   {where: 'Unread above or below the rail (.rail-edge)', front: '.rail-edge color', ground: ['var(--bg-rail)', '.rail-edge background'], min: 4.5, fixed: '.rail-edge words'},
   {where: 'the unread dot on a bot (--unread)', front: 'var(--unread)', ground: ['var(--bg-rail)'], min: 3, fixed: '--unread (Light)'},
