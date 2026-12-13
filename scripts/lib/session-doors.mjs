@@ -7,7 +7,7 @@
 //    judged on its own, never the whole file.
 // A door passes only when its handler's first statement is its own kind's guard, standing alone, on
 // a field of the handler's input: `await requireOwnSessionFn(data.<key>)` for a server function (it
-// throws an Error), `await requireOwnSessionRoute(params.<key>)` for a route (it throws a 404
+// throws an Error), `await requireOwnSessionRoute(params.<key>)` for a route (it throws an error
 // Response); the guard imported from server/own-session, not renamed, not made in the file. Or when
 // it is on OPEN (below) with a reason of 10 characters or more. Anything else is a red, not a pass:
 // a handler passed by name, an expression body, `handlers` the scan cannot read, and createServerFn
@@ -30,8 +30,8 @@ export const OPEN = Object.freeze({
   'app/src/chat/voice.ts saveVoice': "takes a bot id (BOT_ID-checked), and writes only this account's own prefs barkbot.voice.<id> and barkbot.voice.default: no session id",
   'app/src/chat/settings.ts loadSettings': "takes no id, and reads only this account's own pref barkbot.settings: no session id",
   'app/src/chat/settings.ts saveSetting': "takes a switch name and a boolean (validator-checked), and writes one field of this account's own pref barkbot.settings: no session id",
-  'app/src/chat/version.ts serverBuild': "takes no input and reads nothing from Barkpark: answers only the build name this server runs (__BARKBOT_VERSION__), the one every page already shows in Settings > Updates",
   'app/src/routes/api/chat.events.ts GET': "takes no id: Barkpark's fleet stream, cut by server/fleet.ts to our own sessions' {session_id, agent_state} in snapshot and state frames; titles, ts, heartbeat and title frames, and every other session never go out",
+  'app/src/routes/api/version.ts GET': "takes no input and reads nothing from Barkpark: answers only the build name this server runs (__BARKBOT_VERSION__), the one every page already shows in Settings > Updates",
   'app/src/routes/api/gate-b.$trace.ts GET': 'development builds only (404 in production): a recorded oracle trace, no Barkpark session',
   'app/src/routes/api/gate-b.$trace.ts POST': 'development builds only (404 in production): a recorded oracle trace, no Barkpark session',
 });
