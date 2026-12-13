@@ -46,3 +46,56 @@ export const agoWord = (iso: string, now: Date): string | null => {
   const year = d.getFullYear() !== now.getFullYear() ? {year: 'numeric' as const} : {}
   return d.toLocaleDateString('en-US', {month: 'short', day: 'numeric', ...year})
 }
+
+// The day words above read the clock when they are drawn, so a view that shows them draws them again
+// when the local day turns: at the next local midnight (a second past it), and when the tab comes back,
+// since a sleeping computer's timer fires late. The transcript's time rows did this alone; the details
+// panel's Turns card and Library rows said "Today" all the next morning (Details.tsx, useLocalDay).
+/** What watchDay reads and waits with: the page's own in a browser, stand-ins in scripts/day-turn.test.mjs. */
+export type DayClock = {
+  now: () => Date
+  later: (fn: () => void, ms: number) => unknown
+  cancel: (timer: unknown) => void
+  /** Calls `fn` each time the tab is shown again; returns how to stop that. */
+  onShown: (fn: () => void) => () => void
+}
+const pageClock = (): DayClock => ({
+  now: () => new Date(),
+  later: (fn, ms) => setTimeout(fn, ms),
+  cancel: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
+  onShown: (fn) => {
+    const back = () => document.visibilityState === 'visible' && fn()
+    document.addEventListener('visibilitychange', back)
+    return () => document.removeEventListener('visibilitychange', back)
+  },
+})
+
+/** Calls `onDay` with the local day (Date.toDateString) each time it is no longer `since`, the day the
+ *  view was drawn for: once per new day, so a same-day return draws nothing. The day is read from the
+ *  clock when a timer or a return comes, never worked out from when it was set, so a timer that comes a
+ *  day late says the day it is. Returns a stop: after it nothing is called, not even by a timer or a
+ *  return already on its way, so an unmounted view writes no state. */
+export function watchDay(onDay: (day: string) => void, since: string, clock: DayClock = pageClock()): () => void {
+  let day = since
+  let timer: unknown
+  let stopped = false
+  const look = () => {
+    if (stopped) return
+    const now = clock.now()
+    const today = now.toDateString()
+    if (today !== day) {
+      day = today
+      onDay(today)
+    }
+    clock.cancel(timer)
+    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+    timer = clock.later(look, next.getTime() - now.getTime() + 1000)
+  }
+  const unlisten = clock.onShown(look)
+  look()
+  return () => {
+    stopped = true
+    clock.cancel(timer)
+    unlisten()
+  }
+}

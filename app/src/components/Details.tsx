@@ -25,6 +25,7 @@ import {Face, Pick, Row, Section, VoicePick, blankName, fit} from './parts'
 import {Tooltip, useHover} from './tips'
 import {BotAlerts} from './BotAlerts'
 import {Turns} from './Turns'
+import {useLocalDay} from './useLocalDay'
 import type {ToolUse} from '../chat/turns'
 
 // A gate scene passes no bubbles: one empty list, so Library's items are read once there too.
@@ -78,6 +79,11 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
   // Read once per conversation change, not on each render: a letter typed in Library's search would
   // otherwise read every reply's links again (links.ts). The hook keeps `bubbles` until a message lands.
   const listed = useMemo(() => libraryItems(bubbles), [bubbles])
+  // The Turns card's rows and the Library rows say their day ("Today 9:05 AM", cameAt, chat/turns.ts):
+  // the panel is drawn again when the local day turns, so a panel left open past midnight reads
+  // "Yesterday" for them, as the transcript's time rows do. Before, it read "Today" until something else
+  // drew it (a new message, a tab press).
+  useLocalDay()
   const keepable = picture ? listed.filter((it) => !it.href && it.id && (kind === 'all' || kindOf(it) === kind)) : []
   const downloadAll = async () => {
     if (!picture || savingNow.current || keepable.length === 0) return
