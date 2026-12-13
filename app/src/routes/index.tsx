@@ -23,6 +23,7 @@ import {setTabIcon} from '../chat/tab-icon'
 import {keepWords, readWords} from '../chat/drafts'
 import {keepWaiting, readWaiting} from '../chat/waiting-kept'
 import {useKeptUnread} from '../chat/unread-kept'
+import {focusAfterVoiceSaved, voiceSaver, voiceWords, type VoiceNote} from '../chat/voice-again'
 import {languageTags} from '../components/overlays/data'
 import {barkpark, besideOthers, SAFE_AGAIN, useConversation, type BotState, type Outgoing, type Transport} from '../chat/useConversation'
 import {useFleet} from '../chat/useFleet'
@@ -287,8 +288,6 @@ const MAYBE_SENT = `This message was on its way when you left and had no answer 
 type Started = {sessionId: string; startedAt: string}
 type HomeProps = {chat: Chat; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: string | null; voice: Voice; voiceUnread?: string; onVoice: (botId: string, voice: Voice) => void; onRenamed: (botId: string, name: string) => void}
 
-// The line when a Voice chat pick could not be saved: the pick stays on the card, this line says so.
-const VOICE_NOT_KEPT = 'The voice pick was not saved, so a reload will not keep it'
 // The line when a bot's kept voice, speed and language could not be read: the card shows the defaults.
 const VOICE_NOT_READ = 'Your voice settings could not be read, so the defaults are shown'
 // The lines when a Settings switch could not be saved, or the switches could not be read.
@@ -471,16 +470,35 @@ function Home({chat, previews, previewTimes, state, working, waitingBots, unread
   // failure says it was not kept (an older answer landing late says nothing). A pick saves the bot's
   // whole card as it then reads, one bot's saves in order (chat/in-order.ts), so the last is the one kept.
   // A voice that could not be read says so from the start, until a pick replaces it.
-  const [voiceNote, setVoiceNote] = useState<string | null>(voiceUnread ? `${VOICE_NOT_READ}: ${voiceUnread}` : null)
-  const voiceTurn = useRef(0)
+  // A pick that was not saved keeps its card (a card put back may not be what Barkpark holds), and
+  // the line says sure or not and offers Try again (chat/voice-again.ts, numbered there). This page
+  // remounts per bot (Home key={botId}): once it is gone its saver's answers set no line and move no
+  // focus, and no answer shows a card: `onVoice` runs only at the pick. `voice` carries loadVoice's
+  // `own`: only a card all of the bot's own record is named as what a reload shows (voice-again.ts).
+  const [voiceUnreadNote, setVoiceUnreadNote] = useState<string | null>(voiceUnread ? `${VOICE_NOT_READ}: ${voiceUnread}` : null)
+  const [voiceFailed, setVoiceFailed] = useState<VoiceNote | null>(null)
+  const voiceSaves = useRef<ReturnType<typeof voiceSaver> | null>(null)
+  voiceSaves.current ??= voiceSaver(
+    (id, card) => inOrder(`voice:${id}`, () => saveVoice({data: {id, ...card}})),
+    (id, card) => onVoice(id, card),
+    (note) => {
+      if (note && !note.trying) console.warn(`barkbot: could not save the voice pick (${note.why})`)
+      if (!note) focusAfterVoiceSaved(document)
+      setVoiceFailed(note)
+    },
+  )
+  useEffect(() => voiceSaves.current!.mount(), [])
   const pickVoice = (id: string, _field: VoiceField, _value: string | number, now: Voice) => {
-    const n = ++voiceTurn.current
-    onVoice(id, now)
-    setVoiceNote(null)
-    inOrder(`voice:${id}`, () => saveVoice({data: {id, ...now}})).catch((e: Error) => {
-      if (voiceTurn.current === n) setVoiceNote(`${VOICE_NOT_KEPT}: ${e.message}`)
-    })
+    setVoiceUnreadNote(null)
+    void voiceSaves.current!.pick(id, now, id === chat.botId && !voiceUnread ? voice : null)
   }
+  // One note per answer, so the transcript's pin does not run again on every render.
+  const voiceNote = useMemo(() => voiceFailed ? (
+    <>
+      {voiceWords(voiceFailed)}
+      <button type="button" className="chat-retry voice-again" aria-disabled={voiceFailed.trying || undefined} onClick={() => void voiceSaves.current!.again()}>Try again</button>
+    </>
+  ) : voiceUnreadNote, [voiceFailed, voiceUnreadNote])
   const [unsavedNote, setUnsavedNote] = useState<string | null>(null)
   // A name is saved only to the bot it was typed for: `id` is the bot whose name the panel shows.
   // While a pick loads that is the picked bot, not this page's, and nothing is written.

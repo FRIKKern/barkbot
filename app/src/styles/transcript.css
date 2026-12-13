@@ -217,3 +217,5 @@
    conversation open and visible; a thin rule each side of its word, in the time row's type. */
 .new-line { display: flex; align-items: center; gap: 8px; margin: 16px 0 6px; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-66); }
 .new-line::before, .new-line::after { content: ''; flex: 1; height: 1px; background: var(--ink-40); }
+/* A voice pick's Try again (chat/voice-again.ts), while its try runs: as Listen again's. */
+.voice-again[aria-disabled='true'] { cursor: progress; text-decoration: none; }
