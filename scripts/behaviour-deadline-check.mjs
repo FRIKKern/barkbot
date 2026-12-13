@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
@@ -8,7 +10,7 @@ import { path } from './lib/data.mjs';
 
 // Run the real harness with a DevTools peer that accepts requests and withholds one response.
 // The mock runs in the harness process before cdp.mjs loads. No Chrome or app is needed.
-function fakeBrowser({ childProcesses, syncBuiltinESMExports, writeSync }) {
+function fakeBrowser({ childProcesses, fs, join, syncBuiltinESMExports, writeSync }) {
   const stall = process.env.STALL;
   const pending = () => new Promise(() => {});
   const startupBudget = { 'startup-default': 30000, 'startup-extended': 60000 }[stall];
@@ -31,7 +33,10 @@ function fakeBrowser({ childProcesses, syncBuiltinESMExports, writeSync }) {
   }
   globalThis.fetch = async (url) => {
     if (url.endsWith('/json/version')) {
-      console.log('Browser port', new URL(url).port);
+      const port = new URL(url).port;
+      const profile = join(process.env.BARKBOT_TEST_CACHE_DIR, `behaviour-chrome-${port}`);
+      console.log('Browser port', port);
+      if (fs.existsSync(profile)) console.log('Browser profile', profile);
       if (startupBudget) {
         if (elapsed >= startupBudget) expire();
         return { ok: false };
@@ -72,13 +77,23 @@ const preload = 'data:text/javascript,' + encodeURIComponent(`
   import childProcesses from 'node:child_process';
   import fs, { writeSync } from 'node:fs';
   import { syncBuiltinESMExports } from 'node:module';
+  import { join } from 'node:path';
   import { NO_BROWSER_MARKERS } from ${JSON.stringify(guard)};
   (${noMarkers})({ fs, syncBuiltinESMExports, NO_BROWSER_MARKERS });
-  (${fakeBrowser})({ childProcesses, syncBuiltinESMExports, writeSync });
+  (${fakeBrowser})({ childProcesses, fs, join, syncBuiltinESMExports, writeSync });
 `);
-const run = (stall, ...args) => spawnSync(process.execPath, [
+
+function cache(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'barkbot-behaviour-deadline-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+const run = (cacheDir, stall, ...args) => spawnSync(process.execPath, [
   '--import', preload, path('scripts', 'behaviour.mjs'), '--url', 'http://127.0.0.1', ...args,
-], { env: { ...process.env, CHROME: 'true', STALL: stall }, encoding: 'utf8', timeout: 4000 });
+], {
+  env: { ...process.env, BARKBOT_TEST_CACHE_DIR: cacheDir, CHROME: 'true', STALL: stall }, encoding: 'utf8', timeout: 4000,
+});
 
 for (const [stall, action] of [
   ['startup', 'waiting for Chrome'],
@@ -88,21 +103,25 @@ for (const [stall, action] of [
   // Reached after three successful calls and a 500 ms settle. Their 100 ms timers must all be gone.
   ['Emulation.setFocusEmulationEnabled', 'rename · Emulation.setFocusEmulationEnabled'],
 ]) {
-  test(`behaviour exits cleanly when ${stall} stalls`, () => {
-    const result = run(stall, '--page-ms', '100');
+  test(`behaviour exits cleanly when ${stall} stalls`, (t) => {
+    const cacheDir = cache(t);
+    const result = run(cacheDir, stall, '--page-ms', '100');
     assert.ifError(result.error);
     assert.equal(result.status, 1);
     assert.equal(result.stderr.trim(), `Behaviour: page deadline exceeded after 100 ms (${action})`);
     const port = result.stdout.match(/Browser port (\d+)/)?.[1];
     assert.ok(port);
-    assert.equal(existsSync(path('.cache', `behaviour-chrome-${port}`)), false);
+    const profile = join(cacheDir, `behaviour-chrome-${port}`);
+    assert.ok(result.stdout.split('\n').includes(`Browser profile ${profile}`), 'the harness used the private profile');
+    assert.equal(existsSync(profile), false);
     if (stall !== 'startup' && stall !== 'connection') assert.match(result.stdout, /Browser socket closed/);
   });
 }
 
-test('behaviour rejects out-of-range deadlines before starting Chrome', () => {
+test('behaviour rejects out-of-range deadlines before starting Chrome', (t) => {
+  const cacheDir = cache(t);
   for (const ms of ['0', '2147483648']) {
-    const result = run('startup', '--page-ms', ms);
+    const result = run(cacheDir, 'startup', '--page-ms', ms);
     assert.ifError(result.error);
     assert.equal(result.status, 2);
     assert.match(result.stderr, /--page-ms must be between 1 and 2147483647/);
@@ -114,8 +133,8 @@ for (const [stall, budget, probes, args] of [
   ['startup-default', 30000, 2, []],
   ['startup-extended', 60000, 3, ['--page-ms', '60000']],
 ]) {
-  test(`Chrome startup uses the ${budget} ms watchdog and force-stops its process group`, () => {
-    const result = run(stall, ...args);
+  test(`Chrome startup uses the ${budget} ms watchdog and force-stops its process group`, (t) => {
+    const result = run(cache(t), stall, ...args);
     assert.ifError(result.error);
     assert.equal(result.status, 1);
     assert.equal(result.stderr.trim(), `Behaviour: page deadline exceeded after ${budget} ms (waiting for Chrome)`);

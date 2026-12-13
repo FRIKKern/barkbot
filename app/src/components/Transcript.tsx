@@ -12,6 +12,7 @@ import {MessageActions} from './MessageActions'
 import {QuoteSelection} from './QuoteSelection'
 import {keep, keptAt, keyOf, rowOf, topOf, type Kept} from '../chat/scroll-kept'
 import {firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../chat/seen'
+import {statusLine} from '../chat/status-line'
 import {cancelCentering, onReveal, showRow} from './reveal'
 
 /** A message as lengths only (O2): what a gate scene holds (gate/transcripts.ts). */
@@ -478,7 +479,7 @@ export function landed(all: Bubble[]): Bubble[] {
   return i === all.length ? all : all.slice(0, i)
 }
 
-export function Transcript({bot, startedAt, bubbles: all, working, error, picture, ask, onAnswer, onChoose, onRetry, lift = 0, of, place}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; error: ReactNode; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; lift?: number; of?: {botId: string; hostId: string}; place?: string}) {
+export function Transcript({bot, startedAt, bubbles: all, working, error, picture, ask, onAnswer, onChoose, onRetry, onListen, listening = false, relistened = 0, lift = 0, of, place}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; error: ReactNode; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string}) {
   const bubbles = useMemo(() => landed(all), [all])
   const box = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
@@ -488,6 +489,22 @@ export function Transcript({bot, startedAt, bubbles: all, working, error, pictur
   // the reader is scrolled up; a dot when a reply lands meanwhile. `jumping` holds it gone while a
   // smooth scroll is on its way down.
   const live = !!of && lift === 0
+  // Listen again (useConversation's `listen`): the button keeps the focus while its try is under way. Once
+  // the stream opens (`relistened` counts up) the line and its button go: the page says so once, and the
+  // focus, if it was on the button and is now nowhere, goes to Prompt, where a reply can be answered.
+  const listenButton = useRef<HTMLButtonElement>(null)
+  const listenHeld = useRef(false)
+  const [listenSaid, setListenSaid] = useState('')
+  const relistenedAt = useRef(relistened)
+  useEffect(() => {
+    if (relistened === relistenedAt.current) return
+    relistenedAt.current = relistened
+    setListenSaid('Listening for replies again')
+    if (!listenHeld.current) return
+    listenHeld.current = false
+    const now = document.activeElement
+    if (!now || now === document.body) box.current?.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
+  }, [relistened])
   const [atEnd, setAtEnd] = useState(true)
   const [fresh, setFresh] = useState(false)
   const jumping = useRef(false)
@@ -501,9 +518,11 @@ export function Transcript({bot, startedAt, bubbles: all, working, error, pictur
   // over the first reply stored after that and stays there, until you send (a user bubble of this
   // page's own) or another conversation opens. `placed`: the opening scroll is settled.
   const own = bubbles.filter((b) => b.role === 'user' && b.key.startsWith('local-')).length
-  const mark = useRef<{place?: string; seen: number | null; watched: number | null; at: number; own: number; key: string | null; placed: boolean} | null>(null)
-  if (!mark.current || mark.current.place !== place) mark.current = {place, seen: live && place ? seenSeq(place) : null, watched: live && place ? seenAt(place) : null, at: Date.now(), own, key: null, placed: false}
+  // `turned`: this page saw a turn of this conversation (Working or a question): the status line's reply is then news (status-line.ts).
+  const mark = useRef<{place?: string; seen: number | null; watched: number | null; at: number; own: number; key: string | null; placed: boolean; turned: boolean} | null>(null)
+  if (!mark.current || mark.current.place !== place) mark.current = {place, seen: live && place ? seenSeq(place) : null, watched: live && place ? seenAt(place) : null, at: Date.now(), own, key: null, placed: false, turned: false}
   const m = mark.current
+  if (ask || (working && !working.leaving && !working.ended)) m.turned = true
   if (own > m.own) m.seen = null
   m.key = m.seen === null ? null : (m.key ?? firstUnseen(bubbles, m.seen, m.at, m.watched))
   const latest = useRef(bubbles)
@@ -809,12 +828,37 @@ export function Transcript({bot, startedAt, bubbles: all, working, error, pictur
                 Send again
               </button>
             )}
+            {/* The stream gave up: Listen again tries it once more, no reload. Pressed, it stays where it is,
+                focused and marked busy, until the try is answered (the line says which). */}
+            {onListen && (
+              <button
+                type="button"
+                ref={listenButton}
+                className="chat-retry chat-listen"
+                aria-disabled={listening || undefined}
+                onClick={() => {
+                  if (listening) return
+                  listenHeld.current = document.activeElement === listenButton.current
+                  setListenSaid('')
+                  onListen()
+                }}
+              >
+                Listen again
+              </button>
+            )}
           </p>
         )}
-        {/* Said aloud, out of sight; a question is said as the oracle says it (oracle-ask-choice: span 291). */}
+        {/* Said aloud, out of sight; a question is said as the oracle says it (oracle-ask-choice: span 291); a reply only when it
+            lands while the conversation is open, not one replayed as it opens (status-line.ts). */}
         <div className="sr-status" role="status" aria-live="polite">
-          <span>{ask?.questions ? `${bot} asked: ${ask.questions[0].question}` : ask ? `${bot} asks to ${ask.what}` : working && !working.leaving && !working.ended ? `${bot} is working` : bubbles.at(-1)?.role === 'assistant' ? `${bot} replied` : ''}</span>
+          <span>{statusLine(bot, {ask, working, bubbles, live, openedAt: m.at, turned: m.turned})}</span>
         </div>
+        {/* Listen again's opening, said once out of sight: its line goes with it, so the alert cannot say it. */}
+        {live && (
+          <span className="sr-only chat-listen-said" role="status" aria-live="polite">
+            {listenSaid}
+          </span>
+        )}
       </div>
     </div>
     {/* Words selected in one reply: a Quote button just above them (live page only, as Jump to latest).

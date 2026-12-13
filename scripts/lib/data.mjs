@@ -2,10 +2,13 @@
 // through here, so a table means the same thing everywhere.
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-export const path = (...p) => join(ROOT, ...p);
+// Tests that run the launchers give each child a private cache for its artifacts.
+const testCache = process.env.BARKBOT_TEST_CACHE_DIR;
+export const path = (...p) =>
+  testCache && p[0] === '.cache' ? join(resolve(testCache), ...p.slice(1)) : join(ROOT, ...p);
 export const read = (...p) => readFileSync(path(...p), 'utf8');
 
 export function readJSON(...p) {
