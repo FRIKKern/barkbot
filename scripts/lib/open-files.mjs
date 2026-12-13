@@ -69,13 +69,13 @@ export async function openFiles({ check, precondition, ev, open, base, until, st
   // A type outside pictures, text and PDF, were Barkpark ever to answer one: refused, none of its bytes.
   const svg = await get(`/api/chat/${session}/attachments/${svgId}`);
   check('a type outside pictures, text and PDF (image/svg+xml) is refused with a 415, and none of its bytes come back', svg.status === 415 && !/svg/.test(svg.type ?? '') && !svg.text.includes('<svg'), { svg });
-  // Barkpark failing to serve a file is not a missing file: its 500 answers 502 with no cache header, so a
-  // reload fetches it again; only Barkpark's own 404 is a 404.
+  // Barkpark failing to serve a file is not a missing file: its 500 answers 502 marked no-store, so no
+  // cache keeps the failure and a reload fetches it again; only Barkpark's own 404 is a 404, also no-store.
   const [brokenId, missingId] = ['barkpark fails', 'never stored'].map((s) => sha(Buffer.from(s)));
   stub.pictures.set(`${session}/${brokenId}`, { status: 500 });
   const broken = await ev(async (x) => { const r = await fetch(x); return { status: r.status, cache: r.headers.get('cache-control') }; }, `/api/chat/${session}/attachments/${brokenId}`);
   const missing = await ev(async (x) => { const r = await fetch(x); return { status: r.status, cache: r.headers.get('cache-control') }; }, `/api/chat/${session}/attachments/${missingId}`);
-  check('a file Barkpark fails to serve (its 500) answers 502 with no cache-control, and a file Barkpark does not have (its 404) answers 404', broken.status === 502 && broken.cache === null && missing.status === 404, { broken, missing });
+  check('a file Barkpark fails to serve (its 500) answers 502 with cache-control no-store, and a file Barkpark does not have (its 404) answers 404, no-store too', broken.status === 502 && broken.cache === 'no-store' && missing.status === 404 && missing.cache === 'no-store', { broken, missing });
   stub.rows = [];
   for (const id of [pdfId, htmlId, svgId, brokenId]) stub.pictures.delete(`${session}/${id}`);
   // A card's size steps from KB to MB at 999,500 bytes, so it never reads 1000KB.

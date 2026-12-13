@@ -103,10 +103,12 @@ const base64 = (f: File) =>
  *  composer while oracle-ask-choice waits; a placeholder is drawn, not read by Gate A); else whom you write to. */
 export const placeholderFor = (bot: string, ask?: {questions?: unknown[]} | null) => (ask?.questions?.length ? 'Type your answer, or talk about something else' : bot ? `Message ${bot}` : 'Message')
 
+export type ComposerDraft = {draft?: string; pictures?: Picture[]; files?: WaitingFile[]}
+
 /** Where a gate scene's composer starts: words typed, and what waits to go with them.
  *  `focus`: the box takes focus with the caret after the words (unsent words read back after a reload).
  *  `send`: the words go at once, once, as if Enter were pressed (Create new Bot's First message). */
-export type ComposerStart = {draft?: string; pictures?: Picture[]; files?: WaitingFile[]; line?: string; focus?: boolean; send?: boolean}
+export type ComposerStart = ComposerDraft & {line?: string; focus?: boolean; send?: boolean}
 
 /** Sends what the box holds. It may answer why nothing was sent (a file refused, a computer that cannot take
  *  files): the box then shows that in a plain line and gets its draft back. An empty answer ('') says nothing
@@ -126,6 +128,15 @@ const paragraph = (text: string) => {
   return p
 }
 
+function fillPrompt(el: HTMLElement, text: string, focus: boolean) {
+  el.replaceChildren(paragraph(text))
+  if (!focus) return
+  if (document.activeElement !== el) el.focus()
+  const sel = window.getSelection()
+  sel?.selectAllChildren(el)
+  sel?.collapseToEnd()
+}
+
 /** `beside`: the line a send's line becomes while the box holds anything but what that send was
  *  (its words, pictures and files, exactly): Enter would then send something else.
  *  `onDraft`: told what the box holds when it goes (another bot picked), or null if it is empty.
@@ -134,7 +145,7 @@ const paragraph = (text: string) => {
 // `sendWithCmd` (Settings > General, Send with ⌘↵): Enter adds a line and Command+Enter sends.
 // `spellCheck` false (Check spelling while typing off): Prompt is not spell checked.
 // `wordsOnly` (the picture viewer's box): it sends words alone, so it takes no picture or file.
-export function Composer({placeholder, onSend, disabled, wordsOnly, start, beside, onDraft, onWords, onWaiting, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; wordsOnly?: boolean; start?: ComposerStart; beside?: (why: string) => string; onDraft?: (draft: ComposerStart | null) => void; onWords?: (words: string) => void; onWaiting?: (pictures: Picture[], files: WaitingFile[]) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
+export function Composer({placeholder, onSend, disabled, wordsOnly, start, restored, beside, onDraft, onWords, onWaiting, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; wordsOnly?: boolean; start?: ComposerStart; restored?: ComposerDraft; beside?: (why: string) => string; onDraft?: (draft: ComposerStart | null) => void; onWords?: (words: string) => void; onWaiting?: (pictures: Picture[], files: WaitingFile[]) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
   const box = useRef<HTMLDivElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState(!!start?.draft)
@@ -268,13 +279,29 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, besid
     const el = box.current
     if (!el || !start?.draft || filled.current) return
     filled.current = true
-    el.replaceChildren(paragraph(start.draft))
-    if (!start.focus) return
-    el.focus()
-    const sel = window.getSelection()
-    sel?.selectAllChildren(el)
-    sel?.collapseToEnd()
+    fillPrompt(el, start.draft, !!start.focus)
   }, [])
+  // Browser storage answers after the box mounts. Keep the editor and any controls already in use.
+  useLayoutEffect(() => {
+    if (!restored) return
+    const nextPictures = restored.pictures?.length ? [...pictures, ...restored.pictures] : pictures
+    const nextFiles = restored.files?.length ? [...files, ...restored.files] : files
+    if (pictures.length === 0 && files.length === 0) {
+      // An untouched restore is already in storage.
+      toldWaiting.current = {pictures: nextPictures, files: nextFiles}
+    }
+    setPictures(nextPictures)
+    setFiles(nextFiles)
+
+    const el = box.current
+    if (!el || !restored.draft || el.hasChildNodes()) return
+    const active = document.activeElement
+    fillPrompt(el, restored.draft, active === el || active === document.body)
+    const text = restored.draft.trim()
+    toldWords.current = text
+    setDraft(!!text)
+    setWords(text)
+  }, [restored])
   // A restored paragraph split by an edit inside it (a typed or pasted line break, a pasted paragraph)
   // gives the paragraphs that edit makes its send's number, so the words that came back from one send
   // stay together and a later send's come after them, not between them. A paragraph pasted into no
