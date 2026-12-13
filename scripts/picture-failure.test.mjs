@@ -1,0 +1,123 @@
+// The picture viewer's failure line (app/src/components/pictureFailure.ts, Viewer.tsx): a lasting
+// failure (gone, no access, not a picture) offers nothing to press; one that may pass (the link dropped,
+// our route's 502, a 5xx, 429) offers Try again; 401 asks to sign in again. The behaviour rule
+// scripts/lib/viewer-broken.mjs holds it on the live page; this holds the sorting, the no-cache ask,
+// the retry address, the said-once status and the line's contrast in both themes. Node only: starts no browser.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+const { FAILURE, failureOf, probe, retryUrl, sayAgain } = await import('../app/src/components/pictureFailure.ts');
+const read = (p) => readFileSync(new URL(`../app/src/${p}`, import.meta.url), 'utf8');
+
+test('lasting answers offer nothing to press; passing ones offer Try again; 401 asks to sign in', () => {
+  const sort = (s) => [failureOf(s), FAILURE[failureOf(s)].retry];
+  assert.deepEqual(sort(404), ['gone', false]);
+  assert.deepEqual(sort(410), ['gone', false]);
+  assert.deepEqual(sort(403), ['denied', false]);
+  assert.deepEqual(sort(415), ['unreadable', false]);
+  assert.deepEqual(sort(400), ['unreadable', false]);
+  // The bytes came (200) but would not draw: the picture itself, so it lasts.
+  assert.deepEqual(sort(200), ['unreadable', false]);
+  for (const s of [502, 500, 503, 504, 429, 408, 'offline']) assert.deepEqual(sort(s), ['later', true], `status ${s}`);
+  assert.deepEqual(sort(401), ['signin', true]);
+  assert.match(FAILURE.signin.line, /sign in again/i);
+  // Each says something different, and none is the old catch-all.
+  const lines = Object.values(FAILURE).map((f) => f.line);
+  assert.equal(new Set(lines).size, lines.length);
+  assert.ok(!lines.includes('This picture could not be loaded'));
+});
+
+test('probe asks the address once more without the cache, reads only its status, and never throws', async () => {
+  const asked = [];
+  let cancelled = 0;
+  const answer = (status) => async (url, init) => {
+    asked.push([url, init?.cache]);
+    return { status, body: { cancel: async () => void cancelled++ } };
+  };
+  assert.equal(await probe('/api/chat/s/attachments/a', answer(502)), 'later');
+  assert.equal(await probe('/api/chat/s/attachments/a', answer(404)), 'gone');
+  assert.equal(await probe('/api/chat/s/attachments/a', answer(401)), 'signin');
+  assert.deepEqual(asked, Array(3).fill(['/api/chat/s/attachments/a', 'no-store']));
+  assert.equal(cancelled, 3);
+  // A dropped link (fetch rejects) may pass.
+  assert.equal(await probe('/x', async () => { throw new TypeError('Failed to fetch'); }), 'later');
+  // A picture still in the composer (blob:) is not fetched: its failure is the picture.
+  let fetched = false;
+  assert.equal(await probe('blob:http://localhost/1', async () => { fetched = true; return { status: 200 }; }), 'unreadable');
+  assert.equal(fetched, false);
+});
+
+test('Try again loads a fresh address that keeps the name and changes nothing else', () => {
+  assert.equal(retryUrl('/api/chat/s/attachments/a', 1), '/api/chat/s/attachments/a?retry=1');
+  assert.equal(retryUrl('/api/chat/s/attachments/a?name=x.png', 2), '/api/chat/s/attachments/a?name=x.png&retry=2');
+  // A second try replaces the first number, it does not pile them up.
+  assert.equal(retryUrl('/api/chat/s/attachments/a?name=x.png&retry=2', 3), '/api/chat/s/attachments/a?name=x.png&retry=3');
+  assert.equal(retryUrl('/api/chat/s/attachments/a?retry=2', 3), '/api/chat/s/attachments/a?retry=3');
+  assert.equal(retryUrl('/p?retry=1&name=x', 2), '/p?name=x&retry=2');
+  assert.equal(retryUrl('blob:http://localhost/1', 4), 'blob:http://localhost/1');
+});
+
+test('the same line said for a new failure still changes the polite status, so it is said once per failure', () => {
+  const one = sayAgain('', FAILURE.later.line);
+  assert.equal(one, FAILURE.later.line);
+  const two = sayAgain(one, FAILURE.later.line);
+  assert.notEqual(two, one);
+  assert.equal(two.trim(), FAILURE.later.line);
+  assert.notEqual(sayAgain(two, FAILURE.later.line), two);
+  assert.equal(sayAgain(two, FAILURE.gone.line), FAILURE.gone.line);
+});
+
+test('the viewer uses it: the line, Try again inside the dialog, and its status inside the dialog', () => {
+  const v = read('components/Viewer.tsx');
+  assert.match(v, /from '\.\/pictureFailure'/);
+  assert.match(v, /FAILURE\[why\]\.line/);
+  assert.match(v, />\s*\{trying \? 'Trying again…' : 'Try again'\}/);
+  // The said-once status sits inside the aria-modal dialog, so VoiceOver on macOS reads it.
+  const dialog = v.indexOf('role="dialog" aria-modal="true"');
+  const status = v.indexOf('className="sr-only viewer-said" role="status"');
+  assert.ok(dialog > 0 && status > dialog, 'the viewer status is inside the dialog');
+  assert.match(v, /setSaid\(\(was\) => sayAgain\(was, FAILURE\[w\]\.line\)\)/);
+});
+
+// sRGB contrast of `fg` (r, g, b, a) laid on the opaque `bg`.
+const lum = ([r, g, b]) => [r, g, b].map((c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
+const over = ([r, g, b, a = 1], bg) => [r, g, b].map((c, i) => c * a + bg[i] * (1 - a));
+const ratio = (fg, bg) => { const [x, y] = [lum(over(fg, bg)), lum(bg)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+const token = (css, name) => {
+  const m = css.match(new RegExp(`${name}:\\s*rgb\\((\\d+) (\\d+) (\\d+)(?: / ([\\d.]+))?\\)`));
+  assert.ok(m, `${name} is set`);
+  return [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]];
+};
+
+test('the failure line is 4.5:1 and its focus ring 3:1 on the viewer, dark and light (WCAG 1.4.3, 1.4.11)', () => {
+  const css = read('styles/viewer.css');
+  const line = css.match(/\.viewer-broken \{[^}]*color: var\((--[\w-]+)\)/)?.[1];
+  const ring = css.match(/\.viewer-retry:focus-visible \{[^}]*outline: 2px solid var\((--[\w-]+)\)/)?.[1];
+  assert.ok(line && ring, 'the line and the ring name a token');
+  // The line sits in .viewer-media, whose own fill lies over the theme's --bg: that is its ground, not --bg.
+  const media = css.match(/\.viewer-media \{[^}]*background: rgb\((\d+) (\d+) (\d+)(?: \/ ([\d.]+))?\)/);
+  assert.ok(media, '.viewer-media names its fill');
+  const fill = [+media[1], +media[2], +media[3], media[4] === undefined ? 1 : +media[4]];
+  // A token is the theme's, unless viewer.css sets it itself (as on .viewer-media).
+  const of = (t, name) => (new RegExp(`${name}:\\s*rgb`).test(css) ? token(css, name) : token(t, name));
+  for (const [theme, file] of [['dark', 'styles/base.css'], ['light', 'styles/light.css']]) {
+    const t = read(file);
+    const ground = over(fill, token(t, '--bg').slice(0, 3));
+    const l = ratio(of(t, line), ground);
+    const r = ratio(of(t, ring), ground);
+    assert.ok(l >= 4.5, `${theme}: the line ${line} reads ${l.toFixed(2)}:1`);
+    assert.ok(r >= 3, `${theme}: the ring ${ring} reads ${r.toFixed(2)}:1`);
+    // Try again's label on its own fill, at rest and hovered (the fill lies on the media ground).
+    const label = of(t, css.match(/\.viewer-retry \{[^}]*color: var\((--[\w-]+)\)/)[1]);
+    for (const [state, rule] of [['at rest', /\.viewer-retry \{[^}]*background: var\((--[\w-]+)\)/], ['hovered', /\.viewer-retry:hover[^{]*\{[^}]*background: var\((--[\w-]+)\)/]]) {
+      const fillOf = over(of(t, css.match(rule)[1]), ground);
+      const b = ratio(label, fillOf);
+      assert.ok(b >= 4.5, `${theme}: Try again's label ${state} reads ${b.toFixed(2)}:1`);
+    }
+  }
+  // Before: the theme's --ink-66 (and --ink-54, main's line) on Light's near-black media ground, about 1:1.
+  const light = read('styles/light.css');
+  const lightGround = over(fill, token(light, '--bg').slice(0, 3));
+  for (const name of ['--ink-54', '--ink-66']) assert.ok(ratio(token(light, name), lightGround) < 1.5, `${name} on Light's media ground`);
+});

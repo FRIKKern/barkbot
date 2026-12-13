@@ -2,7 +2,7 @@
 // session id, so every door that takes one asks app/src/server/own-session.ts first: a registered-host
 // session on one of the caller's own computers, that a bot record names or this server made. Anything
 // else is a stranger's: the routes answer 404 with none of its bytes, and the server functions send,
-// store and answer nothing. A read that fails is a no too.
+// store and answer nothing. On a failed ownership read, the routes answer 502 with no session bytes.
 // Run inside the stand-in's open conversation (behaviour.mjs, after openFiles): `session` is in the
 // Main Bot's record, and `noteId` is stored for it.
 
@@ -41,6 +41,7 @@ export async function ownSessionDoors({ check, precondition, ev, base, stub, ses
   const stream = (id) => hit(`/api/chat/${id}/events`);
   const leaks = (x) => x.text.includes(note.toString()) || x.text.includes(SECRET);
   const refused = (x) => x.status === 404 && !leaks(x);
+  const unreadable = (x) => x.status === 502 && !leaks(x);
   // The four server functions, called as the page calls them, with this id.
   const doors = (id) => ev(async (sid) => {
     const m = await import('/src/chat/api.ts'); const out = {};
@@ -88,7 +89,7 @@ export async function ownSessionDoors({ check, precondition, ev, base, stub, ses
   blind.reached = reached();
   stub.failHosts = false;
   const back = await file(session);
-  check('when the computers cannot be read, our own conversation answers 404 with none of its bytes and the four server functions do nothing; once they can, its file comes back (control)', refused(blind.file) && refused(blind.stream) && noneOf(blind.doors) && JSON.stringify(blind.reached) === JSON.stringify(r1) && back.status === 200 && back.text === note.toString(), { blind, r1, back });
+  check('when the computers cannot be read, our own conversation answers 502 with none of its bytes and the four server functions do nothing; once they can, its file comes back (control)', unreadable(blind.file) && unreadable(blind.stream) && noneOf(blind.doors) && JSON.stringify(blind.reached) === JSON.stringify(r1) && back.status === 200 && back.text === note.toString(), { blind, r1, back });
 
   // A conversation a bot record names, which this server never opened: when its own read fails it is
   // not opened; when it works, it is (the record is what makes it ours).
@@ -99,7 +100,7 @@ export async function ownSessionDoors({ check, precondition, ev, base, stub, ses
   stub.failShow.delete(KEPT);
   const read = { file: await file(KEPT), stream: await stream(KEPT) };
   stub.prefs.delete(`barkbot.bot.${KEPT_BOT}`); stub.prefs.set('barkbot.bots', { ids });
-  check("a conversation a bot record names: when Barkpark's read of it fails it answers 404 with none of its bytes; when the read works, its file and its stream come back", refused(unread) && read.file.status === 200 && read.file.text === note.toString() && read.stream.status === 200 && read.stream.text.includes(SECRET), { unread, read });
+  check("a conversation a bot record names: when Barkpark's read of it fails it answers 502 with none of its bytes; when the read works, its file and its stream come back", unreadable(unread) && read.file.status === 200 && read.file.text === note.toString() && read.stream.status === 200 && read.stream.text.includes(SECRET), { unread, read });
 
   // The control: a conversation this server made whose bot record was not saved (startChat's
   // kept: false, here a bot with no record) still opens: the page keeps it and streams it.
