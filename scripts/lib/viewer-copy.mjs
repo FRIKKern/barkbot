@@ -47,7 +47,9 @@ export async function viewerCopy({ check, precondition, ev, open, base, until, k
         open: true,
         caption: d.querySelector('.viewer-caption')?.textContent,
         loaded: !!img && img.complete && img.naturalWidth > 0,
-        broken: d.querySelector('.viewer-stage')?.textContent.trim() === 'This picture could not be loaded',
+        // A 502 is a failure that may pass (Viewer.tsx, pictureFailure.ts): its line says "just now" and
+        // the stage also holds Try again, so the line is read on its own.
+        broken: d.querySelector('.viewer-broken p')?.textContent === 'This picture could not be loaded just now',
         copy: btn ? { label: btn.getAttribute('aria-label'), disabled: btn.disabled, at: [r.x + r.width / 2, r.y + r.height / 2] } : null,
         download: d.querySelector('[aria-label="Download media"]')?.disabled ?? null,
         said: d.querySelector('.viewer-said')?.textContent,

@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ApiVersionRouteImport } from './routes/api/version'
 import { Route as GateBTraceRouteImport } from './routes/gate-b.$trace'
 import { Route as GateStateRouteImport } from './routes/gate.$state'
 import { Route as ApiChatEventsRouteImport } from './routes/api/chat.events'
@@ -20,6 +21,11 @@ import { Route as ApiChatIdAttachmentsAidRouteImport } from './routes/api/chat.$
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiVersionRoute = ApiVersionRouteImport.update({
+  id: '/api/version',
+  path: '/api/version',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GateBTraceRoute = GateBTraceRouteImport.update({
@@ -55,6 +61,7 @@ const ApiChatIdAttachmentsAidRoute = ApiChatIdAttachmentsAidRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/api/version': typeof ApiVersionRoute
   '/gate-b/$trace': typeof GateBTraceRoute
   '/gate/$state': typeof GateStateRoute
   '/api/chat/events': typeof ApiChatEventsRoute
@@ -64,6 +71,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/api/version': typeof ApiVersionRoute
   '/gate-b/$trace': typeof GateBTraceRoute
   '/gate/$state': typeof GateStateRoute
   '/api/chat/events': typeof ApiChatEventsRoute
@@ -74,6 +82,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/api/version': typeof ApiVersionRoute
   '/gate-b/$trace': typeof GateBTraceRoute
   '/gate/$state': typeof GateStateRoute
   '/api/chat/events': typeof ApiChatEventsRoute
@@ -85,6 +94,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/api/version'
     | '/gate-b/$trace'
     | '/gate/$state'
     | '/api/chat/events'
@@ -94,6 +104,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/api/version'
     | '/gate-b/$trace'
     | '/gate/$state'
     | '/api/chat/events'
@@ -103,6 +114,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/api/version'
     | '/gate-b/$trace'
     | '/gate/$state'
     | '/api/chat/events'
@@ -113,6 +125,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ApiVersionRoute: typeof ApiVersionRoute
   GateBTraceRoute: typeof GateBTraceRoute
   GateStateRoute: typeof GateStateRoute
   ApiChatEventsRoute: typeof ApiChatEventsRoute
@@ -128,6 +141,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/version': {
+      id: '/api/version'
+      path: '/api/version'
+      fullPath: '/api/version'
+      preLoaderRoute: typeof ApiVersionRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/gate-b/$trace': {
@@ -177,6 +197,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ApiVersionRoute: ApiVersionRoute,
   GateBTraceRoute: GateBTraceRoute,
   GateStateRoute: GateStateRoute,
   ApiChatEventsRoute: ApiChatEventsRoute,
