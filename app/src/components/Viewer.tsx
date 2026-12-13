@@ -8,6 +8,7 @@
 import {createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent} from 'react'
 import {ATTACH_FILES_EVENT, Composer, Icon} from './Composer'
 import {MarkUp} from './MarkUp'
+import {FAILURE, probe, retryUrl, sayAgain, type PictureFailure} from './pictureFailure'
 
 /** What is open: the message's pictures by id, name and media type (`kinds`, where known), which
  *  one, how each loads, and the tile pressed, which gets focus back when the viewer closes. `waiting`: pictures still in the composer,
@@ -42,17 +43,29 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   const total = viewing.ids.length
   const name = nameOf(viewing, at)
   const src = viewing.picture(viewing.ids[at])
+  // Try again loads the picture by a fresh address (retryUrl) out of sight; once it is in, the stage
+  // shows that address, kept by picture so the strip's thumb and coming back to it show it too.
+  const [retried, setRetried] = useState<Record<string, string>>({})
+  const shown = src ? retried[src] ?? src : src
   // A press on a picture larger than the stage shows it at its own pixel size, the stage scrolling
   // round it; another press fits it back. Both are kept by picture, so another picture opens fitted.
   // A picture that fits the stage already is not a button and does not zoom.
   const [large, setLarge] = useState<string | null>(null)
   const [zoomAt, setZoomAt] = useState<number | null>(null)
-  const zoomable = !!src && large === src
+  const zoomable = !!shown && large === shown
   // A picture whose bytes did not load (the route answered 404 or 502, the link dropped) shows one
   // plain line in the stage, not the browser's broken-image mark, and cannot be downloaded. Held for
-  // the picture shown only: stepping away and back asks for it again.
-  const [failed, setFailed] = useState<string | null>(null)
-  const broken = !!src && failed === src
+  // the picture shown only: stepping away and back asks for it again. `why` is null while the address
+  // is asked once more for its status (pictureFailure.ts probe); then the line says why, the polite
+  // status says it once, and a failure that may pass offers Try again (401: Sign in again too).
+  const [failed, setFailed] = useState<{src: string; why: PictureFailure | null} | null>(null)
+  const broken = !!src && failed?.src === src
+  const why = failed && broken ? failed.why : null
+  const [trying, setTrying] = useState(false)
+  const tries = useRef(0)
+  const refocus = useRef(false)
+  const srcNow = useRef(src)
+  srcNow.current = src
   // Copy image's press said Copied, or Could not copy when the clipboard refused: the button reads it
   // for 2 s, and lets go when another picture is shown.
   const [copied, setCopied] = useState<'' | 'Copied' | 'Could not copy'>('')
@@ -263,6 +276,49 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
       letGo()
     }
   }, [])
+  // A failed load: the line says so at once, then why, once the address has been asked again. Each
+  // failure is said once through the viewer's own polite status (inside the dialog: aria-modal hides
+  // everything outside it). An answer for a picture no longer shown says nothing.
+  const fail = (of: string, address: string) => {
+    setFailed((f) => (f?.src === of ? f : {src: of, why: null}))
+    void probe(address).then((w) => {
+      if (srcNow.current !== of) return
+      setFailed({src: of, why: w})
+      setTrying(false)
+      setSaid((was) => sayAgain(was, FAILURE[w].line))
+    })
+  }
+  const tryAgain = () => {
+    if (!src || trying) return
+    const of = src
+    const as = retryUrl(of, ++tries.current)
+    setTrying(true)
+    refocus.current = true
+    const im = new Image()
+    im.onload = () => {
+      if (srcNow.current !== of) return
+      setRetried((m) => ({...m, [of]: as}))
+      setFailed(null)
+      setTrying(false)
+      setSaid((was) => sayAgain(was, `${name} loaded`))
+    }
+    im.onerror = () => fail(of, as)
+    im.src = as
+  }
+  // Signing in happens on the page the address answers with, in a new tab, so nothing here is lost;
+  // Try again then loads the picture.
+  const signIn = () => {
+    if (src) window.open(src, '_blank', 'noopener,noreferrer')
+  }
+  // Try again's button goes when the picture loads or the failure turns out lasting: the focus, left
+  // on the page, comes back into the viewer, on its box (or Back to chat), as when it opened.
+  useEffect(() => {
+    if (!refocus.current || trying) return
+    refocus.current = false
+    const on = document.activeElement
+    if (on && on !== document.body && root.current?.contains(on)) return
+    ;(root.current?.querySelector<HTMLElement>('.prompt') ?? root.current?.querySelector<HTMLElement>('[aria-label="Back to chat"]'))?.focus()
+  })
   // The strip's current thumb stays in view as the arrows move it (not on open: nothing moved yet).
   // Kept as the picture last shown, not a first-run flag: strict mode runs the effect twice on
   // mount, and the second run said the opening picture as if it were a move.
@@ -276,6 +332,7 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
     setScale(1)
     setPill(null)
     setFailed(null)
+    setTrying(false)
     setCopied('')
     setMarking(null)
     if (shownAt.current === at) return
@@ -297,9 +354,9 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   // Download: the picture by the same route its <img> loads (routes/api/chat.$id.attachments.$aid.ts),
   // saved under its name. The route serves only the four picture types, as themselves, nosniff.
   const download = () => {
-    if (!src || broken) return
+    if (!shown || broken) return
     const a = document.createElement('a')
-    a.href = src
+    a.href = shown
     a.download = saveName(name, viewing.kinds?.[at])
     a.click()
   }
@@ -310,9 +367,9 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => { if (copyTimer.current) clearTimeout(copyTimer.current) }, [])
   const copy = async () => {
-    if (!src || broken) return
+    if (!shown || broken) return
     const png = (async () => {
-      const blob = await (await fetch(src)).blob()
+      const blob = await (await fetch(shown)).blob()
       if (blob.type === 'image/png') return blob
       const bitmap = await createImageBitmap(blob)
       const canvas = document.createElement('canvas')
@@ -383,13 +440,28 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
           e.stopPropagation()
         }}>
           {broken ? (
-            <p className="viewer-broken">This picture could not be loaded</p>
-          ) : src && (
+            <div className="viewer-broken">
+              <p>{why ? FAILURE[why].line : 'This picture could not be loaded'}</p>
+              {why && FAILURE[why].retry && (
+                <div className="viewer-broken-actions">
+                  {why === 'signin' && (
+                    <button type="button" className="viewer-retry" onClick={signIn}>
+                      Sign in again
+                    </button>
+                  )}
+                  {/* aria-disabled, not disabled, while it loads: a disabled button drops the focus to the page. */}
+                  <button type="button" className="viewer-retry" aria-disabled={trying || undefined} aria-busy={trying || undefined} onClick={tryAgain}>
+                    {trying ? 'Trying again…' : 'Try again'}
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : src && shown && (
             <img
-              src={src}
+              src={shown}
               alt={name}
               onLoad={(e) => measure(e.currentTarget)}
-              onError={() => setFailed(src)}
+              onError={() => fail(src, shown)}
               draggable={scaled || zoomed ? false : undefined}
               style={scaled ? {width: fit.current.w * scale, height: fit.current.h * scale} : undefined}
               {...(zoomable ? {
@@ -412,7 +484,8 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
         <span className="sr-only viewer-said" role="status" aria-live="polite">{said}</span>
         <div className="viewer-strip">
           {viewing.ids.map((id, i) => {
-            const thumb = viewing.picture(id)
+            const got = viewing.picture(id)
+            const thumb = got && (retried[got] ?? got)
             return (
               <button key={i} className={`viewer-thumb${i === at ? ' on' : ''}`} aria-label={`View media ${i + 1} of ${total}`} aria-current={i === at ? 'true' : undefined} onClick={() => setAt(i)}>
                 {thumb && <img src={thumb} alt="" />}

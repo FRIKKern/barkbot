@@ -28,8 +28,21 @@
    On auto tracks the row grew with the picture: a 2000x1500 one drew 952x714 in a 500-tall stage,
    over the caption and the strip. Zoomed (below) the tracks stay auto and grow with it. */
 .viewer-stage:not(.zoomed):not(.scaled) { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
-/* A picture that could not be loaded: one plain muted line in the stage's middle, no broken-image mark. */
-.viewer-broken { margin: 0; font-size: 14px; line-height: 20px; color: var(--ink-54); }
+/* A picture that could not be loaded: one plain muted line in the stage's middle, no broken-image mark,
+   and under it Try again when the failure may pass (Viewer.tsx, pictureFailure.ts). It sits on
+   .viewer-media's near-black (rgb(0 0 0 / 0.95)) in both themes, so its ink is light in both: the
+   theme's --ink-54/--ink-66 turn dark on Light and read 1.0:1 there, and Try again's label went with its
+   hover fill. The --media-* tokens are the dark theme's own for both: the line 8.0:1 on Light's ground,
+   8.2:1 on Dark's (WCAG 1.4.3), the focus ring the same (1.4.11, 3:1), Try again's label 4.5:1 or more
+   at rest and hovered. Dark looks as it did. */
+.viewer-media { --media-ink-66: rgb(245 245 245 / 0.66); --media-ink-90: rgb(245 245 245 / 0.9); --media-raised: rgb(31 31 31); --media-wash-08: rgb(245 245 245 / 0.08); --media-wash-10: rgb(245 245 245 / 0.1); }
+.viewer-broken { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 0 16px; text-align: center; font-size: 14px; line-height: 20px; color: var(--media-ink-66); }
+.viewer-broken p { margin: 0; }
+.viewer-broken-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.viewer-retry { height: 36px; padding: 0 14px; border-radius: 9999px; background: var(--media-raised); border: 1px solid var(--media-wash-10); color: var(--media-ink-90); font-size: 13px; font-weight: 500; }
+.viewer-retry:hover:not([aria-disabled='true']) { background: var(--media-wash-08); }
+.viewer-retry:focus-visible { outline: 2px solid var(--media-ink-66); outline-offset: 2px; }
+.viewer-retry[aria-disabled='true'] { cursor: default; }
 /* Download for it is disabled: dimmed, no pointer. */
 .viewer-round:disabled { opacity: 0.4; cursor: default; }
 /* A picture's see-through parts show on a soft grey checkerboard (8 squares), clipped to its own box
@@ -79,7 +92,7 @@
    strip read as alike squares and the rounds as bare icons. The shown thumb gets a 2 Highlight outline,
    the others a 1 text-colour edge, and the three rounds keep a 1 text-colour border. */
 @media (forced-colors: active) {
-  .viewer-round { border: 1px solid CanvasText; }
+  .viewer-round, .viewer-retry { border: 1px solid CanvasText; }
   .viewer-thumb { border: 1px solid CanvasText; }
   .viewer-thumb.on { outline: 2px solid Highlight; outline-offset: 1px; }
 }
