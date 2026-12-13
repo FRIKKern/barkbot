@@ -9,10 +9,10 @@
 Three things matter most.
 
 1. [Run the agent on a computer you choose.](#run-it)
-2. [See the bot's replies and Activity side by side.](docs/images/hero.svg)
+2. [Watch Ada turn 23 receipts into a spreadsheet.](docs/images/hero.svg)
 3. [Measure each workflow against Grok Bot.](#how-we-build-it)
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/brand/hero-dark.svg"><img src="docs/images/brand/hero-light.svg" alt="BarkBot's window. A rail of five bots drawn in stitched lines: a Labrador, a corgi waiting for you with an amber dot in a ring, a pug and a frog asleep, and a dotted snail away. Someone asks Ada, the Labrador, to put last month's receipts into one spreadsheet. Ada works on its own computer, and the Activity panel shows its screen filling the sheet and lists each step. Ada answers with the total, $2,384.50, and the file november.xlsx, then goes back to sleep."></picture></p>
+<p align="center"><a href="docs/images/hero.svg"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/brand/hero-dark.svg"><img src="docs/images/brand/hero-light.svg" alt="In the Activity panel, Ada the Labrador dives out of view as Mail slides up. Ada puts 23 November receipts in a spreadsheet, highlights two missing dates in yellow, and replies with november.xlsx and the $2,384.50 total. The sheet slides down and Ada returns to sleep in the center of the screen."></picture></a></p>
 
 ## Run it
 
