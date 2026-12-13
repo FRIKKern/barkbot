@@ -1829,8 +1829,8 @@ else {
   if (want('accent-colour')) await retry(() => accentColour({ check, precondition, ev, open, base, until, wait, click, key, id: BEA, name: 'Bea', plainId: ADA, plain: 'Ada' }));
   if (keptPrefs === undefined) stub.prefs.delete('barkbot.settings'); else stub.prefs.set('barkbot.settings', keptPrefs);
   stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
-  // Picking Blue in Bea's avatar editor writes one PATCH set colour, and a reload opens it on Blue; opening and closing it writes nothing (avatar-save.mjs).
-  if (want('avatar-save')) await retry(() => avatarSave({ check, precondition, ev, open, base, until, wait, click, writes: () => stub.writes, id: BEA, name: 'Bea' }));
+  // Picking Blue in Bea's avatar editor writes one PATCH set colour, and a reload opens it on Blue; opening and closing it writes nothing; a failed save keeps the pick and offers Try again (avatar-save.mjs).
+  if (want('avatar-save')) await retry(() => avatarSave({ check, precondition, ev, open, base, until, wait, click, writes: () => stub.writes, id: BEA, name: 'Bea', stub }));
   stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
   // Bea as an orange heart: pick Star then Red, Undo twice puts the orange heart back and saves it; Command+Z undoes Reset in one step (avatar-undo.mjs).
   stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, shape: 'heart', colour: 'Orange' });

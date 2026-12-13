@@ -30,7 +30,7 @@ import {LanguagePicker} from './Pickers'
 import {VoiceDialog} from './VoiceDialog'
 import {NewBotDialog, startFrom} from './NewBotDialog'
 import {ConnectApps} from './ConnectApps'
-import {AvatarEditor, Settings, type PickLook} from './Views'
+import {AvatarEditor, Settings, type LookLine, type PickLook} from './Views'
 import {GetMobile} from './GetMobile'
 import {Shortcuts} from './Shortcuts'
 import {colourFill} from './data'
@@ -48,7 +48,7 @@ export type Choose = (overlay: string, value: string | number) => void
 // `choose` picks and closes (a list); `change` hands a value on and leaves the overlay open (the Voice dialog).
 type Render = (o: {picked?: string; scene?: Scene; close: () => void; choose: (value: string) => void; change: (overlay: string, value: string | number) => void; go: (name: string) => void; create?: CreateBot; look?: Look}) => ReactNode
 /** The avatar editor's pick for the open bot (Shell), and why its last one was not kept. */
-export type Look = {pick: PickLook; note: string | null}
+export type Look = {pick: PickLook; note: LookLine | null}
 
 const overlays: Record<string, Render> = {
   'composer-menu': ({close}) => <ComposerMenu onPick={close} />,

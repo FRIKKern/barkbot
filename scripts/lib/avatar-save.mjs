@@ -5,9 +5,15 @@
 // writes one PATCH set colour Blue on that bot's record, the avatar turns Blue at once, and a
 // reload opens the editor on Blue. The avatar's colour is its face's (svg.face-looks or span.face),
 // never the pencil icon's path beside it.
+// Last, with `stub` (the stand-in Barkpark) failing the bot's writes: a pick of Red whose save fails
+// stays on the face (Barkpark may hold it), the editor's line says it may not have been saved and to
+// reload to see what was kept, with Try again; with the writes working again, Try again saves Red,
+// takes the line away and gives the focus to the pressed shape (chat/look-again.ts). Before, the face
+// went back to Blue and the line said "The new look was not saved, so the old one is back", with no
+// next step.
 const BLUE = 'rgb(24, 132, 252)';
 
-export async function avatarSave({ check, precondition, ev, open, base, until, wait, click, writes, id, name }) {
+export async function avatarSave({ check, precondition, ev, open, base, until, wait, click, writes, id, name, stub }) {
   const key = `barkbot.bot.${id}`;
   const looksWrites = () => writes().filter((w) => w.key === key && w.method === 'PATCH' && w.body?.op === 'set' && ['shape', 'colour'].includes(w.body?.field));
   const face = () => ev(() => { const e = document.querySelector('button[aria-label="Edit Bot avatar"]'); if (!e) return null; const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
@@ -45,5 +51,23 @@ export async function avatarSave({ check, precondition, ev, open, base, until, w
   await toggle();
   const reloaded = await editor();
   check('a reload opens the editor on Blue', reloaded.open && reloaded.colour === 'Blue character color' && (await avatarFill()) === BLUE, reloaded);
+  if (!stub) return void (await toggle());
+
+  const line = () => ev(() => { const p = document.querySelector('.avatar-editor .avatar-failed'); return p ? { text: p.firstChild?.textContent ?? '', again: !!p.querySelector('button.look-again'), busy: p.querySelector('button.look-again')?.getAttribute('aria-disabled') ?? null } : null; });
+  precondition('control: before a save fails the editor shows no failure line', (await line()) === null, await line());
+  const failFrom = writes().length;
+  stub.fail.set(`PATCH ${key}`, 500);
+  await ev(() => document.querySelector('[aria-label="Red character color"]')?.click());
+  await until(() => writes().slice(failFrom).some((w) => w.key === key && w.failed), 5000, 'the failed colour save').catch(() => {});
+  await wait(400);
+  const failed = { editor: await editor(), fill: await avatarFill(), line: await line() };
+  check("a pick of Red whose save fails stays on the face and the editor says '“Red…” may not have been saved; reload to see what was kept' with Try again",
+    failed.editor.colour === 'Red character color' && failed.fill !== BLUE && /^“Red( \w+)?” may not have been saved; reload to see what was kept: /.test(failed.line?.text ?? '') && failed.line?.again === true, failed);
+  stub.fail.delete(`PATCH ${key}`);
+  await ev(() => { const b = document.querySelector('.avatar-editor .avatar-failed button.look-again'); b?.focus(); b?.click(); });
+  await until(() => stub.prefs.get(key)?.colour === 'Red', 5000, 'the Try again save').catch(() => {});
+  await wait(400);
+  const again = { line: await line(), kept: stub.prefs.get(key)?.colour ?? null, focus: await ev(() => document.activeElement?.matches('.avatar-editor .shape-btn[aria-pressed=true]') ?? false) };
+  check('Try again saves Red, takes the line away and gives the focus to the pressed shape', again.line === null && again.kept === 'Red' && again.focus, again);
   await toggle();
 }
