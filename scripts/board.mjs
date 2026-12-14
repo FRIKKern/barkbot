@@ -1,6 +1,7 @@
 // Snapshot the Barkpark board into parity/board.json, so the pictures and CI
 // need no Barkpark token. Reads the BarkBot goal's children through `bp`.
-// Slice tasks are matched by title: "BarkBot S<n> ...".
+// Slice tasks are matched by title: "BarkBot S<n> ...". `read` is the day it was taken (UTC), so a
+// snapshot nobody refreshed shows its age instead of passing for today's board.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { path } from './lib/data.mjs';
@@ -56,7 +57,7 @@ try {
   const temp = mkdtempSync(path('parity', '.board-'));
   try {
     const snapshot = `${temp}/board.json`;
-    writeFileSync(snapshot, JSON.stringify({ goal, slices: sorted }, null, 2) + '\n');
+    writeFileSync(snapshot, JSON.stringify({ goal, read: new Date().toISOString().slice(0, 10), slices: sorted }, null, 2) + '\n');
     renameSync(snapshot, path('parity', 'board.json'));
   } finally {
     rmSync(temp, { recursive: true, force: true });
