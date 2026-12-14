@@ -222,11 +222,17 @@ async function sayingChecks({ check, precondition, ev, wait, until, page, update
       failures.filter((f) => typeof f.mode === 'number' && [401, 403, 404].includes(f.mode)).every((f) => !/Check for updates again/.test(f.status ?? '')), failures.map(({ mode, status }) => ({ mode, status })));
 
     // 4. Settings closed while the check runs: the answer is still said, in the same region.
+    //    Escape waits for "Checking for updates" to be said in the dialog, not only for the held request:
+    //    say() empties the region and says its line two frames later, wherever it is heard then (said.ts),
+    //    so an Escape inside those frames has the start said on the body too, by design
+    //    (update-check.test.mjs). On a slow runner the request was held before the frames had passed.
     await ev(LISTEN, SAID);
     await focusPill();
     route.mode = 'hold';
     await enter();
     await until(() => route.held.length === 1, 10000, 'the held version check').catch(() => {});
+    await until(async () => ((await read()).said ?? []).length >= 1, 5000, 'the start to be said before Escape').catch(() => {});
+    const started = await read();
     await escape();
     await until(async () => !(await read()).open, 5000, 'Settings to close').catch(() => {});
     const closed = await read();
@@ -235,7 +241,7 @@ async function sayingChecks({ check, precondition, ev, wait, until, page, update
     await until(async () => ((await read()).said ?? []).length >= 2, 10000, 'the answer after Settings closed').catch(() => {});
     const late = await read();
     check('Settings closed with Escape while a check runs: its answer is still said, once, in the live region on the body',
-      !closed.open && late.bodyRegion?.body === true && late.bodyRegion.inDialog === false && late.bodyRegion.count === 1 && !late.bodyRegion.inert && JSON.stringify(late.said) === JSON.stringify([CHECKING, UP]) && JSON.stringify(late.where) === JSON.stringify(['dialog', 'body']), { closed, late });
+      !closed.open && late.bodyRegion?.body === true && late.bodyRegion.inDialog === false && late.bodyRegion.count === 1 && !late.bodyRegion.inert && JSON.stringify(late.said) === JSON.stringify([CHECKING, UP]) && JSON.stringify(late.where) === JSON.stringify(['dialog', 'body']), { started, closed, late });
 
     // 5. 390 px wide, dark and light: the longest line (403) wraps inside the dialog and the window, the
     //    button stays in reach; its text 4.5:1 or more and the focus ring 3:1 or more on what is behind them.

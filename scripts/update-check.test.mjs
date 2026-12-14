@@ -178,3 +178,39 @@ test('with a modal dialog open, each message is said in a region inside it and n
   assert.deepEqual(dom.lines.slice(2), [{ in: 'body', text: 'Checking for updates' }, { in: 'body', text: "You're up to date" }]);
   assert.equal(dom.lines.length, 4, 'no message said twice');
 });
+
+// The behaviour rule "Settings closed with Escape while a check runs" went red on main (run 49364374633) with the start
+// said on the body: its Escape came while say() still waited for its two frames. Here the frames only pass when the test
+// lets them, so both orders are fixed: Escape after the start was said in the dialog (what that rule now waits for),
+// and Escape inside the frames (what the slow runner did), where the start is said on the body, once, by design.
+test('Escape while a check runs: where the start is said hangs only on whether its frames passed before the dialog closed', async (t) => {
+  const run = async (closeInsideFrames) => {
+    const dom = standInDocument();
+    globalThis.document = dom.document;
+    const frames = [];
+    globalThis.requestAnimationFrame = (f) => { frames.push(f); };
+    const asked = async () => { while (!frames.length) await new Promise((ok) => setImmediate(ok)); };
+    const pass = async () => { for (let i = 0; i < 2; i++) { await asked(); frames.shift()(); } };
+    const dialog = dom.el('dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dom.body.append(dialog);
+    sayReady();
+
+    const start = say('Checking for updates');
+    await asked(); // say() has emptied the dialog's region and waits for its first frame
+    if (closeInsideFrames) dialog.remove();
+    await pass();
+    await start;
+    if (!closeInsideFrames) dialog.remove();
+    const answer = say("You're up to date");
+    await pass();
+    await answer;
+    return dom.lines;
+  };
+  t.after(() => { delete globalThis.document; delete globalThis.requestAnimationFrame; });
+
+  assert.deepEqual(await run(false), [{ in: 'dialog', text: 'Checking for updates' }, { in: 'body', text: "You're up to date" }],
+    'Escape once the start was said: the start in the dialog, the answer on the body');
+  assert.deepEqual(await run(true), [{ in: 'body', text: 'Checking for updates' }, { in: 'body', text: "You're up to date" }],
+    'Escape inside the frames: both on the body, each once (what run 49364374633 read)');
+});
