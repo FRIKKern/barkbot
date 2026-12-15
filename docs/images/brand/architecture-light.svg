@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="760" height="340" viewBox="0 0 760 340" role="img" aria-labelledby="title" aria-describedby="description">
   <title id="title">How a BarkBot slice ships</title>
-  <desc id="description">We observe Grok Bot, the oracle, to capture screen states in fixtures/ and turn order and timing in traces/. BarkBot builds one slice from those captures. Each message goes through /v1/chat to the Barkpark chat host, which runs claude -p on the bot's computer. Gates measure the result against the oracle. Someone other than the builder signs off on the journey and names the commit.</desc>
+  <desc id="description">We observe Grok Bot, the oracle, to capture screen states in fixtures/ and turn order and timing in traces/. BarkBot builds one slice from those captures. Each message goes through /v1/chat to the Barkpark chat host, which passes it to the agent on the bot's computer. Gates measure the result against the oracle. Someone other than the builder signs off on the journey and names the commit.</desc>
   <style>
     text { fill: #1c1917; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
     .paper { fill: #faf8f4; stroke: #d8d0c5; }
@@ -37,7 +37,7 @@
     <text class="label" x="280" y="185">Barkpark chat host</text>
     <text class="detail" x="280" y="206">Picks up the turn</text>
     <path class="arrow" d="M476 179h32m-5-5 5 5-5 5"/>
-    <text class="label code" x="528" y="185">claude -p</text>
+    <text class="label" x="528" y="185">Agent</text>
     <text class="detail" x="528" y="206">Runs on the bot's computer</text>
   </g>
 
