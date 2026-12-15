@@ -8,7 +8,7 @@ import { path, read, readJSON, readState, items, journeys, slices } from './lib/
 import { roadmapSvg } from './generate-roadmap.mjs';
 import { journeysSvg, parityMd } from './generate-parity.mjs';
 import { oracleHeroSvg } from './generate-oracle-hero.mjs';
-import { heroSvgs, FILES as HERO } from './generate-hero.mjs';
+import { checkReadme } from './check-readme.mjs';
 import { controls, claims, unscoredBoxes } from './lib/controls.mjs';
 import { boxCases, boxElements } from './lib/box-cases.mjs';
 import { turnTraces } from './lib/turn-traces.mjs';
@@ -45,23 +45,23 @@ for (const [f, cap] of Object.entries(CAPS)) {
   if (n > cap) fail(`${f}: ${n} lines, cap ${cap}`);
 }
 
-// The README uses raw HTML pictures, so the Markdown link rule cannot see their SVGs.
+// The README also has HTML pictures, linked diagrams and a generated hero.
 {
   try {
-    const { count, failures } = JSON.parse(execFileSync('python3', [path('scripts', 'readme-brand.py'), path('README.md')], {
-      encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10000,
-    }));
+    const { count, widths, links, failures } = checkReadme();
+    rule('README local references', links);
     rule('README brand SVGs', count);
+    rule('hero widths measured', widths);
     failures.forEach((problem) => fail(`README.md: ${problem}`));
   } catch (e) {
-    fail(`README.md: could not check the brand SVGs with Python 3 (${e.code ?? 'invalid checker output'})`);
+    fail(`README.md: could not run the README checks (${e.code ?? e.message})`);
   }
 }
 
 // 2. Local links in tracked Markdown resolve.
 const tracked = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: path(), encoding: 'utf8' })
   .split('\0').filter((f) => f && existsSync(path(f)));
-for (const f of tracked.filter((t) => t.endsWith('.md'))) {
+for (const f of tracked.filter((t) => t.endsWith('.md') && t !== 'README.md')) {
   for (const m of read(f).matchAll(/\]\(([^)\s#]+)(#[^)]*)?\)/g)) {
     const target = m[1];
     if (/^[a-z]+:/i.test(target)) continue;
@@ -96,14 +96,8 @@ for (const j of jIds) {
 }
 
 // 4. Generated files match their sources.
-const hero = heroSvgs();
-rule('hero widths measured', hero.need.length);
-if (hero.missing.length) fail(`scripts/hero/text-widths.json lacks ${hero.missing.length} of the hero's strings: run node scripts/hero/measure-text.mjs`);
 const gen = [
   ['docs/images/oracle-hero.svg', oracleHeroSvg()],
-  [HERO.light, hero.light],
-  [HERO.dark, hero.dark],
-  [HERO.auto, hero.auto],
   ['docs/images/roadmap.svg', roadmapSvg()],
   ['docs/images/journeys.svg', journeysSvg()],
   ['docs/PARITY.md', parityMd()],
