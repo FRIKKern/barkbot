@@ -542,6 +542,7 @@ export const sendMessage = createServerFn({method: 'POST'})
       }
     } catch (e) {
       if (!(e instanceof BarkparkError) || !refusedBeforeSending(e)) return {unsure: e instanceof Error ? e.message : String(e), again: key && !signal.aborted && !ownFiveHundred(e) ? 'safe' : 'look', key}
+      if (e.status === 503 && e.code === 'runtime_unavailable') return {failed: `This message was not sent (${e.message}). Send it again when the computer is reachable.`}
       if (e.status === 422 && e.code === 'host_cannot_receive_attachments') return {refused: 'host_cannot_receive_attachments'}
       // chat_unsupported is Barkpark's shared code (a revoked host, a provider not ready, …): it is
       // the folder only when this conversation asked for one; otherwise it goes on as any failure.
