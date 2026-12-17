@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { path } from './lib/data.mjs';
 
@@ -71,13 +71,13 @@ test('build-check names the missing pnpm executable', (t) => {
 // Both generators look for --check alone: a typo (--chek) or an extra word used to fall through to a write, exit 0,
 // over the SVGs npm run check compares (transcript-scenes.mjs had the same hole, #700).
 for (const [script, outputs] of [
-  ['generate-marks.mjs', ['docs/images/brand/marks-light.svg', 'docs/images/brand/marks-dark.svg']],
+  ['generate-marks.mjs', ['docs/images/brand/marks-light.svg', 'docs/images/brand/marks-dark.svg', 'favicon.svg', 'app/src/components/mark.ts']],
   ['generate-hero.mjs', ['docs/images/brand/hero-light.svg', 'docs/images/brand/hero-dark.svg', 'docs/images/hero.svg']],
 ]) {
   test(`${script} refuses an argument other than --check and writes nothing`, (t) => {
     const root = checkout(t, ['scripts/lib', 'scripts/marks', 'scripts/hero', `scripts/${script}`, 'docs/images']);
     const sentinel = '<!-- not written by the generator -->\n';
-    for (const file of outputs) writeFileSync(join(root, file), sentinel);
+    for (const file of outputs) { mkdirSync(dirname(join(root, file)), { recursive: true }); writeFileSync(join(root, file), sentinel); }
     for (const args of [['--chek'], ['--checks'], ['--check', '--check'], ['--check', 'extra']]) {
       const result = run(root, script, args);
       assert.equal(result.status, 2, `${args.join(' ')}: ${result.stderr}`);

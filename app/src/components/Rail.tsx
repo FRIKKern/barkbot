@@ -4,6 +4,7 @@ import {useRouter} from '@tanstack/react-router'
 import type {Scene} from './Shell'
 import {Icon} from './Composer'
 import {Face, type Looks} from './parts'
+import {MARK} from './mark'
 import {Preview, Tooltip, useHover} from './tips'
 import {agoWord} from '../chat/when'
 import {RailEdges} from './railEdges'
@@ -112,7 +113,9 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
       <div className="rail-main">
         {main && (
           <Tile id={main.id} shown={shown(main)} label={busy(main.id, `${shown(main)}, Main Bot`)} current={main.id === active} line={scene.previews?.[main.id]} when={scene.previewTimes?.[main.id]} working={working.includes(main.id)} onPick={onPick} onRename={onRename} unread={unread.includes(main.id)} waiting={asking(main.id)} muted={muted.includes(main.id)} hint={hint(0)} stop={main.id === stop}>
-            <span className="face face-main" />
+            <span className="face face-main">
+              <MainMark />
+            </span>
             <span className="badge" role="img" aria-label="Main Bot" />
           </Tile>
         )}
@@ -283,6 +286,19 @@ function Tile({id, shown, label, current, line, when, working, onPick, onRename,
       <Preview box={menu.open ? null : h.box} name={shown} line={line ?? ''} looks={looks} when={when} working={working} waiting={waiting} />
       {menu.menu}
     </>
+  )
+}
+
+// The Main Bot's face is BarkBot's own mark (0001), where the oracle draws its mascot (0005: never its art, a
+// stand-in of the same size): the still Linjetegning Labrador (mark.ts, from scripts/marks/), 16 stitches of 2 px
+// on whole pixels in the 34 px face. Its line is the bot colour mixed with the theme's ink, as in the README flock.
+function MainMark() {
+  return (
+    <svg className="mark" width={34} height={34} viewBox="-1 -1 34 34" shapeRendering="crispEdges" aria-hidden="true">
+      <path d={MARK.fill} style={{fill: `color-mix(in srgb, ${MARK.colour} 22%, transparent)`}} />
+      <path d={MARK.line} style={{fill: `color-mix(in srgb, ${MARK.colour} 72%, var(--ink))`}} />
+      <path d={MARK.ink} style={{fill: 'var(--ink-90)'}} />
+    </svg>
   )
 }
 
