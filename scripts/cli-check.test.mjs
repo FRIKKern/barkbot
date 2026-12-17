@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { path } from './lib/data.mjs';
 
 function checkout(t, entries) {
-  const root = mkdtempSync(join(tmpdir(), 'barkbot cli '));
+  // realpath: macOS TMPDIR (/var/folders) is a symlink to /private/var; import.meta.url resolves it, argv[1] does not.
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'barkbot cli ')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const entry of entries) cpSync(path(entry), join(root, entry), { recursive: true });
   return root;
