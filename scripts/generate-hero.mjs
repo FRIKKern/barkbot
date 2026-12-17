@@ -695,7 +695,13 @@ export function checkHero() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  if (process.argv.includes('--check')) {
+  // Only --check, or nothing: anything else (a typo like --chek) used to fall through to a write.
+  const args = process.argv.slice(2);
+  if (args.length > 1 || (args.length === 1 && args[0] !== '--check')) {
+    console.error(`usage: node scripts/generate-hero.mjs [--check] (got ${args.join(' ')})`);
+    process.exit(2);
+  }
+  if (args[0] === '--check') {
     const { failures } = checkHero();
     if (failures.length) { console.error(failures.join('\n')); process.exitCode = 1; }
     else console.log('hero: light, dark and auto match scripts/generate-hero.mjs');
