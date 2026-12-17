@@ -2936,8 +2936,18 @@ else {
     const errLine = () => ev(() => document.querySelector('.chat-error')?.textContent ?? null);
     const SF = '00000000-0000-4000-8000-0000000000d7';
     stub.fleet = null; stub.rows = []; freshStore(); stub.sessions = [session(SF)]; stub.failShow.clear();
+    const screen = () => ev(() => ({
+      state: document.querySelector('.computer-state')?.textContent,
+      retry: !!document.querySelector('.chat-error .chat-retry'),
+      mine: [...document.querySelectorAll('.transcript .bubble-user .bubble-text')].map((b) => b.textContent),
+    }));
+    stub.hosts = host(false);
     stub.opened = []; await open(`${base}/`);
     await until(() => stub.opened.includes(SF), 15000, "the Main Bot's conversation to open").catch(() => {}); await wait(800);
+    const offline = { ...await screen(), line: await errLine() };
+    precondition('the enrolled computer is off and its conversation is open', stub.opened.includes(SF) && offline.state === 'Unreachable' && /unreachable/.test(offline.line ?? ''), offline);
+    check('only accepted messages are said to wait for the computer', /Only accepted messages wait/.test(offline.line ?? ''), offline);
+    const k0 = stub.keyed.length;
     // A conversation that is open: Barkpark refuses the send before it goes (503 runtime_unavailable).
     let f0 = stub.failedSends.length, s0 = stub.sent.length;
     stub.failSend = true; await typeSend('keep these words');
@@ -2945,6 +2955,21 @@ else {
     const kept1 = { prompt: await promptText(), line: await errLine(), refused: await refusedLine(), sent: stub.sent.slice(s0).length };
     stub.failSend = false;
     check('a send that Barkpark refuses, in an open conversation: the words stay in the box and one plain line says why, never that it may have been sent; nothing is sent', kept1.prompt === 'keep these words' && /could not take it/.test(kept1.line ?? '') && kept1.refused === null && kept1.sent === 0 && !/may have been sent/.test(`${kept1.line} ${kept1.refused}`), kept1);
+    stub.hosts = host(true);
+    await until(async () => (await screen()).state === 'Asleep', 10000, 'the same computer to come back');
+    const reads = stub.hostReads;
+    await until(() => stub.hostReads > reads, 10000, 'one more computer status read'); await wait(300);
+    const back = { ...await screen(), prompt: await promptText(), line: await errLine(), posts: stub.keyed.length - k0, sent: stub.sent.length - s0 };
+    check('the computer comes back without resending a refused draft or offering to repeat a previous turn',
+      back.state === 'Asleep' && back.prompt === 'keep these words' && back.line === kept1.line && /was not sent.*Send it again when the computer is reachable/.test(back.line ?? '') &&
+      !back.retry && !back.mine.length && back.posts === 1 && back.sent === 0 && stub.failedSends.length === f0 + 1, back);
+    await ev(() => document.querySelector('.prompt').focus()); await key('Enter');
+    await until(async () => (await screen()).mine.length === 1, 8000, 'the retained words to land'); await wait(500);
+    const resumed = { ...await screen(), prompt: await promptText(), line: await errLine(), refused: await refusedLine(), posts: stub.keyed.slice(k0), sent: stub.sent.slice(s0) };
+    check('one Enter on the retained draft sends it once to the original conversation and clears the line',
+      resumed.posts.length === 2 && resumed.posts.every((p) => p.to === SF && p.content === 'keep these words') &&
+      resumed.sent.length === 1 && resumed.sent[0].content === 'keep these words' && resumed.mine.length === 1 && resumed.mine[0] === 'keep these words' &&
+      resumed.prompt === '' && resumed.line === null && resumed.refused === null, resumed);
     await clearPrompt(); s0 = stub.sent.length; await typeSend('now it goes');
     await until(() => stub.sent.length > s0, 8000, 'the next send').catch(() => {}); await wait(500);
     const went = { prompt: await promptText(), sent: stub.sent.slice(s0).map((m) => m.content) };

@@ -759,7 +759,7 @@ function Home({chat, previews, previewTimes, state, working, waitingBots, unread
   ), [newer])
   const openLast = [...convo.bubbles].reverse().find((b) => plainLine(b.text))
   const openLine = plainLine(openLast?.text ?? '')
-  const offline = chat.host && !online ? `${name}'s computer is unreachable. Messages wait until it is back. Start it with: npm run host` : null
+  const offline = chat.host && !online ? `${name}'s computer is unreachable. Only accepted messages wait until it is back. Start it with: npm run host` : null
   // While a pick loads, this page still holds the bot it is leaving, but the panel already names the
   // picked one: say nothing about a computer until the picked bot's own page knows its own.
   // While the open bot's turn runs (the fleet stream says working) the card reads Working; while it
