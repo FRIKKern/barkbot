@@ -114,7 +114,13 @@ ${body}</svg>
 `;
 }
 
-const check = process.argv.includes('--check');
+// Only --check, or nothing: anything else (a typo like --chek) used to fall through to a write.
+const args = process.argv.slice(2);
+if (args.length > 1 || (args.length === 1 && args[0] !== '--check')) {
+  console.error(`usage: node scripts/generate-marks.mjs [--check] (got ${args.join(' ')})`);
+  process.exit(2);
+}
+const check = args[0] === '--check';
 let stale = 0;
 for (const theme of Object.keys(THEMES)) {
   const file = path('docs', 'images', 'brand', `marks-${theme}.svg`), out = svg(theme);
