@@ -11,6 +11,7 @@ import { beforeSend, sidOf } from './lib/host-guard.mjs';
 import { esc, mark } from './lib/svg.mjs';
 import { bubbles, transcriptCases } from './lib/transcript.mjs';
 import { judged } from './lib/versions.mjs';
+import { NO_BROWSER_MARKERS } from './lib/no-browser.mjs';
 import { connect, mainPage, targets } from './oracle/cdp.mjs';
 import { collect } from './oracle/collect.mjs';
 
@@ -290,30 +291,43 @@ test('board CLI refuses malformed or duplicate data and replaces a valid snapsho
   assert.deepEqual(readdirSync(join(dir, 'parity')), ['board.json']);
 });
 
+// The gate CLIs run with no way to start anything: every child process, server, fetch and WebSocket throws or
+// answers 503. So the no-browser markers (scripts/lib/no-browser.mjs) read as absent here, and these tests judge the
+// gate's own order on every machine, the marked Studio too; no-browser.test.mjs judges the refusal itself.
 const gatePreload = `data:text/javascript,${encodeURIComponent(`
   import child from 'node:child_process';
+  import fs from 'node:fs';
   import net from 'node:net';
   import { syncBuiltinESMExports } from 'node:module';
-  child.spawn = () => { throw new Error('unexpected child process'); };
+  for (const name of ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork']) {
+    child[name] = () => { throw new Error('unexpected child process'); };
+  }
   net.createServer = () => { throw new Error('unexpected server'); };
+  const markers = new Set(${JSON.stringify(NO_BROWSER_MARKERS)});
+  const existsSync = fs.existsSync;
+  fs.existsSync = (p) => !markers.has(String(p)) && existsSync(p);
   syncBuiltinESMExports();
   globalThis.fetch = async () => new Response(null, { status: 503 });
   globalThis.WebSocket = class { constructor() { throw new Error('unexpected WebSocket'); } };
 `)}`;
-function gate(file, ...args) {
-  return spawnSync(process.execPath, ['--import', gatePreload, source(file), ...args], { encoding: 'utf8', timeout: 5000 });
+// A private cache: Gate A makes .cache/gate-chrome-<port> and deletes it on exit, so a run against the repo's
+// .cache would take a real profile on that port with it (and race no-browser.test.mjs).
+function gate(t, file, ...args) {
+  return spawnSync(process.execPath, ['--import', gatePreload, source(file), ...args], {
+    env: { ...process.env, BARKBOT_TEST_CACHE_DIR: workspace(t) }, encoding: 'utf8', timeout: 5000,
+  });
 }
 
-test('both gate CLIs reject --ci with --accept before creating any process or server', () => {
+test('both gate CLIs reject --ci with --accept before creating any process or server', (t) => {
   for (const file of ['gate.mjs', 'gate-b.mjs']) {
-    const result = gate(file, '--ci', '--accept');
+    const result = gate(t, file, '--ci', '--accept');
     assert.equal(result.status, 2, result.stderr);
     assert.match(result.stderr, /--accept requires a recording run without --ci/);
   }
 });
 
-test('Gate A reports a scene server failure before trying to launch Chrome', () => {
-  const result = gate('gate.mjs', '--ci', '--url', 'http://fixture.invalid', '--port', '3170', '--chrome-port', '9222', '--only', 'oracle-main-1280');
+test('Gate A reports a scene server failure before trying to launch Chrome', (t) => {
+  const result = gate(t, 'gate.mjs', '--ci', '--url', 'http://fixture.invalid', '--port', '3170', '--chrome-port', '9222', '--only', 'oracle-main-1280');
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stderr, /Gate A: \/gate\/oracle-main-1280 returned HTTP 503/);
 });

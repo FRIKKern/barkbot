@@ -19,9 +19,7 @@ export const ALSO = ['scripts/host-enroll-check.mjs', 'scripts/behaviour-deadlin
 
 // Named *.test.mjs but left out of check, each with why. A file here that no longer exists fails the run, so the
 // list cannot go stale. Taking a file off this list puts it in check.
-export const SKIP = {
-  'scripts/lib-oracle-vm.test.mjs': 'was never on the check line (#960 added it without wiring it in); kept out so this runner changes no set',
-};
+export const SKIP = {};
 
 const IGNORED_DIRS = new Set(['node_modules', '.git', '.cache']);
 function* walk(dir) {
