@@ -1249,6 +1249,29 @@ test('chat mutation handlers distinguish malformed acknowledgments, proxy refusa
   assert.equal((await uploadAttachment(upload)).id, 'file');
 });
 
+test('a send refused with 503 runtime_unavailable says it was not sent and to send it again; other 503s keep their meaning', async (t) => {
+  let response;
+  let posts = 0;
+  chatMutationUpstream(t, (path, {method}) => {
+    assert.equal(path, `/v1/chat/sessions/${SESSION}/messages`);
+    assert.equal(method, 'POST');
+    posts++;
+    return response();
+  });
+  await knownSession();
+  const message = {data: {id: SESSION, content: 'keep these words', key: 'test-key'}};
+  response = () => Response.json({error: {code: 'runtime_unavailable', message: 'the computer is offline'}}, {status: 503});
+  assert.deepEqual(await sendMessage(message), {failed: 'This message was not sent (the computer is offline). Send it again when the computer is reachable.'});
+  assert.equal(posts, 1, 'a sure refusal is not sent again on its own');
+  // Control: runtime_capacity is a sure no too, but says nothing about the computer coming back.
+  response = () => refuse(503, 'runtime_capacity');
+  assert.deepEqual(await sendMessage(message), {failed: 'runtime_capacity'});
+  // Control: storage_unavailable may come after the turn went, so it stays unsure, never a sure no.
+  response = () => refuse(503, 'storage_unavailable');
+  assert.deepEqual(await sendMessage(message), {unsure: 'storage_unavailable', again: 'look', key: 'test-key'});
+  assert.equal(posts, 3);
+});
+
 test('an upload deadline uses the existing composer refusal for the file', async (t) => {
   const deadline = new AbortController();
   const timeout = AbortSignal.timeout;
