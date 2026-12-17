@@ -151,3 +151,19 @@ test('every launcher calls the guard', () => {
   assert.deepEqual(bare, [], 'these start a browser without the no-browser guard (scripts/lib/no-browser.mjs)');
   assert.ok(found.includes('scripts/behaviour.mjs'), 'the fence read no launcher: it reads the wrong folders');
 });
+
+// Check the routing itself. A marked machine would refuse only after the job reached it.
+for (const [workflow, job] of [['gate-fast', 'behaviour'], ['gate', 'gate-a']]) {
+  test(`${workflow}.yml: ${job} runs on hosted macOS`, () => {
+    const lines = readFileSync(path('.github', 'workflows', workflow + '.yml'), 'utf8').split(/\r?\n/);
+    const start = lines.indexOf(`  ${job}:`);
+    assert.notEqual(start, -1, `missing job ${job}`);
+    const runners = [];
+    for (const line of lines.slice(start + 1)) {
+      if (/^ {0,2}[^ #]/.test(line)) break;
+      if (/^    runs-on:/.test(line)) runners.push(line);
+    }
+    assert.equal(runners.length, 1, `expected one runs-on in ${job}`);
+    assert.match(runners[0], /^    runs-on:\s+(['"]?)macos-(?:\d+|latest)\1\s*(?:#.*)?$/);
+  });
+}
