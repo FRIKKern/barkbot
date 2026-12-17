@@ -20,7 +20,7 @@ the app       ─► app/ (TanStack Start); /gate/<state> is Gate A's stage
 2. An unread item is captured on the oracle first (O1), then built.
 3. Work in a worktree. The main checkout stays on `main`.
 4. Name the item in the commit: `T3: working line with the bot's mark`.
-5. `npm run check` before every commit; `npm run gate` after any change in `app/`; `npm run land` to land a branch. A change to what the app does adds or names a rule in `scripts/behaviour.mjs` or `scripts/lib/` (`npm run behaviour`) that fails before it and passes after (call a new rule file as `if (want('<its file>')) await retry(() => fn(…))`, so gate-fast can run it alone and a flake is retried once); tsc alone holds no behaviour. Long runs: [BarkBot 24h Run](https://guerrilla.barkpark.cloud/papers/barkbot-24h-run).
+5. Run `npm run check` before every commit and `npm run gate` after any change in `app/`. For changed behaviour, add or name a rule in `scripts/behaviour.mjs` or `scripts/lib/` that fails before and passes after (`npm run behaviour`). Types alone are insufficient. [Land](CONTRIBUTING.md#commands) with `npm run land` only after approval. Long runs: [BarkBot 24h Run](https://guerrilla.barkpark.cloud/papers/barkbot-24h-run).
 6. Set the item in `parity/items/<id>.json` with gate and evidence, then `npm run docs`.
 7. Evidence (clips, screenshots) goes on the task, never in git.
 
@@ -33,4 +33,5 @@ the app       ─► app/ (TanStack Start); /gate/<state> is Gate A's stage
 - **Black box only** (O2). Watch Grok Bot; never copy its code, art or font files.
 - **Never press Connect, Approve, Share, Add to Slack or Create a routine on the oracle, and never answer its permission prompts** (O1): they act on the owner's real accounts.
 - **A Barkpark gap is a Barkpark task**, never a workaround here.
-- **No secrets** in prompts, files or output. Ask before pushing.
+- **No browser, screenshot, simulator or window tests on marked machines.** Never bypass the [guard](scripts/lib/no-browser.mjs).
+- **No secrets** in prompts, files or output. Ask before pushing. Main takes merge trains only.
