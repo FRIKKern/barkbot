@@ -45,13 +45,13 @@ Barkpark routes each message to the agent on the bot’s computer. Three gates m
 ## News
 
 <!-- news:start -->
+**Wednesday 16 December.** Two merge trains landed on Wednesday, each carrying one change. The parity plan, the list of what still differs from the app BarkBot is measured against, now counts 18 of 44 items done, 23 partial and 3 open, and names a new top five. Tuesday’s news reached the README the same way. [The full day](docs/news/2026-12-16.md)
+- **Parity plan:** F1, F3 and F9 are done, no parity pull request is still open, and the next five are A1, F5, A2, F4 and Q2. ([#1048](https://github.com/FRIKKern/barkbot/pull/1048), [#1049](https://github.com/FRIKKern/barkbot/pull/1049))
+- **News:** Tuesday’s recap went in through its own train. ([#1046](https://github.com/FRIKKern/barkbot/pull/1046), [#1047](https://github.com/FRIKKern/barkbot/pull/1047))
+
 **Tuesday 15 December.** Four merges carried two changes, each through its own merge train. The README now describes how the agent runs and links the steps for signing off Talk, and a new check in CI covers its links, milestone count and all three animated pictures. Monday’s news reached the README the same way. [The full day](docs/news/2026-12-15.md)
 - **README:** A new check flagged eight places in the old README. The fixed README passes with 34 local links, 12 brand pictures and 136 measured strings. ([#1042](https://github.com/FRIKKern/barkbot/pull/1042), [#1043](https://github.com/FRIKKern/barkbot/pull/1043))
 - **News:** Monday’s recap went in through its own train. ([#1044](https://github.com/FRIKKern/barkbot/pull/1044), [#1045](https://github.com/FRIKKern/barkbot/pull/1045))
-
-**Monday 14 December.** The chat roadmap now gives two counts. Six of eight items are built, and all three sign-off criteria are still open. A test that closes Settings during an update check now waits for the first announcement before pressing Escape. [The full day](docs/news/2026-12-14.md)
-- **Chat:** The board lists the live conversation, local checks and independent review still needed. ([#1038](https://github.com/FRIKKern/barkbot/pull/1038))
-- **Screen readers:** The test waits to hear the start in Settings and the result on the page. ([#1040](https://github.com/FRIKKern/barkbot/pull/1040))
 <!-- news:end -->
 
 ## Where things live
