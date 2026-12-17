@@ -310,20 +310,24 @@ const gatePreload = `data:text/javascript,${encodeURIComponent(`
   globalThis.fetch = async () => new Response(null, { status: 503 });
   globalThis.WebSocket = class { constructor() { throw new Error('unexpected WebSocket'); } };
 `)}`;
-function gate(file, ...args) {
-  return spawnSync(process.execPath, ['--import', gatePreload, source(file), ...args], { encoding: 'utf8', timeout: 5000 });
+// A private cache: Gate A makes .cache/gate-chrome-<port> and deletes it on exit, so a run against the repo's
+// .cache would take a real profile on that port with it (and race no-browser.test.mjs).
+function gate(t, file, ...args) {
+  return spawnSync(process.execPath, ['--import', gatePreload, source(file), ...args], {
+    env: { ...process.env, BARKBOT_TEST_CACHE_DIR: workspace(t) }, encoding: 'utf8', timeout: 5000,
+  });
 }
 
-test('both gate CLIs reject --ci with --accept before creating any process or server', () => {
+test('both gate CLIs reject --ci with --accept before creating any process or server', (t) => {
   for (const file of ['gate.mjs', 'gate-b.mjs']) {
-    const result = gate(file, '--ci', '--accept');
+    const result = gate(t, file, '--ci', '--accept');
     assert.equal(result.status, 2, result.stderr);
     assert.match(result.stderr, /--accept requires a recording run without --ci/);
   }
 });
 
-test('Gate A reports a scene server failure before trying to launch Chrome', () => {
-  const result = gate('gate.mjs', '--ci', '--url', 'http://fixture.invalid', '--port', '3170', '--chrome-port', '9222', '--only', 'oracle-main-1280');
+test('Gate A reports a scene server failure before trying to launch Chrome', (t) => {
+  const result = gate(t, 'gate.mjs', '--ci', '--url', 'http://fixture.invalid', '--port', '3170', '--chrome-port', '9222', '--only', 'oracle-main-1280');
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stderr, /Gate A: \/gate\/oracle-main-1280 returned HTTP 503/);
 });
