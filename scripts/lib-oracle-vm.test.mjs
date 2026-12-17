@@ -11,6 +11,7 @@ import { beforeSend, sidOf } from './lib/host-guard.mjs';
 import { esc, mark } from './lib/svg.mjs';
 import { bubbles, transcriptCases } from './lib/transcript.mjs';
 import { judged } from './lib/versions.mjs';
+import { NO_BROWSER_MARKERS } from './lib/no-browser.mjs';
 import { connect, mainPage, targets } from './oracle/cdp.mjs';
 import { collect } from './oracle/collect.mjs';
 
@@ -290,12 +291,21 @@ test('board CLI refuses malformed or duplicate data and replaces a valid snapsho
   assert.deepEqual(readdirSync(join(dir, 'parity')), ['board.json']);
 });
 
+// The gate CLIs run with no way to start anything: every child process, server, fetch and WebSocket throws or
+// answers 503. So the no-browser markers (scripts/lib/no-browser.mjs) read as absent here, and these tests judge the
+// gate's own order on every machine, the marked Studio too; no-browser.test.mjs judges the refusal itself.
 const gatePreload = `data:text/javascript,${encodeURIComponent(`
   import child from 'node:child_process';
+  import fs from 'node:fs';
   import net from 'node:net';
   import { syncBuiltinESMExports } from 'node:module';
-  child.spawn = () => { throw new Error('unexpected child process'); };
+  for (const name of ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork']) {
+    child[name] = () => { throw new Error('unexpected child process'); };
+  }
   net.createServer = () => { throw new Error('unexpected server'); };
+  const markers = new Set(${JSON.stringify(NO_BROWSER_MARKERS)});
+  const existsSync = fs.existsSync;
+  fs.existsSync = (p) => !markers.has(String(p)) && existsSync(p);
   syncBuiltinESMExports();
   globalThis.fetch = async () => new Response(null, { status: 503 });
   globalThis.WebSocket = class { constructor() { throw new Error('unexpected WebSocket'); } };
