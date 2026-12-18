@@ -1,13 +1,15 @@
 // The messages sent from Prompt, kept in this browser by bot id (oldest first, the 50 newest), so Up
 // and Down in an empty Prompt walk back through them after a reload or a switch of bots. A send that
 // repeats the newest is not added twice. Blocked storage changes nothing: the list is then kept for
-// the page's life only.
+// the page's life only. So is a list storage still reads but would not write (full, or a browser that
+// refuses writes only): the page's own copy, newest send and all, wins until a write is kept again,
+// so a send is never dropped from Up for the older list still in storage.
 const MAX = 50
 const sentKey = (key: string) => `barkbot.sent.${key}`
 const memory = new Map<string, string[]>()
 
 export function sentList(key: string): string[] {
-  if (key) {
+  if (key && !memory.has(key)) {
     try {
       const raw = window.localStorage.getItem(sentKey(key))
       const list: unknown = raw === null ? null : JSON.parse(raw)
@@ -26,5 +28,7 @@ export function addSent(key: string, text: string) {
   if (!key) return
   try {
     window.localStorage.setItem(sentKey(key), JSON.stringify(kept))
+    // Kept: storage holds the newest again, and is read from there (another tab's sends too).
+    memory.delete(key)
   } catch {}
 }
