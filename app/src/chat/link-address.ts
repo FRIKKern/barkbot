@@ -115,3 +115,14 @@ export function unwrapMarks(text: string, marks: RegExp) {
   }
   return text
 }
+
+// A heading's closing run of # is not its words (CommonMark, as the transcript reads it: blocks.ts CLOSING):
+// "## Setup ##" reads "Setup", and "### ###" is an empty heading. It closes only after a space or tab, so
+// "# C#", "# foo#" and an escaped "\###" (hidden by hideEscapes first) keep theirs. Before, the plain words
+// kept the run: the hover preview showed, and voice chat said, "Setup ##". A \r\n line end keeps its \r.
+const HEADING = /^([ \t]{0,3}#{1,6}[ \t]+)([^\n]*?)[ \t]*(\r?)$/gm
+const CLOSING = /(?<![^ \t])#+$/
+
+/** `text` with each heading line's closing run of # (and the space before it) taken off; its opening marks stay. */
+export const dropClosingHashes = (text: string) =>
+  text.replace(HEADING, (_, mark: string, words: string, cr: string) => mark + words.replace(CLOSING, '').trimEnd() + cr)
