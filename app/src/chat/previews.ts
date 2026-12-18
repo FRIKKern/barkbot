@@ -8,8 +8,9 @@ import {linkWords} from './link-address'
 /** A message's words on one line: runs of white space are one space. */
 export const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 
-/** A table's separator line: only | - : and spaces, with at least one | and one -. */
-const TABLE_RULE = /^(?=[^\n]*\|)(?=[^\n]*-)[ \t|:-]+$/
+/** A table's separator line: only | - : and spaces, with at least one | and one -. A \r\n line end
+ *  leaves a \r on the line, so a closing \r is allowed: a Windows-ended table is a table too. */
+const TABLE_RULE = /^(?=[^\n]*\|)(?=[^\n]*-)[ \t|:-]+\r?$/
 
 /** A message's tables as words: each table's separator line dropped and its rows' pipes turned
  *  into spaces (an escaped \| kept as |). A table is a row with a | over a separator line, and
