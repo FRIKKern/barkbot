@@ -7,6 +7,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {answerApproval, answerQuestion, sendMessage, uploadAttachment, type AttachmentRef} from './api'
 import {uploadFailure} from './composer-refusal'
+import {firstGraphemes} from './cut'
 import {NOT_OWN} from './notOwn'
 import type {ToolUse} from './turns'
 
@@ -48,9 +49,10 @@ const busy = (s: BotState) => s === null || s === 'working' || s === 'blocked'
 type Frame = Record<string, any>
 
 // A tool call, said the way the working line says it. Bash carries its own description. One line
-// of plain words, 60 at most, as the turn's summary (status) is: the label never wraps.
+// of plain words, 60 at most, as the turn's summary (status) is: the label never wraps. Cut by
+// graphemes, so an emoji across the 60th is never left as half a pair or a lone letter box.
 export function toolLabel(name: string, input: Frame | undefined): string {
-  return toolWords(name, input).replace(/\s+/g, ' ').trim().slice(0, 60)
+  return firstGraphemes(toolWords(name, input).replace(/\s+/g, ' ').trim(), 60).text
 }
 function toolWords(name: string, input: Frame | undefined): string {
   const file = (p?: string) => (p ? p.split('/').pop() : 'a file')
@@ -626,10 +628,10 @@ export function useConversation(sessionId: string | null, transport: Transport =
           // The bot's own summary of the turn ("Explaining ocean tides"), once a turn, before its
           // first text (Barkpark #26296): the working line says it. Plain words, 60 at most; one
           // that comes after the text has started is ignored, so it never covers "Typing…". Cut by
-          // code points, so an emoji across the 60th never leaves half of itself as a box.
+          // graphemes, so an emoji across the 60th never leaves part of itself as a box.
           const label = ev.native?.label ?? ev.label
           if (typeof label !== 'string' || spoke) return
-          const words = Array.from(label.replace(/\s+/g, ' ').trim()).slice(0, 60).join('').trim()
+          const words = firstGraphemes(label.replace(/\s+/g, ' ').trim(), 60).text.trim()
           if (words) show(words)
           return
         }

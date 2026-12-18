@@ -1,0 +1,75 @@
+// A markdown link's or picture's words, for the plain words of a reply (hover preview and notification,
+// previews.ts plainText; voice chat, speak.ts plainWords). Its (address) reads as the transcript reads one
+// (Transcript.tsx MD_LINK): no white space in it, a balanced (...) inside it is part of it, and a
+// "title" may follow it after a space. So [words](https://en.wikipedia.org/wiki/Foo_(bar)) leaves no ")"
+// behind. An address with an unbalanced ( reads to its first ) as before, but never across white space,
+// so [a](https://x.com/a(b) important) keeps " important)".
+//
+// One scan from left to right, never back: words in [...] hold no [ or ], so a reply of 50,000 "[" takes
+// as long as any other 50,000 characters. Pictures go first, so [![a cat](cat.png)](page) reads "a cat".
+
+const SPACE = /\s/
+
+/** The words of each ![words](address) and then each [words](address) in `text`, in place of the whole mark. */
+export function linkWords(text: string) {
+  return marks(marks(text, true), false)
+}
+
+function marks(text: string, pictures: boolean) {
+  let out = ''
+  let kept = 0
+  // An unbalanced address scanned from before here met white space or the end first, with no ): so does any
+  // address that starts before here. Kept so no stretch is scanned once per "[a](" in it.
+  let noClose = 0
+  for (let i = text.indexOf('['); i !== -1 && i < text.length; i = text.indexOf('[', i)) {
+    const start = pictures ? i - 1 : i
+    if (pictures && text[start] !== '!') {
+      i++
+      continue
+    }
+    let end = i + 1
+    while (end < text.length && text[end] !== ']' && text[end] !== '[') end++
+    if (text[end] !== ']' || (!pictures && end === i + 1) || text[end + 1] !== '(') {
+      i = end
+      continue
+    }
+    const open = end + 1
+    let after = balanced(text, open)
+    if (after === -1 && open + 1 >= noClose) {
+      let j = open + 1
+      while (j < text.length && text[j] !== ')' && !SPACE.test(text[j])) j++
+      if (text[j] === ')') after = j + 1
+      else noClose = j
+    }
+    if (after === -1) {
+      i = end
+      continue
+    }
+    out += text.slice(kept, start) + text.slice(i + 1, end)
+    kept = i = after
+  }
+  return out + text.slice(kept)
+}
+
+/** The end (just past its ")") of the address opening at text[open] with balanced (...) and maybe a "title"; -1 if it is not one. */
+function balanced(text: string, open: number) {
+  let j = open + 1
+  while (j < text.length) {
+    const c = text[j]
+    if (c === ')') return j + 1
+    if (c === '(') {
+      j++
+      while (j < text.length && text[j] !== '(' && text[j] !== ')' && !SPACE.test(text[j])) j++
+      if (text[j] !== ')') return -1
+      j++
+    } else if (SPACE.test(c)) {
+      if (j === open + 1) return -1
+      while (text[j] === ' ') j++
+      if (text[j] !== '"') return -1
+      j++
+      while (j < text.length && text[j] !== '"' && text[j] !== '\n') j++
+      return text[j] === '"' && text[j + 1] === ')' ? j + 2 : -1
+    } else j++
+  }
+  return -1
+}
