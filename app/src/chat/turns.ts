@@ -3,6 +3,7 @@
 // whole turn took (Looking, tools, then the answer minutes later counts to the answer), and the tools
 // the bot used for it while this page was open (the working line's tool calls; a stored row does not keep them).
 import {appOf, type Bubble} from './useConversation'
+import {firstGraphemes} from './cut'
 import {clockOf, dayWord} from './when'
 
 /** A tool call heard on the live stream: its tool's name and the person's message it answered. */
@@ -90,12 +91,13 @@ export function turns(bubbles: Bubble[], tools: ToolUse[] = [], now = new Date()
     let seen = said.get(b)
     if (seen?.day !== day) {
       const d = new Date(t)
-      // Cut by code points, so an emoji at the edge stays whole (a UTF-16 cut leaves half a pair).
-      const words = [...b.text.replace(/\s+/g, ' ').trim()]
+      // Cut by graphemes, so an emoji at the edge stays whole: a code point cut split a flag into a
+      // lone letter box and dropped a skin tone, as a UTF-16 cut leaves half a pair.
+      const words = firstGraphemes(b.text.replace(/\s+/g, ' ').trim(), 60)
       seen = {
         day,
         when: `${dayWord(d, now)} ${clockOf(d)}`,
-        words: words.length > 60 ? `${words.slice(0, 60).join('').trimEnd()}…` : words.join('') || (b.images?.length || b.files?.length ? 'Sent attachments' : ''),
+        words: words.cut ? `${words.text.trimEnd()}…` : words.text || (b.images?.length || b.files?.length ? 'Sent attachments' : ''),
       }
       said.set(b, seen)
     }
