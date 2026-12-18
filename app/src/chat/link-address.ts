@@ -3,9 +3,11 @@
 // (Transcript.tsx MD_LINK): no white space in it, a balanced (...) inside it is part of it, and a
 // "title" may follow it after a space. So [words](https://en.wikipedia.org/wiki/Foo_(bar)) leaves no ")"
 // behind. An address with an unbalanced ( reads to its first ) as before, but never across white space,
-// so [a](https://x.com/a(b) important) keeps " important)".
+// so [a](https://x.com/a(b) important) keeps " important)". As in the transcript (its MARK), an address is
+// never empty and the words stay on one line: [the docs]() and [read\nmore](page) are no links there, so
+// here too they keep their brackets and address as written, not their words alone.
 //
-// One scan from left to right, never back: words in [...] hold no [ or ], so a reply of 50,000 "[" takes
+// One scan from left to right, never back: words in [...] hold no [, ] or line break, so a reply of 50,000 "[" takes
 // as long as any other 50,000 characters. Pictures go first, so [![a cat](cat.png)](page) reads "a cat".
 // unwrapMarks, at the end, takes nested emphasis off for both plain words.
 
@@ -29,8 +31,9 @@ function marks(text: string, pictures: boolean) {
       continue
     }
     let end = i + 1
-    while (end < text.length && text[end] !== ']' && text[end] !== '[') end++
-    if (text[end] !== ']' || (!pictures && end === i + 1) || text[end + 1] !== '(') {
+    while (end < text.length && text[end] !== ']' && text[end] !== '[' && text[end] !== '\n') end++
+    // No address, [words](), is no link in the transcript either: its brackets stay, as it shows them.
+    if (text[end] !== ']' || (!pictures && end === i + 1) || text[end + 1] !== '(' || text[end + 2] === ')') {
       i = end
       continue
     }
