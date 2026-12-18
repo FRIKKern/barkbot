@@ -42,9 +42,11 @@ const closes = (mark: string, line: string) => {
   return !!end && end[0] === mark[0] && end.length >= mark.length
 }
 // Paragraphs part at a blank line; a run of "- " or "1. " lines is a list; a code fence keeps its lines.
+// A \r\n (or lone \r) line end is a line end as \n is: split on \n alone, a Windows-ended reply kept a \r
+// on every line, so no line was blank and no list item or quote matched, and the whole reply drew as one paragraph.
 export function blocks(text: string): Block[] {
   const out: Block[] = []
-  const lines = text.split('\n')
+  const lines = text.replace(/\r\n?/g, '\n').split('\n')
   let para: {kind: 'p'; text: string} | null = null
   // The open lists, outermost first, with each one's indent; any line but a list item, a blank one or an item's indented line closes them.
   let open: {indent: number; list: List; add: (l: List) => void}[] = []

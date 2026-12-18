@@ -61,9 +61,9 @@ test('control: plain fences, an unclosed one, one under a list item and struck w
     { kind: 'ol', start: 1, items: [{ text: 'Install:', lists: [{ kind: 'pre', text: 'npm i', lang: 'sh' }] }, { text: 'Run', lists: [] }] },
   ]);
   assert.deepEqual(blocks('~~struck~~ words'), [{ kind: 'p', text: '~~struck~~ words' }]);
-  // Windows line ends close a fence as before.
+  // Windows line ends close a fence as before, and the code keeps no \r (scripts/crlf-reply-blocks.test.mjs).
   assert.deepEqual(blocks('```\r\nx\r\n```\r\nok'), [
-    { kind: 'pre', text: 'x\r' },
+    { kind: 'pre', text: 'x' },
     { kind: 'p', text: 'ok' },
   ]);
 });
