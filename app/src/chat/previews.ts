@@ -21,7 +21,9 @@ function tableWords(markdown: string) {
   const lines = markdown.split('\n')
   let fence: string | null = null
   let inTable = false
-  const cells = (l: string) => l.replace(/\\\|/g, '\u0000').replace(/\|/g, ' ').replace(/\u0000/g, '|')
+  // A <br> in a cell is a line break in the transcript (Transcript.tsx BR): a space here, except inside a `code` span.
+  const breaks = (l: string) => l.split(/(`[^`]*`)/).map((s, k) => (k % 2 ? s : s.replace(/<br\s*\/?>/gi, ' '))).join('')
+  const cells = (l: string) => breaks(l).replace(/\\\|/g, '\u0000').replace(/\|/g, ' ').replace(/\u0000/g, '|')
   const out: string[] = []
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i]
