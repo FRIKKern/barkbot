@@ -1,0 +1,50 @@
+// Share's formatted copy (app/src/chat/share.ts shareHtml) draws a reply's marks as the transcript draws
+// them (components/Transcript.tsx Inline). Before, the words of a bold run and of a link were pasted as
+// typed, marks and all, though the transcript draws them:
+// - "**Run `npm test` first**" pasted bold with the backticks showing, not code.
+// - "**see [the docs](https://example.com/docs)**" pasted the brackets and the address as bold words.
+// - "[`api.ts`](https://example.com/api.ts)" pasted a link whose words showed the backticks.
+// Inside a link's words a link stays text, so no link is pasted inside another (the transcript's inLink).
+// Node only: Transcript.tsx's two patterns are read from its source and blocks.ts is the app's own, so no
+// React, no browser and no installed packages.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import { test } from 'node:test';
+
+const source = new URL('../app/src/', import.meta.url).href;
+// share.ts takes blocks, MARK and MD_LINK from the transcript; the patterns as the transcript has them.
+const tsx = readFileSync(new URL('components/Transcript.tsx', source), 'utf8');
+const patterns = tsx.split('\n').filter((line) => /^export const (MD_LINK|MARK) = /.test(line));
+assert.equal(patterns.length, 2, 'Transcript.tsx exports MD_LINK and MARK on a line each');
+const transcript = `${patterns.join('\n')}\nexport {blocks} from ${JSON.stringify(new URL('components/blocks.ts', source).href)};`;
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier === '../components/Transcript') return next(`data:text/javascript,${encodeURIComponent(transcript)}`, context);
+    // The app's own imports leave out .ts, as vite reads them.
+    if (context.parentURL?.startsWith(source) && specifier.startsWith('.') && !/\.[a-z]+$/.test(specifier)) return next(`${specifier}.ts`, context);
+    return next(specifier, context);
+  },
+});
+
+const { shareHtml } = await import('../app/src/chat/share.ts');
+const reply = (text) => shareHtml([{ key: 'r', role: 'assistant', text }], 'Rex').replace('<p><strong>Rex:</strong></p>', '');
+
+test('a bold run keeps the marks inside it: code and a link', () => {
+  assert.equal(reply('**Run `npm test` first**'), '<p><strong>Run <code>npm test</code> first</strong></p>');
+  assert.equal(reply('**see [the docs](https://example.com/docs)**'), '<p><strong>see <a href="https://example.com/docs">the docs</a></strong></p>');
+});
+
+test("a link's words keep their marks, and a link inside them stays text", () => {
+  assert.equal(reply('[`api.ts`](https://example.com/api.ts)'), '<p><a href="https://example.com/api.ts"><code>api.ts</code></a></p>');
+  assert.equal(reply('[**big** news](https://example.com/n)'), '<p><a href="https://example.com/n"><strong>big</strong> news</a></p>');
+  assert.equal(reply('[see https://example.org/x](https://example.com/y)'), '<p><a href="https://example.com/y">see https://example.org/x</a></p>');
+  assert.equal(reply('[go <https://example.org/x>](https://example.com/y)'), '<p><a href="https://example.com/y">go &lt;https://example.org/x&gt;</a></p>');
+});
+
+test('control: plain marks, a bare link, a picture with no words and escaping read as before', () => {
+  assert.equal(reply('**bold** and *it* and ~~gone~~'), '<p><strong>bold</strong> and <em>it</em> and <del>gone</del></p>');
+  assert.equal(reply('Go to https://example.com/a now.'), '<p>Go to <a href="https://example.com/a">https://example.com/a</a> now.</p>');
+  assert.equal(reply('![](https://example.com/p.png)'), '<p><a href="https://example.com/p.png">image</a></p>');
+  assert.equal(reply('**<script>x</script>**'), '<p><strong>&lt;script&gt;x&lt;/script&gt;</strong></p>');
+});
