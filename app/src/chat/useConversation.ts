@@ -54,8 +54,12 @@ type Frame = Record<string, any>
 export function toolLabel(name: string, input: Frame | undefined): string {
   return firstGraphemes(toolWords(name, input).replace(/\s+/g, ' ').trim(), 60).text
 }
+// The name a tool's path ends in: its last part, a trailing / left out, so app/src/ names "src". Null
+// when there is none: not a string (a tool's input is the model's, any JSON), empty, or only slashes.
+// Before, a file_path that was not a string threw in toolLabel, and an empty one read "write " in an ask.
+const lastPart = (p: unknown): string | null => (typeof p === 'string' ? p.replace(/\/+$/, '').split('/').pop() || null : null)
 function toolWords(name: string, input: Frame | undefined): string {
-  const file = (p?: string) => (p ? p.split('/').pop() : 'a file')
+  const file = (p: unknown) => lastPart(p) ?? 'a file'
   if (typeof input?.description === 'string' && input.description.trim()) return input.description
   switch (name) {
     case 'Read': return `Reading ${file(input?.file_path)}`
@@ -118,8 +122,7 @@ function questionsOf(input: Frame | undefined): Question[] {
 export function askOf(id: string, tool: string, input: Frame | undefined): Ask {
   // NotebookEdit names its file notebook_path and its new text new_source; MultiEdit sends its
   // new text inside each of its edits.
-  const path = tool === 'NotebookEdit' ? input?.notebook_path : input?.file_path
-  const file = typeof path === 'string' ? path.split('/').pop() : null
+  const file = lastPart(tool === 'NotebookEdit' ? input?.notebook_path : input?.file_path)
   const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null)
   const base = {id, answering: null}
   const questions = tool === 'AskUserQuestion' ? questionsOf(input) : []
@@ -139,7 +142,7 @@ export function askOf(id: string, tool: string, input: Frame | undefined): Ask {
     case 'Read': return {...base, what: `read ${file ?? 'a file'}`, detail: inputOf(input)}
     case 'Grep': case 'Glob': return {...base, what: typeof input?.pattern === 'string' && input.pattern.trim() ? `search files for ${input.pattern.trim()}` : 'search files', detail: inputOf(input)}
     case 'LS': {
-      const dir = typeof input?.path === 'string' ? input.path.replace(/\/+$/, '').split('/').pop() : null
+      const dir = lastPart(input?.path)
       return {...base, what: dir ? `list files in ${dir}` : 'list files', detail: inputOf(input)}
     }
     default: return {...base, what: `use ${tool}`, detail: inputOf(input)}
