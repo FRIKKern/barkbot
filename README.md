@@ -45,13 +45,14 @@ Barkpark routes each message to the agent on the bot’s computer. Three gates m
 ## News
 
 <!-- news:start -->
+**Thursday 17 December.** Fourteen merges on Thursday carried seven changes, each through its own merge train. In the app, a message refused because its computer is unreachable now says it was not sent, and the favicon, the tab icon and the Main Bot face all show the line-drawn Labrador mark. Four changes tightened the checks, which now pass 441 tests, among them 19 that nothing had run before. Wednesday’s news reached the README the same way. [The full day](docs/news/2026-12-17.md)
+- **App:** A send Barkpark refuses as runtime_unavailable says it was not sent, and one still mark is the favicon, the tab icon and the Main Bot face. ([#1058](https://github.com/FRIKKern/barkbot/pull/1058), [#1059](https://github.com/FRIKKern/barkbot/pull/1059), [#1060](https://github.com/FRIKKern/barkbot/pull/1060), [#1061](https://github.com/FRIKKern/barkbot/pull/1061))
+- **Checks:** Long-skipped gate and VM tests now run, a mistyped flag no longer rewrites the committed pictures, and browser jobs must stay on hosted macOS. ([#1050](https://github.com/FRIKKern/barkbot/pull/1050), [#1051](https://github.com/FRIKKern/barkbot/pull/1051), [#1054](https://github.com/FRIKKern/barkbot/pull/1054), [#1055](https://github.com/FRIKKern/barkbot/pull/1055), [#1056](https://github.com/FRIKKern/barkbot/pull/1056), [#1057](https://github.com/FRIKKern/barkbot/pull/1057), [#1062](https://github.com/FRIKKern/barkbot/pull/1062), [#1063](https://github.com/FRIKKern/barkbot/pull/1063))
+- **News:** Wednesday’s recap went in through its own train. ([#1052](https://github.com/FRIKKern/barkbot/pull/1052), [#1053](https://github.com/FRIKKern/barkbot/pull/1053))
+
 **Wednesday 16 December.** Two merge trains landed on Wednesday, each carrying one change. The parity plan, the list of what still differs from the app BarkBot is measured against, now counts 18 of 44 items done, 23 partial and 3 open, and names a new top five. Tuesday’s news reached the README the same way. [The full day](docs/news/2026-12-16.md)
 - **Parity plan:** F1, F3 and F9 are done, no parity pull request is still open, and the next five are A1, F5, A2, F4 and Q2. ([#1048](https://github.com/FRIKKern/barkbot/pull/1048), [#1049](https://github.com/FRIKKern/barkbot/pull/1049))
 - **News:** Tuesday’s recap went in through its own train. ([#1046](https://github.com/FRIKKern/barkbot/pull/1046), [#1047](https://github.com/FRIKKern/barkbot/pull/1047))
-
-**Tuesday 15 December.** Four merges carried two changes, each through its own merge train. The README now describes how the agent runs and links the steps for signing off Talk, and a new check in CI covers its links, milestone count and all three animated pictures. Monday’s news reached the README the same way. [The full day](docs/news/2026-12-15.md)
-- **README:** A new check flagged eight places in the old README. The fixed README passes with 34 local links, 12 brand pictures and 136 measured strings. ([#1042](https://github.com/FRIKKern/barkbot/pull/1042), [#1043](https://github.com/FRIKKern/barkbot/pull/1043))
-- **News:** Monday’s recap went in through its own train. ([#1044](https://github.com/FRIKKern/barkbot/pull/1044), [#1045](https://github.com/FRIKKern/barkbot/pull/1045))
 <!-- news:end -->
 
 ## Where things live
