@@ -3,7 +3,7 @@
 import {createServerFn} from '@tanstack/react-start'
 import {bp} from '../server/barkpark'
 import {requireOwnSessionFn} from '../server/own-session'
-import {emphasis, linkWords, unwrapMarks} from './link-address'
+import {emphasis, hideEscapes, linkWords, showEscapes, unwrapMarks} from './link-address'
 
 /** A message's words on one line: runs of white space are one space. */
 export const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
@@ -16,7 +16,9 @@ const TABLE_RULE = /^(?=[^\n]*\|)(?=[^\n]*-)[ \t|:-]+\r?$/
  *  into spaces (an escaped \| kept as |). A table is a row with a | over a separator line, and
  *  the rows with a | after it; lines inside a code fence are left alone. A fence closes as the
  *  transcript and voice chat close one: only on a line of its own with at least as many of the same
- *  mark (``` or ~~~), so a ``` line inside a ~~~ fence, or a ~~~ line inside a ~~~~ one, is code. */
+ *  mark (``` or ~~~), so a ``` line inside a ~~~ fence, or a ~~~ line inside a ~~~~ one, is code.
+ *  The escaped marks of every line outside a fence are hidden (link-address.ts hideEscapes), so a
+ *  \| is no cell's edge and a \* no emphasis; plainText shows them again at its end. */
 function tableWords(markdown: string) {
   const lines = markdown.split('\n')
   let fence: string | null = null
@@ -35,15 +37,16 @@ function tableWords(markdown: string) {
     }
     const open = /^\s{0,3}(`{3,}|~{3,})/.exec(l)?.[1]
     if (open) { fence = open; inTable = false; out.push(l); continue }
-    if (inTable && l.includes('|')) { out.push(cells(l)); continue }
+    const words = hideEscapes(l)
+    if (inTable && words.includes('|')) { out.push(cells(words)); continue }
     inTable = false
-    if (l.includes('|') && !TABLE_RULE.test(l) && i + 1 < lines.length && TABLE_RULE.test(lines[i + 1])) {
-      out.push(cells(l))
+    if (words.includes('|') && !TABLE_RULE.test(l) && i + 1 < lines.length && TABLE_RULE.test(lines[i + 1])) {
+      out.push(cells(words))
       i++
       inTable = true
       continue
     }
-    out.push(l)
+    out.push(words)
   }
   return out.join('\n')
 }
@@ -53,15 +56,15 @@ const LINE_MARKS = emphasis(String.raw`[^\n]*`)
 
 /** A markdown message's plain words, line by line, for a preview or a notification: marks dropped,
  *  a link as its words, a code fence's ``` lines dropped but its code kept, a table as its cells'
- *  words, a task list's [ ] and [x] boxes dropped. */
+ *  words, a task list's [ ] and [x] boxes dropped, an escaped mark (\*) as the mark alone. */
 export function plainText(markdown: string) {
   const unmarked = linkWords(tableWords(markdown).replace(/^\s{0,3}(```|~~~).*$/gm, ''))
     .replace(/`([^`]*)`/g, '$1')
     .replace(/^\s*([-*_]\s*){3,}$/gm, '')
     .replace(/^(\s{0,3}(?:[-*+]|\d+[.)])\s+)\[[ xX]\]\s+/gm, '$1')
     .replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/gm, '')
-  return unwrapMarks(unmarked, LINE_MARKS)
-    .replace(/(^|\W)_(?=\S)([^_\n]*?\S)_(?=\W|$)/g, '$1$2')
+  return showEscapes(unwrapMarks(unmarked, LINE_MARKS)
+    .replace(/(^|\W)_(?=\S)([^_\n]*?\S)_(?=\W|$)/g, '$1$2'))
 }
 
 /** A markdown message's plain words on one line. */
