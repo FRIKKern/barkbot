@@ -7,6 +7,7 @@
 //
 // One scan from left to right, never back: words in [...] hold no [ or ], so a reply of 50,000 "[" takes
 // as long as any other 50,000 characters. Pictures go first, so [![a cat](cat.png)](page) reads "a cat".
+// unwrapMarks, at the end, takes nested emphasis off for both plain words.
 
 const SPACE = /\s/
 
@@ -72,4 +73,19 @@ function balanced(text: string, open: number) {
     } else j++
   }
   return -1
+}
+
+/** How many layers of emphasis unwrapMarks takes off: ~~***words***~~ is three. A cap, so a long run of
+ *  "*" costs a few passes, not one per mark. */
+const LAYERS = 4
+
+/** `text` with each emphasis mark `marks` finds replaced by its words ($2), layer by layer. One replace
+ *  takes off only the outer layer: ***bold italic*** read "*bold italic*", ~~**gone**~~ "**gone**". */
+export function unwrapMarks(text: string, marks: RegExp) {
+  for (let i = 0; i < LAYERS; i++) {
+    const next = text.replace(marks, '$2')
+    if (next === text) break
+    text = next
+  }
+  return text
 }
