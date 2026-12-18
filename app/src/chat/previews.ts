@@ -3,7 +3,7 @@
 import {createServerFn} from '@tanstack/react-start'
 import {bp} from '../server/barkpark'
 import {requireOwnSessionFn} from '../server/own-session'
-import {linkWords, unwrapMarks} from './link-address'
+import {emphasis, linkWords, unwrapMarks} from './link-address'
 
 /** A message's words on one line: runs of white space are one space. */
 export const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
@@ -48,6 +48,9 @@ function tableWords(markdown: string) {
   return out.join('\n')
 }
 
+// Emphasis, as the transcript reads it (link-address.ts emphasis).
+const LINE_MARKS = emphasis(String.raw`[^\n]*`)
+
 /** A markdown message's plain words, line by line, for a preview or a notification: marks dropped,
  *  a link as its words, a code fence's ``` lines dropped but its code kept, a table as its cells'
  *  words, a task list's [ ] and [x] boxes dropped. */
@@ -57,7 +60,7 @@ export function plainText(markdown: string) {
     .replace(/^\s*([-*_]\s*){3,}$/gm, '')
     .replace(/^(\s{0,3}(?:[-*+]|\d+[.)])\s+)\[[ xX]\]\s+/gm, '$1')
     .replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/gm, '')
-  return unwrapMarks(unmarked, /(\*\*|__|\*|~~)(?=\S)([^\n]*?\S)\1/g)
+  return unwrapMarks(unmarked, LINE_MARKS)
     .replace(/(^|\W)_(?=\S)([^_\n]*?\S)_(?=\W|$)/g, '$1$2')
 }
 
