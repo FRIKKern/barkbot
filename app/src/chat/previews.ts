@@ -3,7 +3,7 @@
 import {createServerFn} from '@tanstack/react-start'
 import {bp} from '../server/barkpark'
 import {requireOwnSessionFn} from '../server/own-session'
-import {LINKED, PICTURE} from './link-address'
+import {linkWords} from './link-address'
 
 /** A message's words on one line: runs of white space are one space. */
 export const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
@@ -41,10 +41,7 @@ function tableWords(markdown: string) {
  *  a link as its words, a code fence's ``` lines dropped but its code kept, a table as its cells'
  *  words, a task list's [ ] and [x] boxes dropped. */
 export function plainText(markdown: string) {
-  return tableWords(markdown)
-    .replace(/^\s{0,3}(```|~~~).*$/gm, '')
-    .replace(PICTURE, '$1')
-    .replace(LINKED, '$1')
+  return linkWords(tableWords(markdown).replace(/^\s{0,3}(```|~~~).*$/gm, ''))
     .replace(/`([^`]*)`/g, '$1')
     .replace(/^\s*([-*_]\s*){3,}$/gm, '')
     .replace(/^(\s{0,3}(?:[-*+]|\d+[.)])\s+)\[[ xX]\]\s+/gm, '$1')

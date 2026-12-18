@@ -1,27 +1,28 @@
 // Voice chat reads the bot's replies aloud with the browser's speech synthesis, at the bot's kept
 // speed and in its language, in the picked voice (the Voice chat card). No speechSynthesis: nothing is spoken.
 import {voices} from '../components/overlays/data'
-import {LINKED, PICTURE} from './link-address'
+import {linkWords} from './link-address'
 
 // Read when called, not at load: the API may be missing (an older browser, a server render).
 const api = () => (typeof window === 'undefined' || !window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined' ? null : window.speechSynthesis)
 
 // A ``` fence, or a ~~~ fence at a line's start (as the transcript and the hover preview read one), up to
 // its closing marks or the reply's end. Before, only ``` was a fence: a ~~~python block was read aloud
-// mark by mark ("~python print(1) ~") where a ```python one says "Python code block".
-const FENCE = /```[ \t]*([\w+#-]*)[\s\S]*?(?:```|$)|(?<![^\n])[ \t]{0,3}~~~[ \t]*([\w+#-]*)[\s\S]*?(?:~~~|$)/g
+// mark by mark ("~python print(1) ~") where a ```python one says "Python code block". A ~~~ fence closes
+// only on a line of its own with at least as many ~ (up to three spaces before, spaces after), so a "~~~"
+// inside the code, or a ~~~ line inside a ~~~~ fence, is part of the code.
+const FENCE = /```[ \t]*([\w+#-]*)[\s\S]*?(?:```|$)|(?<![^\n])[ \t]{0,3}(~{3,})[ \t]*([\w+#-]*)[\s\S]*?(?:\n[ \t]{0,3}\2~*[ \t]*(?=\n|$)|$)/g
 
 /** The words a reader hears in a markdown reply: marks dropped, a link as its words, a bare address as "a link to
  *  <site>", code blocks as "code block" (with its language when the fence names a known one: "Python code block"),
  *  a table row as its cells ("Name, Size."), task boxes left out, emoji left out (a speech engine would read each one's long name). */
 export function plainWords(markdown: string) {
-  return markdown
-    .replace(FENCE, (_, ticks?: string, tildes?: string) => `\n${fenceLanguage(ticks ?? tildes ?? '')}code block.\n`)
+  const marked = markdown
+    .replace(FENCE, (_, ticks?: string, _marks?: string, tildes?: string) => `\n${fenceLanguage(ticks ?? tildes ?? '')}code block.\n`)
     .replace(/^[ \t]*\|?[ \t:-]*-[ \t:-]*\|[ \t:|-]*$/gm, '')
     .replace(/^[ \t]*\|(.*)$/gm, (_, row: string) => tableRow(row))
     .replace(/^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[[ xX]\][ \t]+/gm, '$1')
-    .replace(PICTURE, '$1')
-    .replace(LINKED, '$1')
+  return linkWords(marked)
     .replace(/<?\b(?:https?:\/\/|www\.)[^\s<>`]*[^\s<>`.,;:!?)\]'"]>?/gi, (url) => `a link to ${site(url)}`)
     .replace(/`([^`]*)`/g, '$1')
     .replace(/^\s*([-*_]\s*){3,}$/gm, '')

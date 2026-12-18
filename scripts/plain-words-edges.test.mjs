@@ -76,3 +76,44 @@ test('control: ~~strikethrough~~ and a ~~~ inside a line are not fences', () => 
   assert.equal(plainWords('a ~~~ b'), 'a ~~~ b');
   assert.equal(plainWords('```js\nconst a = "~~~"\n```\nok'), 'JavaScript code block.\n\nok');
 });
+
+// Three more, from review. Before:
+// - A ~~~ fence closed on any later ~~~, even inside a line of its code or shorter than the fence it closes,
+//   so the rest of the code was read aloud.
+// - An address with an unbalanced ( read to its first ) across spaces and lines, so
+//   "[a](https://x.com/a(b) important)" dropped " important".
+// - A reply of many "[" with no "]" took time growing with its length squared (50,000 "[" took seconds).
+test('a ~~~ fence closes only on a line of its own with at least as many ~', () => {
+  const inLine = plainWords('~~~sh\necho "~~~" secret\nmore code\n~~~\nDone.');
+  assert.equal(inLine, 'Shell code block.\n\nDone.');
+  const longer = plainWords('~~~~python\nx = 1\n~~~\nsecret = 2\n~~~~\nDone.');
+  assert.equal(longer, 'Python code block.\n\nDone.');
+  // Longer closing marks, spaces after them and up to three before close it too.
+  assert.equal(plainWords('~~~js\nlet a = 1\n  ~~~~~  \nDone.'), 'JavaScript code block.\n\nDone.');
+  // A ~~~~ fence whose only ~~~ line is too short runs to the reply's end.
+  assert.equal(plainWords('Here:\n~~~~\nx\n~~~'), 'Here:\n\ncode block.');
+});
+
+test('an unbalanced address never reads across white space', () => {
+  for (const [reply, words] of [
+    ['[a](https://x.com/a(b) important)', 'a important)'],
+    ['[a](https://x.com/a(b)\nimportant)', 'a\nimportant)'],
+    ['![a](https://x.com/a(b) important)', 'a important)'],
+  ]) {
+    assert.equal(plainText(reply), words, `notification words of ${reply}`);
+    assert.equal(plainWords(reply), words, `speech of ${reply}`);
+  }
+  // No white space: still read to its first ), as before.
+  assert.equal(plainWords('[a](https://x.com/a(b) c'), 'a c');
+});
+
+test('many "[" with no "]", or many half links, take linear time', () => {
+  for (const reply of ['['.repeat(50000), '!['.repeat(25000), '[a]('.repeat(12500), '[a](x'.repeat(10000), '[a](x "'.repeat(7000), '[a](x(b)'.repeat(6000)]) {
+    for (const f of [plainLine, plainText, plainWords]) {
+      const started = performance.now();
+      f(reply);
+      const took = performance.now() - started;
+      assert.ok(took < 100, `${f.name} of ${JSON.stringify(reply.slice(0, 8))}… (${reply.length} characters) took ${took.toFixed(1)} ms`);
+    }
+  }
+});
