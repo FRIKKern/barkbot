@@ -27,13 +27,14 @@ function failure(status: number): Failure {
 }
 
 // A name as an entry of the ZIP: composed (NFC), with no path separator, no `..` and no control
-// character, so every entry unpacks as one file beside the others.
+// character, so every entry unpacks as one file beside the others. A name that is a lone `.` (the
+// folder itself when unpacked, so its file was lost) or nothing at all reads 'file'.
 function entryName(name: string): string {
   const clean = name
     .normalize('NFC')
     .replace(/[\u0000-\u001f\u007f/\\]/g, '-')
     .replace(/\.{2,}/g, '-')
-  return clean || 'file'
+  return clean && clean !== '.' ? clean : 'file'
 }
 
 const sameAs = (name: string) => name.toLowerCase()
