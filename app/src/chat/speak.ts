@@ -27,7 +27,7 @@ export function plainWords(markdown: string) {
     .replace(/^[ \t]*\|?[ \t:-]*-[ \t:-]*\|[ \t:|-]*$/gm, '')
     .replace(/^[ \t]*\|(.*)$/gm, (_, row: string) => tableRow(row))
     .replace(/^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[[ xX]\][ \t]+/gm, '$1')
-  const unmarked = dropClosingHashes(linkWords(marked))
+  const unmarked = linkWords(dropClosingHashes(marked))
     .replace(/<?\b(?:https?:\/\/|www\.)[^\s<>`]*[^\s<>`.,;:!?)\]'"]>?/gi, (url) => `a link to ${site(url)}`)
     .replace(/`([^`]*)`/g, '$1')
     .replace(/^\s*([-*_]\s*){3,}$/gm, '')
