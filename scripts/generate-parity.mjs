@@ -70,6 +70,10 @@ ${tiles}
 `;
 }
 
+// One cell of PARITY.md's tables: a | is escaped and a line break is a space, so a gate, evidence or
+// title holding either stays one cell of one row.
+const cell = (s) => String(s).replace(/\r\n?|\n/g, ' ').replace(/\|/g, '\\|');
+
 export function parityMd() {
   const its = items(), c = counts(its);
   const name = Object.fromEntries(slices().map((s) => [s.id, s.name]));
@@ -86,7 +90,7 @@ export function parityMd() {
     out.push('', `## ${s.id} ${name[s.id]}`, '', '| Id | Item | Journey | Status | Gate or evidence |', '|---|---|---|---|---|');
     for (const i of mine) {
       const ev = [i.gate && `Gate: ${i.gate}`, i.evidence && `Evidence: ${i.evidence}`, ...(i.outOfScope || []).map((o) => `Out of scope: ${o}`)].filter(Boolean).join('. ');
-      out.push(`| ${i.id} | ${i.title.replace(/\|/g, '\\|')} | ${i.journey || '—'} | ${mark[i.status]} | ${ev || '—'} |`);
+      out.push(`| ${cell(i.id)} | ${cell(i.title)} | ${cell(i.journey || '—')} | ${mark[i.status]} | ${ev ? cell(ev) : '—'} |`);
     }
   }
   return out.join('\n') + '\n';
