@@ -3,6 +3,7 @@
 import {createServerFn} from '@tanstack/react-start'
 import {bp} from '../server/barkpark'
 import {requireOwnSessionFn} from '../server/own-session'
+import {LINKED, PICTURE} from './link-address'
 
 /** A message's words on one line: runs of white space are one space. */
 export const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
@@ -42,8 +43,8 @@ function tableWords(markdown: string) {
 export function plainText(markdown: string) {
   return tableWords(markdown)
     .replace(/^\s{0,3}(```|~~~).*$/gm, '')
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(PICTURE, '$1')
+    .replace(LINKED, '$1')
     .replace(/`([^`]*)`/g, '$1')
     .replace(/^\s*([-*_]\s*){3,}$/gm, '')
     .replace(/^(\s{0,3}(?:[-*+]|\d+[.)])\s+)\[[ xX]\]\s+/gm, '$1')
