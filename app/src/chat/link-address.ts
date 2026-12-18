@@ -82,6 +82,14 @@ function balanced(text: string, open: number) {
  *  "*" costs a few passes, not one per mark. */
 const LAYERS = 4
 
+/** The emphasis marks unwrapMarks takes off, read as the transcript reads them (Transcript.tsx MARK): a
+ *  ** or __ wherever it closes, but a single * or a ~~ only with no letter, digit or _ (nor another of
+ *  its own mark) against its outer side. So 2*3 = 6 and 4*5 = 20, a*b or a~~b~~c keep their marks, as
+ *  the transcript shows them; before, they read "23 = 6 and 45 = 20". `words`: what the words between
+ *  may be, before their last character (one line, or any). The words are $2. */
+export const emphasis = (words: string) =>
+  new RegExp(String.raw`(\*\*|__|(?<![\w*])\*|(?<![\w~])~~)(?=\S)(${words}?\S)\1(?!(?<=[^*]\*)[\w*]|(?<=~~)[\w~])`, 'g')
+
 /** `text` with each emphasis mark `marks` finds replaced by its words ($2), layer by layer. One replace
  *  takes off only the outer layer: ***bold italic*** read "*bold italic*", ~~**gone**~~ "**gone**". */
 export function unwrapMarks(text: string, marks: RegExp) {

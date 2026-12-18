@@ -1,7 +1,7 @@
 // Voice chat reads the bot's replies aloud with the browser's speech synthesis, at the bot's kept
 // speed and in its language, in the picked voice (the Voice chat card). No speechSynthesis: nothing is spoken.
 import {voices} from '../components/overlays/data'
-import {linkWords, unwrapMarks} from './link-address'
+import {emphasis, linkWords, unwrapMarks} from './link-address'
 
 // Read when called, not at load: the API may be missing (an older browser, a server render).
 const api = () => (typeof window === 'undefined' || !window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined' ? null : window.speechSynthesis)
@@ -13,6 +13,9 @@ const api = () => (typeof window === 'undefined' || !window.speechSynthesis || t
 // after), so a "```" or "~~~" inside the code, or a ``` line inside a ```` fence, is part of the code.
 // A \r\n line end closes it as \n does.
 const FENCE = /(?<![^\n])[ \t]{0,3}(`{3,})[ \t]*([\w+#-]*)[\s\S]*?(?:\n[ \t]{0,3}\1`*[ \t]*(?=\r?\n|$)|$)|(?<![^\n])[ \t]{0,3}(~{3,})[ \t]*([\w+#-]*)[\s\S]*?(?:\n[ \t]{0,3}\3~*[ \t]*(?=\r?\n|$)|$)/g
+
+// Emphasis, as the transcript reads it (link-address.ts emphasis).
+const MARKS = emphasis(String.raw`[\s\S]*`)
 
 /** The words a reader hears in a markdown reply: marks dropped, a link as its words, a bare address as "a link to
  *  <site>", code blocks as "code block" (with its language when the fence names a known one: "Python code block"),
@@ -28,7 +31,7 @@ export function plainWords(markdown: string) {
     .replace(/`([^`]*)`/g, '$1')
     .replace(/^\s*([-*_]\s*){3,}$/gm, '')
     .replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/gm, '')
-  return unwrapMarks(unmarked, /(\*\*|__|\*|~~)(?=\S)([\s\S]*?\S)\1/g)
+  return unwrapMarks(unmarked, MARKS)
     .replace(/(^|\W)_(?=\S)([^_]*?\S)_(?=\W|$)/g, '$1$2')
     // A <br> (a table cell's line break, as the transcript draws it) parts the words on each side; other
     // HTML tags and comments go. Only a tag's shape is taken: a < then a letter, / or !, so a comparison
