@@ -6,7 +6,11 @@
 // it and its own closing ```` line opened a new box. No imports, so scripts/own-fences.test.mjs runs it.
 export type Part = {kind: 'p'; text: string} | {kind: 'pre'; text: string; lang?: string}
 
-const FENCE = /^\s*(`{3,})/
+// A ``` line with another backtick after its mark opens no fence, as in a reply (blocks.ts FENCE; CommonMark:
+// a backtick fence's info string holds no backtick): "```npm test``` fails with:" is words. Before, it opened
+// a box, so its words were lost (only "npm" stayed, as the box's language) and a later ``` block's opening
+// line closed it, which left that block's code as words and its closing line unpaired.
+const FENCE = /^\s*(`{3,})(?=[^`]*$)/
 const closes = (mark: string, line: string) => {
   const end = /^\s*(`{3,})\s*$/.exec(line)?.[1]
   return !!end && end.length >= mark.length
