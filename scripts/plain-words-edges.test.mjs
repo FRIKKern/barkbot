@@ -94,6 +94,15 @@ test('a ~~~ fence closes only on a line of its own with at least as many ~', () 
   assert.equal(plainWords('Here:\n~~~~\nx\n~~~'), 'Here:\n\ncode block.');
 });
 
+// From review: a ~~~ fence whose closing line ended in \r\n (a Windows line end) never closed,
+// so the words after it were dropped.
+test('a ~~~ fence with \\r\\n line ends closes and keeps the words after it', () => {
+  const crlf = plainWords('~~~python\r\nx = 1\r\n~~~\r\nDone.');
+  assert.match(crlf, /^Python code block\.\s+Done\.$/);
+  assert.doesNotMatch(crlf, /x = 1|~/);
+  assert.match(plainWords('Run:\r\n~~~~sh\r\necho hi\r\n  ~~~~~  \r\nok'), /^Run:\s+Shell code block\.\s+ok$/);
+});
+
 test('an unbalanced address never reads across white space', () => {
   for (const [reply, words] of [
     ['[a](https://x.com/a(b) important)', 'a important)'],

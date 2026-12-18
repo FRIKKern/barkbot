@@ -10,8 +10,8 @@ const api = () => (typeof window === 'undefined' || !window.speechSynthesis || t
 // its closing marks or the reply's end. Before, only ``` was a fence: a ~~~python block was read aloud
 // mark by mark ("~python print(1) ~") where a ```python one says "Python code block". A ~~~ fence closes
 // only on a line of its own with at least as many ~ (up to three spaces before, spaces after), so a "~~~"
-// inside the code, or a ~~~ line inside a ~~~~ fence, is part of the code.
-const FENCE = /```[ \t]*([\w+#-]*)[\s\S]*?(?:```|$)|(?<![^\n])[ \t]{0,3}(~{3,})[ \t]*([\w+#-]*)[\s\S]*?(?:\n[ \t]{0,3}\2~*[ \t]*(?=\n|$)|$)/g
+// inside the code, or a ~~~ line inside a ~~~~ fence, is part of the code. A \r\n line end closes it as \n does.
+const FENCE = /```[ \t]*([\w+#-]*)[\s\S]*?(?:```|$)|(?<![^\n])[ \t]{0,3}(~{3,})[ \t]*([\w+#-]*)[\s\S]*?(?:\n[ \t]{0,3}\2~*[ \t]*(?=\r?\n|$)|$)/g
 
 /** The words a reader hears in a markdown reply: marks dropped, a link as its words, a bare address as "a link to
  *  <site>", code blocks as "code block" (with its language when the fence names a known one: "Python code block"),
