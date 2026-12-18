@@ -152,11 +152,12 @@ function diffOf(edits: (Frame | undefined)[], oldKey: string, newKey: string): {
   return diff.length ? {diff} : {}
 }
 // What a tool with no words of its own would get, so its ask is never approved blind: each key
-// on its own line with its value as compact JSON, 2000 characters at most.
+// on its own line with its value as compact JSON, 2000 characters at most. Cut by graphemes, as the
+// tool label is: a UTF-16 cut left half an emoji's pair (a replacement box) at the end of the card.
 function inputOf(input: Frame | undefined): string | null {
   if (!input || typeof input !== 'object') return null
   const lines = Object.entries(input).map(([k, v]) => `${k}: ${JSON.stringify(v) ?? String(v)}`)
-  return lines.length ? lines.join('\n').slice(0, 2000) : null
+  return lines.length ? firstGraphemes(lines.join('\n'), 2000).text : null
 }
 
 // The answered card of each single-choice question that has its chosen label among its options,
