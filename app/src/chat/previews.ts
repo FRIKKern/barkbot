@@ -13,17 +13,25 @@ const TABLE_RULE = /^(?=[^\n]*\|)(?=[^\n]*-)[ \t|:-]+$/
 
 /** A message's tables as words: each table's separator line dropped and its rows' pipes turned
  *  into spaces (an escaped \| kept as |). A table is a row with a | over a separator line, and
- *  the rows with a | after it; lines inside a code fence are left alone. */
+ *  the rows with a | after it; lines inside a code fence are left alone. A fence closes as the
+ *  transcript and voice chat close one: only on a line of its own with at least as many of the same
+ *  mark (``` or ~~~), so a ``` line inside a ~~~ fence, or a ~~~ line inside a ~~~~ one, is code. */
 function tableWords(markdown: string) {
   const lines = markdown.split('\n')
-  let fenced = false
+  let fence: string | null = null
   let inTable = false
   const cells = (l: string) => l.replace(/\\\|/g, '\u0000').replace(/\|/g, ' ').replace(/\u0000/g, '|')
   const out: string[] = []
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i]
-    if (/^\s{0,3}(```|~~~)/.test(l)) { fenced = !fenced; inTable = false; out.push(l); continue }
-    if (fenced) { out.push(l); continue }
+    if (fence) {
+      const close = /^\s{0,3}(`{3,}|~{3,})\s*$/.exec(l)?.[1]
+      if (close && close[0] === fence[0] && close.length >= fence.length) fence = null
+      out.push(l)
+      continue
+    }
+    const open = /^\s{0,3}(`{3,}|~{3,})/.exec(l)?.[1]
+    if (open) { fence = open; inTable = false; out.push(l); continue }
     if (inTable && l.includes('|')) { out.push(cells(l)); continue }
     inTable = false
     if (l.includes('|') && !TABLE_RULE.test(l) && i + 1 < lines.length && TABLE_RULE.test(lines[i + 1])) {
