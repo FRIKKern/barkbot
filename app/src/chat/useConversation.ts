@@ -76,7 +76,10 @@ const mcpWords = (v: string) => v.replace(/[_-]+/g, ' ').trim()
 /** The connected app a tool belongs to, as the working line names it (mcp__github__x -> "GitHub"); null for any other tool. */
 export function appOf(name: string): string | null {
   const m = /^mcp__(.+?)__(.+)$/.exec(name)
-  return m ? (APP_NAMES[m[1].toLowerCase()] ?? mcpWords(m[1]).replace(/^./, (c) => c.toUpperCase())) : null
+  if (!m) return null
+  // Own keys only: a server named `constructor` must not read Object's built-in as its app name.
+  const key = m[1].toLowerCase()
+  return Object.prototype.hasOwnProperty.call(APP_NAMES, key) ? APP_NAMES[key] : mcpWords(m[1]).replace(/^./, (c) => c.toUpperCase())
 }
 function mcpLabel(name: string): string | null {
   const app = appOf(name)
