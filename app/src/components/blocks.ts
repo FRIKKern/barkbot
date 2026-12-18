@@ -36,7 +36,10 @@ const cells = (line: string) => {
 // with at least as many of the same mark, as voice chat (chat/speak.ts) and the hover preview
 // (chat/previews.ts) close one: a ``` block shown inside a ```` fence, or a ``` line inside a ~~~ fence,
 // is code. One with no closing line runs to the reply's end.
-const FENCE = /^\s*(`{3,}|~{3,})/
+// A ``` line with another backtick after its mark opens no fence (CommonMark: a backtick fence's info string holds
+// no backtick): "```npm test``` runs the tests." is words with code in them. Before, it opened a block, so its words
+// were lost and the rest of the reply drew as code, or it paired with a later fence's opening line. ~~~ may hold `.
+const FENCE = /^\s*(`{3,}(?=[^`]*$)|~{3,})/
 const closes = (mark: string, line: string) => {
   const end = /^\s*(`{3,}|~{3,})\s*$/.exec(line)?.[1]
   return !!end && end[0] === mark[0] && end.length >= mark.length
