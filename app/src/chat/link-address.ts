@@ -120,6 +120,8 @@ export function unwrapMarks(text: string, marks: RegExp) {
 // "## Setup ##" reads "Setup", and "### ###" is an empty heading. It closes only after a space or tab, so
 // "# C#", "# foo#" and an escaped "\###" (hidden by hideEscapes first) keep theirs. Before, the plain words
 // kept the run: the hover preview showed, and voice chat said, "Setup ##". A \r\n line end keeps its \r.
+// It runs before linkWords, on the line as written, as the transcript does: "## See [#](page)" ends in ")",
+// so it keeps its link's "#" and reads "See #", not "See".
 const HEADING = /^([ \t]{0,3}#{1,6}[ \t]+)([^\n]*?)[ \t]*(\r?)$/gm
 const CLOSING = /(?<![^ \t])#+$/
 
