@@ -52,7 +52,9 @@ const CLASS = ['', 'tok-com', 'tok-str', 'tok-num'] as const
 
 /** The block's text as plain words and coloured spans; the text alone when its language is not one we colour. */
 export function highlight(text: string, langWord?: string): ReactNode {
-  const l = langWord ? LANGS[langWord.toLowerCase()] : undefined
+  // Own keys only: a fence word from a reply like `constructor` or `__proto__` must not read a built-in property.
+  const key = langWord?.toLowerCase()
+  const l = key && Object.prototype.hasOwnProperty.call(LANGS, key) ? LANGS[key] : undefined
   if (!l) return text
   const out: ReactNode[] = []
   let plain = ''

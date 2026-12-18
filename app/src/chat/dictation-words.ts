@@ -27,6 +27,9 @@ const MARKS: Record<string, [string, Sits]> = {
   'new paragraph': ['\n\n', 'breaks'],
 }
 
+// Own keys only: a dictated word like 'constructor' or '__proto__' must not read a built-in property.
+const markOf = (said: string): [string, Sits] | undefined => (Object.prototype.hasOwnProperty.call(MARKS, said) ? MARKS[said] : undefined)
+
 export function dictated(heard: string, lang: string): string[] {
   if (!/^en(-|$)/i.test(lang)) return [heard]
   const words = heard.split(/\s+/).filter(Boolean)
@@ -39,8 +42,9 @@ export function dictated(heard: string, lang: string): string[] {
   }
   for (let i = 0; i < words.length; i++) {
     const two = i + 1 < words.length ? `${words[i]} ${words[i + 1]}`.toLowerCase() : ''
-    const said = MARKS[two] ?? MARKS[words[i].toLowerCase()]
-    if (said && MARKS[two]) i++
+    const pair = markOf(two)
+    const said = pair ?? markOf(words[i].toLowerCase())
+    if (pair) i++
     const line = lines[lines.length - 1]
     if (!said) {
       line.push(opened + (capital ? words[i][0].toUpperCase() + words[i].slice(1) : words[i]))
