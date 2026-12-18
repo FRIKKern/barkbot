@@ -53,6 +53,8 @@ export function items() {
 }
 
 // Markdown table rows after the header separator: [[cell, cell, ...], ...]
+// A cell may hold an escaped \| (as parityMd writes one): it is a | in that cell, not a cell's end,
+// so the cells after it stay in their columns.
 export function tableRows(markdown, firstHeader) {
   const lines = markdown.split('\n');
   const start = lines.findIndex((l) => l.startsWith(`| ${firstHeader} |`));
@@ -60,7 +62,7 @@ export function tableRows(markdown, firstHeader) {
   const rows = [];
   for (const line of lines.slice(start + 2)) {
     if (!line.startsWith('|')) break;
-    rows.push(line.split('|').slice(1, -1).map((c) => c.trim()));
+    rows.push(line.split(/(?<!\\)\|/).slice(1, -1).map((c) => c.trim().replace(/\\\|/g, '|')));
   }
   return rows;
 }
