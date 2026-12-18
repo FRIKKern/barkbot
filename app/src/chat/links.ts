@@ -6,25 +6,27 @@ import {isWork} from './openWork'
 export type WebLink = {key: string; name: string; href: string}
 
 // [words](url) or [words](url "title"), as the transcript reads them (Transcript.tsx MD_LINK), then
-// <url>, then a bare url. A bare one ends before a space, a bracket or a quote, and its trailing
-// sentence marks are not part of it. Both a [words](url) address and a bare one keep a
-// balanced (...) inside them, as in wiki/Foo_(bar); a ) with no ( of its own in the address closes
-// the text around it, so (see https://example.com/a) leaves it out.
+// <url>, then a bare url. A bare one ends before a space or a bracket, and its trailing sentence
+// marks and quotes are not part of it. A quote inside it stays, as the transcript links it
+// (Transcript.tsx MARK): wiki/Murphy's_law is one address, not wiki/Murphy. Both a [words](url)
+// address and a bare one keep a balanced (...) inside them, as in wiki/Foo_(bar); a ) with no ( of
+// its own in the address closes the text around it, so (see https://example.com/a) leaves it out.
 const LINK =
-  /\[([^\]\n]*)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)(?: +"[^"\n]*")?\)|<(https?:\/\/[^\s>]+)>|(https?:\/\/(?:[^\s<>()[\]"'`]|\([^\s<>()[\]"'`]*\))+)/gi
+  /\[([^\]\n]*)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)(?: +"[^"\n]*")?\)|<(https?:\/\/[^\s>]+)>|(https?:\/\/(?:[^\s<>()[\]`]|\([^\s<>()[\]`]*\))+)/gi
 
 // Code the bubble shows as code: a ``` or ~~~ fence up to its closing line (or the reply's end when it
 // has none), then a `code span` closed by a run of as many backticks, on one paragraph.
 const FENCE = /^[ \t]*(`{3,}|~{3,})[^\n]*[\s\S]*?(?:^[ \t]*\1[`~]*[ \t]*$|(?![\s\S]))/gm
 const SPAN = /(?<!`)(`+)(?!`)(?:[^\n]|\n(?![ \t]*\n))*?(?<!`)\1(?!`)/g
 
-// A bare address loses its trailing sentence marks, and the emphasis marks that wrap it: the ** of
-// **https://example.com/a**, the _ of _https://example.org/b_. A mark inside the path (snake_case) and
-// a closing one with no opening run before the address stay.
-const SENTENCE = /[.,;:!?]+$/
+// A bare address loses its trailing sentence marks and quotes, and the emphasis marks that wrap it:
+// the ** of **https://example.com/a**, the _ of _https://example.org/b_, also around quotes
+// (**"https://example.com/a"**). A mark inside the path (snake_case) and a closing one with no
+// opening run before the address stay.
+const SENTENCE = /[.,;:!?'"]+$/
 function bare(url: string, before: string): string {
   const cut = url.replace(SENTENCE, '')
-  const open = /[*_~]+$/.exec(before)?.[0]
+  const open = /[*_~]+(?=['"]*$)/.exec(before)?.[0]
   if (!open) return cut
   const close = [...open].reverse().join('')
   return cut.endsWith(close) ? cut.slice(0, -close.length).replace(SENTENCE, '') : cut
