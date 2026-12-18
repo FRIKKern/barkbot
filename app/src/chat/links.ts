@@ -5,12 +5,13 @@ import {isWork} from './openWork'
 
 export type WebLink = {key: string; name: string; href: string}
 
-// [words](url), then <url>, then a bare url. A bare one ends before a space, a bracket or a quote, and
-// its trailing sentence marks are not part of it. Both a [words](url) address and a bare one keep a
+// [words](url) or [words](url "title"), as the transcript reads them (Transcript.tsx MD_LINK), then
+// <url>, then a bare url. A bare one ends before a space, a bracket or a quote, and its trailing
+// sentence marks are not part of it. Both a [words](url) address and a bare one keep a
 // balanced (...) inside them, as in wiki/Foo_(bar); a ) with no ( of its own in the address closes
 // the text around it, so (see https://example.com/a) leaves it out.
 const LINK =
-  /\[([^\]\n]*)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)|<(https?:\/\/[^\s>]+)>|(https?:\/\/(?:[^\s<>()[\]"'`]|\([^\s<>()[\]"'`]*\))+)/gi
+  /\[([^\]\n]*)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)(?: +"[^"\n]*")?\)|<(https?:\/\/[^\s>]+)>|(https?:\/\/(?:[^\s<>()[\]"'`]|\([^\s<>()[\]"'`]*\))+)/gi
 
 // Code the bubble shows as code: a ``` or ~~~ fence up to its closing line (or the reply's end when it
 // has none), then a `code span` closed by a run of as many backticks, on one paragraph.
