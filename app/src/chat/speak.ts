@@ -1,7 +1,7 @@
 // Voice chat reads the bot's replies aloud with the browser's speech synthesis, at the bot's kept
 // speed and in its language, in the picked voice (the Voice chat card). No speechSynthesis: nothing is spoken.
 import {voices} from '../components/overlays/data'
-import {linkWords} from './link-address'
+import {linkWords, unwrapMarks} from './link-address'
 
 // Read when called, not at load: the API may be missing (an older browser, a server render).
 const api = () => (typeof window === 'undefined' || !window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined' ? null : window.speechSynthesis)
@@ -23,12 +23,12 @@ export function plainWords(markdown: string) {
     .replace(/^[ \t]*\|?[ \t:-]*-[ \t:-]*\|[ \t:|-]*$/gm, '')
     .replace(/^[ \t]*\|(.*)$/gm, (_, row: string) => tableRow(row))
     .replace(/^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[[ xX]\][ \t]+/gm, '$1')
-  return linkWords(marked)
+  const unmarked = linkWords(marked)
     .replace(/<?\b(?:https?:\/\/|www\.)[^\s<>`]*[^\s<>`.,;:!?)\]'"]>?/gi, (url) => `a link to ${site(url)}`)
     .replace(/`([^`]*)`/g, '$1')
     .replace(/^\s*([-*_]\s*){3,}$/gm, '')
     .replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/gm, '')
-    .replace(/(\*\*|__|\*|~~)(?=\S)([\s\S]*?\S)\1/g, '$2')
+  return unwrapMarks(unmarked, /(\*\*|__|\*|~~)(?=\S)([\s\S]*?\S)\1/g)
     .replace(/(^|\W)_(?=\S)([^_]*?\S)_(?=\W|$)/g, '$1$2')
     .replace(/<[^>]+>/g, '')
     .replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, '')
