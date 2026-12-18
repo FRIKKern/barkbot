@@ -7,7 +7,7 @@ import {BAD_GATEWAY, bp, barkparkRefused, BarkparkError, gone, READ_MS} from '..
 import {CREATE_UNSURE} from './create-unsure'
 import {NAME_REFUSED, NOT_KEPT} from './rename-again'
 import {isSessionId, madeHere, ourRef, ownHosts, requireOwnSessionFn} from '../server/own-session'
-import {addId, botFolder, dropBot, freshId, keyTaken, legacyName, listIds, mainBotId, NO_MESSAGES, oneAtATime, putBot, READ_CAP, readBot, readBots, readListed, removeId, sessionOf, setBotField, trusted, validColour, validName, validShape, write, type Bot, type OwnSession, type SessionCheck} from '../server/bots'
+import {addId, botFolder, dropBot, freshId, keyTaken, legacyName, listIds, mainBotId, NO_MESSAGES, oneAtATime, putBot, READ_CAP, readBot, readBots, readListed, removeId, savableName, sessionOf, setBotField, trusted, validColour, validShape, write, type Bot, type OwnSession, type SessionCheck} from '../server/bots'
 
 /** A computer the bot runs on. `lastSeenAt`: when Barkpark last heard from it (its last_seen_at,
  *  ISO), null when never; Settings > Computer draws it as "Last opened ... ago". */
@@ -57,13 +57,13 @@ function validArchivedAt(value: unknown): boolean {
 // The computer new bots are made on and the page opens: the caller's own host enrolled under this
 // name (npm run host:enroll). Many bots can live on it.
 const HOST_NAME = () => process.env.BARKBOT_HOST_NAME || 'BarkBot Mac'
-// BARKBOT_NAME, trimmed, when a bot record can hold it (validName); else BarkBot, said once. A name
-// trusted() refuses would be saved as the Main Bot and then dropped on every load.
+// BARKBOT_NAME, trimmed, when a bot record can hold it and it has something to see (savableName); else
+// BarkBot, said once. A name trusted() refuses would be saved as the Main Bot and then dropped on every load.
 let badNameSaid = false
 const BOT_NAME = () => {
   const env = process.env.BARKBOT_NAME
   if (env === undefined || env === '') return 'BarkBot'
-  if (validName(env)) return env.trim()
+  if (savableName(env)) return env.trim()
   if (!badNameSaid) {
     badNameSaid = true
     console.warn('barkbot: BARKBOT_NAME is blank or over 200 characters, so the Main Bot is named BarkBot')
@@ -329,7 +329,7 @@ export const createBot = createServerFn({method: 'POST'})
   .validator((d: {name: unknown; shape?: unknown; colour?: unknown; retry?: unknown}) => {
     // A null body read d.name and threw a TypeError, a bare 500; any non-object body is the shape line.
     if (typeof d !== 'object' || d === null || Array.isArray(d)) throw new Error(MALFORMED)
-    if (!validName(d.name)) throw new Error('a bot name is 1 to 200 characters')
+    if (!savableName(d.name)) throw new Error('a bot name is 1 to 200 characters')
     if (d.shape !== undefined && !validShape(d.shape)) throw new Error('that shape is not one of the shapes')
     if (d.colour !== undefined && !validColour(d.colour)) throw new Error('that colour is not one of the colours')
     return {name: d.name.trim(), shape: d.shape as string | undefined, colour: d.colour as string | undefined, retry: typeof d.retry === 'string' ? d.retry : undefined}
@@ -640,7 +640,7 @@ export const answerQuestion = createServerFn({method: 'POST'})
 export const renameBot = createServerFn({method: 'POST'})
   .validator((d: {id: string; name: unknown}) => {
     strings(d, 'id')
-    if (!validName(d.name)) throw new Error(NAME_REFUSED)
+    if (!savableName(d.name)) throw new Error(NAME_REFUSED)
     return {id: d.id, name: d.name.trim()}
   })
   .handler(async ({data}) => {

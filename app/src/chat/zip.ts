@@ -23,10 +23,18 @@ export function crc32(bytes: Uint8Array): number {
 
 export type ZipEntry = {name: string; bytes: Uint8Array}
 
-// The DOS time and date every entry carries: now, in local time, as zip tools read it.
+// The DOS time and date every entry carries: now, in local time, as zip tools read it. Its year is 7
+// bits from 1980, so it holds 1980 to 2107 only. A clock outside that (one reset to 1970, or set far
+// ahead) is held at the nearest end, the whole stamp: before, 1970-06-15 read 1980-06-15, its month
+// and day under 1980's year, and 2110 ran past the year's bits and wrapped to 1982.
+const FIRST: [number, number] = [0, (1 << 5) | 1] // 1980-01-01 00:00:00
+const LAST: [number, number] = [(23 << 11) | (59 << 5) | 29, (127 << 9) | (12 << 5) | 31] // 2107-12-31 23:59:58
 function dosStamp(d: Date): [number, number] {
+  const year = d.getFullYear()
+  if (!(year >= 1980)) return FIRST // an unreadable time too
+  if (year > 2107) return LAST
   const time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1)
-  const date = (Math.max(0, d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate()
+  const date = ((year - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate()
   return [time, date]
 }
 
