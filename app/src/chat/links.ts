@@ -19,6 +19,18 @@ const LINK =
 const FENCE = /^[ \t]*(`{3,}|~{3,})[^\n]*[\s\S]*?(?:^[ \t]*\1[`~]*[ \t]*$|(?![\s\S]))/gm
 const SPAN = /(?<!`)(`+)(?!`)(?:[^\n]|\n(?![ \t]*\n))*?(?<!`)\1(?!`)/g
 
+// A quote (a run of > lines) is read as the transcript reads it (components/blocks.ts QUOTE): its
+// lines lose one > and the space after it and are read again, so a fence quoted in a reply is code
+// here too, a ~~~ one or one with no closing line (which ends with the quote) as well. Before, only
+// a quoted ``` fence closed by as many backticks was left out, and only as a code span. Quotes in
+// quotes are read to a depth of 32; deeper ones are read as written.
+const QUOTED = /^[ \t]*>[^\n]*(?:\n[ \t]*>[^\n]*)*/gm
+const DEEPEST = 32
+function unfenced(text: string, depth = 0): string {
+  const out = text.replace(FENCE, '\n')
+  return depth < DEEPEST ? out.replace(QUOTED, (run) => unfenced(run.replace(/^[ \t]*> ?/gm, ''), depth + 1)) : out
+}
+
 // A bare address loses its trailing sentence marks and quotes, and the emphasis marks that wrap it:
 // the ** of **https://example.com/a**, the _ of _https://example.org/b_, also around quotes
 // (**"https://example.com/a"**). A mark inside the path (snake_case) and a closing one with no
@@ -37,7 +49,7 @@ function bare(url: string, before: string): string {
 // Library (Details.tsx) takes them from the bot's replies only and keeps each link's newest place.
 export function linksIn(text: string): WebLink[] {
   const out: WebLink[] = []
-  const prose = text.replace(FENCE, '\n').replace(SPAN, ' ')
+  const prose = unfenced(text).replace(SPAN, ' ')
   for (const m of prose.matchAll(LINK)) {
     const raw = m[2] ?? m[3] ?? bare(m[4], prose.slice(0, m.index))
     if (isWork(raw)) continue
