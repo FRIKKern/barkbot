@@ -1,7 +1,7 @@
 // Voice chat reads the bot's replies aloud with the browser's speech synthesis, at the bot's kept
 // speed and in its language, in the picked voice (the Voice chat card). No speechSynthesis: nothing is spoken.
 import {voices} from '../components/overlays/data'
-import {emphasis, linkWords, unwrapMarks} from './link-address'
+import {emphasis, hideEscapes, linkWords, showEscapes, unwrapMarks} from './link-address'
 
 // Read when called, not at load: the API may be missing (an older browser, a server render).
 const api = () => (typeof window === 'undefined' || !window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined' ? null : window.speechSynthesis)
@@ -19,10 +19,10 @@ const MARKS = emphasis(String.raw`[\s\S]*`)
 
 /** The words a reader hears in a markdown reply: marks dropped, a link as its words, a bare address as "a link to
  *  <site>", code blocks as "code block" (with its language when the fence names a known one: "Python code block"),
- *  a table row as its cells ("Name, Size."), task boxes left out, emoji left out (a speech engine would read each one's long name). */
+ *  a table row as its cells ("Name, Size."), task boxes left out, emoji left out (a speech engine would read each one's long name),
+ *  an escaped mark (\*) as the mark alone (link-address.ts hideEscapes). */
 export function plainWords(markdown: string) {
-  const marked = markdown
-    .replace(FENCE, (_, _ticks?: string, ticks?: string, _tildes?: string, tildes?: string) => `\n${fenceLanguage(ticks ?? tildes ?? '')}code block.\n`)
+  const marked = hideEscapes(markdown.replace(FENCE, (_, _ticks?: string, ticks?: string, _tildes?: string, tildes?: string) => `\n${fenceLanguage(ticks ?? tildes ?? '')}code block.\n`))
     .replace(/^[ \t]*\|?[ \t:-]*-[ \t:-]*\|[ \t:|-]*$/gm, '')
     .replace(/^[ \t]*\|(.*)$/gm, (_, row: string) => tableRow(row))
     .replace(/^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[[ xX]\][ \t]+/gm, '$1')
@@ -31,13 +31,15 @@ export function plainWords(markdown: string) {
     .replace(/`([^`]*)`/g, '$1')
     .replace(/^\s*([-*_]\s*){3,}$/gm, '')
     .replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/gm, '')
-  return unwrapMarks(unmarked, MARKS)
+  const words = unwrapMarks(unmarked, MARKS)
     .replace(/(^|\W)_(?=\S)([^_]*?\S)_(?=\W|$)/g, '$1$2')
     // A <br> (a table cell's line break, as the transcript draws it) parts the words on each side; other
     // HTML tags and comments go. Only a tag's shape is taken: a < then a letter, / or !, so a comparison
     // keeps its words ("n <= 5 and m >= 10" is not one tag from < to >).
     .replace(/<br\s*\/?>/gi, ' ')
     .replace(/<!--[\s\S]*?-->|<[/!]?[A-Za-z][^<>]*>/g, '')
+  // The escaped marks come back after the tags go, so an escaped < stays words: \<b> is not a tag.
+  return showEscapes(words)
     .replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, '')
     .replace(/[ \t]+/g, ' ')
     .trim()

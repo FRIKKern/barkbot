@@ -18,6 +18,10 @@ const ROW = /^\s*\|.*\|\s*$/
 const RULE = /^\s*\|(\s*:?-+:?\s*\|)+\s*$/
 // A "# " to "###### " line is a heading (seven marks stay text); a line of only --- or *** is a rule.
 const HEAD = /^\s*(#{1,6}) +(.*?)\s*$/
+// A heading's closing run of # is not its words (CommonMark): "## Title ##" reads "Title", and "### ###" is
+// an empty heading. It closes only after a space or tab, so "# C#", "# foo#" and an escaped "\###" keep
+// theirs. Before, the run stayed: "## Setup ##" drew, and Share's formatted copy pasted, "Setup ##".
+const CLOSING = /(?<![^ \t])#+$/
 const HR = /^\s*(-{3,}|\*{3,})\s*$/
 // A run of ">" lines is one quote, each line losing one ">" and the space after it (">text" too);
 // ">> inner" keeps "> inner", a quote in the quote. A ">" mid-line stays text.
@@ -85,7 +89,7 @@ export function blocks(text: string): Block[] {
     else if (kind !== 'ul' && kind !== 'ol' && kind !== 'gap') open = []
     if (kind === 'h') {
       const m = HEAD.exec(line)!
-      out.push({kind: 'h', level: m[1].length as 1 | 2 | 3 | 4 | 5 | 6, text: m[2]})
+      out.push({kind: 'h', level: m[1].length as 1 | 2 | 3 | 4 | 5 | 6, text: m[2].replace(CLOSING, '').trimEnd()})
     } else if (kind === 'hr') {
       out.push({kind: 'hr'})
     } else if (kind === 'quote') {
