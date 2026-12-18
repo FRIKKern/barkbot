@@ -30,7 +30,11 @@ export function plainWords(markdown: string) {
     .replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/gm, '')
   return unwrapMarks(unmarked, /(\*\*|__|\*|~~)(?=\S)([\s\S]*?\S)\1/g)
     .replace(/(^|\W)_(?=\S)([^_]*?\S)_(?=\W|$)/g, '$1$2')
-    .replace(/<[^>]+>/g, '')
+    // A <br> (a table cell's line break, as the transcript draws it) parts the words on each side; other
+    // HTML tags and comments go. Only a tag's shape is taken: a < then a letter, / or !, so a comparison
+    // keeps its words ("n <= 5 and m >= 10" is not one tag from < to >).
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<!--[\s\S]*?-->|<[/!]?[A-Za-z][^<>]*>/g, '')
     .replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, '')
     .replace(/[ \t]+/g, ' ')
     .trim()

@@ -58,7 +58,9 @@ export function openWork(bubbles: Bubble[]): OpenWork[] {
         out.push({key, label: `${owner}/${repo} @${short}`, href: `https://github.com/${owner}/${repo}/commit/${n}`, kind: 'commit', bubble: b.key})
         continue
       }
-      const num = Number(n)
+      // The number as written, leading zeros left out (/pull/012 is #12). Not Number(n): past 2^53 it
+      // rounds, so /pull/99999999999999999999 read and linked #100000000000000000000, another number.
+      const num = n.replace(/^0+(?=\d)/, '')
       const key = `${owner}/${repo}#${num}`.toLowerCase()
       if (seen.has(key)) continue
       seen.add(key)
