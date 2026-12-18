@@ -59,7 +59,7 @@ const LINE_MARKS = emphasis(String.raw`[^\n]*`)
  *  words, a task list's [ ] and [x] boxes dropped, an escaped mark (\*) as the mark alone, a heading
  *  without its closing run of # ("## Setup ##" reads "Setup"). */
 export function plainText(markdown: string) {
-  const unmarked = dropClosingHashes(linkWords(tableWords(markdown).replace(/^\s{0,3}(```|~~~).*$/gm, '')))
+  const unmarked = linkWords(dropClosingHashes(tableWords(markdown).replace(/^\s{0,3}(```|~~~).*$/gm, '')))
     .replace(/`([^`]*)`/g, '$1')
     .replace(/^\s*([-*_]\s*){3,}$/gm, '')
     .replace(/^(\s{0,3}(?:[-*+]|\d+[.)])\s+)\[[ xX]\]\s+/gm, '$1')
