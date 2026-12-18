@@ -41,6 +41,11 @@ const closes = (mark: string, line: string) => {
   const end = /^\s*(`{3,}|~{3,})\s*$/.exec(line)?.[1]
   return !!end && end[0] === mark[0] && end.length >= mark.length
 }
+// A line of only spaces or tabs is a blank line, as an empty one is (CommonMark): before, it was a line of
+// words, so "First.\n  \nSecond." drew as one paragraph with a line of spaces in it, and Share's formatted
+// copy pasted one <p>; between list items ("- a\n  \n- b") it left the item above an empty line under its words.
+// A code block keeps such a line as it is.
+const blank = (line: string | undefined) => line !== undefined && /^[ \t]*$/.test(line)
 // Paragraphs part at a blank line; a run of "- " or "1. " lines is a list; a code fence keeps its lines.
 // A \r\n (or lone \r) line end is a line end as \n is: split on \n alone, a Windows-ended reply kept a \r
 // on every line, so no line was blank and no list item or quote matched, and the whole reply drew as one paragraph.
@@ -52,13 +57,13 @@ export function blocks(text: string): Block[] {
   let open: {indent: number; list: List; add: (l: List) => void}[] = []
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
-    const kind = FENCE.test(line) ? 'pre' : HEAD.test(line) ? 'h' : HR.test(line) ? 'hr' : QUOTE.test(line) ? 'quote' : ROW.test(line) && RULE.test(lines[i + 1] ?? '') ? 'table' : ITEM.ul.test(line) ? 'ul' : ITEM.ol.test(line) ? 'ol' : line === '' ? 'gap' : 'p'
+    const kind = FENCE.test(line) ? 'pre' : HEAD.test(line) ? 'h' : HR.test(line) ? 'hr' : QUOTE.test(line) ? 'quote' : ROW.test(line) && RULE.test(lines[i + 1] ?? '') ? 'table' : ITEM.ul.test(line) ? 'ul' : ITEM.ol.test(line) ? 'ol' : blank(line) ? 'gap' : 'p'
     if (kind === 'p') {
       // An indented line under a list item goes on with that item's words, on a line of its own, in the
       // deepest open item it sits further in than; after a blank line it is a paragraph of that item, a blank
       // line before it and its indent gone. Any other line closes the lists.
       const indent = /^\s*/.exec(line)![0].length
-      const gap = lines[i - 1] === ''
+      const gap = blank(lines[i - 1])
       const host = indent > 0 && (!gap || line.trim()) ? [...open].reverse().find((o) => o.indent < indent) : undefined
       if (host) {
         host.list.items.at(-1)!.text += `${gap ? '\n\n' : '\n'}${line.trim()}`
