@@ -78,6 +78,21 @@ function balanced(text: string, open: number) {
   return -1
 }
 
+// A backslash before an ASCII punctuation mark shows the mark alone, as the transcript reads it (Transcript.tsx
+// MARK, Inline): \*not italic\* is "*not italic*", \_\_init\_\_ is "__init__", \\ is one \. Before, the plain
+// words took the escaped stars as emphasis, dropped them and kept the backslashes: "\not italic\".
+// hideEscapes puts each escaped mark as a private-use character (U+E000 plus the mark's code), which no
+// later step reads as a mark; showEscapes, last, turns it back into the mark without its backslash. As in
+// the transcript, a `code span` keeps its backslashes: it is read first where it starts first.
+const ESCAPE = /\\([!-\/:-@\[-`{-~])|`[^`]+`/g
+const HIDDEN = /[\ue021-\ue02f\ue03a-\ue040\ue05b-\ue060\ue07b-\ue07e]/g
+
+/** `text` with each escaped mark outside a `code span` hidden from the steps that read marks. */
+export const hideEscapes = (text: string) => text.replace(ESCAPE, (span, mark?: string) => (mark ? String.fromCharCode(0xe000 + mark.charCodeAt(0)) : span))
+
+/** The marks hideEscapes hid, back as themselves, without their backslash. */
+export const showEscapes = (text: string) => text.replace(HIDDEN, (c) => String.fromCharCode(c.charCodeAt(0) - 0xe000))
+
 /** How many layers of emphasis unwrapMarks takes off: ~~***words***~~ is three. A cap, so a long run of
  *  "*" costs a few passes, not one per mark. */
 const LAYERS = 4
