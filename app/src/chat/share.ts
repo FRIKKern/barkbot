@@ -52,26 +52,29 @@ export const shareMarkdown = (bubbles: Bubble[], bot: string): string =>
 // own message stays as typed. Every word is escaped, so a reply holding '<script>' pastes as words.
 // As in the transcript (Inline), the words of a bold run or a link keep their own marks (**`npm test`**,
 // [`api.ts`](url), **[docs](url)**), and inside a link's words a link stays text, so links never nest.
+// In a table cell (`br`), <br>, <br/> or <br /> breaks the line as in the transcript (Inline's br); inside
+// a `code` span, or outside a table, it stays words.
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-const lines = (s: string) => esc(s).replace(/\n/g, '<br>')
+const BR = /<br\s*\/?>/i
+const lines = (s: string, br = false) => (br ? s.split(BR) : [s]).map((x) => esc(x).replace(/\n/g, '<br>')).join('<br>')
 const web = (url: string) => /^https?:\/\//i.test(url)
 const a = (href: string, words: string) => `<a href="${esc(href)}">${esc(words)}</a>`
-function inline(text: string, inLink = false): string {
+function inline(text: string, inLink = false, br = false): string {
   return text
     .split(MARK)
     .map((part, j) => {
       if (/^\\[!-\/:-@\[-`{-~]$/.test(part)) return esc(part.slice(1))
       const auto = /^<(https?:\/\/[^\s<>]+)>$/i.exec(part)
       if (auto && !inLink) return a(auto[1], auto[1])
-      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) return `<strong>${inline(part.slice(2, -2), inLink)}</strong>`
+      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) return `<strong>${inline(part.slice(2, -2), inLink, br)}</strong>`
       if (part.startsWith('`') && part.endsWith('`') && part.length > 2) return `<code>${esc(part.slice(1, -1))}</code>`
-      if (j % 2 && /^~~.+~~$/.test(part)) return `<del>${inline(part.slice(2, -2), inLink)}</del>`
-      if (j % 2 && /^([*_]).+\1$/.test(part)) return `<em>${inline(part.slice(1, -1), inLink)}</em>`
-      if (inLink) return lines(part)
+      if (j % 2 && /^~~.+~~$/.test(part)) return `<del>${inline(part.slice(2, -2), inLink, br)}</del>`
+      if (j % 2 && /^([*_]).+\1$/.test(part)) return `<em>${inline(part.slice(1, -1), inLink, br)}</em>`
+      if (inLink) return lines(part, br)
       const md = MD_LINK.exec(part)
-      if (md && web(md[2])) return `<a href="${esc(md[2])}">${md[1] ? inline(md[1], true) : 'image'}</a>`
+      if (md && web(md[2])) return `<a href="${esc(md[2])}">${md[1] ? inline(md[1], true, br) : 'image'}</a>`
       if (!md && web(part)) return a(part, part)
-      return lines(part)
+      return lines(part, br)
     })
     .join('')
 }
@@ -95,7 +98,7 @@ const block = (b: Block): string =>
           : b.kind === 'pre'
             ? `<pre><code>${esc(b.text)}</code></pre>`
             : b.kind === 'table'
-              ? `<table><thead><tr>${b.head.map((t, j) => `<th${at(b.align[j])}>${inline(t)}</th>`).join('')}</tr></thead><tbody>${b.rows.map((r) => `<tr>${r.map((t, j) => `<td${at(b.align[j])}>${inline(t)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+              ? `<table><thead><tr>${b.head.map((t, j) => `<th${at(b.align[j])}>${inline(t, false, true)}</th>`).join('')}</tr></thead><tbody>${b.rows.map((r) => `<tr>${r.map((t, j) => `<td${at(b.align[j])}>${inline(t, false, true)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
               : list(b)
 
 export function shareHtml(bubbles: Bubble[], bot: string): string {
