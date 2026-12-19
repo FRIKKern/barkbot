@@ -18,9 +18,14 @@ const TABLE_RULE = /^(?=[^\n]*\|)(?=[^\n]*-)[ \t|:-]+\r?$/
 // (that reply previewed as nothing) and the rest of the reply read as code.
 const FENCE_OPEN = /^\s{0,3}(`{3,}(?=[^`\n]*$)|~{3,})/
 
-// Stands in for one line of fenced code while plainText takes the marks off the words around it.
-// Private use, and outside hideEscapes' U+E000 range, so no step reads it as a mark or an escape.
-const CODE_LINE = '\uF8F0'
+// Stands in for one line of fenced code while plainText takes the marks off the words around it:
+// U+F8F0, the line's place in `code`, U+F8F1. Private use, and outside hideEscapes' U+E000 range, so
+// no step reads it as a mark or an escape. A U+F8F0 the message itself holds (an icon font's glyph)
+// is stood in the same way and comes back as itself. Before, each U+F8F0 took the next code line:
+// "icon \uF8F0 here" previewed "icon undefined here", and one before a fence took that fence's code.
+const STAND_IN = /\uF8F0(\d+)\uF8F1/g
+const OWN_STAND_IN = /\uF8F0/g
+const standIn = (code: string[], line: string) => `\uF8F0${code.push(line) - 1}\uF8F1`
 
 // A quote's > marks at a line's start, every level of them (as link-address.ts dropQuoteMarks reads them).
 const QUOTE_MARKS = /^(?:[ \t]*>[ \t]?)+/
@@ -44,7 +49,7 @@ function unquote(line: string, depth: number): string | null {
  *  A fence's own opening and closing lines are dropped here (each an empty line), and only they:
  *  before, plainText dropped every line that looked like a fence afterwards, so a ~~~ or ``` line
  *  inside a fence of the other mark, or of a longer run, was lost from the code it belongs to.
- *  Each code line is given back in `code` and stands as one CODE_LINE in the text, so no later step
+ *  Each code line is given back in `code` and stands as one stand-in (STAND_IN) in the text, so no later step
  *  of plainText reads its backticks, # or * as marks: before, a ``` line inside a ~~~ fence lost
  *  two backticks to the inline-code pass and its third paired with a backtick lines further down.
  *  The escaped marks of every line outside a fence are hidden (link-address.ts hideEscapes), so a
@@ -75,15 +80,14 @@ function tableWords(markdown: string) {
         fence = null
         out.push('')
       } else {
-        code.push(inner)
-        out.push(CODE_LINE)
+        out.push(standIn(code, inner))
       }
       continue
     }
     const marks = QUOTE_MARKS.exec(l)?.[0] ?? ''
     const open = FENCE_OPEN.exec(l.slice(marks.length))?.[1]
     if (open) { fence = open; depth = marks.split('>').length - 1; inTable = false; out.push(''); continue }
-    const words = hideEscapes(l)
+    const words = hideEscapes(l).replace(OWN_STAND_IN, (own) => standIn(code, own))
     if (inTable && words.includes('|')) { out.push(cells(words)); continue }
     inTable = false
     if (words.includes('|') && !TABLE_RULE.test(l) && i + 1 < lines.length && TABLE_RULE.test(lines[i + 1])) {
@@ -111,10 +115,9 @@ export function plainText(markdown: string) {
     .replace(/^\s*([-*_]\s*){3,}$/gm, '')
     .replace(/^(\s{0,3}(?:[-*+]|\d+[.)])\s+)\[[ xX]\]\s+/gm, '$1')
     .replace(/^\s{0,3}(#{1,6}\s+|[-*+]\s+|\d+[.)]\s+)/gm, '')
-  let k = 0
   return showEscapes(unwrapMarks(unmarked, LINE_MARKS)
     .replace(/(^|\W)_(?=\S)([^_\n]*?\S)_(?=\W|$)/g, '$1$2'))
-    .replace(new RegExp(CODE_LINE, 'g'), () => code[k++])
+    .replace(STAND_IN, (_, at: string) => code[Number(at)])
 }
 
 /** A markdown message's plain words on one line. */
