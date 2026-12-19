@@ -16,13 +16,17 @@ export type Align = 'center' | 'right' | undefined
 const align = (cell: string): Align => (/-:$/.test(cell) ? (cell.startsWith(':') ? 'center' : 'right') : undefined)
 const ROW = /^\s*\|.*\|\s*$/
 const RULE = /^\s*\|(\s*:?-+:?\s*\|)+\s*$/
-// A "# " to "###### " line is a heading (seven marks stay text); a line of only --- or *** is a rule.
+// A "# " to "###### " line is a heading (seven marks stay text).
 const HEAD = /^\s*(#{1,6}) +(.*?)\s*$/
 // A heading's closing run of # is not its words (CommonMark): "## Title ##" reads "Title", and "### ###" is
 // an empty heading. It closes only after a space or tab, so "# C#", "# foo#" and an escaped "\###" keep
 // theirs. Before, the run stayed: "## Setup ##" drew, and Share's formatted copy pasted, "Setup ##".
 const CLOSING = /(?<![^ \t])#+$/
-const HR = /^\s*(-{3,}|\*{3,})\s*$/
+// A rule is a line of three or more of one mark, -, * or _, with spaces or tabs between them or not (CommonMark):
+// "---", "* * *", "___" and "- - -" all draw a line, as the hover preview already reads them (chat/previews.ts).
+// Before, only an unbroken --- or *** was a rule: "* * *" and "- - -" drew a bullet with "* *" or "- -" as its
+// words, and "___" or "_ _ _" a paragraph of underscores. Read before list items, so "- - -" is no item.
+const HR = /^\s*(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/
 // A run of ">" lines is one quote, each line losing one ">" and the space after it (">text" too);
 // ">> inner" keeps "> inner", a quote in the quote. A ">" mid-line stays text.
 const QUOTE = /^\s*> ?(.*)$/
