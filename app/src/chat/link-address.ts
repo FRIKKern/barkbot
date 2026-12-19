@@ -128,3 +128,14 @@ const CLOSING = /(?<![^ \t])#+$/
 /** `text` with each heading line's closing run of # (and the space before it) taken off; its opening marks stay. */
 export const dropClosingHashes = (text: string) =>
   text.replace(HEADING, (_, mark: string, words: string, cr: string) => mark + words.replace(CLOSING, '').trimEnd() + cr)
+
+// A quote's ">" marks at a line's start, every level of them, as the transcript reads a quote (blocks.ts QUOTE):
+// each level loses its ">" and the space after it, and its lines are read again as a reply of their own, so a
+// list, task, heading or quote inside a quote draws formatted. Before, the plain words took only the first ">"
+// off: "> - high tide" read "- high tide", "> ## Setup ##" read "## Setup ##" and "> > nested" read "> nested".
+// It runs before the steps that read a line's own marks (task boxes, headings, list marks), so they find them.
+// A ">" mid-line stays, and so does an escaped "\>" (hidden by hideEscapes first).
+const QUOTED = /^(?:[ \t]*>[ \t]?)+/gm
+
+/** `text` with each line's opening run of quote marks taken off. */
+export const dropQuoteMarks = (text: string) => text.replace(QUOTED, '')
