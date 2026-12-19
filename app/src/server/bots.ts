@@ -17,6 +17,7 @@
 // No token, credential or enrollment value is ever written in a pref.
 import {createHash} from 'node:crypto'
 import {bp, conf, barkparkRefused, BarkparkError, gone} from './barkpark'
+import {blankName} from '../components/blankName'
 import {colours, shapeRows} from '../components/overlays/data'
 
 export type Bot = {id: string; name: string; shape?: string; colour?: string; host_id: string; session_id: string | null; created_at: string}
@@ -93,10 +94,10 @@ export function freshId(listed: string[], hostId: string, next: (i: number) => s
 export const validName = (n: unknown): n is string => typeof n === 'string' && n.trim().length > 0 && n.trim().length <= 200
 
 /** A name Create, Rename and BARKBOT_NAME may save: a valid one with something to see. A name of only
- *  invisible characters (U+200B and the like, which trim() keeps) is as blank here as in the page
- *  (components/parts.tsx blankName), so a tab still running an older build, or any other caller,
- *  cannot save a bot with no visible name. A record already holding one is still read (validName). */
-export const savableName = (n: unknown): n is string => validName(n) && !!n.replace(/[\s\p{Cc}\p{Cf}]/gu, '')
+ *  invisible characters (U+200B, a Hangul filler U+3164 and the like, which trim() keeps) is blank here
+ *  by the page's own rule (components/blankName.ts), so a tab still running an older build, or any other
+ *  caller, cannot save a bot with no visible name. A record already holding one is still read (validName). */
+export const savableName = (n: unknown): n is string => validName(n) && !blankName(n)
 
 // A bot's looks are one of the New Bot dialog's own shapes and colours, nothing else.
 const SHAPES = new Set(shapeRows.flat())
