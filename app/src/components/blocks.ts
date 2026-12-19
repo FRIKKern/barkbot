@@ -9,9 +9,11 @@ export type Block = {kind: 'p'; text: string} | Pre | {kind: 'h'; level: 1 | 2 |
 // indented under an item ("1. Install:" then "   ```sh") is that item's code block, kept in order with its lists.
 // A space or a tab follows the marker (CommonMark), as the hover preview (chat/previews.ts) and voice chat
 // (chat/speak.ts) read one: before, "-\tmilk" or "1.\tInstall" drew as a paragraph with its marker in it.
+// So do spaces or tabs after a task's box, as both of those take the box off: before, "- [x]\tShip" drew a
+// bullet with "[x]" in its words and no box, and "- [ ]  Ship" a box with a space before its words.
 export type List = {kind: 'ul' | 'ol'; start: number; items: {text: string; lists: (List | Pre)[]; done?: boolean}[]}
 const ITEM = {ul: /^\s*[-*+][ \t](.*)$/, ol: /^\s*(\d+)[.)][ \t](.*)$/}
-const TASK = /^\[([ xX])\] (.*)$/
+const TASK = /^\[([ xX])\][ \t]+(.*)$/
 // A table: "| a | b |" lines, the first with a "|---|---|" line under it; without that line they stay text.
 // A rule cell ":---:" centres its column and "---:" puts it right; "---" and ":---" leave it left.
 export type Align = 'center' | 'right' | undefined
