@@ -21,7 +21,8 @@ type Result = {tooLarge: true} | {tooLarge: false; entries: ZipEntry[]; saved: n
 function failure(status: number): Failure {
   if (status === 401) return 'signIn'
   if (status === 403) return 'denied'
-  if (status === 404) return 'missing'
+  // 410 Gone is a file that is no longer there, as a 404 is (components/pictureFailure.ts, chat/version.ts).
+  if (status === 404 || status === 410) return 'missing'
   if (status === 408 || status === 429 || status >= 500) return 'temporary'
   return 'other'
 }
