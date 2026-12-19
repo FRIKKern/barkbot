@@ -16,6 +16,53 @@ const api = () => (typeof window === 'undefined' || !window.speechSynthesis || t
 // words, not "code block.", and the rest of the reply is not taken into it.
 const FENCE = /(?<![^\n])[ \t]{0,3}(`{3,})(?=[^`\n]*(?:\n|$))[ \t]*([\w+#-]*)[\s\S]*?(?:\n[ \t]{0,3}\1`*[ \t]*(?=\r?\n|$)|$)|(?<![^\n])[ \t]{0,3}(~{3,})[ \t]*([\w+#-]*)[\s\S]*?(?:\n[ \t]{0,3}\3~*[ \t]*(?=\r?\n|$)|$)/g
 
+// A fence inside a quote is a code block too: the transcript reads a quote's lines as a reply of their own
+// (components/blocks.ts QUOTE), so "> ```python" opens one there. Before, FENCE took a fence only at a
+// line's start, so a quoted ```python block was read aloud as its language word and code ("python print(1)")
+// and a quoted ~~~sh one mark by mark ("~sh npm test ~"). Each quoted fence is said as an unquoted one is
+// ("Python code block."); it closes on its own closing line inside the quote, or where the quote ends.
+const QUOTE_MARKS = /^(?:[ \t]*>[ \t]?)+/
+const QUOTE_MARK = /^[ \t]*>[ \t]?/
+const FENCE_OPEN = /^[ \t]{0,3}(`{3,}(?=[^`\n]*$)|~{3,})[ \t]*([\w+#-]*)/
+
+/** `line` without its first `depth` quote marks, or null when it has fewer: it is outside that quote. */
+function unquote(line: string, depth: number): string | null {
+  for (let n = 0; n < depth; n++) {
+    const mark = QUOTE_MARK.exec(line)?.[0]
+    if (mark === undefined) return null
+    line = line.slice(mark.length)
+  }
+  return line
+}
+
+/** `markdown` with each fence inside a quote said as "<language> code block.", its quote marks kept. */
+function quotedFences(markdown: string) {
+  const lines = markdown.split('\n')
+  const out: string[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    const marks = QUOTE_MARKS.exec(line)?.[0] ?? ''
+    const open = marks ? FENCE_OPEN.exec(line.slice(marks.length).replace(/\r$/, '')) : null
+    if (!open) {
+      out.push(line)
+      continue
+    }
+    const fence = open[1]
+    const depth = marks.split('>').length - 1
+    for (; i + 1 < lines.length; i++) {
+      const inner = unquote(lines[i + 1], depth)
+      if (inner === null) break
+      const close = /^[ \t]{0,3}(`{3,}|~{3,})[ \t]*\r?$/.exec(inner)?.[1]
+      if (close && close[0] === fence[0] && close.length >= fence.length) {
+        i++
+        break
+      }
+    }
+    out.push(`${marks}${fenceLanguage(open[2])}code block.`)
+  }
+  return out.join('\n')
+}
+
 // Emphasis, as the transcript reads it (link-address.ts emphasis).
 const MARKS = emphasis(String.raw`[\s\S]*`)
 
@@ -23,9 +70,9 @@ const MARKS = emphasis(String.raw`[\s\S]*`)
  *  <site>", code blocks as "code block" (with its language when the fence names a known one: "Python code block"),
  *  a table row as its cells ("Name, Size."), task boxes left out, a quote's > marks left out at every level, emoji left out (a speech engine would read each one's long name),
  *  an escaped mark (\*) as the mark alone (link-address.ts hideEscapes), a heading without its closing run of #
- *  ("## Setup ##" says "Setup"). */
+ *  ("## Setup ##" says "Setup"), a fence inside a quote as the code block it is ("> ```python" says "Python code block"). */
 export function plainWords(markdown: string) {
-  const marked = dropQuoteMarks(hideEscapes(markdown.replace(FENCE, (_, _ticks?: string, ticks?: string, _tildes?: string, tildes?: string) => `\n${fenceLanguage(ticks ?? tildes ?? '')}code block.\n`)))
+  const marked = dropQuoteMarks(hideEscapes(quotedFences(markdown).replace(FENCE, (_, _ticks?: string, ticks?: string, _tildes?: string, tildes?: string) => `\n${fenceLanguage(ticks ?? tildes ?? '')}code block.\n`)))
     .replace(/^[ \t]*\|?[ \t:-]*-[ \t:-]*\|[ \t:|-]*$/gm, '')
     .replace(/^[ \t]*\|(.*)$/gm, (_, row: string) => tableRow(row))
     .replace(/^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[[ xX]\][ \t]+/gm, '$1')
