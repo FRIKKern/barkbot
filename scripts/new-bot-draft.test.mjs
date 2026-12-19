@@ -4,7 +4,17 @@
 // tab, are a second import. Node only: no browser.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
 import { test } from 'node:test';
+
+const source = new URL('../app/src/', import.meta.url).href;
+// The app's own imports leave out .ts, as vite reads them.
+registerHooks({
+  resolve(specifier, context, next) {
+    if (context.parentURL?.startsWith(source) && specifier.startsWith('.') && !specifier.endsWith('.ts')) return next(`${specifier}.ts`, context);
+    return next(specifier, context);
+  },
+});
 
 const MODULE = new URL('../app/src/chat/new-bot-draft.ts', import.meta.url).href;
 let pages = 0;
@@ -121,6 +131,30 @@ test('a kept value that is not a half-made bot opens blank', async () => {
     data.set(p.NEW_BOT_KEY, bad);
     const q = await page();
     assert.equal(q.openDraft(true), q.BLANK, bad);
+  }
+});
+
+test('a kept shape or colour the dialog does not offer opens on the usual one, the name and First message kept', async () => {
+  // Before, the dialog opened on the unknown look: no swatch picked, no preview, and Create refused
+  // it ('that shape is not one of the shapes'), so the kept bot could not be made as it opened.
+  const data = browser();
+  const p = await page();
+  for (const [shape, colour, want] of [
+    ['triangle', 'Red', { shape: 'hex', colour: 'Red' }],
+    ['star', 'Teal', { shape: 'star', colour: 'Blue' }],
+    ['', '', { shape: 'hex', colour: 'Blue' }],
+    ['constructor', '__proto__', { shape: 'hex', colour: 'Blue' }],
+  ]) {
+    data.set(p.NEW_BOT_KEY, JSON.stringify({ name: 'Robo', shape, colour, first: 'Say hi' }));
+    const q = await page();
+    assert.deepEqual(q.openDraft(true), { name: 'Robo', ...want, first: 'Say hi' }, `${shape} ${colour}`);
+  }
+  // Every look the dialog offers is kept as it is.
+  const { colours, shapeRows } = await import(new URL('components/overlays/data.ts', source).href);
+  for (const shape of shapeRows.flat()) for (const [colour] of colours) {
+    data.set(p.NEW_BOT_KEY, JSON.stringify({ name: 'Robo', shape, colour, first: '' }));
+    const q = await page();
+    assert.deepEqual(q.openDraft(true), { name: 'Robo', shape, colour, first: '' });
   }
 });
 

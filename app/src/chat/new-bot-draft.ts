@@ -11,6 +11,10 @@
 //   time; a Create that answers "not made" keeps it again.
 // - Blocked storage keeps it for the page's life only, as before. A gate scene (no Create) reads and
 //   writes the page's own draft only, so a capture never shows words typed on the live page.
+// - A kept shape or colour the dialog does not offer (kept by another build, or edited by hand) is
+//   read as BLANK's. Before, the dialog opened on it with no swatch picked and no preview, and Create
+//   was refused for it ('that shape is not one of the shapes'); the name and First message stay.
+import {colours, shapeRows} from '../components/overlays/data'
 
 export type NewBotDraft = {name: string; shape: string; colour: string; first: string}
 
@@ -18,6 +22,8 @@ export const NEW_BOT_KEY = 'barkbot.draft.:new-bot'
 export const BLANK: NewBotDraft = Object.freeze({name: '', shape: 'hex', colour: 'Blue', first: ''})
 
 let mine: NewBotDraft = BLANK
+const SHAPES = new Set(shapeRows.flat())
+const COLOURS = new Set(colours.map(([c]) => c))
 
 // Nothing worth a reload: no name and no First message (looks alone are picked again in a moment).
 const empty = (d: NewBotDraft) => !d.name.trim() && !d.first.trim()
@@ -29,7 +35,7 @@ function stored(): NewBotDraft | null {
     if (!v || typeof v !== 'object') return null
     const {name, shape, colour, first} = v as Record<string, unknown>
     if (typeof name !== 'string' || typeof shape !== 'string' || typeof colour !== 'string' || typeof first !== 'string') return null
-    const d = {name, shape, colour, first}
+    const d = {name, shape: SHAPES.has(shape) ? shape : BLANK.shape, colour: COLOURS.has(colour) ? colour : BLANK.colour, first}
     return empty(d) ? null : d
   } catch {
     return null
