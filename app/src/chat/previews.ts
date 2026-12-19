@@ -17,13 +17,22 @@ const TABLE_RULE = /^(?=[^\n]*\|)(?=[^\n]*-)[ \t|:-]+\r?$/
 // the tests." is words with code in them. Before, the preview took it as a fence: the line was dropped
 // (that reply previewed as nothing) and the rest of the reply read as code.
 const FENCE_OPEN = /^\s{0,3}(`{3,}(?=[^`\n]*$)|~{3,})/
-const FENCE_LINE = /^\s{0,3}(?:`{3,}(?=[^`\n]*$)|~{3,}).*$/gm
+
+// Stands in for one line of fenced code while plainText takes the marks off the words around it.
+// Private use, and outside hideEscapes' U+E000 range, so no step reads it as a mark or an escape.
+const CODE_LINE = '\uF8F0'
 
 /** A message's tables as words: each table's separator line dropped and its rows' pipes turned
  *  into spaces (an escaped \| kept as |). A table is a row with a | over a separator line, and
  *  the rows with a | after it; lines inside a code fence are left alone. A fence closes as the
  *  transcript and voice chat close one: only on a line of its own with at least as many of the same
  *  mark (``` or ~~~), so a ``` line inside a ~~~ fence, or a ~~~ line inside a ~~~~ one, is code.
+ *  A fence's own opening and closing lines are dropped here (each an empty line), and only they:
+ *  before, plainText dropped every line that looked like a fence afterwards, so a ~~~ or ``` line
+ *  inside a fence of the other mark, or of a longer run, was lost from the code it belongs to.
+ *  Each code line is given back in `code` and stands as one CODE_LINE in the text, so no later step
+ *  of plainText reads its backticks, # or * as marks: before, a ``` line inside a ~~~ fence lost
+ *  two backticks to the inline-code pass and its third paired with a backtick lines further down.
  *  The escaped marks of every line outside a fence are hidden (link-address.ts hideEscapes), so a
  *  \| is no cell's edge and a \* no emphasis; plainText shows them again at its end. */
 function tableWords(markdown: string) {
@@ -34,16 +43,22 @@ function tableWords(markdown: string) {
   const breaks = (l: string) => l.split(/(`[^`]*`)/).map((s, k) => (k % 2 ? s : s.replace(/<br\s*\/?>/gi, ' '))).join('')
   const cells = (l: string) => breaks(l).replace(/\\\|/g, '\u0000').replace(/\|/g, ' ').replace(/\u0000/g, '|')
   const out: string[] = []
+  const code: string[] = []
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i]
     if (fence) {
       const close = /^\s{0,3}(`{3,}|~{3,})\s*$/.exec(l)?.[1]
-      if (close && close[0] === fence[0] && close.length >= fence.length) fence = null
-      out.push(l)
+      if (close && close[0] === fence[0] && close.length >= fence.length) {
+        fence = null
+        out.push('')
+      } else {
+        code.push(l)
+        out.push(CODE_LINE)
+      }
       continue
     }
     const open = FENCE_OPEN.exec(l)?.[1]
-    if (open) { fence = open; inTable = false; out.push(l); continue }
+    if (open) { fence = open; inTable = false; out.push(''); continue }
     const words = hideEscapes(l)
     if (inTable && words.includes('|')) { out.push(cells(words)); continue }
     inTable = false
@@ -55,24 +70,27 @@ function tableWords(markdown: string) {
     }
     out.push(words)
   }
-  return out.join('\n')
+  return {text: out.join('\n'), code}
 }
 
 // Emphasis, as the transcript reads it (link-address.ts emphasis).
 const LINE_MARKS = emphasis(String.raw`[^\n]*`)
 
 /** A markdown message's plain words, line by line, for a preview or a notification: marks dropped,
- *  a link as its words, a code fence's ``` lines dropped but its code kept, a table as its cells'
+ *  a link as its words, a code fence's own ``` or ~~~ lines dropped but its code kept as written, a table as its cells'
  *  words, a task list's [ ] and [x] boxes dropped, an escaped mark (\*) as the mark alone, a heading
  *  without its closing run of # ("## Setup ##" reads "Setup"). */
 export function plainText(markdown: string) {
-  const unmarked = linkWords(dropClosingHashes(tableWords(markdown).replace(FENCE_LINE, '')))
+  const {text, code} = tableWords(markdown)
+  const unmarked = linkWords(dropClosingHashes(text))
     .replace(/`([^`]*)`/g, '$1')
     .replace(/^\s*([-*_]\s*){3,}$/gm, '')
     .replace(/^(\s{0,3}(?:[-*+]|\d+[.)])\s+)\[[ xX]\]\s+/gm, '$1')
     .replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/gm, '')
+  let k = 0
   return showEscapes(unwrapMarks(unmarked, LINE_MARKS)
     .replace(/(^|\W)_(?=\S)([^_\n]*?\S)_(?=\W|$)/g, '$1$2'))
+    .replace(new RegExp(CODE_LINE, 'g'), () => code[k++])
 }
 
 /** A markdown message's plain words on one line. */
