@@ -47,8 +47,9 @@ function bare(url: string, before: string): string {
 // A link with no words is named by its host and path as a reader writes them, not as the URL parser
 // keeps them: wiki/Blåbær, not wiki/Bl%C3%A5b%C3%A6r, so Library's search finds "blåbær" in it.
 // decodeURI keeps an escaped / ? # as written. A path that does not decode (a stray %), or that
-// decodes into a control or format character (a line break, a bidi override), keeps its escapes.
-const HIDDEN_CHARS = /[\p{Cc}\p{Cf}]/u
+// decodes into a control or format character (a line break, a bidi override) or a line or paragraph
+// separator (U+2028, U+2029), keeps its escapes.
+const HIDDEN_CHARS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u
 function readable(path: string): string {
   try {
     const read = decodeURI(path)
