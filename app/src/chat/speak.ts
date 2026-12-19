@@ -11,8 +11,10 @@ const api = () => (typeof window === 'undefined' || !window.speechSynthesis || t
 // mark by mark ("~python print(1) ~") where a ```python one says "Python code block". A fence closes
 // only on a line of its own with at least as many of its own mark (up to three spaces before, spaces
 // after), so a "```" or "~~~" inside the code, or a ``` line inside a ```` fence, is part of the code.
-// A \r\n line end closes it as \n does.
-const FENCE = /(?<![^\n])[ \t]{0,3}(`{3,})[ \t]*([\w+#-]*)[\s\S]*?(?:\n[ \t]{0,3}\1`*[ \t]*(?=\r?\n|$)|$)|(?<![^\n])[ \t]{0,3}(~{3,})[ \t]*([\w+#-]*)[\s\S]*?(?:\n[ \t]{0,3}\3~*[ \t]*(?=\r?\n|$)|$)/g
+// A \r\n line end closes it as \n does. A ``` with another backtick after it on its line opens none
+// (CommonMark, as the transcript reads it: blocks.ts FENCE): "```npm test``` runs the tests." is said as
+// words, not "code block.", and the rest of the reply is not taken into it.
+const FENCE = /(?<![^\n])[ \t]{0,3}(`{3,})(?=[^`\n]*(?:\n|$))[ \t]*([\w+#-]*)[\s\S]*?(?:\n[ \t]{0,3}\1`*[ \t]*(?=\r?\n|$)|$)|(?<![^\n])[ \t]{0,3}(~{3,})[ \t]*([\w+#-]*)[\s\S]*?(?:\n[ \t]{0,3}\3~*[ \t]*(?=\r?\n|$)|$)/g
 
 // Emphasis, as the transcript reads it (link-address.ts emphasis).
 const MARKS = emphasis(String.raw`[\s\S]*`)
