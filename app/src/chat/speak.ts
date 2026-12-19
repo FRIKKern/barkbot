@@ -77,7 +77,10 @@ export function plainWords(markdown: string) {
     .replace(/^[ \t]*\|(.*)$/gm, (_, row: string) => tableRow(row))
     .replace(/^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[[ xX]\][ \t]+/gm, '$1')
   const unmarked = linkWords(dropClosingHashes(marked))
-    .replace(/<?\b(?:https?:\/\/|www\.)[^\s<>`]*[^\s<>`.,;:!?)\]'"]>?/gi, (url) => `a link to ${site(url)}`)
+    // An address keeps a balanced (...) inside it and may end on one, as the transcript links it (Transcript.tsx
+    // MARK): wiki/Foo_(bar) is one address. Before, its closing ) could not end it, so "https://en.wikipedia.org/wiki/Foo_(bar)."
+    // was said "a link to en.wikipedia.org)." with a stray ")". A ( or ) with no partner ends it, as there.
+    .replace(/<?\b(?:https?:\/\/|www\.)(?:[^\s<>`()]|\([^\s<>`()]*\))*(?:[^\s<>`().,;:!?\]'"]|\([^\s<>`()]*\))>?/gi, (url) => `a link to ${site(url)}`)
     .replace(/`([^`]*)`/g, '$1')
     .replace(/^\s*([-*_]\s*){3,}$/gm, '')
     .replace(/^\s{0,3}(#{1,6}\s+|[-*+]\s+|\d+[.)]\s+)/gm, '')
