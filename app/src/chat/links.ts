@@ -47,9 +47,10 @@ function bare(url: string, before: string): string {
 // A link with no words is named by its host and path as a reader writes them, not as the URL parser
 // keeps them: wiki/Blåbær, not wiki/Bl%C3%A5b%C3%A6r, so Library's search finds "blåbær" in it.
 // decodeURI keeps an escaped / ? # as written. A path that does not decode (a stray %), or that
-// decodes into a control or format character (a line break, a bidi override) or a line or paragraph
-// separator (U+2028, U+2029), keeps its escapes.
-const HIDDEN_CHARS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u
+// decodes into a control or format character (a line break, a bidi override), a line or paragraph
+// separator (U+2028, U+2029) or a character that draws nothing (a variation selector, U+034F), keeps
+// its escapes.
+const HIDDEN_CHARS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/u
 function readable(path: string): string {
   try {
     const read = decodeURI(path)
@@ -62,12 +63,13 @@ function readable(path: string): string {
 // A host written in letters outside ASCII (https://blåbær.no) is named as the reply wrote it, in lower
 // case and composed (NFC), not as the URL parser keeps it (xn--blbr-roah.no), so Library's search finds
 // "blåbær" in it too. Only when the written host parses back to the very same host, and holds no hidden
-// character; else, and for a host written as xn--, the parser's. Its port stays as the parser keeps it.
+// character or % escape; else, and for a host written as xn--, the parser's. The written host ends at a
+// / ? # or \, as the parser ends it (it reads \ as /). Its port stays as the parser keeps it.
 function hostOf(raw: string, url: URL): string {
   if (!/(?:^|\.)xn--/i.test(url.hostname)) return url.host
-  const authority = /^https?:\/\/(?:[^/?#]*@)?([^/?#]*)/i.exec(raw)?.[1] ?? ''
+  const authority = /^https?:\/\/(?:[^/?#\\]*@)?([^/?#\\]*)/i.exec(raw)?.[1] ?? ''
   const written = authority.replace(/:\d*$/, '').normalize('NFC').toLowerCase()
-  if (!written || HIDDEN_CHARS.test(written)) return url.host
+  if (!written || written.includes('%') || HIDDEN_CHARS.test(written)) return url.host
   try {
     if (new URL(`${url.protocol}//${written}`).hostname !== url.hostname) return url.host
   } catch {
