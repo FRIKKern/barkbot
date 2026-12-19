@@ -29,12 +29,13 @@ function failure(status: number): Failure {
 }
 
 // A name as an entry of the ZIP: composed (NFC), with no path separator, no `..` and no control
-// character, so every entry unpacks as one file beside the others. A name that is a lone `.` (the
-// folder itself when unpacked, so its file was lost) or nothing at all reads 'file'.
+// character, C0, DEL or C1 (U+0080 to U+009F: NEXT LINE is a line break, and CSI a terminal escape), so
+// every entry unpacks as one file beside the others. A name that is a lone `.` (the folder itself when
+// unpacked, so its file was lost) or nothing at all reads 'file'.
 function entryName(name: string): string {
   const clean = name
     .normalize('NFC')
-    .replace(/[\u0000-\u001f\u007f/\\]/g, '-')
+    .replace(/[\p{Cc}/\\]/gu, '-')
     .replace(/\.{2,}/g, '-')
   return clean && clean !== '.' ? clean : 'file'
 }

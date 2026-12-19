@@ -220,7 +220,10 @@ export function filterSections(sections: AppSection[], query: string, category: 
 // The word match Connect apps and Library's search share: true when every word of the query is part
 // of one of the texts, in any order, case and accents aside ('final readme' finds final README.md,
 // 'cafe' Café). An empty query keeps everything.
-const fold = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+// A Greek final sigma (ς) reads as σ: toLowerCase picks one or the other from the letters around a Σ, so
+// "ΟΔΟΣ" typed alone lowered to "οδος" but the same word in ΟΔΟΣ.txt to "οδοσ.txt", and typing the
+// name as shown found nothing. Go to bot (Switcher.tsx) matches bot names by this rule too.
+const fold = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/ς/g, 'σ')
 export function matchWords(query: string): (texts: string[]) => boolean {
   const words = fold(query).split(/\s+/).filter(Boolean)
   return (texts) => {
