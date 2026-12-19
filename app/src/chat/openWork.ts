@@ -17,6 +17,13 @@ const COMMIT = /https?:\/\/(?:www\.)?github\.com\/([A-Za-z0-9-]+)\/([A-Za-z0-9._
 // a URL, and not a bare #123 (no repo to open it in).
 const REF = /(?<![\w./:@#-])([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)#(\d+)(?![\w-])/g
 
+// A URL's own text, blanked before REF reads a reply (same length, so every find keeps its place): its
+// look-behind keeps a ref out of a URL's path, but not out of a query or a ~ folder, so
+// https://example.com/?repo=acme/app#4 or https://example.edu/~acme/app#4 listed acme/app #4, an
+// issue the reply never named. A URL runs to white space or < >, as the transcript links a bare one.
+const URL_TEXT = /https?:\/\/[^\s<>]+/gi
+const outsideUrls = (text: string) => text.replace(URL_TEXT, (url) => ' '.repeat(url.length))
+
 // Whether a link is one Open work lists (a pull request, issue or commit), so Library (links.ts)
 // does not list it again.
 export const isWork = (url: string) => new RegExp(`^(?:${WORK.source})`, 'i').test(url) || new RegExp(`^(?:${COMMIT.source})`, 'i').test(url)
@@ -37,7 +44,7 @@ function foundIn(b: Bubble): Found[] {
   const found = [
     ...[...b.text.matchAll(WORK)].map((m) => ({at: m.index ?? 0, owner: m[1], repo: m[2], kind: m[3].toLowerCase(), n: m[4]})),
     ...[...b.text.matchAll(COMMIT)].map((m) => ({at: m.index ?? 0, owner: m[1], repo: m[2], kind: 'commit', n: m[3].toLowerCase()})),
-    ...[...b.text.matchAll(REF)].map((m) => ({at: m.index ?? 0, owner: m[1], repo: m[2], kind: 'ref', n: m[3]})),
+    ...[...outsideUrls(b.text).matchAll(REF)].map((m) => ({at: m.index ?? 0, owner: m[1], repo: m[2], kind: 'ref', n: m[3]})),
   ].sort((x, y) => y.at - x.at)
   read.set(b, found)
   return found
