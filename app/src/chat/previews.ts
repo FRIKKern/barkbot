@@ -22,6 +22,20 @@ const FENCE_OPEN = /^\s{0,3}(`{3,}(?=[^`\n]*$)|~{3,})/
 // Private use, and outside hideEscapes' U+E000 range, so no step reads it as a mark or an escape.
 const CODE_LINE = '\uF8F0'
 
+// A quote's > marks at a line's start, every level of them (as link-address.ts dropQuoteMarks reads them).
+const QUOTE_MARKS = /^(?:[ \t]*>[ \t]?)+/
+const QUOTE_MARK = /^[ \t]*>[ \t]?/
+
+/** `line` without its first `depth` quote marks, or null when it has fewer: it is outside that quote. */
+function unquote(line: string, depth: number): string | null {
+  for (let n = 0; n < depth; n++) {
+    const mark = QUOTE_MARK.exec(line)?.[0]
+    if (mark === undefined) return null
+    line = line.slice(mark.length)
+  }
+  return line
+}
+
 /** A message's tables as words: each table's separator line dropped and its rows' pipes turned
  *  into spaces (an escaped \| kept as |). A table is a row with a | over a separator line, and
  *  the rows with a | after it; lines inside a code fence are left alone. A fence closes as the
@@ -34,10 +48,16 @@ const CODE_LINE = '\uF8F0'
  *  of plainText reads its backticks, # or * as marks: before, a ``` line inside a ~~~ fence lost
  *  two backticks to the inline-code pass and its third paired with a backtick lines further down.
  *  The escaped marks of every line outside a fence are hidden (link-address.ts hideEscapes), so a
- *  \| is no cell's edge and a \* no emphasis; plainText shows them again at its end. */
+ *  \| is no cell's edge and a \* no emphasis; plainText shows them again at its end.
+ *  A fence inside a quote is code too, as the transcript reads a quote's lines as a reply of their own
+ *  (components/blocks.ts QUOTE) and Library's links leave it out (links.ts unfenced): its code lines lose
+ *  the quote's > marks, and it ends with its closing line or with the quote. Before, only a fence at a
+ *  line's start was one: "> ```js" previewed its language word ("js const a = 1") and a quoted ~~~ fence
+ *  its marks ("~~~sh npm test ~~~"). */
 function tableWords(markdown: string) {
   const lines = markdown.split('\n')
   let fence: string | null = null
+  let depth = 0 // the open fence's quote level: how many > marks each of its lines starts with
   let inTable = false
   // A <br> in a cell is a line break in the transcript (Transcript.tsx BR): a space here, except inside a `code` span.
   const breaks = (l: string) => l.split(/(`[^`]*`)/).map((s, k) => (k % 2 ? s : s.replace(/<br\s*\/?>/gi, ' '))).join('')
@@ -46,19 +66,23 @@ function tableWords(markdown: string) {
   const code: string[] = []
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i]
-    if (fence) {
-      const close = /^\s{0,3}(`{3,}|~{3,})\s*$/.exec(l)?.[1]
+    const inner = fence && unquote(l, depth)
+    // A line outside the quote a fence opened in ends that fence, and is read as any other line.
+    if (fence && inner === null) fence = null
+    if (fence && inner !== null) {
+      const close = /^\s{0,3}(`{3,}|~{3,})\s*$/.exec(inner)?.[1]
       if (close && close[0] === fence[0] && close.length >= fence.length) {
         fence = null
         out.push('')
       } else {
-        code.push(l)
+        code.push(inner)
         out.push(CODE_LINE)
       }
       continue
     }
-    const open = FENCE_OPEN.exec(l)?.[1]
-    if (open) { fence = open; inTable = false; out.push(''); continue }
+    const marks = QUOTE_MARKS.exec(l)?.[0] ?? ''
+    const open = FENCE_OPEN.exec(l.slice(marks.length))?.[1]
+    if (open) { fence = open; depth = marks.split('>').length - 1; inTable = false; out.push(''); continue }
     const words = hideEscapes(l)
     if (inTable && words.includes('|')) { out.push(cells(words)); continue }
     inTable = false
