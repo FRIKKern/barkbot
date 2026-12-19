@@ -44,6 +44,20 @@ function bare(url: string, before: string): string {
   return cut.endsWith(close) ? cut.slice(0, -close.length).replace(SENTENCE, '') : cut
 }
 
+// A link with no words is named by its host and path as a reader writes them, not as the URL parser
+// keeps them: wiki/Blåbær, not wiki/Bl%C3%A5b%C3%A6r, so Library's search finds "blåbær" in it.
+// decodeURI keeps an escaped / ? # as written. A path that does not decode (a stray %), or that
+// decodes into a control or format character (a line break, a bidi override), keeps its escapes.
+const HIDDEN_CHARS = /[\p{Cc}\p{Cf}]/u
+function readable(path: string): string {
+  try {
+    const read = decodeURI(path)
+    return HIDDEN_CHARS.test(read) ? path : read
+  } catch {
+    return path
+  }
+}
+
 // One message's links in the order written. A markdown link's words lose their emphasis marks. An
 // address inside code (a curl line in a fence, a `code span`) is not a link the reader was given.
 // Library (Details.tsx) takes them from the bot's replies only and keeps each link's newest place.
@@ -60,7 +74,7 @@ export function linksIn(text: string): WebLink[] {
       continue
     }
     const words = (m[1] ?? '').replace(/[*_`~]/g, '').trim()
-    const place = `${url.host.replace(/^www\./i, '')}${url.pathname.replace(/\/+$/, '')}`
+    const place = `${url.host.replace(/^www\./i, '')}${readable(url.pathname.replace(/\/+$/, ''))}`
     out.push({key: url.href, name: words || place, href: url.href})
   }
   return out
