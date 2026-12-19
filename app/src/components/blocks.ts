@@ -7,8 +7,10 @@ export type Block = {kind: 'p'; text: string} | Pre | {kind: 'h'; level: 1 | 2 |
 // A list item holds its words and the lists indented under it ("1. step" then "   - detail");
 // a "- [ ] " or "- [x] " item is a task, open or done ("[ ]" anywhere else stays text). A code fence
 // indented under an item ("1. Install:" then "   ```sh") is that item's code block, kept in order with its lists.
+// A space or a tab follows the marker (CommonMark), as the hover preview (chat/previews.ts) and voice chat
+// (chat/speak.ts) read one: before, "-\tmilk" or "1.\tInstall" drew as a paragraph with its marker in it.
 export type List = {kind: 'ul' | 'ol'; start: number; items: {text: string; lists: (List | Pre)[]; done?: boolean}[]}
-const ITEM = {ul: /^\s*[-*+] (.*)$/, ol: /^\s*(\d+)[.)] (.*)$/}
+const ITEM = {ul: /^\s*[-*+][ \t](.*)$/, ol: /^\s*(\d+)[.)][ \t](.*)$/}
 const TASK = /^\[([ xX])\] (.*)$/
 // A table: "| a | b |" lines, the first with a "|---|---|" line under it; without that line they stay text.
 // A rule cell ":---:" centres its column and "---:" puts it right; "---" and ":---" leave it left.
@@ -16,8 +18,9 @@ export type Align = 'center' | 'right' | undefined
 const align = (cell: string): Align => (/-:$/.test(cell) ? (cell.startsWith(':') ? 'center' : 'right') : undefined)
 const ROW = /^\s*\|.*\|\s*$/
 const RULE = /^\s*\|(\s*:?-+:?\s*\|)+\s*$/
-// A "# " to "###### " line is a heading (seven marks stay text).
-const HEAD = /^\s*(#{1,6}) +(.*?)\s*$/
+// A "# " to "###### " line is a heading (seven marks stay text). Spaces or tabs follow the marks (CommonMark),
+// as the hover preview and voice chat read them: before, "##\tSetup" drew as a paragraph with its ## in it.
+const HEAD = /^\s*(#{1,6})[ \t]+(.*?)\s*$/
 // A heading's closing run of # is not its words (CommonMark): "## Title ##" reads "Title", and "### ###" is
 // an empty heading. It closes only after a space or tab, so "# C#", "# foo#" and an escaped "\###" keep
 // theirs. Before, the run stayed: "## Setup ##" drew, and Share's formatted copy pasted, "Setup ##".
