@@ -1,7 +1,7 @@
 // Voice chat reads the bot's replies aloud with the browser's speech synthesis, at the bot's kept
 // speed and in its language, in the picked voice (the Voice chat card). No speechSynthesis: nothing is spoken.
 import {voices} from '../components/overlays/data'
-import {dropClosingHashes, emphasis, hideEscapes, linkWords, showEscapes, unwrapMarks} from './link-address'
+import {dropClosingHashes, dropQuoteMarks, emphasis, hideEscapes, linkWords, showEscapes, unwrapMarks} from './link-address'
 
 // Read when called, not at load: the API may be missing (an older browser, a server render).
 const api = () => (typeof window === 'undefined' || !window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined' ? null : window.speechSynthesis)
@@ -21,11 +21,11 @@ const MARKS = emphasis(String.raw`[\s\S]*`)
 
 /** The words a reader hears in a markdown reply: marks dropped, a link as its words, a bare address as "a link to
  *  <site>", code blocks as "code block" (with its language when the fence names a known one: "Python code block"),
- *  a table row as its cells ("Name, Size."), task boxes left out, emoji left out (a speech engine would read each one's long name),
+ *  a table row as its cells ("Name, Size."), task boxes left out, a quote's > marks left out at every level, emoji left out (a speech engine would read each one's long name),
  *  an escaped mark (\*) as the mark alone (link-address.ts hideEscapes), a heading without its closing run of #
  *  ("## Setup ##" says "Setup"). */
 export function plainWords(markdown: string) {
-  const marked = hideEscapes(markdown.replace(FENCE, (_, _ticks?: string, ticks?: string, _tildes?: string, tildes?: string) => `\n${fenceLanguage(ticks ?? tildes ?? '')}code block.\n`))
+  const marked = dropQuoteMarks(hideEscapes(markdown.replace(FENCE, (_, _ticks?: string, ticks?: string, _tildes?: string, tildes?: string) => `\n${fenceLanguage(ticks ?? tildes ?? '')}code block.\n`)))
     .replace(/^[ \t]*\|?[ \t:-]*-[ \t:-]*\|[ \t:|-]*$/gm, '')
     .replace(/^[ \t]*\|(.*)$/gm, (_, row: string) => tableRow(row))
     .replace(/^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[[ xX]\][ \t]+/gm, '$1')
@@ -33,7 +33,7 @@ export function plainWords(markdown: string) {
     .replace(/<?\b(?:https?:\/\/|www\.)[^\s<>`]*[^\s<>`.,;:!?)\]'"]>?/gi, (url) => `a link to ${site(url)}`)
     .replace(/`([^`]*)`/g, '$1')
     .replace(/^\s*([-*_]\s*){3,}$/gm, '')
-    .replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/gm, '')
+    .replace(/^\s{0,3}(#{1,6}\s+|[-*+]\s+|\d+[.)]\s+)/gm, '')
   const words = unwrapMarks(unmarked, MARKS)
     .replace(/(^|\W)_(?=\S)([^_]*?\S)_(?=\W|$)/g, '$1$2')
     // A <br> (a table cell's line break, as the transcript draws it) parts the words on each side; other
