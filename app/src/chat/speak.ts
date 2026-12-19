@@ -61,9 +61,15 @@ function fenceLanguage(lang: string) {
   return name ? `${name} ` : ''
 }
 
-/** A bare address's site, without its scheme, path or a leading www: "https://www.github.com/a/b" is "github.com". */
+/** A bare address's site, without its scheme, path or a leading www: "https://www.github.com/a/b" is "github.com".
+ *  Its host only, as a browser reads the address: a sign-in before an @ is left out (https://bob:pw@example.com
+ *  is "example.com", never "bob"), a backslash ends the host as / does, and an IPv6 host is its address without the
+ *  brackets (http://[::1]:3000 is "::1", not "["). Its port is left out. */
 function site(url: string) {
-  return url.replace(/^<?(?:https?:\/\/)?/i, '').split(/[/?#:>]/)[0].replace(/^www\./i, '').toLowerCase()
+  const authority = url.replace(/^<?(?:https?:\/\/)?/i, '').split(/[/?#\\>]/)[0]
+  const host = authority.slice(authority.lastIndexOf('@') + 1)
+  const name = host.startsWith('[') ? host.slice(1).split(']')[0] : host.split(':')[0]
+  return name.replace(/^www\./i, '').toLowerCase()
 }
 
 /** What voice chat says for an ask the bot halts on: a question card as "<bot> asks: <question>. A, <choice>. B, <choice>.",
