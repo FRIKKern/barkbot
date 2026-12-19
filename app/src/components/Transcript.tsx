@@ -1,6 +1,7 @@
 // The conversation: a time row, the bubbles, and the working line, pinned to the bottom while
 // anything lands (measured on the oracle: 0 pt from the bottom on every frame).
 import {createElement, Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement, type ReactNode} from 'react'
+import type {MinMacsAdvisory} from '../chat/minmacsAdvisory'
 import type {Answers, Ask, Bubble, Working} from '../chat/useConversation'
 import {filler} from '../chat/turn'
 import {dayWord} from '../chat/when'
@@ -364,7 +365,7 @@ export function landed(all: Bubble[]): Bubble[] {
   return i === all.length ? all : all.slice(0, i)
 }
 
-export function Transcript({bot, startedAt, bubbles: all, working, error, picture, ask, onAnswer, onChoose, onRetry, onListen, listening = false, relistened = 0, lift = 0, of, place}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; error: ReactNode; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string}) {
+export function Transcript({bot, startedAt, bubbles: all, working, error, advisory, picture, ask, onAnswer, onChoose, onRetry, onListen, listening = false, relistened = 0, lift = 0, of, place}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; error: ReactNode; advisory?: MinMacsAdvisory | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string}) {
   const bubbles = useMemo(() => landed(all), [all])
   const box = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
@@ -495,7 +496,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, error, pictur
       return () => cancelAnimationFrame(frame)
     } else if (pinned.current) pin(el)
     keepLine(el)
-  }, [bubbles, working, error, ask])
+  }, [bubbles, working, error, ask, advisory])
   useEffect(() => {
     const last = bubbles.at(-1)
     // The replay has landed once the newest bubble seen when it was left is back (kept by keyOf).
@@ -644,6 +645,14 @@ export function Transcript({bot, startedAt, bubbles: all, working, error, pictur
             </span>
             <Elapsed key={working.since} since={working.since} after={working.label} />
           </div>
+        )}
+        {advisory && (
+          <p className="chat-note" role="status">
+            {advisory.line}
+            {advisory.dismiss && (
+              <button type="button" className="chat-retry" onClick={advisory.dismiss}>No thanks</button>
+            )}
+          </p>
         )}
         {ask?.questions && (
           <div role="article" className="turn turn-card turn-ask">

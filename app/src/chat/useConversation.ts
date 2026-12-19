@@ -8,6 +8,7 @@ import {useCallback, useEffect, useRef, useState} from 'react'
 import {answerApproval, answerQuestion, sendMessage, uploadAttachment, type AttachmentRef} from './api'
 import {uploadFailure} from './composer-refusal'
 import {firstGraphemes} from './cut'
+import {minmacsAdvisories, type MinMacsAdvisory} from './minmacsAdvisory'
 import {NOT_OWN} from './notOwn'
 import type {ToolUse} from './turns'
 
@@ -343,6 +344,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
   const [working, setWorking] = useState<Working>(null)
   const [error, setError] = useState<string | null>(null)
   const [failed, setFailed] = useState<string | null>(null) // a run failure's line: Send again shows beside it while it is the line
+  const [advisory, setAdvisory] = useState<MinMacsAdvisory | null>(null)
   const [ask, setAsk] = useState<Ask | null>(null)
   const answered = useRef<{id: string; cards: NonNullable<Bubble['answered']>[]; decided?: Bubble; sure?: boolean} | null>(null) // an answer given, until its card goes
   const [ready, setReady] = useState(false) // the live stream is open: a send now cannot miss its run
@@ -433,6 +435,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     gathered.current = [] // the last conversation's rows not drawn yet stay there
     setBubbles([])
     setTools([])
+    setAdvisory(null)
     setWorking(null)
     setFailed(null)
     setAsk(null)
@@ -595,6 +598,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
     // A page that opens in the middle of a reply (a reload) hears only the rest of it: the turn's
     // start is not replayed. That tail is not a message, so nothing of such a turn lands from the
     // live events; its stored row, which follows the turn's end, is the whole reply.
+    const advise = minmacsAdvisories(() => window.localStorage, () => Math.floor(Date.now() / 1000))
+    let pulseShown = false
     let started = false
     let tail = false
     let spoke = false // the turn has sent text: a summary label that comes after it is too late
@@ -615,7 +620,25 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const ev = JSON.parse((e as MessageEvent).data) as Frame
       if (import.meta.env.DEV) console.debug('[runtime]', ev.kind)
       switch (ev.kind) {
+        case 'minmacs_advisory': {
+          // Later readings may confirm a transition, but a live turn has
+          // room for just one line. It never enters history or approvals.
+          if (!started || tail || pulseShown) return
+          const note = advise(ev.native)
+          if (!note) return
+          pulseShown = true
+          const dismiss = () => {
+            note.dismiss?.()
+            setAdvisory(null)
+          }
+          setAdvisory(note.dismiss ? {line: note.line, dismiss} : note)
+          return
+        }
         case 'turn_started':
+          if (!started) {
+            pulseShown = false
+            setAdvisory(null)
+          }
           // An older host sends one per model message (message_start), so a second one in a
           // turn means the text before it is a whole message: it lands now, not lost (Gate B,
           // storage: a sentence, a tool, then the answer are two bubbles).
@@ -949,5 +972,5 @@ export function useConversation(sessionId: string | null, transport: Transport =
   // Listen again: offered while the stream has given up; pressed, it stays (`trying`) until the try is answered.
   const listenAgain = useCallback(() => relisten.current?.(), [])
   const listen = stopped || trying ? listenAgain : undefined
-  return {bubbles, tools, working, botState, error, ready, stopped, send, retry, listen, trying, relistened, giveBack, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
+  return {bubbles, tools, advisory, working, botState, error, ready, stopped, send, retry, listen, trying, relistened, giveBack, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
 }
