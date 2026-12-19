@@ -53,3 +53,21 @@ test('control: the fence lines themselves are still dropped, the code and the wo
   // Lines that open no fence stay words, as before.
   assert.equal(plainLine('```npm test``` runs the tests.'), 'npm test runs the tests.');
 });
+
+// A fenced code line is kept as written: plainText's inline-code pass (`x` as x) crosses line ends,
+// so it took two backticks off a ``` code line and paired the third with a backtick further down.
+test('a ``` line inside a ~~~ fence is code: the inline code after it keeps its own backticks paired', () => {
+  const reply = '~~~\n```\n~~~\nRun `npm test` now';
+  assert.deepEqual(blocks(reply)[0], { kind: 'pre', text: '```' });
+  assert.equal(plainLine(reply), '``` Run npm test now');
+});
+
+test('a ``` line inside a ~~~ fence with no backtick after it shows as ```, not as one backtick', () => {
+  assert.equal(plainLine('Type this:\n~~~\n```\n~~~'), 'Type this: ```');
+});
+
+test('a ```js line inside a ```` fence is code: its backticks stay, so js does not stand alone', () => {
+  const reply = '````md\n```js\nlet a = 1\n```\n````';
+  assert.equal(blocks(reply)[0].text, '```js\nlet a = 1\n```');
+  assert.equal(plainLine(reply), '```js let a = 1 ```');
+});
