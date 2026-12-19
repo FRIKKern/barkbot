@@ -1,45 +1,10 @@
 import assert from 'node:assert/strict';
-import {mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
-import {registerHooks, stripTypeScriptTypes} from 'node:module';
+import {mkdtempSync, mkdirSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {setImmediate as settle} from 'node:timers/promises';
 import test from 'node:test';
-
-// Run the real TS modules and handler bodies without Start's Vite transform or a browser.
-const source = new URL('../app/src/', import.meta.url).href;
-const replayRoute = source + 'routes/api/gate-b.$trace.ts';
-const start = `export function createServerFn() {
-  return { validator: validate => ({ handler: handle => ({data}) => handle({data: validate(data)}) }) }
-}`;
-registerHooks({
-  resolve(specifier, context, next) {
-    if (specifier === '@tanstack/react-start/server-only') return next('data:text/javascript,', context);
-    if (specifier === '@tanstack/react-start') return next(`data:text/javascript,${encodeURIComponent(start)}`, context);
-    if (specifier === '@tanstack/react-router') return next('data:text/javascript,export const createFileRoute = () => options => options', context);
-    if (context.parentURL?.startsWith(source) && specifier.startsWith('.') && !specifier.endsWith('.ts')) {
-      return next(`${specifier}.ts`, context);
-    }
-    return next(specifier, context);
-  },
-  load(url, context, next) {
-    if (url.startsWith(source) && url.endsWith('.ts')) {
-      let code = readFileSync(new URL(url), 'utf8');
-      if (url === replayRoute) code = code.replaceAll('import.meta.env.DEV', 'true');
-      return {format: 'module', shortCircuit: true, source: stripTypeScriptTypes(code, {mode: 'transform'})};
-    }
-    return next(url, context);
-  },
-});
-
-Object.assign(process.env, {
-  BARKPARK_URL: 'https://barkpark.invalid',
-  BARKPARK_TOKEN: 'fixture',
-  BARKPARK_WORKSPACE: 'default',
-  BARKPARK_PROJECT: 'default',
-  BARKPARK_DATASET: 'production',
-  BARKBOT_HOST_NAME: 'Test Host',
-});
+import {replayRoute} from './lib/chat-server-fixture.mjs';
 
 const {bp, bpStream, gone, READ_MS, StreamOpenTimeout} = await import('../app/src/server/barkpark.ts');
 const {HOLD_MS, NO_MESSAGES, WAIT_MS, WRITE_MS, listIds, mainBotId, oneAtATime, sessionOf, setBotField, write} = await import('../app/src/server/bots.ts');
