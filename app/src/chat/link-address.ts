@@ -84,14 +84,21 @@ function balanced(text: string, open: number) {
 // hideEscapes puts each escaped mark as a private-use character (U+E000 plus the mark's code), which no
 // later step reads as a mark; showEscapes, last, turns it back into the mark without its backslash. As in
 // the transcript, a `code span` keeps its backslashes: it is read first where it starts first.
+// A reply may hold one of those private-use characters itself (an icon font's glyph, as a terminal prompt
+// carries), in its words or in a `code span`. hideEscapes puts U+E000 before each such character, and before a
+// U+E000 of its own, and showEscapes gives the pair back as the character alone, so only a hidden mark turns
+// back into a mark. Before, a reply's own U+E02A previewed and was spoken as "*", and its own U+E05F as "_".
 const ESCAPE = /\\([!-\/:-@\[-`{-~])|`[^`]+`/g
-const HIDDEN = /[\ue021-\ue02f\ue03a-\ue040\ue05b-\ue060\ue07b-\ue07e]/g
+const OWN = /[\ue000\ue021-\ue02f\ue03a-\ue040\ue05b-\ue060\ue07b-\ue07e]/g
+const HIDDEN = /\ue000([\ue000\ue021-\ue02f\ue03a-\ue040\ue05b-\ue060\ue07b-\ue07e])|[\ue021-\ue02f\ue03a-\ue040\ue05b-\ue060\ue07b-\ue07e]/g
 
 /** `text` with each escaped mark outside a `code span` hidden from the steps that read marks. */
-export const hideEscapes = (text: string) => text.replace(ESCAPE, (span, mark?: string) => (mark ? String.fromCharCode(0xe000 + mark.charCodeAt(0)) : span))
+export const hideEscapes = (text: string) =>
+  text.replace(OWN, (c) => `\ue000${c}`).replace(ESCAPE, (span, mark?: string) => (mark ? String.fromCharCode(0xe000 + mark.charCodeAt(0)) : span))
 
-/** The marks hideEscapes hid, back as themselves, without their backslash. */
-export const showEscapes = (text: string) => text.replace(HIDDEN, (c) => String.fromCharCode(c.charCodeAt(0) - 0xe000))
+/** The marks hideEscapes hid, back as themselves, without their backslash; a character the text held itself, as itself. */
+export const showEscapes = (text: string) =>
+  text.replace(HIDDEN, (c, own?: string) => own ?? String.fromCharCode(c.charCodeAt(0) - 0xe000))
 
 /** How many layers of emphasis unwrapMarks takes off: ~~***words***~~ is three. A cap, so a long run of
  *  "*" costs a few passes, not one per mark. */
