@@ -16,8 +16,11 @@ const closes = (mark: string, line: string) => {
   return !!end && end.length >= mark.length
 }
 
+// A \r\n (or lone \r) line end is a line end as \n is, as in a reply (blocks.ts). Split on \n alone, a
+// Windows-ended message kept a \r on every line, so its code box's Copy gave each line a \r and the words
+// before the fence ended in one; an old-Mac \r-ended message was one line, so its fence opened no code box.
 export function ownParts(text: string): Part[] {
-  const lines = text.split('\n')
+  const lines = text.replace(/\r\n?/g, '\n').split('\n')
   const out: Part[] = []
   let words: string[] = []
   const flush = () => {
