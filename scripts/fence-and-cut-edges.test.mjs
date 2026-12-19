@@ -46,7 +46,8 @@ test('a ``` line inside a ~~~ fence does not end it: the table after the fence r
 
 test('a ~~~ line inside a ~~~~ fence is code: a table in the code keeps its pipes', () => {
   const reply = 'Paste this:\n~~~~md\n~~~\n| a | b |\n|---|---|\n~~~~';
-  assert.equal(plainLine(reply), 'Paste this: | a | b | |---|---|');
+  // The ~~~ line is code too, so it stays (scripts/preview-fence-code-lines.test.mjs).
+  assert.equal(plainLine(reply), 'Paste this: ~~~ | a | b | |---|---|');
 });
 
 test('control: tables, and tables inside a plain ``` or ~~~ fence, read as before', () => {
