@@ -12,6 +12,13 @@ export const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
  *  leaves a \r on the line, so a closing \r is allowed: a Windows-ended table is a table too. */
 const TABLE_RULE = /^(?=[^\n]*\|)(?=[^\n]*-)[ \t|:-]+\r?$/
 
+// A fence's opening line: ``` or ~~~ (or more) at its start. A ``` with another backtick after it on
+// its line opens none (CommonMark, as the transcript reads it: blocks.ts FENCE), so "```npm test``` runs
+// the tests." is words with code in them. Before, the preview took it as a fence: the line was dropped
+// (that reply previewed as nothing) and the rest of the reply read as code.
+const FENCE_OPEN = /^\s{0,3}(`{3,}(?=[^`\n]*$)|~{3,})/
+const FENCE_LINE = /^\s{0,3}(?:`{3,}(?=[^`\n]*$)|~{3,}).*$/gm
+
 /** A message's tables as words: each table's separator line dropped and its rows' pipes turned
  *  into spaces (an escaped \| kept as |). A table is a row with a | over a separator line, and
  *  the rows with a | after it; lines inside a code fence are left alone. A fence closes as the
@@ -35,7 +42,7 @@ function tableWords(markdown: string) {
       out.push(l)
       continue
     }
-    const open = /^\s{0,3}(`{3,}|~{3,})/.exec(l)?.[1]
+    const open = FENCE_OPEN.exec(l)?.[1]
     if (open) { fence = open; inTable = false; out.push(l); continue }
     const words = hideEscapes(l)
     if (inTable && words.includes('|')) { out.push(cells(words)); continue }
@@ -59,7 +66,7 @@ const LINE_MARKS = emphasis(String.raw`[^\n]*`)
  *  words, a task list's [ ] and [x] boxes dropped, an escaped mark (\*) as the mark alone, a heading
  *  without its closing run of # ("## Setup ##" reads "Setup"). */
 export function plainText(markdown: string) {
-  const unmarked = linkWords(dropClosingHashes(tableWords(markdown).replace(/^\s{0,3}(```|~~~).*$/gm, '')))
+  const unmarked = linkWords(dropClosingHashes(tableWords(markdown).replace(FENCE_LINE, '')))
     .replace(/`([^`]*)`/g, '$1')
     .replace(/^\s*([-*_]\s*){3,}$/gm, '')
     .replace(/^(\s{0,3}(?:[-*+]|\d+[.)])\s+)\[[ xX]\]\s+/gm, '$1')
