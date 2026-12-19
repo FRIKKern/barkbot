@@ -14,8 +14,11 @@ const WORK = /https?:\/\/(?:www\.)?github\.com\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]
 const COMMIT = /https?:\/\/(?:www\.)?github\.com\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)\/commit\/([0-9a-f]{7,40})(?![0-9a-z])/gi
 
 // GitHub's short form, owner/repo#123, as the bot writes in summaries. Not inside a word, a path or
-// a URL, and not a bare #123 (no repo to open it in).
-const REF = /(?<![\w./:@#-])([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)#(\d+)(?![\w-])/g
+// a URL, and not a bare #123 (no repo to open it in). An _ run around it is emphasis, as a * is
+// (_acme/app#11_, __acme/app#12__: GitHub owner names hold no _), unless a letter or digit sits past
+// it, which joins it to a word (my_acme/app#4, acme/app#4_x). Before, _ counted as a word letter, so
+// an italic ref listed nothing.
+const REF = /(?<![A-Za-z0-9./:@#-]_*)([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)#(\d+)(?!_*[A-Za-z0-9-])/g
 
 // A URL's own text, blanked before REF reads a reply (same length, so every find keeps its place): its
 // look-behind keeps a ref out of a URL's path, but not out of a query or a ~ folder, so
