@@ -23,7 +23,8 @@ function failure(status: number): Failure {
   if (status === 403) return 'denied'
   // 410 Gone is a file that is no longer there, as a 404 is (components/pictureFailure.ts, chat/version.ts).
   if (status === 404 || status === 410) return 'missing'
-  if (status === 408 || status === 429 || status >= 500) return 'temporary'
+  // 425 Too Early asks for the request again later, as 408 and 429 do (components/pictureFailure.ts).
+  if (status === 408 || status === 425 || status === 429 || status >= 500) return 'temporary'
   return 'other'
 }
 
