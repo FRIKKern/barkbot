@@ -59,6 +59,23 @@ function readable(path: string): string {
   }
 }
 
+// A host written in letters outside ASCII (https://blåbær.no) is named as the reply wrote it, in lower
+// case and composed (NFC), not as the URL parser keeps it (xn--blbr-roah.no), so Library's search finds
+// "blåbær" in it too. Only when the written host parses back to the very same host, and holds no hidden
+// character; else, and for a host written as xn--, the parser's. Its port stays as the parser keeps it.
+function hostOf(raw: string, url: URL): string {
+  if (!/(?:^|\.)xn--/i.test(url.hostname)) return url.host
+  const authority = /^https?:\/\/(?:[^/?#]*@)?([^/?#]*)/i.exec(raw)?.[1] ?? ''
+  const written = authority.replace(/:\d*$/, '').normalize('NFC').toLowerCase()
+  if (!written || HIDDEN_CHARS.test(written)) return url.host
+  try {
+    if (new URL(`${url.protocol}//${written}`).hostname !== url.hostname) return url.host
+  } catch {
+    return url.host
+  }
+  return url.port ? `${written}:${url.port}` : written
+}
+
 // One message's links in the order written. A markdown link's words lose their emphasis marks. An
 // address inside code (a curl line in a fence, a `code span`) is not a link the reader was given.
 // Library (Details.tsx) takes them from the bot's replies only and keeps each link's newest place.
@@ -75,7 +92,7 @@ export function linksIn(text: string): WebLink[] {
       continue
     }
     const words = (m[1] ?? '').replace(/[*_`~]/g, '').trim()
-    const place = `${url.host.replace(/^www\./i, '')}${readable(url.pathname.replace(/\/+$/, ''))}`
+    const place = `${hostOf(raw, url).replace(/^www\./i, '')}${readable(url.pathname.replace(/\/+$/, ''))}`
     out.push({key: url.href, name: words || place, href: url.href})
   }
   return out
