@@ -54,3 +54,31 @@ test('control: an ASCII host is named as before', () => {
   assert.equal(only('https://Example.COM:8443/x').name, 'example.com:8443/x');
   assert.equal(only('[docs](https://blåbær.no/a)').name, 'docs');
 });
+
+test('a \\ ends the written host, as the parser reads it as /', () => {
+  // Before, the written host ran on to the next / ? #, so the path showed twice: blåbær.no\foo/foo.
+  const link = only('See https://blåbær.no\\foo for more.');
+  assert.equal(link.name, 'blåbær.no/foo');
+  assert.equal(link.href, 'https://xn--blbr-roah.no/foo');
+  assert.equal(only('https://user@blåbær.no\\a\\b').name, 'blåbær.no/a/b');
+});
+
+test('a host with a character that draws nothing keeps the parser form', () => {
+  // Variation selectors and U+034F are dropped by the parser but are not control or format
+  // characters, so before they stayed in the name, unseen, and search for "blåbær" missed it.
+  for (const hidden of ['\uFE00', '\uFE0F', '\u034F']) {
+    const link = only(`https://blå${hidden}bær.no/a`);
+    assert.equal(link.name, 'xn--blbr-roah.no/a', `U+${hidden.codePointAt(0).toString(16).toUpperCase()}`);
+    assert.ok(!link.name.includes(hidden));
+  }
+});
+
+test('a path that decodes into a character that draws nothing keeps its escapes', () => {
+  assert.equal(only('https://example.org/a%EF%B8%80b').name, 'example.org/a%EF%B8%80b');
+  assert.equal(only('https://example.org/a%CD%8Fb').name, 'example.org/a%CD%8Fb');
+});
+
+test('a host written with % escapes keeps the parser form', () => {
+  assert.equal(only('https://bl%C3%A5b%C3%A6r.no/a').name, 'xn--blbr-roah.no/a');
+  assert.equal(only('https://blå%C2%ADbær.no/a').name, 'xn--blbr-roah.no/a');
+});
