@@ -2,7 +2,8 @@
 // gives no marks on desktop, so 'comma', 'period', 'full stop', 'question mark', 'exclamation mark',
 // 'colon', 'semicolon', 'dash', 'open quote', 'close quote', 'new line' and 'new paragraph' said in
 // an en-* language become , . ? ! : ; - " " and line breaks. Most marks join the word before them
-// with no space; a dash stands between spaces; an open quote joins the word after it. New line is
+// with no space; a dash stands between spaces; an open quote joins the word after it, across a
+// line break too ('open quote new paragraph dear' puts the quote on Dear, not at the line's end). New line is
 // one break and new paragraph two, so an empty line sits between. The next word after . ? ! or a
 // new paragraph starts with a capital. Other languages are left as heard. The result is the
 // paragraphs: one, plus one more per line break.
@@ -55,7 +56,7 @@ export function dictated(heard: string, lang: string): string[] {
     const [mark, sits] = said
     if (sits === 'opens') opened += mark
     else if (sits === 'breaks') {
-      flush(line)
+      // An open quote still waiting goes on to the word after the break, not onto this line's end.
       for (let n = 0; n < mark.length; n++) lines.push([])
       if (mark.length > 1) capital = true
     } else if (sits === 'alone') {
