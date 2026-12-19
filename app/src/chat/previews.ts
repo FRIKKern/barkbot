@@ -3,7 +3,7 @@
 import {createServerFn} from '@tanstack/react-start'
 import {bp} from '../server/barkpark'
 import {requireOwnSessionFn} from '../server/own-session'
-import {dropClosingHashes, emphasis, hideEscapes, linkWords, showEscapes, unwrapMarks} from './link-address'
+import {dropClosingHashes, dropQuoteMarks, emphasis, hideEscapes, linkWords, showEscapes, unwrapMarks} from './link-address'
 
 /** A message's words on one line: runs of white space are one space. */
 export const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
@@ -78,15 +78,15 @@ const LINE_MARKS = emphasis(String.raw`[^\n]*`)
 
 /** A markdown message's plain words, line by line, for a preview or a notification: marks dropped,
  *  a link as its words, a code fence's own ``` or ~~~ lines dropped but its code kept as written, a table as its cells'
- *  words, a task list's [ ] and [x] boxes dropped, an escaped mark (\*) as the mark alone, a heading
+ *  words, a task list's [ ] and [x] boxes dropped, a quote's > marks dropped at every level, an escaped mark (\*) as the mark alone, a heading
  *  without its closing run of # ("## Setup ##" reads "Setup"). */
 export function plainText(markdown: string) {
   const {text, code} = tableWords(markdown)
-  const unmarked = linkWords(dropClosingHashes(text))
+  const unmarked = linkWords(dropClosingHashes(dropQuoteMarks(text)))
     .replace(/`([^`]*)`/g, '$1')
     .replace(/^\s*([-*_]\s*){3,}$/gm, '')
     .replace(/^(\s{0,3}(?:[-*+]|\d+[.)])\s+)\[[ xX]\]\s+/gm, '$1')
-    .replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/gm, '')
+    .replace(/^\s{0,3}(#{1,6}\s+|[-*+]\s+|\d+[.)]\s+)/gm, '')
   let k = 0
   return showEscapes(unwrapMarks(unmarked, LINE_MARKS)
     .replace(/(^|\W)_(?=\S)([^_\n]*?\S)_(?=\W|$)/g, '$1$2'))
