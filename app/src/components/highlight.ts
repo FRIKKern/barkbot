@@ -15,7 +15,8 @@ const lang = (com: string, str: string, num: string, word: string, kw: string): 
 const JS = lang(
   String.raw`\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|${END})`,
   String.raw`"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|` + '`' + String.raw`(?:\\[\s\S]|[^\\` + '`' + String.raw`])*` + '`?',
-  String.raw`\b(?:0[xXbBoO][\da-fA-F_]+|\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?n?)\b`,
+  // A BigInt's n follows any base: 0xFFn, 0b1010n and 0o17n as well as 255n.
+  String.raw`\b(?:0[xXbBoO][\da-fA-F_]+n?|\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?n?)\b`,
   String.raw`[A-Za-z_$][\w$]*`,
   'abstract as async await break case catch class const continue debugger declare default delete do else enum export extends false finally for from function get if implements import in instanceof interface keyof let new null of private protected public readonly return satisfies set static super switch this throw true try type typeof undefined var void while with yield',
 )
