@@ -1937,8 +1937,8 @@ else {
   if (want('panel-edge-ends')) await retry(() => panelEdgeEnds({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, bot: { name: 'Ada', id: ADA } }));
   // Words typed for Ada wait in her box while Bea is open; a sent message is not kept (draft-kept.mjs).
   if (want('draft-kept')) await retry(() => draftKept({ check, precondition, ev, open, base, until, wait, page, key, click, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
-  // Ada waits on a two-question ask: B picked in question 1, Bea picked, Ada again, a reload: B still pressed, 1 question still needs a choice; another ask id starts blank (ask-picks-kept.mjs).
-  if (want('ask-picks-kept')) await retry(() => askPicksKept({ check, precondition, ev, open, reload: reloadPage, base, until, wait, click, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA } }));
+  // Identical asks in Ada and Bea: each keeps its own picks. Another ask in Ada starts blank (ask-picks-kept.mjs).
+  if (want('ask-picks-kept')) await retry(() => askPicksKept({ check, precondition, ev, open, reload: reloadPage, base, until, wait, click, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Words typed in Ada's Prompt, then Bea picked: Ada's tile reads Ada, Draft with a pencil mark, Bea's does not; sent, the mark goes (rail-draft.mjs).
   if (want('rail-draft')) await retry(() => railDraft({ check, precondition, ev, open, base, until, wait, page, key, click, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // A PNG dropped on Ada's box with no words, then Bea picked: Ada's tile reads Ada, Draft; removed, the mark goes; Bea never reads Draft (rail-draft-waiting.mjs).

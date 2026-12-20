@@ -1,13 +1,25 @@
 // Choices picked on a card of several questions, not yet sent, stay picked when you switch bots
 // and come back, or reload (Cards.tsx QuestionCard, chat/askPicks.ts: kept in sessionStorage by
-// ask id). Before this the picks lived in the card's state only, and a pick of another bot
-// remounted the card blank. Control: a different ask id starts blank.
-// Read on the live page with two bots, `first` (Ada, its conversation `session`, the bot waiting on
-// a stored two-question ask) and `second` (Bea).
-export async function askPicksKept({ check, precondition, ev, open, reload, base, until, wait, click, stub, first, second }) {
+// session and ask id). The same ask in another session and another ask in the same session start blank.
+// Restore both conversations even if a precondition stops the first attempt before a retry.
+export async function askPicksKept(args) {
+  const { stub, first, second } = args;
+  const saved = [first, second].map(({ session }) => ({
+    session, rows: stub.rowsBy.get(session), state: stub.stateBy.get(session),
+  }));
+  try {
+    await checkCards(args);
+  } finally {
+    for (const { session, rows, state } of saved) {
+      if (rows === undefined) stub.rowsBy.delete(session); else stub.rowsBy.set(session, rows);
+      if (state === undefined) stub.stateBy.delete(session); else stub.stateBy.set(session, state);
+    }
+  }
+}
+
+async function checkCards({ check, precondition, ev, open, reload, base, until, wait, click, stub, first, second }) {
   // Ids new to each run, so a retry in the same tab does not find the first try's picks kept.
   const run = Date.now().toString(36), KEPT = `q-kept-${run}`, OTHER = `q-other-${run}`;
-  const keptRows = stub.rowsBy.get(first.session), keptState = stub.stateBy.get(first.session);
   const ask = (id) => [{ seq: 1, role: 'user', source_markdown: 'pack for me', metadata: {} },
     { seq: 2, role: 'question', source_markdown: 'AskUserQuestion', metadata: { request_id: id, tool_name: 'AskUserQuestion', approval_status: 'pending', input: { questions: [{ question: 'Which bag?', multiSelect: false, options: ['tote', 'rucksack'] }, { question: 'Which shoes?', multiSelect: false, options: ['boots', 'sandals'] }] } } }];
   const state = () => ev(() => {
@@ -16,6 +28,7 @@ export async function askPicksKept({ check, precondition, ev, open, reload, base
       bot: new URLSearchParams(location.search).get('bot'),
       header: document.querySelector('.convo-head [role=heading]')?.textContent.trim() ?? null,
       pressed: [...(card?.querySelectorAll('.ask-choice') ?? [])].map((b) => `${b.querySelector('.ask-letter')?.textContent}${b.getAttribute('aria-pressed') === 'true' ? '+' : '-'}`).join(' '),
+      disabled: card?.querySelector('.ask-allow')?.disabled,
       line: card?.querySelector('.ask-missing')?.textContent ?? null,
     };
   });
@@ -31,16 +44,26 @@ export async function askPicksKept({ check, precondition, ev, open, reload, base
 
   stub.rowsBy.set(first.session, ask(KEPT));
   stub.stateBy.set(first.session, 'blocked');
+  stub.rowsBy.set(second.session, ask(KEPT));
+  stub.stateBy.set(second.session, 'blocked');
   await open(`${base}/?bot=${first.id}`);
   const start = await cardUp(`${first.name}'s two-question card`);
   precondition(`${first.name}'s page shows the stored two-question card, nothing pressed, with ${second.name}'s tile`, start.header === first.name && start.pressed === 'A- B- A- B-' && start.line === '2 questions still need a choice' && !!(await tileOf(second.name)), start);
 
-  // B in question 1: the second choice of the four.
-  const at = await ev(() => { const r = document.querySelectorAll('.ask .ask-choice')[1]?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
-  if (at) await click(...at);
-  await wait(300);
+  const press = async (index) => {
+    const at = await ev((i) => { const r = document.querySelectorAll('.ask .ask-choice')[i]?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; }, index);
+    if (at) await click(...at);
+    await wait(300);
+  };
+  await press(1); // rucksack
   const picked = await state();
   await pick(second);
+  const blank = await cardUp(`${second.name}'s identical card`);
+  await press(2); // boots alone must not complete this card with the first session's rucksack
+  const shoes = await state();
+  check(`the same ask in ${second.name}'s conversation starts blank and choosing only shoes leaves Send disabled`,
+    blank.header === second.name && blank.pressed === 'A- B- A- B-' && blank.line === '2 questions still need a choice' &&
+    shoes.pressed === 'A- B- A+ B-' && shoes.disabled === true, { blank, shoes });
   await pick(first);
   const back = await cardUp(`${first.name}'s card again`);
   await reload();
@@ -54,7 +77,4 @@ export async function askPicksKept({ check, precondition, ev, open, reload, base
   await open(`${base}/?bot=${first.id}`);
   const other = await cardUp(`${first.name}'s other card`);
   check('control: a different ask id starts blank, nothing pressed, 2 questions still need a choice', other.header === first.name && other.pressed === 'A- B- A- B-' && other.line === '2 questions still need a choice', other);
-
-  stub.rowsBy.set(first.session, keptRows);
-  if (keptState === undefined) stub.stateBy.delete(first.session); else stub.stateBy.set(first.session, keptState);
 }
