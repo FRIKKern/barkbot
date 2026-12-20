@@ -3,8 +3,8 @@
 // A message's Idempotency-Key is separate: R comes back on the runtime stream.
 //
 // Scope: real BarkBot transport, validators, guards, stream route and HTTP serialization.
-// The in-memory peer stands in for Core and Go chathost. This cannot verify their
-// implementation, locking under races, a real network, or the React UI.
+// BarkBot forwards replies. Only the Core/Go chathost stub consumes each request once.
+// This cannot verify upstream delivery, locking under races, a real network, or the React UI.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import './lib/chat-server-fixture.mjs';
@@ -78,8 +78,8 @@ function upstream(door, fault) {
   return {respond, wire, delivered};
 }
 
-// Two broken approval doors, confined to the fixture. Both session inputs are
-// owned, so the second error passes a guard-first scan and also a status check.
+// Broken approval doors, confined to the fixture. Both sessions are owned,
+// so wrongGuard passes a guard-first scan and also a status check.
 async function missingRequest({data}) {
   await requireOwnSessionFn(data.id);
   await bp(path(data.id) + '/approval', {method: 'POST', json: {decision: data.decision}});
@@ -91,6 +91,22 @@ async function wrongGuard({data}) {
   await bp(path(data.id) + '/approval', {method: 'POST', json: {request_id: data.requestId, decision: data.decision}});
   return {answered: true};
 }
+
+async function answerOnly() {
+  return {answered: true};
+}
+
+async function unguardedPost({data}) {
+  await bp(path(data.id) + '/approval', {method: 'POST', json: {request_id: data.requestId, decision: data.decision}});
+  return {answered: true};
+}
+
+const brokenDoors = new Map([
+  ['missing R', missingRequest],
+  ['wrong guard', wrongGuard],
+  ['answered without guard or POST', answerOnly],
+  ['POST without guard', unguardedPost],
+]);
 
 async function run(connect, door, trace, fault) {
   const {respond, wire, delivered} = upstream(door, fault);
@@ -130,8 +146,8 @@ async function run(connect, door, trace, fault) {
     const approval = door === 'approval';
     const body = approval ? {request_id: requestId, decision} : {request_id: requestId, answers};
     let result;
-    if (fault === 'missing R' || fault === 'wrong guard') {
-      const brokenDoor = fault === 'missing R' ? missingRequest : wrongGuard;
+    const brokenDoor = brokenDoors.get(fault);
+    if (brokenDoor) {
       result = await brokenDoor({data: {id, other: sessions[1 - s], requestId: replyTo, decision}});
     } else if (approval) {
       result = await barkpark.answer(fault === 'constant session' ? sessions[0] : id, replyTo, decision);
@@ -140,6 +156,7 @@ async function run(connect, door, trace, fault) {
       if (pending) result = await reply;
       else await assert.rejects(reply, {status: 404, code: 'not_found'});
     }
+    assert.ok(wire.length, 'no guard or POST on the wire');
     assert.deepEqual(wire[0], check, 'guarded session');
     assert.deepEqual(wire.slice(1), [['POST', path(id) + '/' + door, body]], 'answer on the wire');
     const input = approval ? {command: content} : {questions: [{question: content, options: ['Yes', 'No']}]};
@@ -209,6 +226,8 @@ for (const [fault, check, trace] of [
   ['misdirect', 'host delivery', [sendA, replyA]],
   ['twice', 'host delivery', [sendA, replyA, replyA]],
   ['wrong guard', 'guarded session', [replyA]],
+  ['answered without guard or POST', 'no guard or POST on the wire', [replyA]],
+  ['POST without guard', 'guarded session', [replyA]],
   ['do nothing', 'host delivery', [sendA, replyA]],
   ['accept all', 'host delivery', [replyA]],
   ['constant session', 'guarded session', [replyB]],
@@ -219,6 +238,9 @@ for (const [fault, check, trace] of [
     await assert.rejects(verify(connect, 'approval', trace, fault), error => {
       assert.equal(error.cause?.code, 'ERR_ASSERTION');
       assert.ok(error.message.includes('minimal trace: ' + show(trace) + '\n' + check), error.message);
+      if (fault === 'POST without guard') {
+        assert.deepEqual(error.cause.actual, ['POST', path(sessions[0]) + '/approval', {request_id: requests[0], decision: 'deny'}]);
+      }
       t.diagnostic('RED ' + fault + ' · ' + check + ' · ' + show(trace));
       return true;
     });
