@@ -40,3 +40,10 @@ test('an old request-only draft has no known owner and cannot be restored', t =>
   assert.deepEqual(readPicks('1', 'A'), {});
   assert.deepEqual(readPicks('1', 'B'), {});
 });
+
+test('without a session the card cannot leave picks for another card', t => {
+  const data = tab(t);
+  keepPicks('1', { 'Which bag?': ['rucksack'] }, undefined);
+  assert.equal(data.size, 0);
+  assert.deepEqual(readPicks('1', undefined), {});
+});

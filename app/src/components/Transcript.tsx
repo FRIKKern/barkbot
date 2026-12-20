@@ -2,6 +2,7 @@
 // anything lands (measured on the oracle: 0 pt from the bottom on every frame).
 import {createElement, Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement, type ReactNode} from 'react'
 import type {MinMacsAdvisory} from '../chat/minmacsAdvisory'
+import {picksKey} from '../chat/askPicks'
 import type {Answers, Ask, Bubble, Working} from '../chat/useConversation'
 import {filler} from '../chat/turn'
 import {dayWord} from '../chat/when'
@@ -656,7 +657,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, error, adviso
         )}
         {ask?.questions && (
           <div role="article" className="turn turn-card turn-ask">
-            <QuestionCard key={ask.id} id={ask.id} bot={bot} questions={ask.questions} locked={!!ask.answering} onChoose={onChoose} />
+            <QuestionCard key={picksKey(ask.id, place)} id={ask.id} sessionId={place} bot={bot} questions={ask.questions} locked={!!ask.answering} onChoose={onChoose} />
           </div>
         )}
         {ask && !ask.questions && (
