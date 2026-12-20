@@ -76,13 +76,13 @@ export function AnsweredCard({question, letter, label, decision, detail}: {quest
 // shows the answered form while the answer is on its way; more than one question, or a
 // pick-several, is sent with Send once every question has a choice (not read on the oracle:
 // the same card, a filled square for each pick). Beside a grey Send, a line counts the questions
-// still without a choice (not read on the oracle). Picks not yet sent are kept by the ask's `id`
+// still without a choice (not read on the oracle). Picks not yet sent are kept by session and ask id
 // (chat/askPicks.ts), so switching bots or a reload brings them back; Send drops them.
-export function QuestionCard({id, bot, questions, locked, onChoose}: {id: string; bot: string; questions: Question[]; locked: boolean; onChoose?: (answers: Answers) => void}) {
+export function QuestionCard({id, sessionId, bot, questions, locked, onChoose}: {id: string; sessionId: string | undefined; bot: string; questions: Question[]; locked: boolean; onChoose?: (answers: Answers) => void}) {
   const direct = questions.length === 1 && !questions[0].multi
   const [picked, setPicked] = useState<Record<string, string[]>>(() => {
     if (direct || typeof window === 'undefined') return {}
-    const kept = readPicks(id)
+    const kept = readPicks(id, sessionId)
     const back: Record<string, string[]> = {}
     for (const q of questions) {
       const ls = (kept[q.question] ?? []).filter((l) => q.options.some((o) => o.label === l))
@@ -91,8 +91,8 @@ export function QuestionCard({id, bot, questions, locked, onChoose}: {id: string
     return back
   })
   useEffect(() => {
-    if (!direct) keepPicks(id, picked)
-  }, [direct, id, picked])
+    if (!direct) keepPicks(id, picked, sessionId)
+  }, [direct, id, picked, sessionId])
   const answers = (p: Record<string, string[]>): Answers => Object.fromEntries(questions.map((q) => [q.question, q.multi ? p[q.question] ?? [] : (p[q.question] ?? [])[0]]))
   const missing = questions.filter((q) => (picked[q.question] ?? []).length === 0).length
   const complete = missing === 0
@@ -101,7 +101,7 @@ export function QuestionCard({id, bot, questions, locked, onChoose}: {id: string
   const box = useRef<HTMLDivElement>(null)
   const toPrompt = () => box.current?.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
   const send = () => {
-    keepPicks(id, null)
+    keepPicks(id, null, sessionId)
     if (onChoose) toPrompt()
     onChoose?.(answers(picked))
   }
