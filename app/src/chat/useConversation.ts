@@ -10,6 +10,7 @@ import {uploadFailure} from './composer-refusal'
 import {firstGraphemes} from './cut'
 import {minmacsAdvisories, type MinMacsAdvisory} from './minmacsAdvisory'
 import {NOT_OWN} from './notOwn'
+import {flat, withRow} from './stored-row'
 import type {ToolUse} from './turns'
 
 export type Bubble = {
@@ -271,7 +272,6 @@ const drop = (sessionId: string, e: Unsent) => {
   else unsent.delete(sessionId)
 }
 
-const flat = (s: string) => s.replace(/\s+/g, '')
 const PER_FRAME = 200 // stored rows drawn in one frame (useConversation's later)
 /** Runs f on the next frame (a hidden tab draws none: a short timer stands in); gives back its stop. */
 const soon = (f: () => void): (() => void) => {
@@ -391,33 +391,13 @@ export function useConversation(sessionId: string | null, transport: Transport =
   const land = useCallback((given: Omit<Bubble, 'key'>) => {
     // A message the page shows before Barkpark's row comes is timed by the page's clock; the row's own time replaces it when it claims the bubble.
     const b = given.at || given.seq !== undefined ? given : {...given, at: new Date().toISOString()}
-    const claim = (x: Bubble): Bubble => ({...x, seq: b.seq, ...(b.at ? {at: b.at} : {}), ...(b.imageKinds ? {imageKinds: b.imageKinds} : {})})
     if (b.role === 'assistant' && typing.current !== null) cancelAnimationFrame(typing.current), (typing.current = null)
-    // A stored row waits for the frame; a live message shows at once (after the rows gathered before it).
-    const put = b.seq !== undefined ? later : setBubbles
-    put((all) => {
-      // A history row (event: message, replayed on every connect) that matches what we already
-      // showed claims it, instead of doubling it. Barkpark stores a turn as ONE row: today the
-      // text of its last model message (the recorder resets at each turn_started), and if that
-      // is ever fixed, all of them joined. So a row claims one live bubble, or a run of them
-      // whose texts joined are its text. Gate B replays both shapes after a reconnect.
-      if (b.seq !== undefined) {
-        if (all.some((x) => x.seq === b.seq)) return all
-        const want = flat(b.text)
-        // A message of pictures alone has no words to claim by: it claims the live bubble with the same pictures.
-        if (!want) {
-          const same = (x: Bubble) => x.seq === undefined && !x.answered && x.role === b.role && !flat(x.text) && (x.images ?? []).join() === (b.images ?? []).join() && (x.files ?? []).map((f) => f.name).join() === (b.files ?? []).map((f) => f.name).join()
-          return all.some(same) ? all.map((x) => (same(x) && !all.slice(0, all.indexOf(x)).some(same) ? claim(x) : x)) : [...all, {...b, key: `seq-${b.seq}`}]
-        }
-        for (let i = 0; i < all.length; i++) {
-          let got = ''
-          let j = i
-          while (j < all.length && all[j].seq === undefined && !all[j].answered && all[j].role === b.role && got.length < want.length) got += flat(all[j++].text)
-          if (j > i && got === want) return all.map((x, k) => (k >= i && k < j ? claim(x) : x))
-        }
-      }
-      return [...all, {...b, key: b.seq !== undefined ? `seq-${b.seq}` : key()}]
-    })
+    // A history row (event: message, replayed on every connect) waits for the frame and claims what
+    // the page showed live instead of doubling it (stored-row.ts; Gate B replays it after a reconnect);
+    // a live message shows at once (after the rows gathered before it).
+    const seq = b.seq
+    if (seq !== undefined) later((all) => withRow(all, {...b, seq}))
+    else setBubbles((all) => [...all, {...b, key: key()}])
   }, [later, setBubbles])
   const end = useCallback(() => {
     // Measured: the line goes ~100 ms after the reply lands, then a 140 ms exit.
