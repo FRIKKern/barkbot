@@ -13,7 +13,7 @@ claim slice task ─► capture unread items ─► build in a worktree ─► n
 - Preview with `node scripts/gate-fast.mjs --base origin/main`. See [gate-fast](.github/workflows/gate-fast.yml) for selection, the `macos` label and train checks, and [Gate A](.github/workflows/gate.yml) for trains and main. Both browser jobs run on GitHub-hosted macOS.
 - Handoffs are one screen: Why, Fix, Evidence, Limits, Next. They go on the task.
 - Evidence lives on the task and in Barkpark media, never in git.
-- Generated files are never edited by hand: `docs/images/oracle-hero.svg`, `docs/images/hero.svg` and `docs/images/brand/hero-{light,dark}.svg`, `docs/images/roadmap.svg`, `docs/images/journeys.svg`, `docs/PARITY.md`, the README News block and `docs/news/` (the daily news run), `parity/gate-a/` (`npm run gate`), `parity/gate-b/` (`npm run gate:b`), `parity/board.json` (`npm run board`), `app/src/gate/transcripts.ts` (`node scripts/transcript-scenes.mjs`), `docs/images/brand/marks-light.svg`, `marks-dark.svg`, `favicon.svg` and `app/src/components/mark.ts` (`npm run marks`, from the mark art in `scripts/marks/`).
+- Generated files are never edited by hand: `docs/images/oracle-hero.svg`, `docs/images/hero.svg` and `docs/images/brand/hero-{light,dark}.svg`, `docs/images/roadmap.svg`, `docs/images/journeys.svg`, `docs/PARITY.md`, the README News block and `docs/news/` (the daily news run), `parity/gate-a/` (`npm run gate`), `parity/gate-b/` (`npm run gate:b`), `parity/board.json` (`npm run board`), `app/src/gate/transcripts.ts` (`node scripts/transcript-scenes.mjs`), `docs/images/brand/marks-light.svg`, `marks-dark.svg`, `favicon.svg`, `app/src/components/mark.ts` and `tui/mark.ts` (`npm run marks`, from the mark art in `scripts/marks/`).
 
 ## Commands
 
