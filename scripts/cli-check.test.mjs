@@ -72,7 +72,7 @@ test('build-check names the missing pnpm executable', (t) => {
 // Both generators look for --check alone: a typo (--chek) or an extra word used to fall through to a write, exit 0,
 // over the SVGs npm run check compares (transcript-scenes.mjs had the same hole, #700).
 for (const [script, outputs] of [
-  ['generate-marks.mjs', ['docs/images/brand/marks-light.svg', 'docs/images/brand/marks-dark.svg', 'favicon.svg', 'app/src/components/mark.ts']],
+  ['generate-marks.mjs', ['docs/images/brand/marks-light.svg', 'docs/images/brand/marks-dark.svg', 'favicon.svg', 'app/src/components/mark.ts', 'tui/mark.ts']],
   ['generate-hero.mjs', ['docs/images/brand/hero-light.svg', 'docs/images/brand/hero-dark.svg', 'docs/images/hero.svg']],
 ]) {
   test(`${script} refuses an argument other than --check and writes nothing`, (t) => {

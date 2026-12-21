@@ -10,7 +10,7 @@
 //
 // The look: the real app's layout (the rail of bots, the conversation in bubbles, the composer, the
 // details panel), set in the house's hand: ink first, the knit's stepped corners on bubbles, cards and
-// panels, BarkBot's own dog (mark-barkbot) with its one rose tongue stitch, a type hierarchy of weight
+// panels, BarkBot's own mark (the Linjetegning Labrador, tui/mark.ts), a type hierarchy of weight
 // and dim in place of borders, and the supervision panel's craft for figures and charts. From Bark Code
 // only its knitted spinner, its state marks and a quiet key line. `--look code` runs the Bark Code pass.
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
@@ -62,6 +62,7 @@ import {
   TEMPLATES,
   VOICES,
 } from "./data.ts"
+import { MARK, MARK_INKS, MARK_SMALL } from "./mark.ts"
 import { BREEDS, COAT_COLOURS, H as DOG_H, W as DOG_W, EARS, GROUPS, MARKINGS, POSES as DOG_POSES, SIZES, TAILS, breedOf, drawDog, type Look, lookOf, paint, rgba, surprise } from "./dogs.ts"
 
 const TONGUE = "#e5577a"
@@ -599,7 +600,8 @@ function sample(b: Bot) {
 
 // ---------------------------------------------------------------- the house's hand
 // Chrome is ink: greys on the ground, the panel's ladder (barkpark-supervision panel, panel-tui).
-// Colour means a state (red Unreachable) and nothing else; the one rose cell is the dog's tongue.
+// Colour means a state (red Unreachable) and nothing else; the one rose cell is the dog's tongue, and
+// BarkBot's mark keeps its own inks, as the favicon and the app's rail draw it.
 // The ground and the ladder are the reference app's own (BarkBot's base.css, read off the oracle): the
 // page rgb 18, the rail rgb 14, raised parts rgb 31, ink 245 at 100, 66 and 40 per cent. Ink is the
 // brand's neutral skin; the only accent is the dog's rose tongue. Red means Unreachable, nothing else.
@@ -616,64 +618,31 @@ const BOT = "#1b1b1b"
 const STITCH = "#171717"
 const RED = "#ff6166"
 
-// mark-barkbot (look6 marks.js, the overhaul's D1–D2): BarkBot barks, a bust with the mascot's head,
-// sixteen stitches square, facing right, its one stitch of colour the rose tongue (T).
-const MARK = [
-  "................",
-  "................",
-  "....#.#.........",
-  "....###.........",
-  "...#####......#.",
-  "...##.###...#..#",
-  "...#######...#.#",
-  "...######....#.#",
-  "..#####.T....#.#",
-  "..######....#..#",
-  "..#######.....#.",
-  "..########......",
-  "..########......",
-  "..########......",
-  "..########......",
-  "..########......",
-]
-/** The same chart, a stitch from each block of `w` by `h` that holds at least `min` of ink; the tongue keeps its stitch. */
-function shrink(w: number, h: number, min: number) {
-  return Array.from({ length: 16 / h }, (_, y) =>
-    Array.from({ length: 16 / w }, (_, x) => {
-      const cells: string[] = []
-      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) cells.push(MARK[y * h + j]?.[x * w + i] ?? ".")
-      return cells.includes("T") ? "T" : cells.filter((c) => c === "#").length >= min ? "#" : "."
-    }).join(""),
-  )
-}
-const MARK_SMALL = shrink(2, 2, 2)
+// BarkBot's mark is the Linjetegning Labrador (tui/mark.ts, from scripts/generate-marks.mjs): MARK in the
+// empty chat and a tall details panel, MARK_SMALL in a short one. Charts draw # in ink, T as the rose
+// tongue, and the mark's a, f and k in its own inks.
+const CHART_INKS: Record<string, string> = { "#": INK, T: TONGUE, ...MARK_INKS }
 // Two rows for the top line, drawn by hand from mark-barkbot: the head with its ears, the jaw with the
 // tongue, and one arc of the bark.
 const MARK_MINI = [".#.#.....", "#####..#.", "####T.#.#", "####...#."]
 
-/** Draws a chart in half blocks, whole or not at all: no stitch is left behind at an edge. */
+/** Draws a chart in half blocks, whole or not at all: no stitch is left behind at an edge. Each stitch
+ *  takes its ink from CHART_INKS; two inks in one cell are an upper half block on the lower one. */
 function drawMark(frame: Frame, chart: string[], x: number, y: number, clip: Rect, ground?: string) {
   const rows = chart.length / 2
   const width = chart[0]?.length ?? 0
   if (y < clip.y || y + rows > clip.y + clip.rows || x < clip.x || x + width > clip.x + clip.columns) return false
   const s = frame.styles
-  const ink = s.style({ fg: INK, ...(ground ? { bg: ground } : {}) })
   for (let row = 0; row < rows; row++) {
     const top = chart[row * 2] ?? ""
     const bottom = chart[row * 2 + 1] ?? ""
     for (let column = 0; column < top.length; column++) {
-      const up = top[column] ?? "."
-      const down = bottom[column] ?? "."
-      let glyph = 0x20
-      let style = ink
-      if (up === "T" || down === "T") {
-        const other = up === "T" ? down : up
-        glyph = up === "T" ? 0x2580 : 0x2584
-        style = s.style({ fg: TONGUE, ...(other === "#" ? { bg: INK } : ground ? { bg: ground } : {}) })
-      } else if (up === "#" && down === "#") glyph = 0x2588
-      else if (up === "#") glyph = 0x2580
-      else if (down === "#") glyph = 0x2584
-      if (glyph !== 0x20) setCell(frame.cells, x + column, y + row, glyph, style)
+      const up = CHART_INKS[top[column] ?? "."]
+      const down = CHART_INKS[bottom[column] ?? "."]
+      if (!up && !down) continue
+      const glyph = up && down ? (up === down ? 0x2588 : 0x2580) : up ? 0x2580 : 0x2584
+      const bg = up && down && up !== down ? down : ground
+      setCell(frame.cells, x + column, y + row, glyph, s.style({ fg: up ?? down, ...(bg ? { bg } : {}) }))
     }
   }
   return true

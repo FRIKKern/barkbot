@@ -43,9 +43,9 @@ export const SHARED = [
   'app/src/router.tsx', 'app/src/routeTree.gen.ts', 'app/src/routes/__root.tsx', 'app/src/routes/gate.$state.tsx',
   'app/src/components/Shell.tsx', 'app/src/styles.css', 'app/src/styles/base.css', 'app/src/styles/light.css',
   'app/src/gate/behaviour.tsx', 'app/src/gate/scenes.ts',
-  // Every live rule goes through these, though few rules name them: the server functions and the two hooks
-  // that hold a conversation and the fleet.
-  'app/src/server/', 'app/src/chat/useConversation.ts', 'app/src/chat/useFleet.ts',
+  // Every live rule goes through these, though few rules name them: the server functions, the two hooks
+  // that hold a conversation and the fleet, and the stored rows every conversation open replays.
+  'app/src/server/', 'app/src/chat/useConversation.ts', 'app/src/chat/useFleet.ts', 'app/src/chat/stored-row.ts',
   'scripts/gate-fast.mjs', '.github/workflows/gate-fast.yml',
 ];
 

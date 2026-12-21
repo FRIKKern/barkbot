@@ -10,6 +10,7 @@ import {uploadFailure} from './composer-refusal'
 import {firstGraphemes} from './cut'
 import {minmacsAdvisories, type MinMacsAdvisory} from './minmacsAdvisory'
 import {NOT_OWN} from './notOwn'
+import {flat, withRow} from './stored-row'
 import type {ToolUse} from './turns'
 
 export type Bubble = {
@@ -271,7 +272,6 @@ const drop = (sessionId: string, e: Unsent) => {
   else unsent.delete(sessionId)
 }
 
-const flat = (s: string) => s.replace(/\s+/g, '')
 const PER_FRAME = 200 // stored rows drawn in one frame (useConversation's later)
 /** Runs f on the next frame (a hidden tab draws none: a short timer stands in); gives back its stop. */
 const soon = (f: () => void): (() => void) => {
@@ -361,10 +361,13 @@ export function useConversation(sessionId: string | null, transport: Transport =
   const outside = fleetState !== undefined
   const given = useRef(fleetState ?? null)
   given.current = fleetState ?? null
+  // The open conversation's own ear for the bot's state: it ends a turn whose end the stream missed.
+  const stateHeard = useRef<((s: BotState) => void) | null>(null)
   const take = useCallback((s: BotState) => {
     bot.current = s
     setBotState(s)
     if (busy(s)) setWorking((w) => (w?.held ? {...w, held: false} : w))
+    stateHeard.current?.(s)
   }, [])
   // A new line is held while the bot is not Working; once shown it stays until the turn ends.
   const fresh = (w: Working) => !w || w.leaving
@@ -391,33 +394,13 @@ export function useConversation(sessionId: string | null, transport: Transport =
   const land = useCallback((given: Omit<Bubble, 'key'>) => {
     // A message the page shows before Barkpark's row comes is timed by the page's clock; the row's own time replaces it when it claims the bubble.
     const b = given.at || given.seq !== undefined ? given : {...given, at: new Date().toISOString()}
-    const claim = (x: Bubble): Bubble => ({...x, seq: b.seq, ...(b.at ? {at: b.at} : {}), ...(b.imageKinds ? {imageKinds: b.imageKinds} : {})})
     if (b.role === 'assistant' && typing.current !== null) cancelAnimationFrame(typing.current), (typing.current = null)
-    // A stored row waits for the frame; a live message shows at once (after the rows gathered before it).
-    const put = b.seq !== undefined ? later : setBubbles
-    put((all) => {
-      // A history row (event: message, replayed on every connect) that matches what we already
-      // showed claims it, instead of doubling it. Barkpark stores a turn as ONE row: today the
-      // text of its last model message (the recorder resets at each turn_started), and if that
-      // is ever fixed, all of them joined. So a row claims one live bubble, or a run of them
-      // whose texts joined are its text. Gate B replays both shapes after a reconnect.
-      if (b.seq !== undefined) {
-        if (all.some((x) => x.seq === b.seq)) return all
-        const want = flat(b.text)
-        // A message of pictures alone has no words to claim by: it claims the live bubble with the same pictures.
-        if (!want) {
-          const same = (x: Bubble) => x.seq === undefined && !x.answered && x.role === b.role && !flat(x.text) && (x.images ?? []).join() === (b.images ?? []).join() && (x.files ?? []).map((f) => f.name).join() === (b.files ?? []).map((f) => f.name).join()
-          return all.some(same) ? all.map((x) => (same(x) && !all.slice(0, all.indexOf(x)).some(same) ? claim(x) : x)) : [...all, {...b, key: `seq-${b.seq}`}]
-        }
-        for (let i = 0; i < all.length; i++) {
-          let got = ''
-          let j = i
-          while (j < all.length && all[j].seq === undefined && !all[j].answered && all[j].role === b.role && got.length < want.length) got += flat(all[j++].text)
-          if (j > i && got === want) return all.map((x, k) => (k >= i && k < j ? claim(x) : x))
-        }
-      }
-      return [...all, {...b, key: b.seq !== undefined ? `seq-${b.seq}` : key()}]
-    })
+    // A history row (event: message, replayed on every connect) waits for the frame and claims what
+    // the page showed live instead of doubling it (stored-row.ts; Gate B replays it after a reconnect);
+    // a live message shows at once (after the rows gathered before it).
+    const seq = b.seq
+    if (seq !== undefined) later((all) => withRow(all, {...b, seq}))
+    else setBubbles((all) => [...all, {...b, key: key()}])
   }, [later, setBubbles])
   const end = useCallback(() => {
     // Measured: the line goes ~100 ms after the reply lands, then a 140 ms exit.
@@ -476,6 +459,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         // so the text so far is not the reply. It is dropped, and the rest of the turn is heard as a
         // reload hears it (a tail): the stored row, asked for at the turn's end, lands it whole.
         if (started) (tail = true), (text.current = null)
+        unseen()
         clearTimeout(down), (down = undefined)
         setReady(true)
         setStopped(false)
@@ -486,6 +470,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       }
       s.onerror = () => {
         setReady(false)
+        if (!gone && started) (lost = true), unseen()
         if (!gone && down === undefined) down = setTimeout(() => setError((e) => { if (!deaf(e)) covered = e; return RECONNECTING }), 2000)
         if (gone || s.readyState !== EventSource.CLOSED) return
         s.close()
@@ -604,6 +589,27 @@ export function useConversation(sessionId: string | null, transport: Transport =
     let tail = false
     let spoke = false // the turn has sent text: a summary label that comes after it is too late
     let failure: string | null = null // the line a run failure set, which the next turn clears
+    let ran = false // the fleet said this turn's bot Working (or waiting on the person)
+    let lost = false // the stream dropped in this turn and has heard nothing of it since
+    // A turn that ended while the stream was down: its turn_completed was said to no stream, so the
+    // working line stayed up for good and the next turn's text was taken for a tail (nothing of it
+    // landed until its own end). The bot's state tells it: Working in this turn, then idle with the
+    // stream heard nothing since the drop. It ends as turn_completed would, and the stored rows
+    // are asked for, so the reply lands whole. A bot never said Working (a stand-in) is not judged.
+    const unseen = () => {
+      if (!lost || !ran || bot.current !== 'idle') return
+      lost = false
+      text.current = null
+      if (tail) rows()
+      started = tail = spoke = ran = false
+      setAsk(null)
+      end()
+    }
+    stateHeard.current = (s) => {
+      if (!started) return
+      if (s === 'working' || s === 'blocked') ran = true
+      unseen()
+    }
     const part = () => {
       if (!started) tail = true
     }
@@ -619,6 +625,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     on('runtime', (e) => {
       const ev = JSON.parse((e as MessageEvent).data) as Frame
       if (import.meta.env.DEV) console.debug('[runtime]', ev.kind)
+      lost = false // the stream hears this turn again
       switch (ev.kind) {
         case 'minmacs_advisory': {
           // Later readings may confirm a transition, but a live turn has
@@ -638,6 +645,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
           if (!started) {
             pulseShown = false
             setAdvisory(null)
+            ran = bot.current === 'working' || bot.current === 'blocked'
           }
           // An older host sends one per model message (message_start), so a second one in a
           // turn means the text before it is a whole message: it lands now, not lost (Gate B,
@@ -704,7 +712,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
           whole()
           text.current = null
           if (tail) rows()
-          started = tail = spoke = false
+          started = tail = spoke = ran = false
           setAsk(null)
           return end()
         }
@@ -715,7 +723,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
           // Text the bot wrote before the failure lands, as it does before an ask; then the line.
           whole()
           text.current = null
-          started = tail = spoke = false
+          started = tail = spoke = ran = false
           setAsk(null)
           failure = typeof ev.error === 'string' ? ev.error : typeof ev.native?.error === 'string' ? ev.native.error : ev.error?.result ?? 'The run failed on the bot\'s computer'
           setError(failure)
@@ -740,6 +748,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     return () => {
       gone = true
       relisten.current = null
+      stateHeard.current = null
       clearTimeout(retry)
       clearTimeout(down)
       window.removeEventListener('online', wake)
