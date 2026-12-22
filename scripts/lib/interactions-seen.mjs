@@ -2,6 +2,8 @@
 // shadows, a line, a size, a place to the pixel, and where the conversation stands when the panel has closed and opened.
 // The numbers are in fixtures/oracle-1.11.1/interactions.json, `seen`. Ours is read the way they were: from a picture at
 // 1042 x 760 and 1x, the test conversation's own words on screen, so a hairline is as thin and a shadow as deep.
+// LOOKS holds one reading for each, of the whole window's picture and where the thing stands in it. A reading passes on
+// the oracle's own picture and fails on one where the thing is painted over (interactions.test.mjs, on made-up pictures).
 //
 // SEEN_GAPS is this file's part of the list in interactions.mjs, under the same rule: what matches again comes off.
 // `ours` in the fixture is a value we keep on purpose, with the oracle's beside it: it is held too, at ours.
@@ -38,7 +40,8 @@ export const sameSeen = (real, ours, within) => (Array.isArray(real)
   ? Array.isArray(ours) && ours.length === real.length && real.every((v, i) => sameSeen(v, ours[i], Array.isArray(within) ? within[i] : within))
   : typeof ours === 'number' && Math.abs(ours - real) <= within);
 
-const light = (c) => Math.max(...c);
+/** A colour as a grey; NaN when it is none, and NaN is alike to nothing. */
+const light = (c) => (Math.max(...c) - Math.min(...c) <= 6 ? Math.max(...c) : NaN);
 /** A picture's column or row as greys. */
 export const column = (img, x) => Array.from({ length: img.height }, (_, y) => light(img.at(x, y)));
 export const across = (img, y) => Array.from({ length: img.width }, (_, x) => light(img.at(x, y)));
@@ -47,8 +50,19 @@ export function between(row) {
   const ground = Math.max(row[0], row.at(-1)), lit = row.filter((v) => v > ground + 3);
   return lit.length ? [Math.max(...lit), lit.length] : [0, 0];
 }
-/** The first pixel of a column that is not the ground it starts on. */
-export const starts = (col) => col.findIndex((v) => Math.abs(v - col[0]) > 6);
+/** A piece of a picture. */
+export const crop = (img, x, y, width, height) => ({ width, height, at: (i, k) => img.at(Math.round(x) + i, Math.round(y) + k) });
+/** The first pixel of a column of any colour that is not the ground it starts on; NaN when it is all ground. */
+export function starts(img) {
+  const at = Array.from({ length: img.height }, (_, y) => Math.max(...img.at(0, y))), n = at.findIndex((v) => Math.abs(v - at[0]) > 6);
+  return n < 0 ? NaN : n;
+}
+/** The greys of a picture: [the most common, the lightest]. */
+export function ink(img) {
+  const all = Array.from({ length: img.width * img.height }, (_, i) => light(img.at(i % img.width, Math.floor(i / img.width)))), n = new Map();
+  for (const v of all) n.set(v, (n.get(v) ?? 0) + 1);
+  return [[...n].sort((a, b) => b[1] - a[1])[0][0], Math.max(...all)];
+}
 /** The size of what is lighter than `from` in a picture: [width, height]. */
 export function extent(img, from) {
   const xs = [], ys = [];
@@ -61,6 +75,44 @@ export function foot(img, by = 40) {
   for (let y = img.height - 1; y >= 0; y--) { const n = across(img, y).filter((v) => v > ground + by).length; if (n) return n; }
   return 0;
 }
+
+// An edge, and the darkest of the shadow just under it, halfway along where nothing else is.
+const under = (img, b, x) => { const c = column(crop(img, x, b[1] + b[3] - 4, 1, 14), 0); return [Math.max(...c.slice(0, 5)), Math.min(...c.slice(4))]; };
+/** What is read: from the whole window's picture and the box [x, y, width, height] of the thing in it. */
+export const LOOKS = {
+  // By `points`, [across, top] each: read as drawn. A box at half a pixel is drawn from the one above, and the eye compares that.
+  'where the messages and the message box stand': (img, points) => points.map(([x, y]) => Math.round(y) - 3 + starts(crop(img, x, Math.round(y) - 3, 1, 9))),
+  'line beside the bot list': (img, b) => between(across(crop(img, b[0] + b[2] - 5, 400, 9, 1), 0)),
+  "picture of the bot's computer, two corners": (img, b) => [light(crop(img, ...b).at(5, 5)), light(crop(img, ...b).at(Math.round(b[2]) - 6, Math.round(b[3]) - 6))],
+  'name pill edge': (img, b) => under(img, b, b[0] + b[2] / 2)[0],
+  'name pill shadow': (img, b) => under(img, b, b[0] + b[2] / 2)[1],
+  'preview card edge': (img, b) => under(img, b, b[0] + 25)[0],
+  'preview card shadow': (img, b) => under(img, b, b[0] + 25)[1],
+  'bot upright in the list': (img, b) => extent(crop(img, b[0] + 4, b[1] + 4, 46, 46), 90),
+  // Well inside the face, where the panel's own ground cannot be taken for an eye: [the darkened face, the eyes' ink, the
+  // pencil's, how many eyes: upright runs of columns with 6 pixels or more of it].
+  'eyes behind the pencil': (img, b) => {
+    const c = crop(img, b[0] + 12, b[1] + 14, 40, 36), [face, pencil] = ink(c), dark = Math.min(...Array.from({ length: c.height }, (_, y) => Math.min(...across(c, y))));
+    const eye = Array.from({ length: c.width }, (_, x) => dark < face - 6 && column(c, x).filter((v) => v <= dark + 3).length >= 6);
+    return [face, dark, pencil, eye.filter((v, x) => v && !eye[x - 1]).length];
+  },
+  'microphone foot': (img, b) => foot(crop(img, b[0] + 5, b[1] + 5, 18, 18)),
+  'message box edge under the pointer': (img, b) => Math.max(...column(crop(img, 400, b[1] - 2, 1, 5), 0)),
+  // The darkest just under it, and the page 7 below, where it is gone.
+  'message box shadow': (img, b) => { const c = column(crop(img, 400, b[1] + b[3], 1, 8), 0); return [Math.min(...c), c.at(-1)]; },
+  // [its ground, its ink]
+  'grey words in the message box': (img, b) => ink(crop(img, b[0] + 40, b[1] + 8, 160, b[3] - 16)),
+  'Reply on your own message': (img, b) => ink(crop(img, ...b)),
+  // From its lower edge as drawn to the message box's: the rows of page between them, NaN without the two.
+  'Jump to latest above the message box': (img, b, field) => {
+    const y0 = Math.round(b[1] + b[3]) - 5, c = column(crop(img, b[0] + b[2] / 2, y0, 1, Math.round(field[1]) + 3 - y0), 0);
+    const edge = c.findIndex((v, i) => i > 0 && v > c[i - 1] + 3 && v > c[i + 1] + 8), box = c.findIndex((v, i) => edge > 0 && i > edge + 2 && v > c[i - 1] + 6);
+    return box < 0 ? NaN : box - edge - 1;
+  },
+  // [its edge, its ground just inside]
+  'Jump to latest edge': (img, b) => { const c = column(crop(img, b[0] + b[2] / 2, b[1] + b[3] - 5, 1, 7), 0), e = c.indexOf(Math.max(...c)); return [c[e], c[e - 2] ?? NaN]; },
+  'chosen voice edge': (img, b) => Math.max(...across(crop(img, b[0] - 2, b[1] + b[3] / 2, 6, 1), 0)),
+};
 
 /** Reads ours, on a page of the app that holds no Shell of its own (so one alone answers the keys). `liveMessages` is
  *  interactions.mjs's. Leaves the window's size as it was, and the pointer away. */
@@ -87,79 +139,63 @@ export async function readSeen({ page, ev, wait }, liveMessages) {
   // What has yet to come: until it is there, 5 s at most.
   const comes = async (sel) => { let b = null; for (const end = performance.now() + 5000; !(b = await box(sel)) && performance.now() < end;) await wait(50); await still(); return b && box(sel); };
   const mid = (b) => [b[0] + b[2] / 2, b[1] + b[3] / 2];
-  // A piece of the whole window's picture. Never asked for by `clip`: a clipped screenshot is drawn anew from the piece's
-  // own corner, and a hairline at half a pixel comes out another grey than on the screen (41, where the window has 52).
-  const shot = async (x, y, width, height) => {
-    const all = decode((await page.send('Page.captureScreenshot', { format: 'png' })).data), [l, t] = [Math.round(x), Math.round(y)];
-    return { width, height, at: (i, k) => all.at(l + i, t + k) };
-  };
+  // The whole window's picture. Never a piece of it by `clip`: a clipped screenshot is drawn anew from the piece's own
+  // corner, and a hairline at half a pixel comes out another grey than on the screen (41, where the window has 52).
+  const shot = async () => decode((await page.send('Page.captureScreenshot', { format: 'png' })).data);
+  const look = async (what, ...at) => set(what, LOOKS[what](await shot(), ...at));
   await page.send('Emulation.setDeviceMetricsOverride', { width: 1042, height: 760, deviceScaleFactor: 1, mobile: false });
   try {
     await liveMessages({ ev, wait }, 0); // as many messages as the oracle's pictures hold: the scroll ends on the same pixel
     await ev(() => document.activeElement?.blur()); await away();
-    // Where things stand: the tops of the last eight, from the first line of the oracle's picture down, and the message box.
-    // Read as drawn: a box at half a pixel is drawn from the one above, and that is what the eye compares.
-    const tops = await ev(() => [...document.querySelectorAll('.transcript :is(.bubble, .picture-tiles .tile:first-child, .qcard-box), .composer')].map((e) => e.getBoundingClientRect()).filter((r) => r.y > 60 && r.height > 0).map((r) => [r.x + r.width / 2, r.y]));
-    const drawn = [];
-    for (const [x, y] of tops) drawn.push(Math.round(y) - 4 + starts(column(await shot(x, Math.round(y) - 4, 1, 10), 0)));
-    set('where the messages and the message box stand', drawn);
+    // The tops of the last eight, from the first line of the oracle's picture down, and the message box.
+    await look('where the messages and the message box stand', await ev(() => [...document.querySelectorAll('.transcript :is(.bubble, .picture-tiles .tile:first-child, .qcard-box), .composer')].map((e) => e.getBoundingClientRect()).filter((r) => r.y > 60 && r.height > 0).map((r) => [r.x + r.width / 2, r.y])));
     const field = await box('.composer');
-    if (field) {
-      set('message box shadow', Math.min(...column(await shot(400, field[1] + field[3], 1, 7), 0).slice(1)));
-    }
+    if (field) { await look('message box shadow', field); await look('grey words in the message box', field); }
     const card = await box('.computer .thumb');
-    if (card) { const img = await shot(card[0], card[1], Math.round(card[2]), Math.round(card[3])); set("picture of the bot's computer, two corners", [light(img.at(5, 5)), light(img.at(img.width - 6, img.height - 6))]); }
+    if (card) await look("picture of the bot's computer, two corners", card);
     const rail = await box('.rail');
-    if (rail) set('line beside the bot list', between(across(await shot(rail[0] + rail[2] - 5, 400, 9, 1), 0)));
-    // An edge, and the darkest of the shadow just under it, halfway along where nothing else is.
-    const edge = async (b, x) => { const c = column(await shot(x, b[1] + b[3] - 4, 1, 14), 0); return [Math.max(...c.slice(0, 5)), Math.min(...c.slice(4))]; };
+    if (rail) await look('line beside the bot list', rail);
     const pill = await box('.bot-pill');
-    if (pill) { const [e, s] = await edge(pill, pill[0] + pill[2] / 2); set('name pill edge', e); set('name pill shadow', s); }
+    if (pill) { await look('name pill edge', pill); await look('name pill shadow', pill); }
     const tile = await box('.rail-list .rail-tile');
     if (tile) {
       await move(...mid(tile));
       const over = await comes('.preview');
-      set('bot upright in the list', extent(await shot(tile[0] + 4, tile[1] + 4, 46, 46), 90));
-      if (over) { const [e, s] = await edge(over, over[0] + 25); set('preview card edge', e); set('preview card shadow', s); }
+      await look('bot upright in the list', tile);
+      if (over) { await look('preview card edge', over); await look('preview card shadow', over); }
       await away();
     }
     const face = await box('.who-face');
-    if (face) { await move(...mid(face), 700); const img = await shot(face[0] + 12, face[1] + 14, 40, 36); set('eyes behind the pencil', Math.min(...Array.from({ length: img.height }, (_, y) => Math.min(...across(img, y))))); await away(); }
+    if (face) { await move(...mid(face), 700); await look('eyes behind the pencil', face); await away(); }
     const mic = await box('button[aria-label="Start voice input"]');
-    if (mic) { await move(...mid(mic), 100); set('microphone foot', foot(await shot(mic[0] + 5, mic[1] + 5, 18, 18))); set('message box edge under the pointer', Math.max(...column(await shot(400, field[1] - 2, 1, 6), 0).slice(0, 5))); await away(); }
-    // The ink of a message's two buttons, by their style: the dots are too small to read a full ink from.
+    if (mic) { await move(...mid(mic), 100); await look('microphone foot', mic); if (field) await look('message box edge under the pointer', field); await away(); }
+    // Reply, beside your last message under the pointer and then under it itself: its ground and its ink each time.
     const own = await box('.bubble[data-role=user]', true);
     if (own) {
       await move(...mid(own), 200);
-      const at = await ev(() => { const b = [...document.querySelectorAll('.bubble[data-role=user]')].at(-1).closest('.turn').querySelector('[data-act=reply]')?.getBoundingClientRect(); return b ? [b.x + b.width / 2, b.y + b.height / 2] : null; });
-      const ink = () => ev(([x, y]) => (getComputedStyle(document.elementFromPoint(x, y)?.closest('button') ?? document.body).color.match(/[\d.]+/g) ?? []).map(Number), at);
-      if (at) { const drawn = ([r, , , a = 1], ground) => Math.round(r * a + ground * (1 - a)), rest = drawn(await ink(), 18); await move(...at, 200); set('Reply on your own message', [rest, drawn(await ink(), 27)]); }
+      const at = await ev(() => { const b = [...document.querySelectorAll('.bubble[data-role=user]')].at(-1).closest('.turn').querySelector('[data-act=reply]')?.getBoundingClientRect(); return b?.width ? [b.x, b.y, b.width, b.height] : null; });
+      if (at) { const rest = LOOKS['Reply on your own message'](await shot(), at); await move(...mid(at), 200); set('Reply on your own message', [...rest, ...LOOKS['Reply on your own message'](await shot(), at)]); }
       await away();
     }
-    const words = await ev(() => { const e = document.querySelector('.composer [role=textbox]'); const c = e && [getComputedStyle(e, '::before'), getComputedStyle(e, '::after')].find((s) => /Message/.test(s.content)); return (c?.color ?? '').match(/[\d.]+/g)?.map(Number) ?? null; });
-    if (words) set('grey words in the message box', Math.round(words[0] * (words[3] ?? 1) + 31 * (1 - (words[3] ?? 1))));
-    // Scrolled 38 up, as in the oracle's pictures: the button that goes back down.
-    await ev(() => { const t = document.querySelector('.transcript'); t.scrollTop -= 38; }); 
+    // Scrolled 38 up, as in the oracle's pictures: the button that goes back down. The pointer is far from where it comes.
+    await move(880, 640); await ev(() => { const t = document.querySelector('.transcript'); t.scrollTop -= 38; });
     const jump = await comes('.jump-latest');
-    if (jump && field) {
-      set('Jump to latest above the message box', Math.round(field[1]) - Math.round(jump[1] + jump[3]));
-      set('Jump to latest edge', Math.max(...column(await shot(jump[0] + jump[2] / 2, jump[1] + jump[3] - 3, 1, 4), 0)));
-    }
+    if (jump && field) { await look('Jump to latest above the message box', jump, field); await look('Jump to latest edge', jump); }
     await ev(() => { const t = document.querySelector('.transcript'); t.scrollTop = t.scrollHeight; }); await still();
-    // The conversation at its end, the panel closed and open again: pt left under what is shown.
-    const below = () => ev(() => { const t = document.querySelector('.transcript'); return Math.round(t.scrollHeight - t.clientHeight - t.scrollTop); });
+    // The conversation at its end, the panel closed and open again: pt left under what is shown, NaN if the panel is not as told.
+    const below = async (panel) => (await ev((want) => { const t = document.querySelector('.transcript'); return document.querySelector('.app').dataset.panel === want && (document.querySelector('aside.details').getBoundingClientRect().width > 1) === (want === 'open') ? Math.round(t.scrollHeight - t.clientHeight - t.scrollTop) : null; }, panel)) ?? NaN;
     const close = await box('aside.details button[aria-label="Close"]');
     if (close) {
       await click(...mid(close)); await away(); await still();
-      const closed = await below(), name = await box('.bot-pill');
+      const closed = await below('closed'), name = await box('.bot-pill');
       await click(...mid(name)); await away(); await still();
-      set('conversation at its end, panel closed and open', [closed, await below()]);
+      set('conversation at its end, panel closed and open', [closed, await below('open')]);
     }
     const voice = await box('button[data-picker="voice-picker"]');
     if (voice) {
       await click(...mid(voice));
       const chosen = await comes('.voice-card[aria-checked=true]');
-      if (chosen) set('chosen voice edge', Math.max(...across(await shot(chosen[0] - 2, chosen[1] + chosen[3] / 2, 6, 1), 0)));
+      if (chosen) await look('chosen voice edge', chosen);
       for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
       await still(100);
     }
