@@ -419,7 +419,8 @@ function Home({openBox, onReturn, onWent, onKnown, chat, described, previews, pr
   const boxHolds = useRef<Held>(asHeld(begin.start))
   const boxChanged = (h: Partial<Held>) => {
     boxHolds.current = {...boxHolds.current, ...h}
-    outbox.changed(chat.botId, boxHolds.current)
+    // Words and what goes with them are told one after the other, also when they come back together: looked at once both are in.
+    queueMicrotask(() => outbox.changed(chat.botId, boxHolds.current))
   }
   const pendingPick = useRef<string | null>(null)
   const parked = useRef(false)
