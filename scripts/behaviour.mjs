@@ -27,6 +27,8 @@ import { queueProbe } from './lib/queue-probe.mjs';
 import { overlayKeys } from './lib/overlay-keys.mjs';
 import { dialogButtons } from './lib/dialog-buttons.mjs';
 import { panelCurve } from './lib/panel-curve.mjs';
+import { pageFocus } from './lib/page-focus.mjs';
+import { windowFocusHolds } from './lib/window-focus.mjs';
 import { computerZzz } from './lib/computer-zzz.mjs';
 import { panelStill } from './lib/panel-still.mjs';
 import { cmdHints, cmdHintsTen } from './lib/cmd-hints.mjs';
@@ -912,8 +914,9 @@ const type = async (t) => { await page.send('Input.insertText', { text: t }); aw
 // The same, under a name the later text-file block (its own `type`) does not shadow: a rule run above that
 // block that passes `type` reads the block's const before it is set (a ReferenceError).
 const insertText = type;
-// The window's focus. CDP focus emulation flips document.hasFocus() and fires real window blur/focus.
-const windowFocus = async (on) => { await page.send('Emulation.setFocusEmulationEnabled', { enabled: on }); await wait(300); };
+// The window's focus, given and taken away (lib/page-focus.mjs): never by CDP alone, which cannot take it away.
+const setFocus = pageFocus(page);
+const windowFocus = async (on) => { await setFocus(on); await wait(300); };
 
 // Loaded is not live: a cold dev server can take seconds more to hydrate (seen 2026-11-14: 3.4 s
 // after load on a first page), and a page read before React owns it fails on what it never ran.
@@ -1094,6 +1097,10 @@ check('control: focused again, the next reply sets no dot', s.focus && !s.dot, s
 await drive(['Oracle', 'Grookie']); s = await rail();
 check('Working: not on the open bot; still on a bot that is not open (control)', s.tiles[1] === 'Oracle' && s.tiles[0] === 'Grookie, Main Bot, Working', s);
 await drive([]);
+
+// ── A window without the focus is one, whatever was pressed or loaded (lib/page-focus.mjs) ──
+console.log('Behaviour · a window without the focus says so through presses, loads and reloads');
+if (want('window-focus')) await retry(() => windowFocusHolds({ check, precondition, ev, open, reload: reloadPage, base, click, page, windowFocus }));
 
 // ── Bots are known by id: two bots of one name stay two bots (task-e4dc0e4a8fca69b3) ───────
 wanted = 'two bots of one name';
@@ -1843,9 +1850,7 @@ else {
   nb.control = await dialog();
   check("picking a bot named New Bot shows its own conversation and opens no dialog or overlay (control: the rail's real New Bot button opens the dialog)", nb.tile && nb.header === 'New Bot' && nb.bot === NB && !nb.dialog && !nb.overlay && nb.control, nb);
   await key('Escape'); stub.prefs.delete(`barkbot.bot.${NB}`); stub.prefs.set('barkbot.bots', listKept);
-  // Ada is open. Bea works, then replies while the window has no focus. A click gives the
-  // headless page real focus, which focus emulation off does not take away; a fresh load does not
-  // have it (the unread rules above), so Ada's page is loaded again first.
+  // Ada is open, loaded again. Bea works, then replies while the window has no focus.
   await open(`${base}/?bot=${ADA}`); await until(async () => (await live()).header === 'Ada', 15000, "Ada's page").catch(() => {});
   await windowFocus(false);
   precondition("Ada's page is open and the window has no focus", (await live()).header === 'Ada' && !(await ev(() => document.hasFocus())), { header: (await live()).header });
