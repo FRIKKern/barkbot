@@ -29,7 +29,7 @@
    from shifting the scroll when their contents first appear. File and picture rows start taller.
    Print lays out every row. Hovered and focused message actions can paint past the row's edge. */
 @media screen {
-  .transcript .turn.far:not(:hover, :focus-within, [data-revealed]) { content-visibility: auto; contain-intrinsic-block-size: auto calc(var(--text) + 21px); }
+  .transcript .turn.far:not(:hover, :focus-within, [data-revealed], [data-menu]) { content-visibility: auto; contain-intrinsic-block-size: auto calc(var(--text) + 21px); }
   .transcript .turn.far.turn-attached { contain-intrinsic-block-size: auto 80px; }
   /* A stored bubble revealed by scrolling already has a place. Keep its entry animation from moving it. */
   .transcript .turn.far .bubble { animation: none; }
@@ -100,22 +100,55 @@
 @media print {
   .bubble-text .code-copy, .bubble-text .code-status, .bubble-text .code-box:not([data-lang]) .code-toolbar { display: none; }
 }
-/* A message's Copy (and a reply's Quote), live page only (MessageActions.tsx): over the bubble's lower edge,
-   out of the flow so no row moves, hidden and unpressable until the row is hovered or holds the focus
-   (a tap focuses it on a touch screen). */
-.turn.has-actions { position: relative; }
-.turn.has-actions:focus { outline: none; }
-/* A message row reached by Alt+Up or Alt+Down (Transcript.tsx stepRows): a visible ring. */
-.turn[data-key]:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; border-radius: 12px; }
-.msg-actions { position: absolute; bottom: -10px; z-index: 2; display: flex; gap: 4px; opacity: 0; pointer-events: none; }
-.turn-user .msg-actions { right: 8px; }
-.turn-assistant .msg-actions { left: 8px; }
-.turn.has-actions:is(:hover, :focus-within) .msg-actions { opacity: 1; pointer-events: auto; }
-.msg-action { padding: 2px 8px; border: 1px solid var(--wash-04); border-radius: 6px; font: inherit; font-size: 12px; line-height: 16px; color: var(--ink-66); background: var(--bg-raised); cursor: pointer; }
-.msg-action:hover { color: var(--ink); }
-.msg-action:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }
-/* Not printed: hidden on screen by opacity only, its box hangs 10px below the last row and would cut the
-   printed transcript short (convo.css @media print). Here, after .msg-actions, so it wins the cascade. */
+/* A message's actions (MessageActions.tsx, the live page only), as the real app draws them on 1.11.1: 24 square,
+   2 apart, 6 from the bubble, centred on its height; the bot's to its right, your own to its left. Their group is
+   as wide as nothing, so the bubble keeps every pixel it had; the 82 a bubble leaves free (.bubble max-width) is
+   the room they stand in, at any window width. Hidden and unpressable until the row is pointed at, holds the
+   keyboard's focus or has its menu open. */
+.msg-actions { display: flex; gap: 2px; opacity: 0; pointer-events: none; transition: opacity 150ms ease-out; }
+.msg-actions:not(.pic-actions) { flex: none; align-self: center; width: 0; }
+.turn-user .msg-actions { flex-direction: row-reverse; }
+.turn-user .msg-actions:not(.pic-actions) { order: -1; }
+.turn-assistant .msg-actions:not(.pic-actions) > :first-child { margin-left: 6px; }
+.turn-user .msg-actions:not(.pic-actions) > :first-child { margin-right: 6px; }
+/* The tiles' 6 between them is not the group's. */
+.turn-user .picture-tiles > .msg-actions { margin-right: -6px; }
+.turn-assistant .picture-tiles > .msg-actions { margin-left: -6px; }
+/* Files take the row's whole width: the group stands at the cards' own edge (.file-card's width, cards.css). */
+.turn.has-actions .file-stack { position: relative; }
+.file-stack > .msg-actions { position: absolute; top: calc(50% - 12px); }
+.turn-user .file-stack > .msg-actions { right: clamp(220px, 50%, 354px); }
+.turn-assistant .file-stack > .msg-actions { left: clamp(220px, 50%, 354px); }
+.turn.has-actions:is(:hover, :focus-visible, :has(:focus-visible), [data-reached], [data-menu]) .msg-actions:not(.pic-actions),
+.tile:is(:hover, :has(:focus-visible), [data-menu]) .pic-actions { opacity: 1; pointer-events: auto; }
+@media (hover: none) { .turn.has-actions:focus-within .msg-actions { opacity: 1; pointer-events: auto; } }
+/* Beside a message taller than the window they stay in sight. Only while shown: a long conversation holds none.
+   Counted from inside the transcript's own 76 and 52 (padding): 72 from its top, 12 from its bottom. */
+.turn.has-actions:is(:hover, :focus-visible, :has(:focus-visible), [data-reached], [data-menu]) > .msg-actions { position: sticky; top: -4px; bottom: -40px; }
+.msg-action { position: relative; flex: none; width: 24px; height: 24px; border-radius: 7px; color: var(--ink-66); }
+.msg-action:is(:hover, :focus-visible) { color: var(--ink-90); }
+.msg-action:hover:not([aria-expanded]) { background: var(--wash-04); }
+/* The icons, our own: a mask in the button's ink, so a row holds no drawing of its own. */
+.msg-action::before { content: ''; position: absolute; inset: 0; background: currentColor; -webkit-mask: var(--icon) center / 24px 24px no-repeat; mask: var(--icon) center / 24px 24px no-repeat; forced-color-adjust: none; }
+/* The real app's third button, first on the bot's messages (18, 44, 70): out of MessageActions.tsx until a press on it
+   does something, which waits for what the real app does then and for a place to save a reaction. Its icon is kept. */
+.msg-action[data-act='react'] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.05' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='6.3'/%3E%3Cpath d='M9.9 9.7v1.1M14.1 9.7v1.1M9.2 13.6a3.3 3.3 0 0 0 5.6 0'/%3E%3C/svg%3E"); }
+.msg-action[data-act='reply'] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.05' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6.6 5.7 9.9 9 13.2M5.7 9.9h8.7a3.5 3.5 0 0 1 0 7h-3.6'/%3E%3C/svg%3E"); }
+.msg-action[data-act='more'] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='8' cy='12' r='1.1'/%3E%3Ccircle cx='12' cy='12' r='1.1'/%3E%3Ccircle cx='16' cy='12' r='1.1'/%3E%3C/svg%3E"); }
+/* Your own message's reply points the other way. */
+.turn-user .msg-action[data-act='reply']::before { transform: scaleX(-1); }
+/* A picture's own two: a pill 6 in and 13 down; the picture a touch brighter under the pointer (220 to 229). */
+.pic-actions { position: absolute; z-index: 1; left: 6px; top: 13px; padding: 3px; border-radius: 9px; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--wash-06), 0 2px 8px rgb(0 0 0 / 0.25); }
+.picture-tiles .tile:hover .tile-open { filter: brightness(1.04); }
+/* Their menu (TileMenu.tsx Menu): the row a press opened it on is not lit until the pointer or a key is on it. */
+.msg-menu { box-shadow: inset 0 0 0 1px var(--wash-06), 0 8px 24px rgb(0 0 0 / 0.35); }
+.msg-menu .menu-icon .icon { width: 18px; height: 18px; stroke-width: 1.1; }
+.msg-menu .menu-item:focus:not(:focus-visible, :hover) { background: none; }
+/* A message row reached by Alt+Up or Alt+Down (Transcript.tsx stepRows): a light ring just inside what it holds. */
+.turn[data-key]:focus { outline: none; }
+.turn[data-key]:is(:focus-visible, [data-reached]) > .bubble, .turn[data-key]:is(:focus-visible, [data-reached]) :is(.qcard-box, .file-box, .tile) { outline: 2px solid var(--ink-66); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) { .msg-actions { transition: none; } }
+/* Not printed (convo.css @media print). Here, after .msg-actions, so it wins the cascade. */
 @media print { .msg-actions { display: none; } }
 .bubble-text strong { font-weight: 600; }
 /* Code: 4 a side (1.0.3, oracle-ask-choice code 96: 224.2 around 216.2). Our monospace runs 0.25 a letter

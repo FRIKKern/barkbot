@@ -27,7 +27,7 @@ export async function voiceArrows({ check, precondition, ev, open, base, click, 
   if (at) await click(...at);
   await until(async () => (await look()).focus === 'Helix', 3000, 'the dialog open on Helix').catch(() => {});
   const start = await look();
-  precondition('the Voice dialog is open with the focus on Helix, the row reading Helix 1.0x', start.shown === 'voice-picker' && start.focus === 'Helix' && start.row === 'Helix 1.0x', start);
+  precondition('the Voice dialog is open with the focus on Helix, the row reading Helix', start.shown === 'voice-picker' && start.focus === 'Helix' && start.row === 'Helix', start);
   check('only the checked voice (Helix) is a Tab stop', JSON.stringify(start.stops) === '["Helix"]', start);
 
   await key('ArrowRight'); await wait(150);
@@ -35,16 +35,16 @@ export async function voiceArrows({ check, precondition, ev, open, base, click, 
   await key('ArrowDown'); await wait(150);
   const down = await look();
   check('Right on Helix picks and focuses Iris and Down from Iris picks and focuses Leo; the row reads each at once and the dialog stays open, Leo the only Tab stop',
-    right.focus === 'Iris' && JSON.stringify(right.checked) === '["Iris"]' && right.row === 'Iris 1.0x' && right.shown === 'voice-picker' &&
-    down.focus === 'Leo' && JSON.stringify(down.checked) === '["Leo"]' && down.row === 'Leo 1.0x' && down.shown === 'voice-picker' && JSON.stringify(down.stops) === '["Leo"]', { right, down });
+    right.focus === 'Iris' && JSON.stringify(right.checked) === '["Iris"]' && right.row === 'Iris' && right.speed === '1.0x' && right.shown === 'voice-picker' &&
+    down.focus === 'Leo' && JSON.stringify(down.checked) === '["Leo"]' && down.row === 'Leo' && down.speed === '1.0x' && down.shown === 'voice-picker' && JSON.stringify(down.stops) === '["Leo"]', { right, down });
 
   await key('ArrowLeft'); await wait(150);
   const left = await look();
-  check('Left from Leo picks and focuses Kepler, the voice before it; the row reads Kepler 1.0x', left.focus === 'Kepler' && JSON.stringify(left.checked) === '["Kepler"]' && left.row === 'Kepler 1.0x' && left.shown === 'voice-picker', left);
+  check('Left from Leo picks and focuses Kepler, the voice before it; the row reads Kepler', left.focus === 'Kepler' && JSON.stringify(left.checked) === '["Kepler"]' && left.row === 'Kepler' && left.speed === '1.0x' && left.shown === 'voice-picker', left);
 
   await ev(() => document.querySelector('.overlay input[aria-label="Speed"]')?.focus());
   await key('ArrowRight'); await wait(150);
   const slid = await look();
-  check('control: Right on the Speed slider changes the speed, not the voice', slid.focus === 'Speed' && slid.speed === '1.1x' && JSON.stringify(slid.checked) === '["Kepler"]' && slid.row === 'Kepler 1.1x', slid);
+  check('control: Right on the Speed slider changes the speed, not the voice', slid.focus === 'Speed' && slid.speed === '1.1x' && JSON.stringify(slid.checked) === '["Kepler"]' && slid.row === 'Kepler', slid);
   await key('Escape');
 }

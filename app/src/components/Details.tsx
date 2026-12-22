@@ -2,11 +2,11 @@
 // Activity cards: Suggested, Computer, Voice chat, Notifications (live page: this bot's desktop alerts), Open work (the pull requests the bot linked), and Turns (chat/turns.ts). Library lists the conversation's pictures,
 // files and the web pages the bot linked (newest first, by name) or its empty state, and has a Search button in its header (1.3.0)
 // and, while it holds a picture or file, Download all (one zip of those the kind filter shows, chat/zip.ts).
-// Grok 1.2.3 (decision 0010): Suggested holds Create a routine only (Add to Slack is gone), and
-// Voice chat has two rows: Voice, a button reading "<voice> <speed>" that opens the Voice dialog
-// with its Speed slider, and Language.
+// Grok 1.2.3 (decision 0010): Suggested holds Create a routine only (Add to Slack is gone).
+// Grok 1.11.1 (decision 0014): Voice chat is one row, Voice, a button reading the voice's name that opens
+// the Voice window: speed, voices and language in one place.
 import {createPortal} from 'react-dom'
-import {useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent} from 'react'
+import {useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject} from 'react'
 import type {Scene} from './Shell'
 import type {Bubble} from '../chat/useConversation'
 import {opened} from './Transcript'
@@ -21,7 +21,7 @@ import {matchWords} from './overlays/data'
 import {OpenViewer} from './Viewer'
 import {onReveal, reveal} from './reveal'
 import {Icon} from './Composer'
-import {Face, Pick, Row, Section, VoicePick, blankName, fit} from './parts'
+import {Face, Row, Section, VoicePick, blankName, fit} from './parts'
 import {Tooltip, useHover} from './tips'
 import {BotAlerts} from './BotAlerts'
 import {Turns} from './Turns'
@@ -39,7 +39,9 @@ const NONE: Bubble[] = []
 // (the live page's kept pref; a gate scene passes neither, so every captured state keeps the card).
 // `resize`: the panel's width as Shell holds it, how a drag or key on the left edge sets it, and
 // whether a drag is on (no transition then). Without it no edge is drawn.
-export function Details({scene, name, between, onRename, onClose, resize, bubbles = NONE, tools, working, picture, suggestedHidden, onHide}: {scene: Scene; resize?: {width: number; set: (w: number) => void; drag: (on: boolean) => void}; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; bubbles?: Bubble[]; tools?: ToolUse[]; working?: boolean; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
+// `onGear`, `gearRef`: the gear at the panel's top left (Grok 1.11.1), which opens the bot's page; `covered`: that
+// page is open over the panel, which is inert meanwhile.
+export function Details({scene, name, between, onRename, onClose, covered, onGear, gearRef, resize, bubbles = NONE, tools, working, picture, suggestedHidden, onHide}: {scene: Scene; resize?: {width: number; set: (w: number) => void; drag: (on: boolean) => void}; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; covered?: boolean; onGear?: () => void; gearRef?: RefObject<HTMLButtonElement | null>; bubbles?: Bubble[]; tools?: ToolUse[]; working?: boolean; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
   const active = scene.active ?? ''
   const openBot = scene.bots.find((b) => b.id === active)
   const view = useContext(OpenViewer)
@@ -177,7 +179,7 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
     else all[Math.max(0, Math.min(all.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))]?.focus()
   }
   return (
-    <aside className="details" aria-label="Conversation details" inert={!scene.panelOpen}>
+    <aside className="details" aria-label="Conversation details" inert={!scene.panelOpen || covered}>
       {/* Replace the message, keeping its live region, so identical results can be announced again. */}
       {liveRoot &&
         createPortal(
@@ -188,10 +190,16 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
         )}
       {resize && <PanelEdge {...resize} />}
       <header className="details-head">
+        {/* On both tabs: 1.11.1's Library was not recorded, so the gear stays put there and Search stands beside it. */}
+        {onGear && (
+          <button ref={gearRef} className="close bot-gear" aria-label="Bot settings" onClick={onGear}>
+            <Icon d="M8 6a2 2 0 1 1 0 4a2 2 0 1 1 0-4M6.32 3.61L6.91 1.8L9.09 1.8L9.68 3.61L10.96 4.35L12.83 3.95L13.92 5.85L12.64 7.26L12.64 8.74L13.92 10.15L12.83 12.05L10.96 11.65L9.68 12.39L9.09 14.2L6.91 14.2L6.32 12.39L5.04 11.65L3.17 12.05L2.08 10.15L3.36 8.74L3.36 7.26L2.08 5.85L3.17 3.95L5.04 4.35z" />
+          </button>
+        )}
         {/* Grok 1.3.0 (decision 0011, oracle-library): Library's header gains a Search button at its
-            left, 36 round at 732,12. Unlike Close, the oracle draws its disc on a div (206: the raised
+            left, 36 round at 732,12 (the gear's place since 1.11.1; ours is 8 right of it). Unlike Close, the oracle draws its disc on a div (206: the raised
             ground, the hairline, the 90% glyph) and lays the button over it, clear, in white ink (209).
-            Pressed, the field takes its place (760,13 194x34 in a 320 panel) and Close search sits at
+            Pressed, the field takes its place (760,13 194x34 in a 320 panel; ours starts at 776) and Close search sits at
             its right end (954,18 24x24). The field's look is not captured. */}
         {library && !searching && (
           <div className="close lib-search">
@@ -234,13 +242,13 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
           </>
         )}
         <button className="close" aria-label="Close" onClick={onClose}>
-          <Icon d="M4 4l8 8M12 4l-8 8" />
+          <Icon d="M2.7 2.7l10.6 10.6M13.3 2.7L2.7 13.3" />
         </button>
       </header>
       <div className={library ? 'details-body lib' : 'details-body'}>
         <div className="who">
           <button className="who-face" aria-label="Edit Bot avatar" data-editing={scene.overlay === 'edit-avatar' || undefined} {...avatar.on}>
-            <Face size={52} shape={openBot?.shape} colour={openBot?.colour} />
+            <Face size={52} shape={openBot?.shape} colour={openBot?.colour} main={openBot?.main} />
             {/* The pencil's 14 pt box sits at the face's centre in every capture; it draws on
                 hover and while the avatar editor is open (oracle-edit-avatar). */}
             <i className="who-pencil" aria-hidden="true">
@@ -351,7 +359,7 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
                   </button>
                 }
               >
-                <Row icon={<Icon d="M8 2.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM8 5v3l2 1.25" />} label="Create a routine" onClick={() => setRoutineNoted(true)} note={routineNoted ? 'Create a routine is not in BarkBot yet' : undefined} />
+                <Row icon={<Icon d="M8 0.9a7.1 7.1 0 1 1 0 14.2 7.1 7.1 0 0 1 0-14.2zM8 4.2V8l2.6 1.6" />} label="Create a routine" onClick={() => setRoutineNoted(true)} note={routineNoted ? 'Create a routine is not in BarkBot yet' : undefined} />
               </Section>
             )}
             {scene.computer !== undefined && (
@@ -377,13 +385,13 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
                         // Asleep, the face breathes and three z's rise from its top right, as in every
                         // 1.3.0 capture of the card (details.css .sleeper; scripts/lib/computer-zzz.mjs).
                         <span className="sleeper" aria-hidden="true">
-                          <span className="sleeper-face"><Face size={20} /></span>
+                          <span className="sleeper-face"><Face size={20} asleep shape={openBot?.shape} colour={openBot?.colour} main={openBot?.main} /></span>
                           <span className="sleeper-z z1" />
                           <span className="sleeper-z z2" />
                           <span className="sleeper-z z3" />
                         </span>
                       ) : (
-                        <Face size={20} />
+                        <Face size={20} shape={openBot?.shape} colour={openBot?.colour} main={openBot?.main} />
                       )}
                     </span>
                   </button>
@@ -392,8 +400,7 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
             )}
             {scene.voice && (
               <Section title="Voice chat">
-                <VoicePick voice={scene.voice.voice} speed={scene.voice.speed} open={scene.overlay === 'voice-picker'} />
-                <Pick label="Language" value={scene.voice.language} open={scene.overlay === 'language-picker'} />
+                <VoicePick voice={scene.voice.voice} open={scene.overlay === 'voice-picker' || scene.overlay === 'language-picker'} />
               </Section>
             )}
             {/* The live page only (it saves prefs; a gate scene keeps the captured cards). */}

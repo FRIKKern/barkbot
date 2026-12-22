@@ -81,8 +81,12 @@ import { detailsTabs } from './lib/details-tabs.mjs';
 import { panelEscape } from './lib/panel-escape.mjs';
 import { panelToggleKey } from './lib/panel-toggle-key.mjs';
 import { panelFocus } from './lib/panel-focus.mjs';
+import { botPage } from './lib/bot-page.mjs';
+import { botPageLive } from './lib/bot-page-live.mjs';
+import { frame1111 } from './lib/frame-1111.mjs';
 import { previewKeys } from './lib/preview-keys.mjs';
 import { focusTips } from './lib/focus-tips.mjs';
+import { buttonsAnswer } from './lib/buttons-answer.mjs';
 import { tipEscape } from './lib/tip-escape.mjs';
 import { settingsOpens } from './lib/settings-opens.mjs';
 import { shortcutSheet } from './lib/shortcut-sheet.mjs';
@@ -153,9 +157,16 @@ import { previewEdge } from './lib/preview-edge.mjs';
 import { botLooks } from './lib/bot-looks.mjs';
 import { accentColour } from './lib/accent-colour.mjs';
 import { previewFace } from './lib/preview-face.mjs';
+import { botPictures } from './lib/bot-pictures.mjs';
+import { plainFaces } from './lib/plain-faces.mjs';
 import { avatarSave } from './lib/avatar-save.mjs';
 import { avatarUndo } from './lib/avatar-undo.mjs';
+import { avatarReset } from './lib/avatar-reset.mjs';
+import { tabsBand } from './lib/tabs-band.mjs';
+import { workPicture } from './lib/work-picture.mjs';
+import { libraryTop } from './lib/library-top.mjs';
 import { voiceKept } from './lib/voice-kept.mjs';
+import { voiceWindow } from './lib/voice-window.mjs';
 import { voiceDefault } from './lib/voice-default.mjs';
 import { voiceUnread } from './lib/voice-unread.mjs';
 import { voiceShort } from './lib/voice-short.mjs';
@@ -1156,6 +1167,18 @@ if (want('voice-letters')) await retry(() => voiceLetters({ check, precondition,
 console.log('Behaviour · the avatar pencil follows the open editor (oracle-edit-avatar)');
 if (want('avatar-pencil')) await retry(() => avatarPencil({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
 
+// ── The band under the panel's tabs fades from the panel's own ground, light and dark (lib/tabs-band.mjs) ──
+console.log('Behaviour · the band under the panel\'s tabs is the panel\'s own ground in both themes');
+if (want('tabs-band')) await retry(() => tabsBand({ check, precondition, ev, open, base, until }));
+
+// ── The working line shows the picture of the bot that works, in a recorded turn (lib/work-picture.mjs) ──
+console.log('Behaviour · the working line shows the bot that works, with the recorded motion');
+if (want('work-picture')) await retry(() => workPicture({ check, precondition, ev, open, base, page, click, until, wait, windowFocus }));
+
+// ── A Library with items starts under its tabs; the empty one keeps the captured space (lib/library-top.mjs) ──
+console.log('Behaviour · a Library with items starts right under its tabs');
+if (want('library-top')) await retry(() => libraryTop({ check, precondition, ev, open, base, until, wait }));
+
 // ── Each avatar editor tab shows its own panel; Bot brings the shapes back (lib/avatar-tabs.mjs) ──
 console.log('Behaviour · the avatar editor shows a panel per tab');
 if (want('avatar-tabs')) await retry(() => avatarTabs({ check, precondition, ev, open, base, until, wait }));
@@ -1189,9 +1212,17 @@ if (want('panel-escape')) await retry(() => panelEscape({ check, precondition, e
 console.log('Behaviour · Command+\\ opens and closes the details panel');
 if (want('panel-toggle-key')) await retry(() => panelToggleKey({ check, precondition, ev, open, base, until, wait, page }));
 
+// ── The rail and the panel at rest stand as in Grok 1.11.1 (lib/frame-1111.mjs) ──
+console.log('Behaviour · the rail and the right panel at rest stand as in Grok 1.11.1');
+if (want('frame-1111')) await retry(() => frame1111({ check, precondition, ev, open, base, until, page }));
+
 // ── Closing the panel from inside it puts the focus on the name pill (lib/panel-focus.mjs) ──
 console.log("Behaviour · closing the details panel from inside it focuses the bot's name pill");
 if (want('panel-focus')) await retry(() => panelFocus({ check, precondition, ev, open, base, until, key, wait }));
+
+// ── The panel's gear opens the bot's own page, and X or Escape brings back what was there (lib/bot-page.mjs) ──
+console.log("Behaviour · the panel's gear opens the bot's own page");
+if (want('bot-page')) await retry(() => botPage({ check, precondition, ev, open, base, until, wait, click, key, page }));
 
 // ── Settings opens from Command+comma and from the Bot's computer card (items F4, F13, F14) ──
 console.log("Behaviour · Settings opens from Command+comma and from the Bot's computer card");
@@ -1255,6 +1286,11 @@ if (want('preview-keys')) await retry(() => previewKeys({ check, precondition, e
 // ── Tooltips show while the keyboard has their control, not only under the pointer (lib/focus-tips.mjs) ──
 console.log('Behaviour · Tab to a rail or composer control shows its tooltip');
 if (want('focus-tips')) await retry(() => focusTips({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
+
+// ── Buttons under the pointer: one voice icon, the lit pills, the dialog's fade (lib/buttons-answer.mjs) ──
+console.log('Behaviour · every button answers the pointer as 1.11.1 does (control: each goes back when the pointer leaves)');
+if (want('buttons-answer')) await retry(() => buttonsAnswer({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
+
 if (want('tip-escape')) await retry(() => tipEscape({ check, precondition, ev, open, base, wait, until, key, windowFocus, page }));
 
 // ── Connect apps: the search and a category narrow the apps shown (oracle-connect-apps) ──
@@ -1839,6 +1875,10 @@ else {
   // Hovering Bea's tile shows her preview with the blue heart for a face; Ada's keeps the plain face (preview-face.mjs).
   if (want('preview-face')) await previewFace({ check, ev, mouse, wait, until, tileOf, name: 'Bea', plain: 'Ada' });
   stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
+  // The Main Bot is the Labrador in every place, or its chosen look in every place; a tilted picture turns upright under the pointer (bot-pictures.mjs).
+  if (want('bot-pictures')) await retry(() => botPictures({ check, precondition, ev, open, base, page, mouse, until, wait, live, flip, stub, tileOf, session, mainId: ids().find((id) => id !== ADA && id !== BEA), mainName: 'BarkBot', plain: { name: 'Ada', id: ADA } }));
+  // A bot with no look has eyes in every place, closed on the sleeping card, and the account with no photo is a person (plain-faces.mjs).
+  if (want('plain-faces')) await retry(() => plainFaces({ check, precondition, ev, open, base, page, mouse, until, live, stub, tileOf, id: ADA, name: 'Ada' }));
   // With Bea's record holding Red, Settings on her page draws its on switches red; Ada, with no colour, keeps the blue (accent-colour.mjs).
   const keptPrefs = stub.prefs.get('barkbot.settings');
   stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, colour: 'Red' }); stub.prefs.set('barkbot.settings', { ...(keptPrefs ?? {}), sendWithCmdEnter: true });
@@ -1848,6 +1888,8 @@ else {
   // Picking Blue in Bea's avatar editor writes one PATCH set colour, and a reload opens it on Blue; opening and closing it writes nothing; a failed save keeps the pick and offers Try again (avatar-save.mjs).
   if (want('avatar-save')) await retry(() => avatarSave({ check, precondition, ev, open, base, until, wait, click, writes: () => stub.writes, id: BEA, name: 'Bea', stub }));
   stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
+  // Reset clears a bot's looks: Bea is plain again and the Main Bot the Labrador, also after a reload; Undo brings the look back; no other bot is written (avatar-reset.mjs).
+  if (want('avatar-reset')) await retry(() => avatarReset({ check, precondition, ev, open, base, until, wait, click, stub, made: { id: BEA, name: 'Bea' }, main: { id: ids().find((id) => id !== ADA && id !== BEA), name: 'BarkBot' }, other: ADA }));
   // Bea as an orange heart: pick Star then Red, Undo twice puts the orange heart back and saves it; Command+Z undoes Reset in one step (avatar-undo.mjs).
   stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, shape: 'heart', colour: 'Orange' });
   if (want('avatar-undo')) await retry(() => avatarUndo({ check, precondition, ev, open, base, until, wait, click, writes: () => stub.writes, id: BEA, name: 'Bea' }));
@@ -1962,17 +2004,21 @@ else {
   if (want('scroll-top-reads')) await retry(() => scrollTopReads({ check, precondition, ev, open, base, until, wait, click, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA } }));
   // Ada oak twice, Bea once: Command+F oak reads 1 of 2; Bea picked, within 2 s 1 of 1 with one mark in her transcript; control: typing more on Ada recounts (find-bot-switch.mjs).
   if (want('find-bot-switch')) await retry(() => findBotSwitch({ check, precondition, ev, open, base, until, wait, page, click, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
+  // Ada scrolled to 400 with half a message: the gear's page, closed by X or Escape, leaves both as they were; from the page, Bea's tile opens Bea (bot-page-live.mjs).
+  if (want('bot-page-live')) await retry(() => botPageLive({ check, precondition, ev, open, base, until, wait, click, key, page, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA } }));
   // Words typed for Ada and not sent are in her Prompt after a reload; sent, a reload shows it empty (words-reload.mjs).
   if (want('words-reload')) await retry(() => wordsReload({ check, precondition, ev, open, reload: reloadPage, base, until, wait, page, key, stub, bot: { name: 'Ada', id: ADA } }));
   // A picture and a note.txt waiting in Ada's box are both back after a reload; sent, a reload shows none (waiting-reload.mjs).
   if (want('waiting-reload')) await retry(() => waitingReload({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, stub, bot: { name: 'Ada', id: ADA } }));
   // Eve at 1.5x picked for Ada is read back after a reload; with the default cleared Bea still reads Helix 1.0x; a failed save says so (voice-kept.mjs).
   if (want('voice-kept')) await retry(() => voiceKept({ check, precondition, ev, open, base, until, wait, page, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
+  // Voice in one row and one window: speed, voices and language, kept after a reload; Escape and the focus (voice-window.mjs).
+  if (want('voice-window')) await retry(() => voiceWindow({ check, precondition, ev, open, base, click, key, wait, until, windowFocus, page, stub, bot: { name: 'Ada', id: ADA } }));
   // Luna at 1.3x picked on Ada: Bea, with no pick of her own, opens on Luna 1.3x; a pick on Bea stays hers; a junk default shows Helix 1.0x (voice-default.mjs).
   if (want('voice-default')) await retry(() => voiceDefault({ check, precondition, ev, open, base, until, wait, page, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // A failed read of Ada's voice shows Helix 1.0x and says the defaults are shown; a good read shows Aurora 1.5x and no line (voice-unread.mjs).
   if (want('voice-unread')) await retry(() => voiceUnread({ check, precondition, ev, open, base, until, wait, stub, bot: { name: 'Ada', id: ADA } }));
-  // At 1040x420 the Voice dialog ends inside the window and its grid scrolls to Zenith; at 1040x760 the grid is 322 and the foot 476.5 (voice-short.mjs).
+  // At 1040x420 the Voice dialog ends inside the window and its grid scrolls to Zenith; at 1040x760 the grid is 322 and the foot 4 above its row (voice-short.mjs).
   if (want('voice-short')) await retry(() => voiceShort({ check, precondition, ev, open, base, wait, until, page }));
   // A ?bot= naming no listed bot opens Ada, the rail's first, and the address becomes Ada's ?bot=, in place (bot-address.mjs).
   if (want('bot-address')) await retry(() => botAddress({ check, precondition, ev, open, base, until, wait, live, first: { name: 'Ada', id: ADA }, other: { name: 'Bea', id: BEA } }));
@@ -2747,7 +2793,7 @@ else {
   if (want('quote-selection')) await retry(() => quoteSelection({ check, precondition, ev, open, base, until, wait, click, stub }));
   // ⌘⇧. with words selected in a reply quotes them into Prompt; nothing selected, or your own words, leaves it empty (quote-key.mjs).
   if (want('quote-key')) await retry(() => quoteKey({ check, precondition, ev, open, base, until, wait, page, stub }));
-  if (want('message-actions')) await retry(() => messageActions({ check, precondition, ev, open, base, until, wait, key, stub, page, windowFocus }));
+  if (want('message-actions')) await retry(() => messageActions({ check, precondition, ev, open, base, until, wait, key, stub, page, windowFocus, session: SESSION }));
   if (want('message-copy-focus')) await retry(() => messageCopyFocus({ check, precondition, ev, open, base, until, wait, key, stub, windowFocus }));
   if (want('reply-notify')) await retry(() => replyNotify({ check, precondition, ev, open, base, until, wait, stub, say, page }));
   if (want('settings-notify')) await retry(() => settingsNotify({ check, precondition, ev, open, base, until, wait, stub, say, click }));
@@ -4536,7 +4582,7 @@ else {
   console.log('Behaviour · Create a routine says it is not in BarkBot yet, and Hide by keyboard keeps the focus on the Activity tab (Activity, the live page)');
   if (want('suggested-routine')) await retry(() => suggestedRoutine({ check, precondition, ev, open, base, page, click, key, wait, until, stub, host, freshStore }));
 
-  console.log('Behaviour · the Voice dialog and the Language list open 4 above their rows, also after Hide on Suggested (the oracle scene, then the live page)');
+  console.log('Behaviour · the Voice window and the Language list in it open 4 above their rows, also after Hide on Suggested (the oracle scene, then the live page)');
   if (want('picker-anchor')) await retry(() => pickerAnchor({ check, precondition, ev, open, base, click, key, wait, until, stub, host, freshStore }));
 
   console.log('Behaviour · the composer\'s + menu opens over the + pressed: at 1600 x 900 and in the picture viewer (gate scenes; control: the held capture)');

@@ -2,7 +2,7 @@
 // sent, the pictures sent. Read on the oracle 1.0.3 (fixtures/states/oracle-ask-choice,
 // -choice-answered, -file-sent, -pictures-sent; Gate A card cases, scripts/lib/cards.mjs).
 // Numbers in styles/cards.css.
-import {useContext, useEffect, useRef, useState, type KeyboardEvent} from 'react'
+import {useContext, useEffect, useRef, useState, type KeyboardEvent, type ReactNode} from 'react'
 import {OpenViewer} from './Viewer'
 import {TextFile} from './TextFile'
 import {Inline} from './Transcript'
@@ -264,7 +264,8 @@ const MAX_TILES = 3
  *  picture it stands for, the third (oracle-picture-viewer-rest: "3 / 5"). Each tile keeps the oracle's
  *  label and tells a screen reader its picture's name and place, "red.png, 1 of 5". `names`: each picture's
  *  name as sent, in the order of `ids`; `kinds`: each one's media type, where known. */
-export function PictureTiles({ids, names = [], kinds, picture}: {ids: string[]; names?: string[]; kinds?: string[]; picture?: (id: string) => string | null}) {
+// `actions`: the message's own actions, beside the row; `own`: a tile's, inside it (MessageActions.tsx, the live page only).
+export function PictureTiles({ids, names = [], kinds, picture, actions, own}: {ids: string[]; names?: string[]; kinds?: string[]; picture?: (id: string) => string | null; actions?: ReactNode; own?: (n: number) => ReactNode}) {
   const view = useContext(OpenViewer)
   const shown = ids.slice(0, MAX_TILES)
   const more = ids.length - MAX_TILES + 1
@@ -279,9 +280,11 @@ export function PictureTiles({ids, names = [], kinds, picture}: {ids: string[]; 
               {src && <img src={src} alt="" loading="lazy" />}
             </button>
             {rest && <span className="tile-more" aria-hidden="true">+{more}</span>}
+            {own?.(i)}
           </div>
         )
       })}
+      {actions}
     </div>
   )
 }

@@ -24,7 +24,11 @@ export function controlName(els, e) {
   if (e.role === 'combobox' || popupButton) {
     // The row's own label: plain text left of the picker, never text inside a control or an
     // open list, menu or dialog lying over the row.
-    const overlay = (x) => [x, ...ancestors(els, x)].some((a) => isControl(a) || ['listbox', 'option', 'menu', 'menuitem', 'dialog'].includes(a.role));
+    // On 1.11.1 Language is a row of the Voice dialog: a picker in there is named by text in that dialog, not under it.
+    // (Pickers in the other dialogs, Settings' Theme and Accent, stay unnamed: a name would be a new case.)
+    const over = (a) => ['listbox', 'option', 'menu', 'menuitem', 'dialog'].includes(a.role);
+    const own = ancestors(els, e).filter((a) => a.role === 'dialog' && a.label === 'Voice');
+    const overlay = (x) => { const up = [x, ...ancestors(els, x)]; return own.some((o) => !up.includes(o)) || up.some((a) => isControl(a) || (over(a) && !own.includes(a))); };
     const row = els.filter((x) => textOf(x) && !overlay(x) && x.box[0] < e.box[0] && Math.abs((x.box[1] + x.box[3] / 2) - (e.box[1] + e.box[3] / 2)) < 6);
     const rowLabel = row.sort((a, b) => b.box[0] - a.box[0])[0]?.text ?? null;
     if (e.role === 'combobox' || rowLabel) return rowLabel;
@@ -63,6 +67,27 @@ export function namedElements(state) {
     out.push({ key: n > 1 ? `${key}#${n}` : key, name, e });
   }
   return out;
+}
+
+const STYLE_KEYS = ['background-color', 'color', 'border-radius', 'font-size', 'font-weight', 'line-height'];
+const DEFAULTS = { 'background-color': 'rgba(0, 0, 0, 0)', 'border-radius': '0px' };
+/** Gate A's named cases: the same name on ours, its box within `tol` on every edge, the same look.
+ *  An `unplaced` one (decision 0014's list: its place on 1.11.1 is not recorded) is judged by its size and look. */
+export function namedCases(theirs, ours, tol) {
+  const mine = new Map(namedElements(ours).map((c) => [c.key, c]));
+  return namedElements(theirs).filter(({ key }) => !theirs.changed || theirs.changed.includes(key)).map(({ key, e }) => {
+    const m = mine.get(key);
+    if (!m) return { key, pass: false, why: 'missing' };
+    const d = e.box.map((v, i) => Math.round((m.e.box[i] - v) * 10) / 10);
+    const edges = e.unplaced ? [d[2], d[3]] : [d[0], d[1], d[0] + d[2], d[1] + d[3]];
+    const why = [];
+    if (edges.some((x) => Math.abs(x) > tol)) why.push(`box off by ${d.join(',')}`);
+    for (const k of STYLE_KEYS) {
+      const a = e.style[k] ?? DEFAULTS[k], b = m.e.style[k] ?? DEFAULTS[k];
+      if (a !== b) why.push(`${k} ${b ?? '—'} ≠ ${a ?? '—'}`);
+    }
+    return { key, pass: !why.length, why: why.join('; ') || undefined };
+  });
 }
 
 // Does an item claim this control? An entry is a name, or a /pattern/ for a family of controls

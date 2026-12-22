@@ -1,13 +1,13 @@
 // The three panes: rail, conversation, details. Sizes and colours come from the captured
 // oracle state fixtures/states/oracle-turn-1040.json (see styles.css). The bots' faces are
 // plain stand-ins of the same size (O2): never the oracle's mascot art.
-import {useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode} from 'react'
+import {useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject} from 'react'
 import {flushSync} from 'react-dom'
 import {Composer, Icon, placeholderFor, type ComposerStart} from './Composer'
 import {Rail} from './Rail'
 import {drawerStart, leftDrawer, notePick, takePick} from './railDrawer'
 import {Details, PANEL_WIDTH} from './Details'
-import {FacePicture, type Looks} from './parts'
+import {FacePicture, OpenBot, type Looks} from './parts'
 import {Overlay, type CreateBot} from './overlays'
 import type {Prefs} from '../chat/settings'
 import {Transcript, fromScene, type SceneRow} from './Transcript'
@@ -20,10 +20,11 @@ import type {Voice, VoiceField} from '../chat/voice'
 import type {Bubble} from '../chat/useConversation'
 import type {ToolUse} from '../chat/turns'
 import {copyText, shareHtml, shareMarkdown, shareSheet, shareText} from '../chat/share'
-import {Keys, Tooltip, useHover} from './tips'
+import {Tooltip} from './tips'
 import {FleetNote} from './FleetNote'
 import {Switcher} from './Switcher'
 import {FindBar} from './FindBar'
+import {BotPage} from './BotPage'
 import {askRename, canTakeFocus, takeRename} from './renameAsk'
 
 /** A bot as the page knows it: by its id; the name is only its label, so two bots may share one.
@@ -46,7 +47,7 @@ export type Scene = {
    *  (gate/transcripts.ts devices): the redacted computer is drawn online. The live page reads it
    *  from computerName and computer instead. */
   online?: boolean
-  /** The Voice chat card: the voice and its speed (one row on 1.2.3, "Helix 1.0x"), the language. */
+  /** Voice chat: the voice (the panel's one row), its speed and the language (in the Voice window). */
   voice?: {voice: string; speed: number; language: string}
   tab?: 'activity' | 'library'
   /** Each bot's last message by bot id, shown in its chat preview on hover. Placeholder text in scenes (O2). */
@@ -162,9 +163,10 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   // puts the focus on its own Bots button (railDrawer.ts).
   const [railOpen, setRailOpen] = useState(false)
   const botsRef = useRef<HTMLButtonElement>(null)
+  const pageBots = useRef<HTMLButtonElement>(null) // the same button on the bot's page, while that is open
   const closeRail = useCallback(() => {
     setRailOpen(false)
-    if (document.activeElement?.closest('aside.rail')) botsRef.current?.focus()
+    if (document.activeElement?.closest('aside.rail')) (pageBots.current ?? botsRef.current)?.focus()
   }, [])
   useEffect(() => {
     if (!railOpen || !matchMedia(PHONE).matches) return
@@ -183,6 +185,17 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
     else setWanted(false)
     if (inPanel) pillRef.current?.focus()
   }, [narrow])
+  // The bot's own page (BotPage.tsx), opened by the panel's gear, stands over the conversation and the panel;
+  // both stay drawn and are inert meanwhile. X or Escape closes it and the focus goes back to the gear, or to
+  // the pill if the panel went (a window made narrow). A pick in the rail closes it for the bot picked.
+  const [paged, setPaged] = useState(false)
+  const gearRef = useRef<HTMLButtonElement>(null)
+  const pageShare = useRef<HTMLButtonElement>(null)
+  const closePage = useCallback(() => {
+    flushSync(() => setPaged(false))
+    gearRef.current?.focus({preventScroll: true})
+    if (document.activeElement !== gearRef.current) pillRef.current?.focus({preventScroll: true})
+  }, [])
   // Escape closes the details panel as a press on the pill does (Grok 1.0.3; parity/items/C1.json),
   // wherever the focus is. An Escape something already took (a menu, picker or dialog, the picture
   // viewer, the Library search, the Bot name field) or an input method's Escape closes nothing more.
@@ -193,11 +206,12 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
       if (document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
       // An open rail drawer is what Escape closes first.
       if (railOpen && matchMedia(PHONE).matches) return closeRail()
+      if (paged) return closePage()
       closePanel()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [closePanel, closeRail, railOpen])
+  }, [closePanel, closeRail, closePage, railOpen, paged])
   // Command+\ (Ctrl+\ off a Mac) opens and closes the details panel as a press on the pill does,
   // wherever the focus is: so it opens again without Tabbing back to the pill. A close from inside
   // the panel puts the focus on the pill (closePanel); an open leaves the focus where it was.
@@ -294,34 +308,37 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   const [shareNote, setShareNote] = useState<{box: DOMRect; text: string} | null>(null)
   const shareTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(shareTimer.current), [])
+  // Share's line hangs under the Share that was pressed: it goes when the bot's page opens or closes over it.
+  useEffect(() => setShareNote(null), [paged])
   const sayUnder = (button: HTMLElement, note: string) => {
     clearTimeout(shareTimer.current)
     setShareNote({box: button.getBoundingClientRect(), text: note})
     shareTimer.current = setTimeout(() => setShareNote(null), 1500)
   }
-  const share = (button: HTMLElement) => {
+  // `words`: what the line says, by default the conversation's own Share's; the bot's page names what it shares.
+  const share = (button: HTMLElement, words = {none: 'Nothing to share yet', done: 'Copied', failed: 'Could not copy'}) => {
     const said = library?.bubbles ?? talk?.bubbles ?? []
     const text = shareText(said, shown)
     const say = (note: string) => sayUnder(button, note)
-    if (!text) return say('Nothing to share yet')
+    if (!text) return say(words.none)
     // On a phone or tablet the system share sheet takes the text, titled after the bot; a closed sheet
     // says nothing, and where there is no sheet (a computer) or it fails, Share copies.
     void shareSheet(text, shown || 'Bot').then(async (sheet) => {
       if (sheet !== 'none') return
       const ok = await copyText(text, shareHtml(said, shown))
-      say(ok ? 'Copied' : 'Could not copy')
+      say(ok ? words.done : words.failed)
     })
   }
   // Command+S (Ctrl+S off a Mac) downloads the open conversation as '<bot> <YYYY-MM-DD>.md'
   // (chat/share.ts shareMarkdown) instead of the browser saving the page; with no message yet nothing
   // downloads and Share's line says so. A / \ or : in the bot's name is made - in the file's name.
   const shareRef = useRef<HTMLButtonElement>(null)
-  const shareHover = useHover()
   const saveMarkdown = () => {
     const said = library?.bubbles ?? talk?.bubbles ?? []
     const md = shareMarkdown(said, shown)
     if (!md) {
-      if (shareRef.current) sayUnder(shareRef.current, 'Nothing to save yet')
+      const button = pageShare.current ?? shareRef.current // the bot's page, while open, has the Share in sight
+      if (button) sayUnder(button, 'Nothing to save yet')
       return
     }
     const d = new Date()
@@ -346,13 +363,21 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
-  const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
   const pick = (id: string) => {
     if (id !== active && active) lastBot = active
+    // The bot's page goes first, so what is under it can take the focus below. On a phone the panel it was opened
+    // from is a sheet over the conversation, and goes with it: a pick ends in a conversation.
+    const phone = matchMedia(PHONE).matches
+    if (paged) flushSync(() => {
+      setPaged(false)
+      if (phone) setNarrowOpen(false)
+    })
     // From the open drawer, the focus goes to Bots now and to the picked page's own Bots when it comes.
     const fromDrawer = railOpen && matchMedia(PHONE).matches && !!document.activeElement?.closest('aside.rail')
     notePick(id, fromDrawer && id !== active)
     if (fromDrawer) botsRef.current?.focus()
+    // The open bot picked another way (⌘K) while its page had the focus, which went with it.
+    else if (paged && id === active && !document.activeElement?.closest('aside.rail')) (phone ? botsRef : gearRef).current?.focus()
     setRailOpen(false)
     setPicked(id)
     onPickBot?.(id)
@@ -367,6 +392,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   // the pick loads (renameAsk.ts): the focus stays where they put it.
   const [renameAsked, setRenameAsked] = useState(0)
   const renameFrom = (id: string) => {
+    setPaged(false)
     askRename(id, window)
     if (id === active) setRenameAsked((n) => n + 1)
     else pick(id)
@@ -380,6 +406,13 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
     field?.focus()
     field?.select()
   }, [active, between, panelOpen, renameAsked])
+  // The Bots button (a phone's only way to the rail): in the conversation's header, and on the bot's page over it.
+  const botsButton = (ref: RefObject<HTMLButtonElement | null>) => (
+    <button ref={ref} className="rail-toggle" aria-label={allUnread.length ? 'Bots, Unread activity' : 'Bots'} aria-expanded={railOpen} onClick={() => setRailOpen((o) => !o)}>
+      <Icon d="M3 4.5h10M3 8h10M3 11.5h10" />
+      {allUnread.length > 0 && <span className="bots-dot" />}
+    </button>
+  )
   return (
     <OpenViewer.Provider value={setViewing}>
       <div className="app" data-panel={panelOpen ? 'open' : 'closed'} data-narrow-open={narrow && narrowOpen ? '' : undefined} data-viewing={viewing ? '' : undefined} data-sizing={sizing ? '' : undefined} data-rail-open={railOpen ? '' : undefined} style={width === PANEL_WIDTH.start ? undefined : ({'--details': `${width}px`} as CSSProperties)}>
@@ -388,29 +421,26 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
 
         {/* The transcript (Transcript.tsx) is the oracle's role=log, named "Conversation transcript" and
             focusable (tabindex 0); <main> is unnamed, as on the oracle (oracle-main-1280: main i46, log i64). */}
-        <main className="convo">
+        <main className="convo" inert={paged}>
           <header className="convo-head">
-            <button ref={botsRef} className="rail-toggle" aria-label={allUnread.length ? 'Bots, Unread activity' : 'Bots'} aria-expanded={railOpen} onClick={() => setRailOpen((o) => !o)}>
-              <Icon d="M3 4.5h10M3 8h10M3 11.5h10" />
-              {allUnread.length > 0 && <span className="bots-dot" />}
-            </button>
+            {botsButton(botsRef)}
             {active && (
               <button ref={pillRef} className="bot-pill" aria-label="View conversation details" aria-expanded={panelOpen} onClick={() => setPanelOpen((o) => !o)}>
-                <FacePicture size={24} shape={openBot?.shape} colour={openBot?.colour} />
+                <FacePicture size={24} shape={openBot?.shape} colour={openBot?.colour} main={openBot?.main} />
                 <span role="heading" aria-level={1} title={shown}>
                   {shown}
                 </span>
               </button>
             )}
-            <button ref={shareRef} className="share" aria-label="Share" onClick={(e) => share(e.currentTarget)} {...shareHover.on}>
+            <button ref={shareRef} className="share" aria-label="Share" onClick={(e) => share(e.currentTarget)}>
               <span className="share-label">Share</span>
               <span className="share-icon">
                 <Icon d="M8 10V2.5M5 5.5l3-3 3 3M3 9v3.5h10V9" />
               </span>
             </button>
-            {/* A line from Share or Command+S; else, under the pointer, the shortcut that saves the conversation. */}
-            <Tooltip box={shareNote?.box ?? shareHover.box} side="bottom">
-              {shareNote ? shareNote.text : <>Save as Markdown <Keys keys={mac ? ['⌘', 'S'] : ['Ctrl', 'S']} /></>}
+            {/* A line from Share or Command+S. Under the pointer Share says nothing of its own, as on 1.11.1. */}
+            <Tooltip box={shareNote?.box ?? null} side="bottom">
+              {shareNote?.text}
             </Tooltip>
             {/* The same words in a polite live region, so a screen reader says what Share did. */}
             <div className="share-status" role="status" aria-live="polite">
@@ -419,12 +449,15 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
           </header>
           {/* ⌘F: Find in the conversation (FindBar.tsx); not drawn until opened. */}
           <FindBar />
+          {/* Whose conversation this is, for its working line: the page's own bot, also while a pick is held. */}
+          <OpenBot.Provider value={scene.bots.find((b) => b.id === (start.active ?? active))}>
           {transcript ??
             (talk ? (
               <Transcript bot={shown} startedAt={scene.transcript?.time ?? null} bubbles={talk.bubbles} working={null} error={null} ask={talk.ask} picture={scenePicture} lift={scene.transcript?.lift} />
             ) : (
               <div className="transcript" role="log" aria-label="Conversation transcript" tabIndex={0} />
             ))}
+          </OpenBot.Provider>
           <FleetNote />
           {composer ?? <Composer placeholder={placeholderFor(shown, talk?.ask)} start={start.composer} />}
         </main>
@@ -434,7 +467,8 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
           if (between) return
           setNames((m) => ({...m, [active]: n}))
           onRenameBot?.(active, n)
-        }} onClose={closePanel} resize={{width, set: setWidth, drag: setSizing}} bubbles={library?.bubbles} tools={library?.tools} working={library?.working} picture={library?.picture} suggestedHidden={scene.prefs?.suggestedHidden} onHide={scene.onPref && (() => scene.onPref?.('suggestedHidden', true))} />
+        }} onClose={closePanel} covered={paged} gearRef={gearRef} onGear={openBot && (() => setPaged(true))} resize={{width, set: setWidth, drag: setSizing}} bubbles={library?.bubbles} tools={library?.tools} working={library?.working} picture={library?.picture} suggestedHidden={scene.prefs?.suggestedHidden} onHide={scene.onPref && (() => scene.onPref?.('suggestedHidden', true))} />
+        {paged && openBot && <BotPage bot={openBot} name={shown} bots={botsButton(pageBots)} said={shareNote?.text} shareRef={pageShare} onShare={(button) => share(button, {none: 'No conversation to share yet', done: 'Conversation copied', failed: 'Could not copy the conversation'})} onClose={closePage} />}
         <Overlay name={scene.overlay} scene={scene} onOpenChange={setOpened} onCreateBot={onCreateBot} look={{pick: pickLook, note: lookLine}} onChoose={(overlay, value) => {
           const key = voiceRows[overlay]
           if (!key || !voice) return

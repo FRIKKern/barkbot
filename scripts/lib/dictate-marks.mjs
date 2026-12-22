@@ -4,8 +4,9 @@
 // English, Prompt reads "hello, world." then "Next" as a paragraph of its own. Control: with Language
 // on Danish the same words are left as heard, in one paragraph.
 
+import { voiceCard } from './voice-card.mjs';
+
 const SID = '00000000-0000-4000-8000-0000000005e5';
-const LANGUAGE = '[role=combobox][aria-label="Language"]';
 const SAID = 'hello comma world period new line next';
 
 const FAKE = `(() => {
@@ -26,26 +27,23 @@ const FAKE = `(() => {
 })()`;
 
 export async function dictateMarks({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore }) {
-  const read = () => ev(([sel]) => {
+  const voice = voiceCard({ ev, until });
+  let language = null;
+  const read = async () => ({ language, ...(await ev(() => {
     const b = document.querySelector('main [role=textbox][aria-label="Prompt"]');
     const m = document.querySelector('main button[aria-label="Start voice input"]');
     return {
       paragraphs: b ? [...b.children].map((c) => c.textContent) : null,
       prompt: b ? b.innerText.trim() : null,
       pressed: m ? m.getAttribute('aria-pressed') : 'missing',
-      language: document.querySelector(sel)?.textContent.trim() ?? null,
       voice: window.__voice ? { ...window.__voice } : null,
     };
-  }, [LANGUAGE]);
+  })) });
   const at = (sel) => ev((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; }, sel);
   const clickOn = async (sel) => { const p = await at(sel); if (p) await click(p[0], p[1]); };
   const press = () => clickOn('main button[aria-label="Start voice input"]');
-  const pick = async (name) => {
-    await clickOn(LANGUAGE);
-    await until(() => ev((n) => [...document.querySelectorAll('[role=option]')].some((o) => o.textContent.trim() === n), name), 5000, 'the Language list').catch(() => {});
-    await ev((n) => [...document.querySelectorAll('[role=option]')].find((o) => o.textContent.trim() === n)?.click(), name);
-    await until(async () => (await read()).language === name, 5000, `Language to read ${name}`).catch(() => {});
-  };
+  // Picked in the Voice row's window (voice-card.mjs); `language` is what its Language row then said.
+  const pick = async (name) => { language = await voice.pickLanguage(name); };
   // A press, the final words, then a second press to stop; what Prompt held while listening.
   const dictate = async () => {
     const before = (await read()).voice?.stopped ?? 0;
@@ -63,6 +61,7 @@ export async function dictateMarks({ check, precondition, ev, open, base, page, 
   const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source: FAKE });
   stub.hosts = host(true); stub.fleet = null; stub.rows = []; freshStore(); stub.sessions = [session(SID)]; stub.failShow.clear(); stub.opened = [];
   await open(`${base}/`); await until(() => stub.opened.includes(SID), 15000, 'the conversation to open').catch(() => {}); await wait(800); await clearPrompt();
+  language = (await voice.read()).language;
   const start = await read();
   precondition('the live page has an empty Prompt, a Start voice input button, a Language card and the fake recognizer', start.prompt === '' && start.pressed !== 'missing' && !!start.language && !!start.voice, start);
 

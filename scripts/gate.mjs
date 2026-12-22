@@ -22,11 +22,12 @@ import { readFileSync, readdirSync, writeFileSync, mkdirSync, existsSync, rmSync
 import { connect } from './oracle/cdp.mjs';
 import { collect } from './oracle/collect.mjs';
 import { controls, namedElements, claims } from './lib/controls.mjs';
-import { boxCases, boxElements } from './lib/box-cases.mjs';
-import { transcriptCases, transcriptKeys } from './lib/transcript.mjs';
+import { boxElements, inZone } from './lib/box-cases.mjs';
+import { transcriptKeys } from './lib/transcript.mjs';
 import { path, ROOT, items as allItems } from './lib/data.mjs';
-import { judged } from './lib/versions.mjs';
-import { cardCases, cardKeys } from './lib/cards.mjs';
+import { built, builtCases, builtControls, casesOf, judged, fitProblems, listProblems, onto, scorer, waiting } from './lib/versions.mjs';
+import { SEEN } from './lib/grok-1.11.1.mjs';
+import { cardKeys } from './lib/cards.mjs';
 import { gateArgs } from './lib/gate-args.mjs';
 import { named } from './lib/spawn-named.mjs';
 import { CHROME, chromeReady, startChrome, stopChrome } from './lib/chrome-launch.mjs';
@@ -45,8 +46,6 @@ const freePort = () => new Promise((ok, no) => { const s = createServer().once('
 const APP_PORT = Number(opt('port')) || await freePort(), CHROME_PORT = Number(opt('chrome-port')) || await freePort();
 const TOL = 1; // pt, each edge
 const STATE_MS = Number(opt('state-ms')) || 120000; // one state, start to measured
-const STYLE_KEYS = ['background-color', 'color', 'border-radius', 'font-size', 'font-weight', 'line-height'];
-const DEFAULTS = { 'background-color': 'rgba(0, 0, 0, 0)', 'border-radius': '0px' };
 
 async function until(fn, ms, what) {
   const end = Date.now() + ms;
@@ -58,6 +57,11 @@ const ONLY = opt('only');
 const states = readdirSync(path('fixtures', 'states')).filter((f) => f.endsWith('.json') && (!ONLY || f === `${ONLY}.json`)).map((f) => judged(JSON.parse(readFileSync(path('fixtures', 'states', f), 'utf8'))));
 // With --only, the filter matched nothing (a typo), not an empty fixtures/states: say which.
 if (!states.length) { console.error(ONLY ? `Gate A: --only ${ONLY} names no captured state in fixtures/states: nothing to compare is a failure` : 'Gate A: no captured states in fixtures/states: nothing to compare is a failure'); process.exit(1); }
+
+// What 1.11.1 draws otherwise (decision 0014, lib/grok-1.11.1.mjs) must be true of the captures and still needed.
+const everyState = readdirSync(path('fixtures', 'states')).filter((f) => f.endsWith('.json')).map((f) => judged(JSON.parse(readFileSync(path('fixtures', 'states', f), 'utf8'))));
+const wrong = listProblems(everyState);
+if (wrong.length) { console.error(`Gate A: scripts/lib/grok-1.11.1.mjs does not hold:\n  ${wrong.join('\n  ')}`); process.exit(1); }
 
 const kids = [];
 const stop = () => kids.forEach((k) => { try { k.kill('SIGTERM'); } catch {} });
@@ -90,12 +94,18 @@ const owner = (name) => items.find((i) => claims(i, name))?.id ?? null;
 function inventoryOf(state, ours) {
   const ourNames = new Set(ours ? controls(ours).map((c) => c.name) : []);
   const ctl = [...new Map(controls(state).map((c) => [c.name, c])).values()].map((c) => ({ name: c.name, item: owner(c.name), ours: ourNames.has(c.name) }));
+  ctl.push(...builtControls(state, ours));
   return { id: state.id, controls: ctl, missing: ctl.filter((c) => !c.ours).length, untracked: ctl.filter((c) => !c.item).map((c) => c.name) };
 }
 
 const report = { run: new Date().toISOString(), states: [] };
 const inventory = { run: report.run, states: [] };
-for (const state of states) {
+const problems = []; // decision 0014's list against ours: already built, or neither look
+const waits = new Map(); // difference -> its cases still judged on 1.3.0's look
+for (const captured of states) {
+  // The capture with what is built from 1.11.1 laid over it (decision 0014); what is not built stays 1.3.0's.
+  const state = onto(captured, built());
+  for (const d of waiting()) waits.set(d.id, (waits.get(d.id) || 0) + casesOf(d, captured).length);
   const [w, h, dpr] = state.viewport;
   // A hover state scores only what the hover changed (fixture `changed`), not the screen again.
   const theirs = namedElements(state).filter(({ key }) => !state.changed || state.changed.includes(key));
@@ -106,7 +116,7 @@ for (const state of states) {
   const scene = await fetch(`${base}/gate/${state.id}`, { signal: AbortSignal.timeout(STATE_MS) });
   await scene.body?.cancel();
   if (scene.status === 404) {
-    const keys = [...theirs.map(({ key }) => key), ...(talk ? [...transcriptKeys(state), ...cardKeys(state), ...boxElements(state, { oracle: true }).filter((b) => !b.unknown).map(({ key }) => key)] : [])];
+    const keys = [...theirs.map(({ key }) => key), ...(talk ? [...transcriptKeys(captured), ...cardKeys(captured), ...boxElements(state, { oracle: true }).filter((b) => !b.unknown).map(({ key }) => key)] : [])];
     report.states.push({ id: state.id, captured: state.captured, viewport: state.viewport, cases: keys.length, pass: 0, scene: false, results: keys.map((key) => ({ key, pass: false, why: 'no scene' })) });
     inventory.states.push(inventoryOf(state, null));
     console.log(`Gate A · ${state.id} · 0/${keys.length} pass (no scene yet)`);
@@ -177,7 +187,8 @@ for (const state of states) {
       for (let t = 0; t < 30; t++) { const have = new Set(namedElements(await page.evaluate(collect)).map((c) => c.key)); if ([...want].every((k) => have.has(k))) break; await wait(100); }
       await wait(150);
     }
-      return await page.evaluate(collect);
+      // A list the 1.11.1 look moves is read whole, also where it is scrolled out of the window.
+      return await page.evaluate(collect, state.list ? `[role=${state.list.role}]` : null);
     } finally {
       try { page?.close(); } catch {}
       // Its whole group: SIGTERM, then SIGKILL after 5 s (lib/chrome-launch.mjs).
@@ -208,22 +219,10 @@ for (const state of states) {
   // our details panel there is neither named nor a box of its own: no extras from what is not judged.
   ours = judged({ ...ours, id: state.id });
 
-  // Gate A: same name, box within 1 pt on every edge, the same look.
-  const mine = new Map(namedElements(ours).map((c) => [c.key, c]));
-  const cases = theirs.map(({ key, e }) => {
-    const m = mine.get(key);
-    if (!m) return { key, pass: false, why: 'missing' };
-    const d = e.box.map((v, i) => Math.round((m.e.box[i] - v) * 10) / 10);
-    const edges = [d[0], d[1], d[0] + d[2], d[1] + d[3]];
-    const why = [];
-    if (edges.some((x) => Math.abs(x) > TOL)) why.push(`box off by ${d.join(',')}`);
-    for (const k of STYLE_KEYS) {
-      const a = e.style[k] ?? DEFAULTS[k], b = m.e.style[k] ?? DEFAULTS[k];
-      if (a !== b) why.push(`${k} ${b ?? '—'} ≠ ${a ?? '—'}`);
-    }
-    return { key, pass: !why.length, why: why.join('; ') || undefined };
-  });
-  if (talk) cases.push(...transcriptCases(state, ours), ...cardCases(state, ours), ...boxCases(state, ours, TOL));
+  // Gate A: same name, box within 1 pt on every edge, the same look; then the transcript, the cards and the boxes.
+  const score = scorer(captured, ours, TOL);
+  const cases = score(state);
+  problems.push(...fitProblems(captured, ours, score));
   const pass = cases.filter((c) => c.pass).length;
   report.states.push({ id: state.id, captured: state.captured, viewport: state.viewport, cases: cases.length, pass, results: cases });
 
@@ -234,6 +233,8 @@ for (const state of states) {
   // background, no opaque ancestor: lib/box-cases.mjs paints). Counted, never guessed.
   const blind = talk ? boxElements(state, { oracle: true }).filter((b) => b.unknown) : [];
   if (blind.length) console.log(`  Unscored · ${blind.length} box(es) behind unknown: ${blind.map((b) => `${b.key} @${b.e.box.map(Math.round).join(',')}`).join('; ')}`);
+  const zone = talk ? inZone(state, ours) : [];
+  if (zone.length) console.log(`  Not recorded on 1.11.1 · ${zone.length} box(es) of ours not judged: ${zone.map((b) => `${b.key} @${b.e.box.map(Math.round).join(',')}`).join('; ')}`);
   for (const c of cases.filter((x) => !x.pass).slice(0, Number(opt('show') || 12))) console.log(`  ✗ ${c.key}: ${c.why}`);
   const inv = inventory.states.at(-1);
   console.log(`Inventory · ${state.id} · ours has ${inv.controls.length - inv.missing}/${inv.controls.length} controls${inv.untracked.length ? ` · untracked: ${inv.untracked.join(', ')}` : ''}`);
@@ -243,7 +244,10 @@ const total = report.states.reduce((n, s) => n + s.cases, 0);
 const passed = report.states.reduce((n, s) => n + s.pass, 0);
 report.total = { cases: total, pass: passed };
 console.log(`Gate A · all ${report.states.length} states · ${passed}/${total} pass`);
+// Decision 0014's list, counted: what is judged on 1.11.1's look, what still waits, what no gate judges.
+console.log(`1.11.1 · ${built().length} difference(s) built${built().length ? `: ${built().map((d) => d.id).join(', ')}` : ''} · ${waiting().length} not built yet, judged on 1.3.0's look${waiting().length ? `: ${waiting().map((d) => `${d.id} (${waits.get(d.id) ? `${waits.get(d.id)} cases` : 'no case until built'})`).join(', ')}` : ''} · ${SEEN.length} seen and not judged here`);
 if (!total) { console.error('Gate A: zero cases: a gate with nothing to check fails'); process.exit(1); }
+if (problems.length) { console.error(`Gate A: the 1.11.1 list does not fit the app:\n  ${[...new Set(problems)].join('\n  ')}`); process.exit(1); }
 const dir = path('parity', 'gate-a');
 mkdirSync(dir, { recursive: true });
 const recorded = (id) => (existsSync(`${dir}/${id}.json`) ? JSON.parse(readFileSync(`${dir}/${id}.json`, 'utf8')) : null);

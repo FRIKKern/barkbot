@@ -57,13 +57,13 @@ const SURE = new Set([LOOK_NOT_KEPT, NO_BOT, SHAPE_REFUSED, COLOUR_REFUSED, NOT_
 /** True when the failure says for sure that nothing was written: a refusal made before the write. */
 export const surelyNotSaved = (why: string): boolean => SURE.has(why)
 
-/** A look as the line names it: “Red star”, or the plain face for a bot with no look. */
+/** A look as the line names it: “Red star”, or the original picture for a bot with no look (or a cleared one). */
 export const lookName = (l: Look): string => {
   const words = [l.colour, l.shape].filter(Boolean).join(' ')
-  return words ? `“${words}”` : 'the plain face'
+  return words ? `“${words}”` : 'the original picture'
 }
 
-const same = (a: Look, b: Look) => a.shape === b.shape && a.colour === b.colour
+const same = (a: Look, b: Look) => (a.shape || '') === (b.shape || '') && (a.colour || '') === (b.colour || '')
 
 export function lookWords(note: LookNote): string {
   const again = note.tries > 1

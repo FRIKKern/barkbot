@@ -23,12 +23,12 @@ export function drawerStart(rail: Root | null | undefined): Focusable | null {
   return rail.querySelector('.rail-tile[tabindex="0"]:not(.rail-me)') ?? rail.querySelector('.rail-tile:not(.rail-me)')
 }
 
-/** A focus leaving the drawer closes it only when it lands in what the drawer covers: the conversation
- *  or the details panel. A menu or dialog opened from the rail (a tile's menu, the account menu, New Bot)
+/** A focus leaving the drawer closes it only when it lands in what the drawer covers: the conversation,
+ *  the details panel or the bot's own page (BotPage.tsx). A menu or dialog opened from the rail (a tile's menu, the account menu, New Bot)
  *  sits at the page's end, outside the rail, and keeps the drawer open under it; a focus going out of
  *  the window (no new place) keeps it open too. */
 export function leftDrawer(to: Place | null | undefined): boolean {
-  return !!to && typeof to.closest === 'function' && !!to.closest('main.convo, aside.details')
+  return !!to && typeof to.closest === 'function' && !!to.closest('main.convo, aside.details, .bot-page')
 }
 
 // A pick from the open drawer, by the bot it picked. One page at a time: each pick sets it (a pick that
