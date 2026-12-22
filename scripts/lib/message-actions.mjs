@@ -1,8 +1,8 @@
 // A message's actions (app/src/components/MessageActions.tsx), as the real app shows them on 1.11.1: point at
 // a message, or reach it with Alt+Up and Tab, and its buttons fade in beside the bubble, centred on its height.
-// The bot's: react, reply and more to the right. Your own: reply and more to the left. Cards and pictures too;
+// The bot's: reply and more to the right. Your own: the same two to the left. Cards, files and pictures too;
 // a picture has its own two on a pill inside it. More opens Copy and Copy request ID; Reply quotes the message
-// in Prompt; React says it is not in BarkBot yet. Everything is driven by real pointer and key events, and no
+// in Prompt; no button stands there that does nothing. Everything is driven by real pointer and key events, and no
 // bubble moves by a pixel. Control: with no pointer on a message and no focus in one, no button is visible.
 // Run inside the stand-in's open conversation (behaviour.mjs, after quoteSelection), at 1042 x 760, then 390.
 import { createHash } from 'node:crypto';
@@ -51,7 +51,7 @@ export const boxes = (ev) => ev(() => {
   return { bot: box(b[2]), own: box(b[5]), last: box(b[6]), card: box(document.querySelector('.turn-card .qcard')), pic1: box(tiles[0]), pic3: box(tiles[2]), prompt: box(document.querySelector('.prompt')) };
 });
 
-export async function messageActions({ check, precondition, ev, open, base, until, wait, key, stub, page, windowFocus, session }) {
+export async function messageActions({ check, precondition, ev, open, base, until, key, stub, page, windowFocus, session }) {
   const size = (width) => page.send('Emulation.setDeviceMetricsOverride', { width, height: 760, deviceScaleFactor: 1, mobile: false });
   // Nothing is measured on the move: no fade, slide or entry still running (one that never ends, as the asleep face's, is no wait).
   const settled = () => ev(async () => {
@@ -59,14 +59,16 @@ export async function messageActions({ check, precondition, ev, open, base, unti
     const end = performance.now() + 3000;
     do { await frame(); await frame(); } while (performance.now() < end && document.getAnimations().some((a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity));
   });
-  const move = async (x, y, ms = 350) => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await wait(ms); await settled(); };
+  const move = async (x, y) => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await settled(); };
+  // Until it is so, 3 s at most; the check after it says what was there instead.
+  const till = (fn) => until(fn, 3000, 'it').catch(() => {});
   const press = async (x, y) => {
     for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
-    await wait(150);
+    await settled();
   };
   const chord = async (k, modifiers = 0) => {
     for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: VK[k], modifiers });
-    await wait(250);
+    await settled();
   };
   const away = async () => { const { prompt } = await boxes(ev); await move(prompt.x, prompt.y); };
   // Every message action that can be seen now: what it is called, its size, its centre and its ground.
@@ -89,12 +91,12 @@ export async function messageActions({ check, precondition, ev, open, base, unti
   const clear = () => ev(() => { const p = document.querySelector('.prompt'); p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); document.activeElement?.blur?.(); window.getSelection().removeAllRanges(); });
   const near = (a, b) => Math.abs(a - b) <= 0.51;
   // The seen buttons beside `box`: names in order from the bubble outwards, 24 square, at `at` from its edge, centred on its height.
-  const beside = (list, box, side, names, at = side === 'r' ? [18, 44, 70] : [18, 44]) => {
+  const beside = (list, box, side, names, at = [18, 44]) => {
     const row = list.filter((a) => !a.tile).sort((a, b) => (side === 'r' ? a.x - b.x : b.x - a.x));
     return row.length === names.length && row.every((a, i) => names[i].test(a.name) && a.o === 1 && a.hit && a.w === 24 && a.h === 24 && !a.title && !a.words.trim()
       && near(side === 'r' ? a.x - box.r : box.l - a.x, at[i]) && near(a.y, (box.t + box.b) / 2));
   };
-  const BOT = [/^Add reaction$/, /^Reply to /, /^More message actions$/], MINE = BOT.slice(1);
+  const TWO = [/^Reply to /, /^More message actions$/];
 
   // The fade is what is drawn with motion on; the hosted Macs ask for less (panel-curve.mjs), so it is asked for here.
   const motion = (value) => page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
@@ -106,6 +108,8 @@ export async function messageActions({ check, precondition, ev, open, base, unti
     await windowFocus(true);
     await until(() => shown(ev), 30000, 'the stored conversation').catch(() => {});
     precondition('the live page shows the stored messages, pictures, answered card and Prompt', await shown(ev), {});
+    // Every line that says something is missing, whenever it comes: none may, beside a message.
+    await ev(() => { window.__notYet = []; new MutationObserver(() => { for (const e of document.querySelectorAll('[role=tooltip], [role=status]')) if (/not in BarkBot yet/.test(e.textContent)) window.__notYet.push(e.textContent); }).observe(document.body, { childList: true, subtree: true, characterData: true }); });
     await clear();
     await settled();
     await away();
@@ -119,23 +123,23 @@ export async function messageActions({ check, precondition, ev, open, base, unti
     await move(rest.bot.x, rest.bot.y);
     const bot = await seen();
     await still('bot');
-    check("pointing at the bot's message shows react, reply and more to its right, 24 square, centred 18, 44 and 70 from it and on its height, no words or hints",
-      beside(bot, rest.bot, 'r', BOT), { bot, box: rest.bot });
+    check("pointing at the bot's message shows exactly two, reply and more, to its right, 24 square, centred 18 and 44 from it and on its height, no words or hints",
+      beside(bot, rest.bot, 'r', TWO), { bot, box: rest.bot });
     await move(rest.own.x, rest.own.y);
     const own = await seen();
     await still('own');
-    check('pointing at your own shows reply and more to its left, 18 and 44 from it; the bot message has let go of its own', beside(own, rest.own, 'l', MINE), { own, box: rest.own });
+    check('pointing at your own shows reply and more to its left, 18 and 44 from it; the bot message has let go of its own', beside(own, rest.own, 'l', TWO), { own, box: rest.own });
     await move(rest.card.x, rest.card.y);
     const card = await seen();
     await still('card');
-    check('pointing at an answered card shows react, reply and more to its right', beside(card, rest.card, 'r', BOT), { card, box: rest.card });
+    check('pointing at an answered card shows reply and more to its right', beside(card, rest.card, 'r', TWO), { card, box: rest.card });
 
     // Going from the bubble to a button keeps the row; the button under the pointer gets its ground.
     await move(rest.bot.x, rest.bot.y);
-    await move(rest.bot.r + 44, rest.bot.y);
+    await move(rest.bot.r + 18, rest.bot.y);
     const over = (await seen()).sort((a, b) => a.x - b.x);
     await still('button');
-    check('the pointer goes on to reply: it alone gets a rounded ground, the three stay', over.length === 3 && over[1].bg !== over[0].bg && over[0].bg === over[2].bg && over[1].radius >= 6, over);
+    check('the pointer goes on to reply: it alone gets a rounded ground, both stay', over.length === 2 && over[0].bg !== over[1].bg && over[1].bg === 'rgba(0, 0, 0, 0)' && over[0].radius >= 6, over);
     const fade = await ev(() => { const g = document.querySelector('.msg-actions'); const s = g && getComputedStyle(g); return s && { of: s.transitionProperty, for: s.transitionDuration }; });
     await away();
     const gone = await seen();
@@ -143,7 +147,7 @@ export async function messageActions({ check, precondition, ev, open, base, unti
 
     // More, on the bot's message.
     await ev(() => { window.__copied = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__copied.push(t); }, write: async (i) => { window.__copied.push((await i[0].getType('image/png')).type); } } }); });
-    const more = { x: rest.bot.r + 70, y: rest.bot.y };
+    const more = { x: rest.bot.r + 44, y: rest.bot.y };
     const openMenu = async () => { await move(rest.bot.x, rest.bot.y); await move(more.x, more.y); await press(more.x, more.y); return menu(); };
     const m = await openMenu();
     await still('menu');
@@ -151,12 +155,12 @@ export async function messageActions({ check, precondition, ev, open, base, unti
     check('more opens a 200 wide menu just under it: Copy, Copy request ID', words(m) === '["Copy","Copy request ID"]' && m.w === 200 && near(m.t, more.y + 12 + 4) && near(m.l, more.x - 12), m);
     if (m) await move(m.items[1].x, m.items[1].y);
     const during = await seen();
-    check('… and the message keeps its actions while the pointer is in the menu', during.length === 3, during);
+    check('… and the message keeps its actions while the pointer is in the menu', during.length === 2, during);
     await key('Escape');
-    await wait(250);
+    await till(async () => !(await menu()) && (await focused()).name === 'More message actions');
     const esc = { menu: await menu(), at: await focused(), panel: await ev(() => !!document.querySelector('aside.details button[aria-label^="Close"]')) };
     check('Escape closes the menu alone and gives the focus back to more', !esc.menu && esc.at.name === 'More message actions' && esc.panel, esc);
-    const pick = async (n) => { const o = await openMenu(); if (!o) return; await move(o.items[n].x, o.items[n].y); await press(o.items[n].x, o.items[n].y); await wait(250); };
+    const pick = async (n) => { const o = await openMenu(); if (!o) return; const n0 = await ev(() => window.__copied.length); await move(o.items[n].x, o.items[n].y); await press(o.items[n].x, o.items[n].y); await till(() => ev((c) => window.__copied.length > c && !!document.querySelector('[role=tooltip]'), n0)); };
     await pick(0);
     const said = await ev(() => document.querySelector('[role=tooltip]')?.textContent ?? null);
     await pick(1);
@@ -170,21 +174,11 @@ export async function messageActions({ check, precondition, ev, open, base, unti
     const outside = await menu();
     check('a second press on more, or a press elsewhere, closes the menu', !twice && !outside, { twice, outside });
 
-    // React says it is not here yet and sends nothing.
-    const sent0 = stub.sent.length + stub.other.length;
-    await move(rest.bot.x, rest.bot.y);
-    await move(rest.bot.r + 18, rest.bot.y);
-    await press(rest.bot.r + 18, rest.bot.y);
-    await wait(200);
-    const react = await ev(() => ({ tip: document.querySelector('[role=tooltip]')?.textContent ?? null, status: [...document.querySelectorAll('[role=status]')].map((s) => s.textContent) }));
-    const NOT = 'Add reaction is not in BarkBot yet';
-    check('react says it is not in BarkBot yet, on screen and to a screen reader, and sends nothing', react.tip === NOT && react.status.includes(NOT) && stub.sent.length + stub.other.length === sent0, react);
-
     // Reply, on both sides and on a picture.
-    const reply = async (over, x, y) => { await clear(); await move(over.x, over.y); await move(x, y); await press(x, y); await wait(200); return prompt(); };
-    const a = await reply(rest.bot, rest.bot.r + 44, rest.bot.y);
+    const reply = async (over, x, y) => { await clear(); await move(over.x, over.y); await move(x, y); await press(x, y); await till(async () => { const p = await prompt(); return p.text && p.focused; }); return prompt(); };
+    const a = await reply(rest.bot, rest.bot.r + 18, rest.bot.y);
     const b = await reply(rest.own, rest.own.l - 18, rest.own.y);
-    const c = await reply(rest.card, rest.card.r + 44, rest.card.y);
+    const c = await reply(rest.card, rest.card.r + 18, rest.card.y);
     const quote = REPLY.split('\n').map((l) => (l ? `> ${l}` : '>')).join('\n');
     check('reply puts the whole message in Prompt as a quote, the focus there: the bot\'s, your own and a card\'s question and answer',
       a.text === quote && a.focused && b.text === `> ${OWN}` && b.focused && c.text === `> ${QUESTION}\n> Cedar`, { a, b, c });
@@ -197,11 +191,11 @@ export async function messageActions({ check, precondition, ev, open, base, unti
     const pic = { all: await seen(), lit: await bright(), pill: await ev(() => { const t = document.querySelector('.tile'), p = t.querySelector('.msg-actions'); if (!p) return null; const a = t.getBoundingClientRect(), q = p.getBoundingClientRect(); return [q.x - a.x, q.y - a.y, q.width, q.height]; }) };
     await still('picture');
     check("pointing at a picture brightens it and shows its own two on a 56 x 30 pill at 6, 13 inside it, and the message's own two to the left of the row",
-      dim[0] === 'none' && /^brightness/.test(pic.lit[0]) && pic.lit[1] === 'none' && JSON.stringify(pic.pill) === '[6,13,56,30]' && pic.all.filter((x) => x.tile && x.o === 1 && x.hit).length === 2 && beside(pic.all, { ...rest.pic1 }, 'l', MINE), pic);
+      dim[0] === 'none' && /^brightness/.test(pic.lit[0]) && pic.lit[1] === 'none' && JSON.stringify(pic.pill) === '[6,13,56,30]' && pic.all.filter((x) => x.tile && x.o === 1 && x.hit).length === 2 && beside(pic.all, rest.pic1, 'l', TWO), pic);
     const inPill = pic.all.filter((x) => x.tile).sort((p, q) => q.x - p.x);
     const picReply = inPill.length === 2 ? await reply(rest.pic1, inPill[0].x, inPill[0].y) : null;
     await clear();
-    if (inPill.length === 2) { await move(rest.pic1.x, rest.pic1.y); await move(inPill[1].x, inPill[1].y); await press(inPill[1].x, inPill[1].y); await wait(100); await key('Enter'); await until(() => ev(() => window.__copied.length === 3), 3000, 'the picture copied').catch(() => {}); }
+    if (inPill.length === 2) { await move(rest.pic1.x, rest.pic1.y); await move(inPill[1].x, inPill[1].y); await press(inPill[1].x, inPill[1].y); await till(menu); await key('Enter'); await till(() => ev(() => window.__copied.length === 3)); }
     const picCopy = await ev(() => window.__copied.at(-1));
     const viewer = await ev(() => !!document.querySelector('.viewer'));
     check("a picture's reply quotes its name and its Copy copies the picture; neither opens the viewer", picReply?.text === '> red.png' && picCopy === 'image/png' && !viewer, { picReply, picCopy, viewer });
@@ -221,28 +215,28 @@ export async function messageActions({ check, precondition, ev, open, base, unti
     await chord('Tab');
     const t2 = { at: await focused(), n: (await seen()).length };
     await key('Enter');
-    await wait(150);
+    await till(menu);
     const byKey = await menu();
     await key('Escape');
-    await wait(200);
+    await till(async () => (await focused()).name === 'More message actions');
     const back = await focused();
     check('Tab goes to its reply, then more; Enter opens the menu and Escape gives the focus back; the actions stay shown',
       /^Reply to /.test(t1.at.name ?? '') && t1.n === 2 && t2.at.name === 'More message actions' && t2.n === 2 && words(byKey) === '["Copy","Copy request ID"]' && back.name === 'More message actions', { t1, t2, byKey, back });
     await chord('Tab', SHIFT);
     await key('Enter');
-    await wait(200);
+    await till(async () => { const p = await prompt(); return p.text && p.focused; });
     const typed = await prompt();
     check('Enter on reply quotes it in Prompt', typed.text === `> ${OWN}` && typed.focused, typed);
     await clear();
 
     // 390 wide: a bubble leaves room for its actions, so they sit beside it inside the window.
     await size(390);
-    await wait(500);
+    await till(() => ev(() => innerWidth === 390));
     await settled();
     const phone = [];
-    for (const [k, side, names] of [['bot', 'r', BOT], ['own', 'l', MINE], ['card', 'r', BOT], ['last', 'r', BOT]]) {
+    for (const [k, side, names] of [['bot', 'r', TWO], ['own', 'l', TWO], ['card', 'r', TWO], ['last', 'r', TWO]]) {
       await ev((n) => { const b = [...document.querySelectorAll('.bubble')]; (n === 'card' ? document.querySelector('.turn-card .qcard') : b[{ bot: 2, own: 5, last: 6 }[n]]).scrollIntoView({ block: 'center' }); }, k);
-      await wait(150);
+      await settled();
       const at = (await boxes(ev))[k];
       await move(at.x, at.y);
       const list = await seen();
@@ -250,25 +244,74 @@ export async function messageActions({ check, precondition, ev, open, base, unti
     }
     check('at 390 px every message, a wide one too, has its actions beside it and inside the window', phone.every((p) => p.ok), phone.filter((p) => !p.ok));
 
-    // Touch: a tap on the message shows them.
+    // Touch: a tap on the message shows them, a tap on more opens the menu and one on Copy copies.
     await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
     await away();
     await clear();
     await ev(() => document.querySelectorAll('.bubble')[5].scrollIntoView({ block: 'center' }));
-    await wait(200);
     await settled();
     const touch0 = await seen();
     const to = (await boxes(ev)).own;
-    await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: to.x, y: to.y }] });
-    await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await wait(400);
+    const tap = async (x, y) => {
+      await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    await tap(to.x, to.y);
+    await till(async () => (await seen()).length === 2);
     await settled();
     const touch1 = await seen();
     check('on touch, a tap on the message shows its actions', touch0.length === 0 && touch1.length === 2, { touch0, touch1 });
+    const dots = touch1.find((q) => TWO[1].test(q.name));
+    if (dots) await tap(dots.x, dots.y);
+    await till(menu);
+    const tapped = await menu();
+    const had = await ev(() => window.__copied.length);
+    if (tapped) await tap(tapped.items[0].x, tapped.items[0].y);
+    await till(() => ev((n) => window.__copied.length > n, had));
+    await till(async () => !(await menu()));
+    const byTap = { copied: (await ev(() => window.__copied)).slice(had), menu: await menu() };
+    check('… a tap on more opens its menu, and a tap on Copy there copies the message', words(tapped) === '["Copy","Copy request ID"]' && JSON.stringify(byTap.copied) === JSON.stringify([OWN]) && !byTap.menu, { tapped, byTap });
+    const notYet = await ev(() => window.__notYet);
+    check('nothing beside a message has said it is not in BarkBot yet', Array.isArray(notYet) && notYet.length === 0, notYet);
+
+    // A file, and a reply so tall that its middle is out of sight at both ends; its actions are not. They stick (transcript.css):
+    // Chrome counts the offset from inside the transcript's own padding, so -4 there is 72 from its top.
+    await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await size(1042);
+    stub.rows = [
+      { seq: 1, role: 'user', source_markdown: 'What does this file say?', attachments: [{ id: 'f'.repeat(64), media_type: 'text/plain', byte_size: 25, name: 'note.txt' }] },
+      { seq: 2, role: 'assistant', source_markdown: Array.from({ length: 50 }, (_, i) => `Line ${i + 1} of a reply taller than the window.`).join('\n\n') },
+    ].map((r) => ({ inserted_at: '2026-12-20T08:21:00Z', ...r }));
+    await open(`${base}/`);
+    const there = () => ev(() => !!document.querySelector('.file-card') && document.querySelectorAll('.bubble').length === 2);
+    await until(there, 30000, 'the file and the tall reply').catch(() => {});
+    precondition('the live page shows a file message and a tall reply', await there(), {});
+    const at = (n) => ev((v) => { const t = document.querySelector('.transcript'); t.scrollTop = v ? t.scrollHeight : 0; }, n).then(settled);
+    const frame = () => ev(() => { const b = (q) => { const r = [...document.querySelectorAll(q)].at(-1).getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; }; return { file: b('.file-card'), tall: b('.bubble'), head: b('.convo-head').b, foot: b('.composer-wrap').t }; });
+    await at(0);
+    const { file } = await frame();
+    await move((file.l + file.r) / 2, (file.t + file.b) / 2);
+    const files = await seen();
+    check('pointing at a file shows its reply and more to its left, centred on it', beside(files, file, 'l', TWO), { files, file });
+    const f = await reply({ x: (file.l + file.r) / 2, y: (file.t + file.b) / 2 }, file.l - 18, (file.t + file.b) / 2);
+    check('… and its reply quotes the message sent with it', f.text === '> What does this file say?' && f.focused, f);
+    await clear();
+    const ends = [];
+    for (const end of [0, 1]) {
+      await at(end);
+      const f = await frame();
+      await move((f.tall.l + f.tall.r) / 2, (Math.max(f.tall.t, f.head) + Math.min(f.tall.b, f.foot)) / 2);
+      const list = (await seen()).sort((p, q) => p.x - q.x);
+      // Were its middle in sight, they would stand there with nothing sticking, and this would hold nothing.
+      const middle = (f.tall.t + f.tall.b) / 2;
+      precondition(`the reply's middle is ${end ? 'above the window' : 'under the composer'}`, end ? middle < f.head : middle > f.foot, { middle, f });
+      ends.push({ ok: list.length === 2 && list.every((q, i) => TWO[i].test(q.name) && q.o === 1 && q.hit && near(q.x - f.tall.r, [18, 44][i]) && q.y - 12 >= f.head && q.y + 12 <= f.foot), f, list });
+    }
+    check('beside a reply taller than the window they stay in sight, pointed at in its upper and in its lower half', ends.every((e) => e.ok), ends);
   } finally {
     await motion('').catch(() => {});
-    await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
-    await page.send('Emulation.clearDeviceMetricsOverride');
+    await page.send('Emulation.setTouchEmulationEnabled', { enabled: false }).catch(() => {});
+    await page.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
     // Nothing left for the next rule: no words, focus or selection, and the pointer on nothing.
     await clear().catch(() => {});
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });

@@ -87,10 +87,10 @@
 /* Of a Black bot the track is white on the dark page and dark on the light one: the knob, and the Speed slider's thumb, take the other. */
 [data-accent='Black'] .set-switch[aria-checked='true'] > span, [data-accent='Black'] .slider-thumb { background-color: var(--on-black); }
 /* Forced colours drop the wash and the blue: a rule draws the switch and its knob stays in text colour,
-   so on and off still read by where the knob sits. */
+   so on and off still read by where the knob sits. Over the light theme's knob and a Black bot's, too. */
 @media (forced-colors: active) {
   .set-switch { border: 1px solid CanvasText; }
-  .set-switch > span { forced-color-adjust: none; background: CanvasText; }
+  .set-switch > span { forced-color-adjust: none; background: CanvasText !important; }
   .set-mic-meter { border: 1px solid CanvasText; }
   .set-mic-meter > span { forced-color-adjust: none; background: CanvasText; }
 }

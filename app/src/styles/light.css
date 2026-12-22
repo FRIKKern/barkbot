@@ -83,3 +83,5 @@
 :root[data-theme='light'] .menu-trail { color: var(--ink-54); }
 :root[data-theme='light'] .voice-card[aria-checked='true'] { border-color: rgb(17 17 17 / 0.46); }
 
+/* Forced colours: the bot colour Black is the system's own pair, whatever the theme here (base.css --black). */
+@media (forced-colors: active) { :root, :root[data-theme='light'] { --black: CanvasText; --on-black: Canvas; } }
