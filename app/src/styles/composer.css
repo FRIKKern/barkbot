@@ -55,6 +55,15 @@
 .composer:focus-within { border-color: rgb(245 245 245 / 0.22); }
 .round { font-size: 16px; line-height: normal; width: 28px; height: 28px; flex: none; border-radius: 9999px; display: grid; place-items: center; background: var(--wash-04); box-shadow: inset 0 0 0 0.5px var(--wash-06); color: var(--ink-54); }
 .round.voice { background: var(--ink); box-shadow: none; color: var(--bg); }
+/* The voice button's two icons lie on one spot and swap: sound waves at rest, the send arrow while there is
+   something to send (.on). The one going fades and shrinks to half as the other comes, 200 ms
+   (traces/2026-11-10-say-hi-2.json: opacity, and transform from scale(0.5)). */
+.swap { display: grid; place-items: center; }
+.swap > .icon { grid-area: 1 / 1; transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1), transform 200ms cubic-bezier(0.22, 1, 0.36, 1); }
+.swap:not(.on) > .send-arrow, .swap.on > .voice-waves { opacity: 0; transform: scale(0.5); }
+/* Five bars 2 wide, 6, 14 and 8 tall (measured, 1.11.1). */
+.swap > .voice-waves { stroke-width: 2; }
+@media (prefers-reduced-motion: reduce) { .swap > .icon { transition: none; } }
 .prompt { flex: 1; min-width: 0; max-height: calc(40vh - 16px); overflow-y: auto; overscroll-behavior: contain; outline: none; font-size: calc(var(--text) - 1px); line-height: calc(var(--text) + 5px); letter-spacing: 0.14px; margin-left: 0; }
 /* The placeholder says whom you write to, or that a question can be answered here: words, so 4.5:1 on
    the box (the oracle's 40% ink reads 3.6:1 dark, 2.6:1 light). 54% reads 5.3:1 on rgb 31; Light's
