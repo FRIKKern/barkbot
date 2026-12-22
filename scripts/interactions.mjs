@@ -308,7 +308,7 @@ async function scene(s) {
     await shoot(`${m.id}.focus`, crop(now.box));
     if (measuring && now.ring) {
       const [x, y, w, h] = now.box, clip = { x: Math.max(0, x - 5), y: Math.max(0, y - 5), width: w + 10, height: h + 10, scale: 1 };
-      now.ring.drawn = drawnRing(decode((await page.send('Page.captureScreenshot', { format: 'png', clip })).data), FEEL.ring.colour, now.box, scale);
+      now.ring.drawn = drawnRing(decode((await page.send('Page.captureScreenshot', { format: 'png', clip })).data), FEEL.ring.colour, scale);
     }
     reached.set(i, now);
   }

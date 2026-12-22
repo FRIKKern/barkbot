@@ -24,7 +24,7 @@ import { path, readJSON, readState } from './data.mjs';
 import { controls } from './controls.mjs';
 import { collect } from '../oracle/collect.mjs';
 import { built, judged, onto } from './versions.mjs';
-import { brightest, count, decode, differ, ground, line } from './pixels.mjs';
+import { brightest, decode, differ, ground, line } from './pixels.mjs';
 
 export const REST = 'oracle-turn-1040';
 // Ours: the same scene, with the line the second tile's chat preview reads in its capture (gate/scenes.ts).
@@ -210,7 +210,7 @@ const HOLDS = {
   // No sooner than recorded; later only by the few frames a slow runner adds.
   'tip after': (real, ours) => typeof ours === 'number' && ours >= real.ms - real.within && ours <= real.ms + real.within + 220,
   // Solid (a see-through ring is none), drawn all the way round, and the keyboard's own: none before it came.
-  ring: (real, ours) => !!ours && !ours.before && close(real.colour, ours.colour, real.within) && (ours.colour[3] ?? 1) === 1 && Math.abs(ours.width - real.width) <= 0.5 && ours.drawn >= 1,
+  ring: (real, ours) => !!ours && !ours.before && close(real.colour, ours.colour, real.within) && (ours.colour[3] ?? 1) === 1 && Math.abs(ours.width - real.width) <= 0.5 && ours.drawn === 1,
   'message ring': (real, ours) => HOLDS.ring(real, ours),
   actions: (real, ours) => !!ours && ours.away === 0 && ours.centres.length === real.centres.length && ours.below.every((v) => Math.abs(v) <= 2) && real.centres.every((c, i) => Math.abs(c - ours.centres[i]) <= 2) && ours.sizes.every((v) => Math.abs(v - real.size) <= 1)
     && ours.lit.length === real.centres.length && ours.lit.every((l) => pair([real.lit.rest, real.lit.hover], l, real.within)),
@@ -267,8 +267,17 @@ export function ringOf(el) {
   return rings.length ? { colour: rings[0].colour, width: rings[0].width - (rings[1]?.width ?? 0) } : null;
 }
 
-/** How thick a ring of this colour is drawn around a box, on average, in pt: its pixels over the box's edge. */
-export const drawnRing = (img, colour, [, , w, h], scale) => Math.round((count(img, colour, 1) / scale ** 2 / (2 * (w + h))) * 10) / 10;
+/** How much of the way round a box a ring of this colour is drawn, 0 to 1: of the twelve directions from its middle,
+ *  those with about the ring's colour in them, in a picture 5 pt larger than the box. (Not its pixels counted: on a small
+ *  circle most of a 2 pt ring is smoothed edge. The oracle's own pictures at 1x read 1 on every control in the table.) */
+export function drawnRing(img, colour, scale) {
+  const seen = new Set(), { width: w, height: h } = img, band = 10 * scale;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (Math.min(x, y, w - 1 - x, h - 1 - y) >= band || !img.at(x, y).every((v, i) => Math.abs(v - colour[i]) <= 40)) continue; // the ring, its smoothed edge too; what colour it is, the style says
+    seen.add(Math.floor((Math.atan2((y + 0.5) / h - 0.5, (x + 0.5) / w - 0.5) / Math.PI + 1) * 6) % 12);
+  }
+  return Math.round((seen.size / 12) * 100) / 100;
+}
 
 /** What a watched opening says: 'no motion' only when it was seen from its first frame (within 100 ms of the element's
  *  coming) and through several, all alike, with no motion started. */
@@ -413,7 +422,7 @@ export async function drive(rows, { page, ev, wait }) {
     await key('Tab', 9); await settled();
     const on = await ev(`() => { const of = ${ringOf}; const a = document.activeElement; if (!a || a === document.body) return null; const r = a.getBoundingClientRect(); return { box: [r.x, r.y, r.width, r.height], ring: of(a) }; }`);
     const hit = on && rings.find(([, e]) => near(e.box, on.box));
-    if (hit) ours.set(hit[0].id, on.ring && { ...on.ring, before: worn.some((b) => near(b, on.box)), drawn: drawnRing(await shot(on.box, 5), hit[0].real.colour, on.box, scale) });
+    if (hit) ours.set(hit[0].id, on.ring && { ...on.ring, before: worn.some((b) => near(b, on.box)), drawn: drawnRing(await shot(on.box, 5), hit[0].real.colour, scale) });
   }
   await ev(() => document.activeElement?.blur());
   // What opens, frame by frame: any animation in it, or a first frame that is not the last. Started motion is heard as
@@ -549,7 +558,7 @@ export async function drive(rows, { page, ev, wait }) {
       const at = await seat();
       for (const r of live) if (r.kind === 'message ring' && at?.role && (r.control === 'own message') === (at.role === 'user') && !ours.has(r.id)) {
         const drawn = at.ring && over(at.ring.colour, ground(await shot(at.box)));
-        ours.set(r.id, drawn && { colour: drawn, width: at.ring.width, before: false, drawn: drawnRing(await shot(at.box, 5), drawn, at.box, scale) });
+        ours.set(r.id, drawn && { colour: drawn, width: at.ring.width, before: false, drawn: drawnRing(await shot(at.box, 5), drawn, scale) });
       }
     }
     await ev(() => document.activeElement?.blur());

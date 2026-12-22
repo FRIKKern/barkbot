@@ -43,8 +43,6 @@ export function line(img) {
   const colour = columns.reduce((a, b) => (sum(b) > sum(a) ? b : a));
   return { colour, columns: columns.filter((c) => c.every((v, i) => Math.abs(v - colour[i]) <= 3)).length };
 }
-/** How many pixels are within `by` of a colour. */
-export const count = (img, colour, by) => all(img).filter((c) => c.every((v, i) => Math.abs(v - colour[i]) <= by)).length;
 /** How many pixels two pictures of one place differ in. */
 export function differ(a, b) {
   if (a.width !== b.width || a.height !== b.height) return Infinity;

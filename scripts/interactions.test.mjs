@@ -162,9 +162,17 @@ test('6: a message\'s actions that are always on screen are a difference, right 
 });
 
 test('a see-through ring, one that is always there and one that is not drawn are no keyboard\'s ring', () => {
-  const ring = row('ring Share'), ours = { colour: [24, 132, 252, 1], width: 2, before: false, drawn: 1.6 };
+  const ring = row('ring Share'), ours = { colour: [24, 132, 252, 1], width: 2, before: false, drawn: 1 };
   assert.equal(holds(ring, ours), true);
-  for (const off of [{ colour: [24, 132, 252, 0.2] }, { before: true }, { drawn: 0 }, { width: 1 }]) assert.equal(holds(ring, { ...ours, ...off }), false);
+  for (const off of [{ colour: [24, 132, 252, 0.2] }, { before: true }, { drawn: 0 }, { drawn: 0.5 }, { width: 1 }]) assert.equal(holds(ring, { ...ours, ...off }), false);
+});
+
+test('a ring is drawn all the way round: a smoothed one on a 28 pt circle is, at 1x and 2x, a half one is not', () => {
+  const circle = (s, half) => decode(png(38 * s, 38 * s, (x, y) => {
+    const d = Math.hypot((x + 0.5) / s - 19, (y + 0.5) / s - 19), on = Math.max(0, Math.min(1, (d - 15) * s + 0.5, (17 - d) * s + 0.5));
+    return half && x < 19 * s ? [14, 14, 14] : [24, 132, 252].map((v) => Math.round(14 + (v - 14) * on));
+  }));
+  for (const s of [1, 2]) assert.deepEqual([lib.drawnRing(circle(s), [24, 132, 252], s), lib.drawnRing(circle(s, true), [24, 132, 252], s) < 0.7], [1, true]);
 });
 
 test('an opening seen only at its end is "not seen", never "no motion"', () => {
