@@ -5,22 +5,25 @@
 .composer-wrap { padding: 0 16px 16px; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); display: flex; justify-content: center; position: relative; }
 .picture-refused { font-size: 13px; line-height: 28px; color: rgb(255 140 120); }
 .composer-refused { position: absolute; left: 28px; right: 28px; bottom: calc(100% + 6px); display: flex; justify-content: center; pointer-events: none; }
-/* Scrolled up, Jump to latest (32 round, 12 above the box: transcript.css) takes that spot: the line sits 8 above it. */
-.jump-dock + .composer-wrap > .composer-refused { bottom: calc(100% + 52px); }
+/* Scrolled up, Jump to latest (32 round, 8 above the box: transcript.css) takes that spot: the line sits 8 above it. */
+.jump-dock + .composer-wrap > .composer-refused { bottom: calc(100% + 48px); }
 /* Removed <name> with an Undo (Composer.tsx): the same slot, one line higher while a line shows there. */
 .composer-undo { position: absolute; left: 28px; right: 28px; bottom: calc(100% + 6px); display: flex; justify-content: center; pointer-events: none; font-size: 13px; line-height: 28px; color: var(--ink-66); }
 .composer-refused ~ .composer-undo { bottom: calc(100% + 34px); }
-.jump-dock + .composer-wrap > .composer-undo { bottom: calc(100% + 52px); }
-.jump-dock + .composer-wrap > .composer-refused ~ .composer-undo { bottom: calc(100% + 80px); }
+.jump-dock + .composer-wrap > .composer-undo { bottom: calc(100% + 48px); }
+.jump-dock + .composer-wrap > .composer-refused ~ .composer-undo { bottom: calc(100% + 76px); }
 .composer-undo button { pointer-events: auto; font: inherit; color: var(--ink); background: none; border: 0; padding: 0 4px; text-decoration: underline; cursor: pointer; }
 /* A long draft grows the box with its words (one line keeps it 44: 8, the border counted, 28 and 8) up to
    about 40% of the window; past that Prompt scrolls, the caret kept in view. */
 /* One row: the + (28), the words, the mic, the voice button, 8 apart and 8 in from the box's own edge, its border
    counted (1.11.1: 112, 148, 634, 670 in a window of 1042; 1.3.0 had the border, 0.5, on top). `--edge` is the border as
    drawn: half a pixel where the screen has two to a point, else a whole one. */
-.composer { --ground: var(--bg-raised); width: 100%; max-width: 960px; min-height: 44px; border-radius: 22px; background: var(--bg-raised); border: 0.5px solid var(--wash-10); transition: border-color 150ms ease; box-shadow: rgb(0 0 0 / 0.05) 0 2px 8px -1px, rgb(0 0 0 / 0.03) 0 1px 2px 0, rgb(228 228 228 / 0.04) 0 0 0 1px;
+.composer { --ground: var(--bg-raised); width: 100%; max-width: 960px; min-height: 44px; border-radius: 22px; background: var(--bg-raised); border: 0.5px solid var(--wash-10); transition: border-color 150ms ease; box-shadow: 0 2px 6px var(--box-shade), 0 1px 2px -1px var(--box-near);
   --edge: 1px; display: grid; grid-template-columns: 28px minmax(0, 1fr) 28px 28px; grid-template-areas: 'act prompt mic send'; align-items: center; column-gap: 8px; padding: calc(8px - var(--edge)); }
 @media (min-resolution: 2dppx) { .composer { --edge: 0.5px; } }
+/* Its shade, read from 1.11.1's picture: under it the page's 18 is 13, 15, 16, 17 and 18 again 7 lower; 16 beside it, 17
+   above. In light, where nothing is recorded, half of it, as the name's (convo.css). */
+.composer { --box-shade: rgb(0 0 0 / 0.225); --box-near: rgb(0 0 0 / 0.475); }
 .round-act { grid-area: act; } .round-mic { grid-area: mic; } .round-send { grid-area: send; } .prompt { grid-area: prompt; }
 /* Something waiting (oracle 1.0.3, oracle-*-waiting: the box 136 tall, radius 18): the attachments
    8 from the top (56), 6, the words across the box 12 in (20), 9, the buttons (28), 8. */
@@ -56,7 +59,8 @@
 .attach-file-actions { flex: none; width: 36px; height: 40px; }
 .attach-file-remove { width: 32px; height: 32px; margin-top: 4px; display: grid; place-items: center; border-radius: 9999px; color: var(--ink-64); }
 .attach-file-x { width: 20px; height: 20px; display: grid; place-items: center; }
-.composer:focus-within { border-color: rgb(245 245 245 / 0.22); }
+/* Under the pointer its edge is as bright as with the caret in it (1.11.1: 53 to 78, both). */
+.composer:is(:hover, :focus-within) { border-color: rgb(245 245 245 / 0.22); }
 .round { font-size: 16px; line-height: normal; width: 28px; height: 28px; flex: none; border-radius: 9999px; display: grid; place-items: center; background: var(--wash-04); box-shadow: inset 0 0 0 0.5px var(--wash-06); color: var(--ink-54); }
 .round.voice { background: var(--ink); box-shadow: none; color: var(--bg); }
 /* The voice button's two icons lie on one spot and swap: sound waves at rest, the send arrow while there is
