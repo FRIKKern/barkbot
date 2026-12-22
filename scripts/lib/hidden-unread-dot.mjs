@@ -5,8 +5,8 @@
 // Before, the open hidden bot's dot stayed on the account button too: a page's dots last until the
 // window gets focus (Shell.tsx useUnread), and hiddenUnread did not leave out the open bot.
 // Control: the same flip with the bot shown marks its own tile, not the account button.
-// ⌘K, the name and Enter are page events, not Input.dispatchKeyEvent: real input gives the window
-// focus, and focus clears every dot by itself (seen in CI), so it would hide the fault.
+// ⌘K, the name and Enter are page events, not Input.dispatchKeyEvent, as a person in another window
+// gives this one no keys.
 // Run on the picking-a-bot stand-in (behaviour.mjs); leaves focus on.
 export async function hiddenUnreadDot({ check, precondition, ev, open, base, until, wait, windowFocus, live, flip, first, second }) {
   const tile = (n) => ev((n) => [...document.querySelectorAll('.rail-tile[aria-label]:not(.rail-me)')].map((t) => t.getAttribute('aria-label')).find((l) => l.split(', ')[0] === n) ?? null, n);

@@ -38,6 +38,7 @@ import { turnTraces } from './lib/turn-traces.mjs';
 import { hostedNote, sharedKeys } from './lib/gate-b-hosted.mjs';
 import { gateArgs } from './lib/gate-args.mjs';
 import { named } from './lib/spawn-named.mjs';
+import { pageFocus } from './lib/page-focus.mjs';
 import { CHROME, chromeArgs } from './lib/chrome-launch.mjs';
 import { oracleTurn, replayScript, stateScript, filler, awayAtReply } from '../app/src/chat/turn.ts';
 import { assertBrowserAllowed } from './lib/no-browser.mjs';
@@ -102,6 +103,7 @@ const chrome = named(spawn(CHROME, chromeArgs({ port: CHROME_PORT, profile: PROF
 kids.push(chrome);
 await until(async () => (await fetch(`http://127.0.0.1:${CHROME_PORT}/json/version`)).ok, 15000, 'headless Chrome');
 const page = await connect(undefined, CHROME_PORT);
+const giveFocus = pageFocus(page);
 
 // Runs inside the page, in the same evaluate as the Enter press: every moment ours shows,
 // timed by performance.now() from the keydown, read by a MutationObserver as the DOM changes.
@@ -208,7 +210,7 @@ async function play(trace, sent) {
   await page.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: false });
   // The window's focus, as the oracle's was when the reply landed (header: window focus).
   const away = awayAtReply(milestones);
-  await page.send('Emulation.setFocusEmulationEnabled', { enabled: !away });
+  await giveFocus(!away);
   await page.send('Page.navigate', { url: `${base}/gate-b/${trace.id}?shape=${SHAPE}` });
   await until(() => page.evaluate(() => document.readyState === 'complete' && document.querySelector('[data-gate-b]')?.dataset.gateB === 'ready' && document.fonts.status === 'loaded'), 30000, `/gate-b/${trace.id}`);
   const run = await page.evaluate(() => document.querySelector('[data-gate-b]').dataset.run);
