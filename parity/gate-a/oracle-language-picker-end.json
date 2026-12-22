@@ -6,8 +6,8 @@
   760,
   2
  ],
- "cases": 15,
- "pass": 15,
+ "cases": 17,
+ "pass": 17,
  "results": [
   {
    "key": "span:Hungarian",
@@ -68,9 +68,17 @@
   {
    "key": "span:Vietnamese",
    "pass": true
+  },
+  {
+   "key": "list:names",
+   "pass": true
+  },
+  {
+   "key": "list:Vietnamese in sight",
+   "pass": true
   }
  ],
- "run": "2026-11-27T13:56:38.318Z",
+ "run": "2026-12-22T10:08:49.050Z",
  "inventory": {
   "id": "oracle-language-picker-end",
   "controls": [

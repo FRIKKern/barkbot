@@ -6,7 +6,7 @@
 // Since 0014 BarkBot follows 1.11.1, which has no captures: what it draws otherwise than the 1.3.0 states is
 // the named list in grok-1.11.1.mjs, laid over them here (onto) for what is built. Everything else is 1.3.0's.
 import { DIFFERENCES } from './grok-1.11.1.mjs';
-import { controls, namedCases, namedElements } from './controls.mjs';
+import { controls, innerText, namedCases, namedElements } from './controls.mjs';
 import { boxCases, boxElements } from './box-cases.mjs';
 import { transcriptCases } from './transcript.mjs';
 import { cardCases } from './cards.mjs';
@@ -40,7 +40,7 @@ export function judged(state) {
 }
 
 const short = (state) => state.id.replace(/^oracle-/, '');
-const inDiff = (d, part) => (d[part] || []).map((x) => (part === 'edits' ? { key: x[0], was: x[1], now: x[2], ...x[3] } : part === 'gone' ? { key: x[0], was: x[1], states: x[2] } : x));
+const inDiff = (d, part) => (d[part] || []).map((x) => (part === 'edits' ? { key: x[0], was: x[1], now: x[2], ...x[3] } : part === 'gone' ? { key: x[0], was: x[1], states: x[2] } : part === 'whole' ? { ...x, states: Object.keys(x.seen) } : x));
 const ancestors = (els, e) => { const out = []; let p = e.parent; while (p !== undefined) { out.push(els[p]); p = els[p].parent; } return out; };
 const near = (a, b, tol = 1) => a.every((v, i) => Math.abs(v - b[i]) <= tol + 1e-6);
 // Everything Gate A names in a state, whether or not it scores it there: case key -> element.
@@ -59,21 +59,22 @@ export function casesOf(d, state) {
 /** The captured state with these differences laid over it: what 1.11.1 shows there. */
 export function onto(state, diffs) {
   const id = short(state), map = caseMap(state);
-  const mine = diffs.filter((d) => ['edits', 'gone', 'inside', 'unplaced'].some((p) => inDiff(d, p).some((x) => x.states.includes(id))));
+  const mine = diffs.filter((d) => ['edits', 'gone', 'inside', 'unplaced', 'whole'].some((p) => inDiff(d, p).some((x) => x.states.includes(id))));
   // What a probe looks for is 1.11.1's too, so ours at that very place is no extra box (box-cases.mjs `known`).
   const aside = state.elements.find((e) => e.tag === 'aside' && e.label === 'Conversation details' && !e.notJudged);
   const known = diffs.flatMap((d) => probesIn(d, state)).filter((p) => p.now).map((p) => p.now.box.map((v, i) => (i ? v : v + shift(p, aside))));
   if (!mine.length) return known.length ? { ...state, known } : state;
   const els = state.elements.map((e) => ({ ...e }));
   const gone = [];
-  let zone;
+  let zone, list;
   for (const d of mine) {
     const parts = (p) => inDiff(d, p).filter((x) => x.states.includes(id));
-    for (const { key, was, now, text, into } of parts('edits')) {
+    for (const { key, was, now, text, look, into } of parts('edits')) {
       const e = map.has(key) && els[map.get(key).i];
       if (!e) throw new Error(`${d.id}: ${state.id} has no case ${key}`);
       e.box = e.box.map((v, i) => v + now[i] - was[i]);
       if (text) e.text = text;
+      if (look) e.style = { ...e.style, ...look };
       if (into) {
         let box = els.find((x) => x.role === 'dialog' && x.label === into.label);
         if (!box) els.push(box = { i: els.length, tag: 'div', role: 'dialog', ...into, style: {} });
@@ -85,6 +86,7 @@ export function onto(state, diffs) {
       els[i].box = [x + by[0], y + by[1], w, near(state.elements[i].box, of) ? h + grow : h];
     }
     for (const u of parts('unplaced')) { zone = u.zone; for (const { i } of popup(state.elements, u.of)) els[i].unplaced = true; }
+    for (const w of parts('whole')) list = { ...w, seen: w.seen[id] };
     // A name the list changes counts in every state it stands in, also one that does not score it: the Voice row's
     // new «Helix» is the first of that name, so the voice's own card is the second.
     if (state.changed) for (const x of inDiff(d, 'edits')) if (x.text && !x.states.includes(id) && map.has(x.key)) els[map.get(x.key).i].text = x.text;
@@ -95,7 +97,7 @@ export function onto(state, diffs) {
       for (const x of state.elements) if (x === e || ancestors(state.elements, x).includes(e)) els[x.i].box = [x.box[0], x.box[1], 0, 0];
     }
   }
-  const out = { ...state, elements: els, ...(zone && { zone }), ...(known.length && { known }) };
+  const out = { ...state, elements: els, ...(zone && { zone }), ...(list && { list }), ...(known.length && { known }) };
   // What a hover state scores, by its new name where the name changed. A gone case is scored as gone, below.
   if (state.changed) {
     const keyOf = new Map([...caseMap(out)].map(([key, e]) => [e.i, key]));
@@ -143,12 +145,26 @@ export function probe(p, want, state, tol = 1) {
 }
 const probesIn = (d, state) => (state.changed ? [] : inDiff(d, 'probes').filter((p) => p.states.includes(short(state))));
 
+// The rows of a list in a state, in page order, each with its name.
+const rowsOf = (state, row) => state.elements.filter((e) => e.role === row).map((e) => ({ e, name: innerText(state.elements, e) ?? '' }));
+/** A list read whole: ours holds the same names, in the same order, and no others, and the row the capture shows is in sight, in every box that scrolls it and in the window. Ours is read whole (collect.mjs `whole`). */
+function listCases({ row: role, names, seen }, ours) {
+  const rows = rowsOf(ours, role), at = names.findIndex((n, i) => rows[i]?.name !== n), row = rows.find((r) => r.name === seen)?.e;
+  const same = at < 0 && rows.length === names.length;
+  const views = row ? [[0, 0, ...ours.viewport.slice(0, 2)], ...ancestors(ours.elements, row).filter((a) => a.scroll).map((a) => a.box)] : [];
+  const inSight = row && views.every((v) => row.box[1] >= v[1] - 1 && row.box[1] + row.box[3] <= v[1] + v[3] + 1);
+  return [
+    { key: 'list:names', pass: same, why: same ? undefined : `${rows.length} rows, not ${names.length}${at < 0 ? '' : `; row ${at + 1} is ${rows[at]?.name || 'missing'}, not ${names[at]}`}` },
+    { key: `list:${seen} in sight`, pass: !!inSight, why: inSight ? undefined : row ? `scrolled away, at y ${row.box[1]}` : 'missing' },
+  ];
+}
 /** Gate A's extra cases for what is built: each probe, and each thing 1.11.1 no longer draws. */
 export function builtCases(view, ours, list = DIFFERENCES) {
   // By name and place: Settings has a Language row of its own, over the panel's.
   const still = (g) => namedElements(ours).some(({ name, e }) => name === g.name && [0, 1].every((i) => Math.abs(e.box[i] + e.box[i + 2] / 2 - g.box[i] - g.box[i + 2] / 2) <= 12));
   const one = (key, why) => ({ key, pass: !why, why: why || undefined });
   return [
+    ...(view.list ? listCases(view.list, ours) : []),
     ...(view.gone || []).map((g) => one(`gone:${g.key}`, still(g) ? 'still drawn: 1.11.1 has none here' : null)),
     ...built(list).flatMap((d) => probesIn(d, view).map((p) => one(`1.11.1:${p.name}`, probe(p, p.now, ours)))),
   ];
@@ -176,7 +192,7 @@ export function fitProblems(state, ours, score, list = DIFFERENCES) {
   const keysIn = (d, view) => { const at = casesOf(d, state).map((k) => caseMap(state).get(k)?.i); return new Set([...caseMap(view)].filter(([, e]) => at.includes(e.i)).map(([k]) => k)); };
   for (const d of done) {
     const keys = keysIn(d, now), extra = new Set([...probesIn(d, state).map((p) => `1.11.1:${p.name}`), ...inDiff(d, 'gone').map((x) => `gone:${x.key}`)]);
-    for (const c of reds) if (keys.has(c.key) || extra.has(c.key)) out.push(`${d.id}: ${state.id} is marked built and is not as in 1.11.1: ${c.key}: ${c.why}`);
+    for (const c of reds) if (keys.has(c.key) || extra.has(c.key) || (d.whole && c.key.startsWith('list:'))) out.push(`${d.id}: ${state.id} is marked built and is not as in 1.11.1: ${c.key}: ${c.why}`);
   }
   for (const d of waiting(list)) {
     for (const p of probesIn(d, state)) {
@@ -203,8 +219,8 @@ export function listProblems(states, list = DIFFERENCES) {
     ids.add(d.id);
     if (typeof d.built !== 'boolean' || !d.item || !d.says || !d.shows || !d.picture || !/^\d{4}-\d\d-\d\d$/.test(d.date || '')) say('needs built, item, says, shows, picture and date');
     let n = 0;
-    for (const part of ['edits', 'gone', 'inside', 'unplaced', 'probes']) for (const x of inDiff(d, part)) {
-      const what = x.key ?? x.name ?? `the pop-up at ${x.of}`;
+    for (const part of ['edits', 'gone', 'inside', 'unplaced', 'whole', 'probes']) for (const x of inDiff(d, part)) {
+      const what = x.key ?? x.name ?? (x.of ? `the pop-up at ${x.of}` : `the ${x.role}`);
       if (!x.states?.length) say(`${what}: names no state`);
       for (const id of x.states || []) {
         const s = byId.get(id);
@@ -221,10 +237,18 @@ export function listProblems(states, list = DIFFERENCES) {
           // Other widths keep the height and the size of all but the panel's own width.
           const same = s.viewport[0] === 1040 ? [0, 1, 2, 3] : [1, 3];
           if (same.some((i) => Math.abs(e.box[i] - x.was[i]) > 1)) say(`${x.key}: 1.3.0 says ${e.box} in ${id}, not ${x.was}`);
+          for (const [k, v] of Object.entries(x.look || {})) if (e.style[k] === v) say(`${x.key}: ${id} already has that ${k}: no difference, remove it`);
+        } else if (part === 'whole') {
+          // A row half out of the window can be captured without its name.
+          const rows = rowsOf(s, x.row).map((r) => r.name).filter(Boolean), from = x.names.indexOf(rows[0]);
+          if (!rows.length || x.names.slice(from, from + rows.length).join('|') !== rows.join('|')) say(`${what}: ${id} has other names than listed`);
+          if (!rows.includes(x.seen[id])) say(`${what}: ${id} does not show ${x.seen[id]}`);
         } else if (!popup(s.elements, x.of).length) say(`${what}: not in ${id}`);
       }
+      // The captures together show every name on the list, so none is made up.
+      if (part === 'whole') { const got = new Set(x.states.flatMap((id) => (byId.has(id) ? rowsOf(byId.get(id), x.row).map((r) => r.name) : []))); for (const n of x.names) if (!got.has(n)) say(`${what}: no capture shows ${n}`); }
       // No difference beyond Gate A's tolerance is no entry; and no state that scores the case may be left out.
-      if (part === 'edits' && !x.text && near([x.now[0], x.now[1], x.now[0] + x.now[2], x.now[1] + x.now[3]], [x.was[0], x.was[1], x.was[0] + x.was[2], x.was[1] + x.was[3]])) say(`${x.key}: now is within 1 of was: no difference, remove it`);
+      if (part === 'edits' && !x.text && !x.look && near([x.now[0], x.now[1], x.now[0] + x.now[2], x.now[1] + x.now[3]], [x.was[0], x.was[1], x.was[0] + x.was[2], x.was[1] + x.was[3]])) say(`${x.key}: now is within 1 of was: no difference, remove it`);
     }
     if (!n) say('changes no case in any state');
     const named = new Map();

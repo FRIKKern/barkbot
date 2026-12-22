@@ -6,6 +6,8 @@
 // these rules nothing drove a key on an overlay, so a regression passed every gate.
 // The page is the oracle scene (/gate/oracle-turn-1040): the real Shell, overlays opened from
 // their triggers, nothing held open by the scene.
+const VOICE = 'button[data-picker="voice-picker"]';
+const LANGUAGE = '.voice-dialog [role=combobox][aria-label="Language"]'; // in the Voice window since 1.11.1 (decision 0014)
 const KEYS = { Tab: 9, Escape: 27, ArrowDown: 40, ArrowUp: 38, Home: 36, End: 35, ' ': 32 };
 
 export async function overlayKeys({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }) {
@@ -173,54 +175,58 @@ export async function overlayKeys({ check, precondition, ev, open, base, click, 
 
   // Language picker (Grok 1.2.3 has no Speed list; the keys trace measured these keys on 0.79.3's Speed
   // list, and Language is the same listbox): its picked option on open, highlighted; arrows walk;
-  // Escape picks nothing and goes back to the box.
+  // Escape picks nothing and goes back to the box; the window the box is in stays until the next Escape.
   await fresh();
-  const value = (row) => ev((r) => (r === 'Voice' ? document.querySelector('button[data-picker="voice-picker"]') : document.querySelector(`[role=combobox][aria-label="${r}"]`))?.textContent.trim() ?? null, row);
+  const value = (row) => ev((s) => document.querySelector(s)?.textContent.trim() ?? null, row === 'Voice' ? VOICE : LANGUAGE);
+  await clickOn(VOICE);
   const was = await value('Language');
-  await clickOn('[role=combobox][aria-label="Language"]');
+  await clickOn(LANGUAGE);
   const lp = { was, open: await focused() };
   await press('ArrowDown'); lp.down = await focused();
   await press('ArrowDown'); lp.down2 = await focused();
   await press('ArrowUp'); lp.up = await focused();
   await press('Escape'); lp.escape = await focused(); lp.after = await shown(); lp.value = await value('Language');
-  check('language picker (keys trace, on the same listbox): open focuses and highlights the picked option, Auto-detect; ArrowDown goes to English, then Arabic (Egypt); ArrowUp back to English; Escape closes it without choosing and gives focus back to the Language box, still Auto-detect (control: it read Auto-detect before)',
-    lp.was === 'Auto-detect' && lp.open === 'option Auto-detect [highlighted] (overlay)' && lp.down === 'option English [highlighted] (overlay)' && lp.down2 === 'option Arabic (Egypt) [highlighted] (overlay)' && lp.up === 'option English [highlighted] (overlay)' && lp.escape === 'combobox Language' && lp.after === null && lp.value === 'Auto-detect', lp);
+  await press('Escape'); lp.last = await focused(); lp.gone = await shown();
+  check('language picker (keys trace, on the same listbox): open focuses and highlights the picked option, Auto-detect; ArrowDown goes to English, then Arabic (Egypt); ArrowUp back to English; Escape closes it without choosing and gives focus back to the Language box, still Auto-detect, the window still open; the next Escape closes that and gives focus back to the Voice row (control: it read Auto-detect before)',
+    lp.was === 'Auto-detect' && lp.open === 'option Auto-detect [highlighted] (overlay)' && lp.down === 'option English [highlighted] (overlay)' && lp.down2 === 'option Arabic (Egypt) [highlighted] (overlay)' && lp.up === 'option English [highlighted] (overlay)' && lp.escape === 'combobox Language (overlay)' && lp.after === 'voice-picker' && lp.value === 'Auto-detect' && lp.last === 'button Helix' && lp.gone === null, lp);
 
   // Home, End, typeahead and Space in the open Language list (ours: the oracle probe pressed none).
   // End goes to the last option, Home to the first; s then w typed quickly make the prefix "sw", so
   // focus passes Spanish (Mexico) and lands on Swedish; Space picks it as Enter does.
   await fresh();
-  await clickOn('[role=combobox][aria-label="Language"]');
+  await clickOn(VOICE);
+  await clickOn(LANGUAGE);
   const tk = { shown: await shown(), open: await focused() };
   await press('End'); tk.end = await focused();
   await press('Home'); tk.home = await focused();
   await type('s', 60); tk.s = await focused();
   await type('w'); tk.sw = await focused();
   await type(' '); await wait(150); tk.after = await shown(); tk.focus = await focused(); tk.value = await value('Language');
-  check('Language list keys (ours): End focuses the last option, Vietnamese, Home the first, Auto-detect; typing s goes to Spanish (Mexico) and sw to Swedish; Space picks it, the list closes and the Language row reads Swedish (control: the list was open on Auto-detect)',
-    tk.shown === 'language-picker' && tk.open === 'option Auto-detect [highlighted] (overlay)' && tk.end === 'option Vietnamese [highlighted] (overlay)' && tk.home === 'option Auto-detect [highlighted] (overlay)' && tk.s === 'option Spanish (Mexico) [highlighted] (overlay)' && tk.sw === 'option Swedish [highlighted] (overlay)' && tk.after === null && tk.value === 'Swedish', tk);
+  check('Language list keys (ours): End focuses the last option, Vietnamese, Home the first, Auto-detect; typing s goes to Spanish (Mexico) and sw to Swedish; Space picks it, the list closes, the window stays and its Language row reads Swedish with the focus (control: the list was open on Auto-detect)',
+    tk.shown === 'language-picker' && tk.open === 'option Auto-detect [highlighted] (overlay)' && tk.end === 'option Vietnamese [highlighted] (overlay)' && tk.home === 'option Auto-detect [highlighted] (overlay)' && tk.s === 'option Spanish (Mexico) [highlighted] (overlay)' && tk.sw === 'option Swedish [highlighted] (overlay)' && tk.after === 'voice-picker' && tk.focus === 'combobox Language (overlay)' && tk.value === 'Swedish', tk);
 
   // Down arrow on the closed Language row opens its list as a click does, on the picked option;
   // Escape gives focus back to the row. The control: ArrowDown on the page with nothing focused
   // opens nothing.
   await fresh();
   await press('ArrowDown'); const kd = { page: await shown() };
-  await ev(() => document.querySelector('[role=combobox][aria-label="Language"]')?.focus());
+  await clickOn(VOICE);
+  await ev((s) => document.querySelector(s)?.focus(), LANGUAGE);
   kd.row = await focused();
   await press('ArrowDown'); kd.shown = await shown(); kd.open = await focused();
   await press('Escape'); kd.escape = await focused(); kd.after = await shown(); kd.value = await value('Language');
   check('Language row by key: with focus on the closed row, ArrowDown opens the Language list with the picked option, Auto-detect, focused and highlighted; Escape closes it and the row has focus again, still Auto-detect (control: ArrowDown with nothing focused opened nothing)',
-    kd.page === null && kd.row === 'combobox Language' && kd.shown === 'language-picker' && kd.open === 'option Auto-detect [highlighted] (overlay)' && kd.escape === 'combobox Language' && kd.after === null && kd.value === 'Auto-detect', kd);
+    kd.page === null && kd.row === 'combobox Language (overlay)' && kd.shown === 'language-picker' && kd.open === 'option Auto-detect [highlighted] (overlay)' && kd.escape === 'combobox Language (overlay)' && kd.after === 'voice-picker' && kd.value === 'Auto-detect', kd);
 
   // The Voice dialog (1.2.3): open focuses the checked voice (the voice-picker trace); Escape closes it
-  // without choosing and gives focus back to the Voice button, still Helix 1.0x (ours, as the other overlays).
+  // without choosing and gives focus back to the Voice button, still Helix (ours, as the other overlays).
   await fresh();
   const vWas = await value('Voice');
-  await clickOn('button[data-picker="voice-picker"]');
+  await clickOn(VOICE);
   const vd = { was: vWas, shown: await shown(), open: await focused() };
   await press('Escape'); vd.escape = await focused(); vd.after = await shown(); vd.value = await value('Voice');
-  check('Voice dialog (voice-picker trace): open focuses the checked voice, Helix; Escape (ours, untraced) closes it without choosing and gives focus back to the Voice button, still Helix 1.0x (control: it read Helix 1.0x and the dialog was up)',
-    vd.was === 'Helix 1.0x' && vd.shown === 'voice-picker' && vd.open === 'radio Helix (overlay)' && vd.escape === 'button Helix 1.0x' && vd.after === null && vd.value === 'Helix 1.0x', vd);
+  check('Voice dialog (voice-picker trace): open focuses the checked voice, Helix; Escape (ours, untraced) closes it without choosing and gives focus back to the Voice button, still Helix (control: it read Helix and the dialog was up)',
+    vd.was === 'Helix' && vd.shown === 'voice-picker' && vd.open === 'radio Helix (overlay)' && vd.escape === 'button Helix' && vd.after === null && vd.value === 'Helix', vd);
 
   // Get mobile (account menu > Get Grok Bot for mobile, as Settings): the row opens the dialog (rev295:
   // it only closed the menu, so the dialog was reachable in a gate scene alone); Escape closes it and
