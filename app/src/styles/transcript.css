@@ -34,7 +34,7 @@
   /* A stored bubble revealed by scrolling already has a place. Keep its entry animation from moving it. */
   .transcript .turn.far .bubble { animation: none; }
 }
-.bubble { max-width: min(80%, 560px, calc(100% - 82px)); padding: 7px 12px; border-radius: 18px; font-size: var(--text); line-height: calc(var(--text) + 5px); letter-spacing: 0.15px; white-space: pre-wrap; overflow-wrap: anywhere;
+.bubble { position: relative; /* holds its speaker's name (.sr-only) */ max-width: min(80%, 560px, calc(100% - 82px)); padding: 7px 12px; border-radius: 18px; font-size: var(--text); line-height: calc(var(--text) + 5px); letter-spacing: 0.15px; white-space: pre-wrap; overflow-wrap: anywhere;
   box-shadow: rgb(255 255 255 / 0.03) 0 0.5px 0 0 inset, rgb(255 255 255 / 0.03) 0 -0.5px 0 0 inset, rgb(245 245 245 / 0.04) 0 0 0 0.5px inset;
   animation: bubble-in 240ms cubic-bezier(0.23, 1, 0.32, 1); }
 .bubble-assistant { --ground: color-mix(in srgb, var(--ink) 4%, var(--bg)); background-color: rgb(245 245 245 / 0.04); background-image: linear-gradient(rgb(255 255 255 / 0.03), transparent); }
@@ -218,7 +218,8 @@
 .link { text-decoration: underline; color: var(--ink); }
 /* The speaker's name is for screen readers only: unselectable, so a copy across bubbles takes the words alone. */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; user-select: none; }
-/* One that hangs last in <body>, below the app (a portal, said.ts): held to the window, or it makes the page 1 px higher than it. */
+/* Placed on the page itself, one below the window's foot makes the page higher than the window, and Down then moves everything
+   (scripts/lib/page-still.mjs). So a bubble holds its own, and one last in <body> (a portal, said.ts) is held to the window. */
 body > .sr-only { position: fixed; top: 0; left: 0; }
 /* The conversation's live status, out of sight at the window's corner as the oracle's (1.0.3: div 290 at -1,-1, 1 x 1; its span in 16 pt type). */
 .sr-status { position: fixed; left: -1px; top: -1px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; font-size: 16px; line-height: normal; letter-spacing: 0.1px; }   /* the stand-in face, 0.1 a letter narrower at 16 (296.2 for the 39 of "Oracle asked: ...") */

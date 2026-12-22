@@ -98,9 +98,6 @@ ul { list-style: none; margin: 0; padding: 0; }
 /* The visible screen (dvh): on a phone 100vh is the height with the toolbars hidden, so the composer sat
    under the bottom bar. 100vh stays the fallback; on a computer the two are the same. */
 .app { display: grid; grid-template-columns: var(--rail) 1fr auto; height: 100vh; height: 100dvh; min-width: 0;
-  /* The window never scrolls, only the lists in it: what is placed below its foot, as the words for a screen reader
-     alone (.sr-only), stays in here and does not make the page higher (scripts/lib/page-still.mjs). */
-  position: relative; overflow: clip;
   /* Under 840 the conversation column holds at 424 and the panel gives way: 208 at 720, 278 at 790,
      288 at 800, 308 at 820, 320 from 840 (oracle-main-720 to -880, Grok 1.2.3). */
   --panel: min(var(--details), calc(100vw - var(--rail) - 424px)); }

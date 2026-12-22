@@ -55,7 +55,7 @@
     --wash-04: rgb(17 17 17 / 0.04); --wash-06: rgb(17 17 17 / 0.06); --wash-08: rgb(17 17 17 / 0.08); --wash-10: rgb(17 17 17 / 0.1);
     --bg: rgb(255 255 255); --bg-rail: rgb(255 255 255); --bg-raised: rgb(242 242 242); }
   html, body { height: auto; }
-  .app { display: block; height: auto; overflow: visible; }
+  .app { display: block; height: auto; }
   .rail, .details, .convo-head, .convo > .composer-wrap, .jump-dock, .tip-wrap, .preview-wrap { display: none; }
   .convo { display: block; }
   .convo > .transcript { contain: none; overflow: visible; height: auto; flex: none; padding: 0 16px; }
