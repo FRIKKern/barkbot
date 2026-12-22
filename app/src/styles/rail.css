@@ -1,6 +1,6 @@
 /* Rail: tiles 54 at x 16.8, first at y 48, rule at y 112, list from 128.5;
    foot slots 40, 34, 62: on 1.11.1 New Bot's middle is 122 from the bottom and Connect apps' 82. */
-.rail { background: var(--bg-rail); display: flex; flex-direction: column; align-items: center; position: relative; min-height: 0; }
+.rail { --ground: var(--bg-rail); background: var(--bg-rail); display: flex; flex-direction: column; align-items: center; position: relative; min-height: 0; }
 .rail-main { padding-top: 48px; }
 .rail-tile { position: relative; width: 54px; height: 54px; border-radius: 12px; display: grid; place-items: center; font-size: 16px; line-height: normal; letter-spacing: 0.24px; }
 .rail-me { font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }

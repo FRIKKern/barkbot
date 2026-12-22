@@ -37,8 +37,8 @@
 .bubble { max-width: min(80%, 560px, calc(100% - 82px)); padding: 7px 12px; border-radius: 18px; font-size: var(--text); line-height: calc(var(--text) + 5px); letter-spacing: 0.15px; white-space: pre-wrap; overflow-wrap: anywhere;
   box-shadow: rgb(255 255 255 / 0.03) 0 0.5px 0 0 inset, rgb(255 255 255 / 0.03) 0 -0.5px 0 0 inset, rgb(245 245 245 / 0.04) 0 0 0 0.5px inset;
   animation: bubble-in 240ms cubic-bezier(0.23, 1, 0.32, 1); }
-.bubble-assistant { background-color: rgb(245 245 245 / 0.04); background-image: linear-gradient(rgb(255 255 255 / 0.03), transparent); }
-.bubble-user { background-color: rgb(245 245 245 / 0.18); background-image: linear-gradient(rgb(255 255 255 / 0.01), transparent); }
+.bubble-assistant { --ground: color-mix(in srgb, var(--ink) 4%, var(--bg)); background-color: rgb(245 245 245 / 0.04); background-image: linear-gradient(rgb(255 255 255 / 0.03), transparent); }
+.bubble-user { --ground: color-mix(in srgb, var(--ink) 18%, var(--bg)); background-color: rgb(245 245 245 / 0.18); background-image: linear-gradient(rgb(255 255 255 / 0.01), transparent); }
 /* Same speaker twice: the corners where they meet close to 6 (the bot's left, your right). */
 .turn-assistant.group-next .bubble { border-bottom-left-radius: 6px; }
 .turn-assistant.group-prev .bubble { border-top-left-radius: 6px; }
@@ -88,9 +88,9 @@
 /* A wide code block takes the keyboard focus to scroll (Transcript.tsx CodeBlock): a visible ring when it has it. */
 .bubble-text pre:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }
 /* Keep Copy and its feedback above the code, including for fences with no language. */
-.bubble-text .code-box { background: var(--wash-04); border-radius: 8px; }
+.bubble-text .code-box { --ground: color-mix(in srgb, var(--ink) 8%, var(--bg)); background: var(--wash-04); border-radius: 8px; }
 .bubble-text .code-box pre { background: none; }
-.bubble-text .code-toolbar { display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border-radius: 8px 8px 0 0; background: var(--bg-raised); }
+.bubble-text .code-toolbar { --ground: var(--bg-raised); display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border-radius: 8px 8px 0 0; background: var(--bg-raised); }
 .bubble-text .code-lang { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 14px; user-select: none; }
 .bubble-text .code-status { min-width: 0; margin-inline-start: auto; font-size: 12px; line-height: 16px; user-select: none; }
 .bubble-text .code-copy { flex: none; min-height: 24px; padding: 2px 8px; border: 1px solid currentColor; border-radius: 6px; font: inherit; font-size: 12px; line-height: 18px; color: var(--ink); background: var(--wash-08); cursor: pointer; opacity: 0; pointer-events: none; }
@@ -138,7 +138,7 @@
 /* Your own message's reply points the other way. */
 .turn-user .msg-action[data-act='reply']::before { transform: scaleX(-1); }
 /* A picture's own two: a pill 6 in and 13 down; the picture a touch brighter under the pointer (220 to 229). */
-.pic-actions { position: absolute; z-index: 1; left: 6px; top: 13px; padding: 3px; border-radius: 9px; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--wash-06), 0 2px 8px rgb(0 0 0 / 0.25); }
+.pic-actions { --ground: var(--bg-raised); position: absolute; z-index: 1; left: 6px; top: 13px; padding: 3px; border-radius: 9px; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--wash-06), 0 2px 8px rgb(0 0 0 / 0.25); }
 .picture-tiles .tile:hover .tile-open { filter: brightness(1.04); }
 /* Their menu (TileMenu.tsx Menu): the row a press opened it on is not lit until the pointer or a key is on it. */
 .msg-menu { box-shadow: inset 0 0 0 1px var(--wash-06), 0 8px 24px rgb(0 0 0 / 0.35); }
@@ -182,7 +182,7 @@
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 
 /* The approval card. Not measured on the oracle yet (Q1 unread): plain, in the app's own inks. */
-.ask-leave { margin-top: 14px; max-width: 560px; padding: 12px 14px; border-radius: 18px; background: rgb(255 255 255 / 0.04); }
+.ask-leave { --ground: color-mix(in srgb, var(--ink) 4%, var(--bg)); margin-top: 14px; max-width: 560px; padding: 12px 14px; border-radius: 18px; background: rgb(255 255 255 / 0.04); }
 .ask-leave .ask-what { margin: 0; font-size: 15px; line-height: 22px; }
 /* 4 in and 4 out again: it cuts what it holds, and a ring on a link, table or code at its edge needs the room. */
 .ask-detail { margin: 4px -4px -4px; padding: 4px; max-height: 228px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/18px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink-66); }
