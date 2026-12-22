@@ -552,16 +552,15 @@ export async function drive(rows, { page, ev, wait }) {
     await key('Tab', 9); await settled();
     for (const r of live) if (r.kind === 'stop') ours.set(r.id, (await seat())?.is ?? null);
     await ev(() => document.querySelector('.transcript')?.focus());
-    for (let n = 0; n < 3; n++) {
+    for (let n = 0; n < 6; n++) {
       for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38, modifiers: 1 });
       await settled();
       const at = await seat();
-      for (const r of live) if (r.kind === 'message ring' && at?.role && (r.control === 'own message') === (at.role === 'user') && !ours.get(r.id)) {
+      for (const r of live) if (r.kind === 'message ring' && at?.role && (r.control === 'own message') === (at.role === 'user') && !ours.has(r.id)) {
         const drawn = at.ring && over(at.ring.colour, ground(await shot(at.box)));
         ours.set(r.id, drawn && { colour: drawn, width: at.ring.width, before: false, drawn: drawnRing(await shot(at.box, 5), drawn, at.box, scale) });
       }
     }
-    for (const r of live) if (r.kind === 'message ring' && !ours.has(r.id)) ours.set(r.id, null); // no message was reached
     await ev(() => document.activeElement?.blur());
     // Scrolled up, the button that goes back down.
     for (const r of live.filter((x) => x.kind === 'jump')) {
