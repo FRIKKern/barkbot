@@ -199,23 +199,23 @@ export function Keys({keys}: {keys: string[]}) {
 
 // Centred on the tile, as Tooltip is on its control, and kept 8 inside the window top and bottom, and at its right,
 // where a window too narrow for its 260 makes it narrower:
-// the wrap's top is the card's middle (translateY(-50%), base.css). `when`: when the line was
+// its top on a whole pixel of the screen, or its edge would be drawn half on two rows. `when`: when the line was
 // written (ISO), shown as a short word after the name; `working`: the bot's turn is running, so its
 // line is stale and the card reads Working... in its place; `waiting`: the bot is stopped on a
 // question for you, so the card reads Waiting for you in its place, as its rail tile does.
 export function Preview({box, name, line, looks, when, working, waiting}: {box: Box | null; name: string; line: string; looks?: Pictured; when?: string; working?: boolean; waiting?: boolean}) {
   const ref = useRef<HTMLDivElement>(null)
-  const [mid, setMid] = useState<number | null>(null)
+  const [top, setTop] = useState<number | null>(null)
   useLayoutEffect(() => {
-    if (!box || !ref.current) return setMid(null)
+    if (!box || !ref.current) return setTop(null)
     const h = ref.current.getBoundingClientRect().height
-    const centred = (box.top + box.bottom) / 2
-    setMid(Math.max(EDGE + h / 2, Math.min(centred, window.innerHeight - EDGE - h / 2)))
+    const centred = (box.top + box.bottom - h) / 2, dots = window.devicePixelRatio || 1
+    setTop(Math.round(Math.max(EDGE, Math.min(centred, window.innerHeight - EDGE - h)) * dots) / dots)
   }, [box, line, working, waiting])
   if (!box) return null
   const ago = when ? agoWord(when, new Date()) : null
   return createPortal(
-    <div ref={ref} className="preview-wrap" role="presentation" style={{left: box.right + 8, maxWidth: window.innerWidth - EDGE - box.right - 8, top: mid ?? (box.top + box.bottom) / 2, visibility: mid === null ? 'hidden' : undefined}}>
+    <div ref={ref} className="preview-wrap" role="presentation" style={{left: box.right + 8, maxWidth: window.innerWidth - EDGE - box.right - 8, top: top ?? box.top, visibility: top === null ? 'hidden' : undefined}}>
       <div className="preview" role="dialog" aria-label={`${name} chat preview`}>
         <div className="preview-body">
           <div className="preview-head">

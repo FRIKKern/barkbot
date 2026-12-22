@@ -57,7 +57,7 @@ export async function shapeFaces({ check, precondition, ev, open, base, page, mo
     await settled();
     const pencil = (await drawn('.who-face svg.face-looks'))[0];
     await rest();
-    check('they go while the pencil is over the panel\'s picture', pencil?.seen === 0, pencil);
+    check('they stay while the pencil is over the panel\'s picture', pencil?.seen === 1, pencil);
 
     await click(...(await ev(() => { const r = document.querySelector('button[aria-label="New Bot"]:not(.rail-tile)').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })));
     await until(() => ev(() => document.querySelectorAll('.shape-btn svg.shape').length === 13), 5000, 'the New Bot dialog').catch(() => {});
