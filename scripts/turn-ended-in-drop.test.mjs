@@ -5,106 +5,23 @@
 // text was taken for a tail, so none of it landed until that turn's own end. Now the bot's state
 // says it: Working in this turn, then idle with nothing of the turn heard since the drop. The turn
 // ends there, as turn_completed would, and its stored rows land the reply once.
+// It ends only when that reply is there: with the stream still down the line stays (from «The stream is still down» on).
 // Node only: no browser, no Barkpark, no model. The real hook runs with stand-in React.
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {registerHooks, stripTypeScriptTypes} from 'node:module';
 import {test} from 'node:test';
+import {statusLine} from '../app/src/chat/status-line.ts';
 
-// Stand-in React with hook slots that keep their values, memos and effects across renders, so the hook
-// runs as a mounted component: an effect runs after its render when its deps changed, its cleanup first.
-const REACT = `
-  let slots = []
-  let index = 0, effects = []
-  const same = (a, b) => !!a && !!b && a.length === b.length && a.every((x, i) => Object.is(x, b[i]))
-  export function reset() { for (const s of slots) s?.cleanup?.(); slots = [] }
-  export function render(f) { index = 0; effects = []; const out = f(); for (const run of effects) run(); return out }
-  export function useState(initial) {
-    const i = index++
-    if (!(i in slots)) { const box = {value: initial}; box.set = (v) => { box.value = typeof v === 'function' ? v(box.value) : v }; slots[i] = box }
-    return [slots[i].value, slots[i].set]
-  }
-  export function useRef(v) { const i = index++; if (!(i in slots)) slots[i] = {current: v}; return slots[i] }
-  export function useCallback(f, deps) { const i = index++; if (!(i in slots) || !same(slots[i].deps, deps)) slots[i] = {f, deps}; return slots[i].f }
-  export function useEffect(f, deps) {
-    const i = index++
-    const was = slots[i]
-    if (was && deps && same(was.deps, deps)) return
-    slots[i] = {deps, cleanup: was?.cleanup}
-    effects.push(() => { slots[i].cleanup?.(); slots[i].cleanup = f() })
-  }
-`;
-const API = 'export const answerApproval = () => { throw Error("unexpected API call") }; export const answerQuestion = answerApproval, sendMessage = answerApproval, uploadAttachment = answerApproval';
-const AT = '2026-12-21T10:00:00Z';
-const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
+import {AT, harness, pause} from './lib/conversation-hook.mjs';
 
-async function harness(t) {
-  const stubs = {react: REACT, './api': API};
-  const hooks = registerHooks({
-    resolve(name, context, next) {
-      if (Object.hasOwn(stubs, name)) return next('data:text/javascript,' + encodeURIComponent(stubs[name]), context);
-      if (context.parentURL?.includes('/app/src/') && name.startsWith('./') && !name.endsWith('.ts')) return next(name + '.ts', context);
-      return next(name, context);
-    },
-    load(url, context, next) {
-      if (!url.endsWith('/chat/useConversation.ts')) return next(url, context);
-      const source = readFileSync(new URL(url), 'utf8').replaceAll('import.meta.env.DEV', 'false');
-      return {format: 'module', shortCircuit: true, source: stripTypeScriptTypes(source)};
-    },
-  });
-  t.after(() => hooks.deregister());
-  const frames = new Map();
-  let frame = 0;
-  const streams = [];
-  Object.assign(globalThis, {
-    window: Object.assign(new EventTarget(), {localStorage: {getItem: () => null, setItem: () => {}}}),
-    document: Object.assign(new EventTarget(), {hidden: false, visibilityState: 'visible'}),
-    requestAnimationFrame: (f) => (frames.set(++frame, f), frame),
-    cancelAnimationFrame: (id) => frames.delete(id),
-    EventSource: class extends EventTarget {
-      static CLOSED = 2;
-      readyState = 1;
-      constructor(url) { super(); this.url = url; streams.push(this); }
-      close() { this.readyState = 2; }
-    },
-  });
-  const {render, reset} = await import('react');
-  const {useConversation} = await import('../app/src/chat/useConversation.ts');
-  t.after(() => {
-    reset();
-    for (const k of ['window', 'document', 'requestAnimationFrame', 'cancelAnimationFrame', 'EventSource']) delete globalThis[k];
-  });
-  const transport = {events: () => '/events', send: assert.fail, upload: assert.fail, answer: assert.fail, choose: assert.fail};
-  // The bot's state as the page's fleet stream says it (useFleet), handed to the hook.
-  let state = null;
-  const view = () => {
-    for (let n = 0; frames.size && n < 50; n++) { const due = [...frames.values()]; frames.clear(); due.forEach((f) => f(0)); }
-    return render(() => useConversation('session', transport, state));
-  };
-  view();
-  // The conversation's own stream: the first one opened. The browser opens it again itself after a drop.
-  const main = streams[0];
-  const say = (kind, more = {}) => main.dispatchEvent(new MessageEvent('runtime', {data: JSON.stringify({kind, ...more})}));
-  const stored = (r) => main.dispatchEvent(new MessageEvent('message', {data: JSON.stringify(r)}));
-  const textEnds = () => say('item_completed', {native: {params: {item: {type: 'text'}}}});
-  const drop = () => { main.readyState = 0; main.onerror(); };
-  const reopen = () => { main.readyState = 1; main.onopen(); };
-  const fleet = (s) => { state = s; return view(); };
-  const replies = (h) => h.bubbles.filter((b) => b.role === 'assistant' && !b.answered).map((b) => `${b.text}${b.seq === undefined ? '' : `@${b.seq}`}`);
-  const line = (h) => (h.working && !h.working.ended && !h.working.leaving ? h.working.label : null);
-  reopen();
-  stored({seq: 1, role: 'user', source_markdown: 'Tidy the folder', inserted_at: AT, metadata: {}});
-  return {view, say, stored, textEnds, drop, reopen, fleet, replies, line, streams, main};
-}
-
-// One turn: Working, a tool, then the drop with the line up.
-function turnThenDrop(h) {
+// One turn: Working, a tool, then the drop with the line up. `there`: the replies before it.
+const turnThenDrop = (h) => turnThenDropAfter(h, []);
+function turnThenDropAfter(h, there) {
   h.fleet('working');
   h.say('turn_started');
   h.say('item_started', {native: {params: {item: {type: 'tool_use', name: 'Bash', input: {command: 'ls', description: 'Listing the folder'}}}}});
   const before = h.view();
   assert.equal(h.line(before), 'Listing the folder', 'the working line says the tool before the drop');
-  assert.deepEqual(h.replies(before), []);
+  assert.deepEqual(h.replies(before), there);
   h.drop();
 }
 
@@ -173,4 +90,356 @@ test('control: a bot never said Working is not judged, so a stand-in fleet that 
   const after = h.view();
   assert.notEqual(after.working, null, 'the line stays');
   assert.equal(after.ask?.id, 'ap-1', 'the ask stays');
+});
+
+// ── The stream is still down when the bot goes idle: the turn is over, but its answer has not come. ──
+// Before, the page ended the turn there and then: the line went, and with a first message of the turn on the
+// page the status said "Ada replied", up to half a minute before the answer could come.
+
+const says = (h) => statusLine('Ada', {ask: h.ask, working: h.working, bubbles: h.bubbles, live: true, openedAt: 0, turned: true, awaited: h.awaited});
+const answer = (h, seq, text) => h.stored({seq, role: 'assistant', source_markdown: text, inserted_at: AT, metadata: {}});
+// A turn that says a first message, then drops.
+function saidThenDrop(h) {
+  h.fleet('working');
+  h.say('turn_started');
+  h.say('item_started', {native: {params: {item: {type: 'text'}}}});
+  h.say('text_delta', {native: {delta: 'Let me look.'}});
+  h.textEnds();
+  h.drop();
+}
+
+test('the bot goes idle while the stream is down: nothing says it replied until the answer is there', async (t) => {
+  const h = await harness(t);
+  saidThenDrop(h);
+  h.fleet('idle');
+  await pause(300);
+  const down = h.view();
+  assert.notEqual(h.line(down), null, 'the line stays while the answer has not come');
+  assert.equal(says(down), 'Ada is working');
+  h.reopen();
+  await pause(300);
+  assert.equal(says(h.view()), 'Ada is working', 'open again, the rows still on their way');
+  answer(h, 2, 'Done: three files.');
+  await pause(300);
+  const after = h.view();
+  assert.equal(after.working, null);
+  assert.equal(h.replies(after).at(-1), 'Done: three files.@2');
+  assert.equal(says(after), 'Ada replied');
+});
+
+test('two drops in the same turn, the bot idle in the second', async (t) => {
+  const h = await harness(t);
+  turnThenDrop(h);
+  h.reopen();
+  h.say('text_delta', {native: {delta: 'Half'}});
+  h.drop();
+  h.fleet('idle');
+  await pause(300);
+  assert.notEqual(h.line(h.view()), null, 'the line stays through the second drop');
+  h.reopen();
+  answer(h, 1, 'an old row'); // the wait is under way: 2 s from here
+  await pause(1500);
+  h.drop();
+  await pause(1500);
+  assert.notEqual(h.line(h.view()), null, 'the third drop stops that clock');
+  h.reopen();
+  answer(h, 2, 'Half and whole.');
+  await pause(300);
+  const after = h.view();
+  assert.equal(after.working, null);
+  assert.deepEqual(h.replies(after), ['Half and whole.@2']);
+  assert.deepEqual(nextTurnLive(h), ['Half and whole.@2', 'Hello again.']);
+});
+
+test('a drop that never comes back: after five tries the line goes, nothing says it replied, and Listen again brings the answer', async (t) => {
+  const h = await harness(t);
+  saidThenDrop(h);
+  t.mock.timers.enable({apis: ['setTimeout']});
+  h.fleet('idle');
+  h.shut();
+  for (const s of [1, 2, 4, 8, 16]) { t.mock.timers.tick(s * 1000); h.shut(); }
+  t.mock.timers.tick(100);
+  t.mock.timers.tick(140);
+  const gone = h.view();
+  assert.equal(gone.stopped, true, 'five tries, then it stops');
+  assert.equal(gone.working, null, 'no working line for a bot that is idle');
+  assert.equal(says(gone), '', 'and nobody says it replied');
+  gone.listen();
+  h.reopen();
+  answer(h, 2, 'Done: three files.');
+  h.view();
+  for (const ms of [20, 100, 140]) { t.mock.timers.tick(ms); if (says(h.view()) === 'Ada replied') assert.equal(h.replies(h.view()).at(-1), 'Done: three files.@2'); }
+  const after = h.view();
+  assert.equal(after.working, null);
+  assert.equal(h.replies(after).at(-1), 'Done: three files.@2');
+  assert.equal(says(after), 'Ada replied');
+});
+
+test('a drop that never comes back, and the bot starts anew after the stop: the line is there again', async (t) => {
+  const h = await harness(t);
+  saidThenDrop(h);
+  t.mock.timers.enable({apis: ['setTimeout']});
+  h.shut();
+  for (const s of [1, 2, 4, 8, 16]) { t.mock.timers.tick(s * 1000); h.shut(); }
+  assert.notEqual(h.line(h.view()), null, 'still Working: the line stays');
+  h.fleet('idle');
+  assert.equal(says(h.view()), '');
+  h.fleet('working');
+  const on = h.view();
+  assert.equal(on.working.held, false);
+  assert.equal(says(on), 'Ada is working');
+});
+
+// The clock in the test's hands: `ms` passes in steps, the page drawn after each.
+function clock(t, h) {
+  t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: Date.parse(AT)});
+  return (ms, each = () => {}) => { for (let left = ms; left > 0; left -= 20) { t.mock.timers.tick(Math.min(20, left)); each(h.view()); } return h.view(); };
+}
+const userRow = (seq, text) => ({seq, role: 'user', source_markdown: text, inserted_at: AT, metadata: {}});
+
+test('the turn is stopped during the drop, with no answer: the line goes 2 s after the last row, and nobody says it replied', async (t) => {
+  const h = await harness(t);
+  saidThenDrop(h);
+  h.fleet('idle');
+  const pass = clock(t, h);
+  h.reopen();
+  pass(1000);
+  h.stored(userRow(2, 'And that one'));
+  assert.notEqual(h.line(pass(1900)), null, 'the wait starts anew with each row');
+  const after = pass(400);
+  assert.equal(after.working, null);
+  assert.equal(says(after), '');
+  assert.equal(says(pass(20_000)), '');
+  assert.deepEqual(nextTurnLive(h), ['Let me look.', 'Hello again.']);
+});
+
+test('a slow connection: the stream is open long before the first row, and the rows come far apart', async (t) => {
+  const h = await harness(t);
+  saidThenDrop(h);
+  h.fleet('idle');
+  const pass = clock(t, h);
+  h.reopen();
+  const still = (v) => assert.equal(says(v), 'Ada is working');
+  pass(8000, still);
+  for (let k = 0; k < 6; k++) { h.stored(userRow(2 + k, `earlier ${k}`)); pass(1500, still); }
+  answer(h, 9, 'Done: three files.');
+  const after = pass(300, (v) => says(v) === 'Ada is working' || assert.equal(h.replies(v).at(-1), 'Done: three files.@9'));
+  assert.equal(after.working, null);
+  assert.equal(says(after), 'Ada replied');
+});
+
+test('no row ever comes: the line goes after 10 s and nobody says it replied; the answer, when it comes, is said', async (t) => {
+  const h = await harness(t);
+  saidThenDrop(h);
+  h.fleet('idle');
+  const pass = clock(t, h);
+  h.reopen();
+  assert.notEqual(h.line(pass(9900)), null);
+  assert.equal(pass(500).working, null);
+  assert.equal(says(pass(60_000)), '');
+  answer(h, 2, 'Done: three files.');
+  assert.equal(says(pass(100)), 'Ada replied');
+});
+
+test('rows without end: the line goes after 30 s all the same', async (t) => {
+  const h = await harness(t);
+  turnThenDrop(h);
+  h.fleet('idle');
+  const pass = clock(t, h);
+  h.reopen();
+  for (let k = 0; k < 29; k++) { h.stored(userRow(2 + k, `row ${k}`)); pass(1000); }
+  assert.notEqual(h.line(h.view()), null);
+  for (let k = 0; k < 3; k++) { h.stored(userRow(40 + k, `more ${k}`)); pass(1000); }
+  assert.equal(h.view().working, null);
+});
+
+test('a message sent while the answer is still awaited: its turn is heard live, and the late answer lands too', async (t) => {
+  const h = await harness(t, {send: async () => ({accepted: true})});
+  turnThenDrop(h);
+  h.fleet('idle');
+  h.reopen();
+  await h.view().send('And now?');
+  h.fleet('working');
+  h.say('turn_started');
+  assert.equal(h.line(h.view()), '', 'a line of its own');
+  h.say('item_started', {native: {params: {item: {type: 'text'}}}});
+  h.say('text_delta', {native: {delta: 'Now this.'}});
+  h.textEnds();
+  assert.deepEqual(h.replies(h.view()), ['Now this.'], 'live');
+  answer(h, 2, 'Done: three files.');
+  await pause(2300);
+  assert.equal(says(h.view()), 'Ada is working', 'the old turn\'s wait does not end the new one');
+  h.say('turn_completed');
+  h.fleet('idle');
+  await pause(300);
+  const after = h.view();
+  assert.equal(after.working, null);
+  assert.deepEqual(h.replies(after).sort(), ['Done: three files.@2', 'Now this.']);
+});
+
+test('another conversation picked while the answer is awaited: the wait ends with it, and the other\'s turn is left alone', async (t) => {
+  const h = await harness(t);
+  turnThenDrop(h);
+  h.fleet('idle');
+  const pass = clock(t, h);
+  h.reopen();
+  answer(h, 1, 'an old row'); // the wait is 2 s from here
+  h.pick('other');
+  h.db.length = 0;
+  h.fleet('working');
+  h.reopen();
+  h.say('turn_started');
+  h.say('item_started', {native: {params: {item: {type: 'tool_use', name: 'Bash', input: {command: 'pwd', description: 'Looking about'}}}}});
+  const asked = h.streams.length;
+  const after = pass(12_000, (v) => assert.equal(h.line(v), 'Looking about'));
+  assert.equal(h.streams.length, asked, 'no stream is opened for the conversation that was left');
+  assert.deepEqual(after.bubbles, []);
+});
+
+for (const [what, first, up] of [
+  ['the bot\'s own words for the turn', (h) => h.say('status', {native: {label: 'Tidying the folder'}}), (v) => v.working?.label === 'Tidying the folder'],
+  ['an ask', (h) => h.say('approval_requested', {approval_id: 'ap-1', native: {tool_name: 'Bash', input: {command: 'pwd'}}}), (v) => v.ask?.id === 'ap-1'],
+  ['a tool', (h) => h.say('item_started', {native: {params: {item: {type: 'tool_use', name: 'Bash', input: {command: 'ls', description: 'Listing the folder'}}}}}), (v) => v.working?.label === 'Listing the folder'],
+  ['a message\'s end', (h) => h.textEnds(), (v) => v.working !== null],
+  ['an older host\'s first frame', (h) => h.main().dispatchEvent(new MessageEvent('chat', {data: JSON.stringify({type: 'system', subtype: 'init'})})), (v) => v.working !== null],
+  ['an older host\'s tool', (h) => h.main().dispatchEvent(new MessageEvent('chat', {data: JSON.stringify({type: 'assistant', message: {content: [{type: 'tool_use', name: 'LS', id: 'x'}]}})})), (v) => v.working?.label === 'Listing files'],
+]) for (const known of ['working', null]) test(`a page opened mid-turn hears ${what} first${known ? '' : ', the bot\'s state not known yet'}, then a drop in which the turn ends: nothing of it stays up`, async (t) => {
+  const h = await harness(t);
+  if (known) h.fleet(known);
+  first(h);
+  assert.ok(up(h.view()), 'it is up');
+  h.drop();
+  h.fleet('idle');
+  h.reopen();
+  answer(h, 2, 'Done: three files.');
+  await pause(300);
+  const after = h.view();
+  assert.equal(after.working, null);
+  assert.equal(after.ask, null);
+  assert.deepEqual(h.replies(after), ['Done: three files.@2']);
+});
+
+test('the bot\'s state a little behind: a drop just as a turn starts does not end it', async (t) => {
+  const h = await harness(t);
+  h.fleet('working'); h.fleet('idle'); // an earlier turn
+  h.say('turn_started');
+  h.view();
+  h.drop();
+  h.reopen();
+  h.stored(userRow(2, 'And now?'));
+  const pass = clock(t, h);
+  h.fleet('working');
+  assert.notEqual(h.line(pass(5000)), null, 'the bot is thinking: the line stays');
+  h.fleet('idle');
+  answer(h, 3, 'Now this.');
+  assert.equal(says(pass(300)), 'Ada replied');
+});
+
+test('only the end of a turn is heard: its answer is asked for', async (t) => {
+  const h = await harness(t);
+  h.keep({seq: 2, role: 'assistant', source_markdown: 'Done: three files.', inserted_at: AT, metadata: {}});
+  h.say('turn_completed');
+  await pause(300);
+  assert.deepEqual(h.replies(h.view()), ['Done: three files.@2']);
+});
+
+test('a frame that is no part of the turn does not call the wait off', async (t) => {
+  const h = await harness(t);
+  turnThenDrop(h);
+  h.fleet('idle');
+  h.reopen();
+  h.say('minmacs_advisory', {native: {}});
+  h.say('control_completed', {native: {}});
+  answer(h, 2, 'Done: three files.');
+  await pause(300);
+  assert.equal(h.view().working, null);
+});
+
+test('the end of a turn heard from its middle: nobody says it replied before the stored answer is there', async (t) => {
+  const h = await harness(t);
+  saidThenDrop(h);
+  h.reopen();
+  h.say('text_delta', {native: {delta: 'the rest'}});
+  const pass = clock(t, h);
+  h.say('turn_completed');
+  h.fleet('idle');
+  const gone = pass(400);
+  assert.equal(gone.working, null);
+  assert.equal(says(gone), '');
+  answer(h, 2, 'Done: three files.');
+  assert.equal(says(pass(100)), 'Ada replied');
+});
+
+test('a question waiting through the drop stays, and one the bot no longer waits for goes', async (t) => {
+  const h = await harness(t);
+  h.fleet('working');
+  h.say('turn_started');
+  h.say('approval_requested', {approval_id: 'ap-1', native: {tool_name: 'Bash', input: {command: 'pwd'}}});
+  h.fleet('blocked');
+  h.drop();
+  await pause(50);
+  assert.equal(h.view().ask?.id, 'ap-1', 'it stays through the drop');
+  h.reopen();
+  await pause(300);
+  const back = h.view();
+  assert.equal(back.ask?.id, 'ap-1', 'and after it');
+  assert.notEqual(back.working, null);
+  h.drop();
+  h.fleet('idle');
+  assert.equal(h.view().ask, null, 'the bot is idle: there is nothing to answer');
+});
+
+test('a new turn begun during the drop: both answers land whole, once each, and the line goes with the second', async (t) => {
+  const h = await harness(t);
+  turnThenDrop(h);
+  h.fleet('idle');
+  h.fleet('working');
+  h.reopen();
+  answer(h, 2, 'The first.');
+  await pause(300);
+  assert.notEqual(h.line(h.view()), null, 'the second turn goes on');
+  h.say('text_delta', {native: {delta: 'nd.'}});
+  h.textEnds();
+  h.say('turn_completed');
+  answer(h, 4, 'The second.');
+  h.fleet('idle');
+  await pause(300);
+  const after = h.view();
+  assert.equal(after.working, null);
+  assert.deepEqual(h.replies(after), ['The first.@2', 'The second.@4']);
+});
+
+test('a page opened in the middle of an answer, then a drop in which it ends: the line goes and the answer is there', async (t) => {
+  const h = await harness(t);
+  h.fleet('working');
+  h.say('text_delta', {native: {delta: 'the rest'}});
+  h.view();
+  assert.equal(h.line(h.view()), 'Typing…');
+  h.drop();
+  h.fleet('idle');
+  h.reopen();
+  answer(h, 2, 'The start and the rest.');
+  await pause(300);
+  const after = h.view();
+  assert.equal(after.working, null);
+  assert.deepEqual(h.replies(after), ['The start and the rest.@2']);
+});
+
+test('the turn before it was heard live and is stored first: the line waits for this turn\'s own answer', async (t) => {
+  const h = await harness(t);
+  assert.deepEqual(nextTurnLive(h), ['Hello again.']);
+  h.say('turn_completed');
+  await pause(300);
+  turnThenDropAfter(h, ['Hello again.']);
+  h.fleet('idle');
+  h.reopen();
+  answer(h, 2, 'Hello again.');
+  h.stored({seq: 3, role: 'user', source_markdown: 'And now?', inserted_at: AT, metadata: {}});
+  await pause(300);
+  assert.equal(says(h.view()), 'Ada is working');
+  answer(h, 4, 'Now this.');
+  await pause(300);
+  const after = h.view();
+  assert.equal(after.working, null);
+  assert.deepEqual(h.replies(after), ['Hello again.@2', 'Now this.@4']);
 });
