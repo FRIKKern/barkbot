@@ -6,8 +6,8 @@
   760,
   2
  ],
- "cases": 92,
- "pass": 90,
+ "cases": 95,
+ "pass": 95,
  "results": [
   {
    "key": "aside:Bots",
@@ -134,19 +134,7 @@
    "pass": true
   },
   {
-   "key": "span:Helix 1.0x",
-   "pass": true
-  },
-  {
-   "key": "span:Language",
-   "pass": true
-  },
-  {
-   "key": "control:Language",
-   "pass": true
-  },
-  {
-   "key": "span:Auto-detect",
+   "key": "span:Helix",
    "pass": true
   },
   {
@@ -367,8 +355,7 @@
   },
   {
    "key": "box:page › svg#1",
-   "pass": false,
-   "why": "missing"
+   "pass": true
   },
   {
    "key": "box:page › div#3",
@@ -376,11 +363,34 @@
   },
   {
    "key": "box:page › img#1",
-   "pass": false,
-   "why": "missing"
+   "pass": true
+  },
+  {
+   "key": "gone:span:Language",
+   "pass": true
+  },
+  {
+   "key": "gone:control:Language",
+   "pass": true
+  },
+  {
+   "key": "gone:span:Auto-detect",
+   "pass": true
+  },
+  {
+   "key": "1.11.1:Gear",
+   "pass": true
+  },
+  {
+   "key": "1.11.1:Create a routine arrow",
+   "pass": true
+  },
+  {
+   "key": "1.11.1:Main bot dot",
+   "pass": true
   }
  ],
- "run": "2026-11-27T14:47:56.166Z",
+ "run": "2026-12-22T14:56:01.198Z",
  "inventory": {
   "id": "oracle-get-mobile",
   "controls": [
@@ -480,11 +490,6 @@
     "ours": true
    },
    {
-    "name": "Language",
-    "item": "N4",
-    "ours": true
-   },
-   {
     "name": "Close dialog",
     "item": "N5",
     "ours": true
@@ -497,6 +502,11 @@
    {
     "name": "Done",
     "item": "F8",
+    "ours": true
+   },
+   {
+    "name": "Gear",
+    "item": "F3",
     "ours": true
    }
   ],

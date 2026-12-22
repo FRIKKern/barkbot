@@ -155,6 +155,15 @@ export const shapes: Record<string, string> = {
 }
 // A bot's colour as drawn: the swatch's own, or undefined when it is not one of them.
 export const colourFill = (colour?: string) => colours.find(([c]) => c === colour)?.[1]
+/** The knob on that colour, Settings' switches and the Speed slider's thumb: undefined where their own light one (245)
+ *  reads 3:1 on it (WCAG 1.4.11), else a dark one. Black follows the theme, so it brings what is drawn on it. */
+export function knobOn(fill?: string): string | undefined {
+  if (!fill) return undefined
+  const rgb = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(fill)?.slice(1).map(Number)
+  if (!rgb) return 'var(--on-black)'
+  const light = (c: number[]) => c.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)).reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i], 0.05)
+  return light([245, 245, 245]) / light(rgb) >= 3 ? undefined : 'var(--eye)'
+}
 /** The style of what holds a face in that colour: its eyes are dark on every colour but Black. */
 export const eyeInk = (colour?: string): object | undefined => (colour === 'Black' ? {'--eye': 'var(--on-black)'} : undefined)
 

@@ -191,11 +191,14 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   const [paged, setPaged] = useState(false)
   const gearRef = useRef<HTMLButtonElement>(null)
   const pageShare = useRef<HTMLButtonElement>(null)
-  const closePage = useCallback(() => {
-    flushSync(() => setPaged(false))
+  const leavePage = useCallback(() => {
     gearRef.current?.focus({preventScroll: true})
     if (document.activeElement !== gearRef.current) pillRef.current?.focus({preventScroll: true})
   }, [])
+  const closePage = useCallback(() => {
+    flushSync(() => setPaged(false))
+    leavePage()
+  }, [leavePage])
   // Escape closes the details panel as a press on the pill does (Grok 1.0.3; parity/items/C1.json),
   // wherever the focus is. An Escape something already took (a menu, picker or dialog, the picture
   // viewer, the Library search, the Bot name field) or an input method's Escape closes nothing more.
@@ -377,7 +380,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
     notePick(id, fromDrawer && id !== active)
     if (fromDrawer) botsRef.current?.focus()
     // The open bot picked another way (⌘K) while its page had the focus, which went with it.
-    else if (paged && id === active && !document.activeElement?.closest('aside.rail')) (phone ? botsRef : gearRef).current?.focus()
+    else if (paged && id === active && !document.activeElement?.closest('aside.rail')) phone ? botsRef.current?.focus() : leavePage()
     setRailOpen(false)
     setPicked(id)
     onPickBot?.(id)

@@ -33,7 +33,7 @@ import {ConnectApps} from './ConnectApps'
 import {AvatarEditor, Settings, type LookLine, type PickLook} from './Views'
 import {GetMobile} from './GetMobile'
 import {Shortcuts} from './Shortcuts'
-import {colourFill} from './data'
+import {colourFill, knobOn} from './data'
 
 // `before`: what had focus before the trigger was pressed (a click on a button moves focus to it
 // first). A view opened from a menu's row gives focus back there on close: the keys trace's
@@ -336,9 +336,9 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
   // Accent reads Bot color: the open bot's colour draws Settings' on switches and the Speed fill
   // (--accent); a bot with no colour, as every gate scene's, keeps the blue the styles fall back to.
   const own = scene?.bots.find((b) => b.id === scene.active)?.colour
-  const accent = colourFill(own)
+  const accent = colourFill(own), knob = knobOn(accent)
   return (
-    <div ref={layer} className="overlay" data-overlay={shown.name} data-accent={accent && own} onKeyDown={onKeyDown} onFocus={onFocus} style={accent ? ({'--accent': accent} as CSSProperties) : undefined}>
+    <div ref={layer} className="overlay" data-overlay={shown.name} data-knob={knob && 'own'} onKeyDown={onKeyDown} onFocus={onFocus} style={accent ? ({'--accent': accent, '--knob': knob} as CSSProperties) : undefined}>
       {render({
         scene,
         // Bound to the overlay it was rendered for: a Create that lands after its dialog was closed

@@ -1,11 +1,11 @@
 // The New Bot dialog as Grok 1.11.1 lays it out, on the live page (with our First message in it), at 1040 x 760, on a phone
-// (390 x 844, 375 x 667, and 320 x 568, where the 12 dots go in two rows) and in a short window (390 x 480): 13 shapes in
-// 7 and 6, 12 colours in one row, nothing cut off sideways, every
-// target 24 px or more (WCAG 2.5.8). The labels Name and Avatar name what is under them. Tab goes on in the order seen, and in
+// (390 x 844, 375 x 667 and 320 x 568, also with 15 px of it taken by a scrollbar that always shows) and in a short window (390 x 480): 13 shapes in 7 and 6; 12 colours in one row, on
+// a phone in two of 6, 6 px or more between two dots, and Down goes to the dot under; the picked shape's ring inside its
+// own button, also the star's and the sparkle's, which reach furthest; nothing cut off sideways, every target 24 px or more (WCAG 2.5.8). The labels Name and Avatar name what is under them. Tab goes on in the order seen, and in
 // each window the field, First message and the two picked looks come into view as they are reached, Cancel and Create always are.
 // Control: the shapes and dots the dialog holds are all there, and Create is off until there is a name.
 const DIALOG = '.dialog.new-bot';
-const WINDOWS = [[1040, 760], [390, 844], [390, 480], [375, 667], [320, 568]];
+const WINDOWS = [[1040, 760], [390, 844], [390, 480], [375, 667], [320, 568], [305, 568]];
 const ORDER = ['Bot name', 'First message', 'shape', 'color', 'Cancel', 'Create'];
 
 export async function newBotLayout({ check, precondition, ev, open, base, until, wait, live, key, click, page, id, name }) {
@@ -22,6 +22,8 @@ export async function newBotLayout({ check, precondition, ev, open, base, until,
       small: targets.filter((t) => t.w < 24 || t.h < 24), cut: targets.filter((t) => t.l < box.left || t.r > box.right),
       field: [...field.labels].map((l) => l.textContent.trim()), group: [looks.getAttribute('role'), document.getElementById(looks.getAttribute('aria-labelledby'))?.textContent.trim()],
       off: d.querySelector('.pill.primary').disabled,
+      // The least room between two dots beside or under each other: from edge to edge, as they are drawn.
+      apart: (() => { const c = [...d.querySelectorAll('.swatch > span')].map((s) => { const r = s.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.width]; }); let least = Infinity; c.forEach(([x, y, w], i) => c.slice(i + 1).forEach(([a, b]) => { least = Math.min(least, Math.hypot(a - x, b - y) - w); })); return Math.round(least * 10) / 10; })(),
     };
   }, DIALOG);
   // What has the focus, and whether it is there to be seen: its middle is in the window with nothing over it.
@@ -41,21 +43,44 @@ export async function newBotLayout({ check, precondition, ev, open, base, until,
       await until(async () => !!(await look()), 5000, 'the New Bot dialog').catch(() => {});
       await wait(200);
       const l = await look();
+      // Each of the two that reach furthest, picked: how far its ring stands out of its button, 0 or less when inside.
+      l && (l.out = await ev(async (q) => {
+        const d = document.querySelector(q), was = d.querySelector('.shape-btn[aria-pressed=true]'), out = {};
+        for (const s of ['star', 'sparkle']) {
+          const b = d.querySelector(`[aria-label="${s} character shape"]`); b.click();
+          for (let i = 0; i < 50 && !b.querySelector('.shape-on'); i++) await new Promise((ok) => requestAnimationFrame(ok));
+          const r = b.getBoundingClientRect(), o = b.querySelector('.shape-on').getBoundingClientRect();
+          out[s] = Math.round(Math.max(r.left - o.left, o.right - r.right, r.top - o.top, o.bottom - r.bottom) * 100) / 100;
+        }
+        was.click(); return out;
+      }, DIALOG));
+      // Down from the first dot: the one under it where there are two rows, nowhere where there is one.
+      const down = async () => {
+        await ev((q) => { const b = document.querySelector(`${q} .swatch`); b.click(); b.focus(); }, DIALOG); await wait(50);
+        await key('ArrowDown'); await wait(50);
+        const to = await ev((q) => [...document.querySelectorAll(`${q} .swatch`)].indexOf(document.activeElement), DIALOG);
+        await ev((q) => document.querySelector(`${q} [aria-label="Blue character color"]`).click(), DIALOG); await wait(50);
+        return to;
+      };
+      if (l) l.down = await down();
       precondition(`New Bot is open at ${width} x ${height}`, l?.window.join() === `${width},${height}`, l);
-      // A press on the word Name goes to the field; then Tab, with a name so that Create can be reached.
-      const word = await ev((q) => { document.activeElement.blur(); const r = document.querySelector(`${q} label`).getBoundingClientRect(); return [r.left + 20, r.top + r.height / 2]; }, DIALOG);
+      // A press on the word Name goes to the field; then Tab, with a name so that Create can be reached. The dots reached
+      // above have scrolled a short window: the word is brought back first, or the press lands outside and closes the dialog.
+      const word = await ev((q) => { document.activeElement.blur(); const w = document.querySelector(`${q} label`); w.scrollIntoView({ block: 'center' }); const r = w.getBoundingClientRect(); return [r.left + 20, r.top + r.height / 2]; }, DIALOG);
       await click(...word);
       const walk = [await at()], foot = [await buttons()];
       await page.send('Input.insertText', { text: 'Pip' });
       for (let i = 1; i < ORDER.length; i++) { await key('Tab'); await wait(50); walk.push(await at()); foot.push(await buttons()); }
       seen[`${width} x ${height}`] = { ...l, walk, foot };
-      await ev((q) => { const f = document.querySelector(`${q} .new-bot-name`); f.focus(); f.select(); }, DIALOG);
+      await ev((q) => { const f = document.querySelector(`${q} .new-bot-name`); f?.focus(); f?.select(); }, DIALOG);
       await key('Backspace');
       await key('Escape');
       await until(async () => !(await look()), 3000, 'the dialog to close').catch(() => {});
     }
     const each = (f) => Object.values(seen).every(f);
-    check('New Bot: 13 shapes in rows of 7 and 6 and 12 colours in one row, at 1040 px, on a phone and in a short window; at 320 px in two', each((l) => l.shapes.join() === '7,6' && l.dots.join() === (l.window[0] === 320 ? '6,6' : '12')), seen);
+    check('New Bot: 13 shapes in rows of 7 and 6, and 12 colours in one row at 1040 px, in two of 6 on a phone, with 6 px or more between any two', each((l) => l.shapes.join() === '7,6' && l.dots.join() === (l.window[0] === 1040 ? '12' : '6,6') && l.apart >= 6), seen);
+    check('New Bot: the ring round a picked star or sparkle stays inside its button', each((l) => l.out.star <= 0.5 && l.out.sparkle <= 0.5), seen);
+    check('New Bot: Down from the first dot goes to the one under it on a phone, and stays where the dots are one row (control)', each((l) => l.down === (l.window[0] === 1040 ? 0 : 6)), seen);
     check('New Bot: it stays in the window, nothing in it is cut off sideways, and every target is 24 px or more', each((l) => l.inWindow && l.sideways <= 0 && !l.cut.length && !l.small.length), seen);
     check('New Bot: the label Name is the field\'s and Avatar the looks\', and Create is off until there is a name', each((l) => l.field.join() === 'Name' && l.group.join() === 'group,Avatar' && l.off), seen);
     check('New Bot: a press on Name and then Tab goes field, First message, picked shape, picked colour, Cancel, Create, each in view as it is reached', each((l) => l.walk.map((w) => w.name).join() === ORDER.join() && l.walk.every((w) => w.in && w.seen) && l.walk[2].picked === 'true' && l.walk[3].picked === 'true'), seen);
