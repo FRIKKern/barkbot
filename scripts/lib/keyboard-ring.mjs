@@ -57,14 +57,18 @@ export function keyboard({ ev, page, wait }) {
     for (let p = t; p; p = p.parentElement) shown *= +getComputedStyle(p).opacity;
     const drawn = nums(cs.outlineColor).slice(0, 3).map((v, i) => v * shown + ground[i] * (1 - shown));
     const [hi, lo] = [lum(drawn), lum(ground)].sort((a, b) => b - a);
-    return { again, name: (e.getAttribute('aria-label') || e.textContent.trim()).slice(0, 40), cls: e.className, field: e.matches('input:not([type=range]), textarea, [contenteditable]'), edge: e.matches('[role=separator]') ? getComputedStyle(e, '::after').backgroundColor : null,
+    // Any other outline drawn at the same time: a second ring.
+    const also = [...document.querySelectorAll('*')].filter((x) => { if (x === t) return false; const o = getComputedStyle(x); return o.outlineStyle !== 'none' && parseFloat(o.outlineWidth) > 0 && x.checkVisibility({ opacityProperty: true, visibilityProperty: true }); }).map((x) => `${x.tagName.toLowerCase()} ${x.className}`);
+    return { again, also, name: (e.getAttribute('aria-label') || e.textContent.trim()).slice(0, 40), cls: e.className, field: e.matches('input:not([type=range]), textarea, [contenteditable]'), edge: e.matches('[role=separator]') ? getComputedStyle(e, '::after').backgroundColor : null,
       ring: `${cs.outlineStyle} ${cs.outlineWidth} ${cs.outlineColor}`, offset, cut, on: t.className, shadow: cs.boxShadow, reads: Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100 };
   });
   const walk = async (most = 60) => { const all = []; await ev(() => { window.__stops = new Set(); }); for (let i = 0; i < most; i++) { await tab(); await settled(); const s = await stop(); if (!s || s.again) break; all.push(s); } return all; };
-  return { press, tab, settled, stop, walk };
+  // What a key could reach in the window and the last walk did not: a walk cut short, or a control Tab passes by.
+  const missed = () => ev(() => [...document.querySelectorAll('*')].filter((e) => e.tabIndex >= 0 && !e.disabled && !e.closest('[inert]') && e.checkVisibility({ visibilityProperty: true }) && e.getClientRects().length && !window.__stops.has(e)).map((e) => e.getAttribute('aria-label') || e.className || e.tagName));
+  return { press, tab, settled, stop, walk, missed };
 }
-// The stops that do not draw one whole ring in that blue, at 3:1 or more. Fields and a focused message have their own look.
-const wrong = (all, colour) => all.filter((s) => !s.field && !/(^| )turn( |$)/.test(s.cls) && (s.edge !== null ? s.edge !== colour : s.ring !== `solid 2px ${colour}` || s.cut || s.reads < 3));
+// The stops that do not draw one whole ring in that blue, at 3:1 or more, or draw a second one. Fields and a focused message have their own look.
+export const wrong = (all, colour) => all.filter((s) => !s.field && !/(^| )turn( |$)/.test(s.cls) && (s.also.length > 0 || (s.edge !== null ? s.edge !== colour : s.ring !== `solid 2px ${colour}` || !!s.cut || s.reads < 3)));
 
 // The page as the next rule expects it: no overlay, no focus, the pointer off the controls, no emulated media, and
 // the two storages as they were.
@@ -88,7 +92,7 @@ export async function keyboardRing(tools) {
 }
 
 async function drive({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }) {
-  const { press, tab, settled, stop, walk } = keyboard({ ev, page, wait });
+  const { press, tab, settled, stop, walk, missed } = keyboard({ ev, page, wait });
   const move = async (x, y) => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await wait(200); await settled(); };
   const away = () => move(520, 380);
   // The motion with none asked to be reduced, as recorded: the hosted macOS runner reports reduce (panel-curve.mjs).
@@ -106,8 +110,8 @@ async function drive({ check, precondition, ev, open, base, click, wait, until, 
 
   // The keyboard: Tab from the top through the whole window, and what each stop draws.
   const offsets = (all) => Object.fromEntries([['rail', '.rail-tile'], ['pill', 'bot-pill'], ['share', 'share'], ['close', 'close'], ['voice', 'round-send'], ['newbot', 'rail-icon']].map(([k, c]) => [k, all.find((s) => ` ${s.cls} `.includes(` ${c.replace('.', '')} `))?.offset ?? null]));
-  const dark = await walk(), at = offsets(dark);
-  check('Tab through the window: every control it reaches draws one solid 2 px blue ring, whole, and the panel edge a blue line', dark.length >= 15 && !wrong(dark, BLUE).length, { stops: dark.length, wrong: wrong(dark, BLUE) });
+  const dark = await walk(), left = await missed(), at = offsets(dark);
+  check('Tab through the window: every control it reaches draws one solid 2 px blue ring, whole, and the panel edge a blue line', dark.length >= 15 && !left.length && !wrong(dark, BLUE).length, { stops: dark.length, missed: left, wrong: wrong(dark, BLUE) });
   check('the ring sits 1 outside the pill, Share, Close, New Bot and the voice button, and on the edge of a rail tile', ['pill', 'share', 'close', 'voice', 'newbot'].every((k) => at[k] === 1) && at.rail === -2, at);
   await scene();
   await click(...(await centre('.bot-pill')));
