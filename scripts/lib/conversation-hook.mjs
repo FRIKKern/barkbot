@@ -6,7 +6,7 @@ import {registerHooks, stripTypeScriptTypes} from 'node:module';
 
 // Stand-in React with hook slots that keep their values, memos and effects across renders, so the hook
 // runs as a mounted component: an effect runs after its render when its deps changed, its cleanup first.
-const REACT = `
+export const REACT = `
   let slots = []
   let index = 0, effects = []
   const same = (a, b) => !!a && !!b && a.length === b.length && a.every((x, i) => Object.is(x, b[i]))
@@ -14,11 +14,15 @@ const REACT = `
   export function render(f) { index = 0; effects = []; const out = f(); for (const run of effects) run(); return out }
   export function useState(initial) {
     const i = index++
-    if (!(i in slots)) { const box = {value: initial}; box.set = (v) => { box.value = typeof v === 'function' ? v(box.value) : v }; slots[i] = box }
+    if (!(i in slots)) { const box = {value: typeof initial === 'function' ? initial() : initial}; box.set = (v) => { box.value = typeof v === 'function' ? v(box.value) : v }; slots[i] = box }
     return [slots[i].value, slots[i].set]
   }
   export function useRef(v) { const i = index++; if (!(i in slots)) slots[i] = {current: v}; return slots[i] }
   export function useCallback(f, deps) { const i = index++; if (!(i in slots) || !same(slots[i].deps, deps)) slots[i] = {f, deps}; return slots[i].f }
+  export function useMemo(f, deps) { const i = index++; if (!(i in slots) || !same(slots[i].deps, deps)) slots[i] = {value: f(), deps}; return slots[i].value }
+  export function useSyncExternalStore(_, read) { return read() }
+  export const createContext = (value) => ({value, Provider: 'provider'}), useContext = (c) => c?.value, memo = (f) => f
+  export function useLayoutEffect(f, deps) { useEffect(f, deps) }
   export function useEffect(f, deps) {
     const i = index++
     const was = slots[i]
