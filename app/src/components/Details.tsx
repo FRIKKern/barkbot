@@ -174,7 +174,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   const body = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const b = body.current
-    if (b) b.scrollTop = Math.min(b.scrollTop, (b.firstElementChild as HTMLElement).offsetHeight)
+    if (b) b.scrollTop = Math.min(b.scrollTop, b.querySelector<HTMLElement>('.who')?.offsetHeight ?? 0)
   }, [library])
   const [routineNoted, setRoutineNoted] = useState(false)
   const tabKey = (e: KeyboardEvent<HTMLDivElement>) => {

@@ -33,12 +33,15 @@ function Item({icon, label, trail, onPick, popup, rowRef, onKeyDown, note}: {ico
   return (
     <>
       {row}
-      <p className="menu-note" role="status" aria-live="polite">
+      <p ref={inView} className="menu-note" role="status" aria-live="polite">
         {note}
       </p>
     </>
   )
 }
+
+// A note that opens under the menu's last row, in a window so low that the rows scroll, comes into view.
+const inView = (note: HTMLElement | null) => note?.scrollIntoView({block: 'nearest'})
 
 const chevron = <Icon d="M6 4l4 4-4 4" />
 

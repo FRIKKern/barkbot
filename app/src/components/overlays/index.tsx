@@ -79,9 +79,9 @@ const overlays: Record<string, Render> = {
   'get-mobile': ({close, scene}) => <GetMobile onClose={close} address={scene?.address} />,
   shortcuts: ({close, scene}) => <Shortcuts onClose={close} sendWithCmd={scene?.prefs?.sendWithCmdEnter} />,
   // The open bot's own looks (scene.bots, with Shell's picks in them); a gate scene's bots have none.
-  'edit-avatar': ({scene, look}) => {
+  'edit-avatar': ({scene, look, away}) => {
     const bot = scene?.bots.find((b) => b.id === scene.active)
-    return <AvatarEditor shape={bot?.shape} colour={bot?.colour} onPick={look?.pick} note={look?.note} />
+    return <AvatarEditor shape={bot?.shape} colour={bot?.colour} onPick={look?.pick} note={look?.note} onGone={away} />
   },
   settings: ({scene, close, go}) => <Settings seen={scene?.seen} computerName={scene?.computerName} computer={scene?.computer} online={scene?.online} bots={scene?.bots} prefs={scene?.prefs} onPref={scene?.onPref} onClose={close} onApps={() => go('connect-apps')} />,
   // Permissions' Open apps: Settings gives way to Connect apps (go), whose close gives focus back to
@@ -161,6 +161,8 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
         // A key press (detail 0) moves no focus: what had it is what had it before.
         const was = (e.detail === 0 ? had : prior.current) as HTMLElement | null
         next.before = was && was !== document.body && was.isConnected ? was : null
+        // Pressed by a key, it may be scrolled out of sight (a wheel closed its window, `away`): into view first.
+        if (e.detail === 0) next.trigger?.scrollIntoView({block: 'nearest'})
       }
       prior.current = null
       setOpen((cur) => {

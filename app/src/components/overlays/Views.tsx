@@ -3,6 +3,7 @@
 // panel with one line saying the source is not in BarkBot yet (0005).
 // Connect apps and Settings have their own files (ConnectApps.tsx, Settings.tsx); Settings is
 // re-exported here.
+import {useBeside} from './beside'
 import {useId, useState} from 'react'
 import {CharacterLooks} from './NewBotDialog'
 import {colours, shapes} from './data'
@@ -24,7 +25,14 @@ import type {LookChange} from '../../chat/look-again'
 const TABS = ['Bot', 'Generate', 'Upload']
 export type PickLook = (step: LookChange[]) => void
 export type LookLine = {text: string; trying: boolean; again: () => void}
-export function AvatarEditor({shape, colour, onPick, note}: {shape?: string; colour?: string; onPick?: PickLook; note?: LookLine | null}) {
+export function AvatarEditor({shape, colour, onPick, note, onGone}: {shape?: string; colour?: string; onPick?: PickLook; note?: LookLine | null; onGone?: () => void}) {
+  // 6 under the avatar, as captured; up as far as it needs in a low window. It goes with the avatar as the panel scrolls
+  // and is done with it, as the Voice window: no recording shows what the oracle does then.
+  const root = useBeside<HTMLDivElement>('.who-face', (at, el) => {
+    const body = el.querySelector('.avatar-body')
+    const tall = body ? el.offsetHeight - body.clientHeight + body.scrollHeight : el.offsetHeight
+    el.style.setProperty('--at', `${Math.max(8, Math.min(at.bottom + 6, innerHeight - 8 - tall))}px`)
+  }, onGone)
   const [tab, setTab] = useState('Bot')
   const ids = useId()
   const shown = {shape: shape || NO_LOOK, colour: colour || NO_LOOK}
@@ -45,7 +53,7 @@ export function AvatarEditor({shape, colour, onPick, note}: {shape?: string; col
     if (back.length) onPick?.(back)
   }
   return (
-    <div role="dialog" aria-label="Avatar editor" className="pop avatar-editor" onKeyDown={(e) => {
+    <div ref={root} role="dialog" aria-label="Avatar editor" className="pop avatar-editor" onKeyDown={(e) => {
         if (e.metaKey && !e.shiftKey && e.key.toLowerCase() === 'z' && undo.length) {
           e.preventDefault()
           back()
