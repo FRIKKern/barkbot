@@ -99,7 +99,7 @@ export async function lowWindow({ check, precondition, ev, open, base, until, wa
   } finally {
     await theme('dark');
     await ev(() => document.activeElement?.blur?.());
-    await size(1042, 760);
+    await page.send('Emulation.clearDeviceMetricsOverride');
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 520, y: 380 });
     stub.rows = [];
   }
