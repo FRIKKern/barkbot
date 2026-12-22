@@ -172,7 +172,16 @@ export async function anew(botId: string, held: Held, line: string): Promise<Out
 /** The bot's box holds `id` now. A message this page had in it and that is no longer it is only the draft's, once that is kept. */
 export function changed(botId: string, id: string, kept: Promise<boolean>) {
   const gone = [...here.values()].filter(({out: o}) => o.botId === botId && o.state === 'box' && !o.apart && o.id !== id).map(({out}) => out)
-  if (gone.length) void kept.then((ok) => ok && gone.forEach((o) => { if (here.get(o.id)?.out === o && o.state === 'box') here.delete(o.id); if (storedOne(o)?.page === thisPage() && storedOne(o)?.state === 'box') erase(o) }))
+  if (gone.length) void kept.then(async (ok) => {
+    if (!ok) return
+    const open = await pagesOpen()
+    for (const o of gone) {
+      if (here.get(o.id)?.out === o && o.state === 'box') here.delete(o.id)
+      const now = storedOne(o)
+      // In the box of another open tab it is that tab's still.
+      if (now?.state === 'box' && (now.page === thisPage() || !open(now))) erase(now)
+    }
+  })
 }
 /** Another tab has this one now: it is not this page's to show. */
 export const letGo = (id: string) => { if (here.get(id) && here.get(id)!.out.state !== 'going') here.delete(id) }

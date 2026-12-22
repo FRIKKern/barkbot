@@ -46,7 +46,9 @@ export async function keepWordsSame(rule) {
     const two = await connect((await chromeJson('list')).find((x) => x.id === targetId));
     const look = () => two.evaluate(() => ({ header: document.querySelector('.convo-head [role=heading]')?.textContent.trim() ?? null, prompt: document.querySelector('.prompt')?.innerText.trim() ?? null, line: document.querySelector('.composer-refused')?.textContent ?? null, srcs: [...document.querySelectorAll('.composer-attachments img')].map((x) => x.src) })).catch(() => ({ srcs: [] }));
     const is = async (want, ms = 8000) => { await until(async () => want(await look()), ms, 'tab two').catch(() => {}); return look(); };
-    try { await is((s) => s.header === first.name, 20000); await wait(800); return await f(two, look, is); } finally { await browser.send('Target.closeTarget', { targetId }).catch(() => {}); two.close(); browser.close(); }
+    // Its name stands there before the page is live: a file picked then is heard by nobody.
+    const live = () => two.evaluate(() => { const a = document.querySelector('.app'); return document.readyState === 'complete' && !!a && Object.keys(a).some((k) => k.startsWith('__reactFiber$')); }).catch(() => false);
+    try { await until(live, 30000, 'tab two live').catch(() => {}); await is((s) => s.header === first.name, 20000); await wait(800); return await f(two, look, is); } finally { await browser.send('Target.closeTarget', { targetId }).catch(() => {}); two.close(); browser.close(); }
   };
 
   try {

@@ -8,6 +8,7 @@ import {keepWords, readWords} from './drafts'
 import {before, hashOf, noted, taken} from './sent-notes'
 import {keepWaiting, readWaiting} from './waiting-kept'
 
+const STUCK_MS = 2000
 const idKey = (botId: string) => `barkbot.draftid.${botId}`
 const now = new Map<string, Draft>()
 const found = new Map<string, Draft>() // what `load` put in `now`: the store has it already
@@ -108,35 +109,36 @@ export const load = (botId: string, session: string | null, start: Draft | undef
   found.delete(botId)
   if (known) found.set(botId, start)
   else read.delete(botId), wrote.delete(botId)
-  return outbox.alone(`draft.${botId}`, async () => {
+  // Answered as soon as it is read: a store that is slow to write keeps nobody from their words.
+  return new Promise((show, no) => outbox.alone(`draft.${botId}`, async () => {
     let draft: Draft = known ? outbox.EMPTY : await stored(botId)
-    const went = !!draft.id && taken(draft.id)
+    const went = !!draft.id && taken(draft.id), said = draft.line
     if (went) draft = outbox.EMPTY
     // It may have gone, and what was known of it is lost (a full store), or an earlier BarkBot sent it.
     else if (draft.id && !draft.line && (noted(draft.id) || before(session, draft.text))) draft = {...draft, line: lines.beside(lines.maybe)}
     const left = await outbox.left(botId, session, lines, draft.id, start?.id)
     const {merged, ...all} = outbox.join(left, draft, lines.beside)
-    if (!open()) return null
+    if (!open()) return show(null)
     const any = has(all)
     if (known) {
       // Beside what the box has: the box tells what it all became, and only then are the messages let go.
       for (const l of left) outbox.box(l.out, l.line)
-      return any ? all : null
+      return show(any ? all : null)
     }
-    if (any || went) {
-      const typed = now.get(botId)
-      now.set(botId, all)
-      found.set(botId, all)
-      const kept = write(botId, lines)
-      const same = left.find((l) => l.out.id === all.id)
-      if (same && outbox.isMine(same.out)) outbox.box(same.out, all.line ?? same.line)
-      for (const o of merged) if (outbox.isMine(o)) outbox.box(o, o.line ?? '')
-      outbox.changed(botId, all.id, kept)
-      await kept
-      if (!any && typed && now.get(botId) === all) now.set(botId, typed)
-    }
-    return any ? all : null
-  })
+    const typed = now.get(botId)
+    if (any) now.set(botId, all), found.set(botId, all)
+    const same = left.find((l) => l.out.id === all.id)
+    if (same && outbox.isMine(same.out)) outbox.box(same.out, all.line ?? same.line)
+    for (const o of merged) if (outbox.isMine(o)) outbox.box(o, o.line ?? '')
+    // Read as it was kept: there is nothing to write.
+    if (!went && all.id === draft.id && all.line === said) return show(any ? all : null)
+    if (!any) now.set(botId, typed ?? outbox.EMPTY)
+    const kept = write(botId, lines)
+    outbox.changed(botId, all.id, kept)
+    show(any ? all : null)
+    // The next tab reads it whole, but does not wait for a store that is stuck.
+    await Promise.race([kept, new Promise((r) => setTimeout(r, STUCK_MS))])
+  }).catch(no))
 }
 /** The box has what `load` found: from here what it holds is what is kept, also what was typed before that. */
 export function placed(botId: string, lines: Lines) {

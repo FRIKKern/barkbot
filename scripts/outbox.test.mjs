@@ -11,7 +11,7 @@ const KEPT = `const s = globalThis.__store, some = (w) => w && (w.pictures.lengt
 const put = (k, w) => { if (s.fails) return false; some(w) ? s.all.set(k, w) : s.all.delete(k); return true }
 const none = {pictures: [], files: []}, not = (w, ids, keep) => ({pictures: w.pictures.filter((x) => ids.has(x.id) === keep), files: w.files.filter((x) => ids.has(x.id) === keep)})
 export const readWaiting = async (id) => s.all.get(id) ?? null, readOut = async (id) => s.all.get('out:' + id) ?? null, forgetOut = async (id) => put('out:' + id, none)
-export const keepWaiting = async (id, pictures, files, mine) => { const w = not(s.all.get(id) ?? none, mine, false); return put(id, {pictures: [...pictures, ...w.pictures], files: [...files, ...w.files]}) }
+export const keepWaiting = async (id, pictures, files, mine) => { if (s.stuck) await new Promise(() => {}); const w = not(s.all.get(id) ?? none, mine, false); return put(id, {pictures: [...pictures, ...w.pictures], files: [...files, ...w.files]}) }
 export const moveOut = async (bot, id, pictures, files) => put('out:' + id, {pictures, files}) && put(bot, not(s.all.get(bot) ?? none, new Set([...pictures, ...files].map((x) => x.id)), false))`;
 registerHooks({ resolve(name, context, next) {
   if (name === './waiting-kept') return next('data:text/javascript,' + encodeURIComponent(KEPT), context);
@@ -50,7 +50,7 @@ const page = async (open = false) => {
   return p;
 };
 const tick = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
-const fresh = () => { store.all.clear(); store.fails = false; locks.clear(); for (const k of Object.keys(localStorage)) delete localStorage[k]; };
+const fresh = () => { store.all.clear(); store.fails = false; store.stuck = false; locks.clear(); queues.clear(); for (const k of Object.keys(localStorage)) delete localStorage[k]; };
 const ADA = 'ada', S = 'session', MAYBE = 'It may have been sent, but again is safe.', LOOK = 'It may have been sent: look first.';
 const LINES = { maybe: MAYBE, beside: (l) => l.replace(MAYBE, LOOK) };
 const pic = (id) => ({ id, name: 'image.png', data: `data-${id}` }), NOTE = { id: 'note', name: 'note.txt', size: '7B', data: 'bm90ZQ==' };
@@ -243,4 +243,50 @@ test('one that failed on Barkpark\'s own 5xx, tried again, and the page gone: th
   o.look = true; await a.back(o, h, LOOK);
   await a.send({ ...h, id: o.id });
   assert.equal((await (await page()).start()).line, LOOK);
+});
+
+test('what a bot\'s box had kept is shown as soon as it is read, also when the store is slow to write', async () => {
+  for (const joined of [false, true]) {
+    fresh();
+    const a = await page(); await a.start();
+    if (joined) await a.send(await a.type(held('sent')));
+    await a.type(held('', [pic('p')]));
+    store.stuck = true;
+    const shown = await Promise.race([(await page()).start(), tick().then(tick).then(() => null)]);
+    assert.equal(shown && what(shown), joined ? 'sent|p|' : '|p|');
+  }
+});
+
+test('a store stuck in one tab keeps the next one waiting two seconds at most', async (t) => {
+  fresh();
+  const a = await page(); await a.start(); await a.send(await a.type(held('sent')));
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  store.stuck = true;
+  assert.equal(what(await (await page()).start()), 'sent||');
+  store.stuck = false;
+  const next = (await page(true)).start();
+  await tick();
+  t.mock.timers.tick(2000);
+  assert.equal(what(await next), 'sent||');
+});
+
+test('a message two tabs held, and the tab it failed in closed: taken out of the box in the other, it does not come back', async () => {
+  fresh();
+  const a = await page(); await a.start();
+  const h = await a.type(held('no more')), o = await a.send(h, false);
+  await a.back(o, h, 'not sent');
+  const b = await page(true); await b.start();
+  locks.delete([...locks][0]); // the first tab is closed
+  await b.type({ ...held(''), id: '' });
+  assert.equal(what(await (await page()).start()), '||');
+});
+
+test('and while that tab is open, what stands in its box is kept', async () => {
+  fresh();
+  const a = await page(); await a.start();
+  const h = await a.type(held('still mine')), o = await a.send(h, false);
+  await a.back(o, h, 'not sent');
+  const b = await page(true); await b.start();
+  await b.type({ ...held(''), id: '' });
+  assert.equal(what(await (await page()).start()), 'still mine||');
 });
