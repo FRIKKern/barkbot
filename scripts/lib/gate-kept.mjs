@@ -10,6 +10,8 @@
 //
 // The measure is Grok Bot 1.11.1 where it was recorded (grok-1.11.1.mjs). Settings, the account menu, Connect apps and
 // the picture viewer were not, so there it is 1.3.0; the six states that send something are 1.2.3's.
+import { readFileSync } from 'node:fs';
+
 const SENT = ['ask-choice', 'choice-answered', 'file-sent', 'file-waiting', 'pictures-sent', 'pictures-waiting'];
 const FONT = 'the font is ours (decision 0013): the same words, 2 to 4 pt wider. A spacing fitted to one captured time would miss the next one';
 const SWITCH = 'an off switch must be seen, and seen as a switch: the real 4% reads 1.1:1 on the card, 35% is the least that reads 3:1 (settings.css, WCAG 1.4.11)';
@@ -63,20 +65,28 @@ const lineOf = (id, key, kept = KEPT) => kept.find((k) => k.check === key && k.s
 /** Why a state's ✗ stands, for its line in the log; null with no reason. */
 export const reason = (id, c, kept = KEPT) => { const k = lineOf(id, c.key, kept); return k && sameOff(k.off, c.why) ? `${k.kind}: ${k.why}` : null; };
 
-/** What is wrong with the list for the states measured, [{ id, results: [{ key, pass, why }] }]: [] when each ✗ has its reason. */
+const HERE = 'scripts/lib/gate-kept.mjs';
+// Where each line of the list stands in this file: they are written one to a line, in order.
+const lines = readFileSync(new URL(import.meta.url), 'utf8').split('\n').flatMap((l, i) => (/^  \{ states: /.test(l) ? [i + 1] : []));
+const at = (k, kept) => (kept === KEPT ? `${HERE}:${lines[KEPT.indexOf(k)]}` : HERE);
+const quote = (s) => (s.includes("'") ? JSON.stringify(s) : `'${s}'`);
+const without = (k, name) => (k.states.length === 1 ? 'take the line out' : `take '${name}' out of its states`);
+
+/** What is wrong with the list for the states measured, [{ id, results: [{ key, pass, why }] }], and what to do about it:
+ *  the file and the line, what to take out or what to write. [] when each ✗ has its reason. */
 export function keptProblems(states, kept = KEPT) {
   const out = [];
   for (const s of states) for (const c of s.results) {
+    const name = s.id.replace(/^oracle-/, ''), k = lineOf(s.id, c.key, kept);
     const twins = c.pass ? 0 : s.results.filter((x) => !x.pass && x.key === c.key).length;
-    if (twins > 1) out.push(`${s.id} ${c.key}: ${twins} ✗ under one name, and one line cannot explain two`);
-    const k = lineOf(s.id, c.key, kept);
-    if (c.pass && k) out.push(`${s.id} ${c.key}: passes now, take its line out`);
-    else if (!c.pass && !k) out.push(`${s.id} ${c.key}: ${c.why}: no reason for it`);
-    else if (!c.pass && !sameOff(k.off, c.why)) out.push(`${s.id} ${c.key}: says "${c.why}", its line says "${k.off}": another difference than the one explained`);
+    if (twins > 1) out.push(`${s.id} ${c.key}: ${twins} ✗ under one name, and one line cannot explain two. Give each its own name in the check`);
+    if (c.pass && k) out.push(`${s.id} ${c.key}: passes now. ${at(k, kept)}: ${without(k, name)}`);
+    else if (!c.pass && !k) out.push(`${s.id} ${c.key}: "${c.why}" has no reason. Mend it, or add to KEPT in ${HERE}:\n      { states: ['${name}'], check: ${quote(c.key)}, kind: '${KINDS.join("' or '")}', off: ${quote(c.why)}, why: '…' },`);
+    else if (!c.pass && !sameOff(k.off, c.why)) out.push(`${s.id} ${c.key}: says "${c.why}", its line says "${k.off}". Mend it, or, if the reason is true of this too, ${at(k, kept)}: ${k.states.length === 1 ? '' : `${without(k, name)} and give it a line of its own with `}off: ${quote(c.why)}`);
   }
   for (const k of kept) for (const name of k.states) {
     const s = states.find((x) => x.id === `oracle-${name}`);
-    if (s && !s.results.some((c) => c.key === k.check)) out.push(`${s.id} ${k.check}: no longer checked, so its line explains nothing`);
+    if (s && !s.results.some((c) => c.key === k.check)) out.push(`${s.id} ${k.check}: no longer checked, so its line explains nothing. ${at(k, kept)}: ${without(k, name)}`);
   }
   return out;
 }

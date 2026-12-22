@@ -1,7 +1,7 @@
 // Gate A's list of reasons (scripts/lib/gate-kept.mjs), with no browser: the recorded runs in parity/gate-a against it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { KEPT, KINDS, keptProblems, reason, sameOff } from './lib/gate-kept.mjs';
 import { path, readJSON } from './lib/data.mjs';
 
@@ -28,11 +28,24 @@ test('each line names captured states, one kind and a reason; no ✗ is explaine
 });
 
 test('a ✗ with no line fails, and so does a line whose check passes or is gone', () => {
-  assert.match(keptProblems(one('span:B', 'missing'), [line]).join(), /span:B: missing: no reason/);
+  assert.match(keptProblems(one('span:B', 'missing'), [line]).join(), /span:B: "missing" has no reason/);
   assert.match(keptProblems(one('span:A'), [line]).join(), /passes now/);
   assert.match(keptProblems(one('span:B'), [line]).join(), /no longer checked/);
   assert.deepEqual(keptProblems(one('span:A', 'box off by 0,0,12.3,0'), [line]), []);
   assert.deepEqual(keptProblems(one('span:A', 'missing', 'oracle-y'), []).length, 1); // a state run alone is judged alone
+});
+
+test('a failure names the line in the file and says what to do with it', () => {
+  const source = readFileSync(path('scripts', 'lib', 'gate-kept.mjs'), 'utf8').split('\n');
+  const told = (id, key, why) => keptProblems(one(key, why, id)).find((p) => p.startsWith(`${id} ${key}:`));
+  for (const k of KEPT) {
+    const said = told(`oracle-${k.states[0]}`, k.check), n = Number(/gate-kept\.mjs:(\d+): /.exec(said)?.[1]);
+    assert.ok(source[n - 1].startsWith('  { states: ') && [`check: '${k.check}'`, `check: "${k.check}"`].some((c) => source[n - 1].includes(c)), said);
+    assert.match(said, k.states.length === 1 ? /take the line out$/ : new RegExp(`take '${k.states[0]}' out of its states$`));
+  }
+  assert.match(told('oracle-settings', 'control:Send with ⌘↵', 'missing'), /gate-kept\.mjs:\d+: off: 'missing'$/);
+  assert.match(told('oracle-file-sent', 'time', 'missing'), /take 'file-sent' out of its states and give it a line of its own with off: 'missing'$/);
+  assert.match(told('oracle-library', 'span:New', 'missing'), /add to KEPT in .*\n\s+\{ states: \['library'\], check: 'span:New', .* off: 'missing', why: '…' \},$/);
 });
 
 test('one line explains one ✗, not two under the same name', () => {
@@ -49,7 +62,7 @@ test('a reason holds for its own difference only: 1 pt of place, and nothing of 
   assert.equal(sameOff(both, both.replace('12.3', '13')), true); // room for the place
   assert.equal(sameOff(both, both.replace('0.35', '0.3')), false); // and none for the colour beside it
   assert.equal(sameOff('x off by -2.1; width off by 4.1', 'x off by -2.4; width off by 4.7'), true);
-  assert.match(keptProblems(one('span:A', 'box off by 0,0,20,0'), [line]).join(), /another difference/);
+  assert.match(keptProblems(one('span:A', 'box off by 0,0,20,0'), [line]).join(), /its line says/);
   assert.equal(reason('oracle-x', { key: 'span:A', why: 'box off by 0,0,20,0' }, [line]), null);
   assert.equal(reason('oracle-x', { key: 'span:A', why: 'box off by 0,0,12.3,0' }, [line]), 'on purpose: a reason long enough to read');
 });
