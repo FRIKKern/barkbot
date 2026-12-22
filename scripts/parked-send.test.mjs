@@ -180,18 +180,19 @@ test('a send answered before the box is drawn again: what comes back is the same
   assert.deepEqual(v.all.find((x) => x.props?.onRemovePicture)?.props.pictures.map((x) => x.id), ['kept', 'p']);
 });
 
-/** The message box with a stand-in for its editor: paragraphs, and where the focus is. */
+/** The message box with a stand-in for its editor: its blocks, read as innerText reads them (a blank line around every p,
+ *  as HTML says), and where the focus is. */
 async function editor(t, start = {}) {
   let n = 0;
   const p = await pages(t, {newId: () => `n${++n}`, sentList: () => []});
   const mod = await p.mount('components/Composer.tsx');
-  class Line { constructor() { this.text = ''; } append(...all) { for (const x of all) this.text += typeof x === 'string' ? x : '\n'; } after(x) { const all = el.children; all.splice(all.indexOf(this) + 1, 0, x); } }
-  document.createElement = () => new Line();
+  class Line { constructor(tag) { this.tag = tag; this.text = ''; } append(...all) { for (const x of all) this.text += typeof x === 'string' ? x : '\n'; } after(x) { const all = el.children; all.splice(all.indexOf(this) + 1, 0, x); } }
+  document.createElement = (tag) => new Line(tag);
   document.hasFocus = () => true;
   document.activeElement = document.body = {};
   window.matchMedia = () => ({matches: false});
   const el = Object.assign(new EventTarget(), {children: [], prepend(...x) { this.children.unshift(...x); }, replaceChildren(...x) { this.children = x; }, focus() { document.activeElement = el; }});
-  Object.defineProperty(el, 'innerText', {get: () => el.children.map((x) => x.text).join('\n')});
+  Object.defineProperty(el, 'innerText', {get: () => el.children.map((x, i) => (i ? (x.tag === 'p' || el.children[i - 1].tag === 'p' ? '\n\n' : '\n') : '') + x.text).join('')});
   let box, v = mod.draw({placeholder: '', onSend: async () => null, onBox: (b) => (box ??= b), beside: (l) => l, start, historyKey: 'ada'});
   v.all.find((x) => x.props?.className === 'prompt').props.ref.current = el;
   const draw = (more) => { mod.draw(more); v = mod.draw(); };
@@ -279,4 +280,12 @@ test('a message that comes back before the box is drawn again, and is then chang
   prompt().onInput({currentTarget: el});
   v = box.draw(); v = box.draw();
   assert.deepEqual([holds.at(-1).text, holds.at(-1).pictures.length, holds.at(-1).id === 'the-message', holds.at(-1).line], ['and more', 1, false, 'beside: Not sent.']);
+});
+
+test('what stands in the box is what is sent: one line break between messages that share it, and the blank lines the person wrote', async (t) => {
+  const e = await editor(t);
+  e.read({id: 'r', draft: 'one\n\nstill one\na draft', pieces: [{at: 100, text: 'one\n\nstill one', items: []}, {text: 'a draft', items: []}]});
+  assert.equal(e.holds()[0], 'one\n\nstill one\na draft');
+  e.back('two\n\nstill two', 200);
+  assert.equal(e.holds()[0], 'one\n\nstill one\ntwo\n\nstill two\na draft');
 });

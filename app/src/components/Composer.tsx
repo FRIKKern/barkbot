@@ -127,9 +127,9 @@ export type Box = {put: (held: Held, line: string, at: number) => boolean; take:
 const idsOf = (pictures: Picture[], files: WaitingFile[]) => JSON.stringify([...pictures, ...files].map((x) => x.id ?? x.name))
 
 /** Words as the box holds them: one paragraph, a line break (as Shift+Enter puts in) between lines, so
- *  innerText reads the same words back and an empty line stays a line. textContent alone shows them as spaces. */
+ *  innerText reads the same words back and an empty line stays a line. A div: around a p innerText has a blank line of its own. textContent alone shows them as spaces. */
 const paragraph = (text: string) => {
-  const p = document.createElement('p')
+  const p = document.createElement('div')
   text.split('\n').forEach((line, i) => p.append(...(i ? [document.createElement('br')] : []), line))
   return p
 }

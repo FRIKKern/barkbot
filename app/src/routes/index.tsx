@@ -333,11 +333,11 @@ const LINES: outbox.Lines = {maybe: MAYBE_SENT, beside: besideOthers}
 const STILL_OUT = 'A message you sent here is still on its way. If it does not go, its words come back to the box.'
 
 // Said when Enter is pressed while the message before is still waiting to go.
+const ONE_AT_A_TIME = 'Your last message has not gone yet. Press Enter again when it has.'
 // The same message sent from another tab at the same time, and nobody knows what became of that one.
 const OTHER_TAB = `This message was sent from another tab as well and had no answer there, so ${MAY_HAVE_GONE}`
 // Said after why a message did not go this time, when an earlier try of it may have.
 const EARLIER = `An earlier try had no answer, so ${MAY_HAVE_GONE}`
-const ONE_AT_A_TIME = 'Your last message has not gone yet. Press Enter again when it has.'
 /** A message that waits for its conversation's stream. `done` answers the box that sent it. */
 type Parked = {outgoing: Outgoing[]; done: (why: string | null) => void; out: outbox.Out; held: Held; told: {why: string}}
 
