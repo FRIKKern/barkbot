@@ -9,7 +9,8 @@
 //   --workers <n>    run the rules in n workers side by side on this machine (lib/behaviour-workers.mjs); also
 //                    BEHAVIOUR_WORKERS=<n>. 3 under the gate-fast workflow, else 1; BEHAVIOUR_WORKERS=1 runs them in order
 //
-// Exits 1 if any rule fails, or if a precondition does not hold (then nothing was measured).
+// Exits 1 if any rule fails. A precondition that does not hold (then nothing was measured) is a red too: in a rule file
+// that rule's own, and the rules after it still run (retry); anywhere else it ends the run.
 // The app it starts talks to a stand-in Barkpark (below), never a real one.
 // Sources: traces/2026-11-09-rename.json, traces/2026-11-09-unread.json,
 // traces/2026-11-09-long-answer.json (all Grok 0.79.3).
@@ -909,7 +910,17 @@ async function retry(run) {
       console.log(`  ↻ ${id}: ${first.length} failed; running it once more`);
       continue;
     }
-    if (thrown instanceof Unmet) { console.error(`Behaviour: precondition failed, nothing measured: ${thrown.message}`); process.exit(1); }
+    if (thrown instanceof Unmet) {
+      // Its own red, with those it had before it stopped, never a skip: the run fails whatever comes after. A rule file loads
+      // its own page, so the next ones can run. It may have stopped before it cleaned up: the window and the media are put
+      // back here, and a red right after it may still be its doing.
+      console.log(`  ✗ ${id}: precondition failed, nothing measured: ${thrown.message}`);
+      ran++;
+      failed += fails.length + 1;
+      await page.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
+      await page.send('Emulation.setEmulatedMedia', { media: '', features: [] }).catch(() => {});
+      return;
+    }
     if (thrown) throw thrown;
     if (!fails.length) { console.log(`  ✗ ${id}: its second run checked ${checked} of the first run's ${first.checked}`); failed++; return; }
     failed += fails.length;
