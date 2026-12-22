@@ -20,6 +20,7 @@
 .details-head, .details-body { width: var(--panel); } /* its content reflows to the panel's width */
 .details-head { height: 60px; flex: none; position: relative; }
 .close { position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; border-radius: 9999px; display: grid; place-items: center; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--wash-06); color: var(--ink-90); font-size: 13px; }
+.close:hover { background-image: linear-gradient(var(--wash-06), var(--wash-06)); } /* oracle-hover-close: as Share */
 .lib-search { right: auto; left: 12px; } /* oracle-library 1.3.0: 732,12, the disc (div 206) */
 .lib-search-hit { position: absolute; inset: 0; border-radius: 9999px; color: #fff; } /* the button over it, clear (209) */
 /* The open search (Grok 1.3.0, task-5ead377f77510a2d, a 320 panel at 720): the field 760,13 194x34,
@@ -35,7 +36,7 @@
 .tabs-row { height: 40px; padding-top: 4px; display: flex; justify-content: center; background: var(--bg); }
 /* A 12 pt fade from the panel's ground hangs under the tabs (span 182 / 216, 720,229,320,12). */
 .tabs-row { position: relative; z-index: 1; }
-.tabs-fade { position: absolute; left: 0; right: 0; top: 40px; height: 12px; background-image: linear-gradient(var(--bg), rgba(0, 0, 0, 0)); pointer-events: none; }
+.tabs-fade { position: absolute; left: 0; right: 0; top: 40px; height: 12px; background-image: linear-gradient(var(--bg), transparent); pointer-events: none; }
 .tabs { display: flex; gap: 2px; height: 26px; }
 .tab { height: 26px; padding: 0 8px; border-radius: 9999px; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; color: var(--ink-66); }
 .tab[aria-selected='true'] { background: var(--wash-04); color: var(--ink); }
@@ -140,18 +141,26 @@ a.library-item { text-decoration: none; }
 /* Hover (oracle-hover-*): rows, the computer card, pickers and the unselected tab wash 4%, the name 8%.
    An open picker keeps the 4% wash (oracle-{voice,language}-picker: only the open one). */
 .row:hover, .computer:hover, .pick-value:hover, .pick-value[aria-expanded='true'], .tab:not([aria-selected='true']):hover { background: var(--wash-04); }
+/* The Voice value reads 43 on 1.11.1, 40 with 1.3.0's 4% alone (Gate A holds that wash): a 1.7% layer over it. */
+.pick-value[aria-haspopup='dialog']:hover { background-image: linear-gradient(rgb(245 245 245 / 0.017), rgb(245 245 245 / 0.017)); }
+:root[data-theme='light'] .pick-value[aria-haspopup='dialog']:hover { background-image: linear-gradient(rgb(17 17 17 / 0.017), rgb(17 17 17 / 0.017)); }
 .who-name:hover { background: var(--wash-08); }
 /* Suggested's Hide shows while the pointer is anywhere over the window (N3; button 979.5,236,38.5,24). */
 .section-title { position: relative; }
 .section-hide { position: absolute; right: 6px; top: -3px; height: 24px; padding: 0 6px; border-radius: 6px; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-66); visibility: hidden; }
 /* Only in an open panel: a closed one is hidden, and Hide must not override that. */
 :root:hover .app[data-panel='open'] .section-hide { visibility: visible; }
+.section-hide:hover { color: var(--ink); } /* 1.11.1: the word alone, no ground */
 
 /* Avatar pencil (i 873,93,14,14 in oracle-turn-1040, -edit-avatar, -hover-edit-bot-avatar). */
 .who-face { position: relative; }
 .who-pencil { position: absolute; left: 25px; top: 25px; width: 14px; height: 14px; display: grid; place-items: center; font-style: normal; font-size: 14px; font-weight: 400; line-height: 14px; color: var(--ink); }
 .who-pencil .icon { width: 14px; height: 14px; opacity: 0; }
 .who-face:hover .who-pencil .icon, .who-face[data-editing] .who-pencil .icon { opacity: 1; }
+/* The picture darkens behind the lit pencil (1.11.1: 119 to 36 on the panel's 18). */
+.who-face:hover > :is(.face, .face-looks), .who-face[data-editing] > :is(.face, .face-looks) { opacity: 0.2; }
+/* The Labrador's eyes and nose sit where the pencil is drawn: they go while it shows. */
+.who-face:hover .mark > :last-child, .who-face[data-editing] .mark > :last-child { opacity: 0; }
 .lib-download { right: auto; left: 56px; } /* Download all, beside Search (ours: not on the oracle) */
 /* .library-getting: Download all's Getting n of N while it gathers (Details.tsx). */
 .library-note, .library-getting { margin: 0 0 8px; padding: 0 16px; font-size: 13px; line-height: 18px; color: var(--ink-54); }

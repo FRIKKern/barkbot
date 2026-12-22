@@ -1,7 +1,8 @@
 // Small pieces shared by the panes. The bot's face is a plain stand-in (O2), never the oracle's art.
-import {useId, type ReactNode} from 'react'
+import {createContext, useContext, useId, type ReactNode} from 'react'
 import {Icon} from './Composer'
 import {colourFill, shapes, speedText} from './overlays/data'
+import {MARK, MARKS, MARK_ASLEEP} from './mark'
 
 // Words where the stand-in face (SF Pro, item F6) runs more than Gate A's 1 pt off the oracle's
 // face carry their own tracking, so the box matches. Width gap measured in
@@ -150,20 +151,52 @@ function LooksFace({size, shape, colour, className}: Looks & {size: number; clas
   )
 }
 
+// The Main Bot's picture is BarkBot's own mark (0001), where the oracle draws its mascot (0005: never its art):
+// the still Linjetegning Labrador (mark.ts, from scripts/marks/), the same dog in every place the bot appears. Its
+// line is the bot colour mixed with the theme's ink, as in the README flock. A picked colour is the dog's colour; a
+// picked shape is drawn instead of the dog. Stitches stay whole pixels: the finest drawing that fills the size
+// (16 px: 16 of 1; 20: 10 of 2; 24: 12 of 2; 34: 16 of 2; 52: 16 of 3), centred in it. The 16-stitch drawing
+// stands half a stitch high in its grid, so at 3 px a stitch it is moved down 1. `asleep`: its eyes are closed.
+function MainFace({size, colour, asleep, className = ''}: {size: number; colour?: string; asleep?: boolean; className?: string}) {
+  const n = ([16, 12, 10] as const).find((n) => Math.floor(size / n) * n >= size * 0.9) ?? 16
+  const px = Math.floor(size / n) || size / n // one stitch
+  const box = (size * 2) / px
+  const pad = (box - n * 2) / 2
+  const down = n === 16 && px > 2 ? 2 / px : 0
+  const mark = asleep && n === 10 ? MARK_ASLEEP : MARKS[n]
+  const own = colourFill(colour) ?? MARK.colour
+  return (
+    <span className={`face face-main ${className}`.trim()} style={{width: size, height: size}} aria-hidden="true">
+      <svg className="mark" width={size} height={size} viewBox={`${-pad} ${-pad - down} ${box} ${box}`} shapeRendering="crispEdges">
+        <path d={mark.fill} style={{fill: `color-mix(in srgb, ${own} 22%, transparent)`}} />
+        <path d={mark.line} style={{fill: `color-mix(in srgb, ${own} 72%, var(--ink))`}} />
+        <path d={mark.ink} style={{fill: 'var(--ink-90)'}} />
+      </svg>
+    </span>
+  )
+}
+
+/** Whose picture to draw: its looks, and whether it is the Main Bot (the Labrador until it has a shape). */
+export type Pictured = Looks & {main?: boolean}
+
 // The bot's face: a plain tilted rounded square (O2 stand-in for the oracle's mascot), in the bot's
-// colour when it has one; a bot made with a shape shows that shape.
-export function Face({size, shape, colour}: {size: number} & Looks) {
+// colour when it has one; a bot made with a shape shows that shape, the Main Bot the Labrador.
+export function Face({size, shape, colour, main, asleep}: {size: number; asleep?: boolean} & Pictured) {
   const fill = colourFill(colour)
-  return LooksFace({size, shape, colour, className: 'face-looks'}) ?? <span className="face" style={{width: size, height: size * 0.88, ...(fill && {background: fill})}} />
+  const looks = LooksFace({size, shape, colour, className: 'face-looks'})
+  if (looks) return looks
+  if (main) return <MainFace size={size} colour={colour} asleep={asleep} />
+  return <span className="face" style={{width: size, height: size * 0.88, ...(fill && {background: fill})}} />
 }
 
 // The same face drawn inside a size x size picture, as the oracle's pill draws its mascot: an img of
 // 24 x 24 (oracle-main-1280 i55) with the tilt inside the image, not a CSS rotate on the box. The face
 // is scaled so its tilted corners stay inside the square.
 const TILT = 14, TALL = 0.88
-export function FacePicture({size, shape, colour}: {size: number} & Looks) {
+export function FacePicture({size, shape, colour, main}: {size: number} & Pictured) {
   const looks = LooksFace({size, shape, colour, className: 'face-picture face-looks'})
   if (looks) return looks
+  if (main) return <MainFace size={size} colour={colour} className="face-picture" />
   const r = (TILT * Math.PI) / 180
   const w = size / (Math.cos(r) + TALL * Math.sin(r)), h = w * TALL, c = size / 2
   return (
@@ -171,4 +204,15 @@ export function FacePicture({size, shape, colour}: {size: number} & Looks) {
       <rect x={c - w / 2} y={c - h / 2} width={w} height={h} rx={w * 0.22} ry={h * 0.22} transform={`rotate(${-TILT} ${c} ${c})`} style={{fill: colourFill(colour) ?? 'var(--face)'}} />
     </svg>
   )
+}
+
+// The working line's 20 px mark, for Transcript.tsx to draw where it draws <span className="work-tilt" />: the same
+// element, so its lean and squash stay (transcript.css), holding the open bot's picture. A bot with no look and not
+// the Main Bot keeps the plain square. The open bot comes from Shell through OpenBot, as Transcript only has its name.
+export const OpenBot = createContext<Pictured | undefined>(undefined)
+export function WorkFace() {
+  const bot = useContext(OpenBot)
+  const drawn = bot && (bot.main || (bot.shape && shapes[bot.shape]))
+  if (drawn) return <span className="work-tilt" style={{background: 'none', borderRadius: 0}}><FacePicture size={20} shape={bot.shape} colour={bot.colour} main={bot.main} /></span>
+  return <span className="work-tilt" style={{background: colourFill(bot?.colour)}} />
 }
