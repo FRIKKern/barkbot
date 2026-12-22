@@ -7,7 +7,7 @@ import {Composer, Icon, placeholderFor, type ComposerStart} from './Composer'
 import {Rail} from './Rail'
 import {drawerStart, leftDrawer, notePick, takePick} from './railDrawer'
 import {Details, PANEL_WIDTH} from './Details'
-import {FacePicture, type Looks} from './parts'
+import {FacePicture, OpenBot, type Looks} from './parts'
 import {Overlay, type CreateBot} from './overlays'
 import type {Prefs} from '../chat/settings'
 import {Transcript, fromScene, type SceneRow} from './Transcript'
@@ -20,7 +20,7 @@ import type {Voice, VoiceField} from '../chat/voice'
 import type {Bubble} from '../chat/useConversation'
 import type {ToolUse} from '../chat/turns'
 import {copyText, shareHtml, shareMarkdown, shareSheet, shareText} from '../chat/share'
-import {Keys, Tooltip, useHover} from './tips'
+import {Tooltip} from './tips'
 import {FleetNote} from './FleetNote'
 import {Switcher} from './Switcher'
 import {FindBar} from './FindBar'
@@ -332,7 +332,6 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   // (chat/share.ts shareMarkdown) instead of the browser saving the page; with no message yet nothing
   // downloads and Share's line says so. A / \ or : in the bot's name is made - in the file's name.
   const shareRef = useRef<HTMLButtonElement>(null)
-  const shareHover = useHover()
   const saveMarkdown = () => {
     const said = library?.bubbles ?? talk?.bubbles ?? []
     const md = shareMarkdown(said, shown)
@@ -363,7 +362,6 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
-  const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
   const pick = (id: string) => {
     if (id !== active && active) lastBot = active
     if (paged) flushSync(() => setPaged(false)) // first, so what is under it can take the focus below
@@ -419,21 +417,21 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
             {botsButton(botsRef)}
             {active && (
               <button ref={pillRef} className="bot-pill" aria-label="View conversation details" aria-expanded={panelOpen} onClick={() => setPanelOpen((o) => !o)}>
-                <FacePicture size={24} shape={openBot?.shape} colour={openBot?.colour} />
+                <FacePicture size={24} shape={openBot?.shape} colour={openBot?.colour} main={openBot?.main} />
                 <span role="heading" aria-level={1} title={shown}>
                   {shown}
                 </span>
               </button>
             )}
-            <button ref={shareRef} className="share" aria-label="Share" onClick={(e) => share(e.currentTarget)} {...shareHover.on}>
+            <button ref={shareRef} className="share" aria-label="Share" onClick={(e) => share(e.currentTarget)}>
               <span className="share-label">Share</span>
               <span className="share-icon">
                 <Icon d="M8 10V2.5M5 5.5l3-3 3 3M3 9v3.5h10V9" />
               </span>
             </button>
-            {/* A line from Share or Command+S; else, under the pointer, the shortcut that saves the conversation. */}
-            <Tooltip box={shareNote?.box ?? shareHover.box} side="bottom">
-              {shareNote ? shareNote.text : <>Save as Markdown <Keys keys={mac ? ['⌘', 'S'] : ['Ctrl', 'S']} /></>}
+            {/* A line from Share or Command+S. Under the pointer Share says nothing of its own, as on 1.11.1. */}
+            <Tooltip box={shareNote?.box ?? null} side="bottom">
+              {shareNote?.text}
             </Tooltip>
             {/* The same words in a polite live region, so a screen reader says what Share did. */}
             <div className="share-status" role="status" aria-live="polite">
@@ -442,12 +440,14 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
           </header>
           {/* ⌘F: Find in the conversation (FindBar.tsx); not drawn until opened. */}
           <FindBar />
+          <OpenBot.Provider value={openBot}>
           {transcript ??
             (talk ? (
               <Transcript bot={shown} startedAt={scene.transcript?.time ?? null} bubbles={talk.bubbles} working={null} error={null} ask={talk.ask} picture={scenePicture} lift={scene.transcript?.lift} />
             ) : (
               <div className="transcript" role="log" aria-label="Conversation transcript" tabIndex={0} />
             ))}
+          </OpenBot.Provider>
           <FleetNote />
           {composer ?? <Composer placeholder={placeholderFor(shown, talk?.ask)} start={start.composer} />}
         </main>

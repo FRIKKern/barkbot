@@ -11,6 +11,7 @@ import type {SceneBot} from './Shell'
 import {Icon} from './Composer'
 import {Face} from './parts'
 import {colourFill} from './overlays/data'
+import {MARK} from './mark'
 
 const TABS = ['General', 'Knowledge'] as const
 
@@ -66,7 +67,7 @@ export function BotPage({bot, name, bots, said, shareRef, onShare, onClose}: {bo
       <div className="bot-page-scroll">
         <div className="bot-page-band" />
         <div className="bot-page-body">
-          <div className="bot-page-face" aria-hidden="true">
+          <div className="bot-page-face" aria-hidden="true" style={{'--dog': colour ?? MARK.colour} as CSSProperties}>
             {/* The plain square leans, so it is drawn smaller than the box it fills; a picture fills it. */}
             <Face size={bot.shape || bot.main ? 64 : 61} {...looks} />
           </div>

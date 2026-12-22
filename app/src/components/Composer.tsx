@@ -810,8 +810,8 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, resto
             Start voice chat (`onVoiceChat`) turns reading the bot's replies aloud on and off; `voiceChat`: on. */}
         <Round label={ready ? 'Send message' : 'Start voice chat'} area="send" tip={ready ? undefined : 'Start voice chat'} voice pressed={!ready && voiceChat ? true : undefined} busy={sendAfterReads} onClick={ready ? submit : onVoiceChat}>
           <span className={`swap${ready ? ' on' : ''}`}>
-            <Icon d="M3 6.5v3M5.5 4.5v7M8 3v10M10.5 5v6M13 6.5v3" />
-            <Icon d="M8 13V3M3.5 7.5L8 3l4.5 4.5" />
+            <Icon className="voice-waves" d="M1.5 6v4M4.75 2v12M8 5v6M11.25 2v12M14.5 6v4" />
+            <Icon className="send-arrow" d="M8 13V3M3.5 7.5L8 3l4.5 4.5" />
           </span>
         </Round>
       </div>
@@ -831,9 +831,9 @@ function Round({label, area, tip, voice, popup, pressed, busy, onClick, children
   )
 }
 
-export function Icon({d}: {d: string}) {
+export function Icon({d, className}: {d: string; className?: string}) {
   return (
-    <svg className="icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+    <svg className={className ? `icon ${className}` : 'icon'} viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
       <path d={d} />
     </svg>
   )

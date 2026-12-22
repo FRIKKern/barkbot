@@ -25,7 +25,7 @@ import { controls, namedElements, namedCases, claims } from './lib/controls.mjs'
 import { boxCases, boxElements, inZone } from './lib/box-cases.mjs';
 import { transcriptCases, transcriptKeys } from './lib/transcript.mjs';
 import { path, ROOT, items as allItems } from './lib/data.mjs';
-import { built, builtCases, builtControls, casesOf, judged, fitProblems, listProblems, looksLike, onto, waiting } from './lib/versions.mjs';
+import { built, builtCases, builtControls, casesOf, judged, fitProblems, listProblems, onto, waiting } from './lib/versions.mjs';
 import { SEEN } from './lib/grok-1.11.1.mjs';
 import { cardCases, cardKeys } from './lib/cards.mjs';
 import { gateArgs } from './lib/gate-args.mjs';
@@ -219,7 +219,7 @@ for (const captured of states) {
   ours = judged({ ...ours, id: state.id });
 
   // Gate A: same name, box within 1 pt on every edge, the same look; then the transcript, the cards and the boxes.
-  const score = (view) => [...namedCases(view, ours, TOL, looksLike), ...(talk ? [...transcriptCases(view, ours), ...cardCases(view, ours), ...boxCases(view, ours, TOL)] : []), ...builtCases(view, ours)];
+  const score = (view) => [...namedCases(view, ours, TOL), ...(talk ? [...transcriptCases(view, ours), ...cardCases(view, ours), ...boxCases(view, ours, TOL)] : []), ...builtCases(view, ours)];
   const cases = score(state);
   problems.push(...fitProblems(captured, ours, score));
   const pass = cases.filter((c) => c.pass).length;

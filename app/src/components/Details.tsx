@@ -248,7 +248,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
       <div className={library ? 'details-body lib' : 'details-body'}>
         <div className="who">
           <button className="who-face" aria-label="Edit Bot avatar" data-editing={scene.overlay === 'edit-avatar' || undefined} {...avatar.on}>
-            <Face size={52} shape={openBot?.shape} colour={openBot?.colour} />
+            <Face size={52} shape={openBot?.shape} colour={openBot?.colour} main={openBot?.main} />
             {/* The pencil's 14 pt box sits at the face's centre in every capture; it draws on
                 hover and while the avatar editor is open (oracle-edit-avatar). */}
             <i className="who-pencil" aria-hidden="true">
@@ -359,7 +359,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
                   </button>
                 }
               >
-                <Row icon={<Icon d="M8 2.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM8 5v3l2 1.25" />} label="Create a routine" onClick={() => setRoutineNoted(true)} note={routineNoted ? 'Create a routine is not in BarkBot yet' : undefined} />
+                <Row icon={<Icon d="M8 0.9a7.1 7.1 0 1 1 0 14.2 7.1 7.1 0 0 1 0-14.2zM8 4.2V8l2.6 1.6" />} label="Create a routine" onClick={() => setRoutineNoted(true)} note={routineNoted ? 'Create a routine is not in BarkBot yet' : undefined} />
               </Section>
             )}
             {scene.computer !== undefined && (
@@ -385,13 +385,13 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
                         // Asleep, the face breathes and three z's rise from its top right, as in every
                         // 1.3.0 capture of the card (details.css .sleeper; scripts/lib/computer-zzz.mjs).
                         <span className="sleeper" aria-hidden="true">
-                          <span className="sleeper-face"><Face size={20} /></span>
+                          <span className="sleeper-face"><Face size={20} asleep shape={openBot?.shape} colour={openBot?.colour} main={openBot?.main} /></span>
                           <span className="sleeper-z z1" />
                           <span className="sleeper-z z2" />
                           <span className="sleeper-z z3" />
                         </span>
                       ) : (
-                        <Face size={20} />
+                        <Face size={20} shape={openBot?.shape} colour={openBot?.colour} main={openBot?.main} />
                       )}
                     </span>
                   </button>
