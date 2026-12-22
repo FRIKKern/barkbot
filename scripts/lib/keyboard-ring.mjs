@@ -26,10 +26,9 @@ export function keyboard({ ev, page, wait }) {
     const e = document.activeElement;
     if (!e || e === document.body) return null;
     const again = !!window.__stops?.has(e); window.__stops?.add(e); // round the window once
-    // A slider's thumb carries its ring, a tile its picture's, and the stage the viewer's picture's: on a layer over it
-    // while it fits, on the stage itself once it scrolls.
-    const stage = e.matches('img') ? e.closest('.viewer-stage') : null;
-    const t = e.matches('[type=range], .tile-open') ? e.parentElement : stage ?? e, layer = stage && !stage.matches('.zoomed, .scaled') ? '::after' : null;
+    // A slider's thumb carries its ring, a tile its picture's, and a layer over the viewer's stage the picture's.
+    const stage = e.closest('.viewer-stage');
+    const t = e.matches('[type=range], .tile-open') ? e.parentElement : stage ?? e, layer = stage ? '::after' : null;
     const cs = getComputedStyle(t, layer), r = t.getBoundingClientRect(), offset = parseFloat(cs.outlineOffset), out = offset + parseFloat(cs.outlineWidth);
     // The sides of the ring the window, or a box that cuts its content, cuts: { box, by: { side: px } }. A fixed
     // box is cut by nothing it stands in.
@@ -52,6 +51,8 @@ export function keyboard({ ev, page, wait }) {
       return o.position !== 'static' && !x.contains(t) && x !== t && !/^(rgba\(.*, 0\)|transparent)$/.test(o.backgroundColor) && x.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && edges.some(([a, c]) => a > b.left && a < b.right && c > b.top && c < b.bottom);
     });
     if (over) cut = { box: over.className, by: 'laid over it' };
+    // The layer is the stage's own size, or its ring is not where the stage's edges are.
+    if (layer && (cs.content === 'none' || Math.abs(parseFloat(cs.width) - t.clientWidth) > 0.5 || Math.abs(parseFloat(cs.height) - t.clientHeight) > 0.5)) cut = { box: 'the layer', by: `${cs.width} x ${cs.height} on ${t.clientWidth} x ${t.clientHeight}` };
     // What lies on each side of the ring, read point by point from the top down to the first solid ground: 0.75 out from it
     // and 0.75 in, at the middle of each side and where its corners begin. A picture, a film or a drawing there may be any
     // colour, the ring's own too: it counts as 1:1. A solid shadow round the control (a rim) is ground.
@@ -296,5 +297,9 @@ async function drive({ check, precondition, ev, open, base, click, wait, until, 
   for (let i = 0; i < 6; i++) await press('+', 187);
   await settled();
   const zoomed = (await walk()).filter((s) => /viewer-stage/.test(s.on));
-  check('the picture viewer, zoomed in: the stage carries the ring, inside the window\'s edges', zoomed.length === 1 && !wrong(zoomed, BLUE).length, zoomed);
+  const place = () => ev(() => { const i = document.querySelector('.viewer-stage img').getBoundingClientRect(), s = document.querySelector('.viewer-stage'); return [i.x, i.y, i.width, i.height, s.scrollWidth, s.scrollHeight].map((v) => Math.round(v * 10) / 10); });
+  const focused = await (async () => { for (let i = 0; i < 20; i++) { if (await ev(() => !!document.activeElement?.closest('.viewer-stage'))) return place(); await tab(); } return null; })();
+  await ev(() => document.activeElement?.blur()); await settled();
+  const rest = await place();
+  check('the picture viewer, zoomed in: the ring lies on a layer over the picture, whole and clear of it, and moves nothing', zoomed.length === 1 && !wrong(zoomed, BLUE).length && !!focused && JSON.stringify(focused) === JSON.stringify(rest), { zoomed, focused, rest });
 }
