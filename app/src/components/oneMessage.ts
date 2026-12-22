@@ -32,7 +32,11 @@ export function bringIn(box: HTMLElement, row: HTMLElement) {
   const whole = {top: at[0].top, bottom: at[at.length - 1].bottom}
   const {top, bottom} = whole.bottom - whole.top <= to - from ? whole : at[at.length - 1]
   const tall = bottom - top > to - from
-  const by = tall ? (top > from ? top - from : bottom < to ? bottom - to : 0) : top < from ? top - from : bottom > to ? bottom - to : 0
+  // At the conversation's own start or end, a tall one that fills half the room or more stays: what is beyond it is the
+  // conversation's own room, and going there would let go of the end.
+  const half = (from + to) / 2
+  const start = box.scrollTop <= 1 && top < half, end = box.scrollHeight - box.clientHeight - box.scrollTop <= 1 && bottom > half
+  const by = tall ? (top > from ? (start ? 0 : top - from) : bottom < to ? (end ? 0 : bottom - to) : 0) : top < from ? top - from : bottom > to ? bottom - to : 0
   if (Math.abs(by) >= 1) box.scrollTop += by
 }
 /** The same once more when the row has been drawn: a row far off has a guessed height until then (transcript.css .far). */
