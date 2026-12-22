@@ -33,6 +33,11 @@ export const KNOWN = {
   'tip after New Bot': 'at once (#1188)',
   'tip after Connect apps': 'at once (#1188)',
   'widens View conversation details': 'the pill keeps its width (#1210)',
+  'lights Panel edge': 'no line at rest; under the pointer 2 wide and too bright',
+  'stop message': 'Tab does not stop on a message; Alt+Up and Alt+Down do',
+  'message ring bot message': 'light, where the oracle is blue on the bot\'s',
+  'message ring own message': 'a little too bright',
+  'jump Jump to latest': 'darker than the oracle\'s, at rest and under the pointer',
   'react bot message': 'left out on purpose: there is nowhere to save a reaction yet (N2)',
   'ring Bot tile': 'a pale browser ring, not the blue one (#1187)',
   'ring New Bot': 'a pale browser ring, not the blue one (#1187)',
@@ -94,6 +99,9 @@ export function tip(state, name, nth = 0) {
   return { words, box: c ? [e.box[0] - c[0], e.box[1] - c[1], e.box[2], e.box[3]].map((v) => Math.round(v * 10) / 10) : e.box, ground: under, color, radius, type: [e.style['font-size'], e.style['line-height']].join('/') };
 }
 
+// A colour laid on a ground, as drawn; and the ink of a control's first line icon.
+const over = (ink, on) => (ink && on ? on.map((v, i) => Math.round(ink[i] * ink[3] + v * (1 - ink[3]))) : null);
+const iconInk = (state, name, nth) => { const e = find(state, name, nth); return e && rgba(inside(state.elements, e).find((x) => x.icon)?.style.color ?? e.style.color); };
 const inkOnly = (c) => c && ({ colour: c.paint.color, parts: c.parts.filter((p) => /^. color/.test(p)), appears: c.appears });
 // Every edge within 1 pt, as Gate A.
 export const near = (a, b) => [0, 1].every((i) => Math.abs(a[i] - b[i]) <= 1 && Math.abs(a[i] + a[i + 2] - b[i] - b[i + 2]) <= 1);
@@ -140,7 +148,8 @@ export function recorded() {
     if (s.focus) { rows.push({ id: `focus ${control}`, kind: 'focus', ...at, real }); continue; }
     away ??= { file, colour: composerBorder(s) };
     // 1.11.1 has the ground; the ink over it is 1.3.0's.
-    if (now.ground.some((g) => g.control === control)) rows.push({ id: `ink ${control}`, kind: 'ink', ...at, real: inkOnly(real) });
+    if (now.glyph.some((g) => g.control === control)); // 1.11.1's own ink, below
+    else if (now.ground.some((g) => g.control === control)) rows.push({ id: `ink ${control}`, kind: 'ink', ...at, real: inkOnly(real) });
     else rows.push({ id: `hover ${control}`, kind: 'hover', ...at, real });
     rows.push({ id: `tip ${control}`, kind: 'tip', ...at, real: tip(s, control, nth) });
     // The buttons that are an icon and nothing else (a tile and the computer card hold art, a row has words).
@@ -151,6 +160,7 @@ export function recorded() {
 
   const more = (kind, list, real) => list.forEach(({ control, nth = 0, ...x }) => rows.push({ id: `${kind} ${control}`, kind, control, nth, file: newest, real: real(x) }));
   more('ground', now.ground, ({ rest: a, hover: b }) => ({ rest: a, hover: b, within: now.tolerance.colour }));
+  more('glyph', now.glyph, ({ ink }) => ({ ink, within: now.tolerance.colour }));
   more('lights', now.lights, (x) => ({ ...x, within: now.tolerance.colour }));
   more('tip after', now.tipAfterMs, ({ ms }) => ({ ms, within: now.tolerance.ms }));
   more('upright', now.faceTurnsUpright, () => true);
@@ -164,6 +174,9 @@ export function recorded() {
     return { message, side, centres: near, size, lit: now.messageAction, within: now.tolerance.colour };
   });
   more('react', [{ control: 'bot message' }], () => true);
+  more('message ring', now.messageRing, ({ colour, width }) => ({ colour, width, within: now.tolerance.colour }));
+  if (now.tabStopsOnMessages) more('stop', [{ control: 'message' }], () => 'a message');
+  more('jump', [{ control: 'Jump to latest' }], () => ({ ...now.jump, within: now.tolerance.colour }));
   more('menu', [{ control: 'More on a message' }], () => now.messageMenu);
   more('gone', now.movedAway, () => 'not in the panel');
 
@@ -207,8 +220,11 @@ const HOLDS = {
   'tip after': (real, ours) => typeof ours === 'number' && ours >= real.ms - real.within && ours <= real.ms + real.within + 220,
   // Solid (a see-through ring is none), drawn all the way round, and the keyboard's own: none before it came.
   ring: (real, ours) => !!ours && !ours.before && close(real.colour, ours.colour, real.within) && (ours.colour[3] ?? 1) === 1 && Math.abs(ours.width - real.width) <= 0.5 && ours.drawn >= 1,
+  'message ring': (real, ours) => HOLDS.ring(real, ours),
   actions: (real, ours) => !!ours && ours.away === 0 && ours.centres.length === real.centres.length && ours.below.every((v) => Math.abs(v) <= 2) && real.centres.every((c, i) => Math.abs(c - ours.centres[i]) <= 2) && ours.sizes.every((v) => Math.abs(v - real.size) <= 1)
     && ours.lit.length === real.centres.length && ours.lit.every((l) => pair([real.lit.rest, real.lit.hover], l, real.within)),
+  glyph: (real, ours) => pair(real.ink, ours, real.within),
+  jump: (real, ours) => !!ours && pair(real.ground, ours.ground, real.within) && Math.abs(ours.size - real.size) <= 1,
   menu: (real, ours) => !!ours && JSON.stringify(ours.items) === JSON.stringify(real.items) && Math.abs(ours.width - real.width) <= 1 && ours.under === true,
 };
 /** Whether a row holds, given what ours showed. The rest (press, opens, upright, widens) say one word each. */
@@ -237,7 +253,8 @@ export async function liveMessages({ ev, wait }) {
     const dep = async (name) => { const m = await import(new RegExp(`"([^"]*/${name}\\.js[^"]*)"`).exec(src)[1]); return m.default ?? m; };
     const { jsxDEV } = await dep('react_jsx-dev-runtime'), { createRoot } = await dep('react-dom_client');
     const at = '2026-12-22T04:00:00.000Z';
-    const bubbles = [{ key: 'm1', role: 'user', text: 'Name the colour of each square in one line.', images: ['a', 'b'], at }, { key: 'm2', role: 'assistant', text: 'Red, green, blue, yellow, purple.', at }];
+    const before = Array.from({ length: 16 }, (_, i) => ({ key: `b${i}`, role: i % 2 ? 'assistant' : 'user', text: `Line ${i + 1}`, at }));
+    const bubbles = [...before, { key: 'm1', role: 'user', text: 'Name the colour of each square in one line.', images: ['a', 'b'], at }, { key: 'm2', role: 'assistant', text: 'Red, green, blue, yellow, purple.', at }];
     // A picture in the red of the recording's first tile.
     const c = Object.assign(document.createElement('canvas'), { width: 64, height: 64 }), g = c.getContext('2d');
     g.fillStyle = 'rgb(220 30 30)'; g.fillRect(0, 0, 64, 64);
@@ -299,7 +316,7 @@ export async function drive(rows, { page, ev, wait }) {
   for (const r of rows) if (r.kind === 'icon') ours.set(r.id, icons(rest, r.control, r.nth));
   for (const r of rows) if (r.kind === 'gone') ours.set(r.id, find(rest, r.control) ? 'in the panel' : 'not in the panel');
   // One rest under the pointer for each control: all its rows are read in it, the press last.
-  const POINTER = ['hover', 'ink', 'tip', 'ground', 'tip after', 'upright', 'press'];
+  const POINTER = ['hover', 'ink', 'tip', 'ground', 'glyph', 'tip after', 'upright', 'press'];
   const pointed = new Map();
   for (const r of rows) if (POINTER.includes(r.kind)) { const k = `${r.control} ${r.nth}`; pointed.set(k, { control: r.control, nth: r.nth, rows: [...(pointed.get(k)?.rows ?? []), r] }); }
   // The tilted parts of what is under the point, kept; and whether every one of them now stands upright, still shown.
@@ -346,7 +363,9 @@ export async function drive(rows, { page, ev, wait }) {
     if (of('ink')) ours.set(of('ink').id, inkOnly(c));
     // A hint that came and went again is no "none".
     if (of('tip')) ours.set(of('tip').id, tip(now, control, nth) ?? (seen === null ? null : { words: null, box: [0, 0, 0, 0] }));
-    if (of('ground')) ours.set(of('ground').id, { rest: under, hover: ground(await shot(find(now, control, nth)?.box ?? e.box)) });
+    const lit = of('ground') && ground(await shot(find(now, control, nth)?.box ?? e.box));
+    if (of('ground')) ours.set(of('ground').id, { rest: under, hover: lit });
+    if (of('glyph')) ours.set(of('glyph').id, [[rest, under], [now, lit]].map(([state, on]) => over(iconInk(state, control, nth), on)));
     if (of('tip after')) ours.set(of('tip after').id, seen);
     if (of('upright')) ours.set(of('upright').id, before > 0 && (await upright()));
     if (of('press')) {
@@ -478,8 +497,9 @@ export async function drive(rows, { page, ev, wait }) {
   }
   // A message's actions and a picture tile, the last things read (the page is another one after them). An action's
   // middle is from the bubble's edge; none may show before the pointer comes.
+  const live = rows.filter((x) => ['message ring', 'stop', 'jump'].includes(x.kind));
   const acts = rows.filter((x) => x.kind === 'actions'), tiles = rows.filter((x) => x.kind === 'lights' && x.real.buttons);
-  if (acts.length || tiles.length) {
+  if (acts.length || tiles.length || live.length) {
     await liveMessages({ ev, wait });
     await away();
     for (const r of tiles) await lights(r);
@@ -520,6 +540,37 @@ export async function drive(rows, { page, ev, wait }) {
         await settled(); await ev(() => document.activeElement?.blur());
       }
       await away();
+    }
+  }
+  if (live.length) {
+    // The keyboard on a message: Tab from the conversation itself, then Alt+Up, which is how ours gets to one.
+    const seat = () => ev(`() => { const of = ${ringOf}; const a = document.activeElement, row = a?.closest('.turn, .bubble'), b = row && (row.matches('.bubble') ? row : row.querySelector('.bubble')); if (!b) return { is: a?.getAttribute('aria-label') ?? a?.tagName ?? null }; const r = b.getBoundingClientRect(); return { is: a === row ? 'a message' : a.getAttribute('aria-label'), role: b.dataset.role, box: [r.x, r.y, r.width, r.height], ring: of(b) }; }`);
+    await ev(() => document.querySelector('.transcript')?.focus());
+    await key('Tab', 9); await settled();
+    for (const r of live) if (r.kind === 'stop') ours.set(r.id, (await seat())?.is ?? null);
+    await ev(() => document.querySelector('.transcript')?.focus());
+    for (let n = 0; n < 3; n++) {
+      for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38, modifiers: 1 });
+      await settled();
+      const at = await seat();
+      for (const r of live) if (r.kind === 'message ring' && at?.role && (r.control === 'own message') === (at.role === 'user') && !ours.get(r.id)) {
+        const drawn = at.ring && over(at.ring.colour, ground(await shot(at.box)));
+        ours.set(r.id, drawn && { colour: drawn, width: at.ring.width, before: false, drawn: drawnRing(await shot(at.box, 5), drawn, at.box, scale) });
+      }
+    }
+    for (const r of live) if (r.kind === 'message ring' && !ours.has(r.id)) ours.set(r.id, null); // no message was reached
+    await ev(() => document.activeElement?.blur());
+    // Scrolled up, the button that goes back down.
+    for (const r of live.filter((x) => x.kind === 'jump')) {
+      await mouse('mouseMoved', 400, 300);
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 400, y: 300, deltaX: 0, deltaY: -600 }); await wait(400);
+      await away();
+      const place = () => ev(() => { const b = document.querySelector('.jump-latest')?.getBoundingClientRect(); return b ? [b.x, b.y, b.width, b.height] : null; });
+      const box = await place();
+      if (!box) continue;
+      const was = ground(await shot(box));
+      await mouse('mouseMoved', box[0] + box[2] / 2, box[1] + box[3] / 2); await wait(200); await settled();
+      ours.set(r.id, { ground: [was, ground(await shot(box))], size: Math.round(box[2]) });
     }
   }
   await away(); // and nothing under the pointer for the rule after this one

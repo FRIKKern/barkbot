@@ -1,6 +1,6 @@
 {
  "id": "interactions",
- "what": "What the pointer and the keyboard change on the oracle, read from screen pictures (2026-12-22). A ground is the most common colour inside the control; a pair is [at rest, under the pointer]. Numbers and UI labels only; the pictures are not in git (O2).",
+ "what": "What the pointer and the keyboard change on the oracle, read from screen pictures (2026-12-22). A glyph is the ink of a line icon; a ground is the most common colour inside the control; a pair is [at rest, under the pointer]. Numbers and UI labels only; the pictures are not in git (O2).",
  "version": "GrokBot 1.11.1",
  "captured": "2026-12-22",
  "viewport": [1042, 760, 1],
@@ -23,6 +23,21 @@
   { "control": "Start voice input", "rest": 39, "hover": 48 },
   { "control": "Start voice chat", "rest": 245, "hover": 219 }
  ],
+ "glyph": [
+  { "control": "New Bot", "ink": [162, 223] },
+  { "control": "Connect apps", "ink": [162, 223] },
+  { "control": "Close", "ink": [223, 224] },
+  { "control": "Bot settings", "ink": [223, 224] },
+  { "control": "Create a routine", "ink": [172, 175] },
+  { "control": "Composer actions", "ink": [150, 245] },
+  { "control": "Start voice input", "ink": [151, 245] }
+ ],
+ "jump": { "ground": [44, 44], "size": 32 },
+ "messageRing": [
+  { "control": "bot message", "colour": [24, 132, 252], "width": 2 },
+  { "control": "own message", "colour": [172, 172, 172], "width": 2 }
+ ],
+ "tabStopsOnMessages": true,
  "lights": [
   { "control": "Hide", "word": [167, 245], "ground": [18, 18] },
   { "control": "Picture tile", "ground": [[220, 30, 30], [229, 31, 31]], "buttons": [[21, 28], [46, 28]] },

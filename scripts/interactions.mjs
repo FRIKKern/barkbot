@@ -466,7 +466,7 @@ async function sideBySide() {
   await liveMessages({ ev, wait });
   for (const [n, role, off] of [['ownmsg', 'user'], ['ownreply', 'user', -18], ['ownmore', 'user', -44], ['botmsg', 'assistant'], ['botreact', 'assistant', 18], ['botreply', 'assistant', 44], ['botmore', 'assistant', 70]]) {
     await mouse('mouseMoved', ...park); await wait(150);
-    const b = await ev((q) => { const r = document.querySelector(`.bubble[data-role=${q}]`).getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }, role);
+    const b = await ev((q) => { const r = [...document.querySelectorAll(`.bubble[data-role=${q}]`)].at(-1).getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }, role);
     const y = b[1] + b[3] / 2;
     await mouse('mouseMoved', b[0] + b[2] / 2, y); await wait(200);
     if (off) await mouse('mouseMoved', off < 0 ? b[0] + off : b[0] + b[2] + off, y);
