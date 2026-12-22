@@ -9,8 +9,8 @@
 //             12 above the tile; 0.79.3 and 1.3.0's 39 characters show one line, 60 tall, 3 above), kept 8 inside the
 //             window top and bottom; after the name, how long ago that message was written
 //             (chat/when.ts agoWord), and while the bot's turn runs, Working... in place of its line
-import {useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode} from 'react'
-import {createPortal} from 'react-dom'
+import {useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode} from 'react'
+import {createPortal, flushSync} from 'react-dom'
 import {FacePicture, type Pictured} from './parts'
 import {agoWord} from '../chat/when'
 
@@ -35,8 +35,10 @@ const inSight = (el: Element) => {
 // nothing. A bot's preview passes 0: its wait is not recorded.
 // A press takes the box away, or the one still waiting; so do a window that loses the focus or changes its size and a
 // control that goes out of sight (inSight). Only an enter starts one, so the pointer has to leave and come again.
+// Never two at once: the control reached last, by pointer or keyboard, takes away the box of the one before it, showing
+// or waiting, and that one does not come back by itself.
 // While it shows, the box follows its control through a slide (the phone's list takes the focus as it starts to come
-// in) and a scroll (Up and Down move the focus first, then the list).
+// in), a scroll (Up and Down move the focus first, then the list) and a new place in the list (Option+Up and Down).
 const TIP_AFTER = 300
 
 // Where each kind of pointer last was. When a person moves onto a control, the browser sends its enter before the
@@ -45,6 +47,7 @@ const TIP_AFTER = 300
 // dialog closed) and starts nothing. A tap counts too: the browser may leave its mouse there.
 const last: Record<string, {x: number; y: number}> = {}
 const still = (e: {clientX: number; clientY: number}) => Object.values(last).some((p) => p.x === e.clientX && p.y === e.clientY)
+let latest: (() => void) | null = null // takes away the box of the control reached last
 const checks = new Set<() => void>() // each control's own, run when anything turns inert and as the phone's list opens or shuts
 if (typeof document !== 'undefined') {
   const note = (e: PointerEvent) => void (last[e.pointerType] = {x: e.clientX, y: e.clientY})
@@ -57,17 +60,21 @@ export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; a
   const [byFocus, setByFocus] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const of = useRef<Element | null>(null) // the control a box shows or waits for
-  const show = (el: Element, wait = 0) => {
-    clearTimeout(timer.current)
-    of.current = el
-    if (wait) timer.current = setTimeout(show, wait, el)
-    else setBox(el.getBoundingClientRect())
-  }
-  const hide = () => {
+  // One function for the control's whole life, so `latest` can tell whose box is up.
+  const hide = useCallback(() => {
     clearTimeout(timer.current)
     of.current = null
+    if (latest === hide) latest = null
     setBox(null)
     setByFocus(false)
+  }, [])
+  const show = (el: Element, wait = 0) => {
+    clearTimeout(timer.current)
+    if (latest !== hide) latest?.()
+    latest = hide
+    of.current = el
+    if (wait) timer.current = setTimeout(() => (inSight(el) ? show(el) : hide()), wait)
+    else setBox(el.getBoundingClientRect())
   }
   useEffect(() => {
     const check = () => of.current && !inSight(of.current) && hide()
@@ -75,7 +82,7 @@ export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; a
     window.addEventListener('blur', hide)
     window.addEventListener('resize', hide)
     return () => {
-      clearTimeout(timer.current)
+      hide()
       checks.delete(check)
       window.removeEventListener('blur', hide)
       window.removeEventListener('resize', hide)
@@ -95,16 +102,23 @@ export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; a
     }
     const follow = () => void (frame ||= requestAnimationFrame(step))
     follow()
+    // The list in a new order: at once, before it is drawn, so the box never stands beside the bot that took the place.
+    const list = of.current?.closest('.rail-list'), order = new MutationObserver(() => {
+      cancelAnimationFrame(frame)
+      flushSync(step)
+    })
+    if (list) order.observe(list, {childList: true})
     window.addEventListener('transitionrun', follow, true)
     window.addEventListener('scroll', follow, true)
     return () => {
       cancelAnimationFrame(frame)
+      order.disconnect()
       window.removeEventListener('transitionrun', follow, true)
       window.removeEventListener('scroll', follow, true)
     }
   }, [up])
   useEffect(() => {
-    if (!box || !byFocus) return
+    if (!up || !byFocus) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
       e.preventDefault()
@@ -112,7 +126,7 @@ export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; a
     }
     document.addEventListener('keydown', onKey, true)
     return () => document.removeEventListener('keydown', onKey, true)
-  }, [box, byFocus])
+  }, [up, byFocus])
   const on = {
     onPointerEnter: (e: ReactPointerEvent) => {
       if (e.pointerType === 'touch' || !document.hasFocus() || still(e) || !inSight(e.currentTarget)) return
