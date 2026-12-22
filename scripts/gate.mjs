@@ -29,7 +29,7 @@ import { transcriptKeys } from './lib/transcript.mjs';
 import { path, ROOT, items as allItems } from './lib/data.mjs';
 import { built, builtCases, builtControls, casesOf, judged, fitProblems, listProblems, missingChecks, onto, scorer, waiting } from './lib/versions.mjs';
 import { SEEN } from './lib/grok-1.11.1.mjs';
-import { keptProblems, reason, UNSCORED } from './lib/gate-kept.mjs';
+import { keptProblems, reason, strayStates, UNSCORED } from './lib/gate-kept.mjs';
 import { cardKeys } from './lib/cards.mjs';
 import { gateArgs } from './lib/gate-args.mjs';
 import { named } from './lib/spawn-named.mjs';
@@ -63,7 +63,7 @@ if (!states.length) { console.error(ONLY ? `Gate A: --only ${ONLY} names no capt
 
 // What 1.11.1 draws otherwise (decision 0014, lib/grok-1.11.1.mjs) must be true of the captures and still needed.
 const everyState = readdirSync(path('fixtures', 'states')).filter((f) => f.endsWith('.json')).map((f) => judged(JSON.parse(readFileSync(path('fixtures', 'states', f), 'utf8'))));
-const wrong = listProblems(everyState);
+const wrong = [...listProblems(everyState), ...strayStates(everyState.map((s) => s.id))];
 if (wrong.length) { console.error(`Gate A: scripts/lib/grok-1.11.1.mjs does not hold:\n  ${wrong.join('\n  ')}`); process.exit(1); }
 
 const kids = [];

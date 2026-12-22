@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { KEPT, KINDS, keptProblems, reason, sameOff } from './lib/gate-kept.mjs';
+import { KEPT, KINDS, keptProblems, reason, sameOff, strayStates } from './lib/gate-kept.mjs';
 import { path, readJSON } from './lib/data.mjs';
 
 const runs = readdirSync(path('parity', 'gate-a')).filter((f) => f.endsWith('.json')).map((f) => readJSON('parity', 'gate-a', f));
@@ -46,6 +46,15 @@ test('a failure names the line in the file and says what to do with it', () => {
   assert.match(told('oracle-settings', 'control:Send with ⌘↵', 'missing'), /gate-kept\.mjs:\d+: off: 'missing'$/);
   assert.match(told('oracle-file-sent', 'time', 'missing'), /take 'file-sent' out of its states and give it a line of its own with off: 'missing'$/);
   assert.match(told('oracle-library', 'span:New', 'missing'), /add to KEPT in .*\n\s+\{ states: \['library'\], check: 'span:New', .* off: 'missing', why: '…' \},$/);
+});
+
+test('a state nobody captured is told, and the gate asks both questions before it can pass', () => {
+  assert.match(strayStates(['oracle-y'], [line]).join(), /oracle-x is no captured state/);
+  assert.deepEqual(strayStates(readdirSync(path('fixtures', 'states')).map((f) => f.replace('.json', ''))), []);
+  const gate = readFileSync(path('scripts', 'gate.mjs'), 'utf8');
+  assert.match(gate, /const wrong = \[\.\.\.listProblems\(everyState\), \.\.\.strayStates\(/);
+  assert.match(gate, /const unexplained = keptProblems\(report\.states[^\n]*\n(if \(unexplained\.length\) \{[^\n]*process\.exit\(1\); \})/);
+  assert.ok(gate.indexOf('if (unexplained.length)') < gate.indexOf('if (CI) {\n  if (unrecorded'));
 });
 
 test('one line explains one ✗, not two under the same name', () => {

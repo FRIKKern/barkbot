@@ -72,6 +72,9 @@ const at = (k, kept) => (kept === KEPT ? `${HERE}:${lines[KEPT.indexOf(k)]}` : H
 const quote = (s) => (s.includes("'") ? JSON.stringify(s) : `'${s}'`);
 const without = (k, name) => (k.states.length === 1 ? 'take the line out' : `take '${name}' out of its states`);
 
+/** Lines that name a state nobody captured (renamed, or gone), which no run would ever come by. */
+export const strayStates = (ids, kept = KEPT) => kept.flatMap((k) => k.states.filter((n) => !ids.includes(`oracle-${n}`)).map((n) => `oracle-${n} is no captured state. ${at(k, kept)}: ${without(k, n)}, or give it its new name`));
+
 /** What is wrong with the list for the states measured, [{ id, results: [{ key, pass, why }] }], and what to do about it:
  *  the file and the line, what to take out or what to write. [] when each ✗ has its reason. */
 export function keptProblems(states, kept = KEPT) {
