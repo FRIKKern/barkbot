@@ -91,6 +91,7 @@ for (const [what, line, sent] of [['a save failed', NOTES, 1], ['words too long 
     const p = await unsaved(t, line);
     for (const n of [0, 1]) {
       await p.read([BEA]);
+      kept(p, line, sent);
       p.asked[n].no(new Error('fetch failed'));
       await p.tick();
       kept(p, line, sent);
