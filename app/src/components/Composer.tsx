@@ -136,7 +136,10 @@ const paragraph = (text: string) => {
 
 function fillPrompt(el: HTMLElement, text: string, focus: boolean) {
   el.replaceChildren(paragraph(text))
-  if (!focus) return
+  if (focus) toEnd(el)
+}
+/** The box takes focus, with the caret after what it holds. */
+function toEnd(el: HTMLElement) {
   if (document.activeElement !== el) el.focus()
   const sel = window.getSelection()
   sel?.selectAllChildren(el)
@@ -656,7 +659,12 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, resto
   // The box as the page may reach it from outside (Box).
   const outside = useRef<Box>({put: () => false, take: () => false})
   outside.current = {
-    put: (held, line) => putBack(held, ++sends.current, line),
+    put: (held, line) => {
+      if (!putBack(held, ++sends.current, line)) return false
+      // As a kept draft read back does: Enter sends what came back, unless the person is somewhere else on the page.
+      if (document.activeElement === document.body) toEnd(box.current!)
+      return true
+    },
     take: (which) => {
       if (!box.current || !which || which !== id) return false
       told.current = toldOf('')

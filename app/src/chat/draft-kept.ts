@@ -99,10 +99,20 @@ export function letGo(id: string) {
 /** The pictures and files of a message left the box for its own place: the store's are no longer what was written. */
 export const moving = (botId: string) => void wrote.delete(botId)
 
+/** The reads under way: a page that opens twice in one moment (React's trial run of an effect) waits for one, the later
+ *  opening's, and not first for the other's. Not if a message came back in between (`back`): it may have been read already. */
+type Reading = {start?: string; back: number; open: () => boolean; found: Promise<Draft | null>}
+const loading = new Map<string, Reading>()
+
 /** What to put in this bot's box as its page opens: its kept draft and the messages of it that came back unsent, or null.
  *  `start`: what the box has already from this page, itself this bot's draft; then only the messages are missing.
  *  In one tab at a time, so two opened at once have the same message in their boxes. */
 export const load = (botId: string, session: string | null, start: Draft | undefined, lines: Lines, open: () => boolean): Promise<Draft | null> => {
+  const under = loading.get(botId)
+  if (under && under.start === start?.id && under.back === outbox.cameBack(botId)) {
+    under.open = open
+    return under.found
+  }
   const known = !!start && read.has(botId)
   if (start) now.set(botId, start)
   else now.delete(botId)
@@ -110,7 +120,9 @@ export const load = (botId: string, session: string | null, start: Draft | undef
   if (known) found.set(botId, start)
   else read.delete(botId), wrote.delete(botId)
   // Answered as soon as it is read: a store that is slow to write keeps nobody from their words.
-  return new Promise((show, no) => outbox.alone(`draft.${botId}`, async () => {
+  const me: Reading = {start: start?.id, back: outbox.cameBack(botId), open, found: Promise.resolve(null)}
+  loading.set(botId, me)
+  me.found = new Promise<Draft | null>((show, no) => outbox.alone(`draft.${botId}`, async () => {
     let draft: Draft = known ? outbox.EMPTY : await stored(botId)
     const went = !!draft.id && taken(draft.id), said = draft.line
     if (went) draft = outbox.EMPTY
@@ -118,7 +130,7 @@ export const load = (botId: string, session: string | null, start: Draft | undef
     else if (draft.id && !draft.line && (noted(draft.id) || before(session, draft.text))) draft = {...draft, line: lines.beside(lines.maybe)}
     const left = await outbox.left(botId, session, lines, draft.id, start?.id)
     const {merged, ...all} = outbox.join(left, draft, lines.beside)
-    if (!open()) return show(null)
+    if (!me.open()) return show(null)
     const any = has(all)
     if (known) {
       // Beside what the box has: the box tells what it all became, and only then are the messages let go.
@@ -138,7 +150,8 @@ export const load = (botId: string, session: string | null, start: Draft | undef
     show(any ? all : null)
     // The next tab reads it whole, but does not wait for a store that is stuck.
     await Promise.race([kept, new Promise((r) => setTimeout(r, STUCK_MS))])
-  }).catch(no))
+  }).catch(no)).finally(() => loading.get(botId) === me && loading.delete(botId))
+  return me.found
 }
 /** The box has what `load` found: from here what it holds is what is kept, also what was typed before that. */
 export function placed(botId: string, lines: Lines) {

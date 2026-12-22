@@ -10,7 +10,7 @@ const store = (globalThis.__store = { all: new Map(), fails: false });
 const KEPT = `const s = globalThis.__store, some = (w) => w && (w.pictures.length || w.files.length) ? w : null
 const put = (k, w) => { if (s.fails) return false; some(w) ? s.all.set(k, w) : s.all.delete(k); return true }
 const none = {pictures: [], files: []}, not = (w, ids, keep) => ({pictures: w.pictures.filter((x) => ids.has(x.id) === keep), files: w.files.filter((x) => ids.has(x.id) === keep)})
-export const readWaiting = async (id) => s.all.get(id) ?? null, readOut = async (id) => s.all.get('out:' + id) ?? null, forgetOut = async (id) => put('out:' + id, none)
+export const readWaiting = async (id) => { s.reads = (s.reads ?? 0) + 1; if (s.held) await new Promise((r) => s.held.push(r)); return s.all.get(id) ?? null }, readOut = async (id) => s.all.get('out:' + id) ?? null, forgetOut = async (id) => put('out:' + id, none)
 export const keepWaiting = async (id, pictures, files, mine) => { if (s.stuck) await new Promise(() => {}); const w = not(s.all.get(id) ?? none, mine, false); return put(id, {pictures: [...pictures, ...w.pictures], files: [...files, ...w.files]}) }
 export const moveOut = async (bot, id, pictures, files) => put('out:' + id, {pictures, files}) && put(bot, not(s.all.get(bot) ?? none, new Set([...pictures, ...files].map((x) => x.id)), false))`;
 registerHooks({ resolve(name, context, next) {
@@ -40,7 +40,7 @@ const page = async (open = false) => {
   if (!open) locks.clear();
   const at = `?page=${++n}`;
   const [outbox, draft, notes] = await Promise.all(['outbox', 'draft-kept', 'sent-notes'].map((f) => import(`../app/src/chat/${f}.ts${at}`)));
-  const p = { ...outbox, ...notes, draft, box: null };
+  const p = { ...outbox, ...notes, draft, outboxBack: outbox.back };
   /** Opens Ada: what stands in her box. */
   p.start = async (session = S) => { const found = await draft.load(ADA, session, undefined, LINES, () => true); draft.placed(ADA, LINES); await tick(); return (p.holds = found ?? outbox.EMPTY); };
   p.type = async (d) => { const h = { ...held(''), id: outbox.newId(), ...d }; const kept = draft.hold(ADA, h, LINES); outbox.changed(ADA, h.id, kept); await kept; await tick(); return h; };
@@ -50,7 +50,7 @@ const page = async (open = false) => {
   return p;
 };
 const tick = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
-const fresh = () => { store.all.clear(); store.fails = false; store.stuck = false; locks.clear(); queues.clear(); for (const k of Object.keys(localStorage)) delete localStorage[k]; };
+const fresh = () => { store.all.clear(); store.fails = false; store.stuck = false; store.held = null; locks.clear(); queues.clear(); for (const k of Object.keys(localStorage)) delete localStorage[k]; };
 const ADA = 'ada', S = 'session', MAYBE = 'It may have been sent, but again is safe.', LOOK = 'It may have been sent: look first.';
 const LINES = { maybe: MAYBE, beside: (l) => l.replace(MAYBE, LOOK) };
 const pic = (id) => ({ id, name: 'image.png', data: `data-${id}` }), NOTE = { id: 'note', name: 'note.txt', size: '7B', data: 'bm90ZQ==' };
@@ -289,4 +289,37 @@ test('and while that tab is open, what stands in its box is kept', async () => {
   const b = await page(true); await b.start();
   await b.type({ ...held(''), id: '' });
   assert.equal(what(await (await page()).start()), 'still mine||');
+});
+
+test('a bot opened twice in one moment (React\'s trial run) reads the store once, and shows it when that one read is answered', async () => {
+  fresh();
+  const a = await page(); await a.start(); await a.type(held('', [pic('p')]));
+  const b = await page();
+  store.held = []; store.reads = 0;
+  let first = true;
+  const gone = b.draft.load(ADA, S, undefined, LINES, () => first), here = b.draft.load(ADA, S, undefined, LINES, () => true);
+  first = false;
+  await tick();
+  assert.equal(store.reads, 1);
+  store.held.forEach((answer) => answer());
+  assert.equal(what(await Promise.race([here, tick().then(() => ({ ...held('still waiting') }))])), '|p|');
+  await gone;
+  store.held = null;
+  assert.equal(what(await b.draft.load(ADA, S, undefined, LINES, () => true)), '|p|', 'opened again later, it is read again');
+  assert.equal(store.reads, 2);
+});
+
+test('a message that comes back between two openings of its bot is in the later one', async () => {
+  fresh();
+  const a = await page(); await a.start();
+  const o = await a.send(await a.type(held('came back')), false);
+  store.held = [];
+  let first = true;
+  const gone = a.draft.load(ADA, S, undefined, LINES, () => first);
+  await tick(); first = false;
+  a.outboxBack(o, 'not sent');
+  const here = a.draft.load(ADA, S, undefined, LINES, () => true);
+  for (let i = 0; i < 4; i++) { store.held.splice(0).forEach((answer) => answer()); await tick(); }
+  await gone;
+  assert.equal(what(await here), 'came back||');
 });
