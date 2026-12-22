@@ -3,7 +3,7 @@
  "slice": "S0",
  "journey": null,
  "title": "Oracle access: Grok Bot.app on the owner's Mac, watched over its own local DevTools port, one lane at a time",
- "status": "done",
+ "status": "partial",
  "gate": "recipes guard + 4 recorded recipes",
- "evidence": "Grok Bot.app relaunched with --remote-debugging-port=9333 (127.0.0.1); decision 0006; the send guard refused Grookie"
+ "evidence": "Grok Bot.app relaunched with --remote-debugging-port=9333 (127.0.0.1); decision 0006; the send guard refused Grookie. No longer done against Grok 1.11.1 (2026-12-22, decision 0014): the app's content could not be read as elements without restarting it, and a restart may update it. It was read from pictures instead: rest, hover, focus and opening, about ±1 px and ±80 ms."
 }
