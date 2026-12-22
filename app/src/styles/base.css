@@ -118,7 +118,7 @@ ul { list-style: none; margin: 0; padding: 0; }
 .tip-keys, .tip-keys > span { display: inline-flex; gap: 2px; vertical-align: top; font-size: 12px; line-height: 16px; }
 .tip-key { width: 16px; height: 16px; display: inline-grid; place-items: center; border-radius: 2px; background: var(--wash-04); color: var(--ink-66); font-size: 11px; line-height: 18px; }
 .preview-wrap { border-radius: 14px; transform: translateY(-50%); }
-.preview { width: 260px; padding: 10px; border-radius: 12px; background: var(--bg-raised); font-size: 13px; line-height: 18px; letter-spacing: -0.08px; }
+.preview { width: 260px; max-width: 100%; padding: 10px; border-radius: 12px; background: var(--bg-raised); font-size: 13px; line-height: 18px; letter-spacing: -0.08px; }
 .preview-body { display: flex; flex-direction: column; gap: 4px; }
 .preview-head { height: 18px; display: flex; align-items: center; gap: 4px; }
 .preview-face { width: 16px; height: 16px; border-radius: 5px; background: var(--face); }
