@@ -4,8 +4,8 @@
 // tile and centred on it, whole and 8 inside the window: at 390 by keyboard and by a pointer that is there before the
 // tile is, and at 320, where it is narrower than its 260. Control: at 1040, with no slide, it stands there too.
 // Following never brings a card back (hints.mjs has the same for a hint): after a press on the bot, or a window left, a
-// scroll leaves it away; a list opened by touch shows none. A new window size takes the card away. So does a bot that is
-// no longer wholly inside the scrolled list, but Up and Down, which scroll the list just after the focus has moved, bring
+// scroll leaves it away; a list opened by touch shows none. A new window size takes the card away. So does a bot whose
+// middle is scrolled out of the list, not one with only an edge out; and Up and Down, which scroll the list just after the focus has moved, bring
 // up the card of every bot they end on. And the list closed by Escape takes the card of the bot under the pointer, not
 // the focused one, whose card would go with its focus: sliding out, and at once with reduced motion.
 // Read only when the list has stopped and two readings are the same. The motion is asked for, as hosted Macs ask for
@@ -118,10 +118,22 @@ export async function railCard({ check, precondition, ev, open, base, page, mous
     const steps = [await settled()];
     for (const k of [...Array(11).fill('ArrowDown'), ...Array(11).fill('ArrowUp')]) { await key(k); steps.push(await settled()); }
     check('Down to the last of twelve bots and Up again: each bot reached is wholly in the list with its own card beside it, though the list scrolled under them', steps[11].top > 0 && steps[11].bot === 'Bot 11' && steps[22].bot === 'Bot 0' && steps.every((s) => s.inside && s.card?.beside && s.card.of === s.bot), steps.filter((s) => !(s.inside && s.card?.beside && s.card.of === s.bot)).concat(steps[11]));
-    await ev(() => { document.querySelector('.rail-list').scrollTop = 30; });
-    await until(async () => !(await walked()).card, 3000, 'the card to go').catch(() => {});
-    const clipped = await settled();
-    check('a scroll that leaves the bot partly outside the list takes its card away, though it keeps the focus', steps[22].card !== null && clipped.bot === 'Bot 0' && !clipped.inside && clipped.card === null, clipped);
+    // Bot 0, 54 high, first in the list: 2 out leaves its middle in sight, 30 does not. By the focus it has, then by the pointer.
+    const scrollTo = async (top) => { await ev((top) => { document.querySelector('.rail-list').scrollTop = top; }, top); await wait(100); };
+    await scrollTo(2);
+    const edge = await settled();
+    await scrollTo(30); await until(async () => !(await walked()).card, 3000, 'the card to go').catch(() => {});
+    const gone = await settled();
+    check('scrolled 2 out of the list a bot keeps its card, beside it; with its middle out the card goes, though it keeps the focus', edge.bot === 'Bot 0' && edge.top === 2 && !edge.inside && !!edge.card?.beside && gone.bot === 'Bot 0' && gone.top === 30 && gone.card === null, { edge, gone });
+    const pointAt = async (top) => {
+      await mouse('mouseMoved', 1000, 300); await scrollTo(top);
+      const [x, y] = await ev(() => { const r = document.querySelector('.rail-list .rail-tile').getBoundingClientRect(), l = document.querySelector('.rail-list').getBoundingClientRect(); return [r.x + r.width / 2, (Math.max(r.top, l.top) + r.bottom) / 2]; });
+      await mouse('mouseMoved', x, y); await wait(300);
+      return { ...(await settled()), on: await ev(([x, y]) => document.elementFromPoint(x, y)?.closest('.rail-tile')?.getAttribute('aria-label') ?? null, [x, y]) };
+    };
+    const near = await pointAt(2), far = await pointAt(30);
+    await mouse('mouseMoved', 1000, 300);
+    check('pointed at, a bot 2 out of the list gets its card and one with its middle out does not', near.on === 'Bot 0' && !!near.card?.beside && near.card.of === 'Bot 0' && far.on === 'Bot 0' && far.card === null, { near, far });
 
     // Last: a touch leaves the page in touch's hands.
     await load(390);

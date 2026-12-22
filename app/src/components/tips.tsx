@@ -18,10 +18,11 @@ type Box = {left: number; top: number; right: number; bottom: number; width: num
 
 // Whether the control, or anything it stands in, is on its way somewhere: the phone's list sliding in or out.
 const slides = (el: Element | null): boolean => !!el && (el.getAnimations().some((a) => a instanceof CSSTransition && a.playState === 'running') || slides(el.parentElement))
-// Whether a person can see and use the control: not in a closed panel or list, and a bot wholly inside the scrolled list.
+// Whether a person can see and use the control: not in a closed panel or list, and a bot's middle, where its card
+// is centred, inside the scrolled list.
 const inSight = (el: Element) => {
-  const list = el.closest('.rail-list')?.getBoundingClientRect(), {top, bottom} = el.getBoundingClientRect()
-  return !el.closest('[inert]') && el.checkVisibility({visibilityProperty: true}) && (!list || (top >= list.top - 1 && bottom <= list.bottom + 1))
+  const list = el.closest('.rail-list')?.getBoundingClientRect(), {top, bottom} = el.getBoundingClientRect(), middle = (top + bottom) / 2
+  return !el.closest('[inert]') && el.checkVisibility({visibilityProperty: true}) && (!list || (middle >= list.top && middle <= list.bottom))
 }
 
 // Spread `on` onto the control; `box` is its rectangle while the pointer is over it. With `focus`,
