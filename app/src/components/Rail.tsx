@@ -171,7 +171,7 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
         </div>
         <div className="rail-account">
           <button className="rail-tile rail-me" aria-label="Open account menu" aria-haspopup="menu">
-            <span className="me" />
+            <span className="me person" />
             {hiddenUnread && <span className="unread" role="status" aria-label="Unread activity in a hidden bot" />}
             {hiddenWaiting && <span className="rail-waiting" role="status" aria-label="Waiting for you in a hidden bot" />}
           </button>

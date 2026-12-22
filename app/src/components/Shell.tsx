@@ -47,7 +47,7 @@ export type Scene = {
    *  (gate/transcripts.ts devices): the redacted computer is drawn online. The live page reads it
    *  from computerName and computer instead. */
   online?: boolean
-  /** The Voice chat card: the voice and its speed (one row on 1.2.3, "Helix 1.0x"), the language. */
+  /** Voice chat: the voice (the panel's one row), its speed and the language (in the Voice window). */
   voice?: {voice: string; speed: number; language: string}
   tab?: 'activity' | 'library'
   /** Each bot's last message by bot id, shown in its chat preview on hover. Placeholder text in scenes (O2). */
@@ -449,7 +449,8 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
           </header>
           {/* ⌘F: Find in the conversation (FindBar.tsx); not drawn until opened. */}
           <FindBar />
-          <OpenBot.Provider value={openBot}>
+          {/* Whose conversation this is, for its working line: the page's own bot, also while a pick is held. */}
+          <OpenBot.Provider value={scene.bots.find((b) => b.id === (start.active ?? active))}>
           {transcript ??
             (talk ? (
               <Transcript bot={shown} startedAt={scene.transcript?.time ?? null} bubbles={talk.bubbles} working={null} error={null} ask={talk.ask} picture={scenePicture} lift={scene.transcript?.lift} />

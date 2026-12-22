@@ -4,8 +4,9 @@
 //
 // The registry's `overlays` keys are the layers. A layer opens by the first of:
 //   triggers   a button whose label the `triggers` map names (Composer actions -> composer-menu)
-//   pickers    a combobox whose label the `pickers` map names (Language -> language-picker)
 //   data-picker  a button carrying data-picker="<layer>" (the Voice row -> voice-picker)
+//   turn       another layer that is the same window with its list closed (voice-picker's onList -> language-picker):
+//              that layer, then its one combobox (Language)
 //   go         a row in another layer whose handler the registry wires to go('<layer>')
 //              (account-menu's onSettings -> settings; the row is the Item whose onPick is that prop)
 //   page       the same view as another layer, on a page its tabs reach (settings-computer is
@@ -93,7 +94,6 @@ export async function overlayRoutes({ index = readFileSync(`${OVERLAYS}/index.ts
   const odd = props.filter((p) => p.name === null).map((p) => `(a key that is not a plain name: ${p.text.slice(0, 40)})`);
   const entries = props.filter((p) => p.name !== null);
   const triggers = pairs(block(index, 'triggers'));
-  const pickers = pairs(block(index, 'pickers'));
   const keys = keyWays(index);
   const component = (e) => e.text.match(/=>\s*\(?\s*<(\w+)/)?.[1] ?? null;
   const page = (e) => e.text.match(/\bpage="([^"]+)"/)?.[1] ?? null;
@@ -106,10 +106,14 @@ export async function overlayRoutes({ index = readFileSync(`${OVERLAYS}/index.ts
     const e = entries.find((x) => x.name === name);
     let r = null;
     const label = Object.keys(triggers).find((k) => triggers[k] === name);
-    const pick = Object.keys(pickers).find((k) => pickers[k] === name);
     if (label) r = { layer: name, steps: [{ press: 'button', name: label, opens: name }] };
-    else if (pick) r = { layer: name, steps: [{ press: '[role=combobox]', name: pick, opens: name }] };
     else if (files.some((f) => f.includes(`data-picker="${name}"`))) r = { layer: name, steps: [{ press: `[data-picker="${name}"]`, name: null, opens: name }] };
+    if (!r) {
+      // turn('<name>') from another layer: that layer's route, then the combobox that opens its list.
+      const p = entries.find((x) => x !== e && x.text.includes(`turn('${name}')`));
+      const up = p && route(p.name, seen);
+      if (up) r = { layer: name, steps: [...up.steps, { press: `.overlay[data-overlay="${up.layer}"] [role=combobox]`, name: null, opens: name }] };
+    }
     if (!r) {
       // go('<name>') from another layer: that layer's route, then the row whose onPick is the prop.
       for (const p of entries) {

@@ -1,6 +1,6 @@
 // A bot's Voice chat picks are kept for that bot. Before, every load showed Helix 1.0x and
 // Auto-detect whatever was picked. `first`/`second` are two made bots ({name, id}) with no voice
-// kept; `stub` is the stand-in Barkpark (its prefs, writes and failing writes).
+// kept; a card is the Voice row's name and the speed in its window (voice-card.mjs); `stub` is the stand-in Barkpark (its prefs, writes and failing writes).
 // Control first: both cards read Helix 1.0x. Then Eve at 1.5x is picked on the first bot: its
 // writes go to its own barkbot.voice.<id> and the account default only, and with the default
 // cleared a reload reads Eve 1.5x and the second bot still Helix 1.0x (voice-default.mjs holds the
@@ -11,13 +11,15 @@
 // with no answer may have landed, so that line says the pick may not have been saved.
 // Oracle deviation, WCAG 3.3.1 / 3.3.3 / 4.1.3: the oracle has no such line (its picks are local);
 // the line names what was not kept and how to put it right, and a repeat failure is heard again.
+import { voiceCard } from './voice-card.mjs';
+
 export async function voiceKept({ check, precondition, ev, open, base, until, wait, page, stub, first, second }) {
   const keyOf = (b) => `barkbot.voice.${b.id}`;
   const DEFAULT = 'barkbot.voice.default';
-  const card = () => ev(() => document.querySelector('button[data-picker="voice-picker"] .pick-line')?.textContent?.trim() ?? null);
+  const { row, card } = voiceCard({ ev, until });
   const load = async (b) => {
     await open(`${base}/?bot=${b.id}`);
-    await until(async () => (await ev((n) => document.querySelector('.bot-pill [role=heading]')?.textContent === n, b.name)) && !!(await card()), 15000, `${b.name}'s page`).catch(() => {});
+    await until(async () => (await ev((n) => document.querySelector('.bot-pill [role=heading]')?.textContent === n, b.name)) && !!(await row()), 15000, `${b.name}'s page`).catch(() => {});
     await wait(300);
   };
   const voiceWrites = (from) => stub.writes.slice(from).filter((w) => w.key.startsWith('barkbot.voice.'));
@@ -57,7 +59,7 @@ export async function voiceKept({ check, precondition, ev, open, base, until, wa
   const firstAfter = await card();
   await load(second);
   const secondAfter = await card();
-  const language = await ev(() => [...document.querySelectorAll('.pick')].find((p) => p.querySelector('.pick-label')?.textContent?.trim() === 'Language')?.querySelector('.pick-value')?.textContent?.trim() ?? null);
+  const { language } = await voiceCard({ ev, until }).read();
   check(`pick Eve at 1.5x for one bot and reload: its card reads Eve 1.5x and the other bot's Helix 1.0x`, firstAfter === 'Eve 1.5x' && secondAfter === 'Helix 1.0x' && language === 'Auto-detect', { firstAfter, secondAfter, language });
 
   // A kept value the card does not offer reads as the default.
