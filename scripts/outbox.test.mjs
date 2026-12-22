@@ -1,0 +1,292 @@
+// Messages from Enter until they are taken (app/src/chat/outbox.ts, draft-kept.ts, sent-notes.ts): what a page keeps, what
+// the next page or another tab of the same browser finds, and what a box holds once words come back to it. Node only: a
+// stand-in for the browser's storage and locks; the store for pictures and files is a map that can be made to fail. That the
+// page uses it so is scripts/lib/keep-words.mjs and keep-words-same.mjs.
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { test } from 'node:test';
+
+const store = (globalThis.__store = { all: new Map(), fails: false });
+const KEPT = `const s = globalThis.__store, some = (w) => w && (w.pictures.length || w.files.length) ? w : null
+const put = (k, w) => { if (s.fails) return false; some(w) ? s.all.set(k, w) : s.all.delete(k); return true }
+const none = {pictures: [], files: []}, not = (w, ids, keep) => ({pictures: w.pictures.filter((x) => ids.has(x.id) === keep), files: w.files.filter((x) => ids.has(x.id) === keep)})
+export const readWaiting = async (id) => s.all.get(id) ?? null, readOut = async (id) => s.all.get('out:' + id) ?? null, forgetOut = async (id) => put('out:' + id, none)
+export const keepWaiting = async (id, pictures, files, mine) => { if (s.stuck) await new Promise(() => {}); const w = not(s.all.get(id) ?? none, mine, false); return put(id, {pictures: [...pictures, ...w.pictures], files: [...files, ...w.files]}) }
+export const moveOut = async (bot, id, pictures, files) => put('out:' + id, {pictures, files}) && put(bot, not(s.all.get(bot) ?? none, new Set([...pictures, ...files].map((x) => x.id)), false))`;
+registerHooks({ resolve(name, context, next) {
+  if (name === './waiting-kept') return next('data:text/javascript,' + encodeURIComponent(KEPT), context);
+  if (name === './drafts') return next('data:text/javascript,' + encodeURIComponent(`const k = (b) => 'barkbot.draft.' + b
+export const readWords = (b) => window.localStorage.getItem(k(b)), keepWords = (b, w) => { try { w ? window.localStorage.setItem(k(b), w) : window.localStorage.removeItem(k(b)); return true } catch { return false } }`), context);
+  // Each page is its own set of modules: ?page= goes on to what they import.
+  if (context.parentURL?.includes('/app/src/chat/') && name.startsWith('./')) return next(`${name}.ts${new URL(context.parentURL).search}`, context);
+  return next(name, context);
+} });
+class Storage { setItem(k, v) { this[k] = String(v); } getItem(k) { return Object.hasOwn(this, k) ? this[k] : null; } removeItem(k) { delete this[k]; } }
+const localStorage = new Storage();
+globalThis.window = { localStorage };
+const locks = new Set(), queues = new Map();
+Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { locks: {
+  request(name, f) {
+    if (name.startsWith('barkbot.page.')) { locks.add(name); return new Promise(() => {}); }
+    const turn = (queues.get(name) ?? Promise.resolve()).then(f);
+    queues.set(name, turn.catch(() => {}));
+    return turn;
+  },
+  query: async () => ({ held: [...locks].map((name) => ({ name })) }),
+} } });
+let n = 0;
+/** A page of its own, as after a reload. The pages before it are gone unless `open`. */
+const page = async (open = false) => {
+  if (!open) locks.clear();
+  const at = `?page=${++n}`;
+  const [outbox, draft, notes] = await Promise.all(['outbox', 'draft-kept', 'sent-notes'].map((f) => import(`../app/src/chat/${f}.ts${at}`)));
+  const p = { ...outbox, ...notes, draft, box: null };
+  /** Opens Ada: what stands in her box. */
+  p.start = async (session = S) => { const found = await draft.load(ADA, session, undefined, LINES, () => true); draft.placed(ADA, LINES); await tick(); return (p.holds = found ?? outbox.EMPTY); };
+  p.type = async (d) => { const h = { ...held(''), id: outbox.newId(), ...d }; const kept = draft.hold(ADA, h, LINES); outbox.changed(ADA, h.id, kept); await kept; await tick(); return h; };
+  /** Enter: the message goes and the box is empty. */
+  p.send = async (h, went = true, session = S) => { const o = outbox.enter(ADA, h, 0); draft.moving(ADA); outbox.aim(o, session); if (went) { o.parts ??= { refs: [], images: [], imageNames: [], files: [] }; o.went ??= Date.now(); notes.note(o.id, session, o.text, o.parts.refs); outbox.save(o); } const kept = draft.hold(ADA, outbox.EMPTY, LINES); outbox.changed(ADA, '', kept); await kept; await tick(); return o; };
+  p.back = async (o, h, line) => { outbox.box(o, line); await draft.hold(ADA, { ...h, id: o.id, line }, LINES); await tick(); };
+  return p;
+};
+const tick = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
+const fresh = () => { store.all.clear(); store.fails = false; store.stuck = false; locks.clear(); queues.clear(); for (const k of Object.keys(localStorage)) delete localStorage[k]; };
+const ADA = 'ada', S = 'session', MAYBE = 'It may have been sent, but again is safe.', LOOK = 'It may have been sent: look first.';
+const LINES = { maybe: MAYBE, beside: (l) => l.replace(MAYBE, LOOK) };
+const pic = (id) => ({ id, name: 'image.png', data: `data-${id}` }), NOTE = { id: 'note', name: 'note.txt', size: '7B', data: 'bm90ZQ==' };
+const held = (text, pictures = [], files = []) => ({ text, pictures, files });
+const what = (h) => [h.text, h.pictures.map((p) => p.id).join(), h.files.map((f) => f.id).join()].join('|');
+
+test('from Enter a message is kept with its picture and file; after a reload it is back, whole and still itself', async () => {
+  fresh();
+  const a = await page(); await a.start();
+  const h = await a.type(held('hello', [pic('p')], [NOTE])), o = await a.send(h);
+  const box = await (await page()).start();
+  assert.deepEqual([what(box), box.line, box.id], ['hello|p|note', MAYBE, o.id]);
+  assert.equal(o.id, h.id, 'one id: the box\'s is the message\'s');
+  const again = await (await page()).start();
+  assert.deepEqual([what(again), again.line, again.id], ['hello|p|note', MAYBE, o.id], 'and once more');
+});
+
+test('one that never went says it was not sent; one taken is nowhere', async () => {
+  fresh();
+  const a = await page(); await a.start();
+  await a.send(await a.type(held('not yet')), false);
+  const gone = await a.send(await a.type(held('taken', [pic('p')])));
+  a.took(gone.id); a.drop(gone); await tick();
+  const box = await (await page()).start();
+  assert.equal(what(box), 'not yet||');
+  assert.match(box.line, /was not sent/);
+  assert.deepEqual([...store.all.keys()], []);
+});
+
+test('two pictures of one name are two: one on its way, the other in the box, and a reload brings both', async () => {
+  fresh();
+  const a = await page(); await a.start();
+  await a.send(await a.type(held('', [pic('one')])));
+  await a.type(held('', [pic('two')]));
+  const box = await (await page()).start();
+  assert.deepEqual([what(box), box.line], ['|one,two|', LOOK]);
+});
+
+test('two tabs: a tab that sends its own leaves the other\'s draft, words and picture', async () => {
+  fresh();
+  const a = await page(); await a.start();
+  const b = await page(true); await b.start();
+  const mine = await a.type(held('mine', [pic('one')]));
+  await b.type(held('theirs', [pic('two')]));
+  await a.send(mine);
+  const box = await (await page(true)).start();
+  assert.equal(what(box), 'theirs|two|');
+});
+
+test('a change makes it another message, also when it is changed back; and the browser keeps none of the words it had', async () => {
+  fresh();
+  const a = await page(); await a.start();
+  const h = await a.type(held('try')), o = await a.send(h);
+  await a.back(o, h, MAYBE);
+  await a.type({ ...held('tr'), line: LOOK });
+  const once = await a.type({ ...held('try'), line: LOOK });
+  const box = await (await page()).start();
+  assert.deepEqual([box.id, box.line], [once.id, LOOK]);
+  assert.notEqual(box.id, o.id);
+  const c = await page(); await c.start(); await c.type({ ...held(''), id: '' });
+  assert.deepEqual(Object.values({ ...localStorage }).filter((v) => /try|"tr"/.test(v)), []);
+});
+
+test('words come back before what the box holds, in the order they were sent, once', async (t) => {
+  fresh();
+  t.mock.timers.enable({ apis: ['Date'], now: 1_800_000_000_000 });
+  const a = await page(); await a.start();
+  for (const [w, p] of [['one', 'p1'], ['two', 'p2']]) await a.send(await a.type(held(w, [pic(p)])));
+  await a.type(held('three'));
+  for (const _ of [1, 2]) { const box = await (await page()).start(); assert.deepEqual([what(box), box.line], ['one\ntwo\nthree|p1,p2|', LOOK]); }
+});
+
+test('its rows say it went only when they cannot be another\'s', async () => {
+  fresh();
+  const a = await page(); await a.start();
+  const at = () => new Date().toISOString(), row = (seq, more = {}) => ({ role: 'user', text: ' ok ', seq, at: at(), ...more });
+  const first = await a.send(await a.type(held('ok'))); a.took(first.id); a.drop(first);
+  const o = await a.send(await a.type(held('ok')));
+  assert.equal(a.sure(o, [row(2)]), false, 'the row may be the first one\'s');
+  assert.equal(a.sure(o, [row(2), row(3)]), true);
+  for (const bad of [{ role: 'assistant' }, { text: 'okay' }, { seq: undefined }, { images: ['x'] }, { at: '2026-01-01T00:00:00Z' }]) assert.equal(a.sure(o, [row(2), row(3, bad)]), false, JSON.stringify(bad));
+  // Pictures go by Barkpark's own ids.
+  const p = a.enter(ADA, { ...held('', [pic('b')]), id: a.newId() }, 0);
+  Object.assign(p, { session: S, went: Date.now(), parts: { refs: ['B'] } });
+  assert.equal(a.sure(p, [row(4, { text: '', images: ['A'] })]), false);
+  assert.equal(a.sure(p, [row(4, { text: '', images: ['B'] })]), true);
+});
+
+test('Enter on one message in two tabs: the second waits for the first, and does not go when that did', async () => {
+  fresh();
+  const a = await page(); await a.start();
+  const h = await a.type(held('once')), o = await a.send(h, false);
+  await a.back(o, h, 'not sent');
+  const b = await page(true), box = await b.start();
+  assert.equal(box.id, o.id);
+  const one = a.enter(ADA, { ...h, id: o.id }, 0), two = b.enter(ADA, box, 0);
+  let ran = 0;
+  const go = (p, m) => p.turn(m, async () => { ran++; await tick(); p.took(m.id); return null; });
+  assert.deepEqual(await Promise.all([go(a, one), go(b, two)]), [null, null]);
+  assert.equal(ran, 1);
+  assert.equal(b.enter(ADA, box, 0), 'taken', 'nor later');
+  // What the browser tells the other tab, both ways.
+  assert.equal(b.goingIn({ key: `barkbot.out.ada.${o.id}`, newValue: JSON.stringify(one) }), o.id);
+  assert.equal(a.goingIn({ key: `barkbot.out.ada.${o.id}`, newValue: JSON.stringify(one) }), null, 'not its own');
+  assert.equal(b.takenIn({ key: `barkbot.went.${o.id}`, newValue: localStorage.getItem(`barkbot.went.${o.id}`) }), o.id);
+});
+
+test('the second tab goes on with the key and the stored files the first tab\'s try had', async () => {
+  fresh();
+  const a = await page(); await a.start();
+  const h = await a.type(held('look', [pic('p')])), o = await a.send(h, false);
+  await a.back(o, h, 'not sent');
+  const b = await page(true), box = await b.start(), one = a.enter(ADA, { ...h, id: o.id }, 0), two = b.enter(ADA, box, 0);
+  const first = a.turn(one, async () => { Object.assign(one, { key: 'next', parts: { refs: ['P'] } }); a.save(one); return 'failed'; });
+  await b.turn(two, async () => { assert.deepEqual([two.key, two.parts], ['next', { refs: ['P'] }]); return null; });
+  assert.equal(await first, 'failed');
+});
+
+test('a message on its way in another open tab is that tab\'s, till that tab is gone', async () => {
+  fresh();
+  const a = await page(); await a.start();
+  await a.send(await a.type(held('mine')));
+  assert.equal(what(await (await page(true)).start()), '||');
+  assert.equal(what(await (await page()).start()), 'mine||');
+});
+
+test('a picture lost with its page: the words are back, the line names it and never says again is safe', async () => {
+  fresh();
+  const a = await page(); await a.start();
+  const o = await a.send(await a.type(held('look', [pic('p')], [NOTE])));
+  store.all.set(`out:${o.id}`, { pictures: [], files: [NOTE] });
+  const box = await (await page()).start();
+  assert.deepEqual([what(box), box.line], ['look||note', `${LOOK} Not kept, so add again: image.png.`]);
+  assert.notEqual(box.id, o.id, 'without it, it is another message');
+});
+
+test('a day later, or in another conversation, its key does not hold, and the line says to look first', async (t) => {
+  fresh();
+  const a = await page(); await a.start();
+  const h = await a.type(held('perhaps')), o = await a.send(h);
+  const other = await (await page()).start('another'); // read as in another conversation
+  assert.deepEqual([other.text, other.line, other.id === o.id], ['perhaps', LOOK, false]);
+  fresh();
+  const b = await page(); await b.start();
+  const h2 = await b.type(held('perhaps')), o2 = await b.send(h2);
+  await b.back(o2, h2, MAYBE);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 23.5 * 3600 * 1000 });
+  assert.equal(b.enter(ADA, { ...h2, id: o2.id }, 0), 'old', 'the page was left open: it does not go before the person has looked');
+  const now = b.enter(ADA, { ...h2, id: o2.id }, 0);
+  assert.notEqual(now.key, o2.key);
+});
+
+test('storage full at Enter: the kept draft stays till the answer; taken, it goes', async () => {
+  fresh();
+  const a = await page(); await a.start();
+  const h = await a.type(held('no room', [pic('p')]));
+  const set = Storage.prototype.setItem;
+  Storage.prototype.setItem = () => { throw new Error('full'); }; store.fails = true;
+  const o = await a.send(h);
+  assert.equal(what(await (await page(true)).start()), 'no room|p|', 'another page, or a reload, has it');
+  Storage.prototype.setItem = set; store.fails = false;
+  a.took(o.id); a.drop(o); a.draft.again(ADA, LINES); await tick();
+  assert.equal(what(await (await page()).start()), '||');
+});
+
+test('words typed before the kept draft is read write over nothing', async () => {
+  fresh();
+  const a = await page(); await a.start(); await a.type(held('kept'));
+  const b = await page();
+  const reading = b.draft.load(ADA, S, undefined, LINES, () => true);
+  void b.draft.hold(ADA, { ...held('typed'), id: 'x' }, LINES);
+  assert.equal(what(await reading), 'kept||');
+  assert.equal(localStorage.getItem('barkbot.draft.ada'), 'kept');
+});
+
+test('what an earlier BarkBot kept, words and all, is gone; the same words in the box say to look first', async () => {
+  fresh();
+  localStorage.setItem('barkbot.draft.ada', 'from before');
+  localStorage.setItem('barkbot.key.k1', JSON.stringify({ sessionId: S, content: 'from before', key: 'k1', at: Date.now() - 1000 }));
+  const a = await page(); a.prune();
+  assert.equal(Object.keys(localStorage).some((k) => k.startsWith('barkbot.key.')), false);
+  assert.equal(Object.entries({ ...localStorage }).some(([k, v]) => k !== 'barkbot.draft.ada' && v.includes('from before')), false);
+  assert.equal((await a.start()).line, LOOK);
+});
+
+test('one that failed on Barkpark\'s own 5xx, tried again, and the page gone: the line says to look first', async () => {
+  fresh();
+  const a = await page(); await a.start();
+  const h = await a.type(held('did it run')), o = await a.send(h);
+  o.look = true; await a.back(o, h, LOOK);
+  await a.send({ ...h, id: o.id });
+  assert.equal((await (await page()).start()).line, LOOK);
+});
+
+test('what a bot\'s box had kept is shown as soon as it is read, also when the store is slow to write', async () => {
+  for (const joined of [false, true]) {
+    fresh();
+    const a = await page(); await a.start();
+    if (joined) await a.send(await a.type(held('sent')));
+    await a.type(held('', [pic('p')]));
+    store.stuck = true;
+    const shown = await Promise.race([(await page()).start(), tick().then(tick).then(() => null)]);
+    assert.equal(shown && what(shown), joined ? 'sent|p|' : '|p|');
+  }
+});
+
+test('a store stuck in one tab keeps the next one waiting two seconds at most', async (t) => {
+  fresh();
+  const a = await page(); await a.start(); await a.send(await a.type(held('sent')));
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  store.stuck = true;
+  assert.equal(what(await (await page()).start()), 'sent||');
+  store.stuck = false;
+  const next = (await page(true)).start();
+  await tick();
+  t.mock.timers.tick(2000);
+  assert.equal(what(await next), 'sent||');
+});
+
+test('a message two tabs held, and the tab it failed in closed: taken out of the box in the other, it does not come back', async () => {
+  fresh();
+  const a = await page(); await a.start();
+  const h = await a.type(held('no more')), o = await a.send(h, false);
+  await a.back(o, h, 'not sent');
+  const b = await page(true); await b.start();
+  locks.delete([...locks][0]); // the first tab is closed
+  await b.type({ ...held(''), id: '' });
+  assert.equal(what(await (await page()).start()), '||');
+});
+
+test('and while that tab is open, what stands in its box is kept', async () => {
+  fresh();
+  const a = await page(); await a.start();
+  const h = await a.type(held('still mine')), o = await a.send(h, false);
+  await a.back(o, h, 'not sent');
+  const b = await page(true); await b.start();
+  await b.type({ ...held(''), id: '' });
+  assert.equal(what(await (await page()).start()), 'still mine||');
+});
