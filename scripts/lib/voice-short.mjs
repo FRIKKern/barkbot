@@ -3,12 +3,13 @@
 // Before, the foot stayed at that place whatever the window, so under about 480 tall the lower voices lay
 // below the window's edge. Read on the oracle scene (/gate/oracle-turn-1040), the dialog opened from
 // its row. The Language list, opened in that window, lies inside the page too, its first and last rows both in
-// reach. And with the row scrolled to the panel's top (the focus can do that; a long card under it, put in here,
-// gives the panel something to scroll) the window hangs lower, with a row of voices to see and the last in reach:
-// before, the voices shrank to nothing. Control: at 1040 x 760 the grid is 322 tall, as measured, and the foot 4 above the row.
+// reach. And with the row scrolled to the panel's top, right under its tabs (a long card under it, put in here,
+// gives the panel something to scroll), and pressed there by the mouse, the window hangs lower, with a row of voices to see and the last in reach:
+// before, the voices shrank to nothing. Scrolled less, its foot is 4 above the row, and goes with it as the wheel moves
+// the panel under the open window. Control: at 1040 x 760 the grid is 322 tall, as measured, and the foot 4 above the row.
 const VOICE = 'button[data-picker="voice-picker"]';
 
-export async function voiceShort({ check, precondition, ev, open, base, wait, until, page }) {
+export async function voiceShort({ check, precondition, ev, open, base, wait, until, page, click }) {
   const size = (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: false });
   const look = () => ev((row) => {
     const box = document.querySelector('.voice-picker')?.getBoundingClientRect();
@@ -68,15 +69,16 @@ export async function voiceShort({ check, precondition, ev, open, base, wait, un
     await until(async () => (await ev((s) => !!document.querySelector(s), VOICE)), 15000, 'the oracle scene').catch(() => {});
     await wait(200);
     const rowTop = await ev((s) => {
-      const panel = document.querySelector('.details'), long = document.createElement('div');
+      const body = document.querySelector('.details-body'), long = document.createElement('div');
       long.style.cssText = 'height: 1200px; flex: none';
-      document.querySelector('.details-body')?.append(long);
-      const v = document.querySelector(s);
-      v?.scrollIntoView({ block: 'start' });
-      return { top: v?.getBoundingClientRect().top ?? null, scrolled: panel?.scrollTop ?? null };
+      body?.append(long);
+      const v = document.querySelector(s), tabs = document.querySelector('.tabs-row');
+      if (body && v) body.scrollTop += v.getBoundingClientRect().top - 104;
+      const r = v?.getBoundingClientRect(), hit = r && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return { top: r?.top ?? null, scrolled: body?.scrollTop ?? null, tabs: tabs?.getBoundingClientRect().bottom ?? null, at: r && [r.x + r.width / 2, r.y + r.height / 2], pressed: !!hit && v.contains(hit) };
     }, VOICE);
-    precondition('the panel is scrolled so that the Voice row lies under 60 from the top', rowTop.top !== null && rowTop.top < 60, rowTop);
-    await ev((s) => document.querySelector(s)?.click(), VOICE);
+    precondition('the panel is scrolled so that the Voice row lies right under its tabs, where the mouse still reaches it', rowTop.top !== null && rowTop.scrolled > 0 && rowTop.top >= rowTop.tabs - 1 && rowTop.top < 120 && rowTop.pressed, rowTop);
+    await click(...rowTop.at);
     await until(async () => !!(await look()), 3000, 'the Voice dialog').catch(() => {});
     await wait(200);
     const high = await look();
@@ -88,7 +90,19 @@ export async function voiceShort({ check, precondition, ev, open, base, wait, un
       return { top: r.top, bottom: r.bottom, gridTop: g.top, gridBottom: g.bottom };
     });
     check('with the Voice row at the panel\'s top the window lies inside the page, shows at least a whole row of voices and scrolls to the last',
-      !!high && high.top >= -0.5 && high.bottom <= high.innerHeight + 0.5 && high.grid >= 84 && high.scrolls && !!last && last.top >= last.gridTop - 0.5 && last.bottom <= last.gridBottom + 0.5, { rowTop, high, last });
+      !!high && Math.abs(high.bottom - 250) <= 0.5 && high.top >= -0.5 && high.bottom <= high.innerHeight + 0.5 && high.grid >= 84 && high.scrolls && !!last && last.top >= last.gridTop - 0.5 && last.bottom <= last.gridBottom + 0.5, { rowTop, high, last });
+
+    // Scrolled less, then further by the wheel with the window open.
+    await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await until(async () => !(await look()), 3000, 'the Voice dialog gone').catch(() => {});
+    const at = await ev((s) => { const body = document.querySelector('.details-body'), v = document.querySelector(s); body.scrollTop += v.getBoundingClientRect().top - 400; const r = v.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, VOICE);
+    await wait(200); await click(...at);
+    await until(async () => !!(await look()), 3000, 'the Voice dialog').catch(() => {}); await wait(200);
+    const some = await look();
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 880, y: 600, deltaX: 0, deltaY: 60 }); await wait(400);
+    const on = await look();
+    check('from a panel scrolled part of the way the window opens with its foot 4 above its row, and the wheel moves both together',
+      !!some && !!on && Math.abs(some.row - 400) <= 1 && Math.abs(some.bottom - (some.row - 4)) <= 0.5 && Math.abs(some.row - on.row - 60) <= 1 && Math.abs(on.bottom - (on.row - 4)) <= 0.5, { some, on });
   } finally {
     await page.send('Emulation.clearDeviceMetricsOverride');
   }

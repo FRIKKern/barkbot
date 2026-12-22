@@ -90,7 +90,8 @@ export async function lowWindow({ check, precondition, ev, open, base, until, wa
     for (const [w, h] of [[1040, 400], [1040, 300]]) {
       const got = {};
       for (const [name, sel, way] of places) { await live(w, h); const came = await way(); got[name] = { came, ...(await reach(sel)) }; }
-      check(`${w} x ${h}: everything in the bot's page, the bot list, New Bot, Voice, the avatar editor, the menus, Connect apps and Settings is reached with the mouse`, Object.values(got).every((g) => g.came && g.place && g.n > 0 && g.out.length === 0), got);
+      const red = Object.entries(got).flatMap(([k, g]) => (!g.came ? [`${k}: not opened`] : !g.place ? [`${k}: not there`] : !g.n ? [`${k}: no control found in it`] : g.out.map((o) => `${k}: ${o}`)));
+      check(`${w} x ${h}: everything in the bot's page, the bot list, New Bot, Voice, the avatar editor, the menus, Connect apps and Settings is reached with the mouse`, Object.keys(got).length === places.length && red.length === 0, { red, tried: Object.fromEntries(Object.entries(got).map(([k, g]) => [k, g.n])) });
     }
 
     // Control: an ordinary window, the captured panel.

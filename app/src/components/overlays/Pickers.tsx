@@ -11,8 +11,8 @@ import {LANGUAGE, fit} from './fit'
 // Suggested card moves the Voice row up and the window goes with it. No row on the page leaves the
 // stylesheet's captured top. It sets --foot, the top the stylesheet reads (the voice grid and the
 // Language list too, so a raised window stays inside the page), kept 8 inside a short page's bottom and
-// never above LEAST: a panel scrolled by the focus can hold the row near its top, and there the window would
-// have no room for a voice, so it hangs lower and lies over its row.
+// never above LEAST: a scrolled panel can hold the row near its top, and there the window would
+// have no room for a voice, so it hangs lower and lies over its row. It goes with its row as the panel scrolls.
 const LEAST = 250 // 62.5 of Speed, a row and a half of voices, 41 of Language, 8 over it
 export function useRowFoot<T extends HTMLElement>(row: string) {
   const ref = useRef<T>(null)
@@ -25,7 +25,11 @@ export function useRowFoot<T extends HTMLElement>(row: string) {
     }
     place()
     addEventListener('resize', place)
-    return () => removeEventListener('resize', place)
+    addEventListener('scroll', place, true)
+    return () => {
+      removeEventListener('resize', place)
+      removeEventListener('scroll', place, true)
+    }
   }, [row])
   return ref
 }
