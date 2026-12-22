@@ -18,11 +18,12 @@ const TONES = {
 
 export async function edgesLook({ check, precondition, ev, open, base, until, wait, windowFocus, page }) {
   const move = async (x, y) => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await wait(450); };
-  // What is drawn at a place given in points: read(i, j) is the red of the pixel at its i, j.
+  // What is drawn at a place given in points: read(i, j) is the red of the point at its i, j, the mean of the pixels in
+  // it, so a screen of two pixels to a point reads as the pictures of 1x do.
   const drawn = async (x, y, width, height) => {
     const { data } = await page.send('Page.captureScreenshot', { format: 'png', clip: { x, y, width, height, scale: 1 } });
     const img = decode(data), k = img.width / width;
-    return { img, k, read: (i, j) => img.at(Math.floor((i + 0.5) * k), Math.floor((j + 0.5) * k))[0] };
+    return { img, k, read: (i, j) => { let sum = 0; for (let a = 0; a < k; a++) for (let b = 0; b < k; b++) sum += img.at(i * k + a, j * k + b)[0]; return Math.round(sum / (k * k)); } };
   };
   const box = (sel, nth = 0) => ev(([s, n]) => { const r = [...document.querySelectorAll(s)].at(n)?.getBoundingClientRect(); return r?.width ? { x: r.x, y: r.y, w: r.width, h: r.height } : null; }, [sel, nth]);
   const theme = (t) => ev((t) => (t === 'light' ? document.documentElement.setAttribute('data-theme', 'light') : document.documentElement.removeAttribute('data-theme')), t);
@@ -41,9 +42,12 @@ export async function edgesLook({ check, precondition, ev, open, base, until, wa
       const beside = [strip.read(1, 300), strip.read(3, 300)];
       check(`${t}: the bot list ends in a line of ${tone.line}, 1 wide, whole from the top of the window to its foot`, gaps.length === 0 && near(beside[0], tone.rail, 1) && near(beside[1], tone.page, 1), { gaps: gaps.slice(0, 5), of: gaps.length, line: strip.read(2, 300), beside });
 
+      // The conversation taken away under the name: its shade is read on the page alone, as in the pictures.
+      await ev(() => { document.querySelector('.transcript').style.visibility = 'hidden'; });
       // Down through the name's edge at its foot and at its top, over its straight part, left of its picture and words.
       const x = Math.round(pill.x + 20), foot = await drawn(x, pill.y + 37, 1, 18), top = await drawn(x, pill.y - 3, 1, 6);
       const seen = { inside: foot.read(0, 0), inner: [top.read(0, 3), foot.read(0, 2)], outer: top.read(0, 2), under: [4, 6, 8, 10].map((y) => foot.read(0, y)), gone: foot.read(0, 17) };
+      await ev(() => { document.querySelector('.transcript').style.visibility = ''; });
       const deepens = seen.under.every((v, i) => i === 0 || v >= seen.under[i - 1]);
       check(`${t}: the name's edge is a line outside and one inside it, over a soft shade gone below`, near(seen.inside, tone.name, 1) && seen.inner.every((v) => near(v, tone.inner, 2)) && near(seen.outer, tone.outer, 6) && seen.under[0] >= tone.shade[0] && seen.under[0] <= tone.shade[1] && deepens && near(seen.gone, tone.page, 1), seen);
     }
