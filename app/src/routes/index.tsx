@@ -923,7 +923,7 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
       workingBots={working}
       waitingBots={waitingBots}
       unreadBots={unread}
-      library={leaving ? undefined : {bubbles: convo.bubbles, picture: convo.picture, tools: convo.tools, working: !!convo.working && !convo.working.ended}}
+      library={leaving ? undefined : {bubbles: convo.bubbles, stored: convo.stored, picture: convo.picture, tools: convo.tools, working: !!convo.working && !convo.working.ended}}
       onSendAbout={sendAbout}
       onAboutLeft={aboutLeft}
       transcript={
