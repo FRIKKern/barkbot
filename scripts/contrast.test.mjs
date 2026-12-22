@@ -180,7 +180,6 @@ export const PAIRS = [
   {where: 'focus ring (--focus) on the rail and its open tile', front: 'var(--focus)', ground: ['var(--bg-rail)', 'var(--wash-08)'], min: 3},
   {where: 'focus ring (--focus) in a menu, card or dialog, a washed row', front: 'var(--focus)', ground: ['var(--bg-raised)', 'var(--wash-04)'], min: 3},
   {where: 'focus ring (--focus) on a picked voice card, drawn on the card itself', front: 'var(--focus)', ground: ['var(--bg-raised)', 'var(--wash-08)'], min: 3},
-  {where: 'focus ring (--focus) on the Speed slider\'s thumb', front: 'var(--focus)', ground: ['var(--ink)'], min: 3},
   {where: 'focus ring (--focus) in the picture viewer (.viewer-media, near-black in both themes)', front: 'var(--focus)', ground: ['rgb(0 0 0)'], min: 3},
   // What still rings in ink: no control takes it (base.css answers for those), a focused message and Go to bot do.
   {where: 'focus ring, 66% ink, on a focused message (.turn)', front: 'var(--ink-66)', ground: ['var(--bg)'], min: 3},

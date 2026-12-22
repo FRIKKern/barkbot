@@ -40,35 +40,42 @@ button, input { font: inherit; color: inherit; letter-spacing: inherit; backgrou
 button { cursor: default; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
 ul { list-style: none; margin: 0; padding: 0; }
 
-/* Where the keyboard is: one ring for every control, 2 px of --focus following the control's shape (1.11.1:
-   New Bot 27-29 against its disc from 30, so 1 outside; a bot tile 17-19 and the account on their own edge).
-   The high specificity lets it answer for the older ink rings in the other files, which keep their offsets.
-   Not here: fields (Prompt, the bot's name) and a focused message, which show their focus in their own way. */
+/* Where the keyboard is: one ring, 2 px of --focus following the control's shape, in one of two places.
+   OUTSIDE, 1 from the control (1.11.1: New Bot's ring is 27-29, its disc from 30): every control unless named below.
+   INSIDE, on its own edge: rail tiles and the account (1.11.1: 17-19), and what lies against a box that scrolls or
+   cuts, or against the window's edge, where a ring outside is cut. A gap in the ground's colour round the ring would
+   not spare the second place: it is cut where the ring is, and these controls' shadows already draw their edges.
+   Everything the keyboard reaches has it, also a box that is focused only because it scrolls. Not here: fields
+   (Prompt, the bot's name) and what the app focuses itself (a dialog, a message), which show it in their own way. */
 :where(:focus-visible) { outline-offset: 1px; }
-:root :is(button, a[href], summary, [role='button'], [role='menuitem'], [role='option'], [role='tab'], [role='radio'], [role='switch'], [tabindex='0'], .ask-detail, .shortcuts-body):not([role='separator'], [role='textbox']):focus-visible { outline: 2px solid var(--focus); }
-/* On the edge or inside it: rail tiles, and whatever lies against a box that scrolls or cuts, or against the
-   window's edge, where a ring drawn outside is cut: Voice's cards, the reader's text, a picture tile, the viewer's
-   picture, Library's rows and their button, a box that scrolls by itself. :root, so it wins over the other files' 2. */
-:root :is(.rail-tile, .library-item, .library-show, .away-bot, .attach-pic-open, .tile-open, .voice-card, .reader-text, .ask-detail, .shortcuts-body, .viewer-stage img):focus-visible { outline-offset: -2px; }
-/* 2 from the box that cuts them: the ring lies right against them. */
-:root :is(.ca-plugins, .attach-pic-remove):focus-visible { outline-offset: 0; }
+:root :is(button, a[href], [role='menuitem'], [role='option'], [role='tab'], [role='radio'], :focus-visible:not([tabindex='-1'])):not(input, textarea, [contenteditable], [role='separator'], [role='textbox']):focus-visible { outline: 2px solid var(--focus); }
+:root :is(.rail-tile, .library-item, .library-show, .away-bot, .attach-pic-open, .attach-pic-remove, .tile-open, .voice-card, .ca-plugins, .reader-text, .shortcuts-body, .viewer-stage, .viewer-stage img):focus-visible { outline-offset: -2px; }
 /* The transcript as a whole (its arrow keys scroll it): 4 in from the column's edges, 90-92 and 716-718. */
 .transcript:focus-visible { outline-offset: -4px; }
-/* A picture larger than the viewer's stage has its own edges out of sight: the stage carries the ring. */
-:root .viewer-stage:is(.zoomed, .scaled):has(> img:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
-:root .viewer-stage:is(.zoomed, .scaled) > img[role='button'][tabindex]:focus-visible { outline: none; }
-/* A thumb not shown is at half opacity, and its ring with it (1.9:1): whole while the keyboard has it. */
-:root .viewer-thumb:focus-visible { opacity: 1; }
-/* Voice's Speed: the range input is a square inside the round thumb, so the thumb carries the ring, on its light disc. */
-:root .slider-thumb input:focus-visible { outline: none; }
-:root .slider-thumb:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
-/* A control scrolled into view by the keyboard stops with its ring in view, too. */
-:is(.view-scroll, .dialog-body, .voice-grid, .library-items) :is(button, a, [tabindex]) { scroll-margin: 4px; }
-/* The panel's edge is a line, so its line takes the blue. */
+/* The name pill lights up with the keyboard as under the pointer (1.11.1). */
+.bot-pill:focus-visible { background-image: linear-gradient(var(--wash-06), var(--wash-06)); }
+/* Three controls cannot carry it themselves. The panel's edge is a line, so the line takes the blue. A picture larger
+   than the viewer's stage has its edges out of sight: the stage has it. Voice's Speed is a square input in a round
+   thumb: the thumb has it, in a rim of the dialog's ground, as the slider's own fill is blue too. */
 :root .details-edge:focus-visible::after { background: var(--focus); }
+:root .viewer-stage:is(.zoomed, .scaled):has(> img:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
+:root .viewer-stage:is(.zoomed, .scaled) > img[role='button'][tabindex]:not(input):focus-visible { outline: none; }
+:root .slider-thumb input:focus-visible { outline: none; }
+:root .slider-thumb:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; box-shadow: 0 0 0 4px var(--bg-raised); }
+/* A dimmed control dims its ring with it: while the keyboard has it, only what it holds stays dimmed. */
+:root :is(.viewer-thumb, .play[aria-disabled='true']):focus-visible { opacity: 1; }
+:root .viewer-thumb:not(.on):focus-visible > img { opacity: 0.5; }
+:root .play[aria-disabled='true']:focus-visible > span { opacity: 0.4; }
+/* A control the keyboard scrolls into view stops with its ring in view, too. */
+:is(.view-scroll, .dialog-body, .voice-grid, .library-items) :is(button, a, [tabindex]), .transcript :is(button, a) { scroll-margin: 4px; }
 /* On Light's open tile and washed rows the oracle's blue reads 2.9:1, this one 3.6:1 or more (scripts/contrast.test.mjs). */
 :root[data-theme='light'] { --focus: rgb(10 112 232); }
-@media (forced-colors: active) { :root, :root[data-theme='light'] { --focus: Highlight; } }
+/* Forced colours: what is picked is outlined in Highlight (overlays.css, voice.css, viewer.css), so the keyboard's ring
+   is the text's colour; on what is picked and has the keyboard, a thicker Highlight. */
+@media (forced-colors: active) {
+  :root, :root[data-theme='light'] { --focus: CanvasText; }
+  :is(.swatch[aria-pressed='true'], .shape-btn[aria-pressed='true'], .voice-card[aria-checked='true'], .viewer-thumb.on):focus-visible { outline: 4px solid Highlight !important; }
+}
 
 .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
 

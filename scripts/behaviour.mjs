@@ -82,7 +82,6 @@ import { panelToggleKey } from './lib/panel-toggle-key.mjs';
 import { panelFocus } from './lib/panel-focus.mjs';
 import { previewKeys } from './lib/preview-keys.mjs';
 import { focusTips } from './lib/focus-tips.mjs';
-import { buttonsAnswer } from './lib/buttons-answer.mjs';
 import { tipEscape } from './lib/tip-escape.mjs';
 import { settingsOpens } from './lib/settings-opens.mjs';
 import { shortcutSheet } from './lib/shortcut-sheet.mjs';
@@ -274,6 +273,7 @@ import { openFiles } from './lib/open-files.mjs';
 import { textReader } from './lib/text-reader.mjs';
 import { readerLong } from './lib/reader-long.mjs';
 import { readerFind } from './lib/reader-find.mjs';
+import { keyboardRing } from './lib/keyboard-ring.mjs';
 import { ringReader } from './lib/ring-reader.mjs';
 import { readerCopy } from './lib/reader-copy.mjs';
 import { ownSessionDoors, ownSessionComposer, ownFleet } from './lib/own-session.mjs';
@@ -1252,11 +1252,11 @@ if (want('preview-keys')) await retry(() => previewKeys({ check, precondition, e
 // ── Tooltips show while the keyboard has their control, not only under the pointer (lib/focus-tips.mjs) ──
 console.log('Behaviour · Tab to a rail or composer control shows its tooltip');
 if (want('focus-tips')) await retry(() => focusTips({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
-
-// ── Buttons under the pointer and the keyboard: one voice icon, the lit pills, the blue ring (lib/buttons-answer.mjs) ──
-console.log('Behaviour · every button answers the pointer and the keyboard as 1.11.1 does (control: a mouse press draws no ring)');
-if (want('buttons-answer')) await retry(() => buttonsAnswer({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
 if (want('tip-escape')) await retry(() => tipEscape({ check, precondition, ev, open, base, wait, until, key, windowFocus, page }));
+
+// ── The keyboard's ring: whole, blue and readable wherever Tab goes (lib/keyboard-ring.mjs) ──
+console.log('Behaviour · what Tab reaches draws one whole blue ring (control: a mouse press draws none)');
+if (want('keyboard-ring')) await retry(() => keyboardRing({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
 
 // ── Connect apps: the search and a category narrow the apps shown (oracle-connect-apps) ──
 console.log('Behaviour · Connect apps search and categories narrow the list (oracle-connect-apps)');
@@ -2587,7 +2587,7 @@ else {
   if (want('reader-long')) await retry(() => readerLong({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION }));
   // Command+F in the reader finds needle on line 40000 of 50,000 lines, draws and marks it, 1 of 1 (reader-find.mjs).
   if (want('reader-find')) await retry(() => readerFind({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION }));
-  if (want('ring-reader')) await retry(() => ringReader({ check, precondition, ev, open, base, until, wait, stub, page, click, session: SESSION }));
+  if (want('ring-reader')) await retry(() => ringReader({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page, click, session: SESSION }));
   if (want('reader-copy')) await retry(() => readerCopy({ check, precondition, ev, open, base, until, wait, stub, click, session: SESSION }));
   if (want('own-session')) await ownSessionDoors({ check, precondition, ev, base, stub, session: SESSION, hostId: HOST_ID, otherHost: OTHER_HOST, note: NOTE, noteId, rec });
   if (want('file-bad-id')) await fileBadId({ check, base, session: SESSION, noteId });

@@ -20,7 +20,7 @@ import type {Voice, VoiceField} from '../chat/voice'
 import type {Bubble} from '../chat/useConversation'
 import type {ToolUse} from '../chat/turns'
 import {copyText, shareHtml, shareMarkdown, shareSheet, shareText} from '../chat/share'
-import {Tooltip} from './tips'
+import {Keys, Tooltip, useHover} from './tips'
 import {FleetNote} from './FleetNote'
 import {Switcher} from './Switcher'
 import {FindBar} from './FindBar'
@@ -316,6 +316,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   // (chat/share.ts shareMarkdown) instead of the browser saving the page; with no message yet nothing
   // downloads and Share's line says so. A / \ or : in the bot's name is made - in the file's name.
   const shareRef = useRef<HTMLButtonElement>(null)
+  const shareHover = useHover()
   const saveMarkdown = () => {
     const said = library?.bubbles ?? talk?.bubbles ?? []
     const md = shareMarkdown(said, shown)
@@ -345,6 +346,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+  const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
   const pick = (id: string) => {
     if (id !== active && active) lastBot = active
     // From the open drawer, the focus goes to Bots now and to the picked page's own Bots when it comes.
@@ -400,15 +402,15 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
                 </span>
               </button>
             )}
-            <button ref={shareRef} className="share" aria-label="Share" onClick={(e) => share(e.currentTarget)}>
+            <button ref={shareRef} className="share" aria-label="Share" onClick={(e) => share(e.currentTarget)} {...shareHover.on}>
               <span className="share-label">Share</span>
               <span className="share-icon">
                 <Icon d="M8 10V2.5M5 5.5l3-3 3 3M3 9v3.5h10V9" />
               </span>
             </button>
-            {/* A line from Share or Command+S. Under the pointer Share says nothing of its own, as on 1.11.1. */}
-            <Tooltip box={shareNote?.box ?? null} side="bottom">
-              {shareNote?.text}
+            {/* A line from Share or Command+S; else, under the pointer, the shortcut that saves the conversation. */}
+            <Tooltip box={shareNote?.box ?? shareHover.box} side="bottom">
+              {shareNote ? shareNote.text : <>Save as Markdown <Keys keys={mac ? ['⌘', 'S'] : ['Ctrl', 'S']} /></>}
             </Tooltip>
             {/* The same words in a polite live region, so a screen reader says what Share did. */}
             <div className="share-status" role="status" aria-live="polite">
