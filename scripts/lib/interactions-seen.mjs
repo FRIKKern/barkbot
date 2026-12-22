@@ -11,23 +11,7 @@ import { readJSON } from './data.mjs';
 import { decode } from './pixels.mjs';
 
 const FILE = 'fixtures/oracle-1.11.1/interactions.json';
-export const SEEN_GAPS = {
-  'seen conversation at its end, panel closed and open': '23 pt short with the panel closed, when pictures were sent',
-  'seen line beside the bot list': 'no line',
-  'seen preview card edge': 'no edge: 31, its ground',
-  'seen preview card shadow': 'no shadow: 18, the ground under it',
-  'seen name pill edge': '37',
-  'seen name pill shadow': 'next to none: 17 on 18',
-  'seen bot upright in the list': '34 across',
-  'seen eyes behind the pencil': 'hidden: 36, the darkened face',
-  'seen Reply on your own message': '6800 of light under the pointer: it lights up, the real one does not',
-  'seen message box edge under the pointer': 'does not light up: 41',
-  'seen message box shadow': 'no shadow: 18, the ground under it',
-  'seen Jump to latest above the message box': '12: it stands 4 too high, and the box 1',
-  'seen Jump to latest edge': '51',
-  "seen picture of the bot's computer, two corners": 'one flat 39',
-  'seen where the messages and the message box stand': 'the messages stand alike; the message box 1 higher',
-};
+export const SEEN_GAPS = {};
 
 /** The rows: { id: 'seen <what>', kind: 'seen', control, nth, file, real, within, oracle } (`oracle`: only where ours is kept). */
 export const seenRows = () => readJSON(...FILE.split('/')).seen.map(({ what, value, within = 1, ours, why }) => ({
