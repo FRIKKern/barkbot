@@ -52,12 +52,12 @@ export async function forcedColors({ check, precondition, ev, open, base, until,
     for (const [name, black, theme] of [['black', true, 'dark'], ['light', false, 'light'], ['blackLight', true, 'light']]) {
       knobs[name] = await ev(([black, theme]) => {
         const o = document.querySelector('.overlay'), was = document.documentElement.getAttribute('data-theme');
-        if (black) { o.dataset.accent = 'Black'; o.style.setProperty('--accent', 'var(--black)'); }
+        if (black) { o.dataset.knob = 'own'; o.style.setProperty('--accent', 'var(--black)'); o.style.setProperty('--knob', 'var(--on-black)'); }
         document.documentElement.setAttribute('data-theme', theme);
         const probe = document.createElement('span'); probe.style.cssText = 'forced-color-adjust: none; color: CanvasText; background-color: Canvas'; document.body.append(probe);
         const of = (checked) => getComputedStyle(document.querySelector(`.set-switch[aria-checked='${checked}'] > span`)).backgroundColor;
         const out = { on: of('true'), off: of('false'), text: getComputedStyle(probe).color, ground: getComputedStyle(probe).backgroundColor };
-        probe.remove(); delete o.dataset.accent; o.style.removeProperty('--accent');
+        probe.remove(); delete o.dataset.knob; o.style.removeProperty('--accent'); o.style.removeProperty('--knob');
         if (was === null) document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', was);
         return out;
       }, [black, theme]);

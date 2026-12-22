@@ -173,6 +173,7 @@ import { avatarReset } from './lib/avatar-reset.mjs';
 import { tabsBand } from './lib/tabs-band.mjs';
 import { workPicture } from './lib/work-picture.mjs';
 import { libraryTop } from './lib/library-top.mjs';
+import { ringOwn } from './lib/ring-own.mjs';
 import { voiceKept } from './lib/voice-kept.mjs';
 import { voiceWindow } from './lib/voice-window.mjs';
 import { voiceDefault } from './lib/voice-default.mjs';
@@ -2763,6 +2764,8 @@ else {
   if (want('library-link-marks')) await retry(() => libraryLinkMarks({ check, precondition, ev, open, base, until, stub }));
   if (want('library-links-code')) await retry(() => libraryLinksCode({ check, precondition, ev, open, base, until, stub }));
   if (want('library-search-cost')) await retry(() => librarySearchCost({ check, precondition, ev, open, base, until, stub, click, page }));
+  // Your own message's link, Copy and wide code ring at 3:1 or more; control: the reply's keep the page's blue (ring-own.mjs).
+  if (want('ring-own')) await retry(() => ringOwn({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page }));
   if (want('library-kinds')) await retry(() => libraryKinds({ check, precondition, ev, open, base, until, stub, click, key, page, session: SESSION }));
   if (want('library-when')) await retry(() => libraryWhen({ check, precondition, ev, open, base, until, stub, session: SESSION }));
   // The page's clock 20 s before its midnight: the panel's Library and Turns rows of 11:58 PM read Today, then Yesterday with nothing pressed (details-day-turn.mjs).
