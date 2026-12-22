@@ -152,30 +152,6 @@ export const shapes: Record<string, string> = {
   star: 'M18 3l4.4 9 9.9 1.4-7.2 7 1.7 9.9-8.8-4.7-8.8 4.7 1.7-9.9-7.2-7 9.9-1.4z',
   hex: 'M18 4l12 7v14l-12 7-12-7V11z',
 }
-// How much of its picture a shape fills: the middle of what is drawn, and the zoom that makes its longer side the real
-// one's, measured on 1.11.1's avatar editor at 36 px (31 to 36; ours filled 24 to 32). Our own drawings, theirs in size only.
-const FILLS: Record<string, [x: number, y: number, zoom: number]> = {
-  blob: [18, 18, 1.1],
-  cloud: [18, 18.4, 1.1],
-  square: [18, 18, 1.33],
-  sparkle: [18, 18, 1.2],
-  clover: [18, 17, 1.29],
-  heart: [18, 19, 1.18],
-  flower: [18, 20, 1.03],
-  teardrop: [18, 19, 1.03],
-  tablet: [18, 18, 1.3],
-  wedge: [18, 18, 1.41],
-  house: [18, 18, 1.26],
-  star: [18, 16.6, 1.25],
-  hex: [18, 18, 1.17],
-}
-/** A shape's part of the drawing: left, top and side, the svg's viewBox. A name that is no shape has the whole. */
-export const shapeView = (name: string): [number, number, number] => {
-  const [x, y, zoom] = Object.hasOwn(FILLS, name) ? FILLS[name] : [18, 18, 1]
-  const side = 36 / zoom
-  return [x - side / 2, y - side / 2, side].map((v) => Number(v.toFixed(3))) as [number, number, number]
-}
-
 // A bot's colour as drawn: the swatch's own, or undefined when it is not one of them.
 export const colourFill = (colour?: string) => colours.find(([c]) => c === colour)?.[1]
 /** The style of what holds a face in that colour: its eyes are dark on every colour but Black. */

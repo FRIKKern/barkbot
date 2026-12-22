@@ -10,11 +10,11 @@
 // page a reload, carries on from it; a Create that lands clears it.
 import {useState, type KeyboardEvent, type CSSProperties} from 'react'
 import {Icon} from '../Composer'
-import {colourFill, colourName, colours, eyeInk, shapes, shapeRows, shapeView} from './data'
+import {colourFill, colourName, colours, eyeInk, shapes, shapeRows} from './data'
 import {blankName, fit} from '../parts'
 import {CREATE_UNSURE, CreateRetry} from '../../chat/create-unsure'
 import {BLANK, doubtDraft, keepDraft, madeDraft, openDraft, setDraft} from '../../chat/new-bot-draft'
-import {shapeEyes} from '../eyes'
+import {shapeEyes, shapeView} from '../eyes'
 import type {CreateBot} from '.'
 
 export function Shape({name, size}: {name: string; size: number}) {
