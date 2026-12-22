@@ -656,13 +656,25 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, resto
     setWords(read(el))
     return true
   }
+  // Whether the person has done anything on the page since this bot was opened.
+  const busy = useRef(false)
+  useEffect(() => {
+    const did = () => void (busy.current = true)
+    const kinds = ['keydown', 'pointerdown', 'wheel']
+    for (const k of kinds) window.addEventListener(k, did, {capture: true, passive: true})
+    return () => {
+      for (const k of kinds) window.removeEventListener(k, did, {capture: true})
+    }
+  }, [])
   // The box as the page may reach it from outside (Box).
   const outside = useRef<Box>({put: () => false, take: () => false})
   outside.current = {
     put: (held, line) => {
       if (!putBack(held, ++sends.current, line)) return false
-      // As a kept draft read back does: Enter sends what came back, unless the person is somewhere else on the page.
-      if (document.activeElement === document.body) toEnd(box.current!)
+      // As a kept draft read back does: Enter sends what came back. Only with nothing done on the page since the bot was
+      // opened: the answer can come long after, and a person may be in Find, on a message, or reading by keyboard. Not on
+      // a phone, where the focus brings the keyboard up.
+      if (!busy.current && document.activeElement === document.body && !window.matchMedia('(pointer: coarse)').matches) toEnd(box.current!)
       return true
     },
     take: (which) => {
