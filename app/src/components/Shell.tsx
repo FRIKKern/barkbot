@@ -7,7 +7,7 @@ import {Composer, Icon, placeholderFor, type ComposerStart} from './Composer'
 import {Rail} from './Rail'
 import {drawerStart, leftDrawer, notePick, takePick} from './railDrawer'
 import {Details, PANEL_WIDTH} from './Details'
-import {FacePicture, type Looks} from './parts'
+import {FacePicture, OpenBot, type Looks} from './parts'
 import {Overlay, type CreateBot} from './overlays'
 import type {Prefs} from '../chat/settings'
 import {Transcript, fromScene, type SceneRow} from './Transcript'
@@ -396,7 +396,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
             </button>
             {active && (
               <button ref={pillRef} className="bot-pill" aria-label="View conversation details" aria-expanded={panelOpen} onClick={() => setPanelOpen((o) => !o)}>
-                <FacePicture size={24} shape={openBot?.shape} colour={openBot?.colour} />
+                <FacePicture size={24} shape={openBot?.shape} colour={openBot?.colour} main={openBot?.main} />
                 <span role="heading" aria-level={1} title={shown}>
                   {shown}
                 </span>
@@ -419,12 +419,14 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
           </header>
           {/* ⌘F: Find in the conversation (FindBar.tsx); not drawn until opened. */}
           <FindBar />
+          <OpenBot.Provider value={openBot}>
           {transcript ??
             (talk ? (
               <Transcript bot={shown} startedAt={scene.transcript?.time ?? null} bubbles={talk.bubbles} working={null} error={null} ask={talk.ask} picture={scenePicture} lift={scene.transcript?.lift} />
             ) : (
               <div className="transcript" role="log" aria-label="Conversation transcript" tabIndex={0} />
             ))}
+          </OpenBot.Provider>
           <FleetNote />
           {composer ?? <Composer placeholder={placeholderFor(shown, talk?.ask)} start={start.composer} />}
         </main>

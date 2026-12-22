@@ -3,8 +3,7 @@ import {useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, t
 import {useRouter} from '@tanstack/react-router'
 import type {Scene} from './Shell'
 import {Icon} from './Composer'
-import {Face, type Looks} from './parts'
-import {MARK} from './mark'
+import {Face, type Pictured} from './parts'
 import {Preview, Tooltip, useHover} from './tips'
 import {agoWord} from '../chat/when'
 import {RailEdges} from './railEdges'
@@ -112,10 +111,8 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
     <aside className="rail" aria-label="Bots" onKeyDown={walk}>
       <div className="rail-main">
         {main && (
-          <Tile id={main.id} shown={shown(main)} label={busy(main.id, `${shown(main)}, Main Bot`)} current={main.id === active} line={scene.previews?.[main.id]} when={scene.previewTimes?.[main.id]} working={working.includes(main.id)} onPick={onPick} onRename={onRename} unread={unread.includes(main.id)} waiting={asking(main.id)} muted={muted.includes(main.id)} hint={hint(0)} stop={main.id === stop}>
-            <span className="face face-main">
-              <MainMark />
-            </span>
+          <Tile id={main.id} shown={shown(main)} label={busy(main.id, `${shown(main)}, Main Bot`)} current={main.id === active} line={scene.previews?.[main.id]} when={scene.previewTimes?.[main.id]} working={working.includes(main.id)} onPick={onPick} onRename={onRename} unread={unread.includes(main.id)} waiting={asking(main.id)} muted={muted.includes(main.id)} hint={hint(0)} stop={main.id === stop} looks={{shape: main.shape, colour: main.colour, main: true}}>
+            <Face size={34} shape={main.shape} colour={main.colour} main />
             <span className="badge" role="img" aria-label="Main Bot" />
           </Tile>
         )}
@@ -188,7 +185,7 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
 // does the keyboard's focus (Tab into the rail, Up and Down along it); Escape hides it (useHover).
 // `when`: when its line was written (ISO); `working`: its turn runs, so the card reads Working...
 // `waiting`: it is stopped on a question (not the open bot), so the card reads Waiting for you.
-function Tile({id, shown, label, current, line, when, working, onPick, onRename, unread, waiting, muted, hint, stop, off, looks, children}: {id: string; shown: string; label: string; current?: boolean; line?: string; when?: string; working?: boolean; onPick?: (id: string) => void; onRename?: (id: string) => void; unread?: boolean; waiting?: boolean; muted?: boolean; hint?: string; stop?: boolean; off?: boolean; looks?: Looks; children: ReactNode}) {
+function Tile({id, shown, label, current, line, when, working, onPick, onRename, unread, waiting, muted, hint, stop, off, looks, children}: {id: string; shown: string; label: string; current?: boolean; line?: string; when?: string; working?: boolean; onPick?: (id: string) => void; onRename?: (id: string) => void; unread?: boolean; waiting?: boolean; muted?: boolean; hint?: string; stop?: boolean; off?: boolean; looks?: Pictured; children: ReactNode}) {
   const h = useHover({focus: true})
   const ref = useRef<HTMLButtonElement>(null)
   // Words waiting unsent in this bot's Prompt (chat/drafts.ts) mark its tile with a pencil and end
@@ -286,19 +283,6 @@ function Tile({id, shown, label, current, line, when, working, onPick, onRename,
       <Preview box={menu.open ? null : h.box} name={shown} line={line ?? ''} looks={looks} when={when} working={working} waiting={waiting} />
       {menu.menu}
     </>
-  )
-}
-
-// The Main Bot's face is BarkBot's own mark (0001), where the oracle draws its mascot (0005: never its art, a
-// stand-in of the same size): the still Linjetegning Labrador (mark.ts, from scripts/marks/), 16 stitches of 2 px
-// on whole pixels in the 34 px face. Its line is the bot colour mixed with the theme's ink, as in the README flock.
-function MainMark() {
-  return (
-    <svg className="mark" width={34} height={34} viewBox="-1 -1 34 34" shapeRendering="crispEdges" aria-hidden="true">
-      <path d={MARK.fill} style={{fill: `color-mix(in srgb, ${MARK.colour} 22%, transparent)`}} />
-      <path d={MARK.line} style={{fill: `color-mix(in srgb, ${MARK.colour} 72%, var(--ink))`}} />
-      <path d={MARK.ink} style={{fill: 'var(--ink-90)'}} />
-    </svg>
   )
 }
 
