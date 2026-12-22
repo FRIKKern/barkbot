@@ -1,6 +1,6 @@
 // A message's actions, beside its bubble while the pointer is on its row or the keyboard is in it, as the real
-// app shows them on 1.11.1 (styles/transcript.css .msg-actions): React, Reply and More right of the bot's,
-// Reply and More left of your own, and a picture's own two on a pill inside it. On a touch screen a tap focuses
+// app shows them on 1.11.1 (styles/transcript.css .msg-actions): Reply and More, right of the bot's and left of
+// your own, and a picture's own two on a pill inside it. On a touch screen a tap focuses
 // the row, which shows them. The live page only: Transcript.tsx never draws them in a gate scene.
 //
 // Every row holds only these bare buttons, their icons drawn by the stylesheet: no state, effect or handler of
@@ -20,7 +20,6 @@ export function MessageActions({of, role, bot, picture}: {of: string; role: Bubb
   const pic = picture !== undefined
   return (
     <div className={pic ? 'msg-actions pic-actions' : 'msg-actions'} role="group" aria-label={pic ? 'Picture actions' : role === 'assistant' ? 'Reply actions' : 'Message actions'} data-of={of} data-picture={picture}>
-      {role === 'assistant' && !pic && <button type="button" className="msg-action" data-act="react" aria-label="Add reaction" />}
       <button type="button" className="msg-action" data-act="reply" aria-label={pic ? 'Reply to this picture' : role === 'assistant' ? `Reply to ${bot} message` : 'Reply to your message'} />
       <button type="button" className="msg-action" data-act="more" aria-label={pic ? 'More picture actions' : 'More message actions'} aria-haspopup="menu" />
     </div>
@@ -96,8 +95,6 @@ export function MessageMenu({within, bubbles}: {within: RefObject<HTMLElement | 
     const t = target(b)
     if (!t) return
     if (b.dataset.act === 'reply') window.dispatchEvent(new CustomEvent(QUOTE_EVENT, {detail: wordsOf(t.bubble, t.picture)}))
-    // What a reaction does in the real app is not recorded, so nothing is made up here (0005).
-    else if (b.dataset.act === 'react') tell(b, 'Add reaction is not in BarkBot yet')
     else if (shutBy.current !== b) {
       const r = b.getBoundingClientRect()
       const own = !!b.closest('.turn-user')
