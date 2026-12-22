@@ -18,14 +18,14 @@ export const SEEN_GAPS = {
   'seen name pill shadow': 'next to none: 17 on 18',
   'seen bot upright in the list': '34 across',
   'seen eyes behind the pencil': 'hidden: 36, the darkened face',
-  'seen microphone foot': '4 or 5 wide: it stands on a foot',
+  'seen microphone foot': '5 wide: it stands on a foot',
   'seen Reply on your own message': '223 under the pointer: it lights up, the real one does not',
-  'seen message box edge under the pointer': 'does not light up',
+  'seen message box edge under the pointer': 'does not light up: 41',
   'seen message box shadow': 'no shadow: 18, the ground under it',
-  'seen Jump to latest above the message box': '12: it stands 4 or 5 too high',
-  'seen Jump to latest edge': '47',
+  'seen Jump to latest above the message box': '12: it stands 4 too high, and the box 1',
+  'seen Jump to latest edge': '51',
   "seen picture of the bot's computer, two corners": 'one flat 39',
-  'seen where the messages and the message box stand': '1 higher, all of them; the box 2',
+  'seen where the messages and the message box stand': 'the messages stand alike; the message box 1 higher',
 };
 
 /** The rows: { id: 'seen <what>', kind: 'seen', control, nth, file, real, within, oracle } (`oracle`: only where ours is kept). */
