@@ -2,11 +2,12 @@
    captures (fixtures/states/oracle-voice-picker.json, -start and -end, 1040 x 760 pt), which 1.11.1 keeps, and
    from pictures of 1.11.1 for what is new: the window's edge and lines, the stops, the icons, the Language row. */
 
-/* Its foot 4 pt above the Voice row's button (480.5 -> 476.5), right edges aligned (1016.5).
+/* Its foot 4 pt above the Voice row's button (480.5 -> 476.5), right edges aligned (1016 to 1016.5: 1.11.1 draws
+   both to the same pixel). Hung by its foot with no transform, so a screen at 1x draws its edges on whole pixels.
    The layer (div 262) is clear with a 14 pt radius; the dialog (264) is the raised sheet.
    On a window too short for that foot it stops 8 inside the window's bottom (not measured).
    --foot is the captured foot; the dialog sets it from its row as it opens (Pickers.tsx useRowFoot). */
-.voice-picker { --foot: min(476.5px, 100vh - 8px); top: var(--foot); right: 23.5px; width: 300px; transform: translateY(-100%); background: none; border-radius: 16px;
+.voice-picker { --foot: min(476.5px, 100vh - 8px); bottom: calc(100dvh - var(--foot)); right: 24px; width: 300px; background: none; border-radius: 16px;
   /* The edge: 1 pt inside at 10% and half a pt outside (31 to 53, 38 on the page), over a soft shadow that darkens
      what is under the foot by 40% and is gone about 30 below. The Language list, over the window, has the same. */
   --window-edge: inset 0 0 0 1px var(--wash-10), 0 0 0 0.5px var(--wash-10), 0 6px 20px rgb(0 0 0 / 0.4); }
@@ -31,10 +32,9 @@
 /* A stop: 4 round, its centre where the thumb's is at that speed; 54% ink, and on the fill the window's ground at 40%. */
 .slider-stop { position: absolute; top: 8px; width: 4px; height: 4px; margin-left: -2px; border-radius: 9999px; background: var(--ink-54); }
 .slider-stop[data-past] { background: color-mix(in srgb, var(--bg-raised) 40%, transparent); }
-.slider-thumb { position: absolute; top: 0; width: 20px; height: 20px; border: 2px solid transparent; border-radius: 9999px; background: var(--ink) padding-box; }
-/* The input lies clear over the disc and takes the keys; its own fill (the capture's) is never seen. */
-.slider-thumb input { appearance: none; display: block; width: 16px; height: 16px; margin: 0; background: rgb(59 59 59); color: rgb(255 255 255); cursor: pointer; opacity: 0; }
-.slider-thumb:has(input:focus-visible) { outline: 2px solid var(--focus, rgb(24 132 252)); outline-offset: 1px; }
+.slider-thumb { position: absolute; top: 0; width: 20px; height: 20px; border: 2px solid transparent; border-radius: 9999px; background: rgb(245 245 245) padding-box; } /* white on the fill in Light too */
+/* The input lies over the disc and takes the keys; its own fill (the capture's) is clipped to text it has none of, so it never shows. */
+.slider-thumb input { appearance: none; display: block; width: 16px; height: 16px; margin: 0; background: rgb(59 59 59); background-clip: text; border-radius: 9999px; color: rgb(255 255 255); cursor: pointer; }
 .slider-thumb input::-webkit-slider-thumb { appearance: none; width: 0; height: 0; }
 .slider-thumb input::-moz-range-thumb { width: 0; height: 0; border: 0; }
 
@@ -56,7 +56,7 @@
   .voice-card[aria-checked='true'] { outline: 2px solid Highlight; outline-offset: 1px; }
 }
 .voice-name { display: block; font-size: 14px; line-height: 18px; letter-spacing: 0.14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.voice-line { display: block; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-66); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.voice-line { display: block; font-size: 12px; line-height: 16px; letter-spacing: 0; color: var(--ink-66); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Over the card's top, 12 in (div 351, 114 x 24): the open bot's picture on the picked
    card at its left, the preview button at its right. */
 .voice-top { position: absolute; left: 12px; top: 12px; width: 114px; height: 24px; display: flex; align-items: center; pointer-events: none; }

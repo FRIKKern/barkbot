@@ -1,10 +1,11 @@
 // Decision 0014's list (lib/grok-1.11.1.mjs): it is true of the captures, it changes nothing while nothing is built,
 // and once something is built only 1.11.1's look passes. The app is stood in for by the captures themselves.
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { path, readState } from './lib/data.mjs';
 import { controls, namedCases } from './lib/controls.mjs';
+import { transcriptCases } from './lib/transcript.mjs';
 import { boxCases, inZone } from './lib/box-cases.mjs';
 import { DIFFERENCES, SEEN } from './lib/grok-1.11.1.mjs';
 import { builtCases, builtControls, casesOf, fitProblems, judged, listProblems, looksLike, onto } from './lib/versions.mjs';
@@ -115,4 +116,24 @@ test('the open language list: judged by name, size and look; its unrecorded plac
   assert.ok(inZone(onto(s, done(list)), ours).length);
   ours.elements.find((e) => e.text === 'Danish').text = 'Dansk';
   assert.deepEqual(reds(run(s, ours, list)), ['span:Danish']);
+});
+
+test('the language list, scrolled to its end: a row out of sight may be missing, a row in sight may not', () => {
+  const list = as(['voice-row']), s = get('language-picker-end'), ours = app1111(s, list), drop = (word) => { ours.elements.find((e) => e.text === word).box = [0, 0, 0, 0]; };
+  drop('Hungarian');
+  assert.deepEqual(reds(run(s, ours, list)), []);
+  drop('Swedish');
+  assert.deepEqual(reds(run(s, ours, list)), ['span:Swedish']);
+});
+
+test('the row now reads «Helix», so the card of that name is told from it by its own case', () => {
+  const list = as(['voice-row']), s = get('voice-picker-start'), view = onto(s, done(list));
+  assert.ok(s.changed.includes('span:Helix') && view.changed.includes('span:Helix#2') && !view.changed.includes('span:Helix'));
+});
+
+test('the gate reads the conversation from the capture, not from the list laid over it', () => {
+  const s = get('voice-picker');
+  assert.ok(transcriptCases(s, copy(s)).length);
+  assert.throws(() => transcriptCases(onto(s, done(as(['voice-row']))), copy(s)), /invalid parent/);
+  assert.match(readFileSync(path('scripts', 'gate.mjs'), 'utf8'), /transcriptCases\(captured, ours\), \.\.\.cardCases\(captured, ours\)/);
 });

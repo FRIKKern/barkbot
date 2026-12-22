@@ -83,7 +83,15 @@ export function onto(state, diffs) {
       const [x, y, w, h] = els[i].box;
       els[i].box = [x + by[0], y + by[1], w, near(state.elements[i].box, of) ? h + grow : h];
     }
-    for (const u of parts('unplaced')) { zone = u.zone; for (const { i } of popup(state.elements, u.of)) els[i].unplaced = true; }
+    for (const u of parts('unplaced')) {
+      zone = u.zone;
+      // A row wholly over or under the list's own box was scrolled out of sight when it was captured (`outOfSight`):
+      // with the list in another place it can lie outside the window, where neither side draws or measures it.
+      for (const { i, box: [, y, , h] } of popup(state.elements, u.of)) { els[i].unplaced = true; if (y + h <= u.of[1] || y >= u.of[1] + u.of[3]) els[i].outOfSight = true; }
+    }
+    // A name the list changes counts in every state it stands in, also one that does not score it: the row's new
+    // «Helix» is the first of that name, so the voice's own card is the second.
+    if (state.changed) for (const x of inDiff(d, 'edits')) if (x.text && !x.states.includes(id) && map.has(x.key)) els[map.get(x.key).i].text = x.text;
     for (const { key } of parts('gone')) {
       const e = map.get(key);
       if (!e) throw new Error(`${d.id}: ${state.id} has no case ${key}`);

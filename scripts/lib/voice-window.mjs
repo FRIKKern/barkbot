@@ -9,7 +9,26 @@
 // Controls: the window is not there before the press; the picks are read against what the row said before them.
 import { LANGUAGE, VOICE, voiceCard } from './voice-card.mjs';
 
-export async function voiceWindow({ check, precondition, ev, open, base, click, key, wait, until, windowFocus, stub, bot }) {
+export async function voiceWindow(run) {
+  const { ev, key, page, stub, bot } = run;
+  // Motion is asked for, whatever the computer says (the hosted macOS runner reports reduced motion), or
+  // "stands still" would hold by itself.
+  const motion = (features) => page.send('Emulation.setEmulatedMedia', { media: '', features });
+  await motion([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
+  try {
+    await steps(run);
+  } finally {
+    // The window shut (never an Escape with nothing open: that closes the panel), the kept picks gone and the
+    // computer's own motion setting back, also after a failure.
+    for (let i = 0; i < 2 && await ev(() => !!document.querySelector('[role=dialog][aria-label=Voice]')).catch(() => false); i++) await key('Escape').catch(() => {});
+    stub.prefs.delete(keyOf(bot)); stub.prefs.delete(USUAL);
+    await motion([]).catch(() => {});
+  }
+}
+const USUAL = 'barkbot.voice.default';
+const keyOf = (bot) => `barkbot.voice.${bot.id}`;
+
+async function steps({ check, precondition, ev, open, base, click, key, wait, until, windowFocus, stub, bot }) {
   const { row, read } = voiceCard({ ev, until });
   const press = async (sel, at = 0.5) => {
     const p = await ev(([s, at]) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r ? [r.x + r.width * at, r.y + r.height / 2] : null; }, [sel, at]);
@@ -30,6 +49,7 @@ export async function voiceWindow({ check, precondition, ev, open, base, click, 
   // ── The look, on the oracle's own window (1040 x 760) ──
   await open(`${base}/gate/oracle-turn-1040`); await windowFocus(true);
   await until(() => ev((s) => !!document.querySelector(s), VOICE), 15000, 'the oracle scene').catch(() => {});
+  await wait(300); // the page at rest before anything is measured
   const rows = await ev(() => {
     const card = document.querySelector('aside.details [data-picker="voice-picker"]')?.closest('ul');
     return { rows: [...(card?.children ?? [])].map((li) => li.innerText.replace(/\s+/g, ' ').trim()), language: document.querySelectorAll('aside.details [aria-label="Language"]').length, open: !!document.querySelector('[role=dialog][aria-label=Voice]') };
@@ -56,7 +76,8 @@ export async function voiceWindow({ check, precondition, ev, open, base, click, 
     const win = q('.voice-dialog');
     if (!win) return null;
     const grid = q('.voice-grid');
-    const cards = [...document.querySelectorAll('.voice')];
+    // In the grid: the composer's Start voice chat button has the class `voice` too.
+    const cards = [...document.querySelectorAll('.voice-grid .voice')];
     return {
       first: window.__first, win: box(win), row: box(q(voice)), radius: getComputedStyle(win).borderTopLeftRadius,
       speed: { row: box(q('.speed')), line: getComputedStyle(q('.speed')).borderBottomWidth, track: box(q('.slider-track')), fill: box(q('.slider-fill')), thumb: box(q('.slider-thumb')), value: q('.speed-value')?.textContent, stops: [...document.querySelectorAll('.slider-stop')].map((s) => ({ ...box(s), past: s.hasAttribute('data-past') })) },
@@ -80,8 +101,8 @@ export async function voiceWindow({ check, precondition, ev, open, base, click, 
   await key('Escape'); await wait(100);
 
   // ── What a person does, on the live page, with a reload after ──
-  const mine = `barkbot.voice.${bot.id}`, usual = 'barkbot.voice.default';
-  stub.prefs.delete(mine); stub.prefs.delete(usual);
+  const mine = keyOf(bot);
+  stub.prefs.delete(mine); stub.prefs.delete(USUAL);
   const load = async () => {
     await open(`${base}/?bot=${bot.id}`); await windowFocus(true);
     await until(async () => (await ev((n) => document.querySelector('.bot-pill [role=heading]')?.textContent === n, bot.name)) && !!(await row()), 15000, `${bot.name}'s page`).catch(() => {});
@@ -94,10 +115,10 @@ export async function voiceWindow({ check, precondition, ev, open, base, click, 
   await press(VOICE); await until(isUp, 3000, 'the Voice window').catch(() => {}); await wait(100);
   const opened = await now();
   // Eve's card, then the track's right end, by pointer.
-  await ev(() => { const c = [...document.querySelectorAll('.voice')].find((v) => v.querySelector('.voice-name')?.textContent === 'Eve'); c?.scrollIntoView({ block: 'nearest' }); c?.querySelector('.voice-name')?.setAttribute('data-test-eve', ''); });
+  await ev(() => { const c = [...document.querySelectorAll('.voice-grid .voice')].find((v) => v.querySelector('.voice-name')?.textContent === 'Eve'); c?.scrollIntoView({ block: 'nearest' }); c?.querySelector('.voice-name')?.setAttribute('data-test-eve', ''); });
   await press('[data-test-eve]'); await wait(150);
   await press('.slider-track', 0.98); await wait(150);
-  const picked = { ...(await read()), window: await isUp(), picture: await ev(() => [...document.querySelectorAll('.voice')].filter((v) => v.querySelector('.voice-mark')).map((v) => v.querySelector('.voice-name').textContent)) };
+  const picked = { ...(await read()), window: await isUp(), picture: await ev(() => [...document.querySelectorAll('.voice-grid .voice')].filter((v) => v.querySelector('.voice-mark')).map((v) => v.querySelector('.voice-name').textContent)) };
   check('opened with a press the focus is on the picked voice; a press on Eve and one at the track\'s right end read Eve in the row and 2.0x, the bot\'s picture goes to Eve, and the window stays',
     opened.focus === 'Helix' && picked.voice === 'Eve' && picked.speed === '2.0x' && picked.checked.join() === 'Eve' && picked.picture.join() === 'Eve' && picked.window, { opened, picked });
 
@@ -132,5 +153,4 @@ export async function voiceWindow({ check, precondition, ev, open, base, click, 
   await load();
   const after = await read();
   check('after a reload the row reads Eve and its window 2.0x and Danish (control: Helix, 1.0x and Auto-detect before the picks)', after.voice === 'Eve' && after.speed === '2.0x' && after.language === 'Danish' && after.checked.join() === 'Eve', { after, kept: stub.prefs.get(mine) });
-  stub.prefs.delete(mine); stub.prefs.delete(usual);
 }

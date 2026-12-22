@@ -73,10 +73,11 @@ const STYLE_KEYS = ['background-color', 'color', 'border-radius', 'font-size', '
 const DEFAULTS = { 'background-color': 'rgba(0, 0, 0, 0)', 'border-radius': '0px' };
 /** Gate A's named cases: the same name on ours, its box within `tol` on every edge, the same look.
  *  An element that decision 0014's list changed may carry `nowFill` (a colour read from a picture, judged by
- *  `looksLike`) or `unplaced` (its place on 1.11.1 is not recorded: judged by size and look). */
+ *  `looksLike`) or `unplaced` (its place on 1.11.1 is not recorded: judged by size and look; one `outOfSight` too
+ *  is no case when ours has it outside the window). */
 export function namedCases(theirs, ours, tol, looksLike) {
   const mine = new Map(namedElements(ours).map((c) => [c.key, c]));
-  return namedElements(theirs).filter(({ key }) => !theirs.changed || theirs.changed.includes(key)).map(({ key, e }) => {
+  return namedElements(theirs).filter(({ key }) => !theirs.changed || theirs.changed.includes(key)).filter(({ key, e }) => !(e.outOfSight && !mine.has(key))).map(({ key, e }) => {
     const m = mine.get(key);
     if (!m) return { key, pass: false, why: 'missing' };
     const d = e.box.map((v, i) => Math.round((m.e.box[i] - v) * 10) / 10);
