@@ -5,6 +5,8 @@
 //   Share, Close and the name pill have no hint there: none has come 700 ms after the pointer landed.
 //   A press takes a hint away, showing or waiting, until the pointer has left and come again; so do the window losing
 //   the focus and the panel closing on its picture; a touch brings none; a pressed bot's preview card goes too.
+//   A button that the page moves under a still pointer shows none, as the enter comes at the place the pointer had.
+//   Voice chat's goes for good when the button turns into Send.
 // Times are one-sided (too soon is red, late is a slow runner) and read on the page's own clock.
 const NONE_THERE = ['Share', 'Close', 'View conversation details'];
 const HINTS = ['New Bot', 'Connect apps', 'Edit Bot avatar', 'Start voice input', 'Start voice chat'];
@@ -102,6 +104,49 @@ export async function hints({ check, precondition, ev, open, base, wait, until, 
     }
     check('By keyboard each hint is there as the focus arrives, with no wait, in its own words', HINTS.every((l) => keyed[l] && keyed[l] === stays[l].words), { keyed, stays });
     await ev(() => { window.__keyOff(); document.activeElement?.blur(); });
+
+    // What the still pointer rests on (tips.tsx `last`): the browser sends a control's enter before the move that made it.
+    await leave();
+    const mics = await middle('Start voice input');
+    await ev((l) => {
+      const w = window.__order = [], b = document.querySelector(`button[aria-label="${l}"]`), off = new AbortController();
+      for (const type of ['pointerover', 'pointerenter', 'pointermove']) b.addEventListener(type, (e) => w.push([type, e.clientX, e.clientY]), { signal: off.signal });
+      window.__orderOff = () => off.abort();
+    }, 'Start voice input');
+    await mouse('mouseMoved', mics);
+    await until(() => ev(() => window.__order.some(([t]) => t === 'pointermove')), 3000, 'the move').catch(() => {});
+    const order = await ev(() => { window.__orderOff(); return window.__order; });
+    check('The browser sends a control its enter before the move, both at the pointer\'s new place', order.map(([t]) => t).join().startsWith('pointerover,pointerenter,pointermove') && order.every(([, x, y]) => x === order[0][1] && y === order[0][2]), order);
+
+    // New Bot moved 150 up the empty rail, under a pointer that rests there: it is entered, with no hint. Off it and
+    // on again, it has one.
+    await leave();
+    const [bx, by] = await middle('New Bot'), spot = [bx, by - 150];
+    await mouse('mouseMoved', spot); await watch('New Bot');
+    const empty = await ev(([x, y]) => !document.elementFromPoint(x, y)?.closest('button'), spot);
+    await ev(() => Object.assign(document.querySelector('button[aria-label="New Bot"]').style, { position: 'relative', top: '-150px', zIndex: 9 }));
+    await until(async () => (await seen()).in !== null, 5000, 'the still pointer to be on New Bot').catch(() => {});
+    await wait(700);
+    const under = await seen();
+    await leave(); await watch('New Bot'); await mouse('mouseMoved', spot); await shown('New Bot');
+    const onto = await seen();
+    check('A button the page moves under a still pointer shows no hint, and does when the pointer comes to it, at that same place', empty && under.in !== null && under.shown === null && onto.words === stays['New Bot'].words, { empty, under, onto });
+    await fresh();
+
+    // Voice chat turns into Send as the first letter is typed, its hint showing, and back.
+    const VOICE = 'Start voice chat', voice = await middle(VOICE), label = () => ev(([x, y]) => document.elementFromPoint(x, y)?.closest('button')?.getAttribute('aria-label') ?? null, voice);
+    await watch(VOICE); await mouse('mouseMoved', voice); await shown(VOICE);
+    const talk = { had: (await seen()).words };
+    await ev(() => document.querySelector('.composer [role=textbox]').focus()); await page.send('Input.insertText', { text: 'a' });
+    await until(async () => (await label()) === 'Send message', 3000, 'Send').catch(() => {});
+    talk.typed = [await label(), await ev(() => document.querySelectorAll('[role=tooltip]').length)];
+    for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 });
+    await until(async () => (await label()) === VOICE, 3000, 'voice chat again').catch(() => {});
+    await wait(700);
+    talk.back = [await label(), await ev(() => document.querySelectorAll('[role=tooltip]').length)];
+    await ev(() => document.activeElement?.blur()); await leave(); await watch(VOICE); await mouse('mouseMoved', voice); await shown(VOICE);
+    talk.again = (await seen()).words; await leave();
+    check('Voice chat\'s hint goes as the button turns into Send, does not come back with it, and does when the pointer has left and come again', talk.had === stays[VOICE].words && talk.typed.join() === 'Send message,0' && talk.back.join() === `${VOICE},0` && talk.again === stays[VOICE].words, talk);
 
     // A press. Held, not let go on the button, so the microphone itself is not started: a press is what counts.
     const MIC = 'Start voice input', mic = await middle(MIC);

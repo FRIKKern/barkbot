@@ -26,9 +26,19 @@ type Box = {left: number; top: number; right: number; bottom: number; width: num
 // A press takes the box away, or the one still waiting; so do a window that loses the focus and a control
 // that turns inert (its panel closed). Only an enter starts one, so the pointer has to leave and come again.
 const TIP_AFTER = 300
-// Where the last press or tap was. An enter at that very point is the page moving under a still pointer (a picked
-// bot's tile drawn anew, a dialog closed), not a person pointing.
-let pressed = {x: NaN, y: NaN}
+
+// Where each kind of pointer last was. When a person moves onto a control, the browser sends its enter before the
+// move (Chrome, Firefox and Safari alike: w3c/pointerevents#454), so this is still the place it came from. An enter at
+// that very place is the page moving under a still pointer (a picked bot's tile drawn anew, a list that scrolls, a
+// dialog closed) and starts nothing. A tap counts too: the browser may leave its mouse there.
+const last: Record<string, {x: number; y: number}> = {}
+const still = (e: {clientX: number; clientY: number}) => Object.values(last).some((p) => p.x === e.clientX && p.y === e.clientY)
+const checks = new Set<() => void>() // each control's own, run when anything turns inert
+if (typeof document !== 'undefined') {
+  const note = (e: PointerEvent) => void (last[e.pointerType] = {x: e.clientX, y: e.clientY})
+  for (const type of ['pointermove', 'pointerdown'] as const) document.addEventListener(type, note, {capture: true, passive: true})
+  new MutationObserver(() => checks.forEach((check) => check())).observe(document, {attributeFilter: ['inert'], subtree: true})
+}
 
 export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; after?: number} = {}) {
   const [box, setBox] = useState<Box | null>(null)
@@ -48,12 +58,12 @@ export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; a
     setByFocus(false)
   }
   useEffect(() => {
-    const inert = new MutationObserver(() => of.current?.closest('[inert]') && hide())
-    inert.observe(document.documentElement, {attributeFilter: ['inert'], subtree: true})
+    const inert = () => of.current?.closest('[inert]') && hide()
+    checks.add(inert)
     window.addEventListener('blur', hide)
     return () => {
       clearTimeout(timer.current)
-      inert.disconnect()
+      checks.delete(inert)
       window.removeEventListener('blur', hide)
     }
   }, [])
@@ -69,14 +79,11 @@ export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; a
   }, [box, byFocus])
   const on = {
     onPointerEnter: (e: ReactPointerEvent) => {
-      if (e.pointerType === 'touch' || !document.hasFocus() || (e.clientX === pressed.x && e.clientY === pressed.y)) return
+      if (e.pointerType === 'touch' || !document.hasFocus() || still(e)) return
       show(e.currentTarget, after)
     },
     onPointerLeave: hide,
-    onPointerDown: (e: ReactPointerEvent) => {
-      pressed = {x: e.clientX, y: e.clientY}
-      hide()
-    },
+    onPointerDown: hide,
     ...(focus && {
       onFocus: (e: {currentTarget: Element}) => {
         if (!e.currentTarget.matches(':focus-visible')) return
@@ -86,7 +93,7 @@ export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; a
       onBlur: hide,
     }),
   }
-  return {box, on}
+  return {box, on, hide}
 }
 
 const EDGE = 8
