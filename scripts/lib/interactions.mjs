@@ -27,15 +27,9 @@ export const REST = 'oracle-turn-1040';
 // Ours: the same scene, with the line the second tile's chat preview reads in its capture (gate/scenes.ts).
 export const SCENE = 'oracle-hover-bot-tile-2';
 export const KNOWN = {
-  'icon Start voice chat': 'both the wave and the send arrow are drawn, one over the other: .swap has no style',
-  'ground Share': 'no hover look',
-  'lights Hide': 'no hover look',
   'lights Picture tile': 'no hover look',
   'lights Panel edge': 'a line brighter than the one there',
-  'ground Close': 'no hover look',
-  'ground View conversation details': 'no hover look',
   'ground Start voice chat': '219 under the pointer, 213 there',
-  'tip Share': 'a tooltip there is not on the oracle',
   'tip after New Bot': 'at once',
   'tip after Connect apps': 'at once',
   'ink Create a routine': 'the clock does not light up',
@@ -44,15 +38,6 @@ export const KNOWN = {
   'widens View conversation details': 'the pill keeps its width',
   'actions bot message': 'Copy and Quote as words under the bubble',
   'actions own message': 'Copy as a word under the bubble',
-  'ring Bot tile': 'a pale browser ring, not the blue one',
-  'ring New Bot': 'a pale browser ring, not the blue one',
-  'ring Connect apps': 'a pale browser ring, not the blue one',
-  'ring Open account menu': 'a pale browser ring, not the blue one',
-  'ring View conversation details': 'a pale browser ring, not the blue one',
-  'ring Share': 'a pale browser ring, not the blue one',
-  'fade Cancel': 'changes at once',
-  'fade Create': 'changes at once',
-  'fade Composer icon': 'changes at once',
 };
 const LIGHTS = { Hide: 'aside.details .section-hide', 'Picture tile': '.transcript button[aria-label^="Open image"]', 'Panel edge': 'aside.details .details-edge' };
 const feel = () => readJSON('fixtures', 'oracle-1.11.1', 'interactions.json');

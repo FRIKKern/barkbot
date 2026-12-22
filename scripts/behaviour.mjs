@@ -1257,7 +1257,7 @@ if (want('preview-keys')) await retry(() => previewKeys({ check, precondition, e
 console.log('Behaviour · Tab to a rail or composer control shows its tooltip');
 if (want('focus-tips')) await retry(() => focusTips({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
 
-// ── Buttons under the pointer and the keyboard: one voice icon, the lit pills, the blue ring (lib/buttons-answer.mjs) ──
+// ── Buttons under the pointer and the keyboard: one voice icon, one blue ring (lib/buttons-answer.mjs) ──
 console.log('Behaviour · every button answers the pointer and the keyboard as 1.11.1 does (control: a mouse press draws no ring)');
 if (want('buttons-answer')) await retry(() => buttonsAnswer({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
 if (want('tip-escape')) await retry(() => tipEscape({ check, precondition, ev, open, base, wait, until, key, windowFocus, page }));

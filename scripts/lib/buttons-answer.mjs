@@ -1,13 +1,10 @@
-// Every button answers the pointer and the keyboard as Grok Bot 1.11.1 does (pictures read pixel by pixel,
-// 22 December 2026; fixtures/states/oracle-hover-{share,close}.json; traces/2026-11-10-say-hi-2.json):
-// - the voice button shows exactly one icon, centred: sound waves at rest, the send arrow with words waiting,
-//   the two swapping by opacity and transform in 200 ms;
-// - Share, Close and the name pill go from rgb 31 to 43-44 under the pointer, Hide's word turns full ink with
-//   no ground, and Share brings up no hint of its own;
-// - the place Tab has reached is a solid 2 px ring in one blue: 1 outside pills and round buttons, on the edge
-//   of a rail tile; the panel's edge is a blue line. A press with the mouse draws none (control). The ring
-//   holds in Light, at 3:1 or more, and in forced colours;
-// - Create new Bot's Cancel and Create fade colour and ground in 120 ms ease-out.
+// What the interaction table (lib/interactions.mjs) does not hold of the buttons, on Grok Bot 1.11.1's numbers. That
+// table has the hover grounds, the fades, Share's missing hint and the ring's colour on six controls. Here:
+// - the voice button shows exactly one icon, centred, also with words waiting: sound waves, then the send arrow;
+// - under the pointer Hide's word turns full ink with no ground;
+// - every control Tab reaches in the window draws one whole blue ring, 2 px: 1 outside pills and round buttons, on
+//   the edge of a rail tile; the panel's edge is a blue line. A press with the mouse draws none (control). The ring
+//   holds in Light, at 3:1 or more, and in forced colours.
 // The pointer and Tab are real (CDP input). The page is the oracle scene /gate/oracle-turn-1040.
 
 const TAB = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 };
@@ -20,13 +17,6 @@ export async function buttonsAnswer({ check, precondition, ev, open, base, click
   const tab = async () => { await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...TAB }); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...TAB }); await wait(40); };
   const media = (forced) => page.send('Emulation.setEmulatedMedia', { media: '', features: [{ name: 'forced-colors', value: forced ? 'active' : 'none' }] });
   const centre = (sel) => ev((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r?.width ? [r.x + r.width / 2, r.y + r.height / 2] : null; }, sel);
-  // A control's ground as seen: its colour with a flat layer over it, its ink, and any tooltip up.
-  const look = (sel) => ev((s) => {
-    const e = document.querySelector(s), cs = getComputedStyle(e), nums = (v) => (v.match(/[\d.]+/g) ?? []).map(Number);
-    const [r, g, b, a = 1] = nums(cs.backgroundColor), layer = /rgba?\([^)]*\)/.exec(cs.backgroundImage)?.[0];
-    const [lr, , , la = 1] = layer ? nums(layer) : [0, 0, 0, 0];
-    return { ground: a === 0 && !layer ? null : Math.round(r * (1 - la) + lr * la), flat: r === g && g === b, ink: cs.color, tips: [...document.querySelectorAll('.tip')].map((t) => t.textContent) };
-  }, sel);
   // The icons in the voice button that can be seen, and how far each sits from the button's middle.
   const icons = () => ev((s) => {
     const b = document.querySelector(s), m = b.getBoundingClientRect();
@@ -45,31 +35,21 @@ export async function buttonsAnswer({ check, precondition, ev, open, base, click
 
   // The voice button, before, during and after the words.
   const rest = await icons();
-  await ev((s) => { const seen = (window.__swap = []); document.querySelector(s).addEventListener('transitionrun', (e) => { const t = e.target.getAnimations().find((a) => a.transitionProperty === e.propertyName)?.effect.getTiming(); seen.push(`${e.propertyName} ${t?.duration} ${t?.easing}`); }); }, VOICE);
   await click(...(await centre('.prompt')));
   await page.send('Input.insertText', { text: 'hi' });
   await until(async () => (await icons()).label === 'Send message', 5000, 'Send message').catch(() => {});
   await wait(300);
-  const words = await icons(), ran = await ev(() => [...new Set(window.__swap)].sort());
+  const words = await icons();
   check('the voice button shows exactly one icon, in its middle: one at rest, another with words waiting', rest.label === 'Start voice chat' && words.label === 'Send message' && one(rest) && one(words) && rest.seen[0].d !== words.seen[0].d, { rest, words });
-  const curve = '200 cubic-bezier(0.22, 1, 0.36, 1)';
-  check('its icons swap by opacity and transform, 200 ms', ran.length === 2 && ran[0] === `opacity ${curve}` && ran[1] === `transform ${curve}`, ran);
 
-  // The pointer: at rest, on it, and off it again.
+  // Hide under the pointer.
   await scene();
-  for (const [name, sel] of [['Share', '.share'], ['Close', 'button.close[aria-label="Close"]'], ['the name pill', '.bot-pill']]) {
-    const before = await look(sel);
-    await move(...(await centre(sel))); await wait(300);
-    const on = await look(sel);
-    await away();
-    const off = await look(sel);
-    check(`${name} lights up under the pointer, 31 to 43-44, with no hint, and goes back`, before.ground === 31 && on.flat && on.ground >= 43 && on.ground <= 44 && off.ground === 31 && on.tips.length === 0, { before, on, off });
-  }
-  const dim = await look('.section-hide');
+  const hide = () => ev(() => { const cs = getComputedStyle(document.querySelector('.section-hide')); return { ink: cs.color, ground: cs.backgroundColor, layer: cs.backgroundImage }; });
+  const dim = await hide();
   await move(...(await centre('.section-hide')));
-  const lit = await look('.section-hide');
+  const lit = await hide();
   await away();
-  check('Hide: the word turns full ink under the pointer, with no ground', dim.ink === 'rgba(245, 245, 245, 0.66)' && lit.ink === 'rgb(245, 245, 245)' && lit.ground === null, { dim, lit });
+  check('Hide: the word turns full ink under the pointer, with no ground', dim.ink === 'rgba(245, 245, 245, 0.66)' && lit.ink === 'rgb(245, 245, 245)' && lit.ground === 'rgba(0, 0, 0, 0)' && lit.layer === 'none', { dim, lit });
 
   // The keyboard: Tab from the top through the whole window, and what each stop draws.
   const stop = () => ev(() => {
@@ -113,11 +93,4 @@ export async function buttonsAnswer({ check, precondition, ev, open, base, click
   await media(false);
   const bare = forced.filter((s) => !s.field && s.edge === null && !s.ring.startsWith('solid 2px'));
   check('in forced colours every control keeps a solid 2 px ring', forced.length >= 15 && !bare.length, { stops: forced.length, bare });
-
-  // Create new Bot's two buttons.
-  await scene();
-  await click(...(await centre('button[aria-label="New Bot"]')));
-  await until(async () => !!(await centre('.dialog-foot .pill')), 5000, 'Create new Bot').catch(() => {});
-  const fades = await ev(() => [...document.querySelectorAll('.dialog-foot .pill')].map((b) => { const cs = getComputedStyle(b), d = cs.transitionDuration.split(', '), t = cs.transitionTimingFunction.split(', '); return `${b.textContent.trim()}: ${cs.transitionProperty.split(', ').map((p, i) => `${p} ${d[i % d.length]} ${t[i % t.length]}`).sort().join(', ')}`; }));
-  check('Cancel and Create fade colour and ground in 120 ms ease-out', fades.length === 2 && fades.every((f) => f.endsWith(': background-color 0.12s ease-out, color 0.12s ease-out')), fades);
 }
