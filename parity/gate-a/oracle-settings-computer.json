@@ -6,8 +6,8 @@
   760,
   2
  ],
- "cases": 118,
- "pass": 113,
+ "cases": 121,
+ "pass": 116,
  "results": [
   {
    "key": "aside:Bots",
@@ -134,19 +134,7 @@
    "pass": true
   },
   {
-   "key": "span:Helix 1.0x",
-   "pass": true
-  },
-  {
-   "key": "span:Language",
-   "pass": true
-  },
-  {
-   "key": "control:Language",
-   "pass": true
-  },
-  {
-   "key": "span:Auto-detect",
+   "key": "span:Helix",
    "pass": true
   },
   {
@@ -485,9 +473,33 @@
    "key": "box:page › span#3",
    "pass": false,
    "why": "box off by 0,-2,-89.7,0"
+  },
+  {
+   "key": "gone:span:Language",
+   "pass": true
+  },
+  {
+   "key": "gone:control:Language",
+   "pass": true
+  },
+  {
+   "key": "gone:span:Auto-detect",
+   "pass": true
+  },
+  {
+   "key": "1.11.1:Gear",
+   "pass": true
+  },
+  {
+   "key": "1.11.1:Create a routine arrow",
+   "pass": true
+  },
+  {
+   "key": "1.11.1:Main bot dot",
+   "pass": true
   }
  ],
- "run": "2026-12-12T22:52:39.756Z",
+ "run": "2026-12-22T14:56:01.198Z",
  "inventory": {
   "id": "oracle-settings-computer",
   "controls": [
@@ -587,11 +599,6 @@
     "ours": true
    },
    {
-    "name": "Language",
-    "item": "N4",
-    "ours": true
-   },
-   {
     "name": "General",
     "item": "F13",
     "ours": true
@@ -639,6 +646,11 @@
    {
     "name": "Send texts",
     "item": "F14",
+    "ours": true
+   },
+   {
+    "name": "Gear",
+    "item": "F3",
     "ours": true
    }
   ],
