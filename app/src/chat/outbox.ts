@@ -210,6 +210,8 @@ export const moved = (botId: string): Promise<unknown> => Promise.all([...here.v
 /** How many messages of this bot, sent before `mark`, have no answer yet. */
 export const going = (botId: string, mark: number) => [...here.values()].filter(({out}) => out.botId === botId && out.state === 'going' && out.at <= mark).length
 export const mark = () => last
+/** How many messages of this bot wait for it to be opened. */
+export const cameBack = (botId: string) => [...here.values()].filter(({out}) => out.botId === botId && out.state === 'back').length
 export const find = (id: string): Mine | undefined => here.get(id)
 
 const CLOSED = 'This message was not sent: the page was closed before it went. Send it again.'

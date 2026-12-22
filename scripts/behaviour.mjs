@@ -66,6 +66,7 @@ import { wordsReload } from './lib/words-reload.mjs';
 import { waitingReload } from './lib/waiting-reload.mjs';
 import { keepWords } from './lib/keep-words.mjs';
 import { keepWordsSame } from './lib/keep-words-same.mjs';
+import { keepWordsFocus } from './lib/keep-words-focus.mjs';
 import { newBotHides } from './lib/new-bot-hides.mjs';
 import { modalTab } from './lib/modal-tab.mjs';
 import { blankNames } from './lib/blank-name.mjs';
@@ -2089,6 +2090,8 @@ else {
   if (want('keep-words')) await retry(() => keepWords({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, stub, rec, hostId: HOST_ID, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB }, connect, chromeJson }));
   // Two messages that look the same are two: pictures all called image.png, short words twice, two tabs; and the browser's storage late or full (keep-words-same.mjs).
   if (want('keep-words-same')) await retry(() => keepWordsSame({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, stub, rec, hostId: HOST_ID, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB }, connect, chromeJson }));
+  // Words that come back take the focus only from the page itself, with nothing done since, and never on a phone (keep-words-focus.mjs).
+  if (want('keep-words-focus')) await retry(() => keepWordsFocus({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, stub, rec, hostId: HOST_ID, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB }, connect, chromeJson }));
   // Eve at 1.5x picked for Ada is read back after a reload; with the default cleared Bea still reads Helix 1.0x; a failed save says so (voice-kept.mjs).
   if (want('voice-kept')) await retry(() => voiceKept({ check, precondition, ev, open, base, until, wait, page, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // Voice in one row and one window: speed, voices and language, kept after a reload; Escape and the focus (voice-window.mjs).
