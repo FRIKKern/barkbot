@@ -5,8 +5,8 @@
 // most of that is a page waiting on a deadline, not CPU, so K workers take about 1/K of the rules' time plus the
 // setup every worker runs (the ungated sections, about 4 min). No extra runner, so no extra macOS slot.
 //
-// Focus: hasFocus() is per page here, not the OS's. The rules flip it with CDP focus emulation
-// (Emulation.setFocusEmulationEnabled) on a headless Chrome, which has no window for macOS to focus, so each
+// Focus: hasFocus() is per page here, not the OS's. The rules flip it in the page (page-focus.mjs)
+// on a headless Chrome, which has no window for macOS to focus, so each
 // worker's Chrome keeps its own focus state and K of them never take focus from each other.
 //
 // Shards are contiguous runs of whole sections (a Behaviour · header to the next), in file order, balanced by
