@@ -9,7 +9,7 @@
 //             12 above the tile; 0.79.3 and 1.3.0's 39 characters show one line, 60 tall, 3 above), kept 8 inside the
 //             window top and bottom; after the name, how long ago that message was written
 //             (chat/when.ts agoWord), and while the bot's turn runs, Working... in place of its line
-import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
+import {useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode} from 'react'
 import {createPortal} from 'react-dom'
 import {FacePicture, type Pictured} from './parts'
 import {agoWord} from '../chat/when'
@@ -26,31 +26,55 @@ const slides = (el: Element | null): boolean => !!el && (el.getAnimations().some
 // focus brought up and is taken (Shell's Escape skips a taken one), so the panel stays open and the
 // focus stays put. Under the pointer the box waits `after` ms (1.11.1: a tooltip comes about 0.3 s after the
 // pointer lands), and never comes if the pointer has left by then; the keyboard's focus waits for
-// nothing. A bot's preview passes 0: its wait is not recorded. While it shows, the box follows its control: each frame
-// of a slide (the phone's list takes the focus as it starts to come in), and after a scroll or a new window size.
+// nothing. A bot's preview passes 0: its wait is not recorded.
+// A press takes the box away, or the one still waiting, and it comes back only when the pointer has left
+// and come again; so do a window that loses the focus and a control that turns inert (its panel closed).
+// A touch brings none up: it has no pointer to rest.
+// While it shows, the box follows its control: each frame of a slide (the phone's list takes the focus as it starts to
+// come in), and after a scroll or a new window size. Following only moves a box that is up, it never brings one back,
+// and a control that has gone out of sight (the phone's list closed) takes its box with it.
 const TIP_AFTER = 300
+
+// Where the last press was, until the pointer is somewhere else. Kept here, not in the hook: picking a bot
+// draws its tile anew under a pointer that has not moved, and so does a dialog that opens and closes over a button.
+let pressed: DOMRect | null = null
+const within = (r: DOMRect, e: {clientX: number; clientY: number}) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom
+const moved = (e: PointerEvent) => pressed && !within(pressed, e) && forget()
+const forget = () => {
+  pressed = null
+  document.removeEventListener('pointermove', moved, true)
+  document.documentElement.removeEventListener('pointerleave', forget)
+}
+
 export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; after?: number} = {}) {
   const [box, setBox] = useState<Box | null>(null)
   const [byFocus, setByFocus] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const stop = () => clearTimeout(timer.current)
-  useEffect(() => stop, [])
-  const from = useRef<Element | null>(null)
-  const measure = (el: Element) => {
-    from.current = el
+  const of = useRef<Element | null>(null) // the control a box shows or waits for
+  const show = (el: Element) => {
+    clearTimeout(timer.current)
+    of.current = el
     setBox(el.getBoundingClientRect())
+  }
+  const hide = () => {
+    clearTimeout(timer.current)
+    of.current = null
+    setBox(null)
+    setByFocus(false)
   }
   const shows = box !== null
   useEffect(() => {
-    const el = from.current
-    if (!shows || !el) return
+    if (!shows) return
     let frame = 0
     const step = () => {
-      // Asked before the reading, so the last reading is one with nothing moving.
-      const on = slides(el)
+      frame = 0
+      const el = of.current
+      if (!el) return
+      const on = slides(el) // asked before the reading, so the last reading is one with nothing moving
+      if (!el.checkVisibility({visibilityProperty: true})) return hide()
       const now = el.getBoundingClientRect()
-      if (el.isConnected) setBox((was) => (was && SIDES.some((k) => was[k] !== now[k]) ? now : was))
-      frame = on ? requestAnimationFrame(step) : 0
+      setBox((was) => (was && SIDES.some((k) => was[k] !== now[k]) ? now : was))
+      if (on) frame = requestAnimationFrame(step)
     }
     const follow = () => {
       if (!frame) frame = requestAnimationFrame(step)
@@ -63,21 +87,16 @@ export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; a
       for (const type of moves) window.removeEventListener(type, follow, true)
     }
   }, [shows])
-  const show = (e: {currentTarget: Element}) => {
-    stop()
-    measure(e.currentTarget)
-  }
-  const point = (e: {currentTarget: Element}) => {
-    if (after === 0) return show(e)
-    const el = e.currentTarget
-    stop()
-    timer.current = setTimeout(() => el.isConnected && measure(el), after)
-  }
-  const hide = () => {
-    stop()
-    setBox(null)
-    setByFocus(false)
-  }
+  useEffect(() => {
+    const inert = new MutationObserver(() => of.current?.closest('[inert]') && hide())
+    inert.observe(document.documentElement, {attributes: true, attributeFilter: ['inert'], subtree: true})
+    window.addEventListener('blur', hide)
+    return () => {
+      clearTimeout(timer.current)
+      inert.disconnect()
+      window.removeEventListener('blur', hide)
+    }
+  }, [])
   useEffect(() => {
     if (!box || !byFocus) return
     const onKey = (e: KeyboardEvent) => {
@@ -89,12 +108,26 @@ export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; a
     return () => document.removeEventListener('keydown', onKey, true)
   }, [box, byFocus])
   const on = {
-    onMouseEnter: point,
-    onMouseLeave: hide,
+    onPointerEnter: (e: ReactPointerEvent) => {
+      if (e.pointerType === 'touch' || (pressed && within(pressed, e))) return
+      const el = e.currentTarget
+      if (after === 0) return show(el)
+      clearTimeout(timer.current)
+      of.current = el
+      timer.current = setTimeout(() => show(el), after)
+    },
+    onPointerLeave: hide,
+    onPointerDown: (e: ReactPointerEvent) => {
+      hide()
+      if (e.pointerType === 'touch') return
+      pressed = e.currentTarget.getBoundingClientRect()
+      document.addEventListener('pointermove', moved, true)
+      document.documentElement.addEventListener('pointerleave', forget)
+    },
     ...(focus && {
       onFocus: (e: {currentTarget: Element}) => {
         if (!e.currentTarget.matches(':focus-visible')) return
-        show(e)
+        show(e.currentTarget)
         setByFocus(true)
       },
       onBlur: hide,
