@@ -109,7 +109,8 @@ export const languageTags: Record<string, string> = {
   Vietnamese: 'vi-VN',
 }
 
-// oracle-new-bot-dialog: 13 shapes in rows of 5, 5, 3; 11 colours in rows of 6, 5. The oracle
+// 13 shapes and 12 colours, in the order of Grok 1.11.1 (New Bot in rows of 7, 6 and 12, the avatar editor in rows of
+// 5, 5, 3 and 6, 6); 1.3.0 had no clear yellow. Its New Bot
 // opened with hex and Blue picked. Swatch colours are the captured backgrounds. Black is
 // white there, on the dark sheet; here it follows the theme (base.css --black), so no page hides it.
 export const shapeRows = [
@@ -122,7 +123,8 @@ export const colours: [string, string][] = [
   ['Brown', 'rgb(161, 107, 57)'],
   ['Red', 'rgb(252, 44, 62)'],
   ['Orange', 'rgb(249, 103, 14)'],
-  ['Yellow', 'rgb(246, 148, 18)'],
+  ['Yellow', 'rgb(246, 148, 18)'], // the word saved bots hold; said as Amber (colourName)
+  ['Lemon', 'rgb(255, 212, 0)'], // 1.11.1's twelfth; said as Yellow
   ['Green', 'rgb(20, 195, 112)'],
   ['Cyan', 'rgb(19, 184, 163)'],
   ['Blue', 'rgb(24, 132, 252)'],
@@ -130,6 +132,9 @@ export const colours: [string, string][] = [
   ['Magenta', 'rgb(251, 52, 153)'],
   ['Gray', 'rgb(119, 119, 119)'],
 ]
+
+/** A colour's name as the page says it. The saved word stays with its colour, so no bot changes when a truer name is found. */
+export const colourName = (word: string) => ({Yellow: 'Amber', Lemon: 'Yellow'})[word] ?? word
 
 // Plain shapes in a 36 x 36 box, one per captured shape name.
 export const shapes: Record<string, string> = {
@@ -147,6 +152,30 @@ export const shapes: Record<string, string> = {
   star: 'M18 3l4.4 9 9.9 1.4-7.2 7 1.7 9.9-8.8-4.7-8.8 4.7 1.7-9.9-7.2-7 9.9-1.4z',
   hex: 'M18 4l12 7v14l-12 7-12-7V11z',
 }
+// How much of its picture a shape fills: the middle of what is drawn, and the zoom that makes its longer side the real
+// one's, measured on 1.11.1's avatar editor at 36 px (31 to 36; ours filled 24 to 32). Our own drawings, theirs in size only.
+const FILLS: Record<string, [x: number, y: number, zoom: number]> = {
+  blob: [18, 18, 1.1],
+  cloud: [18, 18.4, 1.1],
+  square: [18, 18, 1.33],
+  sparkle: [18, 18, 1.2],
+  clover: [18, 17, 1.29],
+  heart: [18, 19, 1.18],
+  flower: [18, 20, 1.03],
+  teardrop: [18, 19, 1.03],
+  tablet: [18, 18, 1.3],
+  wedge: [18, 18, 1.41],
+  house: [18, 18, 1.26],
+  star: [18, 16.6, 1.25],
+  hex: [18, 18, 1.17],
+}
+/** A shape's part of the drawing: left, top and side, the svg's viewBox. A name that is no shape has the whole. */
+export const shapeView = (name: string): [number, number, number] => {
+  const [x, y, zoom] = Object.hasOwn(FILLS, name) ? FILLS[name] : [18, 18, 1]
+  const side = 36 / zoom
+  return [x - side / 2, y - side / 2, side].map((v) => Number(v.toFixed(3))) as [number, number, number]
+}
+
 // A bot's colour as drawn: the swatch's own, or undefined when it is not one of them.
 export const colourFill = (colour?: string) => colours.find(([c]) => c === colour)?.[1]
 /** The style of what holds a face in that colour: its eyes are dark on every colour but Black. */

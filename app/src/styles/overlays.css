@@ -87,16 +87,23 @@
 .new-bot-same { margin-top: -8px; font-size: 12px; line-height: 16px; color: var(--ink-64); }
 /* The computer the bot will run on, and whether it is unreachable now: a quiet line above Create (ours). */
 .new-bot-computer { font-size: 12px; line-height: 16px; color: var(--ink-64); }
-.new-bot-looks { display: flex; flex-direction: column; gap: 12px; }
-.shapes { padding: 6px 0; display: flex; flex-direction: column; gap: 8px; }
-.shape-row { display: flex; justify-content: center; gap: 8px; }
-.shape-btn { position: relative; width: 48px; height: 48px; display: grid; place-items: center; color: rgb(255 255 255); }
+/* The looks as Grok 1.11.1 lays them out (measured on film-newbot and film-avatar, ±1). --cell: one shape's square, so a
+   narrow window shrinks the squares and never the shapes' own 36. New Bot: a card of its own, 380 inside: 7 shapes to a
+   row, a line, 12 dots. The avatar editor: 252 inside, 5 shapes to a row, 6 dots 36 apart, no line. */
+.new-bot-looks { container: looks / inline-size; display: flex; flex-direction: column; gap: 16px; }
+.new-bot-looks[data-laid='wide'] { gap: 0; padding: 12px; border: 1px solid var(--wash-10); border-radius: 12px; background: var(--bg-raised); }
+.shapes { --cell: calc(100cqw / 5); display: flex; flex-direction: column; }
+[data-laid='wide'] > .shapes { --cell: calc(100cqw / 7); }
+.shape-row { display: flex; justify-content: center; }
+.shape-btn { position: relative; width: var(--cell); height: var(--cell); display: grid; place-items: center; color: rgb(255 255 255); }
 .shape-btn > span:first-child { width: 36px; height: 36px; display: grid; }
 /* The picked shape: a ring along its outline (NewBotDialog.tsx ringOf masks this ground), as the picked dot has one round it. */
-.shape-on { position: absolute; inset: 2px; background: var(--pick); }
-.swatches { align-self: center; width: 232px; padding: 8px 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.swatch { width: 32px; height: 32px; border: 1px solid transparent; border-radius: 50%; display: grid; place-items: center; color: rgb(255 255 255); }
-.swatch > span { width: 24px; height: 24px; border-radius: 50%; }
+.shape-on { position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; background: var(--pick); }
+.swatches { align-self: center; width: 216px; display: flex; flex-wrap: wrap; justify-content: center; }
+[data-laid='wide'] > .swatches { width: 100%; margin-top: 11px; padding-top: 11px; border-top: 1px solid var(--wash-10); flex-wrap: nowrap; }
+.swatch { width: 36px; height: 32px; border: 1px solid transparent; border-radius: 50%; display: grid; place-items: center; color: rgb(255 255 255); }
+[data-laid='wide'] > .swatches > .swatch { flex: 1; min-width: 24px; }
+.swatch > span { width: 22px; height: 22px; border-radius: 50%; }
 .swatch[aria-pressed='true'] > span { box-shadow: var(--bg-raised) 0 0 0 3px, var(--pick) 0 0 0 4px; }
 /* Forced colours drop the ring's shadow and the shape's wash: the picked one is outlined instead. */
 @media (forced-colors: active) {

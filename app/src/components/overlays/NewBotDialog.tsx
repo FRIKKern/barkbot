@@ -10,7 +10,7 @@
 // page a reload, carries on from it; a Create that lands clears it.
 import {useState, type KeyboardEvent, type CSSProperties} from 'react'
 import {Icon} from '../Composer'
-import {colourFill, colours, eyeInk, shapes, shapeRows} from './data'
+import {colourFill, colourName, colours, eyeInk, shapes, shapeRows, shapeView} from './data'
 import {blankName, fit} from '../parts'
 import {CREATE_UNSURE, CreateRetry} from '../../chat/create-unsure'
 import {BLANK, doubtDraft, keepDraft, madeDraft, openDraft, setDraft} from '../../chat/new-bot-draft'
@@ -19,7 +19,7 @@ import type {CreateBot} from '.'
 
 export function Shape({name, size}: {name: string; size: number}) {
   return (
-    <svg className="shape" viewBox="0 0 36 36" width={size} height={size} aria-hidden="true">
+    <svg className="shape" viewBox={[...shapeView(name), shapeView(name)[2]].join(' ')} width={size} height={size} aria-hidden="true">
       <path d={shapes[name]} />
       <path className="eyes" d={shapeEyes(name, size)} />
     </svg>
@@ -28,8 +28,9 @@ export function Shape({name, size}: {name: string; size: number}) {
 
 // The picked shape's ring, a mask over its 44 px ground (.shape-on): one px wide, 3 out, along the shape's own outline.
 const ringOf = (name: string) => {
-  const d = shapes[name], line = (ink: string, w: number) => `<path d="${d}" fill="${ink}" stroke="${ink}" stroke-width="${w}" stroke-linejoin="round"/>`
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 44 44"><mask id="m" maskUnits="userSpaceOnUse" x="-4" y="-4" width="44" height="44">${line('#fff', 8)}${line('#000', 6)}</mask><path d="M-4 -4h44v44h-44z" mask="url(#m)"/></svg>`
+  const [x, y, side] = shapeView(name), px = side / 36, all = `x="${x - 4 * px}" y="${y - 4 * px}" width="${44 * px}" height="${44 * px}"`
+  const line = (ink: string, w: number) => `<path d="${shapes[name]}" fill="${ink}" stroke="${ink}" stroke-width="${w * px}" stroke-linejoin="round"/>`
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x - 4 * px} ${y - 4 * px} ${44 * px} ${44 * px}"><mask id="m" maskUnits="userSpaceOnUse" ${all}>${line('#fff', 8)}${line('#000', 6)}</mask><rect ${all} mask="url(#m)"/></svg>`
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
 }
 
@@ -162,6 +163,7 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
               />
             )}
             <CharacterLooks
+              wide
               shape={shape}
               colour={colour}
               onShape={(s) => {
@@ -208,7 +210,12 @@ function walk(rows: string[][], at: string, k: string): string | undefined {
   const row = rows[r + (k === 'ArrowDown' ? 1 : -1)]
   return row?.[Math.min(rows[r].indexOf(at), row.length - 1)]
 }
-const colourRows = [colours.slice(0, 6).map(([c]) => c), colours.slice(6).map(([c]) => c)]
+// As 1.11.1 lays them out: New Bot wide, the avatar editor narrow.
+const SHAPES = shapeRows.flat(), COLOURS = colours.map(([c]) => c)
+const LAID = {
+  wide: {shapes: [SHAPES.slice(0, 7), SHAPES.slice(7)], colours: [COLOURS]},
+  narrow: {shapes: shapeRows, colours: [COLOURS.slice(0, 6), COLOURS.slice(6)]},
+}
 
 function arrows(rows: string[][], at: string, pick: (s: string) => void, disabled?: boolean) {
   return (e: KeyboardEvent<HTMLDivElement>) => {
@@ -222,7 +229,7 @@ function arrows(rows: string[][], at: string, pick: (s: string) => void, disable
   }
 }
 
-// The 13 shapes, in the picked colour (Grok 1.11.1), and 11 colours, shared by Create new Bot and the avatar editor (oracle-edit-avatar):
+// The 13 shapes, in the picked colour (Grok 1.11.1), and 12 colours, shared by Create new Bot and the avatar editor (oracle-edit-avatar):
 // both lay them out the same way, rows of 5, 5, 3 and 6, 5.
 export function CharacterLooks({
   shape,
@@ -230,17 +237,20 @@ export function CharacterLooks({
   onShape,
   onColour,
   disabled,
+  wide = false,
 }: {
   shape: string
   colour: string
   onShape: (s: string) => void
   onColour: (c: string) => void
   disabled?: boolean
+  wide?: boolean
 }) {
+  const laid = LAID[wide ? 'wide' : 'narrow']
   return (
-    <div className="new-bot-looks">
-      <div role="group" aria-label="Character shape" className="shapes" style={{'--shape': colourFill(colour), ...eyeInk(colour)} as CSSProperties} onKeyDown={arrows(shapeRows, shape, onShape, disabled)}>
-        {shapeRows.map((row) => (
+    <div className="new-bot-looks" data-laid={wide ? 'wide' : 'narrow'}>
+      <div role="group" aria-label="Character shape" className="shapes" style={{'--shape': colourFill(colour), ...eyeInk(colour)} as CSSProperties} onKeyDown={arrows(laid.shapes, shape, onShape, disabled)}>
+        {laid.shapes.map((row) => (
           <div key={row[0]} className="shape-row">
             {row.map((s) => (
               <button key={s} aria-label={`${s} character shape`} aria-pressed={s === shape} className="shape-btn" tabIndex={s === shape ? 0 : -1} disabled={disabled} onClick={() => onShape(s)}>
@@ -253,9 +263,9 @@ export function CharacterLooks({
           </div>
         ))}
       </div>
-      <div role="group" aria-label="Character color" className="swatches" onKeyDown={arrows(colourRows, colour, onColour, disabled)}>
+      <div role="group" aria-label="Character color" className="swatches" onKeyDown={arrows(laid.colours, colour, onColour, disabled)}>
         {colours.map(([c, rgb]) => (
-          <button key={c} aria-label={`${c} character color`} aria-pressed={c === colour} className="swatch" tabIndex={c === colour ? 0 : -1} disabled={disabled} onClick={() => onColour(c)}>
+          <button key={c} aria-label={`${colourName(c)} character color`} aria-pressed={c === colour} className="swatch" tabIndex={c === colour ? 0 : -1} disabled={disabled} onClick={() => onColour(c)}>
             <span style={{background: rgb}} />
           </button>
         ))}

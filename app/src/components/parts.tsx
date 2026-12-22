@@ -1,7 +1,7 @@
 // Small pieces shared by the panes. The bot's face is a plain stand-in (O2), never the oracle's art.
 import {createContext, useContext, useId, type CSSProperties, type ReactNode} from 'react'
 import {Icon} from './Composer'
-import {colourFill, eyeInk, shapes, speedText} from './overlays/data'
+import {colourFill, eyeInk, shapes, shapeView, speedText} from './overlays/data'
 import {eyesOf, eyesPath, shapeEyes} from './eyes'
 import {MARK, MARKS, MARK_ASLEEP} from './mark'
 
@@ -143,7 +143,7 @@ function LooksFace({size, shape, colour, asleep, className}: Looks & {size: numb
   const d = shape ? shapes[shape] : undefined
   if (!d) return null
   return (
-    <svg className={className} data-shape={shape} viewBox="0 0 36 36" width={size} height={size} style={{display: 'block', ...eyeInk(colour)}} aria-hidden="true">
+    <svg className={className} data-shape={shape} viewBox={shapeView(shape!).concat(shapeView(shape!)[2]).join(' ')} width={size} height={size} style={{display: 'block', ...eyeInk(colour)}} aria-hidden="true">
       <path d={d} style={{fill: colourFill(colour) ?? 'var(--face)'}} />
       <path className="eyes" d={shapeEyes(shape!, size, asleep)} />
     </svg>
