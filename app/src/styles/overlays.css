@@ -67,7 +67,7 @@
    --ink-66 reads at least 3:1 on --bg-raised in both themes (scripts/menu-row-focus.test.mjs). */
 .menu-item:focus-visible, .option:focus-visible, .ca-template:focus-visible { outline: 2px solid var(--ink-66); outline-offset: -2px; }
 
-/* ── Create new Bot: 440 x 579 centred, 70% black scrim; a narrower or shorter window (a phone) keeps it 16 pt in, the name and looks scrolling ── */
+/* ── Create new Bot: 440 wide (New Bot itself 524 tall: below), centred, 70% black scrim; a narrower or shorter window (a phone) keeps it 16 pt in, the name and looks scrolling ── */
 .scrim { position: fixed; inset: 0; z-index: 30; background: rgb(0 0 0 / 0.698); }
 .dialog { position: fixed; z-index: 31; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 440px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); display: flex; flex-direction: column; background: var(--bg-raised); border: 0.5px solid var(--wash-10); border-radius: 14px; font-size: 13px; letter-spacing: normal; color: var(--ink); }
 /* 1.2.3: 64% ink on 18 pt lines (0.79.3: 66%, normal). */

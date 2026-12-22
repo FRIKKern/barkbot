@@ -1,5 +1,5 @@
-// Create new Bot (fixtures/states/oracle-new-bot-dialog.json): 440 x 579, centred over a 70%
-// black scrim. A preview of the character, its name, 13 shapes, 11 colours; Create stays disabled
+// Create new Bot, as Grok 1.11.1 has it (decision 0014, `new-bot` in scripts/lib/grok-1.11.1.mjs): 440 x 524, centred over a
+// 70% black scrim. A preview of the character, its name, 13 shapes in 7 and 6, 12 colours in one row; Create stays disabled
 // until the bot has a name (blankName: one with something to see). The shapes are plain geometric stand-ins drawn here, never the
 // oracle's character art (O2). Create makes the bot (onCreate): it reads Creating… while that is
 // in flight, as the oracle's does (traces/2026-11-08-create-oracle.json: at 349 ms), and the
@@ -243,8 +243,8 @@ function arrows(rows: string[][], at: string, pick: (s: string) => void, disable
   }
 }
 
-// The 13 shapes, in the picked colour (Grok 1.11.1), and 12 colours, shared by Create new Bot and the avatar editor (oracle-edit-avatar):
-// both lay them out the same way, rows of 5, 5, 3 and 6, 5.
+// The 13 shapes, in the picked colour (Grok 1.11.1), and 12 colours, shared by Create new Bot (`wide`: rows of 7 and 6, and 12)
+// and the avatar editor (rows of 5, 5, 3, and 6, 6).
 export function CharacterLooks({
   shape,
   colour,

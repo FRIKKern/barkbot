@@ -13,7 +13,7 @@
 //   edits    [case, was, now, more]   the case's box then and now; more: { states, text, into } (into: the dialog it is in now)
 //   gone     [case, was, states]      1.11.1 does not draw it
 //   inside   { of, by, grow, states } everything in the pop-up whose box is `of` moves by `by`
-//   added    [what, box, states]      1.11.1 draws it and 1.3.0 has nothing there; ours must paint a box of that place and size
+//   added    [what, box, states, case] 1.11.1 draws it and 1.3.0 does not; ours must have it at that place: a word by its case, else a painted box
 //   probes   what Gate A had no case for: { name, kind, area, was, now }, read by place, since the names
 //            in 1.11.1 could not be read. A probe is a case only once it is built.
 const DATE = '2026-12-22';
@@ -65,8 +65,8 @@ export const DIFFERENCES = [
     ],
     gone: [['box:page › div#3', [300.5, 612.5, 439, 56.5], NEW_BOT]],
     added: [
-      ['the label Name', [316.5, 292, 407, 18], NEW_BOT],
-      ['the label Avatar', [316.5, 364, 407, 18], NEW_BOT],
+      ['the label Name', [316.5, 292, 407, 18], NEW_BOT, 'label:Name'],
+      ['the label Avatar', [316.5, 364, 407, 18], NEW_BOT, 'span:Avatar'],
       ['the card under the looks', [316.5, 386, 407, 190], NEW_BOT],
       ['the line over the dots', [330.5, 519, 379, 56], NEW_BOT],
       ['the twelfth dot, orange-yellow, before the clear yellow', [460.9, 534, 24, 24], NEW_BOT],
