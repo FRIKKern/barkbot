@@ -317,7 +317,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
   const [known, setKnown] = useState<StoredWord>(sessionId ? 'waiting' : 'known')
   const kept = useRef<ReturnType<typeof storedRows> | null>(null)
   const stored = (kept.current ??= storedRows(setKnown, sessionId ? 'waiting' : 'known'))
-  const opened = useRef(sessionId)
+  const wasId = useRef(sessionId)
   // Stored rows come in a burst on every stream open (a long conversation: thousands); each its own
   // render made opening one roughly cubic in its length. They are gathered and drawn once a frame;
   // any other change to the bubbles draws what is gathered first, so the order holds. A hidden tab
@@ -425,8 +425,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
   }, [])
 
   useEffect(() => {
-    if (opened.current !== null && opened.current !== sessionId) stored.reset()
-    opened.current = sessionId
+    if (wasId.current !== null && wasId.current !== sessionId) stored.reset()
+    wasId.current = sessionId
     gathered.current = [] // the last conversation's rows not drawn yet stay there
     setBubbles([])
     setTools([])
