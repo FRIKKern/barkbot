@@ -30,7 +30,7 @@ import {prune, takenIn, took} from '../chat/sent-notes'
 import {useKeptUnread} from '../chat/unread-kept'
 import {focusAfterVoiceSaved, voiceSaver, voiceWords, type VoiceNote} from '../chat/voice-again'
 import {languageTags} from '../components/overlays/data'
-import {barkpark, besideOthers, SAFE_AGAIN, useConversation, type BotState, type Outgoing, type Transport} from '../chat/useConversation'
+import {barkpark, besideOthers, MAY_HAVE_GONE, useConversation, type BotState, type Outgoing, type Transport} from '../chat/useConversation'
 import {useFleet} from '../chat/useFleet'
 import {endedFleetTurns} from '../chat/fleet-state'
 
@@ -176,7 +176,7 @@ function LoadedPage({data}: {data: PageData}) {
       if (openBox.current.box.put({...held, id: out.id}, line)) return
     }
     outbox.back(out, line)
-    markWaiting(out.botId, true)
+    draftKept.returned(out.botId)
   }
   // A message that is not to stand unsent here any more, as it went or another tab has it: it leaves the open box, or what
   // this page kept for its bot, if that holds just it. Answers whether the open box had it.
@@ -325,8 +325,9 @@ const NOT_LISTENING = 'This message was not sent: its conversation is not listen
 const NO_COMPUTER = 'This message was not sent: the bot has no computer. Enroll one, then send it again.'
 // The line when that stream has given up (useConversation's `stopped`): Listen again, on the conversation's line, or a reload hears it again.
 const STOPPED_LISTENING = 'This message was not sent: its conversation stopped listening. Listen again or reload the page, then send it again.'
-// Its key is kept with it (chat/outbox.ts): sent again as it is, it runs at most once.
-const MAYBE_SENT = `This message was on its way when you left and had no answer yet, so it may have been sent, but ${SAFE_AGAIN}`
+// Its key is kept with it (chat/outbox.ts), but what became of it nobody heard: Barkpark may have failed after taking it,
+// and then it does not know the key.
+const MAYBE_SENT = `This message was on its way when you left and had no answer yet, so ${MAY_HAVE_GONE}`
 const LINES: outbox.Lines = {maybe: MAYBE_SENT, beside: besideOthers}
 // The conversation's line while a message sent before this bot was left and opened again has no answer yet.
 const STILL_OUT = 'A message you sent here is still on its way. If it does not go, its words come back to the box.'
@@ -356,8 +357,7 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
   // - picking this bot again takes the pick back; the last pick wins
   // - after PICK_HOLD_MS the pick goes through, and the words wait in this bot's box with a line:
   //   not sent (the conversation never opened; they are never sent later on their own), or
-  //   perhaps sent (the send was on its way and had no answer yet: its key stays with the words, so
-  //   sending them again is safe)
+  //   perhaps sent (the send was on its way and got no answer, or not one that says)
   const [target, setTarget] = useState<string | null>(null)
   const leaving = target !== null
   // What the box starts with: a First message to send, or what it held when this page left the bot. The rest comes once the
@@ -618,11 +618,11 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
   // to their bot.
   const send = async (held: Held, at: {id: string; here: () => boolean}, apart = false): Promise<string | null> => {
     if (!chat.host) return NO_COMPUTER
-    const out = outbox.enter(chat.botId, held, Math.max(0, ...convo.bubbles.map((b) => b.seq ?? 0)))
+    const out = outbox.enter(chat.botId, held, Math.max(0, ...convo.bubbles.map((b) => b.seq ?? 0)), apart)
     if (out === 'taken') return null
     if (out === 'old') return besideOthers(MAYBE_SENT)
     at.id = out.id
-    if (out.items.length) draftKept.moving(chat.botId)
+    if (out.items.length && !apart) draftKept.moving(chat.botId)
     if (sessionId) outbox.aim(out, sessionId)
     const told = {why: ''}
     const why = await sendIt(out, held, told)
@@ -895,14 +895,8 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
   const sendAbout = !chat.host || waiting || leaving ? undefined : (text: string, id: string, called: string, at: {id: string; here: () => boolean}) => send({id: at.id, text, pictures: [about(id, called)], files: []}, at, true)
   // The viewer closed with a message in its box that was not sent: it goes to the bot's own box, with its picture.
   const aboutLeft = (left: ComposerDraft | null, id: string, called: string) => {
-    for (const {out, held} of outbox.inViewer(chat.botId)) {
-      if (left?.id === out.id) onReturn(out, held, left.line ?? out.line ?? '')
-      else if (!left?.draft) outbox.drop(out)
-      else void outbox.anew(chat.botId, {id: left.id ?? outbox.newId(), text: left.draft, pictures: [about(id, called)], files: []}, left.line ?? '').then((now) => {
-        outbox.drop(out)
-        onReturn(now, outbox.find(now.id)!.held, now.line ?? '')
-      })
-    }
+    const now = outbox.viewerLeft(chat.botId, left && asDraft(left), about(id, called))
+    if (now) onReturn(now.out, now.held, left?.line ?? now.out.line ?? '')
   }
   // The overlays (Settings' Bots in the rail, Create new Bot's same-name line) read the bots from the
   // scene, so the open bot carries the name it has now, not the one the page was read with.
