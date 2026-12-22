@@ -1,9 +1,10 @@
 // A conversation that stands at its end still does when the panel closes or opens, when its edge is dragged, when the
 // window changes size, when something above grows late and when the message box grows. Before, closing the panel left it
 // 23 above the end with Jump to latest up: pictures grow with the column, and the scroll event of our own last step came
-// a frame late, when the end had already moved on, and was taken for a person scrolling up. One who has scrolled up keeps
-// the message at the top of the window through the same, and one who scrolls while the panel slides gets as far as ever.
+// a frame late, when the end had already moved on, and was taken for a person scrolling up.
 // Only a move lets go of the end: a wheel in a box of its own or sideways, while an answer grows, does not.
+// One who has scrolled up keeps their message through the same, also one who scrolls up just as the panel starts to
+// move, however long the frame then takes. A message they send brings them to the end at once.
 // Held on the real Shell and Transcript with made-up messages, drawn on the dev server's page by its own React, with the
 // panel's own motion. No server and no bot. Read when nothing slides; `jumped` counts frames that drew Jump to latest.
 export async function panelBottom({ check, precondition, ev, open, base, page, mouse, until, wait, windowFocus }) {
@@ -42,6 +43,7 @@ export async function panelBottom({ check, precondition, ev, open, base, page, m
       document.body.innerHTML = '<div id="live"></div>';
       const root = createRoot(document.getElementById('live')), draw = () => root.render(jsxDEV(Shell, { scene: oracle, transcript: jsxDEV(Transcript, { bot: 'Oracle', startedAt: null, bubbles: [...bubbles], picture: () => picture, working: null, ask, error: null, of: { botId: 'Oracle', hostId: 'host' }, place: 'panel-bottom' }) }));
       draw();
+      window.__send = () => { bubbles.push({ key: `local-${bubbles.length}`, role: 'user', text: 'My own words, just sent', at }); flushSync(draw); };
       window.__grow = () => { bubbles[23] = { ...bubbles[23], text: `${bubbles[23].text}More words.\n\n` }; flushSync(draw); };
       window.__jumped = 0;
       const frame = () => { if (document.querySelector('button[aria-label="Jump to latest"]')) window.__jumped++; requestAnimationFrame(frame); };
@@ -80,34 +82,51 @@ export async function panelBottom({ check, precondition, ev, open, base, page, m
     const back = away.find(([what]) => what === 'the window as it was')[1];
     check('scrolled up, the message at the top is the same one through each change, and at the same place once the width is as it was', up.gap > 800 && up.jump && away.every(([, l]) => l.row === up.row && l.gap > 100) && Math.abs(back.offset - up.offset) <= 3, { up, away });
 
-    // A person's scroll up as the panel slides: once with one turn of the wheel, once in the many small steps of a trackpad.
-    // It goes as many messages up as the same scroll with nothing sliding (the control), and it is under way while the panel
-    // is: the slide is drawn at a third of its pace, so a slow machine meets it too. Read when the scroll stands still.
-    // `stall`: one frame that takes 350 ms, just as the scroll has begun, as a slow machine has them.
-    const rolled = async (steps, by, slide, stall = false) => {
-      const from = await load(1040); await mouse('mouseMoved', x, y);
-      await ev(({ slide, stall }) => {
-        // `wheels`: what reached the page, [how many, how far]. `writes`: each scroll the app set after the first of them, [ms, from, to].
-        const el = document.querySelector('.transcript'), w = window.__roll = { slid: 0, moved: 0, wheels: [0, 0], writes: [], stalled: 0 };
-        const own = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop'); let since = null;
-        Object.defineProperty(el, 'scrollTop', { configurable: true, get() { return own.get.call(this); }, set(v) { if (since !== null) w.writes.push([performance.now() - since, own.get.call(this), v].map(Math.round)); own.set.call(this, v); } });
-        el.addEventListener('wheel', (e) => { since ??= performance.now(); w.wheels[0]++; w.wheels[1] += e.deltaY; }, { capture: true, passive: true });
-        let was = el.scrollTop;
-        const sliding = () => document.querySelector('aside.details').getAnimations().filter((a) => a.playState === 'running');
-        const frame = () => { const now = el.scrollTop; if (sliding().length) { w.slid++; if (now < was - 1) w.moved++; } if (stall && !w.stalled && now < was - 1) { const t = performance.now(); while (performance.now() - t < 350); w.stalled = 350; } was = now; requestAnimationFrame(frame); };
-        if (slide) { document.querySelector('aside.details button[aria-label="Close"]').click(); requestAnimationFrame(() => requestAnimationFrame(() => sliding().forEach((a) => a.updatePlaybackRate(1 / 3)))); }
+    // A scroll up as the panel moves. It is made between two frames, as the browser's own are, so the page hears of it first
+    // thing in the next; `ms` after the press, 0 in the same frame. Then the first message wholly in sight is followed on
+    // every frame until all stands still: the one over it, cut by the edge, may change height, a line or two, no more.
+    // `long`: the frame after takes 150 ms, so the whole new wrap comes in one step, as on a slow machine.
+    const START = { closes: 'aside.details button[aria-label="Close"]', opens: '.bot-pill' };
+    const upAs = async ({ way = 'closes', ms = 0, by = 600, from = 0, long = false, wheel = false }) => {
+      await load(1040); await mouse('mouseMoved', x, y);
+      if (way === 'opens') { await close(); await look(); await mouse('mouseMoved', x, y); }
+      if (from) { await ev((from) => { document.querySelector('.transcript').scrollTop -= from; }, from); await look(); }
+      const followed = ev(({ press, ms, by, long, wheel }) => new Promise((done) => {
+        const el = document.querySelector('.transcript'), top = () => el.getBoundingClientRect().top, whole = () => [...el.querySelectorAll('[data-key]')].find((r) => r.getBoundingClientRect().top >= top());
+        const at = (r) => Math.round(r.getBoundingClientRect().top - top()), t0 = performance.now(); let row = null, first = 0, far = 0, frames = 0, quiet = 0, made = false;
+        el.addEventListener('scroll', () => { if (made && !row) { row = whole(); first = at(row); } }, { capture: true });
+        const scroll = () => { made = true; if (!wheel) el.scrollTop -= by; if (long) requestAnimationFrame(() => { const t = performance.now(); while (performance.now() - t < 150); }); };
+        requestAnimationFrame(() => { document.querySelector(press).click(); if (wheel) scroll(); else setTimeout(scroll, ms); });
+        const frame = () => {
+          if (row) { frames++; const off = at(row) - first; if (Math.abs(off) > Math.abs(far)) far = off; }
+          quiet = document.getAnimations().some((a) => a instanceof CSSTransition && a.playState === 'running') ? 0 : quiet + 1;
+          if ((row && quiet > 5) || performance.now() - t0 > 4000) done({ row: row?.dataset.key ?? null, first, far, frames, panel: document.querySelector('.app').dataset.panel });
+          else requestAnimationFrame(frame);
+        };
         requestAnimationFrame(frame);
-      }, { slide, stall });
-      await Promise.all(Array.from({ length: steps }, () => page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: -by })));
-      let was = null;
-      await until(async () => { const now = await ev(() => document.querySelector('.transcript').scrollTop), same = now === was; was = now; await wait(300); return same; }, 5000, 'the scroll to stand still').catch(() => {});
-      const l = await look(), n = (r) => Number(r.row.slice(1));
-      return { ...l, ...(await ev(() => window.__roll)), rows: n(from) - n(l) };
+      }), { press: START[way], ms, by, long, wheel });
+      if (wheel) await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: -by });
+      return { ...(await followed), after: await look() };
     };
-    for (const [how, steps, by, stall] of [['one turn of the wheel', 1, 600], ['many small steps', 60, 10], ['one turn of the wheel and a frame of 350 ms', 1, 600, true]]) {
-      const still = await rolled(steps, by, false), sliding = await rolled(steps, by, true, stall);
-      check(`scrolling up with ${how} while the panel slides goes as many messages up as with it still`, still.rows >= 3 && [still, sliding].every((l) => l.wheels[1] === -steps * by) && sliding.moved > 0 && (!stall || sliding.stalled > 0) && sliding.panel === 'closed' && Math.abs(sliding.rows - still.rows) <= 1 && sliding.jump && sliding.gap > 200, { still, sliding });
-    }
+    const ups = [];
+    for (const c of [{ ms: 0 }, { ms: 16 }, { ms: 33 }, { ms: 60 }, { ms: 0, long: true }, { ms: 0, wheel: true }, { ms: 0, from: 1200, by: 200 }, { way: 'opens', ms: 0 }, { way: 'opens', ms: 33 }, { way: 'opens', ms: 0, long: true }]) ups.push([JSON.stringify(c), await upAs(c)]);
+    check('one who scrolls up just as the panel starts to close or open keeps their message on every frame: in the same frame, 16, 33 and 60 ms after, with one long frame, by the wheel, and from far up', ups.every(([c, l]) => l.row && l.frames > 5 && Math.abs(l.far) <= 60 && l.panel === (c.includes('opens') ? 'open' : 'closed') && l.after.jump && l.after.gap > 100), ups);
+
+    // Scrolled up, and a message of their own within 100 ms, with the panel still and as it moves: the message is in sight on
+    // the very next frame, and the conversation stands at its end.
+    const own = async (slide) => {
+      await load(1040); await mouse('mouseMoved', x, y);
+      const seen = await ev((slide) => new Promise((done) => {
+        const el = document.querySelector('.transcript'); el.scrollTop -= 900;
+        requestAnimationFrame(() => {
+          if (slide) document.querySelector('aside.details button[aria-label="Close"]').click();
+          setTimeout(() => { window.__send(); requestAnimationFrame(() => { const r = [...el.querySelectorAll('[data-key]')].at(-1).getBoundingClientRect(), b = el.getBoundingClientRect(); done({ words: r.height > 0, inside: r.bottom <= b.bottom && r.top >= b.top }); }); }, 60);
+        });
+      }), slide);
+      return { ...seen, after: await look() };
+    };
+    const sent = { still: await own(false), moving: await own(true) };
+    check('a message sent within 100 ms of scrolling up is in sight on the next frame, at the end, with the panel still and moving', Object.values(sent).every((l) => l.words && l.inside && l.after.gap < 2 && !l.after.jump), sent);
 
     // At the end, an answer being written, and a hand on something else: the wheel in the question's own box, and sideways in
     // the code box. The box moves, the conversation does not, and the end is still followed.

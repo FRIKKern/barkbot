@@ -9,10 +9,10 @@ export const keep = (place: string, at: Kept | null) => (at ? kept.set(place, at
  *  claims it, but a remount replays that row as `seq-N`, so a kept place names it by its seq when known. */
 export const keyOf = (b: {key: string; seq?: number}) => (b.seq !== undefined ? `seq-${b.seq}` : b.key)
 
-/** The first bubble (its row's data-key) whose bottom is below the box's top, and its top's offset from the box's top, and how high it is.
+/** The first bubble (its row's data-key) whose bottom is below the box's top, and its top's offset from the box's top.
  *  The rows stack in document order, so their bottoms only grow: a binary search reads about log2(n)
  *  rects per scroll event, not one per row above (scripts/lib/scroll-top-reads.mjs holds it). */
-export function topOf(box: HTMLElement): (Omit<Kept, 'last'> & {high: number}) | null {
+export function topOf(box: HTMLElement): Omit<Kept, 'last'> | null {
   const top = box.getBoundingClientRect().top
   const rows = box.querySelectorAll<HTMLElement>('[data-key]')
   let lo = 0
@@ -24,8 +24,7 @@ export function topOf(box: HTMLElement): (Omit<Kept, 'last'> & {high: number}) |
   }
   if (lo === rows.length) return null
   const row = rows[lo]
-  const at = row.getBoundingClientRect()
-  return {key: row.dataset.key!, offset: at.top - top, high: at.height}
+  return {key: row.dataset.key!, offset: row.getBoundingClientRect().top - top}
 }
 
 /** The bubble's row a kept place names, in the box. */

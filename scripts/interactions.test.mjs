@@ -7,6 +7,7 @@ import { deflateSync } from 'node:zlib';
 import * as lib from './lib/interactions.mjs';
 import { collect } from './oracle/collect.mjs';
 import { brightest, decode, differ, ground, line } from './lib/pixels.mjs';
+import { LOOKS, SEEN_GAPS, across, between, extent, foot, sameSeen, seenRows } from './lib/interactions-seen.mjs';
 
 const { KNOWN, drive, holds, judge, recorded, sameTip } = lib;
 const rows = recorded();
@@ -47,7 +48,7 @@ function madeUp({ box, elements, picture = () => () => [18, 18, 18], hintAt = In
     t += /requestAnimationFrame/.test(src) ? 32 : 4;
     if (f === collect) return { viewport: [1040, 760, 1], page: 'rgb(18, 18, 18)', elements: elements(over(), held, hint()) };
     for (const [word, answer] of Object.entries(answers)) if (src.includes(word)) return answer(over());
-    if (/__tip/.test(src) && !/addEventListener/.test(src)) { const ms = hint() ? hintAt : null; return /since/.test(src) ? { ms, since: t - landed } : ms; }
+    if (/__watch\.seen/.test(src)) return { seen: hint() ? hintAt : null, since: t - landed };
     if (/length >= 2/.test(src)) return true;
     return undefined;
   };
@@ -59,7 +60,7 @@ const said = async (id, made) => (await drive([row(id)], madeUp(made))).get(id);
 test('every listed gap names a recorded row, and each row is named once', () => {
   assert.ok(rows.length > 0);
   assert.equal(new Set(rows.map((r) => r.id)).size, rows.length);
-  for (const id of Object.keys(KNOWN)) assert.ok(row(id), id);
+  for (const id of Object.keys(lib.GAPS)) assert.ok(row(id), id);
 });
 
 test('Share lights up on the oracle: a Share that does not is a difference, one that does is not', () => {
@@ -175,16 +176,86 @@ test('a ring is drawn all the way round: a smoothed one on a 28 pt circle is, at
   for (const s of [1, 2]) assert.deepEqual([lib.drawnRing(circle(s), [24, 132, 252], s), lib.drawnRing(circle(s, true), [24, 132, 252], s) < 0.7], [1, true]);
 });
 
-test('an opening seen only at its end is "not seen", never "no motion"', () => {
-  const still = { looks: ['a'], moves: [], late: 8, frames: 20 };
-  assert.equal(lib.opening(still), 'no motion');
-  assert.equal(lib.opening({ ...still, late: 240 }), 'not seen');
-  assert.equal(lib.opening({ ...still, looks: [], late: null, frames: 0 }), 'not seen');
-  assert.deepEqual(lib.opening({ ...still, moves: ['opacity'] }), { looks: 1, moves: ['opacity'] });
+// The watcher itself, on a made-up page: the page gets the press `press` ms after the watching began (a slow Mac's calls
+// to the browser), draws a frame every `frame` ms, and what it opens is `state(ms since the press)`: null when it is
+// not there, else its left edge. `changes`: when the page itself changes, in ms since the press.
+function watched({ press = 20, frame = 16, state = () => 0, changes = [0], moves = () => {}, rest = true }) {
+  let t = 0, queue = [], observers = [], n = 0;
+  const heard = [], now = () => state(t - press);
+  const el = { getBoundingClientRect: () => ({ x: now(), y: 0, width: 200, height: 78 }), closest: () => ({ getAnimations: () => [] }), checkVisibility: () => true };
+  class Element { closest() { return true; } animate() { return { effect: { getTiming: () => ({ iterations: 1 }) } }; } }
+  const { animate } = Element.prototype, page = { performance: { now: () => t }, window: {}, Element, getComputedStyle: () => ({ opacity: '1', transform: 'none', filter: 'none' }), requestAnimationFrame: (f) => queue.push(f),
+    MutationObserver: class { constructor(f) { this.f = f; } observe() { observers.push(this.f); } disconnect() { observers = observers.filter((f) => f !== this.f); } },
+    document: { querySelectorAll: () => (t >= press && now() !== null ? [el] : []), addEventListener: (k, f, o) => heard.push({ k, f, o }) } };
+  new Function(...Object.keys(page), `(${lib.watch})(['it', ['click'], ${rest}])`)(...Object.values(page));
+  const fire = (k, e) => heard.filter((h) => h.k === k && !h.o.signal.aborted).forEach((h) => h.f(e));
+  const todo = [...changes].sort((a, b) => a - b), w = page.window.__watch;
+  for (let next = frame; n < 20000 && !w.over; n++) {
+    const change = todo.length ? press + todo[0] : Infinity;
+    if (t < press && press <= Math.min(next, change)) { t = press; fire('click'); }
+    else if (change <= next && t >= press) { t = change; todo.shift(); observers.forEach((f) => f()); if (now() !== null) moves(fire, new Element()); }
+    else { t = next; next += frame; queue.splice(0).forEach((f) => f()); }
+  }
+  assert.ok(w.over && !observers.length && heard.every((h) => h.o.signal.aborted) && Element.prototype.animate === animate, 'it is over and nothing of it is left in the page');
+  return w;
+}
+const opened = (of) => lib.opening(watched(of));
+
+test('an opening is measured from the press the page got: slow calls and slow frames cost nothing', () => {
+  // On gate-a, run 51111842903, the press took longer than the 380 ms the watching lasted: "not seen".
+  for (const press of [20, 390, 1500, 8000]) for (const frame of [16, 120, 400]) assert.equal(opened({ press, frame }), 'no motion', `the press after ${press} ms, a frame every ${frame}`);
+  assert.equal(opened({ state: () => null }), 'not seen'); // it never opens
+  assert.equal(opened({ press: Infinity }), 'not seen'); // the press never comes
+  assert.equal(lib.opening({ ...watched({}), early: true }), 'not seen'); // it was there before the press
 });
 
-test('a hint waits about 300 ms: at once is a difference, and so is a second', () => {
-  for (const [ms, ok] of [[16, false], [null, false], [300, true], [420, true], [900, false]]) assert.equal(holds(row('tip after New Bot'), ms), ok, String(ms));
+test('1: what opens, closes and opens again is red', () => {
+  const blink = (ms) => (ms < 0 || (ms >= 16 && ms < 280) ? null : 0);
+  assert.deepEqual(opened({ state: blink, changes: [0, 16, 280] }), { looks: 3, moves: [] });
+  assert.deepEqual(opened({ state: blink, changes: [0, 16, 280], frame: 400 }), { looks: 3, moves: [] });
+});
+
+test('2: a menu that opens 2 s after the press is red, however slow the calls were', () => {
+  for (const press of [20, 1500]) assert.equal(opened({ press, state: (ms) => (ms < 2000 ? null : 0), changes: [2000] }), 'opened 2000 ms after the press');
+  assert.equal(opened({ state: (ms) => (ms < 340 ? null : 0), changes: [340] }), 'no motion');
+});
+
+test('4: motion that is over before the first slow frame is red, whatever moves it', () => {
+  const slide = { state: (ms) => Math.max(0, 12 - ms / 10), changes: [0, 40, 80, 120], frame: 400 };
+  assert.ok(opened(slide).looks > 1);
+  assert.ok(opened({ ...slide, changes: [0] }).looks > 1); // the page changes once, the rest is seen at the next frame
+  const target = { closest: () => true, getAnimations: () => [] };
+  for (const [event, name] of [['transitionrun', 'propertyName'], ['animationstart', 'animationName']]) assert.deepEqual(opened({ frame: 400, moves: (fire) => fire(event, { target, [name]: 'in' }) }), { looks: 1, moves: ['in'] });
+  assert.deepEqual(opened({ frame: 400, moves: (fire, e) => e.animate() }), { looks: 1, moves: ['animate'] });
+  assert.ok(opened({ state: (ms) => ms }).looks > 1); // it never comes to rest
+});
+
+test('motion that was recorded and that ours does not have is red, too', () => {
+  const opens = { id: 'opens Made up', kind: 'opens', control: 'Made up', nth: 0, file: 'made up', real: 'fades in' }, ours = (v) => judge([opens], new Map([[opens.id, v]]), {});
+  assert.match(ours('no motion').join(), /opens Made up: ours differs/);
+  assert.deepEqual(ours('fades in'), []); // control
+  assert.deepEqual(judge([{ ...opens, real: 'no motion' }], new Map([[opens.id, 'no motion']]), {}), []); // control
+  const fade = { ...opens, id: 'fade Made up', kind: 'fade', real: [{ property: 'opacity', ms: 150, easing: 'ease' }] };
+  for (const none of [[], null]) assert.match(judge([fade], new Map([[fade.id, none]]), {}).join(), /fade Made up: ours differs/);
+  assert.deepEqual(judge([fade], new Map([[fade.id, fade.real]]), {}), []); // control
+});
+
+test('3: a hint waits about 300 ms: at once and after a second are never a pass, whatever the frames', () => {
+  const hint = (ms, frame, press) => watched({ press, frame, rest: false, state: (n) => (n < ms ? null : 0), changes: [ms] }), after = row('tip after New Bot');
+  for (const press of [20, 1500]) for (const frame of [16, 120, 400, 900]) {
+    assert.equal(holds(after, hint(300, frame, press)), true, `300, a frame every ${frame}`);
+    for (const ms of [0, 1000]) assert.equal(holds(after, hint(ms, frame, press)), false, `${ms}, a frame every ${frame}`);
+  }
+  assert.equal(holds(after, undefined), false);
+  // Seen in a frame, not in the change that brought it: from a wide gap nobody can tell.
+  for (const [not, seen, say] of [[0, 250, 'too slow to judge'], [0, 1050, 'too slow to judge'], [500, 1050, 'too slow to judge'], [290, 306, 'in time'], [0, 16, 'off'], [984, 1000, 'off']]) assert.equal(lib.timely({ not, seen, exact: false }, [220, 600]), say);
+});
+
+test('5: Jump to latest must come soon after the wheel, not only in the end', () => {
+  const jump = row('jump Jump to latest'), look = { ground: [[44, 44, 44], [44, 44, 44]], size: 32 }, came = (ms) => watched({ rest: false, state: (n) => (n < ms ? null : 0), changes: [ms] });
+  assert.equal(holds(jump, { ...look, came: came(200) }), true);
+  assert.equal(holds(jump, { ...look, came: came(2000) }), false);
+  assert.equal(holds(jump, look), false);
 });
 
 test('pixels: a screenshot is read through every PNG filter, and its ground, ink, line and changes are found', () => {
@@ -199,4 +270,72 @@ test('pixels: a screenshot is read through every PNG filter, and its ground, ink
 test('a tooltip the oracle does not show is a difference', () => {
   assert.equal(sameTip(null, { words: 'Save', box: [0, 0, 1, 1] }), false);
   assert.equal(sameTip(null, null), true);
+});
+
+test('what an eye had found: a line, a size and a foot are read from a picture, and a missing one is nothing', () => {
+  const strip = (at) => decode(png(9, 1, (x) => { const v = at(x); return [v, v, v]; }));
+  assert.deepEqual(between(across(strip((x) => (x === 3 ? 28 : x < 4 ? 14 : 18)), 0)), [28, 1]);
+  assert.deepEqual(between(across(strip((x) => (x < 4 ? 14 : 18)), 0)), [0, 0]); // two grounds and no line: ours before it was drawn
+  const face = decode(png(46, 46, (x, y) => (x >= 8 && x < 37 && y >= 9 && y < 38 ? [119, 119, 119] : [32, 32, 32])));
+  assert.deepEqual(extent(face, 90), [29, 29]);
+  const stand = (wide) => decode(png(18, 18, (x, y) => (y < 14 && x > 6 && x < 11 ? [245, 245, 245] : y === 15 && Math.abs(x - 8.5) < wide / 2 ? [146, 146, 146] : [48, 48, 48])));
+  assert.deepEqual([foot(stand(2)), foot(stand(4))], [2, 4]);
+});
+
+test('each reading passes on a window drawn as recorded, and fails with the thing painted over', () => {
+  // A made-up window: rectangles [x, y, width, height, grey or colour], the last one on top. `over` goes on top of them all.
+  const drawn = (...rects) => (...over) => ({ width: 1042, height: 760, at: (x, y) => { const r = [...rects, ...over].findLast(([l, t, w, h]) => x >= l && x < l + w && y >= t && y < t + h), c = r?.[4] ?? 18; return Array.isArray(c) ? c : [c, c, c]; } });
+  const rounds = (n) => Array.from({ length: n }, (_, i) => i);
+  const field = [104, 700, 602, 44], box = [[...field, 53], [105, 701, 600, 42, 31]], shade = rounds(6).map((i) => [104, 744 + i, 602, 1, 13 + i * 0.8]), points = [[171, 72.4], [541, 324.4], [405, 700]];
+  const edged = ([x, y, w, h], edge, dark) => [[x, y + h, w, 6, dark], [x, y, w, h, edge], [x + 1, y + 1, w - 2, h - 2, 31]];
+  const pill = [353, 10, 100, 40], card = [79, 125, 261, 61], thumb = [949, 377, 64, 40], tile = [17, 129, 54, 54], face = [850, 68, 64, 64], mic = [634, 708, 28, 28], jump = [389, 660, 32, 32], reply = [194, 445, 24, 24], voice = [726, 218, 138, 84];
+  const T = { // what: [the window, where the thing is, ...what is painted over it]
+    'where the messages and the message box stand': [drawn([104, 72, 134, 36, 31], [226, 200, 480, 121, [220, 30, 30]], [376, 324, 330, 36, 66], ...box), [points], [100, 60, 610, 690, 18]],
+    'line beside the bot list': [drawn([0, 0, 88, 760, 14], [87, 0, 1, 760, 28]), [[0, 0, 88, 760]], [87, 0, 1, 760, 14], [80, 0, 12, 760, 28], [87, 0, 1, 760, [28, 0, 0]]],
+    "picture of the bot's computer, two corners": [drawn([...thumb, 87], [980, 377, 33, 40, 59]), [thumb], [...thumb, 39]],
+    'name pill edge': [drawn(...edged(pill, 42, 13)), [pill], [340, 0, 130, 70, 18]],
+    'name pill shadow': [drawn(...edged(pill, 42, 13)), [pill], [340, 50, 130, 20, 18]],
+    'preview card edge': [drawn(...edged(card, 53, 11)), [card], [70, 110, 290, 100, 18]],
+    'preview card shadow': [drawn(...edged(card, 53, 11)), [card], [70, 186, 290, 20, 18]],
+    'bot upright in the list': [drawn([...tile, 32], [29, 141, 29, 29, 119]), [tile], [...tile, 32]],
+    'eyes behind the pencil': [drawn([856, 74, 50, 52, 36], [872, 96, 6, 14, 18], [887, 96, 7, 14, 18], [880, 94, 4, 12, 243]), [face],
+      [840, 60, 90, 90, 18], [856, 74, 50, 52, 36], [880, 94, 4, 12, 36], [872, 96, 6, 14, 36]], // no face, only a dark face, no pencil, one eye
+    'microphone foot': [drawn([...mic, 48], [645, 716, 6, 8, 245], [647, 724, 2, 5, 104]), [mic], [...mic, 48], [645, 728, 6, 1, 104], [648, 728, 1, 1, 48]], // gone, on a foot, on a tip
+    'message box edge under the pointer': [drawn([...field, 78], [105, 701, 600, 42, 31]), [field], [104, 696, 602, 50, 31]],
+    'message box shadow': [drawn(...box, ...shade), [field], [104, 744, 602, 16, 18], [104, 744, 602, 16, 13]],
+    'grey words in the message box': [drawn(...box, [149, 715, 104, 14, 147], [160, 715, 90, 14, 31]), [field], [140, 704, 200, 36, 31], [149, 715, 11, 14, [147, 0, 0]]],
+    'Jump to latest above the message box': [drawn([...jump, 68], [390, 661, 30, 30, 44], ...box), [jump, field], [380, 655, 50, 40, 18], [380, 655, 50, 60, 31]],
+    'Jump to latest edge': [drawn([...jump, 68], [390, 661, 30, 30, 44], ...box), [jump], [380, 655, 50, 40, 18], [380, 655, 50, 40, 68]],
+    'chosen voice edge': [drawn([...voice, 122], [727, 219, 136, 82, 48]), [voice], [720, 214, 150, 92, 31]],
+  };
+  const rows = seenRows(), of = (what) => rows.find((r) => r.control === what);
+  // One more value than its picture gives (Reply is read twice), and one that is no picture (the panel).
+  const other = ['Reply on your own message', 'conversation at its end, panel closed and open'];
+  assert.deepEqual([...Object.keys(T), ...other].sort(), rows.map((r) => r.control).sort());
+  for (const [what, [window, at, ...over]] of Object.entries(T)) {
+    const real = what.startsWith('where') ? [72, 324, 700] : of(what).real, same = (img) => sameSeen(real, LOOKS[what](img, ...at), of(what).within);
+    assert.equal(same(window()), true, `${what}: ${JSON.stringify(LOOKS[what](window(), ...at))}`);
+    for (const rect of over) assert.equal(same(window(rect)), false, `${what}, painted over with ${rect}`);
+  }
+  // Its icon, a line 1 thick, at any place between two pixels: the brightest pixel changes, the light does not.
+  const [, rest, , lit] = of(other[0]).real, line = 34, tone = (sum, ground) => ground + sum / line;
+  const act = (ground, ink, at = 0) => { const on = (part) => (Array.isArray(ink) ? ink : [ink, ink, ink]).map((v) => ground + (v - ground) * part); return drawn([...reply, ground], [198, 454, 17, 1, on(1 - at)], [198, 455, 17, 1, on(1)], [198, 456, 17, 1, on(at)])(); };
+  const said = (...pics) => sameSeen(of(other[0]).real, pics.flatMap((p) => LOOKS[other[0]](p, reply)), of(other[0]).within), [a, b] = [tone(rest, 18), tone(lit, 27)];
+  for (const at of [0, 0.4, 0.5, 1]) assert.equal(said(act(18, a, at), act(27, b, at)), true, `${at} of a pixel down`);
+  const old = 27 + (b - 27) * (223 - 27) / (171 - 27), dark = 27 + (b - 27) * (150 - 27) / (171 - 27);
+  for (const [x, y] of [[18, 27], [a, old], [a, dark], [[a, 0, 0], [b, 0, 0]]]) assert.equal(said(act(18, x), act(27, y)), false); // unseen, as it lit up before, too dark, red
+});
+
+test('what an eye had found is held to the number, and ours to ours where it is kept on purpose', () => {
+  const rows = seenRows(), of = (what) => rows.find((r) => r.control === what);
+  const end = of('conversation at its end, panel closed and open'), voice = of('chosen voice edge'), stand = of('where the messages and the message box stand');
+  assert.equal(holds(end, [23, 0]), false);
+  assert.equal(holds(end, [0, 0]), true);
+  assert.deepEqual([voice.real, voice.oracle], [122, 68]);
+  assert.equal(holds(voice, 68), false); // the oracle's own would be too faint: ours stays
+  assert.equal(holds(voice, 122), true);
+  assert.equal(holds(stand, stand.real.map((v) => v - 1)), false); // to the pixel
+  assert.equal(sameSeen([1, 2], [1], 1), false);
+  assert.match(judge([end], new Map([[end.id, [0, 0]]]), { [end.id]: '' }).join(), /take it off the list/);
+  for (const id of Object.keys(SEEN_GAPS)) assert.ok(rows.some((r) => r.id === id), id);
 });

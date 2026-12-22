@@ -25,6 +25,7 @@ export const OPEN = Object.freeze({
   'app/src/chat/api.ts computerOnline': 'takes a computer id, answered only for one of ownHosts()',
   'app/src/chat/api.ts startChat': 'makes the conversation, from a computer id and a bot id: no session id to check yet (the page picks the computer: T1 known miss 4, task-7baccaa5734a64bd)',
   'app/src/chat/api.ts renameBot': "takes a bot id, and writes only a record trusted() holds as the caller's own",
+  'app/src/chat/describe.ts botGone': 'takes a bot id, no session id, and answers only yes or no: whether that bot has no record; it writes nothing',
   'app/src/chat/describe.ts describeBot': "takes a bot id, and writes only that bot's one-line description, on a record trusted() holds as the caller's own and whose session is not foreign",
   'app/src/chat/looks.ts saveLook': "takes a bot id, and writes only that bot's shape or colour, on a record trusted() holds as the caller's own and whose session is not foreign",
   'app/src/chat/voice.ts loadVoice': "takes a bot id (BOT_ID-checked), and reads only this account's own prefs barkbot.voice.<id> and barkbot.voice.default: no session id",

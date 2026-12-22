@@ -17,14 +17,16 @@ export function readWords(botId: string): string | null {
   }
 }
 
-export function keepWords(botId: string, words: string) {
+/** Answers whether the browser kept them. */
+export function keepWords(botId: string, words: string): boolean {
   try {
     if (words) window.localStorage.setItem(wordsKey(botId), words)
     else window.localStorage.removeItem(wordsKey(botId))
   } catch {
-    return
+    return false
   }
   told.forEach((f) => f())
+  return true
 }
 
 /** Marks (or unmarks) this bot as holding waiting pictures or files; waiting-kept.ts calls it. */

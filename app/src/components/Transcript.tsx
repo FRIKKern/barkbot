@@ -17,7 +17,7 @@ import {keep, keptAt, keyOf, rowOf, topOf, type Kept} from '../chat/scroll-kept'
 import {firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../chat/seen'
 import {statusLine} from '../chat/status-line'
 import {cancelCentering, onReveal, showRow} from './reveal'
-import {oneMessage, standOnNewest} from './oneMessage'
+import {bringIn, bringInDrawn, oneMessage, standOnNewest} from './oneMessage'
 import {useLocalDay} from './useLocalDay'
 import {WorkFace} from './parts'
 
@@ -385,60 +385,14 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
   const box = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   const below = Math.max(0, -lift)
-  // Where the transcript was last put, by the reader's own scroll or by us, and how wide it was then. Only a move away from
-  // there lets go of the end, never what a hand does: a scroll event that finds it still there is no person scrolling. The
-  // browser sends it a frame after our own scroll, and the words may have grown or wrapped anew by then.
-  const put = useRef({top: 0, wide: 0})
-  const placed = (el: HTMLDivElement) => void (put.current = {top: el.scrollTop, wide: el.clientWidth})
+  // Where we last put the transcript, at its end. The browser tells of our own scroll a frame after we made it, and the
+  // conversation may have grown by then (pictures widen with the column as the panel closes): found where we put it, it is
+  // no person's scroll. Only a move away from there lets go of the end. For one who has let go, the browser itself keeps the
+  // message at the top in its place (scroll anchoring).
+  const put = useRef(0)
   const pin = (el: HTMLDivElement) => {
     el.scrollTop = el.scrollHeight - el.clientHeight - below
-    placed(el)
-  }
-  // A person's own scroll goes on for many frames after the hand that started it, and a scroll set by us stops it for good.
-  // So we wait with ours from its start until it has stood still for 200 ms and for six frames as well, and then put right
-  // what waited. The frames are for a slow machine: one frame there can take longer than the 200 ms, with the scroll still
-  // on its way. A hand that moved nothing here (over a box that scrolls by itself, sideways) has only made us wait.
-  const steer = useRef({on: false, frame: 0, top: 0, at: 0, quiet: 0})
-  const release = () => {
-    cancelAnimationFrame(steer.current.frame)
-    steer.current.on = false
-  }
-  const steers = () => {
-    const now = steer.current
-    cancelAnimationFrame(now.frame)
-    Object.assign(now, {on: true, top: box.current?.scrollTop ?? 0, at: performance.now(), quiet: 0})
-    const look = () => {
-      const el = box.current
-      if (!el) return release()
-      if (el.scrollTop !== now.top) Object.assign(now, {top: el.scrollTop, at: performance.now(), quiet: 0})
-      else now.quiet++
-      if (now.quiet < 6 || performance.now() - now.at < 200) return void (now.frame = requestAnimationFrame(look))
-      release()
-      if (jumping.current || restore.current) return
-      if (pinned.current) pin(el)
-      else realign(el)
-    }
-    now.frame = requestAnimationFrame(look)
-  }
-  useEffect(() => release, [])
-  // At the end only a hand on its way up makes us wait; scrolled up, any.
-  const hand = (up: number, across = 0) => {
-    if (up > Math.abs(across) || !pinned.current) steers()
-  }
-  const finger = useRef({x: 0, y: 0})
-  // Scrolled up, the message at the top is held there when the width changes: at the same place, or, reaching over the top
-  // edge, by the same part of it.
-  const held = useRef<ReturnType<typeof topOf>>(null)
-  const hold = (el: HTMLDivElement) => {
-    held.current = topOf(el)
-    placed(el)
-  }
-  const realign = (el: HTMLDivElement) => {
-    const at = held.current
-    const row = at && el.clientWidth !== put.current.wide ? rowOf(el, at.key)?.getBoundingClientRect() : null
-    if (!at || !row) return
-    el.scrollTop += row.top - el.getBoundingClientRect().top - (at.offset < 0 && at.high ? (at.offset * row.height) / at.high : at.offset)
-    placed(el)
+    put.current = el.scrollTop
   }
   // Jump to latest: the live page only (a gate scene's captured state never changes), drawn while
   // the reader is scrolled up; a dot when a reply lands meanwhile. `jumping` holds it gone while a
@@ -506,7 +460,6 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
     now.placed = true
     el.scrollTop += room
     pinned.current = false
-    hold(el)
     setAtEnd(false)
   }
   // `heard`: a reply heard live is on this conversation's page; it is kept as seen by time (seen.ts)
@@ -539,9 +492,21 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
       if (heard.current && document.visibilityState === 'visible') markSeenAt(place)
     }
   }, [live, place])
+  // A message of the person's own brings them to the end, wherever they had scrolled: they see it as it goes.
+  const wrote = useRef({place, own})
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
+    const sent = live && wrote.current.place === place && own > wrote.current.own
+    wrote.current = {place, own}
+    if (sent) {
+      cancelCentering(el)
+      jumping.current = false
+      restore.current = null
+      pinned.current = true
+      setAtEnd(true)
+      setFresh(false)
+    }
     const at = restore.current
     const hit = at && bubbles.find((b) => keyOf(b) === at.key)
     const row = hit ? rowOf(el, hit.key) : null
@@ -560,12 +525,11 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
           // After replay, an offset beyond either scroll bound has gone as far as it can.
           if (Math.abs(remaining) < 1 || (!replaying.current && (end && remaining > 0 || el.scrollTop <= 0 && remaining < 0))) restore.current = null
           pinned.current = end && !restore.current
-          hold(el)
           setAtEnd(end)
         })
       })
       return () => cancelAnimationFrame(frame)
-    } else if (pinned.current && !steer.current.on) pin(el)
+    } else if (pinned.current) pin(el)
     keepLine(el)
   }, [bubbles, working, error, ask, advisory])
   useEffect(() => {
@@ -592,7 +556,6 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
     if (document.activeElement === e.currentTarget) e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
     const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
     restore.current = null
-    release()
     jumping.current = true
     pinned.current = true
     setAtEnd(true)
@@ -616,15 +579,12 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
       }),
     [],
   )
-  // Pinned also when the words reflow (a font arrives, a panel opens or closes, the window resizes); scrolled up, the
-  // message at the top stays there.
+  // Pinned also when the words reflow (a font arrives, a panel opens or closes, the window resizes).
   useLayoutEffect(() => {
     const el = box.current
     if (!el || typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(() => {
-      if (steer.current.on) return
       if (pinned.current) pin(el)
-      else if (!restore.current) realign(el)
       keepLine(el)
     })
     el.dataset.hydrated = '' // the server's HTML is not scrolled; Gate A measures after this
@@ -637,7 +597,6 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
   // Alt+Down and Alt+Up step the focus from message to message ([data-key] rows), Alt+Home and Alt+End
   // go to the first and last; plain arrows still scroll. scripts/lib/message-keys.mjs holds it.
   const stepRows = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (!e.altKey && ['ArrowUp', 'PageUp', 'Home', 'ArrowDown', 'PageDown', 'End', ' '].includes(e.key)) hand(/Up$|Home/.test(e.key) || (e.key === ' ' && e.shiftKey) ? 1 : 0)
     if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.nativeEvent.isComposing || e.defaultPrevented) return
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
     const t = e.target as HTMLElement
@@ -659,7 +618,8 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
     // mouse), so the row says itself that a key reached it, until the focus leaves it (transcript.css).
     row.dataset.reached = ''
     row.addEventListener('blur', () => delete row.dataset.reached, {once: true})
-    row.scrollIntoView({block: 'nearest'})
+    bringIn(el, row)
+    bringInDrawn(el, row)
   }
   // Each row's element, kept by its bubble while its props hold, and given back as it was: React
   // passes an unchanged element by without a look (each new element costs a stack capture in a dev
@@ -682,42 +642,26 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
   })
   return (
     <>
-    <div className="transcript" role="log" aria-label="Conversation transcript" aria-description={live ? 'Tab goes to one message. Alt with Up or Down, Option on a Mac, goes to the others.' : undefined} tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} style={{overflowAnchor: atEnd ? 'none' : undefined}} onKeyDown={stepRows} onTouchMove={(e) => hand(e.touches[0].clientY - finger.current.y, e.touches[0].clientX - finger.current.x)} onWheel={(e) => {
-      if (!e.ctrlKey) hand(-e.deltaY, e.deltaX)
+    <div className="transcript" role="log" aria-label="Conversation transcript" aria-description={live ? 'Tab goes to one message. Alt with Up or Down, Option on a Mac, goes to the others.' : undefined} tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onKeyDown={stepRows} onWheel={() => {
       jumping.current = false
       restore.current = null
       m.placed = true
-    }} onTouchStart={(e) => {
-      finger.current = {x: e.touches[0].clientX, y: e.touches[0].clientY}
+    }} onTouchStart={() => {
       jumping.current = false
       restore.current = null
       m.placed = true
     }} onScroll={(e) => {
       if (restore.current) return
       const el = e.currentTarget
-      const by = el.scrollTop - put.current.top
-      const moved = Math.abs(by) >= 1
-      if (!moved && pinned.current && !jumping.current) {
-        if (!steer.current.on) pin(el)
-        if (live && place) keep(place, null)
-        setAtEnd(true)
-        setFresh(false)
-        return
-      }
+      if (pinned.current && !jumping.current && Math.abs(el.scrollTop - put.current) < 1) pin(el)
       const end = Math.abs(el.scrollHeight - el.scrollTop - el.clientHeight - below) < 2
-      if (!moved && !pinned.current && el.clientWidth !== put.current.wide) return // held: the ResizeObserver puts it right
-      if (moved && end && by > 0) release() // back at the end: what comes now is followed at once
-      if (end) {
-        held.current = null
-        placed(el)
-      } else hold(el)
       if (live && place) {
-        const t = end ? null : held.current
+        const t = end ? null : topOf(el)
         const named = (key: string) => {
           const b = byKey.get(key)
           return b ? keyOf(b) : key
         }
-        keep(place, t && {offset: t.offset, key: named(t.key), last: seen.current && named(seen.current)})
+        keep(place, t && {...t, key: named(t.key), last: seen.current && named(seen.current)})
       }
       if (jumping.current && !end) return
       jumping.current = false
@@ -848,7 +792,8 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
         {/* The dot is drawn only; a screen reader hears it as the button's description, the name kept. */}
         <button type="button" className="jump-latest" aria-label="Jump to latest" aria-description={fresh ? 'New reply below' : undefined} title="Jump to latest" data-fresh={fresh ? '' : undefined} onClick={jump}>
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-            <path d="M8 3v10M3.5 8.5 8 13l4.5-4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            {/* 14 tall and 13 wide, a line of 1.45 with square ends (measured, 1.11.1). */}
+            <path d="M8 0.83V14.65M2.15 8.8 8 14.65l5.85-5.85" fill="none" stroke="currentColor" strokeWidth="1.45" />
           </svg>
           {fresh && <span className="jump-dot" aria-hidden="true" />}
         </button>

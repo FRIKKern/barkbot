@@ -97,3 +97,13 @@ test('on a touch screen the remove button takes a press of 24 at least, and is s
     assert.ok(ratio(cross, round) >= 3, `${name}: the cross reads ${ratio(cross, round).toFixed(2)}:1 on the round`);
   }
 });
+
+test('the message box is 44 tall on a screen of one pixel to a point and of two, whatever its edge is drawn as', () => {
+  const at = (media) => Object.assign({}, ...rules(composer, media).filter(([s]) => s === '.composer').map(([, d]) => d));
+  const one = at(() => false), two = at((m) => /min-resolution: 2dppx/.test(m));
+  assert.equal(one['--edge'], '1px'); // a half is drawn as a whole one there
+  assert.equal(two['--edge'], '0.5px');
+  assert.equal(one.padding, 'calc(8px - var(--edge))', 'the edge is counted in the 8 round the buttons');
+  const button = parseFloat(block(composer, '.round').height);
+  for (const { '--edge': edge } of [one, two]) assert.equal(2 * parseFloat(edge) + 2 * (8 - parseFloat(edge)) + button, 44);
+});

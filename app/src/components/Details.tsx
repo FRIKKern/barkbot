@@ -6,9 +6,10 @@
 // Grok 1.11.1 (decision 0014): Voice chat is one row, Voice, a button reading the voice's name that opens
 // the Voice window: speed, voices and language in one place.
 import {createPortal} from 'react-dom'
-import {useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject} from 'react'
+import {useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject, type CSSProperties} from 'react'
 import type {Scene} from './Shell'
 import type {Bubble} from '../chat/useConversation'
+import type {StoredWord} from '../chat/stored-known'
 import {opened} from './Transcript'
 import {numberSame} from './fileNumbers'
 import {libraryCount, librarySeen, markLibrarySeen} from './libraryCount'
@@ -17,7 +18,7 @@ import {zip} from '../chat/zip'
 import {fileCount, gatherLibraryFiles, libraryDownloadMessage} from '../chat/library-download'
 import {linksIn} from '../chat/links'
 import {dayWord} from '../chat/when'
-import {matchWords} from './overlays/data'
+import {colourFill, matchWords} from './overlays/data'
 import {OpenViewer} from './Viewer'
 import {onReveal, reveal} from './reveal'
 import {Icon} from './Composer'
@@ -34,16 +35,17 @@ const NONE: Bubble[] = []
 // Always mounted: closing runs its width 320 -> 0 (styles/details.css), and a closed panel is
 // inert. The tab starts on the scene's and follows clicks.
 // `bubbles`, `picture`: the open conversation and how its pictures load (the live page's; a gate
-// scene passes none, so its Library keeps the captured empty state).
+// scene passes none, so its Library keeps the captured empty state). `stored`: whether its stored rows are all here.
 // `suggestedHidden`, `onHide`: whether the account hid the Suggested card, and how Hide saves that
 // (the live page's kept pref; a gate scene passes neither, so every captured state keeps the card).
 // `resize`: the panel's width as Shell holds it, how a drag or key on the left edge sets it, and
 // whether a drag is on (no transition then). Without it no edge is drawn.
 // `onGear`, `gearRef`: the gear at the panel's top left (Grok 1.11.1), which opens the bot's page; `covered`: that
 // page is open over the panel, which is inert meanwhile.
-export function Details({scene, name, between, onRename, onClose, covered, onGear, gearRef, resize, bubbles = NONE, tools, working, picture, suggestedHidden, onHide}: {scene: Scene; resize?: {width: number; set: (w: number) => void; drag: (on: boolean) => void}; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; covered?: boolean; onGear?: () => void; gearRef?: RefObject<HTMLButtonElement | null>; bubbles?: Bubble[]; tools?: ToolUse[]; working?: boolean; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
+export function Details({scene, name, between, onRename, onClose, covered, onGear, gearRef, resize, bubbles = NONE, stored, tools, working, picture, suggestedHidden, onHide}: {scene: Scene; resize?: {width: number; set: (w: number) => void; drag: (on: boolean) => void}; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; covered?: boolean; onGear?: () => void; gearRef?: RefObject<HTMLButtonElement | null>; bubbles?: Bubble[]; stored?: StoredWord; tools?: ToolUse[]; working?: boolean; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
   const active = scene.active ?? ''
   const openBot = scene.bots.find((b) => b.id === active)
+  const tint = colourFill(openBot?.colour)
   const view = useContext(OpenViewer)
   const [tab, setTab] = useState(scene.tab ?? 'activity')
   const library = tab === 'library'
@@ -81,6 +83,18 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   // Read once per conversation change, not on each render: a letter typed in Library's search would
   // otherwise read every reply's links again (links.ts). The hook keeps `bubbles` until a message lands.
   const listed = useMemo(() => libraryItems(bubbles), [bubbles])
+  // Not known to be empty: the Library keeps a full one's place and says nothing (also while a pick loads).
+  const waits = library && listed.length === 0 && ((stored !== undefined && stored !== 'known') || between)
+  // Said once to a screen reader: only to someone who stood in the Library while it was loading, as it turns out empty.
+  // Not on a visit to a Library known to be empty, nor as a search is cleared. The words go with the tab, or a first item.
+  const [emptied, setEmptied] = useState(false)
+  const stood = useRef(false)
+  const empty = library && listed.length === 0 && !waits
+  useEffect(() => {
+    if (!empty) setEmptied(false)
+    else if (stood.current && !query) setEmptied(true)
+    stood.current = !!waits && !between // a pick on its way is no loading of this one
+  }, [empty, waits, between])
   // The Turns card's rows and the Library rows say their day ("Today 9:05 AM", cameAt, chat/turns.ts):
   // the panel is drawn again when the local day turns, so a panel left open past midnight reads
   // "Yesterday" for them, as the transcript's time rows do. Before, it read "Today" until something else
@@ -155,6 +169,13 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   // Home and End to the first and last; only the selected tab is a Tab stop.
   const ids = useId()
   const tabs = useRef<HTMLDivElement>(null)
+  // A tab opens at its top, not where the other one was scrolled to: right under the tabs, which stay where they were
+  // pressed. What the oracle does here was not recorded.
+  const body = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const b = body.current
+    if (b) b.scrollTop = Math.min(b.scrollTop, (b.firstElementChild as HTMLElement).offsetHeight)
+  }, [library])
   const [routineNoted, setRoutineNoted] = useState(false)
   const tabKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const order = ['activity', 'library'] as const
@@ -245,14 +266,14 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
           <Icon d="M2.7 2.7l10.6 10.6M13.3 2.7L2.7 13.3" />
         </button>
       </header>
-      <div className={library ? 'details-body lib' : 'details-body'}>
+      <div ref={body} className={library ? 'details-body lib' : 'details-body'} data-waits={waits ? '' : undefined}>
         <div className="who">
           <button className="who-face" aria-label="Edit Bot avatar" data-editing={scene.overlay === 'edit-avatar' || undefined} {...avatar.on}>
             <Face size={52} shape={openBot?.shape} colour={openBot?.colour} main={openBot?.main} />
             {/* The pencil's 14 pt box sits at the face's centre in every capture; it draws on
                 hover and while the avatar editor is open (oracle-edit-avatar). */}
             <i className="who-pencil" aria-hidden="true">
-              <Icon d="M11.3 1.5l3.2 3.2-9.8 9.8H1.5v-3.2z" />
+              <Icon d="M11.3 1.5l3.2 3.2-9.8 9.8H1.5v-3.2zM9.15 3.65l3.2 3.2" />
             </i>
           </button>
           <Tooltip box={avatar.box} side="bottom">
@@ -260,6 +281,8 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
           </Tooltip>
           <BotName key={active} name={name ?? ''} readOnly={between} onRename={onRename} />
         </div>
+        {/* Always here, and empty but for the one moment a screen reader should hear of (emptied, above). */}
+        <span className="sr-only library-told" role="status" aria-live="polite">{emptied && 'Pages, files, and apps this Bot makes show up here'}</span>
         <div className="tabs-row">
           <div ref={tabs} role="tablist" aria-label="Conversation details" className="tabs" onKeyDown={tabKey}>
             <button role="tab" id={`${ids}-activity`} aria-selected={!library} tabIndex={library ? -1 : 0} className="tab" onClick={() => pick('activity')}>
@@ -273,7 +296,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
           <span className="tabs-fade" />
         </div>
         {library ? (
-          <div role="tabpanel" aria-labelledby={`${ids}-library`} className="tabpanel library">
+          <div role="tabpanel" aria-busy={(waits && stored !== 'failed') || undefined} aria-labelledby={`${ids}-library`} className="tabpanel library">
             {/* None while the Library is empty, so a gate scene keeps the captured empty state. */}
             {listed.length > 0 && <KindFilter kind={kind} onPick={setKind} />}
             {getting?.bot === active && (
@@ -297,7 +320,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
                     <div>
                       {/* No item, or none the query fits (Grok: No matches for "<query>" in curly
                           quotes; its look is not captured, so it takes the empty line's). */}
-                      <p>{query ? `No matches for \u201c${query}\u201d` : listed.length > 0 ? `No ${kind} yet` : 'Pages, files, and apps this Bot makes show up here'}</p>
+                      {!waits && <p>{query ? `No matches for \u201c${query}\u201d` : listed.length > 0 ? `No ${kind} yet` : 'Pages, files, and apps this Bot makes show up here'}</p>}
                     </div>
                   </div>
                 )
@@ -378,7 +401,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
                     {/* While the computer is Unreachable Grok 1.3.0 keeps the tile but draws no
                         screen in it, only a 16 glyph at its centre (oracle-edit-avatar: i 971.5,384.5);
                         Asleep shows the screen (task-eb971645686aa637). The glyph is our own. */}
-                    <span className="thumb">
+                    <span className="thumb" style={tint ? ({'--bot': tint} as CSSProperties) : undefined}>
                       {scene.computer === 'Unreachable' ? (
                         <Icon d="M3 3l10 10M5.5 5.5A4 4 0 0 0 8 12.5M10.5 10.5A4 4 0 0 0 8 3.5" />
                       ) : scene.computer === 'Asleep' ? (

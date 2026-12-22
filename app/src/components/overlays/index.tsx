@@ -48,7 +48,7 @@ export type Choose = (overlay: string, value: string | number) => void
 // `change` hands a value on and leaves the overlay open (the Voice window).
 // `go` gives way to another overlay; `turn` is the same window with its list open or closed, so what gets the
 // focus back when it closes stays as it was.
-type Render = (o: {scene?: Scene; close: () => void; change: (overlay: string, value: string | number) => void; go: (name: string) => void; turn: (name: string) => void; create?: CreateBot; look?: Look}) => ReactNode
+type Render = (o: {scene?: Scene; close: () => void; away: () => void; change: (overlay: string, value: string | number) => void; go: (name: string) => void; turn: (name: string) => void; create?: CreateBot; look?: Look}) => ReactNode
 /** The avatar editor's pick for the open bot (Shell), and why its last one was not kept. */
 export type Look = {pick: PickLook; note: LookLine | null}
 
@@ -66,8 +66,8 @@ const overlays: Record<string, Render> = {
   'composer-menu': ({close}) => <ComposerMenu onPick={close} />,
   'account-menu': ({close, go, scene}) => <AccountMenu usage={scene?.usage} onPick={close} onSettings={() => go('settings')} onMobile={() => go('get-mobile')} />,
   // One window, and the same one with its Language list open: the element is kept between the two.
-  'voice-picker': ({scene, change, turn}) => <VoiceDialog {...voiceWindow(scene, change)} onList={() => turn('language-picker')} />,
-  'language-picker': ({scene, change, turn}) => <VoiceDialog {...voiceWindow(scene, change)} list onList={() => turn('voice-picker')} />,
+  'voice-picker': ({scene, change, turn, away}) => <VoiceDialog {...voiceWindow(scene, change)} onGone={away} onList={() => turn('language-picker')} />,
+  'language-picker': ({scene, change, turn, away}) => <VoiceDialog {...voiceWindow(scene, change)} list onGone={away} onList={() => turn('voice-picker')} />,
   'new-bot-dialog': ({close, create, scene}) => <NewBotDialog onClose={close} onCreate={create} pick={scene?.newBot} names={scene?.bots.map((b) => b.name)} looks={scene?.bots.map((b) => ({shape: b.shape, colour: b.colour}))} computerName={scene?.computerName} computer={scene?.computer} />,
   // A Bot template's pick fills the half-made bot and gives way to Create new Bot (go).
   'connect-apps': ({close, go, scene}) => (
@@ -140,6 +140,7 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
   // Focus as it was when the pointer went down, before the browser moved it to what was pressed.
   const prior = useRef<Element | null>(null)
   const returnFocus = useRef(true)
+  const stay = useRef(false) // the focus goes back without a scroll
   const close = (focusBack: boolean) => {
     returnFocus.current = focusBack
     setOpen(null)
@@ -256,7 +257,8 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
     if (!open) {
       const to = back.current
       back.current = null
-      if (returnFocus.current && to?.isConnected) to.focus()
+      if (returnFocus.current && to?.isConnected) to.focus({preventScroll: stay.current})
+      stay.current = false
     }
   }, [open, modal, held])
   // Arrows walk the rows of a menu or list (no wrap); Home and End go to the first and last row; a
@@ -344,6 +346,12 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
         // Bound to the overlay it was rendered for: a Create that lands after its dialog was closed
         // (Escape or Cancel while it read Creating…) leaves whatever opened since alone.
         close: () => !held && openNow.current === shown && close(true),
+        // Its trigger was scrolled out of sight: the focus goes back to it, and the scroll stays where the person took it.
+        away: () => {
+          if (held || openNow.current !== shown) return
+          stay.current = true
+          close(!!layer.current?.contains(document.activeElement)) // not from where the person took it: Shift+Tab out of Speed
+        },
         change: (overlay: string, value: string | number) => onChoose?.(overlay, value),
         go: (n: string) => !held && setOpen((cur) => ({name: n, back: cur?.before ?? cur?.back})),
         turn: (n: string) => !held && setOpen((cur) => cur && {...cur, name: n}),

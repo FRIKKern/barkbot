@@ -1,7 +1,7 @@
 // Library lists the open conversation's pictures and files, newest first, by name; Search narrows
 // them, and with none left it reads No matches for “<query>”. A press on a picture opens our viewer
 // at it; a press on a file opens it at our route as its card does.
-// Control: an empty conversation shows the empty line.
+// Control: an empty conversation shows the empty line, once no stored row has come for a second (stored-known.ts).
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, after the picture viewer).
 import { createHash } from 'node:crypto';
 
@@ -33,6 +33,7 @@ export async function libraryItems({ check, precondition, ev, open, base, until,
   await open(`${base}/`);
   await until(async () => (await ev(() => !!document.querySelector('aside.details [role=tab]'))), 30000, 'the panel').catch(() => {});
   await toLibrary();
+  await until(async () => (await look()).empty !== null, 3000, 'the empty line').catch(() => {});
   const bare = await look();
   check('control: an empty conversation\'s Library lists nothing and shows its empty line', bare.tab === 'Library' && bare.names.length === 0 && bare.empty === 'Pages, files, and apps this Bot makes show up here', bare);
 
