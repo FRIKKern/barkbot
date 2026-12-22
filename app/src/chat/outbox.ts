@@ -19,6 +19,7 @@ export type Left = {out: Out; held: Held; line: string; theirs?: boolean}
 
 const PREFIX = 'barkbot.out.'
 const keyOf = (o: Pick<Out, 'botId' | 'id'>) => `${PREFIX}${o.botId}.${o.id}`
+let last = 0 // messages stand in the order they were sent, also two within one millisecond
 const here = new Map<string, {out: Out; held: Held; answered?: boolean}>()
 
 export const namesOf = (h: Pick<Held, 'pictures' | 'files'>) => [...h.pictures, ...h.files].map((x) => x.name)
@@ -76,7 +77,8 @@ function stored(botId: string): Out[] {
 
 /** A message leaves the box: kept before anything is sent, in the same moment the box is emptied. */
 export function enter(botId: string, held: Held, since: number): Out {
-  const out: Out = {id: crypto.randomUUID(), botId, text: held.text, names: namesOf(held), stage: 0, since, at: Date.now(), page: thisPage()}
+  last = Math.max(Date.now(), last + 1)
+  const out: Out = {id: crypto.randomUUID(), botId, text: held.text, names: namesOf(held), stage: 0, since, at: last, page: thisPage()}
   here.set(out.id, {out, held})
   write(out)
   if (out.names.length) void keepOut(out.id, held.pictures, held.files)
@@ -117,6 +119,9 @@ export const onTheWay = (botId: string): {out: Out; held: Held}[] => [...here.va
 export const unsure = (botId: string): Out[] => [...here.values()].filter(({out}) => out.botId === botId && out.boxed && out.unsure && !out.over).map(({out}) => out)
 
 const CLOSED = 'This message was not sent: the page was closed before it went. Send it again.'
+/** What to say of pictures and files that did not come back with their words: the page went before they were kept. */
+const missing = (names: string[]) => (names.length ? ` Not kept, so add again: ${names.join(', ')}.` : '')
+
 /** What an earlier page of this browser left for this bot, oldest first: messages whose page is gone, and those that were in
  *  the box. `maybe`: the line for one that was on its way; `old` of a line, once the message's key is too old to use again. */
 export async function left(botId: string, maybe: string, old: (line: string) => string): Promise<Left[]> {
@@ -126,7 +131,11 @@ export async function left(botId: string, maybe: string, old: (line: string) => 
   const mine = all.filter((o) => o.boxed || !open(o)) // on its way in another tab: that tab hears its answer
   return Promise.all(mine.map(async (out) => {
     const w = out.names.length ? await readOut(out.id) : null
-    return {out, held: {text: out.text, pictures: w?.pictures ?? [], files: w?.files ?? []}, ...(open(out) && {theirs: true}), line: (Date.now() - out.at < KEY_MS ? (l: string) => l : old)(out.line ?? (out.stage === 2 ? maybe : CLOSED))}
+    const held = {text: out.text, pictures: w?.pictures ?? [], files: w?.files ?? []}
+    const line = out.line ?? (out.stage === 2 ? maybe : CLOSED)
+    const lost = missing(out.names.filter((n) => !namesOf(held).includes(n)))
+    // Without them it is no longer the same message, so its key does not hold for it.
+    return {out, held, ...(open(out) && {theirs: true}), line: (lost || Date.now() - out.at >= KEY_MS ? old(line) : line) + lost}
   }))
 }
 

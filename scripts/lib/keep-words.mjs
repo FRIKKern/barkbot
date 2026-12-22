@@ -76,6 +76,25 @@ export async function keepWords({ check, precondition, ev, open, reload, base, u
     await ev(() => { for (const b of document.querySelectorAll('.composer-attachments button')) b.click(); const p = document.querySelector('.prompt'); p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); });
     await settle((s) => s.prompt === '' && !s.chips.length, 3000);
 
+    // … and two sent quickly after each other, both failing after the pick, the first one first.
+    await go(first);
+    const h1c = stub.heldSends.length, s1c = stub.sent.length;
+    stub.holdSend = true;
+    await write('the first of two');
+    await key('Enter');
+    await onItsWay(h1c);
+    await write('the second of two');
+    await key('Enter');
+    await onItsWay(h1c + 1);
+    const there1c = await pick(second);
+    stub.holdSend = false;
+    for (const answer of stub.heldSends.splice(0)) { answer(false); await wait(400); }
+    await settle((s) => s.drafts.includes(first.name));
+    const back1c = await pick(first).then(() => settle((s) => /second/.test(s.prompt ?? '')));
+    check(`two messages sent quickly after each other, both failing after ${second.name} is picked: both are in ${first.name}'s box, in the order they were sent, with a line`, own(second, there1c) && (back1c.prompt ?? '').split('\n').filter((x) => x.trim()).join('|') === 'the first of two|the second of two' && !!back1c.line && stub.sent.length === s1c, { there1c, back1c });
+    await ev(() => { const p = document.querySelector('.prompt'); p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); });
+    await settle((s) => s.prompt === '', 3000);
+
     // … and no answer ever comes: the message was taken, and the line to it is lost.
     await go(first);
     const s1b = stub.sent.length, h1b = stub.heldSends.length;
@@ -157,6 +176,25 @@ export async function keepWords({ check, precondition, ev, open, reload, base, u
     await wait(3000);
     const late = await state();
     check('words handed back while the answer is out, sent again, and the first arrives late after all: it ran once, both tries under one key, and the box is empty with no line', away5 && own(second, there5) && handed.prompt === 'late but there' && /may have been sent/.test(handed.line ?? '') && tried.length > 1 && new Set(tried.map((k) => k.key)).size === 1 && stub.sent.length === s5 + 1 && late.prompt === '' && !late.line, { handed, late, tried, sent: stub.sent.slice(s5) });
+
+    // … and when a picture was put beside the words meanwhile, that is not wiped with them, nor from what the browser keeps.
+    const s5b = stub.sent.length, h5b = stub.heldSends.length;
+    stub.holdTake = true;
+    await write('late with company');
+    await key('Enter');
+    await onItsWay(h5b);
+    await pick(second);
+    await pick(first).then(() => settle((s) => s.prompt !== ''));
+    await attach(PIC, 1);
+    stub.holdTake = false;
+    stub.heldSends.splice(0).forEach((take) => take());
+    await wait(1500);
+    const beside = await state();
+    await reloadNow(first);
+    const besideAfter = await settle((s) => s.chips.length === 1);
+    check('a message handed back that then arrives after all, with a picture put beside it meanwhile: the picture is still in the box, also after a reload', stub.sent.length === s5b + 1 && same(beside.chips, [PIC.name]) && same(besideAfter.chips, [PIC.name]), { beside, besideAfter });
+    await ev(() => { for (const b of document.querySelectorAll('.composer-attachments button')) b.click(); const p = document.querySelector('.prompt'); p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); });
+    await settle((s) => s.prompt === '' && !s.chips.length, 3000);
 
     // 6. Two tabs on the same bot, with the same draft.
     await write('one draft, two tabs');

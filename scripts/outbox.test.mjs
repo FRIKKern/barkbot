@@ -116,6 +116,23 @@ test('two tabs of one bot: what one sends leaves the other\'s box; what stands i
   assert.deepEqual(again.rejoin(mine.map((m) => ({ ...m, theirs: undefined })), held('mine'), beside).held, held('same draft\nmine', [PIC]));
 });
 
+test('two sent within one millisecond stand in the order they were sent', async (t) => {
+  fresh();
+  t.mock.timers.enable({ apis: ['Date'], now: 1_800_000_000_000 });
+  const a = await page();
+  for (const w of ['one', 'two', 'three']) a.enter(ADA, held(w), 0);
+  assert.deepEqual((await (await page()).left(ADA, MAYBE, beside)).map((l) => l.held.text), ['one', 'two', 'three']);
+});
+
+test('a page gone before a picture was kept: the words are back, and the line names what is missing', async () => {
+  fresh();
+  const a = await page();
+  a.reached(a.enter(ADA, held('look', [PIC], [NOTE]), 0), 2);
+  const [id] = files.keys(); files.set(id, { pictures: [PIC], files: [] });
+  const [m] = await (await page()).left(ADA, MAYBE, beside);
+  assert.deepEqual([m.held, m.line], [held('look', [PIC]), `${beside(MAYBE)} Not kept, so add again: note.txt.`]);
+});
+
 test('a day later its key is not used again, and the line says so', async (t) => {
   fresh();
   const a = await page();

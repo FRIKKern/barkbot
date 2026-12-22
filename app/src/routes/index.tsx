@@ -166,20 +166,27 @@ function LoadedPage({data}: {data: PageData}) {
   // The open bot's box (Composer's onBox), for a message whose answer comes when the page that sent it is gone.
   const openBox = useRef<{botId: string; box: Box} | null>(null)
   // Unsent words whose own box is gone, back to their bot: into its box if that bot is open again, else kept for it here and
-  // in this browser, so its tile says Draft and its box has them, with the line, whenever it is opened.
+  // in this browser, so its tile says Draft and its box has them, with the line, whenever it is opened. Several stand in the
+  // order they were sent, whichever answer came first, before what was typed there since (`base`).
+  const given = useRef<Record<string, {base: string; waiting: Promise<{pictures: Picture[]; files: WaitingFile[]} | null>; items: outbox.Left[]}>>({})
   const giveBack = (out: outbox.Out, held: Held, line: string) => {
     const id = out.botId
     if (openBox.current?.botId === id) {
       outbox.box(out, line)
       return openBox.current.box.put(held, line)
     }
-    const words = readWords(id)
-    keepWords(id, [held.text, words].filter(Boolean).join('\n'))
+    const g = (given.current[id] ??= {base: readWords(id) ?? '', waiting: readWaiting(id), items: []})
+    g.items = [...g.items, {out, held, line}].sort((a, b) => a.out.at - b.out.at)
+    const {items, base} = g
+    const all = outbox.rejoin(items, {text: '', pictures: [], files: []}, besideOthers)
     outbox.box(out, line)
-    setKept((k) => ({...k, [id]: asStart(outbox.rejoin([{out, held, line}], asHeld(k[id]), besideOthers))}))
-    void readWaiting(id).then(async (w) => {
-      if (held.pictures.length || held.files.length) await keepWaiting(id, [...held.pictures, ...(w?.pictures ?? [])], [...held.files, ...(w?.files ?? [])])
-      if (words || w) outbox.drop(out) // it stands with other words: that draft has it now
+    keepWords(id, [all.held.text, base].filter(Boolean).join('\n'))
+    setKept((k) => ({...k, [id]: asStart(all)}))
+    void g.waiting.then(async (w) => {
+      const pictures = [...all.held.pictures, ...(w?.pictures ?? [])], files = [...all.held.files, ...(w?.files ?? [])]
+      if (pictures.length || files.length) await keepWaiting(id, pictures, files)
+      // With other words or files beside it, the bot's draft has it now, whole.
+      if (base || w || items.length > 1) for (const x of items) outbox.drop(x.out)
     })
   }
   // Words back in their bot's box while the answer was out, and now it is known why they were not sent.
@@ -189,22 +196,25 @@ function LoadedPage({data}: {data: PageData}) {
     setDrafts((d) => (d[out.botId] && same(asHeld(d[out.botId])) ? {...d, [out.botId]: {...d[out.botId], line}} : d))
   }
   // A message is not this browser tab's to show unsent any more: it leaves the open box, or what this page kept for its bot, if
-  // that holds just it.
-  const leave = (out: outbox.Out) => {
+  // that holds just it. Answers whether the open box had it.
+  const leave = (out: outbox.Out): boolean => {
     const same = (h: Held) => outbox.holdsOut(out, h)
-    if (openBox.current?.botId === out.botId) return void openBox.current.box.take(same)
+    if (openBox.current?.botId === out.botId) return openBox.current.box.take(same)
     const without = (all: Record<string, ComposerStart>) => (all[out.botId] && same(asHeld(all[out.botId])) ? Object.fromEntries(Object.entries(all).filter(([id]) => id !== out.botId)) : all)
     setKept(without)
     setDrafts(without)
+    return false
   }
   // A message that had its words back in a box after all went: they do not stand there again, nor in what this browser keeps
-  // for the bot, if that is just them (another tab may have written something else since). Its key is spent.
+  // for the bot, if that is just them: anything more (a picture added since, another tab's words) stays. Its key is spent.
   const went = (out: outbox.Out) => {
-    leave(out)
-    if ((readWords(out.botId) ?? '') === out.text) {
-      if (out.text) keepWords(out.botId, '')
-      if (out.names.length) void keepWaiting(out.botId, [], [])
+    const id = out.botId
+    const forget = () => {
+      if (out.text) keepWords(id, '')
+      if (out.names.length) void keepWaiting(id, [], [])
     }
+    if (leave(out)) forget()
+    else if (openBox.current?.botId !== id) void readWaiting(id).then((w) => outbox.holdsOut(out, {text: readWords(id) ?? '', pictures: w?.pictures ?? [], files: w?.files ?? []}) && forget())
     if (out.session) spent(out.session, out.text)
     outbox.drop(out)
   }
@@ -317,7 +327,10 @@ function LoadedPage({data}: {data: PageData}) {
         onWent={went}
         onKnown={known}
         kept={kept[botId]}
-        onKeep={(id, start) => setKept(({[id]: _, ...k}) => (start ? {...k, [id]: start} : k))}
+        onKeep={(id, start) => {
+          if (!start) delete given.current[id]
+          setKept(({[id]: _, ...k}) => (start ? {...k, [id]: start} : k))
+        }}
         draft={drafts[botId]}
         onDraft={(id, start) => setDrafts(({[id]: _, ...d}) => (start ? {...d, [id]: start} : d))}
         onPick={(id) => navigate({to: '/', search: {bot: id}})}
