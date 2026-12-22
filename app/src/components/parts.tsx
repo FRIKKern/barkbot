@@ -185,6 +185,12 @@ const eyed = (size: number, tall: number, asleep = false) => {
   const s = stitch(size)
   return {'--stitch': `${s}px`, '--eye-x': `${Math.round((size - (asleep ? 5 : 4) * s) / 2)}px`, '--eye-y': `${Math.round(tall / 2 - (asleep ? 0.5 : 1.5) * s)}px`} as CSSProperties
 }
+// The same eyes as a path, for a face drawn as an svg: around x, y, with a stitch of s in that drawing's own units.
+const eyesPath = (x: number, y: number, s: number, asleep = false) => {
+  const [w, h] = asleep ? [2 * s, s] : [s, 2 * s]
+  const one = `h${w}v${h}h${-w}z`, left = x - (3 * s + w) / 2, top = y - h / 2
+  return `M${left} ${top}${one}M${left + 3 * s} ${top}${one}`
+}
 
 // The bot's face: a plain tilted rounded square with eyes (O2 stand-in for the oracle's mascot), in the bot's
 // colour when it has one; a bot made with a shape shows that shape, the Main Bot the Labrador.
@@ -206,11 +212,11 @@ export function FacePicture({size, shape, colour, main}: {size: number} & Pictur
   if (main) return <MainFace size={size} colour={colour} className="face-picture" />
   const r = (TILT * Math.PI) / 180
   const w = size / (Math.cos(r) + TALL * Math.sin(r)), h = w * TALL, c = size / 2
-  const s = stitch(size), eye = `h${s}v${2 * s}h${-s}z`, tilt = `rotate(${-TILT} ${c} ${c})`
+  const s = stitch(size), tilt = `rotate(${-TILT} ${c} ${c})`
   return (
     <svg className="face-picture" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
       <rect x={c - w / 2} y={c - h / 2} width={w} height={h} rx={w * 0.22} ry={h * 0.22} transform={tilt} style={{fill: colourFill(colour) ?? 'var(--face)'}} />
-      <path className="eyes" d={`M${c - 2 * s} ${c - 1.5 * s}${eye}M${c + s} ${c - 1.5 * s}${eye}`} transform={tilt} />
+      <path className="eyes" d={eyesPath(c, c - s / 2, s)} transform={tilt} />
     </svg>
   )
 }

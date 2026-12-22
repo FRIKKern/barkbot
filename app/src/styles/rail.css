@@ -12,7 +12,7 @@
 .eyed { position: relative; }
 .eyed::before { content: ''; position: absolute; left: var(--eye-x); top: var(--eye-y); width: var(--stitch); height: calc(2 * var(--stitch)); background: rgb(8 8 8); box-shadow: calc(3 * var(--stitch)) 0 0 0 rgb(8 8 8); }
 .eyed[data-asleep]::before { width: calc(2 * var(--stitch)); height: var(--stitch); }
-.eyes { fill: rgb(8 8 8); }
+.eyes { color: rgb(8 8 8); fill: currentColor; }
 /* The Main Bot's face: BarkBot's own mark (parts.tsx MainFace) on the face's box, no disc behind it. */
 .face-main { flex: none; border-radius: 0; background: none; transform: none; }
 /* Pointed at, on its tile and in the panel, the tilted face turns upright in 0.25 s and back after; upright it is
