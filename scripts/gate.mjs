@@ -21,13 +21,13 @@ import { createServer } from 'node:net';
 import { readFileSync, readdirSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
 import { connect } from './oracle/cdp.mjs';
 import { collect } from './oracle/collect.mjs';
-import { controls, namedElements, namedCases, claims } from './lib/controls.mjs';
-import { boxCases, boxElements, inZone } from './lib/box-cases.mjs';
-import { transcriptCases, transcriptKeys } from './lib/transcript.mjs';
+import { controls, namedElements, claims } from './lib/controls.mjs';
+import { boxElements, inZone } from './lib/box-cases.mjs';
+import { transcriptKeys } from './lib/transcript.mjs';
 import { path, ROOT, items as allItems } from './lib/data.mjs';
-import { built, builtCases, builtControls, casesOf, judged, fitProblems, listProblems, onto, waiting } from './lib/versions.mjs';
+import { built, builtCases, builtControls, casesOf, judged, fitProblems, listProblems, onto, scorer, waiting } from './lib/versions.mjs';
 import { SEEN } from './lib/grok-1.11.1.mjs';
-import { cardCases, cardKeys } from './lib/cards.mjs';
+import { cardKeys } from './lib/cards.mjs';
 import { gateArgs } from './lib/gate-args.mjs';
 import { named } from './lib/spawn-named.mjs';
 import { CHROME, chromeReady, startChrome, stopChrome } from './lib/chrome-launch.mjs';
@@ -116,7 +116,7 @@ for (const captured of states) {
   const scene = await fetch(`${base}/gate/${state.id}`, { signal: AbortSignal.timeout(STATE_MS) });
   await scene.body?.cancel();
   if (scene.status === 404) {
-    const keys = [...theirs.map(({ key }) => key), ...(talk ? [...transcriptKeys(state), ...cardKeys(state), ...boxElements(state, { oracle: true }).filter((b) => !b.unknown).map(({ key }) => key)] : [])];
+    const keys = [...theirs.map(({ key }) => key), ...(talk ? [...transcriptKeys(captured), ...cardKeys(captured), ...boxElements(state, { oracle: true }).filter((b) => !b.unknown).map(({ key }) => key)] : [])];
     report.states.push({ id: state.id, captured: state.captured, viewport: state.viewport, cases: keys.length, pass: 0, scene: false, results: keys.map((key) => ({ key, pass: false, why: 'no scene' })) });
     inventory.states.push(inventoryOf(state, null));
     console.log(`Gate A · ${state.id} · 0/${keys.length} pass (no scene yet)`);
@@ -219,7 +219,7 @@ for (const captured of states) {
   ours = judged({ ...ours, id: state.id });
 
   // Gate A: same name, box within 1 pt on every edge, the same look; then the transcript, the cards and the boxes.
-  const score = (view) => [...namedCases(view, ours, TOL), ...(talk ? [...transcriptCases(view, ours), ...cardCases(view, ours), ...boxCases(view, ours, TOL)] : []), ...builtCases(view, ours)];
+  const score = scorer(captured, ours, TOL);
   const cases = score(state);
   problems.push(...fitProblems(captured, ours, score));
   const pass = cases.filter((c) => c.pass).length;
