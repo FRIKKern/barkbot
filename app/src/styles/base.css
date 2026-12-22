@@ -24,6 +24,7 @@
   --badge: rgb(246 148 18);     /* span "Main Bot" */
   --unread: rgb(77 155 255);    /* read on the oracle's own dot (0.79.3, 2026-11-11): an 8×8 round span inside
                                    the status span at 51.75, 163.5; computed background rgb(77, 155, 255) */
+  --focus: rgb(24 132 252);     /* the keyboard's ring, read from the oracle's pixels (1.11.1); Light's own is below */
   --face: rgb(108 108 108);     /* sampled from the capture's avatar pixels */
   --rail: 88px;
   --details: 320px;
@@ -38,6 +39,22 @@ button, input { font: inherit; color: inherit; letter-spacing: inherit; backgrou
 /* The oracle's buttons carry 13/18 type unless they say otherwise (Close 156, New Bot 31). */
 button { cursor: default; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
 ul { list-style: none; margin: 0; padding: 0; }
+
+/* Where the keyboard is: one ring for every control, 2 px of --focus following the control's shape (1.11.1:
+   New Bot 27-29 against its disc from 30, so 1 outside; a bot tile 17-19 and the account on their own edge).
+   The high specificity lets it answer for the older ink rings in the other files, which keep their offsets.
+   Not here: fields (Prompt, the bot's name) and a focused message, which show their focus in their own way. */
+:where(:focus-visible) { outline-offset: 1px; }
+:root :is(button, a[href], summary, [role='button'], [role='menuitem'], [role='option'], [role='tab'], [role='radio'], [role='switch'], [tabindex='0']):not([role='separator'], [role='textbox']):focus-visible { outline: 2px solid var(--focus); }
+/* On the edge: tiles, and what fills a box that would cut a ring drawn outside it. */
+.rail-tile:focus-visible, .library-item:focus-visible, .away-bot:focus-visible, .attach-pic-open:focus-visible, .tile-open:focus-visible { outline-offset: -2px; }
+/* The transcript as a whole (its arrow keys scroll it): 4 in from the column's edges, 90-92 and 716-718. */
+.transcript:focus-visible { outline-offset: -4px; }
+/* The panel's edge is a line, so its line takes the blue. */
+:root .details-edge:focus-visible::after { background: var(--focus); }
+/* On Light's open tile and washed rows the oracle's blue reads 2.9:1, this one 3.6:1 or more (scripts/contrast.test.mjs). */
+:root[data-theme='light'] { --focus: rgb(10 112 232); }
+@media (forced-colors: active) { :root, :root[data-theme='light'] { --focus: Highlight; } }
 
 .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
 

@@ -175,6 +175,10 @@ export const PAIRS = [
   {where: 'Unread above or below the rail (.rail-edge)', front: '.rail-edge color', ground: ['var(--bg-rail)', '.rail-edge background'], min: 4.5, fixed: '.rail-edge words'},
   {where: 'the unread dot on a bot (--unread)', front: 'var(--unread)', ground: ['var(--bg-rail)'], min: 3, fixed: '--unread (Light)'},
   {where: 'the Main Bot and Waiting marks (--badge)', front: 'var(--badge)', ground: ['var(--bg-rail)'], min: 3, fixed: '--badge (Light)'},
+  // The one ring every control shows for the keyboard (base.css --focus).
+  {where: 'focus ring (--focus) on the page', front: 'var(--focus)', ground: ['var(--bg)'], min: 3},
+  {where: 'focus ring (--focus) on the rail and its open tile', front: 'var(--focus)', ground: ['var(--bg-rail)', 'var(--wash-08)'], min: 3},
+  {where: 'focus ring (--focus) in a menu, card or dialog, a washed row', front: 'var(--focus)', ground: ['var(--bg-raised)', 'var(--wash-04)'], min: 3},
   // Focus rings (2 px, drawn on what is around the control or, offset inward, on the row itself).
   {where: 'focus ring, 66% ink, on the page (.turn, .msg-action, .library-kind, .lib-download, pre, tables)', front: 'var(--ink-66)', ground: ['var(--bg)'], min: 3},
   {where: 'focus ring, 66% ink, in a menu or dialog (.switcher-row, .switcher-field, .attach-file-open)', front: 'var(--ink-66)', ground: ['var(--bg-raised)', 'var(--wash-08)'], min: 3},
