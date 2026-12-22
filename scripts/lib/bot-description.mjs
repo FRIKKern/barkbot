@@ -36,8 +36,9 @@ export async function botDescription({ check, precondition, ev, open, base, unti
   const pick = async (b) => { await ev((n) => [...document.querySelectorAll('.rail-main .rail-tile, .rail-list .rail-tile')].find((x) => x.getAttribute('aria-label').split(', ')[0] === n)?.click(), b.name); return settle((s) => s.bot === b.id && s.header === b.name && !s.page); };
   // The field emptied and `text` typed into it.
   const type = async (text) => { await press(FIELD); await until(async () => (await read()).on, 3000, 'the field').catch(() => {}); await ev((f) => document.querySelector(f)?.select(), FIELD); await page.send('Input.insertText', { text }); };
-  // The page asks before it is left while a save has not answered, so its own answer to that says when it has.
-  const answered = () => until(() => ev(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))), 5000, 'the save to be answered').catch(() => {});
+  // Whether the page would ask "Leave site?" now: while words are not saved, or a save has not answered.
+  const asks = () => ev(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+  const answered = () => until(async () => !(await asks()), 5000, 'the save to be answered').catch(() => {});
   const keptIs = (text) => until(async () => kept() === text, 5000, `the line ${JSON.stringify(text)}`).catch(() => {});
   const shot = async (name) => { if (!process.env.BARKBOT_SHOTS) return; const { data } = await page.send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(process.env.BARKBOT_SHOTS, `${name}.png`), Buffer.from(data, 'base64')); };
 
@@ -173,6 +174,14 @@ export async function botDescription({ check, precondition, ev, open, base, unti
     const landed = await read();
     const home = (await pick(first), await openPage());
     check(`once it has landed, ${first.name}'s own page still has the words and why they are not saved`, landed.bot === second.id && home.named === first.name && home.line === `${first.name} only` && /may not have been saved/.test(home.note ?? ''), { landed, home });
+
+    // The rule ends with nothing unsaved, and says so: the next rule leaves this page, and the browser would ask.
+    const unsaved = await asks();
+    await press(`${NOTE} .line-again`);
+    await keptIs(`${first.name} only`);
+    await answered();
+    const done = await read(), quiet = !(await asks());
+    check('with everything saved the page can be left without a question (control: before Try again, with words not saved, it would ask)', unsaved === true && quiet && kept() === `${first.name} only` && !done.note, { unsaved, quiet, kept: kept(), done });
     if (process.env.BARKBOT_SHOTS) {
       await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 2, mobile: false });
       await type('Keeps the notes from every meeting, and says what was decided');
@@ -187,8 +196,15 @@ export async function botDescription({ check, precondition, ev, open, base, unti
     stub.fail.delete(`PATCH ${KEY}`);
     stub.createDelay = 0;
     await ev((s) => document.querySelector(s)?.click(), `${PAGE} button[aria-label="Close"]`).catch(() => {});
-    // A rule stopped halfway can leave an unsaved line, and the page would ask before it is left: not here.
-    await ev(() => window.addEventListener('beforeunload', (e) => e.stopImmediatePropagation(), true)).catch(() => {});
+    // Stopped halfway, it can still hold words that are not saved. Then the page is left here, with yes to the question: a
+    // listener that stops it would run after the page's own (on window they run in the order they were added).
+    if (await asks().catch(() => true)) {
+      await page.send('Page.enable').catch(() => {}); // else the question is never told of
+      let leaving = true;
+      page.on('Page.javascriptDialogOpening', () => { if (leaving) page.send('Page.handleJavaScriptDialog', { accept: true }).catch(() => {}); });
+      await page.send('Page.navigate', { url: 'about:blank' }).catch(() => {});
+      leaving = false;
+    }
     stub.sessions = stub.sessions.filter((s) => !stub.made.slice(made0).includes(s.id));
     if (before) stub.prefs.set(KEY, before);
     if (hers) stub.prefs.set(HERS, hers);
