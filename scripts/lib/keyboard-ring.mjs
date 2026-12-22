@@ -155,6 +155,27 @@ async function drive({ check, precondition, ev, open, base, click, wait, until, 
   await openVoice();
   const voice = await walk(30);
   check('Voice: every Play button draws it whole', voice.filter((s) => s.cls === 'play').length >= 20 && !wrong(voice, BLUE).length, { stops: voice.length, wrong: wrong(voice, BLUE) });
+  // The Language list over the window: its corners are round, and its first and last rows lie in them. A straight cut is
+  // stop()'s; here each point of the ring's outer corners must lie inside the round corner of the box that clips it.
+  const inCurve = () => ev(() => {
+    const e = document.activeElement, box = e?.closest('.picker-scroll');
+    if (!box) return null;
+    const r = e.getBoundingClientRect(), b = box.getBoundingClientRect(), ring = parseFloat(getComputedStyle(e).borderTopLeftRadius), clip = parseFloat(getComputedStyle(box).borderTopLeftRadius);
+    let most = 0;
+    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) for (let i = 0; i <= 18; i++) {
+      const a = (i * Math.PI) / 36, x = (sx < 0 ? r.left + ring : r.right - ring) + sx * ring * Math.cos(a), y = (sy < 0 ? r.top + ring : r.bottom - ring) + sy * ring * Math.sin(a);
+      const cx = sx < 0 ? b.left + clip : b.right - clip, cy = sy < 0 ? b.top + clip : b.bottom - clip;
+      if ((x - cx) * sx > 0 && (y - cy) * sy > 0) most = Math.max(most, Math.hypot(x - cx, y - cy) - clip);
+    }
+    return { row: e.textContent.trim(), ring, clip, cut: Math.round(most * 100) / 100 };
+  });
+  await openVoice();
+  await ev(() => document.querySelector('.voice-dialog [role=combobox]')?.focus());
+  await press('ArrowDown', 40); await settled();
+  const top1 = { stop: await stop(), curve: await inCurve() };
+  await press('End', 35); await settled();
+  const last1 = { stop: await stop(), curve: await inCurve() };
+  check('Voice: in the Language list the first and the last row draw the ring whole, inside the list\'s round corners', [[top1, 'Auto-detect'], [last1, 'Vietnamese']].every(([x, row]) => x.curve?.row === row && x.curve.clip > 0 && x.curve.cut <= 0.25 && !!x.stop && !wrong([x.stop], BLUE).length), { first: top1, last: last1 });
   await page.send('Page.enable');
   const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source: NO_SPEECH });
   try {
