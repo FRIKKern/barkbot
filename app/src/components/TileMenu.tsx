@@ -12,7 +12,7 @@
 // pick never lands on a bot no longer beside it. A letter moves to the next row starting with it,
 // wrapping. While it is open, Command and a digit and Shell's Escape do nothing (role=menu:
 // Rail.tsx BLOCKED, Shell.tsx). Not captured on the oracle.
-import {useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject} from 'react'
+import {useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject} from 'react'
 import {createPortal} from 'react-dom'
 import {copyText} from '../chat/share'
 import {setMuted} from '../chat/mute'
@@ -107,7 +107,8 @@ export function useTileMenu({id, name, muted = false, tile, onOpen, onAway, onRe
   return {open: !!at, on, menu}
 }
 
-function Menu({at, tile, name, items, onAct, onClose}: {at: {left: number; top: number}; tile: RefObject<HTMLButtonElement | null>; name: string; items: [Act, string][]; onAct: (a: Act) => void; onClose: (back: boolean) => void}) {
+/** The menu itself, a message's too (MessageActions.tsx): `tile` is the control it opened from; `icon` goes before each row. */
+export function Menu<A extends string>({at, tile, name, items, icon, className, onAct, onClose}: {at: {left: number; top: number}; tile: RefObject<HTMLButtonElement | null>; name: string; items: [A, string][]; icon?: ReactNode; className?: string; onAct: (a: A) => void; onClose: (back: boolean) => void}) {
   const box = useRef<HTMLDivElement>(null)
   // Kept 8 inside the window's bottom; the first row takes the focus.
   useLayoutEffect(() => {
@@ -163,9 +164,10 @@ function Menu({at, tile, name, items, onAct, onClose}: {at: {left: number; top: 
     e.stopPropagation()
   }
   return createPortal(
-    <div ref={box} role="menu" tabIndex={-1} aria-label={`${name} actions`} className="pop menu tile-menu" style={{left: at.left, top: at.top}} onKeyDown={keys} onContextMenu={(e) => e.preventDefault()}>
+    <div ref={box} role="menu" tabIndex={-1} aria-label={`${name} actions`} className={`pop menu tile-menu${className ? ` ${className}` : ''}`} style={{left: at.left, top: at.top}} onKeyDown={keys} onContextMenu={(e) => e.preventDefault()}>
       {items.map(([a, label]) => (
         <div key={a} role="menuitem" tabIndex={-1} className="menu-item" onClick={() => onAct(a)} onMouseEnter={(e) => e.currentTarget.focus()}>
+          {icon && <span className="menu-icon">{icon}</span>}
           <div className="menu-label">
             <span>{label}</span>
           </div>
