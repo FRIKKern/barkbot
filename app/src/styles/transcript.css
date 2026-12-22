@@ -122,23 +122,25 @@
 .turn.has-actions:is(:hover, :focus-visible, :has(:focus-visible), [data-menu]) .msg-actions:not(.pic-actions),
 .tile:is(:hover, :has(:focus-visible), [data-menu]) .pic-actions { opacity: 1; pointer-events: auto; }
 @media (hover: none) { .turn.has-actions:focus-within .msg-actions { opacity: 1; pointer-events: auto; } }
-/* Beside a message taller than the window they stay in sight. Only while shown: a long conversation holds none. */
-.turn.has-actions:is(:hover, :focus-visible, :has(:focus-visible), [data-menu]) > .msg-actions { position: sticky; top: 72px; bottom: 12px; }
+/* Beside a message taller than the window they stay in sight. Only while shown: a long conversation holds none.
+   Counted from inside the transcript's own 76 and 52 (padding): 72 from its top, 12 from its bottom. */
+.turn.has-actions:is(:hover, :focus-visible, :has(:focus-visible), [data-menu]) > .msg-actions { position: sticky; top: -4px; bottom: -40px; }
 .msg-action { position: relative; flex: none; width: 24px; height: 24px; border-radius: 7px; color: var(--ink-66); }
 .msg-action:is(:hover, :focus-visible) { color: var(--ink-90); }
-.msg-action:hover { background: var(--wash-04); }
+.msg-action:hover:not([aria-expanded]) { background: var(--wash-04); }
 /* The icons, our own: a mask in the button's ink, so a row holds no drawing of its own. */
 .msg-action::before { content: ''; position: absolute; inset: 0; background: currentColor; -webkit-mask: var(--icon) center / 24px 24px no-repeat; mask: var(--icon) center / 24px 24px no-repeat; forced-color-adjust: none; }
-.msg-action[data-act='react'] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='6.3'/%3E%3Cpath d='M9.9 9.7v1.1M14.1 9.7v1.1M9.2 13.6a3.3 3.3 0 0 0 5.6 0'/%3E%3C/svg%3E"); }
-.msg-action[data-act='reply'] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6.6 5.7 9.9 9 13.2M5.7 9.9h8.7a3.5 3.5 0 0 1 0 7h-3.6'/%3E%3C/svg%3E"); }
+.msg-action[data-act='react'] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.05' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='6.3'/%3E%3Cpath d='M9.9 9.7v1.1M14.1 9.7v1.1M9.2 13.6a3.3 3.3 0 0 0 5.6 0'/%3E%3C/svg%3E"); }
+.msg-action[data-act='reply'] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.05' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6.6 5.7 9.9 9 13.2M5.7 9.9h8.7a3.5 3.5 0 0 1 0 7h-3.6'/%3E%3C/svg%3E"); }
 .msg-action[data-act='more'] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='8' cy='12' r='1.1'/%3E%3Ccircle cx='12' cy='12' r='1.1'/%3E%3Ccircle cx='16' cy='12' r='1.1'/%3E%3C/svg%3E"); }
 /* Your own message's reply points the other way. */
 .turn-user .msg-action[data-act='reply']::before { transform: scaleX(-1); }
 /* A picture's own two: a pill 6 in and 13 down; the picture a touch brighter under the pointer (220 to 229). */
-.pic-actions { position: absolute; z-index: 1; left: 6px; top: 13px; padding: 3px; border-radius: 9px; background: var(--bg-raised); box-shadow: 0 0 0 0.5px var(--wash-10), 0 2px 8px rgb(0 0 0 / 0.25); }
-.turn.has-actions .tile:hover .tile-open { filter: brightness(1.04); }
+.pic-actions { position: absolute; z-index: 1; left: 6px; top: 13px; padding: 3px; border-radius: 9px; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--wash-06), 0 2px 8px rgb(0 0 0 / 0.25); }
+.picture-tiles .tile:hover .tile-open { filter: brightness(1.04); }
 /* Their menu (TileMenu.tsx Menu): the row a press opened it on is not lit until the pointer or a key is on it. */
-.msg-menu { box-shadow: 0 0 0 0.5px var(--wash-10), 0 8px 24px rgb(0 0 0 / 0.35); }
+.msg-menu { box-shadow: inset 0 0 0 1px var(--wash-06), 0 8px 24px rgb(0 0 0 / 0.35); }
+.msg-menu .menu-icon .icon { width: 18px; height: 18px; stroke-width: 1.1; }
 .msg-menu .menu-item:focus:not(:focus-visible, :hover) { background: none; }
 /* A message row reached by Alt+Up or Alt+Down (Transcript.tsx stepRows): a light ring just inside what it holds. */
 .turn[data-key]:focus { outline: none; }
