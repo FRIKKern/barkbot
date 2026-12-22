@@ -390,6 +390,7 @@ import { streamListenAgain } from './lib/stream-listen-again.mjs';
 import { streamReconnecting } from './lib/stream-reconnecting.mjs';
 import { reconnectMidReply } from './lib/reconnect-mid-reply.mjs';
 import { dropMidAnswer } from './lib/drop-mid-answer.mjs';
+import { historyStill } from './lib/history-still.mjs';
 import { sendOrder } from './lib/send-order.mjs';
 import { askGoneAfterDrop } from './lib/ask-gone-after-drop.mjs';
 import { streamNotEvents } from './lib/stream-not-events.mjs';
@@ -738,7 +739,12 @@ await new Promise((ok) => httpServer((req, res) => {
           stub.fleetOpens++; stub.fleets.push(res); res.on('close', () => stub.fleets.splice(stub.fleets.indexOf(res), 1));
           if (stub.fleet) res.write(`event: snapshot\ndata: ${JSON.stringify({ sessions: stub.sessions.map((x) => ({ session_id: x.id, agent_state: stub.stateBy.get(x.id) ?? stub.fleet, ts: null, title: x.title ?? null })) })}\n\n`);
         }
-        else if (!quiet && req.headers['last-event-id'] !== undefined) (stub.rowsBy.get(req.url.split('/')[4]) ?? stub.rows).forEach((r) => res.write(`id: ${r.seq}\nevent: message\ndata: ${JSON.stringify(r)}\n\n`));
+        else if (!quiet && req.headers['last-event-id'] !== undefined) {
+          // `rowGap`: ms between one stored row and the next, as on a slow connection; what is said live meanwhile comes between them.
+          const line = (r) => res.write(`id: ${r.seq}\nevent: message\ndata: ${JSON.stringify(r)}\n\n`), all = [...(stub.rowsBy.get(req.url.split('/')[4]) ?? stub.rows)];
+          const next = () => { if (!all.length || res.destroyed) return; line(all.shift()); setTimeout(next, stub.rowGap); };
+          if (stub.rowGap) next(); else all.forEach(line);
+        }
         if (req.url !== '/v1/chat/events') { stub.opened.push(req.url.split('/')[4]); (stub.lastIds ??= []).push(req.headers['last-event-id'] ?? null); stub.streams.push(res); res.on('close', () => stub.streams.splice(stub.streams.indexOf(res), 1)); }
       };
       const sid = req.url.split('/')[4];
@@ -2874,6 +2880,10 @@ else {
   // The bot finishes while the stream is down: the working line stays until its answer is there (lib/drop-mid-answer.mjs).
   console.log('Behaviour · a drop in which the bot finishes: the line stays, then the answer (the live page, against the stand-in Barkpark)');
   if (want('drop-mid-answer')) await retry(() => dropMidAnswer({ check, precondition, ev, open, base, say, flip, until, wait, stub }));
+
+  // Older messages land above the one just sent, and the page stands still on every frame (lib/history-still.mjs).
+  console.log('Behaviour · a message sent while the older ones are still coming stays last and in place (the live page, against the stand-in Barkpark)');
+  if (want('history-still')) await retry(() => historyStill({ check, precondition, ev, open, base, page, key, mouse, until, wait, stub }));
 
   // Your message stays above the reply when the send's 202 comes after the reply (lib/send-order.mjs).
   console.log("Behaviour · your message sits above the bot's reply whenever the send is answered (the live page, against the stand-in Barkpark)");

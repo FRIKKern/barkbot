@@ -371,7 +371,7 @@ export function landed(all: Bubble[]): Bubble[] {
   return i === all.length ? all : all.slice(0, i)
 }
 
-export function Transcript({bot, startedAt, bubbles: all, working, awaited, error, advisory, picture, ask, onAnswer, onChoose, onRetry, onListen, listening = false, relistened = 0, lift = 0, of, place}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; awaited?: boolean; error: ReactNode; advisory?: MinMacsAdvisory | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string}) {
+export function Transcript({bot, startedAt, bubbles: all, working, awaited, error, advisory, picture, ask, onAnswer, onChoose, onRetry, onListen, listening = false, relistened = 0, lift = 0, of, place, earlier = false}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; awaited?: boolean; error: ReactNode; advisory?: MinMacsAdvisory | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string; earlier?: boolean}) {
   const bubbles = useMemo(() => landed(all), [all])
   const box = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
@@ -416,6 +416,19 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
   const m = mark.current
   if (ask || (working && !working.leaving && !working.ended)) m.turned = true
   if (own > m.own) m.seen = null
+  // `hurried`: you sent before the older messages had come (`earlier`: this conversation has some). They land above yours,
+  // so it takes its place at the end at once, also while the page is not full, and is not pushed down there row by row. It
+  // keeps to that for as long as the conversation is open: nothing moves when the last of them has come.
+  const coming = useRef({own, stored: 0, at: 0, hurried: false})
+  const c = coming.current
+  const stored = bubbles.reduce((n, b) => n + (b.seq === undefined ? 0 : 1), 0)
+  if (own > c.own) {
+    if (earlier && (!stored || Date.now() - c.at < 400)) c.hurried = true
+    // The place kept from last time is not shown yet: you are at the end now, with what you sent.
+    if (c.hurried && restore.current && !bubbles.some((b) => keyOf(b) === restore.current?.key)) (restore.current = null), (pinned.current = true)
+    c.own = own
+  }
+  if (stored > c.stored) (c.stored = stored), (c.at = Date.now())
   m.key = m.seen === null ? null : (m.key ?? firstUnseen(bubbles, m.seen, m.at, m.watched))
   const latest = useRef(bubbles)
   latest.current = bubbles
@@ -635,7 +648,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
       setAtEnd(end)
       if (end) setFresh(false)
     }}>
-      <div className="column">
+      <div className={c.hurried ? 'column hurried' : 'column'}>
         {startedAt && timeOf(startedAt) && (
           <div className="time-row">
             <time dateTime={startedAt}>{timeOf(startedAt)}</time>
