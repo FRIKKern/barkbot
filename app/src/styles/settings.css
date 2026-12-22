@@ -85,7 +85,7 @@
 .set-switch > span { position: absolute; top: 2px; left: 14px; width: 16px; height: 16px; border-radius: 50%; background: var(--ink); }
 .set-switch[aria-checked='false'] > span { left: 2px; }
 /* Of a Black bot the track is white on the dark page and dark on the light one: the knob, and the Speed slider's thumb, take the other. */
-[data-accent='Black'] .set-switch[aria-checked='true'] > span, [data-accent='Black'] .slider-thumb { background: var(--on-black); }
+[data-accent='Black'] .set-switch[aria-checked='true'] > span, [data-accent='Black'] .slider-thumb { background-color: var(--on-black); }
 /* Forced colours drop the wash and the blue: a rule draws the switch and its knob stays in text colour,
    so on and off still read by where the knob sits. */
 @media (forced-colors: active) {

@@ -29,6 +29,7 @@
      not be seen on one of our two pages, so it follows the theme (light.css; ours, no light capture). `on`: what is drawn on it. */
   --black: rgb(255 255 255);
   --on-black: rgb(8 8 8);
+  --pick: rgb(245 245 245 / 0.22); /* the ring of a picked shape or dot (oracle-edit-avatar span 257; the same on 1.11.1) */
   --eye: rgb(8 8 8);            /* a bot's eyes, on every other colour and the plain face (components/eyes.ts) */
   --rail: 88px;
   --details: 320px;

@@ -8,7 +8,7 @@
 // as it opens, as if typed in its Prompt. Two lines, growing to four; Command+Enter there is Create.
 // What was typed and picked is a half-made bot (chat/new-bot-draft.ts): the next open, and on the live
 // page a reload, carries on from it; a Create that lands clears it.
-import {useState, type KeyboardEvent} from 'react'
+import {useState, type KeyboardEvent, type CSSProperties} from 'react'
 import {Icon} from '../Composer'
 import {colourFill, colours, eyeInk, shapes, shapeRows} from './data'
 import {blankName, fit} from '../parts'
@@ -24,6 +24,13 @@ export function Shape({name, size}: {name: string; size: number}) {
       <path className="eyes" d={shapeEyes(name, size)} />
     </svg>
   )
+}
+
+// The picked shape's ring, a mask over its 44 px ground (.shape-on): one px wide, 3 out, along the shape's own outline.
+const ringOf = (name: string) => {
+  const d = shapes[name], line = (ink: string, w: number) => `<path d="${d}" fill="${ink}" stroke="${ink}" stroke-width="${w}" stroke-linejoin="round"/>`
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 44 44"><mask id="m" maskUnits="userSpaceOnUse" x="-4" y="-4" width="44" height="44">${line('#fff', 8)}${line('#000', 6)}</mask><path d="M-4 -4h44v44h-44z" mask="url(#m)"/></svg>`
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
 }
 
 // A Bot template's pick (Connect apps): the half-made bot becomes its name and First message, on looks
@@ -215,7 +222,7 @@ function arrows(rows: string[][], at: string, pick: (s: string) => void, disable
   }
 }
 
-// The 13 shapes and 11 colours, shared by Create new Bot and the avatar editor (oracle-edit-avatar):
+// The 13 shapes, in the picked colour (Grok 1.11.1), and 11 colours, shared by Create new Bot and the avatar editor (oracle-edit-avatar):
 // both lay them out the same way, rows of 5, 5, 3 and 6, 5.
 export function CharacterLooks({
   shape,
@@ -232,7 +239,7 @@ export function CharacterLooks({
 }) {
   return (
     <div className="new-bot-looks">
-      <div role="group" aria-label="Character shape" className="shapes" onKeyDown={arrows(shapeRows, shape, onShape, disabled)}>
+      <div role="group" aria-label="Character shape" className="shapes" style={{'--shape': colourFill(colour), ...eyeInk(colour)} as CSSProperties} onKeyDown={arrows(shapeRows, shape, onShape, disabled)}>
         {shapeRows.map((row) => (
           <div key={row[0]} className="shape-row">
             {row.map((s) => (
@@ -240,7 +247,7 @@ export function CharacterLooks({
                 <span>
                   <Shape name={s} size={36} />
                 </span>
-                {s === shape && <span className="shape-on" />}
+                {s === shape && <span className="shape-on" style={{maskImage: ringOf(s)}} />}
               </button>
             ))}
           </div>

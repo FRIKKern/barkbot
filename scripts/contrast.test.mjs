@@ -181,7 +181,9 @@ export const PAIRS = [
   // The bot colour Black, wherever it lies: the pages, the cards, the picked shape's ground; and what is drawn on it.
   {where: 'a Black bot on the page', front: 'var(--black)', ground: ['var(--bg)'], min: 3},
   {where: 'a Black bot on its picked tile', front: 'var(--black)', ground: ['var(--bg-rail)', 'var(--wash-08)'], min: 3},
-  {where: 'Black in New Bot and the avatar editor: the dot, the grid', front: '.shape-btn color', ground: ['var(--bg-raised)', '.shape-on background'], min: 3},
+  {where: 'Black in New Bot and the avatar editor: the dot, the grid', front: 'var(--black)', ground: ['var(--bg-raised)'], min: 3},
+  // As recorded on the dark page, 2.0:1 (1.3.0 and 1.11.1); ours alone on the light one, where it is held to 3:1 below.
+  {where: 'the ring of a picked shape or dot (--pick)', front: 'var(--pick)', ground: ['var(--bg-raised)'], min: 1.9},
   {where: 'a Black bot\'s eyes, switch knob and slider thumb', front: 'var(--on-black)', ground: ['var(--black)'], min: 3},
   {where: 'the account\'s person on the rail (.person)', front: '.person --person', ground: ['.me background'], min: 3},
   {where: 'the account\'s person in Settings (.set-photo-art)', front: '.ca-art.set-photo-art --person', ground: ['var(--bg-raised)', 'var(--wash-04)', 'var(--wash-10)'], min: 3},
@@ -215,3 +217,5 @@ if (process.env.CONTRAST_REPORT) {
     console.log(`${d}\t${l}\t${p.min}\t${p.fixed ?? ''}\t${p.where}`)
   }
 }
+
+test('light: the ring of a picked shape or dot reads 3:1, where nothing is recorded', () => assert.ok(pairRatio('light', {front: 'var(--pick)', ground: ['var(--bg-raised)']}) >= 3))

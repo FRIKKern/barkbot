@@ -78,7 +78,7 @@
 .dialog-body { min-height: 0; overflow-y: auto; padding: 16px; line-height: 18px; }
 .new-bot-form { display: flex; flex-direction: column; gap: 16px; }
 .new-bot-preview { align-self: center; width: 96px; height: 96px; display: grid; place-items: center; }
-.shape { fill: currentColor; }
+.shape { fill: var(--shape, currentColor); }
 .new-bot-name { height: 35px; width: 100%; padding: 0 12px; border: 0.5px solid var(--wash-10); border-radius: 8px; font-size: 13px; line-height: 18px; outline: none; }
 /* The First message (ours): two lines, growing to four, then it scrolls. */
 .new-bot-first { width: 100%; min-height: 53px; max-height: 89px; padding: 8px 12px; border: 0.5px solid var(--wash-10); border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 13px; line-height: 18px; letter-spacing: inherit; resize: none; field-sizing: content; overflow-y: auto; outline: none; }
@@ -90,13 +90,14 @@
 .new-bot-looks { display: flex; flex-direction: column; gap: 12px; }
 .shapes { padding: 6px 0; display: flex; flex-direction: column; gap: 8px; }
 .shape-row { display: flex; justify-content: center; gap: 8px; }
-.shape-btn { position: relative; width: 48px; height: 48px; display: grid; place-items: center; color: var(--black); --eye: var(--on-black); }
+.shape-btn { position: relative; width: 48px; height: 48px; display: grid; place-items: center; color: rgb(255 255 255); }
 .shape-btn > span:first-child { width: 36px; height: 36px; display: grid; }
-.shape-on { position: absolute; inset: 2px; background: rgb(245 245 245 / 0.22); }
+/* The picked shape: a ring along its outline (NewBotDialog.tsx ringOf masks this ground), as the picked dot has one round it. */
+.shape-on { position: absolute; inset: 2px; background: var(--pick); }
 .swatches { align-self: center; width: 232px; padding: 8px 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .swatch { width: 32px; height: 32px; border: 1px solid transparent; border-radius: 50%; display: grid; place-items: center; color: rgb(255 255 255); }
 .swatch > span { width: 24px; height: 24px; border-radius: 50%; }
-.swatch[aria-pressed='true'] > span { box-shadow: rgb(31 31 31) 0 0 0 3px, rgb(245 245 245 / 0.22) 0 0 0 4px; }
+.swatch[aria-pressed='true'] > span { box-shadow: var(--bg-raised) 0 0 0 3px, var(--pick) 0 0 0 4px; }
 /* Forced colours drop the ring's shadow and the shape's wash: the picked one is outlined instead. */
 @media (forced-colors: active) {
   .swatch[aria-pressed='true'], .shape-btn[aria-pressed='true'] { outline: 2px solid Highlight; outline-offset: 1px; }
