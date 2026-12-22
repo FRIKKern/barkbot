@@ -180,10 +180,10 @@ export function lostCases(state, view) {
 }
 /** The recorded checks of a state that a new run no longer makes, by name: a count alone lets three new ones hide one that
  *  is lost. One may go only by a line in the list: gone there, renamed there, or dropped there with its reason. An extra box
- *  of ours is no check but a red. */
+ *  of ours is no check but a red. A `gone` the record had already explains nothing new: the check was made beside it. */
 export function missingChecks(recorded, now, captured, list = DIFFERENCES, dropped = DROPPED) {
   const have = new Set(now), view = scored(onto(captured, built(list)));
-  const moved = new Set([...scored(captured)].filter(([i, key]) => (view.has(i) ? view.get(i) !== key && have.has(view.get(i)) : have.has(`gone:${key}`))).map(([, key]) => key));
+  const moved = new Set([...scored(captured)].filter(([i, key]) => (view.has(i) ? view.get(i) !== key && have.has(view.get(i)) : have.has(`gone:${key}`) && !recorded.includes(`gone:${key}`))).map(([, key]) => key));
   return recorded.filter((k) => !have.has(k) && !k.startsWith('box:extra ') && !moved.has(k) && !dropped.some(([key, ids, why]) => key === k && why && ids.includes(short(captured))));
 }
 /** Gate A's extra cases for what is built: each probe, and each thing 1.11.1 no longer draws. */
