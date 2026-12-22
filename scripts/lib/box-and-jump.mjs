@@ -47,6 +47,19 @@ export async function boxAndJump({ check, precondition, ev, open, base, until, w
         check(`${at}: Jump to latest is 32 round, 8 above the message box and over its middle, its edge ${tone.ring} on ${tone.jump}, with no shade beside it`, !!seen && seen.size.every((v) => v === 32) && seen.gap === 8 && Math.abs(seen.off) <= 1 && all(seen.ring, tone.ring) && near(seen.inside, tone.jump, 1) && seen.beside.every((v) => near(v, tone.page, 1)), seen);
       }
       await ev(() => document.documentElement.removeAttribute('data-theme'));
+      // Pictures sent with words, the row reached by the keyboard: the ring is round the words (t-09). Control: the
+      // same pictures with their words taken away wear it themselves.
+      const rings = await ev(() => {
+        const row = [...document.querySelectorAll('.turn-attached[data-key]')].find((r) => r.querySelector('.tile')), words = row?.nextElementSibling;
+        if (!words?.querySelector('.bubble')) return null;
+        const ring = (e) => { const s = getComputedStyle(e); return s.outlineStyle === 'none' ? 0 : parseFloat(s.outlineWidth); };
+        const read = () => ({ pictures: [...row.querySelectorAll('.tile')].map(ring), words: ring(words.querySelector('.bubble')) });
+        const rest = read(); row.setAttribute('data-reached', ''); const reached = read();
+        const at = words.nextSibling; words.remove(); const alone = [...row.querySelectorAll('.tile')].map(ring); at.before(words);
+        row.removeAttribute('data-reached');
+        return { rest, reached, alone };
+      });
+      check(`${width}: a message of pictures and words, reached by the keyboard, has its ring round the words and none round the pictures; pictures alone wear it (control)`, !!rings && rings.rest.words === 0 && rings.reached.words === 2 && rings.reached.pictures.every((v) => v === 0) && rings.alone.every((v) => v === 2), rings);
     }
   } finally {
     await ev(() => document.documentElement.removeAttribute('data-theme')).catch(() => {});
