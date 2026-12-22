@@ -9,6 +9,7 @@
   --ink-90: rgb(17 17 17 / 0.9);
   --ink-66: rgb(17 17 17 / 0.66);
   --ink-64: rgb(17 17 17 / 0.64);
+  --ink-60: rgb(17 17 17 / 0.6);
   /* Muted and faint words: 54% read 3.8-4.0:1 and 40% 2.5-2.6:1 on white, the rail and the cards.
      61% is the least that reads 4.5:1 on each (40% on a picked voice card's 8% wash); the two tiers
      meet there, as 4.5:1 leaves no fainter words (scripts/contrast.test.mjs). WCAG 1.4.3. */
