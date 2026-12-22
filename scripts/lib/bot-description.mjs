@@ -31,7 +31,8 @@ export async function botDescription({ check, precondition, ev, open, base, unti
   const settle = async (want, what = 'the page') => { await until(async () => want(await read()), 5000, what).catch(() => {}); return read(); };
   const press = async (sel) => { const b = await ev((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; }, sel); if (b) await click(...b); };
   const openBot = async (b) => { await open(`${base}/?bot=${b.id}`); await until(async () => (await read()).header === b.name, 15000, `${b.name}'s page`).catch(() => {}); };
-  const openPage = async () => { if (!(await read()).page) await press(GEAR); return settle((s) => s.page); };
+  // Pressed again until it opens: the server draws the gear before the page can answer it.
+  const openPage = async () => { await until(async () => { if ((await read()).page) return true; await press(GEAR); await wait(100); return (await read()).page; }, 8000, 'the page').catch(() => {}); return read(); };
   const pick = async (b) => { await ev((n) => [...document.querySelectorAll('.rail-main .rail-tile, .rail-list .rail-tile')].find((x) => x.getAttribute('aria-label').split(', ')[0] === n)?.click(), b.name); return settle((s) => s.bot === b.id && s.header === b.name && !s.page); };
   // The field emptied and `text` typed into it.
   const type = async (text) => { await press(FIELD); await until(async () => (await read()).on, 3000, 'the field').catch(() => {}); await ev((f) => document.querySelector(f)?.select(), FIELD); await page.send('Input.insertText', { text }); };
@@ -149,8 +150,10 @@ export async function botDescription({ check, precondition, ev, open, base, unti
     const mine = await settle((s) => !!s.note, 'the note');
     await press(`${PAGE} button[aria-label="Close"]`);
     await settle((s) => !s.page);
+    // The failure ends here: it answers every write to his record, and the conversation is saved there too.
+    stub.fail.delete(`PATCH ${KEY}`);
     const made = stub.made.length;
-    stub.createDelay = 4000;
+    stub.createDelay = 2500;
     await ev(() => document.querySelector('.prompt')?.focus());
     await page.send('Input.insertText', { text: 'hello' });
     await key('Enter');
@@ -165,8 +168,9 @@ export async function botDescription({ check, precondition, ev, open, base, unti
     const hersNow = await read();
     check(`with that pick held, ${second.name}'s page has none of ${first.name}'s failure, no Try again and none of ${first.name}'s words, and a line written there is ${second.name}'s`, held.line === '' && !held.note && !held.bad && hersNow.named === second.name && !hersNow.note && stub.prefs.get(HERS)?.description === `${second.name} only` && !('' + kept()).includes('only'), { held, hersNow, his: kept(), hers: stub.prefs.get(HERS)?.description });
     stub.createDelay = 0;
-    const landed = await settle((s) => s.bot === second.id && !s.page, 'the pick to land');
-    stub.fail.delete(`PATCH ${KEY}`);
+    const through = (s) => s.bot === second.id && s.header === second.name && !s.page;
+    await until(async () => through(await read()), 15000, 'the pick to land').catch(() => {});
+    const landed = await read();
     const home = (await pick(first), await openPage());
     check(`once it has landed, ${first.name}'s own page still has the words and why they are not saved`, landed.bot === second.id && home.named === first.name && home.line === `${first.name} only` && /may not have been saved/.test(home.note ?? ''), { landed, home });
     if (process.env.BARKBOT_SHOTS) {
@@ -179,6 +183,7 @@ export async function botDescription({ check, precondition, ev, open, base, unti
     // Nothing left behind for the rules after this one: the window's own size, no failing or slow write, no page open, no
     // conversation of this rule's, and both records as they were.
     await page.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
+    await ev((id) => { try { localStorage.removeItem(`barkbot.draft.${id}`); } catch { /* none kept */ } }, first.id).catch(() => {});
     stub.fail.delete(`PATCH ${KEY}`);
     stub.createDelay = 0;
     await ev((s) => document.querySelector(s)?.click(), `${PAGE} button[aria-label="Close"]`).catch(() => {});

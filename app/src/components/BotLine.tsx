@@ -16,7 +16,8 @@ export function BotLine({line, onLine, note}: {line: string; onLine?: (line: str
   const told = useRef(onLine)
   told.current = onLine
   const put = (text: string) => {
-    if (field.current) field.current.value = text // in the field itself first, as BotName does
+    // In the field itself first, as BotName does; left alone when it says so already, so the caret stays where it is.
+    if (field.current && field.current.value !== text) field.current.value = text
     setDraft(text)
   }
   const keep = (el: HTMLInputElement) => {
