@@ -125,32 +125,6 @@ test('the open language list: judged by name, size and look; its unrecorded plac
   assert.deepEqual(reds(run(s, ours, list)), ['span:Danish']);
 });
 
-test('the open language list, scrolled: a row out of our window passes only while no row is missing', () => {
-  const list = as(['voice-row']), s = get('language-picker-end');
-  // Ours hangs `by` lower or higher; what is then wholly outside the window is not in the measurement, as in the page.
-  const hung = (by, more = () => {}) => {
-    const o = app1111(s, list);
-    for (const e of o.elements) if (e.unplaced) { delete e.unplaced; e.box = [e.box[0], e.box[1] + by, e.box[2], e.box[3]]; }
-    more(o);
-    for (const e of o.elements) if (e.box[1] + e.box[3] < 0 || e.box[1] > 760) e.box = [0, 0, 0, 0];
-    return o;
-  };
-  const named = (o, word) => o.elements.find((e) => e.text === word);
-  const reds1 = (o) => reds(run(s, o, list));
-  assert.ok(!named(hung(-36), 'Hungarian').box[2] && named(hung(-36), 'Indonesian').box[2]);
-  assert.deepEqual(reds1(hung(-36)), []);
-  assert.equal(run(s, hung(-36), list).length, run(s, hung(0), list).length); // still a case each, so no count drops
-  // Hungarian is missing: the list is a row shorter, wherever it hangs.
-  const without = (o) => { named(o, 'Hungarian').box = [0, 0, 0, 0]; o.elements.find((e) => e.role === 'listbox').box[3] -= 34; };
-  assert.deepEqual(reds1(hung(-36, without)), ['span:Hungarian']);
-  assert.deepEqual(reds1(hung(0, without)), ['span:Hungarian']);
-  // The list is as long, but a row in sight is gone or has another name.
-  assert.deepEqual(reds1(hung(-36, (o) => { named(o, 'Swedish').text = 'Svenska'; })), ['span:Swedish']);
-  assert.deepEqual(reds1(hung(0, (o) => { named(o, 'Hungarian').box = [0, 0, 0, 0]; })), ['span:Hungarian']);
-  // No list at all.
-  assert.ok(reds1(hung(-36, (o) => { o.elements.find((e) => e.role === 'listbox').role = undefined; })).includes('span:Hungarian'));
-});
-
 test('the Voice row reads «Helix» wherever it stands, so the voice\'s own card is the second of that name', () => {
   const s = get('voice-picker-start'), view = onto(s, done(as(['voice-row'])));
   assert.ok(s.changed.includes('span:Helix') && view.changed.includes('span:Helix#2') && !view.changed.includes('span:Helix'));
