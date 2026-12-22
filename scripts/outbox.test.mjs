@@ -235,3 +235,12 @@ test('what an earlier BarkBot kept, words and all, is gone; the same words in th
   assert.equal(Object.entries({ ...localStorage }).some(([k, v]) => k !== 'barkbot.draft.ada' && v.includes('from before')), false);
   assert.equal((await a.start()).line, LOOK);
 });
+
+test('one that failed on Barkpark\'s own 5xx, tried again, and the page gone: the line says to look first', async () => {
+  fresh();
+  const a = await page(); await a.start();
+  const h = await a.type(held('did it run')), o = await a.send(h);
+  o.look = true; await a.back(o, h, LOOK);
+  await a.send({ ...h, id: o.id });
+  assert.equal((await (await page()).start()).line, LOOK);
+});

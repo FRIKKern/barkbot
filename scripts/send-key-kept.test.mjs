@@ -8,7 +8,7 @@ import {registerHooks, stripTypeScriptTypes} from 'node:module';
 import {test} from 'node:test';
 
 const REACT = `
-  export const useState = (v) => [v, () => {}], useRef = (v) => ({current: v}), useCallback = (f) => f, useEffect = () => {}
+  export const useState = (v) => [v, () => {}], useRef = (v) => ({current: v}), useCallback = (f) => f, useSyncExternalStore = () => null, useEffect = (f) => void globalThis.__effects?.push(f)
 `;
 const API = 'export const answerApproval = () => { throw Error("unexpected API call") }; export const answerQuestion = answerApproval, sendMessage = answerApproval, uploadAttachment = answerApproval';
 const stubs = {react: REACT, './api': API};
@@ -23,7 +23,7 @@ registerHooks({
     return {format: 'module', shortCircuit: true, source: stripTypeScriptTypes(readFileSync(new URL(url), 'utf8').replaceAll('import.meta.env.DEV', 'false'))};
   },
 });
-const {useConversation, NO_ANSWER_SAFE, ANSWER_MS, uploadMs} = await import('../app/src/chat/useConversation.ts');
+const {useConversation, NO_ANSWER, NO_ANSWER_SAFE, ANSWER_MS = 80_000, uploadMs = () => 208_000} = await import('../app/src/chat/useConversation.ts');
 const WHY = 'This message was not sent: Barkpark did not confirm that Claude Opus answers here (Bad Gateway). Send it again.';
 
 /** A conversation whose answers the test gives, and the requests it saw. */
@@ -91,26 +91,75 @@ test('it is kept as one that may have gone before it goes', async () => {
   assert.deepEqual(order, ['kept', 'goes']);
 });
 
-test('an answer that never comes: the words are back after a bounded time, may go again under the same key, and a late yes is heard', async (t) => {
+const soon = () => new Promise((r) => setImmediate(r));
+const waits = (p) => Promise.race([p, soon().then(soon).then(() => 'waits')]);
+
+test('an answer that never comes: after a bounded time the words are back and the line says to look first; the call is let go, and a late yes changes nothing', async (t) => {
   t.mock.timers.enable({apis: ['setTimeout']});
-  const {onTook} = await import('../app/src/chat/sent-notes.ts');
-  const s = setup(), m = message(), taken = [];
-  onTook((id) => taken.push(id));
-  let late;
-  s.answer = (key) => new Promise((ok) => (late = () => ok(yes(key))));
-  const first = s.send('are you there', [], undefined, m);
-  await new Promise((r) => setImmediate(r));
+  const {taken} = await import('../app/src/chat/sent-notes.ts');
+  const m = message(), calls = [];
+  const {send} = useConversation('session', {events: () => '/events', send: (_id, _words, _refs, key, signal) => new Promise((ok) => calls.push({key, signal, ok}))}, null);
+  const first = send('are you there', [], undefined, m);
+  await soon();
   t.mock.timers.tick(ANSWER_MS - 1);
-  assert.equal(await Promise.race([first, new Promise((r) => setImmediate(r, 'waits'))]), 'waits');
+  assert.equal(await waits(first), 'waits');
   t.mock.timers.tick(1);
-  assert.equal(await first, NO_ANSWER_SAFE);
-  assert.deepEqual(taken, []);
-  late();
-  await new Promise((r) => setImmediate(r));
-  assert.deepEqual(taken, [m.id]);
-  s.answer = yes;
-  await s.send('are you there', [], undefined, m);
-  assert.equal(s.seen[0].key, s.seen[1].key);
+  assert.equal(await waits(first), NO_ANSWER, 'never "safe": Barkpark may have failed after taking it');
+  assert.equal(calls[0].signal.aborted, true);
+  calls[0].ok(yes(calls[0].key));
+  await soon();
+  assert.equal(taken(m.id), false);
+  const second = send('are you there', [], undefined, m);
+  await soon();
+  assert.equal(calls[1].key, calls[0].key, 'one message, one key');
+  calls[1].ok(yes(calls[1].key));
+  assert.equal(await second, null);
+});
+
+test('while a call is dead the next Enter on the message waits its turn, and has it when the time is up; the page stops asking about unsent work', async (t) => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const queue = new Map(), asks = [];
+  const was = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', {configurable: true, value: {locks: {request: (name, f) => { const run = (queue.get(name) ?? Promise.resolve()).then(f); queue.set(name, run.catch(() => {})); return run; }}}});
+  globalThis.window = {addEventListener: (type, f) => type === 'beforeunload' && asks.push(f), removeEventListener() {}};
+  globalThis.__effects = [];
+  try {
+    const {alone} = await import('../app/src/chat/outbox.ts');
+    const m = message(), calls = [];
+    const {send} = useConversation('session', {events: () => '/events', send: (_id, _words, _refs, key) => new Promise((ok) => calls.push(() => ok(yes(key))))}, null);
+    for (const f of globalThis.__effects) try { f(); } catch { /* the others need a whole page */ }
+    assert.equal(asks.length, 1);
+    const asked = () => { let on = false; asks[0]({preventDefault: () => (on = true)}); return on; };
+    const turn = () => alone(`message.${m.id}`, () => send('hello', [], undefined, m));
+    const first = turn(), second = turn();
+    await soon(); await soon();
+    assert.deepEqual([calls.length, asked()], [1, true]);
+    t.mock.timers.tick(ANSWER_MS);
+    assert.equal(await waits(first), NO_ANSWER);
+    await soon();
+    assert.equal(calls.length, 2, 'the second try has its turn');
+    calls[1]();
+    assert.equal(await second, null);
+    assert.equal(asked(), false);
+  } finally {
+    if (was) Object.defineProperty(globalThis, 'navigator', was);
+    globalThis.window = undefined; globalThis.__effects = undefined;
+  }
+});
+
+test('after Barkpark\'s own 5xx no later try says "safe": not one that stops early, not one whose answer is lost, not one refused for sure', async () => {
+  const s = setup(), m = message(), told = [];
+  const why = (w) => void told.push(w);
+  s.answer = (key) => ({unsure: 'internal error', again: 'look', key});
+  assert.equal(await s.send('did it run', [], why, m), NO_ANSWER);
+  s.answer = () => ({failed: WHY, kept: true});
+  assert.equal(await s.send('did it run', [], why, m), NO_ANSWER);
+  s.answer = lost;
+  assert.equal(await s.send('did it run', [], why, m), NO_ANSWER);
+  s.answer = () => ({failed: 'rejected'});
+  assert.equal(await s.send('did it run', [], why, m), NO_ANSWER);
+  assert.deepEqual(told, [WHY, 'rejected'], 'and the reason is told each time');
+  assert.notEqual(m.went, undefined, 'it still may have gone');
 });
 
 test('the largest file on a slow line has the time it needs, and one that never arrives ends with its name', async (t) => {
@@ -133,9 +182,10 @@ test('the largest file on a slow line has the time it needs, and one that never 
   upload[0]();
   assert.equal(await one, null);
   assert.deepEqual(sent, [['big']]);
-  const two = send('look', [{data, name: 'big.png'}]);
+  const m = message(), two = send('look', [{data, name: 'big.png'}], undefined, m);
   await tick();
   t.mock.timers.tick(uploadMs(data));
-  assert.equal(await two, 'big.png could not be stored, so nothing was sent: there was no answer');
+  assert.equal(await waits(two), 'big.png could not be stored, so nothing was sent: there was no answer', 'a sure no: it never says it may have gone');
+  assert.equal(m.went, undefined);
   assert.equal(sent.length, 1);
 });

@@ -133,7 +133,7 @@ export const save = (o: Out) => {
 }
 /** The conversation it goes to. A key holds in one conversation only: in another it is as good as new. */
 export function aim(o: Out, session: string) {
-  if (o.session && o.session !== session) Object.assign(o, {key: newId(), parts: undefined, went: undefined})
+  if (o.session && o.session !== session) Object.assign(o, {key: newId(), parts: undefined, went: undefined, look: undefined})
   o.session = session
   save(o)
 }
@@ -142,7 +142,7 @@ export const turn = (o: Out, f: () => Promise<string | null>): Promise<string | 
   alone(`message.${o.id}`, async () => {
     if (taken(o.id)) return null
     const now = storedOne(o)
-    if (now && now.page !== o.page) Object.assign(o, {key: now.key, parts: now.parts, went: now.went}) // the other tab's try got this far
+    if (now && now.page !== o.page) Object.assign(o, {key: now.key, parts: now.parts, went: now.went, look: now.look}) // the other tab's try got this far
     return f()
   })
 
@@ -220,7 +220,7 @@ export async function left(botId: string, session: string | null, lines: Lines, 
     const lost = missing(out.items.filter((i) => !has.some((x) => x.id === i.id)).map((i) => i.name))
     // Without them, in another conversation, or a day later, its key does not hold for it.
     const whole = !lost && !tooOld(out) && !(out.session && session && out.session !== session)
-    const line = out.line ?? (out.went !== undefined ? lines.maybe : CLOSED)
+    const line = out.line ?? (out.went === undefined ? CLOSED : out.look ? lines.beside(lines.maybe) : lines.maybe)
     // A box in another open tab keeps what is its own.
     if (out.state !== 'box' || !open(out)) Object.assign(out, {page: thisPage()})
     here.set(out.id, here.get(out.id) ?? {out, held, words: true, files: true})

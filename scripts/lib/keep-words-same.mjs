@@ -11,12 +11,15 @@
 //  f. words about the picture open in the viewer, a reload while they are on their way: they are in the bot's box with that
 //     picture; sent again it ran once, with the picture.
 //  g. two messages with a picture each fail while another bot is open: both words and both pictures are back, in order.
+//     Reloaded there, they still are.
 //  h. words typed before the browser's store has answered: after the kept ones, and never twice.
 //  i. a message with no answer, changed by a letter: "safe" is gone and does not come back with the letter; sent, it has a
 //     key of its own. Emptied, the browser keeps none of its words.
 //  j. one message that failed, in two tabs, Enter in both: it ran once.
 //  k. the browser's storage is full at Enter, then a reload: the words are there.
 //  l. what an earlier BarkBot kept under barkbot.key.*: gone, and the same words in the box say to look first.
+//  n. a first message whose conversation is not open yet, and the browser's Back: back at its bot, without a reload, its
+//     words are there.
 import { hands } from './keep-words.mjs';
 
 const DOT = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
@@ -25,7 +28,8 @@ const A = picture('one'), B = picture('two');
 const src = (p) => `data:image/png;base64,${p.b64}`;
 
 export async function keepWordsSame(rule) {
-  const { check, precondition, ev, base, until, wait, key, page, stub, first, second, connect, chromeJson } = rule;
+  const { check, precondition, ev, base, until, wait, key, page, stub, rec, hostId, first, second, connect, chromeJson } = rule;
+  const NEW = { name: 'Dov', id: 'd5e6f708-192a-4b3c-9d4e-5f60718293a4' }, was = { ids: structuredClone(stub.prefs.get('barkbot.bots')), sessions: [...stub.sessions] };
   const kept = [first, second].map((b) => [b.session, stub.rowsBy.get(b.session)]);
   const { state, settle, go, pick, attach, write, letGo, onItsWay, reloadNow, clear, forget } = hands(rule);
   const drop = () => { stub.holdDrop = false; stub.heldSends.splice(0).forEach((x) => x()); };
@@ -166,7 +170,10 @@ export async function keepWordsSame(rule) {
     letGo(false);
     await settle((s) => s.drafts.includes(first.name));
     const pair = await pick(first).then(() => settle((s) => s.srcs.length === 2));
-    check('two messages with an image.png each, both failing while another bot is open: both words and both pictures are back, in the order they were sent, with a line', awayG && awayG2 && (pair.prompt ?? '').split('\n').filter((x) => x.trim()).join('|') === 'with the first|with the second' && pair.srcs[0] === src(A) && pair.srcs[1] === src(B) && !!pair.line, { prompt: pair.prompt, n: pair.srcs.length, line: pair.line });
+    await wait(500);
+    await reloadNow(first);
+    const pairAfter = await settle((s) => s.srcs.length === 2);
+    check('two messages with an image.png each, both failing while another bot is open: both words and both pictures are back, in the order they were sent, with a line, also after a reload', awayG && awayG2 && (pair.prompt ?? '').split('\n').filter((x) => x.trim()).join('|') === 'with the first|with the second' && pair.srcs[0] === src(A) && pair.srcs[1] === src(B) && !!pair.line && pairAfter.prompt === pair.prompt && pairAfter.srcs.join() === pair.srcs.join(), { prompt: pair.prompt, n: pair.srcs.length, line: pair.line, after: pairAfter.prompt, nAfter: pairAfter.srcs.length });
     await clear();
 
     // h.
@@ -244,7 +251,26 @@ export async function keepWordsSame(rule) {
     const keysL = await ev(() => Object.keys(localStorage).filter((k) => k.startsWith('barkbot.key.')));
     check('what an earlier BarkBot kept of a message that may have gone is taken away, and the same words in the box say to look first', old.prompt === 'from an earlier BarkBot' && LOOK.test(old.line ?? '') && !SAFE.test(old.line ?? '') && !keysL.length, { old, keysL });
     await clear();
+
+    // n.
+    stub.prefs.set(`barkbot.bot.${NEW.id}`, rec(NEW.name, hostId, null));
+    stub.prefs.set('barkbot.bots', { ids: [...(was.ids?.ids ?? []), NEW.id] });
+    await go(second);
+    await pick(NEW);
+    stub.slowNew = true;
+    await write('before anything opened'); await focus(); await key('Enter');
+    await until(() => stub.slow.size > 0, 8000, 'its conversation').catch(() => {});
+    await ev(() => history.back());
+    const gone = await settle((s) => s.bot === second.id && s.said.includes(second.says), 15000);
+    await wait(500);
+    const again = await pick(NEW).then(() => settle((s) => s.prompt !== ''));
+    stub.slow.clear(); stub.slowNew = false;
+    check('a first message whose conversation is not open yet, and the browser\'s Back: at its bot again, without a reload, its words are in the box with a line that it was not sent', gone.bot === second.id && again.prompt === 'before anything opened' && /not sent/.test(again.line ?? ''), { gone: gone.bot, again });
+    await clear();
+
   } finally {
+    stub.slow.clear(); stub.slowNew = false;
+    stub.prefs.delete(`barkbot.bot.${NEW.id}`); if (was.ids) stub.prefs.set('barkbot.bots', was.ids); stub.sessions = was.sessions;
     stub.holdSend = false; stub.holdDrop = false; stub.holdTake = false; stub.dropAnswer = false; stub.failSend = false; stub.heldSends.splice(0).forEach((answer) => answer());
     await forget();
     for (const [id, r] of kept) if (r) stub.rowsBy.set(id, r); else stub.rowsBy.delete(id);

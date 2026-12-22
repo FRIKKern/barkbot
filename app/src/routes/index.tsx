@@ -26,7 +26,7 @@ import * as draftKept from '../chat/draft-kept'
 import {markWaiting} from '../chat/drafts'
 import * as outbox from '../chat/outbox'
 import type {Draft, Held} from '../chat/outbox'
-import {onTook, prune, takenIn, took} from '../chat/sent-notes'
+import {prune, takenIn, took} from '../chat/sent-notes'
 import {useKeptUnread} from '../chat/unread-kept'
 import {focusAfterVoiceSaved, voiceSaver, voiceWords, type VoiceNote} from '../chat/voice-again'
 import {languageTags} from '../components/overlays/data'
@@ -169,8 +169,9 @@ function LoadedPage({data}: {data: PageData}) {
   const openBox = useRef<{botId: string; box: Box} | null>(null)
   // A message that was not sent and whose own box is gone, back to its bot: into its box if that bot is open, else it is kept
   // for it (chat/outbox.ts), so its tile says Draft and its box has it, with the line, when it is opened.
-  const giveBack = (out: outbox.Out, held: Held, line: string) => {
-    if (openBox.current?.botId === out.botId) {
+  // `away`: the page with that box is on its way out, and would take them with it.
+  const giveBack = (out: outbox.Out, held: Held, line: string, away = false) => {
+    if (!away && openBox.current?.botId === out.botId) {
       outbox.box(out, line)
       if (openBox.current.box.put({...held, id: out.id}, line)) return
     }
@@ -193,19 +194,7 @@ function LoadedPage({data}: {data: PageData}) {
       if (id) leave(id)
     }
     window.addEventListener('storage', on)
-    // A message whose words were back already, as no answer came in time, was taken after all.
-    const off = onTook((id) => {
-      const out = outbox.find(id)?.out
-      if (!out || out.state === 'going') return
-      leave(id)
-      outbox.drop(out)
-      draftKept.moving(out.botId)
-      draftKept.again(out.botId, LINES)
-    })
-    return () => {
-      off()
-      window.removeEventListener('storage', on)
-    }
+    return () => window.removeEventListener('storage', on)
   }, [])
   // Bots that are not open and halt to ask (the fleet stream says blocked: a question or an
   // Allow/Deny): their tiles say Waiting for you until they are idle or working again. The open
@@ -340,13 +329,13 @@ const STOPPED_LISTENING = 'This message was not sent: its conversation stopped l
 const MAYBE_SENT = `This message was on its way when you left and had no answer yet, so it may have been sent, but ${SAFE_AGAIN}`
 const LINES: outbox.Lines = {maybe: MAYBE_SENT, beside: besideOthers}
 // The conversation's line while a message sent before this bot was left and opened again has no answer yet.
-const STILL_OUT = 'A message you sent here is still on its way. If no answer comes, its words come back to the box.'
+const STILL_OUT = 'A message you sent here is still on its way. If it does not go, its words come back to the box.'
 
 const asDraft = (d: ComposerDraft): Draft => ({id: d.id ?? '', text: d.draft?.trim() ?? '', pictures: d.pictures ?? [], files: d.files ?? [], line: d.line})
 const asStart = ({id, text, pictures, files, line}: Draft): ComposerDraft => ({id, draft: text || undefined, pictures, files, line})
 
 type Started = {sessionId: string; startedAt: string}
-type HomeProps = {openBox: {current: {botId: string; box: Box} | null}; onReturn: (out: outbox.Out, held: Held, line: string) => void; chat: Chat; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: string | null; voice: Voice; voiceUnread?: string; onVoice: (botId: string, voice: Voice) => void; onRenamed: (botId: string, name: string) => void}
+type HomeProps = {openBox: {current: {botId: string; box: Box} | null}; onReturn: (out: outbox.Out, held: Held, line: string, away?: boolean) => void; chat: Chat; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: string | null; voice: Voice; voiceUnread?: string; onVoice: (botId: string, voice: Voice) => void; onRenamed: (botId: string, name: string) => void}
 
 // The line when a bot's kept voice, speed and language could not be read: the card shows the defaults.
 const VOICE_NOT_READ = 'Your voice settings could not be read, so the defaults are shown'
@@ -465,7 +454,7 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
     const mine = parkedOut.current
     parkedMessage.current = null
     parkedOut.current = null
-    if (mine && !sending.current) onReturn(mine.out, mine.held, NOT_SENT)
+    if (mine && !sending.current) onReturn(mine.out, mine.held, NOT_SENT, true)
     parked.current = false
   }
   // The same when the page goes some other way (the browser's Back). Not in StrictMode's trial run, which comes back at once.
