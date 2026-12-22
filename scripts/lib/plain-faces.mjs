@@ -1,12 +1,12 @@
 // Nobody in the app is an empty shape. A bot with no look, drawn as a tilted grey square, has eyes in every place it
-// is drawn: its tile, the name pill, the panel, the preview and the computer card, where they are closed while the
+// is drawn: its tile, the name pill, the panel, the preview, the bot's own page, the picked voice and the computer card, where they are closed while the
 // computer sleeps. Before, it was a bare square, and the account's picture at the rail's foot an empty disc; now a
 // plain person stands in it. The eyes are square and well apart, as the Labrador's (mark.ts): tall and close they
 // were a wall socket's slots once the square stood upright. They read 3:1 or more on the
 // square in both themes, turn with it, go while the panel's pencil is over them, and move no box. A colour keeps them;
 // a chosen shape is no plain square (control; its own eyes: shape-faces.mjs). The working line's square is held by work-picture.mjs.
 const SIZES = { tile: 34, panel: 52, card: 20 };
-const EYE = { tile: [4, 4], pill: [3, 3], panel: [6, 6], card: [5, 2], preview: [3, 3] }; // on the card they are closed
+const EYE = { tile: [4, 4], pill: [3, 3], panel: [6, 6], card: [5, 2], preview: [3, 3], page: [6, 6], voice: [3, 3] }; // on the card they are closed
 
 export async function plainFaces({ check, precondition, ev, open, base, page, mouse, until, live, stub, tileOf, id, name }) {
   const pref = `barkbot.bot.${id}`, kept = stub.prefs.get(pref);
@@ -19,6 +19,7 @@ export async function plainFaces({ check, precondition, ev, open, base, page, mo
   const move = async (x, y) => { await mouse('mouseMoved', x, y); await settled(); };
   const rest = async () => move(...(await ev(() => [innerWidth / 2, innerHeight / 2])));
   const at = (sel) => ev((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, sel);
+  const click = async (sel) => { const p = await at(sel); await move(...p); await mouse('mousePressed', ...p); await mouse('mouseReleased', ...p); await settled(); };
   const show = async (looks) => {
     stub.prefs.set(pref, { ...kept, shape: '', colour: '', ...looks });
     await open(`${base}/?bot=${id}`);
@@ -41,11 +42,22 @@ export async function plainFaces({ check, precondition, ev, open, base, page, mo
     return [k, { eye: [Number(one[1]), Number(one[2])], apart: Math.round(box.width) - 2 * Number(one[1]), ink: getComputedStyle(p).fill, ground: getComputedStyle(r).fill, turned: p.getAttribute('transform') === r.getAttribute('transform') }];
   })), where);
   const STILL = { tile: ".rail-list .rail-tile[aria-current='page']", pill: '.bot-pill', panel: '.who-face', card: '.computer .thumb' };
+  const shut = []; // each time the page and the Voice window were opened: whether they were gone after their own close
   const places = async () => {
     const still = await eyes(STILL);
     await move(...(await tileOf(name)));
     await until(() => ev(() => !!document.querySelector('.preview')), 8000, 'the preview').catch(() => {});
     const all = { ...still, ...(await eyes({ preview: '.preview-head' })), over: (await eyes({ tile: STILL.tile })).tile };
+    // Two places stand behind a press: the bot's own page (the gear, then its Close) and the picked voice (the Voice
+    // row, then the row again). Each is shut before the next, so nothing is left open.
+    for (const [k, opens, sel, shuts] of [['page', 'aside.details .bot-gear', '.bot-page-face', '.bot-page-close'], ['voice', '[data-picker="voice-picker"]', '.voice-mark', '[data-picker="voice-picker"]']]) {
+      await click(opens);
+      await until(() => ev((s) => !!document.querySelector(s), sel), 5000, `the picture on ${k}`).catch(() => {});
+      await settled();
+      Object.assign(all, await eyes({ [k]: sel }));
+      await click(shuts);
+      shut.push([k, await until(() => ev((s) => !document.querySelector(s), sel), 5000, `${k} to close`).then(() => true, () => false)]);
+    }
     await rest();
     return all;
   };
@@ -57,7 +69,7 @@ export async function plainFaces({ check, precondition, ev, open, base, page, mo
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] }); // a machine that asks for less motion must not decide this rule
     await show({});
     const dark = await places();
-    check(`${name}, made with no look, has two eyes on its tile, name pill, panel, computer card and preview, square ones of 3 px or more, 3 or more apart, 3:1 or more on the square`, DRAWN.every((k) => has(dark, k)), dark);
+    check(`${name}, made with no look, has two eyes on its tile, name pill, panel, computer card, preview, own page and picked voice, square ones of 3 px or more, 3 or more apart, 3:1 or more on the square`, DRAWN.every((k) => has(dark, k)), dark);
     check('… closed on the card while the computer sleeps: wide lids, where the others are square (control)', dark.card?.eye?.[0] > dark.card?.eye?.[1] && dark.tile?.eye?.[0] === dark.tile?.eye?.[1], { card: dark.card, tile: dark.tile });
     check('… and no box is changed: 34, 52 and 20 wide, 0.88 as tall', Object.entries(SIZES).every(([k, s]) => dark[k]?.box?.[0] === s && Math.abs(dark[k].box[1] - s * 0.88) <= 1), dark);
     check('they turn with the square: tilted at rest, upright under the pointer', dark.tile?.angle === -14 && dark.over?.angle === 0 && dark.over.seen === 1 && dark.pill?.turned === true, { tile: dark.tile, over: dark.over, pill: dark.pill });
@@ -85,6 +97,7 @@ export async function plainFaces({ check, precondition, ev, open, base, page, mo
     await show({ shape: 'heart', colour: 'Blue' });
     const heart = await places();
     check('control: a chosen shape is drawn instead of the square, with none of these', DRAWN.every((k) => heart[k] === null), heart);
+    check('the bot\'s page and the Voice window close again each of the 4 times they are opened', shut.length === 8 && shut.every(([, gone]) => gone), shut);
   } finally {
     await page.send('Emulation.setEmulatedMedia', { features: [] }).catch(() => {});
     if (kept === undefined) stub.prefs.delete(pref); else stub.prefs.set(pref, kept);
