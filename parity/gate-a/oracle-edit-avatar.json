@@ -6,8 +6,8 @@
   760,
   2
  ],
- "cases": 135,
- "pass": 135,
+ "cases": 139,
+ "pass": 139,
  "results": [
   {
    "key": "aside:Bots",
@@ -246,19 +246,7 @@
    "pass": true
   },
   {
-   "key": "span:Helix 1.0x",
-   "pass": true
-  },
-  {
-   "key": "span:Language",
-   "pass": true
-  },
-  {
-   "key": "control:Language",
-   "pass": true
-  },
-  {
-   "key": "span:Auto-detect",
+   "key": "span:Helix",
    "pass": true
   },
   {
@@ -548,9 +536,37 @@
   {
    "key": "box:aside:Conversation details › ul#3",
    "pass": true
+  },
+  {
+   "key": "gone:span:Language",
+   "pass": true
+  },
+  {
+   "key": "gone:control:Language",
+   "pass": true
+  },
+  {
+   "key": "gone:span:Auto-detect",
+   "pass": true
+  },
+  {
+   "key": "1.11.1:Gear",
+   "pass": true
+  },
+  {
+   "key": "1.11.1:Create a routine arrow",
+   "pass": true
+  },
+  {
+   "key": "1.11.1:Main bot dot",
+   "pass": true
+  },
+  {
+   "key": "1.11.1:the twelfth dot, orange-yellow, before the clear yellow",
+   "pass": true
   }
  ],
- "run": "2026-11-30T01:08:12.504Z",
+ "run": "2026-12-22T14:56:01.198Z",
  "inventory": {
   "id": "oracle-edit-avatar",
   "controls": [
@@ -790,8 +806,8 @@
     "ours": true
    },
    {
-    "name": "Language",
-    "item": "N4",
+    "name": "Gear",
+    "item": "F3",
     "ours": true
    }
   ],
