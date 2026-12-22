@@ -41,6 +41,8 @@ function setup(t, vm = false) {
   for (const file of ['host.sh', 'host-config.mjs']) {
     copyFileSync(path('scripts', file), join(checkout, 'scripts', file));
   }
+  mkdirSync(join(checkout, 'scripts', 'locked'));
+  for (const file of ['claude', 'bp']) write(join(checkout, 'scripts', 'locked', file), readFileSync(path('scripts', 'locked', file)), 0o755);
   const host = join(hostBin, 'barkpark-chat-host');
   const seen = join(root, 'seen');
   stub(host, `printf '%s\\n' "$@" > "$SEEN.argv"
