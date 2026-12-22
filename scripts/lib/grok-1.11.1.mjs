@@ -135,7 +135,7 @@ export const SEEN = [
   ['tooltips have a 1 px lighter edge and come after about 0.3 s', 'h-newbot, h-avatar', HOVER],
   ['a blue ring on what the keyboard has reached', 't-00 to t-18', HOVER],
   ['the focused message box has a brighter edge', 'h-prompt', HOVER],
-  ['the icons of New Bot, Connect apps and Create a routine are 1 to 4 px larger', 'h-rest', SMALL],
+  ['the icons of New Bot, Connect apps and Create a routine are 1 to 4 px larger (ours are drawn as large)', 'h-rest', SMALL],
   ['a blue dot on the account picture', 'h-rest', 'may be a status (an update was waiting), so it is not taken for the look'],
   ['the computer\'s thumbnail has a gradient and a sleeping face', 'h-rest', 'art: Gate A scores its box, not its drawing'],
   ['faces have eyes, and the open bot\'s picture is a slanted square', 'h-rest', 'art: Gate A scores its box, not its drawing'],

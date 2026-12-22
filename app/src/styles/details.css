@@ -35,7 +35,7 @@
 .tabs-row { height: 40px; padding-top: 4px; display: flex; justify-content: center; background: var(--bg); }
 /* A 12 pt fade from the panel's ground hangs under the tabs (span 182 / 216, 720,229,320,12). */
 .tabs-row { position: relative; z-index: 1; }
-.tabs-fade { position: absolute; left: 0; right: 0; top: 40px; height: 12px; background-image: linear-gradient(rgb(18, 18, 18), rgba(0, 0, 0, 0)); pointer-events: none; }
+.tabs-fade { position: absolute; left: 0; right: 0; top: 40px; height: 12px; background-image: linear-gradient(var(--bg), rgba(0, 0, 0, 0)); pointer-events: none; }
 .tabs { display: flex; gap: 2px; height: 26px; }
 .tab { height: 26px; padding: 0 8px; border-radius: 9999px; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; color: var(--ink-66); }
 .tab[aria-selected='true'] { background: var(--wash-04); color: var(--ink); }
