@@ -64,9 +64,9 @@ export async function shapeFaces({ check, precondition, ev, open, base, page, mo
     await settled();
     const grid = await drawn('.shape-btn svg.shape');
     const large = [];
-    for (const s of all) { await ev((n) => document.querySelector(`.shape-btn[aria-label="${n} character shape"]`).click(), s); await settled(); large.push((await drawn('[role=dialog] svg.shape')).find((f) => f.d === shapes[s])); }
-    const big = await ev(() => Math.max(...[...document.querySelectorAll('[role=dialog] svg.shape')].map((s) => Number(s.getAttribute('width')))));
-    check('the New Bot dialog draws them in its grid of 13 and in the large preview of each one picked', grid.length === 13 && wrong(grid).length === 0 && wrong(large).length === 0 && big === 96, { grid: wrong(grid), large: wrong(large), big });
+    for (const s of all) { await ev((n) => document.querySelector(`.shape-btn[aria-label="${n} character shape"]`).click(), s); await settled(); large.push(...(await drawn('.new-bot-preview svg.shape'))); }
+    const big = await ev(() => Number(document.querySelector('.new-bot-preview svg.shape')?.getAttribute('width')));
+    check('the New Bot dialog draws them in its grid of 13 and in the large preview of each one picked', grid.length === 13 && wrong(grid).length === 0 && large.length === 13 && wrong(large).length === 0 && big === 96, { grid: wrong(grid), large: wrong(large), big });
     // Black, white on the dark capture, was white on our light page too: a shape nobody saw, with two eyes afloat.
     await ev(() => document.querySelector('.swatch[aria-label="Black character color"]').click());
     const light = (c) => { const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
@@ -82,7 +82,7 @@ export async function shapeFaces({ check, precondition, ev, open, base, page, mo
   } finally {
     await page.send('Emulation.setEmulatedMedia', { features: [] }).catch(() => {});
     stub.prefs.clear(); for (const [k, v] of kept) stub.prefs.set(k, v);
-    // The dialog's draft goes with the next open(), which clears it.
+    await ev(() => document.querySelector('.dialog.new-bot [aria-label="Close dialog"]')?.click()).catch(() => {}); // its draft goes with the next open()
     await ev(() => document.documentElement.removeAttribute('data-theme')).catch(() => {});
     await mouse('mouseMoved', 1, 1).catch(() => {});
   }

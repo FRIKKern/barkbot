@@ -2,6 +2,8 @@
 // switch's on and off, the picked swatch's ring, the picked shape's wash and the picked voice card's
 // wash all vanish. A @media (forced-colors: active) block (settings.css, overlays.css, voice.css)
 // gives the switch a rule and a text-colour knob, and outlines the picked swatch, shape and voice.
+// A Black bot's knob, and the light theme's, take the text colour as every knob does, or they are lost on the track; and
+// a Black shape's eyes are not its own colour.
 // Control: with no forced colours the switch has no border and the picks no outline, as captured.
 // The composer (composer.css) keeps a border on its round buttons and a waiting file card.
 // The picture viewer (viewer.css) outlines its shown thumb and keeps a border on its round buttons.
@@ -45,6 +47,23 @@ export async function forcedColors({ check, precondition, ev, open, base, until,
     check('forced colours: an on and an off switch each have a visible border and a visible knob, and their knobs sit apart',
       sw.on.border >= 1 && sw.on.style !== 'none' && sw.off.border >= 1 && sw.off.style !== 'none' && seen(sw.on.knob) && seen(sw.off.knob) && Math.abs(sw.on.knobX - sw.off.knobX) >= 8, sw);
 
+    // The same for a Black bot (index.tsx: the overlay carries its colour) and in the light theme, whose rules weigh more.
+    const knobs = {};
+    for (const [name, black, theme] of [['black', true, 'dark'], ['light', false, 'light'], ['blackLight', true, 'light']]) {
+      knobs[name] = await ev(([black, theme]) => {
+        const o = document.querySelector('.overlay'), was = document.documentElement.getAttribute('data-theme');
+        if (black) { o.dataset.accent = 'Black'; o.style.setProperty('--accent', 'var(--black)'); }
+        document.documentElement.setAttribute('data-theme', theme);
+        const probe = document.createElement('span'); probe.style.cssText = 'forced-color-adjust: none; color: CanvasText; background-color: Canvas'; document.body.append(probe);
+        const of = (checked) => getComputedStyle(document.querySelector(`.set-switch[aria-checked='${checked}'] > span`)).backgroundColor;
+        const out = { on: of('true'), off: of('false'), text: getComputedStyle(probe).color, ground: getComputedStyle(probe).backgroundColor };
+        probe.remove(); delete o.dataset.accent; o.style.removeProperty('--accent');
+        if (was === null) document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', was);
+        return out;
+      }, [black, theme]);
+    }
+    check('forced colours: a Black bot\'s knobs, and the light theme\'s, are the text colour, never the ground\'s', Object.values(knobs).every((k) => k.text !== k.ground && k.on === k.text && k.off === k.text), knobs);
+
     await forced(false);
     await open(`${base}/gate/oracle-new-bot-dialog`);
     await until(async () => !!(await outline(PICKS.swatch)) && !!(await outline(PICKS.shape)), 15000, 'Create new Bot').catch(() => {});
@@ -56,6 +75,11 @@ export async function forcedColors({ check, precondition, ev, open, base, until,
     const after = { swatch: await outline(PICKS.swatch), shape: await outline(PICKS.shape), other: await outline(".swatch[aria-pressed='false']") };
     check('forced colours: the picked swatch and shape are outlined, an unpicked swatch is not',
       after.swatch?.forced && shown(after.swatch) && shown(after.shape) && !!after.other && !shown(after.other), after);
+    await ev(() => document.querySelector('.dialog.new-bot [aria-label="Black character color"]').click());
+    await wait(150);
+    const face = await ev(() => Object.fromEntries(['.new-bot-preview svg.shape', '.shape-btn svg.shape'].map((q) => { const s = document.querySelector(q); return [q, { body: getComputedStyle(s.querySelector('path')).fill, eyes: getComputedStyle(s.querySelector('.eyes')).fill }]; })));
+    const lum = (c) => c.match(/[\d.]+/g).slice(0, 3).reduce((n, v) => n + Number(v), 0);
+    check('forced colours: a Black shape\'s eyes stand out from it, in the large preview and the grid', Object.values(face).every((f) => Math.abs(lum(f.body) - lum(f.eyes)) > 380), face);
 
     await forced(false);
     await open(`${base}/gate/oracle-voice-picker`);
