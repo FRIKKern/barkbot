@@ -11,6 +11,7 @@ import {firstGraphemes} from './cut'
 import {minmacsAdvisories, type MinMacsAdvisory} from './minmacsAdvisory'
 import {NOT_OWN} from './notOwn'
 import {runFailure} from './run-failure'
+import {storedRows, type StoredWord} from './stored-known'
 import {flat, withRow} from './stored-row'
 import type {ToolUse} from './turns'
 
@@ -319,12 +320,17 @@ export function useConversation(sessionId: string | null, transport: Transport =
   // conversation was one long task (1,500 rows, over 200 ms on a slow machine); rows are memoized
   // (Transcript.tsx Row), so each later frame renders only its own.
   const gathered = useRef<((all: Bubble[]) => Bubble[])[]>([])
+  // Whether the stored rows are all here (stored-known.ts), told of what the stream does below.
+  const [known, setKnown] = useState<StoredWord>(sessionId ? 'waiting' : 'known')
+  const kept = useRef<ReturnType<typeof storedRows> | null>(null)
+  const stored = (kept.current ??= storedRows(setKnown, () => gathered.current.length > 0, sessionId))
   const frame = useRef<(() => void) | null>(null) // stops the frame (or timer) asked for
   const draw = useCallback((most = Infinity) => {
     if (frame.current) frame.current(), (frame.current = null)
     const fs = gathered.current.splice(0, most)
     if (gathered.current.length) frame.current = soon(() => ((frame.current = null), draw(PER_FRAME)))
     if (fs.length) setNow((all) => fs.reduce((a, f) => f(a), all))
+    stored.drawn()
   }, [])
   const setBubbles = useCallback((u: Bubble[] | ((all: Bubble[]) => Bubble[])) => (draw(), setNow(u)), [draw])
   const later = useCallback((f: (all: Bubble[]) => Bubble[]) => {
@@ -416,6 +422,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
   }, [])
 
   useEffect(() => {
+    stored.of(sessionId)
     gathered.current = [] // the last conversation's rows not drawn yet stay there
     setBubbles([])
     setTools([])
@@ -455,6 +462,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const s = (es = new EventSource(transport.events(sessionId)))
       for (const [type, f] of heard) s.addEventListener(type, f)
       s.onopen = () => {
+        stored.opened()
         tries = 0
         // Opened again in the middle of a turn: what the bot said while the stream was down is lost,
         // so the text so far is not the reply. It is dropped, and the rest of the turn is heard as a
@@ -470,6 +478,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         if (pressed) (pressed = false), setTrying(false), setRelistened((n) => n + 1)
       }
       s.onerror = () => {
+        stored.dropped()
         setReady(false)
         if (!gone && started) (lost = true), unseen()
         if (!gone && down === undefined) down = setTimeout(() => setError((e) => { if (!deaf(e)) covered = e; return RECONNECTING }), 2000)
@@ -479,6 +488,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
           clearTimeout(down)
           asleep = true
           setStopped(true)
+          stored.gaveUp()
           setError(pressed ? STILL : STOPPED)
           if (pressed) (pressed = false), setTrying(false)
           return
@@ -505,6 +515,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     window.addEventListener('online', wake)
     document.addEventListener('visibilitychange', shown)
     const row = (e: Event) => {
+      stored.heard()
       const m = JSON.parse((e as MessageEvent).data) as {seq: number; role: string; source_markdown?: string; inserted_at?: string; metadata?: Frame; attachments?: {id: string; media_type?: string; byte_size?: number | null; name?: string}[]}
       // A stored row names its pictures by id, and its text files and PDFs by id, type, size and name.
       const held = (m.attachments ?? []).filter((a) => typeof a.id === 'string')
@@ -748,6 +759,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     open()
     return () => {
       gone = true
+      stored.dropped()
       relisten.current = null
       stateHeard.current = null
       clearTimeout(retry)
@@ -983,5 +995,5 @@ export function useConversation(sessionId: string | null, transport: Transport =
   // Listen again: offered while the stream has given up; pressed, it stays (`trying`) until the try is answered.
   const listenAgain = useCallback(() => relisten.current?.(), [])
   const listen = stopped || trying ? listenAgain : undefined
-  return {bubbles, tools, advisory, working, botState, error, ready, stopped, send, retry, listen, trying, relistened, giveBack, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
+  return {bubbles, stored: known, tools, advisory, working, botState, error, ready, stopped, send, retry, listen, trying, relistened, giveBack, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
 }
