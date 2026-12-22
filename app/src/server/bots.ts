@@ -2,9 +2,9 @@
 // plan: /papers/barkbot-many-bots-plan, "The record"):
 //
 //   barkbot.bots        {ids: [id, ...]}   the order in the rail; changed only by PATCH add/remove (row-locked)
-//   barkbot.bot.<id>    {name, shape, colour, host_id, session_id, created_at}   PUT whole by Create and the move-in,
+//   barkbot.bot.<id>    {name, shape, colour, description, host_id, session_id, created_at}   PUT whole by Create and the move-in,
 //                       only while the key is unset (If-None-Match: *);
-//                       one field (name, session_id, shape, colour) by PATCH set (row-locked: setBotField)
+//                       one field (name, session_id, shape, colour, description) by PATCH set (row-locked: setBotField)
 //   barkbot.bot         {name}             today's one bot, before the store: read, never written or deleted
 //
 // A pref is written by a client, so a record is a claim, not a fact. A record is shown only if its
@@ -18,9 +18,10 @@
 import {createHash} from 'node:crypto'
 import {bp, conf, barkparkRefused, BarkparkError, gone} from './barkpark'
 import {blankName} from '../components/blankName'
+import {lineOf} from '../components/oneLine'
 import {colours, shapeRows} from '../components/overlays/data'
 
-export type Bot = {id: string; name: string; shape?: string; colour?: string; host_id: string; session_id: string | null; created_at: string}
+export type Bot = {id: string; name: string; shape?: string; colour?: string; description?: string; host_id: string; session_id: string | null; created_at: string}
 export type OwnHost = {id: string; name: string; online: boolean}
 export type OwnSession = {id: string; execution_target: string; execution_host_id?: string | null; inserted_at: string}
 
@@ -133,7 +134,8 @@ export async function legacyName(): Promise<string | null> {
 }
 
 /** A record, checked against the caller's own computers. Null: dropped. Its session is checked
- *  apart (sessionOf), since Barkpark's list does not hold every session. */
+ *  apart (sessionOf), since Barkpark's list does not hold every session. The one-line description is only
+ *  the owner's note on the bot's page: it is never sent to the bot, and one that is no such line reads as none. */
 export function trusted(id: string, raw: unknown, hosts: OwnHost[]): Bot | null {
   if (!UUID.test(id) || !raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const r = raw as Record<string, unknown>
@@ -141,7 +143,7 @@ export function trusted(id: string, raw: unknown, hosts: OwnHost[]): Bot | null 
   if (!hosts.some((h) => h.id === r.host_id)) return null
   const sid = r.session_id ?? null
   if (sid !== null && (typeof sid !== 'string' || !UUID.test(sid))) return null
-  return {id, name: r.name.trim(), shape: validShape(r.shape) ? r.shape : undefined, colour: validColour(r.colour) ? r.colour : undefined, host_id: r.host_id, session_id: sid, created_at: r.created_at}
+  return {id, name: r.name.trim(), shape: validShape(r.shape) ? r.shape : undefined, colour: validColour(r.colour) ? r.colour : undefined, description: lineOf(r.description) || undefined, host_id: r.host_id, session_id: sid, created_at: r.created_at}
 }
 
 /** What a record's session is to its bot:
@@ -326,7 +328,7 @@ export async function putBot(bot: Bot, signal?: AbortSignal): Promise<void> {
  *  answers just its own.) `signal` calls the write off, as putBot's does. The clean-up runs under
  *  the same signal, and a clean-up that fails or is called off is logged, not thrown: the answer is
  *  still null (not kept). A half record left behind is never shown: it fails `trusted`. */
-export async function setBotField(id: string, field: 'name' | 'session_id' | 'shape' | 'colour', item: string, signal?: AbortSignal): Promise<Record<string, unknown> | null> {
+export async function setBotField(id: string, field: 'name' | 'session_id' | 'shape' | 'colour' | 'description', item: string, signal?: AbortSignal): Promise<Record<string, unknown> | null> {
   signal?.throwIfAborted()
   const key = botKey(id)
   const answer = await bp<Preference | null>(prefs(key), {method: 'PATCH', json: {op: 'set', field, item}, signal})

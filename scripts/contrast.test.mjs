@@ -174,16 +174,35 @@ export const PAIRS = [
   {where: 'an off switch\'s knob on its track (.set-switch > span)', front: '.set-switch > span background', ground: ['var(--bg-raised)', ".set-switch[aria-checked='false'] background"], min: 3, fixed: '.set-switch off track (Light)'},
   {where: 'Unread above or below the rail (.rail-edge)', front: '.rail-edge color', ground: ['var(--bg-rail)', '.rail-edge background'], min: 4.5, fixed: '.rail-edge words'},
   {where: 'the unread dot on a bot (--unread)', front: 'var(--unread)', ground: ['var(--bg-rail)'], min: 3, fixed: '--unread (Light)'},
+  // Create new Bot: on the page's own ground (1.11.1), its field and looks on a card.
+  {where: 'New Bot\'s labels (.new-bot-label)', front: '.new-bot-label color', ground: ['var(--bg)'], min: 4.5},
+  {where: 'New Bot\'s placeholder (.new-bot-name)', front: '.new-bot-name::placeholder color', ground: ['var(--bg-raised)'], min: 4.5},
+  {where: 'Create while it is off (.pill.primary:disabled)', front: '.pill.primary:disabled color', ground: ['var(--bg)', '.pill.primary:disabled background'], min: 4.5},
+  {where: 'Create (.pill.primary:enabled)', front: '.pill.primary:enabled color', ground: ['.pill.primary:enabled background'], min: 4.5},
   {where: 'the Waiting mark (--badge)', front: 'var(--badge)', ground: ['var(--bg-rail)'], min: 3, fixed: '--badge (Light)'},
   // The eyes of a bot with no look, on its square; the person for an account with no photo, on the rail's disc and Settings'.
   {where: 'a plain bot\'s eyes (.eyed)', front: '.eyed::before background', ground: ['var(--face)'], min: 3},
   {where: 'a plain bot\'s eyes in the name pill and preview (.eyes)', front: '.eyes color', ground: ['var(--face)'], min: 3},
+  // The bot colour Black, wherever it lies: the pages, the cards, the picked shape's ground; and what is drawn on it.
+  {where: 'a Black bot on the page', front: 'var(--black)', ground: ['var(--bg)'], min: 3},
+  {where: 'a Black bot on its picked tile', front: 'var(--black)', ground: ['var(--bg-rail)', 'var(--wash-08)'], min: 3},
+  {where: 'Black in New Bot and the avatar editor: the dot, the grid', front: 'var(--black)', ground: ['var(--bg-raised)'], min: 3},
+  // The oracle's own, 22% on the dark page, reads 2.0:1: a deliberate deviation (WCAG 1.4.11).
+  {where: 'the ring of a picked shape or dot (--pick)', front: 'var(--pick)', ground: ['var(--bg-raised)'], min: 3},
+  {where: 'a Black bot\'s eyes, switch knob and slider thumb', front: 'var(--on-black)', ground: ['var(--black)'], min: 3},
+  {where: 'a clear-yellow bot\'s switch knob', front: ".overlay[data-accent='Lemon'] .set-switch[aria-checked='true'] > span background-color", ground: ['rgb(255, 212, 0)'], min: 3},
+  {where: 'a clear-yellow bot\'s Speed thumb', front: ".overlay[data-accent='Lemon'] .slider-thumb background-color", ground: ['rgb(255, 212, 0)'], min: 3},
   {where: 'the account\'s person on the rail (.person)', front: '.person --person', ground: ['.me background'], min: 3},
   {where: 'the account\'s person in Settings (.set-photo-art)', front: '.ca-art.set-photo-art --person', ground: ['var(--bg-raised)', 'var(--wash-04)', 'var(--wash-10)'], min: 3},
-  // Focus rings (2 px, drawn on what is around the control or, offset inward, on the row itself).
-  {where: 'focus ring, 66% ink, on the page (.turn, .msg-action, .library-kind, .lib-download, pre, tables)', front: 'var(--ink-66)', ground: ['var(--bg)'], min: 3},
-  {where: 'focus ring, 66% ink, in a menu or dialog (.switcher-row, .switcher-field, .attach-file-open)', front: 'var(--ink-66)', ground: ['var(--bg-raised)', 'var(--wash-08)'], min: 3},
-  {where: 'focus ring, 90% ink, on the rail (.rail-edge)', front: 'var(--ink-90)', ground: ['var(--bg-rail)'], min: 3},
+  // The one ring every control shows for the keyboard (base.css --focus).
+  {where: 'focus ring (--focus) on the page', front: 'var(--focus)', ground: ['var(--bg)'], min: 3},
+  {where: 'focus ring (--focus) on the rail and its open tile', front: 'var(--focus)', ground: ['var(--bg-rail)', 'var(--wash-08)'], min: 3},
+  {where: 'focus ring (--focus) in a menu, card or dialog, a washed row', front: 'var(--focus)', ground: ['var(--bg-raised)', 'var(--wash-04)'], min: 3},
+  {where: 'focus ring (--focus) on a picked voice card, drawn on the card itself', front: 'var(--focus)', ground: ['var(--bg-raised)', 'var(--wash-08)'], min: 3},
+  {where: 'focus ring (--focus) in the picture viewer (.viewer-media, near-black in both themes)', front: 'var(--focus)', ground: ['rgb(0 0 0)'], min: 3},
+  // What still rings in ink: no control takes it (base.css answers for those), a focused message and Go to bot do.
+  {where: 'focus ring, 66% ink, on a focused message (.turn)', front: 'var(--ink-66)', ground: ['var(--bg)'], min: 3},
+  {where: 'focus ring, 66% ink, in Go to bot (.switcher-row, .switcher-field)', front: 'var(--ink-66)', ground: ['var(--bg-raised)', 'var(--wash-08)'], min: 3},
 ]
 
 for (const theme of ['dark', 'light']) {

@@ -27,6 +27,8 @@ import { queueProbe } from './lib/queue-probe.mjs';
 import { overlayKeys } from './lib/overlay-keys.mjs';
 import { dialogButtons } from './lib/dialog-buttons.mjs';
 import { panelCurve } from './lib/panel-curve.mjs';
+import { pageFocus } from './lib/page-focus.mjs';
+import { windowFocusHolds } from './lib/window-focus.mjs';
 import { computerZzz } from './lib/computer-zzz.mjs';
 import { panelStill } from './lib/panel-still.mjs';
 import { cmdHints, cmdHintsTen } from './lib/cmd-hints.mjs';
@@ -82,9 +84,12 @@ import { panelToggleKey } from './lib/panel-toggle-key.mjs';
 import { panelFocus } from './lib/panel-focus.mjs';
 import { botPage } from './lib/bot-page.mjs';
 import { botPageLive } from './lib/bot-page-live.mjs';
+import { botDescription } from './lib/bot-description.mjs';
 import { frame1111 } from './lib/frame-1111.mjs';
 import { previewKeys } from './lib/preview-keys.mjs';
 import { focusTips } from './lib/focus-tips.mjs';
+import { hints } from './lib/hints.mjs';
+import { nameWidens } from './lib/name-widens.mjs';
 import { buttonsAnswer } from './lib/buttons-answer.mjs';
 import { tipEscape } from './lib/tip-escape.mjs';
 import { settingsOpens } from './lib/settings-opens.mjs';
@@ -158,6 +163,9 @@ import { accentColour } from './lib/accent-colour.mjs';
 import { previewFace } from './lib/preview-face.mjs';
 import { botPictures } from './lib/bot-pictures.mjs';
 import { plainFaces } from './lib/plain-faces.mjs';
+import { shapeFaces } from './lib/shape-faces.mjs';
+import { shapeGrid } from './lib/shape-grid.mjs';
+import { newBotLayout } from './lib/new-bot-layout.mjs';
 import { avatarSave } from './lib/avatar-save.mjs';
 import { avatarUndo } from './lib/avatar-undo.mjs';
 import { avatarReset } from './lib/avatar-reset.mjs';
@@ -284,6 +292,10 @@ import { openFiles } from './lib/open-files.mjs';
 import { textReader } from './lib/text-reader.mjs';
 import { readerLong } from './lib/reader-long.mjs';
 import { readerFind } from './lib/reader-find.mjs';
+import { keyboardRing } from './lib/keyboard-ring.mjs';
+import { ringVoice } from './lib/ring-voice.mjs';
+import { ringSurfaces } from './lib/ring-surfaces.mjs';
+import { ringReader } from './lib/ring-reader.mjs';
 import { readerCopy } from './lib/reader-copy.mjs';
 import { ownSessionDoors, ownSessionComposer, ownFleet } from './lib/own-session.mjs';
 import { fileBadId } from './lib/file-bad-id.mjs';
@@ -387,6 +399,7 @@ import { suggestedHide } from './lib/suggested-hide.mjs';
 import { pickerAnchor } from './lib/picker-anchor.mjs';
 import { composerMenuAnchor } from './lib/composer-menu-anchor.mjs';
 import { suggestedRoutine } from './lib/suggested-routine.mjs';
+import { suggestedKeys } from './lib/suggested-keys.mjs';
 import { replyNotify } from './lib/reply-notify.mjs';
 import { settingsNotify } from './lib/settings-notify.mjs';
 import { settingsNotifyAsk } from './lib/settings-notify-ask.mjs';
@@ -422,6 +435,7 @@ import { askMissing } from './lib/ask-missing.mjs';
 import { askHeader } from './lib/ask-header.mjs';
 import { askMarks } from './lib/ask-marks.mjs';
 import { askPlan } from './lib/ask-plan.mjs';
+import { ringPlan } from './lib/ring-plan.mjs';
 import { askDetail } from './lib/ask-detail.mjs';
 import { askDiff } from './lib/ask-diff.mjs';
 import { askAnsweredCard } from './lib/ask-answered-card.mjs';
@@ -899,8 +913,9 @@ const type = async (t) => { await page.send('Input.insertText', { text: t }); aw
 // The same, under a name the later text-file block (its own `type`) does not shadow: a rule run above that
 // block that passes `type` reads the block's const before it is set (a ReferenceError).
 const insertText = type;
-// The window's focus. CDP focus emulation flips document.hasFocus() and fires real window blur/focus.
-const windowFocus = async (on) => { await page.send('Emulation.setFocusEmulationEnabled', { enabled: on }); await wait(300); };
+// The window's focus, given and taken away (lib/page-focus.mjs): never by CDP alone, which cannot take it away.
+const setFocus = pageFocus(page);
+const windowFocus = async (on) => { await setFocus(on); await wait(300); };
 
 // Loaded is not live: a cold dev server can take seconds more to hydrate (seen 2026-11-14: 3.4 s
 // after load on a first page), and a page read before React owns it fails on what it never ran.
@@ -1077,6 +1092,10 @@ await drive(['Oracle', 'Grookie']); s = await rail();
 check('Working: not on the open bot; still on a bot that is not open (control)', s.tiles[1] === 'Oracle' && s.tiles[0] === 'Grookie, Main Bot, Working', s);
 await drive([]);
 
+// ── A window without the focus is one, whatever was pressed or loaded (lib/page-focus.mjs) ──
+console.log('Behaviour · a window without the focus says so through presses, loads and reloads');
+if (want('window-focus')) await retry(() => windowFocusHolds({ check, precondition, ev, open, reload: reloadPage, base, click, page, windowFocus }));
+
 // ── Bots are known by id: two bots of one name stay two bots (task-e4dc0e4a8fca69b3) ───────
 wanted = 'two bots of one name';
 console.log('Behaviour · two bots of one name');
@@ -1112,6 +1131,8 @@ if (want('panel-curve')) await retry(() => panelCurve({ check, precondition, ev,
 // ── With reduced motion asked for, the panel opens and closes at once (details.css's reduce block) ──
 console.log('Behaviour · with reduced motion the details panel opens and closes at once');
 if (want('panel-still')) await retry(() => panelStill({ check, precondition, ev, open, base, until, page }));
+console.log('Behaviour · with the panel closed the name at the top widens to a › under the pointer');
+if (want('name-widens')) await retry(() => nameWidens({ check, precondition, ev, open, base, wait, until, windowFocus, page }));
 
 // ── The Computer card asleep: the face breathes and three z's rise, as the turn traces recorded (lib/computer-zzz.mjs, F4) ──
 console.log("Behaviour · the Computer card asleep breathes and its z's rise (traces' sand-12vywve-B and sand-6fenen-B); still under reduced motion");
@@ -1281,12 +1302,20 @@ if (want('preview-keys')) await retry(() => previewKeys({ check, precondition, e
 // ── Tooltips show while the keyboard has their control, not only under the pointer (lib/focus-tips.mjs) ──
 console.log('Behaviour · Tab to a rail or composer control shows its tooltip');
 if (want('focus-tips')) await retry(() => focusTips({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
+console.log('Behaviour · a hint waits for a pointer that stays, and a press takes it away');
+if (want('hints')) await retry(() => hints({ check, precondition, ev, open, base, wait, until, windowFocus, page }));
 
 // ── Buttons under the pointer: one voice icon, the lit pills, the dialog's fade (lib/buttons-answer.mjs) ──
 console.log('Behaviour · every button answers the pointer as 1.11.1 does (control: each goes back when the pointer leaves)');
 if (want('buttons-answer')) await retry(() => buttonsAnswer({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
 
 if (want('tip-escape')) await retry(() => tipEscape({ check, precondition, ev, open, base, wait, until, key, windowFocus, page }));
+
+// ── The keyboard's ring: whole, blue and readable wherever Tab goes (lib/keyboard-ring.mjs) ──
+console.log('Behaviour · what Tab reaches draws one whole blue ring (control: a mouse press draws none)');
+if (want('keyboard-ring')) await retry(() => keyboardRing({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
+if (want('ring-voice')) await retry(() => ringVoice({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
+if (want('ring-surfaces')) await retry(() => ringSurfaces({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
 
 // ── Connect apps: the search and a category narrow the apps shown (oracle-connect-apps) ──
 console.log('Behaviour · Connect apps search and categories narrow the list (oracle-connect-apps)');
@@ -1815,9 +1844,7 @@ else {
   nb.control = await dialog();
   check("picking a bot named New Bot shows its own conversation and opens no dialog or overlay (control: the rail's real New Bot button opens the dialog)", nb.tile && nb.header === 'New Bot' && nb.bot === NB && !nb.dialog && !nb.overlay && nb.control, nb);
   await key('Escape'); stub.prefs.delete(`barkbot.bot.${NB}`); stub.prefs.set('barkbot.bots', listKept);
-  // Ada is open. Bea works, then replies while the window has no focus. A click gives the
-  // headless page real focus, which focus emulation off does not take away; a fresh load does not
-  // have it (the unread rules above), so Ada's page is loaded again first.
+  // Ada is open, loaded again. Bea works, then replies while the window has no focus.
   await open(`${base}/?bot=${ADA}`); await until(async () => (await live()).header === 'Ada', 15000, "Ada's page").catch(() => {});
   await windowFocus(false);
   precondition("Ada's page is open and the window has no focus", (await live()).header === 'Ada' && !(await ev(() => document.hasFocus())), { header: (await live()).header });
@@ -1874,6 +1901,12 @@ else {
   if (want('bot-pictures')) await retry(() => botPictures({ check, precondition, ev, open, base, page, mouse, until, wait, live, flip, stub, tileOf, session, mainId: ids().find((id) => id !== ADA && id !== BEA), mainName: 'BarkBot', plain: { name: 'Ada', id: ADA } }));
   // A bot with no look has eyes in every place, closed on the sleeping card, and the account with no photo is a person (plain-faces.mjs).
   if (want('plain-faces')) await retry(() => plainFaces({ check, precondition, ev, open, base, page, mouse, until, live, stub, tileOf, id: ADA, name: 'Ada' }));
+  // A bot with a chosen shape has eyes on it, all 13, in the rail, the New Bot dialog and on an open bot's page (shape-faces.mjs).
+  if (want('shape-faces')) await retry(() => shapeFaces({ check, precondition, ev, open, base, page, mouse, click, until, live, stub, tileOf }));
+  // The grid of 13 takes the picked colour, and the picked shape a ring along its outline (shape-grid.mjs).
+  if (want('shape-grid')) await retry(() => shapeGrid({ check, precondition, ev, open, base, until, live, key, mouse, stub, id: ADA, name: 'Ada' }));
+  // The New Bot dialog's rows, labels, targets and Tab order, at 1040 px, on a phone and in a short window (new-bot-layout.mjs).
+  if (want('new-bot-layout')) await retry(() => newBotLayout({ check, precondition, ev, open, base, until, wait, live, key, click, page, id: ADA, name: 'Ada' }));
   // With Bea's record holding Red, Settings on her page draws its on switches red; Ada, with no colour, keeps the blue (accent-colour.mjs).
   const keptPrefs = stub.prefs.get('barkbot.settings');
   stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, colour: 'Red' }); stub.prefs.set('barkbot.settings', { ...(keptPrefs ?? {}), sendWithCmdEnter: true });
@@ -2001,6 +2034,8 @@ else {
   if (want('find-bot-switch')) await retry(() => findBotSwitch({ check, precondition, ev, open, base, until, wait, page, click, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Ada scrolled to 400 with half a message: the gear's page, closed by X or Escape, leaves both as they were; from the page, Bea's tile opens Bea (bot-page-live.mjs).
   if (want('bot-page-live')) await retry(() => botPageLive({ check, precondition, ev, open, base, until, wait, click, key, page, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA } }));
+  // Ada's one-line description, typed on her page: kept by Enter, Tab, X and a pick, there after a reload, never Bea's; a failed save says so and keeps the words (bot-description.mjs).
+  if (want('bot-description')) await retry(() => botDescription({ check, precondition, ev, open, base, until, wait, click, key, page, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // Words typed for Ada and not sent are in her Prompt after a reload; sent, a reload shows it empty (words-reload.mjs).
   if (want('words-reload')) await retry(() => wordsReload({ check, precondition, ev, open, reload: reloadPage, base, until, wait, page, key, stub, bot: { name: 'Ada', id: ADA } }));
   // A picture and a note.txt waiting in Ada's box are both back after a reload; sent, a reload shows none (waiting-reload.mjs).
@@ -2352,6 +2387,7 @@ else {
   if (k.deny) { await click(...k.deny); await until(() => stub.answers.length > 1, 5000, 'the answer to reach the stand-in').catch(() => {}); }
   check('Deny: answers the new ask with deny', /asks to run a command/.test(k.what ?? '') && stub.answers.length === 2 && stub.answers[1].request_id === 'ask-2' && stub.answers[1].decision === 'deny', { k, answers: stub.answers });
   if (want('ask-plan')) await askPlan({ check, ev, until, asks, say, card });
+  if (want('ring-plan')) await ringPlan({ check, ev, until, wait, asks, card, page });
   if (want('ask-diff')) await askDiff({ check, ev, until, asks, say, card });
   if (want('ask-detail')) await askDetail({ check, until, asks, say, card });
   if (want('ask-answered-card')) await askAnsweredCard({ check, precondition, ev, until, wait, click, stub, asks, say, card });
@@ -2627,6 +2663,7 @@ else {
   if (want('reader-long')) await retry(() => readerLong({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION }));
   // Command+F in the reader finds needle on line 40000 of 50,000 lines, draws and marks it, 1 of 1 (reader-find.mjs).
   if (want('reader-find')) await retry(() => readerFind({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION }));
+  if (want('ring-reader')) await retry(() => ringReader({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page, click, session: SESSION }));
   if (want('reader-copy')) await retry(() => readerCopy({ check, precondition, ev, open, base, until, wait, stub, click, session: SESSION }));
   if (want('own-session')) await ownSessionDoors({ check, precondition, ev, base, stub, session: SESSION, hostId: HOST_ID, otherHost: OTHER_HOST, note: NOTE, noteId, rec });
   if (want('file-bad-id')) await fileBadId({ check, base, session: SESSION, noteId });
@@ -4576,6 +4613,7 @@ else {
 
   console.log('Behaviour · Create a routine says it is not in BarkBot yet, and Hide by keyboard keeps the focus on the Activity tab (Activity, the live page)');
   if (want('suggested-routine')) await retry(() => suggestedRoutine({ check, precondition, ev, open, base, page, click, key, wait, until, stub, host, freshStore }));
+  if (want('suggested-keys')) await retry(() => suggestedKeys({ check, precondition, ev, open, base, page, key, wait, until, windowFocus, stub, host, freshStore }));
 
   console.log('Behaviour · the Voice window and the Language list in it open 4 above their rows, also after Hide on Suggested (the oracle scene, then the live page)');
   if (want('picker-anchor')) await retry(() => pickerAnchor({ check, precondition, ev, open, base, click, key, wait, until, stub, host, freshStore }));

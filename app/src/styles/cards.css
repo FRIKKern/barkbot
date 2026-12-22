@@ -13,7 +13,7 @@
 
 /* The question card: 480 wide (80% of the column), rgb 31 on the pane, radius 24, a 0.5 ring. */
 .qcard { width: min(80%, 560px, calc(100% - 82px)); border-radius: 24px; }
-.qcard-box { border-radius: 24px; background-color: var(--bg-raised); box-shadow: rgba(245, 245, 245, 0.1) 0 0 0 0.5px, rgba(245, 245, 245, 0) 0 2px 8px 0; }
+.qcard-box { --ground: var(--bg-raised); border-radius: 24px; background-color: var(--bg-raised); box-shadow: rgba(245, 245, 245, 0.1) 0 0 0 0.5px, rgba(245, 245, 245, 0) 0 2px 8px 0; }
 .ask-question { margin: 0; padding: 0; border: 0; min-width: 0; }
 /* The question: 15/22 at 600, 14 from the top, 16 a side, 4 above the choices. Dimmed once answered. */
 .qcard-head { padding: 14px 16px 4px; }
@@ -94,7 +94,7 @@
 /* The text reader (components/TextFile.tsx): over everything right of the rail, as the picture viewer
    is. Its own design, no oracle state yet: the name and size on the left of a 60 bar, Copy, Download
    and the viewer's round Close on the right; the text below in a monospace scroll, numbers in a gutter. */
-.text-reader { position: fixed; z-index: 40; top: 0; bottom: 0; left: var(--rail); right: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); }
+.text-reader { --ground: var(--bg); position: fixed; z-index: 40; top: 0; bottom: 0; left: var(--rail); right: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); }
 .reader-top { flex: none; height: 60px; padding: 0 12px 0 20px; display: flex; align-items: center; gap: 12px; border-bottom: 0.5px solid var(--wash-06); }
 .reader-title { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; }
 .reader-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: 0.14px; }
@@ -106,7 +106,7 @@
 .reader-num { flex: none; width: 56px; padding-right: 16px; text-align: right; color: var(--ink-54); user-select: none; }
 .reader-code { white-space: pre; padding-right: 20px; }
 /* The reader's own find (Command+F): FindBar's field, count and steps, over the text's top right. */
-.reader-find { position: absolute; top: 68px; right: 20px; z-index: 2; display: flex; align-items: center; gap: 4px; height: 36px; padding: 0 4px 0 12px; border-radius: 9999px; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--wash-06); font-size: 14px; line-height: 20px; }
+.reader-find { --ground: var(--bg-raised); position: absolute; top: 68px; right: 20px; z-index: 2; display: flex; align-items: center; gap: 4px; height: 36px; padding: 0 4px 0 12px; border-radius: 9999px; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--wash-06); font-size: 14px; line-height: 20px; }
 .reader-state { margin: auto; padding: 20px; text-align: center; }
 .reader-why { margin: 0; font-size: 14px; line-height: 20px; color: var(--ink-66); }
 .reader-retry { margin-top: 12px; }

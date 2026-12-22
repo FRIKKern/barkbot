@@ -161,12 +161,12 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
       <div className="rail-foot">
         <div className="rail-slot">
           <IconTip label="New Bot">
-            <Icon d="M8 1.9v12.2M1.9 8h12.2" />
+            <Icon d="M7.5 1.9v12.2M1.4 8h12.2" />
           </IconTip>
         </div>
         <div className="rail-slot">
           <IconTip label="Connect apps">
-            <Icon d="M1.5 1.5h4.9v4.9h-4.9zM9.4 1.5h4.9v4.9h-4.9zM1.5 9.4h4.9v4.9h-4.9zM11.85 9v5.6M9.05 11.8h5.6" />
+            <Icon d="M1 1.5h5v5H1zM9 1.5h5v5H9zM1 9.5h5v5H1zM11.5 9.6v4.8M9.1 12h4.8" />
           </IconTip>
         </div>
         <div className="rail-account">
@@ -186,7 +186,7 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
 // `when`: when its line was written (ISO); `working`: its turn runs, so the card reads Working...
 // `waiting`: it is stopped on a question (not the open bot), so the card reads Waiting for you.
 function Tile({id, shown, label, current, line, when, working, onPick, onRename, unread, waiting, muted, hint, stop, off, looks, children}: {id: string; shown: string; label: string; current?: boolean; line?: string; when?: string; working?: boolean; onPick?: (id: string) => void; onRename?: (id: string) => void; unread?: boolean; waiting?: boolean; muted?: boolean; hint?: string; stop?: boolean; off?: boolean; looks?: Pictured; children: ReactNode}) {
-  const h = useHover({focus: true})
+  const h = useHover({focus: true, after: 0})
   const ref = useRef<HTMLButtonElement>(null)
   // Words waiting unsent in this bot's Prompt (chat/drafts.ts) mark its tile with a pencil and end
   // its name with ", Draft", after Unread activity and Working. Not the open bot's: its box is in view.
