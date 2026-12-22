@@ -86,6 +86,7 @@ import { botDescription } from './lib/bot-description.mjs';
 import { frame1111 } from './lib/frame-1111.mjs';
 import { previewKeys } from './lib/preview-keys.mjs';
 import { focusTips } from './lib/focus-tips.mjs';
+import { hints } from './lib/hints.mjs';
 import { nameWidens } from './lib/name-widens.mjs';
 import { buttonsAnswer } from './lib/buttons-answer.mjs';
 import { tipEscape } from './lib/tip-escape.mjs';
@@ -1294,6 +1295,8 @@ if (want('preview-keys')) await retry(() => previewKeys({ check, precondition, e
 // ── Tooltips show while the keyboard has their control, not only under the pointer (lib/focus-tips.mjs) ──
 console.log('Behaviour · Tab to a rail or composer control shows its tooltip');
 if (want('focus-tips')) await retry(() => focusTips({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
+console.log('Behaviour · a hint waits for a pointer that stays, and a press takes it away');
+if (want('hints')) await retry(() => hints({ check, precondition, ev, open, base, wait, until, windowFocus, page }));
 
 // ── Buttons under the pointer: one voice icon, the lit pills, the dialog's fade (lib/buttons-answer.mjs) ──
 console.log('Behaviour · every button answers the pointer as 1.11.1 does (control: each goes back when the pointer leaves)');

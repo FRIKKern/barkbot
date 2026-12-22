@@ -47,6 +47,11 @@ export async function railPreview({ check, precondition, ev, mouse, click, wait,
   await until(async () => (await live()).header === second.name, 15000, `${second.name}'s page`).catch(() => {});
   await wait(1000);
   const picked = { header: (await live()).header, reads: stub.rowReads.slice(all0) };
+  // The pick draws the rail anew under a pointer that has not moved (tips.tsx `last`).
+  const stays = await card(); await away();
+  const back = await hoverOn(second.name, (c) => c?.name === second.name);
+  check(`${second.name}'s card does not stay over the page its tile opened, and comes again when the pointer does`, ended.card?.name === second.name && picked.header === second.name && stays === null && back.card?.name === second.name, { stays, back });
+  await away();
   check(`control: a pick reads no preview again (picking ${second.name} reads no conversation's every row)`, picked.header === second.name && picked.reads.length === 0, picked);
   stub.rowsBy.set(second.session, kept);
 }

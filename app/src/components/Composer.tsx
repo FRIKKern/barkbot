@@ -821,9 +821,14 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, resto
 
 function Round({label, area, tip, voice, popup, pressed, busy, onClick, children}: {label: string; area: string; tip?: ReactNode; voice?: boolean; popup?: 'menu'; pressed?: boolean; busy?: boolean; onClick?: () => void; children: ReactNode}) {
   const h = useHover({focus: true})
+  // Voice chat turned into Send while its hint showed or waited: gone for good, not back with the button.
+  const hinted = !!tip
+  useEffect(() => {
+    if (!hinted) h.hide()
+  }, [hinted])
   return (
     <>
-      <button className={`round round-${area}${voice ? ' voice' : ''}`} aria-label={label} aria-haspopup={popup} aria-pressed={pressed} aria-busy={busy || undefined} onMouseDown={(e) => e.preventDefault()} onClick={onClick} {...h.on}>
+      <button className={`round round-${area}${voice ? ' voice' : ''}`} aria-label={label} aria-haspopup={popup} aria-pressed={pressed} aria-busy={busy || undefined} onMouseDown={(e) => e.preventDefault()} onClick={onClick} {...(hinted && h.on)}>
         {children}
       </button>
       {tip && <Tooltip box={h.box}>{tip}</Tooltip>}
