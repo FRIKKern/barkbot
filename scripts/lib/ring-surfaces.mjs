@@ -39,6 +39,34 @@ async function drive({ check, ev, open, base, click, until, windowFocus, page, p
   });
   const fitted = await (async () => { await ev(() => document.activeElement?.blur()); for (let i = 0; i < 30; i++) { await tab(); await settled(); const s = await stop(); if (s?.tag === 'IMG') return s; } return null; })();
   check('the picture viewer: a blue picture that fills the stage has its ring whole, clear of the picture', full && !!fitted && !wrong([fitted], BLUE).length, fitted);
+  // A tall picture and a wide low one, fitted, then stepped up: the ring's layer is the stage, and Tab moves nothing.
+  const stood = () => ev(() => {
+    const st = document.querySelector('.viewer-stage'), i = st.querySelector('img').getBoundingClientRect(), s = st.getBoundingClientRect(), c = getComputedStyle(st, '::after'), r = (v) => Math.round(v * 10) / 10;
+    return { picture: [i.x, i.y, i.width, i.height].map(r), stage: [s.width, s.height].map(r), layer: c.content === 'none' ? null : [r(parseFloat(c.width)), r(parseFloat(c.height))], scrolls: [st.scrollWidth, st.scrollHeight] };
+  });
+  const reach = async () => { await ev(() => document.activeElement?.blur()); for (let i = 0; i < 30; i++) { await tab(); await settled(); const s = await stop(); if (/viewer-stage/.test(s?.on ?? '') || s?.tag === 'IMG') return s; } return null; };
+  for (const [vw, vh] of [[1440, 900], [390, 400]]) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: vw, height: vh, deviceScaleFactor: 0, mobile: false });
+    try {
+      for (const [w, h] of [[400, 3000], [3000, 400]]) {
+        await open(`${base}/gate/oracle-picture-viewer`); await windowFocus(true); await settled();
+        await ev(async ([w, h, c]) => {
+          const v = Object.assign(document.createElement('canvas'), { width: w, height: h }), g = v.getContext('2d'), i = document.querySelector('.viewer-stage > img');
+          g.fillStyle = c; g.fillRect(0, 0, w, h); await new Promise((ok) => { i.addEventListener('load', ok, { once: true }); i.src = v.toDataURL(); });
+        }, [w, h, BLUE]);
+        await settled();
+        for (const [name, steps] of [['fitted', 0], ['stepped up', 3]]) {
+          await ev(() => document.activeElement?.blur());
+          for (let i = 0; i < steps; i++) await press('+', 187);
+          await settled();
+          const rest = await stood(), at = await reach(), on = await stood();
+          const still = JSON.stringify([rest.picture, rest.scrolls]) === JSON.stringify([on.picture, on.scrolls]);
+          check(`the picture viewer at ${vw} x ${vh}, a ${w} x ${h} picture ${name}: its ring is as large as the stage, whole and clear of it, and Tab moves nothing`, !!at && !wrong([at], BLUE).length && !!on.layer && on.layer.every((v, i) => Math.abs(v - on.stage[i]) <= 0.5) && on.stage[1] > 20 && still, { rest, on, at });
+        }
+      }
+    } finally { await page.send('Emulation.clearDeviceMetricsOverride', {}); }
+  }
+  await open(`${base}/gate/oracle-picture-viewer`); await windowFocus(true); await blue(); await settled();
   await ev(() => { const i = document.querySelector('.viewer-stage img'); i.removeAttribute('role'); i.removeAttribute('tabindex'); i.style.width = ''; i.style.height = ''; });
   // Still in the viewer: + makes the picture larger than its stage, which then scrolls and is in Tab's way itself.
   for (let i = 0; i < 6; i++) await press('+', 187);

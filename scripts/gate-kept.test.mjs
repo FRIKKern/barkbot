@@ -35,11 +35,20 @@ test('a ✗ with no line fails, and so does a line whose check passes or is gone
   assert.deepEqual(keptProblems(one('span:A', 'missing', 'oracle-y'), []).length, 1); // a state run alone is judged alone
 });
 
+test('one line explains one ✗, not two under the same name', () => {
+  const twice = [{ id: 'oracle-x', results: [1, 2].map(() => ({ key: 'span:A', pass: false, why: 'box off by 0,0,12.3,0' })) }];
+  assert.match(keptProblems(twice, [line]).join(), /2 ✗ under one name/);
+});
+
 test('a reason holds for its own difference only: 1 pt of place, and nothing of a colour', () => {
   assert.equal(sameOff('box off by 0,0,12.3,0', 'box off by 0,0,13.1,0'), true);
   assert.equal(sameOff('box off by 0,0,12.3,0', 'box off by 0,0,14,0'), false);
   assert.equal(sameOff('box off by 0,0,12.3,0', 'box off by 0,0,12.3,0; color red ≠ blue'), false);
   assert.equal(sameOff('background-color rgba(1, 1, 1, 0.35) ≠ rgba(1, 1, 1, 0.04)', 'background-color rgba(1, 1, 1, 0.3) ≠ rgba(1, 1, 1, 0.04)'), false);
+  const both = 'box off by 0,0,12.3,0; background-color rgba(1, 1, 1, 0.35) ≠ rgba(1, 1, 1, 0.04)';
+  assert.equal(sameOff(both, both.replace('12.3', '13')), true); // room for the place
+  assert.equal(sameOff(both, both.replace('0.35', '0.3')), false); // and none for the colour beside it
+  assert.equal(sameOff('x off by -2.1; width off by 4.1', 'x off by -2.4; width off by 4.7'), true);
   assert.match(keptProblems(one('span:A', 'box off by 0,0,20,0'), [line]).join(), /another difference/);
   assert.equal(reason('oracle-x', { key: 'span:A', why: 'box off by 0,0,20,0' }, [line]), null);
   assert.equal(reason('oracle-x', { key: 'span:A', why: 'box off by 0,0,12.3,0' }, [line]), 'on purpose: a reason long enough to read');

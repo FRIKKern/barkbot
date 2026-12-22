@@ -5,7 +5,8 @@
 //   kind   'on purpose'     we could draw it as the real app does and do not: readable or honest before alike
 //          'our scene'      what the test shows differs (placeholder words, our own version), not how the app draws it
 //          'old recording'  the capture is older than the real app is now, or does not show enough to build from
-//   off    what the ✗ says; a place may differ by 1 pt (another machine's text), anything else is held word for word
+//   off    what the ✗ says; a place may differ by 1 pt (another machine's text), anything else is held word for word, also
+//          where one ✗ says both. One line explains one ✗ in each of its states, never two under one name
 //
 // The measure is Grok Bot 1.11.1 where it was recorded (grok-1.11.1.mjs). Settings, the account menu, Connect apps and
 // the picture viewer were not, so there it is 1.3.0; the six states that send something are 1.2.3's.
@@ -46,13 +47,17 @@ export const KINDS = ['on purpose', 'our scene', 'old recording'];
 /** What `Unscored` means, printed once: a capture that does not say what lies behind a box cannot say its colour. */
 export const UNSCORED = 'the capture does not say what lies behind these boxes, so what they look like cannot be compared; they are counted, neither passed nor failed';
 
-const place = /^(box|x|width) off by /;
-/** Whether a ✗ still says what its line says: a place within 1 pt on every number, anything else word for word. */
+const place = /^(box|x|width) off by [-\d.,]+$/, number = /-?\d+(?:\.\d+)?/g;
+/** Whether a ✗ still says what its line says, part by part ("a; b"): a place within 1 pt on every number, anything else word for word. */
 export function sameOff(want, got) {
-  if (want === got) return true;
-  if (typeof got !== 'string' || !place.test(want) || !place.test(got)) return false;
-  const number = /-?\d+(?:\.\d+)?/g, a = want.match(number), b = got.match(number) ?? [];
-  return want.replace(number, '#') === got.replace(number, '#') && a.every((v, i) => Math.abs(v - b[i]) <= 1);
+  if (typeof got !== 'string') return false;
+  const a = want.split('; '), b = got.split('; ');
+  return a.length === b.length && a.every((w, i) => {
+    if (w === b[i]) return true;
+    if (!place.test(w) || !place.test(b[i]) || w.replace(number, '#') !== b[i].replace(number, '#')) return false;
+    const n = b[i].match(number);
+    return w.match(number).every((v, k) => Math.abs(v - n[k]) <= 1);
+  });
 }
 const lineOf = (id, key, kept = KEPT) => kept.find((k) => k.check === key && k.states.some((s) => `oracle-${s}` === id));
 /** Why a state's ✗ stands, for its line in the log; null with no reason. */
@@ -62,6 +67,8 @@ export const reason = (id, c, kept = KEPT) => { const k = lineOf(id, c.key, kept
 export function keptProblems(states, kept = KEPT) {
   const out = [];
   for (const s of states) for (const c of s.results) {
+    const twins = c.pass ? 0 : s.results.filter((x) => !x.pass && x.key === c.key).length;
+    if (twins > 1) out.push(`${s.id} ${c.key}: ${twins} ✗ under one name, and one line cannot explain two`);
     const k = lineOf(s.id, c.key, kept);
     if (c.pass && k) out.push(`${s.id} ${c.key}: passes now, take its line out`);
     else if (!c.pass && !k) out.push(`${s.id} ${c.key}: ${c.why}: no reason for it`);
