@@ -69,6 +69,10 @@
 /* Prompt's placeholder: 54% reads 3.9:1 on rgb 240, so 64% (5.4:1). WCAG 1.4.3. */
 :root[data-theme='light'] .prompt:empty::before { color: var(--ink-64); }
 
+/* The square under a message's or a picture's button is all that shows what the pointer is on; at 4% it read 1.1:1 here,
+   where nothing is recorded of the real app. 11% reads 1.25:1 on the page and on a picture's pill. */
+:root[data-theme='light'] .msg-actions { --lit: rgb(17 17 17 / 0.11); }
+
 /* overlays.css: Create while it is off, as the dark theme's: a wash of the ink. */
 :root[data-theme='light'] .pill.primary:disabled { background: rgb(17 17 17 / 0.1); }
 
