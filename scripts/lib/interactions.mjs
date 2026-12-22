@@ -25,14 +25,22 @@ import { controls } from './controls.mjs';
 import { collect } from '../oracle/collect.mjs';
 import { built, judged, onto } from './versions.mjs';
 import { brightest, decode, differ, ground, line } from './pixels.mjs';
+import { SEEN_GAPS, readSeen, sameSeen, seenRows } from './interactions-seen.mjs';
 
 export const REST = 'oracle-turn-1040';
 // Ours: the same scene, with the line the second tile's chat preview reads in its capture (gate/scenes.ts).
 export const SCENE = 'oracle-hover-bot-tile-2';
+// A page of the app with no Shell on it (no such scene), where a live one is put.
+export const EMPTY = 'none';
 export const KNOWN = {
   'react bot message': 'left out on purpose: there is nowhere to save a reaction yet (N2)',
 };
+// ms from the page's own event (the click, the pointer's landing, the wheel) to what it brings: no sooner, no later.
+const OPENS = [0, 350], JUMP = [0, 600], HINT = (real) => [real.ms - real.within, real.ms + real.within + 220];
+const TOO_SLOW = 'too slow to judge';
 const SHOWN = '[role=tooltip], .preview';
+/** The whole list: this file's, and what only an eye had found (interactions-seen.mjs). */
+export const GAPS = { ...KNOWN, ...SEEN_GAPS };
 const LIGHTS = { Hide: 'aside.details .section-hide', 'Picture tile': '.transcript button[aria-label^="Open image"]', 'Panel edge': 'aside.details .details-edge' };
 // A 1.3.0 state with what 1.11.1 draws otherwise laid over it, as Gate A reads it (decision 0014).
 export const view = (file) => onto(judged(readState(file)), built());
@@ -176,7 +184,7 @@ export function recorded() {
   const css = readJSON('traces', '2026-11-09-rename.json').steps[0].before.css.transition;
   fade('Bot name', '2026-11-09-rename', fades(css.split(', ').map((t) => { const [property, s, easing = 'ease'] = t.split(' '); return { property, ms: parseFloat(s) * 1000, easing }; })));
   fade('Composer icon', typed, fades(anims(typed).filter((a) => a.type === 'CSSTransition' && ['opacity', 'transform'].includes(a.property) && a.ms === 200)));
-  return rows;
+  return [...rows, ...seenRows()];
 }
 
 /** In the page: an element's own transitions, as fades() takes them (none: []). */
@@ -203,21 +211,21 @@ const HOLDS = {
   lights: (real, ours) => !!ours && ['word', 'ground', 'line'].every((k) => !real[k] || pair(real[k], ours[k], real.within))
     && (!real.width || Math.abs(ours.width - real.width) <= 0.5) && (!real.buttons || (ours.away === 0 && placed(real.buttons, ours.buttons))),
   // No sooner than recorded; later only by the few frames a slow runner adds.
-  'tip after': (real, ours) => typeof ours === 'number' && ours >= real.ms - real.within && ours <= real.ms + real.within + 220,
+  'tip after': (real, ours) => timely(ours, HINT(real)) === 'in time',
   // Solid (a see-through ring is none), drawn all the way round, and the keyboard's own: none before it came.
   ring: (real, ours) => !!ours && !ours.before && close(real.colour, ours.colour, real.within) && (ours.colour[3] ?? 1) === 1 && Math.abs(ours.width - real.width) <= 0.5 && ours.drawn === 1,
   'message ring': (real, ours) => HOLDS.ring(real, ours),
   actions: (real, ours) => !!ours && ours.away === 0 && ours.centres.length === real.centres.length && ours.below.every((v) => Math.abs(v) <= 2) && real.centres.every((c, i) => Math.abs(c - ours.centres[i]) <= 2) && ours.sizes.every((v) => Math.abs(v - real.size) <= 1)
     && ours.lit.length === real.centres.length && ours.lit.every((l) => pair([real.lit.rest, real.lit.hover], l, real.within)),
   glyph: (real, ours) => pair(real.ink, ours, real.within),
-  jump: (real, ours) => !!ours && pair(real.ground, ours.ground, real.within) && Math.abs(ours.size - real.size) <= 1,
+  jump: (real, ours) => !!ours && timely(ours.came, JUMP) === 'in time' && pair(real.ground, ours.ground, real.within) && Math.abs(ours.size - real.size) <= 1,
   menu: (real, ours) => !!ours && JSON.stringify(ours.items) === JSON.stringify(real.items) && Math.abs(ours.width - real.width) <= 1 && ours.under === true,
 };
 /** Whether a row holds, given what ours showed. The rest (press, opens, upright, widens) say one word each. */
-export const holds = (row, ours) => (HOLDS[row.kind] ? HOLDS[row.kind](row.real, ours) : ours !== undefined && ours !== null && ours === row.real);
+export const holds = (row, ours) => (row.kind === 'seen' ? sameSeen(row.real, ours, row.within) : HOLDS[row.kind] ? HOLDS[row.kind](row.real, ours) : ours !== undefined && ours !== null && ours === row.real);
 
 /** The verdict on the whole table: what is red, and why. `known` names the gaps that are allowed today. */
-export function judge(rows, ours, known = KNOWN) {
+export function judge(rows, ours, known = GAPS) {
   if (!rows.length) return ['the table is empty: nothing recorded was compared'];
   const out = [];
   for (const r of rows) {
@@ -231,23 +239,28 @@ export function judge(rows, ours, known = KNOWN) {
   return out;
 }
 
-/** The open scene's Shell again, with a live conversation of two made-up messages in it: a message's actions are drawn
+/** The open scene's Shell again, with a live conversation in it, the test conversation's: a message's actions are drawn
  *  on the live page only, never in a gate scene. (The dev server's own React, by the address the app's module has.) */
-export async function liveMessages({ ev, wait }) {
-  await ev(async () => {
+export async function liveMessages({ ev, wait }, lines = 16) {
+  await ev(async (lines) => {
     const [src, { Shell }, { Transcript }, { oracle }] = [await (await fetch('/src/gate/behaviour.tsx')).text(), await import('/src/components/Shell.tsx'), await import('/src/components/Transcript.tsx'), await import('/src/gate/scenes/oracle.ts')];
     const dep = async (name) => { const m = await import(new RegExp(`"([^"]*/${name}\\.js[^"]*)"`).exec(src)[1]); return m.default ?? m; };
     const { jsxDEV } = await dep('react_jsx-dev-runtime'), { createRoot } = await dep('react-dom_client');
     const at = '2026-12-22T04:00:00.000Z';
-    const before = Array.from({ length: 16 }, (_, i) => ({ key: `b${i}`, role: i % 2 ? 'assistant' : 'user', text: `Line ${i + 1}`, at }));
-    const bubbles = [...before, { key: 'm1', role: 'user', text: 'Name the colour of each square in one line.', images: ['a', 'b'], at }, { key: 'm2', role: 'assistant', text: 'Red, green, blue, yellow, purple.', at }];
+    // The test conversation in the oracle's pictures, word for word, under `lines` more to scroll through.
+    const b = (key, role, text, more) => ({ key, role, text, at, ...more });
+    const bubbles = [...Array.from({ length: lines }, (_, i) => b(`b${i}`, i % 2 ? 'assistant' : 'user', `Line ${i + 1}`)),
+      b('m1', 'user', 'What does this file say?', { files: [{ name: 'oracle-note.txt', size: '25B' }] }), b('m2', 'assistant', 'Opening it now.'), b('m3', 'assistant', 'It says "hi from the oracle check".'),
+      b('m4', 'user', 'Name the colour of each square in one line.', { images: ['a', 'b', 'c', 'd', 'e'] }), b('m5', 'assistant', 'Red, green, blue, yellow, purple.'),
+      b('m6', 'user', 'Before you answer, ask me one multiple-choice question: which tree do I prefer, maple, cedar or birch? Wait for my choice.'),
+      b('m7', 'assistant', '', { answered: { question: 'Which tree do you prefer?', letter: 'B', label: 'Cedar' } }), b('m8', 'assistant', 'Cedar it is, a classic for good reason!')];
     // A picture in the red of the recording's first tile.
     const c = Object.assign(document.createElement('canvas'), { width: 64, height: 64 }), g = c.getContext('2d');
     g.fillStyle = 'rgb(220 30 30)'; g.fillRect(0, 0, 64, 64);
     const red = c.toDataURL('image/png');
     document.body.innerHTML = '<div id="live"></div>';
-    createRoot(document.getElementById('live')).render(jsxDEV(Shell, { scene: oracle, transcript: jsxDEV(Transcript, { bot: 'Oracle', startedAt: null, bubbles, picture: () => red, working: null, error: null, of: { botId: 'Oracle', hostId: 'host' }, place: 'live' }) }));
-  });
+    createRoot(document.getElementById('live')).render(jsxDEV(Shell, { scene: { ...oracle, previews: { Oracle: 'Cedar it is, a classic for good reason!' } }, transcript: jsxDEV(Transcript, { bot: 'Oracle', startedAt: null, bubbles, picture: () => red, working: null, error: null, of: { botId: 'Oracle', hostId: 'host' }, place: 'live' }) }));
+  }, lines);
   // Both bubbles and the pictures on screen, not a fixed time.
   const there = () => ev(() => document.querySelectorAll('.bubble[data-role]').length >= 2 && [...document.querySelectorAll('.transcript img')].length > 0 && [...document.querySelectorAll('.transcript img')].every((x) => x.complete && x.naturalWidth > 0));
   for (let n = 0; !(await there()); n++) { if (n === 150) throw new Error('the live messages did not come up in 15 s'); await wait(100); }
@@ -274,10 +287,67 @@ export function drawnRing(img, colour, scale) {
   return Math.round((seen.size / 12) * 100) / 100;
 }
 
-/** What a watched opening says: 'no motion' only when it was seen from its first frame (within 100 ms of the element's
- *  coming) and through several, all alike, with no motion started. */
-export const opening = ({ looks, moves, late, frames }) => (moves.length || looks.length > 1 ? { looks: looks.length, moves: [...new Set(moves)] }
-  : !looks.length || late === null || late > 100 || frames < 3 ? 'not seen' : 'no motion');
+/** Whether what `watch` saw came between `min` and `max`. `seen`: when it was first there; `not`: when it was last looked
+ *  for in vain; `exact`: seen in the very change that brought it. When a slow frame hides which side of a limit it
+ *  came on, that is 'too slow to judge': never a pass. */
+export function timely(w, [min, max]) {
+  if (typeof w?.seen !== 'number') return 'never';
+  if (w.seen < min || w.not > max) return 'off';
+  return w.seen <= max && (w.exact ? w.seen : w.not) >= min ? 'in time' : TOO_SLOW;
+}
+
+/** What a watched opening says: 'no motion' only when it came in time after the press, looked the same from its first
+ *  moment on, started no motion and stood still. */
+export function opening(w) {
+  if (!w || w.early || w.seen === null) return 'not seen';
+  if (w.moves.length || w.looks.length > 1) return { looks: w.looks.length, moves: [...new Set(w.moves)] };
+  const time = timely(w, OPENS);
+  return time === 'off' ? `opened ${Math.round(w.seen)} ms after the press` : time !== 'in time' ? time : w.still ? 'no motion' : 'not seen';
+}
+
+/** In the page: watches for `query` to come after one of `events`, by the page's own clock from that event, so a slow
+ *  call to the browser costs nothing and a slow app is still caught. It looks at every change to the page and at every
+ *  frame. With `rest` it goes on until what came has stood still for 300 ms and 3 frames, noting every look and motion
+ *  on the way (gone again is a look, too). window.__watch.over says it is done; window.__unwatch() stops it. */
+export function watch([query, events, rest]) {
+  window.__unwatch?.();
+  const w = window.__watch = { at: null, not: 0, seen: null, exact: false, early: false, looks: [], moves: [], still: false, over: false };
+  const t0 = performance.now(), stop = new AbortController(), on = { capture: true, signal: stop.signal }, animate = Element.prototype.animate;
+  const endless = (a) => a.effect?.getTiming().iterations === Infinity;
+  let since = 0, frames = 0;
+  const note = (look, now) => { if (w.looks.at(-1) !== look) { w.looks.push(look); since = now; frames = 0; } };
+  const look = (exact) => {
+    const now = performance.now(), el = [...document.querySelectorAll(query)].find((e) => rest || e.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+    if (w.at === null) { w.early ||= rest && !!el; return; }
+    if (!el) { if (w.seen === null) w.not = now - w.at; else if (rest) note('gone', now); return; }
+    if (w.seen === null) { w.seen = now - w.at; w.exact = exact; }
+    if (!rest) return;
+    const b = el.getBoundingClientRect(), cs = getComputedStyle(el);
+    note([b.x, b.y, b.width, b.height, cs.opacity, cs.transform, cs.filter].join(' '), now);
+    for (const a of el.closest('.overlay').getAnimations({ subtree: true })) if (!endless(a)) { w.moves.push(a.transitionProperty ?? a.animationName ?? 'animate'); since = now; frames = 0; }
+  };
+  const changes = new MutationObserver(() => look(true));
+  window.__unwatch = () => { w.over = true; stop.abort(); changes.disconnect(); if (rest) Element.prototype.animate = animate; window.__unwatch = null; };
+  for (const e of events) document.addEventListener(e, () => { if (w.seen === null) { w.at = performance.now(); w.not = 0; } }, { ...on, once: true });
+  if (rest) {
+    // Motion that is over before the first frame of a slow Mac: a style's own is heard, a script's is caught as it starts.
+    const heard = (e) => { if (e.target.closest?.('.overlay') && !(e.animationName && e.target.getAnimations().some((a) => a.animationName === e.animationName && endless(a)))) w.moves.push(e.propertyName || e.animationName); };
+    for (const e of ['transitionrun', 'animationstart']) document.addEventListener(e, heard, on);
+    Element.prototype.animate = function (...args) { const a = animate.apply(this, args); if (this.closest('.overlay') && !endless(a)) w.moves.push('animate'); return a; };
+  }
+  look(false);
+  changes.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
+  const step = () => {
+    if (w.over) return;
+    look(false); frames++;
+    const now = performance.now();
+    w.still = rest && w.seen !== null && w.looks.at(-1) !== 'gone' && frames >= 3 && now - since >= 300;
+    // 10 s for the event to reach the page, then 3 for what it brings.
+    if (w.still || (!rest && w.seen !== null) || (w.at === null ? now - t0 >= 10000 : now - w.at >= 3000)) window.__unwatch();
+    else requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
 
 /** Drives every recorded interaction on the open oracle scene and reads ours: id -> what holds() takes. */
 export async function drive(rows, { page, ev, wait }) {
@@ -290,6 +360,17 @@ export async function drive(rows, { page, ev, wait }) {
     const end = performance.now() + 2000;
     do { await frame(); await frame(); } while (performance.now() < end && document.getAnimations().some((a) => a instanceof CSSTransition && a.playState === 'running'));
   });
+  // Until `f` gives something, at most `ms`; what it gave last.
+  const until = async (f, ms) => { for (const end = performance.now() + ms; ;) { const v = await f(); if (v || performance.now() >= end) return v; await wait(50); } };
+  // What `act` brings to the page (watch), measured again when the page was too slow to tell, three times at most.
+  const timed = async (what, act, limits, undo) => {
+    for (let n = 1; ; n++) {
+      let w;
+      try { await ev(watch, what); await act(); w = await until(() => ev(() => (window.__watch.over ? window.__watch : null)), 15000); } finally { await ev(() => window.__unwatch?.()); }
+      if (n === 3 || timely(w, limits) !== TOO_SLOW) return w;
+      await undo();
+    }
+  };
   const read = () => ev(collect);
   // Where the captures parked the pointer, 8 from the corner. Inside the page: headless Chrome's page is lower than its
   // window, and with the pointer outside it Suggested's Hide is not shown at all.
@@ -323,24 +404,11 @@ export async function drive(rows, { page, ev, wait }) {
     return window.__turned.length;
   }, at);
   const upright = () => ev(() => window.__turned.every((e) => e.isConnected && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && window.__tilt(e) <= 0.02));
-  // When a hint is first seen, in ms from the pointer's landing, by the page's own clock.
-  const timeTip = () => ev((q) => {
-    const t = window.__tip = { at: null, ms: null };
-    document.addEventListener('mouseover', () => {
-      t.at = performance.now();
-      const step = () => {
-        const since = performance.now() - t.at;
-        if ([...document.querySelectorAll(q)].some((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }))) t.ms = Math.round(since);
-        else if (since < 2000) requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
-    }, { capture: true, once: true });
-  }, SHOWN);
   // Until the hint is seen, or, where the oracle shows none, long enough that one coming as late as its others would be.
   const hintBy = async (ms) => {
     for (let n = 0; ; n++) {
-      const t = (await ev(() => ({ ms: window.__tip.ms, since: window.__tip.at === null ? 0 : performance.now() - window.__tip.at }))) ?? { ms: null, since: 0 };
-      if (t.ms !== null || t.since >= ms || n >= 60) return t.ms;
+      const t = (await ev(() => ({ seen: window.__watch.seen, since: window.__watch.at === null ? 0 : performance.now() - window.__watch.at }))) ?? { seen: null, since: 0 };
+      if (t.seen !== null || t.since >= ms || n >= 60) return t.seen;
       await wait(50);
     }
   };
@@ -350,10 +418,14 @@ export async function drive(rows, { page, ev, wait }) {
     const of = (kind) => mine.find((r) => r.kind === kind);
     const at = middle(e), before = of('upright') ? await tilted(at) : 0;
     const under = of('ground') && ground(await shot(e.box));
-    await timeTip();
+    if (of('tip after')) {
+      ours.set(of('tip after').id, await timed([SHOWN, ['mouseover'], false], () => mouse('mouseMoved', ...at), HINT(of('tip after').real), away));
+      await away();
+    }
+    await ev(watch, [SHOWN, ['mouseover'], false]);
     await mouse('mouseMoved', ...at);
     await settled();
-    const seen = await hintBy(of('tip')?.real || of('tip after') ? 1500 : 700);
+    const seen = await hintBy(of('tip')?.real ? 1500 : 700);
     await settled();
     const now = await read(), c = change(rest, now, control, nth);
     if (of('hover')) ours.set(of('hover').id, c);
@@ -363,7 +435,6 @@ export async function drive(rows, { page, ev, wait }) {
     const lit = of('ground') && ground(await shot(find(now, control, nth)?.box ?? e.box));
     if (of('ground')) ours.set(of('ground').id, { rest: under, hover: lit });
     if (of('glyph')) ours.set(of('glyph').id, [[rest, under], [now, lit]].map(([state, on]) => over(iconInk(state, control, nth), on)));
-    if (of('tip after')) ours.set(of('tip after').id, seen);
     if (of('upright')) ours.set(of('upright').id, before > 0 && (await upright()));
     if (of('press')) {
       // By style and box, and by the picture: a scale, a filter, a shift or a shadow is drawn, whatever moves it.
@@ -420,39 +491,13 @@ export async function drive(rows, { page, ev, wait }) {
     if (hit) ours.set(hit[0].id, on.ring && { ...on.ring, before: worn.some((b) => near(b, on.box)), drawn: drawnRing(await shot(on.box, 5), hit[0].real.colour, scale) });
   }
   await ev(() => document.activeElement?.blur());
-  // What opens, frame by frame: any animation in it, or a first frame that is not the last. Started motion is heard as
-  // events too, so a stalled frame cannot hide it; and an opening not watched from its start says so, never "no motion".
+  // What opens, watched from the page's own press until it has stood still.
+  const shut = async () => { await key('Escape', 27); await until(() => ev(() => !document.querySelector('.overlay')), 5000); await settled(); await ev(() => document.activeElement?.blur()); await away(); };
   for (const r of rows.filter((x) => x.kind === 'opens')) {
     const e = find(rest, r.control, r.nth);
     if (!e) continue;
-    await ev(() => {
-      const w = window.__opens = { looks: [], moves: [], late: null, frames: 0 };
-      const loops = (e) => e.animationName && e.target.getAnimations().some((a) => a.animationName === e.animationName && a.effect.getTiming().iterations === Infinity);
-      const heard = (e) => { if (e.target.closest?.('.overlay') && !loops(e)) w.moves.push(e.propertyName || e.animationName); };
-      for (const t of ['transitionrun', 'animationstart']) document.addEventListener(t, heard, true);
-      let born = null;
-      const birth = new MutationObserver(() => { if (born === null && document.querySelector('.overlay')) born = performance.now(); });
-      birth.observe(document.body, { childList: true, subtree: true });
-      setTimeout(() => { birth.disconnect(); for (const t of ['transitionrun', 'animationstart']) document.removeEventListener(t, heard, true); }, 380);
-      document.addEventListener('click', () => {
-        const t0 = performance.now();
-        const step = () => {
-          const el = document.querySelector('.overlay [role=dialog], .overlay [role=menu], .overlay [role=listbox]');
-          if (el) {
-            w.late ??= born === null ? null : performance.now() - born; w.frames++;
-            const b = el.getBoundingClientRect(), v = [b.x, b.y, b.width, b.height, getComputedStyle(el).opacity, getComputedStyle(el).transform, getComputedStyle(el).filter].join(' ');
-            if (w.looks.at(-1) !== v) w.looks.push(v);
-            for (const a of el.closest('.overlay').getAnimations({ subtree: true })) if (a.effect.getTiming().iterations !== Infinity) w.moves.push(a.transitionProperty ?? a.animationName);
-          }
-          if (performance.now() - t0 < 350) requestAnimationFrame(step);
-        };
-        requestAnimationFrame(step);
-      }, { capture: true, once: true });
-    });
-    await click(...middle(e)); await wait(450);
-    const w = await ev(() => window.__opens);
-    ours.set(r.id, opening(w));
-    await key('Escape', 27); await settled(); await ev(() => document.activeElement?.blur()); await away();
+    ours.set(r.id, opening(await timed(['.overlay [role=dialog], .overlay [role=menu], .overlay [role=listbox]', ['pointerdown', 'click'], true], () => click(...middle(e)), OPENS, shut)));
+    await shut();
   }
   for (const r of rows.filter((x) => x.kind === 'focus')) {
     const e = find(rest, r.control, r.nth);
@@ -559,22 +604,28 @@ export async function drive(rows, { page, ev, wait }) {
     await ev(() => document.activeElement?.blur());
     // Scrolled up, the button that goes back down.
     for (const r of live.filter((x) => x.kind === 'jump')) {
-      await mouse('mouseMoved', 400, 300);
-      await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 400, y: 300, deltaX: 0, deltaY: -600 }); await wait(400);
-      await away();
+      const wheel = async (deltaY) => { await mouse('mouseMoved', 400, 300); await mouse('mouseWheel', 400, 300, { deltaX: 0, deltaY }); };
       const place = () => ev(() => { const b = document.querySelector('.jump-latest')?.getBoundingClientRect(); return b ? [b.x, b.y, b.width, b.height] : null; });
+      const came = await timed(['.jump-latest', ['wheel'], false], () => wheel(-600), JUMP, async () => { await wheel(5000); await until(async () => !(await place()), 5000); });
+      // The wheel scrolls in its own time: until nothing has moved for three frames.
+      await ev(async () => {
+        const top = () => [...document.querySelectorAll('*')].reduce((n, e) => n + e.scrollTop, 0), end = performance.now() + 3000;
+        for (let was = top(), n = 0; n < 3 && performance.now() < end;) { await new Promise((ok) => requestAnimationFrame(ok)); const now = top(); n = now === was ? n + 1 : 0; was = now; }
+      });
+      await away();
       const box = await place();
       if (!box) continue;
       const was = ground(await shot(box));
       await mouse('mouseMoved', box[0] + box[2] / 2, box[1] + box[3] / 2); await wait(200); await settled();
-      ours.set(r.id, { ground: [was, ground(await shot(box))], size: Math.round(box[2]) });
+      ours.set(r.id, { came, ground: [was, ground(await shot(box))], size: Math.round(box[2]) });
     }
   }
+  await ev(() => window.__unwatch?.());
   await away(); // and nothing under the pointer for the rule after this one
   return ours;
 }
 
-export async function interactions({ check, precondition, ev, open, base, wait, until, windowFocus, page }) {
+export async function interactions({ check, precondition, ev, open, base, wait, until, windowFocus, page, leave }) {
   const rows = recorded();
   const motion = (value) => page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
   await motion('no-preference'); // the recordings are the motion with none asked for (panel-curve.mjs)
@@ -584,10 +635,14 @@ export async function interactions({ check, precondition, ev, open, base, wait, 
     const up = await ev(() => ({ size: [innerWidth, innerHeight], newBot: !!document.querySelector('.rail button[aria-label="New Bot"]'), panel: document.querySelector('.app')?.dataset.panel }));
     precondition('the oracle scene is up at 1040x760 with the panel open', up.size[0] === 1040 && up.newBot && up.panel === 'open', up);
     const ours = await drive(rows, { page, ev, wait });
+    // Not open(): it waits for the app's own page, and this one has none.
+    await leave(() => page.send('Page.navigate', { url: `${base}/gate/${EMPTY}` }));
+    await until(() => ev((at) => location.pathname === at && document.readyState === 'complete' && document.fonts.status === 'loaded', `/gate/${EMPTY}`), 30000, 'a page with no Shell');
+    for (const [id, v] of await readSeen({ page, ev, wait }, liveMessages)) ours.set(id, v);
     const red = judge(rows, ours);
-    const gaps = Object.keys(KNOWN).length;
+    const gaps = Object.keys(GAPS).length;
     // The list, with both sides, in every log: a gap is read, not taken on trust.
-    for (const r of rows) if (Object.hasOwn(KNOWN, r.id)) console.log(`  · gap ${r.id}: ${KNOWN[r.id]}; oracle ${JSON.stringify(r.real)}, ours ${JSON.stringify(ours.get(r.id) ?? null)}`);
+    for (const r of rows) if (Object.hasOwn(GAPS, r.id)) console.log(`  · gap ${r.id}: ${GAPS[r.id]}; oracle ${JSON.stringify(r.real)}, ours ${JSON.stringify(ours.get(r.id) ?? null)}`);
     // Each red line carries both sides, so the log says what to change.
     const sides = Object.fromEntries(rows.filter((r) => red.some((x) => x.startsWith(`${r.id}:`))).map((r) => [r.id, { oracle: r.real, ours: ours.get(r.id) ?? null }]));
     check(`Under the pointer, held down, by keyboard and as it opens, every control with a recording is as the oracle's (${rows.length} recorded, ${gaps} listed as gaps); a listed gap that matches again is taken off the list`, red.length === 0, { red, sides });

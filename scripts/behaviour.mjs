@@ -1146,7 +1146,7 @@ if (want('panel-curve')) await retry(() => panelCurve({ check, precondition, ev,
 
 // ── Under the pointer, held down, by keyboard and as it opens: the recorded real app (lib/interactions.mjs) ──
 console.log('Behaviour · hover, press, focus and opening, held to what is recorded of the oracle');
-if (want('interactions')) await retry(() => interactions({ check, precondition, ev, open, base, wait, until, windowFocus, page }));
+if (want('interactions')) await retry(() => interactions({ check, precondition, ev, open, base, wait, until, windowFocus, page, leave }));
 
 // ── With reduced motion asked for, the panel opens and closes at once (details.css's reduce block) ──
 console.log('Behaviour · with reduced motion the details panel opens and closes at once');

@@ -67,5 +67,25 @@
  "opensWithNoMotion": [{ "control": "Composer actions" }, { "control": "New Bot" }, { "control": "Edit Bot avatar" }, { "control": "Voice" }],
  "pillWidensWhenPanelClosed": true,
  "panelSlidesMs": 300,
+ "seen": [
+  { "what": "conversation at its end, panel closed and open", "value": [0, 0] },
+  { "what": "line beside the bot list", "value": [28, 1], "within": [1, 0] },
+  { "what": "preview card edge", "value": 53 },
+  { "what": "preview card shadow", "value": 11, "within": 2 },
+  { "what": "name pill edge", "value": 42 },
+  { "what": "name pill shadow", "value": 13, "within": 2 },
+  { "what": "bot upright in the list", "value": [29, 29] },
+  { "what": "eyes behind the pencil", "value": 18 },
+  { "what": "microphone foot", "value": 2 },
+  { "what": "Reply on your own message", "value": [168, 171] },
+  { "what": "message box edge under the pointer", "value": 78 },
+  { "what": "message box shadow", "value": 13 },
+  { "what": "Jump to latest above the message box", "value": 8, "within": 0.5 },
+  { "what": "Jump to latest edge", "value": 68 },
+  { "what": "picture of the bot's computer, two corners", "value": [87, 59], "within": 3 },
+  { "what": "where the messages and the message box stand", "value": [72, 112, 163, 324, 376, 428, 501, 610, 700], "within": 0 },
+  { "what": "chosen voice edge", "value": 68, "ours": 122, "why": "3.85:1 against its ground; 68 is 1.7:1, too little to see what is chosen" },
+  { "what": "grey words in the message box", "value": 112, "ours": 147, "why": "readable at 4.5:1; 112 is not" }
+ ],
  "notRecorded": ["the pointer's shape", "exact curves", "the account menu, Settings and Connect apps (1.3.0 stands)", "the send button and anything while the bot answers"]
 }
