@@ -2,6 +2,8 @@
 // switch's on and off, the picked swatch's ring, the picked shape's wash and the picked voice card's
 // wash all vanish. A @media (forced-colors: active) block (settings.css, overlays.css, voice.css)
 // gives the switch a rule and a text-colour knob, and outlines the picked swatch, shape and voice.
+// A Black bot's knob, and the light theme's, take the text colour as every knob does, or they are lost on the track; and
+// a Black shape's eyes are not its own colour.
 // Control: with no forced colours the switch has no border and the picks no outline, as captured.
 // The composer (composer.css) keeps a border on its round buttons and a waiting file card.
 // The picture viewer (viewer.css) outlines its shown thumb and keeps a border on its round buttons.
@@ -45,6 +47,23 @@ export async function forcedColors({ check, precondition, ev, open, base, until,
     check('forced colours: an on and an off switch each have a visible border and a visible knob, and their knobs sit apart',
       sw.on.border >= 1 && sw.on.style !== 'none' && sw.off.border >= 1 && sw.off.style !== 'none' && seen(sw.on.knob) && seen(sw.off.knob) && Math.abs(sw.on.knobX - sw.off.knobX) >= 8, sw);
 
+    // The same for a Black bot (index.tsx: the overlay carries its colour) and in the light theme, whose rules weigh more.
+    const knobs = {};
+    for (const [name, black, theme] of [['black', true, 'dark'], ['light', false, 'light'], ['blackLight', true, 'light']]) {
+      knobs[name] = await ev(([black, theme]) => {
+        const o = document.querySelector('.overlay'), was = document.documentElement.getAttribute('data-theme');
+        if (black) { o.dataset.accent = 'Black'; o.style.setProperty('--accent', 'var(--black)'); }
+        document.documentElement.setAttribute('data-theme', theme);
+        const probe = document.createElement('span'); probe.style.cssText = 'forced-color-adjust: none; color: CanvasText; background-color: Canvas'; document.body.append(probe);
+        const of = (checked) => getComputedStyle(document.querySelector(`.set-switch[aria-checked='${checked}'] > span`)).backgroundColor;
+        const out = { on: of('true'), off: of('false'), text: getComputedStyle(probe).color, ground: getComputedStyle(probe).backgroundColor };
+        probe.remove(); delete o.dataset.accent; o.style.removeProperty('--accent');
+        if (was === null) document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', was);
+        return out;
+      }, [black, theme]);
+    }
+    check('forced colours: a Black bot\'s knobs, and the light theme\'s, are the text colour, never the ground\'s', Object.values(knobs).every((k) => k.text !== k.ground && k.on === k.text && k.off === k.text), knobs);
+
     await forced(false);
     await open(`${base}/gate/oracle-new-bot-dialog`);
     await until(async () => !!(await outline(PICKS.swatch)) && !!(await outline(PICKS.shape)), 15000, 'Create new Bot').catch(() => {});
@@ -56,6 +75,20 @@ export async function forcedColors({ check, precondition, ev, open, base, until,
     const after = { swatch: await outline(PICKS.swatch), shape: await outline(PICKS.shape), other: await outline(".swatch[aria-pressed='false']") };
     check('forced colours: the picked swatch and shape are outlined, an unpicked swatch is not',
       after.swatch?.forced && shown(after.swatch) && shown(after.shape) && !!after.other && !shown(after.other), after);
+    // Body and eyes, in the colour the dialog opens with, in Red and in Black; the body is the picked colour's own.
+    const faces = () => ev(() => Object.fromEntries(['.new-bot-preview svg.shape', '.shape-btn svg.shape'].map((q) => { const s = document.querySelector(q); return [q, { body: getComputedStyle(s.querySelector('path')).fill, eyes: getComputedStyle(s.querySelector('.eyes')).fill }]; })));
+    const lum = (c) => { const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const ratio = (a, b) => { const [x, y] = [lum(a) + 0.05, lum(b) + 0.05]; return Math.max(x, y) / Math.min(x, y); };
+    const drawn = {};
+    for (const colour of [null, 'Red', 'Black']) for (const theme of ['dark', 'light']) { // the opening colour first, in both, before any press
+      await ev(([t, c]) => { document.documentElement.setAttribute('data-theme', t); if (c) document.querySelector(`.dialog.new-bot [aria-label="${c} character color"]`).click(); }, [theme, colour ?? 'Blue']);
+      await wait(150);
+      drawn[`${theme} ${colour ?? 'Blue, as it opens'}`] = await faces();
+    }
+    await ev(() => document.documentElement.removeAttribute('data-theme'));
+    const own = { Blue: 'rgb(24, 132, 252)', Red: 'rgb(252, 44, 62)' };
+    check('forced colours: a shape keeps its colour in the large preview as in the grid, and its eyes stand out from it, 3:1 or more, in both themes',
+      Object.entries(drawn).every(([k, f]) => { const [a, b] = Object.values(f), c = own[k.split(' ')[1].replace(',', '')]; return a.body === b.body && (!c || a.body === c) && [a, b].every((x) => ratio(x.body, x.eyes) >= 3); }), drawn);
 
     await forced(false);
     await open(`${base}/gate/oracle-voice-picker`);
@@ -145,6 +178,16 @@ export async function forcedColors({ check, precondition, ev, open, base, until,
     await wait(150);
     const t1 = await talk();
     precondition('forced colours are emulated on the transcript', t1.forced, t1);
+    // The faces that stand on the page: the Labrador's ink is the system's text colour, the account's person is not its disc's.
+    const stand = {};
+    for (const theme of ['dark', 'light']) stand[theme] = await ev((t) => {
+      const was = document.documentElement.getAttribute('data-theme'); document.documentElement.setAttribute('data-theme', t);
+      const probe = document.createElement('span'); probe.style.cssText = 'forced-color-adjust: none; color: CanvasText'; document.body.append(probe);
+      const me = document.querySelector('.rail-me .me'), out = { text: getComputedStyle(probe).color, dog: getComputedStyle(document.querySelector('.rail-main .mark > :last-child')).fill, disc: getComputedStyle(me).backgroundColor, head: getComputedStyle(me, '::before').backgroundColor };
+      probe.remove(); if (was === null) document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', was);
+      return out;
+    }, theme);
+    check('forced colours: the Labrador\'s eyes are the text colour, and the account\'s person stands out from its disc, in both themes', Object.values(stand).every((s) => s.dog === s.text && s.head !== s.disc), stand);
     check("forced colours: a reply bubble and yours have a visible border of different colours, and a working line's label a non-transparent colour",
       edged(t1.bot) && edged(t1.you) && t1.bot.color !== t1.you.color && seen(t1.label), t1);
   } finally {

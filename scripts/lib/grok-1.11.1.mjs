@@ -10,9 +10,11 @@
 // `was` must be what the capture says, `states` must be every state where the case is scored, and a
 // difference that is none, or that the app already shows while it is listed as not built, fails.
 //
-//   edits    [case, was, now, more]   the case's box then and now; more: { states, text, look, into } (into: the dialog it is in now)
+//   edits    [case, was, now, more]   the case's box then and now; more: { states, text, look, ours, into } (into: the dialog it is in now;
+//                                     ours: why this look is ours on purpose and not 1.11.1's)
 //   gone     [case, was, states]      1.11.1 does not draw it
 //   inside   { of, by, grow, states } everything in the pop-up whose box is `of` moves by `by`
+//   added    [what, box, states, case] 1.11.1 draws it and 1.3.0 does not; ours must have it at that place: a word by its case, else a painted box
 //   whole    { role, row, names, seen }  a list read whole from our page, also where it is scrolled out of sight: every
 //            name, in order, and no other; `seen` says for each state which row must be in sight
 //   probes   what Gate A had no case for: { name, kind, area, was, now }, read by place, since the names
@@ -25,6 +27,24 @@ const CARDS = [...at1040, ...wide];                                    // the pa
 const PANEL = [...CARDS, 'library'];                                   // the panel, either tab
 const RAIL = [...PANEL, ...sent, 'main-720', 'main-790', 'panel-closed'];   // the rail
 const LANGUAGE = ['language-picker'], VOICE = ['voice-picker'];
+
+// New Bot on 1.11.1, from film-newbot: one frame in 0.48 of the window's size, so ±2; what sits in a row is set evenly.
+// The size of a control that is not seen (a shape's square, the width a word stands in) is ours; its middle is the picture's.
+const NEW_BOT = ['new-bot-dialog'], EDITOR = ['edit-avatar'];
+const SHAPES = ['blob', 'cloud', 'square', 'sparkle', 'clover', 'heart', 'flower', 'teardrop', 'tablet', 'wedge', 'house', 'star', 'hex'];
+const COLOURS = ['Black', 'Brown', 'Red', 'Orange', 'Yellow', 'Green', 'Cyan', 'Blue', 'Violet', 'Magenta', 'Gray'];
+// 1.3.0's rows: 5, 5, 3 shapes of 48, 6 and 5 dots of 32, 8 apart, from the group's own corner.
+const shapeWas = (i, x, y) => [x + 56 * (i % 5) + (i > 9 ? 56 : 0), y + 56 * Math.floor(i / 5), 48, 48];
+const dotWas = (i, x, y) => [x + 40 * (i % 6) + (i > 5 ? 20 : 0), y + 40 * Math.floor(i / 6), 32, 32];
+// 1.11.1's: a clear yellow is the sixth, so Green and the rest move one on. The gate knows a dot by its name, and Yellow is now that one.
+const later = (i) => i + (i > 3 ? 1 : 0);
+const shapeNow = (i) => [330.5 + 55.17 * (i % 7) + (i > 6 ? 27.58 : 0), 401 + 56 * Math.floor(i / 7), 48, 48];
+const dotNow = (i) => [331.5 + 31.42 * later(i), 530, 31.4, 32];
+// A control's own case, and the box it draws: a shape's picture round its middle, a dot 24 across in it.
+// Create before there is a name: 1.11.1's word is faint too, how faint the film is too coarse to say.
+const FAINT = { look: { color: 'rgba(245, 245, 245, 0.54)' }, ours: '1.3.0\'s 30% reads under 3:1; ours reads 4.7:1 (parity N5)' };
+const inIt = (b, w) => [b[0] + (b[2] - w) / 2, b[1] + (b[3] - w) / 2, w, w];
+const both = (name, inner, w, was, now, states) => [[`control:${name}`, was, now, { states }], [`box:control:${name} › ${inner}#1`, inIt(was, w), inIt(now, w), { states }]];
 const NO_PICKER = CARDS.filter((s) => ![...LANGUAGE, ...VOICE].includes(s));
 const PICKERS = ['voice-picker', 'voice-picker-start', 'voice-picker-end'];
 const LISTS = ['language-picker', 'language-picker-end'];
@@ -37,6 +57,39 @@ const VOICES = ['Altair', 'Ara', 'Atlas', 'Aurora', 'Carina', 'Castor', 'Celeste
 const VOICE_DIALOG = { label: 'Voice', box: [716.5, 51, 300, 425.5] };
 
 export const DIFFERENCES = [
+  {
+    id: 'new-bot', item: 'N5', built: true, picture: 'film-newbot', date: DATE,
+    says: 'one flat card, 579 tall: title at the left, 5, 5 and 3 shapes, 6 and 5 dots, small buttons at the right under a line',
+    shows: '524 tall on the page\'s own ground: title in the middle, labels Name and Avatar, a card with 7 and 6 shapes, a line and 12 dots, two buttons that share the width, no line over them',
+    edits: [
+      ['control:Close dialog', [697.5, 101, 32, 32], [690, 135, 32, 32], { states: NEW_BOT }],
+      ['h2:Create new Bot', [316.5, 107, 101.3, 22], [316.5, 140, 407, 22], { states: NEW_BOT, look: { 'font-size': '17px' } }],
+      ['box:page › svg#1', [446.4, 135.9, 147.2, 147.2], [455.6, 183.6, 128.8, 128.8], { states: NEW_BOT }],
+      ['control:Bot name#2', [316.5, 273.5, 407, 35], [316.5, 315, 407, 38], { states: NEW_BOT, look: { 'background-color': 'rgb(31, 31, 31)', 'border-radius': '12px' } }],
+      ...SHAPES.flatMap((s, i) => both(`${s} character shape`, 'svg', 55.2, shapeWas(i, 384, 330.5), shapeNow(i), NEW_BOT)),
+      ...COLOURS.flatMap((c, i) => both(`${c} character color`, 'span', 24, dotWas(i, 404, 516.5), dotNow(i), NEW_BOT)),
+      ['control:Cancel', [580.9, 625, 70.2, 32], [316.5, 594, 199.5, 32], { states: NEW_BOT }],
+      ['span:Cancel', [592.9, 631, 46.2, 20], [393.2, 600, 46.2, 20], { states: NEW_BOT }],
+      ...[[NEW_BOT, FAINT], [['new-bot-named'], {}]].flatMap(([states, more]) => [
+        ['control:Create', [659.1, 625, 68.4, 32], [524, 594, 199.5, 32], { states, ...more }],
+        ['span:Create', [671.1, 631, 44.4, 20], [601.6, 600, 44.4, 20], { states, ...more }],
+      ]),
+    ],
+    gone: [['box:page › div#3', [300.5, 612.5, 439, 56.5], NEW_BOT]],
+    added: [
+      ['the label Name', [316.5, 292, 407, 18], NEW_BOT, 'label:Name'],
+      ['the label Avatar', [316.5, 364, 407, 18], NEW_BOT, 'span:Avatar'],
+      ['the card under the looks', [316.5, 386, 407, 190], NEW_BOT],
+      ['the line over the dots', [330.5, 519, 379, 56], NEW_BOT],
+      ['the twelfth dot, orange-yellow, before the clear yellow', [460.9, 534, 24, 24], NEW_BOT],
+    ],
+  },
+  {
+    id: 'twelfth-colour', item: 'F12', built: true, picture: 'film-avatar', date: DATE,
+    says: '11 dots in the avatar editor, the fifth orange-yellow', shows: '12: a clear yellow is the sixth, and Green and the rest move one on; the same rows of 6 (the film is in 0.9 of the window\'s size)',
+    edits: COLOURS.slice(4).flatMap((c, k) => both(`${c} character color`, 'span', 24, dotWas(k + 4, 764, 385), [764 + 40 * (later(k + 4) % 6), 385 + 40 * Math.floor(later(k + 4) / 6), 32, 32], EDITOR)),
+    added: [['the twelfth dot, orange-yellow, before the clear yellow', [928, 389, 24, 24], EDITOR]],
+  },
   {
     id: 'panel-gear', item: 'F3', built: true, picture: 'h-rest', date: DATE,
     says: 'no gear', shows: 'a round gear button at the panel\'s top left, 36 across; its name could not be read',
@@ -152,12 +205,17 @@ export const SEEN = [
   ['tooltips come after about 0.3 s', 'h-newbot, h-avatar', HOVER],
   ['a blue ring on what the keyboard has reached', 't-00 to t-18', HOVER],
   ['the focused message box has a brighter edge', 'h-prompt', HOVER],
-  ['the icons of New Bot, Connect apps and Create a routine are 1 to 4 px larger (ours are drawn as large)', 'h-rest', SMALL],
+  ['the icons of New Bot, Connect apps and Create a routine are 1 to 4 px larger (ours are drawn as large), the first two half a pixel left of their button\'s middle', 'h-rest', `${SMALL}: scripts/lib/frame-1111.mjs holds them`],
+  ['the + in the message box is 13.4 across with a line of 2, the microphone 10 x 13 with a filled head, the pencil 12.5 (ours are as large, in drawings of our own)', 'h-rest, h-avatar', `${SMALL}: scripts/lib/frame-1111.mjs holds them`],
+  ['the + stands 8 from the message box\'s edge, the microphone and voice chat 8 from the other, where 1.3.0 had its 0.5 border on top', 'h-rest', 'half a pixel, under the 1 px Gate A allows: scripts/lib/frame-1111.mjs holds it'],
   ['a blue dot on the account picture', 'h-rest', 'may be a status (an update was waiting), so it is not taken for the look'],
+  ['in New Bot and the avatar editor the 13 shapes are drawn in the picked colour', 'film-newbot, film-avatar', 'art: Gate A scores its box, not its drawing; scripts/lib/shape-grid.mjs holds it'],
+  ['the picked shape has a 1 px ring along its outline, 3 out, rgb 78 on 31, as the picked dot has; ours is stronger on purpose (parity F12, N5)', 'film-newbot, film-avatar', 'Gate A scores the 44 square it is cut from, by its place and that it paints, not its look; shape-grid.mjs and contrast.test.mjs hold it'],
   ['faces have eyes, and the open bot\'s picture is a slanted square', 'h-rest', 'art: Gate A scores its box, not its drawing'],
   ['the Voice picker has a line under Speed and over Language, and stops on the slider', 'h-voicerow-open', `${SMALL}: scripts/lib/voice-window.mjs holds them`],
   ['whether the gear shares the Library tab\'s top row, where 1.3.0 has Search in the gear\'s very place', 'h-libtab', 'not recorded: the Library tab was pointed at, not opened; ours keeps both (library-search above)'],
   ['the page behind the gear, on General', 'botpage', 'no 1.3.0 state to start from: scripts/lib/bot-page.mjs judges its places and what it does'],
   ['that page\'s Knowledge tab, what its Share shares, and how it opens and closes', 'botpage', 'not recorded: ours says so or does it at once'],
-  ['that page\'s Add a one-line description, and its card about your own connectors', 'botpage', 'ours has neither yet: the line is left out, the card says so'],
+  ['that page\'s description field, open: how it looks and saves', 'botpage', 'not recorded: only the empty line was seen, so ours goes as the Bot name does'],
+  ['that page\'s card about your own connectors', 'botpage', 'ours has none yet, and the card says so'],
 ];

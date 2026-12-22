@@ -2,8 +2,7 @@
 // the window 16 pt in and scroll inside (styles/overlays.css .dialog, styles/mobile.css .mobile).
 // At 375 x 667 (a phone upright) Create new Bot, its Close and its Create lie inside the viewport; at
 // 667 x 375 (held sideways) Get mobile, its Close and Done do too, each the top thing at its middle.
-// Control: at 1040 x 760 they are 440 x 579 and 320 x 471, as captured (oracle-new-bot-dialog,
-// oracle-get-mobile). The pages are those oracle scenes under /gate/.
+// Control: at 1040 x 760 they are 440 x 524, as on 1.11.1 (film-newbot), and 320 x 471, as captured (oracle-get-mobile). The pages are those oracle scenes under /gate/.
 const SCENES = {
   bot: { path: 'oracle-new-bot-dialog', sel: '[role=dialog][aria-labelledby="new-bot-title"]', close: '.dialog-close', act: '.dialog-foot button', text: 'Create' },
   mobile: { path: 'oracle-get-mobile', sel: '[role=dialog].mobile', close: '.mobile-close', act: '.mobile-foot button', text: 'Done' },
@@ -39,7 +38,7 @@ export async function dialogsPhone({ check, precondition, ev, open, base, until,
   try {
     const deskBot = await at('bot', 1040, 760);
     precondition('Create new Bot is up at 1040x760', !!deskBot && deskBot.vw === 1040, deskBot);
-    check('control: at 1040x760 Create new Bot is 440 x 579 as captured', deskBot.dialog.w === 440 && Math.abs(deskBot.dialog.h - 579) <= 1, deskBot);
+    check('control: at 1040x760 Create new Bot is 440 x 524 as on 1.11.1', deskBot.dialog.w === 440 && Math.abs(deskBot.dialog.h - 524) <= 1, deskBot);
     const deskMobile = await at('mobile', 1040, 760);
     precondition('Get mobile is up at 1040x760', !!deskMobile && deskMobile.vw === 1040, deskMobile);
     check('control: at 1040x760 Get mobile is 320 x 471 as captured', deskMobile.dialog.w === 320 && deskMobile.dialog.h === 471, deskMobile);

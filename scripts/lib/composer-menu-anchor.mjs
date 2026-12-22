@@ -2,7 +2,7 @@
 // of the +, its foot 4 above it. Before, its left was the rail edge plus 15.5 (103.5) at any width, so
 // at 1600 wide, where the centred composer puts the + near 212, and in the picture viewer, whose
 // centred message box puts its + near 292 even at 1040, the menu opened far left of its button.
-// Control: the held scene (/gate/oracle-composer-menu, 1040 x 760) keeps the captured 103.5 and 703.5.
+// Control: the held scene (/gate/oracle-composer-menu, 1040 x 760) has it at 103, 9 left of the + where 1.11.1 has it (112; both 0.5 more on 1.3.0), and at the captured 703.5.
 const PLUS = 'button[aria-label="Composer actions"]';
 const MENU = '.composer-menu';
 
@@ -37,7 +37,7 @@ export async function composerMenuAnchor({ check, precondition, ev, open, base, 
     await until(() => ev((s) => !!document.querySelector(s), MENU), 15000, 'the oracle-composer-menu scene').catch(() => {});
     await wait(200);
     const held = await read(PLUS);
-    check('control: at 1040 x 760 the held composer menu is at 103.5, its foot at 703.5, as captured', near(held.menu?.left, 103.5) && near(held.menu?.bottom, 703.5), held);
+    check('control: at 1040 x 760 the held composer menu is at 103, its foot at 703.5', near(held.menu?.left, 103) && near(held.menu?.bottom, 703.5), held);
 
     const wide = await pressAt('oracle-main-1600', PLUS, 1600, 900);
     precondition('at 1600 x 900 the + sits well right of the rail edge (the composer centred)', !!wide.plus && wide.plus.left > 150, wide);

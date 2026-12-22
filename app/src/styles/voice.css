@@ -12,7 +12,7 @@
      what is under the foot by 40% and is gone about 30 below. The Language list, over the window, has the same. */
   --window-edge: inset 0 0 0 1px var(--wash-10), 0 0 0 0.5px var(--wash-10), 0 6px 20px rgb(0 0 0 / 0.4); }
 /* 6 pt in at the top and sides; at the foot the grid runs to the edge (its own 6 pt is inside it). */
-.voice-dialog { padding: 6px 6px 0; border-radius: 16px; background: var(--bg-raised); box-shadow: var(--window-edge); font-size: 14px; font-weight: 425; line-height: 20px; letter-spacing: 0.14px; }
+.voice-dialog { --ground: var(--bg-raised); padding: 6px 6px 0; border-radius: 16px; background: var(--bg-raised); box-shadow: var(--window-edge); font-size: 14px; font-weight: 425; line-height: 20px; letter-spacing: 0.14px; }
 
 /* Speed: 40 high (div 265), its row 4 down; label 14 in, the slider 12 after it and 12 before the value,
    which ends 21.5 in from the right. The line under it, edge to edge, is 54 under the window's top. */
@@ -54,6 +54,7 @@
    picked card is known by its edge (WCAG 1.4.11, scripts/contrast.test.mjs). */
 .voice-card { width: 138px; height: 84px; padding: 12px; border: 1px solid var(--wash-06); border-radius: 12px; display: flex; flex-direction: column; justify-content: flex-end; text-align: left; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
 .voice-card[aria-checked='true'] { background: var(--wash-08); border-color: rgb(245 245 245 / 0.38); }
+.voice-card[aria-checked='true'] + .voice-top { --ground: color-mix(in srgb, var(--ink) 8%, var(--bg-raised)); }
 /* Forced colours drop the picked card's wash: it is outlined instead. */
 @media (forced-colors: active) {
   .voice-card[aria-checked='true'] { outline: 2px solid Highlight; outline-offset: 1px; }

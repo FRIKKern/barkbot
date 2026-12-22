@@ -9,7 +9,7 @@
 //             12 above the tile; 0.79.3 and 1.3.0's 39 characters show one line, 60 tall, 3 above), kept 8 inside the
 //             window top and bottom; after the name, how long ago that message was written
 //             (chat/when.ts agoWord), and while the bot's turn runs, Working... in place of its line
-import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
+import {useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode} from 'react'
 import {createPortal} from 'react-dom'
 import {FacePicture, type Pictured} from './parts'
 import {agoWord} from '../chat/when'
@@ -20,15 +20,53 @@ type Box = {left: number; top: number; right: number; bottom: number; width: num
 // also while the keyboard has it (:focus-visible, so a click that focuses brings nothing extra):
 // a tooltip, and a bot tile's preview as Tab or Up and Down reach the tile. Escape hides a box the
 // focus brought up and is taken (Shell's Escape skips a taken one), so the panel stays open and the
-// focus stays put.
-export function useHover({focus = false}: {focus?: boolean} = {}) {
+// focus stays put. Under the pointer the box waits `after` ms (1.11.1: a tooltip comes about 0.3 s after the
+// pointer lands), and never comes if the pointer has left by then; the keyboard's focus waits for
+// nothing. A bot's preview passes 0: its wait is not recorded.
+// A press takes the box away, or the one still waiting; so do a window that loses the focus and a control
+// that turns inert (its panel closed). Only an enter starts one, so the pointer has to leave and come again.
+const TIP_AFTER = 300
+
+// Where each kind of pointer last was. When a person moves onto a control, the browser sends its enter before the
+// move (Chrome, Firefox and Safari alike: w3c/pointerevents#454), so this is still the place it came from. An enter at
+// that very place is the page moving under a still pointer (a picked bot's tile drawn anew, a list that scrolls, a
+// dialog closed) and starts nothing. A tap counts too: the browser may leave its mouse there.
+const last: Record<string, {x: number; y: number}> = {}
+const still = (e: {clientX: number; clientY: number}) => Object.values(last).some((p) => p.x === e.clientX && p.y === e.clientY)
+const checks = new Set<() => void>() // each control's own, run when anything turns inert
+if (typeof document !== 'undefined') {
+  const note = (e: PointerEvent) => void (last[e.pointerType] = {x: e.clientX, y: e.clientY})
+  for (const type of ['pointermove', 'pointerdown'] as const) document.addEventListener(type, note, {capture: true, passive: true})
+  new MutationObserver(() => checks.forEach((check) => check())).observe(document, {attributeFilter: ['inert'], subtree: true})
+}
+
+export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; after?: number} = {}) {
   const [box, setBox] = useState<Box | null>(null)
   const [byFocus, setByFocus] = useState(false)
-  const show = (e: {currentTarget: Element}) => setBox(e.currentTarget.getBoundingClientRect())
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const of = useRef<Element | null>(null) // the control a box shows or waits for
+  const show = (el: Element, wait = 0) => {
+    clearTimeout(timer.current)
+    of.current = el
+    if (wait) timer.current = setTimeout(show, wait, el)
+    else setBox(el.getBoundingClientRect())
+  }
   const hide = () => {
+    clearTimeout(timer.current)
+    of.current = null
     setBox(null)
     setByFocus(false)
   }
+  useEffect(() => {
+    const inert = () => of.current?.closest('[inert]') && hide()
+    checks.add(inert)
+    window.addEventListener('blur', hide)
+    return () => {
+      clearTimeout(timer.current)
+      checks.delete(inert)
+      window.removeEventListener('blur', hide)
+    }
+  }, [])
   useEffect(() => {
     if (!box || !byFocus) return
     const onKey = (e: KeyboardEvent) => {
@@ -40,18 +78,22 @@ export function useHover({focus = false}: {focus?: boolean} = {}) {
     return () => document.removeEventListener('keydown', onKey, true)
   }, [box, byFocus])
   const on = {
-    onMouseEnter: show,
-    onMouseLeave: hide,
+    onPointerEnter: (e: ReactPointerEvent) => {
+      if (e.pointerType === 'touch' || !document.hasFocus() || still(e)) return
+      show(e.currentTarget, after)
+    },
+    onPointerLeave: hide,
+    onPointerDown: hide,
     ...(focus && {
       onFocus: (e: {currentTarget: Element}) => {
         if (!e.currentTarget.matches(':focus-visible')) return
-        show(e)
+        show(e.currentTarget)
         setByFocus(true)
       },
       onBlur: hide,
     }),
   }
-  return {box, on}
+  return {box, on, hide}
 }
 
 const EDGE = 8
