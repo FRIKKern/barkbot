@@ -18,19 +18,21 @@ import {shapeEyes, shapeView} from '../eyes'
 import type {CreateBot} from '.'
 
 export function Shape({name, size}: {name: string; size: number}) {
+  const [x, y, side] = shapeView(name, size)
   return (
-    <svg className="shape" viewBox={[...shapeView(name), shapeView(name)[2]].join(' ')} width={size} height={size} aria-hidden="true">
+    <svg className="shape" viewBox={`${x} ${y} ${side} ${side}`} width={size} height={size} aria-hidden="true">
       <path d={shapes[name]} />
       <path className="eyes" d={shapeEyes(name, size)} />
     </svg>
   )
 }
 
-// The picked shape's ring, a mask over its 44 px ground (.shape-on): one px wide, 3 out, along the shape's own outline.
+// The picked shape's ring, a mask over its ground (.shape-on, 48): one px wide, 3 out, along the shape's own outline.
 const ringOf = (name: string) => {
-  const [x, y, side] = shapeView(name), px = side / 36, all = `x="${x - 4 * px}" y="${y - 4 * px}" width="${44 * px}" height="${44 * px}"`
+  const [x, y, side] = shapeView(name, 36), px = side / 36
+  const all = `x="${x - 6 * px}" y="${y - 6 * px}" width="${48 * px}" height="${48 * px}"`
   const line = (ink: string, w: number) => `<path d="${shapes[name]}" fill="${ink}" stroke="${ink}" stroke-width="${w * px}" stroke-linejoin="round"/>`
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x - 4 * px} ${y - 4 * px} ${44 * px} ${44 * px}"><mask id="m" maskUnits="userSpaceOnUse" ${all}>${line('#fff', 8)}${line('#000', 6)}</mask><rect ${all} mask="url(#m)"/></svg>`
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x - 6 * px} ${y - 6 * px} ${48 * px} ${48 * px}"><mask id="m" maskUnits="userSpaceOnUse" ${all}>${line('#fff', 8)}${line('#000', 6)}</mask><rect ${all} mask="url(#m)"/></svg>`
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
 }
 

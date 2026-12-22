@@ -78,7 +78,7 @@
 .dialog-body { min-height: 0; overflow-y: auto; padding: 16px; line-height: 18px; }
 .new-bot-form { display: flex; flex-direction: column; gap: 16px; }
 .new-bot-preview { align-self: center; width: 96px; height: 96px; display: grid; place-items: center; }
-.shape { fill: var(--shape, currentColor); }
+.shape { overflow: visible; fill: var(--shape, currentColor); }
 .new-bot-name { height: 35px; width: 100%; padding: 0 12px; border: 0.5px solid var(--wash-10); border-radius: 8px; font-size: 13px; line-height: 18px; outline: none; }
 /* The First message (ours): two lines, growing to four, then it scrolls. */
 .new-bot-first { width: 100%; min-height: 53px; max-height: 89px; padding: 8px 12px; border: 0.5px solid var(--wash-10); border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 13px; line-height: 18px; letter-spacing: inherit; resize: none; field-sizing: content; overflow-y: auto; outline: none; }
@@ -87,23 +87,25 @@
 .new-bot-same { margin-top: -8px; font-size: 12px; line-height: 16px; color: var(--ink-64); }
 /* The computer the bot will run on, and whether it is unreachable now: a quiet line above Create (ours). */
 .new-bot-computer { font-size: 12px; line-height: 16px; color: var(--ink-64); }
-/* The looks as Grok 1.11.1 lays them out (measured on film-newbot and film-avatar, ±1). --cell: one shape's square, so a
-   narrow window shrinks the squares and never the shapes' own 36. New Bot: a card of its own, 380 inside: 7 shapes to a
-   row, a line, 12 dots. The avatar editor: 252 inside, 5 shapes to a row, 6 dots 36 apart, no line. */
-.new-bot-looks { container: looks / inline-size; display: flex; flex-direction: column; gap: 16px; }
-.new-bot-looks[data-laid='wide'] { gap: 0; padding: 12px; border: 1px solid var(--wash-10); border-radius: 12px; background: var(--bg-raised); }
-.shapes { --cell: calc(100cqw / 5); display: flex; flex-direction: column; }
-[data-laid='wide'] > .shapes { --cell: calc(100cqw / 7); }
-.shape-row { display: flex; justify-content: center; }
-.shape-btn { position: relative; width: var(--cell); height: var(--cell); display: grid; place-items: center; color: rgb(255 255 255); }
+/* The looks. The avatar editor as captured: 48 squares, 8 apart, 5 to a row; dots in squares of 32, 8 apart, 6 to a row.
+   New Bot as Grok 1.11.1 has it (film-newbot, ±1): a card of its own, 380 inside: 7 shapes to a row and 12 dots, sharing its
+   width, a line between them. On a phone the squares narrow, to 24 at least for a dot; what is drawn keeps its size. */
+.new-bot-looks { display: flex; flex-direction: column; gap: 12px; }
+.shapes { padding: 6px 0; display: flex; flex-direction: column; gap: 8px; }
+.shape-row { display: flex; justify-content: center; gap: 8px; }
+.shape-btn { position: relative; width: 48px; height: 48px; display: grid; place-items: center; color: rgb(255 255 255); }
 .shape-btn > span:first-child { width: 36px; height: 36px; display: grid; }
 /* The picked shape: a ring along its outline (NewBotDialog.tsx ringOf masks this ground), as the picked dot has one round it. */
-.shape-on { position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; background: var(--pick); }
-.swatches { align-self: center; width: 216px; display: flex; flex-wrap: wrap; justify-content: center; }
-[data-laid='wide'] > .swatches { width: 100%; margin-top: 11px; padding-top: 11px; border-top: 1px solid var(--wash-10); flex-wrap: nowrap; }
-.swatch { width: 36px; height: 32px; border: 1px solid transparent; border-radius: 50%; display: grid; place-items: center; color: rgb(255 255 255); }
-[data-laid='wide'] > .swatches > .swatch { flex: 1; min-width: 24px; }
-.swatch > span { width: 22px; height: 22px; border-radius: 50%; }
+.shape-on { position: absolute; left: calc(50% - 24px); top: calc(50% - 24px); width: 48px; height: 48px; background: var(--pick); }
+.swatches { align-self: center; width: 232px; padding: 8px 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.swatch { width: 32px; height: 32px; border: 1px solid transparent; border-radius: 50%; display: grid; place-items: center; color: rgb(255 255 255); }
+.swatch > span { width: 24px; height: 24px; border-radius: 50%; }
+.new-bot-looks[data-laid='wide'] { gap: 0; padding: 0 11px; border: 1px solid var(--wash-10); border-radius: 12px; background: var(--bg-raised); }
+[data-laid='wide'] > .shapes { padding: 14px 0; }
+[data-laid='wide'] .shape-row { gap: 0; }
+[data-laid='wide'] .shape-btn { width: calc(100% / 7); }
+[data-laid='wide'] > .swatches { width: 100%; padding: 11px 2px 12px; border-top: 1px solid var(--wash-10); flex-wrap: nowrap; gap: 0; }
+[data-laid='wide'] .swatch { flex: 1; min-width: 24px; border-radius: 16px; }
 .swatch[aria-pressed='true'] > span { box-shadow: var(--bg-raised) 0 0 0 3px, var(--pick) 0 0 0 4px; }
 /* Forced colours drop the ring's shadow and the shape's wash: the picked one is outlined instead. */
 @media (forced-colors: active) {

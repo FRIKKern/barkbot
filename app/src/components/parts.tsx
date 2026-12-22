@@ -141,11 +141,12 @@ export type Looks = {shape?: string; colour?: string}
 // it (O2 stand-in glyphs, never the oracle's art), its eyes on it, closed when `asleep`. Null with no shape, so today's face stays.
 function LooksFace({size, shape, colour, asleep, className}: Looks & {size: number; asleep?: boolean; className: string}) {
   const d = shape ? shapes[shape] : undefined
-  if (!d) return null
+  if (!shape || !d) return null
+  const [x, y, side] = shapeView(shape, size)
   return (
-    <svg className={className} data-shape={shape} viewBox={[...shapeView(shape!), shapeView(shape!)[2]].join(' ')} width={size} height={size} style={{display: 'block', ...eyeInk(colour)}} aria-hidden="true">
+    <svg className={className} data-shape={shape} viewBox={`${x} ${y} ${side} ${side}`} width={size} height={size} style={{display: 'block', overflow: 'visible', ...eyeInk(colour)}} aria-hidden="true">
       <path d={d} style={{fill: colourFill(colour) ?? 'var(--face)'}} />
-      <path className="eyes" d={shapeEyes(shape!, size, asleep)} />
+      <path className="eyes" d={shapeEyes(shape, size, asleep)} />
     </svg>
   )
 }

@@ -17,26 +17,29 @@ const pair = (left: number, top: number, {w, h, step}: Eyes, unit = 1, ox = 0, o
 export const eyesPath = (x: number, y: number, eyes: Eyes) => pair(x - (eyes.step + eyes.w) / 2, y - eyes.h / 2, eyes)
 
 // How much of its picture a shape fills: the middle of what is drawn, and the zoom that makes its longer side the real
-// one's, measured on 1.11.1's avatar editor at 36 px (31 to 36; ours filled 24 to 32). Our own drawings, theirs in size only.
+// one's, 35 to 40 where a shape's place is 36 (oracle-new-bot-dialog's shapes; the same on 1.11.1). A picture has no
+// frame, so the longest reach 2 past their place, as there. Our own drawings, theirs in size only.
 const FILLS: Record<string, [x: number, y: number, zoom: number]> = {
-  blob: [18, 18, 1.1],
-  cloud: [18, 18.4, 1.1],
-  square: [18, 18, 1.33],
-  sparkle: [18, 18, 1.2],
-  clover: [18, 17, 1.29],
-  heart: [18, 19, 1.18],
-  flower: [18, 20, 1.03],
-  teardrop: [18, 19, 1.03],
-  tablet: [18, 18, 1.3],
-  wedge: [18, 18, 1.41],
-  house: [18, 18, 1.26],
-  star: [18, 16.6, 1.25],
-  hex: [18, 18, 1.17],
+  blob: [18, 18, 1.18],
+  cloud: [18, 18.4, 1.20],
+  square: [18, 18, 1.50],
+  sparkle: [18, 18, 1.34],
+  clover: [18, 17, 1.42],
+  heart: [18, 19, 1.27],
+  flower: [18, 20, 1.11],
+  teardrop: [18, 19, 1.16],
+  tablet: [18, 18, 1.40],
+  wedge: [18, 18, 1.53],
+  house: [18, 18, 1.34],
+  star: [18, 16.6, 1.38],
+  hex: [18, 18, 1.24],
 }
-/** A shape's part of the drawing: left, top and side, the svg's viewBox. A name that is no shape has the whole. */
-export const shapeView = (name: string): [number, number, number] => {
+// The real tile's and panel's shapes are drawn for places of 36 and 64, where ours have 34 and 52.
+const PLACE: Record<number, number> = {34: 36, 52: 64}
+/** A shape's part of the drawing in a picture of that size: left, top and side, the svg's viewBox. A name that is no shape has the whole. */
+export const shapeView = (name: string, size: number): [left: number, top: number, side: number] => {
   const [x, y, zoom] = Object.hasOwn(FILLS, name) ? FILLS[name] : [18, 18, 1]
-  const side = 36 / zoom
+  const side = (36 / zoom) * (size / (PLACE[size] ?? size))
   return [x - side / 2, y - side / 2, side].map((v) => Number(v.toFixed(3))) as [number, number, number]
 }
 
@@ -60,7 +63,7 @@ const FACES: Record<string, [x: number, y: number, apart: number, narrow?: true]
 /** A shape's eyes at that size, in its 36 box, on whole pixels; undefined for a name that is no shape. */
 export const shapeEyes = (shape: string, size: number, asleep = false): string | undefined => {
   if (!Object.hasOwn(FACES, shape)) return undefined
-  const [x, y, apart, narrow] = FACES[shape], [ox, oy, side] = shapeView(shape), unit = side / size, full = eyesOf(size).w
+  const [x, y, apart, narrow] = FACES[shape], [ox, oy, side] = shapeView(shape, size), unit = side / size, full = eyesOf(size).w
   const e = narrow ? Math.max(2, Math.round(full * 0.65)) : full
   const step = Math.max(e + (narrow ? 1 : 2), Math.round(apart / unit))
   // Closed they stay two: a pixel at least between the lids.
