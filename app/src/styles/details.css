@@ -43,6 +43,9 @@
 .tabs-fade { position: absolute; left: 0; right: 0; top: 40px; height: 12px; background-image: linear-gradient(var(--bg), transparent); pointer-events: none; }
 .tabs { display: flex; gap: 2px; height: 26px; }
 .tab { height: 26px; padding: 0 8px; border-radius: 9999px; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; color: var(--ink-66); }
+/* 1 more under these words: the panel's tabs stand on a half, and the real one's words are drawn on the row above
+   (1.11.1, 1x). The bot's own page has whole numbers, and its words stand right (films/botpage.png). */
+.tabs-row .tab { padding-bottom: 1px; }
 .tab[aria-selected='true'] { background: var(--wash-04); color: var(--ink); }
 /* Library's count after its name ("Library 7"), and a 6 pt dot at its top right for new items. */
 .tab[data-count]::after { content: '\00a0' attr(data-count); }
@@ -58,8 +61,8 @@
 a.row { color: inherit; text-decoration: none; }
 .row-icon { color: var(--ink-66); display: grid; }
 .row-label { flex: 1; }
-/* 1.11.1 has these words 1 above the middle of their row, as Bot's computer over Asleep. */
-.row:not(.turn) > .row-label, .computer-name { position: relative; top: -1px; }
+/* 1.11.1 has these words 1 above the middle of their row, as Bot's computer over Asleep, and Voice. */
+.row:not(.turn) > .row-label, .computer-name, .details-body .pick:has(> .pick-value) > .pick-label, .details-body .pick-line { position: relative; top: -1px; }
 /* A narrow panel (208 at 720, 278 at 790, when pressed open there; 1.2.3's oracle-main-720, -790) shrinks the label boxes and never wraps
    their words: Create a routine 99.8 in 99, Bot's computer 94.7 in 81, Language 60.7 in 57.9. What
    happens to the overhang is not visible in a capture; ours clips it. */
@@ -80,13 +83,23 @@ a.row { color: inherit; text-decoration: none; }
 .pick-value { flex: none; }
 .computer-name { font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
 .computer-state { min-height: 16px; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-54); }
-.thumb { width: 64px; height: 40px; border-radius: 8px; background: var(--wash-04); display: grid; place-items: center; }
+/* The picture's ground is the bot's colour, lit from the top left (the two rounds of 1.3.0's capture, their strengths
+   and the even tint under them read from 1.11.1's picture: 87 at the top left, 54 at the left foot, 59 at the right). In
+   light, where nothing is recorded, the tint is weaker: the bot must stand out from it. */
+/* What rises out of it is cut at its edge, as the real one's z's are. */
+.thumb { overflow: hidden; --tint: var(--bot, var(--face)); --even: 20%; width: 64px; height: 40px; border-radius: 8px; display: grid; place-items: center;
+  background: radial-gradient(115% 90% at 15% 8%, color-mix(in srgb, color-mix(in oklab, var(--tint) 51%, white) 30%, transparent), transparent 68%),
+    radial-gradient(95% 75% at 90% 82%, color-mix(in srgb, var(--tint) 14%, transparent), transparent 55%),
+    linear-gradient(color-mix(in srgb, var(--tint) var(--even), transparent) 0 0) var(--wash-04); }
+:root[data-theme='light'] .thumb { --even: 8%; }
 /* Asleep (F4): the oracle's face sits in a 24 box centred in the tile and breathes; three z's (11 pt,
    600, ink 54%, drawn by ::before as the capture shows no text of theirs) start 20, 24 and 28 in from
    that box's left and 7 above its top, each rising 12 and growing from 0.6 as it fades in and out.
    Keyframes, times and stagger: traces/2026-11-08-say-hi.json and -storage.json (sand-12vywve-B, sand-6fenen-B);
    places and phases hold in all 43 1.3.0 captures of the card (scripts/lib/computer-zzz.mjs, npm run check). */
 .sleeper { position: relative; width: 24px; height: 24px; display: grid; place-items: center; }
+/* The bot sleeps upright, 20 by 20 (1.11.1: 971 to 991, 386 to 406). A shape and the Labrador are never tilted. */
+.sleeper-face .face:not(.face-main) { transform: scaleY(1.136); }
 .sleeper-face { display: grid; place-items: center; animation: computer-breathe 2.4s ease-in-out infinite; }
 .sleeper-z { position: absolute; top: -7px; font-size: 11px; font-weight: 600; line-height: 11px; color: var(--ink-54); animation: computer-z 2.4s ease-out infinite; }
 .sleeper-z::before { content: 'z'; }
@@ -156,7 +169,8 @@ a.library-item { text-decoration: none; }
 /* Suggested's Hide shows while the pointer is anywhere over the window (N3; button 979.5,236,38.5,24), and while the
    keyboard is in its card. Hidden by opacity, as a message's actions are: by visibility Tab could not reach it. */
 .section-title { position: relative; }
-.section-hide { position: absolute; right: 6px; top: -3px; height: 24px; padding: 0 6px; border-radius: 6px; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-66); opacity: 0; pointer-events: none; }
+/* 1 more over the word: at 1x it was drawn a row above the real one's. */
+.section-hide { position: absolute; right: 6px; top: -3px; height: 24px; padding: 1px 6px 0; border-radius: 6px; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-66); opacity: 0; pointer-events: none; }
 :root:hover .section-hide, .section:has(:focus-visible) .section-hide { opacity: 1; pointer-events: auto; }
 /* A touch screen has no pointer to rest over the window, so there it always shows, as a waiting picture's remove does. */
 @media (hover: none) { .section-hide { opacity: 1; pointer-events: auto; } }
@@ -169,8 +183,9 @@ a.library-item { text-decoration: none; }
 .who-face:hover .who-pencil .icon, .who-face[data-editing] .who-pencil .icon { opacity: 1; }
 /* The picture darkens behind the lit pencil (1.11.1: 119 to 36 on the panel's 18). */
 .who-face:hover > :is(.face, .face-looks), .who-face[data-editing] > :is(.face, .face-looks) { opacity: 0.2; }
-/* The Labrador's eyes and nose, and the other faces' eyes, sit where the pencil is drawn: they go while it shows. */
-.who-face:hover > .eyed::before, .who-face[data-editing] > .eyed::before, .who-face:hover .eyes, .who-face[data-editing] .eyes { opacity: 0; }
+/* The other faces' eyes darken with them and stay faintly there, darker than the face, under the pencil (1.11.1: 18 on
+   36, so their ink is 18 here). The Labrador's eyes and nose are light and would be mixed up with the pencil: they go while it shows. */
+.who-face:is(:hover, [data-editing]) { --eye: rgb(18 18 18); }
 .who-face:hover .mark > :last-child, .who-face[data-editing] .mark > :last-child { opacity: 0; }
 .lib-download { right: auto; left: 56px; } /* Download all, beside Search (ours: not on the oracle) */
 /* .library-getting: Download all's Getting n of N while it gathers (Details.tsx). */

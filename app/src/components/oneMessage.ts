@@ -14,6 +14,34 @@
 const CONTROLS = 'a[href], button, input, select, textarea, [tabindex]'
 const NATIVE = 'a[href], button, input, select, textarea'
 
+/** A message's rows: its own, and the one its words have when it was sent with files or pictures. */
+function rowsOf(row: HTMLElement): HTMLElement[] {
+  const words = row.matches('.turn-attached') ? row.nextElementSibling : null
+  return words instanceof HTMLElement && messageOf(words) === row ? [row, words] : [row]
+}
+
+/** What lies over the conversation's top: the name and Share, with the fade under them (convo.css .convo-head). */
+const HEAD = 60
+/** Room for the ring and the edge under it. */
+const FOOT = 4
+/** Bring the whole message into sight, its words too, by the shortest way; nothing moves when all of it is there. One
+ *  taller than the room shows the row that wears the ring, the last (transcript.css). */
+export function bringIn(box: HTMLElement, row: HTMLElement) {
+  const view = box.getBoundingClientRect(), from = view.top + HEAD, to = view.bottom - FOOT
+  const at = rowsOf(row).map((r) => r.getBoundingClientRect())
+  const whole = {top: at[0].top, bottom: at[at.length - 1].bottom}
+  const {top, bottom} = whole.bottom - whole.top <= to - from ? whole : at[at.length - 1]
+  const tall = bottom - top > to - from
+  const by = tall ? (top > from ? top - from : bottom < to ? bottom - to : 0) : top < from ? top - from : bottom > to ? bottom - to : 0
+  if (Math.abs(by) >= 1) box.scrollTop += by
+}
+/** The same once more when the row has been drawn: a row far off has a guessed height until then (transcript.css .far). */
+export function bringInDrawn(box: HTMLElement, row: HTMLElement) {
+  requestAnimationFrame(() => {
+    if (document.activeElement === row) bringIn(box, row)
+  })
+}
+
 type Held = {stand: (row: HTMLElement) => void; letGo: () => void}
 const held = new WeakMap<Element, Held>()
 
@@ -55,15 +83,12 @@ export function oneMessage(box: HTMLElement): () => void {
   let chosen: HTMLElement | null = null
   let last: HTMLElement | null = null
   let missed = false
+  let tabbed = false
 
   const newest = () => {
     // A reply with no words yet has no tabindex: it is a message once it says something.
     for (let e = column.lastElementChild; e; e = e.previousElementSibling) if (e instanceof HTMLElement && e.matches('[data-key][tabindex]')) return e
     return null
-  }
-  const parts = (row: HTMLElement) => {
-    const words = row.matches('.turn-attached') ? row.nextElementSibling : null
-    return words && messageOf(words) === row ? [row, words] : [row]
   }
   const park = (c: HTMLElement) => {
     const was = c.getAttribute('tabindex')
@@ -81,19 +106,19 @@ export function oneMessage(box: HTMLElement): () => void {
   // which gives the focus back to a message. Asked for every new message, so only the one message is looked through.
   const inside = () =>
     box.contains(document.activeElement) ||
-    (!!current && parts(current).some((p) => p.matches('[data-menu]') || !!p.querySelector('[data-menu]'))) ||
+    (!!current && rowsOf(current).some((p) => p.matches('[data-menu]') || !!p.querySelector('[data-menu]'))) ||
     [...(box.parentElement?.children ?? [])].some((e) => e.matches('.find-bar'))
   const sync = () => {
     if (chosen && !box.contains(chosen)) chosen = null
     const to = chosen ?? newest()
     if (to === current) return
     if (current && box.contains(current)) {
-      for (const p of parts(current)) p.querySelectorAll<HTMLElement>(CONTROLS).forEach(park)
+      for (const p of rowsOf(current)) p.querySelectorAll<HTMLElement>(CONTROLS).forEach(park)
       current.tabIndex = -1
     }
     current = to
     if (!to) return
-    for (const p of parts(to)) p.querySelectorAll<HTMLElement>('[data-parked]').forEach(unpark)
+    for (const p of rowsOf(to)) p.querySelectorAll<HTMLElement>('[data-parked]').forEach(unpark)
     to.tabIndex = 0
   }
   const parkIn = (el: Element) => {
@@ -145,6 +170,14 @@ export function oneMessage(box: HTMLElement): () => void {
     const row = e.target instanceof Node && box.contains(e.target) ? messageOf(e.target) : null
     if (row) stand(row)
     else left()
+    // The browser brings only the row it goes to into sight, after this: a message's words may be left outside.
+    if (row && tabbed && e.target === row) bringInDrawn(box, row)
+  }
+  // The focus moves within the key's own turn.
+  const tab = (e: KeyboardEvent) => {
+    if (e.key !== 'Tab') return
+    tabbed = true
+    setTimeout(() => (tabbed = false))
   }
   // Looked at a moment later: what is closing (Find, a menu) is gone from the page by then.
   const left = () => setTimeout(leave)
@@ -161,12 +194,14 @@ export function oneMessage(box: HTMLElement): () => void {
   if (current) current.tabIndex = 0
   watch.observe(box, {subtree: true, childList: true, attributeFilter: ['tabindex']})
   document.addEventListener('focusin', focused)
+  document.addEventListener('keydown', tab)
   box.addEventListener('focusout', left)
   box.addEventListener('click', pressed, true)
   return () => {
     watch.disconnect()
     held.delete(box)
     document.removeEventListener('focusin', focused)
+    document.removeEventListener('keydown', tab)
     box.removeEventListener('focusout', left)
     box.removeEventListener('click', pressed, true)
   }
