@@ -24,6 +24,7 @@ Measured on the oracle on 2026-11-08 (`traces/2026-11-08-*.json`). Ours must sta
 | Scroll while a reply lands | pinned: 0 pt from the bottom, 150 frames | 0 pt | behaviour rule (`scripts/behaviour.mjs`, the transcript stays pinned while a reply lands) |
 | Enter, Shift+Enter | Enter sends; Shift+Enter adds a line (box 20 → 40 pt) and sends nothing | same | behaviour rule (`scripts/lib/shift-enter.mjs`) |
 | Focus after send | stays in Prompt | same | Gate B |
+| Hover, press, keyboard ring, tooltip, opening | [1.11.1](fixtures/oracle-1.11.1/interactions.json), else the 1.3.0 hover states | same, less the gaps listed by name | behaviour rule (`scripts/lib/interactions.mjs`); every control in [parity/interactions.json](parity/interactions.json), by `npm run interactions` |
 | Details panel close, open | width 320 ↔ 0 in 300 ms, `cubic-bezier(.2,0,0,1)` | same curve | behaviour rule (`scripts/lib/panel-curve.mjs`) |
 
 Gate B (`npm run gate:b`, item H5) checks the rows it holds by replaying each recorded turn through our real chat UI: every moment the oracle showed must appear in ours, of the same kind, in the same order, within ±150 ms of the oracle's time (the oracle's own spread between runs: "replied" lands 0–101 ms after the reply). A recipe recorded again on a newer oracle version is judged on the re-record only; the older trace is printed as not judged. It is judged on the Mac the traces were recorded on, by `npm run land`; CI's slower runner only reports it.
