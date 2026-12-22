@@ -63,16 +63,16 @@ export async function botPage({ check, precondition, ev, open, base, until, wait
     const opened = await openPage();
     check("a press on the gear opens the bot's page, focused; the conversation and the panel under it are inert, the rail is not (control: no page before the press)", !start.page && opened.page && opened.onPage && opened.convo === true && opened.details === true && !opened.rail, { start, opened });
 
-    // Places, against the picture (about +-1 px), what is under the name 25 higher: ours has no description line yet. Words by their left edge and middle: the font is a stand-in (F6).
+    // Places, against the picture (about +-1 px). Words by their left edge and middle: the font is a stand-in (F6).
     const places = await ev((p) => {
       const box = (s) => { const r = document.querySelector(`${p} ${s}`)?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10) : null; };
       const words = (s) => { const e = document.querySelector(`${p} ${s}`); if (!e) return null; const g = document.createRange(); g.selectNodeContents(e); const r = g.getBoundingClientRect(); return [r.x, r.y + r.height / 2, r.right].map((v) => Math.round(v * 10) / 10); };
       return { band: box('.bot-page-band'), share: box('.bot-page-share'), close: box('.bot-page-close'), general: box('[role=tab]'), card: box('.bot-page-card'), plug: box('.bot-page-plug'), face: box('.bot-page-face'),
-        name: words('.bot-page-name'), priv: words('.bot-page-private'), head: words('h2'), apps: words('.bot-page-apps') };
+        name: words('.bot-page-name'), line: (() => { const e = document.querySelector(`${p} .bot-page-line`), r = e?.getBoundingClientRect(); return r ? [r.x + parseFloat(getComputedStyle(e).paddingLeft), r.y + r.height / 2] : null; })(), priv: words('.bot-page-private'), head: words('h2'), apps: words('.bot-page-apps') };
     }, PAGE);
-    const want = { band: [88, 0, 954, 124], share: [913, 12, 73, 36], close: [994, 12, 36, 36], general: [141, 233, 64, 26], card: [137, 313, 856, 46], plug: [150, 324, 24, 24], face: [146, 92, 68, 62], name: [149, 176], priv: [149, 207], head: [149, 293.5], apps: [null, 293.5, 979] };
+    const want = { band: [88, 0, 954, 124], share: [913, 12, 73, 36], close: [994, 12, 36, 36], general: [141, 258, 64, 26], card: [137, 338, 856, 46], plug: [150, 349, 24, 24], face: [146, 92, 68, 62], name: [149, 176], line: [149, 207], priv: [149, 232], head: [149, 318.5], apps: [null, 318.5, 979] };
     const off = Object.keys(want).filter((k) => !near(places[k], want[k], 1.5));
-    check('the page stands where the picture has it, within 1.5: band, picture, name, Private to you, tabs, connectors and its card, Share and X', off.length === 0, { off, places, want });
+    check('the page stands where the picture has it, within 1.5: band, picture, name, description, Private to you, tabs, connectors and its card, Share and X', off.length === 0, { off, places, want });
 
     await press(`${PAGE} button[aria-label="Close"]`);
     const shut = await settle((l) => !l.page);

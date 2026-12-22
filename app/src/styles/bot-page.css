@@ -1,7 +1,7 @@
 /* The bot's own page (components/BotPage.tsx), behind the panel's gear. Places are read from one picture of
    Grok 1.11.1 at 1042 x 760 (22 December 2026, about +-1 px): band 0-124; picture 146-213 x 92-153; name's ink
    150-228 x 166-185; description, Private to you and tabs centred at y 207, 232 and 271; Bot's connectors at 318;
-   card 137-993 x 338-384. Ours has no description line yet, so all from Private to you on is 25 higher. That card is 856 wide with 49 on each side; no other width was recorded, so here the
+   card 137-993 x 338-384. That card is 856 wide with 49 on each side; no other width was recorded, so here the
    body keeps 856, centred, and gives way to a 16 gutter. */
 .bot-page { --ground: var(--bg); position: fixed; z-index: 11; top: 0; bottom: 0; left: var(--rail); right: 0; background: var(--bg); color: var(--ink); outline: none; }
 /* While you were away (Away.tsx) stands beside the app, and says something about another bot: over the page. */
@@ -26,7 +26,16 @@ body:has(.bot-page) .away { z-index: 12; }
 /* The picture stands over the band's edge with 3 of the page's ground around it, whatever its shape. */
 .bot-page-face { width: 68px; height: 62px; margin: -32px 0 0 9px; display: grid; place-items: center; filter: drop-shadow(2px 0 0 var(--bg)) drop-shadow(-2px 0 0 var(--bg)) drop-shadow(0 2px 0 var(--bg)) drop-shadow(0 -2px 0 var(--bg)); }
 .bot-page-name { margin: 5px 12px 0; font-size: 27px; font-weight: 425; line-height: 32px; letter-spacing: 0.52px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bot-page-private { display: flex; align-items: center; gap: 4px; margin: 6px 12px 0; font-size: 14px; line-height: 20px; letter-spacing: 0.14px; color: var(--ink-66); }
+/* The description's words are centred at y 207, 149 from the left: 24 high with 6 around them for the ground it gets
+   when it is pointed at or typed in, as the Bot name does (details.css .who-name). Its look filled in, pointed at and
+   open were not recorded on 1.11.1, so they are ours. */
+.bot-page-line { display: block; width: calc(100% - 12px); height: 24px; margin: 4px 6px 0; padding: 2px 6px; border: 0; border-radius: 8px; font-size: 14px; line-height: 20px; letter-spacing: 0.14px; color: var(--ink-90); background: none; outline: none; text-overflow: ellipsis; transition: background-color 0.12s; }
+.bot-page-line::placeholder { color: var(--ink-66); opacity: 1; }
+.bot-page-line:is(:hover, :focus) { background: var(--wash-08); }
+.bot-page-line:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 0; }
+.bot-page .bot-page-line-note { margin: 4px 12px 6px; }
+@media (prefers-reduced-motion: reduce) { .bot-page-line { transition: none; } }
+.bot-page-private { display: flex; align-items: center; gap: 4px; margin: 3px 12px 0; font-size: 14px; line-height: 20px; letter-spacing: 0.14px; color: var(--ink-66); }
 .bot-page-private .icon { width: 18px; height: 18px; }
 .bot-page-tabs { margin: 16px 4px 0; }
 

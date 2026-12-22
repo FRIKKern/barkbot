@@ -55,7 +55,7 @@ ul { list-style: none; margin: 0; padding: 0; }
    is 27-29, its disc from 30), on a rim of the ground (--ground) 1 wider on both sides. So it reads on anything: a
    picture, a band in the bot's colour. !important: no theme and no control's own shadow takes it away. Everything the
    keyboard reaches has it; not fields, nor what the app focuses itself (tabindex -1: a dialog, a message). */
-:root :is(button, a, [role='menuitem'], [role='option'], :not([tabindex='-1'])):not(input, textarea, [contenteditable], [role='separator'], .transcript, .tile-open, .viewer-stage > img):focus-visible,
+:root :is(button, a, [role='menuitem'], [role='option'], :not([tabindex='-1'])):not(input, textarea, [contenteditable], [role='separator'], .transcript, .tile-open, .viewer-stage, .viewer-stage > img):focus-visible,
 :root :is(.tile:has(> .tile-open:focus-visible), .slider-thumb:has(input:focus-visible)) { outline: var(--ring, 2px) solid var(--focus) !important; outline-offset: var(--ring-at, 1px) !important; box-shadow: var(--rim, 0 0 0 4px var(--ground)) !important; }
 /* Turned inwards, for what a ring outside would be cut on: a box that scrolls (whatever has the focus and is no control),
    its rim inside it; and controls that lie against an edge that cuts, or are drawn so in 1.11.1 (rail tiles, 17-19). */
@@ -65,14 +65,15 @@ ul { list-style: none; margin: 0; padding: 0; }
 :is(.bubble-text a, .chat-retry, .set-uptodate .link):focus-visible { --rim: none; }
 /* What cannot carry the ring itself: a sent picture and Voice's Speed (their tile and thumb have it, above); the panel's
    edge, which is a line; the conversation, two lines 2 in from its column's sides, on behind the message box (1.11.1:
-   90-92, 718-720, to 721); and the viewer's picture, which fills its stage: a frame on the stage, over the picture. */
-:is(.transcript, .tile-open, .slider-thumb input, .viewer-stage > img):focus-visible { outline: none; }
+   90-92, 718-720, to 721); and the viewer's picture, which fills its stage or is larger: a layer over the picture,
+   as large as the stage and held in place while it scrolls (its one cell is the picture's, so nothing moves). */
+:is(.transcript, .tile-open, .slider-thumb input, .viewer-stage, .viewer-stage > img):focus-visible { outline: none; }
 :root .details-edge:focus-visible::after { background: var(--focus); forced-color-adjust: none; }
 .convo:has(> .transcript:focus-visible)::after { content: ''; position: absolute; inset: 0 2px 38px; border: solid var(--focus); border-width: 0 2px; pointer-events: none; }
-.viewer-stage:has(> img:focus-visible) { position: relative; }
-.viewer-stage:is(.zoomed, .scaled) { border: 3px solid transparent; } /* it scrolls, and its frame may not */
-.viewer-stage:is(.zoomed, .scaled):has(> img:focus-visible), .viewer-stage:not(.zoomed, .scaled):has(> img:focus-visible)::after { outline: 2px solid var(--focus); outline-offset: -2px; }
-.viewer-stage:not(.zoomed, .scaled):has(> img:focus-visible)::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 3px var(--ground); pointer-events: none; }
+.viewer-stage:is(:focus-visible, :has(> img:focus-visible)) { container-type: size; }
+.viewer-stage:is(:focus-visible, :has(> img:focus-visible))::after { content: ''; grid-area: 1 / 1; place-self: start; position: sticky; top: 0; left: 0; width: 100cqw; height: 100cqh; pointer-events: none;
+  outline: 2px solid var(--focus); outline-offset: -2px; box-shadow: inset 0 0 0 3px var(--ground); }
+.viewer-stage:is(:focus-visible, :has(> img:focus-visible)) > img { grid-area: 1 / 1; }
 .bot-pill:focus-visible { background-image: linear-gradient(var(--wash-06), var(--wash-06)); } /* lit as under the pointer (1.11.1) */
 .who-face:focus-visible { border-radius: 14px; } /* a bare square round a rounded face */
 /* A dimmed control dims its ring with it: while the keyboard has it, only what it holds stays dimmed. */
@@ -101,10 +102,17 @@ ul { list-style: none; margin: 0; padding: 0; }
 
 /* Tooltips and the chat preview (components/tips.tsx; fixtures/states/oracle-hover-*.json). */
 .tip-wrap, .preview-wrap { position: fixed; z-index: 50; pointer-events: none; }
-.tip-wrap { border-radius: 6px; }
+.tip-wrap { border-radius: 6px; animation: tip-in 100ms linear; }
+/* 1.11.1: a tooltip fades in, one frame of 77 ms between nothing and all of it (tips.tsx has its wait). */
+@keyframes tip-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .tip-wrap { animation: none; } }
 /* Sides 6. The oracle's tooltips track 'normal'; SF Pro runs ~0.06 pt a character wider at 12 px
    (5 tooltips: 0.7-2.8 pt over at normal), so ours track -0.06px (item F6's method). */
-.tip { height: 24px; padding: 4px 6px; border-radius: 6px; background: var(--bg-raised); color: var(--ink); font-size: 12px; font-weight: 425; line-height: 16px; letter-spacing: -0.06px; white-space: nowrap; }
+/* 1.11.1's edge, read from its pictures: the ground 31 goes to 53 on the last pixel inside and 14 to 40 on the first
+   outside, and it darkens what is under it, more below than above. In light, where nothing is recorded, half the shade. */
+.tip { height: 24px; padding: 4px 6px; border-radius: 6px; background: var(--bg-raised); color: var(--ink); font-size: 12px; font-weight: 425; line-height: 16px; letter-spacing: -0.06px; white-space: nowrap; --tip-shade: rgb(0 0 0 / 0.3);
+  box-shadow: inset 0 0 0 1px var(--wash-10), 0 0 0 1px var(--wash-10), 0 4px 12px var(--tip-shade); }
+:root[data-theme='light'] .tip { --tip-shade: rgb(0 0 0 / 0.15); }
 .tip-keys, .tip-keys > span { display: inline-flex; gap: 2px; vertical-align: top; font-size: 12px; line-height: 16px; }
 .tip-key { width: 16px; height: 16px; display: inline-grid; place-items: center; border-radius: 2px; background: var(--wash-04); color: var(--ink-66); font-size: 11px; line-height: 18px; }
 .preview-wrap { border-radius: 14px; transform: translateY(-50%); }

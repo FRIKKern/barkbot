@@ -82,9 +82,12 @@ import { panelToggleKey } from './lib/panel-toggle-key.mjs';
 import { panelFocus } from './lib/panel-focus.mjs';
 import { botPage } from './lib/bot-page.mjs';
 import { botPageLive } from './lib/bot-page-live.mjs';
+import { botDescription } from './lib/bot-description.mjs';
 import { frame1111 } from './lib/frame-1111.mjs';
 import { previewKeys } from './lib/preview-keys.mjs';
 import { focusTips } from './lib/focus-tips.mjs';
+import { hints } from './lib/hints.mjs';
+import { nameWidens } from './lib/name-widens.mjs';
 import { buttonsAnswer } from './lib/buttons-answer.mjs';
 import { tipEscape } from './lib/tip-escape.mjs';
 import { settingsOpens } from './lib/settings-opens.mjs';
@@ -290,6 +293,8 @@ import { textReader } from './lib/text-reader.mjs';
 import { readerLong } from './lib/reader-long.mjs';
 import { readerFind } from './lib/reader-find.mjs';
 import { keyboardRing } from './lib/keyboard-ring.mjs';
+import { ringVoice } from './lib/ring-voice.mjs';
+import { ringSurfaces } from './lib/ring-surfaces.mjs';
 import { ringReader } from './lib/ring-reader.mjs';
 import { readerCopy } from './lib/reader-copy.mjs';
 import { ownSessionDoors, ownSessionComposer, ownFleet } from './lib/own-session.mjs';
@@ -394,6 +399,7 @@ import { suggestedHide } from './lib/suggested-hide.mjs';
 import { pickerAnchor } from './lib/picker-anchor.mjs';
 import { composerMenuAnchor } from './lib/composer-menu-anchor.mjs';
 import { suggestedRoutine } from './lib/suggested-routine.mjs';
+import { suggestedKeys } from './lib/suggested-keys.mjs';
 import { replyNotify } from './lib/reply-notify.mjs';
 import { settingsNotify } from './lib/settings-notify.mjs';
 import { settingsNotifyAsk } from './lib/settings-notify-ask.mjs';
@@ -1120,6 +1126,8 @@ if (want('panel-curve')) await retry(() => panelCurve({ check, precondition, ev,
 // ── With reduced motion asked for, the panel opens and closes at once (details.css's reduce block) ──
 console.log('Behaviour · with reduced motion the details panel opens and closes at once');
 if (want('panel-still')) await retry(() => panelStill({ check, precondition, ev, open, base, until, page }));
+console.log('Behaviour · with the panel closed the name at the top widens to a › under the pointer');
+if (want('name-widens')) await retry(() => nameWidens({ check, precondition, ev, open, base, wait, until, windowFocus, page }));
 
 // ── The Computer card asleep: the face breathes and three z's rise, as the turn traces recorded (lib/computer-zzz.mjs, F4) ──
 console.log("Behaviour · the Computer card asleep breathes and its z's rise (traces' sand-12vywve-B and sand-6fenen-B); still under reduced motion");
@@ -1289,6 +1297,8 @@ if (want('preview-keys')) await retry(() => previewKeys({ check, precondition, e
 // ── Tooltips show while the keyboard has their control, not only under the pointer (lib/focus-tips.mjs) ──
 console.log('Behaviour · Tab to a rail or composer control shows its tooltip');
 if (want('focus-tips')) await retry(() => focusTips({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
+console.log('Behaviour · a hint waits for a pointer that stays, and a press takes it away');
+if (want('hints')) await retry(() => hints({ check, precondition, ev, open, base, wait, until, windowFocus, page }));
 
 // ── Buttons under the pointer: one voice icon, the lit pills, the dialog's fade (lib/buttons-answer.mjs) ──
 console.log('Behaviour · every button answers the pointer as 1.11.1 does (control: each goes back when the pointer leaves)');
@@ -1299,6 +1309,8 @@ if (want('tip-escape')) await retry(() => tipEscape({ check, precondition, ev, o
 // ── The keyboard's ring: whole, blue and readable wherever Tab goes (lib/keyboard-ring.mjs) ──
 console.log('Behaviour · what Tab reaches draws one whole blue ring (control: a mouse press draws none)');
 if (want('keyboard-ring')) await retry(() => keyboardRing({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
+if (want('ring-voice')) await retry(() => ringVoice({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
+if (want('ring-surfaces')) await retry(() => ringSurfaces({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
 
 // ── Connect apps: the search and a category narrow the apps shown (oracle-connect-apps) ──
 console.log('Behaviour · Connect apps search and categories narrow the list (oracle-connect-apps)');
@@ -2019,6 +2031,8 @@ else {
   if (want('find-bot-switch')) await retry(() => findBotSwitch({ check, precondition, ev, open, base, until, wait, page, click, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Ada scrolled to 400 with half a message: the gear's page, closed by X or Escape, leaves both as they were; from the page, Bea's tile opens Bea (bot-page-live.mjs).
   if (want('bot-page-live')) await retry(() => botPageLive({ check, precondition, ev, open, base, until, wait, click, key, page, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA } }));
+  // Ada's one-line description, typed on her page: kept by Enter, Tab, X and a pick, there after a reload, never Bea's; a failed save says so and keeps the words (bot-description.mjs).
+  if (want('bot-description')) await retry(() => botDescription({ check, precondition, ev, open, base, until, wait, click, key, page, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // Words typed for Ada and not sent are in her Prompt after a reload; sent, a reload shows it empty (words-reload.mjs).
   if (want('words-reload')) await retry(() => wordsReload({ check, precondition, ev, open, reload: reloadPage, base, until, wait, page, key, stub, bot: { name: 'Ada', id: ADA } }));
   // A picture and a note.txt waiting in Ada's box are both back after a reload; sent, a reload shows none (waiting-reload.mjs).
@@ -4600,6 +4614,7 @@ else {
 
   console.log('Behaviour · Create a routine says it is not in BarkBot yet, and Hide by keyboard keeps the focus on the Activity tab (Activity, the live page)');
   if (want('suggested-routine')) await retry(() => suggestedRoutine({ check, precondition, ev, open, base, page, click, key, wait, until, stub, host, freshStore }));
+  if (want('suggested-keys')) await retry(() => suggestedKeys({ check, precondition, ev, open, base, page, key, wait, until, windowFocus, stub, host, freshStore }));
 
   console.log('Behaviour · the Voice window and the Language list in it open 4 above their rows, also after Hide on Suggested (the oracle scene, then the live page)');
   if (want('picker-anchor')) await retry(() => pickerAnchor({ check, precondition, ev, open, base, click, key, wait, until, stub, host, freshStore }));

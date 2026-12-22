@@ -12,7 +12,7 @@ export async function focusTips({ check, precondition, ev, open, base, click, wa
   }));
   const tab = async () => { await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...TAB }); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...TAB }); await wait(60); };
   const centre = (label) => ev((l) => { const r = document.querySelector(`button[aria-label="${l}"]`)?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; }, label);
-  const away = async () => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 520, y: 380 }); await wait(200); };
+  const away = async () => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 520, y: 380 }); await wait(500); }; // past a hint's 300 ms wait
 
   await open(`${base}/gate/oracle-turn-1040`); await windowFocus(true);
   await until(async () => !!(await centre('New Bot')) && !!(await centre('Start voice input')), 15000, 'New Bot and Start voice input').catch(() => {});
