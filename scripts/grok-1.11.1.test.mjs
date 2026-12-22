@@ -278,6 +278,8 @@ test('a recorded check that is no longer made is named, however many new ones th
   assert.deepEqual(missingChecks(now, fewer, s, all, []).sort(), [...BUTTONS].sort());
   const drop = (why, id = 'new-bot-dialog') => missingChecks(now, fewer, s, all, BUTTONS.map((k) => [k, [id], why])).length;
   assert.deepEqual([drop('a reason'), drop(''), drop('a reason', 'settings')], [0, 4, 4]);
+  // A gone line the record had already does not let the thing's own check go later.
+  assert.deepEqual(missingChecks([...now, FOOT], now, s, all, []), [FOOT]);
   // From 1.3.0's look to 1.11.1's: every check that went has its line, and a new name must be there itself.
   for (const x of states) assert.deepEqual(missingChecks(keys(run(x, x, none)), keys(run(x, app1111(x), all)), x, all, []), [], x.id);
   const t = get('turn-1040'), is = keys(run(t, app1111(t), all)).filter((k) => k !== 'span:Helix');

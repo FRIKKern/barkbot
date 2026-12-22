@@ -7,7 +7,7 @@ import {countOf, LINE_MAX, lineOf} from '../components/oneLine'
 /** describeBot's refusals, before anything is written. */
 export const LINE_REFUSED = `A description is one line of at most ${LINE_MAX} characters`
 export const LINE_NOT_KEPT = 'This bot is not saved yet, so its description is not kept'
-/** After the write: the record was removed meanwhile. */
+/** The record was removed meanwhile, in another window or on another machine: there is nothing left to save it on. */
 export const LINE_GONE = 'This bot was removed while its description was saved, so it is not kept'
 
 export type LineNote = {name: string; why: string; tries: number; trying: boolean}
@@ -19,7 +19,11 @@ export function lineRefused(text: string): string | null {
   return n > LINE_MAX ? `it has ${n} characters, and the most is ${LINE_MAX}` : 'it holds characters that do not belong in one line'
 }
 
+/** Whether these words would be lost if the page went now. Not once the bot is gone: no try can save them. */
+export const holds = (note: LineNote): boolean => note.why !== LINE_GONE
+
 export function lineWords(note: LineNote): string {
+  if (!holds(note)) return note.why
   const again = note.tries > 1 ? ` after ${note.tries} tries` : ''
   // No try was made: nothing was sent.
   if (!note.tries) return `The description is not saved: ${note.why}`

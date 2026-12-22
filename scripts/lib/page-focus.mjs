@@ -5,6 +5,8 @@
 // has no focus" stopped the whole worker). So a window without the focus is a stand-in: document.hasFocus() says no
 // and the window gets the blur a person's Command+Tab would give it. It holds through presses, loads and reloads until
 // the focus is given back. What it does not do: the focused element keeps its place and gets no blur of its own.
+// So no rule on it sees what a field does as its window is left: a bot's name and description are saved then (Details.tsx,
+// BotLine.tsx), dictation stops (Composer.tsx) and an open list in Settings closes (SettingsParts.tsx).
 const leave = () => {
   if (document.hasFocus.standIn) return;
   document.hasFocus = Object.assign(() => false, { standIn: true });

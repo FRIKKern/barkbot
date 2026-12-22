@@ -31,6 +31,7 @@ import { dialogButtons } from './lib/dialog-buttons.mjs';
 import { panelCurve } from './lib/panel-curve.mjs';
 import { interactions } from './lib/interactions.mjs';
 import { pageFocus } from './lib/page-focus.mjs';
+import { edgesLook } from './lib/edges-look.mjs';
 import { windowFocusHolds } from './lib/window-focus.mjs';
 import { computerZzz } from './lib/computer-zzz.mjs';
 import { panelStill } from './lib/panel-still.mjs';
@@ -64,6 +65,9 @@ import { scrollKeptLive } from './lib/scroll-kept-live.mjs';
 import { scrollTopReads } from './lib/scroll-top-reads.mjs';
 import { wordsReload } from './lib/words-reload.mjs';
 import { waitingReload } from './lib/waiting-reload.mjs';
+import { keepWords } from './lib/keep-words.mjs';
+import { keepWordsSame } from './lib/keep-words-same.mjs';
+import { keepWordsFocus } from './lib/keep-words-focus.mjs';
 import { newBotHides } from './lib/new-bot-hides.mjs';
 import { modalTab } from './lib/modal-tab.mjs';
 import { blankNames } from './lib/blank-name.mjs';
@@ -177,6 +181,7 @@ import { avatarReset } from './lib/avatar-reset.mjs';
 import { tabsBand } from './lib/tabs-band.mjs';
 import { workPicture } from './lib/work-picture.mjs';
 import { libraryTop } from './lib/library-top.mjs';
+import { libraryStill } from './lib/library-still.mjs';
 import { ringOwn } from './lib/ring-own.mjs';
 import { voiceKept } from './lib/voice-kept.mjs';
 import { voiceWindow } from './lib/voice-window.mjs';
@@ -751,7 +756,7 @@ await new Promise((ok) => httpServer((req, res) => {
       };
       const sid = req.url.split('/')[4];
       // `holdHeaders`: that many connects to a conversation's stream send their headers only 10 s late, counted in headersHeld.
-      if (req.url !== '/v1/chat/events' && stub.holdHeaders > 0) { stub.holdHeaders--; stub.headersHeld++; const t = setTimeout(go, 10000); res.on('close', () => clearTimeout(t)); return; }
+      if (req.url !== '/v1/chat/events' && stub.holdHeaders > 0) { stub.holdHeaders--; stub.headersHeld++; const t = setTimeout(go, stub.holdMs ?? 10000); res.on('close', () => clearTimeout(t)); return; }
       if (stub.slow.has(sid)) { const t = setInterval(() => { if (!stub.slow.has(sid)) { clearInterval(t); go(); } }, 50); res.on('close', () => clearInterval(t)); return; }
       return go();
     }
@@ -930,7 +935,7 @@ const windowFocus = async (on) => { await setFocus(on); await wait(300); };
 // Loaded is not live: a cold dev server can take seconds more to hydrate (seen 2026-11-14: 3.4 s
 // after load on a first page), and a page read before React owns it fails on what it never ran.
 const hydrated = (what) => until(() => ev(() => { const a = document.querySelector('.app'); return document.readyState === 'complete' && !!a && Object.keys(a).some((k) => k.startsWith('__reactFiber$')); }), 30000, what);
-// Unsent words (barkbot.draft.<bot id>) and sent ones (barkbot.sent.<bot id>) are kept in the
+// Unsent words (barkbot.draft.<bot id>, with their id in barkbot.draftid.<bot id>), messages not known to have gone (barkbot.out.<bot id>.<id>), notes of those that went (barkbot.went.<id>) and sent words (barkbot.sent.<bot id>) are kept in the
 // browser, as are waiting pictures and files (IndexedDB barkbot-waiting) and the Library counts seen (barkbot.librarySeen.<bot id>) and each bot's seen time (barkbot.botSeen.<bot id>), and the away card kept in the tab (sessionStorage barkbot.away): each open starts with none, so one check's words or files never wait in a later check's Prompt. reloadPage() keeps them (words-reload.mjs, waiting-reload.mjs).
 // Nor does a scroll carry over. Chrome treats Page.navigate to the address already open as a reload, which
 // keeps history.state and with it the router's key for the entry (__TSR_key, @tanstack/history); the router
@@ -943,13 +948,14 @@ const hydrated = (what) => until(() => ev(() => { const a = document.querySelect
 // one and tells the router, which then runs the page's loaders once more on the page being left, so every bot
 // read and write of the load came twice (train #1008: 100 record reads for 50, 16 in flight for 8, two PUTs).
 async function open(url) {
-  await ev(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.draft.') || k.startsWith('barkbot.waiting.') || k.startsWith('barkbot.sent.') || k.startsWith('barkbot.seen.') || k.startsWith('barkbot.librarySeen.') || k.startsWith('barkbot.botSeen.')) localStorage.removeItem(k); } catch {} try { indexedDB.deleteDatabase('barkbot-waiting'); } catch {} try { sessionStorage.removeItem('barkbot.away'); } catch {} try { History.prototype.replaceState.call(history, null, ''); } catch {} }).catch(() => {});
+  await ev(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.draft.') || k.startsWith('barkbot.draftid.') || k.startsWith('barkbot.out.') || k.startsWith('barkbot.went.') || k.startsWith('barkbot.waiting.') || k.startsWith('barkbot.sent.') || k.startsWith('barkbot.seen.') || k.startsWith('barkbot.librarySeen.') || k.startsWith('barkbot.botSeen.')) localStorage.removeItem(k); } catch {} try { indexedDB.deleteDatabase('barkbot-waiting'); } catch {} try { sessionStorage.removeItem('barkbot.away'); } catch {} try { History.prototype.replaceState.call(history, null, ''); } catch {} }).catch(() => {});
   await leave(() => page.send('Page.navigate', { url }));
   await hydrated(url);
   await wait(500);
 }
-async function reloadPage() {
-  await leave(() => page.send('Page.reload', {}));
+// `asks`: a message is on its way, so the page asks first, as it should.
+async function reloadPage({ asks = false } = {}) {
+  await leave(() => page.send('Page.reload', {}), { asks });
   await wait(300);
   await hydrated('the reload');
   await wait(500);
@@ -958,7 +964,7 @@ async function reloadPage() {
 // A dialog the last rule left in the way is named, a red, and let go, so the rules after it still run (lib/left-dialog.mjs).
 let pageOf = null; // the rule whose page this is
 const left = leftDialogs(page, { owner: () => pageOf, fault: (words) => { failed++; console.log(`  ✗ ${words}`); } });
-const leave = async (go) => { await left(go); pageOf = wanted; };
+const leave = async (go, o) => { await left(go, o); pageOf = wanted; };
 
 // ── Rename: the details panel's Bot name field (traces/2026-11-09-rename.json) ──────────────────
 // Each case opens the page fresh, so it starts from "Oracle" and one failure cannot leak a
@@ -1339,6 +1345,10 @@ console.log('Behaviour · what Tab reaches draws one whole blue ring (control: a
 if (want('keyboard-ring')) await retry(() => keyboardRing({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
 if (want('ring-voice')) await retry(() => ringVoice({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
 if (want('ring-surfaces')) await retry(() => ringSurfaces({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
+
+// ── Edges, shades and ink as 1.11.1 draws them, read from the screen (lib/edges-look.mjs) ──
+console.log("Behaviour · the bot list's line, the name's edge, the message buttons' ink, the microphone and the message box's height");
+if (want('edges-look')) await retry(() => edgesLook({ check, precondition, ev, open, base, until, wait, windowFocus, page }));
 
 // ── The panel's edge as 1.11.1 draws it, read from the screen (lib/panel-edge-look.mjs) ──
 console.log("Behaviour · the panel's edge is a line at rest and a lighter one under the pointer");
@@ -2069,6 +2079,12 @@ else {
   if (want('words-reload')) await retry(() => wordsReload({ check, precondition, ev, open, reload: reloadPage, base, until, wait, page, key, stub, bot: { name: 'Ada', id: ADA } }));
   // A picture and a note.txt waiting in Ada's box are both back after a reload; sent, a reload shows none (waiting-reload.mjs).
   if (want('waiting-reload')) await retry(() => waitingReload({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, stub, bot: { name: 'Ada', id: ADA } }));
+  // Words, a picture and a file on their way when another bot is picked or the page is reloaded are sent once, or back in their own bot's box (keep-words.mjs).
+  if (want('keep-words')) await retry(() => keepWords({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, stub, rec, hostId: HOST_ID, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB }, connect, chromeJson }));
+  // Two messages that look the same are two: pictures all called image.png, short words twice, two tabs; and the browser's storage late or full (keep-words-same.mjs).
+  if (want('keep-words-same')) await retry(() => keepWordsSame({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, stub, rec, hostId: HOST_ID, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB }, connect, chromeJson }));
+  // Words that come back take the focus only from the page itself, with nothing done since, and never on a phone (keep-words-focus.mjs).
+  if (want('keep-words-focus')) await retry(() => keepWordsFocus({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, windowFocus, stub, rec, hostId: HOST_ID, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB }, connect, chromeJson }));
   // Eve at 1.5x picked for Ada is read back after a reload; with the default cleared Bea still reads Helix 1.0x; a failed save says so (voice-kept.mjs).
   if (want('voice-kept')) await retry(() => voiceKept({ check, precondition, ev, open, base, until, wait, page, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // Voice in one row and one window: speed, voices and language, kept after a reload; Escape and the focus (voice-window.mjs).
@@ -2195,8 +2211,8 @@ else {
   const hal = { bot: await onBot(), header: (await live()).header, prompt: await promptText(), line: await refusedLine(), sent: stub.sent.slice(halSent0).length, refused: stub.refused.slice(halRef0).length };
   check("a held pick when the made bot's computer cannot run it in its own folder: the pick is taken back, the page stays, shows the folder line, and keeps the words", hal.bot === HAL && hal.header === 'Hal' && hal.prompt === 'hello hal' && /newer chat host/.test(hal.line ?? '') && hal.sent === 0 && hal.refused === 1, hal);
   await clearPrompt();
-  // A held pick whose first message is on its way and gets no answer: the 6 s cap holds; back on the bot,
-  // its words wait in the box with a line that they may have been sent.
+  // A held pick whose first message is on its way and gets no answer: the 6 s cap holds; back on the bot, the box is empty
+  // and a line says it is still on its way; its try fails, and the words are back, with a line that they may have been sent.
   const IAN = 'c9d0e1f2-a3b4-4c5d-8e6f-708192a3b4c5';
   await newBot('Ian', IAN);
   const ianHeld0 = stub.heldSends.length;
@@ -2207,10 +2223,16 @@ else {
   await until(async () => (await onBot()) === BEA && /bananas/.test(await words()), 20000, "Bea's page after the hung send").catch(() => {});
   const ianMs = Date.now() - ianAt;
   await clickTile('Ian');
-  await until(async () => (await onBot()) === IAN && (await promptText()) !== '', 15000, "Ian's page with its words").catch(() => {}); await wait(500);
-  const ian = { ms: ianMs, bot: await onBot(), prompt: await promptText(), line: await refusedLine() };
+  const stillOut = () => ev(() => /still on its way.*words come back to the box/.test(document.querySelector('.chat-error')?.textContent ?? ''));
+  await until(async () => (await onBot()) === IAN && (await stillOut()), 15000, "Ian's page with its line").catch(() => {}); await wait(500);
+  const ianOut = { bot: await onBot(), prompt: await promptText(), says: await stillOut() };
   stub.holdSend = false; stub.heldSends.splice(0).forEach((answer) => answer());
-  check("a held pick whose first message is on its way with no answer: the pick still lands after its hold; back on the bot, the words wait with a line that they may have been sent", ian.ms >= 5000 && ian.ms < 20000 && ian.bot === IAN && ian.prompt === 'hello ian' && /may have been sent/.test(ian.line ?? ''), ian);
+  await until(async () => (await promptText()) !== '', 8000, "Ian's words back").catch(() => {}); await wait(300);
+  const ian = { ms: ianMs, out: ianOut, prompt: await promptText(), line: await refusedLine(), says: await stillOut() };
+  const ianSent0 = stub.sent.length;
+  await key('Enter'); await until(() => stub.sent.length > ianSent0, 8000, "Ian's words sent").catch(() => {}); await wait(800);
+  Object.assign(ian, { sent: stub.sent.slice(ianSent0).map((m) => m.content), after: await promptText() });
+  check("a held pick whose first message is on its way with no answer: the pick still lands after its hold; back on the bot, the box is empty and a line says it is still on its way; its try fails, and the words are back with a line that they may have been sent, and Enter sends them once", ian.ms >= 5000 && ian.ms < 20000 && ianOut.bot === IAN && ianOut.prompt === '' && ianOut.says && ian.prompt === 'hello ian' && /may have been sent/.test(ian.line ?? '') && !ian.says && JSON.stringify(ian.sent) === '["hello ian"]' && ian.after === '', ian);
   await clearPrompt();
   // A first message that fails with no pick held: the line says so until the next send, which clears it.
   const JO = 'd0e1f2a3-b4c5-4d6e-8f70-8192a3b4c5d6';
@@ -2787,6 +2809,8 @@ else {
   if (want('library-link-marks')) await retry(() => libraryLinkMarks({ check, precondition, ev, open, base, until, stub }));
   if (want('library-links-code')) await retry(() => libraryLinksCode({ check, precondition, ev, open, base, until, stub }));
   if (want('library-search-cost')) await retry(() => librarySearchCost({ check, precondition, ev, open, base, until, stub, click, page }));
+  // The Library never says it is empty before that is known, and stands still: late, long and refused rows (library-still.mjs).
+  if (want('library-still')) await retry(() => libraryStill({ check, precondition, ev, open, base, until, wait, stub, say, page, session: SESSION }));
   // Your own message's link, Copy and wide code ring at 3:1 or more; control: the reply's keep the page's blue (ring-own.mjs).
   if (want('ring-own')) await retry(() => ringOwn({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page }));
   if (want('library-kinds')) await retry(() => libraryKinds({ check, precondition, ev, open, base, until, stub, click, key, page, session: SESSION }));
@@ -3138,7 +3162,7 @@ else {
     // The page's own call to its server is lost after the stand-in took the message (fetch rejects).
     await ev(() => { if (window.__loseOn) return; window.__loseOn = true; const real = window.fetch; window.fetch = async (u, init) => { const r = await real(u, init); if (window.__lose && typeof init?.body === 'string' && init.body.includes(window.__lose)) { window.__lose = null; throw new TypeError('Failed to fetch'); } return r; }; });
     const own = await lost('lost on the way back', () => ev(() => (window.__lose = 'lost on the way back')));
-    check("the page's own call is lost after the message was taken: the words stay and one line says it may have been sent, and that sending it again is safe", mayHaveGone(own, 'lost on the way back') && /sending it again is safe/.test(own.refused ?? ''), own);
+    check("the page's own call is lost after the message was taken: the words stay and one line says it may have been sent, to look before sending again: nobody heard what became of it", mayHaveGone(own, 'lost on the way back') && /look in the conversation/.test(own.refused ?? '') && !/again is safe/.test(own.refused ?? ''), own);
     await clearPrompt();
     const GIL = 'a7b8c9d0-e1f2-4a3b-8c4d-5e6f70819203';
     await newBot('Gil', GIL);
@@ -3989,6 +4013,7 @@ else {
       return { prompt: await promptText(), line: await refusedLine() };
     };
     const SAFE = /may have been sent, but sending it again is safe/;
+    const LOOK = /may have been sent: look in the conversation/;
 
     // 1. The answer is lost; Enter again with the words unchanged: the same key, one turn, shown once.
     await openOn('00000000-0000-4000-8000-0000000002a1');
@@ -4104,7 +4129,8 @@ else {
     await clearPrompt();
 
     // 6. A new bot's first message, on its way with no answer while a pick is held: the pick goes after
-    // its hold, and back on the bot its words wait with the line that sending again is safe. Enter
+    // its hold, and back on the bot the box is empty and a line says it is still on its way. The page is
+    // reloaded: nobody hears that answer now, and its words wait with the line to look first. Enter
     // while Barkpark is still answering the first (409 idempotency_key_in_use, asked again each second):
     // once the first is answered, the resend gets that answer again. One turn, shown once.
     const YA = '0a6e7f8a-9b0c-4d1e-8f2a-3b4c5d6e7f91', YB = '1b7f8a9b-0c1d-4e2f-9a3b-4c5d6e7f8aa2';
@@ -4119,18 +4145,20 @@ else {
     await clickTile('Yve');
     await until(async () => (await onBot()) === YB, 20000, "Yve's page after the hold").catch(() => {}); await wait(800);
     await clickTile('Yul');
-    await until(async () => (await onBot()) === YA && (await promptText()) !== '', 15000, "Yul's page with its words").catch(() => {}); await wait(800);
-    const back = { prompt: await promptText(), line: await refusedLine() };
+    const outOn = async (bot) => { await until(async () => (await onBot()) === bot && (await stillOut()), 15000, 'the page with its line').catch(() => {}); await wait(300); return { bot: await onBot(), prompt: await promptText(), says: await stillOut() }; };
+    const reloadedWith = async (bot, words) => { await reloadPage(); await until(async () => (await onBot()) === bot && (await promptText()) === words, 15000, 'the words after the reload').catch(() => {}); await wait(800); return { prompt: await promptText(), line: await refusedLine() }; };
+    const yulOut = await outOn(YA);
+    const back = await reloadedWith(YA, 'hello yul');
     await enter(); await wait(2500);
     const busy = stub.inUse - i0;
     stub.heldSends.splice(0).forEach((answer) => answer());
     await until(() => stub.replays > rp0, 12000, 'the resend to be answered').catch(() => {}); await wait(1500);
-    const yul = { back, busy, keys: [...new Set(stub.keyed.slice(k0).map((x) => x.key))], turns: stub.sent.slice(s0).map((m) => m.content), made: stub.made.length - m0, prompt: await promptText(), line: await refusedLine(), shown: await userBubbles('hello yul') };
-    check("a new bot's first message given back while on its way, sent again while Barkpark still answers it: the line says sending again is safe; the resend waits out the 409 under the same key and gets the first answer; one turn, one conversation, shown once", back.prompt === 'hello yul' && SAFE.test(back.line ?? '') && busy >= 1 && yul.keys.length === 1 && typeof yul.keys[0] === 'string' && JSON.stringify(yul.turns) === '["hello yul"]' && yul.made === 1 && yul.prompt === '' && yul.line === null && yul.shown === 1, yul);
+    const yul = { out: yulOut, back, busy, keys: [...new Set(stub.keyed.slice(k0).map((x) => x.key))], turns: stub.sent.slice(s0).map((m) => m.content), made: stub.made.length - m0, prompt: await promptText(), line: await refusedLine(), shown: await userBubbles('hello yul') };
+    check("a new bot's first message still on its way when its bot is opened again: the box is empty and a line says so; the page reloaded, its words are back, and sent again while Barkpark still answers the first: the line says to look first; the resend waits out the 409 under the same key and gets the first answer; one turn, one conversation, shown once", yulOut.bot === YA && yulOut.prompt === '' && yulOut.says && back.prompt === 'hello yul' && LOOK.test(back.line ?? '') && !SAFE.test(back.line ?? '') && busy >= 1 && yul.keys.length === 1 && typeof yul.keys[0] === 'string' && JSON.stringify(yul.turns) === '["hello yul"]' && yul.made === 1 && yul.prompt === '' && yul.line === null && yul.shown === 1, yul);
     await clearPrompt();
 
-    // 7. The same, but Barkpark answers the first (202) after its words were given back and before
-    // they are sent again: the resend still carries its key and gets that answer again. One turn.
+    // 7. The same, but Barkpark answers the first (202) while another bot is open: it went, so back on its bot the box is
+    // empty with no line, and the message stands once in the conversation. One turn, asked for once.
     const ZA = '2c8a9b0c-1d2e-4f3a-8b4c-5d6e7f8a9bb3', ZB = '3d9b0c1d-2e3f-4a4b-9c5d-6e7f8a9b0cc4';
     stub.hosts = host(true); stub.sessions = []; freshStore();
     stub.prefs.set('barkbot.bots', { ids: [ZA, ZB] }); stub.prefs.set(`barkbot.bot.${ZA}`, rec('Zed', HOST_ID, null)); stub.prefs.set(`barkbot.bot.${ZB}`, rec('Zoe', HOST_ID, null));
@@ -4146,16 +4174,13 @@ else {
     // Barkpark stored the turn: Zed's page shows it from the conversation's history.
     const zsid = stub.made.at(-1); stub.rowsBy.set(zsid, [{ seq: 1, role: 'user', source_markdown: 'hello zed' }]);
     await clickTile('Zed');
-    await until(async () => (await onBot()) === ZA && (await promptText()) !== '', 15000, "Zed's page with its words").catch(() => {}); await wait(800);
-    const zback = { prompt: await promptText(), line: await refusedLine() };
-    await enter();
-    await until(() => stub.replays > zr0, 10000, 'the resend to be answered').catch(() => {}); await wait(1500);
-    const zed = { back: zback, keys: [...new Set(stub.keyed.slice(k0).map((x) => x.key))], requests: stub.keyed.length - k0, replays: stub.replays - zr0, turns: stub.sent.slice(s0).map((m) => m.content), made: stub.made.length - zm0, prompt: await promptText(), line: await refusedLine(), shown: await userBubbles('hello zed') };
-    check("a new bot's first message given back while on its way and taken (202) before it is sent again: the resend carries the same key and gets that answer again; one turn, and shown once though the history already shows it", zback.prompt === 'hello zed' && SAFE.test(zback.line ?? '') && zed.keys.length === 1 && typeof zed.keys[0] === 'string' && zed.requests === 2 && zed.replays === 1 && JSON.stringify(zed.turns) === '["hello zed"]' && zed.made === 1 && zed.prompt === '' && zed.line === null && zed.shown === 1, zed);
+    await until(async () => (await onBot()) === ZA && (await userBubbles('hello zed')) > 0, 15000, "Zed's page with its message").catch(() => {}); await wait(1500);
+    const zed = { bot: await onBot(), says: await stillOut(), keys: [...new Set(stub.keyed.slice(k0).map((x) => x.key))], requests: stub.keyed.length - k0, replays: stub.replays - zr0, turns: stub.sent.slice(s0).map((m) => m.content), made: stub.made.length - zm0, prompt: await promptText(), line: await refusedLine(), shown: await userBubbles('hello zed') };
+    check("a new bot's first message on its way when another bot is picked, and taken (202) while that one is open: back on its bot the box is empty with no line, and the message stands once in the conversation; one turn, asked for once", zed.bot === ZA && !zed.says && zed.keys.length === 1 && typeof zed.keys[0] === 'string' && zed.requests === 1 && zed.replays === 0 && JSON.stringify(zed.turns) === '["hello zed"]' && zed.made === 1 && zed.prompt === '' && zed.line === null && zed.shown === 1, zed);
     await clearPrompt(); stub.rowsBy.delete(zsid);
 
-    // 8. (rev63's probe) The resend gives up on 409 with the safe line while the first is still on its
-    // way; the first is then taken (202). Enter once more: the same key, a replay, no second turn.
+    // 8. (rev63's probe) The first is on its way, the page is reloaded and its words sent again: the resend gives up on 409
+    // with the line to look first while the first is still on its way; the first is then taken (202). Enter once more: the same key, a replay, no second turn.
     const QA = '4e0c1d2e-3f4a-4b5c-8d6e-7f8a9b0c1dd5', QB = '5f1d2e3f-4a5b-4c6d-9e7f-8a9b0c1d2ee6';
     stub.hosts = host(true); stub.sessions = []; freshStore();
     stub.prefs.set('barkbot.bots', { ids: [QA, QB] }); stub.prefs.set(`barkbot.bot.${QA}`, rec('Qua', HOST_ID, null)); stub.prefs.set(`barkbot.bot.${QB}`, rec('Qin', HOST_ID, null));
@@ -4166,7 +4191,8 @@ else {
     await until(() => stub.heldSends.length > qh0, 10000, "Qua's message on its way").catch(() => {}); await wait(200);
     stub.holdTake = false;
     await clickTile('Qin'); await until(async () => (await onBot()) === QB, 20000, "Qin's page after the hold").catch(() => {}); await wait(800);
-    await clickTile('Qua'); await until(async () => (await onBot()) === QA && (await promptText()) !== '', 15000, "Qua's page with its words").catch(() => {}); await wait(800);
+    await clickTile('Qua');
+    const quaOut = await outOn(QA), quaBack = await reloadedWith(QA, 'hello qua');
     await enter();
     await until(() => stub.inUse - qi0 >= 8, 25000, 'the resend to give up on 409').catch(() => {});
     await until(async () => (await promptText()) === 'hello qua', 5000, 'the words back').catch(() => {}); await wait(500);
@@ -4174,8 +4200,8 @@ else {
     stub.heldSends.splice(0).forEach((answer) => answer()); await wait(2000);
     await enter();
     await until(() => stub.replays > qr0, 8000, 'the replay').catch(() => {}); await wait(1500);
-    const qua = { gaveUp, keys: [...new Set(stub.keyed.slice(k0).map((x) => x.key))], turns: stub.sent.slice(s0).map((m) => m.content), replays: stub.replays - qr0, prompt: await promptText(), line: await refusedLine(), shown: await userBubbles('hello qua') };
-    check('a resend that gave up on 409 says sending again is safe; the first is then taken; Enter again carries the same key, is answered by a replay, and runs no second turn', SAFE.test(gaveUp.line ?? '') && gaveUp.prompt === 'hello qua' && gaveUp.busy >= 8 && qua.keys.length === 1 && typeof qua.keys[0] === 'string' && JSON.stringify(qua.turns) === '["hello qua"]' && qua.replays === 1 && qua.prompt === '' && qua.line === null && qua.shown === 1, qua);
+    const qua = { out: quaOut, back: quaBack, gaveUp, keys: [...new Set(stub.keyed.slice(k0).map((x) => x.key))], turns: stub.sent.slice(s0).map((m) => m.content), replays: stub.replays - qr0, prompt: await promptText(), line: await refusedLine(), shown: await userBubbles('hello qua') };
+    check('a resend, after a reload, that gave up on 409 says to look first; the first is then taken; Enter again carries the same key, is answered by a replay, and runs no second turn', quaOut.prompt === '' && quaOut.says && quaBack.prompt === 'hello qua' && LOOK.test(quaBack.line ?? '') && LOOK.test(gaveUp.line ?? '') && !SAFE.test(gaveUp.line ?? '') && gaveUp.prompt === 'hello qua' && gaveUp.busy >= 8 && qua.keys.length === 1 && typeof qua.keys[0] === 'string' && JSON.stringify(qua.turns) === '["hello qua"]' && qua.replays === 1 && qua.prompt === '' && qua.line === null && qua.shown === 1, qua);
     await clearPrompt();
 
     // 9. (rev63's probe) Taken, its answer lost, while more was typed: the box holds both, and Enter sends
@@ -4217,10 +4243,9 @@ else {
     check('the safe line, then the words are edited: the line turns to look before sending again', SAFE.test(e1.line ?? '') && edit.prompt === 'edit me now' && !SAFE.test(edit.line ?? '') && /look in the conversation/.test(edit.line ?? ''), edit);
     await clearPrompt();
 
-    // 13. A new bot's first message with a picture, its words given back while the picture is still
+    // 13. A new bot's first message with a picture, another bot opened while the picture is still
     // uploading (a pick held 6 s): the picture is then stored and the message taken. Back on the bot,
-    // the words and picture wait with the safe line, and Enter gets the first answer again under the
-    // same key: one upload, one turn.
+    // the box is empty with no line: one upload, one turn, asked for once.
     const WA = '6a2e3f4a-5b6c-4d7e-8f8a-9b0c1d2e3ff7', WB = '7b3f4a5b-6c7d-4e8f-9a9b-0c1d2e3f4a08';
     stub.hosts = host(true); stub.sessions = []; freshStore();
     stub.prefs.set('barkbot.bots', { ids: [WA, WB] }); stub.prefs.set(`barkbot.bot.${WA}`, rec('Wes', HOST_ID, null)); stub.prefs.set(`barkbot.bot.${WB}`, rec('Wyn', HOST_ID, null));
@@ -4240,13 +4265,10 @@ else {
     await clickTile('Wyn'); await until(async () => (await onBot()) === WB, 20000, "Wyn's page after the hold").catch(() => {}); await wait(800);
     stub.heldUploads.splice(0).forEach((take) => take());
     await until(() => stub.sent.length > s0, 8000, "Wes's message to be taken").catch(() => {}); await wait(1000);
-    await clickTile('Wes'); await until(async () => (await onBot()) === WA && (await promptText()) === 'hello wes', 15000, "Wes's page with its words").catch(() => {}); await wait(800);
-    const wback = { prompt: await promptText(), line: await refusedLine(), chips: await chipCount() };
-    await enter();
-    await until(() => stub.keyed.length > k0 + 1, 10000, 'the resend').catch(() => {}); await wait(1500);
+    await clickTile('Wes'); await until(async () => (await onBot()) === WA && (await live()).header === 'Wes', 15000, "Wes's page").catch(() => {}); await wait(2500);
     rmSync(wesPic, { force: true });
-    const wes = { chipsBefore: wChips, held: wHeld, back: wback, keys: [...new Set(stub.keyed.slice(k0).map((x) => x.key))], turns: stub.sent.slice(s0).map((m) => m.content), uploads: stub.uploads.length - wu0, replays: stub.replays - wr0, made: stub.made.length - wm0, prompt: await promptText(), line: await refusedLine() };
-    check("a new bot's first message with a picture, its words given back while the picture uploads and then taken: back on the bot the safe line, and Enter gets the first answer again under the same key; one upload, one turn", wChips === 1 && wHeld === 1 && wback.prompt === 'hello wes' && SAFE.test(wback.line ?? '') && wback.chips === 1 && wes.keys.length === 1 && typeof wes.keys[0] === 'string' && JSON.stringify(wes.turns) === '["hello wes"]' && wes.uploads === 1 && wes.replays === 1 && wes.made === 1 && wes.prompt === '' && wes.line === null, wes);
+    const wes = { chipsBefore: wChips, held: wHeld, bot: await onBot(), says: await stillOut(), chips: await chipCount(), requests: stub.keyed.length - k0, keys: [...new Set(stub.keyed.slice(k0).map((x) => x.key))], turns: stub.sent.slice(s0).map((m) => m.content), uploads: stub.uploads.length - wu0, replays: stub.replays - wr0, made: stub.made.length - wm0, prompt: await promptText(), line: await refusedLine() };
+    check("a new bot's first message with a picture, another bot opened while the picture uploads, and then taken: back on the bot the box is empty, words and picture, with no line; one upload, one turn, asked for once, with its picture", wChips === 1 && wHeld === 1 && wes.bot === WA && !wes.says && wes.chips === 0 && wes.requests === 1 && stub.sent.at(-1)?.attachments?.length === 1 && wes.keys.length === 1 && typeof wes.keys[0] === 'string' && JSON.stringify(wes.turns) === '["hello wes"]' && wes.uploads === 1 && wes.replays === 0 && wes.made === 1 && wes.prompt === '' && wes.line === null, wes);
     await clearPrompt();
 
     // 14. (rev63's probe) The safe line over words with a picture, then the picture is taken out: Enter
@@ -4267,8 +4289,9 @@ else {
     await clearPrompt();
 
     // 15. The safe line, then a picture is added: Enter would send the words with it, under another key,
-    // so the line turns to look first. Taken out again, the box holds exactly what the key was made
-    // for, and the line is safe again.
+    // so the line turns to look first. Taken out again it stays so: a changed message is a new one, with a
+    // key of its own, also when it reads as before.
+    k0 = stub.keyed.length;
     const lostA = await lostOnce('add to me');
     const p6 = path('.cache', `p6-picture-${CHROME_PORT}.png`); writeFileSync(p6, PNG);
     const { root: r6 } = await page.send('DOM.getDocument');
@@ -4278,8 +4301,10 @@ else {
     const added = { lostA, chips: await chipCount(), line: await refusedLine() };
     await ev(() => document.querySelector('.attach-pic-remove')?.click()); await wait(500);
     Object.assign(added, { chipsAfter: await chipCount(), lineAfter: await refusedLine(), prompt: await promptText() });
+    await enter(); await until(() => stub.keyed.length > k0 + 1, 8000, 'the changed message').catch(() => {}); await wait(800);
+    added.keys = stub.keyed.slice(k0).map((x) => x.key);
     rmSync(p6, { force: true });
-    check('the safe line, then a picture is added: the line turns to look before sending again; taken out again, the box holds what the key was made for and the line is safe again', SAFE.test(lostA.line ?? '') && added.chips === 1 && !SAFE.test(added.line ?? '') && /look in the conversation/.test(added.line ?? '') && added.chipsAfter === 0 && added.prompt === 'add to me' && SAFE.test(added.lineAfter ?? ''), added);
+    check('the safe line, then a picture is added: the line turns to look before sending again; taken out again it still says so, never safe, and goes under a key of its own', SAFE.test(lostA.line ?? '') && added.chips === 1 && !SAFE.test(added.line ?? '') && /look in the conversation/.test(added.line ?? '') && added.chipsAfter === 0 && added.prompt === 'add to me' && !SAFE.test(added.lineAfter ?? '') && /look in the conversation/.test(added.lineAfter ?? '') && added.keys.length === 2 && added.keys[0] !== added.keys[1], added);
     await clearPrompt();
 
     // 12. Taken for sure, the key goes: the same words sent again on purpose run again, under a new key.
