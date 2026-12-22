@@ -70,6 +70,7 @@ import { waitingReload } from './lib/waiting-reload.mjs';
 import { keepWords } from './lib/keep-words.mjs';
 import { keepWordsSame } from './lib/keep-words-same.mjs';
 import { keepWordsFocus } from './lib/keep-words-focus.mjs';
+import { keepWordsBack } from './lib/keep-words-back.mjs';
 import { newBotHides } from './lib/new-bot-hides.mjs';
 import { modalTab } from './lib/modal-tab.mjs';
 import { blankNames } from './lib/blank-name.mjs';
@@ -968,9 +969,8 @@ async function open(url) {
 }
 // `asks`: a message is on its way, so the page asks first, as it should.
 async function reloadPage({ asks = false } = {}) {
-  await leave(() => page.send('Page.reload', {}), { asks });
-  await wait(300);
-  await hydrated('the reload');
+  // Chrome answers a reload before the page has asked: the question is waited for till the new page is up.
+  await leave(async () => { await page.send('Page.reload', {}); await wait(300); await hydrated('the reload'); }, { asks });
   await wait(500);
 }
 
@@ -2104,6 +2104,8 @@ else {
   if (want('keep-words-same')) await retry(() => keepWordsSame({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, stub, rec, hostId: HOST_ID, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB }, connect, chromeJson }));
   // Words that come back take the focus only from the page itself, with nothing done since, and never on a phone (keep-words-focus.mjs).
   if (want('keep-words-focus')) await retry(() => keepWordsFocus({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, windowFocus, stub, rec, hostId: HOST_ID, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB }, connect, chromeJson }));
+  // After a reload: the order and the line breaks, the focus, and a picture of another conversation (keep-words-back.mjs).
+  if (want('keep-words-back')) await retry(() => keepWordsBack({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, windowFocus, stub, rec, hostId: HOST_ID, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB }, connect, chromeJson }));
   // Eve at 1.5x picked for Ada is read back after a reload; with the default cleared Bea still reads Helix 1.0x; a failed save says so (voice-kept.mjs).
   if (want('voice-kept')) await retry(() => voiceKept({ check, precondition, ev, open, base, until, wait, page, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // Voice in one row and one window: speed, voices and language, kept after a reload; Escape and the focus (voice-window.mjs).
@@ -4165,7 +4167,8 @@ else {
     await until(async () => (await onBot()) === YB, 20000, "Yve's page after the hold").catch(() => {}); await wait(800);
     await clickTile('Yul');
     const outOn = async (bot) => { await until(async () => (await onBot()) === bot && (await stillOut()), 15000, 'the page with its line').catch(() => {}); await wait(300); return { bot: await onBot(), prompt: await promptText(), says: await stillOut() }; };
-    const reloadedWith = async (bot, words) => { await reloadPage(); await until(async () => (await onBot()) === bot && (await promptText()) === words, 15000, 'the words after the reload').catch(() => {}); await wait(800); return { prompt: await promptText(), line: await refusedLine() }; };
+    const reloadedWith = async (bot, words) => { await reloadPage({ asks: true }); // the message is still on its way
+       await until(async () => (await onBot()) === bot && (await promptText()) === words, 15000, 'the words after the reload').catch(() => {}); await wait(800); return { prompt: await promptText(), line: await refusedLine() }; };
     const yulOut = await outOn(YA);
     const back = await reloadedWith(YA, 'hello yul');
     await enter(); await wait(2500);

@@ -574,3 +574,19 @@ for (const [what, before, whole, shows] of [
   assert.equal(after.working, null);
   assert.deepEqual(nextTurnLive(h), [...shows, 'Hello again.']);
 });
+
+test('the same on the older stream format: the turn after one whose end was missed is heard live', async (t) => {
+  const h = await harness(t);
+  const chat = (f) => h.main().dispatchEvent(new MessageEvent('chat', {data: JSON.stringify(f)}));
+  const words = (w) => { for (const event of [{type: 'content_block_start', content_block: {type: 'text'}}, {type: 'content_block_delta', delta: {type: 'text_delta', text: w}}, {type: 'content_block_stop'}]) chat({type: 'stream_event', event}); };
+  h.fleet('working');
+  chat({type: 'system', subtype: 'init'});
+  h.drop();
+  h.fleet('idle');
+  h.reopen();
+  await pause(2100); // no answer comes: the page stops waiting
+  h.fleet('working');
+  chat({type: 'system', subtype: 'init'});
+  words('Hello again.');
+  assert.deepEqual(h.replies(h.view()), ['Hello again.']);
+});

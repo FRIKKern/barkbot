@@ -136,6 +136,9 @@ export const load = (botId: string, session: string | null, start: Draft | undef
     // It may have gone, and what was known of it is lost (a full store), or an earlier BarkBot sent it.
     else if (draft.id && !draft.line && (noted(draft.id) || before(session, draft.text))) draft = {...draft, line: lines.beside(lines.maybe)}
     const left = await outbox.left(botId, session, lines, draft.id, start?.id)
+    // Pictures only another conversation has. A message the draft is of has let go of its own (`left`), and is found by its id.
+    const away = left.some((l) => l.out.id === draft.id) ? [] : outbox.elsewhere(draft.pictures, session)
+    if (away.length) draft = {...draft, id: outbox.newId(), pictures: draft.pictures.filter((p) => !away.includes(p)), line: `${draft.line ? lines.beside(draft.line) : ''}${outbox.missing(away.map((p) => p.name))}`.trim()}
     const {merged, ...all} = outbox.join(left, draft, lines.beside)
     if (!me.open()) return show(null)
     const any = has(all)
@@ -158,7 +161,8 @@ export const load = (botId: string, session: string | null, start: Draft | undef
     }
     if (!any) now.set(botId, typed ?? outbox.EMPTY)
     const kept = write(botId, lines)
-    outbox.changed(botId, all.id, kept)
+    // One that came back to the box while this was read is not in it: the box itself tells of that.
+    outbox.changed(botId, all.id, kept, merged)
     show(any ? all : null)
     // The next tab reads it whole, but does not wait for a store that is stuck.
     await Promise.race([kept, new Promise((r) => setTimeout(r, STUCK_MS))])

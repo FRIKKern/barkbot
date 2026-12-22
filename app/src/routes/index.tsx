@@ -173,7 +173,7 @@ function LoadedPage({data}: {data: PageData}) {
   const giveBack = (out: outbox.Out, held: Held, line: string, away = false) => {
     if (!away && openBox.current?.botId === out.botId) {
       outbox.box(out, line)
-      if (openBox.current.box.put({...held, id: out.id}, line)) return
+      if (openBox.current.box.put({...held, id: out.id}, line, out.at)) return
     }
     outbox.back(out, line)
     draftKept.returned(out.botId)
@@ -334,11 +334,15 @@ const STILL_OUT = 'A message you sent here is still on its way. If it does not g
 
 // Said when Enter is pressed while the message before is still waiting to go.
 const ONE_AT_A_TIME = 'Your last message has not gone yet. Press Enter again when it has.'
+// The same message sent from another tab at the same time, and nobody knows what became of that one.
+const OTHER_TAB = `This message was sent from another tab as well and had no answer there, so ${MAY_HAVE_GONE}`
+// Said after why a message did not go this time, when an earlier try of it may have.
+const EARLIER = `An earlier try had no answer, so ${MAY_HAVE_GONE}`
 /** A message that waits for its conversation's stream. `done` answers the box that sent it. */
 type Parked = {outgoing: Outgoing[]; done: (why: string | null) => void; out: outbox.Out; held: Held; told: {why: string}}
 
 const asDraft = (d: ComposerDraft): Draft => ({id: d.id ?? '', text: d.draft?.trim() ?? '', pictures: d.pictures ?? [], files: d.files ?? [], line: d.line})
-const asStart = ({id, text, pictures, files, line}: Draft): ComposerDraft => ({id, draft: text || undefined, pictures, files, line})
+const asStart = ({id, text, pictures, files, line, pieces}: Draft): ComposerDraft => ({id, draft: text || undefined, pictures, files, line, pieces})
 
 type Started = {sessionId: string; startedAt: string}
 type HomeProps = {openBox: {current: {botId: string; box: Box} | null}; onReturn: (out: outbox.Out, held: Held, line: string, away?: boolean) => void; chat: Chat; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: string | null; voice: Voice; voiceUnread?: string; onVoice: (botId: string, voice: Voice) => void; onRenamed: (botId: string, name: string) => void}
@@ -372,7 +376,7 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
   const holdsId = useRef(start?.id ?? '')
   useEffect(() => {
     let gone = false
-    void draftKept.load(chat.botId, chat.sessionId, start && !start.send ? asDraft(start) : undefined, LINES, () => !gone).catch(() => null).then((found) => {
+    void draftKept.load(chat.botId, chat.sessionId ?? unsaved?.sessionId ?? null, start && !start.send ? asDraft(start) : undefined, LINES, () => !gone).catch(() => null).then((found) => {
       if (gone) return
       if (found) {
         holdsId.current = found.id
@@ -639,9 +643,8 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
     if (out === 'old') return besideOthers(MAYBE_SENT)
     at.id = out.id
     if (out.items.length && !apart) draftKept.moving(chat.botId)
-    if (sessionId) outbox.aim(out, sessionId)
     const told = {why: ''}
-    const why = await sendIt(out, held, told)
+    const why = outbox.doubted(out, await sendIt(out, held, told), EARLIER)
     if (why === null) {
       const only = outbox.unkept(chat.botId).some((m) => m.out === out) // its words are in the kept draft still
       outbox.drop(out)
@@ -655,7 +658,7 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
   }
   // One try, when no other tab is at the same message.
   const goes = (out: outbox.Out, outgoing: Outgoing[], failed: (why: string) => void | false) =>
-    outbox.turn(out, () => convo.send(out.text, outgoing, failed, out, () => outbox.save(out)))
+    outbox.turn(out, sessionId!, () => convo.send(out.text, outgoing, failed, out, () => outbox.save(out)), OTHER_TAB)
   const sendIt = async (out: outbox.Out, held: Held, told: {why: string}): Promise<string | null> => {
     if (!chat.host) return NO_COMPUTER
     const {pictures, files} = held
@@ -727,7 +730,6 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
     if (waiting && convo.ready && !gaveUp.current && next.current === waiting) {
       unwait()
       let failed: string | null = null
-      if (sessionId) outbox.aim(waiting.out, sessionId)
       void goes(waiting.out, waiting.outgoing, (why) => void (failed = waiting.told.why = why)).then((why) => {
         const held = pendingPick.current !== null
         // A failed send while a pick is held: the words come back with the reason, as a refusal.
@@ -743,7 +745,7 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
     // After the box is drawn with what this browser had kept: it is looked in to be emptied.
     const t = setTimeout(() => {
       const out = outbox.find(holdsId.current)?.out
-      if (!out || out.state !== 'box' || !outbox.sure(out, convo.bubbles) || !openBox.current?.box.take(out.id)) return
+      if (!out || out.state !== 'box' || !outbox.sure(out, convo.bubbles, sessionId) || !openBox.current?.box.take(out.id)) return
       took(out.id)
       outbox.drop(out)
       holds(outbox.EMPTY)
@@ -901,7 +903,7 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
   const computer = leaving ? '' : !online ? 'Unreachable' : state === 'working' ? 'Working' : state === 'blocked' ? 'Waiting for you' : 'Asleep'
   // The picture viewer's box: its words go as one message with the open picture, by its id, through
   // the same send (and its lines); not while the main box could not send either.
-  const about = (id: string, called: string): Picture => ({id, name: called, data: '', ref: id, src: convo.picture(id) ?? undefined})
+  const about = (id: string, called: string): Picture => ({id: outbox.newId(), name: called, data: '', ref: id, of: sessionId ?? undefined, src: convo.picture(id) ?? undefined})
   const sendAbout = !chat.host || waiting || leaving ? undefined : (text: string, id: string, called: string, at: {id: string; here: () => boolean}) => send({id: at.id, text, pictures: [about(id, called)], files: []}, at, true)
   // The viewer closed with a message in its box that was not sent: it goes to the bot's own box, with its picture.
   const aboutLeft = (left: ComposerDraft | null, id: string, called: string) => {
