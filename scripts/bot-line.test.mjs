@@ -6,7 +6,7 @@ import './lib/chat-server-fixture.mjs';
 
 const { countOf, LINE_MAX, lineOf } = await import('../app/src/components/oneLine.ts');
 const { LINE_GONE, LINE_NOT_KEPT, LINE_REFUSED, holds, lineRefused, lineWords } = await import('../app/src/chat/describe-again.ts');
-const { describeBot } = await import('../app/src/chat/describe.ts');
+const { botGone, describeBot } = await import('../app/src/chat/describe.ts');
 const { loadChat, renameBot, sendMessage, startChat } = await import('../app/src/chat/api.ts');
 const { focusAfterLine, lineSaver, shownLine } = await import('../app/src/chat/useDescribe.ts');
 const { mainBotId, trusted } = await import('../app/src/server/bots.ts');
@@ -98,6 +98,26 @@ test('the Main Bot, shown before it is saved, is not gone, and neither is a bot 
   assert.equal(holds({ name: 'Notes', why: LINE_GONE, tries: 1, trying: false }), false);
   assert.equal(lineWords({ name: 'Notes', why: LINE_GONE, tries: 1, trying: false }), LINE_GONE);
   assert.deepEqual(b.writes, []);
+});
+
+test('is this bot removed: yes only for one that was read and is not there; a read that fails is no answer; nothing is written', async (t) => {
+  const b = barkpark(t, { [BOT]: record(), [OTHER]: record({ host_id: 'another-host' }) });
+  const gone = async (id) => botGone({ data: { id } });
+  b.prefs.set('barkbot.bots', { ids: [] }); // a list without them says nothing
+  for (const id of [BOT, OTHER, mainBotId(HOST.id), 'no-computer', 'not-an-id', undefined]) assert.equal(await gone(id), false, id);
+  b.prefs.set(key(BOT), null);
+  assert.equal(await gone(BOT), true);
+  assert.deepEqual(b.writes, []);
+  const fine = globalThis.fetch;
+  for (const [what, path, answer] of [
+    ['the record', 'barkbot.bot.', () => Response.json({ error: { code: 'internal' } }, { status: 500 })],
+    ['the record, another answer', 'barkbot.bot.', () => Response.json({})],
+    ['the record, no connection', 'barkbot.bot.', () => { throw new TypeError('fetch failed'); }],
+    ['the computers', '/chat-hosts', () => Response.json({ error: { code: 'internal' } }, { status: 500 })],
+  ]) {
+    t.mock.method(globalThis, 'fetch', async (url, init) => (String(url).includes(path) ? answer() : fine(url, init)));
+    await assert.rejects(gone(BOT), undefined, what);
+  }
 });
 
 test('an old record without the line, and one whose line is no such line, both read as none, and the bot still shows', async (t) => {

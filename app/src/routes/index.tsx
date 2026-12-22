@@ -158,7 +158,7 @@ function LoadedPage({data}: {data: PageData}) {
   // before Barkpark's list is read again (a pick may show its cached read first).
   const [renamed, setRenamed] = useState<Record<string, string>>({})
   // The one-line descriptions given on this page and why one is not saved, by bot id (chat/useDescribe.ts).
-  const described = useDescribe(chat.bots.map((b) => b.id), readAt, !!chat.host && !chat.notice)
+  const described = useDescribe(chat.bots.map((b) => b.id), readAt)
   const bots = chat.bots.map((b) => ({...b, name: renamed[b.id] ?? b.name, description: shownLine(described.lines[b.id], b.description, readAt)}))
   const sessions = {...chat.sessions, ...opened}
   const of = (id: string) => fleet(sessions[id] ?? null)

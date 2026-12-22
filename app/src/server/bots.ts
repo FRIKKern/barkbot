@@ -382,6 +382,6 @@ export function readListed(ids: string[]): Promise<Listed[]> {
   )
 }
 
-/** The raw record behind a bot key, for an edit of one field. */
 export const isBotId = (id: string): boolean => UUID.test(id)
+/** The raw record behind a bot key, for an edit of one field. */
 export const readBot = (id: string) => (UUID.test(id) ? read<Record<string, unknown>>(botKey(id)) : Promise.resolve(null))
