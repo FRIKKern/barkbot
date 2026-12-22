@@ -1,5 +1,5 @@
-// Create new Bot (fixtures/states/oracle-new-bot-dialog.json): 440 x 579, centred over a 70%
-// black scrim. A preview of the character, its name, 13 shapes, 11 colours; Create stays disabled
+// Create new Bot, as Grok 1.11.1 has it (decision 0014, `new-bot` in scripts/lib/grok-1.11.1.mjs): 440 x 524, centred over a
+// 70% black scrim. A preview of the character, its name, 13 shapes in 7 and 6, 12 colours in one row; Create stays disabled
 // until the bot has a name (blankName: one with something to see). The shapes are plain geometric stand-ins drawn here, never the
 // oracle's character art (O2). Create makes the bot (onCreate): it reads Creating… while that is
 // in flight, as the oracle's does (traces/2026-11-08-create-oracle.json: at 349 ms), and the
@@ -8,20 +8,34 @@
 // as it opens, as if typed in its Prompt. Two lines, growing to four; Command+Enter there is Create.
 // What was typed and picked is a half-made bot (chat/new-bot-draft.ts): the next open, and on the live
 // page a reload, carries on from it; a Create that lands clears it.
-import {useState, type KeyboardEvent} from 'react'
+import {useState, type KeyboardEvent, type CSSProperties} from 'react'
 import {Icon} from '../Composer'
-import {colours, shapes, shapeRows} from './data'
+import {colourFill, colourName, colours, eyeInk, shapes, shapeRows} from './data'
 import {blankName, fit} from '../parts'
 import {CREATE_UNSURE, CreateRetry} from '../../chat/create-unsure'
 import {BLANK, doubtDraft, keepDraft, madeDraft, openDraft, setDraft} from '../../chat/new-bot-draft'
+import {shapeEyes, shapeView} from '../eyes'
 import type {CreateBot} from '.'
 
 export function Shape({name, size}: {name: string; size: number}) {
+  const [x, y, side] = shapeView(name, size)
   return (
-    <svg className="shape" viewBox="0 0 36 36" width={size} height={size} aria-hidden="true">
+    <svg className="shape" viewBox={`${x} ${y} ${side} ${side}`} width={size} height={size} aria-hidden="true">
       <path d={shapes[name]} />
+      <path className="eyes" d={shapeEyes(name, size)} />
     </svg>
   )
+}
+
+// The picked shape's ring: its ground (.shape-on, 44; 48 for the two that reach past their place) masked to a line one
+// px wide, 3 out, along the shape's own outline.
+const ringOf = (name: string): CSSProperties => {
+  const [x, y, side] = shapeView(name, 36), px = side / 36, out = name === 'sparkle' || name === 'star' ? 6 : 4
+  const all = `x="${x - out * px}" y="${y - out * px}" width="${side + 2 * out * px}" height="${side + 2 * out * px}"`
+  const line = (ink: string, w: number) => `<path d="${shapes[name]}" fill="${ink}" stroke="${ink}" stroke-width="${w * px}" stroke-linejoin="round"/>`
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x - out * px} ${y - out * px} ${side + 2 * out * px} ${side + 2 * out * px}"><mask id="m" maskUnits="userSpaceOnUse" ${all}>${line('#fff', 8)}${line('#000', 6)}</mask><rect ${all} mask="url(#m)"/></svg>`
+  const wide = 36 + 2 * out, at = `calc(50% - ${wide / 2}px)`
+  return {left: at, top: at, width: wide, height: wide, maskImage: `url("data:image/svg+xml,${encodeURIComponent(svg)}")`}
 }
 
 // A Bot template's pick (Connect apps): the half-made bot becomes its name and First message, on looks
@@ -94,7 +108,6 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
   const [opening] = useState(() => pick ?? (draft === BLANK ? freshLooks(looks) : draft))
   const [shape, setShape] = useState(opening.shape)
   const [colour, setColour] = useState(opening.colour)
-  const fill = colours.find(([c]) => c === colour)?.[1]
   return (
     <>
       <div className="scrim" />
@@ -107,14 +120,20 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
         </div>
         <div className="dialog-body">
           <div className="new-bot-form">
-            <span className="new-bot-preview" style={{color: fill}}>
-              <Shape name={shape} size={96} />
+            <span className="new-bot-preview" style={{'--shape': colourFill(colour), ...eyeInk(colour)} as CSSProperties}>
+              <Shape name={shape} size={84} />
             </span>
             {/* While `retry` is kept, a landed record is adopted as first saved: the name and looks stay as sent. */}
             {/* Enter here is a press on Create (same guards); an input method's Enter only confirms its word. */}
+            {/* Read once, as Bot name: the field's own name holds the label's word. */}
+            <label htmlFor="new-bot-name" className="new-bot-label">
+              Name
+            </label>
             <input
+              id="new-bot-name"
               aria-label="Bot name"
               className="new-bot-name"
+              placeholder="Name your Bot"
               autoFocus
               maxLength={200}
               aria-describedby={same ? 'new-bot-same' : undefined}
@@ -153,7 +172,12 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
                 }}
               />
             )}
+            <span id="new-bot-avatar" className="new-bot-label">
+              Avatar
+            </span>
             <CharacterLooks
+              wide
+              labelledBy="new-bot-avatar"
               shape={shape}
               colour={colour}
               onShape={(s) => {
@@ -200,7 +224,12 @@ function walk(rows: string[][], at: string, k: string): string | undefined {
   const row = rows[r + (k === 'ArrowDown' ? 1 : -1)]
   return row?.[Math.min(rows[r].indexOf(at), row.length - 1)]
 }
-const colourRows = [colours.slice(0, 6).map(([c]) => c), colours.slice(6).map(([c]) => c)]
+// As 1.11.1 lays them out: New Bot wide, the avatar editor narrow.
+const SHAPES = shapeRows.flat(), COLOURS = colours.map(([c]) => c)
+const LAID = {
+  wide: {shapes: [SHAPES.slice(0, 7), SHAPES.slice(7)], colours: [COLOURS]},
+  narrow: {shapes: shapeRows, colours: [COLOURS.slice(0, 6), COLOURS.slice(6)]},
+}
 
 function arrows(rows: string[][], at: string, pick: (s: string) => void, disabled?: boolean) {
   return (e: KeyboardEvent<HTMLDivElement>) => {
@@ -214,40 +243,45 @@ function arrows(rows: string[][], at: string, pick: (s: string) => void, disable
   }
 }
 
-// The 13 shapes and 11 colours, shared by Create new Bot and the avatar editor (oracle-edit-avatar):
-// both lay them out the same way, rows of 5, 5, 3 and 6, 5.
+// The 13 shapes, in the picked colour (Grok 1.11.1), and 12 colours, shared by Create new Bot (`wide`: rows of 7 and 6, and 12)
+// and the avatar editor (rows of 5, 5, 3, and 6, 6).
 export function CharacterLooks({
   shape,
   colour,
   onShape,
   onColour,
   disabled,
+  wide = false,
+  labelledBy,
 }: {
   shape: string
   colour: string
   onShape: (s: string) => void
   onColour: (c: string) => void
   disabled?: boolean
+  wide?: boolean
+  labelledBy?: string
 }) {
+  const laid = LAID[wide ? 'wide' : 'narrow']
   return (
-    <div className="new-bot-looks">
-      <div role="group" aria-label="Character shape" className="shapes" onKeyDown={arrows(shapeRows, shape, onShape, disabled)}>
-        {shapeRows.map((row) => (
+    <div className="new-bot-looks" data-laid={wide ? 'wide' : 'narrow'} role={labelledBy && 'group'} aria-labelledby={labelledBy}>
+      <div role="group" aria-label="Character shape" className="shapes" style={{'--shape': colourFill(colour), ...eyeInk(colour)} as CSSProperties} onKeyDown={arrows(laid.shapes, shape, onShape, disabled)}>
+        {laid.shapes.map((row) => (
           <div key={row[0]} className="shape-row">
             {row.map((s) => (
               <button key={s} aria-label={`${s} character shape`} aria-pressed={s === shape} className="shape-btn" tabIndex={s === shape ? 0 : -1} disabled={disabled} onClick={() => onShape(s)}>
                 <span>
                   <Shape name={s} size={36} />
                 </span>
-                {s === shape && <span className="shape-on" />}
+                {s === shape && <span className="shape-on" style={ringOf(s)} />}
               </button>
             ))}
           </div>
         ))}
       </div>
-      <div role="group" aria-label="Character color" className="swatches" onKeyDown={arrows(colourRows, colour, onColour, disabled)}>
+      <div role="group" aria-label="Character color" className="swatches" onKeyDown={arrows(laid.colours, colour, onColour, disabled)}>
         {colours.map(([c, rgb]) => (
-          <button key={c} aria-label={`${c} character color`} aria-pressed={c === colour} className="swatch" tabIndex={c === colour ? 0 : -1} disabled={disabled} onClick={() => onColour(c)}>
+          <button key={c} aria-label={`${colourName(c)} character color`} aria-pressed={c === colour} className="swatch" tabIndex={c === colour ? 0 : -1} disabled={disabled} onClick={() => onColour(c)}>
             <span style={{background: rgb}} />
           </button>
         ))}

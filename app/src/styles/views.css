@@ -11,7 +11,7 @@
 .view-scroll::-webkit-scrollbar { display: none; }
 
 /* ── Connect apps ── */
-.connect-apps { background: var(--bg-raised); }
+.connect-apps { --ground: var(--bg-raised); background: var(--bg-raised); }
 /* Close dialog (1.2.3): 32 at 14 pt from the top right, an 18 pt slot, a 14 pt cross, 18 pt lines. */
 .ca-close { top: 14px; right: 14px; width: 32px; height: 32px; color: var(--ink-64); line-height: 18px; }
 .ca-close > span { width: 18px; height: 18px; display: grid; place-items: center; }
@@ -42,7 +42,7 @@
 .ca-templates-icon > .ca-templates-glyph { display: block; width: 27.6px; height: 27.6px; margin: -4.8px; }
 .ca-templates-chev { width: 16px; height: 16px; display: grid; place-items: center; color: var(--ink-54); }
 .ca-templates-chev .icon { width: 12px; height: 12px; }
-.ca-templates-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 2; width: 280px; background: var(--bg-raised); border: 0.5px solid var(--wash-06); border-radius: 16px; }
+.ca-templates-menu { --ground: var(--bg-raised); position: absolute; right: 0; top: calc(100% + 6px); z-index: 2; width: 280px; background: var(--bg-raised); border: 0.5px solid var(--wash-06); border-radius: 16px; }
 .ca-template { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border-radius: 10px; cursor: default; outline: none; }
 .ca-template + .ca-template { margin-top: 2px; }
 .ca-template[data-highlighted], .ca-template:hover { background: var(--wash-04); }
@@ -110,6 +110,7 @@
 /* ── Go to bot (⌘K, Switcher.tsx; ours, the oracle has none): up to 420 wide, near the top, over a scrim ── */
 .switcher-scrim { position: fixed; inset: 0; z-index: 30; background: rgb(0 0 0 / 0.4); }
 .switcher {
+  --ground: var(--bg-raised);
   --switcher-top: min(96px, 18dvh);
   position: fixed; z-index: 31; left: 50%; top: var(--switcher-top); transform: translateX(-50%);
   width: min(420px, calc(100% - 32px)); max-height: calc(100dvh - var(--switcher-top) - 16px);

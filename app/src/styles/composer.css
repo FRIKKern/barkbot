@@ -15,21 +15,25 @@
 .composer-undo button { pointer-events: auto; font: inherit; color: var(--ink); background: none; border: 0; padding: 0 4px; text-decoration: underline; cursor: pointer; }
 /* A long draft grows the box with its words (one line keeps it 44: 0.5 + 7.5 + 28 + 7.5 + 0.5) up to
    about 40% of the window; past that Prompt scrolls, the caret kept in view. */
-/* One row: the + (28), the words, the mic, the voice button, 8 apart and 8 in (turn-1040: 112.5, 148.5, 631.5, 667.5). */
-.composer { width: 100%; max-width: 960px; min-height: 44px; border-radius: 22px; background: var(--bg-raised); border: 0.5px solid var(--wash-10); transition: border-color 150ms ease; box-shadow: rgb(0 0 0 / 0.05) 0 2px 8px -1px, rgb(0 0 0 / 0.03) 0 1px 2px 0, rgb(228 228 228 / 0.04) 0 0 0 1px;
-  display: grid; grid-template-columns: 28px minmax(0, 1fr) 28px 28px; grid-template-areas: 'act prompt mic send'; align-items: center; column-gap: 8px; padding: 7.5px 8px; }
+/* One row: the + (28), the words, the mic, the voice button, 8 apart and 8 in from the box's own edge, its border
+   counted (1.11.1: 112, 148, 634, 670 in a window of 1042; 1.3.0 had the border, 0.5, on top). `--edge` is the border as
+   drawn: half a pixel where the screen has two to a point, else a whole one. */
+.composer { --ground: var(--bg-raised); width: 100%; max-width: 960px; min-height: 44px; border-radius: 22px; background: var(--bg-raised); border: 0.5px solid var(--wash-10); transition: border-color 150ms ease; box-shadow: rgb(0 0 0 / 0.05) 0 2px 8px -1px, rgb(0 0 0 / 0.03) 0 1px 2px 0, rgb(228 228 228 / 0.04) 0 0 0 1px;
+  --edge: 1px; display: grid; grid-template-columns: 28px minmax(0, 1fr) 28px 28px; grid-template-areas: 'act prompt mic send'; align-items: center; column-gap: 8px; padding: 7.5px calc(8px - var(--edge)); }
+@media (min-resolution: 2dppx) { .composer { --edge: 0.5px; } }
 .round-act { grid-area: act; } .round-mic { grid-area: mic; } .round-send { grid-area: send; } .prompt { grid-area: prompt; }
 /* Something waiting (oracle 1.0.3, oracle-*-waiting: the box 136 tall, radius 18): the attachments
    8 from the top (56), 6, the words across the box 12 in (20), 9, the buttons (28), 8. */
-.composer.waiting { height: auto; border-radius: 18px; padding: 8px; row-gap: 6px; grid-template-areas: 'list list list list' 'prompt prompt prompt prompt' 'act . mic send'; }
+.composer.waiting { height: auto; border-radius: 18px; padding: 8px calc(8px - var(--edge)); row-gap: 6px; grid-template-areas: 'list list list list' 'prompt prompt prompt prompt' 'act . mic send'; }
 .composer.waiting .prompt { margin: 0 4px; }
 .composer.waiting .round { margin-top: 3px; }
 .prompt p { margin: 0; }
 /* More than fit one row (a third file) wrap to a second row inside the box, never out of sight past its edge. */
-.composer-attachments { grid-area: list; display: flex; flex-wrap: wrap; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+/* 4 in and 4 out again: it cuts what it holds, and the keyboard's ring needs the room. */
+.composer-attachments { grid-area: list; margin: -4px; padding: 4px; display: flex; flex-wrap: wrap; gap: 8px; overflow-x: auto; scrollbar-width: none; }
 /* A picture: a 56 square on rgb 31, a 0.5 ring at 10%, radius 10; the picture fills it inside
    the ring. Its remove button shows with the pointer on it: 20 round, ink on the 2.5 corner. */
-.attach-pic { position: relative; flex: none; width: 56px; height: 56px; border-radius: 10px; border: 0.5px solid var(--wash-10); background-color: var(--bg-raised); }
+.attach-pic { --ground: var(--bg-raised); position: relative; flex: none; width: 56px; height: 56px; border-radius: 10px; border: 0.5px solid var(--wash-10); background-color: var(--bg-raised); }
 .attach-pic-open { display: block; width: 100%; height: 100%; border-radius: 10px; overflow: hidden; color: rgb(255, 255, 255); }
 .attach-pic-open img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .attach-pic-remove { position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 9999px; background-color: var(--ink); color: var(--bg); opacity: 0; }
@@ -45,7 +49,7 @@
 /* A file: half the row, 56 tall on rgb 37, radius 10, the sent card's ring; 8 in, the page mark,
    8, the name and size, 8, a 32 round remove in a 36 slot, 8 (oracle-file-waiting 161-180). */
 .attach-file { flex: none; width: calc((100% - 8px) / 2); }
-.attach-file-box { height: 56px; padding: 0 8px; display: flex; align-items: center; gap: 8px; border-radius: 10px; background-color: rgb(37, 37, 37); box-shadow: rgba(245, 245, 245, 0.12) 0 0 0 0.5px, rgba(245, 245, 245, 0) 0 1px 4px 0, rgba(245, 245, 245, 0) 0 6px 12px 0; }
+.attach-file-box { --ground: rgb(37 37 37); height: 56px; padding: 0 8px; display: flex; align-items: center; gap: 8px; border-radius: 10px; background-color: rgb(37, 37, 37); box-shadow: rgba(245, 245, 245, 0.12) 0 0 0 0.5px, rgba(245, 245, 245, 0) 0 1px 4px 0, rgba(245, 245, 245, 0) 0 6px 12px 0; }
 /* The file's mark and name are the button that opens it; it keeps the card's look, a ring on focus only. */
 .attach-file-open { flex: 1; min-width: 0; height: 40px; display: flex; align-items: center; gap: 8px; text-align: start; border-radius: 8px; }
 .attach-file-open:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }
@@ -61,6 +65,8 @@
 .swap { display: grid; place-items: center; }
 .swap > .icon { grid-area: 1 / 1; transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1), transform 200ms cubic-bezier(0.22, 1, 0.36, 1); }
 .swap:not(.on) > .send-arrow, .swap.on > .voice-waves { opacity: 0; transform: scale(0.5); }
+/* The + is drawn with a line of 2, the microphone's bow and foot with 1.1 (measured, 1.11.1). */
+.round-act .icon { stroke-width: 2; } .round-mic .icon { stroke-width: 1.1; }
 /* Five bars 2 wide, 6, 14 and 8 tall (measured, 1.11.1). */
 .swap > .voice-waves { stroke-width: 2; }
 @media (prefers-reduced-motion: reduce) { .swap > .icon { transition: none; } }
