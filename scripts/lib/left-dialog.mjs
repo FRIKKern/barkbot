@@ -8,16 +8,17 @@
 //   owner  () => the rule whose page is being left, or null
 //   fault  (words) => void
 export function leftDialogs(page, { owner, fault }) {
-  let leaving = false;
+  let leaving = false, asked = false;
   page.on('Page.javascriptDialogOpening', ({ type, message, url }) => {
     if (!leaving) return;
-    fault(`${owner() ?? 'the page before'} leaves a ${type} dialog in the way of the next page${message ? ` ${JSON.stringify(message)}` : ''}: ${url}`);
+    if (!asked) fault(`${owner() ?? 'the page before'} leaves a ${type} dialog in the way of the next page${message ? ` ${JSON.stringify(message)}` : ''}: ${url}`);
     page.send('Page.handleJavaScriptDialog', { accept: true }).catch(() => {}); // gone already: nothing in the way
   });
-  /** Run `go` (a Page.navigate or Page.reload) with a dialog in its way named and answered. */
-  return async (go) => {
+  /** Run `go` (a Page.navigate or Page.reload) with a dialog in its way named and answered. `asks`: the rule leaves the page
+   *  while it has something to lose, so the question belongs there: answered yes, and no fault. */
+  return async (go, { asks = false } = {}) => {
     await page.send('Page.enable'); // else Chrome never tells of one
-    leaving = true;
-    try { return await go(); } finally { leaving = false; }
+    leaving = true; asked = asks;
+    try { return await go(); } finally { leaving = asked = false; }
   };
 }
