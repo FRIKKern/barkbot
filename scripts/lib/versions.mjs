@@ -84,12 +84,7 @@ export function onto(state, diffs) {
       const [x, y, w, h] = els[i].box;
       els[i].box = [x + by[0], y + by[1], w, near(state.elements[i].box, of) ? h + grow : h];
     }
-    for (const u of parts('unplaced')) {
-      zone = u.zone;
-      const rows = popup(state.elements, u.of), list = rows.find((e) => e.role === 'listbox');
-      // Where a row is in its list, whose own box is measured at full length however far it is scrolled (controls.mjs).
-      for (const { i, box } of rows) els[i].unplaced = { list: list.box[3], down: box[1] - list.box[1] };
-    }
+    for (const u of parts('unplaced')) { zone = u.zone; for (const { i } of popup(state.elements, u.of)) els[i].unplaced = true; }
     // A name the list changes counts in every state it stands in, also one that does not score it: the Voice row's
     // new «Helix» is the first of that name, so the voice's own card is the second.
     if (state.changed) for (const x of inDiff(d, 'edits')) if (x.text && !x.states.includes(id) && map.has(x.key)) els[map.get(x.key).i].text = x.text;
