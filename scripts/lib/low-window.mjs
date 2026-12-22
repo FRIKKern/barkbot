@@ -109,6 +109,20 @@ export async function lowWindow({ check, precondition, ev, open, base, until, wa
     await ev(() => document.getElementById('__no_padding')?.remove());
     check("control: without the panel's scroll-padding the same way up has rings under the tabs", bare.stops.length > 8 && bare.under.length > 0, { under: bare.under, stops: bare.stops.map((s) => s.name) });
 
+    // Out of the Voice window by keyboard: the panel scrolls to its last control, the Voice row goes out of sight and the
+    // window closes. The focus stays where the person put it.
+    await live(1040, 400);
+    const voice = 'button[data-picker="voice-picker"]';
+    await ev((s) => document.querySelector(s).focus(), voice); await wait(200);
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', text: '\r', windowsVirtualKeyCode: 13 }); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    await until(() => ev(() => !!document.querySelector('.voice-picker')?.contains(document.activeElement)), 5000, 'the focus in the Voice window').catch(() => {});
+    const where = () => ev((s) => { const a = document.activeElement, r = a.getBoundingClientRect(), v = document.querySelector(s).getBoundingClientRect(), tabs = document.querySelector('.tabs-row').getBoundingClientRect().bottom; return { on: (a.getAttribute('aria-label') || a.textContent.trim()).slice(0, 30), window: !!document.querySelector('.voice-picker'), inWindow: !!a.closest('.voice-picker'), inPanel: !!a.closest('.details-body'), row: a.matches(s), seen: r.top >= tabs - 1 && r.bottom <= innerHeight + 1, rowGone: v.bottom <= tabs || v.top >= innerHeight }; }, voice);
+    const opened = await where(), path = [];
+    for (let i = 0; i < 6 && (await where()).inWindow; i++) { await tab(true); path.push((await where()).on); }
+    await wait(600);
+    const stood = await where();
+    check('Voice opened by Enter in a window 400 high, Shift+Tab past Speed: its row goes out of sight and it closes, and the focus stays on the control the person came to, in view', opened.inWindow && path.length > 0 && stood.on === path.at(-1) && stood.inPanel && !stood.row && stood.seen && stood.rowGone && !stood.window, { opened, path, stood });
+
     // The bot's own page and what opens over the app.
     const places = [
       ["the bot's page", '.bot-page', () => press('aside.details button[aria-label="Bot settings"]')],

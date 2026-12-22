@@ -350,7 +350,7 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
         away: () => {
           if (held || openNow.current !== shown) return
           stay.current = true
-          close(true)
+          close(!!layer.current?.contains(document.activeElement)) // not from where the person took it: Shift+Tab out of Speed
         },
         change: (overlay: string, value: string | number) => onChoose?.(overlay, value),
         go: (n: string) => !held && setOpen((cur) => ({name: n, back: cur?.before ?? cur?.back})),
