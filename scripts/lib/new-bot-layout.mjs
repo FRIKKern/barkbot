@@ -64,14 +64,15 @@ export async function newBotLayout({ check, precondition, ev, open, base, until,
       };
       if (l) l.down = await down();
       precondition(`New Bot is open at ${width} x ${height}`, l?.window.join() === `${width},${height}`, l);
-      // A press on the word Name goes to the field; then Tab, with a name so that Create can be reached.
-      const word = await ev((q) => { document.activeElement.blur(); const r = document.querySelector(`${q} label`).getBoundingClientRect(); return [r.left + 20, r.top + r.height / 2]; }, DIALOG);
+      // A press on the word Name goes to the field; then Tab, with a name so that Create can be reached. The dots reached
+      // above have scrolled a short window: the word is brought back first, or the press lands outside and closes the dialog.
+      const word = await ev((q) => { document.activeElement.blur(); const w = document.querySelector(`${q} label`); w.scrollIntoView({ block: 'center' }); const r = w.getBoundingClientRect(); return [r.left + 20, r.top + r.height / 2]; }, DIALOG);
       await click(...word);
       const walk = [await at()], foot = [await buttons()];
       await page.send('Input.insertText', { text: 'Pip' });
       for (let i = 1; i < ORDER.length; i++) { await key('Tab'); await wait(50); walk.push(await at()); foot.push(await buttons()); }
       seen[`${width} x ${height}`] = { ...l, walk, foot };
-      await ev((q) => { const f = document.querySelector(`${q} .new-bot-name`); f.focus(); f.select(); }, DIALOG);
+      await ev((q) => { const f = document.querySelector(`${q} .new-bot-name`); f?.focus(); f?.select(); }, DIALOG);
       await key('Backspace');
       await key('Escape');
       await until(async () => !(await look()), 3000, 'the dialog to close').catch(() => {});
