@@ -103,7 +103,7 @@ const base64 = (f: File) =>
  *  composer while oracle-ask-choice waits; a placeholder is drawn, not read by Gate A); else whom you write to. */
 export const placeholderFor = (bot: string, ask?: {questions?: unknown[]} | null) => (ask?.questions?.length ? 'Type your answer, or talk about something else' : bot ? `Message ${bot}` : 'Message')
 
-export type ComposerDraft = {draft?: string; pictures?: Picture[]; files?: WaitingFile[]}
+export type ComposerDraft = {draft?: string; pictures?: Picture[]; files?: WaitingFile[]; line?: string}
 
 /** Where a gate scene's composer starts: words typed, and what waits to go with them.
  *  `focus`: the box takes focus with the caret after the words (unsent words read back after a reload).
@@ -112,11 +112,17 @@ export type ComposerStart = ComposerDraft & {line?: string; focus?: boolean; sen
 
 /** Sends what the box holds. It may answer why nothing was sent (a file refused, a computer that cannot take
  *  files): the box then shows that in a plain line and gets its draft back. An empty answer ('') says nothing
- *  was sent and the reason is already said elsewhere (the conversation's line): the draft comes back alone. */
-export type OnSend = (text: string, pictures: Picture[], files: WaitingFile[]) => Promise<string | null | void> | void
+ *  was sent and the reason is already said elsewhere (the conversation's line): the draft comes back alone.
+ *  `here`: whether this box is still on the page, to take the draft back. */
+export type OnSend = (text: string, pictures: Picture[], files: WaitingFile[], here: () => boolean) => Promise<string | null | void> | void
+
+/** What a page may do with the open box from outside it (`onBox`): put unsent words back in it, as a send of its own that
+ *  failed does; empty it, if it holds just a message that turned out to have gone
+ *  (answers whether it did; the page keeps the browser's copy in step itself, so nothing is told); or say another line about just that one. */
+export type Box = {put: (held: Held, line: string) => void; take: (same: (h: Held) => boolean) => boolean; say: (same: (h: Held) => boolean, line: string) => void}
 
 /** What a box holds, as a send takes it. Pictures and files are the same when their names and bytes are. */
-type Held = {text: string; pictures: Picture[]; files: WaitingFile[]}
+export type Held = {text: string; pictures: Picture[]; files: WaitingFile[]}
 const sameAll = (a: {name: string; data?: string}[], b: {name: string; data?: string}[]) => a.length === b.length && a.every((x, i) => x.name === b[i].name && x.data === b[i].data)
 const holds = (a: Held, b: Held) => a.text === b.text && sameAll(a.pictures, b.pictures) && sameAll(a.files, b.files)
 
@@ -145,7 +151,7 @@ function fillPrompt(el: HTMLElement, text: string, focus: boolean) {
 // `sendWithCmd` (Settings > General, Send with ⌘↵): Enter adds a line and Command+Enter sends.
 // `spellCheck` false (Check spelling while typing off): Prompt is not spell checked.
 // `wordsOnly` (the picture viewer's box): it sends words alone, so it takes no picture or file.
-export function Composer({placeholder, onSend, disabled, wordsOnly, start, restored, beside, onDraft, onWords, onWaiting, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; wordsOnly?: boolean; start?: ComposerStart; restored?: ComposerDraft; beside?: (why: string) => string; onDraft?: (draft: ComposerStart | null) => void; onWords?: (words: string) => void; onWaiting?: (pictures: Picture[], files: WaitingFile[]) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
+export function Composer({placeholder, onSend, disabled, wordsOnly, start, restored, beside, onBox, onDraft, onWords, onWaiting, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; wordsOnly?: boolean; start?: ComposerStart; restored?: ComposerDraft; beside?: (why: string) => string; onBox?: (box: Box | null) => void; onDraft?: (draft: ComposerStart | null) => void; onWords?: (words: string) => void; onWaiting?: (pictures: Picture[], files: WaitingFile[]) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
   const box = useRef<HTMLDivElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState(!!start?.draft)
@@ -174,8 +180,8 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, resto
   tell.current = onDraft
   useEffect(
     () => () => {
-      const {draft: d, pictures: p = [], files: f = []} = holding.current
-      tell.current?.(d || p.length || f.length ? {draft: d || undefined, pictures: p, files: f} : null)
+      const {draft: d, pictures: p = [], files: f = [], line} = holding.current
+      tell.current?.(d || p.length || f.length ? {draft: d || undefined, pictures: p, files: f, line} : null)
     },
     [],
   )
@@ -198,6 +204,8 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, resto
     tellWaiting.current?.(pictures, files)
   }, [pictures, files])
   const said = refused && about && beside && !holds(about, {text: words, pictures, files}) ? beside(refused) : refused
+  // A send's line goes with the words when the box goes, and is there again with them.
+  if (about && said) holding.current.line = said
   // Why the last pick was not all taken (a file refused, four at most). It is said beside a send's
   // line, never in its place: after a send with no answer that line is the only word that it may have
   // gone (task-e1fc137f265fbe22).
@@ -294,7 +302,13 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, resto
     setFiles(nextFiles)
 
     const el = box.current
-    if (!el || !restored.draft || el.hasChildNodes()) return
+    const h: Held = {text: restored.draft?.trim() ?? '', pictures: restored.pictures ?? [], files: restored.files ?? []}
+    if (restored.line) say(restored.line, h)
+    if (!el || !restored.draft) return
+    if (el.innerText.trim()) {
+      el.prepend(paragraph(restored.draft))
+      return setWords(read(el))
+    }
     const active = document.activeElement
     fillPrompt(el, restored.draft, active === el || active === document.body)
     const text = restored.draft.trim()
@@ -605,6 +619,54 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, resto
     sel?.selectAllChildren(el)
     sel?.collapseToEnd()
   }
+  const putBack = ({text, pictures: pics, files: fs}: Held, n: number, why: string) => {
+    const el = box.current
+    if (!el) return
+    say(why || null, {text, pictures: pics, files: fs})
+    if (pics.length) setPictures((now) => back(now, pics, n))
+    if (fs.length) setFiles((now) => back(now, fs, n))
+    if (!text) return
+    const p = paragraph(text)
+    // Its send's number is kept off the page (task-fad2c995507a70a3): a mark on the paragraph rides a
+    // copy and paste, and a paragraph pasted back with it would move where a later restore lands.
+    unsentFrom.current.set(p, n)
+    if (!el.innerText.trim()) el.replaceChildren(p)
+    else {
+      const earlier = [...el.children].filter((c) => (unsentFrom.current.get(c) ?? Infinity) < n).at(-1)
+      if (earlier) earlier.after(p)
+      else el.prepend(p)
+    }
+    setDraft(true)
+    setWords(read(el))
+  }
+  // The box as the page may reach it from outside (Box).
+  const outside = useRef<Box>({put: () => {}, take: () => false, say: () => {}})
+  outside.current = {
+    put: (held, line) => putBack(held, ++sends.current, line),
+    take: (same) => {
+      if (!box.current || !same({text: words, pictures, files})) return false
+      const none = {pictures: [] as Picture[], files: [] as WaitingFile[]}
+      toldWords.current = ''
+      toldWaiting.current = none
+      box.current.replaceChildren()
+      setDraft(false)
+      setPictures(none.pictures)
+      setFiles(none.files)
+      setWords('')
+      say(null)
+      return true
+    },
+    say: (same, line) => same({text: words, pictures, files}) && say(line, {text: words, pictures, files}),
+  }
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    onBox?.({put: (h, l) => outside.current.put(h, l), take: (s) => outside.current.take(s), say: (s, l) => outside.current.say(s, l)})
+    return () => {
+      alive.current = false
+      onBox?.(null)
+    }
+  }, [])
   const submit = async () => {
     stopVoice('abort')
     const el = box.current
@@ -626,27 +688,11 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, resto
     unsay()
     setRemoved(null)
     el.focus()
-    const why = await onSend(text, sent.pictures, sent.files)
-    if (why === null || why === undefined) return
+    const why = await onSend(text, sent.pictures, sent.files, () => alive.current)
+    if (why === null || why === undefined || !alive.current) return
     // Nothing went (or it may have): the words and what waited with them come back, and the line says
     // why (if it is not said elsewhere). Words typed meanwhile stay, after them, as pictures and files do.
-    say(why || null, {text, pictures: sent.pictures, files: sent.files})
-    setPictures((now) => back(now, sent.pictures, n))
-    setFiles((now) => back(now, sent.files, n))
-    if (text) {
-      const p = paragraph(text)
-      // Its send's number is kept off the page (task-fad2c995507a70a3): a mark on the paragraph rides a
-      // copy and paste, and a paragraph pasted back with it would move where a later restore lands.
-      unsentFrom.current.set(p, n)
-      if (!el.innerText.trim()) el.replaceChildren(p)
-      else {
-        const earlier = [...el.children].filter((c) => (unsentFrom.current.get(c) ?? Infinity) < n).at(-1)
-        if (earlier) earlier.after(p)
-        else el.prepend(p)
-      }
-      setDraft(true)
-      setWords(read(el))
-    }
+    putBack({text, pictures: sent.pictures, files: sent.files}, n, why)
   }
   useEffect(() => {
     if (!sendAfterReads || reads) return

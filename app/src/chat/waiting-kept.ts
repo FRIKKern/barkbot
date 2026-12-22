@@ -2,7 +2,8 @@
 // barkbot-waiting, one record per bot), so a reload or a restart finds them back in the box, in
 // order, beside the words drafts.ts keeps. The box holds four at most of 3 MB each, so a record is
 // small enough. Sending or removing them forgets them (an empty box keeps nothing), and the rail's
-// Draft flag (drafts.ts markWaiting) follows. A store that cannot be opened, read or written keeps
+// Draft flag (drafts.ts markWaiting) follows. Those of a message on its way stand here too, under
+// the message's own id, until it is taken (outbox.ts). A store that cannot be opened, read or written keeps
 // nothing and says nothing: the box then works as before.
 import type {Picture, WaitingFile} from '../components/Attachments'
 import {markWaiting} from './drafts'
@@ -42,12 +43,11 @@ const done = (t: IDBTransaction) =>
     t.onabort = () => ok()
   })
 
-/** This bot's waiting pictures and files, or null when none are kept or the store cannot be read. */
-export async function readWaiting(botId: string): Promise<Waiting | null> {
+async function get(key: string): Promise<Waiting | null> {
   try {
     const d = await db()
     if (!d) return null
-    const r = d.transaction(STORE, 'readonly').objectStore(STORE).get(botId)
+    const r = d.transaction(STORE, 'readonly').objectStore(STORE).get(key)
     const got = await new Promise<unknown>((ok) => {
       r.onsuccess = () => ok(r.result)
       r.onerror = () => ok(null)
@@ -63,20 +63,35 @@ export async function readWaiting(botId: string): Promise<Waiting | null> {
   }
 }
 
-/** Keeps what waits in this bot's box now; an empty box forgets what was kept. */
-export async function keepWaiting(botId: string, pictures: Picture[], files: WaitingFile[]): Promise<void> {
+/** Keeps them under `key`, none forgets it; answers whether there were any, or null when the store cannot be written. */
+async function put(key: string, pictures: Picture[], files: WaitingFile[]): Promise<boolean | null> {
   try {
     const d = await db()
-    if (!d) return
+    if (!d) return null
     const t = d.transaction(STORE, 'readwrite')
     const s = t.objectStore(STORE)
     const any = pictures.length > 0 || files.length > 0
-    if (any) s.put({pictures: pictures.map(({name, data, src}) => ({name, data, src})), files: files.map(({name, size, data}) => ({name, size, data}))}, botId)
-    else s.delete(botId)
+    if (any) s.put({pictures: pictures.map(({name, data, src}) => ({name, data, src})), files: files.map(({name, size, data}) => ({name, size, data}))}, key)
+    else s.delete(key)
     await done(t)
-    // The rail's Draft mark (drafts.ts useHasWords) reads this flag, not the store.
-    markWaiting(botId, any)
+    return any
   } catch {
-    return
+    return null
   }
 }
+
+/** This bot's waiting pictures and files, or null when none are kept or the store cannot be read. */
+export const readWaiting = (botId: string): Promise<Waiting | null> => get(botId)
+
+/** Keeps what waits in this bot's box now; an empty box forgets what was kept. */
+export async function keepWaiting(botId: string, pictures: Picture[], files: WaitingFile[]): Promise<void> {
+  const any = await put(botId, pictures, files)
+  // The rail's Draft mark (drafts.ts useHasWords) reads this flag, not the store.
+  if (any !== null) markWaiting(botId, any)
+}
+
+// The same for a message on its way (outbox.ts), by its own id, never a bot's.
+const outKey = (id: string) => `out:${id}`
+export const readOut = (id: string): Promise<Waiting | null> => get(outKey(id))
+export const keepOut = (id: string, pictures: Picture[], files: WaitingFile[]): Promise<unknown> => put(outKey(id), pictures, files)
+export const forgetOut = (id: string): Promise<unknown> => put(outKey(id), [], [])

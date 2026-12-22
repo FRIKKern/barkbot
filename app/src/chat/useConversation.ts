@@ -231,14 +231,13 @@ export const CANNOT_TAKE_FILES = "The bot's computer cannot take this file yet, 
  *  same conversation, reuse both: Barkpark binds the key to the request, so the stored ids must be
  *  the same ones, and it then answers the first answer again and runs nothing twice. Other words,
  *  or another conversation, get a new key. One entry per message, so two on their way at once each
- *  keep their own. Module-wide, so it outlives the page that sent it: words given back while on their
- *  way (Home's keepParked) are sent again from a new page. Barkpark keeps a key 24 h; one older than
- *  KEY_MS is not used again.
+ *  keep their own. Module-wide, so it outlives the page that sent it, and kept in this browser once the
+ *  message is on its way (barkbot.key.<key>), so after a reload too the same words go under the same key.
+ *  Barkpark keeps a key 24 h; one older than KEY_MS is not used again.
  *  Each send of an entry is an attempt with its own number. An entry goes when its LATEST attempt is
- *  answered for sure, unless that attempt's words were given back (then the box holds them, and a
- *  send of them must find the key). A refusal or failure always ends it: nothing ran, and a 4xx is
+ *  answered for sure. A refusal or failure always ends it: nothing ran, and a 4xx is
  *  remembered under its key; one marked `kept` is about this attempt alone, and ends nothing. An answer to an earlier attempt never ends it: a later one has the box. */
-type Unsent = {content: string; sig: string; refs: AttachmentRef[]; images: string[]; imageNames: string[]; files: {id: string; name: string; size: string}[]; key: string; at: number; latest: number; given: number; stored: Promise<boolean>}
+type Unsent = {content: string; sig: string; refs: AttachmentRef[]; images: string[]; imageNames: string[]; files: {id: string; name: string; size: string}[]; key: string; at: number; latest: number; stored: Promise<boolean>; saved?: boolean}
 const unsent = new Map<string, Unsent[]>()
 const KEY_MS = 23 * 3600 * 1000
 let attempts = 0
@@ -257,6 +256,48 @@ const hashOf = (data: string) => {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)
 }
 const sigOf = (outgoing: Outgoing[]) => JSON.stringify(outgoing.map((o) => [o.name, !!o.file, o.id ?? '', o.data.length, hashOf(o.data)]))
+const KEPT = 'barkbot.key.'
+const store = () => {
+  try {
+    return typeof window === 'undefined' ? null : window.localStorage
+  } catch {
+    return null
+  }
+}
+const keepKey = (sessionId: string, e: Unsent) => {
+  const {stored: _, latest: __, saved: ___, ...rest} = e
+  try {
+    const s = store()
+    s?.setItem(KEPT + e.key, JSON.stringify({sessionId, ...rest}))
+    e.saved = !!s
+  } catch {
+    e.saved = false
+  }
+}
+const forgetKey = (key: string) => {
+  try {
+    store()?.removeItem(KEPT + key)
+  } catch {}
+}
+// The keys this browser holds as they stand now, before a send looks for its own: those an earlier page or another tab left
+// are taken in, and one that is gone from there was answered for sure elsewhere, so it is spent here too: a message under it
+// would be taken for the old one and not run.
+const recall = () => {
+  const s = store()
+  if (!s) return
+  for (const [id, list] of [...unsent]) for (const e of list) if (e.saved && s.getItem(KEPT + e.key) === null) drop(id, e)
+  const known = new Set([...unsent.values()].flat().map((e) => e.key))
+  for (const k of Object.keys(s)) {
+    if (!k.startsWith(KEPT) || known.has(k.slice(KEPT.length))) continue
+    try {
+      const {sessionId, ...e} = JSON.parse(s.getItem(k) ?? '') as Omit<Unsent, 'stored' | 'latest'> & {sessionId: string}
+      if (typeof sessionId !== 'string' || typeof e.content !== 'string' || typeof e.key !== 'string' || !(Date.now() - e.at < KEY_MS)) throw new Error('not one to use')
+      unsent.set(sessionId, [...(unsent.get(sessionId) ?? []), {...e, saved: true, latest: 0, stored: Promise.resolve(true)}])
+    } catch {
+      forgetKey(k.slice(KEPT.length))
+    }
+  }
+}
 /** Entries past KEY_MS are never used again: each send lets them go, in every conversation. */
 const prune = () => {
   const now = Date.now()
@@ -268,9 +309,16 @@ const prune = () => {
   }
 }
 const drop = (sessionId: string, e: Unsent) => {
+  forgetKey(e.key)
   const left = (unsent.get(sessionId) ?? []).filter((x) => x !== e)
   if (left.length) unsent.set(sessionId, left)
   else unsent.delete(sessionId)
+}
+
+/** A message known by its stored row to have gone: its key is spent, so the same words again are a new message. */
+export function spent(sessionId: string, content: string) {
+  recall()
+  for (const e of unsent.get(sessionId) ?? []) if (e.content === content) drop(sessionId, e)
 }
 
 const PER_FRAME = 200 // stored rows drawn in one frame (useConversation's later)
@@ -782,28 +830,24 @@ export function useConversation(sessionId: string | null, transport: Transport =
   }, [])
   const shown = useRef(bubbles)
   shown.current = bubbles
-  /** The words of the message on its way were given back to a box (Home's keepParked): if it is
-   *  taken, its key stays, so sending the same words again finds it went and runs nothing. */
-  const giveBack = useCallback(() => {
-    if (flying.current) flying.current.e.given = flying.current.n
-  }, [])
   /** Sends a message with what goes with it. Answers null once it is sent, or the plain words for why it was not
    *  (a file Barkpark does not take, a computer that cannot take files): then nothing was sent and the draft stays.
    *  A send Barkpark refused answers '': its reason is told as the conversation's line (or to `failed`), and
    *  the draft stays too. A send with no answer may have gone: it answers NO_ANSWER_SAFE (its key is kept, a
    *  resend runs at most once) or, after Barkpark's own 5xx (not remembered), NO_ANSWER; the draft stays. */
   const send = useCallback(
-    // `failed`: a send that fails is told there, not shown as the conversation's error.
-    async (content: string, outgoing: Outgoing[] = [], failed?: (why: string) => void): Promise<string | null> => {
+    // `failed`: a send that fails is told there, and shown as the conversation's error only if it answers false.
+    // `asking`: the message itself is on its way now; what goes with it is stored.
+    async (content: string, outgoing: Outgoing[] = [], failed?: (why: string) => void | false, asking?: () => void): Promise<string | null> => {
       // No conversation open: nothing went, so the words come back rather than being cleared.
       if (!sessionId) return 'No conversation is open, so nothing was sent.'
       setError(null)
       const told = (why: string) => {
-        if (failed) failed(why)
-        else setError(why)
+        if (!failed || failed(why) === false) setError(why)
         return ''
       }
       let asked = false // the message itself is on its way: from here a lost answer may mean it went
+      recall()
       prune()
       const sig = sigOf(outgoing)
       const n = ++attempts
@@ -816,7 +860,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       else {
         // Each is stored for the conversation first; the message then names a picture by its id,
         // a text file or PDF by its id and its name.
-        const e: Unsent = {content, sig, refs: [], images: [], imageNames: [], files: [], key: crypto.randomUUID(), at: Date.now(), latest: n, given: 0, stored: Promise.resolve(true)}
+        const e: Unsent = {content, sig, refs: [], images: [], imageNames: [], files: [], key: crypto.randomUUID(), at: Date.now(), latest: n, stored: Promise.resolve(true)}
         let stored!: (ok: boolean) => void
         e.stored = new Promise((ok) => (stored = ok))
         unsent.set(sessionId, [...(unsent.get(sessionId) ?? []), e])
@@ -868,15 +912,21 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const back = (why: string) => (setBubbles((all) => all.filter((b) => b.key !== k || b.seq !== undefined).map((b) => (b.key === k && b.sending ? {...b, sending: undefined} : b))), why)
       try {
         asked = true
+        keepKey(sessionId, e)
+        asking?.()
         const sent = (await transport.send(sessionId, content, e.refs.length ? e.refs : undefined, e.key)) as {refused?: string; failed?: string; kept?: true; unsure?: string; again?: 'safe' | 'look'; key?: string; accepted?: true; replay?: boolean} | undefined
         if (flying.current?.e === e && flying.current.n === n) flying.current = null
         // A 422 idempotency_key_reused: the words went again under a new key, kept from here.
-        if (typeof sent?.key === 'string') e.key = sent.key
+        if (typeof sent?.key === 'string' && sent.key !== e.key) {
+          forgetKey(e.key)
+          e.key = sent.key
+          keepKey(sessionId, e)
+        }
         if (typeof sent?.unsure === 'string') return back(sent.again === 'safe' ? NO_ANSWER_SAFE : NO_ANSWER)
         // Answered for sure: a refusal or failure ends it; taken ends it only for its latest attempt
-        // whose words were not given back. `kept`: this try sent nothing, but an earlier one may have: the key stays.
+        // of these words. `kept`: this try sent nothing, but an earlier one may have: the key stays.
         if (sent?.kept) return back(told(sent.failed ?? ''))
-        if (!sent?.accepted || (e.latest === n && e.given !== n)) drop(sessionId, e)
+        if (!sent?.accepted || e.latest === n) drop(sessionId, e)
         if (sent?.refused === 'chat_unsupported') return back(CANNOT_RUN_HERE)
         if (sent?.refused) return back(CANNOT_TAKE_FILES)
         if (typeof sent?.failed === 'string') return back(told(sent.failed))
@@ -983,5 +1033,5 @@ export function useConversation(sessionId: string | null, transport: Transport =
   // Listen again: offered while the stream has given up; pressed, it stays (`trying`) until the try is answered.
   const listenAgain = useCallback(() => relisten.current?.(), [])
   const listen = stopped || trying ? listenAgain : undefined
-  return {bubbles, tools, advisory, working, botState, error, ready, stopped, send, retry, listen, trying, relistened, giveBack, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
+  return {bubbles, tools, advisory, working, botState, error, ready, stopped, send, retry, listen, trying, relistened, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
 }

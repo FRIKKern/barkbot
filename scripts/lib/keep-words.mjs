@@ -9,6 +9,10 @@
 //     it runs once. If its own row stands in the conversation then, it went: the box is empty.
 //  4. A bot's first message, given back after a pick because its conversation never opened, and the page reloaded on Bea:
 //     its bot still has the words, the picture and the file; and after one more reload there.
+//  5. Back on Ada while the answer is out, the words stand in her box with that line; sent again from there, and the first one
+//     arriving late after all: it ran once, and the box is empty.
+//  6. Two tabs on Ada with the same draft: sent from the first, it stands unsent in the second no more, nor after a reload
+//     there; failed, it is back in the first alone.
 // A pick counts once the other bot's own conversation stands on the page: its name shows at once, while the page that sent
 // the message is still there for a moment.
 // Controls: the boxes are empty at the start, and in 2 the message is seen on its way before the pick.
@@ -16,7 +20,7 @@ const PIC = { name: 'dot.png', type: 'image/png', b64: 'iVBORw0KGgoAAAANSUhEUgAA
 const NOTE = { name: 'note.txt', type: 'text/plain', text: 'a note\n' };
 const BOTH = [PIC.name, NOTE.name];
 
-export async function keepWords({ check, precondition, ev, open, reload, base, until, wait, key, page, stub, rec, hostId, first, second }) {
+export async function keepWords({ check, precondition, ev, open, reload, base, until, wait, key, page, stub, rec, hostId, first, second, connect, chromeJson }) {
   const NEW = { name: 'Cyd', id: 'c4d5e6f7-0819-4a2b-8c3d-4e5f60718293' };
   const APPLES = 'apples are for Ada', BANANAS = 'bananas are for Bea';
   const kept = { rows: [first, second].map((b) => [b.session, stub.rowsBy.get(b.session)]), ids: structuredClone(stub.prefs.get('barkbot.bots')), sessions: [...stub.sessions] };
@@ -136,6 +140,56 @@ export async function keepWords({ check, precondition, ev, open, reload, base, u
     stub.heldSends.splice(0).forEach((drop) => drop());
     check('a reload with the answer still out, of a message that did go: it stands in the conversation, and the box is empty, with no line', away3b && went.said.includes('this one did go') && went.prompt === '' && !went.line && stub.sent.length === s3b + 1, went);
 
+    // 5. Handed back while the answer is out, sent again, and the first arrives late.
+    const s5 = stub.sent.length, h5 = stub.heldSends.length, r5 = stub.keyed.length;
+    stub.holdTake = true;
+    await write('late but there');
+    await key('Enter');
+    const away5 = await onItsWay(h5);
+    const there5 = await pick(second);
+    const handed = await pick(first).then(() => settle((s) => s.prompt !== ''));
+    await ev(() => document.querySelector('.prompt')?.focus());
+    await key('Enter');
+    await until(() => stub.keyed.length > r5 + 1, 5000, 'the second try').catch(() => {});
+    const tried = stub.keyed.slice(r5);
+    stub.holdTake = false;
+    stub.heldSends.splice(0).forEach((take) => take());
+    await wait(3000);
+    const late = await state();
+    check('words handed back while the answer is out, sent again, and the first arrives late after all: it ran once, both tries under one key, and the box is empty with no line', away5 && own(second, there5) && handed.prompt === 'late but there' && /may have been sent/.test(handed.line ?? '') && tried.length > 1 && new Set(tried.map((k) => k.key)).size === 1 && stub.sent.length === s5 + 1 && late.prompt === '' && !late.line, { handed, late, tried, sent: stub.sent.slice(s5) });
+
+    // 6. Two tabs on the same bot, with the same draft.
+    await write('one draft, two tabs');
+    await wait(300);
+    const browser = await connect(await chromeJson('version'));
+    const { targetId } = await browser.send('Target.createTarget', { url: `${base}/?bot=${first.id}` });
+    const two = await connect((await chromeJson('list')).find((x) => x.id === targetId));
+    try {
+      const inTwo = () => two.evaluate(() => ({ prompt: document.querySelector('.prompt')?.innerText.trim() ?? null, line: document.querySelector('.composer-refused')?.textContent ?? null, header: document.querySelector('.convo-head [role=heading]')?.textContent.trim() ?? null })).catch(() => ({}));
+      const twoIs = async (want, ms = 5000) => { await until(async () => want(await inTwo()), ms, 'tab two').catch(() => {}); return inTwo(); };
+      const both = await twoIs((s) => s.prompt === 'one draft, two tabs', 20000);
+      const s6 = stub.sent.length, h6 = stub.heldSends.length;
+      stub.holdSend = true;
+      await ev(() => document.querySelector('.prompt')?.focus());
+      await key('Enter');
+      const away6 = await onItsWay(h6);
+      const gone6 = await twoIs((s) => s.prompt === '');
+      await two.send('Page.reload');
+      await wait(500);
+      await twoIs((s) => s.header === first.name, 15000);
+      await wait(1000);
+      const anew = await inTwo();
+      letGo(false);
+      const mine = await settle((s) => s.prompt !== '');
+      const theirs = await inTwo();
+      check('two tabs with the same draft: sent from the first, it leaves the second, also after a reload there; failed, it is back in the first with a line, and not in the second (control: both had it)', both.prompt === 'one draft, two tabs' && away6 && gone6.prompt === '' && anew.header === first.name && anew.prompt === '' && mine.prompt === 'one draft, two tabs' && !!mine.line && theirs.prompt === '' && stub.sent.length === s6, { both, gone6, anew, mine, theirs });
+    } finally {
+      await browser.send('Target.closeTarget', { targetId }).catch(() => {});
+      two.close(); browser.close();
+    }
+    await ev(() => { const p = document.querySelector('.prompt'); p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); });
+    await settle((s) => s.prompt === '', 3000);
+
     // 4. A first message whose conversation never opens, given back after the pick, then a reload on the other bot.
     stub.prefs.set(`barkbot.bot.${NEW.id}`, rec(NEW.name, hostId, null));
     stub.prefs.set('barkbot.bots', { ids: [...(kept.ids?.ids ?? []), NEW.id] });
@@ -155,7 +209,7 @@ export async function keepWords({ check, precondition, ev, open, reload, base, u
     check('… and after one more reload, untouched, they are still there', still.prompt === 'the very first words' && same(still.chips, BOTH) && stub.sent.length === s4, still);
   } finally {
     // Nothing left for the rules after this one: no held or slow answer, no kept words, no bot or conversation of its own.
-    stub.holdSend = false; stub.holdDrop = false; stub.heldSends.splice(0).forEach((answer) => answer()); stub.slow.clear(); stub.slowNew = false;
+    stub.holdSend = false; stub.holdDrop = false; stub.holdTake = false; stub.heldSends.splice(0).forEach((answer) => answer()); stub.slow.clear(); stub.slowNew = false;
     leaving = true;
     await page.send('Page.navigate', { url: 'about:blank' }).catch(() => {});
     await open(`${base}/gate/oracle-turn-1040`).catch(() => {});

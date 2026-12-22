@@ -34,7 +34,7 @@ const saveName = (name: string, kind?: string) => {
   return ext && !/\.(png|jpe?g|gif|webp)$/i.test(name) ? `${name}.${ext}` : name
 }
 
-export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: () => void; onSend?: (text: string, id: string, name: string) => Promise<string | null>}) {
+export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: () => void; onSend?: (text: string, id: string, name: string, here?: () => boolean) => Promise<string | null>}) {
   const settings = useContext(ComposerSettings)
   const [at, setAt] = useState(viewing.at)
   const root = useRef<HTMLDivElement>(null)
@@ -209,8 +209,8 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
     open.current = true
     return () => void (open.current = false)
   }, [])
-  const send = onSend && (async (text: string) => {
-    const why = await onSend(text, viewing.ids[at], name)
+  const send = onSend && (async (text: string, _pictures: unknown, _files: unknown, here: () => boolean) => {
+    const why = await onSend(text, viewing.ids[at], name, here)
     if (why === null && open.current) shut()
     return why
   })
