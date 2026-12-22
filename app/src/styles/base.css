@@ -57,7 +57,7 @@ ul { list-style: none; margin: 0; padding: 0; }
    picture, a band in the bot's colour. !important: no theme and no control's own shadow takes it away. Everything the
    keyboard reaches has it; not fields, nor what the app focuses itself (tabindex -1: a dialog).
    A message has a ring of its own (transcript.css). */
-:root :is(button, a, [role='menuitem'], [role='option'], :not([tabindex='-1'])):not(input, textarea, [contenteditable], [role='separator'], .transcript, .turn, .tile-open, .viewer-stage, .viewer-stage > img):focus-visible,
+:root :is(button, a, [role='menuitem'], [role='option'], :not([tabindex='-1'])):not(input, textarea, [contenteditable], [role='separator'], .transcript, :where(.turn[data-key]), .tile-open, .viewer-stage, .viewer-stage > img):focus-visible,
 :root :is(.tile:has(> .tile-open:focus-visible), .slider-thumb:has(input:focus-visible)) { outline: var(--ring, 2px) solid var(--focus) !important; outline-offset: var(--ring-at, 1px) !important; box-shadow: var(--rim, 0 0 0 4px var(--ground)) !important; }
 /* Turned inwards, for what a ring outside would be cut on: a box that scrolls (whatever has the focus and is no control),
    its rim inside it; and controls that lie against an edge that cuts, or are drawn so in 1.11.1 (rail tiles, 17-19). */

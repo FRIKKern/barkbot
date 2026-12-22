@@ -3,7 +3,7 @@
 // 200 Tabs between Share and Prompt, on the real app too (1.11.1): a difference on purpose (parity/items/N2.json).
 //
 // Which one: the one you were on last, else the newest. What makes a message that one: the focus or a press in it, Alt+Up
-// and Alt+Down (Transcript.tsx), and Find, the Library's Show in conversation and Reply landing on it (standOn). A message
+// and Alt+Down (Transcript.tsx), and Find, the Library's Show in conversation and Reply landing on it (standOn, goTo). A message
 // that comes while you are in the conversation moves nothing; once you have left it, the newest is the way in again.
 //
 // In the page, not in React: a long conversation is not drawn again when the message changes (scripts/lib/long-transcript.mjs).
@@ -32,6 +32,16 @@ export function standOn(node: Node | null) {
   const row = messageOf(node)
   const box = row?.closest('[data-transcript]')
   if (row && box) held.get(box)?.stand(row)
+}
+
+/** Give the message this node is in the focus, where the conversation stands, and make it the one. False: in no message. */
+export function goTo(node: Node | null): boolean {
+  const row = node?.isConnected ? messageOf(node) : null
+  if (!row) return false
+  if (!row.hasAttribute('tabindex')) row.tabIndex = -1
+  row.focus({preventScroll: true})
+  standOn(row) // also where the window has no focus to give
+  return true
 }
 
 /** The newest message is the one Tab goes to. */
@@ -67,8 +77,12 @@ export function oneMessage(box: HTMLElement): () => void {
     if (was) c.setAttribute('tabindex', was)
     else c.removeAttribute('tabindex')
   }
-  // In the conversation, or in the menu one of its messages has open.
-  const inside = () => box.contains(document.activeElement) || !!box.querySelector('[data-menu]')
+  // In the conversation, in the menu its message has open (a press or the focus made that message the one), or in Find,
+  // which gives the focus back to a message. Asked for every new message, so only the one message is looked through.
+  const inside = () =>
+    box.contains(document.activeElement) ||
+    (!!current && parts(current).some((p) => p.matches('[data-menu]') || !!p.querySelector('[data-menu]'))) ||
+    [...(box.parentElement?.children ?? [])].some((e) => e.matches('.find-bar'))
   const sync = () => {
     if (chosen && !box.contains(chosen)) chosen = null
     const to = chosen ?? newest()
@@ -130,9 +144,10 @@ export function oneMessage(box: HTMLElement): () => void {
   const focused = (e: FocusEvent) => {
     const row = e.target instanceof Node && box.contains(e.target) ? messageOf(e.target) : null
     if (row) stand(row)
-    else leave()
+    else left()
   }
-  const blurred = () => setTimeout(leave)
+  // Looked at a moment later: what is closing (Find, a menu) is gone from the page by then.
+  const left = () => setTimeout(leave)
   // Safari gives a pressed button no focus.
   const pressed = (e: MouseEvent) => {
     const c = e.target instanceof Element ? e.target.closest(CONTROLS) : null
@@ -146,13 +161,13 @@ export function oneMessage(box: HTMLElement): () => void {
   if (current) current.tabIndex = 0
   watch.observe(box, {subtree: true, childList: true, attributeFilter: ['tabindex']})
   document.addEventListener('focusin', focused)
-  box.addEventListener('focusout', blurred)
+  box.addEventListener('focusout', left)
   box.addEventListener('click', pressed, true)
   return () => {
     watch.disconnect()
     held.delete(box)
     document.removeEventListener('focusin', focused)
-    box.removeEventListener('focusout', blurred)
+    box.removeEventListener('focusout', left)
     box.removeEventListener('click', pressed, true)
   }
 }

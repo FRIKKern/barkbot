@@ -7,6 +7,7 @@
 // - Reply pressed in an old message, Find, Show in conversation and Jump to latest each make theirs the one;
 // - the message the focus comes to is named once, by its own words, and none is hidden from a screen reader;
 // - going to another message writes to two of the hundred;
+// - a message that comes while Find is open leaves its match the one, and closing Find lands on it;
 // - at 390 px the way is the same, each stop inside the window.
 // Controls: Alt+Up still goes from message to message; an old message's controls are not in Tab's way until then.
 const ALT = 1, META = 4, SHIFT = 8;
@@ -89,7 +90,13 @@ export async function oneMessage({ check, precondition, ev, open, base, until, w
     await press('f', mac ? META : 2); await until(() => ev(() => !!document.activeElement?.closest('.find-bar')), 3000, 'Find').catch(() => {});
     await page.send('Input.insertText', { text: 'acorn' }); await press('Enter'); await wait(400);
     const found = await look();
-    await press('Escape');
+    // A message comes while Find is open: the match keeps its place, and closing Find lands on it.
+    say('turn_started'); say('text_delta', { native: { delta: 'Another that came while Find was open.' } }); say('turn_completed');
+    await until(async () => (await look()).rows > found.rows, 5000, 'the reply under Find').catch(() => {}); await wait(300);
+    const held = await look();
+    await press('Escape'); await wait(200);
+    const closed = await look();
+    check('a message that comes while Find is open takes nothing from the match: it is the one still, and closing Find puts the focus on it', held.rows === found.rows + 1 && only(held, 40) && closed.at === 40 && closed.name === 'message' && only(closed, 40), { rows: [found.rows, held.rows], held: held.way, closed: { at: closed.at, name: closed.name, way: closed.way } });
     await ev(async () => (await import('/src/components/reveal.ts')).reveal(document.querySelectorAll('[data-transcript] [data-key]')[9].dataset.key)); await wait(1200);
     const shown = await look();
     await until(() => ev(() => !!document.querySelector('.jump-latest')), 3000, 'Jump to latest').catch(() => {});
@@ -102,7 +109,7 @@ export async function oneMessage({ check, precondition, ev, open, base, until, w
     const { root } = await page.send('DOM.getDocument', { depth: 0 }), { nodeId } = await page.send('DOM.querySelector', { nodeId: root.nodeId, selector: '[data-transcript] [data-key][tabindex="0"]' });
     const { nodes } = await page.send('Accessibility.getPartialAXTree', { nodeId, fetchRelatives: false });
     const name = nodes.find((n) => !n.ignored)?.name?.value ?? '', told = await ev(() => document.querySelector('.transcript').getAttribute('aria-description') ?? ''), all = await look();
-    check('the message the focus comes to is named by its own words, once, without its buttons; none is hidden; the conversation says how to reach the others', name.split('A reply that came meanwhile.').length === 2 && !/Reply to|More message/.test(name) && all.hidden === 0 && /Alt/.test(told) && /Option/.test(told), { name, hidden: all.hidden, told });
+    check('the message the focus comes to is named by its own words, once, without its buttons; none is hidden; the conversation says how to reach the others', name.split('Another that came while Find was open.').length === 2 && !/Reply to|More message/.test(name) && all.hidden === 0 && /Alt/.test(told) && /Option/.test(told), { name, hidden: all.hidden, told });
 
     // A phone's width: the same way, each stop inside the window.
     await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 760, deviceScaleFactor: 1, mobile: false });
