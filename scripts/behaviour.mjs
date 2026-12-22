@@ -156,6 +156,8 @@ import { previewFace } from './lib/preview-face.mjs';
 import { botPictures } from './lib/bot-pictures.mjs';
 import { avatarSave } from './lib/avatar-save.mjs';
 import { avatarUndo } from './lib/avatar-undo.mjs';
+import { avatarReset } from './lib/avatar-reset.mjs';
+import { tabsBand } from './lib/tabs-band.mjs';
 import { voiceKept } from './lib/voice-kept.mjs';
 import { voiceDefault } from './lib/voice-default.mjs';
 import { voiceUnread } from './lib/voice-unread.mjs';
@@ -1153,6 +1155,10 @@ if (want('voice-letters')) await retry(() => voiceLetters({ check, precondition,
 console.log('Behaviour · the avatar pencil follows the open editor (oracle-edit-avatar)');
 if (want('avatar-pencil')) await retry(() => avatarPencil({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
 
+// ── The band under the panel's tabs fades from the panel's own ground, light and dark (lib/tabs-band.mjs) ──
+console.log('Behaviour · the band under the panel\'s tabs is the panel\'s own ground in both themes');
+if (want('tabs-band')) await retry(() => tabsBand({ check, precondition, ev, open, base, until }));
+
 // ── Each avatar editor tab shows its own panel; Bot brings the shapes back (lib/avatar-tabs.mjs) ──
 console.log('Behaviour · the avatar editor shows a panel per tab');
 if (want('avatar-tabs')) await retry(() => avatarTabs({ check, precondition, ev, open, base, until, wait }));
@@ -1852,6 +1858,8 @@ else {
   // Picking Blue in Bea's avatar editor writes one PATCH set colour, and a reload opens it on Blue; opening and closing it writes nothing; a failed save keeps the pick and offers Try again (avatar-save.mjs).
   if (want('avatar-save')) await retry(() => avatarSave({ check, precondition, ev, open, base, until, wait, click, writes: () => stub.writes, id: BEA, name: 'Bea', stub }));
   stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
+  // Reset clears a bot's looks: Bea is plain again and the Main Bot the Labrador, also after a reload; Undo brings the look back; no other bot is written (avatar-reset.mjs).
+  if (want('avatar-reset')) await retry(() => avatarReset({ check, precondition, ev, open, base, until, wait, click, stub, made: { id: BEA, name: 'Bea' }, main: { id: ids().find((id) => id !== ADA && id !== BEA), name: 'BarkBot' }, other: ADA }));
   // Bea as an orange heart: pick Star then Red, Undo twice puts the orange heart back and saves it; Command+Z undoes Reset in one step (avatar-undo.mjs).
   stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, shape: 'heart', colour: 'Orange' });
   if (want('avatar-undo')) await retry(() => avatarUndo({ check, precondition, ev, open, base, until, wait, click, writes: () => stub.writes, id: BEA, name: 'Bea' }));
