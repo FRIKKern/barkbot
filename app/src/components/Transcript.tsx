@@ -17,7 +17,7 @@ import {keep, keptAt, keyOf, rowOf, topOf, type Kept} from '../chat/scroll-kept'
 import {firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../chat/seen'
 import {statusLine} from '../chat/status-line'
 import {cancelCentering, onReveal, showRow} from './reveal'
-import {oneMessage, standOnNewest} from './oneMessage'
+import {bringIn, bringInDrawn, oneMessage, standOnNewest} from './oneMessage'
 import {useLocalDay} from './useLocalDay'
 import {WorkFace} from './parts'
 
@@ -598,7 +598,8 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
     // mouse), so the row says itself that a key reached it, until the focus leaves it (transcript.css).
     row.dataset.reached = ''
     row.addEventListener('blur', () => delete row.dataset.reached, {once: true})
-    row.scrollIntoView({block: 'nearest'})
+    bringIn(el, row)
+    bringInDrawn(el, row)
   }
   // Each row's element, kept by its bubble while its props hold, and given back as it was: React
   // passes an unchanged element by without a look (each new element costs a stack capture in a dev
@@ -771,7 +772,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
         <button type="button" className="jump-latest" aria-label="Jump to latest" aria-description={fresh ? 'New reply below' : undefined} title="Jump to latest" data-fresh={fresh ? '' : undefined} onClick={jump}>
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             {/* 14 tall and 13 wide, a line of 1.45 with square ends (measured, 1.11.1). */}
-            <path d="M8 0.83V14.2M2.15 8.35 8 14.2l5.85-5.85" fill="none" stroke="currentColor" strokeWidth="1.45" />
+            <path d="M8 0.83V14.65M2.15 8.8 8 14.65l5.85-5.85" fill="none" stroke="currentColor" strokeWidth="1.45" />
           </svg>
           {fresh && <span className="jump-dot" aria-hidden="true" />}
         </button>
