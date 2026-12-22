@@ -76,8 +76,9 @@ export async function harness(t, {send = assert.fail, auto = true} = {}) {
   const transport = {events: () => '/events', send, upload: assert.fail, answer: assert.fail, choose: assert.fail};
   // The bot's state as the page's fleet stream says it (useFleet), handed to the hook.
   let state = null, session = 'session';
-  const view = () => {
-    for (let n = 0; frames.size && n < 50; n++) { const due = [...frames.values()]; frames.clear(); due.forEach((f) => f(0)); }
+  // `frames` false: the page is rendered, but the browser has drawn no frame meanwhile.
+  const view = ({frames: drawn = true} = {}) => {
+    for (let n = 0; drawn && frames.size && n < 50; n++) { const due = [...frames.values()]; frames.clear(); due.forEach((f) => f(0)); }
     return render(() => useConversation(session, transport, state));
   };
   view();
