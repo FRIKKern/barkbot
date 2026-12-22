@@ -15,10 +15,14 @@ import {FacePicture, type Pictured} from './parts'
 import {agoWord} from '../chat/when'
 
 type Box = {left: number; top: number; right: number; bottom: number; width: number}
-const SIDES = ['left', 'top', 'right', 'bottom'] as const
 
-// Whether a transition of the control, or of anything it stands in, is running: the phone's list sliding in.
+// Whether the control, or anything it stands in, is on its way somewhere: the phone's list sliding in or out.
 const slides = (el: Element | null): boolean => !!el && (el.getAnimations().some((a) => a instanceof CSSTransition && a.playState === 'running') || slides(el.parentElement))
+// Whether a person can see and use the control: not in a closed panel or list, and a bot wholly inside the scrolled list.
+const inSight = (el: Element) => {
+  const list = el.closest('.rail-list')?.getBoundingClientRect(), {top, bottom} = el.getBoundingClientRect()
+  return !el.closest('[inert]') && el.checkVisibility({visibilityProperty: true}) && (!list || (top >= list.top - 1 && bottom <= list.bottom + 1))
+}
 
 // Spread `on` onto the control; `box` is its rectangle while the pointer is over it. With `focus`,
 // also while the keyboard has it (:focus-visible, so a click that focuses brings nothing extra):
@@ -27,34 +31,25 @@ const slides = (el: Element | null): boolean => !!el && (el.getAnimations().some
 // focus stays put. Under the pointer the box waits `after` ms (1.11.1: a tooltip comes about 0.3 s after the
 // pointer lands), and never comes if the pointer has left by then; the keyboard's focus waits for
 // nothing. A bot's preview passes 0: its wait is not recorded.
-// A press takes the box away, or the one still waiting, and it comes back only when the pointer has left
-// and come again; so do a window that loses the focus and a control that turns inert (its panel closed).
-// A touch brings none up: it has no pointer to rest.
-// While it shows, the box follows its control: each frame of a slide (the phone's list takes the focus as it starts to
-// come in), and after a scroll or a new window size. Following only moves a box that is up, it never brings one back,
-// and a control that has gone out of sight (the phone's list closed) takes its box with it.
+// A press takes the box away, or the one still waiting; so do a window that loses the focus or changes its size and a
+// control that goes out of sight (inSight). Only an enter starts one, so the pointer has to leave and come again.
+// While it shows, the box follows its control through a slide (the phone's list takes the focus as it starts to come
+// in) and a scroll (Up and Down move the focus first, then the list).
 const TIP_AFTER = 300
-
-// Where the last press was, until the pointer is somewhere else. Kept here, not in the hook: picking a bot
-// draws its tile anew under a pointer that has not moved, and so does a dialog that opens and closes over a button.
-let pressed: DOMRect | null = null
-const within = (r: DOMRect, e: {clientX: number; clientY: number}) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom
-const moved = (e: PointerEvent) => pressed && !within(pressed, e) && forget()
-const forget = () => {
-  pressed = null
-  document.removeEventListener('pointermove', moved, true)
-  document.documentElement.removeEventListener('pointerleave', forget)
-}
+// Where the last press or tap was. An enter at that very point is the page moving under a still pointer (a picked
+// bot's tile drawn anew, a dialog closed), not a person pointing.
+let pressed = {x: NaN, y: NaN}
 
 export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; after?: number} = {}) {
   const [box, setBox] = useState<Box | null>(null)
   const [byFocus, setByFocus] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const of = useRef<Element | null>(null) // the control a box shows or waits for
-  const show = (el: Element) => {
+  const show = (el: Element, wait = 0) => {
     clearTimeout(timer.current)
     of.current = el
-    setBox(el.getBoundingClientRect())
+    if (wait) timer.current = setTimeout(show, wait, el)
+    else setBox(el.getBoundingClientRect())
   }
   const hide = () => {
     clearTimeout(timer.current)
@@ -62,41 +57,40 @@ export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; a
     setBox(null)
     setByFocus(false)
   }
-  const shows = box !== null
   useEffect(() => {
-    if (!shows) return
-    let frame = 0
-    const step = () => {
-      frame = 0
-      const el = of.current
-      if (!el) return
-      const on = slides(el) // asked before the reading, so the last reading is one with nothing moving
-      if (!el.checkVisibility({visibilityProperty: true})) return hide()
-      const now = el.getBoundingClientRect()
-      setBox((was) => (was && SIDES.some((k) => was[k] !== now[k]) ? now : was))
-      if (on) frame = requestAnimationFrame(step)
-    }
-    const follow = () => {
-      if (!frame) frame = requestAnimationFrame(step)
-    }
-    follow()
-    const moves = ['transitionrun', 'scroll', 'resize']
-    for (const type of moves) window.addEventListener(type, follow, true)
-    return () => {
-      cancelAnimationFrame(frame)
-      for (const type of moves) window.removeEventListener(type, follow, true)
-    }
-  }, [shows])
-  useEffect(() => {
-    const inert = new MutationObserver(() => of.current?.closest('[inert]') && hide())
-    inert.observe(document.documentElement, {attributes: true, attributeFilter: ['inert'], subtree: true})
+    const closed = new MutationObserver(() => of.current && !inSight(of.current) && hide())
+    closed.observe(document.documentElement, {attributeFilter: ['inert', 'data-rail-open'], subtree: true})
     window.addEventListener('blur', hide)
+    window.addEventListener('resize', hide)
     return () => {
       clearTimeout(timer.current)
-      inert.disconnect()
+      closed.disconnect()
       window.removeEventListener('blur', hide)
+      window.removeEventListener('resize', hide)
     }
   }, [])
+  const up = box !== null
+  useEffect(() => {
+    if (!up) return
+    let frame = 0
+    const step = () => {
+      const el = of.current
+      if (!el || !inSight(el)) return hide()
+      const on = slides(el) // asked before the reading, so the last one is read with nothing moving
+      const now = el.getBoundingClientRect()
+      setBox((was) => (was && (was.left !== now.left || was.top !== now.top) ? now : was))
+      frame = on ? requestAnimationFrame(step) : 0
+    }
+    const follow = () => void (frame ||= requestAnimationFrame(step))
+    follow()
+    window.addEventListener('transitionrun', follow, true)
+    window.addEventListener('scroll', follow, true)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('transitionrun', follow, true)
+      window.removeEventListener('scroll', follow, true)
+    }
+  }, [up])
   useEffect(() => {
     if (!box || !byFocus) return
     const onKey = (e: KeyboardEvent) => {
@@ -109,20 +103,13 @@ export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; a
   }, [box, byFocus])
   const on = {
     onPointerEnter: (e: ReactPointerEvent) => {
-      if (e.pointerType === 'touch' || (pressed && within(pressed, e))) return
-      const el = e.currentTarget
-      if (after === 0) return show(el)
-      clearTimeout(timer.current)
-      of.current = el
-      timer.current = setTimeout(() => show(el), after)
+      if (e.pointerType === 'touch' || !document.hasFocus() || (e.clientX === pressed.x && e.clientY === pressed.y) || !inSight(e.currentTarget)) return
+      show(e.currentTarget, after)
     },
     onPointerLeave: hide,
     onPointerDown: (e: ReactPointerEvent) => {
+      pressed = {x: e.clientX, y: e.clientY}
       hide()
-      if (e.pointerType === 'touch') return
-      pressed = e.currentTarget.getBoundingClientRect()
-      document.addEventListener('pointermove', moved, true)
-      document.documentElement.addEventListener('pointerleave', forget)
     },
     ...(focus && {
       onFocus: (e: {currentTarget: Element}) => {

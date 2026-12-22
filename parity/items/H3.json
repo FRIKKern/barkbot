@@ -4,6 +4,6 @@
  "journey": null,
  "title": "Turn recorder: the oracle's DOM over time to traces/<id>.json",
  "status": "done",
- "evidence": "scripts/oracle/record.mjs, feel.mjs; traces/2026-11-08-storage.json, -say-hi.json, -mark.json. Limit: layout shifts need the app in front (0006).",
+ "evidence": "scripts/oracle/record.mjs, feel.mjs; traces/2026-11-08-storage.json, -say-hi.json, -mark.json. Limit: layout shifts need the app in front (0006). Not run on Grok 1.11.1 (2026-12-22, decision 0014): the traces are of older versions, and recording needs H1's port.",
  "gate": "traces carry DOM order, engine animations with keyframes, and per-frame samples of scripted motion"
 }
