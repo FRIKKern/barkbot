@@ -209,5 +209,6 @@ export const SEEN = [
   ['whether the gear shares the Library tab\'s top row, where 1.3.0 has Search in the gear\'s very place', 'h-libtab', 'not recorded: the Library tab was pointed at, not opened; ours keeps both (library-search above)'],
   ['the page behind the gear, on General', 'botpage', 'no 1.3.0 state to start from: scripts/lib/bot-page.mjs judges its places and what it does'],
   ['that page\'s Knowledge tab, what its Share shares, and how it opens and closes', 'botpage', 'not recorded: ours says so or does it at once'],
-  ['that page\'s Add a one-line description, and its card about your own connectors', 'botpage', 'ours has neither yet: the line is left out, the card says so'],
+  ['that page\'s description field, open: how it looks and saves', 'botpage', 'not recorded: only the empty line was seen, so ours goes as the Bot name does'],
+  ['that page\'s card about your own connectors', 'botpage', 'ours has none yet, and the card says so'],
 ];
