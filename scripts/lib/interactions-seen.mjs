@@ -73,10 +73,15 @@ export async function readSeen({ page, ev, wait }, liveMessages) {
   const click = async (x, y) => { await mouse('mouseMoved', x, y); for (const type of ['mousePressed', 'mouseReleased']) await mouse(type, x, y, { button: 'left', clickCount: 1 }); };
   const box = (sel, last = false) => ev(([q, l]) => { const r = [...document.querySelectorAll(q)].at(l ? -1 : 0)?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height] : null; }, [sel, last]);
   const mid = (b) => [b[0] + b[2] / 2, b[1] + b[3] / 2];
-  const shot = async (x, y, width, height) => decode((await page.send('Page.captureScreenshot', { format: 'png', clip: { x: Math.round(x), y: Math.round(y), width, height, scale: 1 } })).data);
+  // A piece of the whole window's picture. Never asked for by `clip`: a clipped screenshot is drawn anew from the piece's
+  // own corner, and a hairline at half a pixel comes out another grey than on the screen (41, where the window has 52).
+  const shot = async (x, y, width, height) => {
+    const all = decode((await page.send('Page.captureScreenshot', { format: 'png' })).data), [l, t] = [Math.round(x), Math.round(y)];
+    return { width, height, at: (i, k) => all.at(l + i, t + k) };
+  };
   await page.send('Emulation.setDeviceMetricsOverride', { width: 1042, height: 760, deviceScaleFactor: 1, mobile: false });
   try {
-    await liveMessages({ ev, wait });
+    await liveMessages({ ev, wait }, 0); // as many messages as the oracle's pictures hold: the scroll ends on the same pixel
     await ev(() => document.activeElement?.blur()); await away();
     // Where things stand: the tops of the last eight, from the first line of the oracle's picture down, and the message box.
     // Read as drawn: a box at half a pixel is drawn from the one above, and that is what the eye compares.

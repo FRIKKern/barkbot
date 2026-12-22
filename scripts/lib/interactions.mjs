@@ -243,15 +243,15 @@ export function judge(rows, ours, known = GAPS) {
 
 /** The open scene's Shell again, with a live conversation in it, the test conversation's: a message's actions are drawn
  *  on the live page only, never in a gate scene. (The dev server's own React, by the address the app's module has.) */
-export async function liveMessages({ ev, wait }) {
-  await ev(async () => {
+export async function liveMessages({ ev, wait }, lines = 16) {
+  await ev(async (lines) => {
     const [src, { Shell }, { Transcript }, { oracle }] = [await (await fetch('/src/gate/behaviour.tsx')).text(), await import('/src/components/Shell.tsx'), await import('/src/components/Transcript.tsx'), await import('/src/gate/scenes/oracle.ts')];
     const dep = async (name) => { const m = await import(new RegExp(`"([^"]*/${name}\\.js[^"]*)"`).exec(src)[1]); return m.default ?? m; };
     const { jsxDEV } = await dep('react_jsx-dev-runtime'), { createRoot } = await dep('react-dom_client');
     const at = '2026-12-22T04:00:00.000Z';
-    // The test conversation in the oracle's pictures, word for word, under enough lines to scroll.
+    // The test conversation in the oracle's pictures, word for word, under `lines` more to scroll through.
     const b = (key, role, text, more) => ({ key, role, text, at, ...more });
-    const bubbles = [...Array.from({ length: 16 }, (_, i) => b(`b${i}`, i % 2 ? 'assistant' : 'user', `Line ${i + 1}`)),
+    const bubbles = [...Array.from({ length: lines }, (_, i) => b(`b${i}`, i % 2 ? 'assistant' : 'user', `Line ${i + 1}`)),
       b('m1', 'user', 'What does this file say?', { files: [{ name: 'oracle-note.txt', size: '25B' }] }), b('m2', 'assistant', 'Opening it now.'), b('m3', 'assistant', 'It says "hi from the oracle check".'),
       b('m4', 'user', 'Name the colour of each square in one line.', { images: ['a', 'b', 'c', 'd', 'e'] }), b('m5', 'assistant', 'Red, green, blue, yellow, purple.'),
       b('m6', 'user', 'Before you answer, ask me one multiple-choice question: which tree do I prefer, maple, cedar or birch? Wait for my choice.'),
@@ -262,7 +262,7 @@ export async function liveMessages({ ev, wait }) {
     const red = c.toDataURL('image/png');
     document.body.innerHTML = '<div id="live"></div>';
     createRoot(document.getElementById('live')).render(jsxDEV(Shell, { scene: { ...oracle, previews: { Oracle: 'Cedar it is, a classic for good reason!' } }, transcript: jsxDEV(Transcript, { bot: 'Oracle', startedAt: null, bubbles, picture: () => red, working: null, error: null, of: { botId: 'Oracle', hostId: 'host' }, place: 'live' }) }));
-  });
+  }, lines);
   // Both bubbles and the pictures on screen, not a fixed time.
   const there = () => ev(() => document.querySelectorAll('.bubble[data-role]').length >= 2 && [...document.querySelectorAll('.transcript img')].length > 0 && [...document.querySelectorAll('.transcript img')].every((x) => x.complete && x.naturalWidth > 0));
   for (let n = 0; !(await there()); n++) { if (n === 150) throw new Error('the live messages did not come up in 15 s'); await wait(100); }
