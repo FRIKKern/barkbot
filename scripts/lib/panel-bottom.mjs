@@ -83,25 +83,30 @@ export async function panelBottom({ check, precondition, ev, open, base, page, m
     // A person's scroll up as the panel slides: once with one turn of the wheel, once in the many small steps of a trackpad.
     // It goes as many messages up as the same scroll with nothing sliding (the control), and it is under way while the panel
     // is: the slide is drawn at a third of its pace, so a slow machine meets it too. Read when the scroll stands still.
-    const rolled = async (steps, by, slide) => {
+    // `stall`: one frame that takes 350 ms, just as the scroll has begun, as a slow machine has them.
+    const rolled = async (steps, by, slide, stall = false) => {
       const from = await load(1040); await mouse('mouseMoved', x, y);
-      await ev((slide) => {
-        const el = document.querySelector('.transcript'), w = window.__roll = { slid: 0, moved: 0 };
+      await ev(({ slide, stall }) => {
+        // `wheels`: what reached the page, [how many, how far]. `writes`: each scroll the app set after the first of them, [ms, from, to].
+        const el = document.querySelector('.transcript'), w = window.__roll = { slid: 0, moved: 0, wheels: [0, 0], writes: [], stalled: 0 };
+        const own = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop'); let since = null;
+        Object.defineProperty(el, 'scrollTop', { configurable: true, get() { return own.get.call(this); }, set(v) { if (since !== null) w.writes.push([performance.now() - since, own.get.call(this), v].map(Math.round)); own.set.call(this, v); } });
+        el.addEventListener('wheel', (e) => { since ??= performance.now(); w.wheels[0]++; w.wheels[1] += e.deltaY; }, { capture: true, passive: true });
         let was = el.scrollTop;
         const sliding = () => document.querySelector('aside.details').getAnimations().filter((a) => a.playState === 'running');
-        const frame = () => { const now = el.scrollTop; if (sliding().length) { w.slid++; if (now < was - 1) w.moved++; } was = now; requestAnimationFrame(frame); };
+        const frame = () => { const now = el.scrollTop; if (sliding().length) { w.slid++; if (now < was - 1) w.moved++; } if (stall && !w.stalled && now < was - 1) { const t = performance.now(); while (performance.now() - t < 350); w.stalled = 350; } was = now; requestAnimationFrame(frame); };
         if (slide) { document.querySelector('aside.details button[aria-label="Close"]').click(); requestAnimationFrame(() => requestAnimationFrame(() => sliding().forEach((a) => a.updatePlaybackRate(1 / 3)))); }
         requestAnimationFrame(frame);
-      }, slide);
+      }, { slide, stall });
       await Promise.all(Array.from({ length: steps }, () => page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: -by })));
       let was = null;
       await until(async () => { const now = await ev(() => document.querySelector('.transcript').scrollTop), same = now === was; was = now; await wait(300); return same; }, 5000, 'the scroll to stand still').catch(() => {});
       const l = await look(), n = (r) => Number(r.row.slice(1));
       return { ...l, ...(await ev(() => window.__roll)), rows: n(from) - n(l) };
     };
-    for (const [how, steps, by] of [['one turn of the wheel', 1, 600], ['many small steps', 60, 10]]) {
-      const still = await rolled(steps, by, false), sliding = await rolled(steps, by, true);
-      check(`scrolling up with ${how} while the panel slides goes as many messages up as with it still`, still.rows >= 3 && sliding.moved > 0 && sliding.panel === 'closed' && Math.abs(sliding.rows - still.rows) <= 1 && sliding.jump && sliding.gap > 200, { still, sliding });
+    for (const [how, steps, by, stall] of [['one turn of the wheel', 1, 600], ['many small steps', 60, 10], ['one turn of the wheel and a frame of 350 ms', 1, 600, true]]) {
+      const still = await rolled(steps, by, false), sliding = await rolled(steps, by, true, stall);
+      check(`scrolling up with ${how} while the panel slides goes as many messages up as with it still`, still.rows >= 3 && [still, sliding].every((l) => l.wheels[1] === -steps * by) && sliding.moved > 0 && (!stall || sliding.stalled > 0) && sliding.panel === 'closed' && Math.abs(sliding.rows - still.rows) <= 1 && sliding.jump && sliding.gap > 200, { still, sliding });
     }
 
     // At the end, an answer being written, and a hand on something else: the wheel in the question's own box, and sideways in

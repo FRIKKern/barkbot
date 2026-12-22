@@ -394,24 +394,31 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
     el.scrollTop = el.scrollHeight - el.clientHeight - below
     placed(el)
   }
-  // A person's own scroll goes on for many frames after the hand that started it, and a scroll set by us cuts it short. So
-  // we wait with ours from its start until 200 ms after its last step, and then put right what waited. A hand that moved
-  // nothing here (over a box that scrolls by itself, sideways) has only made us wait.
-  const steer = useRef<{at: number; timer?: ReturnType<typeof setTimeout>}>({at: -Infinity})
-  const steered = () => performance.now() - steer.current.at < 200
+  // A person's own scroll goes on for many frames after the hand that started it, and a scroll set by us stops it for good.
+  // So we wait with ours from its start until it has stood still for 200 ms and for six frames as well, and then put right
+  // what waited. The frames are for a slow machine: one frame there can take longer than the 200 ms, with the scroll still
+  // on its way. A hand that moved nothing here (over a box that scrolls by itself, sideways) has only made us wait.
+  const steer = useRef({on: false, frame: 0, top: 0, at: 0, quiet: 0})
   const release = () => {
-    clearTimeout(steer.current.timer)
-    steer.current = {at: -Infinity}
+    cancelAnimationFrame(steer.current.frame)
+    steer.current.on = false
   }
   const steers = () => {
-    clearTimeout(steer.current.timer)
-    steer.current = {at: performance.now(), timer: setTimeout(() => {
+    const now = steer.current
+    cancelAnimationFrame(now.frame)
+    Object.assign(now, {on: true, top: box.current?.scrollTop ?? 0, at: performance.now(), quiet: 0})
+    const look = () => {
       const el = box.current
+      if (!el) return release()
+      if (el.scrollTop !== now.top) Object.assign(now, {top: el.scrollTop, at: performance.now(), quiet: 0})
+      else now.quiet++
+      if (now.quiet < 6 || performance.now() - now.at < 200) return void (now.frame = requestAnimationFrame(look))
       release()
-      if (!el || jumping.current || restore.current) return
+      if (jumping.current || restore.current) return
       if (pinned.current) pin(el)
       else realign(el)
-    }, 220)}
+    }
+    now.frame = requestAnimationFrame(look)
   }
   useEffect(() => release, [])
   // At the end only a hand on its way up makes us wait; scrolled up, any.
@@ -558,7 +565,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
         })
       })
       return () => cancelAnimationFrame(frame)
-    } else if (pinned.current && !steered()) pin(el)
+    } else if (pinned.current && !steer.current.on) pin(el)
     keepLine(el)
   }, [bubbles, working, error, ask, advisory])
   useEffect(() => {
@@ -615,7 +622,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
     const el = box.current
     if (!el || typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(() => {
-      if (steered()) return
+      if (steer.current.on) return
       if (pinned.current) pin(el)
       else if (!restore.current) realign(el)
       keepLine(el)
@@ -691,7 +698,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
       const by = el.scrollTop - put.current.top
       const moved = Math.abs(by) >= 1
       if (!moved && pinned.current && !jumping.current) {
-        if (!steered()) pin(el)
+        if (!steer.current.on) pin(el)
         if (live && place) keep(place, null)
         setAtEnd(true)
         setFresh(false)
@@ -700,7 +707,6 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
       const end = Math.abs(el.scrollHeight - el.scrollTop - el.clientHeight - below) < 2
       if (!moved && !pinned.current && el.clientWidth !== put.current.wide) return // held: the ResizeObserver puts it right
       if (moved && end && by > 0) release() // back at the end: what comes now is followed at once
-      else if (moved && steered()) steers()
       if (end) {
         held.current = null
         placed(el)
