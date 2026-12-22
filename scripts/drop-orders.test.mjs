@@ -1,7 +1,7 @@
 // Many random orders of a turn's events, drops and sends (app/src/chat/useConversation.ts): whatever the order, in the end
 // the working line is gone, no ask is left up, every answer is on the page (once and under its own question, when all was
 // sent from here), and nobody ever said "replied" of a turn the page knew of before its answer was there. Some answers are
-// the same short word. The stand-in Barkpark says a turn's events only to the streams open
+// the same short word, and some sends hang, fail, have no answer, or wait for the stream and go at once as it is back. The stand-in Barkpark says a turn's events only to the streams open
 // at the time, sends stored rows only as a stream opens (all of them to a new one, those after the last heard to a
 // reconnect), one after another and at its own pace, and tells the bot's state on another stream, a little late.
 // ORDERS=<n> runs more, SEED=<n> one alone with its story.
@@ -23,32 +23,53 @@ async function story(t, seed) {
   let net = true, n = 0;
   const rows = [], turns = [], conns = [], fleet = [{at: 0, s: 'idle'}];
   let turn = null; // the turn that runs
+  // How a send goes, and whether it reaches Barkpark; the messages it has, by their keys; those the page has back in its box.
+  let fate = null, lost = false;
+  const took = new Set(), box = [];
+  const post = async (words, how = null, m = {id: `id-${words}`, key: `key-${words}-000000000000`}) => {
+    fate = how;
+    const done = h.view().send(words, [], undefined, m);
+    void done.then((why) => { if (why && /may have been sent/.test(why)) box.push({words, m}); });
+    for (let k = 0; k < 8; k++) await null;
+    h.view();
+  };
   const row = (role, words) => { rows.push({seq: rows.length + 1, role, source_markdown: words, inserted_at: new Date(Date.parse(AT) + now).toISOString(), metadata: {}}); };
   const emit = (kind, more = {}) => { for (const c of conns) if (c.open) c.queue.push({kind, more, of: turns.at(-1)}); };
   const bot = (s) => fleet.push({at: now + any(80), s});
   const begin = (words) => { row('user', words); turn = {words, said: []}; turns.push(turn); if (any(2)) { bot('working'); emit('turn_started'); } else { emit('turn_started'); bot('working'); } };
-  const h = await harness(t, {auto: false, send: async (_, words) => {
-    say(`the page sends ${words}`);
+  const h = await harness(t, {auto: false, send: async (_, words, refs, key) => {
+    // Sent again, and it had gone: Barkpark says so, and nothing runs twice.
+    if (took.has(key)) return say(`${words} again: it had gone`), {accepted: true, replay: true};
+    const [how, reaches] = fate ?? ['ok', true], later = (x) => new Promise((ok) => setTimeout(ok, any(1500), x));
+    say(`the page sends ${words}${how === 'ok' ? '' : ` (${how}${reaches ? '' : ', never there'})`}`);
+    if (!reaches) lost = true;
+    // Sent before the page has heard the running turn begin: it cannot tell which of the two that turn answers.
+    if (!reaches && turns.length && !turns.at(-1).heard) turns.at(-1).early = true;
+    if (!reaches) return how === 'hangs' ? new Promise(() => {}) : later(how === 'fails' ? {failed: 'The computer is not there.'} : {unsure: 'x', again: 'safe'});
+    took.add(key);
     // Sent while words of the turn before are still on their way: they come in under it, live, as if its own.
     const behind = conns.some((c) => c.s.onopen && c.queue.some((x) => x.of)); 
     const v = h.view(), waits = v.working !== null || v.awaited || conns.some((c) => !c.s.onopen && c.s.readyState !== 2 && (!c.open || c.queue.length)), lag = fleet.length > 0;
-    begin(words); Object.assign(turn, {mine: !behind, waits, lag}); turn.known = true;
-    return {accepted: true};
+    begin(words); Object.assign(turn, {mine: !behind, waits, lag}); turn.known = how === 'ok'; turn.unsure = how !== 'ok';
+    return how === 'hangs' ? new Promise(() => {}) : how === 'ok' ? {accepted: true} : later({unsure: 'x', again: 'safe'});
   }});
   const replies = (v) => v.bubbles.filter((b) => b.role === 'assistant' && !b.answered).map((b) => b.text).join('\n\n');
   // What stands under a question on the page: the parts, up to the next question.
-  const under = (v, words) => { const out = [], at = v.bubbles.findIndex((b) => b.role === 'user' && b.text === words); for (const b of v.bubbles.slice(at + 1)) { if (b.role === 'user') break; if (!b.answered) out.push(...b.text.split('\n\n')); } return at < 0 ? null : out; };
+  // (A message that never got there is no question: a turn's words go on under it.)
+  const under = (v, words) => { const out = [], at = v.bubbles.findIndex((b) => b.role === 'user' && b.text === words); for (const b of v.bubbles.slice(at + 1)) { if (b.role === 'user' && rows.some((r) => r.source_markdown === b.text)) break; if (b.role === 'user') continue; if (!b.answered) out.push(...b.text.split('\n\n')); } return at < 0 ? null : out; };
   const count = (list, m) => list.filter((x) => x === m).length;
   const parts = (v) => replies(v).split('\n\n');
   // Its last part, under its own question; with another tab's messages about, whose place the page learns late, as
   // many of those words as were said.
-  const there = (v, x) => { const m = x.said.at(-1); return turns.every((y) => y.mine) ? under(v, x.words).includes(m) : count(parts(v), m) >= count(turns.flatMap((y) => y.said), m); };
+  const there = (v, x) => { const m = x.said.at(-1); return turns.every((y) => y.mine) && under(v, x.words) ? under(v, x.words).includes(m) : count(parts(v), m) >= count(turns.flatMap((y) => y.said), m); };
   const status = (v) => statusLine('Ada', {ask: v.ask, working: v.working, bubbles: v.bubbles, live: true, openedAt: 0, turned: true, awaited: v.awaited});
   // The message just sent stands below every older one, and stays there: nothing stored before it is under it.
   const order = (v) => {
     for (const [i, b] of v.bubbles.entries()) {
       const its = b.role === 'user' ? rows.find((r) => r.role === 'user' && r.source_markdown === b.text)?.seq : undefined;
-      const wrong = its && v.bubbles.slice(i + 1).find((x) => x.seq < its);
+      // Sent into a running turn: that turn's words went on under it, so what comes after them can only stand there too.
+      const mid = v.bubbles.slice(i + 1).some((x) => x.seq !== undefined && x.turn <= b.during);
+      const wrong = its && !mid && v.bubbles.slice(i + 1).find((x) => x.seq < its && !(x.turn <= b.during)); // but for the turn it was sent into, whose words go on under it
       assert.ok(!wrong, `«${wrong?.text}» stands under «${b.text}», which is newer`);
     }
   };
@@ -57,7 +78,7 @@ async function story(t, seed) {
     order(v);
     // Of a turn the page knows of (it sent the message, or heard the turn), whatever it showed of the one before.
     const last = turns.at(-1);
-    if (last?.known && last.mine !== false && s === 'Ada replied') {
+    if (last?.known && last.mine !== false && !last.unsure && s === 'Ada replied') {
       if (turns.every((x) => x.mine !== false)) assert.ok(!turn, `"replied" while «${last.words}» is being answered`);
       if (last.said.length && !last.failed) assert.ok(there(v, last), `"replied" before «${last.said.at(-1)}» is there`);
     }
@@ -80,6 +101,7 @@ async function story(t, seed) {
           if (rand() > 40 / slow) break;
           const x = c.queue.shift();
           say(`          heard: ${x.r ? `row ${x.r.seq} ${x.r.source_markdown.replaceAll('\n\n', ' / ')}` : x.kind}`);
+          if (x.kind === 'turn_started' && c.s.onopen) x.of.heard = true;
           if (x.of && c.s.onopen) x.of.known = true; // the conversation's own stream, not the extra one that asks for rows
           // The extra stream can bring a turn's answer while its words are still on their way to the page.
           if (x.r && !c.s.onopen) for (const y of turns) if (y.seq === x.r.seq && conns.some((d) => d.s.onopen && d.queue.some((z) => z.of === y && !z.r))) y.early = true;
@@ -105,7 +127,7 @@ async function story(t, seed) {
   };
   // A short answer lost in a drop, and the next message sent before it has come.
   const hasty = async () => {
-    const send = async () => { for (let k = 0; k < 400 && !h.view().ready; k++) await pass(20); if (h.view().ready) await h.view().send(`q${++n}`); h.view(); };
+    const send = async () => { for (let k = 0; k < 400 && !h.view().ready; k++) await pass(20); if (h.view().ready) await post(`q${++n}`); };
     const word = () => { emit('item_started', text); emit('text_delta', {native: {delta: 'Done.'}}); emit('item_completed', text); turn.said.push('Done.'); };
     const back = async () => { for (let k = 0; k < 400 && !h.view().ready; k++) await pass(20); };
     await send(); if (!turn) return;
@@ -117,13 +139,21 @@ async function story(t, seed) {
     await pass(any(200)); word(); await pass(any(400));
   };
   const act = async () => {
-    let what = turn ? one(['words', 'words', 'half', 'tool', 'label', 'ask', 'end', 'end', 'drop', 'net', 'wait']) : one(['send', 'send', 'other', 'drop', 'net', 'wait', 'wait']);
+    let what = turn ? one(['words', 'words', 'half', 'tool', 'label', 'ask', 'end', 'end', 'drop', 'net', 'wait', 'stray']) : one(['send', 'send', 'odd', 'again', 'parked', 'other', 'drop', 'net', 'wait', 'wait']);
     if ((what === 'ask' || what === 'half') && turn.half) what = 'words'; // a bot asks between its messages, never in one
     if (what === 'drop') return cut();
     if (what === 'net') { net = !net; say(`net ${net}`); if (!net) cut(); return; }
     if (what === 'wait') return pass(any(6000));
     if (what === 'other') return say('another tab sends'), begin(`q${++n}`);
-    if (what === 'send') { const v = h.view(); if (v.ready && !v.stopped) { await v.send(`q${++n}`); h.view(); } return; }
+    const can = () => h.view().ready && !h.view().stopped;
+    if (what === 'send') return can() ? post(`q${++n}`) : undefined;
+    // One that hangs or has no answer, there or not; one that fails for good.
+    if (what === 'odd') return can() ? post(`q${++n}`, one([['hangs', true], ['hangs', false], ['has no answer', true], ['has no answer', false], ['fails', false]])) : undefined;
+    // One more message while the bot is at work, that never gets there.
+    if (what === 'stray') return can() ? post(`q${++n}`, one([['hangs', false], ['has no answer', false], ['fails', false]])) : undefined;
+    if (what === 'again') { const it = box.shift(); if (it && can()) return post(it.words, null, it.m); if (it) box.unshift(it); return; }
+    // Written while the stream was down: it goes the moment the stream is back.
+    if (what === 'parked') { cut(); net = true; for (let k = 0; k < 500 && !can(); k++) await pass(20); return can() && !turn ? post(`q${++n}`) : undefined; }
     if (turn.asks && what !== 'end') { turn.asks = false; say('answered'); bot('working'); return emit('control_completed', {native: {operation: 'answer_approval'}}); }
     if (what === 'end') return finish();
     say(what);
@@ -140,12 +170,14 @@ async function story(t, seed) {
     await pass(any(3) ? 3000 : any(200));
     if (!turn && haste && any(2)) await hasty();
     // A message sent in a hurry, before the older ones have come.
-    else if (!turn && haste) { for (let k = 0; k < 400 && !h.view().ready; k++) await pass(20); if (h.view().ready) await h.view().send(`q${++n}`); h.view(); await pass(any(600)); }
+    else if (!turn && haste) { for (let k = 0; k < 400 && !h.view().ready; k++) await pass(20); if (h.view().ready) await post(`q${++n}`); await pass(any(600)); }
     for (let k = 12 + any(20); k; k--) { await act(); await pass(any(4) ? any(300) : any(2500)); }
     say('— in the end —');
     if (turn) finish();
     net = true;
     for (let k = 0; k < 8; k++) { await pass(15_000); if (h.view().stopped) h.view().listen?.(); }
+    // What had no answer shows once the stream opens again.
+    if (turns.some((x) => x.unsure)) { cut(); for (let k = 0; k < 4; k++) { await pass(15_000); if (h.view().stopped) h.view().listen?.(); } }
     const v = h.view();
     assert.equal(v.working, null, 'the line is gone');
     assert.equal(v.ask, null, 'no ask is left up');
@@ -166,7 +198,7 @@ async function story(t, seed) {
         else assert.ok(got.every((m) => x.said.includes(m)) && x.said.every((m) => got.includes(m)), `under «${x.words}» all of its answer and nothing else: ${got} for ${x.said}`);
       }
       // (A bot's state that lags behind a new message can leave the page unsure: then it says nothing.)
-      if (turns.at(-1)?.said.length && !turns.at(-1).failed && turns.every((x) => !x.lag && !x.waits)) assert.equal(v.awaited, false, 'nothing is awaited any more');
+      if (turns.at(-1)?.said.length && !turns.at(-1).failed && turns.every((x) => !x.lag && !x.waits) && !lost) assert.equal(v.awaited, false, 'nothing is awaited any more');
     }
     return v;
   } catch (e) {

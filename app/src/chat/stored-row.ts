@@ -19,13 +19,16 @@ const open = (x: Bubble, role: Bubble['role']) => x.seq === undefined && !x.answ
 
 /** What a stored reply holds after the messages this page heard live, for a turn whose stream dropped: which bubbles
  *  they are, and the rest of the words. Null unless they stand last, right under a stored message of the person's
- *  older than the row (so they are of its turn), and the row begins with exactly them, each ending where a paragraph does. */
-function unheard(all: Bubble[], b: Row): {run: number[]; rest: string} | null {
+ *  older than the row (so they are of its turn; what was sent after them, not stored yet, is not looked at), and the row begins with exactly them, each ending where a paragraph does. */
+function unheard(all: Bubble[], b: Row, at: number): {run: number[]; rest: string} | null {
   const run: number[] = []
-  let i = all.length - 1
+  let i = at - 1
   for (; i >= 0 && (all[i].answered || open(all[i], 'assistant')); i--) if (!all[i].answered) run.unshift(i)
   const before = all[i]
-  if (!run.length || before?.role !== 'user' || before.seq === undefined || before.seq >= b.seq) return null
+  if (before?.role !== 'user' || before.seq === undefined || before.seq >= b.seq) return null
+  // The same turn's words that came after a message sent into it.
+  for (let k = at; k < all.length; k++) if (open(all[k], 'assistant') && !mayAnswer(all, at, k)) run.push(k)
+  if (!run.length) return null
   // The row's paragraphs are taken one at a time until they are a message's own words.
   const ends = [...b.text.matchAll(/\n[^\S\n]*\n\s*/g)]
   let from = 0
@@ -40,12 +43,17 @@ function unheard(all: Bubble[], b: Row): {run: number[]; rest: string} | null {
 }
 
 /** Where a stored row goes that is none of the bubbles: rows come in order, so while the message just sent has had
- *  no row of its own, what comes is from before it and stands above it, and the message stays last. Once a stored row
- *  stands under it, it is not known to be last any more: at the end, as ever. */
+ *  no row of its own, what comes is from before it and stands above it, and the message stays last. One
+ *  with a stored row under it has been passed (its send never got there): it counts no more. */
 export function placeOf(all: Bubble[]): number {
-  const sent = all.findIndex((x) => open(x, 'user'))
-  return sent < 0 || all.slice(sent).some((x) => x.seq !== undefined) ? all.length : sent
+  let at = all.length
+  for (let i = all.length - 1; i >= 0 && all[i].seq === undefined; i--) if (open(all[i], 'user')) at = i
+  return at
 }
+/** A message sent into a running turn (`during`) is not what that turn's own words (`turn`), heard after it, answer. */
+const into = (u: Bubble, x: Bubble) => x.turn !== undefined && u.during !== undefined && x.turn <= u.during
+/** Whether bubble `k` can be the answer to a message sent from `at` on, whose row has not come. */
+const mayAnswer = (all: Bubble[], at: number, k: number) => all.slice(at, k).some((u) => open(u, 'user') && !into(u, all[k]))
 
 /** The same words, but for spaces, invisible characters and how a letter is written. Barkpark keeps a message as it was
  *  sent; were it ever tidied on the way, its row is still known. */
@@ -60,7 +68,7 @@ const older = (b: Row, x: Bubble, opened?: number) => opened !== undefined && x.
  *  `opened`: when the stream it came on opened, by the page's clock. */
 export function withRow(all: Bubble[], b: Row, opened?: number): Bubble[] {
   if (all.some((x) => x.seq === b.seq)) return all
-  const claim = (x: Bubble): Bubble => ({...x, seq: b.seq, ...(b.at ? {at: b.at} : {}), ...(b.imageKinds ? {imageKinds: b.imageKinds} : {})})
+  const claim = ({gone: _, ...x}: Bubble): Bubble => ({...x, seq: b.seq, ...(b.at ? {at: b.at} : {}), ...(b.imageKinds ? {imageKinds: b.imageKinds} : {})})
   const want = flat(b.text)
   const at = placeOf(all)
   const added = (row: Row) => [...all.slice(0, at), {...row, key: `seq-${b.seq}`}, ...all.slice(at)]
@@ -70,14 +78,17 @@ export function withRow(all: Bubble[], b: Row, opened?: number): Bubble[] {
     return all.some(same) ? all.map((x) => (same(x) && !all.slice(0, all.indexOf(x)).some(same) ? claim(x) : x)) : added(b)
   }
   // Nothing under the message just sent is an older answer: the same words there are the next turn's.
-  for (let i = 0; i < (b.role === 'assistant' ? at : all.length); i++) {
-    if (!open(all[i], b.role) || older(b, all[i], opened)) continue
+  const mine = b.role === 'assistant'
+  for (let i = 0; i < all.length; i++) {
+    if (!open(all[i], b.role) || (mine && i >= at && mayAnswer(all, at, i)) || older(b, all[i], opened)) continue
     let got = ''
     const run: number[] = []
     for (let j = i; j < all.length && got.length < want.length; j++) {
       // An answered card inside the reply's run is passed over: never claimed, never part of the words.
-      if (b.role === 'assistant' && all[j].answered) continue
-      if (!open(all[j], b.role)) break
+      if (mine && all[j].answered) continue
+      // Nor is a message sent into the turn, between two of its words.
+      if (mine && open(all[j], 'user') && run.length && all[j].during !== undefined && all[j].during! >= (all[run[0]].turn ?? Infinity)) continue
+      if (!open(all[j], b.role) || (mine && j >= at && mayAnswer(all, at, j))) break
       got += flat(all[j].text)
       run.push(j)
     }
@@ -85,7 +96,12 @@ export function withRow(all: Bubble[], b: Row, opened?: number): Bubble[] {
   }
   const near = b.role === 'user' ? all.findIndex((x) => open(x, 'user') && !older(b, x, opened) && like(x.text, b.text)) : -1
   if (near >= 0) return all.map((x, k) => (k === near ? claim(x) : x))
-  const part = b.role === 'assistant' ? unheard(all, b) : null
-  if (part) return [...all.map((x, k) => (part.run.includes(k) ? claim(x) : x)), {...b, text: part.rest, key: `seq-${b.seq}`}]
+  const part = b.role === 'assistant' ? unheard(all, b, at) : null
+  if (part) {
+    // The rest stands under the last of them.
+    const to = Math.max(at, part.run.at(-1)! + 1)
+    const claimed = all.map((x, k) => (part.run.includes(k) ? claim(x) : x))
+    return [...claimed.slice(0, to), {...b, text: part.rest, key: `seq-${b.seq}`, ...(all[part.run.at(-1)!].turn !== undefined && {turn: all[part.run.at(-1)!].turn})}, ...claimed.slice(to)]
+  }
   return added(b)
 }

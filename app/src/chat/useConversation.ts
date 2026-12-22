@@ -39,6 +39,14 @@ export type Bubble = {
   at?: string
   /** The page's own message, shown as it goes and before Barkpark has answered the send. */
   sending?: true
+  /** Heard live: which turn of this page's life it is of. On a message sent while a turn ran: `during`, that turn. */
+  turn?: number
+  during?: number
+  /** The message's own id (Message), on a bubble this page sent. */
+  of?: string
+  /** Its send had no answer: the words are in the box again and it is not shown, but it may have gone. It keeps its
+   *  place, so that its stored row, when it comes, stands above the answer it got (stored-row.ts). */
+  gone?: true
 }
 /** The working line. `held`: the turn has started but the bot's state is not Working yet, so the
  *  row waits (the oracle's row comes with its rail's Working, not with the turn's start).
@@ -351,6 +359,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
   given.current = fleetState ?? null
   // The open conversation's own ear for the bot's state: it ends a turn whose end the stream missed.
   const stateHeard = useRef<((s: BotState) => void) | null>(null)
+  const turnNow = useRef<{n: number; on: boolean}>({n: 0, on: false}) // the turns heard, counted, and whether one runs
+  const release = useRef<((words: string) => void) | null>(null) // the same ear, for a message that surely did not go
   const take = useCallback((s: BotState) => {
     bot.current = s
     setBotState(s)
@@ -388,7 +398,10 @@ export function useConversation(sessionId: string | null, transport: Transport =
     // a live message shows at once (after the rows gathered before it).
     const seq = b.seq
     if (seq !== undefined) later((all) => withRow(all, {...b, seq}, opened))
-    else setBubbles((all) => [...all, {...b, key: key()}])
+    else {
+      const turn = turnNow.current.n
+      setBubbles((all) => [...all, {...b, key: key(), turn}])
+    }
   }, [later, setBubbles])
   const end = useCallback(() => {
     // Measured: the line goes ~100 ms after the reply lands, then a 140 ms exit.
@@ -544,9 +557,10 @@ export function useConversation(sessionId: string | null, transport: Transport =
         const k = mine.findIndex((m) => like(m, words ?? ''))
         if (k >= 0) mine.splice(k, 1)
         else owed = Math.max(0, owed - 1)
-        landed = false
+        answer = false
       }
-      if (seq > top && role === 'assistant') landed = !owed && !mine.length
+      if (seq > top && role === 'assistant') answer = true
+      settle()
       if (seq > top) (top = seq), (newest = role)
       rowed = true
       if (lost) clearTimeout(late), (late = undefined), unseen()
@@ -633,14 +647,16 @@ export function useConversation(sessionId: string | null, transport: Transport =
     let owed = 0
     let idled = false // the bot has been idle since the turn being heard began
     let more = 0 // turns the fleet has told of after that one
-    let landed = false // the newest new row is that turn's answer
+    let answer = false // the newest new row is an answer
+    let landed = false // and it is that turn's
     let opened = 0 // when the wait began
     let since: number | undefined // when the stream opened
     let rowed = false // a row has come since
     let asked = false // the rows were asked for once more since
     let late: ReturnType<typeof setTimeout> | undefined
+    const settle = () => void (landed = answer && !owed && !mine.length)
     const expect = () => {
-      landed = false
+      landed = answer = false
       mine = said.current.filter((b) => b.role === 'user' && !b.answered && b.seq === undefined).map((b) => flat(b.text))
       owed = (asks ? 0 : 1) + more
       more = 0
@@ -653,7 +669,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     }
     const finish = () => {
       clearTimeout(late), (late = undefined)
-      started = tail = spoke = ran = lost = done = landed = false
+      started = tail = spoke = ran = lost = done = landed = answer = turnNow.current.on = false
       text.current = null
     }
     const unseen = () => {
@@ -661,6 +677,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       done = true
       if (!up && !landed) {
         setAsk(null)
+        setAwaited(true) // also where only a card was up, and no line says it is working
         if (asleep) quiet()
         return
       }
@@ -712,11 +729,19 @@ export function useConversation(sessionId: string | null, transport: Transport =
       setWorking(null)
       show('')
     }
+    // A message known not to have gone: no row of it is to come.
+    release.current = (words) => {
+      const k = mine.findIndex((m) => like(m, words))
+      if (k < 0) return
+      mine.splice(k, 1)
+      settle()
+      if (lost) clearTimeout(late), (late = undefined), unseen()
+    }
     stateHeard.current = (s) => {
       if (s === 'working' || s === 'blocked') {
         real = true
         if (started) ran = true
-        if (idled && lost) owed++, (landed = false)
+        if (idled && lost) owed++, (answer = landed = false)
         else if (idled && started) more++
         else if (lost && started) done = false // idle was the state before this turn: the fleet was a little behind
         idled = false
@@ -729,6 +754,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     const joined = (half: boolean) => {
       if (started) return
       started = true
+      turnNow.current = {n: turnNow.current.n + 1, on: true}
       tail = half
       ran = real || busy(bot.current)
       idled = false
@@ -741,7 +767,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     const hears = () => {
       if (!lost) return
       clearTimeout(late), (late = undefined)
-      lost = done = landed = false
+      lost = done = landed = answer = false
       setAwaited(false)
     }
     const ACTS = new Set(['status', 'text_delta', 'item_started', 'item_completed', 'approval_requested'])
@@ -880,6 +906,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       gone = true
       relisten.current = null
       stateHeard.current = null
+      release.current = null
       clearTimeout(retry)
       clearTimeout(down)
       clearTimeout(late)
@@ -911,8 +938,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
     window.addEventListener('beforeunload', stay)
     return () => window.removeEventListener('beforeunload', stay)
   }, [])
+  // What the page shows: all but a message whose send had no answer (`gone`).
+  const kept = useRef({all: bubbles, seen: bubbles})
+  if (kept.current.all !== bubbles) kept.current = {all: bubbles, seen: bubbles.some((b) => b.gone) ? bubbles.filter((b) => !b.gone) : bubbles}
   const shown = useRef(bubbles)
-  shown.current = bubbles
+  shown.current = kept.current.seen
   /** Sends a message with what goes with it. Answers null once it is sent, or the plain words for why it was not
    *  (a file Barkpark does not take, a computer that cannot take files): then nothing was sent and the draft stays.
    *  A send Barkpark refused answers '': its reason is told as the conversation's line (or to `failed`), and
@@ -945,7 +975,15 @@ export function useConversation(sessionId: string | null, transport: Transport =
       }
       const unsure = () => (m.look ? NO_ANSWER : NO_ANSWER_SAFE)
       const k = key()
-      const back = (why: string) => (setBubbles((all) => all.filter((b) => b.key !== k || b.seq !== undefined).map((b) => (b.key === k && b.sending ? {...b, sending: undefined} : b))), why)
+      // `may`: it may have gone, so its bubble keeps its place, not shown (one is enough, of all its tries).
+      const back = (why: string, may = false) => {
+        if (!may) release.current?.(content)
+        setBubbles((all) => {
+          const hide = may && !all.some((b) => b.of === m.id && b.key !== k)
+          return all.filter((b) => b.key !== k || b.seq !== undefined || hide).map((b) => (b.key !== k ? b : b.seq === undefined ? {...b, sending: undefined, gone: true} : b.sending ? {...b, sending: undefined} : b))
+        })
+        return why
+      }
       try {
         // Each is stored for the conversation first; the message then names a picture by its id,
         // a text file or PDF by its id and its name.
@@ -972,7 +1010,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         // Your bubble is in place before the send is answered, so a reply heard first lands under it
         // (and its tools are filed under it). A send that did not go takes it back, unless its stored row
         // claimed it: Barkpark has that message, so it stays, no longer marked sending.
-        setBubbles((all) => [...all, {key: k, role: 'user', text: content, ...(e.images.length ? {images: e.images, imageNames: e.imageNames} : {}), ...(e.files.length ? {files: e.files} : {}), at: new Date().toISOString(), sending: true}])
+        setBubbles((all) => [...all, {key: k, of: m.id, ...(turnNow.current.on ? {during: turnNow.current.n} : {}), role: 'user', text: content, ...(e.images.length ? {images: e.images, imageNames: e.imageNames} : {}), ...(e.files.length ? {files: e.files} : {}), at: new Date().toISOString(), sending: true}])
         asked = true
         // Kept before it goes: whatever happens to this page, the next one knows it may have gone.
         m.went ??= Date.now()
@@ -984,12 +1022,12 @@ export function useConversation(sessionId: string | null, transport: Transport =
         if (typeof sent?.key === 'string' && sent.key !== m.key) (m.key = sent.key), save()
         if (typeof sent?.unsure === 'string') {
           if (sent.again !== 'safe') (m.look = true), save()
-          return back(unsure())
+          return back(unsure(), true)
         }
         // `kept`: this try sent nothing, but an earlier one may have: then the box still says so.
         if (sent?.kept) {
           if (before === undefined) unnote(m.id), (m.went = undefined), save()
-          return back(told(sent.failed ?? '') || (before === undefined ? '' : unsure()))
+          return back(told(sent.failed ?? '') || (before === undefined ? '' : unsure()), before !== undefined)
         }
         // Answered for sure.
         if (sent?.refused || typeof sent?.failed === 'string') {
@@ -997,7 +1035,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
           // This try sent nothing; an earlier one still may have.
           if (m.look) {
             told(sent.refused === 'chat_unsupported' ? CANNOT_RUN_HERE : sent.refused ? CANNOT_TAKE_FILES : sent.failed!)
-            return back(NO_ANSWER)
+            return back(NO_ANSWER, true)
           }
         }
         if (sent?.refused === 'chat_unsupported') return back(CANNOT_RUN_HERE)
@@ -1006,6 +1044,14 @@ export function useConversation(sessionId: string | null, transport: Transport =
         took(m.id)
         // A replay: it went before. The conversation may show it already (its stored row): not twice.
         // Pictures alone have no words, so the last bubble is it only if it holds the same pictures and files too.
+        const first = shown.current.concat(said.current).find((b) => b.of === m.id && b.key !== k)
+        if (sent?.replay && first) {
+          // Shown where it stood: above what it was answered.
+          setBubbles((all) => all.filter((b) => b.key !== k).map(({gone, ...b}) => (b.key === first.key || !gone ? b : {...b, gone})))
+          return null
+        }
+        // Taken now, and not before: that is where it stands.
+        if (first?.gone) setBubbles((all) => all.filter((b) => b.key !== first.key))
         const last = sent?.replay ? [...shown.current].reverse().find((b) => b.role === 'user' && b.key !== k) : undefined
         if (last && flat(last.text) === flat(content) && (last.images ?? []).join() === e.images.join() && (last.files ?? []).map((f) => f.name).join() === e.files.map((f) => f.name).join()) {
           back('')
@@ -1013,7 +1059,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         }
         setBubbles((all) => all.map((b) => (b.key === k ? {...b, sending: undefined} : b)))
       } catch (err) {
-        back('')
+        back('', asked)
         // The page's own call was lost on its way back: the message may have gone all the same, and its key is kept, so
         // sending it again is safe. Never answered, Barkpark may have failed after taking it: look first.
         if (asked) {
@@ -1111,5 +1157,5 @@ export function useConversation(sessionId: string | null, transport: Transport =
   // Listen again: offered while the stream has given up; pressed, it stays (`trying`) until the try is answered.
   const listenAgain = useCallback(() => relisten.current?.(), [])
   const listen = stopped || trying ? listenAgain : undefined
-  return {bubbles, tools, advisory, working, awaited, botState, error, ready, stopped, send, retry, listen, trying, relistened, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
+  return {bubbles: kept.current.seen, tools, advisory, working, awaited, botState, error, ready, stopped, send, retry, listen, trying, relistened, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
 }

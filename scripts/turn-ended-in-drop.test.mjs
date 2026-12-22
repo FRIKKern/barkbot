@@ -367,6 +367,81 @@ test('a message sent before the history has come: messages and answered cards fr
   assert.notEqual(says(h.view()), 'Ada replied', 'an older answer is not the answer to it');
 });
 
+// ── A send that has no answer, or fails, while its turn is heard. ──
+const order = (h) => h.view().bubbles.map((b) => `${b.role === 'user' ? '> ' : ''}${b.text}`);
+const said1 = (h, words) => { h.fleet('working'); h.say('turn_started'); h.say('item_started', {native: {params: {item: {type: 'text'}}}}); h.say('text_delta', {native: {delta: words}}); h.textEnds(); h.say('turn_completed'); h.fleet('idle'); };
+
+test('the bot answers, but the send itself never does: the stored message stands above the answer it got', async (t) => {
+  const h = await harness(t, {send: () => new Promise(() => {})});
+  h.view();
+  const pass = clock(t, h);
+  const sent = h.view().send('And that one?');
+  await null; await null;
+  said1(h, 'Done.');
+  pass(80_100);
+  assert.match(await sent, /no answer from Barkpark/);
+  assert.deepEqual(order(h), ['> Tidy the folder', 'Done.'], 'the words are in the box again');
+  h.drop(); h.reopen();
+  h.stored(userRow(2, 'And that one?'));
+  assert.deepEqual(order(h), ['> Tidy the folder', '> And that one?', 'Done.']);
+  answer(h, 3, 'Done.');
+  assert.deepEqual(order(h), ['> Tidy the folder', '> And that one?', 'Done.']);
+});
+
+for (const replay of [true, false]) test(`sent again after no answer, ${replay ? 'and it had gone: it stands where it stood, above its answer' : 'and it had not: it stands last, once'}`, async (t) => {
+  let n = 0;
+  const h = await harness(t, {send: async () => (n++ ? {accepted: true, ...(replay && {replay})} : {unsure: 'x', again: 'safe'})});
+  const m = {id: 'm-1', key: 'k-1'};
+  h.view();
+  const first = h.view().send('And that one?', [], undefined, m);
+  await null; await null;
+  if (replay) said1(h, 'Done.');
+  await first;
+  assert.ok(!order(h).includes('> And that one?'));
+  assert.equal(await h.view().send('And that one?', [], undefined, m), null);
+  assert.deepEqual(order(h), replay ? ['> Tidy the folder', '> And that one?', 'Done.'] : ['> Tidy the folder', '> And that one?']);
+  h.stored(userRow(2, 'And that one?'));
+  assert.equal(order(h).filter((x) => x === '> And that one?').length, 1);
+});
+
+test('a second message that fails for good does not hold back the turn before it', async (t) => {
+  let fail;
+  const h = await harness(t, {send: () => new Promise((ok) => (fail = () => ok({failed: 'The computer is not there.'})))});
+  saidThenDrop(h);
+  h.reopen();
+  const sent = h.view().send('One more');
+  await null; await null;
+  h.view();
+  h.drop();
+  h.fleet('idle');
+  h.reopen();
+  answer(h, 2, 'Let me look.\n\nDone.');
+  fail();
+  await sent;
+  await pause(300);
+  const after = h.view();
+  assert.equal(after.working, null);
+  assert.equal(says(after), 'Ada replied');
+  assert.deepEqual(order(h), ['> Tidy the folder', 'Let me look.', 'Done.']);
+});
+
+test('a page that shows only the bot\'s question, then a drop in which it is over: nobody says it replied before the answer is there', async (t) => {
+  const h = await harness(t);
+  h.fleet('working');
+  h.stored({seq: 2, role: 'assistant', source_markdown: 'Earlier.', inserted_at: AT, metadata: {}});
+  h.say('approval_requested', {approval_id: 'ap-1', native: {tool_name: 'Bash', input: {command: 'pwd'}}});
+  h.view();
+  h.drop();
+  h.fleet('idle');
+  assert.equal(h.view().ask, null);
+  assert.equal(says(h.view()), '');
+  h.reopen();
+  h.stored(userRow(3, 'And that?'));
+  answer(h, 4, 'Done.');
+  await pause(300);
+  assert.equal(says(h.view()), 'Ada replied');
+});
+
 test('your message and the turn\'s end come in one frame after a drop: the answer is still said', async (t) => {
   const h = await harness(t, {send: async () => ({accepted: true})});
   h.view();

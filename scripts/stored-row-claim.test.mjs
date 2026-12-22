@@ -62,13 +62,19 @@ test('after a drop: what was heard live stays, claimed, and only the rest of the
   assert.deepEqual(texts(card), ['Tidy the folder', 'I will look.', '[card]', 'Done.'], 'under an answered card, in the order it went');
 });
 
+test('a message sent at once as the stream is back: the first part heard before the drop still stands there once, above it', () => {
+  const all = withRow([asked, said('a', 'Let me look.'), user('v', 'And now?'), said('c', 'Now this.')], row(2, 'assistant', 'Let me look.\n\nDone: three files.'));
+  assert.deepEqual(keys(all), ['u@1', 'a@2', 'seq-2@2', 'v', 'c']);
+  assert.equal(all[2].text, 'Done: three files.');
+});
+
 test('in doubt the whole row is added, and nothing on the page is changed', () => {
   const whole = 'Done.\n\nMore of it.';
   const doubts = {
     'the live message is of a turn after the row\'s': [asked, said('x', 'Old.', {seq: 2}), user('v', 'Again', {seq: 9}), said('a', 'Done.')],
     'the person\'s message above it is not stored yet': [asked, said('x', 'Old.', {seq: 2}), user('v', 'Again'), said('a', 'Done.')],
     'another stored reply stands above it': [asked, said('x', 'Old.', {seq: 2}), said('a', 'Done.')],
-    'it is not last': [asked, said('a', 'Done.'), user('v', 'Again')],
+    'a stored message stands under it': [asked, said('a', 'Done.'), user('v', 'Again', {seq: 4})],
     'its words are cut in the middle': [asked, said('a', 'Do')],
     'its words end inside a paragraph': [asked, said('a', 'Done.\n\nMore')],
     'only the second message is the row\'s': [asked, said('z', 'Hm.'), said('a', 'Done.')],
