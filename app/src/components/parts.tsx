@@ -197,7 +197,7 @@ export function FacePicture({size, shape, colour, main}: {size: number} & Pictur
   const tilt = `rotate(${-TILT} ${c} ${c})`
   return (
     <svg className="face-picture" width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={eyeInk(colour)} aria-hidden="true">
-      <rect x={c - w / 2} y={c - h / 2} width={w} height={h} rx={w * 0.22} ry={h * 0.22} transform={tilt} style={{fill: colourFill(colour) ?? 'var(--face)'}} />
+      <rect x={c - w / 2} y={c - h / 2} width={w} height={h} rx={w * 0.1} ry={h * 0.1} transform={tilt} style={{fill: colourFill(colour) ?? 'var(--face)'}} />
       <path className="eyes" d={eyesPath(c, c + (EYES_AT - 0.5) * h, eyesOf(size))} transform={tilt} />
     </svg>
   )
