@@ -8,6 +8,9 @@
 /* A bot hidden from the rail but open (Rail.tsx): its tile stays, its face dimmed. Not captured on the oracle. */
 .rail-off > * { opacity: 0.45; }
 .face { display: block; background: var(--face); border-radius: 10%; transform: rotate(-14deg); }
+/* In the panel the tilted face is drawn a tenth larger, 64 by 60 on the screen (1.11.1), and draws in to its 52 as it turns.
+   Only the drawing: its box, the name under it and the tabs stay where they are. */
+.who-face .face:not(.face-main) { transform: rotate(-14deg) scale(1.1); }
 /* The eyes of a bot with no look (parts.tsx eyed): one box and its shadow, a step on. Dark on every colour a
    bot can have but Black, which turns them with the theme, and on the square in both themes: 3:1 or more, also where the asleep card fades to 85%. */
 .eyed { position: relative; }

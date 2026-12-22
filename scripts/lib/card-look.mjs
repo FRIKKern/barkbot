@@ -2,7 +2,7 @@
 // screenshot at 1x, dark, or as a box. Only relations and numbers are taken; the drawings are ours.
 //   the preview card   a light edge, 53 on its 31, one px inside, and a shade: 11 on the page's 18 just under it, 18 again 22 lower
 //   a bot in the list  upright under the pointer it is 29.25 wide and tall, tilted 37 across
-//   the panel's picture under the pencil   its eyes 18 on its 36, and round only at the very corner
+//   the panel's picture under the pencil   its eyes 18 on its 36, and round only at the very corner; at rest, tilted, it is 64 by 60
 // In light, where nothing is recorded: an edge darker than the card, and a shade. At 390 the phone's list is the same list.
 import { decode } from './pixels.mjs';
 
@@ -32,6 +32,12 @@ export async function cardLook({ check, precondition, ev, open, base, page, mous
     check('the preview card has the real one\'s light edge and shade', Math.abs(dark.edge - 53) <= 3 && Math.abs(dark.under - 11) <= 2 && dark.lower > dark.under && dark.lower < dark.far, dark);
     check('upright under the pointer the bot in the list is 29.25 wide and tall, as the real one', [dark.face.w, dark.face.h].every((v) => Math.abs(v - 29.25) <= 0.5), dark.face);
 
+    // At rest: every pixel of the panel's picture that is not the ground (18), and the name's place, which its size does not move.
+    await mouse('mouseMoved', 1020, 600); await still();
+    const rest = await shot(), who = await box('.who-face'), xs = [], ys = [];
+    for (let y = Math.round(who.y) - 6; y < who.y + who.h + 6; y++) for (let x = Math.round(who.x) - 6; x < who.x + who.w + 6; x++) if (Math.abs(rest.at(x, y)[0] - 18) > 12) { xs.push(x); ys.push(y); }
+    const tilted = { w: Math.max(...xs) - Math.min(...xs) + 1, h: Math.max(...ys) - Math.min(...ys) + 1, who, name: await box('.who-name') };
+    check('the panel\'s picture at rest is 64 by 60 on the screen, in its 64 box, the name 16 under it', Math.abs(tilted.w - 64) <= 1 && Math.abs(tilted.h - 60) <= 1 && who.w === 64 && who.h === 64 && Math.abs(tilted.name.y - who.y - who.h - 16) <= 0.5, tilted);
     await over('.who-face');
     const f = await box('.who-face .face'), pic = await shot(), l = Math.round(f.x), t = Math.round(f.y);
     const eye = await ev(() => { const s = getComputedStyle(document.querySelector('.who-face .face'), '::before'); return { x: parseFloat(s.left), y: parseFloat(s.top), w: parseFloat(s.width), h: parseFloat(s.height) }; });
