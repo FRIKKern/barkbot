@@ -67,7 +67,7 @@ const GAP = 4
 const EDGE = 12
 const copyIcon = (
   <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
-    <path d="M5.5 5.5h7v7h-7zM3.5 10.5v-7h7" />
+    <path d="M5 5h8.5v8.5H5zM2.5 11V2.5H11" />
   </svg>
 )
 
