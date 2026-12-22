@@ -3,11 +3,11 @@
 // 300 ms after the pointer lands (Edit avatar 250 to 300) and is all there a frame later; the pill opens in about 150.
 //   a pointer that only passes shows no hint; one that stays gets it no sooner than recorded, faded in; the
 //   keyboard gets it as the focus arrives; reduced motion fades and moves nothing.
-//   Close and the name pill have no hint there: none has come 700 ms after the pointer landed.
+//   Share, Close and the name pill have no hint there: none has come 700 ms after the pointer landed.
 //   the pill widens to a › and stays centred, goes back on leave, does neither with the panel open or by keyboard,
 //   and with a long name still ends in an ellipsis clear of Share.
 // Times are one-sided (too soon is red, late is a slow runner) and read on the page's own clock.
-const NONE_THERE = ['Close', 'View conversation details'];
+const NONE_THERE = ['Share', 'Close', 'View conversation details'];
 const HINTS = ['New Bot', 'Connect apps', 'Edit Bot avatar', 'Start voice input', 'Start voice chat'];
 const SOONEST = 220; // 300 as filmed, less a frame
 const PILL = 'View conversation details';
@@ -66,7 +66,7 @@ export async function hints({ check, precondition, ev, open, base, wait, until, 
       await mouse('mouseMoved', AWAY); await wait(100);
     }
     precondition('the pointer came to and left each control with a hint in less than a hint takes', Object.values(passes).every((p) => p.came && p.over < SOONEST), passes);
-    check('A pointer that only passes New Bot, Connect apps, the avatar, the microphone or voice chat shows no hint', Object.values(passes).every((p) => p.came && p.hint === null), passes);
+    check('A pointer that only passes New Bot, Connect apps, the avatar, the microphone or voice chat shows no hint, though each has one', HINTS.every((l) => passes[l].came && passes[l].hint === null && stays[l].words), { passes, stays });
     check(`control: one that stays gets each hint, ${SOONEST} ms or more after it landed, fading in over 100 ms`, Object.values(stays).every((s) => s.words && s.after >= SOONEST && s.fade?.ms === 100 && Number(s.fade.from) === 0), stays);
 
     const none = {};
@@ -76,7 +76,7 @@ export async function hints({ check, precondition, ev, open, base, wait, until, 
       const n = await seen(); none[label] = { came: n.in !== null, hint: n.words };
       await mouse('mouseMoved', AWAY); await wait(100);
     }
-    check('Close and the name pill show no hint, 700 ms after the pointer landed', Object.values(none).every((n) => n.came && n.hint === null), none);
+    check('Share, Close and the name pill show no hint, 700 ms after the pointer landed; the same watch saw the others', Object.values(none).every((n) => n.came && n.hint === null) && HINTS.every((l) => stays[l].words), { none, stays });
 
     // By keyboard: in the page by the second frame after the focus arrived, whatever a frame costs.
     await ev(() => {
@@ -85,7 +85,7 @@ export async function hints({ check, precondition, ev, open, base, wait, until, 
       const first = document.querySelector('button'); first?.focus(); first?.blur();
     });
     let byKey = {};
-    for (let n = 0; n < 45 && !HINTS.every((l) => l in byKey); n++) { await tab(); await wait(60); byKey = await ev(() => window.__byKey); }
+    for (let n = 0; n < 150 && !HINTS.every((l) => l in byKey); n++) { await tab(); await wait(60); byKey = await ev(() => window.__byKey); }
     const keyed = Object.fromEntries(HINTS.map((l) => [l, byKey[l] ?? null]));
     check('By keyboard each hint is there as the focus arrives, with no wait', HINTS.every((l) => keyed[l] !== null), keyed);
 
@@ -106,15 +106,15 @@ export async function hints({ check, precondition, ev, open, base, wait, until, 
 
     await ev(() => document.activeElement?.blur());
     const wide = [await off(), await over()];
-    check('control: with the panel open the name pill keeps its width under the pointer and shows no ›', wide.every((p) => p.panel === 'open') && same(...wide), wide);
     await ev(() => document.querySelector('aside.details button[aria-label="Close"]').click());
     await until(async () => (await pill()).panel === 'closed', 3000, 'the panel closed').catch(() => {});
     const shut = [await off(), await over(), await off()];
     check('With the panel closed the pill under the pointer widens to a ›, centred where it was, within 150 ms, and goes back', shut.every((p) => p.panel === 'closed') && opensUp(shut[0], shut[1]) && same(shut[0], shut[2]) && shut[1].moves.every((s) => s <= 0.15), shut);
+    check('With the panel open the name pill keeps its width under the pointer and shows no ›, which it has with it closed', wide.every((p) => p.panel === 'open') && same(...wide) && shut[1].mark === 1, { wide, shut });
     await ev(() => { const first = document.querySelector('button'); first?.focus(); first?.blur(); });
     let ringed = await pill();
-    for (let n = 0; n < 25 && !ringed.focused; n++) { await tab(); await wait(30); ringed = await pill(); }
-    check('The keyboard on the pill changes no width and shows no ›', ringed.focused && same(shut[0], ringed), { rest: shut[0], ringed });
+    for (let n = 0; n < 60 && !ringed.focused; n++) { await tab(); await wait(30); ringed = await pill(); }
+    check('The keyboard on the pill changes no width and shows no ›', ringed.focused && shut[1].mark === 1 && same(shut[0], ringed), { rest: shut[0], ringed });
     await ev(() => document.activeElement?.blur());
 
     await ev(() => { document.querySelector('.bot-pill [role=heading]').textContent = 'A bot with a very long name '.repeat(8); });
