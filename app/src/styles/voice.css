@@ -22,6 +22,8 @@
 .speed-value { width: 40px; flex: none; display: flex; justify-content: flex-end; font-variant-numeric: tabular-nums; } /* "1" and "0" are both 8.5 wide */
 .speed-value > span { display: flex; }
 .speed-value > span > span { display: block; height: 18px; }
+/* Our face's point is 0.7 wider than Grok's; 0.3 of it taken back stands each character's ink within half a pixel of 1.11.1's picture. */
+.speed-value > span > span:nth-child(2) { letter-spacing: -0.105px; }
 
 /* The slider (group 267): 20 high; the wash (269) and the blue fill up to the thumb's right edge
    (270); the thumb (271) a 20 pt disc with a 2 pt ring round the range input (272, 16 x 16). */
