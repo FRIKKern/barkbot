@@ -62,7 +62,7 @@ export function onto(state, diffs) {
   const mine = diffs.filter((d) => ['edits', 'gone', 'inside', 'unplaced'].some((p) => inDiff(d, p).some((x) => x.states.includes(id))));
   // What a probe looks for is 1.11.1's too, so ours at that very place is no extra box (box-cases.mjs `known`).
   const aside = state.elements.find((e) => e.tag === 'aside' && e.label === 'Conversation details' && !e.notJudged);
-  const known = diffs.flatMap((d) => probesIn(d, state)).filter((p) => p.now).map((p) => p.now.box.map((v, i) => (i ? v : v + shift(p, aside))));
+  const known = diffs.flatMap((d) => probesIn(d, state)).filter((p) => p.now).map((p) => p.now.box.map((v, i) => (i ? v : v + shift(p, aside)))).concat(diffs.flatMap((d) => addedIn(d, state)).map((x) => x.box));
   if (!mine.length) return known.length ? { ...state, known } : state;
   const els = state.elements.map((e) => ({ ...e }));
   const gone = [];
@@ -141,6 +141,9 @@ export function probe(p, want, state, tol = 1) {
   };
   return there.length === 1 && fits(there[0]) ? null : `${there.map(say).join(' and ')}, not ${box.join(',')}${want.fill ? ` rgb(${want.fill.join(', ')})` : ''}`;
 }
+// What 1.11.1 draws and 1.3.0 has nothing of (`added`): [what, box]. Ours must paint a box at that very place.
+const addedIn = (d, state) => (state.changed ? [] : (d.added || []).filter((x) => x[2].includes(short(state))).map(([what, box]) => ({ what, box })));
+const painted = (box, state) => boxElements(state).some(({ e }) => near([e.box[0], e.box[1], e.box[0] + e.box[2], e.box[1] + e.box[3]], [box[0], box[1], box[0] + box[2], box[1] + box[3]]));
 const probesIn = (d, state) => (state.changed ? [] : inDiff(d, 'probes').filter((p) => p.states.includes(short(state))));
 
 /** Gate A's extra cases for what is built: each probe, and each thing 1.11.1 no longer draws. */
@@ -151,6 +154,7 @@ export function builtCases(view, ours, list = DIFFERENCES) {
   return [
     ...(view.gone || []).map((g) => one(`gone:${g.key}`, still(g) ? 'still drawn: 1.11.1 has none here' : null)),
     ...built(list).flatMap((d) => probesIn(d, view).map((p) => one(`1.11.1:${p.name}`, probe(p, p.now, ours)))),
+    ...built(list).flatMap((d) => addedIn(d, view).map((x) => one(`1.11.1:${x.what}`, painted(x.box, ours) ? null : `nothing drawn at ${x.box}`))),
   ];
 }
 /** Gate A's cases for one measured state, by a view of its capture: names, conversation, cards, boxes, and what is built.
@@ -175,7 +179,7 @@ export function fitProblems(state, ours, score, list = DIFFERENCES) {
   // A difference's cases by the keys they have in a view (a changed text changes the key).
   const keysIn = (d, view) => { const at = casesOf(d, state).map((k) => caseMap(state).get(k)?.i); return new Set([...caseMap(view)].filter(([, e]) => at.includes(e.i)).map(([k]) => k)); };
   for (const d of done) {
-    const keys = keysIn(d, now), extra = new Set([...probesIn(d, state).map((p) => `1.11.1:${p.name}`), ...inDiff(d, 'gone').map((x) => `gone:${x.key}`)]);
+    const keys = keysIn(d, now), extra = new Set([...probesIn(d, state).map((p) => `1.11.1:${p.name}`), ...addedIn(d, state).map((x) => `1.11.1:${x.what}`), ...inDiff(d, 'gone').map((x) => `gone:${x.key}`)]);
     for (const c of reds) if (keys.has(c.key) || extra.has(c.key)) out.push(`${d.id}: ${state.id} is marked built and is not as in 1.11.1: ${c.key}: ${c.why}`);
   }
   for (const d of waiting(list)) {
@@ -226,10 +230,18 @@ export function listProblems(states, list = DIFFERENCES) {
       // No difference beyond Gate A's tolerance is no entry; and no state that scores the case may be left out.
       if (part === 'edits' && !x.text && near([x.now[0], x.now[1], x.now[0] + x.now[2], x.now[1] + x.now[3]], [x.was[0], x.was[1], x.was[0] + x.was[2], x.was[1] + x.was[3]])) say(`${x.key}: now is within 1 of was: no difference, remove it`);
     }
+    for (const [what, box, at] of d.added || []) for (const id of at?.length ? at : [null]) {
+      const s = byId.get(id);
+      if (!s) say(`${what}: no captured state ${id}`);
+      else if (painted(box, s)) say(`${what}: ${id} draws a box there already: no difference, remove it`);
+    }
     if (!n) say('changes no case in any state');
     const named = new Map();
     for (const part of ['edits', 'gone']) for (const x of inDiff(d, part)) named.set(x.key, new Set([...(named.get(x.key) || []), ...x.states]));
-    for (const [key, has] of named) for (const [id, s] of byId) if (!has.has(id) && caseMap(s).has(key) && (!s.changed || s.changed.includes(key))) say(`${key}: ${id} scores it too and is not listed`);
+    // A name stands for one thing in a window: every dialog has its Close, so one at another place in the same window is not this one.
+    const were = (key) => ['edits', 'gone'].flatMap((part) => inDiff(d, part)).filter((x) => x.key === key);
+    const another = (key, s) => were(key).every((x) => x.states.every((id) => byId.get(id)?.viewport.join() === s.viewport.join()) && !near(caseMap(s).get(key).box, x.was));
+    for (const [key, has] of named) for (const [id, s] of byId) if (!has.has(id) && caseMap(s).has(key) && (!s.changed || s.changed.includes(key)) && !another(key, s)) say(`${key}: ${id} scores it too and is not listed`);
   }
   return out;
 }

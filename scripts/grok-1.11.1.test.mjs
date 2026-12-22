@@ -38,6 +38,10 @@ function app1111(state, list = all) {
     if (p.was) for (const e of ours.elements) { const c = [e.box[0] + e.box[2] / 2 - dx, e.box[1] + e.box[3] / 2]; if (e.box[2] <= 20 && Math.hypot(c[0] - p.was.box[0] - p.was.box[2] / 2, c[1] - p.was.box[1] - p.was.box[3] / 2) < 1) e.box = [e.box[0], e.box[1], 0, 0]; }
     if (p.now) ours.elements.push({ i: ours.elements.length, parent: p.side === 'left' ? 0 : aside.i, tag: p.kind === 'control' ? 'button' : 'span', label: p.kind === 'control' ? 'Bot settings' : undefined, box: [p.now.box[0] + dx, ...p.now.box.slice(1)], style: { 'background-color': `rgb(${p.now.fill.join(', ')})` } });
   }
+  for (const [what, box] of state.changed ? [] : done(list).flatMap((d) => d.added || []).filter((x) => x[2].includes(state.id.slice(7)))) {
+    const own = ours.elements.find((e) => e.role === 'dialog') ?? ours.elements[0];
+    ours.elements.push({ i: ours.elements.length, parent: own.i, tag: 'div', box, style: { 'background-color': 'rgb(80, 80, 80)' }, what });
+  }
   return ours;
 }
 
