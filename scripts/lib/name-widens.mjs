@@ -16,10 +16,12 @@ export async function nameWidens({ check, precondition, ev, open, base, wait, un
     const moving = () => document.getAnimations().some((a) => a instanceof CSSTransition && (a.pending || a.playState === 'running'));
     do { await frame(); await frame(); } while (performance.now() < end && moving());
     if (moving()) throw new Error('name-widens: still moving after 8 s, so nothing is measured');
-    const p = document.querySelector(`button[aria-label="${l}"]`), r = p.getBoundingClientRect(), h = p.querySelector('[role=heading]'), m = getComputedStyle(p, '::after');
+    const p = document.querySelector(`button[aria-label="${l}"]`), r = p.getBoundingClientRect(), h = p.querySelector('[role=heading]'), m = getComputedStyle(p, '::after'), o = getComputedStyle(p);
     const box = (q) => { const b = document.querySelector(q)?.getBoundingClientRect(); return b?.width ? b : null; };
     return {
-      panel: document.querySelector('.app').dataset.panel, over: p.matches(':hover'), ring: p.matches(':focus-visible'),
+      panel: document.querySelector('.app').dataset.panel, over: p.matches(':hover'), focused: p.matches(':focus-visible'),
+      // An outline there is to see: drawn, with a width and a colour.
+      ring: o.outlineStyle !== 'none' && parseFloat(o.outlineWidth) >= 1 && !/, 0\)$|\/ 0\)$|transparent/.test(o.outlineColor), outline: `${o.outlineWidth} ${o.outlineStyle} ${o.outlineColor}`,
       width: r.width, mid: r.x + r.width / 2, mark: m.content === 'none' ? 0 : Number(m.opacity), moves: m.transitionDuration.split(', ').map(parseFloat),
       cut: h.scrollWidth > h.clientWidth, toShare: box('button.share').x - r.right, left: r.x, bots: box('.rail-toggle')?.right ?? null,
     };
@@ -51,8 +53,8 @@ export async function nameWidens({ check, precondition, ev, open, base, wait, un
 
     await ev(() => { const first = document.querySelector('button'); first?.focus(); first?.blur(); });
     let ringed = await pill();
-    for (let n = 0; n < 60 && !ringed.ring; n++) { await tab(); ringed = await pill(); }
-    check('The keyboard on the name brings its ring, no width and no ›', ringed.ring && closed[1].mark === 1 && same(closed[0], ringed), { rest: closed[0], ringed });
+    for (let n = 0; n < 60 && !ringed.focused; n++) { await tab(); ringed = await pill(); }
+    check('The keyboard on the name brings a ring to see, no width and no ›', ringed.focused && ringed.ring && !closed[0].ring && closed[1].mark === 1 && same(closed[0], ringed), { rest: closed[0], ringed });
     await ev(() => document.activeElement?.blur());
 
     await ev(() => { document.querySelector('.bot-pill [role=heading]').textContent = 'A bot with a very long name '.repeat(8); });
