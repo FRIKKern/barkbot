@@ -146,7 +146,9 @@ export async function botPage({ check, precondition, ev, open, base, until, wait
     const listShut = await ev((p) => ({ open: document.querySelector('.app').hasAttribute('data-rail-open'), page: !!document.querySelector(p), focus: document.activeElement === document.querySelector(`${p} .rail-toggle`) }), PAGE);
     check('at 390 Bots on the page opens the list of bots over it; Escape closes the list and the page stays, the focus on Bots', list.left === 0 && list.over && list.page && !listShut.open && listShut.page && listShut.focus, { list, listShut });
     // Tab on past the list's last button: the focus lands on the page, so the list closes and nothing focused is under it.
+    // The list slides for 300 ms and covers Bots until it is gone, so a press waits for that.
     const openList = async () => {
+      await until(() => ev(() => (document.querySelector('aside.rail')?.getBoundingClientRect().right ?? 1) <= 0), 3000, 'the list to be gone').catch(() => {});
       await press(`${PAGE} .rail-toggle`);
       await until(() => ev(() => { const r = document.querySelector('aside.rail')?.getBoundingClientRect(); return !!r && r.left === 0 && !!document.activeElement?.closest('aside.rail'); }), 3000, 'the list of bots').catch(() => {});
       return where();
