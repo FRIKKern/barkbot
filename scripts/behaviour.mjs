@@ -27,6 +27,7 @@ import { queueProbe } from './lib/queue-probe.mjs';
 import { overlayKeys } from './lib/overlay-keys.mjs';
 import { dialogButtons } from './lib/dialog-buttons.mjs';
 import { panelCurve } from './lib/panel-curve.mjs';
+import { interactions } from './lib/interactions.mjs';
 import { pageFocus } from './lib/page-focus.mjs';
 import { windowFocusHolds } from './lib/window-focus.mjs';
 import { computerZzz } from './lib/computer-zzz.mjs';
@@ -1127,6 +1128,10 @@ if (want('mobile-pictures')) await retry(() => mobilePictures({ check, precondit
 // ── The details panel's close and open curve (traces/2026-11-08-feel-panel.json, task-aa111a74d3a95bb4) ──
 console.log("Behaviour · the details panel's close and open curve (traces/2026-11-08-feel-panel.json)");
 if (want('panel-curve')) await retry(() => panelCurve({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
+
+// ── Under the pointer, held down, by keyboard and as it opens: the recorded real app (lib/interactions.mjs) ──
+console.log('Behaviour · hover, press, focus and opening, held to what is recorded of the oracle');
+if (want('interactions')) await retry(() => interactions({ check, precondition, ev, open, base, wait, until, windowFocus, page }));
 
 // ── With reduced motion asked for, the panel opens and closes at once (details.css's reduce block) ──
 console.log('Behaviour · with reduced motion the details panel opens and closes at once');
