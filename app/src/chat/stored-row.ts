@@ -39,9 +39,19 @@ function unheard(all: Bubble[], b: Row): {run: number[]; rest: string} | null {
   return rest.trim() ? {run, rest} : null
 }
 
-/** The bubbles with the stored row `b` in place: claiming the live bubbles it is, else added at the end. */
-export function withRow(all: Bubble[], b: Row): Bubble[] {
+/** Where the rows of the `from`th reading end among the bubbles. Barkpark reads a stream's rows all at once, after it has
+ *  opened (chat_controller.ex, replay). So a message sent when one of them had come is not among them: they are older, and
+ *  stand above it. One sent before the first of them may be: they are matched, as ever. */
+export function endOf(all: Bubble[], from = Infinity): number {
+  const at = all.findIndex((x) => x.on !== undefined && x.on >= from)
+  return at < 0 ? all.length : at
+}
+
+/** The bubbles with the stored row `b` in place: claiming the live bubbles it is, else added at the end (of its stream's rows). */
+export function withRow(all: Bubble[], b: Row, from?: number): Bubble[] {
   if (all.some((x) => x.seq === b.seq)) return all
+  const end = endOf(all, from)
+  if (end < all.length) return [...withRow(all.slice(0, end), b), ...all.slice(end)]
   const claim = (x: Bubble): Bubble => ({...x, seq: b.seq, ...(b.at ? {at: b.at} : {}), ...(b.imageKinds ? {imageKinds: b.imageKinds} : {})})
   const want = flat(b.text)
   // An answer stored before a message just sent, whose own row has not come (rows come in order), stands above

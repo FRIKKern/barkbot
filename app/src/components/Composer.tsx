@@ -151,7 +151,7 @@ function fillPrompt(el: HTMLElement, text: string, focus: boolean) {
 // `sendWithCmd` (Settings > General, Send with ⌘↵): Enter adds a line and Command+Enter sends.
 // `spellCheck` false (Check spelling while typing off): Prompt is not spell checked.
 // `wordsOnly` (the picture viewer's box): it sends words alone, so it takes no picture or file.
-export function Composer({placeholder, onSend, disabled, wordsOnly, start, restored, beside, about, onBox, onDraft, onHolds, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; wordsOnly?: boolean; start?: ComposerStart; restored?: ComposerDraft; beside?: (why: string) => string; about?: string; onBox?: (box: Box | null) => void; onDraft?: (draft: ComposerStart | null) => void; onHolds?: (held: Draft) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
+export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start, restored, beside, about, onBox, onDraft, onHolds, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; waits?: string; wordsOnly?: boolean; start?: ComposerStart; restored?: ComposerDraft; beside?: (why: string) => string; about?: string; onBox?: (box: Box | null) => void; onDraft?: (draft: ComposerStart | null) => void; onHolds?: (held: Draft) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
   const box = useRef<HTMLDivElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState(!!start?.draft)
@@ -681,6 +681,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, resto
   const submit = async () => {
     stopVoice('abort')
     const el = box.current
+    if (disabled && waits && el && read(el)) setNote(waits)
     if (!el || !onSend || disabled) return
     if (reading.current) return setSendAfterReads(true)
     const text = read(el)
@@ -706,6 +707,8 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, resto
     // why (if it is not said elsewhere). Words typed meanwhile stay, after them, as pictures and files do.
     putBack({id: at.id, text, pictures: sent.pictures, files: sent.files}, n, why)
   }
+  // `waits`: why Enter sends nothing now, said when it is pressed, and gone when it is over.
+  useEffect(() => () => setNote((n) => (n === waits ? null : n)), [waits])
   useEffect(() => {
     if (!sendAfterReads || reads) return
     setSendAfterReads(false)

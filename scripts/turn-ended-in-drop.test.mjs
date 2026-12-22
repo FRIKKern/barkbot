@@ -353,6 +353,98 @@ test('the bot\'s state a little behind: a drop just as a turn starts does not en
   assert.equal(says(pass(300)), 'Ada replied');
 });
 
+// ── A message sent while older rows are still to come, or whose send fails. ──
+const order = (h) => h.view().bubbles.map((b) => b.answered?.question ?? `${b.role === 'user' ? '> ' : ''}${b.text}`);
+
+test('a message sent after the first of the older rows has come: the rest of them stand above it, also with the same words', async (t) => {
+  const h = await harness(t, {send: async () => ({accepted: true})});
+  h.view();
+  await h.view().send('ok');
+  for (const r of [userRow(2, 'ok'), {seq: 3, role: 'approval', source_markdown: 'Bash', inserted_at: AT, metadata: {request_id: 'old', tool_name: 'Bash', input: {command: 'ls'}, approval_status: 'allowed'}}]) {
+    h.stored(r);
+    assert.equal(h.view().bubbles.at(-1).seq, undefined, 'the one just sent is the last, and that row is not its own');
+  }
+  answer(h, 4, 'Sure.');
+  assert.deepEqual(order(h), ['> Tidy the folder', '> ok', 'run a command', 'Sure.', '> ok']);
+  assert.notEqual(says(h.view()), 'Ada replied', 'an older answer is not the answer to it');
+  h.drop(); h.reopen(); h.stored(userRow(5, 'ok'));
+  assert.deepEqual(h.view().bubbles.map((b) => b.seq ?? null).filter((s) => s !== null).at(-1), 5);
+  assert.equal(order(h).length, 5, 'its own row is on it');
+});
+
+test('a message sent before the stream has given a row: its own row is among them, and is on it', async (t) => {
+  const h = await harness(t, {send: async () => ({accepted: true})});
+  h.view();
+  h.drop(); h.reopen();
+  await h.view().send('ok');
+  h.stored(userRow(2, 'ok'));
+  assert.deepEqual(order(h), ['> Tidy the folder', '> ok']);
+  assert.equal(h.view().bubbles.at(-1).seq, 2);
+});
+
+test('a second message that fails for good does not hold back the turn before it', async (t) => {
+  let fail;
+  const h = await harness(t, {send: () => new Promise((ok) => (fail = () => ok({failed: 'The computer is not there.'})))});
+  h.fleet('working');
+  h.say('turn_started');
+  h.say('item_started', {native: {params: {item: {type: 'text'}}}});
+  h.say('text_delta', {native: {delta: 'Let me look.'}});
+  h.textEnds();
+  h.view();
+  const sent = h.view().send('One more');
+  await null; await null;
+  h.view();
+  h.drop();
+  h.fleet('idle');
+  h.reopen();
+  answer(h, 2, 'Let me look.\n\nDone.');
+  fail();
+  await sent;
+  await pause(300);
+  const after = h.view();
+  assert.equal(after.working, null);
+  assert.equal(says(after), 'Ada replied');
+});
+
+test('the same words sent twice, the first of them failing for good after its twin was stored: nothing is awaited once the answer is there', async (t) => {
+  const ends = [];
+  const h = await harness(t, {send: () => new Promise((ok) => ends.push(ok))});
+  h.view();
+  const first = h.view().send('ok');
+  await null; await null; h.view();
+  void h.view().send('ok');
+  await null; await null; h.view();
+  h.fleet('working');
+  h.say('turn_started');
+  h.drop();
+  h.fleet('idle');
+  h.reopen();
+  h.stored(userRow(2, 'ok'));
+  ends[0]({failed: 'The computer is not there.'}); ends[1]({accepted: true});
+  await first;
+  answer(h, 3, 'Done.');
+  await pause(300);
+  assert.equal(h.view().awaited, false);
+  assert.equal(h.view().working, null);
+});
+
+test('a page that shows only the bot\'s question, then a drop in which it is over: nobody says it replied before the answer is there', async (t) => {
+  const h = await harness(t);
+  h.fleet('working');
+  h.stored({seq: 2, role: 'assistant', source_markdown: 'Earlier.', inserted_at: AT, metadata: {}});
+  h.say('approval_requested', {approval_id: 'ap-1', native: {tool_name: 'Bash', input: {command: 'pwd'}}});
+  h.view();
+  h.drop();
+  h.fleet('idle');
+  assert.equal(h.view().ask, null);
+  assert.equal(says(h.view()), '');
+  h.reopen();
+  h.stored(userRow(3, 'And that?'));
+  answer(h, 4, 'Done.');
+  await pause(300);
+  assert.equal(says(h.view()), 'Ada replied');
+});
+
 test('your message and the turn\'s end come in one frame after a drop: the answer is still said', async (t) => {
   const h = await harness(t, {send: async () => ({accepted: true})});
   h.view();

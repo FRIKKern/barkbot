@@ -30,7 +30,7 @@ import {prune, takenIn, took} from '../chat/sent-notes'
 import {useKeptUnread} from '../chat/unread-kept'
 import {focusAfterVoiceSaved, voiceSaver, voiceWords, type VoiceNote} from '../chat/voice-again'
 import {languageTags} from '../components/overlays/data'
-import {barkpark, besideOthers, SAFE_AGAIN, useConversation, type BotState, type Outgoing, type Transport} from '../chat/useConversation'
+import {barkpark, besideOthers, key, SAFE_AGAIN, useConversation, type BotState, type Bubble, type Outgoing, type Transport} from '../chat/useConversation'
 import {useFleet} from '../chat/useFleet'
 import {endedFleetTurns} from '../chat/fleet-state'
 
@@ -331,6 +331,9 @@ const LINES: outbox.Lines = {maybe: MAYBE_SENT, beside: besideOthers}
 // The conversation's line while a message sent before this bot was left and opened again has no answer yet.
 const STILL_OUT = 'A message you sent here is still on its way. If it does not go, its words come back to the box.'
 
+// Said when Enter is pressed while the message before is still waiting to go.
+const ONE_AT_A_TIME = 'Your last message has not gone yet. Press Enter again when it has.'
+
 const asDraft = (d: ComposerDraft): Draft => ({id: d.id ?? '', text: d.draft?.trim() ?? '', pictures: d.pictures ?? [], files: d.files ?? [], line: d.line})
 const asStart = ({id, text, pictures, files, line}: Draft): ComposerDraft => ({id, draft: text || undefined, pictures, files, line})
 
@@ -415,6 +418,7 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
     sending.current = false
     parkedOut.current = null
     parkedMessage.current = null
+    setStanding(null)
     unhold()
     if (openTimer.current) clearTimeout(openTimer.current)
     openTimer.current = null
@@ -512,6 +516,17 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
   const convo = useConversation(sessionId, live, state)
   const [opening, setOpening] = useState(false)
   const [waiting, setWaiting] = useState<{outgoing: Outgoing[]; done: (why: string | null) => void; out: outbox.Out; told: {why: string}} | null>(null)
+  // It in the conversation while it waits for its stream and the older messages (convo.rowsIn): last, and marked as on its
+  // way. Not among the conversation's bubbles before it goes, so whatever comes meanwhile stands above it.
+  const [standing, setStanding] = useState<Bubble | null>(null)
+  const bubbles = useMemo(() => (standing && !convo.bubbles.some((b) => b.key === standing.key) ? [...convo.bubbles, standing] : convo.bubbles), [convo.bubbles, standing])
+  useEffect(() => {
+    if (standing && convo.bubbles.some((b) => b.key === standing.key)) setStanding(null)
+  }, [convo.bubbles, standing])
+  // Its pictures are this page's own until they are stored.
+  const pictureOf = useCallback((id: string) => (/^(blob|data):/.test(id) ? id : convo.picture(id)), [convo.picture])
+  const listens = useRef(false)
+  listens.current = convo.ready
   // A first message that failed to send, with no pick held: said until the next send, as convo.error is.
   const [failedLine, setFailedLine] = useState<string | null>(null)
   // The bot's name as renamed in the details panel: the composer and the transcript follow it at
@@ -638,20 +653,21 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
     return why
   }
   // One try, when no other tab is at the same message.
-  const goes = (out: outbox.Out, outgoing: Outgoing[], failed: (why: string) => void | false) =>
-    outbox.turn(out, () => convo.send(out.text, outgoing, failed, out, () => outbox.save(out)))
+  const goes = (out: outbox.Out, outgoing: Outgoing[], failed: (why: string) => void | false, stands?: string) =>
+    outbox.turn(out, () => convo.send(out.text, outgoing, failed, out, () => outbox.save(out), stands))
   const sendIt = async (out: outbox.Out, held: Held, told: {why: string}): Promise<string | null> => {
     if (!chat.host) return NO_COMPUTER
     const {pictures, files} = held
     if (prefs.notify) askToNotify()
     setFailedLine(null)
     const outgoing: Outgoing[] = [...pictures.map((p) => ({data: p.data, name: p.name, ...(p.ref && {id: p.ref})})), ...files.filter((f) => f.data).map((f) => ({data: f.data!, name: f.name, file: true}))]
-    if (sessionId && convo.ready) return goes(out, outgoing, (why) => ((told.why = why), false))
+    if (sessionId && convo.ready && convo.rowsIn) return goes(out, outgoing, (why) => ((told.why = why), false))
     // A stream that gave up never opens again: answer at once, not after OPEN_MS as if reconnecting.
     if (sessionId && convo.stopped) return STOPPED_LISTENING
     // The first message opens the conversation on the bot's computer, then goes once the
     // live stream is open, so its run is seen from the start.
-    // With a sessionId the conversation exists and its stream is reconnecting (useConversation's onerror).
+    // With a sessionId the conversation exists, and its stream is reconnecting (useConversation's onerror) or its older
+    // messages are still coming: sent now, they would land below this one.
     const reconnecting = !!sessionId
     parked.current = true
     parkedOut.current = {out, held}
@@ -660,6 +676,7 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
       done = d
       setWaiting({outgoing, done: d, out, told})
     })
+    if (sessionId) setStanding({key: key(), role: 'user', text: out.text, at: new Date().toISOString(), sending: true, waits: true, ...(pictures.length ? {images: pictures.map((p) => p.ref ?? p.src ?? ''), imageNames: pictures.map((p) => p.name)} : {}), ...(files.length ? {files: files.map((f) => ({id: '', name: f.name, size: f.size}))} : {})})
     const mine = done
     parkedMessage.current = mine
     // Its conversation has OPEN_MS to open. Then, if it is not on its way, the words come back to the
@@ -667,7 +684,7 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
     const bound = () => {
       openTimer.current = null
       if (parkedMessage.current !== mine || sending.current || gaveUp.current) return
-      if (pendingPick.current) return void (openTimer.current = setTimeout(bound, 1000))
+      if (pendingPick.current || listens.current) return void (openTimer.current = setTimeout(bound, 1000)) // open: it goes when the rows are in
       setWaiting(null)
       const why = reconnecting ? NOT_LISTENING : NOT_OPENED
       mine(why)
@@ -712,12 +729,12 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
     return sent
   }
   useEffect(() => {
-    if (waiting && convo.ready && !gaveUp.current && parkedMessage.current === waiting.done) {
+    if (waiting && convo.ready && convo.rowsIn && !gaveUp.current && parkedMessage.current === waiting.done) {
       setWaiting(null)
       sending.current = true
       let failed: string | null = null
       if (sessionId) outbox.aim(waiting.out, sessionId)
-      void goes(waiting.out, waiting.outgoing, (why) => void (failed = waiting.told.why = why)).then((why) => {
+      void goes(waiting.out, waiting.outgoing, (why) => void (failed = waiting.told.why = why), standing?.key).then((why) => {
         const held = pendingPick.current !== null
         // A failed send while a pick is held: the words come back with the reason, as a refusal.
         if (failed && held) why = failed
@@ -726,7 +743,7 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
         settle(why ?? failed)
       })
     }
-  }, [waiting, convo.ready, convo.send])
+  }, [waiting, convo.ready, convo.rowsIn, convo.send])
   // The message in the box may have been sent, and its own stored row is in the conversation: it went, and leaves the box.
   useEffect(() => {
     // After the box is drawn with what this browser had kept: it is looked in to be emptied.
@@ -930,7 +947,7 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
         leaving ? (
           <div className="transcript" />
         ) : chat.host ? (
-          <Transcript bot={name} startedAt={startedAt} bubbles={convo.bubbles} working={convo.working} awaited={convo.awaited} error={convo.error ?? failedLine ?? (stillOut ? STILL_OUT : null) ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? chat.notice ?? offline ?? updateNote} advisory={convo.advisory} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready ? convo.retry : undefined} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} />
+          <Transcript bot={name} startedAt={startedAt} bubbles={bubbles} working={convo.working} awaited={convo.awaited} error={convo.error ?? failedLine ?? (stillOut ? STILL_OUT : null) ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? chat.notice ?? offline ?? updateNote} advisory={convo.advisory} picture={pictureOf} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready ? convo.retry : undefined} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} />
         ) : (
           <div className="transcript">
             <p className="chat-note">
@@ -940,7 +957,7 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
           </div>
         )
       }
-      composer={<Composer placeholder={placeholderFor(name, convo.ask)} onSend={(text, pictures, files, at) => send({id: at.id, text, pictures, files}, at)} disabled={!chat.host || !!waiting || leaving} start={start} restored={stored} onBox={(box) => (openBox.current = box && {botId: chat.botId, box})} onDraft={(d) => onDraft(chat.botId, d)} onHolds={holds} historyKey={chat.botId} beside={besideOthers} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} onVoiceChat={toggleVoiceChat} voiceChat={voiceChat} />}
+      composer={<Composer placeholder={placeholderFor(name, convo.ask)} onSend={(text, pictures, files, at) => send({id: at.id, text, pictures, files}, at)} disabled={!chat.host || !!waiting || leaving} waits={waiting ? ONE_AT_A_TIME : undefined} start={start} restored={stored} onBox={(box) => (openBox.current = box && {botId: chat.botId, box})} onDraft={(d) => onDraft(chat.botId, d)} onHolds={holds} historyKey={chat.botId} beside={besideOthers} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} onVoiceChat={toggleVoiceChat} voiceChat={voiceChat} />}
     />
     </ComposerSettings.Provider>
   )

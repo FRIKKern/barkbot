@@ -276,11 +276,14 @@ const sentWords = (b: Bubble, bot: string) => {
   const n = b.images?.length ?? 0
   return `${b.role === 'user' ? 'You' : bot}: ${[...(b.files ?? []).map((f) => f.name), ...(n ? [n === 1 ? '1 picture' : `${n} pictures`] : [])].join(', ')}`
 }
+// Beside your message while it waits to go and until Barkpark has it; it takes no room.
+const OnItsWay = () => <span className="on-its-way" role="img" aria-label="On its way" />
 type RowProps = {b: Bubble; prev?: Bubble; next?: Bubble; before?: Bubble; fresh: boolean; live: boolean; bot: string; picture?: (id: string) => string | null; day: string; far: boolean}
 const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture, far}: RowProps) {
   // On the live page every message has its actions (MessageActions.tsx), shown on hover or keyboard focus;
   // tabIndex -1 lets a tap on a touch screen focus the row to show them.
-  const actions = live ? <MessageActions of={b.key} role={b.role} bot={bot} /> : null
+  const wayOut = b.sending && b.waits
+  const actions = live && !wayOut ? <MessageActions of={b.key} role={b.role} bot={bot} /> : null
   // oneMessage.ts puts one row at a time in Tab's way. A row is named by its words, so a screen reader says them once.
   const said = `said-${b.key.replace(/\s/g, '_')}`
   const reach = live ? {tabIndex: -1} : undefined
@@ -314,6 +317,7 @@ const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture,
         <div role="article" {...reach} {...(live && {id: `${said}-files`, 'aria-label': sentWords(b, bot), 'aria-labelledby': b.text.trim() ? `${said}-files ${said}-words` : undefined})} className={`turn turn-${b.role} turn-attached${change}${live ? ' has-actions' : ''}${far ? ' far' : ''}`} data-role={b.role} data-key={b.key}>
           {b.files && b.files.length > 0 && (
             <div className="file-stack">
+              {wayOut && !b.text && <OnItsWay />}
               {/* The card reads the numbered name; the download keeps the name as sent, so note.txt (2) still saves as note.txt. */}
               {numberSame(b.files).map((f, j) => (
                 <FileCard key={j} name={f.name} size={f.size} href={f.id && picture ? opened(picture(f.id), b.files![j].name) : null} />
@@ -321,6 +325,7 @@ const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture,
               {!b.images?.length && actions}
             </div>
           )}
+          {wayOut && !b.text && !b.files?.length && <OnItsWay />}
           {b.images && b.images.length > 0 && <PictureTiles ids={b.images} names={b.imageNames} kinds={b.imageKinds} picture={picture} actions={actions} own={live ? (n) => <MessageActions of={b.key} role={b.role} bot={bot} picture={n} /> : undefined} />}
         </div>
       )}
@@ -332,7 +337,7 @@ const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture,
               {b.role === 'assistant' ? <Reply text={b.text} heights={b.heights} /> : <OwnText text={b.text} style={heightStyle(b.heights?.[0])} />}
             </div>
           </div>
-          {b.text.trim() && actions}
+          {wayOut ? <OnItsWay /> : b.text.trim() && actions}
         </div>
       )}
     </>
@@ -373,10 +378,11 @@ export const opened = (url: string | null, name: string) => (url ? `${url}?name=
 
 // The oracle draws your bubble when Barkpark takes the send (Gate B times it there, ±150 ms), so a
 // bubble still marked sending at the end of the conversation is held back. It keeps its place
-// (useConversation.ts), so a reply heard before the take shows it at once, above the reply.
+// (useConversation.ts), so a reply heard before the take shows it at once, above the reply. One that waited for the older
+// messages (`waits`) was in sight already, and stays.
 export function landed(all: Bubble[]): Bubble[] {
   let i = all.length
-  while (i > 0 && all[i - 1].sending) i--
+  while (i > 0 && all[i - 1].sending && !all[i - 1].waits) i--
   return i === all.length ? all : all.slice(0, i)
 }
 
@@ -425,6 +431,15 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
   const m = mark.current
   if (ask || (working && !working.leaving && !working.ended)) m.turned = true
   if (own > m.own) m.seen = null
+  // You sent before the older messages had come. Alone on the page, yours takes its place at the end at once, and they come
+  // in above it (`foot`); it stands so for as long as the conversation is open, so nothing moves when the last has come.
+  const mine = useRef({own, foot: false})
+  if (own > mine.current.own && bubbles.at(-1)?.waits) {
+    if (bubbles.length === 1) mine.current.foot = true
+    // The place kept from last time is not shown yet: you are at the end now, with what you sent.
+    if (restore.current && !bubbles.some((b) => keyOf(b) === restore.current?.key)) (restore.current = null), (pinned.current = true)
+  }
+  mine.current.own = own
   m.key = m.seen === null ? null : (m.key ?? firstUnseen(bubbles, m.seen, m.at, m.watched))
   const latest = useRef(bubbles)
   latest.current = bubbles
@@ -647,7 +662,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
       setAtEnd(end)
       if (end) setFresh(false)
     }}>
-      <div className="column">
+      <div className={mine.current.foot ? 'column foot' : 'column'}>
         {startedAt && timeOf(startedAt) && (
           <div className="time-row">
             <time dateTime={startedAt}>{timeOf(startedAt)}</time>
