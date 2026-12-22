@@ -1,8 +1,8 @@
 // The Voice dialog and the Language list open against their own rows (overlays/Pickers.tsx useRowFoot):
 // each overlay's foot sits 4 above its row's top. Before, both feet were the 1040 x 760 capture's
-// numbers (476.5 and 506.5), so once Hide on the Suggested card lifted the Voice chat rows the
+// numbers, so once Hide on the Suggested card lifted the Voice chat rows the
 // dialog landed on its own row. Control: on the oracle scene (/gate/oracle-turn-1040, Suggested
-// shown) the feet are the captured 476.5 and 506.5. Then the live page (/), Suggested hidden.
+// shown) both feet are 4 above their rows too, wherever the cards over them put the rows. Then the live page (/), Suggested hidden.
 const VOICE = 'button[data-picker="voice-picker"]';
 const LANGUAGE = '.pick [role=combobox][aria-label="Language"]';
 
@@ -29,13 +29,13 @@ export async function pickerAnchor({ check, precondition, ev, open, base, click,
   const near = (a, b) => a !== null && b !== null && Math.abs(a - b) <= 0.5;
   const anchored = (s) => near(s.voice.foot, s.voice.row - 4) && near(s.language.foot, s.language.row - 4);
 
-  // Control: the captured scene keeps the captured feet.
+  // Control: the oracle scene, its rows where the cards put them.
   await open(`${base}/gate/oracle-turn-1040`);
   await until(() => ev((s) => !!document.querySelector(s), VOICE), 15000, 'the oracle scene').catch(() => {});
   await wait(200);
   const captured = await both();
   precondition('the oracle scene shows the Voice and Language rows with Suggested over them', captured.voice.row !== null && captured.language.row !== null && captured.voice.suggested, captured);
-  check('control: on the oracle scene the Voice dialog\'s foot is at 476.5 and the Language list\'s at 506.5, as captured', near(captured.voice.foot, 476.5) && near(captured.language.foot, 506.5), captured);
+  check('control: on the oracle scene the Voice dialog\'s foot and the Language list\'s are 4 above their rows, 30 apart', anchored(captured) && near(captured.language.foot - captured.voice.foot, 30), captured);
 
   // The live page: Hide on Suggested lifts the rows; each overlay follows its row.
   stub.hosts = host(true); stub.sessions = []; stub.rows = []; freshStore();

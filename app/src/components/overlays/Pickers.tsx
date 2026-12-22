@@ -7,7 +7,7 @@ import {Icon} from '../Composer'
 import {languages} from './data'
 import {LANGUAGE, fit} from './fit'
 
-// The picker's foot sits 4 pt above its row's top, measured, not the captured 476.5 / 506.5: Hide on
+// The picker's foot sits 4 pt above its row's top, measured, not a number of the stylesheet's: Hide on
 // the Suggested card moves the Voice chat rows up and the picker goes with them. No row on the page
 // leaves the stylesheet's captured top. It sets --foot, the top the stylesheet reads (the Voice
 // grid too, so a raised dialog stays inside the window). `short` keeps the foot 8 inside a short window.
