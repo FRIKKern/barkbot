@@ -50,9 +50,11 @@ const page = ({ stop = 'b' } = {}) => {
   const pill = el('button', { cls: ['bot-pill'], parent: head, name: 'pill' });
   const details = el('aside', { cls: ['details'], parent: app });
   const name = el('input', { cls: ['who-name'], parent: details, name: 'Bot name' });
+  const own = el('section', { cls: ['bot-page'], parent: app });
+  const share = el('button', { cls: ['bot-page-share'], parent: own, name: 'Share' });
   const menu = el('div', { attrs: { role: 'menu' }, parent: body });
   const row = el('button', { cls: ['menu-item'], parent: menu, name: 'Rename' });
-  return { rail, bots, pill, name, row };
+  return { rail, bots, pill, name, share, row };
 };
 
 test('opening the drawer: the focus goes to the rail\'s Tab stop (the open bot\'s tile), not the first tile or the account', () => {
@@ -73,6 +75,7 @@ test('a focus leaving the drawer closes it only when it lands in what the drawer
   assert.equal(leftDrawer(p.bots), true, 'Tab on from the rail\'s end reaches Bots, under the drawer');
   assert.equal(leftDrawer(p.pill), true);
   assert.equal(leftDrawer(p.name), true, 'the details panel is behind the backdrop too');
+  assert.equal(leftDrawer(p.share), true, 'so is the bot\'s own page, when the list was opened from it');
   // A tile's menu or the account menu: at the page's end, opened from the rail; the drawer stays.
   assert.equal(leftDrawer(p.row), false);
   // Within the rail (Down to the next tile) and out of the window (no new place): the drawer stays.
