@@ -3,7 +3,7 @@
 // computer sleeps. Before, it was a bare square, and the account's picture at the rail's foot an empty disc; now a
 // plain person stands in it. The eyes are square and well apart, as the Labrador's (mark.ts): tall and close they
 // were a wall socket's slots once the square stood upright. They read 3:1 or more on the
-// square in both themes, turn with it, go while the panel's pencil is over them, and move no box. A colour keeps them;
+// square in both themes, turn with it, darken with it under the panel's pencil, and move no box. A colour keeps them;
 // a chosen shape is no plain square (control; its own eyes: shape-faces.mjs). The working line's square is held by work-picture.mjs.
 const SIZES = { tile: 34, panel: 52, card: 20 };
 const EYE = { tile: [4, 4], pill: [3, 3], panel: [6, 6], card: [5, 2], preview: [3, 3], page: [6, 6], voice: [3, 3] }; // on the card they are closed
@@ -77,7 +77,7 @@ export async function plainFaces({ check, precondition, ev, open, base, page, mo
     const pencil = (await eyes({ panel: '.who-face' })).panel;
     await rest();
     const back = (await eyes({ panel: '.who-face' })).panel;
-    check('they go while the pencil is over the panel\'s picture, and come back after', pencil?.seen === 0 && back?.seen === 1, { pencil, back });
+    check('they stay while the pencil is over the panel\'s picture (how faint: panel-bottom.mjs)', pencil?.seen === 1 && back?.seen === 1, { pencil, back });
 
     // The account, on the same page.
     const person = () => ev(() => { const m = document.querySelector('.rail-me .me'); const of = (p) => { const s = getComputedStyle(m, p); return s.content === 'none' ? null : { w: parseFloat(s.width), h: parseFloat(s.height), t: parseFloat(s.top), ink: s.backgroundColor }; }; return { head: of('::before'), body: of('::after'), ground: getComputedStyle(m).backgroundColor, box: [m.offsetWidth, m.offsetHeight], cut: getComputedStyle(m).overflow, words: document.querySelector('.rail-me').textContent, name: document.querySelector('.rail-me').getAttribute('aria-label') }; });

@@ -7,7 +7,7 @@
 .rail-tile[aria-current='page'] { background: var(--wash-08); }
 /* A bot hidden from the rail but open (Rail.tsx): its tile stays, its face dimmed. Not captured on the oracle. */
 .rail-off > * { opacity: 0.45; }
-.face { display: block; background: var(--face); border-radius: 22%; transform: rotate(-14deg); }
+.face { display: block; background: var(--face); border-radius: 10%; transform: rotate(-14deg); }
 /* The eyes of a bot with no look (parts.tsx eyed): one box and its shadow, a step on. Dark on every colour a
    bot can have but Black, which turns them with the theme, and on the square in both themes: 3:1 or more, also where the asleep card fades to 85%. */
 .eyed { position: relative; }
@@ -28,7 +28,9 @@
    shape, the Labrador) has nothing to turn. No turn with reduced motion. */
 @media (prefers-reduced-motion: no-preference) {
   .rail-tile .face:not(.face-main), .who-face .face:not(.face-main) { transition: transform 250ms ease-out; }
-  .rail-tile:hover .face:not(.face-main), .who-face:hover .face:not(.face-main) { transform: rotate(0deg) scaleY(1.136); }
+  .who-face:hover .face:not(.face-main) { transform: rotate(0deg) scaleY(1.136); }
+  /* In the list it draws in as it turns: 37 across tilted, 29.25 upright (1.11.1; the panel's 52 is its full size). */
+  .rail-tile:hover .face:not(.face-main) { transform: rotate(0deg) scale(0.86, 0.978); }
 }
 .mark { display: block; }
 .rail-rule { width: 56px; height: 0.5px; background: var(--wash-10); margin: 10px 0 16px; }

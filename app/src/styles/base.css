@@ -115,8 +115,12 @@ ul { list-style: none; margin: 0; padding: 0; }
 :root[data-theme='light'] .tip { --tip-shade: rgb(0 0 0 / 0.15); }
 .tip-keys, .tip-keys > span { display: inline-flex; gap: 2px; vertical-align: top; font-size: 12px; line-height: 16px; }
 .tip-key { width: 16px; height: 16px; display: inline-grid; place-items: center; border-radius: 2px; background: var(--wash-04); color: var(--ink-66); font-size: 11px; line-height: 18px; }
-.preview-wrap { border-radius: 14px; transform: translateY(-50%); }
-.preview { width: 260px; max-width: 100%; padding: 10px; border-radius: 12px; background: var(--bg-raised); font-size: 13px; line-height: 18px; letter-spacing: -0.08px; }
+/* The card's edge is a hint's. Its shade, read from 1.11.1's picture: just under it the page's 18 is 11, 18 again some 22
+   lower, and at its right 220 is 186, 220 again some 20 out: two shades, the offsets and blurs 1.3.0's capture names. */
+.preview-wrap { border-radius: 14px; transform: translateY(-50%); --card-shade: rgb(0 0 0 / 0.45); }
+:root[data-theme='light'] .preview-wrap { --card-shade: rgb(0 0 0 / 0.22); }
+.preview { width: 260px; max-width: 100%; padding: 10px; border-radius: 12px; background: var(--bg-raised); font-size: 13px; line-height: 18px; letter-spacing: -0.08px;
+  box-shadow: inset 0 0 0 1px var(--wash-10), 0 0 0 1px var(--wash-10), 0 10px 20px -3px var(--card-shade), 0 4px 6px -4px var(--card-shade); }
 .preview-body { display: flex; flex-direction: column; gap: 4px; }
 .preview-head { height: 18px; display: flex; align-items: center; gap: 4px; }
 .preview-face { width: 16px; height: 16px; border-radius: 5px; background: var(--face); }
