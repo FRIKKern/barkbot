@@ -74,14 +74,31 @@ export async function panelBottom({ check, precondition, ev, open, base, page, m
     const back = away.find(([what]) => what === 'the window as it was')[1];
     check('scrolled up, the message at the top is the same one through each change, and at the same place once the width is as it was', up.gap > 800 && up.jump && away.every(([, l]) => l.row === up.row && l.gap > 100) && Math.abs(back.offset - up.offset) <= 3, { up, away });
 
-    await load(1040);
-    await mouse('mouseMoved', x, y);
-    const [cx, cy] = await middle('aside.details button[aria-label="Close"]');
-    await ev(() => document.querySelector('aside.details').addEventListener('transitionrun', () => { window.__slid = true; }, { once: true }));
-    await ev(([cx, cy]) => document.elementFromPoint(cx, cy).closest('button').click(), [cx, cy]);
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: -500 });
-    const free = { ...(await look()), slid: await ev(() => window.__slid === true) };
-    check('one who scrolls up while the panel slides is let go, not pulled back to the end', free.slid && free.panel === 'closed' && free.gap > 200 && free.jump, free);
+    // A person's scroll up as the panel slides: once with one turn of the wheel, once in the many small steps of a trackpad.
+    // Each goes as far as the same scroll with nothing sliding (the control). Read when the scroll itself stands still.
+    const rolled = async (steps, by, slide) => {
+      await load(1040); await mouse('mouseMoved', x, y);
+      const from = await ev((slide) => {
+        const el = document.querySelector('.transcript'), w = window.__roll = { slid: 0, moved: 0, up: 0, back: 0 };
+        // Up is what the person asked for; back is any frame that took it away, by the place of the message under the pointer.
+        const row = [...el.querySelectorAll('[data-key]')].at(-1);
+        let was = row.getBoundingClientRect().bottom;
+        const frame = () => { const now = row.getBoundingClientRect().bottom, sliding = document.querySelector('aside.details').getAnimations().some((a) => a.playState === 'running'); if (now > was + 0.5) { w.up += now - was; if (sliding) w.moved++; } if (now < was - 3) w.back += was - now; if (sliding) w.slid++; was = now; requestAnimationFrame(frame); };
+        if (slide) document.querySelector('aside.details button[aria-label="Close"]').click();
+        requestAnimationFrame(frame);
+        return was;
+      }, slide);
+      await Promise.all(Array.from({ length: steps }, () => page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: -by })));
+      let was = null;
+      await until(async () => { const now = await ev(() => document.querySelector('.transcript').scrollTop), same = now === was; was = now; await wait(150); return same; }, 5000, 'the scroll to stand still').catch(() => {});
+      const l = await look();
+      return { ...l, ...(await ev(() => window.__roll)), went: Math.round((await ev(() => [...document.querySelectorAll('.transcript [data-key]')].at(-1).getBoundingClientRect().bottom)) - from) };
+    };
+    for (const [how, steps, by] of [['one turn of the wheel', 1, 500], ['many small steps', 40, 10]]) {
+      const still = await rolled(steps, by, false), sliding = await rolled(steps, by, true);
+      // The panel's slide widens the column, so pictures below the pointer grow and push the last message further down: never less than asked.
+      check(`scrolling up with ${how} while the panel slides goes as far as with it still, and is not pulled back`, still.went >= steps * by * 0.9 && sliding.slid >= 3 && sliding.panel === 'closed' && sliding.gap >= still.gap * 0.9 && sliding.jump, { still, sliding });
+    }
   } finally {
     await motion('').catch(() => {});
     await page.send('Emulation.clearDeviceMetricsOverride').catch(() => {});

@@ -394,6 +394,19 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
     el.scrollTop = el.scrollHeight - el.clientHeight - below
     placed(el)
   }
+  // A person's own scroll upwards, by wheel, finger or key, goes on for many frames after what started it, and a scroll set
+  // by us cuts it short. So nothing is moved here from its start until 200 ms after its last step. If it went nowhere (the
+  // wheel was over a box of its own), the end is taken up again.
+  const steer = useRef<{at: number; timer?: ReturnType<typeof setTimeout>}>({at: -Infinity})
+  const steered = () => performance.now() - steer.current.at < 200
+  const steers = () => {
+    clearTimeout(steer.current.timer)
+    steer.current = {at: performance.now(), timer: setTimeout(() => {
+      const el = box.current
+      if (el && pinned.current && !jumping.current) pin(el)
+    }, 220)}
+  }
+  useEffect(() => () => clearTimeout(steer.current.timer), [])
   // Scrolled up, the message at the top is held there when the width changes: at the same place, or, reaching over the top
   // edge, by the same part of it.
   const held = useRef<ReturnType<typeof topOf>>(null)
@@ -533,7 +546,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
         })
       })
       return () => cancelAnimationFrame(frame)
-    } else if (pinned.current) pin(el)
+    } else if (pinned.current && !steered()) pin(el)
     keepLine(el)
   }, [bubbles, working, error, ask, advisory])
   useEffect(() => {
@@ -589,7 +602,8 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
     const el = box.current
     if (!el || typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(() => {
-      if (pinned.current) pin(el)
+      if (steered()) hold(el)
+      else if (pinned.current) pin(el)
       else if (!restore.current) realign(el)
       keepLine(el)
     })
@@ -603,6 +617,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
   // Alt+Down and Alt+Up step the focus from message to message ([data-key] rows), Alt+Home and Alt+End
   // go to the first and last; plain arrows still scroll. scripts/lib/message-keys.mjs holds it.
   const stepRows = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!e.altKey && ['ArrowUp', 'PageUp', 'Home'].includes(e.key)) steers()
     if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.nativeEvent.isComposing || e.defaultPrevented) return
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
     const t = e.target as HTMLElement
@@ -647,7 +662,8 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
   })
   return (
     <>
-    <div className="transcript" role="log" aria-label="Conversation transcript" aria-description={live ? 'Tab goes to one message. Alt with Up or Down, Option on a Mac, goes to the others.' : undefined} tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} style={{overflowAnchor: atEnd ? 'none' : undefined}} onKeyDown={stepRows} onWheel={() => {
+    <div className="transcript" role="log" aria-label="Conversation transcript" aria-description={live ? 'Tab goes to one message. Alt with Up or Down, Option on a Mac, goes to the others.' : undefined} tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} style={{overflowAnchor: atEnd ? 'none' : undefined}} onKeyDown={stepRows} onTouchMove={steers} onWheel={(e) => {
+      if (e.deltaY < 0 && !e.ctrlKey) steers()
       jumping.current = false
       restore.current = null
       m.placed = true
@@ -658,7 +674,8 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
     }} onScroll={(e) => {
       if (restore.current) return
       const el = e.currentTarget
-      const still = Math.abs(el.scrollTop - put.current.top) < 1
+      const still = Math.abs(el.scrollTop - put.current.top) < 1 && !steered()
+      if (!still && steered()) steers()
       if (still && pinned.current && !jumping.current) pin(el)
       const end = Math.abs(el.scrollHeight - el.scrollTop - el.clientHeight - below) < 2
       if (still && !pinned.current && el.clientWidth !== put.current.wide) return // held: the ResizeObserver puts it right
