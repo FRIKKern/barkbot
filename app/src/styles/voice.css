@@ -42,8 +42,9 @@
    138 x 84 cards to a row, 8 apart, 2 in from each side. It scrolls, its bar hidden, and its last
    row ends 6 above its foot (oracle-voice-picker-end). On a short page it takes what is left
    above the foot (--foot, clamped there), 8 under the page's top (62.5 of Speed over it, 41 of Language
-   under it): the same on a raised foot, after Hide on Suggested lifts the Voice row. */
-.voice-grid { position: relative; height: min(322px, var(--foot) - 111.5px); margin-top: 7.5px; padding: 0 2px 6px; overflow-y: auto; scrollbar-width: none; display: grid; grid-template-columns: 138px 138px; grid-auto-rows: 84px; gap: 8px; }
+   under it): the same on a raised foot, after Hide on Suggested lifts the Voice row. Never less than a
+   card (the foot itself keeps room for a row and a half: Pickers.tsx LEAST). */
+.voice-grid { position: relative; height: max(84px, min(322px, var(--foot) - 111.5px)); margin-top: 7.5px; padding: 0 2px 6px; overflow-y: auto; scrollbar-width: none; display: grid; grid-template-columns: 138px 138px; grid-auto-rows: 84px; gap: 8px; }
 .voice-grid::-webkit-scrollbar { display: none; }
 .voice { position: relative; }
 /* A card: 1 pt rule at 6%, 12 radius; the name (14/18) and its line (12/16, 66%) sit at its foot,

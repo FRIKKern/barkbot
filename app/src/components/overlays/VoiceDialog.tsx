@@ -17,7 +17,7 @@
 // traced, so not built: the value's rolling digits (the old digit stays at opacity 0, which no Gate A case can see).
 import {useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent} from 'react'
 import {Icon} from '../Composer'
-import {FacePicture, PICK_CHEVRON, fit, type Looks} from '../parts'
+import {FacePicture, PICK_CHEVRON, fit, type Pictured} from '../parts'
 import {systemVoice, voiceLines, voicesReady, type VoiceLine} from '../../chat/speak'
 import {LanguagePicker, useRowFoot} from './Pickers'
 import {SPEED, SPEED_STOPS, languageTags, speedText, voices} from './data'
@@ -71,7 +71,7 @@ type Props = {
   /** The open bot's Voice chat language (data.ts languages): the Language row's value, and Play greets in it. */
   language?: string
   /** The open bot, whose picture is on the picked voice. */
-  bot?: Looks
+  bot?: Pictured
   /** The Language list is open. */
   list?: boolean
   /** A voice picked: the row takes it. */

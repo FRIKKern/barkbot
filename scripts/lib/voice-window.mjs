@@ -80,7 +80,7 @@ async function steps({ check, precondition, ev, open, base, click, key, wait, un
     const cards = [...document.querySelectorAll('.voice-grid .voice')];
     return {
       first: window.__first, win: box(win), row: box(q(voice)), radius: getComputedStyle(win).borderTopLeftRadius,
-      speed: { row: box(q('.speed')), line: getComputedStyle(q('.speed')).borderBottomWidth, track: box(q('.slider-track')), fill: box(q('.slider-fill')), thumb: box(q('.slider-thumb')), value: q('.speed-value')?.textContent, stops: [...document.querySelectorAll('.slider-stop')].map((s) => ({ ...box(s), past: s.hasAttribute('data-past') })) },
+      speed: { row: box(q('.speed')), line: getComputedStyle(q('.speed')).borderBottomWidth, track: box(q('.slider-track')), fill: box(q('.slider-fill')), thumb: box(q('.slider-thumb')), value: q('.speed-value')?.textContent, stops: [...document.querySelectorAll('.slider-stop')].map((s) => ({ ...box(s), colour: getComputedStyle(s).backgroundColor, shown: s.checkVisibility({ opacityProperty: true, visibilityProperty: true }) })) },
       grid: { ...box(grid), scrolls: grid.scrollHeight > grid.clientHeight + 1, columns: new Set(cards.map((c) => Math.round(c.getBoundingClientRect().x))).size },
       cards: cards.map((c) => ({ name: q('.voice-name', c)?.textContent, says: [...q('.voice-card', c).children].map((x) => x.textContent), play: !!q('button[aria-label^="Play the "]', c), picture: !!q('.voice-mark :is(svg, .face)', c), checked: q('[role=radio]', c)?.getAttribute('aria-checked') === 'true' })),
       language: { row: box(q('.voice-language')), line: getComputedStyle(q('.voice-language'), '::before').height, value: q(language)?.textContent.trim(), button: box(q(language)) },
@@ -91,9 +91,12 @@ async function steps({ check, precondition, ev, open, base, click, key, wait, un
   const near = (a, b, tol = 1) => typeof a === 'number' && Math.abs(a - b) <= tol;
   check('the window is 300 x 425.5, 4 over the row\'s value with their right edges level, and stands still from its first frame',
     near(w.win.w, 300) && near(w.win.h, 425.5) && near(w.win.b, w.row.y - 4) && near(w.win.r, w.row.r) && !!w.first && w.first.moving === 0 && w.first.opacity === '1' && w.first.box.every((v, i) => near(v, [w.win.x, w.win.y, w.win.w, w.win.h][i], 0.1)), { win: w.win, row: w.row, first: w.first });
+  // The stops' colours as drawn, not what they are marked as: two on the fill in one colour, five off it in another.
+  const colours = w.speed.stops.map((x) => x.colour), clear = (c) => !c || c === 'transparent' || /[,/] ?0\)$/.test(c);
+  const toldApart = w.speed.stops.every((x) => x.shown && !clear(x.colour)) && new Set(colours.slice(0, 2)).size === 1 && new Set(colours.slice(3)).size === 1 && colours[0] !== colours[3];
   const s = w.speed, mid = (b) => b.x + b.w / 2;
   check('Speed is its top row: seven stops evenly along the track, the thumb on the third at 1.0x, the blue filled up to it, the stops under the fill told apart, and a line below',
-    s.value === '1.0x' && s.stops.length === 7 && s.stops.every((x, i) => near(mid(x), s.track.x + 10 + (s.track.w - 20) * i / 6, 0.6)) && near(mid(s.thumb), mid(s.stops[2]), 0.6) && near(s.fill.x, s.track.x) && near(s.fill.r, s.thumb.r) && s.stops.map((x) => x.past).join() === 'true,true,true,false,false,false,false' && s.line === '1px' && near(s.row.b, w.win.y + 55), s);
+    s.value === '1.0x' && s.stops.length === 7 && s.stops.every((x, i) => near(mid(x), s.track.x + 10 + (s.track.w - 20) * i / 6, 0.6)) && near(mid(s.thumb), mid(s.stops[2]), 0.6) && near(s.fill.x, s.track.x) && near(s.fill.r, s.thumb.r) && toldApart && s.line === '1px' && near(s.row.b, w.win.y + 55), s);
   check('the voices are a grid two to a row that scrolls under it: each a name, two words and Play, nothing more; the bot\'s own picture is on the picked one alone',
     w.grid.columns === 2 && w.grid.scrolls && w.grid.y >= s.row.b && w.cards.length >= 28 && w.cards.every((c) => c.says.length === 2 && c.says.every(Boolean) && c.play && c.picture === c.checked) && w.cards.filter((c) => c.checked).map((c) => c.name).join() === 'Helix', { grid: w.grid, odd: w.cards.filter((c) => c.says.length !== 2 || !c.play || c.picture !== c.checked) });
   check('Language is its last row, under a line, with its value',
