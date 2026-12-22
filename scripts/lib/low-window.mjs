@@ -21,7 +21,7 @@ export async function lowWindow({ check, precondition, ev, open, base, until, wa
     if (!place) return { place: false, n, out };
     const scrolls = (e) => /auto|scroll/.test(getComputedStyle(e).overflowY);
     const back = (e) => { for (let p = e.parentElement; p; p = p.parentElement) if (p !== document.documentElement && p !== document.body && p.scrollTop && !scrolls(p)) p.scrollTop = 0; };
-    const parts = [...place.querySelectorAll('button, a[href], input, textarea, [tabindex="0"], .section, .library-items > li, .bot-page-card, .bot-page-empty')].filter((e) => e.checkVisibility({ visibilityProperty: true }) && !e.disabled && !e.closest('[inert]') && e.getClientRects().length && getComputedStyle(e).clipPath === 'none');
+    const parts = [...place.querySelectorAll('button, a[href], input, textarea, [tabindex="0"], [role=menuitem], [role=option], .section, .library-items > li, .bot-page-card, .bot-page-empty')].filter((e) => e.checkVisibility({ visibilityProperty: true }) && !e.disabled && !e.closest('[inert]') && e.getClientRects().length && getComputedStyle(e).clipPath === 'none');
     for (const e of parts) {
       const part = e.matches('.section'); n++;
       e.scrollIntoView({ block: part ? 'end' : 'nearest', behavior: 'instant' }); back(e);
@@ -82,6 +82,7 @@ export async function lowWindow({ check, precondition, ev, open, base, until, wa
       ["Voice's Language list", '.overlay [role=listbox]', async () => (await press('button[data-picker="voice-picker"]')) && press('.voice-dialog [role=combobox][aria-label="Language"]')],
       ['the avatar editor', '.overlay [role=dialog]', () => press('button[aria-label="Edit Bot avatar"]')],
       ['the account menu', '.overlay [role=menu]', () => press('button[aria-label^="Open account menu"]')],
+      ["Support's menu", '.support-menu', async () => (await press('button[aria-label^="Open account menu"]')) && press('.overlay [role=menuitem]', 'Support')],
       ['Composer actions', '.overlay [role=menu]', () => press('button[aria-label="Composer actions"]')],
       ['Connect apps', '.overlay [role=dialog]', () => press('button[aria-label="Connect apps"]')],
       ['Settings', '.overlay [role=dialog]', async () => (await press('button[aria-label^="Open account menu"]')) && press('.overlay [role=menuitem]', 'Settings')],
