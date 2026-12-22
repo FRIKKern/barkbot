@@ -28,15 +28,16 @@ const inSight = (el: Element) => {
 
 // Spread `on` onto the control; `box` is its rectangle while the pointer is over it. With `focus`,
 // also while the keyboard has it (:focus-visible, so a click that focuses brings nothing extra):
-// a tooltip, and a bot tile's preview as Tab or Up and Down reach the tile. Escape hides a box the
-// focus brought up and is taken (Shell's Escape skips a taken one), so the panel stays open and the
+// a tooltip, and a bot tile's preview as Tab or Up and Down reach the tile. Escape hides the box of
+// a control the keyboard is on and is taken (Shell's Escape skips a taken one), so the panel stays open and the
 // focus stays put. Under the pointer the box waits `after` ms (1.11.1: a tooltip comes about 0.3 s after the
 // pointer lands), and never comes if the pointer has left by then; the keyboard's focus waits for
 // nothing. A bot's preview passes 0: its wait is not recorded.
 // A press takes the box away, or the one still waiting; so do a window that loses the focus or changes its size and a
 // control that goes out of sight (inSight). Only an enter starts one, so the pointer has to leave and come again.
-// Never two at once: the control reached last, by pointer or keyboard, takes away the box of the one before it, showing
-// or waiting, and that one does not come back by itself.
+// Never two at once: the control reached last, by pointer or keyboard, cancels one that waits, and as its own box shows
+// it takes away the one before it, which does not come back by itself. So passing over a button whose hint never comes
+// takes nothing away.
 // While it shows, the box follows its control through a slide (the phone's list takes the focus as it starts to come
 // in), a scroll (Up and Down move the focus first, then the list) and a new place in the list (Option+Up and Down).
 const TIP_AFTER = 300
@@ -47,7 +48,9 @@ const TIP_AFTER = 300
 // dialog closed) and starts nothing. A tap counts too: the browser may leave its mouse there.
 const last: Record<string, {x: number; y: number}> = {}
 const still = (e: {clientX: number; clientY: number}) => Object.values(last).some((p) => p.x === e.clientX && p.y === e.clientY)
-let latest: (() => void) | null = null // takes away the box of the control reached last
+// What takes away the one box that shows, and the one that waits.
+let showing: (() => void) | null = null
+let waiting: (() => void) | null = null
 const checks = new Set<() => void>() // each control's own, run when anything turns inert and as the phone's list opens or shuts
 if (typeof document !== 'undefined') {
   const note = (e: PointerEvent) => void (last[e.pointerType] = {x: e.clientX, y: e.clientY})
@@ -57,24 +60,26 @@ if (typeof document !== 'undefined') {
 
 export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; after?: number} = {}) {
   const [box, setBox] = useState<Box | null>(null)
-  const [byFocus, setByFocus] = useState(false)
+  const keyed = useRef(false) // the keyboard's focus is on the control, whatever brought its box up
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const of = useRef<Element | null>(null) // the control a box shows or waits for
-  // One function for the control's whole life, so `latest` can tell whose box is up.
+  // One function for the control's whole life, so `showing` and `waiting` can tell whose box it is.
   const hide = useCallback(() => {
     clearTimeout(timer.current)
     of.current = null
-    if (latest === hide) latest = null
+    if (showing === hide) showing = null
+    if (waiting === hide) waiting = null
     setBox(null)
-    setByFocus(false)
   }, [])
   const show = (el: Element, wait = 0) => {
     clearTimeout(timer.current)
-    if (latest !== hide) latest?.()
-    latest = hide
     of.current = el
-    if (wait) timer.current = setTimeout(() => (inSight(el) ? show(el) : hide()), wait)
-    else setBox(el.getBoundingClientRect())
+    if (waiting !== hide) waiting?.()
+    waiting = wait ? hide : null
+    if (wait) return void (timer.current = setTimeout(() => (inSight(el) ? show(el) : hide()), wait))
+    if (showing !== hide) showing?.()
+    showing = hide
+    setBox(el.getBoundingClientRect())
   }
   useEffect(() => {
     const check = () => of.current && !inSight(of.current) && hide()
@@ -118,30 +123,36 @@ export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; a
     }
   }, [up])
   useEffect(() => {
-    if (!up || !byFocus) return
+    if (!up) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
+      if (!keyed.current || e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
       e.preventDefault()
       hide()
     }
     document.addEventListener('keydown', onKey, true)
     return () => document.removeEventListener('keydown', onKey, true)
-  }, [up, byFocus])
+  }, [up])
   const on = {
     onPointerEnter: (e: ReactPointerEvent) => {
       if (e.pointerType === 'touch' || !document.hasFocus() || still(e) || !inSight(e.currentTarget)) return
       show(e.currentTarget, after)
     },
-    onPointerLeave: hide,
+    // The page moving the control from under a still pointer (Option+Up on the bot it rests on) leaves the keyboard's box.
+    onPointerLeave: (e: ReactPointerEvent) => {
+      if (!keyed.current || !still(e)) hide()
+    },
     onPointerDown: hide,
     ...(focus && {
       onFocus: (e: {currentTarget: Element}) => {
-        if (!e.currentTarget.matches(':focus-visible')) return
+        keyed.current = e.currentTarget.matches(':focus-visible')
+        if (!keyed.current) return
         // A bot's card waits for the list, which scrolls to the bot right after this event, so it comes once and in place.
         show(e.currentTarget, after ? 0 : 1)
-        setByFocus(true)
       },
-      onBlur: hide,
+      onBlur: () => {
+        keyed.current = false
+        hide()
+      },
     }),
   }
   return {box, on, hide}

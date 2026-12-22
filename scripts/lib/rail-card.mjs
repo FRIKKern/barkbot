@@ -149,21 +149,48 @@ export async function railCard({ check, precondition, ev, open, base, page, mous
       requestAnimationFrame(frame);
       document.querySelector('.rail-main .rail-tile').focus();
     });
+    const TILE = ".rail-list .rail-tile[aria-current='page']";
     const GONE = [1020, 600], main = await middle('.rail-main .rail-tile'), newBot = await middle('.rail-foot button[aria-label="New Bot"]'), apps = await middle('.rail-foot button[aria-label="Connect apps"]');
     // Up now, after what waits 0.3 s has had its time.
     const ups = async (what) => { await what(); await wait(700); return { ...(await look()), up: await ev(() => [...document.querySelectorAll('.preview-name, [role=tooltip]')].map((t) => t.textContent.trim())) }; };
     const point = (at) => () => mouse('mouseMoved', ...at), only = (l, name) => l.up.length === 1 && l.up[0] === name;
     const own = await ups(() => key('ArrowDown')), other = await ups(point(main)), after = await ups(point(GONE));
     check('a bot has the focus and its card, and the pointer comes onto another: only the other one\'s card is up, beside it, and none when the pointer leaves', own.focus?.startsWith('Oracle') && only(own, 'Oracle') && beside(own) && only(other, 'Grookie') && beside(other, other.main) && other.focus === own.focus && after.up.length === 0, { own, other, after });
-    const pointedAt = await ups(point([main[0] + 3, main[1]]));
-    await key('ArrowUp');
-    const keyed = await ups(() => key('ArrowDown')), stays = await ups(point(GONE));
-    check('the pointer rests on a bot, and the keys reach another: only the one the keys reached has its card, also when the pointer leaves', only(pointedAt, 'Grookie') && only(keyed, 'Oracle') && beside(keyed) && only(stays, 'Oracle'), { pointedAt, keyed, stays });
+    // The bot under the pointer never has the focus here, so it is not its own blur that takes its card: from New Bot, Shift+Tab goes to Oracle.
+    const backTab = async () => { for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: 8 }); };
+    await key('Tab');
+    const pointedAt = await ups(point([main[0] + 3, main[1]])), keyed = await ups(backTab), stays = await ups(point(GONE));
+    check('the pointer rests on a bot, and the keys reach another: only the one the keys reached has its card, also when the pointer leaves', pointedAt.focus === 'New Bot' && only(pointedAt, 'Grookie') && only(keyed, 'Oracle') && beside(keyed) && only(stays, 'Oracle'), { pointedAt, keyed, stays });
+    // Passing over New Bot in less than its 0.3 s; a runner that took longer tries again. `least`: the fewest cards on any frame.
+    let brushed;
+    for (let n = 0; n < 5; n++) {
+      await ev((sel) => {
+        const w = window.__brush = { in: null, out: null, least: 9, on: true }, b = document.querySelector(sel);
+        b.addEventListener('pointerenter', () => { w.in = performance.now(); }, { once: true }); b.addEventListener('pointerleave', () => { w.out = performance.now(); }, { once: true });
+        const frame = () => { w.least = Math.min(w.least, document.querySelectorAll('.preview').length); if (w.on) requestAnimationFrame(frame); };
+        requestAnimationFrame(frame);
+      }, '.rail-foot button[aria-label="New Bot"]');
+      const l = await ups(() => Promise.all([mouse('mouseMoved', ...newBot), mouse('mouseMoved', ...GONE)]));
+      brushed = { ...l, ...(await ev(() => { window.__brush.on = false; return window.__brush; })) };
+      if (brushed.in !== null && brushed.out - brushed.in < 220) break;
+      await key('Tab'); await ups(backTab);
+    }
+    check('a pointer that only passes New Bot takes nothing away: Oracle\'s card stands on every frame', brushed.in !== null && brushed.out - brushed.in < 220 && only(brushed, 'Oracle') && brushed.least === 1, brushed);
+    // Back on the bot that has the focus, its card is the pointer's, and still the keyboard's to close.
+    await ups(point(main));
+    const again = await ups(point(await middle(TILE)));
+    const state = () => ev(() => document.querySelector('.app').dataset.panel);
+    const escaped = { ...(await ups(() => key('Escape'))), panel: await state() };
+    check('the pointer away to another bot and back on the one with the focus: Escape closes its card, not the panel', only(again, 'Oracle') && again.focus?.startsWith('Oracle') && escaped.up.length === 0 && escaped.panel === 'open' && escaped.focus === again.focus, { again, escaped });
+    await ups(point(GONE)); await key('ArrowUp'); await ups(() => key('ArrowDown'));
     const hintOver = await ups(point(newBot)), gone1 = await ups(point(GONE));
     const hintKeyed = await ups(() => key('Tab')), hint2 = await ups(point(apps)), cardOver = await ups(point(main)), gone2 = await ups(point(GONE));
     check('the same between a card and a hint, and between two hints', only(hintOver, 'New Bot') && gone1.up.length === 0 && only(hintKeyed, 'New Bot') && only(hint2, 'Connect apps') && only(cardOver, 'Grookie') && gone2.up.length === 0, [hintOver, gone1, hintKeyed, hint2, cardOver, gone2].map((l) => [l.focus, l.up]));
-    const overtaken = await ups(() => Promise.all([mouse('mouseMoved', newBot[0] + 3, newBot[1]), key('Tab')]));
-    check('a hint still waiting under the pointer does not come once the keys have reached another control', overtaken.focus === 'Connect apps' && only(overtaken, 'Connect apps'), overtaken);
+    // The hint that waits is the panel picture's, the focus leaves New Bot: again no blur of its own.
+    const who = await middle('.who-face');
+    const overtaken = await ups(() => Promise.all([mouse('mouseMoved', ...who), key('Tab')])), picture = await ev(([x, y]) => document.elementFromPoint(x, y)?.closest("button")?.className ?? null, who);
+    const lands = await ups(async () => { await mouse('mouseMoved', ...GONE); await mouse('mouseMoved', ...who); });
+    check('a hint still waiting under the pointer does not come once the keys have reached another control (control: it comes to a pointer that stays)', overtaken.focus === 'Connect apps' && picture === "who-face" && only(overtaken, 'Connect apps') && only(lands, 'Edit avatar'), { overtaken, picture, lands });
     const most = await ev(() => window.__most);
     check('through all of that no frame was drawn with two of them', most === 1, most);
 
@@ -238,6 +265,28 @@ export async function railCard({ check, precondition, ev, open, base, page, mous
     for (const [k, vk] of [['ArrowUp', 38], ['ArrowDown', 40], ['ArrowDown', 40]]) { await option(k, vk); moves.push({ ...(await settled()), order: await order() }); }
     const moving = await watched();
     check('a bot moved by Option+Up and Down takes its card along: beside it at each new place, and on no frame beside the bot that took the old one', moves.map((m) => m.order).join(' ') === 'Bot 0,Bot 1,Bot 2,Bot 3 Bot 0,Bot 2,Bot 1,Bot 3 Bot 0,Bot 1,Bot 2,Bot 3 Bot 0,Bot 1,Bot 3,Bot 2' && moves.every((m) => m.bot === 'Bot 2' && !!m.card?.beside && m.card.of === 'Bot 2') && moving.cards > 0 && moving.astray.length === 0, { moves, moving });
+
+    // The same with the mouse resting on the bot that is moved.
+    const moved2 = [];
+    await watch();
+    for (const [k, vk] of [['ArrowUp', 38], ['ArrowDown', 40]]) {
+      const at = await ev(() => { const r = document.activeElement.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+      await mouse('mouseMoved', 1000, 300); await mouse('mouseMoved', ...at); const on = await settled();
+      await option(k, vk); moved2.push(on, await settled());
+    }
+    const resting = await watched();
+    check('with the mouse resting on it the bot takes its card along just the same, up and down', moved2.every((m) => m.bot === 'Bot 2' && !!m.card?.beside && m.card.of === 'Bot 2') && resting.astray.length === 0, { moved2, resting });
+    // Focused and scrolled away in the same breath, before its card is due: the card never comes.
+    await mouse('mouseMoved', 1000, 300); await key('ArrowUp'); await settled();
+    const never = await ev(async () => {
+      const list = document.querySelector('.rail-list'), first = list.querySelector('.rail-tile'); let came = 0;
+      const seen = new MutationObserver(() => { if ([...document.querySelectorAll('.preview-name')].some((n) => n.textContent === first.getAttribute('aria-label'))) came++; });
+      seen.observe(document.body, { childList: true, subtree: true });
+      first.focus({ preventScroll: true }); list.scrollTop = 300;
+      await new Promise((ok) => setTimeout(ok, 500)); seen.disconnect();
+      return { came, focus: document.activeElement === first, visible: first.matches(':focus-visible'), top: list.scrollTop };
+    });
+    check('a bot scrolled out of sight before its card is due gets none, not even for a moment', never.focus && never.visible && never.top === 300 && never.came === 0, never);
 
     // Last: a touch leaves the page in touch's hands.
     await load(390);
