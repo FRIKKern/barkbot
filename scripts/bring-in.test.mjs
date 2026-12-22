@@ -1,0 +1,27 @@
+// Where a message the keyboard reaches comes to stand (app/src/components/oneMessage.ts bringIn): the room is what is
+// under the header (60) and over the edge (4), and the conversation has 76 of its own above the first message and 52 below
+// the last. One taller than the room, already at the conversation's end or start, moves nothing: the end would be let go.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { bringIn } from '../app/src/components/oneMessage.ts';
+
+globalThis.HTMLElement ??= class {}; // no page here
+const HIGH = 700, ABOVE = 76, BELOW = 52;
+/** A conversation of messages this tall, `at` scrolled, and what is under the last: brings `row` in, returns the scroll. */
+const come = (heights, row, at) => {
+  const all = ABOVE + heights.reduce((a, b) => a + b, 0) + BELOW, box = { scrollTop: at === 'end' ? all - HIGH : at, scrollHeight: all, clientHeight: HIGH, getBoundingClientRect: () => ({ top: 0, bottom: HIGH }) };
+  const start = ABOVE + heights.slice(0, row).reduce((a, b) => a + b, 0), was = box.scrollTop;
+  bringIn(box, { matches: () => false, getBoundingClientRect: () => ({ top: start - box.scrollTop, bottom: start + heights[row] - box.scrollTop }) });
+  return { was, now: box.scrollTop, start, all };
+};
+
+test('the newest message, taller than the window, in a conversation at its end: nothing moves', () => { const r = come([400, 1200], 1, 'end'); assert.equal(r.now, r.was); });
+test('the first message, taller than the window, in a conversation at its start: nothing moves', () => { const r = come([1200, 400], 0, 0); assert.equal(r.now, 0); });
+test('a tall one reached from above shows its start under the header', () => { const r = come([900, 1200, 900], 1, 0); assert.equal(r.now, r.start - 60); });
+test('a tall one reached from below shows its end over the edge', () => { const r = come([900, 1200, 900], 1, 'end'); assert.equal(r.now, r.start + 1200 - HIGH + 4); });
+test('one that has room comes in by the shortest way, and one in sight stays', () => {
+  const down = come([900, 100, 900], 1, 0), up = come([900, 100, 900], 1, 'end');
+  assert.equal(down.now, down.start + 100 - HIGH + 4);
+  assert.equal(up.now, up.start - 60);
+  assert.equal(come([900, 100, 900], 1, 600).now, 600);
+});

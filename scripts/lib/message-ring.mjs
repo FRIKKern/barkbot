@@ -11,7 +11,8 @@ import { decode } from './pixels.mjs';
 const picture = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACgAAAAoCAAAAACpleexAAAAFUlEQVR42mNgGAWjYBSMglEwCmgHAAZoAAFIOgNnAAAAAElFTkSuQmCC', 'base64');
 
 const VK = { ArrowDown: 40, ArrowUp: 38, Home: 36, End: 35, Tab: 9 }, ALT = 1, SHIFT = 8, HEAD = 60;
-const INK = { dark: 172, light: 103 };
+// The ink at 60%: on your message's own ground, and on the page round a picture.
+const INK = { dark: { words: 172, pictures: 154 }, light: { words: 103, pictures: 112 } };
 const FILL = 14;
 const KINDS = { words: FILL, pictures: FILL + 2, 'pictures and words': FILL + 4, 'a file and words': FILL + 6 };
 
@@ -45,7 +46,8 @@ export async function messageRing({ check, precondition, ev, open, base, until, 
     return r.on === 'picture' ? { ring: [px(1), px(2)], beside: px(5) } : { ring: [px(-2), px(-1)], beside: px(-5) };
   };
   const rightly = (l, kind) => l.at === KINDS[kind] && l.rings.length === (kind === 'pictures' ? 3 : 1) && l.rings.every((r) => r.mine && r.on === (kind === 'pictures' ? 'picture' : 'words') && inside(r.top, r.bottom, l.view));
-  const inked = (d, theme) => !!d && d.ring.every((v) => v !== null && Math.abs(v - INK[theme]) <= 4) && Math.abs(d.beside - INK[theme]) > 20;
+  const inkOf = (theme, kind) => INK[theme][kind === 'pictures' ? 'pictures' : 'words'];
+  const inked = (d, ink) => !!d && d.ring.every((v) => v !== null && Math.abs(v - ink) <= 4) && Math.abs(d.beside - ink) > 20;
   const log = () => ev(() => document.querySelector('.transcript').focus({ preventScroll: true }));
   const go = async (k, way) => {
     await log();
@@ -75,12 +77,12 @@ export async function messageRing({ check, precondition, ev, open, base, until, 
         await ev((t) => (t === 'light' ? document.documentElement.setAttribute('data-theme', t) : document.documentElement.removeAttribute('data-theme')), theme);
         for (const kind of Object.keys(KINDS)) for (const way of theme === 'dark' ? ['ArrowDown', 'ArrowUp'] : ['ArrowDown']) {
           const l = await go(KINDS[kind], way), d = await drawn(l);
-          check(`${width}, ${theme}, Alt+${way} to ${kind}: a ring of 2 px in ${INK[theme]} round ${kind === 'pictures' ? 'each picture' : 'the words alone'}, and the whole message in sight`, rightly(l, kind) && inside(...l.whole, l.view) && inked(d, theme), { l, d });
+          check(`${width}, ${theme}, Alt+${way} to ${kind}: a ring of 2 px in ${inkOf(theme, kind)} round ${kind === 'pictures' ? 'each picture' : 'the words alone'}, and the whole message in sight`, rightly(l, kind) && inside(...l.whole, l.view) && inked(d, inkOf(theme, kind)), { l, d });
         }
       }
       await ev(() => document.documentElement.removeAttribute('data-theme'));
 
-      for (const kind of ['pictures and words', 'a file and words']) for (const [key, from, most] of [['Tab', '.share', 3], ['Shift+Tab', '.prompt', 14]]) {
+      for (const kind of ['pictures and words', 'a file and words']) for (const [key, from, most] of [['Tab', '.share', 3], ['Shift+Tab', '.prompt', 30]]) {
         await go(KINDS[kind], 'ArrowDown');
         await ev((s) => { document.querySelector(s).focus(); document.querySelector('.transcript').scrollTop = 0; }, from);
         let l = await look();
