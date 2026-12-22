@@ -10,7 +10,7 @@
 :root[data-text='small'] { --text: 13px; }
 :root[data-text='large'] { --text: 18px; }
 .transcript { flex: 1; min-height: 0; contain: size; overflow-y: auto; padding: 76px 16px 52px; scrollbar-width: none; }
-.column { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; }
+.column { position: relative; /* holds its words for a screen reader alone: .sr-only */ max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; }
 /* The day and time line: the oracle's <time> is the whole 28-tall row, 10 above the row under it
    (1.2.3: oracle-file-sent, -pictures-sent, -pictures-waiting; Gate A's "time" case). The oracle's
    12/16 on 0.12px, unfitted. The captures show two times, and the stand-in face (F6) sets both
@@ -218,7 +218,9 @@
 .link { text-decoration: underline; color: var(--ink); }
 /* The speaker's name is for screen readers only: unselectable, so a copy across bubbles takes the words alone. */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; user-select: none; }
-/* One that hangs last in <body>, below the app (a portal, said.ts): held to the window, or it makes the page 1 px higher than it. */
+/* Placed on the page itself, one below the window's foot makes the page higher than the window, and Down then moves everything
+   (scripts/lib/page-still.mjs). So what scrolls holds its own (.column, .rail-list), the rail has its at
+   its top, and one last in <body> (a portal, said.ts) is held to the window. */
 body > .sr-only { position: fixed; top: 0; left: 0; }
 /* The conversation's live status, out of sight at the window's corner as the oracle's (1.0.3: div 290 at -1,-1, 1 x 1; its span in 16 pt type). */
 .sr-status { position: fixed; left: -1px; top: -1px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; font-size: 16px; line-height: normal; letter-spacing: 0.1px; }   /* the stand-in face, 0.1 a letter narrower at 16 (296.2 for the 39 of "Oracle asked: ...") */
