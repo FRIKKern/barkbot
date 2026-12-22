@@ -48,7 +48,10 @@
    our stand-in font sets that label 1.8 wider, so it carries fit.ts tracking (LANGUAGE) and the list comes to 230.9. */
 .language-picker { position: absolute; bottom: 36px; right: 9px; width: max-content; font-size: 14px; font-weight: 425; line-height: 20px; letter-spacing: 0.14px; box-shadow: var(--window-edge); }
 /* On a short page it takes what is left over its foot, 8 under the page's top (--foot: Pickers.tsx useRowFoot). */
-.picker-scroll { max-height: min(360px, var(--foot, 481.5px) - 44px); overflow-y: auto; scrollbar-width: none; border-radius: inherit; }
+.picker-scroll { max-height: min(360px, var(--foot, 481.5px) - 44px); overflow-y: auto; scrollbar-width: none; border-radius: inherit;
+  /* A row the focus moves to stops as far from the edge as the first and last rest (the listbox's 6), not flush with it:
+     flush, the 16 round corner cuts its ring. */
+  scroll-padding-block: 6px; }
 .picker-scroll::-webkit-scrollbar { display: none; }
 /* A list that scrolls keeps a 7 pt gutter for its bar (listbox 223.9 of 230.9). */
 .language-picker .picker-scroll { padding-right: 7px; }
@@ -66,8 +69,8 @@
    row) draws nothing new, so the captured look stays. Inset so the menu's 6 pt padding never clips it;
    --ink-66 reads at least 3:1 on --bg-raised in both themes (scripts/menu-row-focus.test.mjs). */
 .menu-item:focus-visible, .option:focus-visible, .ca-template:focus-visible { outline: 2px solid var(--ink-66); outline-offset: -2px; }
-/* The Language list's rows run to its edge, 6 under its top: a square ring lost its corner to the list's 16 round one.
-   10 is what fits inside that curve there. */
+/* The Language list's rows run to its edge, 6 or more under its top: a square ring lost its corner to the list's 16
+   round one. 10 is what fits inside that curve 6 in, on whichever row has the focus. */
 .language-picker .option:focus-visible { border-radius: 10px; }
 
 /* ── Create new Bot: 440 x 579 centred, 70% black scrim; a narrower or shorter window (a phone) keeps it 16 pt in, the name and looks scrolling ── */
