@@ -30,21 +30,12 @@ export const REST = 'oracle-turn-1040';
 // Ours: the same scene, with the line the second tile's chat preview reads in its capture (gate/scenes.ts).
 export const SCENE = 'oracle-hover-bot-tile-2';
 export const KNOWN = {
-  'tip after New Bot': 'at once (#1188)',
-  'tip after Connect apps': 'at once (#1188)',
-  'widens View conversation details': 'the pill keeps its width (#1210)',
   'lights Panel edge': 'no line at rest; under the pointer 2 wide and too bright',
   'stop message': 'Tab does not stop on a message; Alt+Up and Alt+Down do',
   'message ring bot message': 'light, where the oracle is blue on the bot\'s',
   'message ring own message': 'a little too bright',
   'jump Jump to latest': 'darker than the oracle\'s, at rest and under the pointer',
   'react bot message': 'left out on purpose: there is nowhere to save a reaction yet (N2)',
-  'ring Bot tile': 'a pale browser ring, not the blue one (#1187)',
-  'ring New Bot': 'a pale browser ring, not the blue one (#1187)',
-  'ring Connect apps': 'a pale browser ring, not the blue one (#1187)',
-  'ring Open account menu': 'a pale browser ring, not the blue one (#1187)',
-  'ring View conversation details': 'a pale browser ring, not the blue one (#1187)',
-  'ring Share': 'a pale browser ring, not the blue one (#1187)',
 };
 const SHOWN = '[role=tooltip], .preview';
 const LIGHTS = { Hide: 'aside.details .section-hide', 'Picture tile': '.transcript button[aria-label^="Open image"]', 'Panel edge': 'aside.details .details-edge' };
