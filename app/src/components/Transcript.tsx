@@ -17,6 +17,7 @@ import {keep, keptAt, keyOf, rowOf, topOf, type Kept} from '../chat/scroll-kept'
 import {firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../chat/seen'
 import {statusLine} from '../chat/status-line'
 import {cancelCentering, onReveal, showRow} from './reveal'
+import {oneMessage, standOnNewest} from './oneMessage'
 import {useLocalDay} from './useLocalDay'
 import {WorkFace} from './parts'
 
@@ -269,16 +270,24 @@ const hasAttachments = (b?: Bubble) => !!b && ((b.images?.length ?? 0) > 0 || (b
 // local day, so the time rows' day words are drawn again when it turns (timeOf reads the clock).
 // `far`: a row outside the last NEAR messages can skip layout while off screen (transcript.css .far).
 const NEAR = 100
+// What a row with no bubble of its own is called: an answered card, and the files or pictures of a message.
+const answeredWords = (a: NonNullable<Bubble['answered']>) => (a.decision ? `You ${a.decision === 'allow' ? 'allowed' : 'denied'}: ${a.question}` : `${a.question} You answered: ${a.label}`)
+const sentWords = (b: Bubble, bot: string) => {
+  const n = b.images?.length ?? 0
+  return `${b.role === 'user' ? 'You' : bot}: ${[...(b.files ?? []).map((f) => f.name), ...(n ? [n === 1 ? '1 picture' : `${n} pictures`] : [])].join(', ')}`
+}
 type RowProps = {b: Bubble; prev?: Bubble; next?: Bubble; before?: Bubble; fresh: boolean; live: boolean; bot: string; picture?: (id: string) => string | null; day: string; far: boolean}
 const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture, far}: RowProps) {
   // On the live page every message has its actions (MessageActions.tsx), shown on hover or keyboard focus;
   // tabIndex -1 lets a tap on a touch screen focus the row to show them.
   const actions = live ? <MessageActions of={b.key} role={b.role} bot={bot} /> : null
+  // oneMessage.ts puts one row at a time in Tab's way. A row is named by its words, so a screen reader says them once.
+  const said = `said-${b.key.replace(/\s/g, '_')}`
   const reach = live ? {tabIndex: -1} : undefined
   if (b.answered)
     return (
       // An answered question: a card in a row of its own, no bubble (oracle-choice-answered, article 134).
-      <div role="article" {...reach} className={`turn turn-card${live ? ' turn-assistant has-actions' : ''}`} data-key={b.key}>
+      <div role="article" {...reach} aria-label={live ? answeredWords(b.answered) : undefined} className={`turn turn-card${live ? ' turn-assistant has-actions' : ''}`} data-key={b.key}>
         <AnsweredCard {...b.answered} />
         {actions}
       </div>
@@ -302,7 +311,7 @@ const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture,
       )}
       {/* What the message carries, in a row of its own above its bubble (oracle-file-sent 131, -pictures-sent 128). */}
       {attached && (
-        <div role="article" {...reach} className={`turn turn-${b.role} turn-attached${change}${live ? ' has-actions' : ''}${far ? ' far' : ''}`} data-role={b.role} data-key={b.key}>
+        <div role="article" {...reach} {...(live && {id: `${said}-files`, 'aria-label': sentWords(b, bot), 'aria-labelledby': b.text.trim() ? `${said}-files ${said}-words` : undefined})} className={`turn turn-${b.role} turn-attached${change}${live ? ' has-actions' : ''}${far ? ' far' : ''}`} data-role={b.role} data-key={b.key}>
           {b.files && b.files.length > 0 && (
             <div className="file-stack">
               {/* The card reads the numbered name; the download keeps the name as sent, so note.txt (2) still saves as note.txt. */}
@@ -316,10 +325,10 @@ const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture,
         </div>
       )}
       {(b.text || !attached) && (
-        <div role="article" data-key={attached ? undefined : b.key} {...(b.text.trim() ? reach : undefined)} className={`turn turn-${b.role}${attached ? '' : change}${joins(prev, b) && !attached ? ' group-prev' : ''}${joins(next, b) && !hasAttachments(next) ? ' group-next' : ''}${live && b.text.trim() ? ' has-actions' : ''}${far ? ' far' : ''}`}>
-          <div role="article" className={`bubble bubble-${b.role}`} data-role={b.role} data-sending={b.sending ? '' : undefined}>
+        <div role="article" data-key={attached ? undefined : b.key} {...(b.text.trim() ? reach : undefined)} aria-labelledby={live && !attached && b.text.trim() ? said : undefined} className={`turn turn-${b.role}${attached ? '' : change}${joins(prev, b) && !attached ? ' group-prev' : ''}${joins(next, b) && !hasAttachments(next) ? ' group-next' : ''}${live && b.text.trim() ? ' has-actions' : ''}${far ? ' far' : ''}`}>
+          <div role="article" id={live ? said : undefined} className={`bubble bubble-${b.role}`} data-role={b.role} data-sending={b.sending ? '' : undefined}>
             <span className="sr-only">{b.role === 'user' ? 'You' : bot}</span>
-            <div className="bubble-text">
+            <div className="bubble-text" id={live && attached ? `${said}-words` : undefined}>
               {b.role === 'assistant' ? <Reply text={b.text} heights={b.heights} /> : <OwnText text={b.text} style={heightStyle(b.heights?.[0])} />}
             </div>
           </div>
@@ -371,7 +380,7 @@ export function landed(all: Bubble[]): Bubble[] {
   return i === all.length ? all : all.slice(0, i)
 }
 
-export function Transcript({bot, startedAt, bubbles: all, working, error, advisory, picture, ask, onAnswer, onChoose, onRetry, onListen, listening = false, relistened = 0, lift = 0, of, place}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; error: ReactNode; advisory?: MinMacsAdvisory | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string}) {
+export function Transcript({bot, startedAt, bubbles: all, working, awaited, error, advisory, picture, ask, onAnswer, onChoose, onRetry, onListen, listening = false, relistened = 0, lift = 0, of, place}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; awaited?: boolean; error: ReactNode; advisory?: MinMacsAdvisory | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string}) {
   const bubbles = useMemo(() => landed(all), [all])
   const box = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
@@ -532,6 +541,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, error, adviso
     setAtEnd(true)
     setFresh(false)
     seen.current = bubbles.at(-1)?.key
+    standOnNewest(el)
     el.scrollTo({top: el.scrollHeight - el.clientHeight, behavior: still ? 'auto' : 'smooth'})
   }
   // Show in conversation (a Library item, reveal.ts): the message's row, let go of the end.
@@ -562,6 +572,8 @@ export function Transcript({bot, startedAt, bubbles: all, working, error, adviso
     if (el.firstElementChild) ro.observe(el.firstElementChild)
     return () => ro.disconnect()
   }, [])
+  // One message at a time is in Tab's way (oneMessage.ts); the live page only, as the messages' actions.
+  useLayoutEffect(() => (live && box.current ? oneMessage(box.current) : undefined), [live])
   // Alt+Down and Alt+Up step the focus from message to message ([data-key] rows), Alt+Home and Alt+End
   // go to the first and last; plain arrows still scroll. scripts/lib/message-keys.mjs holds it.
   const stepRows = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -609,7 +621,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, error, adviso
   })
   return (
     <>
-    <div className="transcript" role="log" aria-label="Conversation transcript" tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onKeyDown={stepRows} onWheel={() => {
+    <div className="transcript" role="log" aria-label="Conversation transcript" aria-description={live ? 'Tab goes to one message. Alt with Up or Down, Option on a Mac, goes to the others.' : undefined} tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onKeyDown={stepRows} onWheel={() => {
       jumping.current = false
       restore.current = null
       m.placed = true
@@ -738,7 +750,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, error, adviso
         {/* Said aloud, out of sight; a question is said as the oracle says it (oracle-ask-choice: span 291); a reply only when it
             lands while the conversation is open, not one replayed as it opens (status-line.ts). */}
         <div className="sr-status" role="status" aria-live="polite">
-          <span>{statusLine(bot, {ask, working, bubbles, live, openedAt: m.at, turned: m.turned})}</span>
+          <span>{statusLine(bot, {ask, working, bubbles, live, openedAt: m.at, turned: m.turned, awaited})}</span>
         </div>
         {/* Listen again's opening, said once out of sight: its line goes with it, so the alert cannot say it. */}
         {live && (

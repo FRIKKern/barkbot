@@ -19,10 +19,11 @@ export function newReply(b: Bubble | undefined, openedAt: number, turned: boolea
 
 /** The words the status holds now. `live` false (a gate scene): the captured state as it was, a last
  *  reply said as replied. */
-export function statusLine(bot: string, s: {ask?: Ask | null; working: Working; bubbles: Bubble[]; live: boolean; openedAt: number; turned: boolean}): string {
+export function statusLine(bot: string, s: {ask?: Ask | null; working: Working; bubbles: Bubble[]; live: boolean; openedAt: number; turned: boolean; awaited?: boolean}): string {
   if (s.ask?.questions) return `${bot} asked: ${s.ask.questions[0].question}`
   if (s.ask) return `${bot} asks to ${s.ask.what}`
   if (s.working && !s.working.leaving && !s.working.ended) return `${bot} is working`
+  if (s.awaited) return '' // over, but its answer is not on the page
   const last = s.bubbles.at(-1)
   if (!s.live) return last?.role === 'assistant' ? `${bot} replied` : ''
   return newReply(last, s.openedAt, s.turned) ? `${bot} replied` : ''

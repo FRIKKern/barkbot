@@ -10,7 +10,7 @@ const CMD = { key: 'Meta', code: 'MetaLeft', windowsVirtualKeyCode: 91 };
 const CARD = 'aside.details button.computer';
 const LOG = '[role=log][aria-label="Conversation transcript"]';
 
-export async function settingsLast({ check, precondition, ev, open, base, until, key, wait, page }) {
+export async function settingsLast({ check, precondition, ev, open, base, until, key, wait, page, leave }) {
   const look = () => ev(() => {
     const d = document.querySelector('.overlay [role=dialog][aria-label="Grok Bot settings"]');
     const f = document.activeElement;
@@ -74,7 +74,7 @@ export async function settingsLast({ check, precondition, ev, open, base, until,
   check("with Settings left on Updates, a press on Bot's computer still opens Computer", card.open && card.current === 'Computer' && card.heading === 'Computer', card);
 
   await ev(() => { window.__settingsLastOld = true; });
-  await page.send('Page.reload', {});
+  await leave(() => page.send('Page.reload', {}));
   await live();
   await scene();
   const reloaded = await fromMenu();
