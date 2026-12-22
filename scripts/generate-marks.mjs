@@ -122,9 +122,9 @@ ${body}</svg>
 // The app also draws the engine's own 12 and 10 stitch Labradors, where 16 would not land on whole pixels.
 const STILL = FLOCK[0];
 const INK = { f: 'fill', a: 'line', e: 'ink', n: 'ink' };
-function still(N = 16) {
+function still(N = 16, eyes = 'open') {
   const rows = { fill: new Map(), line: new Map(), ink: new Map() };
-  for (const [, [x, y, k]] of frame(ART[STILL.key][N], N, { eyes: 'open' })) {
+  for (const [, [x, y, k]] of frame(ART[STILL.key][N], N, { eyes })) {
     if (!INK[k]) throw new Error(`the still mark draws a stitch of class ${k}, which has no ink`);
     if (x < 0 || y < 0 || x >= N || y >= N) throw new Error(`the still mark draws a stitch at ${x},${y}, outside its ${N} stitches`);
     const at = rows[INK[k]];
@@ -175,6 +175,8 @@ export const MARKS = {
   16: MARK,
 ${[12, 10].map((n) => { const s = still(n); return `  ${n}: {fill: ${quoted(s.fill)}, line: ${quoted(s.line)}, ink: ${quoted(s.ink)}},`; }).join('\n')}
 } as const
+// The 10-stitch one with its eyes closed, for the computer card while the computer is asleep.
+export const MARK_ASLEEP = ${((s) => `{fill: ${quoted(s.fill)}, line: ${quoted(s.line)}, ink: ${quoted(s.ink)}} as const`)(still(10, 'closed'))}
 
 // The picture inside a 32 x 32 svg, its inks set for a light and a dark tab strip.
 export const MARK_ICON = ${quoted(icon(d))}

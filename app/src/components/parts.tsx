@@ -2,7 +2,7 @@
 import {createContext, useContext, useId, type ReactNode} from 'react'
 import {Icon} from './Composer'
 import {colourFill, shapes, speedText} from './overlays/data'
-import {MARK, MARKS} from './mark'
+import {MARK, MARKS, MARK_ASLEEP} from './mark'
 
 // Words where the stand-in face (SF Pro, item F6) runs more than Gate A's 1 pt off the oracle's
 // face carry their own tracking, so the box matches. Width gap measured in
@@ -152,18 +152,22 @@ function LooksFace({size, shape, colour, className}: Looks & {size: number; clas
 // the still Linjetegning Labrador (mark.ts, from scripts/marks/), the same dog in every place the bot appears. Its
 // line is the bot colour mixed with the theme's ink, as in the README flock. A picked colour is the dog's colour; a
 // picked shape is drawn instead of the dog. Stitches stay whole pixels: the finest drawing that fills the size
-// (16 px: 16 of 1; 20: 10 of 2; 24: 12 of 2; 34: 16 of 2; 52: 16 of 3), centred in it.
-function MainFace({size, colour, className = ''}: {size: number; colour?: string; className?: string}) {
+// (16 px: 16 of 1; 20: 10 of 2; 24: 12 of 2; 34: 16 of 2; 52: 16 of 3), centred in it. The 16-stitch drawing
+// stands half a stitch high in its grid, so at 3 px a stitch it is moved down 1. `asleep`: its eyes are closed.
+function MainFace({size, colour, asleep, className = ''}: {size: number; colour?: string; asleep?: boolean; className?: string}) {
   const n = ([16, 12, 10] as const).find((n) => Math.floor(size / n) * n >= size * 0.9) ?? 16
-  const box = (size * 2) / (Math.floor(size / n) || size / n)
+  const px = Math.floor(size / n) || size / n // one stitch
+  const box = (size * 2) / px
   const pad = (box - n * 2) / 2
+  const down = n === 16 && px > 2 ? 2 / px : 0
+  const mark = asleep && n === 10 ? MARK_ASLEEP : MARKS[n]
   const own = colourFill(colour) ?? MARK.colour
   return (
     <span className={`face face-main ${className}`.trim()} style={{width: size, height: size}} aria-hidden="true">
-      <svg className="mark" width={size} height={size} viewBox={`${-pad} ${-pad} ${box} ${box}`} shapeRendering="crispEdges">
-        <path d={MARKS[n].fill} style={{fill: `color-mix(in srgb, ${own} 22%, transparent)`}} />
-        <path d={MARKS[n].line} style={{fill: `color-mix(in srgb, ${own} 72%, var(--ink))`}} />
-        <path d={MARKS[n].ink} style={{fill: 'var(--ink-90)'}} />
+      <svg className="mark" width={size} height={size} viewBox={`${-pad} ${-pad - down} ${box} ${box}`} shapeRendering="crispEdges">
+        <path d={mark.fill} style={{fill: `color-mix(in srgb, ${own} 22%, transparent)`}} />
+        <path d={mark.line} style={{fill: `color-mix(in srgb, ${own} 72%, var(--ink))`}} />
+        <path d={mark.ink} style={{fill: 'var(--ink-90)'}} />
       </svg>
     </span>
   )
@@ -174,11 +178,11 @@ export type Pictured = Looks & {main?: boolean}
 
 // The bot's face: a plain tilted rounded square (O2 stand-in for the oracle's mascot), in the bot's
 // colour when it has one; a bot made with a shape shows that shape, the Main Bot the Labrador.
-export function Face({size, shape, colour, main}: {size: number} & Pictured) {
+export function Face({size, shape, colour, main, asleep}: {size: number; asleep?: boolean} & Pictured) {
   const fill = colourFill(colour)
   const looks = LooksFace({size, shape, colour, className: 'face-looks'})
   if (looks) return looks
-  if (main) return <MainFace size={size} colour={colour} />
+  if (main) return <MainFace size={size} colour={colour} asleep={asleep} />
   return <span className="face" style={{width: size, height: size * 0.88, ...(fill && {background: fill})}} />
 }
 

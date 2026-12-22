@@ -377,7 +377,7 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
                         // Asleep, the face breathes and three z's rise from its top right, as in every
                         // 1.3.0 capture of the card (details.css .sleeper; scripts/lib/computer-zzz.mjs).
                         <span className="sleeper" aria-hidden="true">
-                          <span className="sleeper-face"><Face size={20} shape={openBot?.shape} colour={openBot?.colour} main={openBot?.main} /></span>
+                          <span className="sleeper-face"><Face size={20} asleep shape={openBot?.shape} colour={openBot?.colour} main={openBot?.main} /></span>
                           <span className="sleeper-z z1" />
                           <span className="sleeper-z z2" />
                           <span className="sleeper-z z3" />
