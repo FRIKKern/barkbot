@@ -296,7 +296,9 @@ export async function drive(rows, { page, ev, wait }) {
     do { await frame(); await frame(); } while (performance.now() < end && document.getAnimations().some((a) => a instanceof CSSTransition && a.playState === 'running'));
   });
   const read = () => ev(collect);
-  const AWAY = [1032, 752]; // where the captures parked the pointer
+  // Where the captures parked the pointer, 8 from the corner. Inside the page: headless Chrome's page is lower than its
+  // window, and with the pointer outside it Suggested's Hide is not shown at all.
+  const AWAY = (await ev(() => [innerWidth - 8, innerHeight - 8])) ?? [1032, 752];
   // The pointer off everything, and the last control's hint gone: it must not be read as the next one's.
   const away = async () => {
     await mouse('mouseMoved', ...AWAY); await settled();
@@ -401,6 +403,7 @@ export async function drive(rows, { page, ev, wait }) {
     const was = await look();
     if (!was) return;
     const a = await parts(was);
+    await mouse('mouseMoved', was.at[0] - 1, was.at[1]); await settled(); // what a hover brings up is met by the next move
     await mouse('mouseMoved', ...was.at); await settled(); await wait(200); await settled();
     const b = await parts(await look());
     const said = Object.fromEntries(['word', 'ground', 'line'].filter((k) => r.real[k]).map((k) => [k, [a[k], b[k]]]));
@@ -509,7 +512,7 @@ export async function drive(rows, { page, ev, wait }) {
         if (!b) return null;
         const box = b.getBoundingClientRect(), alpha = (x) => (x ? Number(getComputedStyle(x).opacity) * alpha(x.parentElement) : 1);
         const on = [...(b.closest('.turn') ?? b.parentElement).querySelectorAll('button')].filter((x) => !b.contains(x) && x.checkVisibility({ visibilityProperty: true })).map((x) => [x.getBoundingClientRect(), alpha(x)]).filter(([, a]) => a > 0.02);
-        const full = on.filter(([, a]) => a >= 0.9).map(([x]) => x);
+        const full = on.filter(([, a]) => a >= 0.9).map(([x]) => x).sort((p, q) => p.x - q.x); // from the left, as recorded
         return { at: [box.x + box.width / 2, box.y + box.height / 2], any: on.length, places: full.map((x) => [x.x + x.width / 2, x.y + x.height / 2]), centres: full.map((x) => Math.round(x.x + x.width / 2 - box[side])), below: full.map((x) => Math.round(x.y + x.height / 2 - box.y - box.height / 2)), sizes: full.flatMap((x) => [Math.round(x.width), Math.round(x.height)]) };
       }, [r.real.message, r.real.side]);
       const before = await shown();
