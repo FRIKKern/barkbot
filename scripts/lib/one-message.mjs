@@ -6,7 +6,8 @@
 // - a request for leave is in Tab's way whichever message is the one;
 // - Reply pressed in an old message, Find, Show in conversation and Jump to latest each make theirs the one;
 // - the message the focus comes to is named once, by its own words, and none is hidden from a screen reader;
-// - going to another message writes to two of the hundred.
+// - going to another message writes to two of the hundred;
+// - at 390 px the way is the same, each stop inside the window.
 // Controls: Alt+Up still goes from message to message; an old message's controls are not in Tab's way until then.
 const ALT = 1, META = 4, SHIFT = 8;
 const VK = { Tab: 9, ArrowUp: 38, ArrowDown: 40, Enter: 13, Escape: 27, f: 70 };
@@ -102,9 +103,24 @@ export async function oneMessage({ check, precondition, ev, open, base, until, w
     const { nodes } = await page.send('Accessibility.getPartialAXTree', { nodeId, fetchRelatives: false });
     const name = nodes.find((n) => !n.ignored)?.name?.value ?? '', told = await ev(() => document.querySelector('.transcript').getAttribute('aria-description') ?? ''), all = await look();
     check('the message the focus comes to is named by its own words, once, without its buttons; none is hidden; the conversation says how to reach the others', name.split('A reply that came meanwhile.').length === 2 && !/Reply to|More message/.test(name) && all.hidden === 0 && /Alt/.test(told) && /Option/.test(told), { name, hidden: all.hidden, told });
+
+    // A phone's width: the same way, each stop inside the window.
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 760, deviceScaleFactor: 1, mobile: false });
+    await until(() => ev(() => innerWidth === 390 && !!document.querySelector('.prompt')?.getClientRects().length), 5000, 'the window at 390').catch(() => {}); await wait(400);
+    await focus('.transcript'); await press('ArrowUp', ALT); await press('ArrowUp', ALT); await focus('.transcript');
+    const seen = [], outside = [];
+    for (let i = 0; i < 10 && !seen.includes('Prompt'); i++) {
+      await press('Tab'); await wait(300);
+      const l = await look(), b = await ev(() => { const a = document.activeElement, r = (a.matches('.turn') ? a.querySelector('.bubble') : a).getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom), shown: a.checkVisibility({ opacityProperty: true, visibilityProperty: true }) }; });
+      seen.push(l.at ? `${l.at} ${l.name}` : l.name);
+      if (b.left < 0 || b.right > 390 || b.bottom <= 0 || b.top >= 760 || !b.shown) outside.push({ at: seen.at(-1), ...b });
+    }
+    const narrow = await look();
+    check('at 390 px Tab goes through one message to Prompt too, and every stop is shown inside the window', seen[0] === `${narrow.rows - 1} message` && seen.at(-1) === 'Prompt' && seen.length <= 8 && seen.filter((s) => s.endsWith('More message actions')).length === 1 && outside.length === 0, { seen, outside });
   } finally {
     await ev(() => document.activeElement?.blur?.());
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 520, y: 380 });
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1042, height: 760, deviceScaleFactor: 1, mobile: false });
     stub.rows = [];
   }
 }
