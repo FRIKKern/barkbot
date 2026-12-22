@@ -130,7 +130,7 @@ export const SEEN = [
   ['the icons of New Bot, Connect apps and Create a routine are 1 to 4 px larger', 'h-rest', SMALL],
   ['a blue dot on the account picture', 'h-rest', 'may be a status (an update was waiting), so it is not taken for the look'],
   ['in New Bot and the avatar editor the 13 shapes are drawn in the picked colour', 'film-newbot, film-avatar', 'art: Gate A scores its box, not its drawing; scripts/lib/shape-grid.mjs holds it'],
-  ['the picked shape has a 1 px ring along its outline, 3 out, rgb 78 on 31, as the picked dot has; ours is stronger on purpose (parity F12, N5)', 'film-avatar', 'Gate A scores the 44 square it is cut from, by its place and that it paints, not its look; shape-grid.mjs and contrast.test.mjs hold it'],
+  ['the picked shape has a 1 px ring along its outline, 3 out, rgb 78 on 31, as the picked dot has; ours is stronger on purpose (parity F12, N5)', 'film-newbot, film-avatar', 'Gate A scores the 44 square it is cut from, by its place and that it paints, not its look; shape-grid.mjs and contrast.test.mjs hold it'],
   ['faces have eyes, and the open bot\'s picture is a slanted square', 'h-rest', 'art: Gate A scores its box, not its drawing'],
   ['the Voice picker has a line under Speed and over Language, and stops on the slider', 'h-voicerow-open', SMALL],
   ['whether the gear shares the Library tab\'s top row, where 1.3.0 has Search in the gear\'s very place', 'h-libtab', 'not recorded: the Library tab was pointed at, not opened'],

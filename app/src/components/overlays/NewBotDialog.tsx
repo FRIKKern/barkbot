@@ -115,7 +115,7 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
         </div>
         <div className="dialog-body">
           <div className="new-bot-form">
-            <span className="new-bot-preview" style={{color: colourFill(colour), ...eyeInk(colour)}}>
+            <span className="new-bot-preview" style={{'--shape': colourFill(colour), ...eyeInk(colour)} as CSSProperties}>
               <Shape name={shape} size={96} />
             </span>
             {/* While `retry` is kept, a landed record is adopted as first saved: the name and looks stay as sent. */}
