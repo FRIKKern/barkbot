@@ -3,7 +3,7 @@
 // record the caller has set to an orange heart; `writes()` is every pref write the stand-in Barkpark
 // took. Control: the editor opens with no Undo. Pick Star, then Red: Undo shows after the first pick.
 // Undo twice: the rail tile is an orange heart again, saveLook wrote colour Orange then shape heart
-// back, and Undo is gone. Reset (hex, Blue), then Command+Z inside the editor: the orange heart again.
+// back, and Undo is gone. Reset (both looks cleared), then Command+Z inside the editor: the orange heart again.
 const ORANGE = 'rgb(249, 103, 14)';
 
 export async function avatarUndo({ check, precondition, ev, open, base, until, wait, click, writes, id, name }) {
@@ -50,6 +50,6 @@ export async function avatarUndo({ check, precondition, ev, open, base, until, w
   await settle(w1 + 4);
   const undone = await seen();
   const made2 = looksWrites().slice(w1);
-  check('Command+Z after Reset brings the orange heart back in one step and saves it', reset.shape === 'hex' && undone.shape === 'heart' && undone.fill === ORANGE && !undone.undo && JSON.stringify(made2.slice(0, 2).sort()) === JSON.stringify(['colour Blue', 'shape hex']) && JSON.stringify(made2.slice(2).sort()) === JSON.stringify(['colour Orange', 'shape heart']), { reset, undone, made: made2 });
+  check('Command+Z after Reset brings the orange heart back in one step and saves it', reset.shape === null && undone.shape === 'heart' && undone.fill === ORANGE && !undone.undo && JSON.stringify(made2.slice(0, 2).sort()) === JSON.stringify(['colour ', 'shape ']) && JSON.stringify(made2.slice(2).sort()) === JSON.stringify(['colour Orange', 'shape heart']), { reset, undone, made: made2 });
   await click(...(await face())); await wait(300);
 }
