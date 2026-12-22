@@ -23,31 +23,23 @@ type Box = {left: number; top: number; right: number; bottom: number; width: num
 // focus stays put. Under the pointer the box waits `after` ms (1.11.1: a tooltip comes about 0.3 s after the
 // pointer lands), and never comes if the pointer has left by then; the keyboard's focus waits for
 // nothing. A bot's preview passes 0: its wait is not recorded.
-// A press takes the box away, or the one still waiting, and it comes back only when the pointer has left
-// and come again; so do a window that loses the focus and a control that turns inert (its panel closed).
-// A touch brings none up: it has no pointer to rest.
+// A press takes the box away, or the one still waiting; so do a window that loses the focus and a control
+// that turns inert (its panel closed). Only an enter starts one, so the pointer has to leave and come again.
 const TIP_AFTER = 300
-
-// Where the last press was, until the pointer is somewhere else. Kept here, not in the hook: picking a bot
-// draws its tile anew under a pointer that has not moved, and so does a dialog that opens and closes over a button.
-let pressed: DOMRect | null = null
-const within = (r: DOMRect, e: {clientX: number; clientY: number}) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom
-const moved = (e: PointerEvent) => pressed && !within(pressed, e) && forget()
-const forget = () => {
-  pressed = null
-  document.removeEventListener('pointermove', moved, true)
-  document.documentElement.removeEventListener('pointerleave', forget)
-}
+// Where the last press or tap was. An enter at that very point is the page moving under a still pointer (a picked
+// bot's tile drawn anew, a dialog closed), not a person pointing.
+let pressed = {x: NaN, y: NaN}
 
 export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; after?: number} = {}) {
   const [box, setBox] = useState<Box | null>(null)
   const [byFocus, setByFocus] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const of = useRef<Element | null>(null) // the control a box shows or waits for
-  const show = (el: Element) => {
+  const show = (el: Element, wait = 0) => {
     clearTimeout(timer.current)
     of.current = el
-    setBox(el.getBoundingClientRect())
+    if (wait) timer.current = setTimeout(show, wait, el)
+    else setBox(el.getBoundingClientRect())
   }
   const hide = () => {
     clearTimeout(timer.current)
@@ -57,7 +49,7 @@ export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; a
   }
   useEffect(() => {
     const inert = new MutationObserver(() => of.current?.closest('[inert]') && hide())
-    inert.observe(document.documentElement, {attributes: true, attributeFilter: ['inert'], subtree: true})
+    inert.observe(document.documentElement, {attributeFilter: ['inert'], subtree: true})
     window.addEventListener('blur', hide)
     return () => {
       clearTimeout(timer.current)
@@ -77,20 +69,13 @@ export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; a
   }, [box, byFocus])
   const on = {
     onPointerEnter: (e: ReactPointerEvent) => {
-      if (e.pointerType === 'touch' || (pressed && within(pressed, e))) return
-      const el = e.currentTarget
-      if (after === 0) return show(el)
-      clearTimeout(timer.current)
-      of.current = el
-      timer.current = setTimeout(() => show(el), after)
+      if (e.pointerType === 'touch' || !document.hasFocus() || (e.clientX === pressed.x && e.clientY === pressed.y)) return
+      show(e.currentTarget, after)
     },
     onPointerLeave: hide,
     onPointerDown: (e: ReactPointerEvent) => {
+      pressed = {x: e.clientX, y: e.clientY}
       hide()
-      if (e.pointerType === 'touch') return
-      pressed = e.currentTarget.getBoundingClientRect()
-      document.addEventListener('pointermove', moved, true)
-      document.documentElement.addEventListener('pointerleave', forget)
     },
     ...(focus && {
       onFocus: (e: {currentTarget: Element}) => {

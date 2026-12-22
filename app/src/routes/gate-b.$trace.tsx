@@ -46,16 +46,18 @@ if (typeof window !== 'undefined' && import.meta.env.DEV && !('logged' in window
 }
 
 export const Route = createFileRoute('/gate-b/$trace')({
-  loader: ({params}) => {
+  // ?bot=main: the turn plays in the Main Bot's conversation (scripts/lib/work-picture.mjs); else in the scene's own.
+  loader: ({params, location}) => {
     if (!import.meta.env.DEV || !/^[\w.-]+$/.test(params.trace)) throw notFound()
-    return {trace: params.trace}
+    return {trace: params.trace, main: (location.search as {bot?: unknown}).bot === 'main'}
   },
   component: Replay,
 })
 
 function Replay() {
-  const {trace} = Route.useLoaderData()
-  const scene = scenes['oracle-turn-1040']
+  const {trace, main} = Route.useLoaderData()
+  const oracle = scenes['oracle-turn-1040']
+  const scene = main ? {...oracle, active: oracle.bots.find((b) => b.main)?.id} : oracle
   const id = scene.active ?? 'Oracle'
   const bot = scene.bots.find((b) => b.id === id)?.name ?? id
   const [run] = useState(() => crypto.randomUUID())

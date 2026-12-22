@@ -83,6 +83,7 @@ import { panelFocus } from './lib/panel-focus.mjs';
 import { previewKeys } from './lib/preview-keys.mjs';
 import { focusTips } from './lib/focus-tips.mjs';
 import { hints } from './lib/hints.mjs';
+import { nameWidens } from './lib/name-widens.mjs';
 import { buttonsAnswer } from './lib/buttons-answer.mjs';
 import { tipEscape } from './lib/tip-escape.mjs';
 import { settingsOpens } from './lib/settings-opens.mjs';
@@ -159,6 +160,8 @@ import { avatarSave } from './lib/avatar-save.mjs';
 import { avatarUndo } from './lib/avatar-undo.mjs';
 import { avatarReset } from './lib/avatar-reset.mjs';
 import { tabsBand } from './lib/tabs-band.mjs';
+import { workPicture } from './lib/work-picture.mjs';
+import { libraryTop } from './lib/library-top.mjs';
 import { voiceKept } from './lib/voice-kept.mjs';
 import { voiceDefault } from './lib/voice-default.mjs';
 import { voiceUnread } from './lib/voice-unread.mjs';
@@ -1106,6 +1109,8 @@ if (want('panel-curve')) await retry(() => panelCurve({ check, precondition, ev,
 // ── With reduced motion asked for, the panel opens and closes at once (details.css's reduce block) ──
 console.log('Behaviour · with reduced motion the details panel opens and closes at once');
 if (want('panel-still')) await retry(() => panelStill({ check, precondition, ev, open, base, until, page }));
+console.log('Behaviour · with the panel closed the name at the top widens to a › under the pointer');
+if (want('name-widens')) await retry(() => nameWidens({ check, precondition, ev, open, base, wait, until, windowFocus, page }));
 
 // ── The Computer card asleep: the face breathes and three z's rise, as the turn traces recorded (lib/computer-zzz.mjs, F4) ──
 console.log("Behaviour · the Computer card asleep breathes and its z's rise (traces' sand-12vywve-B and sand-6fenen-B); still under reduced motion");
@@ -1159,6 +1164,14 @@ if (want('avatar-pencil')) await retry(() => avatarPencil({ check, precondition,
 // ── The band under the panel's tabs fades from the panel's own ground, light and dark (lib/tabs-band.mjs) ──
 console.log('Behaviour · the band under the panel\'s tabs is the panel\'s own ground in both themes');
 if (want('tabs-band')) await retry(() => tabsBand({ check, precondition, ev, open, base, until }));
+
+// ── The working line shows the picture of the bot that works, in a recorded turn (lib/work-picture.mjs) ──
+console.log('Behaviour · the working line shows the bot that works, with the recorded motion');
+if (want('work-picture')) await retry(() => workPicture({ check, precondition, ev, open, base, page, click, until, wait, windowFocus }));
+
+// ── A Library with items starts under its tabs; the empty one keeps the captured space (lib/library-top.mjs) ──
+console.log('Behaviour · a Library with items starts right under its tabs');
+if (want('library-top')) await retry(() => libraryTop({ check, precondition, ev, open, base, until, wait }));
 
 // ── Each avatar editor tab shows its own panel; Bot brings the shapes back (lib/avatar-tabs.mjs) ──
 console.log('Behaviour · the avatar editor shows a panel per tab');
@@ -1259,7 +1272,7 @@ if (want('preview-keys')) await retry(() => previewKeys({ check, precondition, e
 // ── Tooltips show while the keyboard has their control, not only under the pointer (lib/focus-tips.mjs) ──
 console.log('Behaviour · Tab to a rail or composer control shows its tooltip');
 if (want('focus-tips')) await retry(() => focusTips({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
-console.log('Behaviour · a hint waits for a pointer that stays, and the name pill opens up with the panel closed');
+console.log('Behaviour · a hint waits for a pointer that stays, and a press takes it away');
 if (want('hints')) await retry(() => hints({ check, precondition, ev, open, base, wait, until, windowFocus, page }));
 
 // ── Buttons under the pointer: one voice icon, the lit pills, the dialog's fade (lib/buttons-answer.mjs) ──
