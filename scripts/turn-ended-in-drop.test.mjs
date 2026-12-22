@@ -228,6 +228,24 @@ test('a slow connection: the stream is open long before the first row, and the r
   assert.equal(says(after), 'Ada replied');
 });
 
+test('the answer has come and no frame is drawn yet: nobody says it replied before it is on the page', async (t) => {
+  const h = await harness(t);
+  saidThenDrop(h);
+  h.fleet('idle');
+  h.view();
+  t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: Date.parse(AT)});
+  h.reopen();
+  answer(h, 2, 'Done: three files.');
+  assert.deepEqual(h.replies(h.view({frames: false})), ['Let me look.'], 'the row waits for the frame');
+  let said = 0;
+  for (let k = 0; k < 30; k++) {
+    t.mock.timers.tick(20);
+    const v = h.view({frames: false});
+    if (says(v) === 'Ada replied') said++, assert.equal(h.replies(v).at(-1), 'Done: three files.@2');
+  }
+  assert.ok(said > 0, 'and then it is said');
+});
+
 test('no row ever comes: the line goes after 10 s and nobody says it replied; the answer, when it comes, is said', async (t) => {
   const h = await harness(t);
   saidThenDrop(h);

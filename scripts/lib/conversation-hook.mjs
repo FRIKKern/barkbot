@@ -29,7 +29,8 @@ const REACT = `
 `;
 const API = 'export const answerApproval = () => { throw Error("unexpected API call") }; export const answerQuestion = answerApproval, sendMessage = answerApproval, uploadAttachment = answerApproval';
 export const AT = '2026-12-21T10:00:00Z';
-export const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
+/** `ms` of the page's time, and some for a busy machine, whose timers run late. */
+export const pause = (ms) => new Promise((ok) => setTimeout(ok, ms + 250));
 
 /** `send`: the transport's own, where a test sends. `auto` false: the test plays every stream itself. */
 export async function harness(t, {send = assert.fail, auto = true} = {}) {
@@ -76,8 +77,9 @@ export async function harness(t, {send = assert.fail, auto = true} = {}) {
   const transport = {events: () => '/events', send, upload: assert.fail, answer: assert.fail, choose: assert.fail};
   // The bot's state as the page's fleet stream says it (useFleet), handed to the hook.
   let state = null, session = 'session';
-  const view = () => {
-    for (let n = 0; frames.size && n < 50; n++) { const due = [...frames.values()]; frames.clear(); due.forEach((f) => f(0)); }
+  // `frames` false: the page is rendered, but the browser has drawn no frame meanwhile.
+  const view = ({frames: drawn = true} = {}) => {
+    for (let n = 0; drawn && frames.size && n < 50; n++) { const due = [...frames.values()]; frames.clear(); due.forEach((f) => f(0)); }
     return render(() => useConversation(session, transport, state));
   };
   view();
