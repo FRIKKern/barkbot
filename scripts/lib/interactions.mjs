@@ -39,8 +39,6 @@ export const KNOWN = {
   'tip after New Bot': 'at once',
   'tip after Connect apps': 'at once',
   'ink Create a routine': 'the clock does not light up',
-  'upright Bot tile': 'the face stays tilted',
-  'upright Edit Bot avatar': 'the face stays tilted',
   'widens View conversation details': 'the pill keeps its width',
   'actions bot message': 'Copy and Quote as words under the bubble',
   'actions own message': 'Copy as a word under the bubble',

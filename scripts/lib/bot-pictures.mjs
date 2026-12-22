@@ -2,9 +2,9 @@
 // pill, the panel, the computer card, the hover preview and the away card drew the grey square of a bot with no
 // look, and the computer card drew it whatever the bot had. The page is the live one: the Main Bot open, first with
 // no look on its record, then with a colour, then with a shape and a colour. (Settings' bot list has no Main Bot row.)
-// And a tilted picture turns upright in 0.25 s under the pointer and back after, on its tile and in the panel, where
-// it also darkens behind the pencil (Grok 1.11.1, 119 to 36); the Labrador, not tilted, does not move; with
-// reduced motion nothing turns.
+// That a tilted picture turns upright under the pointer is interactions.mjs's (its `upright` rows). Here is the rest
+// of that turn: it takes 0.25 s and goes back after, on its tile and in the panel, where the picture also darkens
+// behind the pencil (Grok 1.11.1, 119 to 36); the Labrador, not tilted, does not move; with reduced motion nothing turns.
 const HEART = 'M18 31L6 19a7 7 0 0 1 12-9 7 7 0 0 1 12 9z';
 const BLUE = 'rgb(24, 132, 252)';
 const SIZES = { tile: 34, pill: 24, panel: 52, card: 20, preview: 16, away: 20 };
@@ -83,12 +83,12 @@ export async function botPictures({ check, precondition, ev, open, base, page, m
       await rest(); out.after = await face(sel);
       return out;
     };
-    const turns = (t) => t.before.angle === -14 && t.start.ms === 250 && t.on.angle === 0 && t.after.angle === -14;
+    const turns = (t) => t.before.angle === -14 && t.start.ms === 250 && t.after.angle === -14;
     const TILE = ".rail-list .rail-tile[aria-current='page']", PANEL = '.who-face';
     const tile = await turn(TILE, await at(TILE));
-    check(`pointing at ${plain.name}'s tile turns its tilted picture upright in 0.25 s, and it turns back after`, turns(tile) && tile.on.opacity === 1, tile);
+    check(`the picture on ${plain.name}'s tile takes 0.25 s to turn under the pointer, and it turns back after`, turns(tile) && tile.on.opacity === 1, tile);
     const panel = await turn(PANEL, await at(PANEL));
-    check(`pointing at ${plain.name}'s picture in the panel turns it upright too and darkens it behind the pencil, and both go back after`, turns(panel) && panel.on.opacity === 0.2 && panel.after.opacity === 1, panel);
+    check(`${plain.name}'s picture in the panel takes 0.25 s too and darkens behind the pencil, and both go back after`, turns(panel) && panel.on.opacity === 0.2 && panel.after.opacity === 1, panel);
     const dog = await turn('.rail-main .rail-tile', await at('.rail-main .rail-tile'));
     check('control: the Labrador, not tilted, does not move under the pointer', [dog.before, dog.start, dog.on, dog.after].every((x) => x.angle === 0 && x.ms === 0), dog);
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
