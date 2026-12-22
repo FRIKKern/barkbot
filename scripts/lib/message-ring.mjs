@@ -38,12 +38,14 @@ export async function messageRing({ check, precondition, ev, open, base, until, 
     }, HEAD);
   };
   const inside = (a, b, view) => a >= view[0] - 0.5 && b <= view[1] + 0.5;
-  // The ring as drawn, across the right edge of what wears it, halfway down: 2 px of the ink, and none 2 px further in.
+  // The ring as drawn, 2 px of the ink and none 2 px further in: round words across the middle of the top edge, which is
+  // straight (a message of one line ends in half circles, whose outermost pixel is smoothed: 165 where the edge is 174);
+  // round a picture across its right edge, halfway down.
   const drawn = async (l) => {
     const r = l.rings.at(-1); if (!r) return null;
-    const img = decode((await page.send('Page.captureScreenshot', { format: 'png' })).data), y = Math.round((r.top + r.bottom) / 2), x = Math.round(r.right);
-    const px = (dx) => (x + dx < img.width && y < img.height && y >= 0 ? img.at(x + dx, y)[0] : null);
-    return r.on === 'picture' ? { ring: [px(1), px(2)], beside: px(5) } : { ring: [px(-2), px(-1)], beside: px(-5) };
+    const img = decode((await page.send('Page.captureScreenshot', { format: 'png' })).data), y = Math.round((r.top + r.bottom) / 2), x = Math.round(r.right), mid = Math.round((r.x + r.right) / 2), top = Math.round(r.top);
+    const at = (i, j) => (i >= 0 && i < img.width && j >= 0 && j < img.height ? img.at(i, j)[0] : null), px = (dx) => at(x + dx, y);
+    return r.on === 'picture' ? { ring: [px(1), px(2)], beside: px(5) } : { ring: [at(mid, top), at(mid, top + 1)], beside: at(mid, top + 4) };
   };
   const rightly = (l, kind) => l.at === KINDS[kind] && l.rings.length === (kind === 'pictures' ? 3 : 1) && l.rings.every((r) => r.mine && r.on === (kind === 'pictures' ? 'picture' : 'words') && inside(r.top, r.bottom, l.view));
   const inkOf = (theme, kind) => INK[theme][kind === 'pictures' ? 'pictures' : 'words'];
