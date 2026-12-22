@@ -20,6 +20,17 @@ const score = (state, ours, list) => scorer(state, ours, 1, list); // the gate's
 const run = (state, ours, list) => score(state, ours, list)(onto(state, done(list)));
 const reds = (cases) => cases.filter((c) => !c.pass).map((c) => c.key);
 
+// Our language list as the gate reads it: every row, in a box that scrolls. `y` is where the list starts, `see` what of it shows.
+const LANGUAGES = DIFFERENCES.find((d) => d.id === 'voice-row').unplaced[0].names;
+function hang(ours, { names = LANGUAGES, y, see }) {
+  const pick = (f) => ({ ...ours.elements.find(f) }), of = pick((e) => e.role === 'listbox'), text = pick((e) => e.unplaced && e.text), option = pick((e) => e.role === 'option');
+  for (const e of ours.elements) if (e.unplaced) Object.assign(e, { box: [0, 0, 0, 0], role: undefined, text: undefined });
+  const add = (e) => ours.elements.push({ ...e, i: ours.elements.length, unplaced: true }) - 1;
+  const box = add({ ...of, parent: add({ tag: 'div', parent: 0, box: [785.5, see[0], 230.9, see[1]], style: {}, scroll: 'y' }), box: [785.5, y, 223.9, names.length * 34 + 10] });
+  names.forEach((name, n) => add({ ...text, text: name, parent: add({ ...option, parent: box, box: [785.5, y + 6 + n * 34, 223.9, 32] }), box: [799.5, y + 12 + n * 34, name === 'Auto-detect' ? 163.9 : 195.9, 20] }));
+  return ours;
+}
+
 // In a page a box comes before what it holds; the list lays a row into a dialog that comes after it.
 function inPageOrder(state) {
   const order = [], seen = new Set();
@@ -32,6 +43,7 @@ function inPageOrder(state) {
 // An app that shows 1.11.1: the capture with the whole list laid over it, and what the probes look for drawn in.
 function app1111(state, list = all) {
   const ours = inPageOrder(copy(onto(state, done(list))));
+  if (ours.list) { hang(ours, state.act ? { y: -489.5, see: [146.5, 360] } : { y: 146.5, see: [146.5, 360] }); for (const e of ours.elements) delete e.scroll; }
   const aside = ours.elements.find((e) => e.tag === 'aside' && e.label === 'Conversation details');
   for (const p of state.changed ? [] : done(list).flatMap((d) => d.probes || []).filter((x) => x.states.includes(state.id.slice(7)))) {
     const dx = p.side === 'left' ? 0 : p.side === 'panel' ? aside.box[0] - 720 : aside.box[0] + aside.box[2] - 1040;
@@ -116,42 +128,35 @@ test('the Language row: gone from the panel once built, and found again inside t
   assert.ok(controls(onto(get('voice-picker'), done(list))).some((c) => c.name === 'Language'));
 });
 
-test('the open language list: judged by name, size and look; its unrecorded place is counted, not failed', () => {
-  const list = as(['voice-row']), s = get('language-picker'), ours = app1111(s, list);
-  for (const e of ours.elements) if (e.unplaced) e.box = [e.box[0] - 40, e.box[1] - 30, e.box[2], e.box[3]];
-  assert.deepEqual(reds(run(s, ours, list)), []);
+test('the open language list: its unrecorded place is counted, not failed; a row of another size fails', () => {
+  const list = as(['voice-row']), s = get('language-picker'), ours = hang(app1111(s, list), { y: 116.5, see: [116.5, 360] });
+  assert.deepEqual(reds(run(s, ours, list)).filter((k) => !k.startsWith('box:')), []);
   assert.ok(inZone(onto(s, done(list)), ours).length);
-  ours.elements.find((e) => e.text === 'Danish').text = 'Dansk';
-  assert.deepEqual(reds(run(s, ours, list)), ['span:Danish']);
-});
-
-test('the open language list, scrolled: a row out of our window passes only while no row is missing', () => {
-  const list = as(['voice-row']), s = get('language-picker-end');
-  // Ours hangs `by` lower or higher; what is then wholly outside the window is not in the measurement, as in the page.
-  const hung = (by, more = () => {}) => {
-    const o = app1111(s, list);
-    for (const e of o.elements) if (e.unplaced) { delete e.unplaced; e.box = [e.box[0], e.box[1] + by, e.box[2], e.box[3]]; }
-    more(o);
-    for (const e of o.elements) if (e.box[1] + e.box[3] < 0 || e.box[1] > 760) e.box = [0, 0, 0, 0];
-    return o;
-  };
-  const named = (o, word) => o.elements.find((e) => e.text === word);
-  const reds1 = (o) => reds(run(s, o, list));
-  assert.ok(!named(hung(-36), 'Hungarian').box[2] && named(hung(-36), 'Indonesian').box[2]);
-  assert.deepEqual(reds1(hung(-36)), []);
-  assert.equal(run(s, hung(-36), list).length, run(s, hung(0), list).length); // still a case each, so no count drops
-  // Hungarian is missing: the list is a row shorter, wherever it hangs.
-  const without = (o) => { named(o, 'Hungarian').box = [0, 0, 0, 0]; o.elements.find((e) => e.role === 'listbox').box[3] -= 34; };
-  assert.deepEqual(reds1(hung(-36, without)), ['span:Hungarian']);
-  assert.deepEqual(reds1(hung(0, without)), ['span:Hungarian']);
-  // The list is as long, but a row in sight is gone or has another name.
-  assert.deepEqual(reds1(hung(-36, (o) => { named(o, 'Swedish').text = 'Svenska'; })), ['span:Swedish']);
-  assert.deepEqual(reds1(hung(0, (o) => { named(o, 'Hungarian').box = [0, 0, 0, 0]; })), ['span:Hungarian']);
-  // No list at all.
-  assert.ok(reds1(hung(-36, (o) => { o.elements.find((e) => e.role === 'listbox').role = undefined; })).includes('span:Hungarian'));
+  ours.elements.find((e) => e.text === 'Danish').box[2] -= 20;
+  assert.ok(reds(run(s, ours, list)).includes('span:Danish'));
 });
 
 test('the Voice row reads «Helix» wherever it stands, so the voice\'s own card is the second of that name', () => {
   const s = get('voice-picker-start'), view = onto(s, done(as(['voice-row'])));
   assert.ok(s.changed.includes('span:Helix') && view.changed.includes('span:Helix#2') && !view.changed.includes('span:Helix'));
+});
+
+const languages = (id, at) => { const list = as(['voice-row']), s = get(id); return reds(run(s, hang(app1111(s, list), at), list)).filter((k) => /^(list|span):/.test(k)); };
+
+test('our language list is read whole: the right one passes in both states, wherever it hangs', () => {
+  const names = LANGUAGES;
+  const change = (f) => { const n = [...names]; f(n); return n; };
+  const top = { y: 90, see: [90, 360] }, end = { y: 90 - 636, see: [90, 360] };
+  assert.deepEqual(languages('language-picker', { names, ...top }), []);
+  assert.deepEqual(languages('language-picker', { names, y: 390, see: [390, 360] }), []);
+  assert.deepEqual(languages('language-picker-end', { names, ...end }), []);
+  const refused = (id, n, at, ...keys) => { const got = languages(id, { ...at, names: n }); for (const k of keys) assert.ok(got.includes(k), `${k} not in ${got}`); };
+  // The reviewer's three: the wheel does nothing and the last rows are renamed; one out of the window is another; no rows.
+  refused('language-picker-end', names, top, 'list:Vietnamese in sight');
+  refused('language-picker-end', names, { y: -250, see: [90, 360] }, 'list:Vietnamese in sight'); // inside the window, under the list's own edge
+  refused('language-picker-end', change((n) => { for (let i = 18; i < 29; i++) n[i] += '!'; }), top, 'list:names', 'list:Vietnamese in sight', 'span:Korean');
+  for (const word of ['French', 'German', 'Hindi']) refused('language-picker', change((n) => { n[n.indexOf(word)] = 'Klingon'; }), { y: 390, see: [390, 360] }, 'list:names', `span:${word}`);
+  refused('language-picker', [], top, 'list:names', 'list:Auto-detect in sight');
+  // One missing, one too many, two swapped: also where only the other state's capture shows them.
+  for (const id of ['language-picker', 'language-picker-end']) for (const f of [(n) => n.splice(2, 1), (n) => n.splice(25, 1), (n) => n.splice(5, 0, 'Klingon'), (n) => n.push('Klingon'), (n) => { [n[25], n[26]] = [n[26], n[25]]; }, (n) => { [n[2], n[3]] = [n[3], n[2]]; }]) refused(id, change(f), top, 'list:names');
 });

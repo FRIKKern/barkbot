@@ -2,7 +2,8 @@
 // The same function reads the oracle (capture.mjs) and ours (gate.mjs), so both sides are
 // measured by one instrument. Conversation text is kept as a length; UI labels as text (O2).
 // It runs in the page: no imports, no closures.
-export function collect() {
+// `whole`: a selector; what is inside it is read also outside the window (Gate A's language list, decision 0014).
+export function collect(whole) {
   if (!document.body) throw new Error('cannot collect a page without a body');
   const KEYS = ['background-color', 'background-image', 'color', 'opacity', 'border-top-width', 'border-top-color', 'border-radius',
     'font-size', 'font-weight', 'line-height', 'letter-spacing', 'box-shadow', 'text-transform'];
@@ -20,7 +21,8 @@ export function collect() {
   };
   for (const el of all) {
     const r = el.getBoundingClientRect();
-    if (r.width < 1 || r.height < 1 || r.right < 0 || r.bottom < 0 || r.left > innerWidth || r.top > innerHeight) continue;
+    if (r.width < 1 || r.height < 1) continue;
+    if ((r.right < 0 || r.bottom < 0 || r.left > innerWidth || r.top > innerHeight) && !(whole && el.closest(whole))) continue;
     const cs = getComputedStyle(el);
     if (cs.visibility === 'hidden' || cs.display === 'none' || Number(cs.opacity) === 0) continue;
     const style = {};

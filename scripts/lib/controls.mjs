@@ -71,21 +71,13 @@ export function namedElements(state) {
 
 const STYLE_KEYS = ['background-color', 'color', 'border-radius', 'font-size', 'font-weight', 'line-height'];
 const DEFAULTS = { 'background-color': 'rgba(0, 0, 0, 0)', 'border-radius': '0px' };
-const outOfSight = ({ unplaced: { list, down }, box }, ours, tol) => ours.elements.some((l) => {
-  if (l.role !== 'listbox' || Math.abs(l.box[3] - list) > tol) return false;
-  const y = l.box[1] + down; // where the row is in our list; the instrument leaves out what is wholly outside the window
-  return y + box[3] <= tol || y >= ours.viewport[1] - tol;
-});
 /** Gate A's named cases: the same name on ours, its box within `tol` on every edge, the same look.
- *  An `unplaced` one (decision 0014's list: its place on 1.11.1 is not recorded) is judged by its size and look.
- *  With its list in another place such a row can be scrolled out of the window, where neither side is measured. It
- *  passes then, on what is measured: our list is as long as theirs, so no row is missing, and the row's place in it is
- *  outside our window. A row that is missing, or has another name in sight, fails. */
+ *  An `unplaced` one (decision 0014's list: its place on 1.11.1 is not recorded) is judged by its size and look. */
 export function namedCases(theirs, ours, tol) {
   const mine = new Map(namedElements(ours).map((c) => [c.key, c]));
   return namedElements(theirs).filter(({ key }) => !theirs.changed || theirs.changed.includes(key)).map(({ key, e }) => {
     const m = mine.get(key);
-    if (!m) return e.unplaced && outOfSight(e, ours, tol) ? { key, pass: true, why: 'out of sight in ours, in a list as long' } : { key, pass: false, why: 'missing' };
+    if (!m) return { key, pass: false, why: 'missing' };
     const d = e.box.map((v, i) => Math.round((m.e.box[i] - v) * 10) / 10);
     const edges = e.unplaced ? [d[2], d[3]] : [d[0], d[1], d[0] + d[2], d[1] + d[3]];
     const why = [];

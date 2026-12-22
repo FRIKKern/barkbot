@@ -27,6 +27,9 @@ const NO_PICKER = CARDS.filter((s) => ![...LANGUAGE, ...VOICE].includes(s));
 const PICKERS = ['voice-picker', 'voice-picker-start', 'voice-picker-end'];
 const LISTS = ['language-picker', 'language-picker-end'];
 
+// Every language, from the two captures joined: language-picker has the first 18, language-picker-end the last 15.
+const LANGUAGES = ['Auto-detect', 'English', 'Arabic (Egypt)', 'Arabic (Saudi Arabia)', 'Arabic (United Arab Emirates)', 'Bengali', 'Catalan', 'Chinese (Simplified)', 'Danish', 'Dutch', 'Finnish', 'French', 'German', 'Hindi', 'Hungarian',
+  'Indonesian', 'Italian', 'Japanese', 'Korean', 'Polish', 'Portuguese (Brazil)', 'Portuguese (Portugal)', 'Russian', 'Spanish (Mexico)', 'Spanish (Spain)', 'Swedish', 'Thai', 'Turkish', 'Vietnamese'];
 const VOICE_DIALOG = { label: 'Voice', box: [716.5, 51, 300, 425.5] };
 
 export const DIFFERENCES = [
@@ -87,9 +90,9 @@ export const DIFFERENCES = [
     ],
     // The picker's first and last voices (-start, -end) were not recorded: the same list, the same step.
     inside: [{ of: [716.5, 92, 300, 384.5], by: [0, -41], grow: 41, states: PICKERS }],
-    // The language list, open, was not recorded on 1.11.1. Its place there is unknown, so its rows are
-    // judged by name, size and look, not by place, and boxes of ours in `zone` are counted, not failed.
-    unplaced: [{ of: [785.5, 146.5, 230.9, 360], zone: [716, 0, 324, 760], states: LISTS }],
+    // The language list, open, was not recorded on 1.11.1. Its place there is unknown, so our whole list is read
+    // and judged by names, order, number, size and look, not by place, and boxes of ours in `zone` are counted, not failed.
+    unplaced: [{ of: [785.5, 146.5, 230.9, 360], zone: [716, 0, 324, 760], states: LISTS, names: LANGUAGES }],
   },
   {
     id: 'rail-buttons', item: 'F1', built: false, picture: 'h-newbot', date: DATE,
