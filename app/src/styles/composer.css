@@ -18,7 +18,7 @@
 /* One row: the + (28), the words, the mic, the voice button, 8 apart and 8 in from the box's own edge, its border
    counted (1.11.1: 112, 148, 634, 670 in a window of 1042; 1.3.0 had the border, 0.5, on top). `--edge` is the border as
    drawn: half a pixel where the screen has two to a point, else a whole one. */
-.composer { --ground: var(--bg-raised); width: 100%; max-width: 960px; min-height: 44px; border-radius: 22px; background: var(--bg-raised); border: 0.5px solid var(--wash-10); transition: border-color 150ms ease; box-shadow: 0 2px 6px var(--box-shade), 0 1px 2px -1px var(--box-near);
+.composer { --ground: var(--bg-raised); width: 100%; max-width: 960px; min-height: 44px; border-radius: 22px; background: var(--bg-raised); border: var(--edge) solid var(--wash-10); transition: border-color 150ms ease; box-shadow: 0 2px 6px var(--box-shade), 0 1px 2px -1px var(--box-near);
   --edge: 1px; display: grid; grid-template-columns: 28px minmax(0, 1fr) 28px 28px; grid-template-areas: 'act prompt mic send'; align-items: center; column-gap: 8px; padding: calc(8px - var(--edge)); }
 @media (min-resolution: 2dppx) { .composer { --edge: 0.5px; } }
 /* Its shade, read from 1.11.1's picture: under it the page's 18 is 13, 15, 16, 17 and 18 again 7 lower; 16 beside it, 17

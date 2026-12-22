@@ -9,7 +9,7 @@ import { liveMessages } from './interactions.mjs';
 const near = (v, want, by) => Math.abs(v - want) <= by;
 const TONES = {
   dark: { page: 18, box: 31, edge: 53, lit: 78, under: 13, ends: 18, jump: 44, ring: 68 },
-  light: { page: 255, box: 240, edge: 218, lit: 191, under: 218, ends: 255, jump: 227, ring: 201 },
+  light: { page: 255, box: 240, edge: 218, lit: 191, under: 223, ends: 255, jump: 227, ring: 201 },
 };
 
 export async function boxAndJump({ check, precondition, ev, open, base, until, wait, windowFocus, page }) {
