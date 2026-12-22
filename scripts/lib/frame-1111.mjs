@@ -53,7 +53,7 @@ export async function frame1111({ check, precondition, ev, open, base, until, pa
     })), { newBot: '.rail-foot button[aria-label="New Bot"] .icon', apps: '.rail-foot button[aria-label="Connect apps"] .icon', plus: '.composer .round-act .icon', mic: '.composer .round-mic .icon', pencil: '.who-pencil .icon' });
     const drawn = (i, w, h, line, x) => !!i && Math.abs(i.size[0] - w) <= 0.4 && Math.abs(i.size[1] - h) <= 0.4 && Math.abs(i.line - line) <= 0.15 && Math.abs(i.x - x) <= 0.15;
     check('the icons are as large and as heavy as 1.11.1\'s: New Bot and Connect apps half a pixel left of the middle, the + with a line of 2, the microphone, the pencil',
-      drawn(icons.newBot, 13.5, 13.5, 1.3, -0.5) && drawn(icons.apps, 14.3, 14.3, 1.3, -0.5) && drawn(icons.plus, 14, 14, 2, 0) && drawn(icons.mic, 9.9, 13.3, 1.1, 0) && drawn(icons.pencil, 12.5, 12.5, 1.2, 0), icons);
+      drawn(icons.newBot, 13.5, 13.5, 1.3, -0.5) && drawn(icons.apps, 14.3, 14.3, 1.3, -0.5) && drawn(icons.plus, 14, 14, 2, 0) && drawn(icons.mic, 9.9, 13.2, 1.1, 0) && drawn(icons.pencil, 12.5, 12.5, 1.2, 0), icons);
 
     const inBox = () => ev(() => { const b = document.querySelector('.convo .composer').getBoundingClientRect(), at = (s) => document.querySelector(`.convo .composer ${s}`).getBoundingClientRect(), r = (v) => Math.round(v * 100) / 100; return { dpr: devicePixelRatio, box: [r(b.left), r(b.right)], plus: r(at('.round-act').left), words: r(at('.prompt').left), mic: r(at('.round-mic').left), voice: r(at('.round-send').left) }; });
     const seen = [await inBox()];
