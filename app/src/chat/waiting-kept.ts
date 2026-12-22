@@ -115,6 +115,7 @@ export async function keepWaiting(botId: string, pictures: Picture[], files: Wai
 const outKey = (id: string) => `out:${id}`
 export const readOut = (id: string): Promise<Waiting | null> => get(outKey(id))
 export const forgetOut = (id: string): Promise<boolean> => change((s) => put(s, outKey(id), {pictures: [], files: []}))
+export const keepOut = (id: string, pictures: Picture[], files: WaitingFile[]): Promise<boolean> => change((s) => put(s, outKey(id), {pictures, files}))
 /** From the bot's box to its message, in one change: they are in one of the two whatever happens. */
 export async function moveOut(botId: string, id: string, pictures: Picture[], files: WaitingFile[]): Promise<boolean> {
   const gone = new Set([...pictures, ...files].map((x) => x.id))

@@ -11,7 +11,7 @@
 import type {Picture, WaitingFile} from '../components/Attachments'
 import type {Message} from './useConversation'
 import {bodyOf, noted, others, taken} from './sent-notes'
-import {forgetOut, moveOut, readOut, readWaiting} from './waiting-kept'
+import {forgetOut, keepOut, moveOut, readOut, readWaiting} from './waiting-kept'
 
 export type Held = {id: string; text: string; pictures: Picture[]; files: WaitingFile[]}
 export type Draft = Held & {line?: string}
@@ -104,10 +104,18 @@ const storedOne = (o: Pick<Out, 'botId' | 'id'>): Out | null => {
 }
 
 let last = 0 // messages stand in the order they were sent, also two within one millisecond
+const next = () => (last = Math.max(Date.now(), last + 1))
+/** `apart`: from the picture viewer, so what it is about is taken from no box. */
+function add(out: Out, held: Held, apart: boolean): Mine {
+  const mine: Mine = {out, held, words: write(out), files: !out.items.length}
+  here.set(out.id, mine)
+  if (!mine.files) mine.moving = (apart ? keepOut(out.id, held.pictures, held.files) : moveOut(out.botId, out.id, held.pictures, held.files)).then((ok) => void ((mine.files = ok), (mine.moving = undefined)))
+  return mine
+}
 /** A message leaves a box: kept before anything is sent, in the same moment the box is emptied. The one that came back
  *  to that box goes on as it was, under its key and with the files Barkpark has. 'taken': it went already, from another tab.
  *  'old': it may have gone so long ago that sending it again would no longer be safe: the person is to look first. */
-export function enter(botId: string, held: Held, since: number): Out | 'taken' | 'old' {
+export function enter(botId: string, held: Held, since: number, apart = false): Out | 'taken' | 'old' {
   if (taken(held.id)) return 'taken'
   const was = storedOne({botId, id: held.id}) ?? here.get(held.id)?.out
   const items = itemsOf(held)
@@ -116,13 +124,9 @@ export function enter(botId: string, held: Held, since: number): Out | 'taken' |
     drop(was)
     return 'old'
   }
-  last = Math.max(Date.now(), last + 1)
   const id = same || !(was || noted(held.id)) ? held.id : newId()
-  const out: Out = {...(same ? was : {id, key: id, since}), botId, text: held.text, items, at: last, page: thisPage(), state: 'going', line: undefined, apart: undefined}
-  const mine: Mine = {out, held: {...held, id}, words: false, files: !items.length}
-  here.set(id, mine)
-  mine.words = write(out)
-  if (items.length) mine.moving = moveOut(botId, id, held.pictures, held.files).then((ok) => void ((mine.files = ok), (mine.moving = undefined)))
+  const out: Out = {...(same ? was : {id, key: id, since}), botId, text: held.text, items, at: next(), page: thisPage(), state: 'going', line: undefined, apart: undefined}
+  add(out, {...held, id}, apart)
   tell()
   return out
 }
@@ -162,12 +166,19 @@ export function drop(o: Out) {
   erase(o)
   tell()
 }
-/** Words that came back and were changed where they stood: a message of their own from here, waiting for its bot. */
-export async function anew(botId: string, held: Held, line: string): Promise<Out> {
-  last = Math.max(Date.now(), last + 1)
-  const out: Out = {id: held.id, key: held.id, botId, text: held.text, items: itemsOf(held), since: 0, at: last, page: thisPage(), state: 'back', line}
-  here.set(out.id, {out, held, words: write(out), files: !out.items.length || (await moveOut(botId, out.id, held.pictures, held.files))})
-  return out
+/** The picture viewer closed with `left` in its box. Its messages that were not sent are one for the bot's own box: the one
+ *  that stands there untouched, or all that stands there now, once, with each picture it was about; else there is none. */
+export function viewerLeft(botId: string, left: Draft | null, picture: Picture): Mine | null {
+  const all = [...here.values()].filter(({out}) => out.botId === botId && out.apart && out.state === 'box')
+  if (!all.length) return null
+  let now = all.find((m) => m.out.id === left?.id) ?? null
+  if (!now && left?.text) {
+    const before = all.length > 1 ? all.flatMap((m) => m.held.pictures) : []
+    const held: Held = {id: left.id, text: left.text, pictures: [...before, picture].filter((p, i, ps) => ps.findIndex((x) => x.id === p.id) === i), files: []}
+    now = add({id: held.id, key: held.id, since: 0, botId, text: held.text, items: itemsOf(held), at: next(), page: thisPage(), state: 'box', apart: true, line: left.line}, held, true)
+  }
+  for (const m of all) if (m !== now) drop(m.out)
+  return now
 }
 /** The bot's box holds `id` now. A message this page had in it and that is no longer it is only the draft's, once that is kept. */
 export function changed(botId: string, id: string, kept: Promise<boolean>) {
@@ -200,7 +211,6 @@ export const moved = (botId: string): Promise<unknown> => Promise.all([...here.v
 export const going = (botId: string, mark: number) => [...here.values()].filter(({out}) => out.botId === botId && out.state === 'going' && out.at <= mark).length
 export const mark = () => last
 export const find = (id: string): Mine | undefined => here.get(id)
-export const inViewer = (botId: string): Mine[] => [...here.values()].filter(({out}) => out.botId === botId && out.apart && out.state === 'box')
 
 const CLOSED = 'This message was not sent: the page was closed before it went. Send it again.'
 /** What to say of pictures and files that did not come back with their words: the page went before they were kept. */
@@ -229,7 +239,9 @@ export async function left(botId: string, session: string | null, lines: Lines, 
     const lost = missing(out.items.filter((i) => !has.some((x) => x.id === i.id)).map((i) => i.name))
     // Without them, in another conversation, or a day later, its key does not hold for it.
     const whole = !lost && !tooOld(out) && !(out.session && session && out.session !== session)
-    const line = out.line ?? (out.went === undefined ? CLOSED : out.look ? lines.beside(lines.maybe) : lines.maybe)
+    // Its page went before it heard: no later try of it is said to be safe either.
+    if (out.state === 'going' && out.went !== undefined) out.look = true
+    const line = out.line ?? (out.went === undefined ? CLOSED : lines.maybe)
     // A box in another open tab keeps what is its own.
     if (out.state !== 'box' || !open(out)) Object.assign(out, {page: thisPage()})
     here.set(out.id, here.get(out.id) ?? {out, held, words: true, files: true})
