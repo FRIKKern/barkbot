@@ -697,17 +697,17 @@ export function useConversation(sessionId: string | null, transport: Transport =
       end()
     }
     // A turn's end, heard. Of a tail only the stored row is the whole answer: nobody says "replied" before it.
-    const over = (well: boolean) => {
-      const [half, there, none] = [tail, landed, !started]
+    const over = (well: boolean, ended = well) => {
+      const [half, there, none, counted] = [tail, landed, !started, lost]
       before = question() ?? before
       finish()
       setAsk(null)
-      if (half || (none && well)) rows() // none: nothing of it was heard but its end
+      if (half || (none && ended)) rows() // none: nothing of it was heard but its end
       if (half && well && !there) {
         lost = done = asked = true
         rowed = false
         opened = Date.now()
-        expect()
+        if (!counted) expect() // counted at the drop: rows heard since are not drawn yet, and would count as owed
         setAwaited(true)
       } else setAwaited(false)
       end()
@@ -864,7 +864,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         case 'turn_failed':
           // Text the bot wrote before the failure lands, as it does before an ask; then the line.
           whole()
-          over(false)
+          over(false, ev.kind === 'turn_failed')
           failure = runFailure(ev)
           setError(failure)
           setFailed(failure)

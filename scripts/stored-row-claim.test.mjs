@@ -100,6 +100,14 @@ test('an answer that comes after the next message was sent stands above it, and 
   assert.deepEqual(keys(withRow(later, row(5, 'assistant', 'Done.'))), ['u@1', 'v', 'x@4', 'seq-5@5'], 'a stored row stands under it: last, as ever');
 });
 
+test('a late answer never takes the next turn\'s, heard live under a message whose own row has not come', () => {
+  let all = [asked, user('v', 'And now?'), said('c', 'Done.')];
+  all = withRow(all, row(2, 'assistant', 'Done.'));
+  assert.deepEqual(keys(all), ['u@1', 'seq-2@2', 'v', 'c']);
+  for (const r of [row(3, 'user', 'And now?'), row(4, 'assistant', 'Done.')]) all = withRow(all, r);
+  assert.deepEqual(keys(all), ['u@1', 'seq-2@2', 'v@3', 'c@4'], 'and the next turn\'s own rows find theirs');
+});
+
 test('a reload shows the stored rows as they are', () => {
   let all = [];
   for (const r of [row(1, 'user', 'Tidy the folder'), row(2, 'assistant', 'Let me look.\n\nDone.')]) all = withRow(all, r);

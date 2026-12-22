@@ -353,10 +353,28 @@ test('the bot\'s state a little behind: a drop just as a turn starts does not en
   assert.equal(says(pass(300)), 'Ada replied');
 });
 
-test('only the end of a turn is heard: its answer is asked for', async (t) => {
+test('your message and the turn\'s end come in one frame after a drop: the answer is still said', async (t) => {
+  const h = await harness(t, {send: async () => ({accepted: true})});
+  h.view();
+  await h.view().send('And that one?');
+  h.fleet('working');
+  h.say('turn_started');
+  h.view();
+  h.drop();
+  h.reopen();
+  h.stored(userRow(2, 'And that one?'));
+  h.say('turn_completed'); // no frame between
+  h.fleet('idle');
+  answer(h, 3, 'Done: three files.');
+  await pause(300);
+  assert.equal(says(h.view()), 'Ada replied');
+  assert.equal(h.view().awaited, false);
+});
+
+for (const end of ['turn_completed', 'turn_failed']) test(`only the end of a turn is heard (${end}): its answer is asked for`, async (t) => {
   const h = await harness(t);
   h.keep({seq: 2, role: 'assistant', source_markdown: 'Done: three files.', inserted_at: AT, metadata: {}});
-  h.say('turn_completed');
+  h.say(end, {native: {}});
   await pause(300);
   assert.deepEqual(h.replies(h.view()), ['Done: three files.@2']);
 });
