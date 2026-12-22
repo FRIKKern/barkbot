@@ -2,6 +2,12 @@
 // Every captured state in fixtures/states comes from ONE oracle version (npm run check, rule 6b),
 // except the states listed here, each with its own version and the reason it may differ.
 // A state that is not on this list and has another version still fails. Decisions: 0008, 0010, 0011.
+//
+// Since 0014 BarkBot follows 1.11.1, which has no captures: what it draws otherwise than the 1.3.0 states is
+// the named list in grok-1.11.1.mjs, laid over them here (onto) for what is built. Everything else is 1.3.0's.
+import { DIFFERENCES } from './grok-1.11.1.mjs';
+import { controls, namedElements } from './controls.mjs';
+import { boxElements } from './box-cases.mjs';
 
 // The six send-made card states stay on 1.2.3 until they are recaptured on 1.3.0 (decision 0011): the
 // 1.3.0 sweep reached every state by looking, and these need sends in the Oracle bot. An entry is
@@ -29,4 +35,177 @@ export function judged(state) {
     return masked[i] ? { ...e, box: [e.box[0], e.box[1], 0, 0], notJudged: true } : e;
   });
   return { ...state, elements };
+}
+
+const short = (state) => state.id.replace(/^oracle-/, '');
+const inDiff = (d, part) => (d[part] || []).map((x) => (part === 'edits' ? { key: x[0], was: x[1], now: x[2], ...x[3] } : part === 'gone' ? { key: x[0], was: x[1], states: x[2] } : x));
+const ancestors = (els, e) => { const out = []; let p = e.parent; while (p !== undefined) { out.push(els[p]); p = els[p].parent; } return out; };
+const near = (a, b, tol = 1) => a.every((v, i) => Math.abs(v - b[i]) <= tol + 1e-6);
+// Everything Gate A names in a state, whether or not it scores it there: case key -> element.
+const caseMap = (state) => new Map([...namedElements(state), ...boxElements(state, { oracle: true }).filter((b) => !b.unknown)].map(({ key, e }) => [key, e]));
+const popup = (els, of) => { const tops = new Set(els.filter((e) => near(e.box, of)).map((e) => e.i)); return els.filter((e) => tops.has(e.i) || ancestors(els, e).some((a) => tops.has(a.i))); };
+
+/** The cases a difference changes in one state, by the capture's own case keys. */
+export function casesOf(d, state) {
+  const id = short(state), at = (x) => x.states.includes(id), keys = new Set(), map = caseMap(state);
+  for (const part of ['edits', 'gone']) for (const x of inDiff(d, part).filter(at)) keys.add(x.key);
+  for (const x of [...inDiff(d, 'inside'), ...inDiff(d, 'unplaced')].filter(at)) { const els = new Set(popup(state.elements, x.of)); for (const [key, e] of map) if (els.has(e)) keys.add(key); }
+  return [...keys].filter((k) => !state.changed || state.changed.includes(k));
+}
+
+/** The captured state with these differences laid over it: what 1.11.1 shows there. */
+export function onto(state, diffs) {
+  const id = short(state), map = caseMap(state);
+  const mine = diffs.filter((d) => ['edits', 'gone', 'inside', 'unplaced'].some((p) => inDiff(d, p).some((x) => x.states.includes(id))));
+  if (!mine.length) return state;
+  const els = state.elements.map((e) => ({ ...e }));
+  const gone = [];
+  let zone;
+  for (const d of mine) {
+    const parts = (p) => inDiff(d, p).filter((x) => x.states.includes(id));
+    for (const { key, was, now, text, fill, into } of parts('edits')) {
+      const e = map.has(key) && els[map.get(key).i];
+      if (!e) throw new Error(`${d.id}: ${state.id} has no case ${key}`);
+      if (now) e.box = e.box.map((v, i) => v + now[i] - was[i]);
+      if (text) e.text = text;
+      if (fill) e.nowFill = fill;
+      if (into) {
+        let box = els.find((x) => x.role === 'dialog' && x.label === into.label);
+        if (!box) els.push(box = { i: els.length, tag: 'div', role: 'dialog', ...into, style: {} });
+        e.parent = box.i;
+      }
+    }
+    for (const { of, by, grow = 0 } of parts('inside')) for (const { i } of popup(state.elements, of)) {
+      const [x, y, w, h] = els[i].box;
+      els[i].box = [x + by[0], y + by[1], w, near(state.elements[i].box, of) ? h + grow : h];
+    }
+    for (const u of parts('unplaced')) { zone = u.zone; for (const { i } of popup(state.elements, u.of)) els[i].unplaced = true; }
+    for (const { key } of parts('gone')) {
+      const e = map.get(key);
+      if (!e) throw new Error(`${d.id}: ${state.id} has no case ${key}`);
+      gone.push({ key, name: key.slice(key.indexOf(':') + 1), box: e.box });
+      for (const x of state.elements) if (x === e || ancestors(state.elements, x).includes(e)) els[x.i].box = [x.box[0], x.box[1], 0, 0];
+    }
+  }
+  const out = { ...state, elements: els, ...(zone && { zone }) };
+  // What a hover state scores, by its new name where the name changed. A gone case is scored as gone, below.
+  if (state.changed) {
+    const keyOf = new Map([...caseMap(out)].map(([key, e]) => [e.i, key]));
+    out.changed = state.changed.filter((k) => !gone.some((g) => g.key === k)).map((k) => keyOf.get(map.get(k)?.i) ?? k);
+  }
+  out.gone = gone.filter((g) => !state.changed || state.changed.includes(g.key));
+  return out;
+}
+
+export const built = (list = DIFFERENCES) => list.filter((d) => d.built);
+export const waiting = (list = DIFFERENCES) => list.filter((d) => !d.built);
+
+const rgba = (c) => (/^rgba?\(([^)]*)\)$/.exec(c || '')?.[1].split(',').map(Number)) ?? [0, 0, 0, 0];
+/** A colour read from a picture against one of ours: as drawn, over the 18 grey both sides sit on, within 4 of 255. */
+export const looksLike = (css, seen, ground = 18) => { const [r, g, b, a = 1] = rgba(css); return [r, g, b].every((v, i) => Math.abs(v * a + ground * (1 - a) - seen[i]) <= 4); };
+
+// A probe looks at one place, by what is drawn there and never by a name: a control, an icon, or a small fill.
+const KIND = {
+  control: (s) => controls(s).map((c) => c.e),
+  icon: (s) => s.elements.filter((e) => e.tag === 'svg' || (e.tag === 'i' && !e.text)),
+  fill: (s) => s.elements.filter((e) => e.box[2] <= 20 && e.style?.['background-color'] && (rgba(e.style['background-color'])[3] ?? 1) > 0),
+};
+/** null when `want` is what the state draws at the probe's place, else why not. */
+export function probe(p, want, state, tol = 1) {
+  const aside = state.elements.find((e) => e.tag === 'aside' && e.label === 'Conversation details' && !e.notJudged);
+  const dx = p.side === 'left' ? 0 : !aside ? null : p.side === 'panel' ? aside.box[0] - 720 : aside.box[0] + aside.box[2] - 1040;
+  if (dx === null) return 'no panel';
+  const [ax, ay, aw, ah] = p.area;
+  const there = KIND[p.kind](state).filter(({ box: [x, y, w, h] }) => w > 0 && h > 0 && x + w / 2 >= ax + dx && x + w / 2 <= ax + dx + aw && y + h / 2 >= ay && y + h / 2 <= ay + ah);
+  const say = (e) => `${e.box.map((v) => Math.round(v * 10) / 10).join(',')} ${e.style?.['background-color'] ?? ''}`.trim();
+  if (!want) return there.length ? `drawn at ${say(there[0])}, and there should be none` : null;
+  if (!there.length) return 'missing';
+  const box = want.box.map((v, i) => (i ? v : v + dx));
+  // Its fill may be drawn by the element itself or by one in the very same place (1.3.0's Search disc is a div).
+  const fits = (e) => {
+    const d = e.box.map((v, i) => v - box[i]);
+    // An icon by its centre, as box-cases.mjs has it: its box is its glyph box, padding and all.
+    const off = p.kind === 'icon' ? [d[0] + d[2] / 2, d[1] + d[3] / 2] : [d[0], d[1], d[0] + d[2], d[1] + d[3]];
+    return off.every((v) => Math.abs(v) <= tol + 1e-6) && (!want.fill || state.elements.some((x) => near(x.box, e.box, 0.5) && looksLike(x.style?.['background-color'], want.fill)));
+  };
+  return there.length === 1 && fits(there[0]) ? null : `${there.map(say).join(' and ')}, not ${box.join(',')}${want.fill ? ` rgb(${want.fill.join(', ')})` : ''}`;
+}
+const probesIn = (d, state) => (state.changed ? [] : inDiff(d, 'probes').filter((p) => p.states.includes(short(state))));
+
+/** Gate A's extra cases for what is built: each probe, and each thing 1.11.1 no longer draws. */
+export function builtCases(view, ours, list = DIFFERENCES) {
+  // By name and place: Settings has a Language row of its own, over the panel's.
+  const still = (g) => namedElements(ours).some(({ name, e }) => name === g.name && [0, 1].every((i) => Math.abs(e.box[i] + e.box[i + 2] / 2 - g.box[i] - g.box[i + 2] / 2) <= 12));
+  const one = (key, why) => ({ key, pass: !why, why: why || undefined });
+  return [
+    ...(view.gone || []).map((g) => one(`gone:${g.key}`, still(g) ? 'still drawn: 1.11.1 has none here' : null)),
+    ...built(list).flatMap((d) => probesIn(d, view).map((p) => one(`1.11.1:${p.name}`, probe(p, p.now, ours)))),
+  ];
+}
+/** The inventory's extra controls: a built probe that is a control, owned by the difference's item. */
+export const builtControls = (state, ours, list = DIFFERENCES) => built(list).flatMap((d) => probesIn(d, state).filter((p) => p.kind === 'control' && p.now).map((p) => ({ name: p.name, item: d.item, ours: !!ours && !probe(p, p.now, ours) })));
+
+/** What is wrong with the not-built list for one measured state. `score(view)` gives Gate A's cases for a view.
+ *  1. The app already shows 1.11.1's look: the entry is not needed as «not built» any more.
+ *  2. A probed place shows neither look: a gear in the wrong place. */
+export function waitingProblems(state, ours, score, list = DIFFERENCES) {
+  const out = [], done = built(list);
+  const failing = new Set(score(onto(state, done)).filter((c) => !c.pass).map((c) => c.key));
+  for (const d of waiting(list)) {
+    for (const p of probesIn(d, state)) {
+      const old = probe(p, p.was, ours);
+      if (!old) continue;
+      out.push(probe(p, p.now, ours) ? `${d.id}: ${p.name} is neither 1.3.0's nor 1.11.1's: ${old}` : `${d.id}: ${p.name} already looks as in 1.11.1: set built: true in scripts/lib/grok-1.11.1.mjs`);
+    }
+    // Only an entry whose cases stopped passing on the old look can be built already.
+    if (!casesOf(d, state).some((k) => failing.has(k))) continue;
+    const view = onto(state, [...done, d]);
+    const bad = new Set(score(view).filter((c) => !c.pass).map((c) => c.key));
+    const moved = casesOf(d, state).map((k) => caseMap(state).get(k)?.i).filter((i) => i !== undefined);
+    const keys = [...caseMap(view)].filter(([, e]) => moved.includes(e.i)).map(([k]) => k);
+    if (!keys.some((k) => bad.has(k)) && !(view.gone || []).some((g) => bad.has(`gone:${g.key}`))) out.push(`${d.id}: ${state.id} already looks as in 1.11.1: set built: true in scripts/lib/grok-1.11.1.mjs`);
+  }
+  return out;
+}
+
+/** The list against the captures, no app needed: every entry named, dated, true of its capture, and needed. */
+export function listProblems(states, list = DIFFERENCES) {
+  const out = [], byId = new Map(states.map((s) => [short(s), s]));
+  const ids = new Set();
+  for (const d of list) {
+    const say = (x) => out.push(`${d.id}: ${x}`);
+    if (ids.has(d.id)) say('listed twice');
+    ids.add(d.id);
+    if (typeof d.built !== 'boolean' || !d.item || !d.says || !d.shows || !d.picture || !/^\d{4}-\d\d-\d\d$/.test(d.date || '')) say('needs built, item, says, shows, picture and date');
+    let n = 0;
+    for (const part of ['edits', 'gone', 'inside', 'unplaced', 'probes']) for (const x of inDiff(d, part)) {
+      const what = x.key ?? x.name ?? `the pop-up at ${x.of}`;
+      if (!x.states?.length) say(`${what}: names no state`);
+      for (const id of x.states || []) {
+        const s = byId.get(id);
+        if (!s) { say(`${what}: no captured state ${id}`); continue; }
+        if (/GrokBot 1\.(1[1-9]|[2-9]\d)\./.test(s.version)) { say(`${what}: ${id} is captured on ${s.version} itself: remove it from the list`); continue; }
+        n++;
+        if (part === 'probes') {
+          const old = probe(x, x.was, s);
+          if (old) say(`${x.name}: 1.3.0 is not as listed in ${id}: ${old}`);
+          if (!probe(x, x.now, s)) say(`${x.name}: ${id} already has 1.11.1's look: no difference, remove it`);
+        } else if (part === 'edits' || part === 'gone') {
+          const e = caseMap(s).get(x.key);
+          if (!e || (s.changed && !s.changed.includes(x.key))) { say(`${x.key}: not a case in ${id}`); continue; }
+          // Other widths keep the height and the size of all but the panel's own width.
+          const same = s.viewport[0] === 1040 ? [0, 1, 2, 3] : [1, 3];
+          if (x.was && same.some((i) => Math.abs(e.box[i] - x.was[i]) > 1)) say(`${x.key}: 1.3.0 says ${e.box} in ${id}, not ${x.was}`);
+          if (x.fill && looksLike(e.style['background-color'], x.fill)) say(`${x.key}: ${id} already has that colour: no difference, remove it`);
+        } else if (!popup(s.elements, x.of).length) say(`${what}: not in ${id}`);
+      }
+      // No difference beyond Gate A's tolerance is no entry; and no state that scores the case may be left out.
+      if (part === 'edits' && !x.fill && !x.text && near([x.now[0], x.now[1], x.now[0] + x.now[2], x.now[1] + x.now[3]], [x.was[0], x.was[1], x.was[0] + x.was[2], x.was[1] + x.was[3]])) say(`${x.key}: now is within 1 of was: no difference, remove it`);
+    }
+    if (!n) say('changes no case in any state');
+    const named = new Map();
+    for (const part of ['edits', 'gone']) for (const x of inDiff(d, part)) if (x.was) named.set(x.key, new Set([...(named.get(x.key) || []), ...x.states]));
+    for (const [key, has] of named) for (const [id, s] of byId) if (!has.has(id) && caseMap(s).has(key) && (!s.changed || s.changed.includes(key))) say(`${key}: ${id} scores it too and is not listed`);
+  }
+  return out;
 }

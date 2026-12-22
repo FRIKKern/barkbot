@@ -168,6 +168,10 @@ export function boxElements(state, { oracle = false } = {}) {
   return out;
 }
 
+const unrecorded = (theirs, { e: { box: [x, y, w, h] } }) => { const z = theirs.zone; return !!z && x >= z[0] && y >= z[1] && x + w <= z[0] + z[2] && y + h <= z[1] + z[3]; };
+/** Our painted boxes in a state's unrecorded zone, for the report. */
+export const inZone = (theirs, ours) => (theirs.zone ? boxElements(ours).filter((o) => unrecorded(theirs, o)) : []);
+
 const iou = (a, b) => {
   const x = Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]));
   const y = Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]));
@@ -221,6 +225,7 @@ export function boxCases(theirs, ours, tol = 1) {
     }
     return [d[0], d[1], d[0] + d[2], d[1] + d[3]].some((x) => Math.abs(x) > tol) ? { key, pass: false, why: `box off by ${d.join(',')}` } : { key, pass: true };
   });
-  for (const [b, o] of mine.entries()) if (!used.has(b)) cases.push({ key: `box:extra › ${o.e.role || o.e.tag}@${o.e.box.map(Math.round).join(',')}`, pass: false, why: 'extra: the oracle draws no box here' });
+  // Where 1.11.1's look is not recorded (decision 0014's list, `zone`), a box of ours is no extra: Gate A counts and names it.
+  for (const [b, o] of mine.entries()) if (!used.has(b) && !unrecorded(theirs, o)) cases.push({ key: `box:extra › ${o.e.role || o.e.tag}@${o.e.box.map(Math.round).join(',')}`, pass: false, why: 'extra: the oracle draws no box here' });
   return cases;
 }
