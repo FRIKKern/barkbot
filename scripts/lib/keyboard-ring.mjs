@@ -1,6 +1,6 @@
 // Where the keyboard is, shown: what Tab reaches draws a solid 2 px ring in one blue (base.css --focus; Grok Bot
 // 1.11.1's rgb(24, 132, 252), read pixel by pixel 22 December 2026), whole on all four sides, at 3:1 or more on the
-// ground it lies on with the control's own dimming counted. 1 outside pills and round buttons, on the edge of a rail
+// ground on each side of it with the control's own dimming counted; a picture beside it counts as 1:1. 1 outside pills and round buttons, on the edge of a rail
 // tile; the panel's edge is a blue line. In the window (Dark, Light, forced colours), Voice with its Speed slider and
 // its muted Play buttons, Connect apps, Settings, the waiting pictures, the picture viewer and a picture zoomed in it;
 // the text reader is ring-reader.mjs's. Control: a press with the mouse draws none.
@@ -49,25 +49,48 @@ export function keyboard({ ev, page, wait }) {
       return o.position !== 'static' && !x.contains(t) && x !== t && !/^(rgba\(.*, 0\)|transparent)$/.test(o.backgroundColor) && x.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && edges.some(([a, c]) => a > b.left && a < b.right && c > b.top && c < b.bottom);
     });
     if (over) cut = { box: over.className, by: 'laid over it' };
-    // What the ring lies on: the control itself when it is drawn inside, else what the control stands on.
+    // What lies on each side of the ring, read point by point from the top down to the first solid ground: 0.75 out from it
+    // and 0.75 in, at the middle of each side and where its corners begin. A picture, a film or a drawing there may be any
+    // colour, the ring's own too: it counts as 1:1. A solid shadow round the control (a rim) is ground.
     const nums = (v) => { const [a, b, c, d = 1] = (v.match(/[\d.]+/g) ?? []).map(Number); return [a, b, c, d]; };
-    const layers = [];
-    for (let p = offset < 0 ? t : t.parentElement; p; p = p.parentElement) {
-      const c = nums(getComputedStyle(p).backgroundColor);
-      if (c[3] > 0) layers.push(c);
-      if (c[3] === 1) break;
-    }
-    const ground = layers.reduceRight((under, [a, b, c, d]) => [a, b, c].map((v, i) => v * d + under[i] * (1 - d)), [255, 255, 255]);
     const lum = (v) => v.map((c) => { const x = c / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }).reduce((n, c, i) => n + c * [0.2126, 0.7152, 0.0722][i], 0);
+    const rim = cs.boxShadow.split(/, (?=rgb)/).map((l) => /^(rgb\([^)]*\)) 0px 0px 0px ([\d.]+)px$/.exec(l)).find((m) => m && +m[2] >= out + 1);
+    const under = (x, y) => {
+      if (rim && (x < r.left || x > r.right || y < r.top || y > r.bottom || offset > 0)) return nums(rim[1]);
+      const layers = [];
+      for (const p of document.elementsFromPoint(x, y)) {
+        const ps = getComputedStyle(p);
+        if (p.matches('img, video, canvas, picture, iframe') || /url\(/.test(ps.backgroundImage)) return 'a picture';
+        const c = nums(ps.backgroundColor);
+        if (c[3] > 0) layers.push(c);
+        if (c[3] === 1) break;
+      }
+      return layers.length ? layers.reduceRight((below, [a, b, c, d]) => [a, b, c].map((v, i) => v * d + below[i] * (1 - d)), [255, 255, 255]) : null;
+    };
+    const round = Math.min(parseFloat(cs.borderTopLeftRadius) || 0, r.width / 2, r.height / 2), points = [];
+    for (const d of [out + 0.75, offset - 0.75]) {
+      const xs = [r.left + round, r.left + r.width / 2, r.right - round], ys = [r.top + round, r.top + r.height / 2, r.bottom - round];
+      for (const x of xs) points.push([x, r.top - d], [x, r.bottom + d]);
+      for (const y of ys) points.push([r.left - d, y], [r.right + d, y]);
+    }
     // The ring as drawn: dimmed with the control, and with whatever holds it.
     let shown = 1;
     for (let p = t; p; p = p.parentElement) shown *= +getComputedStyle(p).opacity;
-    const drawn = nums(cs.outlineColor).slice(0, 3).map((v, i) => v * shown + ground[i] * (1 - shown));
-    const [hi, lo] = [lum(drawn), lum(ground)].sort((a, b) => b - a);
+    let reads = Infinity, lies = null;
+    for (const [x, y] of points) {
+      const g = x < 0 || y < 0 || x >= innerWidth || y >= innerHeight ? null : under(x, y);
+      if (!g) continue;
+      const [hi, lo] = g === 'a picture' ? [0, 0] : [lum(nums(cs.outlineColor).slice(0, 3).map((v, i) => v * shown + g[i] * (1 - shown))), lum(g.slice(0, 3))].sort((a, b) => b - a);
+      const ratio = (hi + 0.05) / (lo + 0.05);
+      if (ratio < reads) { reads = ratio; lies = g === 'a picture' ? g : `rgb(${g.slice(0, 3).map(Math.round).join(', ')})`; }
+    }
     // Any other outline drawn at the same time: a second ring.
     const also = [...document.querySelectorAll('*')].filter((x) => { if (x === t) return false; const o = getComputedStyle(x); return o.outlineStyle !== 'none' && parseFloat(o.outlineWidth) > 0 && x.checkVisibility({ opacityProperty: true, visibilityProperty: true }); }).map((x) => `${x.tagName.toLowerCase()} ${x.className}`);
-    return { again, also, name: (e.getAttribute('aria-label') || e.textContent.trim()).slice(0, 40), cls: e.className, field: e.matches('input:not([type=range]), textarea, [contenteditable]'), edge: e.matches('[role=separator]') ? getComputedStyle(e, '::after').backgroundColor : null,
-      ring: `${cs.outlineStyle} ${cs.outlineWidth} ${cs.outlineColor}`, offset, cut, on: t.className, shadow: cs.boxShadow, reads: Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100 };
+    return { again, also, name: (e.getAttribute('aria-label') || e.textContent.trim()).slice(0, 40), cls: e.className, field: e.matches('input:not([type=range]), textarea, [contenteditable]'), tag: e.tagName, lies,
+      // Two controls show lines: the panel's edge, and the conversation at its column's sides.
+      edge: e.matches('[role=separator]') ? getComputedStyle(e, '::after').backgroundColor : e.matches('.transcript') ? [getComputedStyle(e.parentElement, '::after')].map((l) => (l.content === 'none' ? 'no lines' : l.borderLeftWidth === '2px' && l.borderRightWidth === '2px' ? l.borderLeftColor : `${l.borderLeftWidth} ${l.borderRightWidth}`))[0] : null,
+      adjust: e.matches('[role=separator]') ? getComputedStyle(e, '::after').forcedColorAdjust : null,
+      ring: `${cs.outlineStyle} ${cs.outlineWidth} ${cs.outlineColor}`, offset, cut, on: t.className, shadow: cs.boxShadow, reads: Number.isFinite(reads) ? Math.round(reads * 100) / 100 : 0 };
   });
   const walk = async (most = 60) => { const all = []; await ev(() => { window.__stops = new Set(); }); for (let i = 0; i < most; i++) { await tab(); await settled(); const s = await stop(); if (!s || s.again) break; all.push(s); } return all; };
   // What a key could reach in the window and the last walk did not: a walk cut short, or a control Tab passes by.
@@ -132,10 +155,9 @@ async function drive({ check, precondition, ev, open, base, click, wait, until, 
   check('in Light every control draws one whole solid 2 px ring in Light\'s blue, at 3:1 or more on the ground it lies on', light.length >= 15 && !wrong(light, LIGHT_BLUE).length, { stops: light.length, wrong: wrong(light, LIGHT_BLUE) });
   await scene();
   await media(true);
-  const forced = await walk();
-  await media(false);
-  const bare = forced.filter((s) => !s.field && s.edge === null && (!s.ring.startsWith('solid 2px') || s.cut));
-  check('in forced colours every control keeps a solid 2 px ring', forced.length >= 15 && !bare.length, { stops: forced.length, bare });
+  const forced = await walk(), page0 = await ev(() => getComputedStyle(document.body).backgroundColor);
+  const bare = forced.filter((s) => !s.field && (s.edge !== null ? s.edge === page0 || !/^rgb/.test(s.edge) || (s.adjust !== null && s.adjust !== 'none') : !s.ring.startsWith('solid 2px') || s.cut));
+  check('in forced colours every control keeps a solid 2 px ring, and the panel edge its line', forced.length >= 15 && forced.some((s) => s.adjust !== null) && !bare.length, { stops: forced.length, page: page0, bare });
 
   // The surfaces that scroll, or lie against an edge that cuts. Voice first: Home goes to its first row, at the
   // grid's top; Tab goes on through the Play buttons, Shift+Tab back to the Speed slider over the grid.
@@ -145,6 +167,10 @@ async function drive({ check, precondition, ev, open, base, click, wait, until, 
     await until(() => ev(() => !!document.activeElement?.matches('.voice-card')), 5000, 'Voice with its picked card focused').catch(() => {});
     await press('Home', 36); await settled();
   };
+  await openVoice(); // still in forced colours: a picked card's ring is 4 wide
+  const picked = await stop();
+  await media(false);
+  check('in forced colours the picked voice card in the first row keeps its ring whole', picked?.cls === 'voice-card' && picked.ring.startsWith('solid 4px') && picked.cut === null, picked);
   await openVoice();
   const first = await stop(), top = await ev(() => document.querySelector('.voice-card') === document.activeElement && document.querySelector('.voice-grid').scrollTop === 0);
   check('Voice: the ring on a card in the first row is whole', top && first?.cls === 'voice-card' && !wrong([first], BLUE).length, { top, first });
@@ -162,11 +188,33 @@ async function drive({ check, precondition, ev, open, base, click, wait, until, 
     const muted = await stop(), off = await ev(() => document.activeElement?.getAttribute('aria-disabled') === 'true');
     check('Voice where the browser cannot speak: a dimmed Play button does not dim its ring', off && muted?.cls === 'play' && !wrong([muted], BLUE).length, { off, muted });
   } finally { await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier }); }
+  // Every picture on the page in the ring's own blue, at its own size.
+  const blue = () => ev(async (colour) => {
+    for (const i of [...document.querySelectorAll('img')].filter((x) => x.naturalWidth)) { const c = Object.assign(document.createElement('canvas'), { width: i.naturalWidth, height: i.naturalHeight }), g = c.getContext('2d'); g.fillStyle = colour; g.fillRect(0, 0, c.width, c.height); i.src = c.toDataURL(); await i.decode(); }
+    return document.querySelectorAll('img').length;
+  }, BLUE);
+  // The conversation moved up, by a transform so nothing scrolls it back, until sent pictures lie under Share and the pill.
+  await scene();
+  const blues = await blue();
+  await ev(() => { const c = document.querySelector('.transcript .column'); c.style.transform = `translateY(${4 - document.querySelector('.tile').getBoundingClientRect().top}px)`; });
+  await settled();
+  const over = (await walk(6)).filter((s) => ['share', 'bot-pill'].includes(s.cls));
+  const under = await ev(() => ['.share', '.bot-pill'].map((q) => { const b = document.querySelector(q).getBoundingClientRect(); return [b.left - 2, b.right + 2].some((x) => document.elementsFromPoint(x, b.top + b.height / 2).some((e) => e.matches('img'))); }));
+  check('a picture in the ring\'s own blue scrolled in under Share and the name pill: each ring stands clear of it', blues >= 3 && under.every(Boolean) && over.length === 2 && !wrong(over, BLUE).length, { blues, under, over });
   for (const [name, id, has] of [['Connect apps', 'oracle-connect-apps', 'ca-plugins'], ['Settings', 'oracle-settings', 'set-tab'], ['the waiting pictures', 'oracle-pictures-waiting', 'attach-pic-remove'], ['the picture viewer', 'oracle-picture-viewer', 'viewer-thumb']]) {
-    await open(`${base}/gate/${id}`); await windowFocus(true); await settled();
+    await open(`${base}/gate/${id}`); await windowFocus(true); await blue(); await settled();
     const all = await walk(), reached = all.some((s) => s.cls.split(' ').includes(has));
-    check(`${name}: every control Tab reaches draws one whole blue ring`, reached && !wrong(all, BLUE).length, { stops: all.length, reached: reached || [...new Set(all.map((s) => s.cls))], wrong: wrong(all, BLUE) });
+    check(`${name}, its pictures in the ring's blue: every control Tab reaches draws one whole ring, clear of them`, reached && !wrong(all, BLUE).length, { stops: all.length, reached: reached || [...new Set(all.map((s) => s.cls))], wrong: wrong(all, BLUE) });
   }
+  // The picture itself is a control when it is larger than its stage (Viewer.tsx zoomable); the scene's is small, so it is
+  // made one here, as large as its stage lets it be.
+  const full = await ev(() => {
+    const i = document.querySelector('.viewer-stage img'); if (!i) return false;
+    i.setAttribute('role', 'button'); i.tabIndex = 0; i.style.width = '100%'; i.style.height = '100%'; return true;
+  });
+  const fitted = await (async () => { await ev(() => document.activeElement?.blur()); for (let i = 0; i < 30; i++) { await tab(); await settled(); const s = await stop(); if (s?.tag === 'IMG') return s; } return null; })();
+  check('the picture viewer: a blue picture that fills the stage has its ring whole, clear of the picture', full && !!fitted && !wrong([fitted], BLUE).length, fitted);
+  await ev(() => { const i = document.querySelector('.viewer-stage img'); i.removeAttribute('role'); i.removeAttribute('tabindex'); i.style.width = ''; i.style.height = ''; });
   // Still in the viewer: + makes the picture larger than its stage, which then scrolls and is in Tab's way itself.
   for (let i = 0; i < 6; i++) await press('+', 187);
   await settled();

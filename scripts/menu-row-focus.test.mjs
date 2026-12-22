@@ -77,9 +77,8 @@ test('one rule rings every menu and list row, in --focus', () => {
 
 for (const cls of ['ca-template', 'menu-item', 'option']) {
   test(`.${cls} keeps its ring inside the row, and no rule outranks the shared one`, () => {
-    const own = rules.filter((r) => r.selectors.includes(`.${cls}:focus-visible`));
-    const offset = own.map((r) => /outline-offset\s*:\s*(-?[\d.]+)px/.exec(r.body)?.[1]).filter(Boolean).at(-1);
-    assert.ok(Number(offset) <= -2, `.${cls}:focus-visible draws its ring ${offset} px out: the menu's padding cuts it`);
+    const inside = rules.filter((r) => /--ring-at:\s*-2px/.test(r.body) && r.raw.includes(`.${cls}`));
+    assert.equal(inside.length, 1, `.${cls} is not in base.css's list of rings drawn inside: the menu's padding cuts it`);
     const wins = (s) => { const a = specificity(s), b = specificity(ring.raw), i = a.findIndex((n, k) => n !== b[k]); return i < 0 || a[i] > b[i]; };
     const above = rules.filter((r) => r !== ring && outlineOf(r.body) && r.selectors.some((s) => s.includes(`.${cls}`) && s.includes(':focus') && (/!important/.test(r.body) || wins(s))));
     assert.deepEqual(above.map((r) => `${r.file}: ${r.raw}`), []);

@@ -417,6 +417,7 @@ import { askMissing } from './lib/ask-missing.mjs';
 import { askHeader } from './lib/ask-header.mjs';
 import { askMarks } from './lib/ask-marks.mjs';
 import { askPlan } from './lib/ask-plan.mjs';
+import { ringPlan } from './lib/ring-plan.mjs';
 import { askDetail } from './lib/ask-detail.mjs';
 import { askDiff } from './lib/ask-diff.mjs';
 import { askAnsweredCard } from './lib/ask-answered-card.mjs';
@@ -2329,6 +2330,7 @@ else {
   if (k.deny) { await click(...k.deny); await until(() => stub.answers.length > 1, 5000, 'the answer to reach the stand-in').catch(() => {}); }
   check('Deny: answers the new ask with deny', /asks to run a command/.test(k.what ?? '') && stub.answers.length === 2 && stub.answers[1].request_id === 'ask-2' && stub.answers[1].decision === 'deny', { k, answers: stub.answers });
   if (want('ask-plan')) await askPlan({ check, ev, until, asks, say, card });
+  if (want('ring-plan')) await ringPlan({ check, ev, until, wait, asks, card, page });
   if (want('ask-diff')) await askDiff({ check, ev, until, asks, say, card });
   if (want('ask-detail')) await askDetail({ check, until, asks, say, card });
   if (want('ask-answered-card')) await askAnsweredCard({ check, precondition, ev, until, wait, click, stub, asks, say, card });
