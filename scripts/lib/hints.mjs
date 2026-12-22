@@ -190,15 +190,16 @@ export async function hints({ check, precondition, ev, open, base, wait, until, 
     check('A press while the hint shows takes it away, and it stays away until the pointer has left and come again', during.had === stays[MIC].words && during.gone !== null && during.now === null && back === stays[MIC].words, { during, back });
 
     // The window losing the focus, as the away card's rules do it: a stand-in, since a headless Chrome keeps the focus
-    // (document.hasFocus() stays true) also with focus emulation off.
+    // (document.hasFocus() stays true) also with focus emulation off. What the page then says is noted, and asked for.
     const focus = (on) => ev((on) => {
       if (on) delete document.hasFocus; else document.hasFocus = () => false;
       window.dispatchEvent(new Event(on ? 'focus' : 'blur'));
+      if (!on && window.__hint) window.__hint.focus = document.hasFocus();
     }, on);
     const blurred = await early(mic, () => focus(false), () => focus(true), 'blur');
-    check('A window left before the hint is due gets none', inTime(blurred, 'blur') && blurred.shown === null, blurred);
+    check('A window left before the hint is due gets none', blurred.focus === false && inTime(blurred, 'blur') && blurred.shown === null, blurred);
     const left = await late(() => focus(false), () => focus(true)), home = await again(MIC, mic);
-    check('A window left while a hint shows loses it; back in it, the pointer brings it up when it has left and come again', left.had === stays[MIC].words && left.blur !== null && left.gone !== null && left.now === null && home === stays[MIC].words, { left, home });
+    check('A window left while a hint shows loses it; back in it, the pointer brings it up when it has left and come again', left.had === stays[MIC].words && left.focus === false && left.blur !== null && left.gone !== null && left.now === null && home === stays[MIC].words, { left, home });
 
     // A bot's preview card, and its press.
     const TILE = await ev(() => document.querySelectorAll('.rail-tile')[1].getAttribute('aria-label')), tile = await middle(TILE);
