@@ -643,7 +643,6 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
     if (out === 'old') return besideOthers(MAYBE_SENT)
     at.id = out.id
     if (out.items.length && !apart) draftKept.moving(chat.botId)
-    if (sessionId) outbox.aim(out, sessionId)
     const told = {why: ''}
     const why = outbox.doubted(out, await sendIt(out, held, told), EARLIER)
     if (why === null) {
@@ -659,7 +658,7 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
   }
   // One try, when no other tab is at the same message.
   const goes = (out: outbox.Out, outgoing: Outgoing[], failed: (why: string) => void | false) =>
-    outbox.turn(out, () => convo.send(out.text, outgoing, failed, out, () => outbox.save(out)), OTHER_TAB)
+    outbox.turn(out, sessionId!, () => convo.send(out.text, outgoing, failed, out, () => outbox.save(out)), OTHER_TAB)
   const sendIt = async (out: outbox.Out, held: Held, told: {why: string}): Promise<string | null> => {
     if (!chat.host) return NO_COMPUTER
     const {pictures, files} = held
@@ -731,7 +730,6 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
     if (waiting && convo.ready && !gaveUp.current && next.current === waiting) {
       unwait()
       let failed: string | null = null
-      if (sessionId) outbox.aim(waiting.out, sessionId)
       void goes(waiting.out, waiting.outgoing, (why) => void (failed = waiting.told.why = why)).then((why) => {
         const held = pendingPick.current !== null
         // A failed send while a pick is held: the words come back with the reason, as a refusal.
@@ -746,17 +744,8 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
   useEffect(() => {
     // After the box is drawn with what this browser had kept: it is looked in to be emptied.
     const t = setTimeout(() => {
-      const box = openBox.current?.box, id = holdsId.current
-      // Several in one box (chat/draft-kept.ts): those that went leave it, the rest stays.
-      const cut = draftKept.without(chat.botId, id, (o) => outbox.sure(o, convo.bubbles), besideOthers)
-      if (cut && box?.take(id)) {
-        for (const o of cut.gone) took(o.id)
-        holds(outbox.EMPTY)
-        if (cut.rest.id) box.put(cut.rest, cut.rest.line ?? '', 0)
-        return
-      }
-      const out = outbox.find(id)?.out
-      if (!out || out.state !== 'box' || !outbox.sure(out, convo.bubbles) || !openBox.current?.box.take(out.id)) return
+      const out = outbox.find(holdsId.current)?.out
+      if (!out || out.state !== 'box' || !outbox.sure(out, convo.bubbles, sessionId) || !openBox.current?.box.take(out.id)) return
       took(out.id)
       outbox.drop(out)
       holds(outbox.EMPTY)

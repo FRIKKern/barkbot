@@ -176,8 +176,8 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
   const message = useRef<{id: string; words: string; ids: string} | null>(null)
   if (message.current?.words !== words || message.current.ids !== ids) {
     message.current = {id: empty ? '' : ((message.current ? coming.current : start?.id) ?? newId()), words, ids}
-    coming.current = null
   }
+  coming.current = null // it was for what is drawn now, also when that is what stood there before
   const id = message.current.id
   // The message a send's line is about. The line is shown as it is only while the box holds just that; else `beside` of
   // it. Another line (a file refused) is about none.

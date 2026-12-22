@@ -16,8 +16,8 @@ async function home(t, {session = 's-1', startChat = async () => ({sessionId: 's
   const nothing = async () => null;
   const p = await pages(t, {
     useConversation: () => ({...convo}), startChat, besideOthers: (x) => x, plainLine: (x) => x, renamer: settled, voiceSaver: settled, computerOnline: () => new Promise(() => {}),
-    createFileRoute: () => () => ({}), useRouter: () => ({}), useNavigate: () => () => {}, placeholderFor: () => '', refusalReason: (e) => e.message,
-    draftKept: {load: nothing, placed: () => {}, hold: nothing, moving: () => {}, again: () => {}, without: () => null},
+    createFileRoute: () => () => ({}), useRouter: () => ({}), useNavigate: () => () => {}, placeholderFor: () => '', MAY_HAVE_GONE: 'look first.', refusalReason: (e) => e.message,
+    draftKept: {load: nothing, placed: () => {}, hold: nothing, moving: () => {}, again: () => {}},
   });
   const page = await p.mount('routes/index.tsx');
   const none = () => {};
@@ -30,7 +30,7 @@ async function home(t, {session = 's-1', startChat = async () => ({sessionId: 's
   return {
     sends, returned, picked, see, asks: p.asks,
     /** Enter in the box: what it answers, once it has. */
-    enter: async (text, pictures = []) => { const got = {}; void v.part('Composer').onSend(text, pictures, [], {id: `id-${++n}`, here: () => true}).then((why) => (got.why = why)); await see(); return got; },
+    enter: async (text, pictures = [], id = `id-${++n}`) => { const got = {}; void v.part('Composer').onSend(text, pictures, [], {id, here: () => true}).then((why) => (got.why = why)); await see(); return got; },
     shut: () => !!v.part('Composer').disabled, box: () => v.part('Composer'), page: () => v,
     pick: async (id) => { v.part('Shell').onPickBot(id); return see(); },
     pass: async (ms) => { t.mock.timers.tick(ms); return see(); },
@@ -232,4 +232,51 @@ for (const [name, first] of [
   first();
   e.read({id: 'r', draft: 'kept'});
   assert.deepEqual([e.focused(), e.holds()[0]], [false, 'kept']);
+});
+
+/** What another tab has noted of its try of a message, its outcome unknown. */
+const otherTab = (id, text, more = {}) => window.localStorage.setItem(`barkbot.out.ada.${id}`, JSON.stringify({id, key: id, botId: 'ada', text, items: [], since: 0, at: 1, page: 'another', state: 'box', tries: 1, went: Date.now() - 1000, look: true, parts: {refs: [], images: [], imageNames: [], files: []}, session: 's-1', ...more}));
+for (const [name, open, more] of [['a new bot, whose tabs have a conversation each', {session: null}, {session: 's-0', look: undefined}], ['a bot whose stream is coming back', {}, {}]]) {
+  test(`${name}: a message another tab tried meanwhile, its outcome unknown, does not go when the stream opens; the next Enter sends it`, async (t) => {
+    const h = await home(t, open);
+    const got = await h.enter('deploy', [], `same-${name}`);
+    otherTab(`same-${name}`, 'deploy', more);
+    await h.see({ready: true});
+    assert.equal(h.sends.length, 0);
+    assert.match(got.why ?? '', /another tab.*look first/);
+    await h.enter('deploy', [], `same-${name}`);
+    assert.equal(h.sends.length, 1);
+  });
+}
+test('Enter for a message another tab has just tried, its outcome unknown: the words come back and say to look first', async (t) => {
+  const h = await home(t);
+  await h.see({ready: true});
+  otherTab('just', 'deploy');
+  const got = await h.enter('deploy', [], 'just');
+  assert.equal(h.sends.length, 0);
+  assert.match(got.why ?? '', /look first/);
+});
+test('a message whose earlier try has an unknown outcome and that does not go this time: the line says both', async (t) => {
+  const h = await home(t);
+  await h.see({stopped: true});
+  otherTab('stopped', 'deploy', {look: undefined});
+  assert.match((await h.enter('deploy', [], 'stopped')).why ?? '', /stopped listening.*look first/);
+});
+
+test('a message that comes back before the box is drawn again, and is then changed: the page is told of the change, as another message', async (t) => {
+  let n = 0;
+  const p = await pages(t, {newId: () => `n${++n}`, sentList: () => []});
+  const box = await p.mount('components/Composer.tsx');
+  const holds = [], el = Object.assign(new EventTarget(), {innerText: '', children: [], replaceChildren() {}, prepend() {}, focus() {}});
+  document.createElement = () => ({append() {}});
+  let v = box.draw({placeholder: '', onSend: async () => 'Not sent.', onHolds: (h) => holds.push(h), beside: (l) => `beside: ${l}`, start: {id: 'the-message', pictures: [{id: 'p', name: 'image.png', data: 'x', src: 'data:,'}]}, historyKey: 'ada'});
+  const prompt = () => v.all.find((x) => x.props?.className === 'prompt').props;
+  prompt().ref.current = el;
+  prompt().onKeyDown({key: 'Enter', nativeEvent: {}, preventDefault() {}, currentTarget: el});
+  await p.soon(); v = box.draw(); v = box.draw();
+  assert.equal(holds.at(-1)?.id, 'the-message');
+  el.innerText = 'and more';
+  prompt().onInput({currentTarget: el});
+  v = box.draw(); v = box.draw();
+  assert.deepEqual([holds.at(-1).text, holds.at(-1).pictures.length, holds.at(-1).id === 'the-message', holds.at(-1).line], ['and more', 1, false, 'beside: Not sent.']);
 });

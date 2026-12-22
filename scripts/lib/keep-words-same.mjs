@@ -26,7 +26,6 @@
 //     tile says Draft no more.
 //  p. one message in two tabs, Enter in both, and the first ends with an unknown outcome: the second does not go by
 //     itself; both boxes have the words, and say to look first.
-//  q. a message whose answer is lost, words typed after it, a reload, and its row is there: only the typed words are left.
 import { hands } from './keep-words.mjs';
 
 const DOT = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
@@ -256,20 +255,6 @@ export async function keepWordsSame(rule) {
       check('one message in two tabs, sent from both at once, the first with an unknown outcome: it goes once, and both boxes have the words and say to look first', seen.prompt === 'one try is enough' && stub.sent.length === sP + 1 && [mine, theirs].every((s) => s.prompt === 'one try is enough' && LOOK.test(s.line ?? '') && !SAFE.test(s.line ?? '')), { sent: stub.sent.slice(sP), mine: [mine.prompt, mine.line], theirs: [theirs.prompt, theirs.line] });
     });
     await clear();
-
-    // q.
-    await go(first);
-    stub.holdDrop = true;
-    await write('this one is there');
-    const awayQ = await send();
-    await write('typed after it'); await wait(400);
-    rows(row(8, 'this one is there'));
-    await reloadNow(first);
-    drop();
-    const left = await settle((s) => s.prompt === 'typed after it'); await wait(500);
-    const still = await state();
-    check('a message whose answer was lost, words typed after it, and a reload: its row stands in the conversation, so only the typed words are left in the box, with no line', awayQ && left.said.includes('this one is there') && still.prompt === 'typed after it' && !still.line, still);
-    await clear(); rows();
 
     // k.
     await go(first);

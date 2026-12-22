@@ -48,10 +48,12 @@ const page = async (open = false) => {
   p.start = async (session = S, box) => { const found = await draft.load(ADA, session, box, LINES, () => true); draft.placed(ADA, LINES); await tick(); return (p.holds = found ?? outbox.EMPTY); };
   p.type = async (d) => { const h = { ...held(''), id: outbox.newId(), ...d }; const kept = draft.hold(ADA, h, LINES); outbox.changed(ADA, h.id, kept); await kept; await tick(); return h; };
   /** Enter: the message goes and the box is empty. */
-  p.send = async (h, went = true, session = S) => { const o = outbox.enter(ADA, h, 0); draft.moving(ADA); outbox.aim(o, session); if (went) { o.parts ??= { refs: [], images: [], imageNames: [], files: [] }; o.went ??= Date.now(); notes.note(o.id, session, o.text, o.parts.refs); outbox.save(o); } const kept = draft.hold(ADA, outbox.EMPTY, LINES); outbox.changed(ADA, '', kept); await kept; await tick(); return o; };
+  p.send = async (h, went = true, session = S) => { const o = outbox.enter(ADA, h, 0); draft.moving(ADA); o.session = session; if (went) { o.parts ??= { refs: [], images: [], imageNames: [], files: [] }; o.went ??= Date.now(); notes.note(o.id, session, o.text, o.parts.refs); outbox.save(o); } const kept = draft.hold(ADA, outbox.EMPTY, LINES); outbox.changed(ADA, '', kept); await kept; await tick(); return o; };
   p.back = async (o, h, line) => { outbox.box(o, line); await draft.hold(ADA, { ...h, id: o.id, line }, LINES); await tick(); };
   return p;
 };
+/** A message's turn, as the page asks for it. */
+const go = (p, o, session, f) => p.turn(o, session, f, LOOK);
 const tick = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
 const fresh = () => { store.all.clear(); store.fails = false; store.stuck = false; store.held = null; locks.clear(); queues.clear(); for (const k of Object.keys(localStorage)) delete localStorage[k]; };
 const ADA = 'ada', S = 'session', SAFE = 'It may have been sent, but again is safe.', LOOK = 'It may have been sent: look first.', MAYBE = LOOK;
@@ -132,14 +134,15 @@ test('its rows say it went only when they cannot be another\'s', async () => {
   const at = () => new Date().toISOString(), row = (seq, more = {}) => ({ role: 'user', text: ' ok ', seq, at: at(), ...more });
   const first = await a.send(await a.type(held('ok'))); a.took(first.id); a.drop(first);
   const o = await a.send(await a.type(held('ok')));
-  assert.equal(a.sure(o, [row(2)]), false, 'the row may be the first one\'s');
-  assert.equal(a.sure(o, [row(2), row(3)]), true);
-  for (const bad of [{ role: 'assistant' }, { text: 'okay' }, { seq: undefined }, { images: ['x'] }, { at: '2026-01-01T00:00:00Z' }]) assert.equal(a.sure(o, [row(2), row(3, bad)]), false, JSON.stringify(bad));
+  assert.equal(a.sure(o, [row(2)], S), false, 'the row may be the first one\'s');
+  assert.equal(a.sure(o, [row(2), row(3)], S), true);
+  for (const other of ['another', null]) assert.equal(a.sure(o, [row(2), row(3)], other), false, 'the rows are of another conversation');
+  for (const bad of [{ role: 'assistant' }, { text: 'okay' }, { seq: undefined }, { images: ['x'] }, { at: '2026-01-01T00:00:00Z' }]) assert.equal(a.sure(o, [row(2), row(3, bad)], S), false, JSON.stringify(bad));
   // Pictures go by Barkpark's own ids.
   const p = a.enter(ADA, { ...held('', [pic('b')]), id: a.newId() }, 0);
   Object.assign(p, { session: S, went: Date.now(), parts: { refs: ['B'] } });
-  assert.equal(a.sure(p, [row(4, { text: '', images: ['A'] })]), false);
-  assert.equal(a.sure(p, [row(4, { text: '', images: ['B'] })]), true);
+  assert.equal(a.sure(p, [row(4, { text: '', images: ['A'] })], S), false);
+  assert.equal(a.sure(p, [row(4, { text: '', images: ['B'] })], S), true);
 });
 
 test('Enter on one message in two tabs: the second waits for the first, and does not go when that did', async () => {
@@ -151,8 +154,8 @@ test('Enter on one message in two tabs: the second waits for the first, and does
   assert.equal(box.id, o.id);
   const one = a.enter(ADA, { ...h, id: o.id }, 0), two = b.enter(ADA, box, 0);
   let ran = 0;
-  const go = (p, m) => p.turn(m, async () => { ran++; await tick(); p.took(m.id); return null; }, LOOK);
-  assert.deepEqual(await Promise.all([go(a, one), go(b, two)]), [null, null]);
+  const once = (p, m) => go(p, m, S, async () => { ran++; await tick(); p.took(m.id); return null; });
+  assert.deepEqual(await Promise.all([once(a, one), once(b, two)]), [null, null]);
   assert.equal(ran, 1);
   assert.equal(b.enter(ADA, box, 0), 'taken', 'nor later');
   // What the browser tells the other tab, both ways.
@@ -167,8 +170,8 @@ test('the second tab goes on with the key and the stored files the first tab\'s 
   const h = await a.type(held('look', [pic('p')])), o = await a.send(h, false);
   await a.back(o, h, 'not sent');
   const b = await page(true), box = await b.start(), one = a.enter(ADA, { ...h, id: o.id }, 0), two = b.enter(ADA, box, 0);
-  const first = a.turn(one, async () => { Object.assign(one, { key: 'next', parts: { refs: ['P'] } }, LOOK); a.save(one); return 'failed'; });
-  await b.turn(two, async () => { assert.deepEqual([two.key, two.parts], ['next', { refs: ['P'] }]); return null; }, LOOK);
+  const first = go(a, one, S, async () => { Object.assign(one, { key: 'next', parts: { refs: ['P'] } }); a.save(one); return 'failed'; });
+  await go(b, two, S, async () => { assert.deepEqual([two.key, two.parts], ['next', { refs: ['P'] }]); return null; });
   assert.equal(await first, 'failed');
 });
 
@@ -421,7 +424,7 @@ test('a picture only another conversation has does not go to this one: the line 
   const P = { id: 'mine', name: 'cat.png', data: '', ref: 'P1', of: S };
   fresh();
   const a = await page(); await a.start();
-  const o = a.enter(ADA, { ...held('what is it', [P]), id: a.newId() }, 0, true); a.aim(o, S); await tick(); a.outboxBack(o, 'not sent');
+  const o = a.enter(ADA, { ...held('what is it', [P]), id: a.newId() }, 0, true); o.session = S; a.save(o); await tick(); a.outboxBack(o, 'not sent');
   const box = await (await page()).start(null);
   assert.deepEqual([what(box), /add again: cat\.png/.test(box.line)], ['what is it||', true]);
   fresh();
@@ -431,37 +434,64 @@ test('a picture only another conversation has does not go to this one: the line 
   assert.deepEqual([what(draft), /add again: cat\.png/.test(draft.line)], ['and this|p|', true]);
 });
 
-const twoTabs = async (sessions, end) => {
+/** One message in the boxes of two tabs. `first`: what its first try comes to. */
+const twoTabs = async () => {
   fresh();
   const a = await page(); await a.start(null);
-  const h = await a.type(held('once')), first = await a.send(h, false, sessions[0]);
-  await a.back(first, h, 'not sent');
+  const h = await a.type(held('once'));
   const b = await page(true), box = await b.start(null);
-  const one = a.enter(ADA, { ...h, id: first.id }, 0), other = b.enter(ADA, box, 0);
-  a.aim(one, sessions[0]); b.aim(other, sessions[1]);
+  assert.equal(box.id, h.id);
   const seen = [];
-  const r1 = a.turn(one, async () => { seen.push('one'); end(one); a.save(one); await tick(); return 'failed'; }, LOOK);
-  const go = () => b.turn(other, async () => { seen.push(other.parts?.refs.join() ?? 'two'); return null; }, LOOK);
-  const r2 = go();
-  await r1;
-  return { seen, why: await r2, other, go };
+  const one = (session, end) => { const o = a.enter(ADA, h, 0); return { o, over: () => go(a, o, session, async () => { seen.push('one'); end(o); a.save(o); await tick(); return 'failed'; }).then((why) => a.box(o, why)) }; };
+  const two = () => { const o = b.enter(ADA, box, 0); return { o, over: (session) => go(b, o, session, async () => { seen.push(o.parts?.refs.join() ?? 'two'); return null; }) }; };
+  return { a, b, seen, one, two };
 };
 const went = (more) => (o) => Object.assign(o, { parts: { refs: ['P1'] }, went: Date.now(), ...more });
-test('Enter in two tabs, the first with an unknown outcome and no sure send key: the second gives its words back, and goes at the next Enter', async () => {
-  const r = await twoTabs([S, S], went({ look: true }));
-  assert.deepEqual([r.seen, r.why, r.other.look], [['one'], LOOK, true]);
-  assert.equal(await r.go(), null);
-  assert.equal(r.seen.length, 2);
+
+for (const [name, sessions, end] of [['an unknown outcome and no sure send key', [S, S], went({ look: true })], ['an unknown outcome in a conversation of its own', ['s1', 's2'], went({})]]) {
+  for (const [when, run] of [
+    ['both at once', async (t) => { const one = t.one(sessions[0], end), two = t.two(); const first = one.over(), second = two.over(sessions[1]); await first; return { two, why: await second }; }],
+    ['the second when the first is over', async (t) => { const one = t.one(sessions[0], end), two = t.two(); await one.over(); return { two, why: await two.over(sessions[1]) }; }],
+    ['Enter in the second when the first is over', async (t) => { await t.one(sessions[0], end).over(); const two = t.two(); return { two, why: await two.over(sessions[1]) }; }],
+  ]) test(`two tabs, ${when}, the first with ${name}: the second gives its words back, and goes at the next Enter`, async () => {
+    const t = await twoTabs(), { two, why } = await run(t);
+    assert.deepEqual([t.seen, why, two.o.look], [['one'], LOOK, true]);
+    t.b.box(two.o, why);
+    assert.equal(await t.two().over(sessions[1]), null);
+    assert.equal(t.seen.length, 2);
+    if (sessions[0] !== sessions[1]) assert.equal(t.seen[1], 'two', 'without the files of the other conversation');
+  });
+}
+test('two tabs, and the first is closed while its message is on its way: the second gives its words back', async () => {
+  const t = await twoTabs(), one = t.a.enter(ADA, { ...held('once'), id: t.two().o.id }, 0);
+  let gone;
+  void go(t.a, one, S, () => new Promise((ok) => { went({})(one); t.a.save(one); gone = ok; }));
+  await tick();
+  queues.clear(); // the browser lets go of what a closed tab held
+  assert.equal(await t.two().over(S), LOOK);
+  assert.deepEqual(t.seen, []);
+  gone(null);
 });
-test('… two tabs of a new bot, each with its own conversation: the same, and it never takes the other conversation\'s files', async () => {
-  const r = await twoTabs(['s1', 's2'], went({}));
-  assert.deepEqual([r.seen, r.why], [['one'], LOOK]);
-  await r.go();
-  assert.equal(r.seen[1], 'two');
+test('two tabs, where the send key applies, or the first was refused for sure: the second goes as pressed', async () => {
+  for (const [sessions, end, seen] of [[[S, S], went({}), ['one', 'P1']], [['s1', 's2'], () => {}, ['one', 'two']]]) {
+    const t = await twoTabs(), one = t.one(sessions[0], end), two = t.two();
+    await one.over();
+    assert.equal(await two.over(sessions[1]), null);
+    assert.deepEqual(t.seen, seen);
+  }
 });
-test('… and where the key holds, or the first was refused for sure, the second goes as pressed', async () => {
-  assert.deepEqual((await twoTabs([S, S], went({}))).seen, ['one', 'P1']);
-  assert.deepEqual((await twoTabs(['s1', 's2'], () => {})).seen, ['one', 'two']);
+
+test('a message in the box with a picture only another conversation has: after a reload its words are there once, and the line names the picture once', async () => {
+  for (const session of [null, 'another']) {
+    fresh();
+    const a = await page(); await a.start();
+    const h = await a.type(held('what is this', [{ id: 'mine', name: 'cat.png', data: '', ref: 'P1', of: S }])), o = await a.send(h);
+    await a.back(o, h, 'not sent');
+    for (const _ of ['once', 'twice']) {
+      const box = await (await page()).start(session);
+      assert.deepEqual([what(box), box.line.match(/cat\.png/g)?.length], ['what is this||', 1]);
+    }
+  }
 });
 
 test('a message that comes back to the box while its bot is still being read is kept until the box is', async () => {
@@ -492,33 +522,11 @@ test('the picture in the viewer asked about twice: each message has a picture of
   assert.equal(a.viewerLeft(ADA, { ...held('what is it\nand more'), id: a.newId() }, about(), LINES.beside).held.pictures.length, 1);
 });
 
-test('several in one box after a reload: a message whose row is there leaves it, the rest stays; once the person has changed it, nothing leaves', async () => {
-  const setup = async () => {
-    fresh();
-    const a = await page(); await a.start();
-    const one = await a.send(await a.type(held('one', [pic('p')]))); one.parts.refs = ['P']; a.save(one); a.note(one.id, S, 'one', ['P']);
-    await a.send(await a.type(held('two')));
-    await a.type(held('three'));
-    const b = await page(), box = await b.start();
-    assert.equal(what(box), 'one\ntwo\nthree|p|');
-    const rows = (...more) => (o) => b.sure(o, [{ role: 'user', text: 'one', seq: 5, at: new Date().toISOString(), images: ['P'] }, ...more]);
-    return { b, box, rows };
-  };
-  const { b, box, rows } = await setup();
-  const cut = b.draft.without(ADA, box.id, rows(), LINES.beside);
-  assert.deepEqual([what(cut.rest), cut.rest.line, cut.gone.map((o) => o.text)], ['two\nthree||', LOOK, ['one']]);
-  assert.notEqual(cut.rest.id, box.id);
-  const last = b.draft.without(ADA, cut.rest.id, rows({ role: 'user', text: 'two', seq: 6, at: new Date().toISOString() }), LINES.beside);
-  assert.deepEqual([what(last.rest), last.rest.line], ['three||', undefined], 'only the draft: nothing to say of it');
-  const c = await setup();
-  assert.equal(c.b.draft.without(ADA, 'changed', c.rows(), LINES.beside), null);
-  assert.equal(c.b.draft.without(ADA, c.box.id, () => false, LINES.beside), null);
-});
-
 test('why it did not go this time is not all, when an earlier try of it may have gone', async () => {
   const { doubted } = await page();
   const E = 'An earlier try may have been sent: look first.';
   assert.equal(doubted({ went: 1 }, 'Not sent: it stopped listening.', E), `Not sent: it stopped listening. ${E}`);
+  assert.equal(doubted({ look: true }, 'Not sent.', E), `Not sent. ${E}`);
   assert.equal(doubted({}, 'Not sent.', E), 'Not sent.');
   assert.equal(doubted({ went: 1 }, LOOK, E), LOOK);
   assert.equal(doubted({ went: 1 }, null, E), null);
