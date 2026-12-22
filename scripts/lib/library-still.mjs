@@ -8,7 +8,7 @@
 //   answered   known to be empty, then a quick answer in words: the words stay
 // Control: with no files it says nothing while its panel is busy, then the empty Library's words, 100.6 under the tabs. A
 // screen reader hears them once: in a status that was there, and empty, all the time it loaded. Not on the next visit to
-// the tab, nor when a search is cleared.
+// the tab, nor when a search is cleared. Every live region in the panel is read, whichever it is.
 export async function libraryStill({ check, precondition, ev, open, base, until, wait, stub, say, page, session }) {
   const words = Array.from({ length: 3 }, (_, i) => ({ seq: i + 1, role: i % 2 ? 'assistant' : 'user', source_markdown: `Row ${i + 1}, words only.` }));
   const files = ['one.txt', 'two.txt'].map((name, i) => ({ id: String(i + 1).repeat(64), media_type: 'text/plain', byte_size: 4, url: `/v1/chat/sessions/${session}/attachments/${String(i + 1).repeat(64)}`, name }));
@@ -25,7 +25,7 @@ export async function libraryStill({ check, precondition, ev, open, base, until,
       const w = (window.__library = { frames: [], on: true });
       const read = () => {
         const tabs = document.querySelector('.tabs-row')?.getBoundingClientRect(), panel = document.querySelector('.tabpanel.library')?.getBoundingClientRect();
-        if (tabs && panel) { const status = document.querySelector('aside.details .library-told[role=status]'); if (!w.frames.length) w.status = status; const now = JSON.stringify([Math.round((panel.top - tabs.bottom) * 10) / 10, document.querySelector('.library-empty p')?.textContent ?? null, document.querySelectorAll('.library-item').length, document.querySelector('.tabpanel.library').getAttribute('aria-busy') === 'true', !status || status !== w.status ? 'not the same status' : status.textContent]); if (w.frames.at(-1) !== now) w.frames.push(now); }
+        if (tabs && panel) { const live = [...document.querySelectorAll('aside.details :is([role=status], [aria-live])')]; if (!w.frames.length) w.live = live[0]; const now = JSON.stringify([Math.round((panel.top - tabs.bottom) * 10) / 10, document.querySelector('.library-empty p')?.textContent ?? null, document.querySelectorAll('.library-item').length, document.querySelector('.tabpanel.library').getAttribute('aria-busy') === 'true', live.length === 1 && live[0] === w.live ? live[0].textContent : `not the same one status: ${live.map((s) => s.textContent).join(' | ')}`]); if (w.frames.at(-1) !== now) w.frames.push(now); }
         if (w.on) requestAnimationFrame(read);
       };
       requestAnimationFrame(read);
@@ -98,7 +98,7 @@ export async function libraryStill({ check, precondition, ev, open, base, until,
     await tab('Library');
     const visit = (await seen()).slice(from), looked = visit.at(-1) ?? (await seen()).at(-1);
     precondition('back on the Library, which shows its empty words', !!looked?.says && !!(await says()), { visit, looked });
-    const toldNow = () => ev(() => document.querySelector('aside.details .library-told')?.textContent ?? null);
+    const toldNow = () => ev(() => [...document.querySelectorAll('aside.details :is([role=status], [aria-live])')].map((s) => s.textContent).join(' | '));
     check('a second visit to a Library known to be empty says nothing to a screen reader', (await toldNow()) === '' && visit.every((f) => f.told === ''), { visit, told: await toldNow() });
     await ev(() => document.querySelector('aside.details .details-head button[aria-label="Search"]')?.click());
     await until(() => ev(() => !!document.querySelector('.lib-search-field')), 3000, 'the search field').catch(() => {});
