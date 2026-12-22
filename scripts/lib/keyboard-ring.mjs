@@ -171,6 +171,7 @@ async function drive({ check, precondition, ev, open, base, click, wait, until, 
   // grid's top; Tab goes on through the Play buttons, Shift+Tab back to the Speed slider over the grid.
   const openVoice = async () => {
     await scene();
+    await ev((q) => document.querySelector(q)?.focus(), VOICE); // in a short window the row lies under the edge: the focus brings it in
     await click(...(await centre(VOICE)));
     await until(() => ev(() => !!document.activeElement?.matches('.voice-card')), 5000, 'Voice with its picked card focused').catch(() => {});
     await press('Home', 36); await settled();
@@ -210,6 +211,7 @@ async function drive({ check, precondition, ev, open, base, click, wait, until, 
     const seen = [], at = async (how) => { await settled(); seen.push({ how, curve: await inCurve(), stop: await stop() }); };
     await ev(() => document.querySelector('.voice-dialog [role=combobox]')?.focus());
     await press('ArrowDown', 40); await at('opened');
+    if (!seen[0].curve) return seen; // no list: a red, with what had the focus instead
     await press('End', 35); await at('End');
     for (let i = 1; i <= 10; i++) { await press('ArrowUp', 38); await at(`up ${i}`); }
     await ev(() => { document.querySelector('.picker-scroll').scrollTop -= 17; });
