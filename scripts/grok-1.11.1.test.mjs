@@ -4,10 +4,10 @@ import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { path, readState } from './lib/data.mjs';
-import { controls, namedCases } from './lib/controls.mjs';
-import { boxCases, inZone } from './lib/box-cases.mjs';
+import { controls } from './lib/controls.mjs';
+import { inZone } from './lib/box-cases.mjs';
 import { DIFFERENCES, SEEN } from './lib/grok-1.11.1.mjs';
-import { builtCases, builtControls, casesOf, fitProblems, judged, listProblems, onto } from './lib/versions.mjs';
+import { builtCases, builtControls, casesOf, fitProblems, judged, listProblems, onto, scorer } from './lib/versions.mjs';
 
 const states = readdirSync(path('fixtures', 'states')).filter((f) => f.endsWith('.json')).map((f) => judged(readState(f)));
 const get = (id) => states.find((s) => s.id === `oracle-${id}`);
@@ -16,13 +16,22 @@ const none = as([]), all = as(true);
 const done = (list) => list.filter((d) => d.built);
 // Ours draws its icons as pictures: an empty <i> paints on the oracle's side only (lib/box-cases.mjs).
 const copy = (s) => ({ ...s, elements: s.elements.map((e) => ({ ...e, ...(e.tag === 'i' && !e.text && e.box[2] >= 20 && { tag: 'img' }) })) });
-const score = (state, ours, list) => (view) => [...namedCases(view, ours, 1), ...(state.changed ? [] : boxCases(view, ours)), ...builtCases(view, ours, list)];
+const score = (state, ours, list) => scorer(state, ours, 1, list); // the gate's own
 const run = (state, ours, list) => score(state, ours, list)(onto(state, done(list)));
 const reds = (cases) => cases.filter((c) => !c.pass).map((c) => c.key);
 
+// In a page a box comes before what it holds; the list lays a row into a dialog that comes after it.
+function inPageOrder(state) {
+  const order = [], seen = new Set();
+  const put = (e) => { if (seen.has(e)) return; seen.add(e); if (e.parent !== undefined) put(state.elements[e.parent]); order.push(e); };
+  state.elements.forEach(put);
+  const at = new Map(order.map((e, i) => [e.i, i]));
+  return { ...state, elements: order.map((e) => ({ ...e, i: at.get(e.i), ...(e.parent !== undefined && { parent: at.get(e.parent) }) })) };
+}
+
 // An app that shows 1.11.1: the capture with the whole list laid over it, and what the probes look for drawn in.
 function app1111(state, list = all) {
-  const ours = copy(onto(state, done(list)));
+  const ours = inPageOrder(copy(onto(state, done(list))));
   const aside = ours.elements.find((e) => e.tag === 'aside' && e.label === 'Conversation details');
   for (const p of state.changed ? [] : done(list).flatMap((d) => d.probes || []).filter((x) => x.states.includes(state.id.slice(7)))) {
     const dx = p.side === 'left' ? 0 : p.side === 'panel' ? aside.box[0] - 720 : aside.box[0] + aside.box[2] - 1040;
@@ -114,4 +123,35 @@ test('the open language list: judged by name, size and look; its unrecorded plac
   assert.ok(inZone(onto(s, done(list)), ours).length);
   ours.elements.find((e) => e.text === 'Danish').text = 'Dansk';
   assert.deepEqual(reds(run(s, ours, list)), ['span:Danish']);
+});
+
+test('the open language list, scrolled: a row out of our window passes only while no row is missing', () => {
+  const list = as(['voice-row']), s = get('language-picker-end');
+  // Ours hangs `by` lower or higher; what is then wholly outside the window is not in the measurement, as in the page.
+  const hung = (by, more = () => {}) => {
+    const o = app1111(s, list);
+    for (const e of o.elements) if (e.unplaced) { delete e.unplaced; e.box = [e.box[0], e.box[1] + by, e.box[2], e.box[3]]; }
+    more(o);
+    for (const e of o.elements) if (e.box[1] + e.box[3] < 0 || e.box[1] > 760) e.box = [0, 0, 0, 0];
+    return o;
+  };
+  const named = (o, word) => o.elements.find((e) => e.text === word);
+  const reds1 = (o) => reds(run(s, o, list));
+  assert.ok(!named(hung(-36), 'Hungarian').box[2] && named(hung(-36), 'Indonesian').box[2]);
+  assert.deepEqual(reds1(hung(-36)), []);
+  assert.equal(run(s, hung(-36), list).length, run(s, hung(0), list).length); // still a case each, so no count drops
+  // Hungarian is missing: the list is a row shorter, wherever it hangs.
+  const without = (o) => { named(o, 'Hungarian').box = [0, 0, 0, 0]; o.elements.find((e) => e.role === 'listbox').box[3] -= 34; };
+  assert.deepEqual(reds1(hung(-36, without)), ['span:Hungarian']);
+  assert.deepEqual(reds1(hung(0, without)), ['span:Hungarian']);
+  // The list is as long, but a row in sight is gone or has another name.
+  assert.deepEqual(reds1(hung(-36, (o) => { named(o, 'Swedish').text = 'Svenska'; })), ['span:Swedish']);
+  assert.deepEqual(reds1(hung(0, (o) => { named(o, 'Hungarian').box = [0, 0, 0, 0]; })), ['span:Hungarian']);
+  // No list at all.
+  assert.ok(reds1(hung(-36, (o) => { o.elements.find((e) => e.role === 'listbox').role = undefined; })).includes('span:Hungarian'));
+});
+
+test('the Voice row reads «Helix» wherever it stands, so the voice\'s own card is the second of that name', () => {
+  const s = get('voice-picker-start'), view = onto(s, done(as(['voice-row'])));
+  assert.ok(s.changed.includes('span:Helix') && view.changed.includes('span:Helix#2') && !view.changed.includes('span:Helix'));
 });
