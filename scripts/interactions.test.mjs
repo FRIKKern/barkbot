@@ -175,16 +175,48 @@ test('a ring is drawn all the way round: a smoothed one on a 28 pt circle is, at
   for (const s of [1, 2]) assert.deepEqual([lib.drawnRing(circle(s), [24, 132, 252], s), lib.drawnRing(circle(s, true), [24, 132, 252], s) < 0.7], [1, true]);
 });
 
-test('an opening seen only at its end is "not seen", never "no motion"', () => {
-  const still = { looks: ['a'], moves: [], late: 8, frames: 20 };
+test('an opening is "no motion" only when watched from before it came until it stood still; one that never comes is red', () => {
+  const still = { looks: ['a'], moves: [], born: true, still: true };
   assert.equal(lib.opening(still), 'no motion');
-  assert.equal(lib.opening({ ...still, late: 240 }), 'not seen');
-  assert.equal(lib.opening({ ...still, looks: [], late: null, frames: 0 }), 'not seen');
+  assert.equal(lib.opening({ ...still, born: false }), 'not seen'); // it was there before the watching began
+  assert.equal(lib.opening({ ...still, still: false }), 'not seen');
+  assert.equal(lib.opening({ ...still, looks: [], born: false, still: false }), 'not seen'); // it never opened
   assert.deepEqual(lib.opening({ ...still, moves: ['opacity'] }), { looks: 1, moves: ['opacity'] });
+  assert.deepEqual(lib.opening({ ...still, looks: ['a', 'b'] }), { looks: 2, moves: [] });
+});
+
+// The watcher itself, on a made-up page: frames every `frame` ms, the menu in the page `opens` ms after the watching
+// began (the press on a slow Mac), its box by `at(ms since it came)`.
+function watched({ opens, frame = 16, at = () => 0, moves = () => {}, limit = 10000 }) {
+  let t = 0, up = false, queue = [], births = [];
+  const heard = {}, el = { getBoundingClientRect: () => ({ x: at(t - opens), y: 0, width: 200, height: 78 }), closest: () => ({ getAnimations: () => [] }) };
+  class Element { animate() { return { effect: { getTiming: () => ({ iterations: 1 }) } }; } }
+  const page = { performance: { now: () => t }, window: {}, Element, getComputedStyle: () => ({ opacity: '1', transform: 'none', filter: 'none' }), requestAnimationFrame: (f) => queue.push(f),
+    MutationObserver: class { constructor(f) { this.f = f; } observe() { births.push(this.f); } disconnect() { births = []; } },
+    document: { body: {}, querySelector: () => (up ? el : null), addEventListener: (k, f) => { heard[k] = f; }, removeEventListener: (k) => { delete heard[k]; } } };
+  new Function(...Object.keys(page), `(${lib.watchOpening})(${limit})`)(...Object.values(page));
+  for (let n = 0; n < 5000 && !page.window.__opens.over; n++) {
+    t += frame;
+    if (!up && t >= opens) { up = true; births.forEach((f) => f()); moves(heard, new Element()); }
+    queue.splice(0).forEach((f) => f());
+  }
+  return lib.opening(page.window.__opens);
+}
+
+test('the watcher waits for a slow press and slow frames, and sees motion and nothing at all for what they are', () => {
+  // On gate-a, run 51111842903, the press took longer than the 380 ms the watching lasted: "not seen".
+  for (const opens of [20, 390, 1500, 8000]) for (const frame of [16, 120, 400]) assert.equal(watched({ opens, frame }), 'no motion', `opened after ${opens} ms, a frame every ${frame}`);
+  assert.equal(watched({ opens: Infinity }), 'not seen');
+  assert.deepEqual(watched({ opens: 390, at: (ms) => Math.max(0, 12 - ms / 10) }).moves, []);
+  assert.ok(watched({ opens: 390, at: (ms) => Math.max(0, 12 - ms / 10) }).looks > 1); // slides in, frame by frame
+  const target = { closest: () => true, getAnimations: () => [] };
+  assert.deepEqual(watched({ opens: 390, frame: 400, moves: (heard) => heard.transitionrun({ target, propertyName: 'opacity' }) }), { looks: 1, moves: ['opacity'] }); // over before the first slow frame
+  assert.deepEqual(watched({ opens: 390, frame: 400, moves: (heard, e) => e.animate() }), { looks: 1, moves: ['animate'] });
+  assert.equal(watched({ opens: 20, at: (ms) => ms }).looks > 1, true); // never comes to rest
 });
 
 test('a hint waits about 300 ms: at once is a difference, and so is a second', () => {
-  for (const [ms, ok] of [[16, false], [null, false], [300, true], [420, true], [900, false]]) assert.equal(holds(row('tip after New Bot'), ms), ok, String(ms));
+  for (const [ms, ok] of [[16, false], [null, false], [300, true], [420, true], [900, false], [[0, 16], false], [[290, 306], true], [[290, 900], true], [[884, 900], false]]) assert.equal(holds(row('tip after New Bot'), ms), ok, String(ms));
 });
 
 test('pixels: a screenshot is read through every PNG filter, and its ground, ink, line and changes are found', () => {

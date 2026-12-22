@@ -32,6 +32,7 @@ export const SCENE = 'oracle-hover-bot-tile-2';
 export const KNOWN = {
   'react bot message': 'left out on purpose: there is nowhere to save a reaction yet (N2)',
 };
+const OPEN_LIMIT = 10000; // ms: nothing that opens takes near this; one that never does is a red after it
 const SHOWN = '[role=tooltip], .preview';
 const LIGHTS = { Hide: 'aside.details .section-hide', 'Picture tile': '.transcript button[aria-label^="Open image"]', 'Panel edge': 'aside.details .details-edge' };
 // A 1.3.0 state with what 1.11.1 draws otherwise laid over it, as Gate A reads it (decision 0014).
@@ -203,7 +204,7 @@ const HOLDS = {
   lights: (real, ours) => !!ours && ['word', 'ground', 'line'].every((k) => !real[k] || pair(real[k], ours[k], real.within))
     && (!real.width || Math.abs(ours.width - real.width) <= 0.5) && (!real.buttons || (ours.away === 0 && placed(real.buttons, ours.buttons))),
   // No sooner than recorded; later only by the few frames a slow runner adds.
-  'tip after': (real, ours) => typeof ours === 'number' && ours >= real.ms - real.within && ours <= real.ms + real.within + 220,
+  'tip after': (real, ours) => { const [not, seen] = [ours ?? [Infinity, -1]].flat(); return (seen ?? not) >= real.ms - real.within && not <= real.ms + real.within + 220; },
   // Solid (a see-through ring is none), drawn all the way round, and the keyboard's own: none before it came.
   ring: (real, ours) => !!ours && !ours.before && close(real.colour, ours.colour, real.within) && (ours.colour[3] ?? 1) === 1 && Math.abs(ours.width - real.width) <= 0.5 && ours.drawn === 1,
   'message ring': (real, ours) => HOLDS.ring(real, ours),
@@ -274,10 +275,43 @@ export function drawnRing(img, colour, scale) {
   return Math.round((seen.size / 12) * 100) / 100;
 }
 
-/** What a watched opening says: 'no motion' only when it was seen from its first frame (within 100 ms of the element's
- *  coming) and through several, all alike, with no motion started. */
-export const opening = ({ looks, moves, late, frames }) => (moves.length || looks.length > 1 ? { looks: looks.length, moves: [...new Set(moves)] }
-  : !looks.length || late === null || late > 100 || frames < 3 ? 'not seen' : 'no motion');
+/** What a watched opening says: 'no motion' only when it was watched from before it came (`born`) until it had stood
+ *  still (`still`), with every frame alike and no motion started; 'not seen' when it never came, or never came to rest. */
+export const opening = ({ looks, moves, born, still }) => (moves.length || looks.length > 1 ? { looks: looks.length, moves: [...new Set(moves)] }
+  : !looks.length || !born || !still ? 'not seen' : 'no motion');
+
+/** In the page: watches for what the next press opens, from now, whenever the press comes. Done (`still`) when it has
+ *  stood still for 300 ms and 3 frames with no motion under way; given up on after `limit` ms. Never a clock of its own
+ *  for the press: on a slow Mac the press alone can take longer than any opening. */
+export function watchOpening(limit) {
+  const OPEN = '.overlay [role=dialog], .overlay [role=menu], .overlay [role=listbox]';
+  const w = window.__opens = { looks: [], moves: [], born: false, still: false, over: false }, t0 = performance.now(), EVENTS = ['transitionrun', 'animationstart'];
+  const endless = (a) => a.effect?.getTiming().iterations === Infinity;
+  const heard = (e) => { if (e.target.closest?.('.overlay') && !(e.animationName && e.target.getAnimations().some((a) => a.animationName === e.animationName && endless(a)))) w.moves.push(e.propertyName || e.animationName); };
+  for (const t of EVENTS) document.addEventListener(t, heard, true);
+  // A script's own animation sends no event, and a short one can be over before the first frame of a slow Mac.
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (...args) { const a = animate.apply(this, args); if (!endless(a)) w.moves.push('animate'); return a; };
+  const birth = new MutationObserver(() => { w.born ||= !!document.querySelector(OPEN); });
+  if (!document.querySelector(OPEN)) birth.observe(document.body, { childList: true, subtree: true });
+  let since = null, frames = 0;
+  const step = () => {
+    const now = performance.now(), el = document.querySelector(OPEN);
+    if (el) {
+      const b = el.getBoundingClientRect(), cs = getComputedStyle(el), look = [b.x, b.y, b.width, b.height, cs.opacity, cs.transform, cs.filter].join(' ');
+      const running = el.closest('.overlay').getAnimations({ subtree: true }).filter((a) => !endless(a) && a.playState === 'running');
+      w.moves.push(...running.map((a) => a.transitionProperty ?? a.animationName ?? 'animate'));
+      if (w.looks.at(-1) !== look || running.length) { since = now; frames = 0; }
+      if (w.looks.at(-1) !== look) w.looks.push(look);
+      w.still = ++frames >= 3 && now - since >= 300;
+    }
+    w.over = w.still || now - t0 >= limit;
+    if (!w.over) return requestAnimationFrame(step);
+    birth.disconnect(); Element.prototype.animate = animate;
+    for (const t of EVENTS) document.removeEventListener(t, heard, true);
+  };
+  requestAnimationFrame(step);
+}
 
 /** Drives every recorded interaction on the open oracle scene and reads ours: id -> what holds() takes. */
 export async function drive(rows, { page, ev, wait }) {
@@ -290,6 +324,8 @@ export async function drive(rows, { page, ev, wait }) {
     const end = performance.now() + 2000;
     do { await frame(); await frame(); } while (performance.now() < end && document.getAnimations().some((a) => a instanceof CSSTransition && a.playState === 'running'));
   });
+  // Until `f` gives something, at most `ms` by its own waits; what it gave last.
+  const until = async (f, ms) => { for (let n = 0; ; n += 50) { const v = await f(); if (v || n >= ms) return v; await wait(50); } };
   const read = () => ev(collect);
   // Where the captures parked the pointer, 8 from the corner. Inside the page: headless Chrome's page is lower than its
   // window, and with the pointer outside it Suggested's Hide is not shown at all.
@@ -323,15 +359,16 @@ export async function drive(rows, { page, ev, wait }) {
     return window.__turned.length;
   }, at);
   const upright = () => ev(() => window.__turned.every((e) => e.isConnected && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && window.__tilt(e) <= 0.02));
-  // When a hint is first seen, in ms from the pointer's landing, by the page's own clock.
+  // When a hint comes, in ms from the pointer's landing, by the page's own clock: [the last frame without it, the first
+  // with it]. One slow frame makes the two far apart; it does not make the hint late.
   const timeTip = () => ev((q) => {
-    const t = window.__tip = { at: null, ms: null };
+    const t = window.__tip = { at: null, ms: null, not: 0 };
     document.addEventListener('mouseover', () => {
       t.at = performance.now();
       const step = () => {
         const since = performance.now() - t.at;
-        if ([...document.querySelectorAll(q)].some((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }))) t.ms = Math.round(since);
-        else if (since < 2000) requestAnimationFrame(step);
+        if ([...document.querySelectorAll(q)].some((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }))) t.ms = [Math.round(t.not), Math.round(since)];
+        else if (since < 2000) { t.not = since; requestAnimationFrame(step); }
       };
       requestAnimationFrame(step);
     }, { capture: true, once: true });
@@ -420,39 +457,16 @@ export async function drive(rows, { page, ev, wait }) {
     if (hit) ours.set(hit[0].id, on.ring && { ...on.ring, before: worn.some((b) => near(b, on.box)), drawn: drawnRing(await shot(on.box, 5), hit[0].real.colour, scale) });
   }
   await ev(() => document.activeElement?.blur());
-  // What opens, frame by frame: any animation in it, or a first frame that is not the last. Started motion is heard as
-  // events too, so a stalled frame cannot hide it; and an opening not watched from its start says so, never "no motion".
+  // What opens, watched from before the press until it has stood still (watchOpening): no fixed time, but a long limit.
   for (const r of rows.filter((x) => x.kind === 'opens')) {
     const e = find(rest, r.control, r.nth);
     if (!e) continue;
-    await ev(() => {
-      const w = window.__opens = { looks: [], moves: [], late: null, frames: 0 };
-      const loops = (e) => e.animationName && e.target.getAnimations().some((a) => a.animationName === e.animationName && a.effect.getTiming().iterations === Infinity);
-      const heard = (e) => { if (e.target.closest?.('.overlay') && !loops(e)) w.moves.push(e.propertyName || e.animationName); };
-      for (const t of ['transitionrun', 'animationstart']) document.addEventListener(t, heard, true);
-      let born = null;
-      const birth = new MutationObserver(() => { if (born === null && document.querySelector('.overlay')) born = performance.now(); });
-      birth.observe(document.body, { childList: true, subtree: true });
-      setTimeout(() => { birth.disconnect(); for (const t of ['transitionrun', 'animationstart']) document.removeEventListener(t, heard, true); }, 380);
-      document.addEventListener('click', () => {
-        const t0 = performance.now();
-        const step = () => {
-          const el = document.querySelector('.overlay [role=dialog], .overlay [role=menu], .overlay [role=listbox]');
-          if (el) {
-            w.late ??= born === null ? null : performance.now() - born; w.frames++;
-            const b = el.getBoundingClientRect(), v = [b.x, b.y, b.width, b.height, getComputedStyle(el).opacity, getComputedStyle(el).transform, getComputedStyle(el).filter].join(' ');
-            if (w.looks.at(-1) !== v) w.looks.push(v);
-            for (const a of el.closest('.overlay').getAnimations({ subtree: true })) if (a.effect.getTiming().iterations !== Infinity) w.moves.push(a.transitionProperty ?? a.animationName);
-          }
-          if (performance.now() - t0 < 350) requestAnimationFrame(step);
-        };
-        requestAnimationFrame(step);
-      }, { capture: true, once: true });
-    });
-    await click(...middle(e)); await wait(450);
-    const w = await ev(() => window.__opens);
-    ours.set(r.id, opening(w));
-    await key('Escape', 27); await settled(); await ev(() => document.activeElement?.blur()); await away();
+    await ev(watchOpening, OPEN_LIMIT);
+    await click(...middle(e));
+    const w = await until(() => ev(() => (window.__opens.over ? window.__opens : null)), OPEN_LIMIT + 5000);
+    ours.set(r.id, w ? opening(w) : 'not seen');
+    await key('Escape', 27); await until(() => ev(() => !document.querySelector('.overlay')), 5000);
+    await settled(); await ev(() => document.activeElement?.blur()); await away();
   }
   for (const r of rows.filter((x) => x.kind === 'focus')) {
     const e = find(rest, r.control, r.nth);
@@ -473,6 +487,7 @@ export async function drive(rows, { page, ev, wait }) {
   if (prompt) {
     await ev(() => { window.__fades = []; document.addEventListener('transitionrun', (e) => { if (e.target.closest?.('.composer')) window.__fades.push([e.propertyName, e.target.getAnimations().find((a) => a.transitionProperty === e.propertyName)?.effect.getTiming()]); }, true); });
     await page.send('Input.insertText', { text: 'a' });
+    await until(() => ev(() => window.__fades.length > 0), 2000); // the swap begins at the page's next frame, whenever that is
     await settled();
     ours.set('fade Composer icon', fades((await ev(() => window.__fades.map(([property, t]) => ({ property, ms: t?.duration, easing: t?.easing })))) ?? []));
   }
@@ -560,9 +575,12 @@ export async function drive(rows, { page, ev, wait }) {
     // Scrolled up, the button that goes back down.
     for (const r of live.filter((x) => x.kind === 'jump')) {
       await mouse('mouseMoved', 400, 300);
-      await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 400, y: 300, deltaX: 0, deltaY: -600 }); await wait(400);
-      await away();
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 400, y: 300, deltaX: 0, deltaY: -600 });
       const place = () => ev(() => { const b = document.querySelector('.jump-latest')?.getBoundingClientRect(); return b ? [b.x, b.y, b.width, b.height] : null; });
+      // The wheel scrolls in its own time: until the button is there and nothing scrolls any more.
+      let top;
+      await until(async () => { const was = top; top = await ev(() => [...document.querySelectorAll('*')].reduce((n, e) => n + e.scrollTop, 0)); return top === was && place(); }, 5000);
+      await away();
       const box = await place();
       if (!box) continue;
       const was = ground(await shot(box));
