@@ -2949,7 +2949,7 @@ else {
 
   // A long working line and the red line above the message box at 390 (lib/narrow-lines.mjs).
   console.log('Behaviour · long lines stay inside a narrow window (the live page, against the stand-in Barkpark)');
-  if (want('narrow-lines')) await retry(() => narrowLines({ check, precondition, ev, open, base, page, key, say, until, wait, stub }));
+  if (want('narrow-lines')) await retry(() => narrowLines({ check, precondition, ev, open, base, page, key, say, flip, until, wait, stub }));
 
   // Your message stays above the reply when the send's 202 comes after the reply (lib/send-order.mjs).
   console.log("Behaviour · your message sits above the bot's reply whenever the send is answered (the live page, against the stand-in Barkpark)");

@@ -4,9 +4,9 @@
 //  2. The red line above the message box: its lines stand as text of its size does (18 for 13; before, 28), and a line that
 //     is alone stands where it did, its middle 20 above the box.
 // Control: at 1440 the same words are whole, with no ellipsis, 45 into the row and 6 down, as the oracle's; and at 390 the red line is more than one.
-// Uses stub.holdSend.
+// Uses stub.holdSend, and flip (the working line waits for the bot's own state).
 const WORDS = 'Working through every measurement'.padEnd(60, 'W');
-export async function narrowLines({ check, precondition, ev, open, base, page, key, say, until, wait, stub }) {
+export async function narrowLines({ check, precondition, ev, open, base, page, key, say, flip, until, wait, stub }) {
   const size = (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: false });
   const row = () => ev(() => {
     const r = document.querySelector('.working:not(.leaving)'), l = r?.querySelector('.work-label'), t = r?.querySelector('.work-time'), box = document.querySelector('.transcript').getBoundingClientRect();
@@ -21,11 +21,13 @@ export async function narrowLines({ check, precondition, ev, open, base, page, k
     return { lines: mids.length, apart: mids.slice(1).map((m, i) => m - mids[i]), above: Math.round(box.top - mids.at(-1)), type: parseFloat(getComputedStyle(e).fontSize) };
   });
   stub.rows = [{ seq: 1, role: 'user', source_markdown: 'measure it' }];
+  let sid = null; const was = new Map(stub.stateBy);
   try {
     const seen = {};
     for (const width of [1440, 390]) {
       await size(width, 800); await open(`${base}/`);
       await until(() => ev(() => document.querySelectorAll('.bubble').length === 1), 15000, 'the stored message').catch(() => {});
+      sid = stub.opened.at(-1); await until(() => stub.fleets.length > 0, 5000, 'the states').catch(() => {}); flip(sid, 'working');
       say('turn_started'); say('status', { native: { label: WORDS } });
       await until(async () => (await row())?.words === 60, 5000, 'the working line').catch(() => {}); await wait(400);
       const alone = await row();
@@ -34,7 +36,7 @@ export async function narrowLines({ check, precondition, ev, open, base, page, k
       await until(async () => !!(await row())?.time, 4000, 'the running time').catch(() => {});
       const timed = await row();
       await ev(() => { Date.now = window.__now; });
-      say('turn_completed'); await until(async () => !(await row()), 4000, 'the end of it').catch(() => {});
+      say('turn_completed'); flip(sid, 'idle'); await until(async () => !(await row()), 4000, 'the end of it').catch(() => {});
       seen[width] = { alone, timed };
     }
     const inside = (r) => !!r && r.words === 60 && r.right <= r.edge && r.wide && (!r.time || r.time.right <= r.edge);
@@ -57,6 +59,7 @@ export async function narrowLines({ check, precondition, ev, open, base, page, k
     check('the red line above the message box at 390: its lines are 18 apart for text of 13, not 28 (control: there are more than one)', lines[390]?.lines > 1 && lines[390].type === 13 && lines[390].apart.every((d) => Math.abs(d - 18) <= 1), lines[390]);
     check('one line of it stands where it did: its middle 20 above the box, and so does the last of several', lines[1440]?.lines === 1 && Math.abs(lines[1440].above - 20) <= 1 && Math.abs(lines[390].above - 20) <= 1, lines);
   } finally {
+    if (sid) was.has(sid) ? stub.stateBy.set(sid, was.get(sid)) : stub.stateBy.delete(sid);
     stub.holdSend = false; stub.heldSends.splice(0).forEach((answer) => answer()); stub.rows = [];
     await page.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
   }
