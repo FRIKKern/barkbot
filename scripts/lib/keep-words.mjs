@@ -72,18 +72,19 @@ export async function keepWords({ check, precondition, ev, open, reload, base, u
     await ev(() => { for (const b of document.querySelectorAll('.composer-attachments button')) b.click(); const p = document.querySelector('.prompt'); p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); });
     await settle((s) => s.prompt === '' && !s.chips.length, 3000);
 
-    // … and no answer ever comes: the page's server gives up on it by its own bound.
+    // … and no answer ever comes: the message was taken, and the line to it is lost.
     await go(first);
     const s1b = stub.sent.length, h1b = stub.heldSends.length;
-    stub.holdSend = true;
+    stub.holdDrop = true;
     await write('words with no answer');
     await key('Enter');
     const away1b = await onItsWay(h1b);
     const there1b = await pick(second);
-    await until(async () => (await state()).drafts.includes(first.name), 40000, 'the server to give up').catch(() => {});
+    stub.holdDrop = false;
+    stub.heldSends.splice(0).forEach((drop) => drop());
+    await settle((s) => s.drafts.includes(first.name));
     const back1b = await pick(first).then(() => settle((s) => s.prompt !== ''));
-    letGo(false);
-    check(`a message whose answer never comes after ${second.name} is picked: ${first.name}'s box has the words, with a line that they may have been sent`, away1b && own(second, there1b) && back1b.prompt === 'words with no answer' && /may have been sent/.test(back1b.line ?? '') && stub.sent.length === s1b, { away1b, there1b, back1b });
+    check(`a message whose answer is lost after ${second.name} is picked: ${first.name}'s box has the words, with a line that they may have been sent`, away1b && own(second, there1b) && back1b.prompt === 'words with no answer' && /may have been sent/.test(back1b.line ?? '') && stub.sent.length === s1b + 1, { away1b, there1b, back1b });
     await ev(() => { const p = document.querySelector('.prompt'); p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); });
     await settle((s) => s.prompt === '', 3000);
 
