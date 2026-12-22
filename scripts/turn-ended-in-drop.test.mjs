@@ -376,3 +376,35 @@ test('the turn before it was heard live and is stored first: the line waits for 
   assert.equal(after.working, null);
   assert.deepEqual(h.replies(after), ['Hello again.@2', 'Now this.@4']);
 });
+
+// ── What was heard before the drop is not shown again with the stored answer (stored-row.ts unheard). ──
+const TOOL = {native: {params: {item: {type: 'tool_use', name: 'Bash', input: {command: 'ls', description: 'Listing the folder'}}}}};
+const message = (h, words) => { h.say('item_started', {native: {params: {item: {type: 'text'}}}}); h.say('text_delta', {native: {delta: words}}); h.textEnds(); };
+
+for (const [what, before, whole, shows] of [
+  ['one message', (h) => message(h, 'Let me look.'), 'Let me look.\n\nDone.', ['Let me look.@2', 'Done.@2']],
+  ['two messages', (h) => (message(h, 'Let me look.'), message(h, 'Found it.')), 'Let me look.\n\nFound it.\n\nDone.', ['Let me look.@2', 'Found it.@2', 'Done.@2']],
+  ['two messages with a tool between them', (h) => (message(h, 'Let me look.'), h.say('item_started', TOOL), message(h, 'Found it.'), h.say('item_started', TOOL)), 'Let me look.\n\nFound it.\n\nDone.', ['Let me look.@2', 'Found it.@2', 'Done.@2']],
+  ['a message and half of the next', (h) => (message(h, 'Let me look.'), h.say('item_started', {native: {params: {item: {type: 'text'}}}}), h.say('text_delta', {native: {delta: 'Found'}})), 'Let me look.\n\nFound it.', ['Let me look.@2', 'Found it.@2']],
+]) for (const back of ['the stream is back', 'Listen again']) test(`${what} before the drop, ${back}: each part stands there once, in order`, async (t) => {
+  const h = await harness(t);
+  h.fleet('working');
+  h.say('turn_started');
+  before(h);
+  if (back === 'Listen again') {
+    t.mock.timers.enable({apis: ['setTimeout']});
+    h.shut();
+    for (const s of [1, 2, 4, 8, 16]) { t.mock.timers.tick(s * 1000); h.shut(); }
+    h.view().listen();
+  } else h.drop();
+  h.fleet('idle');
+  h.reopen();
+  answer(h, 2, whole);
+  h.view();
+  if (back === 'Listen again') for (const ms of [20, 100, 140]) t.mock.timers.tick(ms);
+  else await pause(300);
+  const after = h.view();
+  assert.deepEqual(h.replies(after), shows);
+  assert.equal(after.working, null);
+  assert.deepEqual(nextTurnLive(h), [...shows, 'Hello again.']);
+});

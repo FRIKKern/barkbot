@@ -6,6 +6,8 @@
 // or a question's choice) lands between a turn's messages, while the turn waits for the person: a run
 // passes over it, as Barkpark's row does, and the card stays as it is. Without that, a reply around an
 // ask was shown twice after a reconnect: its live bubbles, then the whole row again under them.
+// A stream that dropped in a turn heard only its first messages: the row claims those, and only the rest
+// of it is added under them (unheard). In doubt the whole row is added: twice is better than not at all.
 import type {Bubble} from './useConversation'
 
 export type Row = Omit<Bubble, 'key'> & {seq: number}
@@ -14,6 +16,28 @@ export type Row = Omit<Bubble, 'key'> & {seq: number}
 export const flat = (s: string) => s.replace(/\s+/g, '')
 
 const open = (x: Bubble, role: Bubble['role']) => x.seq === undefined && !x.answered && x.role === role
+
+/** What a stored reply holds after the messages this page heard live, for a turn whose stream dropped: which bubbles
+ *  they are, and the rest of the words. Null unless they stand last, right under a stored message of the person's
+ *  older than the row (so they are of its turn), and the row begins with exactly them, each ending where a paragraph does. */
+function unheard(all: Bubble[], b: Row): {run: number[]; rest: string} | null {
+  const run: number[] = []
+  let i = all.length - 1
+  for (; i >= 0 && (all[i].answered || open(all[i], 'assistant')); i--) if (!all[i].answered) run.unshift(i)
+  const before = all[i]
+  if (!run.length || before?.role !== 'user' || before.seq === undefined || before.seq >= b.seq) return null
+  // The row's paragraphs are taken one at a time until they are a message's own words.
+  const ends = [...b.text.matchAll(/\n[^\S\n]*\n\s*/g)]
+  let from = 0
+  for (const k of run) {
+    const words = flat(all[k].text)
+    const end = words ? ends.find((m) => m.index >= from && flat(b.text.slice(from, m.index)) === words) : undefined
+    if (!end) return null
+    from = end.index + end[0].length
+  }
+  const rest = b.text.slice(from)
+  return rest.trim() ? {run, rest} : null
+}
 
 /** The bubbles with the stored row `b` in place: claiming the live bubbles it is, else added at the end. */
 export function withRow(all: Bubble[], b: Row): Bubble[] {
@@ -38,5 +62,7 @@ export function withRow(all: Bubble[], b: Row): Bubble[] {
     }
     if (got === want) return all.map((x, k) => (run.includes(k) ? claim(x) : x))
   }
+  const part = b.role === 'assistant' ? unheard(all, b) : null
+  if (part) return [...all.map((x, k) => (part.run.includes(k) ? claim(x) : x)), {...b, text: part.rest, key: `seq-${b.seq}`}]
   return [...all, {...b, key: `seq-${b.seq}`}]
 }
