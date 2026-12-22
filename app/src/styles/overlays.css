@@ -66,6 +66,9 @@
    row) draws nothing new, so the captured look stays. Inset so the menu's 6 pt padding never clips it;
    --ink-66 reads at least 3:1 on --bg-raised in both themes (scripts/menu-row-focus.test.mjs). */
 .menu-item:focus-visible, .option:focus-visible, .ca-template:focus-visible { outline: 2px solid var(--ink-66); outline-offset: -2px; }
+/* The Language list's rows run to its edge, 6 under its top: a square ring lost its corner to the list's 16 round one.
+   10 is what fits inside that curve there. */
+.language-picker .option:focus-visible { border-radius: 10px; }
 
 /* ── Create new Bot: 440 x 579 centred, 70% black scrim; a narrower or shorter window (a phone) keeps it 16 pt in, the name and looks scrolling ── */
 .scrim { position: fixed; inset: 0; z-index: 30; background: rgb(0 0 0 / 0.698); }
