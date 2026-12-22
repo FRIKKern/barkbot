@@ -7,6 +7,8 @@
 // reduced motion nothing turns.
 const HEART = 'M18 31L6 19a7 7 0 0 1 12-9 7 7 0 0 1 12 9z';
 const BLUE = 'rgb(24, 132, 252)';
+// The 10-stitch Labrador's eyes and nose with its eyes closed (mark.ts MARK_ASLEEP).
+const ASLEEP = 'M4 8h4v2h-4zM12 8h4v2h-4zM8 12h4v2h-4z';
 const SIZES = { tile: 34, pill: 24, panel: 52, card: 20, preview: 16, away: 20 };
 
 export async function botPictures({ check, precondition, ev, open, base, page, mouse, until, wait, live, flip, stub, tileOf, session, mainId, mainName, plain }) {
@@ -19,13 +21,17 @@ export async function botPictures({ check, precondition, ev, open, base, page, m
     await rest();
     precondition(`${name}'s page is open with the panel`, (await live()).header === name && (await ev(() => !!document.querySelector('.who-face'))), await live());
   };
-  // What a place draws: the dog (its line's colour, and how many px one stitch is), a shape, or the plain square.
+  // What a place draws: the dog (its line's colour, its eyes and nose, and how many px one stitch is), a shape, or the
+  // plain square. The sleeping card's picture breathes (scale 1 to 1.04): it is held at its start while it is read.
   const drawn = (where) => ev((where) => Object.fromEntries(Object.entries(where).map(([k, sel]) => {
     const el = document.querySelector(sel);
     if (!el) return [k, null];
     const dog = el.querySelector('.face-main svg.mark'), shape = el.querySelector('svg.face-looks');
-    const at = dog ?? shape, size = at ? at.getBoundingClientRect().width : null;
-    if (dog) return [k, { is: 'dog', size, px: Math.round(dog.getScreenCTM().a * 2 * 100) / 100, line: getComputedStyle(dog.querySelectorAll('path')[1]).fill }];
+    const breath = [...el.querySelectorAll('.sleeper-face')].flatMap((e) => e.getAnimations());
+    for (const a of breath) { a.pause(); a.currentTime = 0; }
+    const at = dog ?? shape, size = at ? at.getBoundingClientRect().width : null, px = dog ? Math.round(dog.getScreenCTM().a * 2 * 100) / 100 : null;
+    for (const a of breath) a.play();
+    if (dog) return [k, { is: 'dog', size, px, line: getComputedStyle(dog.querySelectorAll('path')[1]).fill, ink: dog.querySelectorAll('path')[2].getAttribute('d') }];
     if (shape) return [k, { is: shape.getAttribute('data-shape'), size, d: shape.querySelector('path').getAttribute('d'), fill: getComputedStyle(shape.querySelector('path')).fill }];
     return [k, { is: 'square' }];
   })), where);
@@ -37,14 +43,24 @@ export async function botPictures({ check, precondition, ev, open, base, page, m
     await rest();
     return all;
   };
+  const at = (sel) => ev((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, sel);
   const every = (seen, ok) => Object.entries(seen).every(([k, v]) => !!v && Math.round(v.size) === SIZES[k] && ok(v));
   try {
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] }); // a machine that asks for less motion must not decide this rule
     stub.sessions = [...keptSessions, session(SID)]; stub.rowsBy.set(SID, [{ seq: 1, role: 'user', source_markdown: 'plums please' }, { seq: 2, role: 'assistant', source_markdown: 'Here are the plums.' }]);
 
     put({});
     await show(mainId, mainName);
     const none = await places();
     check('with the Main Bot open and no look chosen, its tile, name pill, panel, computer card and preview all draw the Labrador, none the grey square, each stitch a whole number of px', every(none, (v) => v.is === 'dog' && v.px >= 1 && v.px % 1 === 0 && v.line === none.tile.line), none);
+
+    const state = await ev(() => document.querySelector('.computer-state')?.textContent ?? null);
+    check('while the computer is asleep its card\'s Labrador has its eyes closed (control: the name pill\'s has not)', state === 'Asleep' && none.card?.ink === ASLEEP && !!none.pill?.ink && none.pill.ink !== ASLEEP, { state, card: none.card, pill: none.pill });
+    const pencil = () => ev(() => { const o = (e) => Number(getComputedStyle(e).opacity); return { pencil: o(document.querySelector('.who-pencil .icon')), dog: [...document.querySelectorAll('.who-face .mark path')].map(o) }; });
+    const clear = { rest: await pencil() };
+    await mouse('mouseMoved', ...(await at('.who-face'))); await wait(300);
+    clear.on = await pencil(); await rest();
+    check('while the pencil shows on the Main Bot\'s picture in the panel, the Labrador\'s eyes and nose are hidden (control: both the other way with the pointer away)', JSON.stringify(clear) === JSON.stringify({ rest: { pencil: 0, dog: [1, 1, 1] }, on: { pencil: 1, dog: [1, 1, 0] } }), clear);
 
     put({ colour: 'Blue' });
     await show(mainId, mainName);
@@ -71,33 +87,40 @@ export async function botPictures({ check, precondition, ev, open, base, page, m
 
     // The turn, on a bot with no look: its tile, then its picture in the panel.
     await show(plain.id, plain.name);
-    const at = (sel) => ev((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, sel);
     const face = (sel) => ev((sel) => {
-      const f = document.querySelector(`${sel} .face`), s = getComputedStyle(f), m = new DOMMatrix(s.transform), turn = f.getAnimations().find((a) => a.transitionProperty === 'transform');
-      return { angle: Math.round((Math.atan2(m.b, m.a) * 180) / Math.PI), ms: turn ? turn.effect.getComputedTiming().duration : 0, opacity: Number(s.opacity) };
+      const f = document.querySelector(`${sel} .face`), s = getComputedStyle(f), m = new DOMMatrix(s.transform), b = f.getBoundingClientRect();
+      return { angle: Math.round((Math.atan2(m.b, m.a) * 180) / Math.PI), box: [Math.round(b.width), Math.round(b.height)], opacity: Number(s.opacity), turning: f.getAnimations().some((a) => a.transitionProperty === 'transform') };
     }, sel);
+    // The page notes each turn as it starts, with its length, so a slow run cannot miss one.
+    const note = (sel) => ev((sel) => {
+      const f = document.querySelector(`${sel} .face`);
+      window.__turns = [];
+      f.addEventListener('transitionrun', (e) => { if (e.target === f && e.propertyName === 'transform') window.__turns.push(f.getAnimations().find((a) => a.transitionProperty === 'transform')?.effect.getComputedTiming().duration ?? null); });
+    }, sel);
+    const still = async (sel) => { await wait(100); await until(async () => !(await face(sel)).turning, 3000, 'the turn to end').catch(() => {}); return face(sel); };
     const turn = async (sel, over) => {
-      const out = { before: await face(sel) };
-      await mouse('mouseMoved', ...over); await until(async () => (await face(sel)).ms > 0, 300, 'the turn').catch(() => {});
-      out.start = await face(sel); await wait(450); out.on = await face(sel);
-      await rest(); out.after = await face(sel);
+      await note(sel);
+      const out = { before: await still(sel) };
+      await mouse('mouseMoved', ...over); out.on = await still(sel);
+      await rest(); out.after = await still(sel);
+      out.ms = await ev(() => { const t = window.__turns; delete window.__turns; return t; });
       return out;
     };
-    const turns = (t) => t.before.angle === -14 && t.start.ms === 250 && t.on.angle === 0 && t.after.angle === -14;
+    const turns = (t) => t.before.angle === -14 && t.on.angle === 0 && t.after.angle === -14 && JSON.stringify(t.ms) === '[250,250]';
     const TILE = ".rail-list .rail-tile[aria-current='page']", PANEL = '.who-face';
     const tile = await turn(TILE, await at(TILE));
     check(`pointing at ${plain.name}'s tile turns its tilted picture upright in 0.25 s, and it turns back after`, turns(tile) && tile.on.opacity === 1, tile);
     const panel = await turn(PANEL, await at(PANEL));
-    check(`pointing at ${plain.name}'s picture in the panel turns it upright too and darkens it behind the pencil, and both go back after`, turns(panel) && panel.on.opacity === 0.2 && panel.after.opacity === 1, panel);
+    check(`pointing at ${plain.name}'s picture in the panel turns it upright too, 52 x 52, and darkens it behind the pencil, and both go back after`, turns(panel) && panel.on.box.join() === '52,52' && panel.on.opacity === 0.2 && panel.after.opacity === 1, panel);
     const dog = await turn('.rail-main .rail-tile', await at('.rail-main .rail-tile'));
-    check('control: the Labrador, not tilted, does not move under the pointer', [dog.before, dog.start, dog.on, dog.after].every((x) => x.angle === 0 && x.ms === 0), dog);
+    check('control: the Labrador, not tilted, does not move under the pointer', [dog.before, dog.on, dog.after].every((x) => x.angle === 0) && dog.ms.length === 0, dog);
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-    const still = [await turn(TILE, await at(TILE)), await turn(PANEL, await at(PANEL))];
-    check('with reduced motion neither picture turns, and the panel\'s still darkens', still.every((t) => t.on.angle === -14 && t.start.ms === 0) && still[1].on.opacity === 0.2, still);
+    const calm = [await turn(TILE, await at(TILE)), await turn(PANEL, await at(PANEL))];
+    check('with reduced motion neither picture turns, and the panel\'s still darkens', calm.every((t) => t.on.angle === -14 && t.ms.length === 0) && calm[1].on.opacity === 0.2, calm);
   } finally {
     await page.send('Emulation.setEmulatedMedia', { features: [] }).catch(() => {});
     if (kept === undefined) stub.prefs.delete(key); else stub.prefs.set(key, kept);
     stub.sessions = keptSessions; stub.rowsBy.delete(SID); stub.stateBy.delete(SID);
-    await ev(() => { if (window.__realNow) Date.now = window.__realNow; delete window.__realNow; delete document.hasFocus; }).catch(() => {});
+    await ev(() => { try { sessionStorage.removeItem('barkbot.away'); } catch {} if (window.__realNow) Date.now = window.__realNow; delete window.__realNow; delete document.hasFocus; }).catch(() => {});
   }
 }
