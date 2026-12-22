@@ -29,7 +29,6 @@ export const SCENE = 'oracle-hover-bot-tile-2';
 export const KNOWN = {
   'lights Picture tile': 'no hover look',
   'lights Panel edge': 'a line brighter than the one there',
-  'ground Start voice chat': '219 under the pointer, 213 there',
   'tip after New Bot': 'at once',
   'tip after Connect apps': 'at once',
   'ink Create a routine': 'the clock does not light up',
