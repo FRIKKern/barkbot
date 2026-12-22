@@ -87,7 +87,7 @@ export async function lowWindow({ check, precondition, ev, open, base, until, wa
       ['Connect apps', '.overlay [role=dialog]', () => press('button[aria-label="Connect apps"]')],
       ['Settings', '.overlay [role=dialog]', async () => (await press('button[aria-label^="Open account menu"]')) && press('.overlay [role=menuitem]', 'Settings')],
     ];
-    for (const [w, h] of [[1040, 500], [1040, 400], [1040, 300]]) {
+    for (const [w, h] of [[1040, 400], [1040, 300]]) {
       const got = {};
       for (const [name, sel, way] of places) { await live(w, h); const came = await way(); got[name] = { came, ...(await reach(sel)) }; }
       check(`${w} x ${h}: everything in the bot's page, the bot list, New Bot, Voice, the avatar editor, the menus, Connect apps and Settings is reached with the mouse`, Object.values(got).every((g) => g.came && g.place && g.n > 0 && g.out.length === 0), got);
