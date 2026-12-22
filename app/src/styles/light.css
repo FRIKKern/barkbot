@@ -60,6 +60,8 @@
 :root[data-theme='light'] .ask-letter.picked { color: rgb(255 255 255); }
 :root[data-theme='light'] .file-box { background-color: rgb(250 250 250); box-shadow: rgb(17 17 17 / 0.12) 0 0 0 0.5px; }
 :root[data-theme='light'] .page-sheet { background-color: rgb(255 255 255); box-shadow: rgb(17 17 17 / 0.16) 0 0 0 0.5px; }
+/* The sheet's lines, as clear on it as in the dark (2.05:1, the real app's): the dark's near white was not to be seen. */
+:root[data-theme='light'] .page-line { background-color: rgb(17 17 17 / 0.34); }
 
 /* composer.css */
 :root[data-theme='light'] .composer { --box-shade: rgb(0 0 0 / 0.11); --box-near: rgb(0 0 0 / 0.24); }
