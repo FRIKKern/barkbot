@@ -222,6 +222,8 @@ export function judge(rows, ours, known = KNOWN) {
   if (!rows.length) return ['the table is empty: nothing recorded was compared'];
   const out = [];
   for (const r of rows) {
+    // Never read is no gap, listed or not: a reader that finds nothing would keep its gap on the list for good.
+    if (ours.get(r.id) === undefined) { out.push(`${r.id}: ours was not read (${r.control} not found, or its reader is broken)`); continue; }
     const same = holds(r, ours.get(r.id));
     if (!same && !Object.hasOwn(known, r.id)) out.push(`${r.id}: ours differs from ${r.file}`);
     if (same && Object.hasOwn(known, r.id)) out.push(`${r.id}: matches now, take it off the list (KNOWN)`);

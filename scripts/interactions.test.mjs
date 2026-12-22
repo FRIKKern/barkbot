@@ -83,6 +83,11 @@ test('an empty table fails, and so does a gap nothing is recorded for', () => {
   assert.match(judge([row('press Close')], new Map([['press Close', 'nothing changes']]), { 'press Clsoe': '' }).join(), /nothing by that name/);
 });
 
+test('a row that was never read is red, also when it is listed as a gap', () => {
+  assert.match(judge([row('lights Hide')], new Map(), { 'lights Hide': 'no hover look' }).join(), /was not read/);
+  assert.deepEqual(judge([row('ring Share')], new Map([['ring Share', null]]), { 'ring Share': '' }), []); // read, and there is none
+});
+
 test('1: voice chat is 219 and voice input 48 under the pointer: the commonest colour inside, not one in a shadow', () => {
   assert.equal(holds(row('ground Start voice chat'), { rest: [245, 245, 245], hover: [219, 219, 219] }), true);
   assert.equal(holds(row('ground Start voice chat'), { rest: [245, 245, 245], hover: [213, 213, 213] }), false);
