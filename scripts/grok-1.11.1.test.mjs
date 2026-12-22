@@ -4,10 +4,10 @@ import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { path, readState } from './lib/data.mjs';
-import { controls } from './lib/controls.mjs';
+import { controls, namedElements } from './lib/controls.mjs';
 import { boxElements, inZone } from './lib/box-cases.mjs';
 import { DIFFERENCES, SEEN } from './lib/grok-1.11.1.mjs';
-import { builtCases, builtControls, casesOf, fitProblems, judged, listProblems, onto, scorer } from './lib/versions.mjs';
+import { builtCases, builtControls, casesOf, fitProblems, judged, listProblems, lostCases, missingChecks, onto, scorer } from './lib/versions.mjs';
 
 const states = readdirSync(path('fixtures', 'states')).filter((f) => f.endsWith('.json')).map((f) => judged(readState(f)));
 const get = (id) => states.find((s) => s.id === `oracle-${id}`);
@@ -234,4 +234,52 @@ test('a row that is gone names nothing: in Settings the menu at its height keeps
   assert.ok(view.elements.some((e) => e.text === 'Language' && e.box[2] === 0), 'the panel\'s old row is still in the capture, at size 0');
   assert.ok(view.elements.some((e) => e.role === 'combobox' && e.label === 'Theme'), 'and Theme stands in Settings');
   assert.deepEqual(named, ['Language, Follow system']);
+});
+
+const keys = (cases) => cases.map((c) => c.key);
+const FOOT = 'box:page › div#3', BUTTONS = ['control:Cancel', 'span:Cancel', 'control:Create', 'span:Create'];
+
+test('a gone line takes its own case only: New Bot\'s foot is gone, and the Cancel and Create it held are still checked', () => {
+  const s = get('new-bot-dialog'), before = keys(run(s, s, none)), now = keys(run(s, app1111(s), all));
+  assert.ok(before.includes(FOOT) && !now.includes(FOOT) && now.includes(`gone:${FOOT}`));
+  for (const k of BUTTONS) {
+    assert.ok(before.includes(k) && now.includes(k), k);
+    const moved = app1111(s);
+    namedElements(moved).find((c) => c.key === k).e.box[0] += 9;
+    assert.ok(reds(run(s, moved, all)).includes(k), `${k} moved 9 px and still passes`);
+  }
+});
+
+test('no check of any capture is lost: each is made in the view, or has a gone line', () => {
+  for (const s of states) assert.deepEqual(lostCases(s, onto(s, done(all))), [], s.id);
+  const d = structuredClone(DIFFERENCES.find((x) => x.id === 'new-bot'));
+  Object.assign(d.edits.find((x) => x[0] === 'control:Cancel'), { 2: [316.5, 594, 1, 1] });
+  assert.match(listProblems(states, [d]).join(), /new-bot-dialog is no longer checked for control:Cancel, and no line says it is gone/);
+});
+
+test('every gone check fails on the page that still draws the thing, and one that cannot is refused', () => {
+  let n = 0;
+  for (const s of states) for (const g of onto(s, done(all)).gone || []) { n++; assert.ok(reds(run(s, s, all)).includes(`gone:${g.key}`), `${s.id} ${g.key}`); }
+  assert.ok(n > 60, `${n} gone checks`);
+  const d = structuredClone(DIFFERENCES.find((x) => x.id === 'new-bot'));
+  d.gone[0].pop();
+  assert.match(listProblems(states, [d]).join(), /say why it is gone/);
+  // An icon the capture drew by a font: ours would draw a picture, so it cannot be looked for as a box.
+  const s = structuredClone(get('new-bot-dialog')), glyph = { i: s.elements.length, parent: 0, tag: 'i', box: [10, 300, 24, 24], style: {} };
+  s.elements.push(glyph);
+  const { key } = boxElements(s, { oracle: true }).find((b) => b.e === glyph);
+  assert.match(listProblems([s], [{ ...d, edits: [], added: [], gone: [[key, glyph.box, ['new-bot-dialog'], 'gone']] }]).join(), /it can never fail/);
+});
+
+test('a recorded check that is no longer made is named, however many new ones there are', () => {
+  const s = get('new-bot-dialog'), now = keys(run(s, app1111(s), all));
+  assert.deepEqual(missingChecks([...now, 'box:extra › svg@1,2,30,30'], now, s, all, []), []);
+  const fewer = now.filter((k) => !BUTTONS.includes(k)).concat('new:one', 'new:two', 'new:three', 'new:four', 'new:five');
+  assert.deepEqual(missingChecks(now, fewer, s, all, []).sort(), [...BUTTONS].sort());
+  const drop = (why, id = 'new-bot-dialog') => missingChecks(now, fewer, s, all, BUTTONS.map((k) => [k, [id], why])).length;
+  assert.deepEqual([drop('a reason'), drop(''), drop('a reason', 'settings')], [0, 4, 4]);
+  // From 1.3.0's look to 1.11.1's: every check that went has its line, and a new name must be there itself.
+  for (const x of states) assert.deepEqual(missingChecks(keys(run(x, x, none)), keys(run(x, app1111(x), all)), x, all, []), [], x.id);
+  const t = get('turn-1040'), is = keys(run(t, app1111(t), all)).filter((k) => k !== 'span:Helix');
+  assert.deepEqual(missingChecks(keys(run(t, t, none)), is, t, all, []), ['span:Helix 1.0x']);
 });

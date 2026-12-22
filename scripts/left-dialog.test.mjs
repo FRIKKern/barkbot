@@ -1,7 +1,7 @@
 // scripts/lib/left-dialog.mjs: a dialog a rule leaves in the way of the next page is named and answered, and only then.
 // A page in Node stands in for Chrome: its Page.navigate waits, as Chrome's does, until a dialog that is up is answered.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { path } from './lib/data.mjs';
 import { leftDialogs } from './lib/left-dialog.mjs';
@@ -60,4 +60,6 @@ test('behaviour.mjs opens and reloads every page through it, and counts one left
   assert.match(src, /await leave\(\(\) => page\.send\('Page\.reload', \{\}\)\);/);
   assert.equal([...src.matchAll(/(?<!leave\(\(\) => )page\.send\('Page\.(?:navigate|reload)'/g)].length, 0, 'none goes round it');
   assert.match(src, /fault: \(words\) => \{ failed\+\+;/);
+  // Nor do the rule files. bot-description.mjs leaves its own page when it is stopped halfway, and answers for itself there.
+  for (const f of readdirSync(path('scripts', 'lib')).filter((x) => x.endsWith('.mjs') && x !== 'bot-description.mjs')) assert.doesNotMatch(readFileSync(path('scripts', 'lib', f), 'utf8'), /(?<!leave\(\(\) => )page\.send\('Page\.(?:navigate|reload)'/, `${f} opens a page itself: use leave`);
 });

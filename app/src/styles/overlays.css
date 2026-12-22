@@ -139,8 +139,9 @@
 [data-laid='wide'] .swatch { flex: 1; min-width: 24px; }
 /* 12 dots of 24 with 6 between them and what is round them take 390. Under it, two rows of 6, 8 apart in squares of 32. */
 @container (max-width: 389.9px) {
-  [data-laid='wide'] > .swatches { flex-wrap: wrap; gap: 8px; padding-inline: calc((100% - 233px) / 2); }
-  [data-laid='wide'] .swatch { flex: 0 0 32px; }
+  /* Six columns, so a scrollbar that takes room makes the squares narrower and never moves a dot to a third row. */
+  [data-laid='wide'] > .swatches { display: grid; grid-template-columns: repeat(6, minmax(24px, 32px)); gap: 8px; }
+  [data-laid='wide'] .swatch { width: 100%; }
 }
 .swatch[aria-pressed='true'] > span { box-shadow: var(--bg-raised) 0 0 0 3px, var(--pick) 0 0 0 4px; }
 /* Forced colours drop the ring's shadow and the shape's wash: the picked one is outlined instead. */

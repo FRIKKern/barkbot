@@ -1,11 +1,11 @@
 // The New Bot dialog as Grok 1.11.1 lays it out, on the live page (with our First message in it), at 1040 x 760, on a phone
-// (390 x 844, 375 x 667 and 320 x 568) and in a short window (390 x 480): 13 shapes in 7 and 6; 12 colours in one row, on
+// (390 x 844, 375 x 667 and 320 x 568, also with 15 px of it taken by a scrollbar that always shows) and in a short window (390 x 480): 13 shapes in 7 and 6; 12 colours in one row, on
 // a phone in two of 6, 6 px or more between two dots, and Down goes to the dot under; the picked shape's ring inside its
 // own button, also the star's and the sparkle's, which reach furthest; nothing cut off sideways, every target 24 px or more (WCAG 2.5.8). The labels Name and Avatar name what is under them. Tab goes on in the order seen, and in
 // each window the field, First message and the two picked looks come into view as they are reached, Cancel and Create always are.
 // Control: the shapes and dots the dialog holds are all there, and Create is off until there is a name.
 const DIALOG = '.dialog.new-bot';
-const WINDOWS = [[1040, 760], [390, 844], [390, 480], [375, 667], [320, 568]];
+const WINDOWS = [[1040, 760], [390, 844], [390, 480], [375, 667], [320, 568], [305, 568]];
 const ORDER = ['Bot name', 'First message', 'shape', 'color', 'Cancel', 'Create'];
 
 export async function newBotLayout({ check, precondition, ev, open, base, until, wait, live, key, click, page, id, name }) {

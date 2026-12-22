@@ -936,7 +936,6 @@ const hydrated = (what) => until(() => ev(() => { const a = document.querySelect
 async function open(url) {
   await ev(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.draft.') || k.startsWith('barkbot.waiting.') || k.startsWith('barkbot.sent.') || k.startsWith('barkbot.seen.') || k.startsWith('barkbot.librarySeen.') || k.startsWith('barkbot.botSeen.')) localStorage.removeItem(k); } catch {} try { indexedDB.deleteDatabase('barkbot-waiting'); } catch {} try { sessionStorage.removeItem('barkbot.away'); } catch {} try { History.prototype.replaceState.call(history, null, ''); } catch {} }).catch(() => {});
   await leave(() => page.send('Page.navigate', { url }));
-  pageOf = wanted;
   await hydrated(url);
   await wait(500);
 }
@@ -949,7 +948,8 @@ async function reloadPage() {
 
 // A dialog the last rule left in the way is named, a red, and let go, so the rules after it still run (lib/left-dialog.mjs).
 let pageOf = null; // the rule whose page this is
-const leave = leftDialogs(page, { owner: () => pageOf, fault: (words) => { failed++; console.log(`  ✗ ${words}`); } });
+const left = leftDialogs(page, { owner: () => pageOf, fault: (words) => { failed++; console.log(`  ✗ ${words}`); } });
+const leave = async (go) => { await left(go); pageOf = wanted; };
 
 // ── Rename: the details panel's Bot name field (traces/2026-11-09-rename.json) ──────────────────
 // Each case opens the page fresh, so it starts from "Oracle" and one failure cannot leak a
@@ -1295,7 +1295,7 @@ if (want('settings-arrows')) await retry(() => settingsArrows({ check, precondit
 
 // ── Settings reopens on the section it was left on until a reload (lib/settings-last.mjs) ──
 console.log('Behaviour · Settings reopens on the section it was left on, until a reload');
-if (want('settings-last')) await retry(() => settingsLast({ check, precondition, ev, open, base, until, key, wait, page }));
+if (want('settings-last')) await retry(() => settingsLast({ check, precondition, ev, open, base, until, key, wait, page, leave }));
 
 // ── In forced colours, switches show their state, picks are outlined and bubbles keep an edge (lib/forced-colors.mjs) ──
 console.log('Behaviour · switches, picks and the conversation stay visible in forced-colours mode');
@@ -2080,7 +2080,7 @@ else {
   // With a 300-reply conversation open, fleet frames repeating a bot's state cause no React commit; a flip still does (fleet-same-state.mjs).
   if (want('fleet-same-state')) await retry(() => fleetSameState({ check, precondition, stub, ev, open, base, until, wait, page, live, labels, flip, bot: { name: 'Ada', id: ADA, sid: SA }, other: { name: 'Bea', sid: SB } }));
   // Three tabs share one fleet stream; closing the tab that holds it hands it on within 2 s (fleet-tabs.mjs).
-  if (want('fleet-tabs')) await retry(() => fleetTabs({ check, precondition, stub, connect, chromeJson, page, ev, open, base, until, wait, flip, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } }));
+  if (want('fleet-tabs')) await retry(() => fleetTabs({ check, precondition, stub, connect, chromeJson, page, leave, ev, open, base, until, wait, flip, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } }));
   // Ada's desktop alerts switched off in one tab are off in a second open tab without a reload; control: on there before (tabs-mute.mjs).
   if (want('tabs-mute')) await retry(() => tabsMute({ check, precondition, connect, chromeJson, ev, open, base, until, wait, bot: { name: 'Ada', id: ADA } }));
   // A Theme picked in one tab applies in a second open tab without a reload; control: not light there before (tabs-theme.mjs).
@@ -2706,7 +2706,7 @@ else {
     check('partial fleet snapshots keep pending bots and refresh previews only on a confirmed idle state', run.status === 0 && passed === 2, { status: run.status, stdout: run.stdout, stderr: run.stderr, error: run.error?.message });
   }); // inline:fleet-partial-snapshot
   await wait(10500);
-  if (want('hosts-unread')) await retry(() => hostsUnread({ check, ev, open, base, until, stub, page }));
+  if (want('hosts-unread')) await retry(() => hostsUnread({ check, ev, open, base, until, stub, page, leave }));
   if (want('picture-viewer')) await retry(() => pictureTwice({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('picture-viewer')) await retry(() => pictureViewer({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('viewer-announce')) await retry(() => viewerAnnounce({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
