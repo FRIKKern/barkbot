@@ -695,7 +695,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, resto
       >
         {waiting && <Attachments pictures={pictures} files={files} onRemovePicture={(i) => setPictures((all) => all.filter((_, j) => j !== i))} onRemoveFile={(i) => setFiles((all) => all.filter((_, j) => j !== i))} onUndoable={undoable} />}
         <Round label="Composer actions" area="act" popup="menu">
-          <Icon d="M8 3v10M3 8h10" />
+          <Icon d="M8 2v12M2 8h12" />
         </Round>
         <div
           ref={box}
@@ -804,7 +804,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, resto
             </>
           }
         >
-          <Icon d="M8 2.5a2 2 0 0 1 2 2v3a2 2 0 0 1-4 0v-3a2 2 0 0 1 2-2zM4.5 7.5a3.5 3.5 0 0 0 7 0M8 11v2" />
+          <Icon solid="M8 1.3a2.3 2.3 0 0 1 2.3 2.3v3.6a2.3 2.3 0 0 1-4.6 0V3.6A2.3 2.3 0 0 1 8 1.3z" d="M3.6 6.45v.65a4.4 4.4 0 0 0 8.8 0v-.65M8 11.5v2.45M6.4 13.95h3.2" />
         </Round>
         {/* "Send message" while there is something to send (0.79.3 traces: the label flips at 35 ms; 1.0.3 the same).
             Start voice chat (`onVoiceChat`) turns reading the bot's replies aloud on and off; `voiceChat`: on. */}
@@ -836,10 +836,12 @@ function Round({label, area, tip, voice, popup, pressed, busy, onClick, children
   )
 }
 
-export function Icon({d, className}: {d: string; className?: string}) {
+// `solid`: the part of a drawing that is filled, not drawn as a line.
+export function Icon({d, solid, className}: {d: string; solid?: string; className?: string}) {
   return (
     <svg className={className ? `icon ${className}` : 'icon'} viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
       <path d={d} />
+      {solid && <path d={solid} fill="currentColor" stroke="none" />}
     </svg>
   )
 }

@@ -24,10 +24,22 @@
   --badge: rgb(246 148 18);     /* span "Main Bot" */
   --unread: rgb(77 155 255);    /* read on the oracle's own dot (0.79.3, 2026-11-11): an 8×8 round span inside
                                    the status span at 51.75, 163.5; computed background rgb(77, 155, 255) */
+  --focus: rgb(24 132 252);     /* the keyboard's ring, read from the oracle's pixels (1.11.1); Light's own is below */
   --face: rgb(108 108 108);     /* sampled from the capture's avatar pixels */
+  /* The bot colour named Black: white on the dark capture (oracle-new-bot-dialog span 441), the one swatch that would
+     not be seen on one of our two pages, so it follows the theme (light.css; ours, no light capture). `on`: what is drawn on it. */
+  --black: rgb(255 255 255);
+  --on-black: rgb(8 8 8);
+  /* The ring of a picked shape or dot. The oracle's 22% (oracle-edit-avatar span 257; the same on 1.11.1) reads 2.0:1; 37%
+     reads 3:1, a deliberate deviation (WCAG 1.4.11; parity F12, N5). */
+  --pick: rgb(245 245 245 / 0.37);
+  --eye: rgb(8 8 8);            /* a bot's eyes, on every other colour and the plain face (components/eyes.ts) */
   --rail: 88px;
   --details: 320px;
   --ease-panel: cubic-bezier(0.2, 0, 0, 1); /* traces/2026-11-08-feel-panel.json: width 300 ms */
+  /* What a control stands on. Inherited: each surface with controls sets it beside its background
+     (scripts/ground.test.mjs), and the keyboard's ring takes it for the rim that keeps the ring clear. */
+  --ground: var(--bg);
   color-scheme: dark;
 }
 
@@ -38,6 +50,46 @@ button, input { font: inherit; color: inherit; letter-spacing: inherit; backgrou
 /* The oracle's buttons carry 13/18 type unless they say otherwise (Close 156, New Bot 31). */
 button { cursor: default; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
 ul { list-style: none; margin: 0; padding: 0; }
+
+/* Where the keyboard is: one ring, 2 px of --focus, 1 from the control and following its shape (1.11.1: New Bot's ring
+   is 27-29, its disc from 30), on a rim of the ground (--ground) 1 wider on both sides. So it reads on anything: a
+   picture, a band in the bot's colour. !important: no theme and no control's own shadow takes it away. Everything the
+   keyboard reaches has it; not fields, nor what the app focuses itself (tabindex -1: a dialog, a message). */
+:root :is(button, a, [role='menuitem'], [role='option'], :not([tabindex='-1'])):not(input, textarea, [contenteditable], [role='separator'], .transcript, .tile-open, .viewer-stage, .viewer-stage > img):focus-visible,
+:root :is(.tile:has(> .tile-open:focus-visible), .slider-thumb:has(input:focus-visible)) { outline: var(--ring, 2px) solid var(--focus) !important; outline-offset: var(--ring-at, 1px) !important; box-shadow: var(--rim, 0 0 0 4px var(--ground)) !important; }
+/* Turned inwards, for what a ring outside would be cut on: a box that scrolls (whatever has the focus and is no control),
+   its rim inside it; and controls that lie against an edge that cuts, or are drawn so in 1.11.1 (rail tiles, 17-19). */
+:focus-visible:not(button, a, input, img, [role='button'], [role='menuitem'], [role='option']) { --ring-at: -2px; --rim: inset 0 0 0 3px var(--ground); }
+:is([role='menuitem'], [role='option'], .rail-tile, .library-item, .library-show, .away-bot, .voice-card, .ca-plugins, .pic-actions .msg-action):focus-visible { --ring-at: -2px; --rim: 0 0 0 1px var(--ground); }
+/* A link in running text has no rim: it would lie over the letters beside it, and text never stands on a picture. */
+:is(.bubble-text a, .chat-retry, .set-uptodate .link):focus-visible { --rim: none; }
+/* What cannot carry the ring itself: a sent picture and Voice's Speed (their tile and thumb have it, above); the panel's
+   edge, which is a line; the conversation, two lines 2 in from its column's sides, on behind the message box (1.11.1:
+   90-92, 718-720, to 721); and the viewer's picture, which fills its stage or is larger: a layer over the picture,
+   as large as the stage and held in place while it scrolls (its one cell is the picture's, so nothing moves). */
+:is(.transcript, .tile-open, .slider-thumb input, .viewer-stage, .viewer-stage > img):focus-visible { outline: none; }
+:root .details-edge:focus-visible::after { background: var(--focus); forced-color-adjust: none; }
+.convo:has(> .transcript:focus-visible)::after { content: ''; position: absolute; inset: 0 2px 38px; border: solid var(--focus); border-width: 0 2px; pointer-events: none; }
+.viewer-stage:is(:focus-visible, :has(> img:focus-visible)) { container-type: size; }
+.viewer-stage:is(:focus-visible, :has(> img:focus-visible))::after { content: ''; grid-area: 1 / 1; place-self: start; position: sticky; top: 0; left: 0; width: 100cqw; height: 100cqh; pointer-events: none;
+  outline: 2px solid var(--focus); outline-offset: -2px; box-shadow: inset 0 0 0 3px var(--ground); }
+.viewer-stage:is(:focus-visible, :has(> img:focus-visible)) > img { grid-area: 1 / 1; }
+.bot-pill:focus-visible { background-image: linear-gradient(var(--wash-06), var(--wash-06)); } /* lit as under the pointer (1.11.1) */
+.who-face:focus-visible { border-radius: 14px; } /* a bare square round a rounded face */
+/* A dimmed control dims its ring with it: while the keyboard has it, only what it holds stays dimmed. */
+:is(.viewer-thumb, .play[aria-disabled='true']):focus-visible { opacity: 1; }
+.viewer-thumb:not(.on):focus-visible > img { opacity: 0.5; }
+.play[aria-disabled='true']:focus-visible > span { opacity: 0.4; }
+/* A control the keyboard scrolls into view stops with its ring in view, too. */
+:is(.view-scroll, .dialog-body, .voice-grid, .library-items) :is(button, a, [tabindex]), .transcript :is(button, a, pre, .table-box) { scroll-margin: 4px; }
+/* On Light's open tile and washed rows the oracle's blue reads 2.9:1, this one 3.4:1 or more (scripts/contrast.test.mjs). */
+:root[data-theme='light'] { --focus: rgb(10 112 232); }
+/* Forced colours outline what is picked in Highlight, so the ring is the text's colour; picked and focused: 4 of Highlight. */
+@media (forced-colors: active) {
+  :root, :root[data-theme='light'] { --focus: CanvasText; }
+  :is(.swatch[aria-pressed='true'], .shape-btn[aria-pressed='true'], .voice-card[aria-checked='true'], .viewer-thumb.on):focus-visible { --focus: Highlight; --ring: 4px; }
+  .voice-card[aria-checked='true']:focus-visible { --ring-at: -4px; }
+}
 
 .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
 

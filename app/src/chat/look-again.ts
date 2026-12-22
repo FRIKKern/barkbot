@@ -31,6 +31,7 @@
 // press does nothing, so one press is one save of each missed look.
 // Shell is made anew for each bot (Home key={botId}): `drop` ends a saver whose Shell is gone, so
 // its answers write nothing and move no focus. Its saves still go in order with the new Shell's.
+import {colourName} from '../components/overlays/data.ts'
 import type {LookField} from './looks'
 
 export type Look = {shape?: string; colour?: string}
@@ -57,9 +58,9 @@ const SURE = new Set([LOOK_NOT_KEPT, NO_BOT, SHAPE_REFUSED, COLOUR_REFUSED, NOT_
 /** True when the failure says for sure that nothing was written: a refusal made before the write. */
 export const surelyNotSaved = (why: string): boolean => SURE.has(why)
 
-/** A look as the line names it: “Red star”, or the original picture for a bot with no look (or a cleared one). */
+/** A look as the line names it, by the colour's shown name: “Red star”, or the original picture for a bot with no look (or a cleared one). */
 export const lookName = (l: Look): string => {
-  const words = [l.colour, l.shape].filter(Boolean).join(' ')
+  const words = [l.colour && colourName(l.colour), l.shape].filter(Boolean).join(' ')
   return words ? `“${words}”` : 'the original picture'
 }
 

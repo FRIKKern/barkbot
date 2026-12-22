@@ -161,12 +161,12 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
       <div className="rail-foot">
         <div className="rail-slot">
           <IconTip label="New Bot">
-            <Icon d="M8 1.9v12.2M1.9 8h12.2" />
+            <Icon d="M7.5 1.9v12.2M1.4 8h12.2" />
           </IconTip>
         </div>
         <div className="rail-slot">
           <IconTip label="Connect apps">
-            <Icon d="M1.5 1.5h4.9v4.9h-4.9zM9.4 1.5h4.9v4.9h-4.9zM1.5 9.4h4.9v4.9h-4.9zM11.85 9v5.6M9.05 11.8h5.6" />
+            <Icon d="M1 1.5h5v5H1zM9 1.5h5v5H9zM1 9.5h5v5H1zM11.5 9.6v4.8M9.1 12h4.8" />
           </IconTip>
         </div>
         <div className="rail-account">
