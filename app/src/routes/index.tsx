@@ -10,6 +10,8 @@ import {computerOnline, createBot, loadChat, renameBot, startChat, type Chat} fr
 import {refusalReason} from '../chat/composer-refusal'
 import {CreateRetry} from '../chat/create-unsure'
 import {saveLook} from '../chat/looks'
+import {lineWords} from '../chat/describe-again'
+import {useDescribe} from '../chat/useDescribe'
 import {lastMessage, plainLine} from '../chat/previews'
 import {askToNotify, notifyAsk, notifyReply, notifyWaiting} from '../chat/notify'
 import {isMuted} from '../chat/mute'
@@ -150,7 +152,9 @@ function LoadedPage({data}: {data: PageData}) {
   // Names given on this page, by bot id: the away card and the next bot's page say them at once,
   // before Barkpark's list is read again (a pick may show its cached read first).
   const [renamed, setRenamed] = useState<Record<string, string>>({})
-  const bots = chat.bots.map((b) => (renamed[b.id] !== undefined ? {...b, name: renamed[b.id]} : b))
+  // The one-line descriptions given on this page and why one is not saved, by bot id (chat/useDescribe.ts).
+  const described = useDescribe()
+  const bots = chat.bots.map((b) => ({...b, name: renamed[b.id] ?? b.name, description: described.lines[b.id] ?? b.description}))
   const sessions = {...chat.sessions, ...opened}
   const of = (id: string) => fleet(sessions[id] ?? null)
   const working = chat.bots.filter((b) => sessions[b.id] && of(b.id) === 'working').map((b) => b.id)
@@ -234,6 +238,7 @@ function LoadedPage({data}: {data: PageData}) {
         key={botId}
         chat={{...chat, bots, bot: renamed[botId] ?? chat.bot}}
         onRenamed={(id, name) => setRenamed((r) => ({...r, [id]: name}))}
+        described={described}
         previews={previews}
         previewTimes={previewTimes}
         voice={voices[botId] ?? voice}
@@ -286,7 +291,7 @@ const STOPPED_LISTENING = 'This message was not sent: its conversation stopped l
 const MAYBE_SENT = `This message was on its way when you left and had no answer yet, so it may have been sent, but ${SAFE_AGAIN}`
 
 type Started = {sessionId: string; startedAt: string}
-type HomeProps = {chat: Chat; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: string | null; voice: Voice; voiceUnread?: string; onVoice: (botId: string, voice: Voice) => void; onRenamed: (botId: string, name: string) => void}
+type HomeProps = {chat: Chat; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: string | null; voice: Voice; voiceUnread?: string; onVoice: (botId: string, voice: Voice) => void; onRenamed: (botId: string, name: string) => void}
 
 // The line when a bot's kept voice, speed and language could not be read: the card shows the defaults.
 const VOICE_NOT_READ = 'Your voice settings could not be read, so the defaults are shown'
@@ -294,7 +299,7 @@ const VOICE_NOT_READ = 'Your voice settings could not be read, so the defaults a
 const SETTING_NOT_KEPT = 'The setting was not saved, so a reload will not keep it'
 const SETTINGS_NOT_READ = 'Your settings could not be read, so the defaults are shown'
 
-function Home({chat, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice, onRenamed}: HomeProps) {
+function Home({chat, described, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice, onRenamed}: HomeProps) {
   const router = useRouter()
   const navigate = useNavigate()
   // Picked another bot (`target`): its page is loading, and this one's rows are not shown under the
@@ -528,6 +533,14 @@ function Home({chat, previews, previewTimes, state, working, waitingBots, unread
       <button type="button" className="chat-retry rename-again" aria-disabled={renameFailed.trying || undefined} onClick={() => void renames.current!.again()}>Try again</button>
     </>
   ), [renameFailed])
+  // A description that was not saved: said under its field on the bot's page, and over the conversation when that is closed.
+  const lineFailed = described.notes[chat.botId]
+  const lineNote = useMemo(() => lineFailed && (
+    <>
+      {lineWords(lineFailed)}
+      {lineFailed.tries > 0 && <button type="button" className="chat-retry line-again" aria-disabled={lineFailed.trying || undefined} onClick={() => described.again(chat.botId)}>Try again</button>}
+    </>
+  ), [lineFailed])
 
   // Answers why nothing was sent, if so (the composer then keeps the draft). `stored`: pictures this
   // conversation already holds (the picture viewer's), named by id ahead of the rest.
@@ -778,6 +791,8 @@ function Home({chat, previews, previewTimes, state, working, waitingBots, unread
       scene={{bots: chat.bots.map((b) => (b.id === chat.botId ? {...b, name} : b)), active: chat.botId, panelOpen: true, computer, seen: chat.host ? seen : null, computerName: chat.host?.name ?? null, voice, previews: openLine ? {...previews, [chat.botId]: openLine} : previews, previewTimes: openLine && openLast?.at ? {...previewTimes, [chat.botId]: openLast.at} : previewTimes, prefs, onPref, address: typeof location === 'undefined' ? undefined : location.origin}}
       keepWidth
       onRenameBot={rename}
+      onDescribeBot={described.describe}
+      lineNote={lineNote}
       onSaveLook={(id, field, value) => saveLook({data: {id, field, value}})}
       onVoice={pickVoice}
       onCreateBot={create}
@@ -792,7 +807,7 @@ function Home({chat, previews, previewTimes, state, working, waitingBots, unread
         leaving ? (
           <div className="transcript" />
         ) : chat.host ? (
-          <Transcript bot={name} startedAt={startedAt} bubbles={convo.bubbles} working={convo.working} error={convo.error ?? failedLine ?? renameNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? chat.notice ?? offline ?? updateNote} advisory={convo.advisory} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready ? convo.retry : undefined} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} />
+          <Transcript bot={name} startedAt={startedAt} bubbles={convo.bubbles} working={convo.working} error={convo.error ?? failedLine ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? chat.notice ?? offline ?? updateNote} advisory={convo.advisory} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready ? convo.retry : undefined} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} />
         ) : (
           <div className="transcript">
             <p className="chat-note">

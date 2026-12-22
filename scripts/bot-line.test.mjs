@@ -8,6 +8,7 @@ const { countOf, LINE_MAX, lineOf } = await import('../app/src/components/oneLin
 const { LINE_NOT_KEPT, LINE_REFUSED, lineRefused, lineWords } = await import('../app/src/chat/describe-again.ts');
 const { describeBot } = await import('../app/src/chat/describe.ts');
 const { loadChat, renameBot, sendMessage, startChat } = await import('../app/src/chat/api.ts');
+const { focusAfterLine, lineSaver } = await import('../app/src/chat/useDescribe.ts');
 const { trusted } = await import('../app/src/server/bots.ts');
 
 const BOT = '00000000-0000-4000-8000-000000000011', OTHER = '00000000-0000-4000-8000-000000000012', SESSION = '00000000-0000-4000-8000-000000000013';
@@ -122,4 +123,31 @@ test('a failed save says so, and only a refusal before the write is said as sure
   assert.equal(lineWords({ ...note, why: LINE_NOT_KEPT }), `The description was not saved, so a reload will show the old one: ${LINE_NOT_KEPT}`);
   assert.equal(lineRefused('x'.repeat(172)), 'it has 172 characters, and the most is 160');
   assert.equal(lineRefused('fine'), null);
+});
+
+test('the words of one bot stay with it: another bot\'s answer, or an older one, says nothing about them', async () => {
+  const calls = [], notes = {};
+  const saver = lineSaver((id, line) => new Promise((ok, no) => calls.push({ id, line, ok, no })), (id, note) => { if (note) notes[id] = note; else delete notes[id]; });
+  const tick = () => new Promise((r) => setImmediate(r));
+  saver.describe(BOT, 'first'); saver.describe(OTHER, 'hers'); await tick();
+  assert.deepEqual(calls.map((c) => [c.id, c.line]), [[BOT, 'first'], [OTHER, 'hers']]);
+  assert.equal(saver.busy(), true);
+  calls[0].no(new Error('fetch failed')); calls[1].ok(); await tick();
+  assert.deepEqual([notes[BOT].name, notes[BOT].why, notes[OTHER]], ['first', 'fetch failed', undefined]);
+  // Try again sends the same words; a newer line waits for it, so the newest is written last.
+  saver.again(BOT); await tick(); saver.describe(BOT, 'second'); await tick();
+  assert.deepEqual(calls.map((c) => c.line), ['first', 'hers', 'first']);
+  calls[2].ok(); await tick(); await tick();
+  assert.equal(calls[3].line, 'second');
+  // Too long: nothing is sent, and the older save's good answer does not take its note away.
+  saver.describe(BOT, 'x'.repeat(161)); await tick();
+  calls[3].ok(); await tick();
+  assert.deepEqual([calls.length, notes[BOT].tries, saver.busy()], [4, 0, true]);
+  saver.describe(BOT, 'third'); await tick(); calls[4].ok(); await tick(); await tick();
+  assert.deepEqual([notes[BOT], saver.busy()], [undefined, false]);
+});
+
+test('after a Try again that saved, the focus goes to the field, or to Prompt, never away from where the person went', () => {
+  const doc = (inPage, matches = true) => { const went = []; return { went, activeElement: { matches: () => matches, closest: () => (inPage ? {} : null) }, querySelector: (s) => ({ focus: () => went.push(s) }) }; };
+  for (const [d, want] of [[doc(true), ['.bot-page-line']], [doc(false), ['.convo > .composer-wrap .prompt']], [doc(true, false), []]]) { focusAfterLine(d); assert.deepEqual(d.went, want); }
 });

@@ -4,13 +4,13 @@
 // the panel are untouched when X or Escape closes this.
 //
 // Not recorded on 1.11.1, so ours: it opens and closes at once; the Knowledge tab says plainly that there is
-// nothing behind it yet. Left out: «Add a one-line description», as the bot's record has no place to keep one
-// (what is under it stands 25 higher). Said otherwise: BarkBot has no connectors, so the card says that. Share
+// nothing behind it yet. The one-line description is BotLine.tsx. Said otherwise: BarkBot has no connectors, so the card says that. Share
 // shares the conversation, as ours always has, and its name, hint and answer say so: what 1.11.1's Share does
 // here was not recorded. The band is a plain surface in the bot's colour (0005).
 import {useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject} from 'react'
 import type {SceneBot} from './Shell'
 import {Icon} from './Composer'
+import {BotLine} from './BotLine'
 import {Face} from './parts'
 import {Tooltip, useHover} from './tips'
 import {colourFill} from './overlays/data'
@@ -20,7 +20,7 @@ const TABS = ['General', 'Knowledge'] as const
 
 // `bots`: on a phone, the button that opens the list of bots (Shell.tsx), which the page keeps in reach.
 // `said`: what Share last said. The conversation's own live region is inert under the page, so it is said here.
-export function BotPage({bot, name, bots, said, shareRef, onShare, onClose}: {bot: SceneBot; name: string; bots?: ReactNode; said?: string; shareRef: RefObject<HTMLButtonElement | null>; onShare: (button: HTMLElement) => void; onClose: () => void}) {
+export function BotPage({bot, name, bots, onLine, lineNote, said, shareRef, onShare, onClose}: {bot: SceneBot; name: string; onLine?: (line: string) => void; lineNote?: ReactNode; bots?: ReactNode; said?: string; shareRef: RefObject<HTMLButtonElement | null>; onShare: (button: HTMLElement) => void; onClose: () => void}) {
   const page = useRef<HTMLElement>(null)
   const tabs = useRef<HTMLDivElement>(null)
   const ids = useId()
@@ -80,6 +80,7 @@ export function BotPage({bot, name, bots, said, shareRef, onShare, onClose}: {bo
           <h1 className="bot-page-name" title={name}>
             {name}
           </h1>
+          <BotLine line={bot.description ?? ''} onLine={onLine} note={lineNote} />
           <p className="bot-page-private">
             <Icon d="M3.25 7.25h9.5v5.5h-9.5zM5.5 7.25v-1a2.5 2.5 0 0 1 5 0v1" />
             Private to you

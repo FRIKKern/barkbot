@@ -1,0 +1,73 @@
+// The one-line description on the bot's page (BotPage.tsx). Empty, it says "Add a one-line description" as Grok 1.11.1
+// does; its field open was never seen there, so the rest is ours and goes as the Bot name does (Details.tsx BotName):
+// Enter and a press elsewhere save, Tab too, Escape puts back what stood there. Nothing is cut: words that are too long
+// stay, and the note under the field says so.
+import {useId, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
+import {blankName} from './blankName'
+
+// `line`: as it is shown now, saved or not. `onLine` is given what it became. `note`: why it is not saved.
+export function BotLine({line, onLine, note}: {line: string; onLine?: (line: string) => void; note?: ReactNode}) {
+  const [draft, setDraft] = useState(line)
+  const field = useRef<HTMLInputElement>(null)
+  const id = useId()
+  // What was given last, so the same words are not given twice (a press on a bot leaves the field and then the page).
+  const given = useRef(line)
+  const told = useRef(onLine)
+  told.current = onLine
+  const put = (text: string) => {
+    if (field.current) field.current.value = text // in the field itself first, as BotName does
+    setDraft(text)
+  }
+  const keep = (el: HTMLInputElement) => {
+    // A pasted tab or control character is a space here, so it does not stop the save.
+    const next = el.value.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').trim()
+    const text = blankName(next) ? '' : next
+    if (text === given.current) return text
+    given.current = text
+    told.current?.(text)
+    return text
+  }
+  // A line that changed elsewhere (read again from Barkpark) shows here too, unless other words are being typed: an
+  // untouched field never saves what it showed before over it.
+  useLayoutEffect(() => {
+    const untouched = field.current?.value === given.current
+    given.current = line
+    if (untouched) put(line)
+  }, [line])
+  // The page can go with the field still in use (a bot picked by key): React says no blur then, so it is kept here.
+  useLayoutEffect(() => {
+    const el = field.current
+    return () => void (el && keep(el))
+  }, [])
+  return (
+    <>
+      <input
+        ref={field}
+        className="bot-page-line"
+        aria-label="Description"
+        aria-describedby={note ? id : undefined}
+        aria-invalid={note ? true : undefined}
+        placeholder="Add a one-line description"
+        title={draft || undefined}
+        autoComplete="off"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return // an input method's Enter or Escape is its own
+          if (e.key === 'Enter') e.currentTarget.blur()
+          if (e.key === 'Escape') {
+            e.preventDefault() // taken: the page stays open
+            put(given.current)
+            e.currentTarget.blur()
+          }
+        }}
+        onBlur={(e) => put(keep(e.currentTarget))}
+      />
+      {note && (
+        <p id={id} role="alert" className="chat-error bot-page-line-note">
+          {note}
+        </p>
+      )}
+    </>
+  )
+}
