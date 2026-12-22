@@ -170,7 +170,7 @@
 .work-mark { position: absolute; left: 12px; top: 7.5px; width: 20px; height: 20px; animation: mark-in 340ms cubic-bezier(0.34, 1.56, 0.64, 1); }
 @keyframes mark-in { from { transform: scale(0.6); } }
 .work-squash, .work-tilt { display: block; width: 20px; height: 20px; }
-.work-tilt { background: var(--face); border-radius: 22%; }
+.work-tilt { background: var(--face); border-radius: 10%; }
 /* Our move list (traces/2026-11-08-mark.json): squash to a third and spring back, then lean left. */
 .work-squash { animation: squash 3.8s cubic-bezier(0.22, 1, 0.36, 1) 0.67s infinite; }
 .work-tilt { animation: tilt 3.8s cubic-bezier(0.65, 0, 0.35, 1) 0.67s infinite; }
