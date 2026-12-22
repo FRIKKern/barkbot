@@ -363,18 +363,21 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
   // page is up (the server has no storage): what this browser kept for the bot, and messages that came back unsent.
   const [start] = useState(() => kept ?? draft)
   const [stored, setStored] = useState<ComposerDraft>()
+  const holdsId = useRef(start?.id ?? '')
   useEffect(() => {
     let gone = false
-    void draftKept.load(chat.botId, chat.sessionId, start && !start.send ? asDraft(start) : undefined, LINES, () => !gone).then((found) => {
+    void draftKept.load(chat.botId, chat.sessionId, start && !start.send ? asDraft(start) : undefined, LINES, () => !gone).catch(() => null).then((found) => {
       if (gone) return
-      if (found) setStored(asStart(found))
+      if (found) {
+        holdsId.current = found.id
+        setStored(asStart(found))
+      }
       draftKept.placed(chat.botId, LINES)
     })
     return () => {
       gone = true
     }
   }, [])
-  const holdsId = useRef(start?.id ?? '')
   const holds = (d: Draft) => {
     holdsId.current = d.id
     outbox.changed(chat.botId, d.id, draftKept.hold(chat.botId, d, LINES))
