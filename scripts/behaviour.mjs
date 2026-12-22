@@ -436,6 +436,7 @@ import { askPlan } from './lib/ask-plan.mjs';
 import { ringPlan } from './lib/ring-plan.mjs';
 import { panelEdgeLook } from './lib/panel-edge-look.mjs';
 import { messageLook } from './lib/message-look.mjs';
+import { oneMessage } from './lib/one-message.mjs';
 import { askDetail } from './lib/ask-detail.mjs';
 import { askDiff } from './lib/ask-diff.mjs';
 import { askAnsweredCard } from './lib/ask-answered-card.mjs';
@@ -3012,6 +3013,7 @@ else {
     await wait(800); stub.rows = [];
   }
   if (want('message-look')) await retry(() => messageLook({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page }));
+  if (want('one-message')) await retry(() => oneMessage({ check, precondition, ev, open, base, until, wait, windowFocus, click, stub, say, page }));
   if (want('jump-latest')) await retry(() => jumpLatest({ check, precondition, ev, open, base, until, wait, stub }));
   if (want('jump-latest-new')) await retry(() => jumpLatestNew({ check, precondition, ev, open, base, until, wait, stub, say }));
   if (want('long-transcript')) await retry(() => longTranscript({ check, precondition, ev, open, base, until, wait, stub, page, key }));
