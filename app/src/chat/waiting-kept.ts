@@ -116,6 +116,36 @@ const outKey = (id: string) => `out:${id}`
 export const readOut = (id: string): Promise<Waiting | null> => get(outKey(id))
 export const forgetOut = (id: string): Promise<boolean> => change((s) => put(s, outKey(id), {pictures: [], files: []}))
 export const keepOut = (id: string, pictures: Picture[], files: WaitingFile[]): Promise<boolean> => change((s) => put(s, outKey(id), {pictures, files}))
+// What a message's tries have come to (outbox.ts), by its id: no words, only its send key and how it went. Here and not in
+// localStorage, of which each tab may read its own copy: a change here is there for every tab as soon as it is made.
+const tryKey = (id: string) => `try:${id}`
+const DAY_MS = 24 * 3600 * 1000
+/** null: none is kept. undefined: the store cannot be read. */
+export async function readTry<T>(id: string): Promise<T | null | undefined> {
+  try {
+    const d = await db()
+    if (!d) return undefined
+    return await new Promise((ok) => {
+      const r = d.transaction(STORE, 'readonly').objectStore(STORE).get(tryKey(id))
+      r.onsuccess = () => ok((r.result as T | undefined) ?? null)
+      r.onerror = () => ok(undefined)
+    })
+  } catch {
+    return undefined
+  }
+}
+/** Keeps it, and lets go of those a day old. */
+export const keepTry = (id: string, what: object): Promise<boolean> =>
+  change((s) => {
+    s.put({...what, at: Date.now()}, tryKey(id))
+    const r = s.openCursor(IDBKeyRange.bound('try:', 'try;'))
+    r.onsuccess = () => {
+      const c = r.result
+      if (!c) return
+      if (!(Date.now() - (c.value as {at?: number}).at! < DAY_MS)) c.delete()
+      c.continue()
+    }
+  })
 /** From the bot's box to its message, in one change: they are in one of the two whatever happens. */
 export async function moveOut(botId: string, id: string, pictures: Picture[], files: WaitingFile[]): Promise<boolean> {
   const gone = new Set([...pictures, ...files].map((x) => x.id))

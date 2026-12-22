@@ -336,6 +336,8 @@ const STILL_OUT = 'A message you sent here is still on its way. If it does not g
 const ONE_AT_A_TIME = 'Your last message has not gone yet. Press Enter again when it has.'
 // The same message sent from another tab at the same time, and nobody knows what became of that one.
 const OTHER_TAB = `This message was sent from another tab as well and had no answer there, so ${MAY_HAVE_GONE}`
+// This page cannot read what other tabs have noted of their sends, and one is open.
+const UNSEEN_TABS = `This message was not sent now: BarkBot is open in another tab, and this one cannot see what was sent there. From there ${MAY_HAVE_GONE}`
 // Said after why a message did not go this time, when an earlier try of it may have.
 const EARLIER = `An earlier try had no answer, so ${MAY_HAVE_GONE}`
 /** A message that waits for its conversation's stream. `done` answers the box that sent it. */
@@ -658,7 +660,7 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
   }
   // One try, when no other tab is at the same message.
   const goes = (out: outbox.Out, outgoing: Outgoing[], failed: (why: string) => void | false) =>
-    outbox.turn(out, sessionId!, () => convo.send(out.text, outgoing, failed, out, () => outbox.save(out)), OTHER_TAB)
+    outbox.turn(out, sessionId!, () => convo.send(out.text, outgoing, failed, out, () => outbox.save(out)), OTHER_TAB, UNSEEN_TABS)
   const sendIt = async (out: outbox.Out, held: Held, told: {why: string}): Promise<string | null> => {
     if (!chat.host) return NO_COMPUTER
     const {pictures, files} = held

@@ -343,8 +343,9 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     let split: {was: Set<Element>; n: number} | null = null
     const before = () => {
       split = null
-      const at = window.getSelection()?.anchorNode
-      const p = at ? [...el.children].find((c) => c.contains(at)) : undefined
+      const sel = window.getSelection(), at = sel?.anchorNode
+      // A caret put beside the paragraphs, not in one (as after words came back), is in the one before it.
+      const p = at === el ? [...el.children].filter((c) => [...el.childNodes].indexOf(c) < sel!.anchorOffset).at(-1) ?? el.children[0] : at ? [...el.children].find((c) => c.contains(at)) : undefined
       const n = p ? unsentFrom.current.get(p) : undefined
       if (n !== undefined) split = {was: new Set(el.children), n}
     }

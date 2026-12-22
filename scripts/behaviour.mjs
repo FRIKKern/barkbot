@@ -4564,27 +4564,27 @@ else {
     check('control: the pasted paragraph carries a data-unsent mark into the box', out.marked >= 1, out);
     check('a paragraph carrying data-unsent pasted while a send is on its way, the send comes back unsent: its words come back first, before the pasted words', JSON.stringify(out.prompt) === JSON.stringify(['first words', 'pasted words']) && /may have been sent/.test(out.line ?? ''), out);
     await clearPrompt();
-    // Two sends on their way at once; the first comes back and is split in two (a new paragraph inside
-    // it, as Enter makes one); then the second comes back: it goes after both halves of the first.
-    {
+    // Two sends on their way at once; the first comes back and is changed by a person's own keys, a line put in; then the
+    // second comes back: it goes after all of the first. The caret goes there by the keyboard.
+    const shiftEnter = async () => { for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, modifiers: 8, ...(type === 'keyDown' && { text: '\r' }) }); await wait(60); };
+    const into = async () => { await ev(() => document.querySelector('.prompt').focus()); await key('Home'); for (let i = 0; i < 3; i++) await key('ArrowRight'); };
+    for (const [what, put, first] of [
+      ['two lines pasted in its middle', async () => { await into(); await page.send('Input.insertText', { text: 'x\ny' }); }, ['onex', 'y two']],
+      ['Shift+Enter pressed in its middle', async () => { await into(); await page.send('Input.insertText', { text: 'x' }); await shiftEnter(); await page.send('Input.insertText', { text: 'y' }); }, ['onex', 'y two']],
+      ['two lines pasted at its end, where the caret was put', async () => { await ev(() => { const box = document.querySelector('.prompt'), sel = getSelection(); box.focus(); sel.selectAllChildren(box); sel.collapseToEnd(); }); await page.send('Input.insertText', { text: 'x\ny' }); }, ['one twox', 'y']],
+    ]) {
       await open(`${base}/`); await until(() => stub.opened.includes(SM), 15000, 'the conversation to open').catch(() => {}); await wait(800); await clearPrompt();
       const g0 = stub.heldSends.length; stub.holdSend = true;
       await typeSend('one two'); await until(() => stub.heldSends.length > g0, 8000, 'the first message on its way').catch(() => {}); await wait(200);
       await typeSend('three'); await until(() => stub.heldSends.length > g0 + 1, 8000, 'the second message on its way').catch(() => {}); await wait(200);
       stub.holdSend = false; const held = stub.heldSends.splice(g0);
       held[0](); await until(async () => (await promptText()) === 'one two', 8000, 'the first words back').catch(() => {}); await wait(300);
-      // The caret after "one", then "x", a line break and "y" put in there (as a paste of two lines does).
-      await ev(() => {
-        const box = document.querySelector('.prompt'); box.focus();
-        const t = box.querySelector('p')?.firstChild; if (!t) return;
-        const r = document.createRange(); r.setStart(t, 3); r.collapse(true); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
-      });
-      await page.send('Input.insertText', { text: 'x\ny' }); await wait(200);
-      const splitOk = JSON.stringify(lines(await promptText())) === JSON.stringify(['onex', 'y two']);
+      await put(); await wait(200);
+      const changed = lines(await promptText());
       held[1](); await until(async () => lines(await promptText()).length === 3, 8000, 'the second words back').catch(() => {}); await wait(500);
-      const split = { splitOk, prompt: lines(await ev(() => document.querySelector('.prompt')?.innerText ?? '')) };
-      check('control: the first send\'s words, back in the box, are split in two by the line put in (onex, y two)', split.splitOk === true, split);
-      check('two sends on their way at once; the first comes back and is split in two; then the second comes back: the box reads onex, y two, three', JSON.stringify(split.prompt) === JSON.stringify(['onex', 'y two', 'three']), split);
+      const split = { changed, prompt: lines(await ev(() => document.querySelector('.prompt')?.innerText ?? '')) };
+      check(`control: the first send's words, back in the box, with ${what}: ${first.join(', ')}`, JSON.stringify(changed) === JSON.stringify(first), split);
+      check(`two sends on their way at once; the first comes back, ${what}; then the second comes back: the box reads ${first.join(', ')}, three`, JSON.stringify(split.prompt) === JSON.stringify([...first, 'three']), split);
       await clearPrompt();
     }
     stub.sessions = []; freshStore();

@@ -7,13 +7,14 @@ import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 
 globalThis.__marks = new Map(); // what a bot's tile says: Draft or not
-const store = (globalThis.__store = { all: new Map(), fails: false });
+const store = (globalThis.__store = { all: new Map(), tries: new Map(), fails: false });
 const KEPT = `const s = globalThis.__store, some = (w) => w && (w.pictures.length || w.files.length) ? w : null
 const put = (k, w) => { if (s.fails) return false; some(w) ? s.all.set(k, w) : s.all.delete(k); return true }
 const none = {pictures: [], files: []}, not = (w, ids, keep) => ({pictures: w.pictures.filter((x) => ids.has(x.id) === keep), files: w.files.filter((x) => ids.has(x.id) === keep)})
 export const readWaiting = async (id) => { s.reads = (s.reads ?? 0) + 1; if (s.held) await new Promise((r) => s.held.push(r)); return s.all.get(id) ?? null }, readOut = async (id) => s.all.get('out:' + id) ?? null, forgetOut = async (id) => put('out:' + id, none)
 export const keepWaiting = async (id, pictures, files, mine) => { if (s.stuck) await new Promise(() => {}); const w = not(s.all.get(id) ?? none, mine, false); const all = {pictures: [...pictures, ...w.pictures], files: [...files, ...w.files]}; globalThis.__marks.set(id, !!some(all)); return put(id, all) }
 export const keepOut = async (id, pictures, files) => put('out:' + id, {pictures, files})
+export const readTry = async (id) => { if (s.stuck) await new Promise(() => {}); return s.fails ? undefined : (s.tries.get(id) ?? null) }, keepTry = async (id, t) => !s.fails && !s.noKeep?.(t) && !!s.tries.set(id, { ...structuredClone(t), at: 1 })
 export const moveOut = async (bot, id, pictures, files) => put('out:' + id, {pictures, files}) && put(bot, not(s.all.get(bot) ?? none, new Set([...pictures, ...files].map((x) => x.id)), false))`;
 registerHooks({ resolve(name, context, next) {
   if (name === './waiting-kept') return next('data:text/javascript,' + encodeURIComponent(KEPT), context);
@@ -53,9 +54,10 @@ const page = async (open = false) => {
   return p;
 };
 /** A message's turn, as the page asks for it. */
-const go = (p, o, session, f) => p.turn(o, session, f, LOOK);
+const BLIND = 'Another tab is open, and it may have been sent there: look first.';
+const go = (p, o, session, f) => p.turn(o, session, f, LOOK, BLIND);
 const tick = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
-const fresh = () => { store.all.clear(); store.fails = false; store.stuck = false; store.held = null; locks.clear(); queues.clear(); for (const k of Object.keys(localStorage)) delete localStorage[k]; };
+const fresh = () => { store.all.clear(); store.tries.clear(); store.fails = false; store.stuck = false; store.held = null; store.noKeep = null; locks.clear(); queues.clear(); for (const k of Object.keys(localStorage)) delete localStorage[k]; };
 const ADA = 'ada', S = 'session', SAFE = 'It may have been sent, but again is safe.', LOOK = 'It may have been sent: look first.', MAYBE = LOOK;
 const LINES = { maybe: MAYBE, beside: (l) => l.replace(SAFE, LOOK) };
 const pic = (id) => ({ id, name: 'image.png', data: `data-${id}` }), NOTE = { id: 'note', name: 'note.txt', size: '7B', data: 'bm90ZQ==' };
@@ -481,6 +483,102 @@ test('two tabs, both at once, and what each is told of the other comes late: the
   } finally {
     Storage.prototype.setItem = set;
   }
+});
+// Each tab may read its own copy of localStorage: what it wrote last can stand there in place of what another one wrote.
+const asSeenBy = (o) => { const key = `barkbot.out.ada.${o.id}`, was = localStorage.getItem(key); return () => localStorage.setItem(key, was); };
+test('two tabs, both at once, and the second reads only its own note: the first try\'s unknown outcome is known to it all the same', async () => {
+  for (const [sessions, end] of [[[S, S], went({ look: true })], [['s1', 's2'], went({})]]) {
+    const t = await twoTabs(), one = t.one(sessions[0], end), two = t.two(), own = asSeenBy(two.o);
+    await one.over();
+    own();
+    const at = two.o.at;
+    assert.equal(await two.over(sessions[1]), LOOK);
+    assert.equal(two.o.at, at, 'when its Enter was pressed stays');
+    assert.deepEqual(t.seen, ['one']);
+    t.b.box(two.o, LOOK);
+    assert.equal(await t.two().over(sessions[1]), null, 'told, its person may send it');
+  }
+});
+test('… and a first try that went is known to it as well', async () => {
+  const t = await twoTabs(), one = t.a.enter(ADA, { ...held('once'), id: t.two().o.id }, 0), two = t.two(), own = asSeenBy(two.o);
+  await go(t.a, one, S, async () => null);
+  own();
+  assert.equal(await two.over(S), null);
+  assert.deepEqual(t.seen, []);
+});
+test('… a try whose tab is gone before it was over counts as one with an unknown outcome', async () => {
+  const t = await twoTabs(), one = t.a.enter(ADA, { ...held('once'), id: t.two().o.id }, 0), two = t.two(), own = asSeenBy(two.o);
+  void go(t.a, one, S, () => new Promise(() => {}));
+  await tick(); own(); queues.clear();
+  assert.equal(await two.over(S), LOOK);
+  assert.deepEqual(t.seen, []);
+});
+for (const [name, off] of [['refused', () => { store.fails = true; }], ['stuck', () => { store.stuck = true; }]]) test(`that store ${name}: with another tab open a message comes back once and says to look first; with none open it goes`, async (c) => {
+  c.mock.timers.enable({ apis: ['setTimeout'] });
+  const over = async (p) => { let done; void p.then((x) => (done = { x })); for (let i = 0; i < 4 && !done; i++) { await tick(); c.mock.timers.tick(2000); } await tick(); return done?.x; };
+  const t = await twoTabs(); off();
+  const two = t.two();
+  assert.equal(await over(two.over(S)), BLIND);
+  assert.deepEqual(t.seen, []);
+  t.b.box(two.o, BLIND);
+  assert.equal(await over(t.two().over(S)), null, 'its person has seen it');
+  fresh(); off();
+  const a = await page(), o = a.enter(ADA, { ...held('alone'), id: a.newId() }, 0);
+  await tick();
+  assert.equal(await over(go(a, o, S, async () => null)), null);
+});
+test('a browser with neither that store nor locks: a message goes, unless there is a sign of another tab', async () => {
+  const was = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  try {
+    const bare = async () => { fresh(); const p = await page(); Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {} }); store.fails = true; return p; };
+    const send = (p, o) => go(p, o, S, async () => null);
+    const a = await bare();
+    for (const words of ['one', 'two']) assert.equal(await send(a, a.enter(ADA, { ...held(words), id: a.newId() }, 0)), null);
+    // Another tab has written of the same message since.
+    const o = a.enter(ADA, { ...held('three'), id: a.newId() }, 0), key = `barkbot.out.ada.${o.id}`;
+    localStorage.setItem(key, JSON.stringify({ ...o, page: 'another' }));
+    assert.equal(await send(a, o), BLIND);
+    a.box(o, BLIND);
+    assert.equal(await send(a, a.enter(ADA, { ...held('three'), id: o.id }, 0)), null);
+    // Another tab has been heard to press Enter.
+    const b = await bare();
+    b.goingIn({ key: 'barkbot.out.ada.x', newValue: JSON.stringify({ ...o, id: 'x', page: 'another', state: 'going', at: Date.now() }) });
+    assert.equal(await send(b, b.enter(ADA, { ...held('four'), id: b.newId() }, 0)), BLIND);
+  } finally {
+    Object.defineProperty(globalThis, 'navigator', was);
+  }
+});
+test('a try that could not be noted before it goes, with another tab open, does not go unseen; one whose end could not be noted has an unknown outcome', async () => {
+  const t = await twoTabs(); store.noKeep = (n) => !!n.trying;
+  assert.equal(await t.two().over(S), BLIND);
+  const u = await twoTabs(); store.noKeep = (n) => !n.trying;
+  const one = u.one(S, went({})), two = u.two(), own = asSeenBy(two.o);
+  await one.over(); own();
+  assert.equal(await two.over(S), LOOK);
+});
+test('the note of a try has the send key and the outcome, and nothing the person wrote or named', async () => {
+  const t = await twoTabs(), one = t.one('session-1', (o) => went({ parts: { refs: [{ id: 'F1', name: 'plan.txt' }], images: [], imageNames: ['cat.png'], files: [{ id: 'F1', name: 'plan.txt', size: '1B' }] } })(o));
+  await one.over();
+  const [note] = [...store.tries.values()];
+  assert.deepEqual(Object.keys(JSON.parse(JSON.stringify(note))).sort(), ['at', 'files', 'key', 'to', 'tries', 'went']);
+  assert.doesNotMatch(JSON.stringify(note), /once|plan|cat|F1|session-1|ada/);
+});
+test('a try with files the second tab does not know of: the send key may not apply, so it gives its words back', async () => {
+  const t = await twoTabs(), one = t.one(S, went({})), two = t.two(), own = asSeenBy(two.o);
+  await one.over(); own();
+  assert.equal(await two.over(S), LOOK);
+});
+test('an Enter in another tab that is told late takes nothing from a box where the words stood since', async (c) => {
+  c.mock.timers.enable({ apis: ['Date'], now: 1_800_000_000_000 });
+  const t = await twoTabs(), one = t.one(S, went({ look: true }));
+  c.mock.timers.tick(5);
+  const two = t.two(), entered = { key: `barkbot.out.ada.${two.o.id}`, newValue: JSON.stringify(two.o) };
+  c.mock.timers.tick(5);
+  await one.over();
+  assert.equal(t.a.goingIn(entered), null);
+  c.mock.timers.tick(5);
+  const again = t.two();
+  assert.equal(t.a.goingIn({ ...entered, newValue: JSON.stringify(again.o) }), again.o.id);
 });
 test('two tabs, and the first is closed while its message is on its way: the second gives its words back', async () => {
   const t = await twoTabs(), one = t.a.enter(ADA, { ...held('once'), id: t.two().o.id }, 0);
