@@ -10,7 +10,7 @@ import {computerOnline, createBot, loadChat, renameBot, startChat, type Chat} fr
 import {refusalReason} from '../chat/composer-refusal'
 import {CreateRetry} from '../chat/create-unsure'
 import {saveLook} from '../chat/looks'
-import {holds, lineWords} from '../chat/describe-again'
+import {holds as lineHolds, lineWords} from '../chat/describe-again'
 import {shownLine, useDescribe} from '../chat/useDescribe'
 import {lastMessage, plainLine} from '../chat/previews'
 import {askToNotify, notifyAsk, notifyReply, notifyWaiting} from '../chat/notify'
@@ -622,7 +622,7 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
     return note && (
       <>
         {lineWords(note)}
-        {note.tries > 0 && holds(note) && <button type="button" className="chat-retry line-again" data-bot={id} aria-disabled={note.trying || undefined} onClick={() => described.again(id)}>Try again</button>}
+        {note.tries > 0 && lineHolds(note) && <button type="button" className="chat-retry line-again" data-bot={id} aria-disabled={note.trying || undefined} onClick={() => described.again(id)}>Try again</button>}
       </>
     )
   }
