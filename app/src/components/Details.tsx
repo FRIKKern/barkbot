@@ -172,6 +172,14 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   // A tab opens at its top, not where the other one was scrolled to: right under the tabs, which stay where they were
   // pressed. What the oracle does here was not recorded.
   const body = useRef<HTMLDivElement>(null)
+  // The width its scroll bar takes (details.css --bar): its inside changes as the bar comes or goes, seen before it is drawn.
+  useLayoutEffect(() => {
+    const b = body.current
+    if (!b) return
+    const seen = new ResizeObserver(() => b.style.setProperty('--bar', `${b.offsetWidth - b.clientWidth}px`))
+    seen.observe(b)
+    return () => seen.disconnect()
+  }, [])
   useLayoutEffect(() => {
     const b = body.current
     if (b) b.scrollTop = Math.min(b.scrollTop, b.querySelector<HTMLElement>('.who')?.offsetHeight ?? 0)

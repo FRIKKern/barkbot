@@ -13,8 +13,8 @@ export async function panelHolds({ check, precondition, ev, open, base, until, w
   const live = async (h) => { await size(1040, h); await open(`${base}/`); await windowFocus(true); await until(() => ev(() => document.querySelectorAll('.bubble').length >= 16), 30000, 'the messages').catch(() => {}); };
   const press = async (sel, text) => { const at = await ev((s, t) => { const e = [...document.querySelectorAll(s)].find((x) => !t || x.textContent.trim().startsWith(t)); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, sel, text); if (at) await click(...at); await wait(300); return !!at; };
   const key = async (k, vk, text) => { await page.send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', key: k, code: k, windowsVirtualKeyCode: vk, ...(text && { text }) }); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: vk }); await wait(300); };
-  const wheel = async (dy, times = 1) => { for (let i = 0; i < times; i++) { await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 740, y: innerY, deltaX: 0, deltaY: dy }); await wait(80); } await wait(400); };
-  let innerY = 300;
+  const wheel = async (dy, times = 1) => { for (let i = 0; i < times; i++) { await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 1030, y: innerY, deltaX: 0, deltaY: dy }); await wait(80); } await wait(400); };
+  let innerY = 300; // the wheel's place: at the panel's right edge, beside the windows that stand over it
   // Sixteen messages with their times: Activity's Turns make the panel longer than the window.
   stub.rows = Array.from({ length: 16 }, (_, i) => ({ seq: i + 1, role: i % 2 ? 'assistant' : 'user', source_markdown: `Message ${i + 1}`, inserted_at: `2026-11-15T09:${String(i * 3).padStart(2, '0')}:00Z` }));
   try {
@@ -46,7 +46,7 @@ export async function panelHolds({ check, precondition, ev, open, base, until, w
     check('a bot\'s name of 200 letters, typed in, its end shown: the field stays inside the panel, and the panel cannot be scrolled sideways', name.letters === 200 && name.focus && name.left >= 15 && name.right >= 15 && name.across === 0, name);
 
     // 3. A bar that is always there. The test browser is started without any (chrome-launch.mjs), so a border as wide stands
-    // in for it: it takes the same from the box, and `clientWidth` and 100cqw leave it out in the same way.
+    // in for it: it takes the same from the box, and `clientWidth` leaves it out in the same way.
     const places = () => ev((s) => {
       const p = document.querySelector('aside.details').getBoundingClientRect(), at = (q) => { const r = document.querySelector(q)?.getBoundingClientRect(); return r && [Math.round((r.left - p.left) * 10) / 10, Math.round((p.right - r.right) * 10) / 10]; }, b = document.querySelector('.details-body');
       return { bar: b.offsetWidth - b.clientWidth, room: b.scrollHeight - b.clientHeight, across: b.scrollWidth - b.clientWidth, face: at('.who-face'), name: at('.who-name'), tabs: at('.tabs'), card: at('.tabpanel .card'), row: at(s), window: at('.voice-picker') };
