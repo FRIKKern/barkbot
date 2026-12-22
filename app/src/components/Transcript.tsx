@@ -385,7 +385,29 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
   const box = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   const below = Math.max(0, -lift)
-  const pin = (el: HTMLDivElement) => (el.scrollTop = el.scrollHeight - el.clientHeight - below)
+  // Where the transcript was last put, by the reader's own scroll or by us, and how wide it was then: a scroll event that
+  // finds it still there is no person scrolling. The browser sends it a frame after our own, and in a slide the words have
+  // wrapped anew by then, so the end has moved on.
+  const put = useRef({top: 0, wide: 0})
+  const placed = (el: HTMLDivElement) => void (put.current = {top: el.scrollTop, wide: el.clientWidth})
+  const pin = (el: HTMLDivElement) => {
+    el.scrollTop = el.scrollHeight - el.clientHeight - below
+    placed(el)
+  }
+  // Scrolled up, the message at the top is held there when the width changes: at the same place, or, reaching over the top
+  // edge, by the same part of it.
+  const held = useRef<ReturnType<typeof topOf>>(null)
+  const hold = (el: HTMLDivElement) => {
+    held.current = topOf(el)
+    placed(el)
+  }
+  const realign = (el: HTMLDivElement) => {
+    const at = held.current
+    const row = at && el.clientWidth !== put.current.wide ? rowOf(el, at.key)?.getBoundingClientRect() : null
+    if (!at || !row) return
+    el.scrollTop += row.top - el.getBoundingClientRect().top - (at.offset < 0 && at.high ? (at.offset * row.height) / at.high : at.offset)
+    placed(el)
+  }
   // Jump to latest: the live page only (a gate scene's captured state never changes), drawn while
   // the reader is scrolled up; a dot when a reply lands meanwhile. `jumping` holds it gone while a
   // smooth scroll is on its way down.
@@ -465,6 +487,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
     now.placed = true
     el.scrollTop += room
     pinned.current = false
+    hold(el)
     setAtEnd(false)
   }
   // `heard`: a reply heard live is on this conversation's page; it is kept as seen by time (seen.ts)
@@ -518,6 +541,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
           // After replay, an offset beyond either scroll bound has gone as far as it can.
           if (Math.abs(remaining) < 1 || (!replaying.current && (end && remaining > 0 || el.scrollTop <= 0 && remaining < 0))) restore.current = null
           pinned.current = end && !restore.current
+          hold(el)
           setAtEnd(end)
         })
       })
@@ -572,12 +596,14 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
       }),
     [],
   )
-  // Pinned also when the words reflow (a font arrives, a panel opens or closes, the window resizes).
+  // Pinned also when the words reflow (a font arrives, a panel opens or closes, the window resizes); scrolled up, the
+  // message at the top stays there.
   useLayoutEffect(() => {
     const el = box.current
     if (!el || typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(() => {
       if (pinned.current) pin(el)
+      else if (!restore.current) realign(el)
       keepLine(el)
     })
     el.dataset.hydrated = '' // the server's HTML is not scrolled; Gate A measures after this
@@ -634,7 +660,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
   })
   return (
     <>
-    <div className="transcript" role="log" aria-label="Conversation transcript" aria-description={live ? 'Tab goes to one message. Alt with Up or Down, Option on a Mac, goes to the others.' : undefined} tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onKeyDown={stepRows} onWheel={() => {
+    <div className="transcript" role="log" aria-label="Conversation transcript" aria-description={live ? 'Tab goes to one message. Alt with Up or Down, Option on a Mac, goes to the others.' : undefined} tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} style={{overflowAnchor: atEnd ? 'none' : undefined}} onKeyDown={stepRows} onWheel={() => {
       jumping.current = false
       restore.current = null
       m.placed = true
@@ -645,14 +671,18 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
     }} onScroll={(e) => {
       if (restore.current) return
       const el = e.currentTarget
+      const still = Math.abs(el.scrollTop - put.current.top) < 1
+      if (still && pinned.current && !jumping.current) pin(el)
       const end = Math.abs(el.scrollHeight - el.scrollTop - el.clientHeight - below) < 2
+      if (still && !pinned.current && el.clientWidth !== put.current.wide) return // held: the ResizeObserver puts it right
+      hold(el)
       if (live && place) {
-        const t = end ? null : topOf(el)
+        const t = end ? null : held.current
         const named = (key: string) => {
           const b = byKey.get(key)
           return b ? keyOf(b) : key
         }
-        keep(place, t && {...t, key: named(t.key), last: seen.current && named(seen.current)})
+        keep(place, t && {offset: t.offset, key: named(t.key), last: seen.current && named(seen.current)})
       }
       if (jumping.current && !end) return
       jumping.current = false
