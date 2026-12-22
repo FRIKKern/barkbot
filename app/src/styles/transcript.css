@@ -140,7 +140,7 @@
 /* Your own message's reply points the other way. */
 .turn-user .msg-action[data-act='reply']::before { transform: scaleX(-1); }
 /* A picture's own two: a pill 6 in and 13 down; the picture a touch brighter under the pointer (220 to 229). */
-.pic-actions { --ground: var(--bg-raised); position: absolute; z-index: 1; left: 6px; top: 13px; padding: 3px; border-radius: 9px; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--wash-06), 0 2px 8px rgb(0 0 0 / 0.25); }
+.pic-actions { --ground: var(--bg-raised); position: absolute; z-index: 1; left: 6px; top: 13px; padding: 3px; border-radius: 9px; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--wash-06), 0 1px 3px rgb(0 0 0 / 0.32); } /* its shade read from 1.11.1: a fifth darker just under it, gone 5 lower */
 .picture-tiles .tile:hover .tile-open { filter: brightness(1.04); }
 /* Their menu (TileMenu.tsx Menu): the row a press opened it on is not lit until the pointer or a key is on it. */
 .msg-menu { box-shadow: inset 0 0 0 1px var(--wash-06), 0 8px 24px rgb(0 0 0 / 0.35); }
@@ -153,6 +153,10 @@
 .turn[data-key]:is(:focus-visible, [data-reached]) > .bubble, .turn[data-key]:is(:focus-visible, [data-reached]) :is(.qcard-box, .file-box, .tile) { outline: 2px solid var(--focus); outline-offset: -2px; }
 .turn-user[data-key]:is(:focus-visible, [data-reached]) > .bubble, .turn-user[data-key]:is(:focus-visible, [data-reached]) :is(.qcard-box, .file-box, .tile) { outline-color: var(--ink-60); }
 .turn[data-key]:is(:focus-visible, [data-reached]) .tile { outline-offset: 1px; }
+/* Files or pictures sent with words: the ring is round the words alone, in the row under them (1.11.1, picture t-09). */
+.turn-attached[data-key]:is(:focus-visible, [data-reached]):has(+ .turn:not([data-key]) > .bubble) :is(.file-box, .tile) { outline: none; }
+.turn-attached[data-key]:is(:focus-visible, [data-reached]) + .turn:not([data-key]) > .bubble { outline: 2px solid var(--focus); outline-offset: -2px; }
+.turn-attached[data-key]:is(:focus-visible, [data-reached]) + .turn-user:not([data-key]) > .bubble { outline-color: var(--ink-60); }
 @media (prefers-reduced-motion: reduce) { .msg-actions { transition: none; } }
 /* Not printed (convo.css @media print). Here, after .msg-actions, so it wins the cascade. */
 @media print { .msg-actions { display: none; } }
@@ -229,7 +233,8 @@ body > .sr-only { position: fixed; top: 0; left: 0; }
    while the reader is scrolled up; a dot when a reply landed meanwhile. Its dock has no height,
    so the transcript keeps every pixel it had. */
 .jump-dock { position: relative; height: 0; flex: none; z-index: 2; }
-.jump-latest { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--ink); background: linear-gradient(var(--wash-06), var(--wash-06)) var(--bg-raised); border: 1px solid var(--wash-04); box-shadow: 0 2px 8px rgb(0 0 0 / 0.35); cursor: pointer; } /* 44, and the same under the pointer (1.11.1) */
+/* 8 above the message box, its edge 68 on its 44, and no shade: beside it the page is as light as further off (1.11.1). */
+.jump-latest { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--ink); background: linear-gradient(var(--wash-06), var(--wash-06)) var(--bg-raised); border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); cursor: pointer; } /* 44, and the same under the pointer (1.11.1) */
 .jump-latest:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }
 .jump-dot { position: absolute; top: 1px; right: 1px; width: 8px; height: 8px; border-radius: 50%; background: rgb(90 160 255); }
 
