@@ -2,10 +2,10 @@
 // h-botreply, 22 December 2026), and in Light by the same relations:
 // - the bot list ends in a line, 1 wide, 28 on its 14, whole from the top of the window to its foot;
 // - the name at the top has a line on both sides of its edge, 42 and 42, over a soft shade gone 12 below it;
-// - Reply and More keep their ink under the pointer, on your message and the bot's: only their ground lights up, 18 to 27;
+// - Reply and More keep their ink under the pointer, on your message and the bot's: only their ground lights up, 18 to 27 (in Light 1.25:1, our own);
 // - the microphone stands on its stem, with no foot;
-// - the message box is 44 tall also where an edge of half a pixel is drawn as a whole one (it was 45, which moved every
-//   message up by one). That one is laid out here with such an edge, as this browser's screen draws the half.
+// - the message box is 44 tall also where an edge of half a pixel is drawn as a whole one, at 1x (it was 45, which moved
+//   every message up by one).
 // Control: beside the line, inside the name and 14 below it there is only the ground.
 import { decode, brightest, ground } from './pixels.mjs';
 import { liveMessages } from './interactions.mjs';
@@ -13,7 +13,7 @@ import { liveMessages } from './interactions.mjs';
 const near = (v, want, by) => Math.abs(v - want) <= by;
 const TONES = {
   dark: { rail: 14, page: 18, line: 28, name: 31, outer: 42, inner: 42, shade: [10, 15], lit: 27, ink: [168, 171] },
-  light: { rail: 246, page: 255, line: 232, name: 239, outer: 227, inner: 228, shade: [205, 242], lit: 245, ink: null },
+  light: { rail: 246, page: 255, line: 232, name: 239, outer: 225, inner: 228, shade: [205, 242], lit: 229, ink: null },
 };
 
 export async function edgesLook({ check, precondition, ev, open, base, until, wait, windowFocus, page }) {
@@ -45,9 +45,11 @@ export async function edgesLook({ check, precondition, ev, open, base, until, wa
       // The conversation taken away under the name: its shade is read on the page alone, as in the pictures.
       await ev(() => { document.querySelector('.transcript').style.visibility = 'hidden'; });
       // Down through the name's edge at its foot and at its top, over its straight part, left of its picture and words.
-      const x = Math.round(pill.x + 20), foot = await drawn(x, pill.y + 37, 1, 18), top = await drawn(x, pill.y - 3, 1, 6);
+      const x = Math.round(pill.x + 20);
+      let foot, top;
+      try { foot = await drawn(x, pill.y + 37, 1, 18); top = await drawn(x, pill.y - 3, 1, 6); }
+      finally { await ev(() => { document.querySelector('.transcript').style.visibility = ''; }); }
       const seen = { inside: foot.read(0, 0), inner: [top.read(0, 3), foot.read(0, 2)], outer: top.read(0, 2), under: [4, 6, 8, 10].map((y) => foot.read(0, y)), gone: foot.read(0, 17) };
-      await ev(() => { document.querySelector('.transcript').style.visibility = ''; });
       const deepens = seen.under.every((v, i) => i === 0 || v >= seen.under[i - 1]);
       check(`${t}: the name's edge is a line outside and one inside it, over a soft shade gone below`, near(seen.inside, tone.name, 1) && seen.inner.every((v) => near(v, tone.inner, 2)) && near(seen.outer, tone.outer, 6) && seen.under[0] >= tone.shade[0] && seen.under[0] <= tone.shade[1] && deepens && near(seen.gone, tone.page, 1), seen);
     }
@@ -59,19 +61,25 @@ export async function edgesLook({ check, precondition, ev, open, base, until, wa
     const last = rows.findLastIndex((w) => w > 0), stem = Math.max(...rows.slice(Math.max(0, last - 2 * cut.k + 1), last + 1));
     check('The microphone stands on its stem: its last two points down are no wider than the stem (control: its cup is wider)', last > 0 && stem > 0 && stem <= 2.5 && Math.max(...rows) >= 8, { stem, widest: Math.max(...rows) });
 
-    // The message box where an edge of half a pixel is drawn as a whole one: its border and --edge are 1.
-    const heights = await ev(() => {
-      const c = document.querySelector('.convo .composer'), read = () => c.getBoundingClientRect().height, out = {};
-      const as = (edge) => { c.style.borderWidth = edge; c.style.setProperty('--edge', edge); return read(); };
-      out.line = [as('0.5px'), as('1px')];
-      c.classList.add('waiting'); out.waiting = [as('0.5px'), as('1px')]; c.classList.remove('waiting');
-      c.style.borderWidth = ''; c.style.removeProperty('--edge');
-      return out;
-    });
-    check('The message box is 44 tall with an edge of half a pixel and with a whole one, and as tall with either when a file waits in it', heights.line.every((h) => h === 44) && heights.waiting[0] === heights.waiting[1] && heights.waiting[0] > 0, heights);
+    // The message box on a screen of two pixels to a point and on one of one, where its half-pixel edge is drawn whole. A
+    // browser started at 2x does not become a 1x screen by the override: it goes on drawing the half (cmd-hints.mjs), and the
+    // page's own rule for 1x (`--edge`, composer.css) was not on either (45 in a hosted run). So both are put
+    // in here; that the page has them at 1x is composer-legible.test.mjs's, and was seen in pictures from a browser at 1x.
+    const heights = {};
+    for (const dpr of [2, 1]) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width: 1042, height: 760, deviceScaleFactor: dpr, mobile: false });
+      await until(() => ev((k) => devicePixelRatio === k, dpr), 3000, `${dpr} pixels to a point`).catch(() => {});
+      heights[dpr] = await ev((k) => { const c = document.querySelector('.convo .composer'), read = () => c.getBoundingClientRect().height, edge = (v) => { c.style.borderWidth = v; c.style.setProperty('--edge', v); }; if (k === 1) edge('1px'); const line = read(); c.classList.add('waiting'); const waiting = read(); c.classList.remove('waiting'); const drawn = getComputedStyle(c).borderTopWidth; edge(''); return { dpr: devicePixelRatio, edge: drawn, line, waiting }; }, dpr);
+    }
+    await page.send('Emulation.clearDeviceMetricsOverride');
+    check('The message box is 44 tall with its edge of half a pixel at 2x and its whole one at 1x, and as tall at both when a file waits in it', heights[2].dpr === 2 && heights[1].dpr === 1 && heights[2].edge === '0.5px' && heights[1].edge === '1px' && heights[2].line === 44 && heights[1].line === 44 && heights[2].waiting > 0 && heights[2].waiting === heights[1].waiting, heights);
 
     // Reply and More, on your last message and the bot's: at rest beside the message, then under the pointer.
     await liveMessages({ ev, wait });
+    // A button as drawn: its ground, and its icon's strongest ink.
+    const button = async (at, t) => { const { img } = await drawn(at.x, at.y, at.w, at.h); return { ground: ground(img)[0], ink: t === 'dark' ? brightest(img)[0] : Math.min(...Array.from({ length: img.width * img.height }, (_, i) => img.at(i % img.width, Math.floor(i / img.width))[0])) }; };
+    // How far two greys are from each other (WCAG).
+    const light = (v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4), ratio = (a, b) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05);
     for (const t of ['dark', 'light']) {
       await theme(t);
       for (const role of ['user', 'assistant']) {
@@ -80,16 +88,27 @@ export async function edgesLook({ check, precondition, ev, open, base, until, wa
           const bubble = await box(`.bubble[data-role=${role}]`, -1);
           await move(bubble.x + bubble.w / 2, bubble.y + bubble.h / 2);
           const at = await ev(([r, a]) => { const e = [...document.querySelectorAll(`.bubble[data-role=${r}]`)].at(-1).closest('.turn').querySelector(`[data-act=${a}]`).getBoundingClientRect(); return { x: e.x, y: e.y, w: e.width, h: e.height }; }, [role, act]);
-          const look = async () => { const { img } = await drawn(at.x, at.y, at.w, at.h); return { ground: ground(img)[0], ink: t === 'dark' ? brightest(img)[0] : Math.min(...Array.from({ length: img.width * img.height }, (_, i) => img.at(i % img.width, Math.floor(i / img.width))[0])) }; };
+          const look = () => button(at, t);
           const rest = await look(); await move(at.x + at.w / 2, at.y + at.h / 2); const on = await look();
           ink[act] = { rest, on };
         }
         const tone = TONES[t];
-        const keeps = ({ rest, on }) => near(rest.ground, tone.page, 1) && near(on.ground, tone.lit, 1) && near(on.ink - rest.ink, on.ground > rest.ground ? 3 : -3, 4) && (!tone.ink || (near(rest.ink, tone.ink[0], 4) && near(on.ink, tone.ink[1], 4)));
+        const keeps = ({ rest, on }) => near(rest.ground, tone.page, 1) && near(on.ground, tone.lit, 1) && near(on.ink - rest.ink, 0.34 * (on.ground - rest.ground), 4) && (!tone.ink || (near(rest.ink, tone.ink[0], 4) && near(on.ink, tone.ink[1], 4)));
         check(`${t}: Reply and More on ${role === 'user' ? 'your' : "the bot's"} message light up their ground under the pointer and keep their ink`, Object.values(ink).every(keeps), ink);
       }
+      // The same two on a picture, on their pill: the square is easier to see there, 31 to 44 as Share's; Light 1.2:1 or more.
+      const tile = await box('.picture-tiles .tile'), pic = {};
+      for (const act of ['reply', 'more']) {
+        await move(tile.x + tile.w / 2, tile.y + tile.h / 2);
+        const at = await box(`.pic-actions [data-act=${act}]`), rest = await button(at, t);
+        await move(at.x + at.w / 2, at.y + at.h / 2);
+        const on = await button(at, t);
+        pic[act] = { rest, on, ratio: Math.round(ratio(rest.ground, on.ground) * 100) / 100 };
+      }
+      check(`${t}: on a picture Reply and More light up their ground, easy to see, and keep their ink`, Object.values(pic).every((p) => near(p.rest.ground, t === 'dark' ? 31 : 240, 1) && p.ratio >= (t === 'dark' ? 1.15 : 1.2) && near(p.on.ink - p.rest.ink, 0.34 * (p.on.ground - p.rest.ground), 4)), pic);
     }
   } finally {
+    await page.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
     await theme('dark').catch(() => {});
     await ev(() => document.activeElement?.blur?.()).catch(() => {});
     await move(520, 380);

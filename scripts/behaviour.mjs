@@ -9,7 +9,8 @@
 //   --workers <n>    run the rules in n workers side by side on this machine (lib/behaviour-workers.mjs); also
 //                    BEHAVIOUR_WORKERS=<n>. 3 under the gate-fast workflow, else 1; BEHAVIOUR_WORKERS=1 runs them in order
 //
-// Exits 1 if any rule fails, or if a precondition does not hold (then nothing was measured).
+// Exits 1 if any rule fails. A precondition that does not hold (then nothing was measured) is a red too: in a rule file
+// that rule's own, and the rules after it still run (retry); anywhere else it ends the run.
 // The app it starts talks to a stand-in Barkpark (below), never a real one.
 // Sources: traces/2026-11-09-rename.json, traces/2026-11-09-unread.json,
 // traces/2026-11-09-long-answer.json (all Grok 0.79.3).
@@ -26,11 +27,14 @@ import { gateArgs } from './lib/gate-args.mjs';
 import { queueProbe } from './lib/queue-probe.mjs';
 import { overlayKeys } from './lib/overlay-keys.mjs';
 import { pageStill } from './lib/page-still.mjs';
+import { lowWindow } from './lib/low-window.mjs';
 import { dialogButtons } from './lib/dialog-buttons.mjs';
 import { panelCurve } from './lib/panel-curve.mjs';
 import { interactions } from './lib/interactions.mjs';
 import { pageFocus } from './lib/page-focus.mjs';
 import { edgesLook } from './lib/edges-look.mjs';
+import { boxAndJump } from './lib/box-and-jump.mjs';
+import { messageRing } from './lib/message-ring.mjs';
 import { windowFocusHolds } from './lib/window-focus.mjs';
 import { computerZzz } from './lib/computer-zzz.mjs';
 import { panelStill } from './lib/panel-still.mjs';
@@ -96,6 +100,7 @@ import { previewKeys } from './lib/preview-keys.mjs';
 import { focusTips } from './lib/focus-tips.mjs';
 import { hints } from './lib/hints.mjs';
 import { railCard } from './lib/rail-card.mjs';
+import { cardLook } from './lib/card-look.mjs';
 import { nameWidens } from './lib/name-widens.mjs';
 import { leftDialogs } from './lib/left-dialog.mjs';
 import { buttonsAnswer } from './lib/buttons-answer.mjs';
@@ -911,7 +916,17 @@ async function retry(run) {
       console.log(`  ↻ ${id}: ${first.length} failed; running it once more`);
       continue;
     }
-    if (thrown instanceof Unmet) { console.error(`Behaviour: precondition failed, nothing measured: ${thrown.message}`); process.exit(1); }
+    if (thrown instanceof Unmet) {
+      // Its own red, with those it had before it stopped, never a skip: the run fails whatever comes after. A rule file loads
+      // its own page, so the next ones can run. It may have stopped before it cleaned up: the window and the media are put
+      // back here, and a red right after it may still be its doing.
+      console.log(`  ✗ ${id}: precondition failed, nothing measured: ${thrown.message}`);
+      ran++;
+      failed += fails.length + 1;
+      await page.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
+      await page.send('Emulation.setEmulatedMedia', { media: '', features: [] }).catch(() => {});
+      return;
+    }
     if (thrown) throw thrown;
     if (!fails.length) { console.log(`  ✗ ${id}: its second run checked ${checked} of the first run's ${first.checked}`); failed++; return; }
     failed += fails.length;
@@ -1150,7 +1165,7 @@ if (want('panel-curve')) await retry(() => panelCurve({ check, precondition, ev,
 
 // ── Under the pointer, held down, by keyboard and as it opens: the recorded real app (lib/interactions.mjs) ──
 console.log('Behaviour · hover, press, focus and opening, held to what is recorded of the oracle');
-if (want('interactions')) await retry(() => interactions({ check, precondition, ev, open, base, wait, until, windowFocus, page }));
+if (want('interactions')) await retry(() => interactions({ check, precondition, ev, open, base, wait, until, windowFocus, page, leave }));
 
 // ── With reduced motion asked for, the panel opens and closes at once (details.css's reduce block) ──
 console.log('Behaviour · with reduced motion the details panel opens and closes at once');
@@ -1333,6 +1348,10 @@ if (want('hints')) await retry(() => hints({ check, precondition, ev, open, base
 console.log('Behaviour · on a phone the bot\'s card stands beside the bot, inside the window');
 if (want('rail-card')) await retry(() => railCard({ check, precondition, ev, open, base, page, mouse, key, until, wait, windowFocus }));
 
+// ── The preview card, the bot under the pointer and the picture under the pencil, as in 1.11.1's pictures (lib/card-look.mjs) ──
+console.log('Behaviour · the preview card, a bot under the pointer and the picture under the pencil look as 1.11.1 draws them');
+if (want('card-look')) await retry(() => cardLook({ check, precondition, ev, open, base, page, mouse, until, windowFocus }));
+
 // ── Buttons under the pointer: one voice icon, the lit pills, the dialog's fade (lib/buttons-answer.mjs) ──
 console.log('Behaviour · every button answers the pointer as 1.11.1 does (control: each goes back when the pointer leaves)');
 if (want('buttons-answer')) await retry(() => buttonsAnswer({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
@@ -1348,6 +1367,8 @@ if (want('ring-surfaces')) await retry(() => ringSurfaces({ check, precondition,
 // ── Edges, shades and ink as 1.11.1 draws them, read from the screen (lib/edges-look.mjs) ──
 console.log("Behaviour · the bot list's line, the name's edge, the message buttons' ink, the microphone and the message box's height");
 if (want('edges-look')) await retry(() => edgesLook({ check, precondition, ev, open, base, until, wait, windowFocus, page }));
+console.log("Behaviour · the message box and Jump to latest: their edges, shade and place; the ground of the computer's picture");
+if (want('box-and-jump')) await retry(() => boxAndJump({ check, precondition, ev, open, base, until, wait, windowFocus, page }));
 
 // ── The panel's edge as 1.11.1 draws it, read from the screen (lib/panel-edge-look.mjs) ──
 console.log("Behaviour · the panel's edge is a line at rest and a lighter one under the pointer");
@@ -2093,7 +2114,7 @@ else {
   // A failed read of Ada's voice shows Helix 1.0x and says the defaults are shown; a good read shows Aurora 1.5x and no line (voice-unread.mjs).
   if (want('voice-unread')) await retry(() => voiceUnread({ check, precondition, ev, open, base, until, wait, stub, bot: { name: 'Ada', id: ADA } }));
   // At 1040x420 the Voice dialog ends inside the window and its grid scrolls to Zenith; at 1040x760 the grid is 322 and the foot 4 above its row (voice-short.mjs).
-  if (want('voice-short')) await retry(() => voiceShort({ check, precondition, ev, open, base, wait, until, page }));
+  if (want('voice-short')) await retry(() => voiceShort({ check, precondition, ev, open, base, wait, until, page, click }));
   // A ?bot= naming no listed bot opens Ada, the rail's first, and the address becomes Ada's ?bot=, in place (bot-address.mjs).
   if (want('bot-address')) await retry(() => botAddress({ check, precondition, ev, open, base, until, wait, live, first: { name: 'Ada', id: ADA }, other: { name: 'Bea', id: BEA } }));
   wanted = pickSection;
@@ -2879,6 +2900,7 @@ else {
   if (want('quote-selection')) await retry(() => quoteSelection({ check, precondition, ev, open, base, until, wait, click, stub }));
   // ⌘⇧. with words selected in a reply quotes them into Prompt; nothing selected, or your own words, leaves it empty (quote-key.mjs).
   if (want('quote-key')) await retry(() => quoteKey({ check, precondition, ev, open, base, until, wait, page, stub }));
+  if (want('low-window')) await retry(() => lowWindow({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page, click, session: SESSION }));
   if (want('page-still')) await retry(() => pageStill({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page }));
   if (want('message-actions')) await retry(() => messageActions({ check, precondition, ev, open, base, until, wait, key, stub, page, windowFocus, session: SESSION }));
   if (want('message-copy-focus')) await retry(() => messageCopyFocus({ check, precondition, ev, open, base, until, wait, key, stub, windowFocus }));
@@ -3070,6 +3092,7 @@ else {
     await wait(800); stub.rows = [];
   }
   if (want('message-look')) await retry(() => messageLook({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page, session: SESSION }));
+  if (want('message-ring')) await retry(() => messageRing({ check, precondition, ev, open, base, until, windowFocus, stub, page, session: SESSION }));
   if (want('one-message')) await retry(() => oneMessage({ check, precondition, ev, open, base, until, wait, windowFocus, click, stub, say, page }));
   if (want('jump-latest')) await retry(() => jumpLatest({ check, precondition, ev, open, base, until, wait, stub }));
   if (want('jump-latest-new')) await retry(() => jumpLatestNew({ check, precondition, ev, open, base, until, wait, stub, say }));
