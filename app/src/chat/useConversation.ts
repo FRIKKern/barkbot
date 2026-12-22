@@ -240,6 +240,22 @@ const newMessage = (): Message => {
 }
 const nextKey = (key: string) => key.slice(0, -12) + ((parseInt(key.slice(-12), 16) + 1) % 2 ** 48).toString(16).padStart(12, '0')
 
+/** How long the page waits for an answer of its own server, which itself gives up after about 68 s (server/ and api.ts):
+ *  a line that died without a word would else hold the words for as long as the browser keeps the call. */
+export const ANSWER_MS = 80_000
+const within = <T,>(call: Promise<T>, late?: (r: T) => void): Promise<T> =>
+  new Promise((ok, no) => {
+    let over = false
+    const t = setTimeout(() => {
+      over = true
+      no(new Error('there was no answer'))
+    }, ANSWER_MS)
+    call.then(
+      (r) => (clearTimeout(t), over ? late?.(r) : ok(r)),
+      (e) => (clearTimeout(t), no(e)),
+    )
+  })
+
 const PER_FRAME = 200 // stored rows drawn in one frame (useConversation's later)
 /** Runs f on the next frame (a hidden tab draws none: a short timer stands in); gives back its stop. */
 const soon = (f: () => void): (() => void) => {
@@ -793,7 +809,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
           // An upload that throws (a gateway's 502, a dropped link) names its file: nothing was sent.
           let r: Stored | {refused: string}
           try {
-            r = await transport.upload(sessionId, o.data)
+            r = await within(transport.upload(sessionId, o.data))
           } catch (err) {
             return uploadFailure(o.name, err)
           }
@@ -811,7 +827,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
         m.went ??= Date.now()
         note(m.id, sessionId, content, e.refs.map((r) => (typeof r === 'string' ? r : r.id)))
         save()
-        const sent = (await transport.send(sessionId, content, e.refs.length ? e.refs : undefined, m.key)) as {refused?: string; failed?: string; kept?: true; unsure?: string; again?: 'safe' | 'look'; key?: string; accepted?: true; replay?: boolean} | undefined
+        type Sent = {refused?: string; failed?: string; kept?: true; unsure?: string; again?: 'safe' | 'look'; key?: string; accepted?: true; replay?: boolean} | undefined
+        // Taken after all, once its words are back in the box: they leave it again (routes/index.tsx hears `took`).
+        const sent = await within(transport.send(sessionId, content, e.refs.length ? e.refs : undefined, m.key) as Promise<Sent>, (late) => late?.accepted && took(m.id))
         // A 422 idempotency_key_reused: the words went again under a new key, kept from here.
         if (typeof sent?.key === 'string' && sent.key !== m.key) (m.key = sent.key), save()
         if (typeof sent?.unsure === 'string') return back(sent.again === 'safe' ? NO_ANSWER_SAFE : NO_ANSWER)
@@ -836,7 +854,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         setBubbles((all) => all.map((b) => (b.key === k ? {...b, sending: undefined} : b)))
       } catch (err) {
         back('')
-        // The page's own call was lost on its way back: the message may have gone all the same, and
+        // The page's own call was lost on its way back, or never answered: the message may have gone all the same, and
         // its key is kept, so sending it again is safe.
         if (asked) return NO_ANSWER_SAFE
         return told(err instanceof Error ? err.message : String(err))

@@ -57,8 +57,13 @@ export function unnote(id: string) {
     window.localStorage.removeItem(PREFIX + id)
   } catch {}
 }
+const heard = new Set<(id: string) => void>()
 /** Barkpark has it. */
-export const took = (id: string) => write(id, {...(read(id) ?? {s: '', at: Date.now(), h: ''}), ok: 1})
+export function took(id: string) {
+  write(id, {...(read(id) ?? {s: '', at: Date.now(), h: ''}), ok: 1})
+  heard.forEach((f) => f(id))
+}
+export const onTook = (f: (id: string) => void) => (heard.add(f), () => void heard.delete(f))
 export const taken = (id: string) => !!read(id)?.ok
 export const noted = (id: string) => !!read(id)
 /** How many other messages of this browser said the same in this conversation since `from`: a row may be any of theirs. */

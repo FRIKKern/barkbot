@@ -23,7 +23,7 @@ registerHooks({
     return {format: 'module', shortCircuit: true, source: stripTypeScriptTypes(readFileSync(new URL(url), 'utf8').replaceAll('import.meta.env.DEV', 'false'))};
   },
 });
-const {useConversation, NO_ANSWER_SAFE} = await import('../app/src/chat/useConversation.ts');
+const {useConversation, NO_ANSWER_SAFE, ANSWER_MS} = await import('../app/src/chat/useConversation.ts');
 const WHY = 'This message was not sent: Barkpark did not confirm that Claude Opus answers here (Bad Gateway). Send it again.';
 
 /** A conversation whose answers the test gives, and the requests it saw. */
@@ -89,4 +89,26 @@ test('it is kept as one that may have gone before it goes', async () => {
   s.answer = (key) => (order.push('goes'), yes(key));
   await s.send('hello', [], undefined, m, () => order.push(m.went ? 'kept' : 'kept without'));
   assert.deepEqual(order, ['kept', 'goes']);
+});
+
+test('an answer that never comes: the words are back after a bounded time, may go again under the same key, and a late yes is heard', async (t) => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const {onTook} = await import('../app/src/chat/sent-notes.ts');
+  const s = setup(), m = message(), taken = [];
+  onTook((id) => taken.push(id));
+  let late;
+  s.answer = (key) => new Promise((ok) => (late = () => ok(yes(key))));
+  const first = s.send('are you there', [], undefined, m);
+  await new Promise((r) => setImmediate(r));
+  t.mock.timers.tick(ANSWER_MS - 1);
+  assert.equal(await Promise.race([first, new Promise((r) => setImmediate(r, 'waits'))]), 'waits');
+  t.mock.timers.tick(1);
+  assert.equal(await first, NO_ANSWER_SAFE);
+  assert.deepEqual(taken, []);
+  late();
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(taken, [m.id]);
+  s.answer = yes;
+  await s.send('are you there', [], undefined, m);
+  assert.equal(s.seen[0].key, s.seen[1].key);
 });

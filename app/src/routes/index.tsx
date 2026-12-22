@@ -26,7 +26,7 @@ import * as draftKept from '../chat/draft-kept'
 import {markWaiting} from '../chat/drafts'
 import * as outbox from '../chat/outbox'
 import type {Draft, Held} from '../chat/outbox'
-import {prune, takenIn, took} from '../chat/sent-notes'
+import {onTook, prune, takenIn, took} from '../chat/sent-notes'
 import {useKeptUnread} from '../chat/unread-kept'
 import {focusAfterVoiceSaved, voiceSaver, voiceWords, type VoiceNote} from '../chat/voice-again'
 import {languageTags} from '../components/overlays/data'
@@ -193,7 +193,19 @@ function LoadedPage({data}: {data: PageData}) {
       if (id) leave(id)
     }
     window.addEventListener('storage', on)
-    return () => window.removeEventListener('storage', on)
+    // A message whose words were back already, as no answer came in time, was taken after all.
+    const off = onTook((id) => {
+      const out = outbox.find(id)?.out
+      if (!out || out.state === 'going') return
+      leave(id)
+      outbox.drop(out)
+      draftKept.moving(out.botId)
+      draftKept.again(out.botId, LINES)
+    })
+    return () => {
+      off()
+      window.removeEventListener('storage', on)
+    }
   }, [])
   // Bots that are not open and halt to ask (the fleet stream says blocked: a question or an
   // Allow/Deny): their tiles say Waiting for you until they are idle or working again. The open
@@ -328,7 +340,7 @@ const STOPPED_LISTENING = 'This message was not sent: its conversation stopped l
 const MAYBE_SENT = `This message was on its way when you left and had no answer yet, so it may have been sent, but ${SAFE_AGAIN}`
 const LINES: outbox.Lines = {maybe: MAYBE_SENT, beside: besideOthers}
 // The conversation's line while a message sent before this bot was left and opened again has no answer yet.
-const STILL_OUT = 'A message you sent here is still on its way. If it does not go, its words come back to the box.'
+const STILL_OUT = 'A message you sent here is still on its way. If no answer comes, its words come back to the box.'
 
 const asDraft = (d: ComposerDraft): Draft => ({id: d.id ?? '', text: d.draft?.trim() ?? '', pictures: d.pictures ?? [], files: d.files ?? [], line: d.line})
 const asStart = ({id, text, pictures, files, line}: Draft): ComposerDraft => ({id, draft: text || undefined, pictures, files, line})
