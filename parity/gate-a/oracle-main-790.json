@@ -6,8 +6,8 @@
   760,
   2
  ],
- "cases": 50,
- "pass": 50,
+ "cases": 51,
+ "pass": 51,
  "results": [
   {
    "key": "aside:Bots",
@@ -208,9 +208,13 @@
   {
    "key": "box:page › div#1",
    "pass": true
+  },
+  {
+   "key": "1.11.1:Main bot dot",
+   "pass": true
   }
  ],
- "run": "2026-11-29T15:48:57.928Z",
+ "run": "2026-12-22T14:56:01.198Z",
  "inventory": {
   "id": "oracle-main-790",
   "controls": [

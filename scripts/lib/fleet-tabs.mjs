@@ -5,7 +5,7 @@
 // Tabs are opened with CDP Target.createTarget on the browser's own connection.
 const TILES = () => [...document.querySelectorAll('.rail-main .rail-tile, .rail-list .rail-tile')].map((t) => t.getAttribute('aria-label'));
 
-export async function fleetTabs({ check, precondition, stub, connect, chromeJson, page, ev, open, base, until, wait, flip, bot: { name, id }, other: { name: otherName, sid: otherSid } }) {
+export async function fleetTabs({ check, precondition, stub, connect, chromeJson, page, leave, ev, open, base, until, wait, flip, bot: { name, id }, other: { name: otherName, sid: otherSid } }) {
   const url = `${base}/?bot=${id}`;
   const browser = await connect(await chromeJson('version'));
   const tab = async () => {
@@ -16,7 +16,7 @@ export async function fleetTabs({ check, precondition, stub, connect, chromeJson
     return { targetId, c, tiles: () => c.evaluate(TILES).catch(() => []) };
   };
   // The first new tab takes the lock: this page leaves the app first, and comes back as a follower.
-  await page.send('Page.navigate', { url: 'about:blank' });
+  await leave(() => page.send('Page.navigate', { url: 'about:blank' }));
   await until(() => stub.fleets.length === 0, 5000, 'no fleet stream').catch(() => {});
   const opens0 = stub.fleetOpens;
   const a = await tab();

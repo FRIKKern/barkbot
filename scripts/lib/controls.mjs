@@ -23,13 +23,14 @@ export function controlName(els, e) {
   const popupButton = e.tag === 'button' && e.popup && e.popup !== 'false' && !e.label;
   if (e.role === 'combobox' || popupButton) {
     // The row's own label: plain text left of the picker, never text inside a control or an
-    // open list, menu or dialog lying over the row.
+    // open list, menu or dialog lying over the row, nor a word of size 0: one that is not drawn (a row 1.11.1 no
+    // longer has keeps its words in the capture, and would name whatever stands at its height).
     // On 1.11.1 Language is a row of the Voice dialog: a picker in there is named by text in that dialog, not under it.
     // (Pickers in the other dialogs, Settings' Theme and Accent, stay unnamed: a name would be a new case.)
     const over = (a) => ['listbox', 'option', 'menu', 'menuitem', 'dialog'].includes(a.role);
     const own = ancestors(els, e).filter((a) => a.role === 'dialog' && a.label === 'Voice');
     const overlay = (x) => { const up = [x, ...ancestors(els, x)]; return own.some((o) => !up.includes(o)) || up.some((a) => isControl(a) || (over(a) && !own.includes(a))); };
-    const row = els.filter((x) => textOf(x) && !overlay(x) && x.box[0] < e.box[0] && Math.abs((x.box[1] + x.box[3] / 2) - (e.box[1] + e.box[3] / 2)) < 6);
+    const row = els.filter((x) => textOf(x) && x.box[2] > 0 && x.box[3] > 0 && !overlay(x) && x.box[0] < e.box[0] && Math.abs((x.box[1] + x.box[3] / 2) - (e.box[1] + e.box[3] / 2)) < 6);
     const rowLabel = row.sort((a, b) => b.box[0] - a.box[0])[0]?.text ?? null;
     if (e.role === 'combobox' || rowLabel) return rowLabel;
   }

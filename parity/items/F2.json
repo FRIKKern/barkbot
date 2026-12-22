@@ -3,10 +3,10 @@
  "slice": "S2",
  "journey": "J02",
  "title": "Header: the bot's name pill, centred over the transcript",
- "status": "partial",
+ "status": "done",
  "controls": [
   "View conversation details"
  ],
  "gate": "Gate A: View conversation details and span Oracle pass at 1040, 1280, 1600 and with the panel closed",
- "evidence": "Shell.tsx + convo.css; parity/gate-a/oracle-{turn-1040,main-1280,main-1600,panel-closed}.json; behaviour: a press on the pill toggles the details panel, aria-expanded follows (headless click test in the frame/behave PR, on / and /gate). No longer done against Grok 1.11.1 (2026-12-22, decision 0014): at rest the pill is unchanged, but it lights up under the pointer, which ours does now (#1192), and with the panel closed it widens with a ›, which ours does too (#1210; behaviour: name-widens). Still open: the keyboard's ring on it is blue there, ours is the browser's own. Gate A has no hover state for it."
+ "evidence": "Shell.tsx + convo.css; parity/gate-a/oracle-{turn-1040,main-1280,main-1600,panel-closed}.json; behaviour: a press on the pill toggles the details panel, aria-expanded follows (headless click test in the frame/behave PR, on / and /gate). Against Grok 1.11.1 (2026-12-22, decision 0014): at rest the pill is unchanged; under the pointer it lights up (#1192; behaviour: buttons-answer); with the panel closed it widens with a › (#1210; behaviour: name-widens); and the keyboard's ring on it is 1.11.1's blue one, 1 px out (#1187; behaviour: keyboard-ring). Gate A has no hover or focus state for it, so those are held by the rules alone."
 }
