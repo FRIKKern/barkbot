@@ -1,4 +1,5 @@
 import {createFileRoute, useNavigate, useRouter} from '@tanstack/react-router'
+import {flushSync} from 'react-dom'
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react'
 import {Shell, useUnread} from '../components/Shell'
 import {Transcript} from '../components/Transcript'
@@ -30,7 +31,7 @@ import {prune, takenIn, took} from '../chat/sent-notes'
 import {useKeptUnread} from '../chat/unread-kept'
 import {focusAfterVoiceSaved, voiceSaver, voiceWords, type VoiceNote} from '../chat/voice-again'
 import {languageTags} from '../components/overlays/data'
-import {barkpark, besideOthers, SAFE_AGAIN, useConversation, type BotState, type Outgoing, type Transport} from '../chat/useConversation'
+import {barkpark, besideOthers, key, SAFE_AGAIN, useConversation, type BotState, type Bubble, type Outgoing, type Shown, type Transport} from '../chat/useConversation'
 import {useFleet} from '../chat/useFleet'
 import {endedFleetTurns} from '../chat/fleet-state'
 
@@ -334,7 +335,7 @@ const STILL_OUT = 'A message you sent here is still on its way. If it does not g
 // Said when Enter is pressed while the message before is still waiting to go.
 const ONE_AT_A_TIME = 'Your last message has not gone yet. Press Enter again when it has.'
 /** A message that waits for its conversation's stream. `done` answers the box that sent it. */
-type Parked = {outgoing: Outgoing[]; done: (why: string | null) => void; out: outbox.Out; held: Held; told: {why: string}}
+type Parked = {outgoing: Outgoing[]; done: (why: string | null) => void; out: outbox.Out; held: Held; told: {why: string}; shown: Shown}
 
 const asDraft = (d: ComposerDraft): Draft => ({id: d.id ?? '', text: d.draft?.trim() ?? '', pictures: d.pictures ?? [], files: d.files ?? [], line: d.line})
 const asStart = ({id, text, pictures, files, line}: Draft): ComposerDraft => ({id, draft: text || undefined, pictures, files, line})
@@ -518,6 +519,13 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
   const convo = useConversation(sessionId, live, state)
   const [opening, setOpening] = useState(false)
   const [waiting, setWaiting] = useState<Parked | null>(null)
+  // Your messages from Enter until they are the conversation's own (convo.send puts them there as they go to Barkpark): files
+  // are stored first, and a stream waited for. Last, so what comes meanwhile stands above them.
+  const [standing, setStanding] = useState<Bubble[]>([])
+  const bubbles = useMemo(() => {
+    const left = standing.filter((s) => !convo.bubbles.some((b) => b.key === s.key))
+    return left.length ? [...convo.bubbles, ...left] : convo.bubbles
+  }, [convo.bubbles, standing])
   // Closing or reloading while a message waits asks first, as while one is on its way (useConversation.ts).
   useEffect(() => {
     const stay = (e: BeforeUnloadEvent) => {
@@ -641,28 +649,36 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
     if (out.items.length) draftKept.moving(chat.botId)
     if (sessionId) outbox.aim(out, sessionId)
     const told = {why: ''}
-    const why = await sendIt(out, held, told)
+    // The box's own pictures go with it: they are there at once, and stay when the stored ones are.
+    const shown: Shown = {key: key(), at: new Date().toISOString(), ...(held.pictures.length && {srcs: held.pictures.map((p) => p.src)})}
+    const {pictures, files} = held
+    const stand = () => setStanding((all) => [...all, {...shown, role: 'user', text: held.text, sending: true, ...(pictures.length && {images: pictures.map((p, i) => p.ref ?? `unsent-${i}`), imageNames: pictures.map((p) => p.name)}), ...(files.length && {files: files.map((f) => ({name: f.name, size: f.size}))})}])
+    const gone = () => setStanding((all) => all.filter((b) => b.key !== shown.key))
+    const why = await sendIt(out, held, told, shown, stand)
     if (why === null) {
+      gone()
       const only = outbox.unkept(chat.botId).some((m) => m.out === out) // its words are in the kept draft still
       outbox.drop(out)
       if (only) draftKept.again(chat.botId, LINES)
       return null
     }
     const line = why || told.why
+    // In one drawing with its words coming back to the box (Composer's putBack, right after this): never both, never neither.
+    flushSync(gone)
     if (at.here()) outbox.box(out, line, apart)
     else onReturn(out, held, line)
     return why
   }
   // One try, when no other tab is at the same message.
-  const goes = (out: outbox.Out, outgoing: Outgoing[], failed: (why: string) => void | false) =>
-    outbox.turn(out, () => convo.send(out.text, outgoing, failed, out, () => outbox.save(out)))
-  const sendIt = async (out: outbox.Out, held: Held, told: {why: string}): Promise<string | null> => {
+  const goes = (out: outbox.Out, outgoing: Outgoing[], shown: Shown, failed: (why: string) => void | false) =>
+    outbox.turn(out, () => convo.send(out.text, outgoing, failed, out, () => outbox.save(out), shown))
+  const sendIt = async (out: outbox.Out, held: Held, told: {why: string}, shown: Shown, stand: () => void): Promise<string | null> => {
     if (!chat.host) return NO_COMPUTER
     const {pictures, files} = held
     if (prefs.notify) askToNotify()
     setFailedLine(null)
     const outgoing: Outgoing[] = [...pictures.map((p) => ({data: p.data, name: p.name, ...(p.ref && {id: p.ref})})), ...files.filter((f) => f.data).map((f) => ({data: f.data!, name: f.name, file: true}))]
-    if (sessionId && convo.ready) return goes(out, outgoing, (why) => ((told.why = why), false))
+    if (sessionId && convo.ready) return stand(), goes(out, outgoing, shown, (why) => ((told.why = why), false))
     // A stream that gave up never opens again: answer at once, not after OPEN_MS as if reconnecting.
     if (sessionId && convo.stopped) return STOPPED_LISTENING
     // The first message opens the conversation on the bot's computer, then goes once the
@@ -672,7 +688,8 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
     const reconnecting = !!sessionId
     let done!: (why: string | null) => void
     const sent = new Promise<string | null>((d) => (done = d))
-    const one: Parked = {outgoing, done, out, held, told}
+    const one: Parked = {outgoing, done, out, held, told, shown}
+    stand()
     parked.current.add(one)
     next.current = one
     setWaiting(one)
@@ -728,7 +745,7 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
       unwait()
       let failed: string | null = null
       if (sessionId) outbox.aim(waiting.out, sessionId)
-      void goes(waiting.out, waiting.outgoing, (why) => void (failed = waiting.told.why = why)).then((why) => {
+      void goes(waiting.out, waiting.outgoing, waiting.shown, (why) => void (failed = waiting.told.why = why)).then((why) => {
         const held = pendingPick.current !== null
         // A failed send while a pick is held: the words come back with the reason, as a refusal.
         if (failed && held) why = failed
@@ -941,7 +958,7 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
         leaving ? (
           <div className="transcript" />
         ) : chat.host ? (
-          <Transcript bot={name} startedAt={startedAt} bubbles={convo.bubbles} working={convo.working} awaited={convo.awaited} error={convo.error ?? failedLine ?? (stillOut ? STILL_OUT : null) ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? chat.notice ?? offline ?? updateNote} advisory={convo.advisory} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready ? convo.retry : undefined} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} />
+          <Transcript bot={name} startedAt={startedAt} bubbles={bubbles} working={convo.working} awaited={convo.awaited} error={convo.error ?? failedLine ?? (stillOut ? STILL_OUT : null) ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? chat.notice ?? offline ?? updateNote} advisory={convo.advisory} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready ? convo.retry : undefined} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} />
         ) : (
           <div className="transcript">
             <p className="chat-note">

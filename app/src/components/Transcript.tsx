@@ -280,7 +280,9 @@ type RowProps = {b: Bubble; prev?: Bubble; next?: Bubble; before?: Bubble; fresh
 const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture, far}: RowProps) {
   // On the live page every message has its actions (MessageActions.tsx), shown on hover or keyboard focus;
   // tabIndex -1 lets a tap on a touch screen focus the row to show them.
-  const actions = live ? <MessageActions of={b.key} role={b.role} bot={bot} /> : null
+  // On its way, till Barkpark has it or the bot has answered: its pictures are not stored yet, and there is nothing to do with it.
+  const away = b.sending && next?.role !== 'assistant'
+  const actions = live && !away ? <MessageActions of={b.key} role={b.role} bot={bot} /> : null
   // oneMessage.ts puts one row at a time in Tab's way. A row is named by its words, so a screen reader says them once.
   const said = `said-${b.key.replace(/\s/g, '_')}`
   const reach = live ? {tabIndex: -1} : undefined
@@ -321,7 +323,8 @@ const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture,
               {!b.images?.length && actions}
             </div>
           )}
-          {b.images && b.images.length > 0 && <PictureTiles ids={b.images} names={b.imageNames} kinds={b.imageKinds} picture={picture} actions={actions} own={live ? (n) => <MessageActions of={b.key} role={b.role} bot={bot} picture={n} /> : undefined} />}
+          {b.images && b.images.length > 0 && <PictureTiles ids={b.images} names={b.imageNames} kinds={b.imageKinds} picture={picture} srcs={b.srcs} still={away} actions={actions} own={live && !away ? (n) => <MessageActions of={b.key} role={b.role} bot={bot} picture={n} /> : undefined} />}
+          {away && !b.text && <OnItsWay />}
         </div>
       )}
       {(b.text || !attached) && (
@@ -332,7 +335,7 @@ const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture,
               {b.role === 'assistant' ? <Reply text={b.text} heights={b.heights} /> : <OwnText text={b.text} style={heightStyle(b.heights?.[0])} />}
             </div>
           </div>
-          {b.text.trim() && actions}
+          {away ? <OnItsWay /> : b.text.trim() && actions}
         </div>
       )}
     </>
@@ -371,17 +374,21 @@ const timeOf = (iso: string): string | null => {
 // (routes/api/chat.$id.attachments.$aid.ts takes a name only when it is plainly safe).
 export const opened = (url: string | null, name: string) => (url ? `${url}?name=${encodeURIComponent(name)}` : null)
 
-// The oracle draws your bubble when Barkpark takes the send (Gate B times it there, ±150 ms), so a
-// bubble still marked sending at the end of the conversation is held back. It keeps its place
-// (useConversation.ts), so a reply heard before the take shows it at once, above the reply.
-export function landed(all: Bubble[]): Bubble[] {
-  let i = all.length
-  while (i > 0 && all[i - 1].sending) i--
-  return i === all.length ? all : all.slice(0, i)
-}
+// Your message shows from Enter. The real app's stands there before its send is answered too: its traces show it marked
+// busy, and the mark gone 0.2 to 1 s later. (Until December 2026 ours was held back till the answer, read wrongly from them.)
+// After SLOW_MS with no answer it has the real app's sign (transcript.css .on-its-way), said once to a screen reader.
+const SLOW_MS = 2000
+const OnItsWay = () => <span className="on-its-way" aria-hidden="true" />
 
-export function Transcript({bot, startedAt, bubbles: all, working, awaited, error, advisory, picture, ask, onAnswer, onChoose, onRetry, onListen, listening = false, relistened = 0, lift = 0, of, place}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; awaited?: boolean; error: ReactNode; advisory?: MinMacsAdvisory | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string}) {
-  const bubbles = useMemo(() => landed(all), [all])
+export function Transcript({bot, startedAt, bubbles, working, awaited, error, advisory, picture, ask, onAnswer, onChoose, onRetry, onListen, listening = false, relistened = 0, lift = 0, of, place}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; awaited?: boolean; error: ReactNode; advisory?: MinMacsAdvisory | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string}) {
+  const going = of && lift === 0 ? bubbles.filter((b) => b.sending).at(-1)?.key : undefined
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    setSlow(false)
+    if (!going) return
+    const t = setTimeout(() => setSlow(true), SLOW_MS)
+    return () => clearTimeout(t)
+  }, [going])
   const box = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   const below = Math.max(0, -lift)
@@ -752,6 +759,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
         <div className="sr-status" role="status" aria-live="polite">
           <span>{statusLine(bot, {ask, working, bubbles, live, openedAt: m.at, turned: m.turned, awaited})}</span>
         </div>
+        {live && <span className="sr-only slow-said" role="status" aria-live="polite">{slow && 'Sending…'}</span>}
         {/* Listen again's opening, said once out of sight: its line goes with it, so the alert cannot say it. */}
         {live && (
           <span className="sr-only chat-listen-said" role="status" aria-live="polite">
