@@ -1,4 +1,4 @@
-/* Picker (combobox 246): 1 border, text at +6, chevron 10 after a 4 gap, 4 to the right edge. */
+/* A picker's value (Voice; Language in the Voice window): 1 border, text at +6, chevron 10 after a 4 gap, 4 to the right edge. */
 /* Details: header 60, Close 36 at 12 from the corner; face 64; name 17/24; tabs 26 high. */
 .details { position: relative; box-shadow: inset 0.5px 0 0 var(--wash-06); overflow: hidden; display: flex; flex-direction: column; min-width: 0;
   width: var(--panel); transition: width 300ms var(--ease-panel), visibility 0s; }
@@ -33,7 +33,8 @@
 .who { padding: 8px 16px 12px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
 .who-face { width: 64px; height: 64px; display: grid; place-items: center; color: #fff; }
 .who-name { transition: border-color 0.12s, background-color 0.12s; field-sizing: content; min-width: 2ch; text-align: center; height: 29px; padding: 2px 10px; border: 0.5px solid transparent; border-radius: 8px; font-size: 17px; font-weight: 500; line-height: 24px; letter-spacing: 0.17px; outline: none; }
-.tabs-row { height: 40px; padding-top: 4px; display: flex; justify-content: center; background: var(--bg); }
+/* The tabs stand at 194 on 1.11.1 at 1x, 193 on 1.3.0 at 2x (oracle-turn-1040): half way draws both. */
+.tabs-row { height: 40px; padding-top: 4.5px; display: flex; justify-content: center; background: var(--bg); }
 /* A 12 pt fade from the panel's ground hangs under the tabs (span 182 / 216, 720,229,320,12). */
 .tabs-row { position: relative; z-index: 1; }
 .tabs-fade { position: absolute; left: 0; right: 0; top: 40px; height: 12px; background-image: linear-gradient(var(--bg), transparent); pointer-events: none; }
@@ -44,15 +45,18 @@
 .tab[data-count]::after { content: '\00a0' attr(data-count); }
 .tab[data-new] { position: relative; }
 .tab[data-new]::before { content: ''; position: absolute; top: 3px; right: 1px; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
-.tabpanel { padding: 10px 16px 16px; display: flex; flex-direction: column; gap: 22px; }
+/* 1.11.1: 1 more between a title and its card and 1 more between the cards (268, 366 and 480 at 1x). */
+.tabpanel { padding: 10px 16px 16px; display: flex; flex-direction: column; gap: 23px; }
 .section-title span { display: inline-block; }
-.section-title { height: 18px; padding: 0 12px; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; color: var(--ink-66); margin-bottom: 10px; }
+.section-title { height: 18px; padding: 0 12px; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; color: var(--ink-66); margin-bottom: 11px; }
 .card { border-radius: 12px; background: var(--bg-raised); border: 0.5px solid var(--wash-06); padding: 4px; }
 .row { width: 100%; height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-radius: 8px; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; text-align: left; }
 /* Open work's rows are links (parts.tsx Row with href): they read as the buttons do. */
 a.row { color: inherit; text-decoration: none; }
 .row-icon { color: var(--ink-66); display: grid; }
 .row-label { flex: 1; }
+/* 1.11.1 has these words 1 above the middle of their row, as Bot's computer over Asleep. */
+.row:not(.turn) > .row-label, .computer-name { position: relative; top: -1px; }
 /* A narrow panel (208 at 720, 278 at 790, when pressed open there; 1.2.3's oracle-main-720, -790) shrinks the label boxes and never wraps
    their words: Create a routine 99.8 in 99, Bot's computer 94.7 in 81, Language 60.7 in 57.9. What
    happens to the overhang is not visible in a capture; ours clips it. */
@@ -100,10 +104,10 @@ a.row { color: inherit; text-decoration: none; }
 @media (prefers-reduced-motion: reduce) { .sleeper-face, .sleeper-z { animation-play-state: paused; } }
 .pick { height: 30px; display: flex; align-items: center; justify-content: space-between; padding: 0 3px 0 8px; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
 .pick-value { height: 24px; display: flex; align-items: center; gap: 4px; padding: 0 4px 0 6px; border-radius: 8px; border: 1px solid var(--wash-04); letter-spacing: -0.08px; }
-.pick-value .icon { width: 10px; height: 10px; color: var(--ink-64); }
+.pick-value .icon { width: 10px; height: 10px; stroke-width: 1.7; color: var(--ink-64); }
 /* 1.2.3: the chevron is full ink while its picker is open (i 230, oracle-voice-picker; i 244, -language-picker). */
 .pick-value[aria-expanded='true'] .icon { color: var(--ink); }
-/* The Voice row's words fill its line (span 942.5,483.5,55,18). */
+/* The Voice row's word fills its line (18 high). */
 .pick-line { display: block; white-space: nowrap; }
 
 /* Library tab, empty (oracle-library: text 14/20 at 54% ink, 256 wide, centred, 16 in from the card). */
@@ -114,7 +118,7 @@ a.row { color: inherit; text-decoration: none; }
 .details-body.lib { display: flex; flex-direction: column; }
 /* Only the empty Library, the one captured. With items (its filter row is there, Details.tsx) the list starts under the tabs. */
 .details-body.lib:not(:has(.library-kinds)) .tabs-row { margin-bottom: 100.6px; }
-.tabpanel.library { flex: 1; min-height: 0; margin: 0 16px 16px; padding: 10px 0 0; }
+.tabpanel.library { flex: 1; min-height: 0; margin: 0 16px 16px; padding: 10px 0 0; gap: 22px; }
 .library-end { height: 1px; flex: none; }
 .library-empty { padding: 0 16px; text-align: center; }
 .library-empty > div { padding: 16px 0; }
@@ -159,7 +163,8 @@ a.library-item { text-decoration: none; }
 .who-face:hover .who-pencil .icon, .who-face[data-editing] .who-pencil .icon { opacity: 1; }
 /* The picture darkens behind the lit pencil (1.11.1: 119 to 36 on the panel's 18). */
 .who-face:hover > :is(.face, .face-looks), .who-face[data-editing] > :is(.face, .face-looks) { opacity: 0.2; }
-/* The Labrador's eyes and nose sit where the pencil is drawn: they go while it shows. */
+/* The Labrador's eyes and nose, and the plain square's eyes, sit where the pencil is drawn: they go while it shows. */
+.who-face:hover > .eyed::before, .who-face[data-editing] > .eyed::before { opacity: 0; }
 .who-face:hover .mark > :last-child, .who-face[data-editing] .mark > :last-child { opacity: 0; }
 .lib-download { right: auto; left: 56px; } /* Download all, beside Search (ours: not on the oracle) */
 /* .library-getting: Download all's Getting n of N while it gathers (Details.tsx). */

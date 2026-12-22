@@ -1,18 +1,21 @@
-// The Voice dialog stays inside a short window (styles/voice.css): its foot, 476.5 at 760 tall, stops
+// The Voice dialog stays inside a short window (styles/voice.css): its foot, 4 above its row at 760 tall, stops
 // 8 inside the window's bottom, and its voice grid takes what is left (322 at most), still scrolling.
-// Before, the foot sat at 476.5 whatever the window, so under about 480 tall the lower voices lay
+// Before, the foot stayed at that place whatever the window, so under about 480 tall the lower voices lay
 // below the window's edge. Read on the oracle scene (/gate/oracle-turn-1040), the dialog opened from
-// its row. Control: at 1040 x 760 the grid is 322 tall and the foot at 476.5, the measured numbers.
+// its row. The Language list, opened in that window, lies inside the page too, its first and last rows both in
+// reach. And with the row scrolled to the panel's top (the focus can do that; a long card under it, put in here,
+// gives the panel something to scroll) the window hangs lower, with a row of voices to see and the last in reach:
+// before, the voices shrank to nothing. Control: at 1040 x 760 the grid is 322 tall, as measured, and the foot 4 above the row.
 const VOICE = 'button[data-picker="voice-picker"]';
 
 export async function voiceShort({ check, precondition, ev, open, base, wait, until, page }) {
   const size = (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: false });
-  const look = () => ev(() => {
+  const look = () => ev((row) => {
     const box = document.querySelector('.voice-picker')?.getBoundingClientRect();
     const grid = document.querySelector('.voice-grid');
     const g = grid?.getBoundingClientRect();
-    return box && g ? { top: box.top, bottom: box.bottom, grid: g.height, gridTop: g.top, gridBottom: g.bottom, scrolls: grid.scrollHeight > grid.clientHeight + 1, innerHeight } : null;
-  });
+    return box && g ? { row: document.querySelector(row)?.getBoundingClientRect().top ?? null, top: box.top, bottom: box.bottom, grid: g.height, gridTop: g.top, gridBottom: g.bottom, scrolls: grid.scrollHeight > grid.clientHeight + 1, innerHeight } : null;
+  }, VOICE);
   const openAt = async (width, height) => {
     await size(width, height);
     await open(`${base}/gate/oracle-turn-1040`);
@@ -26,7 +29,7 @@ export async function voiceShort({ check, precondition, ev, open, base, wait, un
 
   try {
     const tall = await openAt(1040, 760);
-    precondition('control: at 1040 x 760 the open Voice dialog\'s grid is 322 tall and its foot at 476.5', !!tall && Math.abs(tall.grid - 322) <= 0.5 && Math.abs(tall.bottom - 476.5) <= 0.5, tall);
+    precondition('control: at 1040 x 760 the open Voice dialog\'s grid is 322 tall and its foot 4 above its row', !!tall && tall.row !== null && Math.abs(tall.grid - 322) <= 0.5 && Math.abs(tall.bottom - (tall.row - 4)) <= 0.5, tall);
 
     const short = await openAt(1040, 420);
     // Scroll the grid to its end: Zenith, the last voice, must then lie inside the grid and the window.
@@ -43,6 +46,49 @@ export async function voiceShort({ check, precondition, ev, open, base, wait, un
       !!short && short.top >= -0.5 && short.bottom <= short.innerHeight + 0.5 && short.scrolls && short.grid > 0 && short.grid <= 322.5
         && !!zenith && zenith.top >= zenith.gridTop - 0.5 && zenith.bottom <= zenith.gridBottom + 0.5 && zenith.bottom <= zenith.innerHeight + 0.5,
       { short, zenith });
+    // The Language list in the same short window: pressed open, then its ends by key.
+    const press = async (k) => { const vk = { End: 35, Home: 36 }[k]; for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: vk }); await wait(150); };
+    await ev(() => document.querySelector('.voice-dialog [role=combobox][aria-label="Language"]')?.click());
+    await until(() => ev(() => !!document.querySelector('[role=listbox][aria-label=Language]')), 3000, 'the Language list').catch(() => {});
+    await wait(200);
+    const row = () => ev(() => {
+      const b = document.querySelector('.language-picker')?.getBoundingClientRect(), f = document.activeElement, r = f?.getAttribute('role') === 'option' ? f.getBoundingClientRect() : null;
+      return { top: b?.top ?? null, bottom: b?.bottom ?? null, innerHeight, row: r && { says: f.textContent.trim(), seen: r.top >= Math.max(0, b.top) - 0.5 && r.bottom <= Math.min(innerHeight, b.bottom) + 0.5, hit: f.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) } };
+    });
+    const list = { opened: await row() };
+    await press('End'); list.end = await row();
+    await press('Home'); list.home = await row();
+    const reached = (x, says) => x.row?.says === says && x.row.seen && x.row.hit;
+    check('in that window the Language list opens inside the page, and End and Home bring its last and first rows into view, on top',
+      list.opened.top !== null && list.opened.top >= -0.5 && list.opened.bottom <= list.opened.innerHeight + 0.5 && reached(list.opened, 'Auto-detect') && reached(list.end, 'Vietnamese') && reached(list.home, 'Auto-detect'), list);
+
+    // The Voice row near the top of the panel, at the usual window.
+    await size(1040, 760);
+    await open(`${base}/gate/oracle-turn-1040`);
+    await until(async () => (await ev((s) => !!document.querySelector(s), VOICE)), 15000, 'the oracle scene').catch(() => {});
+    await wait(200);
+    const rowTop = await ev((s) => {
+      const panel = document.querySelector('.details'), long = document.createElement('div');
+      long.style.cssText = 'height: 1200px; flex: none';
+      document.querySelector('.details-body')?.append(long);
+      const v = document.querySelector(s);
+      v?.scrollIntoView({ block: 'start' });
+      return { top: v?.getBoundingClientRect().top ?? null, scrolled: panel?.scrollTop ?? null };
+    }, VOICE);
+    precondition('the panel is scrolled so that the Voice row lies under 60 from the top', rowTop.top !== null && rowTop.top < 60, rowTop);
+    await ev((s) => document.querySelector(s)?.click(), VOICE);
+    await until(async () => !!(await look()), 3000, 'the Voice dialog').catch(() => {});
+    await wait(200);
+    const high = await look();
+    const last = await ev(() => {
+      const grid = document.querySelector('.voice-grid');
+      if (!grid) return null;
+      grid.scrollTop = grid.scrollHeight;
+      const g = grid.getBoundingClientRect(), r = [...grid.querySelectorAll('[role=radio]')].at(-1).getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, gridTop: g.top, gridBottom: g.bottom };
+    });
+    check('with the Voice row at the panel\'s top the window lies inside the page, shows at least a whole row of voices and scrolls to the last',
+      !!high && high.top >= -0.5 && high.bottom <= high.innerHeight + 0.5 && high.grid >= 84 && high.scrolls && !!last && last.top >= last.gridTop - 0.5 && last.bottom <= last.gridBottom + 0.5, { rowTop, high, last });
   } finally {
     await page.send('Emulation.clearDeviceMetricsOverride');
   }

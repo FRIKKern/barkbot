@@ -78,7 +78,8 @@ export async function popupOpens({ check, precondition, ev, open, base, click, k
   const anyUp = () => ev(() => [...document.querySelectorAll('.overlay > *')].some((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })));
   let loaded = false;
   const bare = async () => {
-    if (loaded && await anyUp()) { await key('Escape'); await until(async () => !(await anyUp()), 2000, 'the layer to close').catch(() => {}); }
+    // Twice at most: the first Escape on the Language list leaves the Voice window it is in.
+    for (let i = 0; i < 2 && loaded && await anyUp(); i++) { await key('Escape'); await until(async () => !(await anyUp()), i ? 2000 : 400, 'the layer to close').catch(() => {}); }
     if (!loaded || await anyUp()) { await fresh(); loaded = true; }
   };
   const reach = async (r) => {
@@ -136,6 +137,19 @@ export async function popupOpens({ check, precondition, ev, open, base, click, k
       document.querySelectorAll(`[role=${r}]`).forEach((e) => e.setAttribute('data-before-click', ''));
       [...document.querySelectorAll(`${sc}[aria-haspopup]`)].find((e) => (page ? !e.closest('.overlay') : true) && (name(e) === k || name(e).startsWith(`${k}, `)))?.setAttribute('data-popup-control', '');
     }, [scope(c.r), !c.r, c.name, role]);
+    // In a layer that shows the control's own popup already (language-picker is the Voice window with its list
+    // open), a press closes it. So start from closed: press once, see it gone, and only then ask the question.
+    const expanded = () => ev(() => document.querySelector('[data-popup-control]')?.getAttribute('aria-expanded') === 'true');
+    let shut = null;
+    if (await expanded()) {
+      const first = await centre('[data-popup-control]', null);
+      if (first) await click(...first);
+      shut = await until(async () => !(await expanded()), SHOWN_MS, `${c.name}'s open popup to close`).then(() => true, () => false);
+      await ev((r) => {
+        document.querySelectorAll('[data-before-click]').forEach((e) => e.removeAttribute('data-before-click'));
+        document.querySelectorAll(`[role=${r}]`).forEach((e) => e.setAttribute('data-before-click', ''));
+      }, role);
+    }
     const at = await centre('[data-popup-control]', null);
     if (at) await click(...at);
     // New, visible, and the control's: named by its aria-controls, or within NEAR px of it.
@@ -155,7 +169,7 @@ export async function popupOpens({ check, precondition, ev, open, base, click, k
     }, [role, NEAR]);
     let shown = [];
     if (at) await until(async () => (shown = await owned()).some((x) => x.mine), SHOWN_MS, `a role=${role} from ${c.name}`).catch(() => {});
-    check(`${c.name}${where} says aria-haspopup="${c.popup}"; once clicked, a new visible role=${role} shows that is its own (aria-controls, or within ${NEAR} px; control: none before the click)`, !!at && shown.some((x) => x.mine), { name: c.name, layer: c.r?.overlay ?? 'page', pressed: !!at, shown });
+    check(`${c.name}${where} says aria-haspopup="${c.popup}"; once clicked, a new visible role=${role} shows that is its own (aria-controls, or within ${NEAR} px; control: none before the click)`, !!at && shut !== false && shown.some((x) => x.mine), { name: c.name, layer: c.r?.overlay ?? 'page', pressed: !!at, ...(shut !== null && { openAtFirst: true, closedByAPress: shut }), shown });
   }
   console.log(`  · ${routes.length} layers from the registry, ${seen.length} aria-haspopup control(s), ${((Date.now() - t0) / 1000).toFixed(1)} s (${loads} page loads, ${(loadMs / 1000).toFixed(1)} s of them)`);
 }

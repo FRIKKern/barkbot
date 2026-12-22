@@ -22,11 +22,12 @@ export async function voiceLetters({ check, precondition, ev, open, base, click,
       shown: document.querySelector('.overlay')?.getAttribute('data-overlay') ?? null,
       row: document.querySelector(v)?.textContent.trim() ?? null,
       checked: radios.filter((x) => x.getAttribute('aria-checked') === 'true').map(name),
+      speed: document.querySelector('.overlay .speed-value')?.textContent.trim() ?? null,
       focus: f?.getAttribute('role') === 'radio' ? name(f) : f?.getAttribute('aria-label') ?? null,
       inView: !!(g && r && r.top >= g.top - 1 && r.bottom <= g.bottom + 1),
     };
   }, VOICE);
-  const on = (s, v) => s.focus === v && JSON.stringify(s.checked) === JSON.stringify([v]) && s.row === `${v} 1.0x` && s.shown === 'voice-picker' && s.inView;
+  const on = (s, v) => s.focus === v && JSON.stringify(s.checked) === JSON.stringify([v]) && s.row === v && s.speed === '1.0x' && s.shown === 'voice-picker' && s.inView;
 
   await open(`${base}/gate/oracle-turn-1040`); await windowFocus(true);
   await until(async () => (await ev((s) => !!document.querySelector(s), VOICE)), 15000, 'the oracle scene').catch(() => {});
@@ -34,7 +35,7 @@ export async function voiceLetters({ check, precondition, ev, open, base, click,
   if (at) await click(...at);
   await until(async () => (await look()).focus === 'Helix', 3000, 'the dialog open on Helix').catch(() => {});
   const start = await look();
-  precondition('the Voice dialog is open with the focus on Helix, the row reading Helix 1.0x', start.shown === 'voice-picker' && start.focus === 'Helix' && start.row === 'Helix 1.0x', start);
+  precondition('the Voice dialog is open with the focus on Helix, the row reading Helix', start.shown === 'voice-picker' && start.focus === 'Helix' && start.row === 'Helix' && start.speed === '1.0x', start);
 
   await letter('l'); await wait(30);
   const l = await look();
@@ -57,6 +58,6 @@ export async function voiceLetters({ check, precondition, ev, open, base, click,
   await wait(600);
   await letter('l'); await wait(150);
   const slid = await look();
-  check('control: l typed on the Speed slider picks nothing; Altair stays picked', slid.focus === 'Speed' && JSON.stringify(slid.checked) === '["Altair"]' && slid.row === 'Altair 1.0x', slid);
+  check('control: l typed on the Speed slider picks nothing; Altair stays picked', slid.focus === 'Speed' && JSON.stringify(slid.checked) === '["Altair"]' && slid.row === 'Altair' && slid.speed === '1.0x', slid);
   await key('Escape');
 }

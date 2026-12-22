@@ -69,6 +69,19 @@ export async function railCard({ check, precondition, ev, open, base, page, mous
     await load(390);
     const pointed = await byPointer();
     check('at 390, the list opened by the pointer, which meets the bot while the list still slides: the card is beside it, whole and inside the window (another bot has the focus)', pointed.during === true && beside(pointed, pointed.main) && !pointed.focus?.startsWith(pointed.of), pointed);
+    // The list sliding in under a pointer that does not move is no pointing: not after the press on Bots that opened it, nor
+    // where it will put a bot. Opened by keyboard, only the focused bot has a card.
+    const cards = () => ev(() => [...document.querySelectorAll('.preview-name')].map((n) => n.textContent));
+    await load(390);
+    const bots = await middle('.rail-toggle');
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await mouse(type, ...bots);
+    await until(async () => (await look()).rail.left > -88, 3000, 'the slide to start').catch(() => {}); await railStill(true); await wait(300);
+    const pressedBots = { ...(await look()), cards: await cards() };
+    await load(390);
+    const l0 = await look(), under = [(l0.main.left + l0.main.right) / 2 - l0.rail.left, (l0.main.top + l0.main.bottom) / 2];
+    await mouse('mouseMoved', ...under);
+    const rested = { ...(await byKey()), cards: await cards(), on: await ev(([x, y]) => document.elementFromPoint(x, y)?.closest('.rail-main .rail-tile') !== null, under) };
+    check('the list sliding in under a pointer that does not move brings up no card: not after a press on Bots, nor for the bot that comes under it (control: the focused bot\'s card, by keyboard)', pressedBots.rail.left === 0 && pressedBots.cards.length === 0 && rested.on && rested.cards.length === 1 && beside(rested) && rested.focus?.startsWith(rested.of), { pressedBots, rested });
     await load(320);
     const small = await byKey();
     check('at 320 the card is beside the bot and narrower, so it still ends inside the window', beside(small), small);

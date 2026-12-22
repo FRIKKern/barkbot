@@ -38,9 +38,19 @@ const inSight = (el: Element) => {
 // While it shows, the box follows its control through a slide (the phone's list takes the focus as it starts to come
 // in) and a scroll (Up and Down move the focus first, then the list).
 const TIP_AFTER = 300
-// Where the last press or tap was. An enter at that very point is the page moving under a still pointer (a picked
-// bot's tile drawn anew, a dialog closed), not a person pointing.
-let pressed = {x: NaN, y: NaN}
+
+// Where each kind of pointer last was. When a person moves onto a control, the browser sends its enter before the
+// move (Chrome, Firefox and Safari alike: w3c/pointerevents#454), so this is still the place it came from. An enter at
+// that very place is the page moving under a still pointer (a picked bot's tile drawn anew, a list that scrolls, a
+// dialog closed) and starts nothing. A tap counts too: the browser may leave its mouse there.
+const last: Record<string, {x: number; y: number}> = {}
+const still = (e: {clientX: number; clientY: number}) => Object.values(last).some((p) => p.x === e.clientX && p.y === e.clientY)
+const checks = new Set<() => void>() // each control's own, run when anything turns inert and as the phone's list opens or shuts
+if (typeof document !== 'undefined') {
+  const note = (e: PointerEvent) => void (last[e.pointerType] = {x: e.clientX, y: e.clientY})
+  for (const type of ['pointermove', 'pointerdown'] as const) document.addEventListener(type, note, {capture: true, passive: true})
+  new MutationObserver(() => checks.forEach((check) => check())).observe(document, {attributeFilter: ['inert', 'data-rail-open'], subtree: true})
+}
 
 export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; after?: number} = {}) {
   const [box, setBox] = useState<Box | null>(null)
@@ -60,13 +70,13 @@ export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; a
     setByFocus(false)
   }
   useEffect(() => {
-    const closed = new MutationObserver(() => of.current && !inSight(of.current) && hide())
-    closed.observe(document.documentElement, {attributeFilter: ['inert', 'data-rail-open'], subtree: true})
+    const check = () => of.current && !inSight(of.current) && hide()
+    checks.add(check)
     window.addEventListener('blur', hide)
     window.addEventListener('resize', hide)
     return () => {
       clearTimeout(timer.current)
-      closed.disconnect()
+      checks.delete(check)
       window.removeEventListener('blur', hide)
       window.removeEventListener('resize', hide)
     }
@@ -105,14 +115,11 @@ export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; a
   }, [box, byFocus])
   const on = {
     onPointerEnter: (e: ReactPointerEvent) => {
-      if (e.pointerType === 'touch' || !document.hasFocus() || (e.clientX === pressed.x && e.clientY === pressed.y) || !inSight(e.currentTarget)) return
+      if (e.pointerType === 'touch' || !document.hasFocus() || still(e) || !inSight(e.currentTarget)) return
       show(e.currentTarget, after)
     },
     onPointerLeave: hide,
-    onPointerDown: (e: ReactPointerEvent) => {
-      pressed = {x: e.clientX, y: e.clientY}
-      hide()
-    },
+    onPointerDown: hide,
     ...(focus && {
       onFocus: (e: {currentTarget: Element}) => {
         if (!e.currentTarget.matches(':focus-visible')) return
@@ -123,7 +130,7 @@ export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; a
       onBlur: hide,
     }),
   }
-  return {box, on}
+  return {box, on, hide}
 }
 
 const EDGE = 8

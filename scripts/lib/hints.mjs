@@ -5,6 +5,8 @@
 //   Share, Close and the name pill have no hint there: none has come 700 ms after the pointer landed.
 //   A press takes a hint away, showing or waiting, until the pointer has left and come again; so do the window losing
 //   the focus and the panel closing on its picture; a touch brings none; a pressed bot's preview card goes too.
+//   A button that the page moves under a still pointer shows none, as the enter comes at the place the pointer had.
+//   Voice chat's goes for good when the button turns into Send.
 // Times are one-sided (too soon is red, late is a slow runner) and read on the page's own clock.
 const NONE_THERE = ['Share', 'Close', 'View conversation details'];
 const HINTS = ['New Bot', 'Connect apps', 'Edit Bot avatar', 'Start voice input', 'Start voice chat'];
@@ -42,8 +44,13 @@ export async function hints({ check, precondition, ev, open, base, wait, until, 
   const seen = () => ev(() => window.__hint);
   const shown = (label) => until(async () => (await seen()).shown !== null, 3000, `${label}'s hint`).catch(() => {});
   // Off every control, and nothing still up from the last one.
+  const entered = () => ev(async () => { for (let i = 0; i < 300 && window.__hint.in === null; i++) await new Promise((ok) => setTimeout(ok, 10)); });
   const leave = async () => { await mouse('mouseMoved', AWAY); await until(() => ev(() => !document.querySelector('[role=tooltip], .preview')), 5000, 'the last hint to go'); };
 
+  // From a known state, whatever a rule or a first try before it left: no touch, no size of its own, no button held.
+  await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await page.send('Emulation.clearDeviceMetricsOverride');
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: AWAY[0], y: AWAY[1], button: 'left', clickCount: 1 });
   await motion('no-preference'); // hosted macos-15 asks for reduced motion
   try {
     await fresh();
@@ -51,11 +58,12 @@ export async function hints({ check, precondition, ev, open, base, wait, until, 
     for (const label of HINTS) {
       const at = await middle(label);
       if (!at) { passes[label] = stays[label] = 'not on the page'; continue; }
-      // In and out sent together. A runner that held the pointer there as long as a hint takes did not pass: again.
+      // Out as soon as it is in: two moves sent together reach the page as one, the last, and it never came. A runner
+      // that held the pointer there as long as a hint takes did not pass: again.
       let pass;
       for (let n = 0; n < 5; n++) {
         await watch(label);
-        await Promise.all([mouse('mouseMoved', at), mouse('mouseMoved', AWAY)]);
+        await mouse('mouseMoved', at); await entered(); await mouse('mouseMoved', AWAY);
         await wait(600);
         pass = await seen();
         if (pass.in !== null && pass.out !== null && pass.out - pass.in < SOONEST) break;
@@ -103,6 +111,49 @@ export async function hints({ check, precondition, ev, open, base, wait, until, 
     check('By keyboard each hint is there as the focus arrives, with no wait, in its own words', HINTS.every((l) => keyed[l] && keyed[l] === stays[l].words), { keyed, stays });
     await ev(() => { window.__keyOff(); document.activeElement?.blur(); });
 
+    // What the still pointer rests on (tips.tsx `last`): the browser sends a control's enter before the move that made it.
+    await leave();
+    const mics = await middle('Start voice input');
+    await ev((l) => {
+      const w = window.__order = [], b = document.querySelector(`button[aria-label="${l}"]`), off = new AbortController();
+      for (const type of ['pointerover', 'pointerenter', 'pointermove']) b.addEventListener(type, (e) => w.push([type, e.clientX, e.clientY]), { signal: off.signal });
+      window.__orderOff = () => off.abort();
+    }, 'Start voice input');
+    await mouse('mouseMoved', mics);
+    await until(() => ev(() => window.__order.some(([t]) => t === 'pointermove')), 3000, 'the move').catch(() => {});
+    const order = await ev(() => { window.__orderOff(); return window.__order; });
+    check('The browser sends a control its enter before the move, both at the pointer\'s new place', order.map(([t]) => t).join().startsWith('pointerover,pointerenter,pointermove') && order.every(([, x, y]) => x === order[0][1] && y === order[0][2]), order);
+
+    // New Bot moved 150 up the empty rail, under a pointer that rests there: it is entered, with no hint. Off it and
+    // on again, it has one.
+    await leave();
+    const [bx, by] = await middle('New Bot'), spot = [bx, by - 150];
+    await mouse('mouseMoved', spot); await watch('New Bot');
+    const empty = await ev(([x, y]) => !document.elementFromPoint(x, y)?.closest('button'), spot);
+    await ev(() => Object.assign(document.querySelector('button[aria-label="New Bot"]').style, { position: 'relative', top: '-150px', zIndex: 9 }));
+    await until(async () => (await seen()).in !== null, 5000, 'the still pointer to be on New Bot').catch(() => {});
+    await wait(700);
+    const under = await seen();
+    await leave(); await watch('New Bot'); await mouse('mouseMoved', spot); await shown('New Bot');
+    const onto = await seen();
+    check('A button the page moves under a still pointer shows no hint, and does when the pointer comes to it, at that same place', empty && under.in !== null && under.shown === null && onto.words === stays['New Bot'].words, { empty, under, onto });
+    await fresh();
+
+    // Voice chat turns into Send as the first letter is typed, its hint showing, and back.
+    const VOICE = 'Start voice chat', voice = await middle(VOICE), label = () => ev(([x, y]) => document.elementFromPoint(x, y)?.closest('button')?.getAttribute('aria-label') ?? null, voice);
+    await watch(VOICE); await mouse('mouseMoved', voice); await shown(VOICE);
+    const talk = { had: (await seen()).words };
+    await ev(() => document.querySelector('.composer [role=textbox]').focus()); await page.send('Input.insertText', { text: 'a' });
+    await until(async () => (await label()) === 'Send message', 3000, 'Send').catch(() => {});
+    talk.typed = [await label(), await ev(() => document.querySelectorAll('[role=tooltip]').length)];
+    for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 });
+    await until(async () => (await label()) === VOICE, 3000, 'voice chat again').catch(() => {});
+    await wait(700);
+    talk.back = [await label(), await ev(() => document.querySelectorAll('[role=tooltip]').length)];
+    await ev(() => document.activeElement?.blur()); await leave(); await watch(VOICE); await mouse('mouseMoved', voice); await shown(VOICE);
+    talk.again = (await seen()).words; await leave();
+    check('Voice chat\'s hint goes as the button turns into Send, does not come back with it, and does when the pointer has left and come again', talk.had === stays[VOICE].words && talk.typed.join() === 'Send message,0' && talk.back.join() === `${VOICE},0` && talk.again === stays[VOICE].words, talk);
+
     // A press. Held, not let go on the button, so the microphone itself is not started: a press is what counts.
     const MIC = 'Start voice input', mic = await middle(MIC);
     const press = (type, at, more = {}) => page.send('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], button: 'left', clickCount: 1, ...more });
@@ -114,7 +165,7 @@ export async function hints({ check, precondition, ev, open, base, wait, until, 
       for (let n = 0; ; n++) {
         await leave(); await watch(MIC);
         await mouse('mouseMoved', at);
-        await ev(async () => { for (let i = 0; i < 300 && window.__hint.in === null; i++) await new Promise((ok) => setTimeout(ok, 10)); });
+        await entered();
         await what();
         await wait(700);
         const w = await seen(); await undo();
@@ -138,12 +189,17 @@ export async function hints({ check, precondition, ev, open, base, wait, until, 
     const during = await late(down, release), back = await again(MIC, mic);
     check('A press while the hint shows takes it away, and it stays away until the pointer has left and come again', during.had === stays[MIC].words && during.gone !== null && during.now === null && back === stays[MIC].words, { during, back });
 
-    // The window: focus emulation off is a real blur of it.
-    const focus = (enabled) => page.send('Emulation.setFocusEmulationEnabled', { enabled });
-    const blurred = await early(mic, () => focus(false), () => windowFocus(true), 'blur');
-    check('A window left before the hint is due gets none', inTime(blurred, 'blur') && blurred.shown === null, blurred);
-    const left = await late(() => focus(false), () => windowFocus(true)), home = await again(MIC, mic);
-    check('A window left while a hint shows loses it; back in it, the pointer brings it up when it has left and come again', left.had === stays[MIC].words && left.blur !== null && left.gone !== null && left.now === null && home === stays[MIC].words, { left, home });
+    // The window losing the focus, as the away card's rules do it: a stand-in, since a headless Chrome keeps the focus
+    // (document.hasFocus() stays true) also with focus emulation off. What the page then says is noted, and asked for.
+    const focus = (on) => ev((on) => {
+      if (on) delete document.hasFocus; else document.hasFocus = () => false;
+      window.dispatchEvent(new Event(on ? 'focus' : 'blur'));
+      if (!on && window.__hint) window.__hint.focus = document.hasFocus();
+    }, on);
+    const blurred = await early(mic, () => focus(false), () => focus(true), 'blur');
+    check('A window left before the hint is due gets none', blurred.focus === false && inTime(blurred, 'blur') && blurred.shown === null, blurred);
+    const left = await late(() => focus(false), () => focus(true)), home = await again(MIC, mic);
+    check('A window left while a hint shows loses it; back in it, the pointer brings it up when it has left and come again', left.had === stays[MIC].words && left.focus === false && left.blur !== null && left.gone !== null && left.now === null && home === stays[MIC].words, { left, home });
 
     // A bot's preview card, and its press.
     const TILE = await ev(() => document.querySelectorAll('.rail-tile')[1].getAttribute('aria-label')), tile = await middle(TILE);
@@ -157,7 +213,7 @@ export async function hints({ check, precondition, ev, open, base, wait, until, 
     // A window without the focus shows none to a pointer that comes; the same visit in one with it does (`home`).
     await leave(); await focus(false); await watch(MIC); await mouse('mouseMoved', mic); await wait(700);
     const outside = { ...(await seen()), focus: await ev(() => document.hasFocus()) };
-    await windowFocus(true); await leave();
+    await focus(true); await leave();
     check('A pointer over a window that does not have the focus brings up no hint', outside.focus === false && outside.in !== null && outside.shown === null && home === stays[MIC].words, { outside, home });
 
     // The panel closed (Escape) with the pointer still on its picture.
@@ -188,10 +244,14 @@ export async function hints({ check, precondition, ev, open, base, wait, until, 
     await until(async () => (await seen()).shown !== null, 3000, 'the hint').catch(() => {});
     const hint = await seen();
     check('With reduced motion the hint does not fade, as it does without it', stays['New Bot'].fade?.ms > 0 && hint.words === 'New Bot' && hint.fade === null && hint.shown - hint.in >= SOONEST, { hint, stays });
+  } catch (e) {
+    // A first try's reason is otherwise only counted (behaviour.mjs retry), a failed check's is printed as it fails.
+    console.log(`  ✗ hints stopped: ${e.message}`);
+    throw e;
   } finally {
     // As the next rule expects it: no focus, the pointer away, the runner's own motion setting.
     await windowFocus(true).catch(() => {});
-    await ev(() => { window.__hintSeen?.disconnect(); window.__keyOff?.(); document.activeElement?.blur(); }).catch(() => {});
+    await ev(() => { delete document.hasFocus; window.__hintSeen?.disconnect(); window.__keyOff?.(); document.activeElement?.blur(); }).catch(() => {});
     await mouse('mouseMoved', AWAY).catch(() => {});
     await motion('').catch(() => {});
   }

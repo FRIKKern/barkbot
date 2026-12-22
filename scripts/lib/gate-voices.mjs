@@ -4,14 +4,14 @@
 // voices (a Mac lists 180, 41 of them English, twins among them) as they stood when the gate measured
 // (a voiceschanged early or late): names that landed on an earlier name's voice were dimmed to 66 %
 // (voice.css .voice-card:has(.voice-system[data-alike])), where the oracle draws every name in full
-// ink. 18 of oracle-voice-picker's 158 cases on one Mac, 10 of oracle-voice-picker-end's 41 on one run.
+// ink. (Since 1.11.1, decision 0014, the line is a hint on the card and dims nothing, so nothing here can move
+// a case; the fixed list stays, so a gate page never depends on the measuring computer's voices.) 18 of oracle-voice-picker's 158 cases on one Mac, 10 of oracle-voice-picker-end's 41 on one run.
 //
 // What the recordings assumed: parity/gate-a/oracle-voice-picker*.json were recorded on 2026-11-27 and
 // -29, before the third line existed (#666, 2026-12-02), so every name in its own look, none alike, as
 // the oracle (Grok Bot 1.3.0, which has no such line) draws them. The list here keeps that: 28 English
 // voices, each its own voiceURI, one per name in data.ts `voices`, so each name reads its own voice and
-// none 'sounds like' another. The line is still drawn, so the gate goes on checking that it leaves the
-// name and its line where the oracle draws them (it lies over the card's foot padding, out of flow).
+// none 'sounds like' another.
 //
 // Gate only: this file is read by scripts/gate.mjs, never imported by the app (app/src), so no app
 // build carries it; scripts/gate-voices.test.mjs checks both, and the dimmed set this list gives.
