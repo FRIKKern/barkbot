@@ -61,18 +61,17 @@ export async function edgesLook({ check, precondition, ev, open, base, until, wa
     const last = rows.findLastIndex((w) => w > 0), stem = Math.max(...rows.slice(Math.max(0, last - 2 * cut.k + 1), last + 1));
     check('The microphone stands on its stem: its last two points down are no wider than the stem (control: its cup is wider)', last > 0 && stem > 0 && stem <= 2.5 && Math.max(...rows) >= 8, { stem, widest: Math.max(...rows) });
 
-    // The message box on a screen of two pixels to a point and on one of one, where its half-pixel edge is drawn whole. A
-    // browser started at 2x does not become a 1x screen by the override: it goes on drawing the half (cmd-hints.mjs), and the
-    // page's own rule for 1x (`--edge`, composer.css) was not on either (45 in a hosted run). So both are put
-    // in here; that the page has them at 1x is composer-legible.test.mjs's, and was seen in pictures from a browser at 1x.
+    // The message box on a screen of two pixels to a point and on one of one, where its half-pixel edge is drawn whole.
+    // The page's own rule for 1x (`--edge`, composer.css) comes a moment after devicePixelRatio, so it is waited for, and a
+    // frame. A browser started at 2x goes on drawing the half (cmd-hints.mjs), so the whole edge alone is put in here.
     const heights = {};
     for (const dpr of [2, 1]) {
       await page.send('Emulation.setDeviceMetricsOverride', { width: 1042, height: 760, deviceScaleFactor: dpr, mobile: false });
-      await until(() => ev((k) => devicePixelRatio === k, dpr), 3000, `${dpr} pixels to a point`).catch(() => {});
-      heights[dpr] = await ev((k) => { const c = document.querySelector('.convo .composer'), read = () => c.getBoundingClientRect().height, edge = (v) => { c.style.borderWidth = v; c.style.setProperty('--edge', v); }; if (k === 1) edge('1px'); const line = read(); c.classList.add('waiting'); const waiting = read(); c.classList.remove('waiting'); const drawn = getComputedStyle(c).borderTopWidth; edge(''); return { dpr: devicePixelRatio, edge: drawn, line, waiting }; }, dpr);
+      await until(() => ev((k) => devicePixelRatio === k && matchMedia('(min-resolution: 2dppx)').matches === (k === 2), dpr), 3000, `${dpr} pixels to a point`).catch(() => {});
+      heights[dpr] = await ev(async (k) => { await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))); const c = document.querySelector('.convo .composer'), read = () => c.getBoundingClientRect().height, edge = (v) => { c.style.borderWidth = v; }; if (k === 1) edge('1px'); const line = read(); c.classList.add('waiting'); const waiting = read(); c.classList.remove('waiting'); const drawn = getComputedStyle(c).borderTopWidth; edge(''); return { dpr: devicePixelRatio, own: getComputedStyle(c).getPropertyValue('--edge').trim(), edge: drawn, line, waiting }; }, dpr);
     }
     await page.send('Emulation.clearDeviceMetricsOverride');
-    check('The message box is 44 tall with its edge of half a pixel at 2x and its whole one at 1x, and as tall at both when a file waits in it', heights[2].dpr === 2 && heights[1].dpr === 1 && heights[2].edge === '0.5px' && heights[1].edge === '1px' && heights[2].line === 44 && heights[1].line === 44 && heights[2].waiting > 0 && heights[2].waiting === heights[1].waiting, heights);
+    check('The message box is 44 tall with its edge of half a pixel at 2x and its whole one at 1x, and as tall at both when a file waits in it', heights[2].dpr === 2 && heights[1].dpr === 1 && heights[2].own === '0.5px' && heights[1].own === '1px' && heights[2].edge === '0.5px' && heights[1].edge === '1px' && heights[2].line === 44 && heights[1].line === 44 && heights[2].waiting > 0 && heights[2].waiting === heights[1].waiting, heights);
 
     // Reply and More, on your last message and the bot's: at rest beside the message, then under the pointer.
     await liveMessages({ ev, wait });
