@@ -4,12 +4,15 @@
 // the panel are untouched when X or Escape closes this.
 //
 // Not recorded on 1.11.1, so ours: it opens and closes at once; the Knowledge tab says plainly that there is
-// nothing behind it yet; the description line has no field on the bot's record, so a press says so, as Create
-// a routine does; Share is the conversation's own Share. The band is a plain surface in the bot's colour (0005).
+// nothing behind it yet. Left out: «Add a one-line description», as the bot's record has no place to keep one
+// (what is under it stands 25 higher). Said otherwise: BarkBot has no connectors, so the card says that. Share
+// shares the conversation, as ours always has, and its name, hint and answer say so: what 1.11.1's Share does
+// here was not recorded. The band is a plain surface in the bot's colour (0005).
 import {useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject} from 'react'
 import type {SceneBot} from './Shell'
 import {Icon} from './Composer'
 import {Face} from './parts'
+import {Tooltip, useHover} from './tips'
 import {colourFill} from './overlays/data'
 import {MARK} from './mark'
 
@@ -22,7 +25,7 @@ export function BotPage({bot, name, bots, said, shareRef, onShare, onClose}: {bo
   const tabs = useRef<HTMLDivElement>(null)
   const ids = useId()
   const [tab, setTab] = useState<(typeof TABS)[number]>('General')
-  const [noted, setNoted] = useState(false)
+  const hint = useHover({focus: true})
   // The focus comes to the page itself, so a screen reader names it and Tab goes to its first control.
   useEffect(() => page.current?.focus({preventScroll: true}), [])
   // Keys that act on what is under the page wait until it is closed: ⌘D (dictation into Prompt), ⌘\ (the
@@ -52,19 +55,22 @@ export function BotPage({bot, name, bots, said, shareRef, onShare, onClose}: {bo
   const looks = {shape: bot.shape, colour: bot.colour, main: bot.main}
   return (
     <section ref={page} className="bot-page" aria-label={`${name || 'Bot'} settings`} tabIndex={-1} style={colour ? ({'--bot': colour} as CSSProperties) : undefined}>
-      {bots}
-      <div className="bot-page-acts">
-        <button ref={shareRef} className="bot-page-share" aria-label="Share" onClick={(e) => onShare(e.currentTarget)}>
-          Share
-        </button>
-        <button className="bot-page-close" aria-label="Close" onClick={onClose}>
-          <Icon d="M2.7 2.7l10.6 10.6M13.3 2.7L2.7 13.3" />
-        </button>
-        <span className="sr-only" role="status" aria-live="polite">
-          {said}
-        </span>
-      </div>
       <div className="bot-page-scroll">
+        {bots}
+        <div className="bot-page-acts">
+          <button ref={shareRef} className="bot-page-share" aria-label="Share conversation" onClick={(e) => onShare(e.currentTarget)} {...hint.on}>
+            Share
+          </button>
+          <Tooltip box={said ? null : hint.box} side="bottom">
+            Share conversation
+          </Tooltip>
+          <button className="bot-page-close" aria-label="Close" onClick={onClose}>
+            <Icon d="M2.7 2.7l10.6 10.6M13.3 2.7L2.7 13.3" />
+          </button>
+          <span className="sr-only" role="status" aria-live="polite">
+            {said}
+          </span>
+        </div>
         <div className="bot-page-band" />
         <div className="bot-page-body">
           <div className="bot-page-face" aria-hidden="true" style={{'--dog': colour ?? MARK.colour} as CSSProperties}>
@@ -74,14 +80,6 @@ export function BotPage({bot, name, bots, said, shareRef, onShare, onClose}: {bo
           <h1 className="bot-page-name" title={name}>
             {name}
           </h1>
-          <div className="bot-page-line">
-            <button className="bot-page-about" onClick={() => setNoted(true)}>
-              Add a one-line description
-            </button>
-            <span className="bot-page-note" role="status" aria-live="polite">
-              {noted ? 'A description is not in BarkBot yet' : ''}
-            </span>
-          </div>
           <p className="bot-page-private">
             <Icon d="M3.25 7.25h9.5v5.5h-9.5zM5.5 7.25v-1a2.5 2.5 0 0 1 5 0v1" />
             Private to you
@@ -107,7 +105,7 @@ export function BotPage({bot, name, bots, said, shareRef, onShare, onClose}: {bo
                   <span className="bot-page-plug">
                     <Icon d="M6.25 3v2.75M9.75 3v2.75M4.75 5.75h6.5v1.5a3.25 3.25 0 0 1-6.5 0zM8 10.5V13" />
                   </span>
-                  Your own connectors are also used by this Bot
+                  <span className="bot-page-says">Connectors are not in BarkBot yet</span>
                 </p>
               </>
             ) : (

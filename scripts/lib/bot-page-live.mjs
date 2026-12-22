@@ -70,7 +70,7 @@ export async function botPageLive({ check, precondition, ev, open, base, until, 
     const back = await tileOf(first.name);
     if (back) await click(...back);
     const home = await settle((s) => s.bot === first.id && s.header === first.name && s.rows >= 30);
-    check(`and ${first.name} has the half message still, with no page`, home.header === first.name && home.prompt === HALF && !home.page, home);
+    check(`and ${first.name} has the half message still, with no page`, third.page && other.bot === second.id && home.header === first.name && home.prompt === HALF && !home.page, { third, other, home });
     await ev((g) => document.querySelector(g)?.focus(), GEAR);
     await letter();
     const reached = await read();

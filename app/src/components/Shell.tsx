@@ -315,17 +315,18 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
     setShareNote({box: button.getBoundingClientRect(), text: note})
     shareTimer.current = setTimeout(() => setShareNote(null), 1500)
   }
-  const share = (button: HTMLElement) => {
+  // `words`: what the line says, by default the conversation's own Share's; the bot's page names what it shares.
+  const share = (button: HTMLElement, words = {none: 'Nothing to share yet', done: 'Copied', failed: 'Could not copy'}) => {
     const said = library?.bubbles ?? talk?.bubbles ?? []
     const text = shareText(said, shown)
     const say = (note: string) => sayUnder(button, note)
-    if (!text) return say('Nothing to share yet')
+    if (!text) return say(words.none)
     // On a phone or tablet the system share sheet takes the text, titled after the bot; a closed sheet
     // says nothing, and where there is no sheet (a computer) or it fails, Share copies.
     void shareSheet(text, shown || 'Bot').then(async (sheet) => {
       if (sheet !== 'none') return
       const ok = await copyText(text, shareHtml(said, shown))
-      say(ok ? 'Copied' : 'Could not copy')
+      say(ok ? words.done : words.failed)
     })
   }
   // Command+S (Ctrl+S off a Mac) downloads the open conversation as '<bot> <YYYY-MM-DD>.md'
@@ -364,11 +365,19 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   }, [])
   const pick = (id: string) => {
     if (id !== active && active) lastBot = active
-    if (paged) flushSync(() => setPaged(false)) // first, so what is under it can take the focus below
+    // The bot's page goes first, so what is under it can take the focus below. On a phone the panel it was opened
+    // from is a sheet over the conversation, and goes with it: a pick ends in a conversation.
+    const phone = matchMedia(PHONE).matches
+    if (paged) flushSync(() => {
+      setPaged(false)
+      if (phone) setNarrowOpen(false)
+    })
     // From the open drawer, the focus goes to Bots now and to the picked page's own Bots when it comes.
     const fromDrawer = railOpen && matchMedia(PHONE).matches && !!document.activeElement?.closest('aside.rail')
     notePick(id, fromDrawer && id !== active)
     if (fromDrawer) botsRef.current?.focus()
+    // The open bot picked another way (⌘K) while its page had the focus, which went with it.
+    else if (paged && id === active && !document.activeElement?.closest('aside.rail')) (phone ? botsRef : gearRef).current?.focus()
     setRailOpen(false)
     setPicked(id)
     onPickBot?.(id)
@@ -458,7 +467,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
           setNames((m) => ({...m, [active]: n}))
           onRenameBot?.(active, n)
         }} onClose={closePanel} covered={paged} gearRef={gearRef} onGear={openBot && (() => setPaged(true))} resize={{width, set: setWidth, drag: setSizing}} bubbles={library?.bubbles} tools={library?.tools} working={library?.working} picture={library?.picture} suggestedHidden={scene.prefs?.suggestedHidden} onHide={scene.onPref && (() => scene.onPref?.('suggestedHidden', true))} />
-        {paged && openBot && <BotPage bot={openBot} name={shown} bots={botsButton(pageBots)} said={shareNote?.text} shareRef={pageShare} onShare={share} onClose={closePage} />}
+        {paged && openBot && <BotPage bot={openBot} name={shown} bots={botsButton(pageBots)} said={shareNote?.text} shareRef={pageShare} onShare={(button) => share(button, {none: 'No conversation to share yet', done: 'Conversation copied', failed: 'Could not copy the conversation'})} onClose={closePage} />}
         <Overlay name={scene.overlay} scene={scene} onOpenChange={setOpened} onCreateBot={onCreateBot} look={{pick: pickLook, note: lookLine}} onChoose={(overlay, value) => {
           const key = voiceRows[overlay]
           if (!key || !voice) return

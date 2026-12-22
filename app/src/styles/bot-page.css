@@ -1,12 +1,13 @@
 /* The bot's own page (components/BotPage.tsx), behind the panel's gear. Places are read from one picture of
    Grok 1.11.1 at 1042 x 760 (22 December 2026, about +-1 px): band 0-124; picture 146-213 x 92-153; name's ink
    150-228 x 166-185; description, Private to you and tabs centred at y 207, 232 and 271; Bot's connectors at 318;
-   card 137-993 x 338-384. That card is 856 wide with 49 on each side; no other width was recorded, so here the
+   card 137-993 x 338-384. Ours has no description line yet, so all from Private to you on is 25 higher. That card is 856 wide with 49 on each side; no other width was recorded, so here the
    body keeps 856, centred, and gives way to a 16 gutter. */
 .bot-page { position: fixed; z-index: 11; top: 0; bottom: 0; left: var(--rail); right: 0; background: var(--bg); color: var(--ink); outline: none; }
 /* While you were away (Away.tsx) stands beside the app, and says something about another bot: over the page. */
 body:has(.bot-page) .away { z-index: 12; }
-.bot-page-scroll { height: 100%; overflow-y: auto; }
+/* Its buttons stand on the band and scroll away with it, so on a short phone none lies over the picture or the words. */
+.bot-page-scroll { position: relative; height: 100%; overflow-y: auto; }
 /* Ours, not the oracle's picture (0005): one quiet surface, the bot's own colour turned down into the page. */
 .bot-page-band { height: 124px; background: color-mix(in srgb, var(--bot, var(--face)) 60%, var(--bg)); }
 .bot-page-body { width: min(856px, 100% - 32px); margin: 0 auto; padding-bottom: 32px; }
@@ -25,11 +26,7 @@ body:has(.bot-page) .away { z-index: 12; }
 /* The picture stands over the band's edge with 3 of the page's ground around it, whatever its shape. */
 .bot-page-face { width: 68px; height: 62px; margin: -32px 0 0 9px; display: grid; place-items: center; filter: drop-shadow(2px 0 0 var(--bg)) drop-shadow(-2px 0 0 var(--bg)) drop-shadow(0 2px 0 var(--bg)) drop-shadow(0 -2px 0 var(--bg)); }
 .bot-page-name { margin: 5px 12px 0; font-size: 27px; font-weight: 425; line-height: 32px; letter-spacing: 0.52px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bot-page-line { display: flex; flex-wrap: wrap; column-gap: 12px; margin: 6px 12px 0; font-size: 14px; line-height: 20px; letter-spacing: 0.14px; }
-.bot-page-about { font: inherit; letter-spacing: inherit; color: var(--ink-66); text-align: left; }
-.bot-page-about:hover { color: var(--ink); }
-.bot-page-note { color: var(--ink-54); }
-.bot-page-private { display: flex; align-items: center; gap: 4px; margin: 5px 12px 0; font-size: 14px; line-height: 20px; letter-spacing: 0.14px; color: var(--ink-66); }
+.bot-page-private { display: flex; align-items: center; gap: 4px; margin: 6px 12px 0; font-size: 14px; line-height: 20px; letter-spacing: 0.14px; color: var(--ink-66); }
 .bot-page-private .icon { width: 18px; height: 18px; }
 .bot-page-tabs { margin: 16px 4px 0; }
 
@@ -40,6 +37,8 @@ body:has(.bot-page) .away { z-index: 12; }
 .bot-page-apps::before { content: ''; position: absolute; inset: -8px; }
 .bot-page-apps:hover { color: var(--ink-66); }
 .bot-page-card { min-height: 46px; margin: 11px 0 0; padding: 10px 12px; display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; letter-spacing: 0.09px; }
+/* 1 above the middle, as the panel's words are (details.css .row-label). */
+.bot-page-says { position: relative; top: -1px; }
 .bot-page-plug { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; background: var(--wash-04); color: var(--ink-66); }
 .bot-page-empty { margin: 25px 12px 0; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
 .bot-page-empty p { margin: 0; }
