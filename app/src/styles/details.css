@@ -149,11 +149,11 @@ a.library-item { text-decoration: none; }
 .pick-value[aria-haspopup='dialog']:hover { background-image: linear-gradient(rgb(245 245 245 / 0.017), rgb(245 245 245 / 0.017)); }
 :root[data-theme='light'] .pick-value[aria-haspopup='dialog']:hover { background-image: linear-gradient(rgb(17 17 17 / 0.017), rgb(17 17 17 / 0.017)); }
 .who-name:hover { background: var(--wash-08); }
-/* Suggested's Hide shows while the pointer is anywhere over the window (N3; button 979.5,236,38.5,24). */
+/* Suggested's Hide shows while the pointer is anywhere over the window (N3; button 979.5,236,38.5,24), and while the
+   keyboard is in its card. Hidden by opacity, as a message's actions are: by visibility Tab could not reach it. */
 .section-title { position: relative; }
-.section-hide { position: absolute; right: 6px; top: -3px; height: 24px; padding: 0 6px; border-radius: 6px; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-66); visibility: hidden; }
-/* Only in an open panel: a closed one is hidden, and Hide must not override that. */
-:root:hover .app[data-panel='open'] .section-hide { visibility: visible; }
+.section-hide { position: absolute; right: 6px; top: -3px; height: 24px; padding: 0 6px; border-radius: 6px; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-66); opacity: 0; pointer-events: none; }
+:root:hover .section-hide, .section:has(:focus-visible) .section-hide { opacity: 1; pointer-events: auto; }
 .section-hide:hover { color: var(--ink); } /* 1.11.1: the word alone, no ground */
 
 /* Avatar pencil (i 873,93,14,14 in oracle-turn-1040, -edit-avatar, -hover-edit-bot-avatar). */
