@@ -1016,7 +1016,10 @@ test('hover previews reject empty and whitespace-only HTTP 200 replies', async (
   });
   assert.equal(await knownSession(), true);
   const read = () => lastMessage({data: {id: SESSION}});
-  assert.deepEqual(await read(), {line: '', at: null});
+  assert.deepEqual(await read(), {line: '', at: null, top: null});
+  // `top` is the newest row's seq, words or not: the page holds a conversation's stream against it.
+  reply = () => Response.json({messages: [{seq: 3, role: 'user', source_markdown: 'words'}, {seq: 4, role: 'user', source_markdown: ''}]});
+  assert.deepEqual(await read(), {line: 'words', at: null, top: 4});
   for (const body of ['', ' \t\n']) {
     reply = () => new Response(body, {status: 200});
     await assert.rejects(read(), {message: 'Bad Gateway'}, JSON.stringify(body));

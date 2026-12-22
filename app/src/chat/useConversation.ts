@@ -11,6 +11,7 @@ import {firstGraphemes} from './cut'
 import {minmacsAdvisories, type MinMacsAdvisory} from './minmacsAdvisory'
 import {NOT_OWN} from './notOwn'
 import {runFailure} from './run-failure'
+import {storedRows, type StoredWord} from './stored-known'
 import {flat, withRow} from './stored-row'
 import type {ToolUse} from './turns'
 
@@ -309,8 +310,13 @@ export const barkpark: Transport = {
 /** One conversation. `transport` must be stable (module-level or memoized): a new one reconnects.
  *  `fleetState`: the bot's state as the page's one fleet stream says it (useFleet). Given, the
  *  conversation opens no fleet stream of its own; left out, it opens `transport.fleet` (Gate B). */
-export function useConversation(sessionId: string | null, transport: Transport = barkpark, fleetState?: BotState) {
+export function useConversation(sessionId: string | null, transport: Transport = barkpark, fleetState?: BotState, newest?: number | null) {
   const [bubbles, setNow] = useState<Bubble[]>([])
+  // Whether the stored rows are all here and drawn (stored-known.ts), told of each step below. `newest`: the newest one, as
+  // the page read it. A bot with no conversation has none to wait for, and its first message keeps it so.
+  const [known, setKnown] = useState<StoredWord>(sessionId ? 'waiting' : 'known')
+  const [stored] = useState(() => storedRows(setKnown, sessionId ? 'waiting' : 'known'))
+  const opened = useRef(sessionId)
   // Stored rows come in a burst on every stream open (a long conversation: thousands); each its own
   // render made opening one roughly cubic in its length. They are gathered and drawn once a frame;
   // any other change to the bubbles draws what is gathered first, so the order holds. A hidden tab
@@ -325,10 +331,12 @@ export function useConversation(sessionId: string | null, transport: Transport =
     const fs = gathered.current.splice(0, most)
     if (gathered.current.length) frame.current = soon(() => ((frame.current = null), draw(PER_FRAME)))
     if (fs.length) setNow((all) => fs.reduce((a, f) => f(a), all))
+    stored.left(gathered.current.length > 0)
   }, [])
   const setBubbles = useCallback((u: Bubble[] | ((all: Bubble[]) => Bubble[])) => (draw(), setNow(u)), [draw])
   const later = useCallback((f: (all: Bubble[]) => Bubble[]) => {
     gathered.current.push(f)
+    stored.left(true)
     if (!frame.current) frame.current = soon(() => ((frame.current = null), draw(PER_FRAME)))
   }, [draw])
   // The tools the working line named this page's life, each with the message it answered (Activity's Turns, chat/turns.ts).
@@ -416,6 +424,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
   }, [])
 
   useEffect(() => {
+    if (opened.current !== null && opened.current !== sessionId) stored.reset()
+    opened.current = sessionId
     gathered.current = [] // the last conversation's rows not drawn yet stay there
     setBubbles([])
     setTools([])
@@ -455,6 +465,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const s = (es = new EventSource(transport.events(sessionId)))
       for (const [type, f] of heard) s.addEventListener(type, f)
       s.onopen = () => {
+        stored.opened()
         tries = 0
         // Opened again in the middle of a turn: what the bot said while the stream was down is lost,
         // so the text so far is not the reply. It is dropped, and the rest of the turn is heard as a
@@ -470,6 +481,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         if (pressed) (pressed = false), setTrying(false), setRelistened((n) => n + 1)
       }
       s.onerror = () => {
+        stored.dropped()
         setReady(false)
         if (!gone && started) (lost = true), unseen()
         if (!gone && down === undefined) down = setTimeout(() => setError((e) => { if (!deaf(e)) covered = e; return RECONNECTING }), 2000)
@@ -479,6 +491,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
           clearTimeout(down)
           asleep = true
           setStopped(true)
+          stored.gaveUp()
           setError(pressed ? STILL : STOPPED)
           if (pressed) (pressed = false), setTrying(false)
           return
@@ -490,6 +503,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     const wake = () => {
       if (!asleep || gone) return
       asleep = false
+      stored.again()
       open()
     }
     const shown = () => document.visibilityState === 'visible' && wake()
@@ -506,6 +520,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     document.addEventListener('visibilitychange', shown)
     const row = (e: Event) => {
       const m = JSON.parse((e as MessageEvent).data) as {seq: number; role: string; source_markdown?: string; inserted_at?: string; metadata?: Frame; attachments?: {id: string; media_type?: string; byte_size?: number | null; name?: string}[]}
+      stored.heard(m.seq)
       // A stored row names its pictures by id, and its text files and PDFs by id, type, size and name.
       const held = (m.attachments ?? []).filter((a) => typeof a.id === 'string')
       const pictures = held.filter((a) => isPicture(a.media_type))
@@ -748,6 +763,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     open()
     return () => {
       gone = true
+      stored.dropped()
       relisten.current = null
       stateHeard.current = null
       clearTimeout(retry)
@@ -983,5 +999,6 @@ export function useConversation(sessionId: string | null, transport: Transport =
   // Listen again: offered while the stream has given up; pressed, it stays (`trying`) until the try is answered.
   const listenAgain = useCallback(() => relisten.current?.(), [])
   const listen = stopped || trying ? listenAgain : undefined
-  return {bubbles, tools, advisory, working, botState, error, ready, stopped, send, retry, listen, trying, relistened, giveBack, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
+  useEffect(() => stored.newest(newest), [newest, sessionId])
+  return {bubbles, stored: known, tools, advisory, working, botState, error, ready, stopped, send, retry, listen, trying, relistened, giveBack, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
 }
