@@ -14,12 +14,14 @@ import {colours, shapes, shapeRows} from './data'
 import {blankName, fit} from '../parts'
 import {CREATE_UNSURE, CreateRetry} from '../../chat/create-unsure'
 import {BLANK, doubtDraft, keepDraft, madeDraft, openDraft, setDraft} from '../../chat/new-bot-draft'
+import {shapeEyes} from '../eyes'
 import type {CreateBot} from '.'
 
 export function Shape({name, size}: {name: string; size: number}) {
   return (
     <svg className="shape" viewBox="0 0 36 36" width={size} height={size} aria-hidden="true">
       <path d={shapes[name]} />
+      <path className="eyes" d={shapeEyes(name, size)} />
     </svg>
   )
 }

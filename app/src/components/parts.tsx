@@ -2,6 +2,7 @@
 import {createContext, useContext, useId, type CSSProperties, type ReactNode} from 'react'
 import {Icon} from './Composer'
 import {colourFill, shapes, speedText} from './overlays/data'
+import {eyesOf, eyesPath, shapeEyes} from './eyes'
 import {MARK, MARKS, MARK_ASLEEP} from './mark'
 
 // Words where the stand-in face (SF Pro, item F6) runs more than Gate A's 1 pt off the oracle's
@@ -137,13 +138,14 @@ export function VoicePick({voice, speed, open = false}: {voice: string; speed: n
 export type Looks = {shape?: string; colour?: string}
 
 // A bot made with a shape: that shape, in its colour (grey with none), as the New Bot dialog draws
-// it (O2 stand-in glyphs, never the oracle's art). Null with no shape, so today's face stays.
-function LooksFace({size, shape, colour, className}: Looks & {size: number; className: string}) {
+// it (O2 stand-in glyphs, never the oracle's art), its eyes on it, closed when `asleep`. Null with no shape, so today's face stays.
+function LooksFace({size, shape, colour, asleep, className}: Looks & {size: number; asleep?: boolean; className: string}) {
   const d = shape ? shapes[shape] : undefined
   if (!d) return null
   return (
     <svg className={className} data-shape={shape} viewBox="0 0 36 36" width={size} height={size} style={{display: 'block'}} aria-hidden="true">
       <path d={d} style={{fill: colourFill(colour) ?? 'var(--face)'}} />
+      <path className="eyes" d={shapeEyes(shape!, size, asleep)} />
     </svg>
   )
 }
@@ -176,32 +178,20 @@ function MainFace({size, colour, asleep, className = ''}: {size: number; colour?
 /** Whose picture to draw: its looks, and whether it is the Main Bot (the Labrador until it has a shape). */
 export type Pictured = Looks & {main?: boolean}
 
-// The eyes of a bot with no look, our own: square and well apart, as the Labrador's (mark.ts) and as big as its in the
-// rail (4 px) and the panel (6 px), 3 px at least so they read at 16. Tall and close they were a wall socket's slots
-// once the square stands upright. Closed they are a wide lid. In whole pixels; `step`: from one eye to the other.
-const TALL = 0.88 // the square's height of its width
-const EYES_AT = 0.43 // how far down the square they are
-const eyesOf = (size: number, asleep = false) => {
-  const e = Math.max(3, 2 * Math.floor(size / 16))
-  const lid = 2 * Math.round(e / 3)
-  return {w: asleep ? e + lid : e, h: asleep ? lid : e, step: size < 20 ? 2 * e : 3 * e}
-}
+// A bot with no look: its square's height of its width, and how far down it the eyes are (eyes.ts).
+const TALL = 0.88
+const EYES_AT = 0.43
 // Drawn by rail.css .eyed, from the square's top left: they turn with it and are no element of their own.
 const eyed = (size: number, tall: number, asleep = false) => {
   const {w, h, step} = eyesOf(size, asleep)
   return {'--eye-w': `${w}px`, '--eye-h': `${h}px`, '--eye-step': `${step}px`, '--eye-x': `${Math.round((size - step - w) / 2)}px`, '--eye-y': `${Math.round(tall * EYES_AT - h / 2)}px`} as CSSProperties
-}
-// The same eyes as a path, for a face drawn as an svg: around x, y, in that drawing's own units.
-const eyesPath = (x: number, y: number, {w, h, step}: ReturnType<typeof eyesOf>) => {
-  const one = `h${w}v${h}h${-w}z`, left = x - (step + w) / 2, top = y - h / 2
-  return `M${left} ${top}${one}M${left + step} ${top}${one}`
 }
 
 // The bot's face: a plain tilted rounded square with eyes (O2 stand-in for the oracle's mascot), in the bot's
 // colour when it has one; a bot made with a shape shows that shape, the Main Bot the Labrador.
 export function Face({size, shape, colour, main, asleep}: {size: number; asleep?: boolean} & Pictured) {
   const fill = colourFill(colour)
-  const looks = LooksFace({size, shape, colour, className: 'face-looks'})
+  const looks = LooksFace({size, shape, colour, asleep, className: 'face-looks'})
   if (looks) return looks
   if (main) return <MainFace size={size} colour={colour} asleep={asleep} />
   return <span className="face eyed" style={{width: size, height: size * TALL, ...eyed(size, size * TALL, asleep), ...(fill && {background: fill})}} />
