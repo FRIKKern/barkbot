@@ -16,7 +16,7 @@
 /* A long draft grows the box with its words (one line keeps it 44: 0.5 + 7.5 + 28 + 7.5 + 0.5) up to
    about 40% of the window; past that Prompt scrolls, the caret kept in view. */
 /* One row: the + (28), the words, the mic, the voice button, 8 apart and 8 in (turn-1040: 112.5, 148.5, 631.5, 667.5). */
-.composer { width: 100%; max-width: 960px; min-height: 44px; border-radius: 22px; background: var(--bg-raised); border: 0.5px solid var(--wash-10); transition: border-color 150ms ease; box-shadow: rgb(0 0 0 / 0.05) 0 2px 8px -1px, rgb(0 0 0 / 0.03) 0 1px 2px 0, rgb(228 228 228 / 0.04) 0 0 0 1px;
+.composer { --ground: var(--bg-raised); width: 100%; max-width: 960px; min-height: 44px; border-radius: 22px; background: var(--bg-raised); border: 0.5px solid var(--wash-10); transition: border-color 150ms ease; box-shadow: rgb(0 0 0 / 0.05) 0 2px 8px -1px, rgb(0 0 0 / 0.03) 0 1px 2px 0, rgb(228 228 228 / 0.04) 0 0 0 1px;
   display: grid; grid-template-columns: 28px minmax(0, 1fr) 28px 28px; grid-template-areas: 'act prompt mic send'; align-items: center; column-gap: 8px; padding: 7.5px 8px; }
 .round-act { grid-area: act; } .round-mic { grid-area: mic; } .round-send { grid-area: send; } .prompt { grid-area: prompt; }
 /* Something waiting (oracle 1.0.3, oracle-*-waiting: the box 136 tall, radius 18): the attachments
@@ -26,10 +26,11 @@
 .composer.waiting .round { margin-top: 3px; }
 .prompt p { margin: 0; }
 /* More than fit one row (a third file) wrap to a second row inside the box, never out of sight past its edge. */
-.composer-attachments { grid-area: list; display: flex; flex-wrap: wrap; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+/* 4 in and 4 out again: it cuts what it holds, and the keyboard's ring needs the room. */
+.composer-attachments { grid-area: list; margin: -4px; padding: 4px; display: flex; flex-wrap: wrap; gap: 8px; overflow-x: auto; scrollbar-width: none; }
 /* A picture: a 56 square on rgb 31, a 0.5 ring at 10%, radius 10; the picture fills it inside
    the ring. Its remove button shows with the pointer on it: 20 round, ink on the 2.5 corner. */
-.attach-pic { position: relative; flex: none; width: 56px; height: 56px; border-radius: 10px; border: 0.5px solid var(--wash-10); background-color: var(--bg-raised); }
+.attach-pic { --ground: var(--bg-raised); position: relative; flex: none; width: 56px; height: 56px; border-radius: 10px; border: 0.5px solid var(--wash-10); background-color: var(--bg-raised); }
 .attach-pic-open { display: block; width: 100%; height: 100%; border-radius: 10px; overflow: hidden; color: rgb(255, 255, 255); }
 .attach-pic-open img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .attach-pic-remove { position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 9999px; background-color: var(--ink); color: var(--bg); opacity: 0; }
@@ -45,7 +46,7 @@
 /* A file: half the row, 56 tall on rgb 37, radius 10, the sent card's ring; 8 in, the page mark,
    8, the name and size, 8, a 32 round remove in a 36 slot, 8 (oracle-file-waiting 161-180). */
 .attach-file { flex: none; width: calc((100% - 8px) / 2); }
-.attach-file-box { height: 56px; padding: 0 8px; display: flex; align-items: center; gap: 8px; border-radius: 10px; background-color: rgb(37, 37, 37); box-shadow: rgba(245, 245, 245, 0.12) 0 0 0 0.5px, rgba(245, 245, 245, 0) 0 1px 4px 0, rgba(245, 245, 245, 0) 0 6px 12px 0; }
+.attach-file-box { --ground: rgb(37 37 37); height: 56px; padding: 0 8px; display: flex; align-items: center; gap: 8px; border-radius: 10px; background-color: rgb(37, 37, 37); box-shadow: rgba(245, 245, 245, 0.12) 0 0 0 0.5px, rgba(245, 245, 245, 0) 0 1px 4px 0, rgba(245, 245, 245, 0) 0 6px 12px 0; }
 /* The file's mark and name are the button that opens it; it keeps the card's look, a ring on focus only. */
 .attach-file-open { flex: 1; min-width: 0; height: 40px; display: flex; align-items: center; gap: 8px; text-align: start; border-radius: 8px; }
 .attach-file-open:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }

@@ -5,13 +5,14 @@
 // re-exported here.
 import {useId, useState} from 'react'
 import {CharacterLooks} from './NewBotDialog'
+import {colours, shapes} from './data'
 import {NO_LOOK, type LookField} from '../../chat/looks'
 import type {LookChange} from '../../chat/look-again'
 
 // The avatar editor opens under the details panel's avatar, centred on it (avatar 848..912 ->
 // editor 731.5..1028.5). It opens on the open bot's own looks; a bot with none opens on the
 // oracle-edit-avatar capture's pick, square and Gray, which are only shown: they are not its look, so a press on
-// either sets it. A pick goes to `onPick` as one step (Shell:
+// either sets it. A look this page does not know (a newer build's, in a window left open) reads as none. A pick goes to `onPick` as one step (Shell:
 // the face follows at once and the look is saved); one the bot already has writes nothing. Reset
 // clears both looks (NO_LOOK), so the bot has its original picture again: the Main Bot the Labrador, any other the
 // plain face (parts.tsx). `note`: why the last step was not
@@ -82,7 +83,7 @@ export function AvatarEditor({shape, colour, onPick, note}: {shape?: string; col
       </div>
       <div className="avatar-body" role="tabpanel" id={`${ids}-panel-${tab}`} aria-labelledby={`${ids}-tab-${tab}`}>
         {tab === 'Bot' ? (
-          <CharacterLooks shape={shape || 'square'} colour={colour || 'Gray'} onShape={(s) => pick('shape', s)} onColour={(c) => pick('colour', c)} />
+          <CharacterLooks shape={shape && shape in shapes ? shape : 'square'} colour={colours.some(([c]) => c === colour) ? colour! : 'Gray'} onShape={(s) => pick('shape', s)} onColour={(c) => pick('colour', c)} />
         ) : (
           <p className="avatar-none">{tab === 'Generate' ? 'Generating' : 'Uploading'} an avatar is not in BarkBot yet</p>
         )}

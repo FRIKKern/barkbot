@@ -3,7 +3,7 @@
    150-228 x 166-185; description, Private to you and tabs centred at y 207, 232 and 271; Bot's connectors at 318;
    card 137-993 x 338-384. Ours has no description line yet, so all from Private to you on is 25 higher. That card is 856 wide with 49 on each side; no other width was recorded, so here the
    body keeps 856, centred, and gives way to a 16 gutter. */
-.bot-page { position: fixed; z-index: 11; top: 0; bottom: 0; left: var(--rail); right: 0; background: var(--bg); color: var(--ink); outline: none; }
+.bot-page { --ground: var(--bg); position: fixed; z-index: 11; top: 0; bottom: 0; left: var(--rail); right: 0; background: var(--bg); color: var(--ink); outline: none; }
 /* While you were away (Away.tsx) stands beside the app, and says something about another bot: over the page. */
 body:has(.bot-page) .away { z-index: 12; }
 /* Its buttons stand on the band and scroll away with it, so on a short phone none lies over the picture or the words. */
