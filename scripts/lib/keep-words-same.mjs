@@ -122,11 +122,11 @@ export async function keepWordsSame(rule) {
     stub.holdDrop = true;
     await attach(B, 1);
     const awayE = await send();
-    rows(row(2, '', idA));
+    rows(row(4, '', idA));
     await reloadNow(first); await wait(1500);
     const pic = await state();
     drop();
-    rows(row(2, '', idA), row(3, '', stub.uploads.at(-1)));
+    rows(row(4, '', idA), row(5, '', stub.uploads.at(-1)));
     await reloadNow(first);
     await settle((s) => !s.chips.length); await wait(500);
     const noPic = await state();
@@ -135,7 +135,7 @@ export async function keepWordsSame(rule) {
 
     // f.
     const shown = idA;
-    rows(row(2, 'a picture to ask about', shown));
+    rows(row(6, 'a picture to ask about', shown));
     await go(first);
     await ev(() => document.querySelector('.turn-attached .picture-tiles .tile-open')?.click());
     await until(() => ev(() => !!document.querySelector('[role=dialog].viewer .prompt')), 5000, 'the viewer').catch(() => {});
@@ -202,7 +202,7 @@ export async function keepWordsSame(rule) {
     await settle((s) => s.prompt !== '' && !!s.line);
     stub.dropAnswer = false;
     await clear(); await wait(500);
-    const words = await ev(() => Object.keys(localStorage).filter((k) => String(localStorage.getItem(k)).includes('secret plan') && !/sent-?history|barkbot\.sent-|barkbot\.history/.test(k)));
+    const words = await ev(() => Object.keys(localStorage).filter((k) => String(localStorage.getItem(k)).includes('secret plan') && !k.startsWith('barkbot.sent.') /* Up brings back what was sent */));
     check('a message with no answer, changed by a letter: the line says to look first, also once the letter is gone again and after a reload, and it goes under a key of its own; emptied, the browser has none of its words in a draft or a message', SAFE.test(lost.line ?? '') && LOOK.test(changed.line ?? '') && undone.prompt === 'a secret plan' && LOOK.test(undone.line ?? '') && !SAFE.test(undone.line ?? '') && LOOK.test(reloaded.line ?? '') && new Set(keysI).size === 2 && !words.length, { lost: lost.line, changed: changed.line, undone, reloaded: reloaded.line, keysI, words });
 
     // j.

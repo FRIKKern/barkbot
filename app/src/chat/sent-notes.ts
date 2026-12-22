@@ -1,9 +1,9 @@
-// What this browser has sent in the last day, one small note per message, by the message's own id (barkbot.sent.<id>): the
+// What this browser has sent in the last day, one small note per message, by the message's own id (barkbot.went.<id>): the
 // conversation, when, and a hash of what it said, never the words. Written before the message goes, whoever sent it (a box,
 // the picture viewer, Send again). It answers two questions: has this message been taken (another tab holding the same one
 // lets go of it), and could a stored row be some other message's (outbox.ts `sure`). Older than a day it is gone.
 type Note = {s: string; at: number; h: string; ok?: 1; old?: 1}
-const PREFIX = 'barkbot.sent.'
+const PREFIX = 'barkbot.went.'
 const DAY_MS = 24 * 3600 * 1000
 const here = new Map<string, Note>() // blocked or full storage: for the page's life
 

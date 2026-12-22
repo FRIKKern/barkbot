@@ -155,7 +155,7 @@ test('Enter on one message in two tabs: the second waits for the first, and does
   // What the browser tells the other tab, both ways.
   assert.equal(b.goingIn({ key: `barkbot.out.ada.${o.id}`, newValue: JSON.stringify(one) }), o.id);
   assert.equal(a.goingIn({ key: `barkbot.out.ada.${o.id}`, newValue: JSON.stringify(one) }), null, 'not its own');
-  assert.equal(b.takenIn({ key: `barkbot.sent.${o.id}`, newValue: localStorage.getItem(`barkbot.sent.${o.id}`) }), o.id);
+  assert.equal(b.takenIn({ key: `barkbot.went.${o.id}`, newValue: localStorage.getItem(`barkbot.went.${o.id}`) }), o.id);
 });
 
 test('the second tab goes on with the key and the stored files the first tab\'s try had', async () => {
