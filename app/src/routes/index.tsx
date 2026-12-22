@@ -11,7 +11,7 @@ import {refusalReason} from '../chat/composer-refusal'
 import {CreateRetry} from '../chat/create-unsure'
 import {saveLook} from '../chat/looks'
 import {lineWords} from '../chat/describe-again'
-import {useDescribe} from '../chat/useDescribe'
+import {shownLine, useDescribe} from '../chat/useDescribe'
 import {lastMessage, plainLine} from '../chat/previews'
 import {askToNotify, notifyAsk, notifyReply, notifyWaiting} from '../chat/notify'
 import {isMuted} from '../chat/mute'
@@ -78,6 +78,8 @@ export const Route = createFileRoute('/')({
 // Start the requested bot's voice and the account settings alongside the bot list.
 // A voice that could not be read uses the defaults and carries its own note.
 async function loadPage(asked: string | null) {
+  // When this read began, by this page's own clock (useDescribe.ts); the server's read says none.
+  const readAt = typeof window === 'undefined' ? null : performance.now()
   const unread = (e: Error) => ({...DEFAULT_VOICE, readFailed: e.message})
   const voiceRead = asked ? loadVoice({data: asked}).catch(unread) : null
   // A failed bot list can be shown while the settings read is still in flight.
@@ -88,13 +90,13 @@ async function loadPage(asked: string | null) {
   const settings = await settingsRead
   if (!settings) return {loadFailure: 'unavailable' as const}
   const {readFailed: voiceReadFailed, ...voice} = voiceRead && chat.botId === asked ? await voiceRead : await loadVoice({data: chat.botId}).catch(unread)
-  return {...chat, settings, voice, voiceReadFailed, asked}
+  return {...chat, settings, voice, voiceReadFailed, asked, readAt}
 }
 
 type PageData = Exclude<Awaited<ReturnType<typeof loadPage>>, {loadFailure: unknown}>
 
 function LoadedPage({data}: {data: PageData}) {
-  const {settings, voice, voiceReadFailed, asked, ...chat} = data
+  const {settings, voice, voiceReadFailed, asked, readAt, ...chat} = data
   // The switches as flipped on this page; each flip is saved for the account (a reload reads it back).
   // Flips of one switch are saved in order (chat/in-order.ts), so the last flip is the one kept.
   // A switch whose save fails, or switches that could not be read, say so in one line where a
@@ -154,7 +156,7 @@ function LoadedPage({data}: {data: PageData}) {
   const [renamed, setRenamed] = useState<Record<string, string>>({})
   // The one-line descriptions given on this page and why one is not saved, by bot id (chat/useDescribe.ts).
   const described = useDescribe()
-  const bots = chat.bots.map((b) => ({...b, name: renamed[b.id] ?? b.name, description: described.lines[b.id] ?? b.description}))
+  const bots = chat.bots.map((b) => ({...b, name: renamed[b.id] ?? b.name, description: shownLine(described.lines[b.id], b.description, readAt)}))
   const sessions = {...chat.sessions, ...opened}
   const of = (id: string) => fleet(sessions[id] ?? null)
   const working = chat.bots.filter((b) => sessions[b.id] && of(b.id) === 'working').map((b) => b.id)
@@ -533,14 +535,18 @@ function Home({chat, described, previews, previewTimes, state, working, waitingB
       <button type="button" className="chat-retry rename-again" aria-disabled={renameFailed.trying || undefined} onClick={() => void renames.current!.again()}>Try again</button>
     </>
   ), [renameFailed])
-  // A description that was not saved: said under its field on the bot's page, and over the conversation when that is closed.
-  const lineFailed = described.notes[chat.botId]
-  const lineNote = useMemo(() => lineFailed && (
-    <>
-      {lineWords(lineFailed)}
-      {lineFailed.tries > 0 && <button type="button" className="chat-retry line-again" aria-disabled={lineFailed.trying || undefined} onClick={() => described.again(chat.botId)}>Try again</button>}
-    </>
-  ), [lineFailed])
+  // A description that was not saved, by the bot it was typed for: under its field on that bot's page, and over the open
+  // conversation. While a pick is held the page can be the picked bot's and the conversation still this one's.
+  const lineNoteOf = (id: string) => {
+    const note = described.notes[id]
+    return note && (
+      <>
+        {lineWords(note)}
+        {note.tries > 0 && <button type="button" className="chat-retry line-again" data-bot={id} aria-disabled={note.trying || undefined} onClick={() => described.again(id)}>Try again</button>}
+      </>
+    )
+  }
+  const lineNote = useMemo(() => lineNoteOf(chat.botId), [described.notes[chat.botId]])
 
   // Answers why nothing was sent, if so (the composer then keeps the draft). `stored`: pictures this
   // conversation already holds (the picture viewer's), named by id ahead of the rest.
@@ -792,7 +798,7 @@ function Home({chat, described, previews, previewTimes, state, working, waitingB
       keepWidth
       onRenameBot={rename}
       onDescribeBot={described.describe}
-      lineNote={lineNote}
+      lineNote={lineNoteOf}
       onSaveLook={(id, field, value) => saveLook({data: {id, field, value}})}
       onVoice={pickVoice}
       onCreateBot={create}

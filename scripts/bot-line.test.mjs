@@ -8,7 +8,7 @@ const { countOf, LINE_MAX, lineOf } = await import('../app/src/components/oneLin
 const { LINE_NOT_KEPT, LINE_REFUSED, lineRefused, lineWords } = await import('../app/src/chat/describe-again.ts');
 const { describeBot } = await import('../app/src/chat/describe.ts');
 const { loadChat, renameBot, sendMessage, startChat } = await import('../app/src/chat/api.ts');
-const { focusAfterLine, lineSaver } = await import('../app/src/chat/useDescribe.ts');
+const { focusAfterLine, lineSaver, shownLine } = await import('../app/src/chat/useDescribe.ts');
 const { trusted } = await import('../app/src/server/bots.ts');
 
 const BOT = '00000000-0000-4000-8000-000000000011', OTHER = '00000000-0000-4000-8000-000000000012', SESSION = '00000000-0000-4000-8000-000000000013';
@@ -147,7 +147,17 @@ test('the words of one bot stay with it: another bot\'s answer, or an older one,
   assert.deepEqual([notes[BOT], saver.busy()], [undefined, false]);
 });
 
-test('after a Try again that saved, the focus goes to the field, or to Prompt, never away from where the person went', () => {
-  const doc = (inPage, matches = true) => { const went = []; return { went, activeElement: { matches: () => matches, closest: () => (inPage ? {} : null) }, querySelector: (s) => ({ focus: () => went.push(s) }) }; };
-  for (const [d, want] of [[doc(true), ['.bot-page-line']], [doc(false), ['.convo > .composer-wrap .prompt']], [doc(true, false), []]]) { focusAfterLine(d); assert.deepEqual(d.went, want); }
+test('after a Try again that saved, the focus goes to the field, or to Prompt, never away from where the person went, nor for another bot', () => {
+  const doc = (inPage, matches = true, bot = BOT) => { const went = []; return { went, activeElement: { matches: () => matches, dataset: { bot }, closest: () => (inPage ? {} : null) }, querySelector: (s) => ({ focus: () => went.push(s) }) }; };
+  for (const [d, want] of [[doc(true), ['.bot-page-line']], [doc(false), ['.convo > .composer-wrap .prompt']], [doc(true, false), []], [doc(true, true, OTHER), []]]) { focusAfterLine(d, BOT); assert.deepEqual(d.went, want); }
+});
+
+test('a saved line gives way to a read that began after it was saved, and to no older one; one not saved never does', () => {
+  const saved = { line: 'mine', savedAt: 100 };
+  assert.equal(shownLine(saved, 'from another window', 101), 'from another window');
+  assert.equal(shownLine(saved, undefined, 101), undefined);
+  for (const readAt of [99, 100, null]) assert.equal(shownLine(saved, 'old', readAt), 'mine', String(readAt));
+  assert.equal(shownLine({ line: 'not saved', savedAt: null }, 'old', 999), 'not saved');
+  assert.equal(shownLine({ line: '', savedAt: null }, 'old', 1), '');
+  assert.equal(shownLine(undefined, 'read', null), 'read');
 });

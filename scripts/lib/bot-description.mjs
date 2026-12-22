@@ -2,7 +2,8 @@
 // `second` (Bea), real pointer and key events and the stand-in Barkpark: Enter saves it and it is there after a reload;
 // Escape puts back what stood there; Tab, X and a pick of another bot keep what was typed, for the bot it was typed for;
 // a save that fails says so, on the page and over the conversation, keeps the words, and Try again saves them; a line
-// that is too long is kept and not sent. Every place is read once the thing asked for has happened, never after a guess
+// that is too long is kept and not sent; a line changed in another window shows when the bot is opened again; and while a
+// pick is held by a first message still on its way, the picked bot's page has its own line and none of the other's failure. Every place is read once the thing asked for has happened, never after a guess
 // at how long it takes, and nothing here moves.
 // Controls: Escape and a field left as it was write nothing; Bea never gets Ada's line.
 // BARKBOT_SHOTS=<folder> also saves a picture of each state there (evidence for a person, no check reads it).
@@ -14,6 +15,7 @@ const PAGE = '.bot-page', FIELD = `${PAGE} .bot-page-line`, NOTE = `${PAGE} .bot
 
 export async function botDescription({ check, precondition, ev, open, base, until, wait, click, key, page, stub, first, second }) {
   const KEY = `barkbot.bot.${first.id}`, HERS = `barkbot.bot.${second.id}`;
+  const made0 = stub.made.length;
   const before = structuredClone(stub.prefs.get(KEY)), hers = structuredClone(stub.prefs.get(HERS));
   const kept = () => stub.prefs.get(KEY)?.description;
   const writes = () => stub.writes.filter((w) => w.method === 'PATCH' && w.body?.field === 'description').map((w) => ({ key: w.key, item: w.body.item, failed: !!w.failed }));
@@ -33,6 +35,8 @@ export async function botDescription({ check, precondition, ev, open, base, unti
   const pick = async (b) => { await ev((n) => [...document.querySelectorAll('.rail-main .rail-tile, .rail-list .rail-tile')].find((x) => x.getAttribute('aria-label').split(', ')[0] === n)?.click(), b.name); return settle((s) => s.bot === b.id && s.header === b.name && !s.page); };
   // The field emptied and `text` typed into it.
   const type = async (text) => { await press(FIELD); await until(async () => (await read()).on, 3000, 'the field').catch(() => {}); await ev((f) => document.querySelector(f)?.select(), FIELD); await page.send('Input.insertText', { text }); };
+  // The page asks before it is left while a save has not answered, so its own answer to that says when it has.
+  const answered = () => until(() => ev(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))), 5000, 'the save to be answered').catch(() => {});
   const keptIs = (text) => until(async () => kept() === text, 5000, `the line ${JSON.stringify(text)}`).catch(() => {});
   const shot = async (name) => { if (!process.env.BARKBOT_SHOTS) return; const { data } = await page.send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(process.env.BARKBOT_SHOTS, `${name}.png`), Buffer.from(data, 'base64')); };
 
@@ -48,19 +52,24 @@ export async function botDescription({ check, precondition, ev, open, base, unti
     await key('Enter');
     await keptIs('Keeps the notes 🙂');
     const entered = await read();
+    await key('Tab');
+    const next = await ev(() => document.activeElement?.textContent.trim() ?? null);
+    await answered();
     await openBot(first);
     const again = await openPage();
     await shot('3-saved');
-    check('a line typed on the bot\'s page and Enter is saved, one write, and is there after a reload', kept() === 'Keeps the notes 🙂' && writes().length === w0 + 1 && !entered.on && entered.line === 'Keeps the notes 🙂' && !entered.note && again.line === 'Keeps the notes 🙂', { entered, again, writes: writes().slice(w0) });
+    check('a line typed on the bot\'s page and Enter is saved, one write, and is there after a reload; the focus stays in the field and Tab goes on to General', kept() === 'Keeps the notes 🙂' && writes().length === w0 + 1 && entered.on && next === 'General' && entered.line === 'Keeps the notes 🙂' && !entered.note && again.line === 'Keeps the notes 🙂', { entered, next, again, writes: writes().slice(w0) });
 
     await type('Something else');
     const typed = await read();
     await key('Escape');
-    const escaped = await settle((s) => !s.on);
-    await press(FIELD);
+    const escaped = await settle((s) => s.line === 'Keeps the notes 🙂');
     await key('Enter');
     await wait(200);
-    check('Escape puts back what stood there and leaves the page open; neither it nor a field left as it was writes anything (control: the other words were in the field)', typed.line === 'Something else' && escaped.page && escaped.line === 'Keeps the notes 🙂' && writes().length === w0 + 1, { typed, escaped, writes: writes().slice(w0) });
+    await key('Escape');
+    const left = await settle((s) => !s.page);
+    await openPage();
+    check('Escape puts back what stood there, the focus still in the field; neither it nor Enter on a field left as it was writes anything, and a second Escape closes the page (control: the other words were in the field)', typed.line === 'Something else' && escaped.page && escaped.on && !left.page && escaped.line === 'Keeps the notes 🙂' && writes().length === w0 + 1, { typed, escaped, left, writes: writes().slice(w0) });
 
     await type('Kept by Tab');
     await key('Tab');
@@ -72,6 +81,7 @@ export async function botDescription({ check, precondition, ev, open, base, unti
     const shut = await settle((s) => !s.page);
     check('Tab keeps what was typed, and so does X', !tabbed.on && tabbed.line === 'Kept by Tab' && !shut.page && kept() === 'Kept by X' && writes().slice(w0).some((w) => w.item === 'Kept by Tab'), { tabbed, shut, writes: writes().slice(w0) });
 
+    await answered();
     // Another bot picked while the words are only in the field, by a click that never leaves it (script: no blur first).
     await openPage();
     await type('Kept by a pick');
@@ -80,9 +90,15 @@ export async function botDescription({ check, precondition, ev, open, base, unti
     const herPage = await openPage();
     check(`a pick of ${second.name} with words still in ${first.name}'s field saves them to ${first.name}; ${second.name}'s own is empty`, other.bot === second.id && kept() === 'Kept by a pick' && herPage.named === second.name && herPage.line === '' && !('description' in (stub.prefs.get(HERS) ?? {})), { other, herPage, writes: writes().slice(w0) });
 
-    // A save that fails: said, the words kept, also while another bot is open; Try again saves them.
+    // Changed in another window meanwhile: opened again, the bot shows that one, not the one saved here.
+    await answered();
+    stub.prefs.set(KEY, { ...stub.prefs.get(KEY), description: 'From another window' });
     await pick(first);
     await openPage();
+    const elsewhere = await settle((s) => s.line === 'From another window');
+    check('a line changed in another window shows when the bot is opened again (control: this page had saved another)', elsewhere.named === first.name && elsewhere.line === 'From another window' && writes().at(-1)?.item === 'Kept by a pick', elsewhere);
+
+    // A save that fails: said, the words kept, also while another bot is open; Try again saves them.
     stub.fail.set(`PATCH ${KEY}`, 500);
     await type('Not saved yet');
     await key('Enter');
@@ -93,7 +109,7 @@ export async function botDescription({ check, precondition, ev, open, base, unti
     const back = (await pick(first), await openPage());
     await press(`${PAGE} button[aria-label="Close"]`);
     const closed = await settle((s) => !s.page);
-    check('a save that fails says so under the field and over the conversation, and keeps the words, after another bot and after X; the other bot says nothing', /may not have been saved/.test(failed.note ?? '') && failed.line === 'Not saved yet' && failed.bad === 'true' && clean.line === '' && !clean.note && back.line === 'Not saved yet' && /may not have been saved/.test(back.note ?? '') && /The description may not have been saved/.test(closed.over ?? '') && kept() === 'Kept by a pick', { failed, clean, back, closed });
+    check('a save that fails says so under the field and over the conversation, and keeps the words, after another bot and after X; the other bot says nothing', /may not have been saved/.test(failed.note ?? '') && failed.line === 'Not saved yet' && failed.bad === 'true' && clean.line === '' && !clean.note && back.line === 'Not saved yet' && /may not have been saved/.test(back.note ?? '') && /The description may not have been saved/.test(closed.over ?? '') && kept() === 'From another window', { failed, clean, back, closed });
     stub.fail.delete(`PATCH ${KEY}`);
     await openPage();
     await press(`${NOTE} .line-again`);
@@ -117,21 +133,58 @@ export async function botDescription({ check, precondition, ev, open, base, unti
     await type(' ');
     await key('Enter');
     await keptIs('');
+    await answered();
     await openBot(first);
     const none = await openPage();
     check('an emptied line is none: after a reload the field says Add a one-line description again, and the bot is still there', kept() === '' && none.named === first.name && none.line === '' && none.hint === 'Add a one-line description', none);
+
+    // A first message still opening its conversation holds the pick for up to 6 s: the rail and the page are the picked
+    // bot's, the conversation behind is not yet. Its failure stays its own.
+    stub.prefs.set(KEY, { ...stub.prefs.get(KEY), session_id: null });
+    await openBot(first);
+    await openPage();
+    stub.fail.set(`PATCH ${KEY}`, 500);
+    await type(`${first.name} only`);
+    await key('Enter');
+    const mine = await settle((s) => !!s.note, 'the note');
+    await press(`${PAGE} button[aria-label="Close"]`);
+    await settle((s) => !s.page);
+    const made = stub.made.length;
+    stub.createDelay = 4000;
+    await ev(() => document.querySelector('.prompt')?.focus());
+    await page.send('Input.insertText', { text: 'hello' });
+    await key('Enter');
+    await until(async () => stub.made.length > made, 5000, 'the conversation being made').catch(() => {});
+    await ev((n) => [...document.querySelectorAll('.rail-main .rail-tile, .rail-list .rail-tile')].find((x) => x.getAttribute('aria-label').split(', ')[0] === n)?.click(), second.name);
+    await settle((s) => s.header === second.name);
+    const held = await openPage();
+    precondition(`the pick of ${second.name} is held: her page is open and the address is still ${first.name}'s, whose save failed`, /may not have been saved/.test(mine.note ?? '') && held.page && held.named === second.name && held.bot === first.id, { mine, held });
+    await type(`${second.name} only`);
+    await key('Enter');
+    await until(async () => stub.prefs.get(HERS)?.description === `${second.name} only`, 3000, 'her line').catch(() => {});
+    const hersNow = await read();
+    check(`with that pick held, ${second.name}'s page has none of ${first.name}'s failure, no Try again and none of ${first.name}'s words, and a line written there is ${second.name}'s`, held.line === '' && !held.note && !held.bad && hersNow.named === second.name && !hersNow.note && stub.prefs.get(HERS)?.description === `${second.name} only` && !('' + kept()).includes('only'), { held, hersNow, his: kept(), hers: stub.prefs.get(HERS)?.description });
+    stub.createDelay = 0;
+    const landed = await settle((s) => s.bot === second.id && !s.page, 'the pick to land');
+    stub.fail.delete(`PATCH ${KEY}`);
+    const home = (await pick(first), await openPage());
+    check(`once it has landed, ${first.name}'s own page still has the words and why they are not saved`, landed.bot === second.id && home.named === first.name && home.line === `${first.name} only` && /may not have been saved/.test(home.note ?? ''), { landed, home });
     if (process.env.BARKBOT_SHOTS) {
       await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 2, mobile: false });
       await type('Keeps the notes from every meeting, and says what was decided');
       await shot('6-390');
       await key('Escape');
-      await page.send('Emulation.clearDeviceMetricsOverride');
     }
   } finally {
-    // Nothing left behind for the rules after this one: no failing write, no page, both records as they were.
+    // Nothing left behind for the rules after this one: the window's own size, no failing or slow write, no page open, no
+    // conversation of this rule's, and both records as they were.
+    await page.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
     stub.fail.delete(`PATCH ${KEY}`);
+    stub.createDelay = 0;
+    await ev((s) => document.querySelector(s)?.click(), `${PAGE} button[aria-label="Close"]`).catch(() => {});
     // A rule stopped halfway can leave an unsaved line, and the page would ask before it is left: not here.
     await ev(() => window.addEventListener('beforeunload', (e) => e.stopImmediatePropagation(), true)).catch(() => {});
+    stub.sessions = stub.sessions.filter((s) => !stub.made.slice(made0).includes(s.id));
     if (before) stub.prefs.set(KEY, before);
     if (hers) stub.prefs.set(HERS, hers);
   }

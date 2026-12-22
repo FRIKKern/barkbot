@@ -1,6 +1,7 @@
 // The one-line description on the bot's page (BotPage.tsx). Empty, it says "Add a one-line description" as Grok 1.11.1
 // does; its field open was never seen there, so the rest is ours and goes as the Bot name does (Details.tsx BotName):
-// Enter and a press elsewhere save, Tab too, Escape puts back what stood there. Nothing is cut: words that are too long
+// Enter and a press elsewhere save, Tab too, Escape puts back what stood there. Unlike the name's, Enter and Escape keep the
+// focus in the field, so the next Tab goes on down the page; Escape with nothing to put back closes the page. Nothing is cut: words that are too long
 // stay, and the note under the field says so.
 import {useId, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
 import {blankName} from './blankName'
@@ -54,11 +55,10 @@ export function BotLine({line, onLine, note}: {line: string; onLine?: (line: str
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return // an input method's Enter or Escape is its own
-          if (e.key === 'Enter') e.currentTarget.blur()
-          if (e.key === 'Escape') {
+          if (e.key === 'Enter') put(keep(e.currentTarget))
+          if (e.key === 'Escape' && e.currentTarget.value !== given.current) {
             e.preventDefault() // taken: the page stays open
             put(given.current)
-            e.currentTarget.blur()
           }
         }}
         onBlur={(e) => put(keep(e.currentTarget))}

@@ -9,10 +9,18 @@ import {renamer} from './rename-again'
 
 export const FIELD = '.bot-page-line'
 
-/** Try again's button goes with its note once the line is saved: the focus goes to the field, or, from the line over the
- *  conversation, to Prompt, but only while the button still has it. */
-export function focusAfterLine(doc: Pick<Document, 'activeElement' | 'querySelector'>): void {
-  if (doc.activeElement?.matches('.line-again')) doc.querySelector<HTMLElement>(doc.activeElement.closest('.bot-page') ? FIELD : '.convo > .composer-wrap .prompt')?.focus()
+/** A line as this page holds it. `savedAt`: when its save was answered, null while it is not saved. */
+export type HeldLine = {line: string; savedAt: number | null}
+
+/** The line to show: the one held here, until a read that began after it was saved. From then on Barkpark's own, which may
+ *  have been changed in another window. An older read, or a page kept from before, never brings the old line back. */
+export const shownLine = (held: HeldLine | undefined, read: string | undefined, readAt: number | null): string | undefined =>
+  held && !(held.savedAt !== null && readAt !== null && readAt > held.savedAt) ? held.line : read
+
+/** Try again's button goes with its note once bot `id`'s line is saved: the focus goes to the field, or, from the line
+ *  over the conversation, to Prompt, but only while that bot's button still has it. */
+export function focusAfterLine(doc: Pick<Document, 'activeElement' | 'querySelector'>, id: string): void {
+  if (doc.activeElement?.matches('.line-again') && (doc.activeElement as HTMLElement).dataset.bot === id) doc.querySelector<HTMLElement>(doc.activeElement.closest('.bot-page') ? FIELD : '.convo > .composer-wrap .prompt')?.focus()
 }
 
 /** The saving itself, with nothing of React in it. `show` hears a bot's note, null when it has none. */
@@ -51,18 +59,22 @@ export function lineSaver(save: (id: string, line: string) => Promise<unknown>, 
 }
 
 export function useDescribe() {
-  const [lines, setLines] = useState<Record<string, string>>({})
+  const [lines, setLines] = useState<Record<string, HeldLine>>({})
   const [notes, setNotes] = useState<Record<string, LineNote>>({})
   const saver = useRef<ReturnType<typeof lineSaver> | null>(null)
   saver.current ??= lineSaver(
-    (id, description) => describeBot({data: {id, description}}),
+    async (id, description) => {
+      await describeBot({data: {id, description}})
+      const savedAt = performance.now()
+      setLines((l) => (l[id]?.line === description ? {...l, [id]: {line: description, savedAt}} : l))
+    },
     (id, note) => {
-      if (!note) focusAfterLine(document)
+      if (!note) focusAfterLine(document, id)
       setNotes(({[id]: _, ...rest}) => (note ? {...rest, [id]: note} : rest))
     },
   )
   const describe = useCallback((id: string, line: string) => {
-    setLines((l) => ({...l, [id]: line}))
+    setLines((l) => ({...l, [id]: {line, savedAt: null}}))
     saver.current!.describe(id, line)
   }, [])
   // Closing or reloading asks first while words would be lost: still in the field, on their way, or not saved. The
