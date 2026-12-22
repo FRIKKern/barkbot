@@ -1,10 +1,11 @@
-// The Voice dialog and the Language list open against their own rows (overlays/Pickers.tsx useRowFoot):
-// each overlay's foot sits 4 above its row's top. Before, both feet were the 1040 x 760 capture's
-// numbers (476.5 and 506.5), so once Hide on the Suggested card lifted the Voice chat rows the
+// The Voice window opens against its own row (overlays/Pickers.tsx useRowFoot), and the Language list
+// against the Language row inside it: each foot sits 4 above its row's value. Before, the feet were the
+// 1040 x 760 capture's numbers (476.5 and 506.5), so once Hide on the Suggested card lifted the Voice chat rows the
 // dialog landed on its own row. Control: on the oracle scene (/gate/oracle-turn-1040, Suggested
-// shown) the feet are the captured 476.5 and 506.5. Then the live page (/), Suggested hidden.
+// shown) the window's foot is the captured 476.5, and the list's 440.5, 4 over the Language value
+// where 1.11.1 has it (444.5: decision 0014; the open list itself was not recorded there). Then the live page (/), Suggested hidden.
 const VOICE = 'button[data-picker="voice-picker"]';
-const LANGUAGE = '.pick [role=combobox][aria-label="Language"]';
+const LANGUAGE = '.voice-dialog [role=combobox][aria-label="Language"]';
 
 export async function pickerAnchor({ check, precondition, ev, open, base, click, key, wait, until, stub, host, freshStore }) {
   const read = (row, pop) => ev(([row, pop]) => {
@@ -16,16 +17,18 @@ export async function pickerAnchor({ check, precondition, ev, open, base, click,
     const at = await ev((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; }, sel);
     if (at) await click(...at);
   };
-  // Opens the row's overlay, reads it, and closes it again.
+  // Opens the window, then the list in it, reads each, and closes both again (Escape twice).
   const pick = async (row, pop) => {
     await press(row);
     await until(async () => (await read(row, pop)).foot !== null, 3000, `the ${pop} overlay`).catch(() => {});
     await wait(200);
-    const got = await read(row, pop);
-    await key('Escape'); await wait(200);
+    return read(row, pop);
+  };
+  const both = async () => {
+    const got = { voice: await pick(VOICE, '.voice-picker'), language: await pick(LANGUAGE, '.language-picker') };
+    await key('Escape'); await wait(200); await key('Escape'); await wait(200);
     return got;
   };
-  const both = async () => ({ voice: await pick(VOICE, '.voice-picker'), language: await pick(LANGUAGE, '.language-picker') });
   const near = (a, b) => a !== null && b !== null && Math.abs(a - b) <= 0.5;
   const anchored = (s) => near(s.voice.foot, s.voice.row - 4) && near(s.language.foot, s.language.row - 4);
 
@@ -34,8 +37,8 @@ export async function pickerAnchor({ check, precondition, ev, open, base, click,
   await until(() => ev((s) => !!document.querySelector(s), VOICE), 15000, 'the oracle scene').catch(() => {});
   await wait(200);
   const captured = await both();
-  precondition('the oracle scene shows the Voice and Language rows with Suggested over them', captured.voice.row !== null && captured.language.row !== null && captured.voice.suggested, captured);
-  check('control: on the oracle scene the Voice dialog\'s foot is at 476.5 and the Language list\'s at 506.5, as captured', near(captured.voice.foot, 476.5) && near(captured.language.foot, 506.5), captured);
+  precondition('the oracle scene shows the Voice row, and Language in its window, with Suggested over the row', captured.voice.row !== null && captured.language.row !== null && captured.voice.suggested, captured);
+  check('control: on the oracle scene the Voice dialog\'s foot is at 476.5, as captured, and the Language list\'s at 440.5', near(captured.voice.foot, 476.5) && near(captured.language.foot, 440.5), captured);
 
   // The live page: Hide on Suggested lifts the rows; each overlay follows its row.
   stub.hosts = host(true); stub.sessions = []; stub.rows = []; freshStore();
@@ -43,14 +46,14 @@ export async function pickerAnchor({ check, precondition, ev, open, base, click,
   await until(() => ev((s) => !!document.querySelector(s), VOICE), 30000, 'the live page with its Voice chat card').catch(() => {});
   await wait(300);
   const shown = await both();
-  precondition('the live page shows the Voice and Language rows with Suggested over them', shown.voice.row !== null && shown.language.row !== null && shown.voice.suggested, shown);
+  precondition('the live page shows the Voice row, and Language in its window, with Suggested over the row', shown.voice.row !== null && shown.language.row !== null && shown.voice.suggested, shown);
   await press('aside.details .section-hide');
   await until(async () => !(await read(VOICE, '.voice-picker')).suggested, 5000, 'the Suggested card to go').catch(() => {});
   await wait(300);
   const hidden = await both();
   precondition('Hide removed Suggested and the Voice row moved up', !hidden.voice.suggested && hidden.voice.row !== null && hidden.voice.row < shown.voice.row - 1, { shown, hidden });
   check('with Suggested shown on the live page, the Voice dialog\'s and Language list\'s feet are 4 above their rows', anchored(shown), shown);
-  check('after Hide on Suggested, the Voice dialog\'s and Language list\'s feet are 4 above their raised rows, the dialog inside the window', anchored(hidden) && hidden.voice.top >= -0.5, hidden);
+  check('after Hide on Suggested, the Voice dialog\'s and Language list\'s feet are 4 above their raised rows, both inside the page', anchored(hidden) && hidden.voice.top >= -0.5 && hidden.language.top >= -0.5, hidden);
 
   freshStore();
 }

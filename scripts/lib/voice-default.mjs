@@ -6,13 +6,15 @@
 // second opens on Luna 1.3x. Pick Eve on the second: it reads Eve 1.3x and the first keeps Luna
 // 1.3x, and still does once the default moves. Last, a default holding junk, or one that cannot be
 // read, shows Helix 1.0x.
+import { voiceCard } from './voice-card.mjs';
+
 export async function voiceDefault({ check, precondition, ev, open, base, until, wait, page, stub, first, second }) {
   const DEFAULT = 'barkbot.voice.default';
   const keyOf = (b) => `barkbot.voice.${b.id}`;
-  const card = () => ev(() => document.querySelector('button[data-picker="voice-picker"] .pick-line')?.textContent?.trim() ?? null);
+  const { row, card } = voiceCard({ ev, until });
   const load = async (b) => {
     await open(`${base}/?bot=${b.id}`);
-    await until(async () => (await ev((n) => document.querySelector('.bot-pill [role=heading]')?.textContent === n, b.name)) && !!(await card()), 15000, `${b.name}'s page`).catch(() => {});
+    await until(async () => (await ev((n) => document.querySelector('.bot-pill [role=heading]')?.textContent === n, b.name)) && !!(await row()), 15000, `${b.name}'s page`).catch(() => {});
     await wait(300);
   };
   const openDialog = async () => {

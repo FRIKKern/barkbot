@@ -78,7 +78,8 @@ export async function popupOpens({ check, precondition, ev, open, base, click, k
   const anyUp = () => ev(() => [...document.querySelectorAll('.overlay > *')].some((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })));
   let loaded = false;
   const bare = async () => {
-    if (loaded && await anyUp()) { await key('Escape'); await until(async () => !(await anyUp()), 2000, 'the layer to close').catch(() => {}); }
+    // Twice at most: the first Escape on the Language list leaves the Voice window it is in.
+    for (let i = 0; i < 2 && loaded && await anyUp(); i++) { await key('Escape'); await until(async () => !(await anyUp()), i ? 2000 : 400, 'the layer to close').catch(() => {}); }
     if (!loaded || await anyUp()) { await fresh(); loaded = true; }
   };
   const reach = async (r) => {

@@ -2,9 +2,9 @@
 // Activity cards: Suggested, Computer, Voice chat, Notifications (live page: this bot's desktop alerts), Open work (the pull requests the bot linked), and Turns (chat/turns.ts). Library lists the conversation's pictures,
 // files and the web pages the bot linked (newest first, by name) or its empty state, and has a Search button in its header (1.3.0)
 // and, while it holds a picture or file, Download all (one zip of those the kind filter shows, chat/zip.ts).
-// Grok 1.2.3 (decision 0010): Suggested holds Create a routine only (Add to Slack is gone), and
-// Voice chat has two rows: Voice, a button reading "<voice> <speed>" that opens the Voice dialog
-// with its Speed slider, and Language.
+// Grok 1.2.3 (decision 0010): Suggested holds Create a routine only (Add to Slack is gone).
+// Grok 1.11.1 (decision 0014): Voice chat is one row, Voice, a button reading the voice's name that opens
+// the Voice window: speed, voices and language in one place.
 import {createPortal} from 'react-dom'
 import {useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent} from 'react'
 import type {Scene} from './Shell'
@@ -21,7 +21,7 @@ import {matchWords} from './overlays/data'
 import {OpenViewer} from './Viewer'
 import {onReveal, reveal} from './reveal'
 import {Icon} from './Composer'
-import {Face, Pick, Row, Section, VoicePick, blankName, fit} from './parts'
+import {Face, Row, Section, VoicePick, blankName, fit} from './parts'
 import {Tooltip, useHover} from './tips'
 import {BotAlerts} from './BotAlerts'
 import {Turns} from './Turns'
@@ -392,8 +392,7 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
             )}
             {scene.voice && (
               <Section title="Voice chat">
-                <VoicePick voice={scene.voice.voice} speed={scene.voice.speed} open={scene.overlay === 'voice-picker'} />
-                <Pick label="Language" value={scene.voice.language} open={scene.overlay === 'language-picker'} />
+                <VoicePick voice={scene.voice.voice} open={scene.overlay === 'voice-picker' || scene.overlay === 'language-picker'} />
               </Section>
             )}
             {/* The live page only (it saves prefs; a gate scene keeps the captured cards). */}

@@ -69,7 +69,7 @@ export const DIFFERENCES = [
     ],
   },
   {
-    id: 'voice-row', item: 'N4', built: false, picture: 'h-voicerow-open', date: DATE,
+    id: 'voice-row', item: 'N4', built: true, picture: 'h-voicerow-open', date: DATE,
     says: 'two rows: Voice «Helix 1.0x» and Language', shows: 'one row, Voice «Helix»; speed and Language are both inside its picker',
     edits: [
       ['box:aside:Conversation details › ul#3', [736, 473, 288, 69], [736, 473, 288, 39], { states: CARDS }],
@@ -139,7 +139,7 @@ export const SEEN = [
   ['a blue dot on the account picture', 'h-rest', 'may be a status (an update was waiting), so it is not taken for the look'],
   ['the computer\'s thumbnail has a gradient and a sleeping face', 'h-rest', 'art: Gate A scores its box, not its drawing'],
   ['faces have eyes, and the open bot\'s picture is a slanted square', 'h-rest', 'art: Gate A scores its box, not its drawing'],
-  ['the Voice picker has a line under Speed and over Language, and stops on the slider', 'h-voicerow-open', SMALL],
+  ['the Voice picker has a line under Speed and over Language, and stops on the slider', 'h-voicerow-open', `${SMALL}: scripts/lib/voice-window.mjs holds them`],
   ['whether the gear shares the Library tab\'s top row, where 1.3.0 has Search in the gear\'s very place', 'h-libtab', 'not recorded: the Library tab was pointed at, not opened'],
   ['the page behind the gear (General, Knowledge)', 'h-gear', 'not recorded: it holds the bot\'s own settings'],
 ];
