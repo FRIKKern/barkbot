@@ -335,9 +335,10 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
   if (!shown || !render) return null
   // Accent reads Bot color: the open bot's colour draws Settings' on switches and the Speed fill
   // (--accent); a bot with no colour, as every gate scene's, keeps the blue the styles fall back to.
-  const accent = colourFill(scene?.bots.find((b) => b.id === scene.active)?.colour)
+  const own = scene?.bots.find((b) => b.id === scene.active)?.colour
+  const accent = colourFill(own)
   return (
-    <div ref={layer} className="overlay" data-overlay={shown.name} onKeyDown={onKeyDown} onFocus={onFocus} style={accent ? ({'--accent': accent} as CSSProperties) : undefined}>
+    <div ref={layer} className="overlay" data-overlay={shown.name} data-accent={accent && own} onKeyDown={onKeyDown} onFocus={onFocus} style={accent ? ({'--accent': accent} as CSSProperties) : undefined}>
       {render({
         scene,
         // Bound to the overlay it was rendered for: a Create that lands after its dialog was closed

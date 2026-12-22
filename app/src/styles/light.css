@@ -22,6 +22,9 @@
   --bg-rail: rgb(246 246 246);
   --bg-raised: rgb(240 240 240);
   --face: rgb(160 160 160);
+  --black: rgb(17 17 17);
+  --on-black: rgb(255 255 255);
+  --pick: rgb(17 17 17 / 0.5);   /* the dark theme's light ring cannot be seen here */
   /* The unread dot and the Main Bot and Waiting marks: the dark theme's blue and orange read 2.6:1 and
      2.1:1 on the light rail; these are the nearest that read 3:1 on it, and keep the Waiting pill's dark
      words at 4.5:1. WCAG 1.4.11. */
@@ -80,3 +83,5 @@
 :root[data-theme='light'] .menu-trail { color: var(--ink-54); }
 :root[data-theme='light'] .voice-card[aria-checked='true'] { border-color: rgb(17 17 17 / 0.46); }
 
+/* Forced colours: the bot colour Black is the system's own pair, whatever the theme here (base.css --black). */
+@media (forced-colors: active) { :root, :root[data-theme='light'] { --black: CanvasText; --on-black: Canvas; } }

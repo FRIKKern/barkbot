@@ -25,6 +25,14 @@
   --unread: rgb(77 155 255);    /* read on the oracle's own dot (0.79.3, 2026-11-11): an 8×8 round span inside
                                    the status span at 51.75, 163.5; computed background rgb(77, 155, 255) */
   --face: rgb(108 108 108);     /* sampled from the capture's avatar pixels */
+  /* The bot colour named Black: white on the dark capture (oracle-new-bot-dialog span 441), the one swatch that would
+     not be seen on one of our two pages, so it follows the theme (light.css; ours, no light capture). `on`: what is drawn on it. */
+  --black: rgb(255 255 255);
+  --on-black: rgb(8 8 8);
+  /* The ring of a picked shape or dot. The oracle's 22% (oracle-edit-avatar span 257; the same on 1.11.1) reads 2.0:1; 37%
+     reads 3:1, a deliberate deviation (WCAG 1.4.11; parity F12, N5). */
+  --pick: rgb(245 245 245 / 0.37);
+  --eye: rgb(8 8 8);            /* a bot's eyes, on every other colour and the plain face (components/eyes.ts) */
   --rail: 88px;
   --details: 320px;
   --ease-panel: cubic-bezier(0.2, 0, 0, 1); /* traces/2026-11-08-feel-panel.json: width 300 ms */

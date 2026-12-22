@@ -4,7 +4,7 @@
 // plain person stands in it. The eyes are square and well apart, as the Labrador's (mark.ts): tall and close they
 // were a wall socket's slots once the square stood upright. They read 3:1 or more on the
 // square in both themes, turn with it, go while the panel's pencil is over them, and move no box. A colour keeps them;
-// a chosen shape has none, as before (control). The working line's square is held by work-picture.mjs.
+// a chosen shape is no plain square (control; its own eyes: shape-faces.mjs). The working line's square is held by work-picture.mjs.
 const SIZES = { tile: 34, panel: 52, card: 20 };
 const EYE = { tile: [4, 4], pill: [3, 3], panel: [6, 6], card: [5, 2], preview: [3, 3] }; // on the card they are closed
 
@@ -84,7 +84,7 @@ export async function plainFaces({ check, precondition, ev, open, base, page, mo
     check('a colour alone keeps the square and its eyes', DRAWN.every((k) => has(blue, k)) && blue.tile.ground === 'rgb(24, 132, 252)', blue);
     await show({ shape: 'heart', colour: 'Blue' });
     const heart = await places();
-    check('control: a chosen shape is drawn as before, with none', DRAWN.every((k) => heart[k] === null), heart);
+    check('control: a chosen shape is drawn instead of the square, with none of these', DRAWN.every((k) => heart[k] === null), heart);
   } finally {
     await page.send('Emulation.setEmulatedMedia', { features: [] }).catch(() => {});
     if (kept === undefined) stub.prefs.delete(pref); else stub.prefs.set(pref, kept);

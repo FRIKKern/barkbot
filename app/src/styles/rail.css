@@ -9,10 +9,18 @@
 .rail-off > * { opacity: 0.45; }
 .face { display: block; background: var(--face); border-radius: 22%; transform: rotate(-14deg); }
 /* The eyes of a bot with no look (parts.tsx eyed): one box and its shadow, a step on. Dark on every colour a
-   bot can have and on the square in both themes: 3:1 or more, also where the asleep card fades to 85%. */
+   bot can have but Black, which turns them with the theme, and on the square in both themes: 3:1 or more, also where the asleep card fades to 85%. */
 .eyed { position: relative; }
-.eyed::before { content: ''; position: absolute; left: var(--eye-x); top: var(--eye-y); width: var(--eye-w); height: var(--eye-h); background: rgb(8 8 8); box-shadow: var(--eye-step) 0 0 0 rgb(8 8 8); }
-.eyes { color: rgb(8 8 8); fill: currentColor; }
+.eyed::before { content: ''; position: absolute; left: var(--eye-x); top: var(--eye-y); width: var(--eye-w); height: var(--eye-h); background: var(--eye); box-shadow: var(--eye-step) 0 0 0 var(--eye); }
+/* The same ink for the eyes drawn as a path: the name pill's square, and every shape (eyes.ts). */
+.eyes { color: var(--eye); fill: currentColor; }
+/* Forced colours leave a drawing's fill alone, but not `color` or a background. So a face takes body and eyes from one
+   side: a square, a shape and the account's person keep their own two; the Labrador, a line drawing on the ground, whose
+   ground is then the system's, takes the system's text colour for its ink. (Black: light.css.) */
+@media (forced-colors: active) {
+  .eyed, .eyes, .me { forced-color-adjust: none; }
+  .mark { --ink: CanvasText; --ink-90: CanvasText; }
+}
 /* The Main Bot's face: BarkBot's own mark (parts.tsx MainFace) on the face's box, no disc behind it. */
 .face-main { flex: none; border-radius: 0; background: none; transform: none; }
 /* Pointed at, on its tile and in the panel, the tilted face turns upright in 0.25 s and back after; upright it is

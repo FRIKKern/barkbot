@@ -178,6 +178,13 @@ export const PAIRS = [
   // The eyes of a bot with no look, on its square; the person for an account with no photo, on the rail's disc and Settings'.
   {where: 'a plain bot\'s eyes (.eyed)', front: '.eyed::before background', ground: ['var(--face)'], min: 3},
   {where: 'a plain bot\'s eyes in the name pill and preview (.eyes)', front: '.eyes color', ground: ['var(--face)'], min: 3},
+  // The bot colour Black, wherever it lies: the pages, the cards, the picked shape's ground; and what is drawn on it.
+  {where: 'a Black bot on the page', front: 'var(--black)', ground: ['var(--bg)'], min: 3},
+  {where: 'a Black bot on its picked tile', front: 'var(--black)', ground: ['var(--bg-rail)', 'var(--wash-08)'], min: 3},
+  {where: 'Black in New Bot and the avatar editor: the dot, the grid', front: 'var(--black)', ground: ['var(--bg-raised)'], min: 3},
+  // The oracle's own, 22% on the dark page, reads 2.0:1: a deliberate deviation (WCAG 1.4.11).
+  {where: 'the ring of a picked shape or dot (--pick)', front: 'var(--pick)', ground: ['var(--bg-raised)'], min: 3},
+  {where: 'a Black bot\'s eyes, switch knob and slider thumb', front: 'var(--on-black)', ground: ['var(--black)'], min: 3},
   {where: 'the account\'s person on the rail (.person)', front: '.person --person', ground: ['.me background'], min: 3},
   {where: 'the account\'s person in Settings (.set-photo-art)', front: '.ca-art.set-photo-art --person', ground: ['var(--bg-raised)', 'var(--wash-04)', 'var(--wash-10)'], min: 3},
   // Focus rings (2 px, drawn on what is around the control or, offset inward, on the row itself).

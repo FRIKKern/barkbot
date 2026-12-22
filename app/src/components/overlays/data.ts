@@ -111,15 +111,15 @@ export const languageTags: Record<string, string> = {
 }
 
 // oracle-new-bot-dialog: 13 shapes in rows of 5, 5, 3; 11 colours in rows of 6, 5. The oracle
-// opened with hex and Blue picked. Swatch colours are the captured backgrounds (Black shows white
-// on the dark sheet).
+// opened with hex and Blue picked. Swatch colours are the captured backgrounds. Black is
+// white there, on the dark sheet; here it follows the theme (base.css --black), so no page hides it.
 export const shapeRows = [
   ['blob', 'cloud', 'square', 'sparkle', 'clover'],
   ['heart', 'flower', 'teardrop', 'tablet', 'wedge'],
   ['house', 'star', 'hex'],
 ]
 export const colours: [string, string][] = [
-  ['Black', 'rgb(255, 255, 255)'],
+  ['Black', 'var(--black)'],
   ['Brown', 'rgb(161, 107, 57)'],
   ['Red', 'rgb(252, 44, 62)'],
   ['Orange', 'rgb(249, 103, 14)'],
@@ -148,8 +148,10 @@ export const shapes: Record<string, string> = {
   star: 'M18 3l4.4 9 9.9 1.4-7.2 7 1.7 9.9-8.8-4.7-8.8 4.7 1.7-9.9-7.2-7 9.9-1.4z',
   hex: 'M18 4l12 7v14l-12 7-12-7V11z',
 }
-// A bot's colour as drawn: the swatch's own rgb, or undefined when it is not one of them.
+// A bot's colour as drawn: the swatch's own, or undefined when it is not one of them.
 export const colourFill = (colour?: string) => colours.find(([c]) => c === colour)?.[1]
+/** The style of what holds a face in that colour: its eyes are dark on every colour but Black. */
+export const eyeInk = (colour?: string): object | undefined => (colour === 'Black' ? {'--eye': 'var(--on-black)'} : undefined)
 
 // The account menu's usage line. The fixtures redact it (O2: a textLength of 7 only),
 // so this is a placeholder of that length; real usage replaces it when the menu is wired.
