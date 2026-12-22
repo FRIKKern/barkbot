@@ -92,7 +92,7 @@
 .new-bot .dialog-head { height: 65.5px; padding: 21.5px 16px; }
 .new-bot .dialog-head h2 { width: auto; text-align: center; font-size: 17px; letter-spacing: 0; }
 .new-bot .dialog-body { padding: 22px 16px 2px; }
-.new-bot-form { gap: 0; }
+.new-bot-form { gap: 0; container-type: inline-size; }
 .new-bot-label { margin: 11px 0 4px; padding: 0 16px; line-height: 18px; color: var(--ink-66); }
 .new-bot-preview + .new-bot-label { margin: 2px 0 5px; }
 .new-bot .new-bot-name { height: 38px; padding: 0 16px; border: 1px solid var(--wash-10); border-radius: 12px; background: var(--bg-raised); }
@@ -102,6 +102,7 @@
 .new-bot .new-bot-computer { margin: 8px 16px 0; }
 .new-bot .dialog-foot { flex-wrap: wrap; border-top: 0; padding: 16px 16px 15.5px; }
 .new-bot .dialog-foot > .pill { flex: 1; }
+.new-bot .dialog-foot > .pill > span { width: fit-content; margin: 0 auto; } /* the word as wide as the word */
 .new-bot .new-bot-failed { flex: 1 0 100%; order: -1; }
 /* Its colour is a fill of its own, as its eyes': a `color` would become the system's in forced colours, and the eyes would not. */
 .shape { overflow: visible; fill: var(--shape); }
@@ -126,12 +127,17 @@
 .swatches { align-self: center; width: 232px; padding: 8px 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .swatch { width: 32px; height: 32px; border: 1px solid transparent; border-radius: 50%; display: grid; place-items: center; color: rgb(255 255 255); }
 .swatch > span { width: 24px; height: 24px; border-radius: 50%; }
-.new-bot-looks[data-laid='wide'] { --ground: var(--bg-raised); gap: 0; padding: 0 13px; border: 1px solid var(--wash-10); border-radius: 12px; background: var(--bg-raised); }
+/* 12 dots of 24 and what is round them take 292: the card's sides give way first, then the dots go in two rows of 6. */
+.new-bot-looks[data-laid='wide'] { --ground: var(--bg-raised); gap: 0; padding: 0 clamp(4px, (100% - 292px) / 2, 13px); border: 1px solid var(--wash-10); border-radius: 12px; background: var(--bg-raised); }
 [data-laid='wide'] > .shapes { padding: 14px 0; }
 [data-laid='wide'] .shape-row { gap: max(0px, (100% - 336px) / 6); }
 [data-laid='wide'] .shape-btn { width: min(48px, 100% / 7); }
 [data-laid='wide'] > .swatches { width: 100%; padding: 10px 1px 13px; border-top: 1px solid var(--wash-10); flex-wrap: nowrap; gap: 0; }
-[data-laid='wide'] .swatch { flex: 1; min-width: 24px; border-radius: 16px; }
+[data-laid='wide'] .swatch { flex: 1; min-width: 24px; }
+@container (max-width: 299.9px) {
+  [data-laid='wide'] > .swatches { flex-wrap: wrap; }
+  [data-laid='wide'] .swatch { flex: 0 0 calc(100% / 6); }
+}
 .swatch[aria-pressed='true'] > span { box-shadow: var(--bg-raised) 0 0 0 3px, var(--pick) 0 0 0 4px; }
 /* Forced colours drop the ring's shadow and the shape's wash: the picked one is outlined instead. */
 @media (forced-colors: active) {

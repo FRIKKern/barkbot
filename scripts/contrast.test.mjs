@@ -190,6 +190,8 @@ export const PAIRS = [
   // The oracle's own, 22% on the dark page, reads 2.0:1: a deliberate deviation (WCAG 1.4.11).
   {where: 'the ring of a picked shape or dot (--pick)', front: 'var(--pick)', ground: ['var(--bg-raised)'], min: 3},
   {where: 'a Black bot\'s eyes, switch knob and slider thumb', front: 'var(--on-black)', ground: ['var(--black)'], min: 3},
+  {where: 'a clear-yellow bot\'s switch knob', front: ".overlay[data-accent='Lemon'] .set-switch[aria-checked='true'] > span background-color", ground: ['rgb(255, 212, 0)'], min: 3},
+  {where: 'a clear-yellow bot\'s Speed thumb', front: ".overlay[data-accent='Lemon'] .slider-thumb background-color", ground: ['rgb(255, 212, 0)'], min: 3},
   {where: 'the account\'s person on the rail (.person)', front: '.person --person', ground: ['.me background'], min: 3},
   {where: 'the account\'s person in Settings (.set-photo-art)', front: '.ca-art.set-photo-art --person', ground: ['var(--bg-raised)', 'var(--wash-04)', 'var(--wash-10)'], min: 3},
   // The one ring every control shows for the keyboard (base.css --focus).

@@ -10,12 +10,13 @@
 // `was` must be what the capture says, `states` must be every state where the case is scored, and a
 // difference that is none, or that the app already shows while it is listed as not built, fails.
 //
-//   edits    [case, was, now, more]   the case's box then and now; more: { states, text, look, into } (into: the dialog it is in now)
+//   edits    [case, was, now, more]   the case's box then and now; more: { states, text, look, ours, into } (into: the dialog it is in now;
+//                                     ours: why this look is ours on purpose and not 1.11.1's)
 //   gone     [case, was, states]      1.11.1 does not draw it
 //   inside   { of, by, grow, states } everything in the pop-up whose box is `of` moves by `by`
+//   added    [what, box, states, case] 1.11.1 draws it and 1.3.0 does not; ours must have it at that place: a word by its case, else a painted box
 //   whole    { role, row, names, seen }  a list read whole from our page, also where it is scrolled out of sight: every
 //            name, in order, and no other; `seen` says for each state which row must be in sight
-//   added    [what, box, states, case] 1.11.1 draws it and 1.3.0 does not; ours must have it at that place: a word by its case, else a painted box
 //   probes   what Gate A had no case for: { name, kind, area, was, now }, read by place, since the names
 //            in 1.11.1 could not be read. A probe is a case only once it is built.
 const DATE = '2026-12-22';
@@ -40,6 +41,8 @@ const later = (i) => i + (i > 3 ? 1 : 0);
 const shapeNow = (i) => [330.5 + 55.17 * (i % 7) + (i > 6 ? 27.58 : 0), 401 + 56 * Math.floor(i / 7), 48, 48];
 const dotNow = (i) => [331.5 + 31.42 * later(i), 530, 31.4, 32];
 // A control's own case, and the box it draws: a shape's picture round its middle, a dot 24 across in it.
+// Create before there is a name: 1.11.1's word is faint too, how faint the film is too coarse to say.
+const FAINT = { look: { color: 'rgba(245, 245, 245, 0.54)' }, ours: '1.3.0\'s 30% reads under 3:1; ours reads 4.7:1 (parity N5)' };
 const inIt = (b, w) => [b[0] + (b[2] - w) / 2, b[1] + (b[3] - w) / 2, w, w];
 const both = (name, inner, w, was, now, states) => [[`control:${name}`, was, now, { states }], [`box:control:${name} › ${inner}#1`, inIt(was, w), inIt(now, w), { states }]];
 const NO_PICKER = CARDS.filter((s) => ![...LANGUAGE, ...VOICE].includes(s));
@@ -60,15 +63,17 @@ export const DIFFERENCES = [
     shows: '524 tall on the page\'s own ground: title in the middle, labels Name and Avatar, a card with 7 and 6 shapes, a line and 12 dots, two buttons that share the width, no line over them',
     edits: [
       ['control:Close dialog', [697.5, 101, 32, 32], [690, 135, 32, 32], { states: NEW_BOT }],
-      ['h2:Create new Bot', [316.5, 107, 101.3, 22], [316.5, 140, 407, 22], { states: NEW_BOT }],
+      ['h2:Create new Bot', [316.5, 107, 101.3, 22], [316.5, 140, 407, 22], { states: NEW_BOT, look: { 'font-size': '17px' } }],
       ['box:page › svg#1', [446.4, 135.9, 147.2, 147.2], [455.6, 183.6, 128.8, 128.8], { states: NEW_BOT }],
-      ['control:Bot name#2', [316.5, 273.5, 407, 35], [316.5, 315, 407, 38], { states: NEW_BOT }],
+      ['control:Bot name#2', [316.5, 273.5, 407, 35], [316.5, 315, 407, 38], { states: NEW_BOT, look: { 'background-color': 'rgb(31, 31, 31)', 'border-radius': '12px' } }],
       ...SHAPES.flatMap((s, i) => both(`${s} character shape`, 'svg', 55.2, shapeWas(i, 384, 330.5), shapeNow(i), NEW_BOT)),
       ...COLOURS.flatMap((c, i) => both(`${c} character color`, 'span', 24, dotWas(i, 404, 516.5), dotNow(i), NEW_BOT)),
       ['control:Cancel', [580.9, 625, 70.2, 32], [316.5, 594, 199.5, 32], { states: NEW_BOT }],
       ['span:Cancel', [592.9, 631, 46.2, 20], [393.2, 600, 46.2, 20], { states: NEW_BOT }],
-      ['control:Create', [659.1, 625, 68.4, 32], [524, 594, 199.5, 32], { states: [...NEW_BOT, 'new-bot-named'] }],
-      ['span:Create', [671.1, 631, 44.4, 20], [601.6, 600, 44.4, 20], { states: [...NEW_BOT, 'new-bot-named'] }],
+      ...[[NEW_BOT, FAINT], [['new-bot-named'], {}]].flatMap(([states, more]) => [
+        ['control:Create', [659.1, 625, 68.4, 32], [524, 594, 199.5, 32], { states, ...more }],
+        ['span:Create', [671.1, 631, 44.4, 20], [601.6, 600, 44.4, 20], { states, ...more }],
+      ]),
     ],
     gone: [['box:page › div#3', [300.5, 612.5, 439, 56.5], NEW_BOT]],
     added: [
