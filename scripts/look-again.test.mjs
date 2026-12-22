@@ -51,16 +51,26 @@ test('a refusal made before anything is written is said for sure, with the look 
 
 test('partial: Reset whose shape was kept and whose colour was refused is not sure, names the colour, and Try again saves only the colour', async () => {
   const { calls, lines, face, saver, pick } = page();
-  const reset = pick(['shape', 'hex'], ['colour', 'Blue']);
+  const reset = pick(['shape', ''], ['colour', '']);
   calls[0].ok();
   calls[1].no(new Error(COLOUR_REFUSED));
   assert.equal(await reset, false);
-  assert.deepEqual(face(), { shape: 'hex', colour: 'Blue' });
-  assert.deepEqual(lines.at(-1).changes, [{ field: 'colour', value: 'Blue' }]);
-  assert.equal(lookWords(lines.at(-1)), `The colour of “Blue hex” may not have been saved; reload to see what was kept: ${COLOUR_REFUSED}`);
+  assert.deepEqual(face(), { shape: '', colour: '' });
+  assert.deepEqual(lines.at(-1).changes, [{ field: 'colour', value: '' }]);
+  assert.equal(lookWords(lines.at(-1)), `The colour of the original picture may not have been saved; reload to see what was kept: ${COLOUR_REFUSED}`);
   saver.again(ID);
   assert.equal(calls.length, 3, 'one more save');
-  assert.deepEqual([calls[2].field, calls[2].value], ['colour', 'Blue']);
+  assert.deepEqual([calls[2].field, calls[2].value], ['colour', '']);
+});
+
+test('a Reset refused before anything was written says a reload shows the look it had; on a bot with none it names no other look', async () => {
+  const { calls, lines, pick } = page();
+  const reset = pick(['shape', ''], ['colour', '']);
+  calls[0].no(new Error(LOOK_NOT_KEPT));
+  calls[1].no(new Error(LOOK_NOT_KEPT));
+  await reset;
+  assert.equal(lookWords(lines.at(-1)), `the original picture was not saved, so a reload will show “Orange heart”: ${LOOK_NOT_KEPT}`);
+  assert.equal(lookWords({ ...lines.at(-1), back: {} }), `the original picture was not saved: ${LOOK_NOT_KEPT}`);
 });
 
 test('hedged then refused: a refusal after a failure that may have landed does not name the reload look', async () => {
@@ -176,14 +186,14 @@ test('remount: a failure that answers after the drop sets no line', async () => 
   assert.equal(calls.length, 2);
 });
 
-test('a bot with no look reads as the plain face, and a reason Barkpark did not give is said plainly', async () => {
+test('a bot with no look reads as the original picture, and a reason Barkpark did not give is said plainly', async () => {
   const lines = [];
   const calls = [];
   const saver = lookSaver(() => new Promise((ok, no) => calls.push({ ok, no })), () => {}, (n) => lines.push(n));
   const one = saver.pick(ID, {}, [{ field: 'colour', value: 'Red' }]);
   calls[0].no(new Error(LOOK_NOT_KEPT));
   await one;
-  assert.equal(lookWords(lines.at(-1)), `“Red” was not saved, so a reload will show the plain face: ${LOOK_NOT_KEPT}`);
+  assert.equal(lookWords(lines.at(-1)), `“Red” was not saved, so a reload will show the original picture: ${LOOK_NOT_KEPT}`);
   const two = saver.pick(ID, {}, [{ field: 'shape', value: 'star' }]);
   calls[1].no(new Error(''));
   await two;
