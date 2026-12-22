@@ -6,7 +6,8 @@
 // reach. And with the row scrolled to the panel's top, right under its tabs (a long card under it, put in here,
 // gives the panel something to scroll), and pressed there by the mouse, the window hangs lower, with a row of voices to see and the last in reach:
 // before, the voices shrank to nothing. Scrolled less, its foot is 4 above the row, and goes with it as the wheel moves
-// the panel under the open window. Control: at 1040 x 760 the grid is 322 tall, as measured, and the foot 4 above the row.
+// the panel under the open window; once the row is under the tabs the window closes, the focus back on the row and the
+// panel left where the wheel took it. Control: at 1040 x 760 the grid is 322 tall, as measured, and the foot 4 above the row.
 const VOICE = 'button[data-picker="voice-picker"]';
 
 export async function voiceShort({ check, precondition, ev, open, base, wait, until, page, click }) {
@@ -103,6 +104,10 @@ export async function voiceShort({ check, precondition, ev, open, base, wait, un
     const on = await look();
     check('from a panel scrolled part of the way the window opens with its foot 4 above its row, and the wheel moves both together',
       !!some && !!on && Math.abs(some.row - 400) <= 1 && Math.abs(some.bottom - (some.row - 4)) <= 0.5 && Math.abs(some.row - on.row - 60) <= 1 && Math.abs(on.bottom - (on.row - 4)) <= 0.5, { some, on });
+    for (let i = 0; i < 4; i++) { await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 880, y: 700, deltaX: 0, deltaY: 150 }); await wait(80); }
+    await wait(500);
+    const past = await ev((s) => { const v = document.querySelector(s), body = document.querySelector('.details-body'); return { row: v.getBoundingClientRect().bottom, tabs: document.querySelector('.tabs-row').getBoundingClientRect().bottom, scrolled: body.scrollTop, room: body.scrollHeight - body.clientHeight, focus: document.activeElement === v, open: !!document.querySelector('.voice-picker') }; }, VOICE);
+    check('scrolled on until its row is under the tabs, the window closes, the focus is on the row again, and the panel stays where the wheel took it', !!on && !past.open && past.focus && past.row <= past.tabs && past.scrolled > 0, past);
   } finally {
     await page.send('Emulation.clearDeviceMetricsOverride');
   }

@@ -5,7 +5,9 @@
 // A control counts as reached when it can stand under the pointer with only the boxes a wheel scrolls moved (overflow auto
 // or scroll); what a box that merely hides its rest was moved to is taken back first.
 // The panel besides: the wheel takes it to its end, its head and Close stay, its tabs stop under the head, the line at its
-// edge goes to the window's foot, and by keyboard no ring is cut. Control: at 760 the scene's panel fits and does not move.
+// edge goes to the window's foot. A tab opens at its top, under the tabs, also from the middle of the other. By keyboard, down
+// with Tab and up again with Shift+Tab, no ring is cut and nothing stands on one: not the head, the tabs nor their fade
+// (control: without the panel's scroll-padding the way up has rings under the tabs). Control: at 760 the scene's panel fits and does not move.
 import { BLUE, keyboard, wrong } from './keyboard-ring.mjs';
 import { createHash } from 'node:crypto';
 
@@ -34,7 +36,7 @@ export async function lowWindow({ check, precondition, ev, open, base, until, wa
   }, sel);
   const panel = () => ev(() => {
     const d = document.querySelector('aside.details'), body = d.querySelector('.details-body'), top = (s) => { const e = d.querySelector(s); return e ? Math.round(e.getBoundingClientRect().top * 10) / 10 : null; }, line = d.querySelector('.details-edge')?.getBoundingClientRect();
-    return { at: Math.round(body.scrollTop), room: body.scrollHeight - body.clientHeight, page: scrollY, close: top('button[aria-label="Close"]'), tabs: top('.tabs-row'), edge: line ? Math.round(line.bottom) : null, window: innerHeight };
+    return { tab: d.querySelector('[role=tab][aria-selected=true]')?.textContent.trim().replace(/\W.*$/, ''), row: Math.round(d.querySelector('.tabs-row').getBoundingClientRect().height * 10) / 10, at: Math.round(body.scrollTop), room: body.scrollHeight - body.clientHeight, page: scrollY, close: top('button[aria-label="Close"]'), tabs: top('.tabs-row'), edge: line ? Math.round(line.bottom) : null, window: innerHeight };
   });
   const wheel = async (dy) => { const at = await ev(() => { const r = document.querySelector('.details-body').getBoundingClientRect(); return [r.x + r.width / 2, (r.y + innerHeight) / 2]; }); for (let i = 0; i < 6; i++) { await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: at[0], y: at[1], deltaX: 0, deltaY: dy }); await wait(60); } await wait(300); };
   const theme = (t) => ev((t) => (t === 'light' ? document.documentElement.setAttribute('data-theme', t) : document.documentElement.removeAttribute('data-theme')), t);
@@ -58,20 +60,54 @@ export async function lowWindow({ check, precondition, ev, open, base, until, wa
       precondition(`${w} x ${h}: the panel is open with its cards and files`, seen.Activity.n > 8 && seen.Library.n > 8, seen);
       check(`${w} x ${h}: everything in the panel is reached with the mouse, on Activity and on Library`, Object.values(seen).every((s) => s.out.length === 0), seen);
       check(`${w} x ${h}: the wheel takes Activity to its end; Close stays, the tabs stop under the head, the page stays and the edge's line goes to the window's foot`,
-        [moved.Activity, moved.Library].every(({ before, after }) => before.at === 0 && Math.abs(after.at - after.room) <= 1 && after.close === before.close && after.tabs >= 60 && after.tabs <= before.tabs && after.page === 0 && (phone || after.edge === h)) && moved.Activity.after.at > 0, moved);
+        [moved.Activity, moved.Library].every(({ before, after }) => before.row === 40 && after.row === 40 && before.at === 0 && Math.abs(after.at - after.room) <= 1 && after.close === before.close && after.tabs >= 60 && after.tabs <= before.tabs && after.page === 0 && (phone || after.edge === h)) && moved.Activity.after.tab === 'Activity' && moved.Library.after.tab === 'Library' && moved.Activity.after.at > 0 && (h >= 560 || moved.Library.after.at > 0), moved);
     }
 
-    // By keyboard, low: each ring whole, dark and light.
+    // From the middle of one tab to the other: each begins at its top, right under the tabs, which stay put.
     await live(1040, 400);
+    const turns = [];
+    for (const t of ['Library', 'Activity', 'Library']) {
+      await wheel(600);
+      const was = await panel(); await press('aside.details [role=tab]', t);
+      turns.push({ to: t, was: was.at, stood: was.tabs, ...(await panel()), first: await ev(() => Math.round(document.querySelector('aside.details .tabpanel').getBoundingClientRect().top)), focus: await ev(() => document.activeElement?.getAttribute('role') === 'tab' && document.activeElement.getAttribute('aria-selected') === 'true') });
+    }
+    check('from the end of one tab the other opens at its top, right under the tabs, which stay where they were pressed and keep the focus', turns.every((p) => p.tab === p.to && p.was > 0 && p.first === p.tabs + 40 && p.tabs === p.stood && p.focus), turns);
+
+    // By keyboard, low: down through the panel and up again. What stands on the ring is asked of the page, the fade too.
+    const covered = () => ev(() => {
+      const e = document.activeElement, host = e.closest('.slider-thumb, .tile') ?? e, o = getComputedStyle(host), out = parseFloat(o.outlineOffset) + parseFloat(o.outlineWidth) / 2, r = host.getBoundingClientRect(), row = document.querySelector('.tabs-row'), fade = document.querySelector('.tabs-fade');
+      if (e.closest('.details-head, .tabs-row')) return null;
+      const stuck = row.getBoundingClientRect().top <= 61; // at rest the fade lies over the first title, as captured
+      if (stuck) fade.style.pointerEvents = 'auto';
+      const points = [[r.left + r.width / 2, r.top - out], [r.left + r.width / 2, r.bottom + out], [r.left - out, r.top + r.height / 2], [r.right + out, r.top + r.height / 2], [r.left + 8, r.top - out], [r.right - 8, r.top - out]];
+      const on = points.map(([x, y]) => document.elementFromPoint(x, y)).map((h) => (!h ? 'outside the window' : h.closest('.details-head, .tabs-row') ? h.closest('.tabs-fade') ? 'the fade' : h.closest('.tabs-row') ? 'the tabs' : 'the head' : null)).filter(Boolean);
+      fade.style.pointerEvents = '';
+      return on.length ? `${(e.getAttribute('aria-label') || e.textContent.trim()).slice(0, 30)} at ${Math.round(r.top)}: ${on[0]}` : null;
+    });
+    const walk = async (back) => {
+      const stops = [], under = []; let far = 0;
+      for (let i = 0; i < 30; i++) {
+        await tab(back); await settled();
+        if (!(await ev(() => !!document.activeElement?.closest('.details-body')))) { if (stops.length) break; continue; }
+        const s = await stop(); if (s) stops.push(s);
+        const c = await covered(); if (c) under.push(c);
+        far = Math.max(far, (await panel()).at);
+      }
+      return { stops, under, far };
+    };
+    const ends = async () => { await wheel(600); await ev(() => [...document.querySelectorAll('.details-body button, .details-body a, .details-body input')].at(-1).focus({ preventScroll: true })); };
     for (const [t, colour] of [['dark', BLUE], ['light', LIGHT_BLUE]]) {
-      await theme(t);
+      await live(1040, 400); await theme(t);
       await ev(() => document.querySelector('aside.details button[aria-label="Close"]').focus({ preventScroll: true }));
-      const stops = [];
-      for (let i = 0; i < 20; i++) { await tab(); await settled(); if (!(await ev(() => !!document.activeElement?.closest('aside.details')))) break; stops.push(await stop()); }
-      const bad = wrong(stops.filter(Boolean), colour);
-      check(`${t}: Tab through the panel in a window 400 high: every ring is whole, under the tabs' row too`, stops.length > 8 && bad.length === 0, { stops: stops.map((s) => s?.name), bad });
+      const down = await walk(false); await ends(); const up = await walk(true);
+      const bad = [down, up].flatMap((w) => wrong(w.stops, colour)), under = [...down.under, ...up.under];
+      check(`${t}: Tab down through the panel in a window 400 high and Shift+Tab up again: every ring is whole, and nothing stands on one`, down.stops.length > 8 && up.stops.length > 8 && down.far > 0 && up.far > 0 && bad.length === 0 && under.length === 0, { down: down.stops.map((s) => s.name), up: up.stops.map((s) => s.name), under, bad });
     }
     await theme('dark');
+    await ev(() => { const s = document.createElement('style'); s.id = '__no_padding'; s.textContent = '.details-body { scroll-padding: 0 0 4px !important; }'; document.head.append(s); });
+    await ends(); const bare = await walk(true);
+    await ev(() => document.getElementById('__no_padding')?.remove());
+    check("control: without the panel's scroll-padding the same way up has rings under the tabs", bare.stops.length > 8 && bare.under.length > 0, { under: bare.under, stops: bare.stops.map((s) => s.name) });
 
     // The bot's own page and what opens over the app.
     const places = [
