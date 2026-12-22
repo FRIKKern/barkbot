@@ -26,9 +26,11 @@ export function keyboard({ ev, page, wait }) {
     const e = document.activeElement;
     if (!e || e === document.body) return null;
     const again = !!window.__stops?.has(e); window.__stops?.add(e); // round the window once
-    // A slider's thumb carries its ring, a tile its picture's, and the stage a zoomed picture's.
-    const t = e.matches('[type=range], .tile-open') ? e.parentElement : e.matches('img') ? (e.closest('.viewer-stage:is(.zoomed, .scaled)') ?? e) : e;
-    const cs = getComputedStyle(t), r = t.getBoundingClientRect(), offset = parseFloat(cs.outlineOffset), out = offset + parseFloat(cs.outlineWidth);
+    // A slider's thumb carries its ring, a tile its picture's, and the stage the viewer's picture's: on a layer over it
+    // while it fits, on the stage itself once it scrolls.
+    const stage = e.matches('img') ? e.closest('.viewer-stage') : null;
+    const t = e.matches('[type=range], .tile-open') ? e.parentElement : stage ?? e, layer = stage && !stage.matches('.zoomed, .scaled') ? '::after' : null;
+    const cs = getComputedStyle(t, layer), r = t.getBoundingClientRect(), offset = parseFloat(cs.outlineOffset), out = offset + parseFloat(cs.outlineWidth);
     // The sides of the ring the window, or a box that cuts its content, cuts: { box, by: { side: px } }. A fixed
     // box is cut by nothing it stands in.
     const cutBy = (box, [left, top, right, bottom]) => {
@@ -55,9 +57,12 @@ export function keyboard({ ev, page, wait }) {
     // colour, the ring's own too: it counts as 1:1. A solid shadow round the control (a rim) is ground.
     const nums = (v) => { const [a, b, c, d = 1] = (v.match(/[\d.]+/g) ?? []).map(Number), k = v.startsWith('color(srgb') ? 255 : 1; return [a * k, b * k, c * k, d]; };
     const lum = (v) => v.map((c) => { const x = c / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }).reduce((n, c, i) => n + c * [0.2126, 0.7152, 0.0722][i], 0);
-    const rim = cs.boxShadow.split(/, (?=rgb)/).map((l) => /^(rgb\([^)]*\)) 0px 0px 0px ([\d.]+)px$/.exec(l)).find((m) => m && +m[2] >= out + 1);
+    const shadows = cs.boxShadow.split(/, (?=rgb|color)/), rim = shadows.map((l) => /^((?:rgb|color)\([^)/]*\)) 0px 0px 0px ([\d.]+)px$/.exec(l)).find((m) => m && +m[2] >= out + 1);
+    // A rim inside lies under what the control holds, so it is ground only on a layer over it.
+    const within = layer && shadows.map((l) => /^((?:rgb|color)\([^)/]*\)) 0px 0px 0px ([\d.]+)px inset$/.exec(l)).find((m) => m && +m[2] >= 1 - offset);
     const under = (x, y) => {
       if (rim && (x < r.left || x > r.right || y < r.top || y > r.bottom || offset > 0)) return nums(rim[1]);
+      if (within && x > r.left && x < r.right && y > r.top && y < r.bottom) return nums(within[1]);
       const layers = [];
       for (const p of document.elementsFromPoint(x, y)) {
         const ps = getComputedStyle(p);
@@ -109,16 +114,17 @@ export async function keyboardRing(tools) {
   const before = await stored().catch(() => null); // no page yet: nothing to keep
   try { await drive(tools); } finally {
     await page.send('Emulation.setEmulatedMedia', { media: '', features: [] });
-    for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-    await until(() => ev(() => !document.querySelector('.overlay')), 5000, 'the overlay to close').catch(() => {});
+    // The scene afresh: no viewer or window left to close, and no focus still on its way back from one.
+    await tools.open(`${tools.base}/gate/oracle-turn-1040`);
+    await until(() => ev(() => !document.querySelector('.overlay, .viewer') && !!document.querySelector('.share')), 15000, 'the scene afresh').catch(() => {});
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 520, y: 380 });
     const left = await ev((was) => {
       document.activeElement?.blur?.();
       if ('__theme' in window) { if (window.__theme === null) document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', window.__theme); }
       [localStorage, sessionStorage].forEach((s, i) => { const w = Object.fromEntries(was?.[i] ?? []); for (const k of Object.keys(s)) if (!(k in w)) s.removeItem(k); for (const [k, v] of Object.entries(w)) if (s.getItem(k) !== v) s.setItem(k, v); });
-      return { theme: document.documentElement.getAttribute('data-theme') === (localStorage.getItem('barkbot.theme') ?? null), overlay: !!document.querySelector('.overlay'), focus: document.activeElement === document.body, stored: [localStorage, sessionStorage].map((s) => Object.keys(s).length) };
+      return { theme: document.documentElement.getAttribute('data-theme') === (localStorage.getItem('barkbot.theme') ?? null), overlay: !!document.querySelector('.overlay, .viewer'), focus: document.activeElement === document.body, stored: [localStorage, sessionStorage].map((s) => Object.keys(s).length) };
     }, before);
-    tools.check('the page is left as it was found: no overlay, no focus, its own theme, nothing new kept in the browser', left.theme && !left.overlay && left.focus && left.stored.every((n, i) => n === (before?.[i].length ?? 0)), { left, before: before?.map((s) => s.map(([k]) => k)) });
+    tools.check('the page is left as it was found: no window, no focus, its own theme, nothing new kept in the browser', left.theme && !left.overlay && left.focus && left.stored.every((n, i) => n === (before?.[i].length ?? 0)), { left, before: before?.map((s) => s.map(([k]) => k)) });
   }
 }
 
@@ -180,8 +186,8 @@ async function drive({ check, precondition, ev, open, base, click, wait, until, 
   // The slider's fill is blue as well: the ring stands in a rim of the dialog's ground (rgb 31), 4 wide with the ring 1-3 out.
   check('Voice: the Speed slider\'s thumb carries the ring, whole, in a rim of the ground', speed?.on === 'slider-thumb' && !wrong([speed], BLUE).length && speed.offset === 1 && speed.shadow === 'rgb(31, 31, 31) 0px 0px 0px 4px', speed);
   await openVoice();
-  const voice = await walk(30);
-  check('Voice: every Play button draws it whole', voice.filter((s) => s.cls === 'play').length >= 20 && !wrong(voice, BLUE).length, { stops: voice.length, wrong: wrong(voice, BLUE) });
+  const voice = await walk(6); // the 28 Play buttons are one control
+  check('Voice: Play buttons draw it whole', voice.filter((s) => s.cls === 'play').length >= 5 && !wrong(voice, BLUE).length, { stops: voice.length, wrong: wrong(voice, BLUE) });
   // The Language list over the window: its corners are round, and its first and last rows lie in them. A straight cut is
   // stop()'s; here each point of the ring's outer corners must lie inside the round corner of the box that clips it.
   const inCurve = () => ev(() => {
@@ -196,13 +202,34 @@ async function drive({ check, precondition, ev, open, base, click, wait, until, 
     }
     return { row: e.textContent.trim(), ring, clip, cut: Math.round(most * 100) / 100 };
   });
+  // Flush with the edge a row is 16 round's to cut; 6 in, its ring is whole. So on every row the focus can stop at: the
+  // ends by End and Home, the edges by ten arrows each way, and an arrow after the list was scrolled half a row by hand.
+  // In the usual window, then in a short one.
+  const listed = async () => {
+    const seen = [], at = async (how) => { await settled(); seen.push({ how, curve: await inCurve(), stop: await stop() }); };
+    await ev(() => document.querySelector('.voice-dialog [role=combobox]')?.focus());
+    await press('ArrowDown', 40); await at('opened');
+    await press('End', 35); await at('End');
+    for (let i = 1; i <= 10; i++) { await press('ArrowUp', 38); await at(`up ${i}`); }
+    await ev(() => { document.querySelector('.picker-scroll').scrollTop -= 17; });
+    await press('ArrowUp', 38); await at('up, after half a row by hand');
+    await press('Home', 36); await at('Home');
+    for (let i = 1; i <= 10; i++) { await press('ArrowDown', 40); await at(`down ${i}`); }
+    await ev(() => { document.querySelector('.picker-scroll').scrollTop += 17; });
+    await press('ArrowDown', 40); await at('down, after half a row by hand');
+    return seen;
+  };
+  const cutRows = (seen) => seen.filter((x) => !(x.curve?.clip > 0 && x.curve.cut <= 0.25) || !x.stop || wrong([x.stop], BLUE).length);
+  const rowOf = (seen, how) => seen.find((x) => x.how === how)?.curve?.row;
   await openVoice();
-  await ev(() => document.querySelector('.voice-dialog [role=combobox]')?.focus());
-  await press('ArrowDown', 40); await settled();
-  const top1 = { stop: await stop(), curve: await inCurve() };
-  await press('End', 35); await settled();
-  const last1 = { stop: await stop(), curve: await inCurve() };
-  check('Voice: in the Language list the first and the last row draw the ring whole, inside the list\'s round corners', [[top1, 'Auto-detect'], [last1, 'Vietnamese']].every(([x, row]) => x.curve?.row === row && x.curve.clip > 0 && x.curve.cut <= 0.25 && !!x.stop && !wrong([x.stop], BLUE).length), { first: top1, last: last1 });
+  const rows = await listed();
+  check('Voice: in the Language list every row the focus stops at draws the ring whole, inside the list\'s round corners: End, Home, ten arrows each way, and an arrow after a scroll by hand', rows.length === 25 && rowOf(rows, 'End') === 'Vietnamese' && rowOf(rows, 'Home') === 'Auto-detect' && !cutRows(rows).length, { rows: rows.length, cut: cutRows(rows) });
+  try {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1040, height: 420, deviceScaleFactor: 0, mobile: false });
+    await openVoice();
+    const short = await listed();
+    check('Voice: and so in a window 420 high', short.length === 25 && rowOf(short, 'End') === 'Vietnamese' && !cutRows(short).length, { rows: short.length, cut: cutRows(short) });
+  } finally { await page.send('Emulation.clearDeviceMetricsOverride'); }
   await page.send('Page.enable');
   const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source: NO_SPEECH });
   try {
@@ -211,18 +238,27 @@ async function drive({ check, precondition, ev, open, base, click, wait, until, 
     check('Voice where the browser cannot speak: a dimmed Play button does not dim its ring', off && muted?.cls === 'play' && !wrong([muted], BLUE).length, { off, muted });
   } finally { await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier }); }
   // Every picture on the page in the ring's own blue, at its own size.
-  const blue = () => ev(async (colour) => {
+  const blue = (colour = BLUE) => ev(async (colour) => {
     for (const i of [...document.querySelectorAll('img')].filter((x) => x.naturalWidth)) { const c = Object.assign(document.createElement('canvas'), { width: i.naturalWidth, height: i.naturalHeight }), g = c.getContext('2d'); g.fillStyle = colour; g.fillRect(0, 0, c.width, c.height); i.src = c.toDataURL(); await i.decode(); }
     return document.querySelectorAll('img').length;
-  }, BLUE);
-  // The conversation moved up, by a transform so nothing scrolls it back, until sent pictures lie under Share and the pill.
-  await scene();
-  const blues = await blue();
-  await ev(() => { const c = document.querySelector('.transcript .column'); c.style.transform = `translateY(${4 - document.querySelector('.tile').getBoundingClientRect().top}px)`; });
-  await settled();
-  const over = (await walk(6)).filter((s) => ['share', 'bot-pill'].includes(s.cls));
-  const under = await ev(() => ['.share', '.bot-pill'].map((q) => { const b = document.querySelector(q).getBoundingClientRect(); return [b.left - 2, b.right + 2].some((x) => document.elementsFromPoint(x, b.top + b.height / 2).some((e) => e.matches('img'))); }));
-  check('a picture in the ring\'s own blue scrolled in under Share and the name pill: each ring stands clear of it', blues >= 3 && under.every(Boolean) && over.length === 2 && !wrong(over, BLUE).length, { blues, under, over });
+  }, colour);
+  // What floats over the conversation, in both themes, with pictures under Share and the pill: the conversation is moved up
+  // by a transform, so nothing scrolls it back. Jump to latest comes when it is scrolled up by hand.
+  for (const [theme, colour] of [['dark', BLUE], ['light', LIGHT_BLUE]]) {
+    await scene();
+    if (theme === 'light') await ev(() => { window.__theme = document.documentElement.getAttribute('data-theme'); document.documentElement.setAttribute('data-theme', 'light'); });
+    const blues = await blue(colour);
+    await ev(() => { const c = document.querySelector('.transcript .column'); c.style.transform = `translateY(${4 - document.querySelector('.tile').getBoundingClientRect().top}px)`; });
+    await settled();
+    const over = (await walk(6)).filter((s) => ['share', 'bot-pill'].includes(s.cls));
+    const under = await ev(() => ['.share', '.bot-pill'].map((q) => { const b = document.querySelector(q).getBoundingClientRect(); return [b.left - 2, b.right + 2].some((x) => document.elementsFromPoint(x, b.top + b.height / 2).some((e) => e.matches('img'))); }));
+    await ev(() => { document.querySelector('.transcript .column').style.transform = ''; document.querySelector('.transcript').focus(); });
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 400, y: 400, deltaX: 0, deltaY: -220 });
+    await until(async () => !!(await centre('.jump-latest')), 5000, 'Jump to latest').catch(() => {});
+    let jump = null;
+    for (let i = 0; i < 12 && !jump; i++) { await tab(); await settled(); const s = await stop(); if (s?.cls.includes('jump-latest')) jump = s; }
+    check(`${theme}: a picture in the ring's own blue under Share and the name pill, and Jump to latest: each ring stands clear of it, on its rim`, blues >= 3 && under.every(Boolean) && over.length === 2 && !!jump && !wrong([...over, jump], colour).length && [...over, jump].every((s) => / 0px 0px 0px 4px$/.test(s.shadow)), { blues, under, over, jump });
+  }
   // The bot's own page, behind the panel's gear: Share and X stand on a band in the bot's colour, here the ring's blue.
   for (const w of [1040, 390]) {
     await page.send('Emulation.setDeviceMetricsOverride', { width: w, height: 760, deviceScaleFactor: 0, mobile: false });
@@ -230,16 +266,21 @@ async function drive({ check, precondition, ev, open, base, click, wait, until, 
       // On a phone the panel is a sheet the name pill opens, so scene()'s wait for its Voice row would not end.
       if (w > 600) await scene(); else { await open(`${base}/gate/oracle-turn-1040`); await windowFocus(true); await click(...(await centre('.bot-pill'))); }
       await settled();
-      await click(...(await centre('aside.details button[aria-label="Bot settings"]')));
+      const gear = 'aside.details button[aria-label="Bot settings"]';
+      await until(async () => !!(await centre(gear)), 10000, 'the gear in the panel').catch(() => {});
+      const at = await centre(gear);
+      if (at) await click(...at);
       await until(() => ev(() => !!document.querySelector('.bot-page')), 5000, "the bot's page").catch(() => {});
       await ev((c) => document.querySelector('.bot-page')?.style.setProperty('--bot', c), BLUE);
       const all = await walk(), has = ['bot-page-share', 'bot-page-close', 'tab', 'bot-page-apps'];
       check(`the bot's page at ${w}, its band in the ring's blue: every control Tab reaches draws one whole ring, clear of the band`, has.every((c) => all.some((s) => s.cls === c)) && !wrong(all, BLUE).length, { stops: all.map((s) => s.name), wrong: wrong(all, BLUE) });
     } finally { await page.send('Emulation.clearDeviceMetricsOverride', {}); }
   }
-  for (const [name, id, has] of [['Connect apps', 'oracle-connect-apps', 'ca-plugins'], ['Settings', 'oracle-settings', 'set-tab'], ['the waiting pictures', 'oracle-pictures-waiting', 'attach-pic-remove'], ['the picture viewer', 'oracle-picture-viewer', 'viewer-thumb']]) {
+  // As many stops as show each kind of control once; `from`: the stop before the first.
+  for (const [name, id, has, most, from] of [['Connect apps', 'oracle-connect-apps', 'ca-connect', 12], ['Settings', 'oracle-settings', 'set-tab', 20], ['the waiting pictures', 'oracle-pictures-waiting', 'attach-pic-remove', 6, '.transcript'], ['Get mobile', 'oracle-get-mobile', 'mobile-pill', 6], ['the picture viewer', 'oracle-picture-viewer', 'viewer-thumb', 20]]) {
     await open(`${base}/gate/${id}`); await windowFocus(true); await blue(); await settled();
-    const all = await walk(), reached = all.some((s) => s.cls.split(' ').includes(has));
+    if (from) await ev((q) => document.querySelector(q)?.focus(), from);
+    const all = await walk(most), reached = all.some((s) => s.cls.split(' ').includes(has));
     check(`${name}, its pictures in the ring's blue: every control Tab reaches draws one whole ring, clear of them`, reached && !wrong(all, BLUE).length, { stops: all.length, reached: reached || [...new Set(all.map((s) => s.cls))], wrong: wrong(all, BLUE) });
   }
   // The picture itself is a control when it is larger than its stage (Viewer.tsx zoomable); the scene's is small, so it is

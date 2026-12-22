@@ -3,7 +3,7 @@
    (1040 x 760 pt). Each overlay is a fixed layer; its anchor is named where it is placed. */
 
 .overlay { display: contents; }
-.pop { position: fixed; z-index: 20; background: var(--bg-raised); border-radius: 16px; color: var(--ink); }
+.pop { --ground: var(--bg-raised); position: fixed; z-index: 20; background: var(--bg-raised); border-radius: 16px; color: var(--ink); }
 /* A menu opened from the picture viewer (its composer's +) shows over the viewer (z-index 40), so its rows take the press. */
 .app[data-viewing] .pop { z-index: 41; }
 
@@ -40,7 +40,7 @@
 .account-menu { left: 17px; bottom: 66px; width: 228px; }
 /* Support's submenu (ours, no capture): 4 pt right of the account menu, its first row level with
    Support (6 + 66 + 12.5 + 34 = 118.5 from the menu's top, less its own 6 inset). */
-.support-menu { position: absolute; left: calc(100% + 4px); top: 112.5px; width: 200px; background: var(--bg-raised); border-radius: 16px; }
+.support-menu { --ground: var(--bg-raised); position: absolute; left: calc(100% + 4px); top: 112.5px; width: 200px; background: var(--bg-raised); border-radius: 16px; }
 
 /* ── The Language list, in the Voice window (styles/voice.css): 4 pt above its button (32 over the window's foot), right
    edges aligned; 14/20 (Grok Bot 1.3.0, 1.2.3: 13/18). Open, it was not recorded on 1.11.1. The list is as wide
@@ -75,7 +75,7 @@
 
 /* ── Create new Bot: 440 wide (New Bot itself 524 tall: below), centred, 70% black scrim; a narrower or shorter window (a phone) keeps it 16 pt in, the name and looks scrolling ── */
 .scrim { position: fixed; inset: 0; z-index: 30; background: rgb(0 0 0 / 0.698); }
-.dialog { position: fixed; z-index: 31; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 440px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); display: flex; flex-direction: column; background: var(--bg-raised); border: 0.5px solid var(--wash-10); border-radius: 14px; font-size: 13px; letter-spacing: normal; color: var(--ink); }
+.dialog { --ground: var(--bg-raised); position: fixed; z-index: 31; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 440px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); display: flex; flex-direction: column; background: var(--bg-raised); border: 0.5px solid var(--wash-10); border-radius: 14px; font-size: 13px; letter-spacing: normal; color: var(--ink); }
 /* 1.2.3: 64% ink on 18 pt lines (0.79.3: 66%, normal). */
 .dialog-close { position: absolute; top: 10px; right: 10px; width: 32px; height: 32px; border-radius: 9999px; display: grid; place-items: center; color: var(--ink-64); line-height: 18px; }
 .dialog-close .icon { width: 14px; height: 14px; }
@@ -149,7 +149,7 @@
 /* A menu, list or dialog that holds focus itself shows no ring (the oracle's capture has none). */
 .menu:focus, .dialog:focus, .view:focus, .listbox:focus { outline: none; }
 /* ── Keyboard shortcuts (ours; Command+/): centred over the scrim as Get mobile is (mobile.css), a list of keys by where they work ── */
-.shortcuts { position: fixed; z-index: 31; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 440px; max-height: calc(100vh - 32px); background: var(--bg); border-radius: 14px; font-size: 13px; line-height: 18px; color: var(--ink); display: flex; flex-direction: column; }
+.shortcuts { --ground: var(--bg); position: fixed; z-index: 31; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 440px; max-height: calc(100vh - 32px); background: var(--bg); border-radius: 14px; font-size: 13px; line-height: 18px; color: var(--ink); display: flex; flex-direction: column; }
 .shortcuts:focus { outline: none; }
 .shortcuts h2 { flex: none; margin: 0; padding: 18px 48px 10px 20px; font-size: 15px; font-weight: 500; line-height: 20px; letter-spacing: 0.15px; }
 .shortcuts-body { overflow-y: auto; padding: 0 20px 18px; }
