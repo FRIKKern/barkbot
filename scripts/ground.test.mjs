@@ -14,7 +14,7 @@ const NO_GROUND = {
     .rail-tile[aria-current='page'] | .rail-edge | .rail-edge-waiting | .set-tab[aria-current='page'] | .set-hit[aria-selected='true'] | .set-cta | .set-switch
     .set-switch[aria-checked='false'] | .set-device-hint button | .set-danger | .set-add | .set-sizes .pill[aria-checked='true'] | .bubble-text pre | .bubble-text .code-copy
     .ask-deny | .ask-allow | .jump-latest | .quote-selection | .viewer-round | .viewer-retry | .ca-templates | .ca-cat | .ca-cat[aria-pressed='true'] | .ca-connect
-    .avatar-tab[aria-selected='true'] | .switcher-row[aria-selected='true'] | .slider-thumb | .slider-thumb input | .voice-card[aria-checked='true'] | .play | .play[aria-pressed='true']`,
+    .avatar-tab[aria-selected='true'] | .switcher-row[aria-selected='true'] | .slider-thumb | .slider-thumb input | [data-accent='Black'] .set-switch[aria-checked='true'] > span, [data-accent='Black'] .slider-thumb | .voice-card[aria-checked='true'] | .play | .play[aria-pressed='true']`,
   'a mark, a picture or a word inside something: it holds no control': `
     .tip-key | .preview-face | .bot-page-plug | .qcard-tag | .ask-letter | .ask-letter.picked | .page-sheet | .page-line | .tile-more | .find-mark | .find-mark.find-current | .thumb
     .library-thumb | .mobile-code | .ca-art.mobile-mark | .ca-art.mobile-code-art | .shape-on | .shortcuts kbd | .bots-dot | .face | .rail-rule | .me | .unread | .rail-draft
@@ -23,7 +23,7 @@ const NO_GROUND = {
     .viewer-stage img, .viewer-thumb img | .ph | .ca-stack > span | .ca-stack > span > span | .ca-art | .ca-art-dark | .ca-tile | .ca-rem > span > span:last-child
     .slider-wash | .slider-fill | .slider-stop | .slider-stop[data-past] | .file-box`,
   'a hint or a preview: the pointer only': '.tip | .preview',
-  'a field: it shows its focus itself': '.set-search | .ca-search',
+  'a field: it shows its focus itself': '.set-search | .ca-search | .new-bot .new-bot-name | .new-bot .new-bot-first',
   'behind what has the controls, never under one': '.scrim | .switcher-scrim | .app[data-rail-open] .rail-scrim | .drop-zone | .bot-page-band | .viewer-media',
   "the page: --ground's own start, on :root": 'html, body',
 };

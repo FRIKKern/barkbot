@@ -87,7 +87,7 @@
 /* Create new Bot as Grok 1.11.1 has it (film-newbot, ±2; 1.3.0's was one flat card with its buttons at the right): the page's
    ground, so that the field and the looks stand on it; the title in the middle; a label over each; two buttons that share
    the width. First message and the computer's line are ours. Its body scrolls; the title and the buttons stay. */
-.dialog.new-bot { background: var(--bg); }
+.dialog.new-bot { --ground: var(--bg); background: var(--bg); }
 .new-bot .dialog-close { top: 16.5px; right: 17.5px; }
 .new-bot .dialog-head { height: 65.5px; padding: 21.5px 16px; }
 .new-bot .dialog-head h2 { width: auto; text-align: center; font-size: 17px; letter-spacing: 0; }
@@ -126,7 +126,7 @@
 .swatches { align-self: center; width: 232px; padding: 8px 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .swatch { width: 32px; height: 32px; border: 1px solid transparent; border-radius: 50%; display: grid; place-items: center; color: rgb(255 255 255); }
 .swatch > span { width: 24px; height: 24px; border-radius: 50%; }
-.new-bot-looks[data-laid='wide'] { gap: 0; padding: 0 13px; border: 1px solid var(--wash-10); border-radius: 12px; background: var(--bg-raised); }
+.new-bot-looks[data-laid='wide'] { --ground: var(--bg-raised); gap: 0; padding: 0 13px; border: 1px solid var(--wash-10); border-radius: 12px; background: var(--bg-raised); }
 [data-laid='wide'] > .shapes { padding: 14px 0; }
 [data-laid='wide'] .shape-row { gap: max(0px, (100% - 336px) / 6); }
 [data-laid='wide'] .shape-btn { width: min(48px, 100% / 7); }
