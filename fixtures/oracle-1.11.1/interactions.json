@@ -1,0 +1,48 @@
+{
+ "id": "interactions",
+ "what": "What the pointer and the keyboard change on the oracle, read from screen pictures (2026-12-22). Numbers and UI labels only; the pictures are not in git (O2).",
+ "version": "GrokBot 1.11.1",
+ "captured": "2026-12-22",
+ "viewport": [1042, 760, 1],
+ "tolerance": { "colour": 3, "ms": 80 },
+ "ground": [
+  { "control": "Bot tile", "nth": 1, "rest": 32, "hover": 32 },
+  { "control": "New Bot", "rest": 14, "hover": 23 },
+  { "control": "Connect apps", "rest": 14, "hover": 23 },
+  { "control": "Open account menu", "rest": 14, "hover": 23 },
+  { "control": "View conversation details", "rest": 31, "hover": 44 },
+  { "control": "Share", "rest": 31, "hover": 43 },
+  { "control": "Close", "rest": 31, "hover": 43 },
+  { "control": "Bot name", "rest": 18, "hover": 36 },
+  { "control": "Library", "rest": 18, "hover": 27 },
+  { "control": "Create a routine", "rest": 31, "hover": 39 },
+  { "control": "Bot's computer", "rest": 31, "hover": 39 },
+  { "control": "Voice", "rest": 31, "hover": 43 },
+  { "control": "Composer actions", "rest": 39, "hover": 48 },
+  { "control": "Start voice input", "rest": 39, "hover": 47 },
+  { "control": "Start voice chat", "rest": 245, "hover": 213 }
+ ],
+ "tipAfterMs": [
+  { "control": "New Bot", "ms": 300 },
+  { "control": "Connect apps", "ms": 300 }
+ ],
+ "faceTurnsUpright": [
+  { "control": "Bot tile", "nth": 1 },
+  { "control": "Edit Bot avatar" }
+ ],
+ "ring": {
+  "colour": [24, 132, 252],
+  "width": 2,
+  "controls": [{ "control": "Bot tile", "nth": 1 }, { "control": "New Bot" }, { "control": "Connect apps" }, { "control": "Open account menu" }, { "control": "View conversation details" }, { "control": "Share" }]
+ },
+ "messageActions": [
+  { "message": "assistant", "side": "right", "centres": [18, 44, 70], "names": ["react", "reply", "more"], "size": 24 },
+  { "message": "user", "side": "left", "centres": [-44, -18], "names": ["more", "reply"], "size": 24 }
+ ],
+ "pressChangesNothing": [{ "control": "Composer actions" }, { "control": "New Bot" }, { "control": "Edit Bot avatar" }, { "control": "View conversation details" }, { "control": "Close" }, { "control": "Library" }, { "control": "Voice" }],
+ "opensWithNoMotion": [{ "control": "Composer actions" }, { "control": "New Bot" }, { "control": "Edit Bot avatar" }, { "control": "Voice" }],
+ "pillWidensWhenPanelClosed": true,
+ "panelSlidesMs": 300,
+ "atRestOnly": ["a gear in the panel's top bar", "the bot's picture in the name pill", "a line under the main bot", "a blue unread dot", "a dot on the account picture", "speed and language inside the Voice picker, not on rows of their own", "Create a routine with no arrow at its right"],
+ "notRecorded": ["the pointer's shape", "exact curves", "the account menu, Settings and Connect apps (1.3.0 stands)", "the send button and anything while the bot answers"]
+}
