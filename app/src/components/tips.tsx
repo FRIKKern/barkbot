@@ -15,6 +15,10 @@ import {FacePicture, type Pictured} from './parts'
 import {agoWord} from '../chat/when'
 
 type Box = {left: number; top: number; right: number; bottom: number; width: number}
+const SIDES = ['left', 'top', 'right', 'bottom'] as const
+
+// Whether a transition of the control, or of anything it stands in, is running: the phone's list sliding in.
+const slides = (el: Element | null): boolean => !!el && (el.getAnimations().some((a) => a instanceof CSSTransition && a.playState === 'running') || slides(el.parentElement))
 
 // Spread `on` onto the control; `box` is its rectangle while the pointer is over it. With `focus`,
 // also while the keyboard has it (:focus-visible, so a click that focuses brings nothing extra):
@@ -22,7 +26,8 @@ type Box = {left: number; top: number; right: number; bottom: number; width: num
 // focus brought up and is taken (Shell's Escape skips a taken one), so the panel stays open and the
 // focus stays put. Under the pointer the box waits `after` ms (1.11.1: a tooltip comes about 0.3 s after the
 // pointer lands), and never comes if the pointer has left by then; the keyboard's focus waits for
-// nothing. A bot's preview passes 0: its wait is not recorded.
+// nothing. A bot's preview passes 0: its wait is not recorded. While it shows, the box follows its control: each frame
+// of a slide (the phone's list takes the focus as it starts to come in), and after a scroll or a new window size.
 const TIP_AFTER = 300
 export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; after?: number} = {}) {
   const [box, setBox] = useState<Box | null>(null)
@@ -30,15 +35,43 @@ export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; a
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const stop = () => clearTimeout(timer.current)
   useEffect(() => stop, [])
+  const from = useRef<Element | null>(null)
+  const measure = (el: Element) => {
+    from.current = el
+    setBox(el.getBoundingClientRect())
+  }
+  const shows = box !== null
+  useEffect(() => {
+    const el = from.current
+    if (!shows || !el) return
+    let frame = 0
+    const step = () => {
+      // Asked before the reading, so the last reading is one with nothing moving.
+      const on = slides(el)
+      const now = el.getBoundingClientRect()
+      if (el.isConnected) setBox((was) => (was && SIDES.some((k) => was[k] !== now[k]) ? now : was))
+      frame = on ? requestAnimationFrame(step) : 0
+    }
+    const follow = () => {
+      if (!frame) frame = requestAnimationFrame(step)
+    }
+    follow()
+    const moves = ['transitionrun', 'scroll', 'resize']
+    for (const type of moves) window.addEventListener(type, follow, true)
+    return () => {
+      cancelAnimationFrame(frame)
+      for (const type of moves) window.removeEventListener(type, follow, true)
+    }
+  }, [shows])
   const show = (e: {currentTarget: Element}) => {
     stop()
-    setBox(e.currentTarget.getBoundingClientRect())
+    measure(e.currentTarget)
   }
   const point = (e: {currentTarget: Element}) => {
     if (after === 0) return show(e)
     const el = e.currentTarget
     stop()
-    timer.current = setTimeout(() => el.isConnected && setBox(el.getBoundingClientRect()), after)
+    timer.current = setTimeout(() => el.isConnected && measure(el), after)
   }
   const hide = () => {
     stop()
@@ -109,7 +142,8 @@ export function Keys({keys}: {keys: string[]}) {
   )
 }
 
-// Centred on the tile, as Tooltip is on its control, and kept 8 inside the window top and bottom:
+// Centred on the tile, as Tooltip is on its control, and kept 8 inside the window top and bottom, and at its right,
+// where a window too narrow for its 260 makes it narrower:
 // the wrap's top is the card's middle (translateY(-50%), base.css). `when`: when the line was
 // written (ISO), shown as a short word after the name; `working`: the bot's turn is running, so its
 // line is stale and the card reads Working... in its place; `waiting`: the bot is stopped on a
@@ -126,7 +160,7 @@ export function Preview({box, name, line, looks, when, working, waiting}: {box: 
   if (!box) return null
   const ago = when ? agoWord(when, new Date()) : null
   return createPortal(
-    <div ref={ref} className="preview-wrap" role="presentation" style={{left: box.right + 8, top: mid ?? (box.top + box.bottom) / 2, visibility: mid === null ? 'hidden' : undefined}}>
+    <div ref={ref} className="preview-wrap" role="presentation" style={{left: box.right + 8, maxWidth: window.innerWidth - EDGE - box.right - 8, top: mid ?? (box.top + box.bottom) / 2, visibility: mid === null ? 'hidden' : undefined}}>
       <div className="preview" role="dialog" aria-label={`${name} chat preview`}>
         <div className="preview-body">
           <div className="preview-head">
