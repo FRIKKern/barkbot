@@ -219,9 +219,7 @@ for (const captured of states) {
   ours = judged({ ...ours, id: state.id });
 
   // Gate A: same name, box within 1 pt on every edge, the same look; then the transcript, the cards and the boxes.
-  // The conversation is read from the capture itself: decision 0014's list changes nothing in it, and a row the list
-  // moves into a dialog has a parent after it, which the transcript's reader refuses.
-  const score = (view) => [...namedCases(view, ours, TOL), ...(talk ? [...transcriptCases(captured, ours), ...cardCases(captured, ours), ...boxCases(view, ours, TOL)] : []), ...builtCases(view, ours)];
+  const score = (view) => [...namedCases(view, ours, TOL), ...(talk ? [...transcriptCases(view, ours), ...cardCases(view, ours), ...boxCases(view, ours, TOL)] : []), ...builtCases(view, ours)];
   const cases = score(state);
   problems.push(...fitProblems(captured, ours, score));
   const pass = cases.filter((c) => c.pass).length;

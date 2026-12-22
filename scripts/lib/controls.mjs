@@ -72,11 +72,10 @@ export function namedElements(state) {
 const STYLE_KEYS = ['background-color', 'color', 'border-radius', 'font-size', 'font-weight', 'line-height'];
 const DEFAULTS = { 'background-color': 'rgba(0, 0, 0, 0)', 'border-radius': '0px' };
 /** Gate A's named cases: the same name on ours, its box within `tol` on every edge, the same look.
- *  An `unplaced` one (decision 0014's list: its place on 1.11.1 is not recorded) is judged by its size and look; one
- *  `outOfSight` too is no case when ours has it outside the window. */
+ *  An `unplaced` one (decision 0014's list: its place on 1.11.1 is not recorded) is judged by its size and look. */
 export function namedCases(theirs, ours, tol) {
   const mine = new Map(namedElements(ours).map((c) => [c.key, c]));
-  return namedElements(theirs).filter(({ key }) => !theirs.changed || theirs.changed.includes(key)).filter(({ key, e }) => !(e.outOfSight && !mine.has(key))).map(({ key, e }) => {
+  return namedElements(theirs).filter(({ key }) => !theirs.changed || theirs.changed.includes(key)).map(({ key, e }) => {
     const m = mine.get(key);
     if (!m) return { key, pass: false, why: 'missing' };
     const d = e.box.map((v, i) => Math.round((m.e.box[i] - v) * 10) / 10);
