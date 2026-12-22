@@ -128,7 +128,7 @@
    Counted from inside the transcript's own 76 and 52 (padding): 72 from its top, 12 from its bottom. */
 .turn.has-actions:is(:hover, :focus-visible, :has(:focus-visible), [data-reached], [data-menu]) > .msg-actions { position: sticky; top: -4px; bottom: -40px; }
 .msg-action { position: relative; flex: none; width: 24px; height: 24px; border-radius: 7px; color: var(--ink-66); }
-.msg-action:is(:hover, :focus-visible) { color: var(--ink-90); }
+/* Under the pointer only its ground changes, 18 to 27; the icon keeps its ink (1.11.1: 168 at rest, 171 on the lit ground). */
 .msg-action:hover:not([aria-expanded]) { background: var(--wash-04); }
 /* The icons, our own: a mask in the button's ink, so a row holds no drawing of its own. */
 .msg-action::before { content: ''; position: absolute; inset: 0; background: currentColor; -webkit-mask: var(--icon) center / 24px 24px no-repeat; mask: var(--icon) center / 24px 24px no-repeat; forced-color-adjust: none; }

@@ -153,8 +153,9 @@ function toEnd(el: HTMLElement) {
  *  `about`: what else its message is about (the picture open in the viewer): about another, it is another message. */
 // `sendWithCmd` (Settings > General, Send with ⌘↵): Enter adds a line and Command+Enter sends.
 // `spellCheck` false (Check spelling while typing off): Prompt is not spell checked.
+// `waits`: why it sends nothing now (`disabled`), said when Enter is pressed and gone when that is over.
 // `wordsOnly` (the picture viewer's box): it sends words alone, so it takes no picture or file.
-export function Composer({placeholder, onSend, disabled, wordsOnly, start, restored, beside, about, onBox, onDraft, onHolds, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; wordsOnly?: boolean; start?: ComposerStart; restored?: ComposerDraft; beside?: (why: string) => string; about?: string; onBox?: (box: Box | null) => void; onDraft?: (draft: ComposerStart | null) => void; onHolds?: (held: Draft) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
+export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start, restored, beside, about, onBox, onDraft, onHolds, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; waits?: string; wordsOnly?: boolean; start?: ComposerStart; restored?: ComposerDraft; beside?: (why: string) => string; about?: string; onBox?: (box: Box | null) => void; onDraft?: (draft: ComposerStart | null) => void; onHolds?: (held: Draft) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
   const box = useRef<HTMLDivElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState(!!start?.draft)
@@ -672,9 +673,9 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, resto
     put: (held, line) => {
       if (!putBack(held, ++sends.current, line)) return false
       // As a kept draft read back does: Enter sends what came back. Only with nothing done on the page since the bot was
-      // opened: the answer can come long after, and a person may be in Find, on a message, or reading by keyboard. Not on
+      // opened: the answer can come long after, and a person may be in Find, on a message, reading by keyboard, or in another window. Not on
       // a phone, where the focus brings the keyboard up.
-      if (!busy.current && document.activeElement === document.body && !window.matchMedia('(pointer: coarse)').matches) toEnd(box.current!)
+      if (!busy.current && document.hasFocus() && document.activeElement === document.body && !window.matchMedia('(pointer: coarse)').matches) toEnd(box.current!)
       return true
     },
     take: (which) => {
@@ -701,6 +702,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, resto
   const submit = async () => {
     stopVoice('abort')
     const el = box.current
+    if (disabled && waits && el && (read(el) || pictures.length || files.length)) setNote(waits)
     if (!el || !onSend || disabled) return
     if (reading.current) return setSendAfterReads(true)
     const text = read(el)
@@ -726,6 +728,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, resto
     // why (if it is not said elsewhere). Words typed meanwhile stay, after them, as pictures and files do.
     putBack({id: at.id, text, pictures: sent.pictures, files: sent.files}, n, why)
   }
+  useEffect(() => () => setNote((n) => (n === waits ? null : n)), [waits])
   useEffect(() => {
     if (!sendAfterReads || reads) return
     setSendAfterReads(false)
@@ -882,7 +885,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, resto
             </>
           }
         >
-          <Icon solid="M8 1.3a2.3 2.3 0 0 1 2.3 2.3v3.6a2.3 2.3 0 0 1-4.6 0V3.6A2.3 2.3 0 0 1 8 1.3z" d="M3.6 6.45v.65a4.4 4.4 0 0 0 8.8 0v-.65M8 11.5v2.45M6.4 13.95h3.2" />
+          <Icon solid="M8 1.3a2.3 2.3 0 0 1 2.3 2.3v3.6a2.3 2.3 0 0 1-4.6 0V3.6A2.3 2.3 0 0 1 8 1.3z" d="M3.6 6.45v.65a4.4 4.4 0 0 0 8.8 0v-.65M8 11.5v2.55" />
         </Round>
         {/* "Send message" while there is something to send (0.79.3 traces: the label flips at 35 ms; 1.0.3 the same).
             Start voice chat (`onVoiceChat`) turns reading the bot's replies aloud on and off; `voiceChat`: on. */}

@@ -22,7 +22,7 @@ export const OpenViewer = createContext<((v: Viewing) => void) | null>(null)
 /** The account's composer settings, as Prompt gets them (Send with ⌘↵, Check spelling while typing,
  *  the bot's dictation language): the live page provides them round Shell, so the viewer's box
  *  follows them too. Outside it the box keeps the Composer's defaults. */
-export const ComposerSettings = createContext<{sendWithCmd?: boolean; spellCheck?: boolean; lang?: string}>({})
+export const ComposerSettings = createContext<{sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; waits?: string}>({})
 
 /** A picture's name as the viewer shows it: the name it was sent with, else "image". */
 const nameOf = (v: Viewing, i: number) => v.names[i] || 'image'
@@ -488,7 +488,7 @@ export function Viewer({viewing, onClose, onSend, onLeft}: {viewing: Viewing; on
       {!viewing.waiting && (
         <div className="viewer-composer">
           <div className="viewer-compose" role="group" aria-label={`Message about “${name}”`}>
-            <Composer placeholder={`Message about ${name}`} onSend={send} disabled={!send} wordsOnly about={viewing.ids[at]} beside={besideOthers} onDraft={(d) => onLeft?.(d, viewing.ids[at], name)} sendWithCmd={settings.sendWithCmd} spellCheck={settings.spellCheck} lang={settings.lang} />
+            <Composer placeholder={`Message about ${name}`} onSend={send} disabled={!send} waits={settings.waits} wordsOnly about={viewing.ids[at]} beside={besideOthers} onDraft={(d) => onLeft?.(d, viewing.ids[at], name)} sendWithCmd={settings.sendWithCmd} spellCheck={settings.spellCheck} lang={settings.lang} />
           </div>
         </div>
       )}

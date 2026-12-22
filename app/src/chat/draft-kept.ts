@@ -4,7 +4,7 @@
 // with. One place for all of the page, so what one bot's box writes late never meets another writer.
 import * as outbox from './outbox'
 import type {Draft, Lines} from './outbox'
-import {keepWords, readWords} from './drafts'
+import {keepWords, markWaiting, readWords} from './drafts'
 import {before, hashOf, noted, taken} from './sent-notes'
 import {keepWaiting, readWaiting} from './waiting-kept'
 
@@ -81,6 +81,8 @@ async function write(botId: string, lines: Lines): Promise<boolean> {
   if (!theirs && idsOf(all) !== idsOf(words)) keepId(botId, {...all, text: words.text})
   if (wrote.get(botId) === idsOf(all)) return ok
   if (!(await keepWaiting(botId, all.pictures, all.files, had(botId, all)))) return false
+  // A message of it that waits to be opened is a draft too, though its box holds nothing.
+  if (outbox.cameBack(botId)) markWaiting(botId, true)
   wrote.set(botId, idsOf(all))
   return ok
 }
@@ -98,6 +100,11 @@ export function letGo(id: string) {
 }
 /** The pictures and files of a message left the box for its own place: the store's are no longer what was written. */
 export const moving = (botId: string) => void wrote.delete(botId)
+/** A message of this bot came back unsent while its page is not open: its tile says Draft, till its box is written next. */
+export function returned(botId: string) {
+  wrote.delete(botId)
+  markWaiting(botId, true)
+}
 
 /** The reads under way: a page that opens twice in one moment (React's trial run of an effect) waits for one, the later
  *  opening's, and not first for the other's. Not if a message came back in between (`back`): it may have been read already. */
@@ -143,7 +150,12 @@ export const load = (botId: string, session: string | null, start: Draft | undef
     if (same && outbox.isMine(same.out)) outbox.box(same.out, all.line ?? same.line)
     for (const o of merged) if (outbox.isMine(o)) outbox.box(o, o.line ?? '')
     // Read as it was kept: there is nothing to write.
-    if (!went && all.id === draft.id && all.line === said) return show(any ? all : null)
+    if (!went && all.id === draft.id && all.line === said) {
+      show(any ? all : null)
+      // Nothing is there, so its tile says no more than the store has.
+      if (!any) void keepWaiting(botId, [], [], new Set())
+      return
+    }
     if (!any) now.set(botId, typed ?? outbox.EMPTY)
     const kept = write(botId, lines)
     outbox.changed(botId, all.id, kept)
