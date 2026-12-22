@@ -118,7 +118,7 @@ export async function lowWindow({ check, precondition, ev, open, base, until, wa
     await until(() => ev(() => !!document.querySelector('.voice-picker')?.contains(document.activeElement)), 5000, 'the focus in the Voice window').catch(() => {});
     const where = () => ev((s) => { const a = document.activeElement, r = a.getBoundingClientRect(), v = document.querySelector(s).getBoundingClientRect(), tabs = document.querySelector('.tabs-row').getBoundingClientRect().bottom; return { on: (a.getAttribute('aria-label') || a.textContent.trim()).slice(0, 30), window: !!document.querySelector('.voice-picker'), inWindow: !!a.closest('.voice-picker'), inPanel: !!a.closest('.details-body'), row: a.matches(s), seen: r.top >= tabs - 1 && r.bottom <= innerHeight + 1, rowGone: v.bottom <= tabs || v.top >= innerHeight }; }, voice);
     const opened = await where(), path = [];
-    for (let i = 0; i < 6 && (await where()).inWindow; i++) { await tab(true); path.push((await where()).on); }
+    for (let i = 0; i < 35 && (await where()).inWindow; i++) { await tab(true); path.push((await where()).on); }
     await wait(600);
     const stood = await where();
     check('Voice opened by Enter in a window 400 high, Shift+Tab past Speed: its row goes out of sight and it closes, and the focus stays on the control the person came to, in view', opened.inWindow && path.length > 0 && stood.on === path.at(-1) && stood.inPanel && !stood.row && stood.seen && stood.rowGone && !stood.window, { opened, path, stood });
