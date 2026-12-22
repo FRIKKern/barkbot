@@ -4,7 +4,7 @@
 //
 //   npm run interactions                       writes parity/interactions.json and pictures to .cache/interactions
 //   npm run interactions -- --pictures <dir>   the pictures there instead (never in git)
-//   npm run interactions -- --only composer    one or more scenes (or panel, greys, pictures-1.11.1), comma separated; its JSON goes beside the pictures
+//   npm run interactions -- --only composer    one or more scenes (or panel, pictures-1.11.1), comma separated; its JSON goes beside the pictures
 //   npm run interactions -- --scales 1,2       pictures at 1x too (the measuring pass is the last one; twice the time)
 //   npm run interactions -- --only pictures-1.11.1 --scales 1   only the pictures named as those of the real app 1.11.1
 //   --minutes <n>  stop after n minutes (12 by default): what is not measured by then is a failure, not a gap
@@ -19,7 +19,7 @@ import { createServer } from 'node:net';
 import { mkdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
-import { path, readJSON, readState } from './lib/data.mjs';
+import { path, readJSON } from './lib/data.mjs';
 import { controls } from './lib/controls.mjs';
 import { collect } from './oracle/collect.mjs';
 import { connect } from './oracle/cdp.mjs';
@@ -29,7 +29,7 @@ import { named } from './lib/spawn-named.mjs';
 import { assertBrowserAllowed } from './lib/no-browser.mjs';
 import { PINNED_VERSION } from './lib/pinned-version.mjs';
 import { gateVoicesScript } from './lib/gate-voices.mjs';
-import { recorded, holds, drive, liveMessages, transitionsOf, paint, near, ringOf, drawnRing, SCENE } from './lib/interactions.mjs';
+import { recorded, holds, drive, liveMessages, transitionsOf, paint, near, ringOf, drawnRing, view, SCENE } from './lib/interactions.mjs';
 import { decode } from './lib/pixels.mjs';
 import { TRACE as PANEL } from './lib/panel-curve.mjs';
 
@@ -65,7 +65,7 @@ function install() {
     const label = e.getAttribute('aria-label')?.replace(/^Message .*/, 'Prompt') || (e.getAttribute('aria-labelledby') || '').split(' ').map((i) => document.getElementById(i)?.textContent.trim()).filter(Boolean)[0];
     return (label || e.textContent.trim().replace(/\s+/g, ' ') || e.title || e.getAttribute('placeholder') || e.tagName.toLowerCase()).slice(0, 60);
   };
-  const area = (e) => (e.closest('.overlay') ? 'layer' : e.closest('.viewer, [data-viewer]') ? 'viewer' : e.closest('.rail') ? 'rail' : e.closest('aside.details') ? 'panel' : e.closest('.convo-head') ? 'topbar' : e.closest('.composer') ? 'composer' : 'transcript');
+  const area = (e) => (e.closest('.overlay, .bot-page') ? 'layer' : e.closest('.viewer, [data-viewer]') ? 'viewer' : e.closest('.rail') ? 'rail' : e.closest('aside.details') ? 'panel' : e.closest('.convo-head') ? 'topbar' : e.closest('.composer') ? 'composer' : 'transcript');
   const ia = {
     els: [], tips: [], frames: [], t0: null,
     find() {
@@ -102,7 +102,7 @@ function install() {
     tip() { const e = document.querySelector('.tip[role=tooltip], [role=tooltip], .preview'); return e ? { words: e.matches('.preview') ? 'chat preview' : e.innerText.replace(/\s+/g, ' ').trim(), box: box(e) } : null; },
     // An empty place in the same layer to rest the pointer on: no control, no message, not the scrim.
     neutral(layer) {
-      const root = layer ? (document.querySelector('.overlay [role=dialog], .overlay [role=menu], .overlay [role=listbox]') ?? document.querySelector('[role=dialog]')) : document.querySelector('.app');
+      const root = layer ? (document.querySelector('.bot-page, .overlay [role=dialog], .overlay [role=menu], .overlay [role=listbox]') ?? document.querySelector('[role=dialog]')) : document.querySelector('.app');
       const r = root.getBoundingClientRect();
       const free = (x, y) => { const h = document.elementFromPoint(x, y); return h && root.contains(h) && !h.closest(CONTROL) && !h.closest('.turn, .scrim, [role=separator], [tabindex="0"]:not([role=dialog]):not([role=menu]):not([role=listbox]):not([role=log])') && !h.closest('label'); };
       const xs = [], ys = [];
@@ -189,7 +189,7 @@ const load = async (url, ready = () => document.readyState === 'complete' && !!d
 // same screen, and `skip` (a control another scene measures).
 const at = (sel, word, nth = 0) => ev((s, w, n) => { const e = [...document.querySelectorAll(s)].filter((x) => !w || x.textContent.trim().startsWith(w) || x.getAttribute('aria-label')?.startsWith(w))[n]; if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, sel, word ?? null, nth);
 const go = async (sel, word, nth) => { const p = await at(sel, word, nth); if (!p) throw new Error(`nothing to press: ${sel} ${word ?? ''}`); await click(...p); await wait(300); };
-const LAYER = '.overlay [role=dialog], .overlay [role=menu], .overlay [role=listbox]';
+const LAYER = '.bot-page, .overlay [role=dialog], .overlay [role=menu], .overlay [role=listbox]';
 const MAIN = `/gate/${SCENE}`; // oracle-turn-1040, with the chat preview's line in it
 const settings = (tab) => async () => { await go('button[aria-label^="Open account menu"]'); await go('.overlay [role=menuitem]', 'Settings'); if (tab) await go('.overlay .set-tab', tab); };
 // The open dialog, wheeled to its end.
@@ -210,8 +210,9 @@ const SCENES = [
   { id: 'message', url: MAIN, way: () => liveMessages({ ev, wait }), areas: ['transcript'], names: /^(?!(own|bot) bubble)/, prefix: 'message', picture: 'message' },
   { id: 'composer-menu', url: MAIN, way: () => go('button[aria-label="Composer actions"]'), areas: ['layer'], fixture: 'oracle-composer-menu', layer: LAYER, menu: true },
   { id: 'account-menu', url: MAIN, way: () => go('button[aria-label^="Open account menu"]'), areas: ['layer'], fixture: 'oracle-account-menu', layer: LAYER, menu: true },
-  { id: 'language', url: MAIN, way: () => go('button[aria-label="Language"]'), areas: ['layer'], fixture: 'oracle-language-picker', layer: LAYER, menu: true },
   { id: 'voice', url: MAIN, way: () => go('button[data-picker="voice-picker"]'), areas: ['layer'], fixture: 'oracle-voice-picker', layer: LAYER },
+  { id: 'language', url: MAIN, way: async () => { await go('button[data-picker="voice-picker"]'); await go('.voice-dialog [role=combobox]'); }, areas: ['layer'], fixture: 'oracle-language-picker', layer: LAYER, menu: true, names: /^(?!Speed|Play|Voice)/, after: 'voice' },
+  { id: 'bot-page', url: MAIN, way: () => go('.bot-gear'), areas: ['layer'], layer: LAYER, picture: 'bot-page' },
   { id: 'new-bot', url: MAIN, way: () => go('button[aria-label="New Bot"]'), areas: ['layer'], fixture: 'oracle-new-bot-dialog', layer: LAYER },
   { id: 'connect-apps', url: MAIN, way: () => go('button[aria-label="Connect apps"]'), areas: ['layer'], fixture: 'oracle-connect-apps', layer: LAYER },
   { id: 'connect-apps-more', url: MAIN, way: async () => { await go('button[aria-label="Connect apps"]'); await down(); }, areas: ['layer'], layer: LAYER, after: 'connect-apps' },
@@ -225,7 +226,7 @@ const SCENES = [
 ].filter((s) => !ONLY || ONLY.includes(s.id));
 
 const enter = async (s) => { await load(s.url); if (s.way) await s.way(); };
-const result = { controls: [], opens: [], placeholders: [], scenes: [] };
+const result = { controls: [], opens: [], scenes: [] };
 const rows = recorded();
 const NEWEST = 'fixtures/oracle-1.11.1/interactions.json', FEEL = readJSON('fixtures', 'oracle-1.11.1', 'interactions.json');
 // What 1.11.1 did wherever it was tried, taken as its rule for a control nobody tried it on: said on the row.
@@ -249,7 +250,7 @@ function restVerdict(state, fixture, c) {
 const measured = new Map(); // scene -> the names met there
 async function scene(s) {
   await enter(s);
-  const fixture = s.fixture ? readState(`${s.fixture}.json`) : null;
+  const fixture = s.fixture ? view(`${s.fixture}.json`) : null;
   if (s.picture) await shoot(`${s.picture}.rest.window`);
   // The pointer in the window first: some controls (Suggested's Hide) show only then.
   await mouse('mouseMoved', ...((await ev((l) => window.__ia.neutral(l), !!s.layer)) ?? [W / 2, 4])); await wait(150);
@@ -382,7 +383,7 @@ async function scene(s) {
 // ---- what opens -----------------------------------------------------------------------------------------------
 const KEYS = Object.fromEntries(readJSON('traces', '2026-11-09-keys.json').observations.map((o) => [o.overlay, o]));
 const OPENS = [
-  { id: 'composer-menu', name: 'Composer menu', keys: 'Composer menu' }, { id: 'account-menu', name: 'Account menu' }, { id: 'language', name: 'Language picker' }, { id: 'voice', name: 'Voice picker' },
+  { id: 'composer-menu', name: 'Composer menu', keys: 'Composer menu' }, { id: 'account-menu', name: 'Account menu' }, { id: 'voice', name: 'Voice picker' }, { id: 'language', name: 'Language list', sel: '.voice-dialog [role=listbox]' }, { id: 'bot-page', name: "The bot's own page", sel: '.bot-page' },
   { id: 'new-bot', name: 'New Bot dialog', keys: 'New Bot' }, { id: 'connect-apps', name: 'Connect apps', keys: 'Connect apps' }, { id: 'avatar', name: 'Avatar editor' }, { id: 'settings', name: 'Settings', keys: 'Settings (account menu > Settings)' }, { id: 'viewer', name: 'Picture viewer' },
 ];
 const outside = () => ev((s) => { const b = document.querySelector(s)?.getBoundingClientRect(); return [[960, 40], [8, 8], [1032, 8], [8, 752], [1032, 752]].find(([x, y]) => b && (x < b.left || x > b.right || y < b.top || y > b.bottom)) ?? null; }, '.overlay [role=dialog], .overlay [role=menu], .overlay [role=listbox], .viewer [role=dialog], .viewer');
@@ -390,11 +391,11 @@ const closes = async (sel, type, act) => { await ev((q, t) => window.__ia.watch(
 async function opens(o) {
   const s = SCENES.find((x) => x.id === o.id);
   if (!s) return;
-  const sel = o.id === 'viewer' ? '.viewer' : LAYER;
+  const sel = o.sel ?? (o.id === 'viewer' ? '.viewer' : LAYER);
   await load(s.url);
   const before = await ev(() => { window.__ia.settle = 0; return window.__ia.page(); });
   // The last press of the way in is the one that opens it: watch from there.
-  if (s.last) { await go('button[aria-label^="Open account menu"]'); await ev(() => window.__ia.watch('.overlay [role=dialog]', 'click')); const p = await at(s.last, 'Settings'); await click(...p); } else { await ev((q) => window.__ia.watch(q, 'click'), sel); await s.way(); }
+  if (o.id === 'language') { await go('button[data-picker="voice-picker"]'); await ev((q) => window.__ia.watch(q, 'click'), sel); await go('.voice-dialog [role=combobox]'); } else if (s.last) { await go('button[aria-label^="Open account menu"]'); await ev(() => window.__ia.watch('.overlay [role=dialog]', 'click')); const p = await at(s.last, 'Settings'); await click(...p); } else { await ev((q) => window.__ia.watch(q, 'click'), sel); await s.way(); }
   await wait(650);
   const w = await ev(() => window.__ia.watched());
   const first = w.frames.find(([, v]) => v);
@@ -435,49 +436,12 @@ async function panel() {
   }
 }
 
-// ---- grey stand-ins where a bot's picture belongs -------------------------------------------------------------
-const GREY = [
-  { id: 'rail-main', where: 'rail, the Main Bot', sel: '.rail-main .face-main', when: 'never: the tile always draws the pixel dog (MainMark). Everywhere else the same bot goes by its shape and colour, so with none it is a dog here and a grey square there', code: 'app/src/components/Rail.tsx (.face-main)' },
-  { id: 'rail-tile', where: 'rail, every other bot', sel: '.rail-list .face, .rail-list .face-looks', when: 'the bot has no colour (grey fill) and no shape (the plain tilted square)', code: 'app/src/components/Rail.tsx -> parts.tsx Face' },
-  { id: 'name-pill', where: 'name pill', sel: '.bot-pill .face-picture', when: 'the bot has no colour, and no shape', code: 'app/src/components/Shell.tsx -> parts.tsx FacePicture' },
-  { id: 'panel-avatar', where: 'panel, the avatar', sel: '.who-face .face, .who-face .face-looks', when: 'the bot has no colour, and no shape', code: 'app/src/components/Details.tsx -> parts.tsx Face' },
-  { id: 'panel-computer', where: "panel, the Bot's computer card", sel: '.computer .face', when: 'always (Face is given no shape and no colour), unless the computer is Unreachable: then a glyph', code: 'app/src/components/Details.tsx (.thumb)' },
-  { id: 'chat-preview', where: 'chat preview', sel: '.preview .preview-face, .preview .face-looks, .preview .face', hover: '.rail-list .rail-tile', when: 'the bot has neither shape nor colour: a small grey square, not the face its tile draws. The Main Bot has it whenever its record holds no looks', code: 'app/src/components/tips.tsx Preview' },
-  { id: 'working-line', where: 'working line', sel: '.working .work-tilt', url: '/gate-b/2026-11-10-say-hi', when: 'always: the mark is a grey tilted square, never given the bot', code: 'app/src/components/Transcript.tsx (.work-tilt), styles/transcript.css' },
-  { id: 'settings-bots', where: 'Settings > General, bots in the rail', sel: null, when: 'the bot has no colour, and no shape', code: 'app/src/components/overlays/RailBots.tsx -> parts.tsx Face', note: 'read in the code only: the rows are drawn for the live page, not a gate scene' },
-  { id: 'away-card', where: 'the "while you were away" card', sel: null, when: 'the bot has no colour, and no shape', code: 'app/src/components/Away.tsx -> parts.tsx Face', note: 'read in the code only: the card needs a live fleet, which no gate scene has' },
-];
-async function greys() {
-  let here = null;
-  for (const g of GREY) {
-    const out = { id: g.id, where: g.where, when: g.when, code: g.code };
-    if (!g.sel) { if (measuring) result.placeholders.push({ ...out, seen: false, note: g.note }); continue; }
-    const url = g.url ?? MAIN;
-    if (url !== here || g.way) await load(url);
-    here = g.way ? null : url;
-    if (g.way) await g.way();
-    if (g.hover) { const p = await at(g.hover); await mouse('mouseMoved', ...p); await wait(300); }
-    if (g.url) {
-      await sayHi();
-      await until(() => ev((q) => !!document.querySelector(q), g.sel), 8000, 'the working line').catch(() => {});
-      await wait(500);
-    }
-    const seen = await ev((q) => {
-      const probe = document.createElement('i'); probe.style.color = 'var(--face)'; document.body.append(probe); const grey = getComputedStyle(probe).color; probe.remove();
-      return [...document.querySelectorAll(q)].filter((e) => e.checkVisibility()).map((e) => { const r = e.getBoundingClientRect(), cs = getComputedStyle(e.querySelector?.('rect, path') ?? e); const fill = e.matches('svg') ? cs.fill : cs.backgroundColor; return { box: [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10), fill, grey: fill === grey }; });
-    }, g.sel);
-    if (seen.length) await shoot(`grey-${g.id}`, crop(seen[0].box));
-    if (measuring) result.placeholders.push({ ...out, seen: seen.length > 0, drawn: seen, ...(seen.length ? {} : { note: 'not on screen in its scene' }) });
-    if (g.hover) { await mouse('mouseMoved', 1032, 752); await wait(100); }
-  }
-}
-
 // ---- the same moments as the pictures of 1.11.1 ---------------------------------------------------------------
 // Same window (1042x760), same names, so two folders lie side by side: h-* the pointer resting on a control (ours at
 // its own middle; a point where ours has none), t-* the keyboard's stops. A stop ours has not is a picture of rest.
 const POINTS = {
   rest: null, oracle: '.rail-list .rail-tile', newbot: 'button[aria-label="New Bot"]', apps: 'button[aria-label="Connect apps"]', acct: 'button[aria-label^="Open account menu"]', railedge: [87, 300],
-  pill: '.bot-pill', share: '.share', gear: [752, 30], close: 'aside.details .close', avatar: '.who-face', name: '.who-name', acttab: ['aside.details [role=tab]', 'Activity'], libtab: ['aside.details [role=tab]', 'Library'],
+  pill: '.bot-pill', share: '.share', gear: '.bot-gear', close: 'aside.details button[aria-label="Close"]', avatar: '.who-face', name: '.who-name', acttab: ['aside.details [role=tab]', 'Activity'], libtab: ['aside.details [role=tab]', 'Library'],
   hide: '.section-hide', routine: ['aside.details .row', 'Create a routine'], computer: '.computer', voicerow: 'button[data-picker="voice-picker"]', plus: 'button[aria-label="Composer actions"]', prompt: '.composer [role=textbox]', mic: 'button[aria-label="Start voice input"]', voice: 'button[aria-label="Start voice chat"]',
   pic1: ['.transcript button[aria-label^="Open image"]'], pic3: ['.transcript button[aria-label^="Open the remaining"]'], card: [345, 550], lastbot: [246, 628], bottom: [400, 672], paneledge: [723, 300],
 };
@@ -550,7 +514,6 @@ for (const [n, k] of SCALES.entries()) {
   for (const s of SCENES) await scene(s).catch((e) => { result.missed.push(`scene ${s.id} (${k}x): ${e.message.split('\n')[0]}`); console.error(`  ${k}x ${s.id}: ${e.message}`); });
   for (const o of OPENS) await opens(o).catch((e) => { result.missed.push(`opening ${o.id} (${k}x): ${e.message.split('\n')[0]}`); });
   if (!ONLY || ONLY.includes('panel')) await panel();
-  if (!ONLY || ONLY.includes('greys')) await greys().catch((e) => { result.missed.push(`grey stand-ins (${k}x): ${e.message.split('\n')[0]}`); });
   page.close(); await stopChrome(chrome); chrome = undefined;
 }
 
@@ -564,9 +527,9 @@ for (const r of table ?? []) if (r.verdict === 'differs') console.log(`  differs
 if (SCENES.length && !result.controls.length) { console.error('Interactions: no control was measured: nothing to map is a failure'); process.exit(1); }
 {
   const line = (list) => list.map((x) => `  ${JSON.stringify(x)}`).join(',\n'); // one row a line, so a diff names the control
-  const { controls: c, opens: o, placeholders: p, missed } = result;
+  const { controls: c, opens: o, missed } = result;
   const file = ONLY ? join(PICS, 'part.json') : path('parity', 'interactions.json');
-  writeFileSync(file, `{\n "what": "Every control in every state on ours, beside what is recorded of the oracle (scripts/interactions.mjs). Numbers and UI labels only. Changes are [before, after]; frames are [ms from the event, changes].",\n "viewport": [${W}, ${H}, ${scale}],\n "totals": ${JSON.stringify(totals)},\n "missed": ${JSON.stringify(missed)},\n "absent": ${JSON.stringify(result.absent)},\n "atRestOnTheOracleOnly": ${JSON.stringify(FEEL.atRestOnly)},\n "recorded": [\n${line(table ?? [])}\n ],\n "opens": [\n${line(o)}\n ],\n "greyStandIns": [\n${line(p)}\n ],\n "controls": [\n${line(c)}\n ]\n}\n`);
+  writeFileSync(file, `{\n "what": "Every control in every state on ours, beside what is recorded of the oracle (scripts/interactions.mjs). Numbers and UI labels only. Changes are [before, after]; frames are [ms from the event, changes].",\n "viewport": [${W}, ${H}, ${scale}],\n "totals": ${JSON.stringify(totals)},\n "missed": ${JSON.stringify(missed)},\n "absent": ${JSON.stringify(result.absent)},\n "recorded": [\n${line(table ?? [])}\n ],\n "opens": [\n${line(o)}\n ],\n "controls": [\n${line(c)}\n ]\n}\n`);
   console.log(`wrote ${file}`);
 }
 process.exit(0);

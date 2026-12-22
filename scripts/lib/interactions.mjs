@@ -23,41 +23,28 @@ import { readdirSync } from 'node:fs';
 import { path, readJSON, readState } from './data.mjs';
 import { controls } from './controls.mjs';
 import { collect } from '../oracle/collect.mjs';
+import { built, judged, onto } from './versions.mjs';
 import { brightest, count, decode, differ, ground, line } from './pixels.mjs';
 
 export const REST = 'oracle-turn-1040';
 // Ours: the same scene, with the line the second tile's chat preview reads in its capture (gate/scenes.ts).
 export const SCENE = 'oracle-hover-bot-tile-2';
 export const KNOWN = {
-  'icon Start voice chat': 'both the wave and the send arrow are drawn, one over the other: .swap has no style',
-  'ground Share': 'no hover look',
-  'ground Voice': '40 under the pointer, 43 there',
-  'lights Hide': 'no hover look',
-  'lights Picture tile': 'no hover look, and no buttons of its own',
-  'lights Panel edge': 'no line at rest, and a wider, brighter one under the pointer',
-  'ground Close': 'no hover look',
-  'ground View conversation details': 'no hover look',
-  'tip Share': 'a tooltip there is not on the oracle',
-  'tip after New Bot': 'at once',
-  'tip after Connect apps': 'at once',
-  'ink Create a routine': 'the clock does not light up',
-  'upright Bot tile': 'the face stays tilted',
-  'upright Edit Bot avatar': 'the face stays tilted',
-  'widens View conversation details': 'the pill keeps its width',
-  'actions bot message': 'Copy and Quote as words under the bubble',
-  'actions own message': 'Copy as a word under the bubble',
-  'ring Bot tile': 'a pale browser ring, not the blue one',
-  'ring New Bot': 'a pale browser ring, not the blue one',
-  'ring Connect apps': 'a pale browser ring, not the blue one',
-  'ring Open account menu': 'a pale browser ring, not the blue one',
-  'ring View conversation details': 'a pale browser ring, not the blue one',
-  'ring Share': 'a pale browser ring, not the blue one',
-  'fade Cancel': 'changes at once',
-  'fade Create': 'changes at once',
-  'fade Composer icon': 'changes at once',
+  'tip after New Bot': 'at once (#1188)',
+  'tip after Connect apps': 'at once (#1188)',
+  'widens View conversation details': 'the pill keeps its width (#1210)',
+  'react bot message': 'left out on purpose: there is nowhere to save a reaction yet (N2)',
+  'ring Bot tile': 'a pale browser ring, not the blue one (#1187)',
+  'ring New Bot': 'a pale browser ring, not the blue one (#1187)',
+  'ring Connect apps': 'a pale browser ring, not the blue one (#1187)',
+  'ring Open account menu': 'a pale browser ring, not the blue one (#1187)',
+  'ring View conversation details': 'a pale browser ring, not the blue one (#1187)',
+  'ring Share': 'a pale browser ring, not the blue one (#1187)',
 };
 const SHOWN = '[role=tooltip], .preview';
 const LIGHTS = { Hide: 'aside.details .section-hide', 'Picture tile': '.transcript button[aria-label^="Open image"]', 'Panel edge': 'aside.details .details-edge' };
+// A 1.3.0 state with what 1.11.1 draws otherwise laid over it, as Gate A reads it (decision 0014).
+export const view = (file) => onto(judged(readState(file)), built());
 const feel = () => readJSON('fixtures', 'oracle-1.11.1', 'interactions.json');
 
 const PAINT = ['background-color', 'background-image', 'color', 'opacity', 'border-top-width', 'border-top-color', 'border-radius', 'box-shadow'];
@@ -139,13 +126,14 @@ export const sameFades = (real, ours) => real.length > 0 && real.every((r) => ou
 /** Every interaction with a recorded value: { id, kind, control, nth, file, real }. */
 export function recorded() {
   const now = feel(), newest = 'fixtures/oracle-1.11.1/interactions.json';
-  const rest = readState(`${REST}.json`);
+  const rest = view(`${REST}.json`);
   const rows = [];
   const files = readdirSync(path('fixtures', 'states')).filter((f) => /^oracle-(hover|focus)-.*\.json$/.test(f)).sort();
   let away = null;
   for (const f of files) {
-    const s = readState(f);
+    const s = view(f);
     const { over: control, nth = 0 } = s.pointer;
+    if (now.movedAway.some((x) => x.control === control)) continue; // 1.11.1 has it elsewhere: its own row says so
     const file = `fixtures/states/${f}`, at = { control, nth, file };
     const real = change(rest, s, control, nth);
     if (!real) throw new Error(`${f}: no control "${control}" #${nth} in it and in ${REST}`);
@@ -156,7 +144,7 @@ export function recorded() {
     else rows.push({ id: `hover ${control}`, kind: 'hover', ...at, real });
     rows.push({ id: `tip ${control}`, kind: 'tip', ...at, real: tip(s, control, nth) });
     // The buttons that are an icon and nothing else (a tile and the computer card hold art, a row has words).
-    const drawn = icons(rest, control, nth), only = find(rest, control, nth);
+    const drawn = icons(readState(`${REST}.json`), control, nth), only = find(rest, control, nth);
     if (drawn.length && only.box[2] <= 36 && only.tag === 'button') rows.push({ id: `icon ${control}`, kind: 'icon', ...at, file: `fixtures/states/${REST}.json`, real: drawn });
   }
   rows.push({ id: 'focus Prompt', kind: 'composer', control: 'Prompt', nth: 0, file: `fixtures/states/${REST}.json`, real: { away: away?.colour ?? null, focused: composerBorder(rest) } });
@@ -170,7 +158,14 @@ export function recorded() {
   more('press', now.pressChangesNothing, () => 'nothing changes');
   more('opens', now.opensWithNoMotion, () => 'no motion');
   if (now.pillWidensWhenPanelClosed) more('widens', [{ control: 'View conversation details' }], () => true);
-  more('actions', now.messageActions.map((m) => ({ control: m.message === 'user' ? 'own message' : 'bot message', ...m })), ({ message, side, centres, size }) => ({ message, side, centres, size }));
+  more('actions', now.messageActions.map((m) => ({ control: m.message === 'user' ? 'own message' : 'bot message', ...m })), ({ message, side, centres, size, names }) => {
+    // React is left out on purpose and has a row of its own, so the others are still held: in order, from the bubble out.
+    const here = names.filter((n) => n !== 'react').length, near = side === 'right' ? centres.slice(0, here) : centres.slice(-here);
+    return { message, side, centres: near, size, lit: now.messageAction, within: now.tolerance.colour };
+  });
+  more('react', [{ control: 'bot message' }], () => true);
+  more('menu', [{ control: 'More on a message' }], () => now.messageMenu);
+  more('gone', now.movedAway, () => 'not in the panel');
 
   const anims = (trace) => readJSON('traces', `${trace}.json`).animations.map((a) => ({ ...a, property: a.name, ms: a.durationMs ?? a.timing?.duration, easing: a.easing ?? a.timing?.easing }));
   const create = '2026-11-08-create-oracle', typed = '2026-11-10-say-hi';
@@ -212,7 +207,9 @@ const HOLDS = {
   'tip after': (real, ours) => typeof ours === 'number' && ours >= real.ms - real.within && ours <= real.ms + real.within + 220,
   // Solid (a see-through ring is none), drawn all the way round, and the keyboard's own: none before it came.
   ring: (real, ours) => !!ours && !ours.before && close(real.colour, ours.colour, real.within) && (ours.colour[3] ?? 1) === 1 && Math.abs(ours.width - real.width) <= 0.5 && ours.drawn >= 1,
-  actions: (real, ours) => !!ours && ours.away === 0 && ours.centres.length === real.centres.length && ours.below.every((v) => Math.abs(v) <= 2) && real.centres.every((c, i) => Math.abs(c - ours.centres[i]) <= 2) && ours.sizes.every((v) => Math.abs(v - real.size) <= 1),
+  actions: (real, ours) => !!ours && ours.away === 0 && ours.centres.length === real.centres.length && ours.below.every((v) => Math.abs(v) <= 2) && real.centres.every((c, i) => Math.abs(c - ours.centres[i]) <= 2) && ours.sizes.every((v) => Math.abs(v - real.size) <= 1)
+    && ours.lit.length === real.centres.length && ours.lit.every((l) => pair([real.lit.rest, real.lit.hover], l, real.within)),
+  menu: (real, ours) => !!ours && JSON.stringify(ours.items) === JSON.stringify(real.items) && Math.abs(ours.width - real.width) <= 1 && ours.under === true,
 };
 /** Whether a row holds, given what ours showed. The rest (press, opens, upright, widens) say one word each. */
 export const holds = (row, ours) => (HOLDS[row.kind] ? HOLDS[row.kind](row.real, ours) : ours !== undefined && ours !== null && ours === row.real);
@@ -300,6 +297,7 @@ export async function drive(rows, { page, ev, wait }) {
   await away();
   const rest = await read();
   for (const r of rows) if (r.kind === 'icon') ours.set(r.id, icons(rest, r.control, r.nth));
+  for (const r of rows) if (r.kind === 'gone') ours.set(r.id, find(rest, r.control) ? 'in the panel' : 'not in the panel');
   // One rest under the pointer for each control: all its rows are read in it, the press last.
   const POINTER = ['hover', 'ink', 'tip', 'ground', 'tip after', 'upright', 'press'];
   const pointed = new Map();
@@ -492,13 +490,35 @@ export async function drive(rows, { page, ev, wait }) {
         const box = b.getBoundingClientRect(), alpha = (x) => (x ? Number(getComputedStyle(x).opacity) * alpha(x.parentElement) : 1);
         const on = [...(b.closest('.turn') ?? b.parentElement).querySelectorAll('button')].filter((x) => !b.contains(x) && x.checkVisibility({ visibilityProperty: true })).map((x) => [x.getBoundingClientRect(), alpha(x)]).filter(([, a]) => a > 0.02);
         const full = on.filter(([, a]) => a >= 0.9).map(([x]) => x);
-        return { at: [box.x + box.width / 2, box.y + box.height / 2], any: on.length, centres: full.map((x) => Math.round(x.x + x.width / 2 - box[side])), below: full.map((x) => Math.round(x.y + x.height / 2 - box.y - box.height / 2)), sizes: full.flatMap((x) => [Math.round(x.width), Math.round(x.height)]) };
+        return { at: [box.x + box.width / 2, box.y + box.height / 2], any: on.length, places: full.map((x) => [x.x + x.width / 2, x.y + x.height / 2]), centres: full.map((x) => Math.round(x.x + x.width / 2 - box[side])), below: full.map((x) => Math.round(x.y + x.height / 2 - box.y - box.height / 2)), sizes: full.flatMap((x) => [Math.round(x.width), Math.round(x.height)]) };
       }, [r.real.message, r.real.side]);
       const before = await shown();
       if (!before) continue;
       await mouse('mouseMoved', ...before.at); await wait(200); await settled();
-      const { centres, below, sizes } = await shown();
-      ours.set(r.id, { away: before.any, centres, below, sizes });
+      const { centres, below, sizes, places } = await shown();
+      // Each action as the pointer comes from the bubble onto it: its ground just before, and lit.
+      const lit = [];
+      for (const [x, y] of places) {
+        await mouse('mouseMoved', ...before.at); await settled();
+        const was = ground(await shot([x - 11, y - 11, 22, 22]));
+        await mouse('mouseMoved', x, y); await wait(200); await settled();
+        lit.push([was, ground(await shot([x - 11, y - 11, 22, 22]))]);
+      }
+      ours.set(r.id, { away: before.any, centres, below, sizes, lit });
+      if (r.real.message === 'assistant') for (const x of rows.filter((q) => q.kind === 'react')) ours.set(x.id, centres.length === r.real.centres.length + 1);
+      for (const m of rows.filter((q) => q.kind === 'menu' && !ours.has(q.id))) {
+        const last = places[r.real.side === 'right' ? places.length - 1 : 0];
+        if (!last) break;
+        await click(...last); await settled();
+        ours.set(m.id, await ev(([x, y]) => {
+          const menu = document.querySelector('[role=menu]');
+          if (!menu) return null;
+          const b = menu.getBoundingClientRect();
+          return { items: [...menu.querySelectorAll('[role=menuitem]')].map((e) => e.textContent.trim()), width: Math.round(b.width), under: b.top > y && b.left <= x && b.right >= x };
+        }, last));
+        await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+        await settled(); await ev(() => document.activeElement?.blur());
+      }
       await away();
     }
   }
@@ -518,6 +538,8 @@ export async function interactions({ check, precondition, ev, open, base, wait, 
     const ours = await drive(rows, { page, ev, wait });
     const red = judge(rows, ours);
     const gaps = Object.keys(KNOWN).length;
+    // The list, with both sides, in every log: a gap is read, not taken on trust.
+    for (const r of rows) if (Object.hasOwn(KNOWN, r.id)) console.log(`  · gap ${r.id}: ${KNOWN[r.id]}; oracle ${JSON.stringify(r.real)}, ours ${JSON.stringify(ours.get(r.id) ?? null)}`);
     // Each red line carries both sides, so the log says what to change.
     const sides = Object.fromEntries(rows.filter((r) => red.some((x) => x.startsWith(`${r.id}:`))).map((r) => [r.id, { oracle: r.real, ours: ours.get(r.id) ?? null }]));
     check(`Under the pointer, held down, by keyboard and as it opens, every control with a recording is as the oracle's (${rows.length} recorded, ${gaps} listed as gaps); a listed gap that matches again is taken off the list`, red.length === 0, { red, sides });

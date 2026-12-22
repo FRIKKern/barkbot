@@ -88,6 +88,23 @@ test('a row that was never read is red, also when it is listed as a gap', () => 
   assert.deepEqual(judge([row('ring Share')], new Map([['ring Share', null]]), { 'ring Share': '' }), []); // read, and there is none
 });
 
+test('Voice is one row: the panel has no Language row to read, and one that came back is red', async () => {
+  assert.equal(row('hover Language'), undefined);
+  assert.equal(row('tip Language'), undefined);
+  const box = [908, 515, 99, 24];
+  assert.equal(holds(row('gone Language'), await said('gone Language', { box, elements: () => [{ ...button('Language', box), tag: 'button' }] })), false);
+  assert.equal(holds(row('gone Language'), await said('gone Language', { box, elements: () => [] })), true);
+});
+
+test('react is left out on purpose and listed alone: reply and more are still held, in place and lit', () => {
+  const acts = row('actions bot message'), lit = [[[18, 18, 18], [27, 27, 27]], [[18, 18, 18], [27, 27, 27]]], ours = { away: 0, centres: [18, 44], below: [0, 0], sizes: [24, 24, 24, 24], lit };
+  assert.equal(Object.hasOwn(KNOWN, 'actions bot message'), false);
+  assert.equal(holds(acts, ours), true);
+  assert.equal(holds(acts, { ...ours, centres: [18, 50] }), false);
+  assert.equal(holds(acts, { ...ours, lit: [lit[0], [lit[0][0], lit[0][0]]] }), false);
+  assert.match(judge([row('react bot message')], new Map([['react bot message', true]])).join(), /take it off the list/);
+});
+
 test('1: voice chat is 219 and voice input 48 under the pointer: the commonest colour inside, not one in a shadow', () => {
   assert.equal(holds(row('ground Start voice chat'), { rest: [245, 245, 245], hover: [219, 219, 219] }), true);
   assert.equal(holds(row('ground Start voice chat'), { rest: [245, 245, 245], hover: [213, 213, 213] }), false);
@@ -138,8 +155,8 @@ test('5: a scale while Close is held down is a change, by its box and by its pic
 });
 
 test('6: a message\'s actions that are always on screen are a difference, right place or not', async () => {
-  const box = [380, 78, 328, 36], right = { at: [544, 96], centres: [-44, -18], below: [0, 0], sizes: [24, 24, 24, 24] };
-  const actions = (away) => ({ box, elements: () => [], answers: { centres: (over) => (over || away ? { ...right, any: 2 } : { at: right.at, any: 0, centres: [], below: [], sizes: [] }), 'b.x + b.width / 2, b.y + b.height / 2]': () => right.at } });
+  const box = [380, 78, 328, 36], right = { at: [544, 96], centres: [-44, -18], below: [0, 0], sizes: [24, 24, 24, 24], places: [[336, 96], [362, 96]] };
+  const actions = (away) => ({ box, elements: () => [], picture: (over) => () => (over ? [18, 18, 18] : [27, 27, 27]), answers: { centres: (over) => (over || away ? { ...right, any: 2 } : { at: right.at, any: 0, centres: [], below: [], sizes: [], places: [] }), 'b.x + b.width / 2, b.y + b.height / 2]': () => right.at } });
   assert.equal(holds(row('actions own message'), await said('actions own message', actions(true))), false);
   assert.equal(holds(row('actions own message'), await said('actions own message', actions(false))), true); // control
 });
