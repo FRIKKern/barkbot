@@ -15,17 +15,27 @@ export async function ringOwn({ check, precondition, ev, open, base, until, wait
     await until(() => ev(() => document.querySelectorAll('.transcript .code-copy').length === 2), 30000, 'both messages with their code').catch(() => {});
     const there = await ev(() => ({ own: document.querySelectorAll('.bubble-user a, .bubble-user .code-copy, .bubble-user pre').length, theirs: document.querySelectorAll('.bubble-assistant a, .bubble-assistant .code-copy, .bubble-assistant pre').length }));
     precondition('a message of yours and a reply each show a link, Copy and wide code', there.own === 3 && there.theirs === 3, there);
+    // Each stop with the message it is in, 'own', 'theirs' or neither, and what it is there: at most `most`, once round.
+    const walk = async (most) => {
+      const all = [];
+      await ev(() => { window.__stops = new Set(); });
+      for (let i = 0; i < most; i++) {
+        await tab(); await settled();
+        const s = await stop();
+        if (!s || s.again) break;
+        const at = await ev(() => { const e = document.activeElement; return { in: e.closest('.bubble-user') ? 'own' : e.closest('.bubble-assistant') ? 'theirs' : null, is: e.matches('a') ? 'link' : e.matches('.code-copy') ? 'copy' : e.matches('pre') ? 'code' : e.tagName }; });
+        all.push({ ...s, ...at });
+      }
+      return all;
+    };
+    // One message at a time is in Tab's way (one-message.mjs): the newest, the reply, once round the window; then yours,
+    // reached by Alt+Home as a person does.
     await ev(() => document.activeElement?.blur?.());
-    // Each stop with the message it is in, once round the window: 'own', 'theirs' or neither, and what it is there.
-    await ev(() => { window.__stops = new Set(); });
-    const all = [];
-    for (let i = 0; i < 60; i++) {
-      await tab(); await settled();
-      const s = await stop();
-      if (!s || s.again) break;
-      const at = await ev(() => { const e = document.activeElement; return { in: e.closest('.bubble-user') ? 'own' : e.closest('.bubble-assistant') ? 'theirs' : null, is: e.matches('a') ? 'link' : e.matches('.code-copy') ? 'copy' : e.matches('pre') ? 'code' : e.tagName }; });
-      all.push({ ...s, ...at });
-    }
+    const newest = await walk(60);
+    await ev(() => document.querySelector('.transcript')?.focus());
+    for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Home', code: 'Home', windowsVirtualKeyCode: 36, modifiers: 1 });
+    await settled();
+    const all = [...newest.filter((s) => s.in !== 'own'), ...(await walk(8)).filter((s) => s.in !== 'theirs')];
     const [own, theirs] = ['own', 'theirs'].map((m) => all.filter((s) => s.in === m)), whole = (l) => ['link', 'copy', 'code'].every((k) => l.filter((s) => s.is === k).length === 1) && l.length === 3;
     check('Tab through your own message: its link, Copy and wide code each draw one whole ring at 3:1 or more on both sides', whole(own) && !wrong(own, OWN).length, own);
     check('control: the reply\'s link, Copy and code keep the blue of every other control', whole(theirs) && !wrong(theirs, BLUE).length, theirs);
