@@ -2,8 +2,8 @@
 // words typed for one bot stay with that bot: shown at once, saved to it, and still there with their note when another
 // bot was open meanwhile. A save's answer speaks only for its own bot. Saves of one bot's line go in order (in-order.ts).
 import {useCallback, useEffect, useRef, useState} from 'react'
-import {describeBot} from './describe'
-import {lineRefused, type LineNote} from './describe-again'
+import {botGone, describeBot} from './describe'
+import {holds, lineRefused, type LineNote} from './describe-again'
 import {inOrder} from './in-order'
 import {renamer} from './rename-again'
 
@@ -28,6 +28,7 @@ export function lineSaver(save: (id: string, line: string) => Promise<unknown>, 
   const savers = new Map<string, ReturnType<typeof renamer>>()
   // Bots whose words now cannot be kept (too long): an older save's answer says nothing about those.
   const refused = new Set<string>()
+  const gone = new Set<string>() // let go of: a save still on its way says nothing of them either
   let flying = 0
   const of = (id: string) => {
     const has = savers.get(id)
@@ -37,13 +38,14 @@ export function lineSaver(save: (id: string, line: string) => Promise<unknown>, 
         flying++
         return inOrder(`line:${id}`, () => save(id, line)).finally(() => flying--)
       },
-      (note) => refused.has(id) || show(id, note),
+      (note) => refused.has(id) || gone.has(id) || show(id, note),
     )
     savers.set(id, made)
     return made
   }
   return {
     describe(id: string, line: string): void {
+      gone.delete(id)
       const why = lineRefused(line)
       if (why) {
         refused.add(id)
@@ -53,12 +55,19 @@ export function lineSaver(save: (id: string, line: string) => Promise<unknown>, 
       void of(id).rename(id, line)
     },
     again: (id: string): void => void of(id).again(),
+    /** Lets go of bot `id`'s words: the server has said that it was removed. */
+    forget(id: string): void {
+      gone.add(id)
+      refused.delete(id)
+      show(id, null)
+    },
     /** Whether words would be lost now: a save has not answered yet, or a line could not be sent. */
     busy: () => flying > 0 || refused.size > 0,
   }
 }
 
-export function useDescribe() {
+/** `ids`: the bots in the page's list, `readAt` when its read began. */
+export function useDescribe(ids: string[], readAt: number | null) {
   const [lines, setLines] = useState<Record<string, HeldLine>>({})
   const [notes, setNotes] = useState<Record<string, LineNote>>({})
   const saver = useRef<ReturnType<typeof lineSaver> | null>(null)
@@ -85,12 +94,26 @@ export function useDescribe() {
     const stay = (e: BeforeUnloadEvent) => {
       const field = document.querySelector<HTMLInputElement>(FIELD)
       if (field && field === document.activeElement) field.blur()
-      if (!saver.current!.busy() && !Object.keys(unsaved.current).length) return
+      if (!saver.current!.busy() && !Object.values(unsaved.current).some(holds)) return
       e.preventDefault()
       e.returnValue = ''
     }
     window.addEventListener('beforeunload', stay)
     return () => window.removeEventListener('beforeunload', stay)
   }, [])
+  // A bot with unsaved words that is not in the list has nowhere to show its note, and leaving would ask for ever. The list
+  // may be an old one or half read, so the server is asked, at each new list: the words go only if it says the bot was
+  // removed. If it could not be read they stay, and nothing is ever sent from here.
+  const missing = Object.keys(notes).filter((id) => !ids.includes(id)).join(' ')
+  useEffect(() => {
+    const letGo = (id: string) => {
+      saver.current!.forget(id)
+      setLines(({[id]: _, ...rest}) => rest)
+    }
+    for (const id of missing.split(' ').filter(Boolean)) {
+      if (!holds(unsaved.current[id])) letGo(id)
+      else void botGone({data: {id}}).then((gone) => gone && letGo(id), () => {})
+    }
+  }, [missing, readAt])
   return {lines, notes, describe, again: saver.current.again}
 }

@@ -18,6 +18,7 @@ import {focusAfterSaved, lineFor, lookSaver, lookWords, type LookChange, type Lo
 import {inOrder} from '../chat/in-order'
 import type {Voice, VoiceField} from '../chat/voice'
 import type {Bubble} from '../chat/useConversation'
+import type {StoredWord} from '../chat/stored-known'
 import type {ToolUse} from '../chat/turns'
 import {copyText, shareHtml, shareMarkdown, shareSheet, shareText} from '../chat/share'
 import {Tooltip} from './tips'
@@ -119,7 +120,7 @@ let keptWidth: number | undefined
 // (useUnread below).
 // `onSendAbout`: sends words about the picture open in the viewer (its id and name); answers why
 // not, as a send does. `onAboutLeft`: what that box held as the viewer closed. Without `onSendAbout` (gate scenes) the viewer's box is drawn only, as captured.
-export function Shell({scene: start, transcript, composer, onSendAbout, onAboutLeft, onPickBot, onRenameBot, onDescribeBot, lineNote, onSaveLook, onVoice, onCreateBot, workingBots = [], waitingBots = [], unreadBots = [], picked: pageActive, library, keepWidth}: {scene: Scene; keepWidth?: boolean; library?: {bubbles: Bubble[]; picture?: (id: string) => string | null; tools?: ToolUse[]; working?: boolean}; transcript?: ReactNode; composer?: ReactNode; onSendAbout?: (text: string, id: string, name: string, at: {id: string; here: () => boolean}) => Promise<string | null>; onAboutLeft?: (left: ComposerStart | null, id: string, name: string) => void; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onDescribeBot?: (id: string, line: string) => void; lineNote?: (id: string) => ReactNode; onSaveLook?: (id: string, field: LookField, value: string) => Promise<unknown>; onVoice?: (id: string, field: VoiceField, value: string | number, now: Voice) => void; onCreateBot?: CreateBot; workingBots?: string[]; waitingBots?: string[]; unreadBots?: string[]}) {
+export function Shell({scene: start, transcript, composer, onSendAbout, onAboutLeft, onPickBot, onRenameBot, onDescribeBot, lineNote, onSaveLook, onVoice, onCreateBot, workingBots = [], waitingBots = [], unreadBots = [], picked: pageActive, library, keepWidth}: {scene: Scene; keepWidth?: boolean; library?: {bubbles: Bubble[]; stored?: StoredWord; picture?: (id: string) => string | null; tools?: ToolUse[]; working?: boolean}; transcript?: ReactNode; composer?: ReactNode; onSendAbout?: (text: string, id: string, name: string, at: {id: string; here: () => boolean}) => Promise<string | null>; onAboutLeft?: (left: ComposerStart | null, id: string, name: string) => void; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onDescribeBot?: (id: string, line: string) => void; lineNote?: (id: string) => ReactNode; onSaveLook?: (id: string, field: LookField, value: string) => Promise<unknown>; onVoice?: (id: string, field: VoiceField, value: string | number, now: Voice) => void; onCreateBot?: CreateBot; workingBots?: string[]; waitingBots?: string[]; unreadBots?: string[]}) {
   // A pick remounts this Shell with the scene's panelOpen; the open or closed choice made on this
   // page wins over it until the page is loaded again (keptPanel, set wherever `wanted` changes).
   const [wanted, setWantedState] = useState(() => keptPanel ?? start.panelOpen)
@@ -470,7 +471,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
           if (between) return
           setNames((m) => ({...m, [active]: n}))
           onRenameBot?.(active, n)
-        }} onClose={closePanel} covered={paged} gearRef={gearRef} onGear={openBot && (() => setPaged(true))} resize={{width, set: setWidth, drag: setSizing}} bubbles={library?.bubbles} tools={library?.tools} working={library?.working} picture={library?.picture} suggestedHidden={scene.prefs?.suggestedHidden} onHide={scene.onPref && (() => scene.onPref?.('suggestedHidden', true))} />
+        }} onClose={closePanel} covered={paged} gearRef={gearRef} onGear={openBot && (() => setPaged(true))} resize={{width, set: setWidth, drag: setSizing}} bubbles={library?.bubbles} stored={library?.stored} tools={library?.tools} working={library?.working} picture={library?.picture} suggestedHidden={scene.prefs?.suggestedHidden} onHide={scene.onPref && (() => scene.onPref?.('suggestedHidden', true))} />
         {paged && openBot && <BotPage key={openBot.id} bot={openBot} onLine={onDescribeBot && ((line) => onDescribeBot(openBot.id, line))} lineNote={lineNote?.(openBot.id)} name={shown} bots={botsButton(pageBots)} said={shareNote?.text} shareRef={pageShare} onShare={(button) => share(button, {none: 'No conversation to share yet', done: 'Conversation copied', failed: 'Could not copy the conversation'})} onClose={closePage} />}
         <Overlay name={scene.overlay} scene={scene} onOpenChange={setOpened} onCreateBot={onCreateBot} look={{pick: pickLook, note: lookLine}} onChoose={(overlay, value) => {
           const key = voiceRows[overlay]

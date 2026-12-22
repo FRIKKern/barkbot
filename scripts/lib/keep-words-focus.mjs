@@ -1,12 +1,13 @@
 // Words that come back to the open box, their send having failed (Composer.tsx, Box.put): with nothing done since the bot was
 // opened the box has the focus, and Enter sends them once. Whatever a person is at meanwhile keeps the focus: Find, a dialog, a
 // message they are on, the page they scroll by keyboard, and on a phone, where the focus would bring the keyboard up.
+// Nor is it taken while the person is in another window.
 // Two bots with a conversation each, `first` and `second`, against the stand-in Barkpark; each case: a message on its way,
 // `second` picked and `first` again, then the case, then the send fails.
 import { hands } from './keep-words.mjs';
 
 export async function keepWordsFocus(rule) {
-  const { check, precondition, ev, until, wait, key, page, stub, first, second } = rule;
+  const { check, precondition, ev, until, wait, key, page, stub, first, second, windowFocus } = rule;
   const kept = [first, second].map((b) => [b.session, stub.rowsBy.get(b.session)]);
   const { state, settle, go, pick, write, letGo, onItsWay, clear, forget } = hands(rule);
   const on = () => ev(() => { const a = document.activeElement; return a?.matches('.prompt') ? 'Prompt' : a?.matches('.find-field') ? 'Find' : a?.closest('[role=dialog]') ? 'dialog' : a?.closest('.transcript') ? 'message' : a === document.body ? 'page' : a?.getAttribute('aria-label') ?? a?.tagName ?? null; });
@@ -55,6 +56,12 @@ export async function keepWordsFocus(rule) {
     check('… while a person moves through the page by keyboard, the focus on the page itself: it stays there', stays(reading, 'while reading', 'page'), reading);
     await clear();
 
+    const away = await back('in another window', () => windowFocus(false)), out = await ev(() => !document.hasFocus());
+    await windowFocus(true);
+    precondition('the window without the focus', out, { out });
+    check('… while the person is in another window: the focus is left alone', stays(away, 'in another window', 'page'), away);
+    await clear();
+
     await touch(true);
     const phone = await back('on a phone'), coarse = await ev(() => matchMedia('(pointer: coarse)').matches);
     await touch(false);
@@ -63,7 +70,7 @@ export async function keepWordsFocus(rule) {
     await clear();
   } finally {
     stub.holdSend = false; stub.heldSends.splice(0).forEach((answer) => answer());
-    await touch(false).catch(() => {});
+    await touch(false).catch(() => {}); await windowFocus(true).catch(() => {});
     await forget();
     for (const [id, r] of kept) if (r) stub.rowsBy.set(id, r); else stub.rowsBy.delete(id);
   }
