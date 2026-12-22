@@ -30,7 +30,6 @@ export const KNOWN = {
   'icon Start voice chat': 'both the wave and the send arrow are drawn, one over the other: .swap has no style',
   'ground Share': 'no hover look',
   'lights Hide': 'no hover look',
-  'lights Picture tile': 'no hover look',
   'lights Panel edge': 'a line brighter than the one there',
   'ground Close': 'no hover look',
   'ground View conversation details': 'no hover look',
@@ -42,8 +41,6 @@ export const KNOWN = {
   'upright Bot tile': 'the face stays tilted',
   'upright Edit Bot avatar': 'the face stays tilted',
   'widens View conversation details': 'the pill keeps its width',
-  'actions bot message': 'Copy and Quote as words under the bubble',
-  'actions own message': 'Copy as a word under the bubble',
   'ring Bot tile': 'a pale browser ring, not the blue one',
   'ring New Bot': 'a pale browser ring, not the blue one',
   'ring Connect apps': 'a pale browser ring, not the blue one',
@@ -416,7 +413,7 @@ export async function drive(rows, { page, ev, wait }) {
       await mouse('mouseMoved', ...at); await wait(200); await settled();
       ours.set(r.id, await ev(([role, side]) => {
         const b = [...document.querySelectorAll(`.bubble[data-role=${role}]`)].at(-1), box = b.getBoundingClientRect();
-        const on = [...(b.closest('.turn') ?? b.parentElement).querySelectorAll('button')].filter((x) => !b.contains(x) && x.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map((x) => x.getBoundingClientRect());
+        const on = [...(b.closest('.turn') ?? b.parentElement).querySelectorAll('button')].filter((x) => !b.contains(x) && x.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map((x) => x.getBoundingClientRect()).sort((p, q) => p.x - q.x); // left to right, as recorded: Tab goes the other way beside your own
         return { centres: on.map((x) => Math.round(x.x + x.width / 2 - box[side])), below: on.map((x) => Math.round(x.y + x.height / 2 - box.y - box.height / 2)), sizes: on.flatMap((x) => [Math.round(x.width), Math.round(x.height)]) };
       }, [r.real.message, r.real.side]));
     }

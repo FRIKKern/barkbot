@@ -3,7 +3,8 @@
 // The bot's: react, reply and more to the right. Your own: reply and more to the left. Cards and pictures too;
 // a picture has its own two on a pill inside it. More opens Copy and Copy request ID; Reply quotes the message
 // in Prompt; React says it is not in BarkBot yet. Everything is driven by real pointer and key events, and no
-// bubble moves by a pixel. Control: with no pointer on a message and no focus in one, no button is visible.
+// bubble moves by a pixel. Where they stand beside a plain message at 1040 is held by the recorded real app
+// (interactions.mjs); this rule holds the rest. Control: with no pointer on a message and no focus in one, no button is visible.
 // Run inside the stand-in's open conversation (behaviour.mjs, after quoteSelection), at 1042 x 760, then 390.
 import { createHash } from 'node:crypto';
 import { deflateSync } from 'node:zlib';
@@ -88,6 +89,8 @@ export async function messageActions({ check, precondition, ev, open, base, unti
     return row.length === names.length && row.every((a, i) => names[i].test(a.name) && a.o === 1 && a.hit && a.w === 24 && a.h === 24 && !a.title && !a.words.trim()
       && near(side === 'r' ? a.x - box.r : box.l - a.x, at[i]) && near(a.y, (box.t + box.b) / 2));
   };
+  // Only these are seen, from left to right, with no word or hint on them (Copy and Quote were words once).
+  const only = (list, names) => { const row = [...list].sort((a, b) => a.x - b.x); return row.length === names.length && row.every((a, i) => names[i].test(a.name) && a.o === 1 && a.hit && !a.title && !a.words.trim()); };
   const BOT = [/^Add reaction$/, /^Reply to /, /^More message actions$/], MINE = BOT.slice(1);
 
   conversation(stub, session);
@@ -109,12 +112,12 @@ export async function messageActions({ check, precondition, ev, open, base, unti
     await move(rest.bot.x, rest.bot.y);
     const bot = await seen();
     await still('bot');
-    check("pointing at the bot's message shows react, reply and more to its right, 24 square, centred 18, 44 and 70 from it and on its height, no words or hints",
-      beside(bot, rest.bot, 'r', BOT), { bot, box: rest.bot });
+    check("pointing at the bot's message shows its react, reply and more, no words or hints, and no other message's",
+      only(bot, BOT) && bot.every((q) => q.x > rest.bot.r), { bot, box: rest.bot });
     await move(rest.own.x, rest.own.y);
     const own = await seen();
     await still('own');
-    check('pointing at your own shows reply and more to its left, 18 and 44 from it; the bot message has let go of its own', beside(own, rest.own, 'l', MINE), { own, box: rest.own });
+    check('pointing at your own shows its more and reply; the bot message has let go of its own', only(own, [...MINE].reverse()) && own.every((q) => q.x < rest.own.l), { own, box: rest.own });
     await move(rest.card.x, rest.card.y);
     const card = await seen();
     await still('card');
