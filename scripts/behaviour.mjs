@@ -82,6 +82,7 @@ import { panelToggleKey } from './lib/panel-toggle-key.mjs';
 import { panelFocus } from './lib/panel-focus.mjs';
 import { previewKeys } from './lib/preview-keys.mjs';
 import { focusTips } from './lib/focus-tips.mjs';
+import { buttonsAnswer } from './lib/buttons-answer.mjs';
 import { tipEscape } from './lib/tip-escape.mjs';
 import { settingsOpens } from './lib/settings-opens.mjs';
 import { shortcutSheet } from './lib/shortcut-sheet.mjs';
@@ -152,8 +153,11 @@ import { previewEdge } from './lib/preview-edge.mjs';
 import { botLooks } from './lib/bot-looks.mjs';
 import { accentColour } from './lib/accent-colour.mjs';
 import { previewFace } from './lib/preview-face.mjs';
+import { botPictures } from './lib/bot-pictures.mjs';
 import { avatarSave } from './lib/avatar-save.mjs';
 import { avatarUndo } from './lib/avatar-undo.mjs';
+import { avatarReset } from './lib/avatar-reset.mjs';
+import { tabsBand } from './lib/tabs-band.mjs';
 import { voiceKept } from './lib/voice-kept.mjs';
 import { voiceWindow } from './lib/voice-window.mjs';
 import { voiceDefault } from './lib/voice-default.mjs';
@@ -1152,6 +1156,10 @@ if (want('voice-letters')) await retry(() => voiceLetters({ check, precondition,
 console.log('Behaviour · the avatar pencil follows the open editor (oracle-edit-avatar)');
 if (want('avatar-pencil')) await retry(() => avatarPencil({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
 
+// ── The band under the panel's tabs fades from the panel's own ground, light and dark (lib/tabs-band.mjs) ──
+console.log('Behaviour · the band under the panel\'s tabs is the panel\'s own ground in both themes');
+if (want('tabs-band')) await retry(() => tabsBand({ check, precondition, ev, open, base, until }));
+
 // ── Each avatar editor tab shows its own panel; Bot brings the shapes back (lib/avatar-tabs.mjs) ──
 console.log('Behaviour · the avatar editor shows a panel per tab');
 if (want('avatar-tabs')) await retry(() => avatarTabs({ check, precondition, ev, open, base, until, wait }));
@@ -1251,6 +1259,11 @@ if (want('preview-keys')) await retry(() => previewKeys({ check, precondition, e
 // ── Tooltips show while the keyboard has their control, not only under the pointer (lib/focus-tips.mjs) ──
 console.log('Behaviour · Tab to a rail or composer control shows its tooltip');
 if (want('focus-tips')) await retry(() => focusTips({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
+
+// ── Buttons under the pointer: one voice icon, the lit pills, the dialog's fade (lib/buttons-answer.mjs) ──
+console.log('Behaviour · every button answers the pointer as 1.11.1 does (control: each goes back when the pointer leaves)');
+if (want('buttons-answer')) await retry(() => buttonsAnswer({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
+
 if (want('tip-escape')) await retry(() => tipEscape({ check, precondition, ev, open, base, wait, until, key, windowFocus, page }));
 
 // ── Connect apps: the search and a category narrow the apps shown (oracle-connect-apps) ──
@@ -1835,6 +1848,8 @@ else {
   // Hovering Bea's tile shows her preview with the blue heart for a face; Ada's keeps the plain face (preview-face.mjs).
   if (want('preview-face')) await previewFace({ check, ev, mouse, wait, until, tileOf, name: 'Bea', plain: 'Ada' });
   stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
+  // The Main Bot is the Labrador in every place, or its chosen look in every place; a tilted picture turns upright under the pointer (bot-pictures.mjs).
+  if (want('bot-pictures')) await retry(() => botPictures({ check, precondition, ev, open, base, page, mouse, until, wait, live, flip, stub, tileOf, session, mainId: ids().find((id) => id !== ADA && id !== BEA), mainName: 'BarkBot', plain: { name: 'Ada', id: ADA } }));
   // With Bea's record holding Red, Settings on her page draws its on switches red; Ada, with no colour, keeps the blue (accent-colour.mjs).
   const keptPrefs = stub.prefs.get('barkbot.settings');
   stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, colour: 'Red' }); stub.prefs.set('barkbot.settings', { ...(keptPrefs ?? {}), sendWithCmdEnter: true });
@@ -1844,6 +1859,8 @@ else {
   // Picking Blue in Bea's avatar editor writes one PATCH set colour, and a reload opens it on Blue; opening and closing it writes nothing; a failed save keeps the pick and offers Try again (avatar-save.mjs).
   if (want('avatar-save')) await retry(() => avatarSave({ check, precondition, ev, open, base, until, wait, click, writes: () => stub.writes, id: BEA, name: 'Bea', stub }));
   stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
+  // Reset clears a bot's looks: Bea is plain again and the Main Bot the Labrador, also after a reload; Undo brings the look back; no other bot is written (avatar-reset.mjs).
+  if (want('avatar-reset')) await retry(() => avatarReset({ check, precondition, ev, open, base, until, wait, click, stub, made: { id: BEA, name: 'Bea' }, main: { id: ids().find((id) => id !== ADA && id !== BEA), name: 'BarkBot' }, other: ADA }));
   // Bea as an orange heart: pick Star then Red, Undo twice puts the orange heart back and saves it; Command+Z undoes Reset in one step (avatar-undo.mjs).
   stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, shape: 'heart', colour: 'Orange' });
   if (want('avatar-undo')) await retry(() => avatarUndo({ check, precondition, ev, open, base, until, wait, click, writes: () => stub.writes, id: BEA, name: 'Bea' }));
@@ -2745,7 +2762,7 @@ else {
   if (want('quote-selection')) await retry(() => quoteSelection({ check, precondition, ev, open, base, until, wait, click, stub }));
   // ⌘⇧. with words selected in a reply quotes them into Prompt; nothing selected, or your own words, leaves it empty (quote-key.mjs).
   if (want('quote-key')) await retry(() => quoteKey({ check, precondition, ev, open, base, until, wait, page, stub }));
-  if (want('message-actions')) await retry(() => messageActions({ check, precondition, ev, open, base, until, wait, key, stub, page, windowFocus }));
+  if (want('message-actions')) await retry(() => messageActions({ check, precondition, ev, open, base, until, wait, key, stub, page, windowFocus, session: SESSION }));
   if (want('message-copy-focus')) await retry(() => messageCopyFocus({ check, precondition, ev, open, base, until, wait, key, stub, windowFocus }));
   if (want('reply-notify')) await retry(() => replyNotify({ check, precondition, ev, open, base, until, wait, stub, say, page }));
   if (want('settings-notify')) await retry(() => settingsNotify({ check, precondition, ev, open, base, until, wait, stub, say, click }));

@@ -8,7 +8,7 @@ import { controls, namedCases } from './lib/controls.mjs';
 import { transcriptCases } from './lib/transcript.mjs';
 import { boxCases, inZone } from './lib/box-cases.mjs';
 import { DIFFERENCES, SEEN } from './lib/grok-1.11.1.mjs';
-import { builtCases, builtControls, casesOf, fitProblems, judged, listProblems, looksLike, onto } from './lib/versions.mjs';
+import { builtCases, builtControls, casesOf, fitProblems, judged, listProblems, onto } from './lib/versions.mjs';
 
 const states = readdirSync(path('fixtures', 'states')).filter((f) => f.endsWith('.json')).map((f) => judged(readState(f)));
 const get = (id) => states.find((s) => s.id === `oracle-${id}`);
@@ -17,14 +17,13 @@ const none = as([]), all = as(true);
 const done = (list) => list.filter((d) => d.built);
 // Ours draws its icons as pictures: an empty <i> paints on the oracle's side only (lib/box-cases.mjs).
 const copy = (s) => ({ ...s, elements: s.elements.map((e) => ({ ...e, ...(e.tag === 'i' && !e.text && e.box[2] >= 20 && { tag: 'img' }) })) });
-const score = (state, ours, list) => (view) => [...namedCases(view, ours, 1, looksLike), ...(state.changed ? [] : boxCases(view, ours)), ...builtCases(view, ours, list)];
+const score = (state, ours, list) => (view) => [...namedCases(view, ours, 1), ...(state.changed ? [] : boxCases(view, ours)), ...builtCases(view, ours, list)];
 const run = (state, ours, list) => score(state, ours, list)(onto(state, done(list)));
 const reds = (cases) => cases.filter((c) => !c.pass).map((c) => c.key);
 
 // An app that shows 1.11.1: the capture with the whole list laid over it, and what the probes look for drawn in.
 function app1111(state, list = all) {
   const ours = copy(onto(state, done(list)));
-  for (const e of ours.elements) if (e.nowFill) e.style = { ...e.style, 'background-color': `rgb(${e.nowFill.join(', ')})` };
   const aside = ours.elements.find((e) => e.tag === 'aside' && e.label === 'Conversation details');
   for (const p of state.changed ? [] : done(list).flatMap((d) => d.probes || []).filter((x) => x.states.includes(state.id.slice(7)))) {
     const dx = p.side === 'left' ? 0 : p.side === 'panel' ? aside.box[0] - 720 : aside.box[0] + aside.box[2] - 1040;

@@ -67,12 +67,11 @@ export function onto(state, diffs) {
   let zone;
   for (const d of mine) {
     const parts = (p) => inDiff(d, p).filter((x) => x.states.includes(id));
-    for (const { key, was, now, text, fill, into } of parts('edits')) {
+    for (const { key, was, now, text, into } of parts('edits')) {
       const e = map.has(key) && els[map.get(key).i];
       if (!e) throw new Error(`${d.id}: ${state.id} has no case ${key}`);
-      if (now) e.box = e.box.map((v, i) => v + now[i] - was[i]);
+      e.box = e.box.map((v, i) => v + now[i] - was[i]);
       if (text) e.text = text;
-      if (fill) e.nowFill = fill;
       if (into) {
         let box = els.find((x) => x.role === 'dialog' && x.label === into.label);
         if (!box) els.push(box = { i: els.length, tag: 'div', role: 'dialog', ...into, style: {} });
@@ -114,7 +113,7 @@ export const waiting = (list = DIFFERENCES) => list.filter((d) => !d.built);
 
 const rgba = (c) => (/^rgba?\(([^)]*)\)$/.exec(c || '')?.[1].split(',').map(Number)) ?? [0, 0, 0, 0];
 /** A colour read from a picture against one of ours: as drawn, over the 18 grey both sides sit on, within 4 of 255. */
-export const looksLike = (css, seen, ground = 18) => { const [r, g, b, a = 1] = rgba(css); return [r, g, b].every((v, i) => Math.abs(v * a + ground * (1 - a) - seen[i]) <= 4); };
+const looksLike = (css, seen, ground = 18) => { const [r, g, b, a = 1] = rgba(css); return [r, g, b].every((v, i) => Math.abs(v * a + ground * (1 - a) - seen[i]) <= 4); };
 
 // A probe looks at one place, by what is drawn there and never by a name: a control, an icon, or a small fill.
 const KIND = {
@@ -216,16 +215,15 @@ export function listProblems(states, list = DIFFERENCES) {
           if (!e || (s.changed && !s.changed.includes(x.key))) { say(`${x.key}: not a case in ${id}`); continue; }
           // Other widths keep the height and the size of all but the panel's own width.
           const same = s.viewport[0] === 1040 ? [0, 1, 2, 3] : [1, 3];
-          if (x.was && same.some((i) => Math.abs(e.box[i] - x.was[i]) > 1)) say(`${x.key}: 1.3.0 says ${e.box} in ${id}, not ${x.was}`);
-          if (x.fill && looksLike(e.style['background-color'], x.fill)) say(`${x.key}: ${id} already has that colour: no difference, remove it`);
+          if (same.some((i) => Math.abs(e.box[i] - x.was[i]) > 1)) say(`${x.key}: 1.3.0 says ${e.box} in ${id}, not ${x.was}`);
         } else if (!popup(s.elements, x.of).length) say(`${what}: not in ${id}`);
       }
       // No difference beyond Gate A's tolerance is no entry; and no state that scores the case may be left out.
-      if (part === 'edits' && !x.fill && !x.text && near([x.now[0], x.now[1], x.now[0] + x.now[2], x.now[1] + x.now[3]], [x.was[0], x.was[1], x.was[0] + x.was[2], x.was[1] + x.was[3]])) say(`${x.key}: now is within 1 of was: no difference, remove it`);
+      if (part === 'edits' && !x.text && near([x.now[0], x.now[1], x.now[0] + x.now[2], x.now[1] + x.now[3]], [x.was[0], x.was[1], x.was[0] + x.was[2], x.was[1] + x.was[3]])) say(`${x.key}: now is within 1 of was: no difference, remove it`);
     }
     if (!n) say('changes no case in any state');
     const named = new Map();
-    for (const part of ['edits', 'gone']) for (const x of inDiff(d, part)) if (x.was) named.set(x.key, new Set([...(named.get(x.key) || []), ...x.states]));
+    for (const part of ['edits', 'gone']) for (const x of inDiff(d, part)) named.set(x.key, new Set([...(named.get(x.key) || []), ...x.states]));
     for (const [key, has] of named) for (const [id, s] of byId) if (!has.has(id) && caseMap(s).has(key) && (!s.changed || s.changed.includes(key))) say(`${key}: ${id} scores it too and is not listed`);
   }
   return out;
