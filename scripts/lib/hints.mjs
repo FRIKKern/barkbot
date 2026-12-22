@@ -41,7 +41,7 @@ export async function hints({ check, precondition, ev, open, base, wait, until, 
   }, label);
   const seen = () => ev(() => window.__hint);
 
-  await motion('no-preference');
+  await motion('no-preference'); // hosted macos-15 asks for reduced motion
   try {
     await fresh();
     const passes = {}, stays = {};
@@ -91,8 +91,10 @@ export async function hints({ check, precondition, ev, open, base, wait, until, 
 
     // The pill. Its look a moment after the pointer came or went: past the 150 ms, its own transitions done.
     const pill = () => ev(async (l) => {
-      const end = performance.now() + 2000, frame = () => new Promise((ok) => requestAnimationFrame(ok));
-      do { await frame(); await frame(); } while (performance.now() < end && document.getAnimations().some((a) => a instanceof CSSTransition && a.playState === 'running'));
+      const end = performance.now() + 8000, frame = () => new Promise((ok) => requestAnimationFrame(ok));
+      const moving = () => document.getAnimations().some((a) => a instanceof CSSTransition && (a.pending || a.playState === 'running'));
+      do { await frame(); await frame(); } while (performance.now() < end && moving());
+      if (moving()) throw new Error('hints: still moving after 8 s, so nothing is measured');
       const p = [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === l), r = p.getBoundingClientRect(), h = p.querySelector('[role=heading]'), m = getComputedStyle(p, '::after');
       const share = document.querySelector('button.share').getBoundingClientRect();
       return { panel: document.querySelector('.app').dataset.panel, focused: p.matches(':focus-visible'), width: r.width, mid: r.x + r.width / 2, left: r.x, mark: m.content === 'none' ? 0 : Number(m.opacity), moves: getComputedStyle(p, '::after').transitionDuration.split(', ').map(parseFloat), cut: h.scrollWidth > h.clientWidth, toShare: share.x - r.right };
@@ -130,5 +132,10 @@ export async function hints({ check, precondition, ev, open, base, wait, until, 
     await ev(() => document.querySelector('aside.details button[aria-label="Close"]').click());
     const still = [await off(), await over()];
     check('With reduced motion the hint does not fade and the pill does not move: both are there at once', hint.words === 'New Bot' && hint.fade === null && hint.shown - hint.in >= SOONEST && still[1].panel === 'closed' && opensUp(...still) && still[1].moves.every((s) => s === 0), { hint, still });
-  } finally { await mouse('mouseMoved', AWAY).catch(() => {}); await motion('').catch(() => {}); }
+  } finally {
+    // As the next rule expects it: no focus, the pointer away, the runner's own motion setting.
+    await ev(() => { window.__hintSeen?.disconnect(); document.activeElement?.blur(); }).catch(() => {});
+    await mouse('mouseMoved', AWAY).catch(() => {});
+    await motion('').catch(() => {});
+  }
 }
