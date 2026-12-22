@@ -29,8 +29,9 @@ import { named } from './lib/spawn-named.mjs';
 import { assertBrowserAllowed } from './lib/no-browser.mjs';
 import { PINNED_VERSION } from './lib/pinned-version.mjs';
 import { gateVoicesScript } from './lib/gate-voices.mjs';
-import { recorded, holds, drive, liveMessages, transitionsOf, paint, near, ringOf, drawnRing, view, SCENE } from './lib/interactions.mjs';
+import { recorded, holds, drive, liveMessages, transitionsOf, paint, near, ringOf, drawnRing, view, SCENE, EMPTY } from './lib/interactions.mjs';
 import { decode } from './lib/pixels.mjs';
+import { readSeen } from './lib/interactions-seen.mjs';
 import { TRACE as PANEL } from './lib/panel-curve.mjs';
 
 const { opt } = gateArgs(process.argv.slice(2), { name: 'node scripts/interactions.mjs', values: ['only', 'pictures', 'scales'], numbers: ['minutes'] });
@@ -509,6 +510,9 @@ for (const [n, k] of SCALES.entries()) {
     // The recorded table first, by the rule's own hands: what the behaviour rule says of this app.
     await load(MAIN);
     read = await drive(rows, { page, ev, wait });
+    await load(`/gate/${EMPTY}`, () => document.readyState === 'complete' && document.fonts.status === 'loaded');
+    for (const [id, v] of await readSeen({ page, ev, wait }, liveMessages)) read.set(id, v);
+    await page.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: scale, mobile: false });
     table = rows.map((r) => ({ id: r.id, file: r.file, verdict: holds(r, read.get(r.id)) ? 'same' : 'differs', oracle: brief(r.real), ours: brief(read.get(r.id)) ?? null }));
   }
   for (const s of SCENES) await scene(s).catch((e) => { result.missed.push(`scene ${s.id} (${k}x): ${e.message.split('\n')[0]}`); console.error(`  ${k}x ${s.id}: ${e.message}`); });
@@ -519,7 +523,7 @@ for (const [n, k] of SCALES.entries()) {
 
 const count = (list) => list.reduce((n, v) => ({ ...n, [v]: (n[v] ?? 0) + 1 }), { same: 0, differs: 0, 'not recorded': 0 });
 // Fades, icons, the composer's edge and the pill are no control's hover, press or focus: counted on their own.
-const verdicts = [...result.controls.flatMap((c) => Object.values(c.states).map((s) => s.verdict)), ...result.opens.flatMap((o) => Object.values(o.verdict)), ...(table ?? []).filter((r) => /^(fade|focus|icon|widens)/.test(r.id)).map((r) => r.verdict)];
+const verdicts = [...result.controls.flatMap((c) => Object.values(c.states).map((s) => s.verdict)), ...result.opens.flatMap((o) => Object.values(o.verdict)), ...(table ?? []).filter((r) => /^(fade|focus|icon|widens|seen)/.test(r.id)).map((r) => r.verdict)];
 const totals = { controls: result.controls.length, alike: result.controls.reduce((n, c) => n + (c.alike ?? 0), 0), opens: result.opens.length, states: verdicts.length, ...count(verdicts) };
 console.log(JSON.stringify(totals), `${pictures} pictures in ${PICS}`);
 if (result.missed.length) console.log(`not driven:\n  ${result.missed.join('\n  ')}`);

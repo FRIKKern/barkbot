@@ -53,7 +53,7 @@
    white; deep ones read 4.9:1 and 5.0:1. WCAG 1.4.3. */
 :root[data-theme='light'] .diff-del { color: rgb(180 35 25); }
 :root[data-theme='light'] .diff-add { color: rgb(25 110 40); }
-:root[data-theme='light'] :is(.jump-latest, .quote-selection) { box-shadow: 0 2px 8px rgb(0 0 0 / 0.12); }
+:root[data-theme='light'] .quote-selection { box-shadow: 0 2px 8px rgb(0 0 0 / 0.12); }
 
 /* cards.css */
 /* A picked answer's letter: dark ink on the blue read 3.7:1, white 5.1:1. WCAG 1.4.3. */
@@ -62,8 +62,8 @@
 :root[data-theme='light'] .page-sheet { background-color: rgb(255 255 255); box-shadow: rgb(17 17 17 / 0.16) 0 0 0 0.5px; }
 
 /* composer.css */
-:root[data-theme='light'] .composer { box-shadow: rgb(0 0 0 / 0.05) 0 2px 8px -1px, rgb(0 0 0 / 0.03) 0 1px 2px 0, rgb(17 17 17 / 0.04) 0 0 0 1px; }
-:root[data-theme='light'] .composer:focus-within { border-color: rgb(17 17 17 / 0.22); }
+:root[data-theme='light'] .composer { --box-shade: rgb(0 0 0 / 0.11); --box-near: rgb(0 0 0 / 0.24); }
+:root[data-theme='light'] .composer:is(:hover, :focus-within) { border-color: rgb(17 17 17 / 0.22); }
 :root[data-theme='light'] .round.voice:hover { background: rgb(40 40 40); color: var(--bg); }
 :root[data-theme='light'] .attach-file-box { --ground: rgb(250 250 250); background-color: rgb(250 250 250); box-shadow: rgb(17 17 17 / 0.12) 0 0 0 0.5px; }
 /* Prompt's placeholder: 54% reads 3.9:1 on rgb 240, so 64% (5.4:1). WCAG 1.4.3. */

@@ -32,6 +32,7 @@ import { panelCurve } from './lib/panel-curve.mjs';
 import { interactions } from './lib/interactions.mjs';
 import { pageFocus } from './lib/page-focus.mjs';
 import { edgesLook } from './lib/edges-look.mjs';
+import { boxAndJump } from './lib/box-and-jump.mjs';
 import { windowFocusHolds } from './lib/window-focus.mjs';
 import { computerZzz } from './lib/computer-zzz.mjs';
 import { panelStill } from './lib/panel-still.mjs';
@@ -1163,7 +1164,7 @@ if (want('panel-curve')) await retry(() => panelCurve({ check, precondition, ev,
 
 // ── Under the pointer, held down, by keyboard and as it opens: the recorded real app (lib/interactions.mjs) ──
 console.log('Behaviour · hover, press, focus and opening, held to what is recorded of the oracle');
-if (want('interactions')) await retry(() => interactions({ check, precondition, ev, open, base, wait, until, windowFocus, page }));
+if (want('interactions')) await retry(() => interactions({ check, precondition, ev, open, base, wait, until, windowFocus, page, leave }));
 
 // ── With reduced motion asked for, the panel opens and closes at once (details.css's reduce block) ──
 console.log('Behaviour · with reduced motion the details panel opens and closes at once');
@@ -1369,6 +1370,8 @@ if (want('ring-surfaces')) await retry(() => ringSurfaces({ check, precondition,
 // ── Edges, shades and ink as 1.11.1 draws them, read from the screen (lib/edges-look.mjs) ──
 console.log("Behaviour · the bot list's line, the name's edge, the message buttons' ink, the microphone and the message box's height");
 if (want('edges-look')) await retry(() => edgesLook({ check, precondition, ev, open, base, until, wait, windowFocus, page }));
+console.log('Behaviour · the message box and Jump to latest: their edges, shade and place');
+if (want('box-and-jump')) await retry(() => boxAndJump({ check, precondition, ev, open, base, until, wait, windowFocus, page }));
 
 // ── The panel's edge as 1.11.1 draws it, read from the screen (lib/panel-edge-look.mjs) ──
 console.log("Behaviour · the panel's edge is a line at rest and a lighter one under the pointer");
