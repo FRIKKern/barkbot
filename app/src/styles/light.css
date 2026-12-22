@@ -36,7 +36,7 @@
 /* transcript.css */
 :root[data-theme='light'] .bubble { box-shadow: rgb(17 17 17 / 0.06) 0 0 0 0.5px inset; }
 :root[data-theme='light'] .bubble-assistant { background-color: rgb(17 17 17 / 0.04); background-image: none; }
-:root[data-theme='light'] .bubble-user { --ground: color-mix(in srgb, var(--ink) 10%, var(--bg)); background-color: rgb(17 17 17 / 0.1); background-image: none; }
+:root[data-theme='light'] .bubble-user { --focus: rgb(10 112 232); --ground: color-mix(in srgb, var(--ink) 10%, var(--bg)); background-color: rgb(17 17 17 / 0.1); background-image: none; }
 :root[data-theme='light'] .bubble-text blockquote { border-left-color: rgb(17 17 17 / 0.24); }
 :root[data-theme='light'] .bubble-text hr { border-top-color: rgb(17 17 17 / 0.16); }
 :root[data-theme='light'] .bubble-text :is(th, td) { border-color: rgb(17 17 17 / 0.16); }
@@ -89,3 +89,5 @@
 
 /* Forced colours: the bot colour Black is the system's own pair, whatever the theme here (base.css --black). */
 @media (forced-colors: active) { :root, :root[data-theme='light'] { --black: CanvasText; --on-black: Canvas; } }
+/* And the keyboard's ring in your own messages is the text's colour there, as everywhere (base.css). */
+@media (forced-colors: active) { .bubble-user, :root[data-theme='light'] .bubble-user { --focus: CanvasText; } }

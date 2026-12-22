@@ -349,6 +349,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
   const [ask, setAsk] = useState<Ask | null>(null)
   const answered = useRef<{id: string; cards: NonNullable<Bubble['answered']>[]; decided?: Bubble; sure?: boolean} | null>(null) // an answer given, until its card goes
   const [ready, setReady] = useState(false) // the live stream is open: a send now cannot miss its run
+  // The stored rows are in: Barkpark sends no mark at their end, so 250 ms with none after the stream opened, or a stream
+  // that gave up. A bot with no conversation has none to wait for, and its first message's own stays settled.
+  const [settled, setSettled] = useState(!sessionId)
   const [stopped, setStopped] = useState(false) // the stream gave up for good: no send can be heard until Listen again or a reload
   // Listen again, pressed on the stop line: the stream is tried once more while `trying`; `relistened` counts the
   // presses that opened it, so the page can say so once and put the focus back in Prompt.
@@ -450,6 +453,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
     // said before the drop), or takes it away. A line said meanwhile stays.
     const RECONNECTING = 'Reconnecting to the conversation… replies will show once it is back'
     let down: ReturnType<typeof setTimeout> | undefined
+    let still: ReturnType<typeof setTimeout> | undefined
+    const heardOne = () => {
+      clearTimeout(still)
+      still = setTimeout(() => setSettled(true), 250)
+    }
     let covered: string | null = null // the line Reconnecting replaced
     const open = () => {
       const s = (es = new EventSource(transport.events(sessionId)))
@@ -463,6 +471,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         unseen()
         clearTimeout(down), (down = undefined)
         setReady(true)
+        heardOne()
         setStopped(false)
         const back = covered
         covered = null
@@ -479,6 +488,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
           clearTimeout(down)
           asleep = true
           setStopped(true)
+          setSettled(true)
           setError(pressed ? STILL : STOPPED)
           if (pressed) (pressed = false), setTrying(false)
           return
@@ -505,6 +515,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     window.addEventListener('online', wake)
     document.addEventListener('visibilitychange', shown)
     const row = (e: Event) => {
+      heardOne()
       const m = JSON.parse((e as MessageEvent).data) as {seq: number; role: string; source_markdown?: string; inserted_at?: string; metadata?: Frame; attachments?: {id: string; media_type?: string; byte_size?: number | null; name?: string}[]}
       // A stored row names its pictures by id, and its text files and PDFs by id, type, size and name.
       const held = (m.attachments ?? []).filter((a) => typeof a.id === 'string')
@@ -752,6 +763,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       stateHeard.current = null
       clearTimeout(retry)
       clearTimeout(down)
+      clearTimeout(still)
       window.removeEventListener('online', wake)
       document.removeEventListener('visibilitychange', shown)
       es?.close()
@@ -983,5 +995,5 @@ export function useConversation(sessionId: string | null, transport: Transport =
   // Listen again: offered while the stream has given up; pressed, it stays (`trying`) until the try is answered.
   const listenAgain = useCallback(() => relisten.current?.(), [])
   const listen = stopped || trying ? listenAgain : undefined
-  return {bubbles, tools, advisory, working, botState, error, ready, stopped, send, retry, listen, trying, relistened, giveBack, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
+  return {bubbles, settled, tools, advisory, working, botState, error, ready, stopped, send, retry, listen, trying, relistened, giveBack, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
 }
