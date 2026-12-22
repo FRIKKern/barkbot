@@ -274,6 +274,7 @@ import { openFiles } from './lib/open-files.mjs';
 import { textReader } from './lib/text-reader.mjs';
 import { readerLong } from './lib/reader-long.mjs';
 import { readerFind } from './lib/reader-find.mjs';
+import { ringReader } from './lib/ring-reader.mjs';
 import { readerCopy } from './lib/reader-copy.mjs';
 import { ownSessionDoors, ownSessionComposer, ownFleet } from './lib/own-session.mjs';
 import { fileBadId } from './lib/file-bad-id.mjs';
@@ -2586,6 +2587,7 @@ else {
   if (want('reader-long')) await retry(() => readerLong({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION }));
   // Command+F in the reader finds needle on line 40000 of 50,000 lines, draws and marks it, 1 of 1 (reader-find.mjs).
   if (want('reader-find')) await retry(() => readerFind({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION }));
+  if (want('ring-reader')) await retry(() => ringReader({ check, precondition, ev, open, base, until, wait, stub, page, click, session: SESSION }));
   if (want('reader-copy')) await retry(() => readerCopy({ check, precondition, ev, open, base, until, wait, stub, click, session: SESSION }));
   if (want('own-session')) await ownSessionDoors({ check, precondition, ev, base, stub, session: SESSION, hostId: HOST_ID, otherHost: OTHER_HOST, note: NOTE, noteId, rec });
   if (want('file-bad-id')) await fileBadId({ check, base, session: SESSION, noteId });

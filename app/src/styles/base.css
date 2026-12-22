@@ -45,11 +45,25 @@ ul { list-style: none; margin: 0; padding: 0; }
    The high specificity lets it answer for the older ink rings in the other files, which keep their offsets.
    Not here: fields (Prompt, the bot's name) and a focused message, which show their focus in their own way. */
 :where(:focus-visible) { outline-offset: 1px; }
-:root :is(button, a[href], summary, [role='button'], [role='menuitem'], [role='option'], [role='tab'], [role='radio'], [role='switch'], [tabindex='0']):not([role='separator'], [role='textbox']):focus-visible { outline: 2px solid var(--focus); }
-/* On the edge: tiles, and what fills a box that would cut a ring drawn outside it. */
-.rail-tile:focus-visible, .library-item:focus-visible, .away-bot:focus-visible, .attach-pic-open:focus-visible, .tile-open:focus-visible { outline-offset: -2px; }
+:root :is(button, a[href], summary, [role='button'], [role='menuitem'], [role='option'], [role='tab'], [role='radio'], [role='switch'], [tabindex='0'], .ask-detail, .shortcuts-body):not([role='separator'], [role='textbox']):focus-visible { outline: 2px solid var(--focus); }
+/* On the edge or inside it: rail tiles, and whatever lies against a box that scrolls or cuts, or against the
+   window's edge, where a ring drawn outside is cut: Voice's cards, the reader's text, a picture tile, the viewer's
+   picture, Library's rows and their button, a box that scrolls by itself. :root, so it wins over the other files' 2. */
+:root :is(.rail-tile, .library-item, .library-show, .away-bot, .attach-pic-open, .tile-open, .voice-card, .reader-text, .ask-detail, .shortcuts-body, .viewer-stage img):focus-visible { outline-offset: -2px; }
+/* 2 from the box that cuts them: the ring lies right against them. */
+:root :is(.ca-plugins, .attach-pic-remove):focus-visible { outline-offset: 0; }
 /* The transcript as a whole (its arrow keys scroll it): 4 in from the column's edges, 90-92 and 716-718. */
 .transcript:focus-visible { outline-offset: -4px; }
+/* A picture larger than the viewer's stage has its own edges out of sight: the stage carries the ring. */
+:root .viewer-stage:is(.zoomed, .scaled):has(> img:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
+:root .viewer-stage:is(.zoomed, .scaled) > img[role='button'][tabindex]:focus-visible { outline: none; }
+/* A thumb not shown is at half opacity, and its ring with it (1.9:1): whole while the keyboard has it. */
+:root .viewer-thumb:focus-visible { opacity: 1; }
+/* Voice's Speed: the range input is a square inside the round thumb, so the thumb carries the ring, on its light disc. */
+:root .slider-thumb input:focus-visible { outline: none; }
+:root .slider-thumb:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
+/* A control scrolled into view by the keyboard stops with its ring in view, too. */
+:is(.view-scroll, .dialog-body, .voice-grid, .library-items) :is(button, a, [tabindex]) { scroll-margin: 4px; }
 /* The panel's edge is a line, so its line takes the blue. */
 :root .details-edge:focus-visible::after { background: var(--focus); }
 /* On Light's open tile and washed rows the oracle's blue reads 2.9:1, this one 3.6:1 or more (scripts/contrast.test.mjs). */

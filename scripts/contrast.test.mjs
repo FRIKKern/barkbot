@@ -179,10 +179,12 @@ export const PAIRS = [
   {where: 'focus ring (--focus) on the page', front: 'var(--focus)', ground: ['var(--bg)'], min: 3},
   {where: 'focus ring (--focus) on the rail and its open tile', front: 'var(--focus)', ground: ['var(--bg-rail)', 'var(--wash-08)'], min: 3},
   {where: 'focus ring (--focus) in a menu, card or dialog, a washed row', front: 'var(--focus)', ground: ['var(--bg-raised)', 'var(--wash-04)'], min: 3},
-  // Focus rings (2 px, drawn on what is around the control or, offset inward, on the row itself).
-  {where: 'focus ring, 66% ink, on the page (.turn, .msg-action, .library-kind, .lib-download, pre, tables)', front: 'var(--ink-66)', ground: ['var(--bg)'], min: 3},
-  {where: 'focus ring, 66% ink, in a menu or dialog (.switcher-row, .switcher-field, .attach-file-open)', front: 'var(--ink-66)', ground: ['var(--bg-raised)', 'var(--wash-08)'], min: 3},
-  {where: 'focus ring, 90% ink, on the rail (.rail-edge)', front: 'var(--ink-90)', ground: ['var(--bg-rail)'], min: 3},
+  {where: 'focus ring (--focus) on a picked voice card, drawn on the card itself', front: 'var(--focus)', ground: ['var(--bg-raised)', 'var(--wash-08)'], min: 3},
+  {where: 'focus ring (--focus) on the Speed slider\'s thumb', front: 'var(--focus)', ground: ['var(--ink)'], min: 3},
+  {where: 'focus ring (--focus) in the picture viewer (.viewer-media, near-black in both themes)', front: 'var(--focus)', ground: ['rgb(0 0 0)'], min: 3},
+  // What still rings in ink: no control takes it (base.css answers for those), a focused message and Go to bot do.
+  {where: 'focus ring, 66% ink, on a focused message (.turn)', front: 'var(--ink-66)', ground: ['var(--bg)'], min: 3},
+  {where: 'focus ring, 66% ink, in Go to bot (.switcher-row, .switcher-field)', front: 'var(--ink-66)', ground: ['var(--bg-raised)', 'var(--wash-08)'], min: 3},
 ]
 
 for (const theme of ['dark', 'light']) {

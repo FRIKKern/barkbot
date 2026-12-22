@@ -1,6 +1,6 @@
 // A menu or list row that takes the focus shows it to the keyboard (WCAG 2.4.7). The overlay host and the rail's
 // menu move the focus itself through the rows (role=menuitem or option with a tabIndex): each such row's
-// class needs a :focus-visible outline that no rule after it takes away, in a colour that reads 3:1 on the menu
+// class takes base.css's one :focus-visible ring, inside the row, in a colour that reads 3:1 on the menu
 // (--bg-raised) in the dark and the Light theme. Read from the source: no browser.
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -15,7 +15,7 @@ const read = (...p) => readFileSync(join(APP, ...p), 'utf8');
 const sheets = [...read('styles.css').matchAll(/@import '\.\/styles\/([\w-]+\.css)'/g)].map((m) => m[1]);
 const rules = sheets.flatMap((file) =>
   [...read('styles', file).replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
-    file, selectors: m[1].trim().split(',').map((s) => s.trim()), body: m[2],
+    file, raw: m[1].trim(), selectors: m[1].trim().split(',').map((s) => s.trim()), body: m[2],
   })));
 
 // Rows the focus moves onto: role menuitem or option with tabIndex (a row with none is marked by
@@ -46,16 +46,23 @@ test('the rows the focus moves through are the ones this test checks', () => {
   assert.deepEqual(focusedRowClasses(), ['ca-template', 'menu-item', 'option']);
 });
 
+// The ring is base.css's one rule for every control. It names the rows by role and starts with :root, so it is
+// more specific than the rows' own rule (.menu-item:focus-visible), whose colour it replaces and whose offset stays.
+const ring = rules.find((r) => r.file === 'base.css' && r.raw.startsWith(':root :is(button') && r.raw.endsWith(':focus-visible'));
+
+test('one rule rings every menu and list row, in --focus', () => {
+  assert.ok(ring, 'base.css has no shared :focus-visible rule');
+  for (const role of ['menuitem', 'option']) assert.ok(ring.raw.includes(`[role='${role}']`), `the shared ring leaves out role=${role}`);
+  assert.equal(outlineOf(ring.body), '2px solid var(--focus)');
+});
+
 for (const cls of ['ca-template', 'menu-item', 'option']) {
-  test(`.${cls} draws a :focus-visible outline that no later rule takes away`, () => {
-    const mine = new RegExp(`^\\.${cls}:focus-visible$`);
-    const at = rules.findLastIndex((r) => r.selectors.some((s) => mine.test(s)) && outlineOf(r.body));
-    assert.ok(at >= 0, `no rule gives .${cls}:focus-visible an outline (it has outline: none, so keyboard focus is unseen)`);
-    const outline = outlineOf(rules[at].body);
-    assert.match(outline, /^([2-9]|\d{2,})px solid var\(--ink-\d+\)$/, `.${cls}:focus-visible outline is ${outline}`);
-    // A later rule naming the row with :focus or :focus-visible must not drop the outline again.
-    const later = rules.slice(at + 1).filter((r) => r.selectors.some((s) => s.includes(`.${cls}:focus`)) && /^(none|0)\b/.test(outlineOf(r.body) ?? ''));
-    assert.deepEqual(later.map((r) => `${r.file}: ${r.selectors.join(', ')}`), []);
+  test(`.${cls} keeps its ring inside the row, and no rule outranks the shared one`, () => {
+    const own = rules.filter((r) => r.selectors.includes(`.${cls}:focus-visible`));
+    const offset = own.map((r) => /outline-offset\s*:\s*(-?[\d.]+)px/.exec(r.body)?.[1]).filter(Boolean).at(-1);
+    assert.ok(Number(offset) <= -2, `.${cls}:focus-visible draws its ring ${offset} px out: the menu's padding cuts it`);
+    const above = rules.filter((r) => r !== ring && r.selectors.some((s) => s.includes(`.${cls}`) && s.includes(':focus') && (/!important/.test(r.body) || s.startsWith(':root'))) && outlineOf(r.body));
+    assert.deepEqual(above.map((r) => `${r.file}: ${r.raw}`), []);
   });
 }
 
@@ -70,14 +77,12 @@ function token(css, name) {
 }
 const over = (fg, bg) => fg.rgb.map((c, i) => c * fg.alpha + bg.rgb[i] * (1 - fg.alpha));
 
-test('the outline reads at least 3:1 on the menu in the dark and the Light theme (WCAG 1.4.11)', () => {
-  const rule = rules.findLast((r) => r.selectors.includes('.menu-item:focus-visible') && outlineOf(r.body));
-  assert.ok(rule, 'no .menu-item:focus-visible outline');
-  const ink = /var\(--([\w-]+)\)/.exec(outlineOf(rule.body))[1];
-  for (const theme of ['base.css', 'light.css']) {
-    const css = read('styles', theme);
+test('the ring reads at least 3:1 on the menu in the dark and the Light theme (WCAG 1.4.11)', () => {
+  const base = read('styles', 'base.css'), light = /:root\[data-theme='light'\] \{ (--focus:[^}]*)\}/.exec(base)?.[1];
+  assert.ok(light, 'base.css has no --focus for Light');
+  for (const [theme, css, focus] of [['dark', base, base], ['light', read('styles', 'light.css'), light]]) {
     const bg = token(css, 'bg-raised');
-    const ratio = contrast(over(token(css, ink), bg), bg.rgb);
-    assert.ok(ratio >= 3, `${theme}: --${ink} on --bg-raised is ${ratio.toFixed(2)}:1`);
+    const ratio = contrast(over(token(focus, 'focus'), bg), bg.rgb);
+    assert.ok(ratio >= 3, `${theme}: --focus on --bg-raised is ${ratio.toFixed(2)}:1`);
   }
 });

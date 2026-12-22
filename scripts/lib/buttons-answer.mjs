@@ -4,46 +4,93 @@
 //   the two swapping by opacity and transform in 200 ms;
 // - Share, Close, the name pill and the Voice value go from rgb 31 to 43-44 under the pointer, Hide's word turns full ink with
 //   no ground, and Share brings up no hint of its own;
-// - the place Tab has reached is a solid 2 px ring in one blue: 1 outside pills and round buttons, on the edge
-//   of a rail tile; the panel's edge is a blue line. A press with the mouse draws none (control). The ring
-//   holds in Light, at 3:1 or more, and in forced colours;
+// - the place Tab has reached is a solid 2 px ring in one blue, whole on all four sides, at 3:1 or more on the ground
+//   it lies on: 1 outside pills and round buttons, on the edge of a rail tile; the panel's edge is a blue line. So in
+//   the window (Dark, Light and forced colours), Voice, Connect apps, Settings, the waiting pictures and the picture
+//   viewer; the text reader is ring-reader.mjs's. A press with the mouse draws none (control);
 // - Create new Bot's Cancel and Create fade colour and ground in 120 ms ease-out.
 // The pointer and Tab are real (CDP input). The page is the oracle scene /gate/oracle-turn-1040.
 
 const TAB = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 };
-const BLUE = 'rgb(24, 132, 252)';
+export const BLUE = 'rgb(24, 132, 252)';
+const LIGHT_BLUE = 'rgb(10, 112, 232)'; // base.css, Light's --focus
 const VOICE = '.composer .round-send';
 
-// The page as the next rule expects it: no overlay, no focus, the pointer off the controls, no emulated media, and
-// the two storages as they were.
-export async function buttonsAnswer(tools) {
-  const { ev, page, wait } = tools;
-  const stored = () => ev(() => [localStorage, sessionStorage].map((s) => Object.entries(s)));
-  const before = await stored().catch(() => null); // no page yet: nothing to keep
-  try { await drive(tools); } finally {
-    await page.send('Emulation.setEmulatedMedia', { media: '', features: [] });
-    for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-    await wait(200);
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 520, y: 380 });
-    const left = await ev((was) => {
-      document.activeElement?.blur?.();
-      [localStorage, sessionStorage].forEach((s, i) => { const w = Object.fromEntries(was?.[i] ?? []); for (const k of Object.keys(s)) if (!(k in w)) s.removeItem(k); for (const [k, v] of Object.entries(w)) if (s.getItem(k) !== v) s.setItem(k, v); });
-      return { overlay: !!document.querySelector('.overlay'), focus: document.activeElement === document.body, stored: [localStorage, sessionStorage].map((s) => Object.keys(s).length) };
-    }, before);
-    tools.check('the page is left as it was found: no overlay, no focus, nothing new kept in the browser', !left.overlay && left.focus && left.stored.every((n, i) => n === (before?.[i].length ?? 0)), { left, before: before?.map((s) => s.map(([k]) => k)) });
-  }
-}
-
-async function drive({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }) {
+// Tab, the end of every transition, and what the control the keyboard has reached draws.
+export function keyboard({ ev, page, wait }) {
+  const tab = async () => { for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, ...TAB }); await wait(40); };
   // Past every transition (an icon's swap, the panel's width): a box read in one holds its scale. A loop is no transition.
   const settled = () => ev(async () => {
     const frame = () => new Promise((ok) => requestAnimationFrame(ok)), end = performance.now() + 3000;
     do { await frame(); await frame(); } while (performance.now() < end && document.getAnimations().some((a) => a instanceof CSSTransition && a.playState !== 'finished'));
   });
+  const stop = () => ev(() => {
+    const e = document.activeElement;
+    if (!e || e === document.body) return null;
+    const again = !!window.__stops?.has(e); window.__stops?.add(e); // round the window once
+    const t = e.matches('[type=range]') ? e.parentElement : e; // a slider's thumb carries its ring
+    const cs = getComputedStyle(t), r = t.getBoundingClientRect(), offset = parseFloat(cs.outlineOffset), out = offset + parseFloat(cs.outlineWidth);
+    // The sides of the ring the window, or a box that cuts its content, cuts: { box, by: { side: px } }. A fixed
+    // box is cut by nothing it stands in.
+    const cutBy = (box, [left, top, right, bottom]) => {
+      const by = Object.fromEntries(Object.entries({ left: left - (r.left - out), top: top - (r.top - out), right: r.right + out - right, bottom: r.bottom + out - bottom }).filter(([, v]) => v > 0.25).map(([k, v]) => [k, Math.round(v * 100) / 100]));
+      return Object.keys(by).length ? { box, by } : null;
+    };
+    let cut = cutBy('window', [0, 0, innerWidth, innerHeight]);
+    for (let p = t; !cut && p !== document.body && getComputedStyle(p).position !== 'fixed';) {
+      p = p.parentElement;
+      const ps = getComputedStyle(p);
+      if (p === document.body || (ps.overflowX === 'visible' && ps.overflowY === 'visible')) continue;
+      const b = p.getBoundingClientRect(), x = b.left + p.clientLeft, y = b.top + p.clientTop;
+      cut = cutBy(p.className, [x, y, x + p.clientWidth, y + p.clientHeight]);
+    }
+    // What the ring lies on: the control itself when it is drawn inside, else what the control stands on.
+    const nums = (v) => { const [a, b, c, d = 1] = (v.match(/[\d.]+/g) ?? []).map(Number); return [a, b, c, d]; };
+    const layers = [];
+    for (let p = offset < 0 ? t : t.parentElement; p; p = p.parentElement) {
+      const c = nums(getComputedStyle(p).backgroundColor);
+      if (c[3] > 0) layers.push(c);
+      if (c[3] === 1) break;
+    }
+    const ground = layers.reduceRight((under, [a, b, c, d]) => [a, b, c].map((v, i) => v * d + under[i] * (1 - d)), [255, 255, 255]);
+    const lum = (v) => v.map((c) => { const x = c / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }).reduce((n, c, i) => n + c * [0.2126, 0.7152, 0.0722][i], 0);
+    const [hi, lo] = [lum(nums(cs.outlineColor).slice(0, 3)), lum(ground)].sort((a, b) => b - a);
+    return { again, name: (e.getAttribute('aria-label') || e.textContent.trim()).slice(0, 40), cls: e.className, field: e.matches('input:not([type=range]), textarea, [contenteditable]'), edge: e.matches('[role=separator]') ? getComputedStyle(e, '::after').backgroundColor : null,
+      ring: `${cs.outlineStyle} ${cs.outlineWidth} ${cs.outlineColor}`, offset, cut, reads: Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100 };
+  });
+  const walk = async (most = 60) => { const all = []; await ev(() => { window.__stops = new Set(); }); for (let i = 0; i < most; i++) { await tab(); await settled(); const s = await stop(); if (!s || s.again) break; all.push(s); } return all; };
+  return { tab, settled, stop, walk };
+}
+// The stops that do not draw one whole ring in that blue, at 3:1 or more. Fields and a focused message have their own look.
+const wrong = (all, colour) => all.filter((s) => !s.field && !/(^| )turn( |$)/.test(s.cls) && (s.edge !== null ? s.edge !== colour : s.ring !== `solid 2px ${colour}` || s.cut || s.reads < 3));
+
+// The page as the next rule expects it: no overlay, no focus, the pointer off the controls, no emulated media, and
+// the two storages as they were.
+export async function buttonsAnswer(tools) {
+  const { ev, page, until } = tools;
+  const stored = () => ev(() => [localStorage, sessionStorage].map((s) => Object.entries(s)));
+  const before = await stored().catch(() => null); // no page yet: nothing to keep
+  try { await drive(tools); } finally {
+    await page.send('Emulation.setEmulatedMedia', { media: '', features: [] });
+    for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await until(() => ev(() => !document.querySelector('.overlay')), 5000, 'the overlay to close').catch(() => {});
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 520, y: 380 });
+    const left = await ev((was) => {
+      document.activeElement?.blur?.();
+      if ('__theme' in window) { if (window.__theme === null) document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', window.__theme); }
+      [localStorage, sessionStorage].forEach((s, i) => { const w = Object.fromEntries(was?.[i] ?? []); for (const k of Object.keys(s)) if (!(k in w)) s.removeItem(k); for (const [k, v] of Object.entries(w)) if (s.getItem(k) !== v) s.setItem(k, v); });
+      return { theme: document.documentElement.getAttribute('data-theme') === (localStorage.getItem('barkbot.theme') ?? null), overlay: !!document.querySelector('.overlay'), focus: document.activeElement === document.body, stored: [localStorage, sessionStorage].map((s) => Object.keys(s).length) };
+    }, before);
+    tools.check('the page is left as it was found: no overlay, no focus, its own theme, nothing new kept in the browser', left.theme && !left.overlay && left.focus && left.stored.every((n, i) => n === (before?.[i].length ?? 0)), { left, before: before?.map((s) => s.map(([k]) => k)) });
+  }
+}
+
+async function drive({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }) {
+  const { settled, stop, walk } = keyboard({ ev, page, wait });
   const move = async (x, y) => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await wait(200); await settled(); };
   const away = () => move(520, 380);
-  const tab = async () => { await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...TAB }); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...TAB }); await wait(40); };
-  const media = (forced) => page.send('Emulation.setEmulatedMedia', { media: '', features: [{ name: 'forced-colors', value: forced ? 'active' : 'none' }] });
+  // The motion with none asked to be reduced, as recorded: the hosted macOS runner reports reduce (panel-curve.mjs).
+  const media = (forced) => page.send('Emulation.setEmulatedMedia', { media: '', features: [{ name: 'forced-colors', value: forced ? 'active' : 'none' }, { name: 'prefers-reduced-motion', value: 'no-preference' }] });
   const centre = (sel) => ev((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r?.width ? [r.x + r.width / 2, r.y + r.height / 2] : null; }, sel);
   // A control's ground as seen: its colour with a flat layer over it, on what it stands on, down to the first solid
   // ground; whether it draws a ground of its own; its ink, and any tooltip up.
@@ -106,27 +153,9 @@ async function drive({ check, precondition, ev, open, base, click, wait, until, 
   check('Hide: the word turns full ink under the pointer, with no ground', dim.ink === 'rgba(245, 245, 245, 0.66)' && lit.ink === 'rgb(245, 245, 245)' && !lit.own, { dim, lit });
 
   // The keyboard: Tab from the top through the whole window, and what each stop draws.
-  const stop = () => ev(() => {
-    const e = document.activeElement;
-    if (!e || e === document.body) return null;
-    const again = !!window.__stops?.has(e); window.__stops?.add(e); // round the window once
-    const cs = getComputedStyle(e), edge = getComputedStyle(e, '::after');
-    // Whether a box that cuts its content cuts the ring.
-    const r = e.getBoundingClientRect(), out = parseFloat(cs.outlineOffset) + parseFloat(cs.outlineWidth);
-    let cut = null;
-    for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) {
-      if (getComputedStyle(p).overflowX === 'visible' && getComputedStyle(p).overflowY === 'visible') continue;
-      const b = p.getBoundingClientRect();
-      if (r.left - out < b.left - 0.5 || r.right + out > b.right + 0.5) cut = p.className;
-    }
-    return { again, name: e.getAttribute('aria-label') || e.textContent.trim().slice(0, 40), cls: e.className, field: e.matches('input, textarea, [contenteditable]'), edge: e.matches('[role=separator]') ? edge.backgroundColor : null,
-      ring: `${cs.outlineStyle} ${cs.outlineWidth} ${cs.outlineColor}`, offset: parseFloat(cs.outlineOffset), cut };
-  });
-  const walk = async () => { const all = []; await ev(() => { window.__stops = new Set(); }); for (let i = 0; i < 60; i++) { await tab(); await settled(); const s = await stop(); if (!s || s.again) break; all.push(s); } return all; };
-  const wrong = (all, ring, colour) => all.filter((s) => !s.field && (s.edge !== null ? s.edge !== colour : s.ring !== ring || s.cut));
   const offsets = (all) => Object.fromEntries([['rail', '.rail-tile'], ['pill', 'bot-pill'], ['share', 'share'], ['close', 'close'], ['voice', 'round-send'], ['newbot', 'rail-icon']].map(([k, c]) => [k, all.find((s) => ` ${s.cls} `.includes(` ${c.replace('.', '')} `))?.offset ?? null]));
   const dark = await walk(), at = offsets(dark);
-  check('Tab through the window: every control it reaches draws one solid 2 px blue ring, whole, and the panel edge a blue line', dark.length >= 15 && !wrong(dark, `solid 2px ${BLUE}`, BLUE).length, { stops: dark.length, wrong: wrong(dark, `solid 2px ${BLUE}`, BLUE) });
+  check('Tab through the window: every control it reaches draws one solid 2 px blue ring, whole, and the panel edge a blue line', dark.length >= 15 && !wrong(dark, BLUE).length, { stops: dark.length, wrong: wrong(dark, BLUE) });
   check('the ring sits 1 outside the pill, Share, Close, New Bot and the voice button, and on the edge of a rail tile', ['pill', 'share', 'close', 'voice', 'newbot'].every((k) => at[k] === 1) && at.rail === -2, at);
   await scene();
   await click(...(await centre('.bot-pill')));
@@ -135,18 +164,31 @@ async function drive({ check, precondition, ev, open, base, click, wait, until, 
 
   // Light, and forced colours.
   await scene();
-  await ev(() => document.documentElement.setAttribute('data-theme', 'light'));
+  await ev(() => { window.__theme = document.documentElement.getAttribute('data-theme'); document.documentElement.setAttribute('data-theme', 'light'); });
   const light = await walk();
-  const colour = light.find((s) => s.cls === 'share')?.ring.replace(/^solid 2px /, '') ?? '';
-  const lum = (v) => v.map((c) => { const x = c / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }).reduce((n, c, i) => n + c * [0.2126, 0.7152, 0.0722][i], 0);
-  const reads = Math.round((lum([255, 255, 255]) + 0.05) / (lum((colour.match(/[\d.]+/g) ?? [255, 255, 255]).slice(0, 3).map(Number)) + 0.05) * 100) / 100;
-  check('in Light every control draws the same solid 2 px ring in one blue, at 3:1 or more on the page', light.length >= 15 && reads >= 3 && !wrong(light, `solid 2px ${colour}`, colour).length, { colour, reads, wrong: wrong(light, `solid 2px ${colour}`, colour) });
+  check('in Light every control draws one whole solid 2 px ring in Light\'s blue, at 3:1 or more on the ground it lies on', light.length >= 15 && !wrong(light, LIGHT_BLUE).length, { stops: light.length, wrong: wrong(light, LIGHT_BLUE) });
   await scene();
   await media(true);
   const forced = await walk();
   await media(false);
-  const bare = forced.filter((s) => !s.field && s.edge === null && !s.ring.startsWith('solid 2px'));
+  const bare = forced.filter((s) => !s.field && s.edge === null && (!s.ring.startsWith('solid 2px') || s.cut));
   check('in forced colours every control keeps a solid 2 px ring', forced.length >= 15 && !bare.length, { stops: forced.length, bare });
+
+  // The surfaces that scroll, or lie against an edge that cuts. Voice first: Home goes to its first row, at the grid's top.
+  await scene();
+  await click(...(await centre('.pick-value[aria-haspopup="dialog"]')));
+  await until(() => ev(() => !!document.activeElement?.matches('.voice-card')), 5000, 'Voice with its picked card focused').catch(() => {});
+  for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Home', code: 'Home', windowsVirtualKeyCode: 36 });
+  await settled();
+  const first = await stop(), top = await ev(() => document.querySelector('.voice-card') === document.activeElement && document.querySelector('.voice-grid').scrollTop === 0);
+  check('Voice: the ring on a card in the first row is whole', top && first?.cls === 'voice-card' && !wrong([first], BLUE).length, { top, first });
+  const voice = await walk(30);
+  check('Voice: every control Tab reaches from there draws it whole', voice.length >= 5 && voice.some((s) => s.cls === 'play') && !wrong(voice, BLUE).length, { stops: voice.length, wrong: wrong(voice, BLUE) });
+  for (const [name, id, has] of [['Connect apps', 'oracle-connect-apps', 'ca-plugins'], ['Settings', 'oracle-settings', 'set-tab'], ['the waiting pictures', 'oracle-pictures-waiting', 'attach-pic-open'], ['the picture viewer', 'oracle-picture-viewer', 'viewer-thumb']]) {
+    await open(`${base}/gate/${id}`); await windowFocus(true); await settled();
+    const all = await walk();
+    check(`${name}: every control Tab reaches draws one whole blue ring`, all.some((s) => s.cls.split(' ').includes(has)) && !wrong(all, BLUE).length, { stops: all.length, reached: all.some((s) => s.cls.split(' ').includes(has)) || [...new Set(all.map((s) => s.cls))], wrong: wrong(all, BLUE) });
+  }
 
   // Create new Bot's two buttons.
   await scene();
