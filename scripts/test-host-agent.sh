@@ -25,6 +25,7 @@ check() { if eval "$2"; then ok; else no "$1"; fi; }
 MAC="$T/mac checkout" H="$T/home & test" FAKE="$T/fake commands"
 mkdir -p "$MAC/scripts" "$MAC/.cache/bin" "$H/.config/barkbot" "$FAKE/bin" "$T/dummy"
 cp "$REPO/scripts/host.sh" "$REPO/scripts/host-config.mjs" "$MAC/scripts/"
+cp -R "$REPO/scripts/locked" "$MAC/scripts/locked"
 printf '#!/bin/sh\nexit 0\n' > "$MAC/.cache/bin/barkpark-chat-host"; chmod 755 "$MAC/.cache/bin/barkpark-chat-host"
 STATE="$H/.config/barkbot/chat-host.json"
 SECRET="made-up-credential-$$"
@@ -65,7 +66,7 @@ chmod 755 "$FAKE/bin/plutil"
 
 host() { # host.sh <args>, output in $T/out, launchctl calls of this run only in $FAKE/calls
   : > "$FAKE/calls"
-  HOME="$H" BARKPARK_SRC="$T/no barkpark" PATH="$FAKE/bin:${EXTRA_PATH:-}$(dirname "$NODE"):/usr/bin:/bin:/usr/sbin:/sbin" \
+  HOME="$H" BARKPARK_SRC="$T/no barkpark" PATH="$FAKE/bin:$(dirname "$NODE"):/usr/bin:/bin:/usr/sbin:/sbin" \
     sh "$MAC/scripts/host.sh" "$@" > "$T/out" 2>&1
 }
 calls() { cat "$FAKE/calls"; }
@@ -97,6 +98,20 @@ check "invalid enrollment exits 1 before touching launchd (got $RC)" \
   '[ $RC -eq 1 ] && grep -q "no host credential" "$T/out" && [ ! -e "$PLIST" ] && [ -z "$(calls)" ]'
 mv "$STATE.away" "$STATE"
 
+# Without the locked claude: neither runs, nothing installed.
+mv "$MAC/scripts/locked/claude" "$T/claude.away"
+for C in run install-agent; do
+  host "$C"; RC=$?
+  check "$C without the locked claude exits 1 (got $RC)" '[ $RC -eq 1 ] && grep -q "locked/claude is missing" "$T/out" && [ ! -e "$PLIST" ] && ! grep -q bootstrap "$FAKE/calls"'
+done
+mv "$T/claude.away" "$MAC/scripts/locked/claude"
+# npm run host gives the host that PATH, with the label off, and nothing of the caller's PATH.
+printf '#!/bin/sh\nprintf "%%s\\n" "$PATH" "$BARKPARK_CHAT_HOST_STATUS_LABEL" "$(command -v claude)" > "%s"\n' "$T/host-env" > "$MAC/.cache/bin/barkpark-chat-host"
+host run; RC=$?
+check "run starts the host on the locked PATH (got $RC)" \
+  '[ $RC -eq 0 ] && [ "$(cat "$T/host-env")" = "$(printf "%s\noff\n%s" "$MAC/scripts/locked:/usr/bin:/bin:/usr/sbin:/sbin" "$MAC/scripts/locked/claude")" ]'
+printf '#!/bin/sh\nexit 0\n' > "$MAC/.cache/bin/barkpark-chat-host"
+
 # 2. A fresh install: lints, no secret, the host's own command, bootstrap into gui/<uid>.
 host install-agent; RC=$?
 check "install-agent exits 0 (got $RC: $(tail -1 "$T/out"))" '[ $RC -eq 0 ]'
@@ -112,7 +127,8 @@ check "Label is $LABEL" '[ "$(P Label)" = "$LABEL" ]'
 check "it runs the built host program: run --state <state>" \
   '[ "$(P ProgramArguments.0)" = "$MAC/.cache/bin/barkpark-chat-host" ] && [ "$(P ProgramArguments.1)" = run ] && [ "$(P ProgramArguments.2)" = --state ] && [ "$(P ProgramArguments.3)" = "$STATE" ] && [ "$(plutil -extract ProgramArguments raw -o - "$PLIST")" = 4 ]'
 check "it runs where npm run host does (the checkout)" '[ "$(P WorkingDirectory)" = "$MAC" ]'
-check "PATH is the installer's, so claude and bp are found" 'P EnvironmentVariables.PATH | grep -q "^$FAKE/bin:"'
+check "PATH is the locked claude's folder and the system's, never the installer's" '[ "$(P EnvironmentVariables.PATH)" = "$MAC/scripts/locked:/usr/bin:/bin:/usr/sbin:/sbin" ]'
+check "the status label is off" '[ "$(P EnvironmentVariables.BARKPARK_CHAT_HOST_STATUS_LABEL)" = off ]'
 check "RunAtLoad true" '[ "$(P RunAtLoad)" = true ]'
 check "KeepAlive restarts on failure only (SuccessfulExit false)" '[ "$(P KeepAlive.SuccessfulExit)" = false ]'
 check "ThrottleInterval 10" '[ "$(P ThrottleInterval)" = 10 ]'
@@ -128,7 +144,8 @@ check "install-agent again only looks (got: $(calls | tr '\n' ';'))" 'looked && 
 check "install-agent again leaves the plist as it was" 'cmp -s "$PLIST" "$T/first.plist"'
 
 : > "$FAKE/bootout-fails"
-EXTRA_PATH="$T/change path:" host install-agent; RC=$?
+sed -i '' 's|<integer>10</integer>|<integer>11</integer>|' "$MAC/scripts/host.sh" # a newer host.sh writes another plist
+host install-agent; RC=$?
 check "a failed bootout exits 1 and keeps the loaded plist (got $RC)" \
   '[ $RC -eq 1 ] && grep -q "could not unload" "$T/out" && cmp -s "$PLIST" "$T/first.plist" && [ -e "$FAKE/loaded" ] && ! grep -q bootstrap "$FAKE/calls"'
 host uninstall-agent; RC=$?
@@ -142,8 +159,8 @@ for C in run agent-status uninstall-agent; do
   check "$C --x asks launchd nothing and keeps the plist (got: $(calls | tr '\n' ';'))" '[ -z "$(calls)" ] && cmp -s "$PLIST" "$T/first.plist"'
 done
 
-# 4. Changed (another PATH): bootout the old one, then bootstrap the new.
-EXTRA_PATH="$T/more:" host install-agent; RC=$?
+# 4. Changed (a newer host.sh): bootout the old one, then bootstrap the new.
+host install-agent; RC=$?
 check "install-agent with a change exits 0 (got $RC)" '[ $RC -eq 0 ]'
 check "a change is bootout gui/$U/$LABEL, enable, bootstrap (got: $(calls | tr '\n' ';'))" \
   'looked && [ "$(acts)" = "$(printf "bootout gui/%s/%s\nenable gui/%s/%s\nbootstrap gui/%s %s" "$U" "$LABEL" "$U" "$LABEL" "$U" "$PLIST")" ]'

@@ -10,6 +10,7 @@ import {uploadFailure} from './composer-refusal'
 import {firstGraphemes} from './cut'
 import {minmacsAdvisories, type MinMacsAdvisory} from './minmacsAdvisory'
 import {NOT_OWN} from './notOwn'
+import {runFailure} from './run-failure'
 import {flat, withRow} from './stored-row'
 import type {ToolUse} from './turns'
 
@@ -725,7 +726,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
           text.current = null
           started = tail = spoke = ran = false
           setAsk(null)
-          failure = typeof ev.error === 'string' ? ev.error : typeof ev.native?.error === 'string' ? ev.native.error : ev.error?.result ?? 'The run failed on the bot\'s computer'
+          failure = runFailure(ev)
           setError(failure)
           setFailed(failure)
           return end()

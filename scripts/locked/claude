@@ -1,0 +1,187 @@
+#!/usr/bin/python3 -I
+"""`claude` for the BarkBot chat host only: it answers with text, on Claude Opus 5.6, and does nothing else.
+
+Put its folder first in the host's PATH (barkpark-chat-host runs `claude` by name). Whatever the host asks for:
+  model    always MODEL. Another --model is replaced, set_model is refused, and an answer that names another
+           model ends the turn as failed. There is no fallback.
+  tools    none, and no MCP servers, settings, hooks, skills or CLAUDE.md.
+  files    a turn runs only inside BOT_HOME, a path in a message attaches nothing, and macOS lets this process read
+           and run nothing but the system, claude itself, its sign-in and this bot's own folder.
+When the model or the folder cannot be confirmed, the turn fails and says so.
+"""
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+
+MODEL = "claude-opus-5-6"
+HOME = os.path.realpath(os.environ["HOME"])
+REAL = [f"{HOME}/.local/bin/claude"]
+BOT_HOME = f"{HOME}/BarkBot/home"
+WALL = ["/usr/bin/sandbox-exec"]
+
+FLAGS = {"--print", "--verbose", "--include-partial-messages"}
+VALUED = {"--input-format", "--output-format", "--effort", "--session-id", "--resume"}
+REPLACED = {"--model", "--permission-prompt-tool", "--permission-mode", "--mcp-config", "--append-system-prompt"}
+LOCK = ["--model", MODEL, "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--safe-mode",
+        "--disable-slash-commands", "--no-chrome", "--permission-mode", "dontAsk", "--permission-prompts", "none",
+        "--append-system-prompt",
+        "You are BarkBot, chatting with a person in the BarkBot app. In this setup you can only reply with text: you have "
+        "no tools and cannot read files, run commands or open web pages. Say so plainly if asked to."]
+
+
+def refuse(why, turn=False):
+    """End here. In a turn, the host also gets a failed result, whose words the app shows."""
+    if turn:
+        sys.stdout.write(json.dumps({"type": "result", "subtype": "error_during_execution", "is_error": True, "result": why}) + "\n")
+        sys.stdout.flush()
+    sys.stderr.write(f"barkbot claude: {why}\n")
+    sys.stderr.flush()
+    os._exit(1)
+
+
+def arguments(given):
+    kept, i = [], 0
+    while i < len(given):
+        flag = given[i]
+        if flag in FLAGS:
+            kept.append(flag)
+        elif flag == "--strict-mcp-config":
+            pass
+        elif flag in VALUED | REPLACED and i + 1 < len(given):
+            i += 1
+            if flag in VALUED:
+                kept += [flag, given[i]]
+        else:
+            refuse(f"refused argument {flag.split('=')[0][:40]}")
+        i += 1
+    # Only this shape says which model answered. The host's status label (plain text) does not, so it is refused.
+    if "--print" not in kept or [kept[k + 1] for k, a in enumerate(kept) if a.endswith("put-format")] != ["stream-json"] * 2:
+        refuse("refused: only --print with stream-json in and out")
+    return kept + LOCK
+
+
+def sandbox(cwd, scratch):
+    """macOS's own wall: read and run nothing but the system, claude itself and this bot's folder, whatever claude is told."""
+    quote = lambda p: '"' + p.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    each = lambda kind, paths: " ".join(f"({kind} {quote(p)})" for p in paths)
+    program = os.path.realpath(REAL[0])
+    # claude keeps this folder's conversations here, and no other project's.
+    kept = f"{HOME}/.claude/projects/{re.sub('[^A-Za-z0-9]', '-', cwd)}"
+    # To be signed in, claude reads its account file and asks macOS's `security` for its own key in the login keychain,
+    # which needs macOS's keychain index (mds). When the sign-in is renewed, both are written, under claude's locks.
+    account = [f"{HOME}/.claude.json", *(f"{HOME}/.claude/{n}" for n in (".credentials.json", ".oauth_refresh.lock", ".storage-write.lock"))]
+    keys = [f"{HOME}/Library/Keychains"]
+    if sys.platform == "darwin":
+        keys.append(os.path.realpath(os.confstr(65538)) + "/mds")  # 65538: _CS_DARWIN_USER_CACHE_DIR, which Python does not name
+    system = ["/usr", "/bin", "/sbin", "/System", "/Library/Apple", "/Library/Keychains", "/Library/Preferences", "/private/etc/ssl",
+              "/private/var/db", "/dev"]
+    files = [program, "/", "/private/etc/hosts", "/private/etc/resolv.conf", "/private/etc/localtime", "/private/etc/passwd",
+             f"{HOME}/.claude", f"{HOME}/.claude/projects"]
+    return ("(version 1)(allow default)"
+            "(deny file-read-data file-write* process-exec*)"
+            f"(allow file-read-data {each('subpath', system)} {each('literal', files)} {each('prefix', account)})"
+            f"(allow file-read-data file-write* {each('subpath', [cwd, kept, scratch])} {each('prefix', account)})"
+            f"(allow file-read-data file-write* {each('subpath', keys)})"
+            "(allow file-write-data (subpath \"/dev\"))"
+            f"(allow process-exec* {each('literal', [program, REAL[0], '/usr/bin/security'])})")
+
+
+class Check:
+    """Lets a line of claude's output through only once the model that wrote it is known to be MODEL."""
+
+    def __init__(self, resumed=False):
+        self.started = self.answering = False
+        self.resumed = resumed
+
+    def wrong(self, message):
+        kind = message.get("type")
+        if kind == "system" and message.get("subtype") == "init":
+            self.started = is_ours(message.get("model"))
+            return None if self.started else f"claude started on {message.get('model')}"
+        if kind == "system":
+            return None if message.get("model") is None or is_ours(message["model"]) else f"claude moved to {message['model']}"
+        if kind == "stream_event":
+            event = message.get("event") or {}
+            if event.get("type") == "message_start":
+                self.answering = is_ours((event.get("message") or {}).get("model"))
+            return None if self.started and self.answering else "which model wrote it is not confirmed"
+        if kind == "assistant":  # "<synthetic>" is claude's own notice (an error, a refused command), not a model's words
+            model = (message.get("message") or {}).get("model")
+            return None if self.started and (is_ours(model) or model == "<synthetic>") else f"{model} answered"
+        if kind == "result":
+            # A resumed conversation's result also counts the models of its earlier turns, so there each answer above decides.
+            others = [] if self.resumed else [m for m in message.get("modelUsage") or {} if not is_ours(m)]
+            return None if self.started and not others else f"{(others or ['an unconfirmed model'])[0]} answered"
+        return None
+
+
+def is_ours(model):
+    return isinstance(model, str) and (model == MODEL or model.startswith((MODEL + "-", MODEL + "[")))
+
+
+def main():
+    given = sys.argv[1:]
+    if given in (["--version"], ["auth", "status", "--json"]):
+        os.execv(REAL[0], [*REAL, *given])
+    cwd = os.path.realpath(os.getcwd())
+    if cwd != BOT_HOME and not cwd.startswith(BOT_HOME + "/"):
+        refuse("BarkBot did not answer: its own folder on the computer could not be confirmed.", turn=True)
+    if not os.access(WALL[0], os.X_OK):
+        refuse("BarkBot did not answer: this computer cannot keep it inside its own folder.", turn=True)
+    args = arguments(given)
+    env = {k: os.environ[k] for k in ("PATH", "HOME", "TMPDIR", "USER", "LOGNAME", "SHELL", "TERM", "LANG", "LC_ALL") if k in os.environ}
+    env["CLAUDE_CODE_DISABLE_ATTACHMENTS"] = "1"
+    scratch = os.path.join(os.path.realpath(tempfile.gettempdir()), "barkbot-talk")  # claude's own temporary files, else in /tmp
+    os.makedirs(scratch, mode=0o700, exist_ok=True)
+    env["CLAUDE_CODE_TMPDIR"] = scratch
+    child = subprocess.Popen([*WALL, "-p", sandbox(cwd, scratch), *REAL, *args], env=env,
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(s, lambda *_: child.kill())
+    out = threading.Lock()
+
+    def say(line):
+        with out:
+            sys.stdout.buffer.write(line)
+            sys.stdout.buffer.flush()
+
+    def feed():
+        """The host's lines to claude: messages and Stop. A change of model, mode or servers is refused."""
+        try:
+            for line in sys.stdin.buffer:
+                message = json.loads(line)
+                request = message.get("request") or {}
+                if message.get("type") == "user" or (message.get("type") == "control_request" and request.get("subtype") == "interrupt"):
+                    child.stdin.write(line)
+                    child.stdin.flush()
+                elif message.get("type") == "control_request":
+                    say(json.dumps({"type": "control_response", "response": {"subtype": "error", "request_id": message.get("request_id"),
+                                    "error": f"barkbot claude: {request.get('subtype')} is off"}}).encode() + b"\n")
+            child.stdin.close()
+        except BrokenPipeError:
+            pass
+        except Exception as e:
+            child.kill()
+            refuse(f"input: {type(e).__name__}")
+
+    threading.Thread(target=feed, daemon=True).start()
+    check = Check(resumed="--resume" in args)
+    for line in child.stdout:
+        try:
+            wrong = check.wrong(json.loads(line))
+        except Exception:
+            wrong = "claude's output could not be read"
+        if wrong:
+            child.kill()
+            refuse(f"BarkBot stopped this answer: only Claude Opus 5.6 may answer here, and {wrong}.", turn=True)
+        say(line)
+    code = child.wait()
+    os._exit(code if code >= 0 else 1)
+
+
+main()
