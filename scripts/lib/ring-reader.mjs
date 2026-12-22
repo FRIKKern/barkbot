@@ -23,7 +23,12 @@ export async function ringReader({ check, precondition, ev, open, base, until, w
     // The live window first: here a message has its actions, a reply its link and Copy.
     await until(() => ev(() => !!document.querySelector('.turn-assistant .code-copy')), 15000, 'the reply').catch(() => {});
     await ev(() => document.activeElement?.blur?.());
-    const all = await walk(), left = await missed(), has = (c) => all.some((s) => s.cls.split(' ').includes(c));
+    // One message at a time is in Tab's way (one-message.mjs): the newest first, then the one with the file.
+    const newest = await walk(), left = await missed();
+    await ev(() => document.querySelector('.transcript')?.focus());
+    for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Home', code: 'Home', windowsVirtualKeyCode: 36, modifiers: 1 });
+    await settled();
+    const all = [...newest, ...(await walk(6))], has = (c) => all.some((s) => s.cls.split(' ').includes(c));
     check('Tab through a live conversation: every control it reaches, message actions, a file, a link and Copy too, draws one whole blue ring', has('msg-action') && has('file-card') && has('code-copy') && all.some((s) => s.name === 'the page') && !left.length && !wrong(all, BLUE).length, { stops: all.map((s) => s.name), missed: left, wrong: wrong(all, BLUE) });
     const at = await card();
     if (at) await click(...at);

@@ -13,6 +13,7 @@
 import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {Icon} from './Composer'
 import {centerInTranscript} from './reveal'
+import {standOn} from './oneMessage'
 import {takeEscape} from './takeEscape'
 
 // Where a match may be: a bubble's text and an answered card, never a button's label or the
@@ -235,6 +236,7 @@ export function FindBar() {
     shown.current = cur ? which : ''
     const transcript = document.querySelector<HTMLElement>('.transcript')
     if (!cur || !transcript) return
+    standOn(cur instanceof Range ? cur.startContainer : cur)
     const box = cur.getBoundingClientRect()
     const view = transcript.getBoundingClientRect()
     if (box.top < view.top + 60 || box.bottom > view.bottom - 80) cancelJump.current = centerInTranscript(transcript, cur)
