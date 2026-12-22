@@ -317,9 +317,13 @@ test('each reading passes on a window drawn as recorded, and fails with the thin
     assert.equal(same(window()), true, `${what}: ${JSON.stringify(LOOKS[what](window(), ...at))}`);
     for (const rect of over) assert.equal(same(window(rect)), false, `${what}, painted over with ${rect}`);
   }
-  const act = (ground, tone) => drawn([...reply, ground], [199, 454, 14, 2, tone]), [, rest, , lit] = of(other[0]).real, said = (...pics) => sameSeen(of(other[0]).real, pics.flatMap((p) => LOOKS[other[0]](p, reply)), of(other[0]).within);
-  assert.equal(said(act(18, rest)(), act(27, lit)()), true);
-  for (const [a, b] of [[18, 27], [rest, 223], [[rest, 0, 0], [lit, 0, 0]]]) assert.equal(said(act(18, a)(), act(27, b)()), false); // unseen, lit up, red
+  // Its icon, a line 1 thick, at any place between two pixels: the brightest pixel changes, the light does not.
+  const [, rest, , lit] = of(other[0]).real, line = 34, tone = (sum, ground) => ground + sum / line;
+  const act = (ground, ink, at = 0) => { const on = (part) => (Array.isArray(ink) ? ink : [ink, ink, ink]).map((v) => ground + (v - ground) * part); return drawn([...reply, ground], [198, 454, 17, 1, on(1 - at)], [198, 455, 17, 1, on(1)], [198, 456, 17, 1, on(at)])(); };
+  const said = (...pics) => sameSeen(of(other[0]).real, pics.flatMap((p) => LOOKS[other[0]](p, reply)), of(other[0]).within), [a, b] = [tone(rest, 18), tone(lit, 27)];
+  for (const at of [0, 0.4, 0.5, 1]) assert.equal(said(act(18, a, at), act(27, b, at)), true, `${at} of a pixel down`);
+  const old = 27 + (b - 27) * (223 - 27) / (171 - 27), dark = 27 + (b - 27) * (150 - 27) / (171 - 27);
+  for (const [x, y] of [[18, 27], [a, old], [a, dark], [[a, 0, 0], [b, 0, 0]]]) assert.equal(said(act(18, x), act(27, y)), false); // unseen, as it lit up before, too dark, red
 });
 
 test('what an eye had found is held to the number, and ours to ours where it is kept on purpose', () => {

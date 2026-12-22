@@ -77,7 +77,7 @@
   { "what": "bot upright in the list", "value": [29, 29] },
   { "what": "eyes behind the pencil", "value": [36, 18, 243, 2], "within": [1, 1, 15, 0] },
   { "what": "microphone foot", "value": 2, "within": 0 },
-  { "what": "Reply on your own message", "value": [18, 168, 27, 171], "within": [1, 4, 1, 4] },
+  { "what": "Reply on your own message", "value": [18, 5210, 27, 4989], "within": [1, 260, 1, 249] },
   { "what": "message box edge under the pointer", "value": 78 },
   { "what": "message box shadow", "value": [13, 18] },
   { "what": "Jump to latest above the message box", "value": 8, "within": 0 },

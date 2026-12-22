@@ -20,8 +20,7 @@ export const SEEN_GAPS = {
   'seen name pill shadow': 'next to none: 17 on 18',
   'seen bot upright in the list': '34 across',
   'seen eyes behind the pencil': 'hidden: 36, the darkened face',
-  'seen microphone foot': '5 wide: it stands on a foot',
-  'seen Reply on your own message': '223 under the pointer: it lights up, the real one does not',
+  'seen Reply on your own message': '6800 of light under the pointer: it lights up, the real one does not',
   'seen message box edge under the pointer': 'does not light up: 41',
   'seen message box shadow': 'no shadow: 18, the ground under it',
   'seen Jump to latest above the message box': '12: it stands 4 too high, and the box 1',
@@ -76,6 +75,12 @@ export function foot(img, by = 40) {
   return 0;
 }
 
+/** What is drawn on a ground: [the ground, all the light above it added up]. For a thin line: its brightest pixel goes up
+ *  and down with where the line falls between two pixels, the sum of its light does not. */
+export function glow(img) {
+  const [ground] = ink(img);
+  return [ground, Array.from({ length: img.width * img.height }, (_, i) => Math.max(0, light(img.at(i % img.width, Math.floor(i / img.width))) - ground)).reduce((a, b) => a + b, 0)];
+}
 // An edge, and the darkest of the shadow just under it, halfway along where nothing else is.
 const under = (img, b, x) => { const c = column(crop(img, x, b[1] + b[3] - 4, 1, 14), 0); return [Math.max(...c.slice(0, 5)), Math.min(...c.slice(4))]; };
 /** What is read: from the whole window's picture and the box [x, y, width, height] of the thing in it. */
@@ -102,7 +107,8 @@ export const LOOKS = {
   'message box shadow': (img, b) => { const c = column(crop(img, 400, b[1] + b[3], 1, 8), 0); return [Math.min(...c), c.at(-1)]; },
   // [its ground, its ink]
   'grey words in the message box': (img, b) => ink(crop(img, b[0] + 40, b[1] + 8, 160, b[3] - 16)),
-  'Reply on your own message': (img, b) => ink(crop(img, ...b)),
+  // [its ground, its icon's light]
+  'Reply on your own message': (img, b) => glow(crop(img, ...b)),
   // From its lower edge as drawn to the message box's: the rows of page between them, NaN without the two.
   'Jump to latest above the message box': (img, b, field) => {
     const y0 = Math.round(b[1] + b[3]) - 5, c = column(crop(img, b[0] + b[2] / 2, y0, 1, Math.round(field[1]) + 3 - y0), 0);
@@ -169,7 +175,7 @@ export async function readSeen({ page, ev, wait }, liveMessages) {
     if (face) { await move(...mid(face), 700); await look('eyes behind the pencil', face); await away(); }
     const mic = await box('button[aria-label="Start voice input"]');
     if (mic) { await move(...mid(mic), 100); await look('microphone foot', mic); if (field) await look('message box edge under the pointer', field); await away(); }
-    // Reply, beside your last message under the pointer and then under it itself: its ground and its ink each time.
+    // Reply, beside your last message under the pointer and then under it itself: its ground and its icon's light each time.
     const own = await box('.bubble[data-role=user]', true);
     if (own) {
       await move(...mid(own), 200);
