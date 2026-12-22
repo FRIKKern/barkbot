@@ -1,0 +1,97 @@
+// Edges and ink as Grok Bot 1.11.1 draws them, read from the screen (pictures h-rest, h-pill, h-mic, h-ownreply and
+// h-botreply, 22 December 2026), and in Light by the same relations:
+// - the bot list ends in a line, 1 wide, 28 on its 14, whole from the top of the window to its foot;
+// - the name at the top has a line on both sides of its edge, 42 and 42, over a soft shade gone 12 below it;
+// - Reply and More keep their ink under the pointer, on your message and the bot's: only their ground lights up, 18 to 27;
+// - the microphone stands on its stem, with no foot;
+// - the message box is 44 tall also where an edge of half a pixel is drawn as a whole one (it was 45, which moved every
+//   message up by one). That one is laid out here with such an edge, as this browser's screen draws the half.
+// Control: beside the line, inside the name and 14 below it there is only the ground.
+import { decode, brightest, ground } from './pixels.mjs';
+import { liveMessages } from './interactions.mjs';
+
+const near = (v, want, by) => Math.abs(v - want) <= by;
+const TONES = {
+  dark: { rail: 14, page: 18, line: 28, name: 31, outer: 42, inner: 42, shade: [10, 15], lit: 27, ink: [168, 171] },
+  light: { rail: 246, page: 255, line: 232, name: 239, outer: 227, inner: 228, shade: [205, 242], lit: 245, ink: null },
+};
+
+export async function edgesLook({ check, precondition, ev, open, base, until, wait, windowFocus, page }) {
+  const move = async (x, y) => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await wait(450); };
+  // What is drawn at a place given in points: read(i, j) is the red of the point at its i, j, the mean of the pixels in
+  // it, so a screen of two pixels to a point reads as the pictures of 1x do.
+  const drawn = async (x, y, width, height) => {
+    const { data } = await page.send('Page.captureScreenshot', { format: 'png', clip: { x, y, width, height, scale: 1 } });
+    const img = decode(data), k = img.width / width;
+    return { img, k, read: (i, j) => { let sum = 0; for (let a = 0; a < k; a++) for (let b = 0; b < k; b++) sum += img.at(i * k + a, j * k + b)[0]; return Math.round(sum / (k * k)); } };
+  };
+  const box = (sel, nth = 0) => ev(([s, n]) => { const r = [...document.querySelectorAll(s)].at(n)?.getBoundingClientRect(); return r?.width ? { x: r.x, y: r.y, w: r.width, h: r.height } : null; }, [sel, nth]);
+  const theme = (t) => ev((t) => (t === 'light' ? document.documentElement.setAttribute('data-theme', 'light') : document.documentElement.removeAttribute('data-theme')), t);
+  const AWAY = [400, 380];
+  try {
+    await open(`${base}/gate/oracle-turn-1040`); await windowFocus(true);
+    await until(async () => !!(await box('.bot-pill')) && !!(await box('button[aria-label="Start voice input"]')), 15000, 'the oracle scene').catch(() => {});
+    await ev(() => document.activeElement?.blur());
+    const rail = await box('.rail'), pill = await box('.bot-pill'), mic = await box('button[aria-label="Start voice input"]');
+    precondition('the oracle scene shows the bot list 88 wide down to the foot, the name and the microphone', rail?.w === 88 && rail.y === 0 && rail.h === (await ev(() => innerHeight)) && !!pill && pill.h === 40 && !!mic, { rail, pill, mic });
+
+    for (const [t, tone] of Object.entries(TONES)) {
+      await theme(t); await move(...AWAY);
+      const strip = await drawn(85, 0, 5, rail.h);
+      const gaps = Array.from({ length: Math.floor(rail.h) }, (_, y) => y).filter((y) => !near(strip.read(2, y), tone.line, 1));
+      const beside = [strip.read(1, 300), strip.read(3, 300)];
+      check(`${t}: the bot list ends in a line of ${tone.line}, 1 wide, whole from the top of the window to its foot`, gaps.length === 0 && near(beside[0], tone.rail, 1) && near(beside[1], tone.page, 1), { gaps: gaps.slice(0, 5), of: gaps.length, line: strip.read(2, 300), beside });
+
+      // The conversation taken away under the name: its shade is read on the page alone, as in the pictures.
+      await ev(() => { document.querySelector('.transcript').style.visibility = 'hidden'; });
+      // Down through the name's edge at its foot and at its top, over its straight part, left of its picture and words.
+      const x = Math.round(pill.x + 20), foot = await drawn(x, pill.y + 37, 1, 18), top = await drawn(x, pill.y - 3, 1, 6);
+      const seen = { inside: foot.read(0, 0), inner: [top.read(0, 3), foot.read(0, 2)], outer: top.read(0, 2), under: [4, 6, 8, 10].map((y) => foot.read(0, y)), gone: foot.read(0, 17) };
+      await ev(() => { document.querySelector('.transcript').style.visibility = ''; });
+      const deepens = seen.under.every((v, i) => i === 0 || v >= seen.under[i - 1]);
+      check(`${t}: the name's edge is a line outside and one inside it, over a soft shade gone below`, near(seen.inside, tone.name, 1) && seen.inner.every((v) => near(v, tone.inner, 2)) && near(seen.outer, tone.outer, 6) && seen.under[0] >= tone.shade[0] && seen.under[0] <= tone.shade[1] && deepens && near(seen.gone, tone.page, 1), seen);
+    }
+    await theme('dark');
+
+    // The microphone's icon, read below its cup: the last two points that hold ink, and how wide it is there.
+    const icon = await box('button[aria-label="Start voice input"] svg'), cut = await drawn(icon.x, icon.y, icon.w, icon.h), under = ground(cut.img)[0];
+    const rows = Array.from({ length: cut.img.height }, (_, y) => Array.from({ length: cut.img.width }, (_, i) => i).filter((i) => cut.img.at(i, y)[0] - under > 25)).map((c) => (c.length ? (c.at(-1) - c[0] + 1) / cut.k : 0));
+    const last = rows.findLastIndex((w) => w > 0), stem = Math.max(...rows.slice(Math.max(0, last - 2 * cut.k + 1), last + 1));
+    check('The microphone stands on its stem: its last two points down are no wider than the stem (control: its cup is wider)', last > 0 && stem > 0 && stem <= 2.5 && Math.max(...rows) >= 8, { stem, widest: Math.max(...rows) });
+
+    // The message box where an edge of half a pixel is drawn as a whole one: its border and --edge are 1.
+    const heights = await ev(() => {
+      const c = document.querySelector('.convo .composer'), read = () => c.getBoundingClientRect().height, out = {};
+      const as = (edge) => { c.style.borderWidth = edge; c.style.setProperty('--edge', edge); return read(); };
+      out.line = [as('0.5px'), as('1px')];
+      c.classList.add('waiting'); out.waiting = [as('0.5px'), as('1px')]; c.classList.remove('waiting');
+      c.style.borderWidth = ''; c.style.removeProperty('--edge');
+      return out;
+    });
+    check('The message box is 44 tall with an edge of half a pixel and with a whole one, and as tall with either when a file waits in it', heights.line.every((h) => h === 44) && heights.waiting[0] === heights.waiting[1] && heights.waiting[0] > 0, heights);
+
+    // Reply and More, on your last message and the bot's: at rest beside the message, then under the pointer.
+    await liveMessages({ ev, wait });
+    for (const t of ['dark', 'light']) {
+      await theme(t);
+      for (const role of ['user', 'assistant']) {
+        const ink = {};
+        for (const act of ['reply', 'more']) {
+          const bubble = await box(`.bubble[data-role=${role}]`, -1);
+          await move(bubble.x + bubble.w / 2, bubble.y + bubble.h / 2);
+          const at = await ev(([r, a]) => { const e = [...document.querySelectorAll(`.bubble[data-role=${r}]`)].at(-1).closest('.turn').querySelector(`[data-act=${a}]`).getBoundingClientRect(); return { x: e.x, y: e.y, w: e.width, h: e.height }; }, [role, act]);
+          const look = async () => { const { img } = await drawn(at.x, at.y, at.w, at.h); return { ground: ground(img)[0], ink: t === 'dark' ? brightest(img)[0] : Math.min(...Array.from({ length: img.width * img.height }, (_, i) => img.at(i % img.width, Math.floor(i / img.width))[0])) }; };
+          const rest = await look(); await move(at.x + at.w / 2, at.y + at.h / 2); const on = await look();
+          ink[act] = { rest, on };
+        }
+        const tone = TONES[t];
+        const keeps = ({ rest, on }) => near(rest.ground, tone.page, 1) && near(on.ground, tone.lit, 1) && near(on.ink - rest.ink, on.ground > rest.ground ? 3 : -3, 4) && (!tone.ink || (near(rest.ink, tone.ink[0], 4) && near(on.ink, tone.ink[1], 4)));
+        check(`${t}: Reply and More on ${role === 'user' ? 'your' : "the bot's"} message light up their ground under the pointer and keep their ink`, Object.values(ink).every(keeps), ink);
+      }
+    }
+  } finally {
+    await theme('dark').catch(() => {});
+    await ev(() => document.activeElement?.blur?.()).catch(() => {});
+    await move(520, 380);
+  }
+}
