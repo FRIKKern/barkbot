@@ -1,10 +1,10 @@
 {
  "id": "interactions",
- "what": "What the pointer and the keyboard change on the oracle, read from screen pictures (2026-12-22). Numbers and UI labels only; the pictures are not in git (O2).",
+ "what": "What the pointer and the keyboard change on the oracle, read from screen pictures (2026-12-22). A ground is the most common colour inside the control; a pair is [at rest, under the pointer]. Numbers and UI labels only; the pictures are not in git (O2).",
  "version": "GrokBot 1.11.1",
  "captured": "2026-12-22",
  "viewport": [1042, 760, 1],
- "tolerance": { "colour": 3, "ms": 80 },
+ "tolerance": { "colour": 1, "ms": 80 },
  "ground": [
   { "control": "Bot tile", "nth": 1, "rest": 32, "hover": 32 },
   { "control": "New Bot", "rest": 14, "hover": 23 },
@@ -19,13 +19,13 @@
   { "control": "Bot's computer", "rest": 31, "hover": 39 },
   { "control": "Voice", "rest": 31, "hover": 43 },
   { "control": "Composer actions", "rest": 39, "hover": 48 },
-  { "control": "Start voice input", "rest": 39, "hover": 47 },
-  { "control": "Start voice chat", "rest": 245, "hover": 213 }
+  { "control": "Start voice input", "rest": 39, "hover": 48 },
+  { "control": "Start voice chat", "rest": 245, "hover": 219 }
  ],
  "lights": [
-  { "control": "Hide" },
-  { "control": "Picture tile" },
-  { "control": "Panel edge", "line": 68 }
+  { "control": "Hide", "word": [167, 245], "ground": [18, 18] },
+  { "control": "Picture tile", "ground": [[220, 30, 30], [229, 31, 31]], "buttons": [[21, 28], [46, 28]] },
+  { "control": "Panel edge", "line": [31, 68], "width": 1 }
  ],
  "tipAfterMs": [
   { "control": "New Bot", "ms": 300 },

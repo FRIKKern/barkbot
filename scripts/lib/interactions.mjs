@@ -5,7 +5,8 @@
 // (oracle/collect.mjs), and its own style under the pointer must be the oracle's.
 //
 // The table is built from the recordings, never written by hand. 1.11.1 where it has a value, 1.3.0 for the rest:
-//   fixtures/oracle-1.11.1/interactions.json   read from pictures: the ground at rest and under the pointer, how long
+//   fixtures/oracle-1.11.1/interactions.json   read from pictures, so ours is too (pixels.mjs): the ground at rest and
+//     under the pointer (the most common colour inside), a word, a picture and an edge that light up; how long
 //     a tooltip waits, the face that turns upright, the keyboard's ring, a message's actions, the name pill with the
 //     panel closed; and what does not happen: no change while pressed, no motion as a menu or dialog opens
 //   fixtures/states/oracle-hover-*.json against oracle-turn-1040.json (1.3.0: the same screen, pointer away): the
@@ -22,6 +23,7 @@ import { readdirSync } from 'node:fs';
 import { path, readJSON, readState } from './data.mjs';
 import { controls } from './controls.mjs';
 import { collect } from '../oracle/collect.mjs';
+import { brightest, count, decode, differ, ground, line } from './pixels.mjs';
 
 export const REST = 'oracle-turn-1040';
 // Ours: the same scene, with the line the second tile's chat preview reads in its capture (gate/scenes.ts).
@@ -29,12 +31,12 @@ export const SCENE = 'oracle-hover-bot-tile-2';
 export const KNOWN = {
   'icon Start voice chat': 'both the wave and the send arrow are drawn, one over the other: .swap has no style',
   'ground Share': 'no hover look',
+  'ground Voice': '40 under the pointer, 43 there',
   'lights Hide': 'no hover look',
-  'lights Picture tile': 'no hover look',
-  'lights Panel edge': 'a line brighter than the one there',
+  'lights Picture tile': 'no hover look, and no buttons of its own',
+  'lights Panel edge': 'no line at rest, and a wider, brighter one under the pointer',
   'ground Close': 'no hover look',
   'ground View conversation details': 'no hover look',
-  'ground Start voice chat': '219 under the pointer, 213 there',
   'tip Share': 'a tooltip there is not on the oracle',
   'tip after New Bot': 'at once',
   'tip after Connect apps': 'at once',
@@ -54,6 +56,7 @@ export const KNOWN = {
   'fade Create': 'changes at once',
   'fade Composer icon': 'changes at once',
 };
+const SHOWN = '[role=tooltip], .preview';
 const LIGHTS = { Hide: 'aside.details .section-hide', 'Picture tile': '.transcript button[aria-label^="Open image"]', 'Panel edge': 'aside.details .details-edge' };
 const feel = () => readJSON('fixtures', 'oracle-1.11.1', 'interactions.json');
 
@@ -90,18 +93,7 @@ export function change(rest, now, name, nth = 0) {
   return { own, parts, appears: count(now, b) > count(rest, a), paint: pb };
 }
 
-// A colour laid over what is under it, down to the first solid ground: what is drawn, as a picture reads it.
 const rgba = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.exec(c ?? ''); return m ? [m[1], m[2], m[3], m[4] ?? 1].map(Number) : null; };
-export function ground(state, name, nth = 0) {
-  const layers = [];
-  for (let e = find(state, name, nth); e; e = state.elements[e.parent]) {
-    const flat = /^linear-gradient\((rgba?\([^)]*\)), \1\)$/.exec(e.style['background-image'] ?? '')?.[1]; // one colour as a gradient
-    for (const c of [flat, e.style['background-color']]) if (rgba(c)?.[3]) layers.push(rgba(c));
-    if (layers.at(-1)?.[3] === 1) break;
-  }
-  if (!layers.length) return null;
-  return layers.reduceRight((under, [r, g, b, a]) => [r, g, b].map((v, i) => v * a + (under?.[i] ?? rgba(state.page)?.[i] ?? 0) * (1 - a)), null).map(Math.round);
-}
 
 /** The tooltip or chat preview on screen: its words (a preview's are the bot's, so none), its box from its control's
  *  corner, and its paint. */
@@ -110,9 +102,9 @@ export function tip(state, name, nth = 0) {
   const e = els.find((x) => x.role === 'tooltip' || / chat preview$/.test(x.label ?? ''));
   if (!e) return null;
   const words = e.role === 'tooltip' ? [e, ...inside(els, e)].map((x) => x.text ?? '').join(' ').replace(/\s+/g, ' ').trim() : 'chat preview';
-  const { 'background-color': ground, color, 'border-radius': radius } = paint(e);
+  const { 'background-color': under, color, 'border-radius': radius } = paint(e);
   const c = name ? find(state, name, nth)?.box : null;
-  return { words, box: c ? [e.box[0] - c[0], e.box[1] - c[1], e.box[2], e.box[3]].map((v) => Math.round(v * 10) / 10) : e.box, ground, color, radius, type: [e.style['font-size'], e.style['line-height']].join('/') };
+  return { words, box: c ? [e.box[0] - c[0], e.box[1] - c[1], e.box[2], e.box[3]].map((v) => Math.round(v * 10) / 10) : e.box, ground: under, color, radius, type: [e.style['font-size'], e.style['line-height']].join('/') };
 }
 
 const inkOnly = (c) => c && ({ colour: c.paint.color, parts: c.parts.filter((p) => /^. color/.test(p)), appears: c.appears });
@@ -171,7 +163,7 @@ export function recorded() {
 
   const more = (kind, list, real) => list.forEach(({ control, nth = 0, ...x }) => rows.push({ id: `${kind} ${control}`, kind, control, nth, file: newest, real: real(x) }));
   more('ground', now.ground, ({ rest: a, hover: b }) => ({ rest: a, hover: b, within: now.tolerance.colour }));
-  more('lights', now.lights, ({ line }) => (line === undefined ? { lights: true } : { lights: true, line, within: now.tolerance.colour }));
+  more('lights', now.lights, (x) => ({ ...x, within: now.tolerance.colour }));
   more('tip after', now.tipAfterMs, ({ ms }) => ({ ms, within: now.tolerance.ms }));
   more('upright', now.faceTurnsUpright, () => true);
   more('ring', now.ring.controls, () => ({ colour: now.ring.colour, width: now.ring.width, within: now.tolerance.colour }));
@@ -201,6 +193,10 @@ export function transitionsOf(el) {
   return list(cs.transitionProperty).map((property, i) => ({ property, ms: Math.round(parseFloat(d[i % d.length]) * 1000), easing: e[i % e.length] })).filter((t) => t.ms > 0);
 }
 
+// A colour (or one grey, for all three channels) within the tolerance; a pair of them, at rest and under the pointer.
+const close = (real, ours, by) => Array.isArray(ours) && [0, 1, 2].every((i) => Math.abs(ours[i] - (Array.isArray(real) ? real[i] : real)) <= by);
+const pair = (real, ours, by) => Array.isArray(ours) && [0, 1].every((i) => close(real[i], ours[i], by));
+const placed = (real, ours) => !!ours && real.length === ours.length && real.every((c, i) => c.every((v, k) => Math.abs(v - ours[i][k]) <= 2));
 const HOLDS = {
   tip: sameTip,
   icon: sameIcons,
@@ -208,12 +204,15 @@ const HOLDS = {
   hover: sameChange, focus: sameChange,
   ink: (real, ours) => !!ours && real.colour === ours.colour && real.appears === ours.appears && JSON.stringify(real.parts) === JSON.stringify(ours.parts),
   composer: (real, ours) => !!ours && real.away !== null && real.focused !== null && ours.away === real.away && ours.focused === real.focused,
-  ground: (real, ours) => !!ours && ['rest', 'hover'].every((k) => ours[k]?.every((v) => Math.abs(v - real[k]) <= real.within)),
-  lights: (real, ours) => !!ours && ours.lights === real.lights && (real.line === undefined || (ours.line !== null && Math.abs(ours.line - real.line) <= real.within)),
-  // No sooner than recorded; later only by what a slow runner adds.
-  'tip after': (real, ours) => typeof ours === 'number' && ours >= real.ms - real.within && ours <= 1000,
-  ring: (real, ours) => !!ours && !!ours.colour && ours.colour.every((v, i) => Math.abs(v - real.colour[i]) <= real.within) && Math.abs(ours.width - real.width) <= 0.5,
-  actions: (real, ours) => !!ours && ours.centres.length === real.centres.length && ours.below.every((v) => Math.abs(v) <= 2) && real.centres.every((c, i) => Math.abs(c - ours.centres[i]) <= 2) && ours.sizes.every((v) => Math.abs(v - real.size) <= 1),
+  ground: (real, ours) => pair([real.rest, real.hover], [ours?.rest, ours?.hover], real.within),
+  // Every recorded part of the look, not that something changed.
+  lights: (real, ours) => !!ours && ['word', 'ground', 'line'].every((k) => !real[k] || pair(real[k], ours[k], real.within))
+    && (!real.width || Math.abs(ours.width - real.width) <= 0.5) && (!real.buttons || (ours.away === 0 && placed(real.buttons, ours.buttons))),
+  // No sooner than recorded; later only by the few frames a slow runner adds.
+  'tip after': (real, ours) => typeof ours === 'number' && ours >= real.ms - real.within && ours <= real.ms + real.within + 220,
+  // Solid (a see-through ring is none), drawn all the way round, and the keyboard's own: none before it came.
+  ring: (real, ours) => !!ours && !ours.before && close(real.colour, ours.colour, real.within) && (ours.colour[3] ?? 1) === 1 && Math.abs(ours.width - real.width) <= 0.5 && ours.drawn >= 1,
+  actions: (real, ours) => !!ours && ours.away === 0 && ours.centres.length === real.centres.length && ours.below.every((v) => Math.abs(v) <= 2) && real.centres.every((c, i) => Math.abs(c - ours.centres[i]) <= 2) && ours.sizes.every((v) => Math.abs(v - real.size) <= 1),
 };
 /** Whether a row holds, given what ours showed. The rest (press, opens, upright, widens) say one word each. */
 export const holds = (row, ours) => (HOLDS[row.kind] ? HOLDS[row.kind](row.real, ours) : ours !== undefined && ours !== null && ours === row.real);
@@ -239,12 +238,35 @@ export async function liveMessages({ ev, wait }) {
     const dep = async (name) => { const m = await import(new RegExp(`"([^"]*/${name}\\.js[^"]*)"`).exec(src)[1]); return m.default ?? m; };
     const { jsxDEV } = await dep('react_jsx-dev-runtime'), { createRoot } = await dep('react-dom_client');
     const at = '2026-12-22T04:00:00.000Z';
-    const bubbles = [{ key: 'm1', role: 'user', text: 'Name the colour of each square in one line.', at }, { key: 'm2', role: 'assistant', text: 'Red, green, blue, yellow, purple.', at }];
+    const bubbles = [{ key: 'm1', role: 'user', text: 'Name the colour of each square in one line.', images: ['a', 'b'], at }, { key: 'm2', role: 'assistant', text: 'Red, green, blue, yellow, purple.', at }];
+    // A picture in the red of the recording's first tile.
+    const c = Object.assign(document.createElement('canvas'), { width: 64, height: 64 }), g = c.getContext('2d');
+    g.fillStyle = 'rgb(220 30 30)'; g.fillRect(0, 0, 64, 64);
+    const red = c.toDataURL('image/png');
     document.body.innerHTML = '<div id="live"></div>';
-    createRoot(document.getElementById('live')).render(jsxDEV(Shell, { scene: oracle, transcript: jsxDEV(Transcript, { bot: 'Oracle', startedAt: null, bubbles, working: null, error: null, of: { botId: 'Oracle', hostId: 'host' }, place: 'live' }) }));
+    createRoot(document.getElementById('live')).render(jsxDEV(Shell, { scene: oracle, transcript: jsxDEV(Transcript, { bot: 'Oracle', startedAt: null, bubbles, picture: () => red, working: null, error: null, of: { botId: 'Oracle', hostId: 'host' }, place: 'live' }) }));
   });
-  await wait(600);
+  // Both bubbles and the pictures on screen, not a fixed time.
+  const there = () => ev(() => document.querySelectorAll('.bubble[data-role]').length >= 2 && [...document.querySelectorAll('.transcript img')].length > 0 && [...document.querySelectorAll('.transcript img')].every((x) => x.complete && x.naturalWidth > 0));
+  for (let n = 0; !(await there()); n++) { if (n === 150) throw new Error('the live messages did not come up in 15 s'); await wait(100); }
 }
+
+/** In the page: the ring an element wears, { colour: [r, g, b, a], width } or null: its outline, or the outermost of
+ *  the spread shadows around it (less the ones it lies behind). */
+export function ringOf(el) {
+  const cs = getComputedStyle(el), of = (c) => { const [r, g, b, a = 1] = (c.match(/[\d.]+/g) ?? []).map(Number); return [r, g, b, a]; };
+  if (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0) return of(cs.outlineColor)[3] > 0 ? { colour: of(cs.outlineColor), width: parseFloat(cs.outlineWidth) } : null;
+  const rings = [...cs.boxShadow.matchAll(/(rgba?\([^)]*\)) 0px 0px 0px ([\d.]+)px(?! inset)/g)].map((m) => ({ colour: of(m[1]), width: Number(m[2]) })).filter((r) => r.colour[3] > 0 && r.width > 0).sort((a, b) => b.width - a.width);
+  return rings.length ? { colour: rings[0].colour, width: rings[0].width - (rings[1]?.width ?? 0) } : null;
+}
+
+/** How thick a ring of this colour is drawn around a box, on average, in pt: its pixels over the box's edge. */
+export const drawnRing = (img, colour, [, , w, h], scale) => Math.round((count(img, colour, 1) / scale ** 2 / (2 * (w + h))) * 10) / 10;
+
+/** What a watched opening says: 'no motion' only when it was seen from its first frame (within 100 ms of the element's
+ *  coming) and through several, all alike, with no motion started. */
+export const opening = ({ looks, moves, late, frames }) => (moves.length || looks.length > 1 ? { looks: looks.length, moves: [...new Set(moves)] }
+  : !looks.length || late === null || late > 100 || frames < 3 ? 'not seen' : 'no motion');
 
 /** Drives every recorded interaction on the open oracle scene and reads ours: id -> what holds() takes. */
 export async function drive(rows, { page, ev, wait }) {
@@ -259,7 +281,17 @@ export async function drive(rows, { page, ev, wait }) {
   });
   const read = () => ev(collect);
   const AWAY = [1032, 752]; // where the captures parked the pointer
-  const away = async () => { await mouse('mouseMoved', ...AWAY); await settled(); };
+  // The pointer off everything, and the last control's hint gone: it must not be read as the next one's.
+  const away = async () => {
+    await mouse('mouseMoved', ...AWAY); await settled();
+    for (let n = 0; n < 20 && (await ev((q) => [...document.querySelectorAll(q)].some((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })), SHOWN)); n++) await wait(50);
+  };
+  // A picture of a place on the page, `by` pt around a box.
+  const scale = (await ev(() => devicePixelRatio)) || 1;
+  const shot = async ([x, y, w, h], by = 0) => {
+    const [l, t] = [Math.max(0, Math.floor(x - by)), Math.max(0, Math.floor(y - by))];
+    return decode((await page.send('Page.captureScreenshot', { format: 'png', clip: { x: l, y: t, width: Math.ceil(x + w + by) - l, height: Math.ceil(y + h + by) - t, scale: 1 } })).data);
+  };
   const middle = (e) => [e.box[0] + e.box[2] / 2, e.box[1] + e.box[3] / 2];
 
   await ev(() => document.activeElement?.blur());
@@ -270,39 +302,61 @@ export async function drive(rows, { page, ev, wait }) {
   const POINTER = ['hover', 'ink', 'tip', 'ground', 'tip after', 'upright', 'press'];
   const pointed = new Map();
   for (const r of rows) if (POINTER.includes(r.kind)) { const k = `${r.control} ${r.nth}`; pointed.set(k, { control: r.control, nth: r.nth, rows: [...(pointed.get(k)?.rows ?? []), r] }); }
-  // The turned parts of what is under the point, and when a tooltip or preview first shows after the pointer lands.
-  const turned = (at) => ev(([x, y]) => [...(document.elementFromPoint(x, y)?.closest('button, input')?.querySelectorAll('*') ?? [])].filter((e) => { const m = new DOMMatrix(getComputedStyle(e).transform); return Math.abs(Math.atan2(m.b, m.a)) > 0.02; }).length, at);
-  const timeTip = () => ev(() => {
+  // The tilted parts of what is under the point, kept; and whether every one of them now stands upright, still shown.
+  const tilted = (at) => ev(([x, y]) => {
+    window.__tilt = (e) => { const m = new DOMMatrix(getComputedStyle(e).transform); return Math.abs(Math.atan2(m.b, m.a)); };
+    window.__turned = [...(document.elementFromPoint(x, y)?.closest('button, input')?.querySelectorAll('*') ?? [])].filter((e) => window.__tilt(e) > 0.02);
+    return window.__turned.length;
+  }, at);
+  const upright = () => ev(() => window.__turned.every((e) => e.isConnected && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && window.__tilt(e) <= 0.02));
+  // When a hint is first seen, in ms from the pointer's landing, by the page's own clock.
+  const timeTip = () => ev((q) => {
     const t = window.__tip = { at: null, ms: null };
     document.addEventListener('mouseover', () => {
       t.at = performance.now();
-      const step = () => { if (document.querySelector('[role=tooltip], .preview')) t.ms = Math.round(performance.now() - t.at); else if (performance.now() - t.at < 1500) requestAnimationFrame(step); };
+      const step = () => {
+        const since = performance.now() - t.at;
+        if ([...document.querySelectorAll(q)].some((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }))) t.ms = Math.round(since);
+        else if (since < 2000) requestAnimationFrame(step);
+      };
       requestAnimationFrame(step);
     }, { capture: true, once: true });
-  });
+  }, SHOWN);
+  // Until the hint is seen, or, where the oracle shows none, long enough that one coming as late as its others would be.
+  const hintBy = async (ms) => {
+    for (let n = 0; ; n++) {
+      const t = (await ev(() => ({ ms: window.__tip.ms, since: window.__tip.at === null ? 0 : performance.now() - window.__tip.at }))) ?? { ms: null, since: 0 };
+      if (t.ms !== null || t.since >= ms || n >= 60) return t.ms;
+      await wait(50);
+    }
+  };
   for (const { control, nth, rows: mine } of pointed.values()) {
     const e = find(rest, control, nth);
     if (!e) continue; // not on the page: no reading, so its rows differ
     const of = (kind) => mine.find((r) => r.kind === kind);
-    const at = middle(e), before = of('upright') ? await turned(at) : 0;
+    const at = middle(e), before = of('upright') ? await tilted(at) : 0;
+    const under = of('ground') && ground(await shot(e.box));
     await timeTip();
     await mouse('mouseMoved', ...at);
     await settled();
-    let now = await read();
-    // A recorded tooltip may come after a delay: give it a second.
-    for (let n = 0; of('tip')?.real && !tip(now) && n < 10; n++) { await wait(100); now = await read(); }
-    const c = change(rest, now, control, nth);
+    const seen = await hintBy(of('tip')?.real || of('tip after') ? 1500 : 700);
+    await settled();
+    const now = await read(), c = change(rest, now, control, nth);
     if (of('hover')) ours.set(of('hover').id, c);
     if (of('ink')) ours.set(of('ink').id, inkOnly(c));
-    if (of('tip')) ours.set(of('tip').id, tip(now, control, nth));
-    if (of('ground')) ours.set(of('ground').id, { rest: ground(rest, control, nth), hover: ground(now, control, nth) });
-    if (of('tip after')) ours.set(of('tip after').id, await ev(() => window.__tip.ms));
-    if (of('upright')) ours.set(of('upright').id, before > 0 && (await turned(at)) === 0);
+    // A hint that came and went again is no "none".
+    if (of('tip')) ours.set(of('tip').id, tip(now, control, nth) ?? (seen === null ? null : { words: null, box: [0, 0, 0, 0] }));
+    if (of('ground')) ours.set(of('ground').id, { rest: under, hover: ground(await shot(find(now, control, nth)?.box ?? e.box)) });
+    if (of('tip after')) ours.set(of('tip after').id, seen);
+    if (of('upright')) ours.set(of('upright').id, before > 0 && (await upright()));
     if (of('press')) {
+      // By style and box, and by the picture: a scale, a filter, a shift or a shadow is drawn, whatever moves it.
+      const around = find(now, control, nth)?.box ?? e.box, was = await shot(around, 4);
       await mouse('mousePressed', ...at, { button: 'left', clickCount: 1 });
-      await wait(120); await settled();
-      const held = change(now, await read(), control, nth);
-      ours.set(of('press').id, held && !Object.keys(held.own).length && !held.parts.length && !held.appears ? 'nothing changes' : held);
+      await wait(200); await settled();
+      const down = await read(), held = change(now, down, control, nth), box = find(down, control, nth)?.box, pixels = differ(was, await shot(around, 4));
+      const still = !!held && !Object.keys(held.own).length && !held.parts.length && !held.appears && around.every((v, k) => v === box[k]) && pixels === 0;
+      ours.set(of('press').id, still ? 'nothing changes' : { own: held?.own, parts: held?.parts, box: [around, box], pixels });
       // Off and up, so nothing is pressed.
       await mouse('mouseMoved', ...AWAY, { button: 'left', buttons: 1 });
       await mouse('mouseReleased', ...AWAY, { button: 'left', clickCount: 1 });
@@ -310,50 +364,66 @@ export async function drive(rows, { page, ev, wait }) {
     }
     await away();
   }
-  // What lights up with no ground to read by name: a word, a picture, the panel's edge (its line is a pseudo-element).
-  for (const r of rows.filter((x) => x.kind === 'lights')) {
+  // What lights up with no name to read a ground by: a word, the panel's edge (a picture tile: with the live messages).
+  const lights = async (r) => {
     const look = () => ev((q) => {
       const e = document.querySelector(q);
       if (!e) return null;
-      const b = e.getBoundingClientRect(), of = (cs) => ['color', 'background-color', 'background-image', 'filter', 'opacity'].map((k) => cs.getPropertyValue(k)).join(' ');
-      return { at: [b.x + b.width / 2, b.y + b.height / 2], look: [e, ...e.querySelectorAll('*')].map((x) => of(getComputedStyle(x))).concat(['::before', '::after'].map((p) => of(getComputedStyle(e, p)))).join('|'), line: getComputedStyle(e, '::after').backgroundColor };
+      const b = e.getBoundingClientRect(), alpha = (x) => (x ? Number(getComputedStyle(x).opacity) * alpha(x.parentElement) : 1);
+      // Its own buttons: drawn inside it, whoever holds them.
+      const own = [...document.querySelectorAll('button')].filter((x) => x !== e && !x.contains(e) && x.checkVisibility({ visibilityProperty: true })).map((x) => [x.getBoundingClientRect(), alpha(x)]).filter(([x, a]) => a > 0.02 && x.x >= b.x && x.y >= b.y && x.right <= b.right && x.bottom <= b.bottom);
+      return { at: [b.x + b.width / 2, b.y + b.height / 2], box: [b.x, b.y, b.width, b.height], buttons: own.map(([x, a]) => [x.x + x.width / 2 - b.x, x.y + x.height / 2 - b.y, a].map((v) => Math.round(v * 10) / 10)) };
     }, LIGHTS[r.control]);
+    const parts = async ({ box, buttons = [] }) => {
+      // The edge is a line in a strip: 10 pt across it and 20 along, halfway down, where nothing else is drawn.
+      const img = await shot(r.real.line ? [box[0] - 1, box[1] + box[3] / 2 - 10, 10, 20] : box), l = line(img);
+      return { word: brightest(img), ground: ground(img), line: l.colour, width: l.columns / scale, buttons };
+    };
     const was = await look();
-    if (!was) continue;
-    await mouse('mouseMoved', ...was.at); await settled();
-    const is = await look(), [red, , , a] = rgba(is.line) ?? [0, 0, 0, 0];
-    ours.set(r.id, { lights: is.look !== was.look, ...(r.real.line === undefined ? {} : { line: Math.round(red * a + (rgba(rest.page)?.[0] ?? 0) * (1 - a)) }) });
+    if (!was) return;
+    const a = await parts(was);
+    await mouse('mouseMoved', ...was.at); await settled(); await wait(200); await settled();
+    const b = await parts(await look());
+    const said = Object.fromEntries(['word', 'ground', 'line'].filter((k) => r.real[k]).map((k) => [k, [a[k], b[k]]]));
+    ours.set(r.id, { ...said, ...(r.real.width && { width: b.width }), ...(r.real.buttons && { away: a.buttons.length, buttons: b.buttons.filter((x) => x[2] >= 0.9).map((x) => x.slice(0, 2)).sort((x, y) => x[0] - y[0]) }) });
     await away();
-  }
+  };
+  for (const r of rows) if (r.kind === 'lights' && !r.real.buttons) await lights(r);
   const key = async (k, vk) => { for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: vk }); };
   // The keyboard's ring: Tab from the first tile until every control in the table has had it. From where the last
   // press was, Tab would walk off the page's end and leave the window's own focus changed for the rules after this one.
   const rings = rows.filter((r) => r.kind === 'ring').map((r) => [r, find(rest, r.control, r.nth)]).filter(([, e]) => e);
+  // Rings worn with no keyboard near are not the keyboard's.
+  const worn = (await ev(`() => { const of = ${ringOf}; return [...document.querySelectorAll('button')].filter((e) => of(e)).map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }); }`)) ?? [];
   await ev(() => { const first = document.querySelector('button'); first?.focus(); first?.blur(); });
   for (let n = 0; n < 25 && rings.some(([r]) => !ours.has(r.id)); n++) {
     await key('Tab', 9); await settled();
-    const on = await ev(() => {
-      const a = document.activeElement; if (!a || a === document.body) return null;
-      const r = a.getBoundingClientRect(), cs = getComputedStyle(a), drawn = cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0;
-      const shadow = /(rgba?\([^)]*\)) 0px 0px 0px ([\d.]+)px/.exec(cs.boxShadow);
-      return { box: [r.x, r.y, r.width, r.height], colour: drawn ? cs.outlineColor : shadow?.[1], width: drawn ? parseFloat(cs.outlineWidth) : Number(shadow?.[2] ?? 0) };
-    });
+    const on = await ev(`() => { const of = ${ringOf}; const a = document.activeElement; if (!a || a === document.body) return null; const r = a.getBoundingClientRect(); return { box: [r.x, r.y, r.width, r.height], ring: of(a) }; }`);
     const hit = on && rings.find(([, e]) => near(e.box, on.box));
-    if (hit) ours.set(hit[0].id, { colour: rgba(on.colour)?.slice(0, 3) ?? null, width: on.width });
+    if (hit) ours.set(hit[0].id, on.ring && { ...on.ring, before: worn.some((b) => near(b, on.box)), drawn: drawnRing(await shot(on.box, 5), hit[0].real.colour, on.box, scale) });
   }
   await ev(() => document.activeElement?.blur());
-  // What opens, frame by frame: any animation in it, or a first frame that is not the last.
+  // What opens, frame by frame: any animation in it, or a first frame that is not the last. Started motion is heard as
+  // events too, so a stalled frame cannot hide it; and an opening not watched from its start says so, never "no motion".
   for (const r of rows.filter((x) => x.kind === 'opens')) {
     const e = find(rest, r.control, r.nth);
     if (!e) continue;
     await ev(() => {
-      const w = window.__opens = { looks: [], moves: [] };
+      const w = window.__opens = { looks: [], moves: [], late: null, frames: 0 };
+      const loops = (e) => e.animationName && e.target.getAnimations().some((a) => a.animationName === e.animationName && a.effect.getTiming().iterations === Infinity);
+      const heard = (e) => { if (e.target.closest?.('.overlay') && !loops(e)) w.moves.push(e.propertyName || e.animationName); };
+      for (const t of ['transitionrun', 'animationstart']) document.addEventListener(t, heard, true);
+      let born = null;
+      const birth = new MutationObserver(() => { if (born === null && document.querySelector('.overlay')) born = performance.now(); });
+      birth.observe(document.body, { childList: true, subtree: true });
+      setTimeout(() => { birth.disconnect(); for (const t of ['transitionrun', 'animationstart']) document.removeEventListener(t, heard, true); }, 380);
       document.addEventListener('click', () => {
         const t0 = performance.now();
         const step = () => {
           const el = document.querySelector('.overlay [role=dialog], .overlay [role=menu], .overlay [role=listbox]');
           if (el) {
-            const b = el.getBoundingClientRect(), v = [b.x, b.y, b.width, b.height, getComputedStyle(el).opacity].join(' ');
+            w.late ??= born === null ? null : performance.now() - born; w.frames++;
+            const b = el.getBoundingClientRect(), v = [b.x, b.y, b.width, b.height, getComputedStyle(el).opacity, getComputedStyle(el).transform, getComputedStyle(el).filter].join(' ');
             if (w.looks.at(-1) !== v) w.looks.push(v);
             for (const a of el.closest('.overlay').getAnimations({ subtree: true })) if (a.effect.getTiming().iterations !== Infinity) w.moves.push(a.transitionProperty ?? a.animationName);
           }
@@ -362,9 +432,9 @@ export async function drive(rows, { page, ev, wait }) {
         requestAnimationFrame(step);
       }, { capture: true, once: true });
     });
-    await click(...middle(e)); await wait(400);
+    await click(...middle(e)); await wait(450);
     const w = await ev(() => window.__opens);
-    ours.set(r.id, w.looks.length === 1 && !w.moves.length ? 'no motion' : { looks: w.looks.length, moves: [...new Set(w.moves)] });
+    ours.set(r.id, opening(w));
     await key('Escape', 27); await settled(); await ev(() => document.activeElement?.blur()); await away();
   }
   for (const r of rows.filter((x) => x.kind === 'focus')) {
@@ -406,21 +476,31 @@ export async function drive(rows, { page, ev, wait }) {
     await mouse('mouseMoved', ...middle(pill)); await settled();
     ours.set(r.id, (find(await read(), r.control, r.nth)?.box[2] ?? 0) > pill.box[2] + 4);
   }
-  // A message's actions, the last thing read (the page is another one after it): their middles from the bubble's edge.
-  const acts = rows.filter((x) => x.kind === 'actions');
-  if (acts.length) {
+  // A message's actions and a picture tile, the last things read (the page is another one after them). An action's
+  // middle is from the bubble's edge; none may show before the pointer comes.
+  const acts = rows.filter((x) => x.kind === 'actions'), tiles = rows.filter((x) => x.kind === 'lights' && x.real.buttons);
+  if (acts.length || tiles.length) {
     await liveMessages({ ev, wait });
+    await away();
+    for (const r of tiles) await lights(r);
     for (const r of acts) {
-      const at = await ev((role) => { const b = [...document.querySelectorAll(`.bubble[data-role=${role}]`)].at(-1)?.getBoundingClientRect(); return b ? [b.x + b.width / 2, b.y + b.height / 2] : null; }, r.real.message);
-      if (!at) continue;
-      await mouse('mouseMoved', ...at); await wait(200); await settled();
-      ours.set(r.id, await ev(([role, side]) => {
-        const b = [...document.querySelectorAll(`.bubble[data-role=${role}]`)].at(-1), box = b.getBoundingClientRect();
-        const on = [...(b.closest('.turn') ?? b.parentElement).querySelectorAll('button')].filter((x) => !b.contains(x) && x.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map((x) => x.getBoundingClientRect());
-        return { centres: on.map((x) => Math.round(x.x + x.width / 2 - box[side])), below: on.map((x) => Math.round(x.y + x.height / 2 - box.y - box.height / 2)), sizes: on.flatMap((x) => [Math.round(x.width), Math.round(x.height)]) };
-      }, [r.real.message, r.real.side]));
+      const shown = () => ev(([role, side]) => {
+        const b = [...document.querySelectorAll(`.bubble[data-role=${role}]`)].at(-1);
+        if (!b) return null;
+        const box = b.getBoundingClientRect(), alpha = (x) => (x ? Number(getComputedStyle(x).opacity) * alpha(x.parentElement) : 1);
+        const on = [...(b.closest('.turn') ?? b.parentElement).querySelectorAll('button')].filter((x) => !b.contains(x) && x.checkVisibility({ visibilityProperty: true })).map((x) => [x.getBoundingClientRect(), alpha(x)]).filter(([, a]) => a > 0.02);
+        const full = on.filter(([, a]) => a >= 0.9).map(([x]) => x);
+        return { at: [box.x + box.width / 2, box.y + box.height / 2], any: on.length, centres: full.map((x) => Math.round(x.x + x.width / 2 - box[side])), below: full.map((x) => Math.round(x.y + x.height / 2 - box.y - box.height / 2)), sizes: full.flatMap((x) => [Math.round(x.width), Math.round(x.height)]) };
+      }, [r.real.message, r.real.side]);
+      const before = await shown();
+      if (!before) continue;
+      await mouse('mouseMoved', ...before.at); await wait(200); await settled();
+      const { centres, below, sizes } = await shown();
+      ours.set(r.id, { away: before.any, centres, below, sizes });
+      await away();
     }
   }
+  await away(); // and nothing under the pointer for the rule after this one
   return ours;
 }
 

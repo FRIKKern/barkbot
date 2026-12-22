@@ -29,7 +29,8 @@ import { named } from './lib/spawn-named.mjs';
 import { assertBrowserAllowed } from './lib/no-browser.mjs';
 import { PINNED_VERSION } from './lib/pinned-version.mjs';
 import { gateVoicesScript } from './lib/gate-voices.mjs';
-import { recorded, holds, drive, liveMessages, transitionsOf, paint, near, SCENE } from './lib/interactions.mjs';
+import { recorded, holds, drive, liveMessages, transitionsOf, paint, near, ringOf, drawnRing, SCENE } from './lib/interactions.mjs';
+import { decode } from './lib/pixels.mjs';
 import { TRACE as PANEL } from './lib/panel-curve.mjs';
 
 const { opt } = gateArgs(process.argv.slice(2), { name: 'node scripts/interactions.mjs', values: ['only', 'pictures', 'scales'], numbers: ['minutes'] });
@@ -78,7 +79,7 @@ function install() {
     look: (i) => look(ia.els[i]),
     rest(i) { const e = ia.els[i]; ia.was = look(e); return { cursor: getComputedStyle(e).cursor, box: box(e), live: e.isConnected }; },
     now(i) { const e = ia.els[i]; return { changes: diff(ia.was, look(e)), cursor: getComputedStyle(e).cursor, focusVisible: e.matches(':focus-visible'), focused: document.activeElement === e, box: box(e), page: ia.page(), ring: ia.ring(e) }; },
-    ring(e) { const cs = getComputedStyle(e); return cs.outlineStyle === 'none' ? null : { style: cs.outlineStyle, colour: (cs.outlineColor.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number), width: parseFloat(cs.outlineWidth), offset: cs.outlineOffset }; },
+    ring: (e) => window.__ringOf(e),
     // Arm: the next `type` event on control i starts the clock; every frame after it whose look moved is kept.
     arm(i, type) {
       const e = ia.els[i];
@@ -303,8 +304,12 @@ async function scene(s) {
     if (!m) { if (i === -2 && n > 0) stuck++; continue; }
     if (reached.has(i)) { if (s.menu) continue; break; }
     const now = await ev((i, was) => { window.__ia.was = was; return { ...window.__ia.now(i), tip: window.__ia.tip() }; }, i, looks.get(i));
-    reached.set(i, now);
     await shoot(`${m.id}.focus`, crop(now.box));
+    if (measuring && now.ring) {
+      const [x, y, w, h] = now.box, clip = { x: Math.max(0, x - 5), y: Math.max(0, y - 5), width: w + 10, height: h + 10, scale: 1 };
+      now.ring.drawn = drawnRing(decode((await page.send('Page.captureScreenshot', { format: 'png', clip })).data), FEEL.ring.colour, now.box, scale);
+    }
+    reached.set(i, now);
   }
   await ev(() => document.activeElement?.blur());
   if ((await ev(() => window.__ia.page())) !== signature) await again();
@@ -363,7 +368,7 @@ async function scene(s) {
           rest: { ...r, name: undefined, nth: undefined },
           hover: { changes: hover.changes, frames: hover.frames, ...judged('hover', 'ground', 'ink', 'upright', 'actions', 'lights') },
           tooltip: { ours: hover.tip ? { ...hover.tip, shownMs: shown && hover.t0 !== null ? Math.round(shown[1] - hover.t0) : null, goneMs: gone } : null, ...(m.title ? { title: m.title } : {}), ...judged('tip', 'tip after') },
-          press: { changes: held.changes, frames: held.frames, ...byRule(judged('press'), !Object.keys(held.changes).length, RULE.press), ...(held.page !== signature ? { acted: 'held down, it already acts' } : {}) },
+          press: { changes: held.changes, frames: held.frames, ...byRule(judged('press'), !Object.keys(held.changes).length && held.box.every((v, i) => v === hover.box[i]), RULE.press), ...(held.page !== signature ? { acted: 'held down, it already acts' } : {}) },
           focus: f ? { by: s.menu ? 'Down' : 'Tab', visible: f.focusVisible, changes: f.changes, ...(f.tip ? { tooltip: f.tip.words } : {}), ring: f.ring, ...(/^(input|textarea)$/.test(m.tag) || m.role === 'textbox' ? { verdict: 'not recorded' } : byRule(judged('ring'), holds({ kind: 'ring', real: { ...FEEL.ring, within: FEEL.tolerance.colour } }, f.ring), RULE.ring)) } : { by: null, note: s.menu ? 'Down does not reach it' : m.tabIndex < 0 ? 'no Tab stop of its own: arrow keys, or none' : 'Tab did not reach it', verdict: 'not recorded' },
         },
       });
@@ -407,7 +412,7 @@ async function opens(o) {
   result.opens.push({ id: o.id, name: o.name, shownMs: first?.[0] ?? null, box: w.frames.at(-1)?.[1]?.box ?? null, frames: w.frames, motion: w.motion, focus: focusOnOpen, escape: { closes: back, ...esc }, outside: out,
     oracle: k ? { focus: k.on_open, escape: k.escape, outside: k.outside_click ?? null, file } : null,
     basis: { motion: RULE.motion, file: NEWEST },
-    verdict: { motion: w.motion.length || w.frames.filter(([, v]) => v).length > 1 ? 'differs' : 'same', focus: k ? sameKeys(k, focusOnOpen, esc.focus, out?.focus) : 'not recorded' } });
+    verdict: { motion: w.motion.length || w.frames.filter(([, v]) => v).length > 1 ? 'differs' : !first || first[0] > 150 ? 'not seen' : 'same', focus: k ? sameKeys(k, focusOnOpen, esc.focus, out?.focus) : 'not recorded' } });
 }
 // The trace's words beside ours, by the control or place each names. Case and the dialog's own name aside.
 function sameKeys(k, on, esc, out) {
@@ -534,7 +539,7 @@ for (const [n, k] of SCALES.entries()) {
   await page.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: k, mobile: false });
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   await page.send('Emulation.setFocusEmulationEnabled', { enabled: true });
-  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `${gateVoicesScript};(${install})()` });
+  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `${gateVoicesScript};window.__ringOf=${ringOf};(${install})()` });
   if (!ONLY || ONLY.includes('pictures-1.11.1')) await sideBySide().catch((e) => { result.missed.push(`pictures beside 1.11.1 (${k}x): ${e.message.split('\n')[0]}`); });
   if (measuring) {
     // The recorded table first, by the rule's own hands: what the behaviour rule says of this app.
