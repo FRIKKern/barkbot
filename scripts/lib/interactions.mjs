@@ -32,7 +32,9 @@ export const SCENE = 'oracle-hover-bot-tile-2';
 export const KNOWN = {
   'react bot message': 'left out on purpose: there is nowhere to save a reaction yet (N2)',
 };
-const OPEN_LIMIT = 10000; // ms: nothing that opens takes near this; one that never does is a red after it
+// ms from the page's own event (the click, the pointer's landing, the wheel) to what it brings: no sooner, no later.
+const OPENS = [0, 350], JUMP = [0, 600], HINT = (real) => [real.ms - real.within, real.ms + real.within + 220];
+const TOO_SLOW = 'too slow to judge';
 const SHOWN = '[role=tooltip], .preview';
 const LIGHTS = { Hide: 'aside.details .section-hide', 'Picture tile': '.transcript button[aria-label^="Open image"]', 'Panel edge': 'aside.details .details-edge' };
 // A 1.3.0 state with what 1.11.1 draws otherwise laid over it, as Gate A reads it (decision 0014).
@@ -204,14 +206,14 @@ const HOLDS = {
   lights: (real, ours) => !!ours && ['word', 'ground', 'line'].every((k) => !real[k] || pair(real[k], ours[k], real.within))
     && (!real.width || Math.abs(ours.width - real.width) <= 0.5) && (!real.buttons || (ours.away === 0 && placed(real.buttons, ours.buttons))),
   // No sooner than recorded; later only by the few frames a slow runner adds.
-  'tip after': (real, ours) => { const [not, seen] = [ours ?? [Infinity, -1]].flat(); return (seen ?? not) >= real.ms - real.within && not <= real.ms + real.within + 220; },
+  'tip after': (real, ours) => timely(ours, HINT(real)) === 'in time',
   // Solid (a see-through ring is none), drawn all the way round, and the keyboard's own: none before it came.
   ring: (real, ours) => !!ours && !ours.before && close(real.colour, ours.colour, real.within) && (ours.colour[3] ?? 1) === 1 && Math.abs(ours.width - real.width) <= 0.5 && ours.drawn === 1,
   'message ring': (real, ours) => HOLDS.ring(real, ours),
   actions: (real, ours) => !!ours && ours.away === 0 && ours.centres.length === real.centres.length && ours.below.every((v) => Math.abs(v) <= 2) && real.centres.every((c, i) => Math.abs(c - ours.centres[i]) <= 2) && ours.sizes.every((v) => Math.abs(v - real.size) <= 1)
     && ours.lit.length === real.centres.length && ours.lit.every((l) => pair([real.lit.rest, real.lit.hover], l, real.within)),
   glyph: (real, ours) => pair(real.ink, ours, real.within),
-  jump: (real, ours) => !!ours && pair(real.ground, ours.ground, real.within) && Math.abs(ours.size - real.size) <= 1,
+  jump: (real, ours) => !!ours && timely(ours.came, JUMP) === 'in time' && pair(real.ground, ours.ground, real.within) && Math.abs(ours.size - real.size) <= 1,
   menu: (real, ours) => !!ours && JSON.stringify(ours.items) === JSON.stringify(real.items) && Math.abs(ours.width - real.width) <= 1 && ours.under === true,
 };
 /** Whether a row holds, given what ours showed. The rest (press, opens, upright, widens) say one word each. */
@@ -275,40 +277,64 @@ export function drawnRing(img, colour, scale) {
   return Math.round((seen.size / 12) * 100) / 100;
 }
 
-/** What a watched opening says: 'no motion' only when it was watched from before it came (`born`) until it had stood
- *  still (`still`), with every frame alike and no motion started; 'not seen' when it never came, or never came to rest. */
-export const opening = ({ looks, moves, born, still }) => (moves.length || looks.length > 1 ? { looks: looks.length, moves: [...new Set(moves)] }
-  : !looks.length || !born || !still ? 'not seen' : 'no motion');
+/** Whether what `watch` saw came between `min` and `max`. `seen`: when it was first there; `not`: when it was last looked
+ *  for in vain; `exact`: seen in the very change that brought it. When a slow frame hides which side of a limit it
+ *  came on, that is 'too slow to judge': never a pass. */
+export function timely(w, [min, max]) {
+  if (typeof w?.seen !== 'number') return 'never';
+  if (w.seen < min || w.not > max) return 'off';
+  return w.seen <= max && (w.exact ? w.seen : w.not) >= min ? 'in time' : TOO_SLOW;
+}
 
-/** In the page: watches for what the next press opens, from now, whenever the press comes. Done (`still`) when it has
- *  stood still for 300 ms and 3 frames with no motion under way; given up on after `limit` ms. Never a clock of its own
- *  for the press: on a slow Mac the press alone can take longer than any opening. */
-export function watchOpening(limit) {
-  const OPEN = '.overlay [role=dialog], .overlay [role=menu], .overlay [role=listbox]';
-  const w = window.__opens = { looks: [], moves: [], born: false, still: false, over: false }, t0 = performance.now(), EVENTS = ['transitionrun', 'animationstart'];
+/** What a watched opening says: 'no motion' only when it came in time after the press, looked the same from its first
+ *  moment on, started no motion and stood still. */
+export function opening(w) {
+  if (!w || w.early || w.seen === null) return 'not seen';
+  if (w.moves.length || w.looks.length > 1) return { looks: w.looks.length, moves: [...new Set(w.moves)] };
+  const time = timely(w, OPENS);
+  return time === 'off' ? `opened ${Math.round(w.seen)} ms after the press` : time !== 'in time' ? time : w.still ? 'no motion' : 'not seen';
+}
+
+/** In the page: watches for `query` to come after one of `events`, by the page's own clock from that event, so a slow
+ *  call to the browser costs nothing and a slow app is still caught. It looks at every change to the page and at every
+ *  frame. With `rest` it goes on until what came has stood still for 300 ms and 3 frames, noting every look and motion
+ *  on the way (gone again is a look, too). window.__watch.over says it is done; window.__unwatch() stops it. */
+export function watch([query, events, rest]) {
+  window.__unwatch?.();
+  const w = window.__watch = { at: null, not: 0, seen: null, exact: false, early: false, looks: [], moves: [], still: false, over: false };
+  const t0 = performance.now(), stop = new AbortController(), on = { capture: true, signal: stop.signal }, animate = Element.prototype.animate;
   const endless = (a) => a.effect?.getTiming().iterations === Infinity;
-  const heard = (e) => { if (e.target.closest?.('.overlay') && !(e.animationName && e.target.getAnimations().some((a) => a.animationName === e.animationName && endless(a)))) w.moves.push(e.propertyName || e.animationName); };
-  for (const t of EVENTS) document.addEventListener(t, heard, true);
-  // A script's own animation sends no event, and a short one can be over before the first frame of a slow Mac.
-  const animate = Element.prototype.animate;
-  Element.prototype.animate = function (...args) { const a = animate.apply(this, args); if (!endless(a)) w.moves.push('animate'); return a; };
-  const birth = new MutationObserver(() => { w.born ||= !!document.querySelector(OPEN); });
-  if (!document.querySelector(OPEN)) birth.observe(document.body, { childList: true, subtree: true });
-  let since = null, frames = 0;
+  let since = 0, frames = 0;
+  const note = (look, now) => { if (w.looks.at(-1) !== look) { w.looks.push(look); since = now; frames = 0; } };
+  const look = (exact) => {
+    const now = performance.now(), el = [...document.querySelectorAll(query)].find((e) => rest || e.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+    if (w.at === null) { w.early ||= rest && !!el; return; }
+    if (!el) { if (w.seen === null) w.not = now - w.at; else if (rest) note('gone', now); return; }
+    if (w.seen === null) { w.seen = now - w.at; w.exact = exact; }
+    if (!rest) return;
+    const b = el.getBoundingClientRect(), cs = getComputedStyle(el);
+    note([b.x, b.y, b.width, b.height, cs.opacity, cs.transform, cs.filter].join(' '), now);
+    for (const a of el.closest('.overlay').getAnimations({ subtree: true })) if (!endless(a)) { w.moves.push(a.transitionProperty ?? a.animationName ?? 'animate'); since = now; frames = 0; }
+  };
+  const changes = new MutationObserver(() => look(true));
+  window.__unwatch = () => { w.over = true; stop.abort(); changes.disconnect(); if (rest) Element.prototype.animate = animate; window.__unwatch = null; };
+  for (const e of events) document.addEventListener(e, () => { if (w.seen === null) { w.at = performance.now(); w.not = 0; } }, { ...on, once: true });
+  if (rest) {
+    // Motion that is over before the first frame of a slow Mac: a style's own is heard, a script's is caught as it starts.
+    const heard = (e) => { if (e.target.closest?.('.overlay') && !(e.animationName && e.target.getAnimations().some((a) => a.animationName === e.animationName && endless(a)))) w.moves.push(e.propertyName || e.animationName); };
+    for (const e of ['transitionrun', 'animationstart']) document.addEventListener(e, heard, on);
+    Element.prototype.animate = function (...args) { const a = animate.apply(this, args); if (this.closest('.overlay') && !endless(a)) w.moves.push('animate'); return a; };
+  }
+  look(false);
+  changes.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
   const step = () => {
-    const now = performance.now(), el = document.querySelector(OPEN);
-    if (el) {
-      const b = el.getBoundingClientRect(), cs = getComputedStyle(el), look = [b.x, b.y, b.width, b.height, cs.opacity, cs.transform, cs.filter].join(' ');
-      const running = el.closest('.overlay').getAnimations({ subtree: true }).filter((a) => !endless(a) && a.playState === 'running');
-      w.moves.push(...running.map((a) => a.transitionProperty ?? a.animationName ?? 'animate'));
-      if (w.looks.at(-1) !== look || running.length) { since = now; frames = 0; }
-      if (w.looks.at(-1) !== look) w.looks.push(look);
-      w.still = ++frames >= 3 && now - since >= 300;
-    }
-    w.over = w.still || now - t0 >= limit;
-    if (!w.over) return requestAnimationFrame(step);
-    birth.disconnect(); Element.prototype.animate = animate;
-    for (const t of EVENTS) document.removeEventListener(t, heard, true);
+    if (w.over) return;
+    look(false); frames++;
+    const now = performance.now();
+    w.still = rest && w.seen !== null && w.looks.at(-1) !== 'gone' && frames >= 3 && now - since >= 300;
+    // 10 s for the event to reach the page, then 3 for what it brings.
+    if (w.still || (!rest && w.seen !== null) || (w.at === null ? now - t0 >= 10000 : now - w.at >= 3000)) window.__unwatch();
+    else requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
 }
@@ -324,8 +350,17 @@ export async function drive(rows, { page, ev, wait }) {
     const end = performance.now() + 2000;
     do { await frame(); await frame(); } while (performance.now() < end && document.getAnimations().some((a) => a instanceof CSSTransition && a.playState === 'running'));
   });
-  // Until `f` gives something, at most `ms` by its own waits; what it gave last.
-  const until = async (f, ms) => { for (let n = 0; ; n += 50) { const v = await f(); if (v || n >= ms) return v; await wait(50); } };
+  // Until `f` gives something, at most `ms`; what it gave last.
+  const until = async (f, ms) => { for (const end = performance.now() + ms; ;) { const v = await f(); if (v || performance.now() >= end) return v; await wait(50); } };
+  // What `act` brings to the page (watch), measured again when the page was too slow to tell, three times at most.
+  const timed = async (what, act, limits, undo) => {
+    for (let n = 1; ; n++) {
+      let w;
+      try { await ev(watch, what); await act(); w = await until(() => ev(() => (window.__watch.over ? window.__watch : null)), 15000); } finally { await ev(() => window.__unwatch?.()); }
+      if (n === 3 || timely(w, limits) !== TOO_SLOW) return w;
+      await undo();
+    }
+  };
   const read = () => ev(collect);
   // Where the captures parked the pointer, 8 from the corner. Inside the page: headless Chrome's page is lower than its
   // window, and with the pointer outside it Suggested's Hide is not shown at all.
@@ -359,25 +394,11 @@ export async function drive(rows, { page, ev, wait }) {
     return window.__turned.length;
   }, at);
   const upright = () => ev(() => window.__turned.every((e) => e.isConnected && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && window.__tilt(e) <= 0.02));
-  // When a hint comes, in ms from the pointer's landing, by the page's own clock: [the last frame without it, the first
-  // with it]. One slow frame makes the two far apart; it does not make the hint late.
-  const timeTip = () => ev((q) => {
-    const t = window.__tip = { at: null, ms: null, not: 0 };
-    document.addEventListener('mouseover', () => {
-      t.at = performance.now();
-      const step = () => {
-        const since = performance.now() - t.at;
-        if ([...document.querySelectorAll(q)].some((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }))) t.ms = [Math.round(t.not), Math.round(since)];
-        else if (since < 2000) { t.not = since; requestAnimationFrame(step); }
-      };
-      requestAnimationFrame(step);
-    }, { capture: true, once: true });
-  }, SHOWN);
   // Until the hint is seen, or, where the oracle shows none, long enough that one coming as late as its others would be.
   const hintBy = async (ms) => {
     for (let n = 0; ; n++) {
-      const t = (await ev(() => ({ ms: window.__tip.ms, since: window.__tip.at === null ? 0 : performance.now() - window.__tip.at }))) ?? { ms: null, since: 0 };
-      if (t.ms !== null || t.since >= ms || n >= 60) return t.ms;
+      const t = (await ev(() => ({ seen: window.__watch.seen, since: window.__watch.at === null ? 0 : performance.now() - window.__watch.at }))) ?? { seen: null, since: 0 };
+      if (t.seen !== null || t.since >= ms || n >= 60) return t.seen;
       await wait(50);
     }
   };
@@ -387,10 +408,14 @@ export async function drive(rows, { page, ev, wait }) {
     const of = (kind) => mine.find((r) => r.kind === kind);
     const at = middle(e), before = of('upright') ? await tilted(at) : 0;
     const under = of('ground') && ground(await shot(e.box));
-    await timeTip();
+    if (of('tip after')) {
+      ours.set(of('tip after').id, await timed([SHOWN, ['mouseover'], false], () => mouse('mouseMoved', ...at), HINT(of('tip after').real), away));
+      await away();
+    }
+    await ev(watch, [SHOWN, ['mouseover'], false]);
     await mouse('mouseMoved', ...at);
     await settled();
-    const seen = await hintBy(of('tip')?.real || of('tip after') ? 1500 : 700);
+    const seen = await hintBy(of('tip')?.real ? 1500 : 700);
     await settled();
     const now = await read(), c = change(rest, now, control, nth);
     if (of('hover')) ours.set(of('hover').id, c);
@@ -400,7 +425,6 @@ export async function drive(rows, { page, ev, wait }) {
     const lit = of('ground') && ground(await shot(find(now, control, nth)?.box ?? e.box));
     if (of('ground')) ours.set(of('ground').id, { rest: under, hover: lit });
     if (of('glyph')) ours.set(of('glyph').id, [[rest, under], [now, lit]].map(([state, on]) => over(iconInk(state, control, nth), on)));
-    if (of('tip after')) ours.set(of('tip after').id, seen);
     if (of('upright')) ours.set(of('upright').id, before > 0 && (await upright()));
     if (of('press')) {
       // By style and box, and by the picture: a scale, a filter, a shift or a shadow is drawn, whatever moves it.
@@ -457,16 +481,13 @@ export async function drive(rows, { page, ev, wait }) {
     if (hit) ours.set(hit[0].id, on.ring && { ...on.ring, before: worn.some((b) => near(b, on.box)), drawn: drawnRing(await shot(on.box, 5), hit[0].real.colour, scale) });
   }
   await ev(() => document.activeElement?.blur());
-  // What opens, watched from before the press until it has stood still (watchOpening): no fixed time, but a long limit.
+  // What opens, watched from the page's own press until it has stood still.
+  const shut = async () => { await key('Escape', 27); await until(() => ev(() => !document.querySelector('.overlay')), 5000); await settled(); await ev(() => document.activeElement?.blur()); await away(); };
   for (const r of rows.filter((x) => x.kind === 'opens')) {
     const e = find(rest, r.control, r.nth);
     if (!e) continue;
-    await ev(watchOpening, OPEN_LIMIT);
-    await click(...middle(e));
-    const w = await until(() => ev(() => (window.__opens.over ? window.__opens : null)), OPEN_LIMIT + 5000);
-    ours.set(r.id, w ? opening(w) : 'not seen');
-    await key('Escape', 27); await until(() => ev(() => !document.querySelector('.overlay')), 5000);
-    await settled(); await ev(() => document.activeElement?.blur()); await away();
+    ours.set(r.id, opening(await timed(['.overlay [role=dialog], .overlay [role=menu], .overlay [role=listbox]', ['pointerdown', 'click'], true], () => click(...middle(e)), OPENS, shut)));
+    await shut();
   }
   for (const r of rows.filter((x) => x.kind === 'focus')) {
     const e = find(rest, r.control, r.nth);
@@ -487,7 +508,6 @@ export async function drive(rows, { page, ev, wait }) {
   if (prompt) {
     await ev(() => { window.__fades = []; document.addEventListener('transitionrun', (e) => { if (e.target.closest?.('.composer')) window.__fades.push([e.propertyName, e.target.getAnimations().find((a) => a.transitionProperty === e.propertyName)?.effect.getTiming()]); }, true); });
     await page.send('Input.insertText', { text: 'a' });
-    await until(() => ev(() => window.__fades.length > 0), 2000); // the swap begins at the page's next frame, whenever that is
     await settled();
     ours.set('fade Composer icon', fades((await ev(() => window.__fades.map(([property, t]) => ({ property, ms: t?.duration, easing: t?.easing })))) ?? []));
   }
@@ -574,20 +594,23 @@ export async function drive(rows, { page, ev, wait }) {
     await ev(() => document.activeElement?.blur());
     // Scrolled up, the button that goes back down.
     for (const r of live.filter((x) => x.kind === 'jump')) {
-      await mouse('mouseMoved', 400, 300);
-      await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 400, y: 300, deltaX: 0, deltaY: -600 });
+      const wheel = async (deltaY) => { await mouse('mouseMoved', 400, 300); await mouse('mouseWheel', 400, 300, { deltaX: 0, deltaY }); };
       const place = () => ev(() => { const b = document.querySelector('.jump-latest')?.getBoundingClientRect(); return b ? [b.x, b.y, b.width, b.height] : null; });
-      // The wheel scrolls in its own time: until the button is there and nothing scrolls any more.
-      let top;
-      await until(async () => { const was = top; top = await ev(() => [...document.querySelectorAll('*')].reduce((n, e) => n + e.scrollTop, 0)); return top === was && place(); }, 5000);
+      const came = await timed(['.jump-latest', ['wheel'], false], () => wheel(-600), JUMP, async () => { await wheel(5000); await until(async () => !(await place()), 5000); });
+      // The wheel scrolls in its own time: until nothing has moved for three frames.
+      await ev(async () => {
+        const top = () => [...document.querySelectorAll('*')].reduce((n, e) => n + e.scrollTop, 0), end = performance.now() + 3000;
+        for (let was = top(), n = 0; n < 3 && performance.now() < end;) { await new Promise((ok) => requestAnimationFrame(ok)); const now = top(); n = now === was ? n + 1 : 0; was = now; }
+      });
       await away();
       const box = await place();
       if (!box) continue;
       const was = ground(await shot(box));
       await mouse('mouseMoved', box[0] + box[2] / 2, box[1] + box[3] / 2); await wait(200); await settled();
-      ours.set(r.id, { ground: [was, ground(await shot(box))], size: Math.round(box[2]) });
+      ours.set(r.id, { came, ground: [was, ground(await shot(box))], size: Math.round(box[2]) });
     }
   }
+  await ev(() => window.__unwatch?.());
   await away(); // and nothing under the pointer for the rule after this one
   return ours;
 }
