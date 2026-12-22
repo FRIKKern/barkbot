@@ -182,11 +182,17 @@ function LoadedPage({data}: {data: PageData}) {
   const unread = [...new Set([...liveUnread, ...keptUnread])]
   const previewReads = useRef<Record<string, number>>({})
   const lines = useRef<Record<string, string>>({})
+  // Each conversation's newest row, by bot, from the same read (null: none, or not to be read): Home holds its stream
+  // against it (chat/stored-known.ts). A bot no read is made for has null from the start.
+  const [readFor] = useState(() => chat.bots.filter((b) => chat.sessions[b.id]).slice(0, PREVIEW_CAP).map((b) => b.id))
+  const [newest, setNewest] = useState<Record<string, number | null>>({})
   const readPreview = async (id: string, sessionId: string, tell = false) => {
     const n = (previewReads.current[id] = (previewReads.current[id] ?? 0) + 1)
     try {
-      const {line, at} = await lastMessage({data: {id: sessionId}})
-      if (previewReads.current[id] !== n || !line) return
+      const {line, at, top} = await lastMessage({data: {id: sessionId}})
+      if (previewReads.current[id] !== n) return
+      setNewest((m) => ({...m, [id]: top}))
+      if (!line) return
       const before = lines.current[id]
       lines.current[id] = line
       setPreviews((p) => ({...p, [id]: line}))
@@ -198,7 +204,9 @@ function LoadedPage({data}: {data: PageData}) {
       })
       const name = chat.bots.find((b) => b.id === id)?.name
       if (tell && name && line !== before && notifyOn.current && !isMuted(id)) notifyReply(id, name, line, () => void navigate({to: '/', search: {bot: id}}))
-    } catch {}
+    } catch {
+      setNewest((m) => (previewReads.current[id] === n && m[id] === undefined ? {...m, [id]: null} : m))
+    }
   }
   useEffect(() => {
     const todo = chat.bots.filter((b) => chat.sessions[b.id]).slice(0, PREVIEW_CAP)
@@ -243,6 +251,7 @@ function LoadedPage({data}: {data: PageData}) {
         described={described}
         previews={previews}
         previewTimes={previewTimes}
+        newest={readFor.includes(botId) ? newest[botId] : null}
         voice={voices[botId] ?? voice}
         voiceUnread={voices[botId] ? undefined : voiceReadFailed}
         onVoice={(id, v) => setVoices((m) => ({...m, [id]: v}))}
@@ -293,7 +302,7 @@ const STOPPED_LISTENING = 'This message was not sent: its conversation stopped l
 const MAYBE_SENT = `This message was on its way when you left and had no answer yet, so it may have been sent, but ${SAFE_AGAIN}`
 
 type Started = {sessionId: string; startedAt: string}
-type HomeProps = {chat: Chat; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: string | null; voice: Voice; voiceUnread?: string; onVoice: (botId: string, voice: Voice) => void; onRenamed: (botId: string, name: string) => void}
+type HomeProps = {chat: Chat; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; newest?: number | null; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: string | null; voice: Voice; voiceUnread?: string; onVoice: (botId: string, voice: Voice) => void; onRenamed: (botId: string, name: string) => void}
 
 // The line when a bot's kept voice, speed and language could not be read: the card shows the defaults.
 const VOICE_NOT_READ = 'Your voice settings could not be read, so the defaults are shown'
@@ -301,7 +310,7 @@ const VOICE_NOT_READ = 'Your voice settings could not be read, so the defaults a
 const SETTING_NOT_KEPT = 'The setting was not saved, so a reload will not keep it'
 const SETTINGS_NOT_READ = 'Your settings could not be read, so the defaults are shown'
 
-function Home({chat, described, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice, onRenamed}: HomeProps) {
+function Home({chat, described, previews, previewTimes, newest, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice, onRenamed}: HomeProps) {
   const router = useRouter()
   const navigate = useNavigate()
   // Picked another bot (`target`): its page is loading, and this one's rows are not shown under the
@@ -445,7 +454,7 @@ function Home({chat, described, previews, previewTimes, state, working, waitingB
   const [started, setStarted] = useState<Started | null>(null)
   const sessionId = started?.sessionId ?? chat.sessionId ?? unsaved?.sessionId ?? null
   const startedAt = started?.startedAt ?? (chat.sessionId ? chat.startedAt : (unsaved?.startedAt ?? chat.startedAt))
-  const convo = useConversation(sessionId, live, state)
+  const convo = useConversation(sessionId, live, state, newest)
   const [opening, setOpening] = useState(false)
   const [waiting, setWaiting] = useState<{text: string; outgoing: Outgoing[]; done: (why: string | null) => void} | null>(null)
   // A first message that failed to send, with no pick held: said until the next send, as convo.error is.
@@ -807,7 +816,7 @@ function Home({chat, described, previews, previewTimes, state, working, waitingB
       workingBots={working}
       waitingBots={waitingBots}
       unreadBots={unread}
-      library={leaving ? undefined : {bubbles: convo.bubbles, picture: convo.picture, tools: convo.tools, working: !!convo.working && !convo.working.ended}}
+      library={leaving ? undefined : {bubbles: convo.bubbles, stored: convo.stored, picture: convo.picture, tools: convo.tools, working: !!convo.working && !convo.working.ended}}
       onSendAbout={sendAbout}
       transcript={
         leaving ? (
