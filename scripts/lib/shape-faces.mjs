@@ -67,10 +67,23 @@ export async function shapeFaces({ check, precondition, ev, open, base, page, mo
     for (const s of all) { await ev((n) => document.querySelector(`.shape-btn[aria-label="${n} character shape"]`).click(), s); await settled(); large.push((await drawn('[role=dialog] svg.shape')).find((f) => f.d === shapes[s])); }
     const big = await ev(() => Math.max(...[...document.querySelectorAll('[role=dialog] svg.shape')].map((s) => Number(s.getAttribute('width')))));
     check('the New Bot dialog draws them in its grid of 13 and in the large preview of each one picked', grid.length === 13 && wrong(grid).length === 0 && wrong(large).length === 0 && big === 96, { grid: wrong(grid), large: wrong(large), big });
+    // Black, white on the dark capture, was white on our light page too: a shape nobody saw, with two eyes afloat.
+    await ev(() => document.querySelector('.swatch[aria-label="Black character color"]').click());
+    const light = (c) => { const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const ratio = (a, b) => { const [x, y] = [light(a) + 0.05, light(b) + 0.05]; return Math.max(x, y) / Math.min(x, y); };
+    const black = {};
+    for (const theme of ['dark', 'light']) {
+      await ev((t) => document.documentElement.setAttribute('data-theme', t), theme);
+      await settled();
+      black[theme] = await ev(() => { const of = (svg) => ({ fill: getComputedStyle(svg.querySelector('path')).fill, eyes: getComputedStyle(svg.querySelector('.eyes')).fill }); const d = document.querySelector('[role=dialog]:not(.preview)'); return { ground: getComputedStyle(d).backgroundColor, card: getComputedStyle(document.documentElement).getPropertyValue('--bg-raised').trim(), dot: getComputedStyle(d.querySelector('.swatch[aria-label^=Black] > span')).backgroundColor, large: of(d.querySelector('.new-bot-preview svg.shape')), grid: of(d.querySelector('.shape-btn svg.shape')) }; });
+    }
+    check('Black can be seen in both themes, its dot, its large preview and the grid, and the eyes on it turn with it; its captured white stays in the dark one',
+      black.dark.dot === 'rgb(255, 255, 255)' && Object.values(black).every((b) => [b.dot, b.large.fill, b.grid.fill].every((c) => ratio(c, b.card) >= 3) && [b.large, b.grid].every((f) => ratio(f.fill, f.eyes) >= 3)), black);
   } finally {
     await page.send('Emulation.setEmulatedMedia', { features: [] }).catch(() => {});
     stub.prefs.clear(); for (const [k, v] of kept) stub.prefs.set(k, v);
     // The dialog's draft goes with the next open(), which clears it.
+    await ev(() => document.documentElement.removeAttribute('data-theme')).catch(() => {});
     await mouse('mouseMoved', 1, 1).catch(() => {});
   }
 }

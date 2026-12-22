@@ -1,11 +1,11 @@
 // A bot with a chosen shape has two eyes inside it (app/src/components/eyes.ts), for all 13 shapes at every size the app
-// draws one, and closed at the one it closes them: on whole pixels, apart, and wholly on the shape. And the one dark ink they have reads
-// 3:1 or more on all 11 colours. No browser: the shape's path is walked here (M L H V C S A and their small letters, Z).
+// draws one, and closed at the one it closes them: on whole pixels, apart, and wholly on the shape. And they read 3:1 or more on all 11
+// colours in both themes. No browser: the shape's path is walked here (M L H V C S A and their small letters, Z).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { read } from './lib/data.mjs';
 
-const { shapes, shapeRows, colours } = await import('../app/src/components/overlays/data.ts');
+const { shapes, shapeRows, colours, eyeInk } = await import('../app/src/components/overlays/data.ts');
 const { shapeEyes } = await import('../app/src/components/eyes.ts');
 // The preview card, working line and computer card, name pill, tile, dialog grid, panel, dialog preview.
 const SIZES = [16, 20, 24, 34, 36, 52, 96];
@@ -75,10 +75,14 @@ for (const name of shapeRows.flat()) test(`${name}: two eyes on it, open at ${SI
   }
 });
 
-test('the eyes\' one ink reads 3:1 or more on all 11 colours', () => {
-  const rgb = (c) => c.match(/\d+/g).slice(0, 3).map(Number);
-  const light = (c) => { const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-  const ink = rgb(/\.eyes \{ color: (rgb\([^)]*\))/.exec(read('app', 'src', 'styles', 'rail.css'))[1]);
+test('the eyes read 3:1 or more on all 11 colours, in both themes', () => {
+  const css = (f) => read('app', 'src', 'styles', f), token = (t, k) => new RegExp(`${k}:\\s*(rgb\\([^)]*\\))`).exec(t)?.[1];
+  const light = (c) => { const [r, g, b] = c.match(/\d+/g).slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratio = (a, b) => { const [x, y] = [light(a) + 0.05, light(b) + 0.05]; return Math.max(x, y) / Math.min(x, y); };
   assert.equal(colours.length, 11);
-  for (const [name, c] of colours) assert.ok((light(rgb(c)) + 0.05) / (light(ink) + 0.05) >= 3, name);
+  for (const theme of ['base.css', 'light.css']) {
+    // A token as the theme has it, or as the dark one it leaves alone; a colour that is written out is itself.
+    const as = (v) => { const k = /^var\((--[-\w]+)\)$/.exec(v)?.[1]; return k ? (token(css(theme), k) ?? token(css('base.css'), k)) : v; };
+    for (const [name, c] of colours) assert.ok(ratio(as(c), as(eyeInk(name)?.['--eye'] ?? 'var(--eye)')) >= 3, `${name}, ${theme}`);
+  }
 });

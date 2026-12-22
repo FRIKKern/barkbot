@@ -10,7 +10,7 @@
 // page a reload, carries on from it; a Create that lands clears it.
 import {useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
-import {colours, shapes, shapeRows} from './data'
+import {colourFill, colours, eyeInk, shapes, shapeRows} from './data'
 import {blankName, fit} from '../parts'
 import {CREATE_UNSURE, CreateRetry} from '../../chat/create-unsure'
 import {BLANK, doubtDraft, keepDraft, madeDraft, openDraft, setDraft} from '../../chat/new-bot-draft'
@@ -96,7 +96,6 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
   const [opening] = useState(() => pick ?? (draft === BLANK ? freshLooks(looks) : draft))
   const [shape, setShape] = useState(opening.shape)
   const [colour, setColour] = useState(opening.colour)
-  const fill = colours.find(([c]) => c === colour)?.[1]
   return (
     <>
       <div className="scrim" />
@@ -109,7 +108,7 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
         </div>
         <div className="dialog-body">
           <div className="new-bot-form">
-            <span className="new-bot-preview" style={{color: fill}}>
+            <span className="new-bot-preview" style={{color: colourFill(colour), ...eyeInk(colour)}}>
               <Shape name={shape} size={96} />
             </span>
             {/* While `retry` is kept, a landed record is adopted as first saved: the name and looks stay as sent. */}

@@ -90,7 +90,7 @@
 .new-bot-looks { display: flex; flex-direction: column; gap: 12px; }
 .shapes { padding: 6px 0; display: flex; flex-direction: column; gap: 8px; }
 .shape-row { display: flex; justify-content: center; gap: 8px; }
-.shape-btn { position: relative; width: 48px; height: 48px; display: grid; place-items: center; color: rgb(255 255 255); }
+.shape-btn { position: relative; width: 48px; height: 48px; display: grid; place-items: center; color: var(--black); --eye: var(--on-black); }
 .shape-btn > span:first-child { width: 36px; height: 36px; display: grid; }
 .shape-on { position: absolute; inset: 2px; background: rgb(245 245 245 / 0.22); }
 .swatches { align-self: center; width: 232px; padding: 8px 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }

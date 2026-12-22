@@ -1,7 +1,7 @@
 // Small pieces shared by the panes. The bot's face is a plain stand-in (O2), never the oracle's art.
 import {createContext, useContext, useId, type CSSProperties, type ReactNode} from 'react'
 import {Icon} from './Composer'
-import {colourFill, shapes, speedText} from './overlays/data'
+import {colourFill, eyeInk, shapes, speedText} from './overlays/data'
 import {eyesOf, eyesPath, shapeEyes} from './eyes'
 import {MARK, MARKS, MARK_ASLEEP} from './mark'
 
@@ -143,7 +143,7 @@ function LooksFace({size, shape, colour, asleep, className}: Looks & {size: numb
   const d = shape ? shapes[shape] : undefined
   if (!d) return null
   return (
-    <svg className={className} data-shape={shape} viewBox="0 0 36 36" width={size} height={size} style={{display: 'block'}} aria-hidden="true">
+    <svg className={className} data-shape={shape} viewBox="0 0 36 36" width={size} height={size} style={{display: 'block', ...eyeInk(colour)}} aria-hidden="true">
       <path d={d} style={{fill: colourFill(colour) ?? 'var(--face)'}} />
       <path className="eyes" d={shapeEyes(shape!, size, asleep)} />
     </svg>
@@ -194,7 +194,7 @@ export function Face({size, shape, colour, main, asleep}: {size: number; asleep?
   const looks = LooksFace({size, shape, colour, asleep, className: 'face-looks'})
   if (looks) return looks
   if (main) return <MainFace size={size} colour={colour} asleep={asleep} />
-  return <span className="face eyed" style={{width: size, height: size * TALL, ...eyed(size, size * TALL, asleep), ...(fill && {background: fill})}} />
+  return <span className="face eyed" style={{width: size, height: size * TALL, ...eyed(size, size * TALL, asleep), ...eyeInk(colour), ...(fill && {background: fill})}} />
 }
 
 // The same face drawn inside a size x size picture, as the oracle's pill draws its mascot: an img of
@@ -209,7 +209,7 @@ export function FacePicture({size, shape, colour, main}: {size: number} & Pictur
   const w = size / (Math.cos(r) + TALL * Math.sin(r)), h = w * TALL, c = size / 2
   const tilt = `rotate(${-TILT} ${c} ${c})`
   return (
-    <svg className="face-picture" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+    <svg className="face-picture" width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={eyeInk(colour)} aria-hidden="true">
       <rect x={c - w / 2} y={c - h / 2} width={w} height={h} rx={w * 0.22} ry={h * 0.22} transform={tilt} style={{fill: colourFill(colour) ?? 'var(--face)'}} />
       <path className="eyes" d={eyesPath(c, c + (EYES_AT - 0.5) * h, eyesOf(size))} transform={tilt} />
     </svg>
@@ -224,5 +224,5 @@ export function WorkFace() {
   const bot = useContext(OpenBot)
   const drawn = bot && (bot.main || (bot.shape && shapes[bot.shape]))
   if (drawn) return <span className="work-tilt" style={{background: 'none', borderRadius: 0}}><FacePicture size={20} shape={bot.shape} colour={bot.colour} main={bot.main} /></span>
-  return <span className="work-tilt eyed" style={{...eyed(20, 20), background: colourFill(bot?.colour)}} />
+  return <span className="work-tilt eyed" style={{...eyed(20, 20), ...eyeInk(bot?.colour), background: colourFill(bot?.colour)}} />
 }
