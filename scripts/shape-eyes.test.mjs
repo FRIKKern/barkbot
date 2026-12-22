@@ -1,5 +1,5 @@
 // A bot with a chosen shape has two eyes inside it (app/src/components/eyes.ts), for all 13 shapes at every size the app
-// draws one, open and closed: on whole pixels, apart, and wholly on the shape. And the one dark ink they have reads
+// draws one, and closed at the one it closes them: on whole pixels, apart, and wholly on the shape. And the one dark ink they have reads
 // 3:1 or more on all 11 colours. No browser: the shape's path is walked here (M L H V C S A and their small letters, Z).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,6 +9,7 @@ const { shapes, shapeRows, colours } = await import('../app/src/components/overl
 const { shapeEyes } = await import('../app/src/components/eyes.ts');
 // The preview card, working line and computer card, name pill, tile, dialog grid, panel, dialog preview.
 const SIZES = [16, 20, 24, 34, 36, 52, 96];
+const CLOSED = 20; // the computer card, the one place they close
 
 /** The path as polygons: a curve is 24 straight steps. */
 function polygons(d) {
@@ -58,10 +59,10 @@ test('all 13 shapes are here, and a name that is no shape has no eyes', () => {
   assert.equal(shapeEyes('cube', 34), undefined);
 });
 
-for (const name of shapeRows.flat()) test(`${name}: two eyes on it, open and closed, at ${SIZES.join(', ')} px`, () => {
+for (const name of shapeRows.flat()) test(`${name}: two eyes on it, open at ${SIZES.join(', ')} px and closed at ${CLOSED}`, () => {
   const shape = polygons(shapes[name]);
   assert.equal(inside(shape, [0.5, 0.5]), false, 'control: the corner of its box is off the shape');
-  for (const size of SIZES) for (const asleep of [false, true]) {
+  for (const [size, asleep] of [...SIZES.map((s) => [s, false]), [CLOSED, true]]) {
     const say = `${size} px${asleep ? ', closed' : ''}`, px = size / 36, eyes = boxes(shapeEyes(name, size, asleep));
     assert.equal(eyes.length, 2, say);
     for (const e of eyes) {

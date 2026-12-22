@@ -84,7 +84,7 @@ export async function plainFaces({ check, precondition, ev, open, base, page, mo
     check('a colour alone keeps the square and its eyes', DRAWN.every((k) => has(blue, k)) && blue.tile.ground === 'rgb(24, 132, 252)', blue);
     await show({ shape: 'heart', colour: 'Blue' });
     const heart = await places();
-    check('control: a chosen shape is drawn in the square's place, with none of the square's eyes', DRAWN.every((k) => heart[k] === null), heart);
+    check('control: a chosen shape is drawn instead of the square, with none of these', DRAWN.every((k) => heart[k] === null), heart);
   } finally {
     await page.send('Emulation.setEmulatedMedia', { features: [] }).catch(() => {});
     if (kept === undefined) stub.prefs.delete(pref); else stub.prefs.set(pref, kept);
