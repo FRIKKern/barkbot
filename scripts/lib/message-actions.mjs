@@ -274,12 +274,13 @@ export async function messageActions({ check, precondition, ev, open, base, unti
     const notYet = await ev(() => window.__notYet);
     check('nothing beside a message has said it is not in BarkBot yet', Array.isArray(notYet) && notYet.length === 0, notYet);
 
-    // A file, and a reply taller than the window: its middle is out of sight at both ends, its actions are not.
+    // A file, and a reply so tall that its middle is out of sight at both ends; its actions are not. They stick (transcript.css):
+    // Chrome counts the offset from inside the transcript's own padding, so -4 there is 72 from its top.
     await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
     await size(1042);
     stub.rows = [
       { seq: 1, role: 'user', source_markdown: 'What does this file say?', attachments: [{ id: 'f'.repeat(64), media_type: 'text/plain', byte_size: 25, name: 'note.txt' }] },
-      { seq: 2, role: 'assistant', source_markdown: Array.from({ length: 34 }, (_, i) => `Line ${i + 1} of a reply taller than the window.`).join('\n\n') },
+      { seq: 2, role: 'assistant', source_markdown: Array.from({ length: 50 }, (_, i) => `Line ${i + 1} of a reply taller than the window.`).join('\n\n') },
     ].map((r) => ({ inserted_at: '2026-12-20T08:21:00Z', ...r }));
     await open(`${base}/`);
     const there = () => ev(() => !!document.querySelector('.file-card') && document.querySelectorAll('.bubble').length === 2);
@@ -292,19 +293,25 @@ export async function messageActions({ check, precondition, ev, open, base, unti
     await move((file.l + file.r) / 2, (file.t + file.b) / 2);
     const files = await seen();
     check('pointing at a file shows its reply and more to its left, centred on it', beside(files, file, 'l', TWO), { files, file });
+    const f = await reply({ x: (file.l + file.r) / 2, y: (file.t + file.b) / 2 }, file.l - 18, (file.t + file.b) / 2);
+    check('… and its reply quotes the message sent with it', f.text === '> What does this file say?' && f.focused, f);
+    await clear();
     const ends = [];
     for (const end of [0, 1]) {
       await at(end);
       const f = await frame();
       await move((f.tall.l + f.tall.r) / 2, (Math.max(f.tall.t, f.head) + Math.min(f.tall.b, f.foot)) / 2);
       const list = (await seen()).sort((p, q) => p.x - q.x);
-      ends.push({ ok: f.tall.b - f.tall.t > 760 && list.length === 2 && list.every((q, i) => TWO[i].test(q.name) && q.o === 1 && q.hit && near(q.x - f.tall.r, [18, 44][i]) && q.y - 12 >= f.head && q.y + 12 <= f.foot), f, list });
+      // Were its middle in sight, they would stand there with nothing sticking, and this would hold nothing.
+      const middle = (f.tall.t + f.tall.b) / 2;
+      precondition(`the reply's middle is ${end ? 'above the window' : 'under the composer'}`, end ? middle < f.head : middle > f.foot, { middle, f });
+      ends.push({ ok: list.length === 2 && list.every((q, i) => TWO[i].test(q.name) && q.o === 1 && q.hit && near(q.x - f.tall.r, [18, 44][i]) && q.y - 12 >= f.head && q.y + 12 <= f.foot), f, list });
     }
     check('beside a reply taller than the window they stay in sight, pointed at in its upper and in its lower half', ends.every((e) => e.ok), ends);
   } finally {
     await motion('').catch(() => {});
-    await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
-    await page.send('Emulation.clearDeviceMetricsOverride');
+    await page.send('Emulation.setTouchEmulationEnabled', { enabled: false }).catch(() => {});
+    await page.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
     // Nothing left for the next rule: no words, focus or selection, and the pointer on nothing.
     await clear().catch(() => {});
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
