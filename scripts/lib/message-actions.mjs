@@ -53,7 +53,13 @@ export const boxes = (ev) => ev(() => {
 
 export async function messageActions({ check, precondition, ev, open, base, until, wait, key, stub, page, windowFocus, session }) {
   const size = (width) => page.send('Emulation.setDeviceMetricsOverride', { width, height: 760, deviceScaleFactor: 1, mobile: false });
-  const move = async (x, y, ms = 350) => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await wait(ms); };
+  // Nothing is measured on the move: no fade, slide or entry still running (one that never ends, as the asleep face's, is no wait).
+  const settled = () => ev(async () => {
+    const frame = () => new Promise((ok) => requestAnimationFrame(ok));
+    const end = performance.now() + 3000;
+    do { await frame(); await frame(); } while (performance.now() < end && document.getAnimations().some((a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity));
+  });
+  const move = async (x, y, ms = 350) => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await wait(ms); await settled(); };
   const press = async (x, y) => {
     for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
     await wait(150);
@@ -98,6 +104,7 @@ export async function messageActions({ check, precondition, ev, open, base, unti
     await until(() => shown(ev), 30000, 'the stored conversation').catch(() => {});
     precondition('the live page shows the stored messages, pictures, answered card and Prompt', await shown(ev), {});
     await clear();
+    await settled();
     await away();
     const rest = await boxes(ev);
     const atRest = await seen();
@@ -228,6 +235,7 @@ export async function messageActions({ check, precondition, ev, open, base, unti
     // 390 wide: a bubble leaves room for its actions, so they sit beside it inside the window.
     await size(390);
     await wait(500);
+    await settled();
     const phone = [];
     for (const [k, side, names] of [['bot', 'r', BOT], ['own', 'l', MINE], ['card', 'r', BOT], ['last', 'r', BOT]]) {
       await ev((n) => { const b = [...document.querySelectorAll('.bubble')]; (n === 'card' ? document.querySelector('.turn-card .qcard') : b[{ bot: 2, own: 5, last: 6 }[n]]).scrollIntoView({ block: 'center' }); }, k);
@@ -245,17 +253,21 @@ export async function messageActions({ check, precondition, ev, open, base, unti
     await clear();
     await ev(() => document.querySelectorAll('.bubble')[5].scrollIntoView({ block: 'center' }));
     await wait(200);
+    await settled();
     const touch0 = await seen();
     const to = (await boxes(ev)).own;
     await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: to.x, y: to.y }] });
     await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await wait(400);
+    await settled();
     const touch1 = await seen();
     check('on touch, a tap on the message shows its actions', touch0.length === 0 && touch1.length === 2, { touch0, touch1 });
   } finally {
     await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
     await page.send('Emulation.clearDeviceMetricsOverride');
+    // Nothing left for the next rule: no words, focus or selection, and the pointer on nothing.
     await clear().catch(() => {});
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
     stub.rows = [];
   }
 }
