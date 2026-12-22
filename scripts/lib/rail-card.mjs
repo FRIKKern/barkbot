@@ -97,11 +97,10 @@ export async function railCard({ check, precondition, ev, open, base, page, mous
 
     await load(390);
     const there = await byKey();
-    // A stand-in, as in hints.mjs: a headless Chrome keeps the focus also with focus emulation off. The page is asked what it says.
-    await ev(() => { document.hasFocus = () => false; window.dispatchEvent(new Event('blur')); });
+    await windowFocus(false);
     await until(async () => !(await look()).card, 3000, 'the card to go').catch(() => {});
     const left = { ...(await nudge()), windowHas: await ev(() => document.hasFocus()) };
-    await ev(() => { delete document.hasFocus; window.dispatchEvent(new Event('focus')); });
+    await windowFocus(true);
     check('a window that loses the focus loses the card, and following does not bring it back', !!there.card && left.windowHas === false && !left.card && left.rail.left === 0, { there, left });
 
     await load(390);
