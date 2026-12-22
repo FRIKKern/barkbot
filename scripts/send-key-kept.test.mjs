@@ -189,3 +189,12 @@ test('the largest file on a slow line has the time it needs, and one that never 
   assert.equal(m.went, undefined);
   assert.equal(sent.length, 1);
 });
+
+test('the page\'s own call is lost on its way back: nobody heard what became of the message, so the line says to look first, under the same key', async () => {
+  const s = setup(), m = message();
+  s.answer = () => { throw new TypeError('Failed to fetch'); };
+  assert.equal(await s.send('lost on the way', [], undefined, m), NO_ANSWER);
+  s.answer = lost;
+  assert.equal(await s.send('lost on the way', [], undefined, m), NO_ANSWER);
+  assert.equal(new Set(s.seen.map((x) => x.key)).size, 1);
+});

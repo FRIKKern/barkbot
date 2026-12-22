@@ -160,7 +160,7 @@ export async function keepWords(rule) {
     await settle((s) => s.prompt === '' && !s.line);
     await wait(500);
     const once = await state();
-    check('a reload with the answer still out: the words are back with a line that it may have been sent, and sending them again runs it once', away3 && unsure.prompt === 'did this one go' && /may have been sent/.test(unsure.line ?? '') && once.prompt === '' && stub.sent.length === s3 + 1, { unsure, once, sent: stub.sent.slice(s3) });
+    check('a reload with the answer still out: the words are back with a line that it may have been sent and to look first, and sending them again runs it once', away3 && unsure.prompt === 'did this one go' && /may have been sent: look in the conversation/.test(unsure.line ?? '') && once.prompt === '' && stub.sent.length === s3 + 1, { unsure, once, sent: stub.sent.slice(s3) });
 
     // The same, but by the time the page is up again its own row stands in the conversation.
     const s3b = stub.sent.length, h3b = stub.heldSends.length;
