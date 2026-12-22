@@ -584,7 +584,7 @@ export async function drive(rows, { page, ev, wait }) {
   return ours;
 }
 
-export async function interactions({ check, precondition, ev, open, base, wait, until, windowFocus, page }) {
+export async function interactions({ check, precondition, ev, open, base, wait, until, windowFocus, page, leave }) {
   const rows = recorded();
   const motion = (value) => page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
   await motion('no-preference'); // the recordings are the motion with none asked for (panel-curve.mjs)
@@ -595,7 +595,7 @@ export async function interactions({ check, precondition, ev, open, base, wait, 
     precondition('the oracle scene is up at 1040x760 with the panel open', up.size[0] === 1040 && up.newBot && up.panel === 'open', up);
     const ours = await drive(rows, { page, ev, wait });
     // Not open(): it waits for the app's own page, and this one has none.
-    await page.send('Page.navigate', { url: `${base}/gate/${EMPTY}` });
+    await leave(() => page.send('Page.navigate', { url: `${base}/gate/${EMPTY}` }));
     await until(() => ev((at) => location.pathname === at && document.readyState === 'complete' && document.fonts.status === 'loaded', `/gate/${EMPTY}`), 30000, 'a page with no Shell');
     for (const [id, v] of await readSeen({ page, ev, wait }, liveMessages)) ours.set(id, v);
     const red = judge(rows, ours);

@@ -126,7 +126,7 @@ test('useConversation tells it what happens, and the Library waits for known', (
   assert.match(hook, /s\.onopen = \(\) => \{\s+stored\.opened\(\)/);
   assert.match(hook, /s\.onerror = \(\) => \{\s+stored\.dropped\(\)/);
   assert.match(hook, /setStopped\(true\)\s+stored\.gaveUp\(\)/);
-  assert.match(hook, /on\('message', \(e\) => \(stored\.heard\(\), taken\(e\)\)\)/, 'the main stream\'s rows');
+  assert.match(hook, /on\('message', \(e\) => \(stored\.heard\(\), taken\(e, since\)\)\)/, 'the main stream\'s rows');
   assert.equal(hook.split('stored.heard').length, 2, 'and no other stream\'s');
   assert.match(hook, /asleep = false\s+stored\.trying\(\)/);
   assert.match(details, /const waits = library && listed\.length === 0 && \(\(stored !== undefined && stored !== 'known'\) \|\| between\)/);
