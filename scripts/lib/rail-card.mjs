@@ -97,11 +97,12 @@ export async function railCard({ check, precondition, ev, open, base, page, mous
 
     await load(390);
     const there = await byKey();
-    await windowFocus(false);
+    // A stand-in, as in hints.mjs: a headless Chrome keeps the focus also with focus emulation off. The page is asked what it says.
+    await ev(() => { document.hasFocus = () => false; window.dispatchEvent(new Event('blur')); });
     await until(async () => !(await look()).card, 3000, 'the card to go').catch(() => {});
-    const left = await nudge();
-    await windowFocus(true);
-    check('a window that loses the focus loses the card, and following does not bring it back', !!there.card && !left.card && left.rail.left === 0, { there, left });
+    const left = { ...(await nudge()), windowHas: await ev(() => document.hasFocus()) };
+    await ev(() => { delete document.hasFocus; window.dispatchEvent(new Event('focus')); });
+    check('a window that loses the focus loses the card, and following does not bring it back', !!there.card && left.windowHas === false && !left.card && left.rail.left === 0, { there, left });
 
     await load(390);
     const sized = await byKey();
@@ -137,7 +138,15 @@ export async function railCard({ check, precondition, ev, open, base, page, mous
     check('the list closed while New Bot\'s hint waits cancels it, before it has slid out (control: left open, the hint comes)', comes.now === 'New Bot' && comes.open && cancelled.in !== null && cancelled.esc > cancelled.in && cancelled.esc - cancelled.in < 220 && !cancelled.open && cancelled.came === 0, { comes, cancelled });
 
     // Twelve bots in a list that shows six or so (gate/behaviour.tsx mount: the same Shell with a longer list of made-up bots).
-    await load(1040); await size(1040, 620);
+    // A new window size takes a card away, and its event comes with a later frame than the answer to the size itself: it is
+    // waited out first, or it lands on the first bot's card. Any that comes after is counted.
+    await load(1040);
+    await ev(() => { const w = window.__sizes = { before: 0, after: 0, up: false }; addEventListener('resize', () => { w[w.up ? 'after' : 'before']++; }); });
+    await size(1040, 620);
+    await until(() => ev(() => innerHeight === 620 && window.__sizes.before > 0), 5000, 'the new size').catch(() => {});
+    await ev(async () => { for (let i = 0; i < 3; i++) await new Promise((ok) => requestAnimationFrame(ok)); window.__sizes.up = true; });
+    const sizes = () => ev(() => window.__sizes);
+    precondition('the window has its new height, and the page has heard of it', (await ev(() => innerHeight)) === 620 && (await sizes()).before > 0, await sizes());
     await ev(async () => {
       const { mount } = await import('/src/gate/behaviour.tsx');
       const bots = [{ id: 'M', name: 'Main', main: true }, ...Array.from({ length: 12 }, (_, i) => ({ id: `B${i}`, name: `Bot ${i}` }))];
@@ -168,7 +177,7 @@ export async function railCard({ check, precondition, ev, open, base, page, mous
       requestAnimationFrame(frame);
     });
     for (const k of [...Array(11).fill('ArrowDown'), ...Array(11).fill('ArrowUp')]) { await key(k); steps.push(await settled()); }
-    check('Down to the last of twelve bots and Up again: each bot reached is wholly in the list with its own card beside it, though the list scrolled under them', steps[11].top > 0 && steps[11].bot === 'Bot 11' && steps[22].bot === 'Bot 0' && steps.every((s) => s.inside && s.card?.beside && s.card.of === s.bot), steps.filter((s) => !(s.inside && s.card?.beside && s.card.of === s.bot)).concat(steps[11]));
+    check('Down to the last of twelve bots and Up again: each bot reached is wholly in the list with its own card beside it, though the list scrolled under them', steps[11].top > 0 && steps[11].bot === 'Bot 11' && steps[22].bot === 'Bot 0' && steps.every((s) => s.inside && s.card?.beside && s.card.of === s.bot), steps.filter((s) => !(s.inside && s.card?.beside && s.card.of === s.bot)).concat(steps[11], await sizes()));
     const walk = await ev(() => { window.__walk.on = false; return window.__walk; });
     check('on that walk no card is drawn first at the place its bot had before the list scrolled', walk.cards > 0 && walk.astray.length === 0, walk);
     // Bot 0, 54 high, first in the list: 2 out leaves its middle in sight, 30 does not. By the focus it has, then by the pointer.
