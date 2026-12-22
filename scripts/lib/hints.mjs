@@ -44,8 +44,13 @@ export async function hints({ check, precondition, ev, open, base, wait, until, 
   const seen = () => ev(() => window.__hint);
   const shown = (label) => until(async () => (await seen()).shown !== null, 3000, `${label}'s hint`).catch(() => {});
   // Off every control, and nothing still up from the last one.
+  const entered = () => ev(async () => { for (let i = 0; i < 300 && window.__hint.in === null; i++) await new Promise((ok) => setTimeout(ok, 10)); });
   const leave = async () => { await mouse('mouseMoved', AWAY); await until(() => ev(() => !document.querySelector('[role=tooltip], .preview')), 5000, 'the last hint to go'); };
 
+  // From a known state, whatever a rule or a first try before it left: no touch, no size of its own, no button held.
+  await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await page.send('Emulation.clearDeviceMetricsOverride');
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: AWAY[0], y: AWAY[1], button: 'left', clickCount: 1 });
   await motion('no-preference'); // hosted macos-15 asks for reduced motion
   try {
     await fresh();
@@ -53,11 +58,12 @@ export async function hints({ check, precondition, ev, open, base, wait, until, 
     for (const label of HINTS) {
       const at = await middle(label);
       if (!at) { passes[label] = stays[label] = 'not on the page'; continue; }
-      // In and out sent together. A runner that held the pointer there as long as a hint takes did not pass: again.
+      // Out as soon as it is in: two moves sent together reach the page as one, the last, and it never came. A runner
+      // that held the pointer there as long as a hint takes did not pass: again.
       let pass;
       for (let n = 0; n < 5; n++) {
         await watch(label);
-        await Promise.all([mouse('mouseMoved', at), mouse('mouseMoved', AWAY)]);
+        await mouse('mouseMoved', at); await entered(); await mouse('mouseMoved', AWAY);
         await wait(600);
         pass = await seen();
         if (pass.in !== null && pass.out !== null && pass.out - pass.in < SOONEST) break;
@@ -159,7 +165,7 @@ export async function hints({ check, precondition, ev, open, base, wait, until, 
       for (let n = 0; ; n++) {
         await leave(); await watch(MIC);
         await mouse('mouseMoved', at);
-        await ev(async () => { for (let i = 0; i < 300 && window.__hint.in === null; i++) await new Promise((ok) => setTimeout(ok, 10)); });
+        await entered();
         await what();
         await wait(700);
         const w = await seen(); await undo();
@@ -233,6 +239,10 @@ export async function hints({ check, precondition, ev, open, base, wait, until, 
     await until(async () => (await seen()).shown !== null, 3000, 'the hint').catch(() => {});
     const hint = await seen();
     check('With reduced motion the hint does not fade, as it does without it', stays['New Bot'].fade?.ms > 0 && hint.words === 'New Bot' && hint.fade === null && hint.shown - hint.in >= SOONEST, { hint, stays });
+  } catch (e) {
+    // A first try's reason is otherwise only counted (behaviour.mjs retry), a failed check's is printed as it fails.
+    console.log(`  ✗ hints stopped: ${e.message}`);
+    throw e;
   } finally {
     // As the next rule expects it: no focus, the pointer away, the runner's own motion setting.
     await windowFocus(true).catch(() => {});
