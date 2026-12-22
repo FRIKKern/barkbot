@@ -24,7 +24,7 @@
 //     words are there.
 //  o. a message that failed while another bot was open, beside words left in the box: read back, and the box emptied, its
 //     tile says Draft no more.
-//  p. one message in two tabs, Enter in both, and Barkpark fails (500) after taking the first: the second does not go by
+//  p. one message in two tabs, Enter in both, and the first ends with an unknown outcome: the second does not go by
 //     itself; both boxes have the words, and say to look first.
 //  q. a message whose answer is lost, words typed after it, a reload, and its row is there: only the typed words are left.
 import { hands } from './keep-words.mjs';
@@ -253,7 +253,7 @@ export async function keepWordsSame(rule) {
       await wait(2500);
       const mine = await settle((s) => s.prompt !== ''), theirs = await is((s) => s.prompt !== '');
       stub.afterTake = null;
-      check('one message in two tabs, sent from both at once, and Barkpark fails after taking it: it went once, not again by itself, and both boxes have the words and say to look first', seen.prompt === 'one try is enough' && stub.sent.length === sP + 1 && [mine, theirs].every((s) => s.prompt === 'one try is enough' && LOOK.test(s.line ?? '') && !SAFE.test(s.line ?? '')), { sent: stub.sent.slice(sP), mine: [mine.prompt, mine.line], theirs: [theirs.prompt, theirs.line] });
+      check('one message in two tabs, sent from both at once, the first with an unknown outcome: it goes once, and both boxes have the words and say to look first', seen.prompt === 'one try is enough' && stub.sent.length === sP + 1 && [mine, theirs].every((s) => s.prompt === 'one try is enough' && LOOK.test(s.line ?? '') && !SAFE.test(s.line ?? '')), { sent: stub.sent.slice(sP), mine: [mine.prompt, mine.line], theirs: [theirs.prompt, theirs.line] });
     });
     await clear();
 

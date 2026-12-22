@@ -173,7 +173,7 @@ function LoadedPage({data}: {data: PageData}) {
   const giveBack = (out: outbox.Out, held: Held, line: string, away = false) => {
     if (!away && openBox.current?.botId === out.botId) {
       outbox.box(out, line)
-      if (openBox.current.box.put({...held, id: out.id}, line)) return
+      if (openBox.current.box.put({...held, id: out.id}, line, out.at)) return
     }
     outbox.back(out, line)
     draftKept.returned(out.botId)
@@ -342,7 +342,7 @@ const ONE_AT_A_TIME = 'Your last message has not gone yet. Press Enter again whe
 type Parked = {outgoing: Outgoing[]; done: (why: string | null) => void; out: outbox.Out; held: Held; told: {why: string}}
 
 const asDraft = (d: ComposerDraft): Draft => ({id: d.id ?? '', text: d.draft?.trim() ?? '', pictures: d.pictures ?? [], files: d.files ?? [], line: d.line})
-const asStart = ({id, text, pictures, files, line}: Draft): ComposerDraft => ({id, draft: text || undefined, pictures, files, line})
+const asStart = ({id, text, pictures, files, line, pieces}: Draft): ComposerDraft => ({id, draft: text || undefined, pictures, files, line, pieces})
 
 type Started = {sessionId: string; startedAt: string}
 type HomeProps = {openBox: {current: {botId: string; box: Box} | null}; onReturn: (out: outbox.Out, held: Held, line: string, away?: boolean) => void; chat: Chat; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: string | null; voice: Voice; voiceUnread?: string; onVoice: (botId: string, voice: Voice) => void; onRenamed: (botId: string, name: string) => void}
@@ -752,7 +752,7 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
       if (cut && box?.take(id)) {
         for (const o of cut.gone) took(o.id)
         holds(outbox.EMPTY)
-        if (cut.rest.id) box.put(cut.rest, cut.rest.line ?? '')
+        if (cut.rest.id) box.put(cut.rest, cut.rest.line ?? '', 0)
         return
       }
       const out = outbox.find(id)?.out

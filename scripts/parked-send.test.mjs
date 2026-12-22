@@ -179,3 +179,57 @@ test('a send answered before the box is drawn again: what comes back is the same
   v = box.draw({restored: {id: 'r', pictures: [{...picture, id: 'kept'}]}}); v = box.draw();
   assert.deepEqual(v.all.find((x) => x.props?.onRemovePicture)?.props.pictures.map((x) => x.id), ['kept', 'p']);
 });
+
+/** The message box with a stand-in for its editor: paragraphs, and where the focus is. */
+async function editor(t, start = {}) {
+  let n = 0;
+  const p = await pages(t, {newId: () => `n${++n}`, sentList: () => []});
+  const mod = await p.mount('components/Composer.tsx');
+  class Line { constructor() { this.text = ''; } append(...all) { for (const x of all) this.text += typeof x === 'string' ? x : '\n'; } after(x) { const all = el.children; all.splice(all.indexOf(this) + 1, 0, x); } }
+  document.createElement = () => new Line();
+  document.hasFocus = () => true;
+  document.activeElement = document.body = {};
+  window.matchMedia = () => ({matches: false});
+  const el = Object.assign(new EventTarget(), {children: [], prepend(...x) { this.children.unshift(...x); }, replaceChildren(...x) { this.children = x; }, focus() { document.activeElement = el; }});
+  Object.defineProperty(el, 'innerText', {get: () => el.children.map((x) => x.text).join('\n')});
+  let box, v = mod.draw({placeholder: '', onSend: async () => null, onBox: (b) => (box ??= b), beside: (l) => l, start, historyKey: 'ada'});
+  v.all.find((x) => x.props?.className === 'prompt').props.ref.current = el;
+  const draw = (more) => { mod.draw(more); v = mod.draw(); };
+  return {
+    draw, read: (restored) => draw({restored}), focused: () => document.activeElement === el,
+    back: (text, at, ...ids) => { box.put({id: `m${at}`, text, pictures: ids.map((id) => ({id, name: 'image.png', data: id})), files: []}, 'not sent', at); draw(); },
+    holds: () => [el.innerText, (v.all.find((x) => x.props?.onRemovePicture)?.props.pictures ?? []).map((x) => x.id).join()],
+  };
+}
+
+test('messages that come back stand in the order they were sent, words and pictures, whichever answer is first', async (t) => {
+  const e = await editor(t);
+  e.back('two', 200, 'b');
+  e.back('one', 100, 'a');
+  assert.deepEqual(e.holds(), ['one\ntwo', 'a,b']);
+});
+
+test('one that comes back after an earlier one was read back with a draft stands between them', async (t) => {
+  const e = await editor(t);
+  const pictures = ['a', 'typed'].map((id) => ({id, name: 'image.png', data: id}));
+  e.read({id: 'r', draft: 'one\na draft', pictures, pieces: [{at: 100, text: 'one', items: ['a']}, {text: 'a draft', items: ['typed']}]});
+  assert.deepEqual(e.holds(), ['one\na draft', 'a,typed']);
+  e.back('two', 200, 'b');
+  assert.deepEqual(e.holds(), ['one\ntwo\na draft', 'a,b,typed']);
+});
+
+test('a kept draft read back takes the focus only from the page itself, with nothing done meanwhile, and not on a phone', async (t) => {
+  const idle = await editor(t);
+  idle.read({id: 'r', draft: 'kept'});
+  assert.equal(idle.focused(), true);
+});
+for (const [name, first] of [
+  ['on a phone', () => { window.matchMedia = () => ({matches: true}); }],
+  ['when a key was pressed meanwhile', () => window.dispatchEvent(Object.assign(new Event('keydown'), {key: 'Tab', code: 'Tab'}))],
+  ['in another window', () => { document.hasFocus = () => false; }],
+]) test(`a kept draft read back, ${name}: the focus is left alone, and the words are there`, async (t) => {
+  const e = await editor(t);
+  first();
+  e.read({id: 'r', draft: 'kept'});
+  assert.deepEqual([e.focused(), e.holds()[0]], [false, 'kept']);
+});

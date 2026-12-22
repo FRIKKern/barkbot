@@ -14,7 +14,9 @@ import {bodyOf, noted, others, taken} from './sent-notes'
 import {forgetOut, keepOut, moveOut, readOut, readWaiting} from './waiting-kept'
 
 export type Held = {id: string; text: string; pictures: Picture[]; files: WaitingFile[]}
-export type Draft = Held & {line?: string}
+export type Draft = Held & {line?: string; pieces?: Piece[]}
+/** What one message, sent `at` (none: typed since), is of a draft made of several: its words, and its pictures and files by id. */
+export type Piece = {at?: number; text: string; items: string[]}
 /** `state`: going (from Enter to its answer), in the box of `page`, or back: not sent, and waiting for its bot to be opened.
  *  `apart`: that box is the picture viewer's. `since`: the newest stored row at Enter. `at`: when Enter was pressed.
  *  With Message: `key`, `parts` (what Barkpark called its files) and `went` (when it first may have gone).
@@ -109,7 +111,7 @@ const storedOne = (o: Pick<Out, 'botId' | 'id'>): Out | null => {
 }
 
 let last = 0 // messages stand in the order they were sent, also two within one millisecond
-const next = () => (last = Math.max(Date.now(), last + 1))
+export const next = () => (last = Math.max(Date.now(), last + 1))
 /** `apart`: from the picture viewer, so what it is about is taken from no box. */
 function add(out: Out, held: Held, apart: boolean): Mine {
   const mine: Mine = {out, held, words: write(out), files: !out.items.length}
@@ -147,7 +149,7 @@ export function aim(o: Out, session: string) {
   save(o)
 }
 /** Its turn to go, after any other tab with the same message: null if that one went. If it may have gone, and this try could
- *  not be told from another (Barkpark may not know the key, or it went to another conversation), this one does not go: its
+ *  not be told from another (the send key may not apply, or it had another conversation), this one does not go: its
  *  person has not seen that yet, so the words come back with `look`. */
 export const turn = (o: Out, f: () => Promise<string | null>, look: string): Promise<string | null> =>
   alone(`message.${o.id}`, async () => {
@@ -280,7 +282,8 @@ export async function left(botId: string, session: string | null, lines: Lines, 
  *  sent. One message alone is still itself; more in one box is something new, and its line says what still holds. */
 export function join(left: Left[], draft: Draft, beside: (line: string) => string): Draft & {merged: Out[]} {
   const itself = left.find((l) => l.out.id === draft.id)
-  const own: Draft = itself ? {...(itself.whole ? draft : {...itself.held, id: newId()}), line: itself.line} : draft
+  const piece = (h: Held, at?: number): Piece => ({at, text: h.text, items: itemsOf(h).map((i) => i.id)})
+  const own: Draft = itself ? {...(itself.whole ? draft : {...itself.held, id: newId()}), line: itself.line, pieces: [piece(itself.held, itself.out.at)]} : draft
   const come = left.filter((l) => l !== itself && (l.held.text || l.held.pictures.length || l.held.files.length))
   if (!come.length) return {...own, merged: itself && !itself.whole ? [itself.out] : []}
   const theirs = new Set(come.flatMap((l) => l.out.items.map((i) => i.id)))
@@ -297,6 +300,7 @@ export function join(left: Left[], draft: Draft, beside: (line: string) => strin
     pictures: [...come.flatMap((l) => l.held.pictures), ...pictures],
     files: [...come.flatMap((l) => l.held.files), ...files],
     line: single ? come[0].line : beside(line),
+    pieces: [...come.map((l) => piece(l.held, l.out.at)), ...(empty ? [] : [piece({...own, pictures, files}, itself?.out.at)])],
     merged: [...(same ? [] : come.map((l) => l.out)), ...(itself ? [itself.out] : [])],
   }
 }

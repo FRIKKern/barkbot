@@ -13,7 +13,7 @@ import {QUOTE_EVENT, quoted} from './QuoteSelection'
 import {addSent, sentList} from '../chat/sent-history'
 import {dictated} from '../chat/dictation-words'
 import {hush} from '../chat/speak'
-import {mayHaveGone, newId, type Draft, type Held} from '../chat/outbox'
+import {mayHaveGone, newId, next, type Draft, type Held, type Piece} from '../chat/outbox'
 
 export type {Picture, WaitingFile} from './Attachments'
 const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
@@ -105,7 +105,7 @@ const base64 = (f: File) =>
 export const placeholderFor = (bot: string, ask?: {questions?: unknown[]} | null) => (ask?.questions?.length ? 'Type your answer, or talk about something else' : bot ? `Message ${bot}` : 'Message')
 
 /** `id`: which message this is (chat/outbox.ts); left out, it gets one. */
-export type ComposerDraft = {id?: string; draft?: string; pictures?: Picture[]; files?: WaitingFile[]; line?: string}
+export type ComposerDraft = {id?: string; draft?: string; pictures?: Picture[]; files?: WaitingFile[]; line?: string; pieces?: Piece[]}
 
 /** Where a gate scene's composer starts: words typed, and what waits to go with them.
  *  `focus`: the box takes focus with the caret after the words (unsent words read back after a reload).
@@ -120,9 +120,9 @@ export type ComposerStart = ComposerDraft & {line?: string; focus?: boolean; sen
 export type OnSend = (text: string, pictures: Picture[], files: WaitingFile[], at: {id: string; here: () => boolean}) => Promise<string | null | void> | void
 
 /** What a page may do with the open box from outside it (`onBox`); each answers whether it was done. Put unsent words back
- *  in it, as a send of its own that failed does. Empty it, if it holds just the message `id`, which went or is another
+ *  in it, where their time (`at`, as a send's) puts them, as a send of its own that failed does. Empty it, if it holds just the message `id`, which went or is another
  *  tab's now (the page keeps the browser's copy in step itself, so nothing is told). */
-export type Box = {put: (held: Held, line: string) => boolean; take: (id: string) => boolean}
+export type Box = {put: (held: Held, line: string, at: number) => boolean; take: (id: string) => boolean}
 
 const idsOf = (pictures: Picture[], files: WaitingFile[]) => JSON.stringify([...pictures, ...files].map((x) => x.id ?? x.name))
 
@@ -267,10 +267,9 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
   const over = pictures.length + files.length > MAX_ATTACHMENTS
   // Four at most (once, if the note does not say it already), then the pick's note, then the send's line.
   const shown = [over && !note?.includes(FOUR_AT_MOST) ? FOUR_AT_MOST : null, voiceLine, note, said].filter(Boolean).join('. ') || null
-  // Each send's number. What comes back unsent goes after what came back from an earlier send and
+  // Each send's number is its time (outbox.ts). What comes back unsent goes after what came back from an earlier send and
   // before what came back from a later one, so two sends on their way at once read back in the order
   // they were sent, whichever answer comes first; what was typed or attached since stays after them.
-  const sends = useRef(0)
   // Where Up and Down stand in the sent messages (sent-history.ts): the place shown, or null when the
   // box shows none of them.
   const place = useRef<number | null>(null)
@@ -300,6 +299,11 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
   // Browser storage answers after the box mounts. Keep the editor and any controls already in use.
   useLayoutEffect(() => {
     if (!restored) return
+    const parts = restored.pieces ?? []
+    for (const x of [...(restored.pictures ?? []), ...(restored.files ?? [])]) {
+      const at = parts.find((p) => p.items.includes(x.id ?? x.name))?.at
+      if (at) unsentFrom.current.set(x, at)
+    }
     const nextPictures = restored.pictures?.length ? [...restored.pictures, ...pictures] : pictures
     const nextFiles = restored.files?.length ? [...restored.files, ...files] : files
     setPictures(nextPictures)
@@ -313,13 +317,19 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
       if (restored.line) say(restored.line, as)
     } else if (restored.line) sayBeside(restored.line)
     if (!el || !restored.draft) return
+    // Each message in it keeps its time, so one that comes back later stands where it was sent, before what was typed since.
+    const all = parts.length > 1 || parts[0]?.at ? parts.filter((p) => p.text).map((p) => {
+      const words = paragraph(p.text)
+      if (p.at) unsentFrom.current.set(words, p.at)
+      return words
+    }) : [paragraph(restored.draft)]
     if (el.innerText.trim()) {
-      el.prepend(paragraph(restored.draft))
+      el.prepend(...all)
       return setWords(read(el))
     }
-    const active = document.activeElement
-    fillPrompt(el, restored.draft, active === el || active === document.body)
-    const text = restored.draft.trim()
+    el.replaceChildren(...all)
+    if (document.activeElement === el || idle()) toEnd(el)
+    const text = all.length > 1 ? read(el) : restored.draft.trim()
     setDraft(!!text)
     setWords(text)
   }, [restored])
@@ -667,17 +677,18 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
       for (const k of kinds) window.removeEventListener(k, did, {capture: true})
     }
   }, [])
+  const idle = () => !busy.current && document.hasFocus() && document.activeElement === document.body && !window.matchMedia('(pointer: coarse)').matches
   // The box as the page may reach it from outside (Box).
   const outside = useRef<Box>({put: () => false, take: () => false})
   outside.current = {
-    put: (held, line) => {
+    put: (held, line, at) => {
       const empty = !box.current?.innerText.trim()
-      if (!putBack(held, ++sends.current, line)) return false
+      if (!putBack(held, at, line)) return false
       if (empty && document.activeElement === box.current) toEnd(box.current!)
       // As a kept draft read back does: Enter sends what came back. Only with nothing done on the page since the bot was
       // opened: the answer can come long after, and a person may be in Find, on a message, reading by keyboard, or in another window. Not on
       // a phone, where the focus brings the keyboard up.
-      if (!busy.current && document.hasFocus() && document.activeElement === document.body && !window.matchMedia('(pointer: coarse)').matches) toEnd(box.current!)
+      if (idle()) toEnd(box.current!)
       return true
     },
     take: (which) => {
@@ -696,7 +707,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
   const alive = useRef(true)
   useEffect(() => {
     alive.current = true
-    onBox?.({put: (h, l) => outside.current.put(h, l), take: (which) => outside.current.take(which)})
+    onBox?.({put: (h, l, at) => outside.current.put(h, l, at), take: (which) => outside.current.take(which)})
     return () => {
       alive.current = false
       onBox?.(null)
@@ -715,7 +726,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     setDraft(false)
     const sent = {pictures, files}
     const at = {id: text === message.current?.words ? message.current.id : newId(), here: () => alive.current}
-    const n = ++sends.current
+    const n = next()
     addSent(historyKey, text)
     place.current = null
     setPictures([])

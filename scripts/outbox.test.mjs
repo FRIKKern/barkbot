@@ -447,7 +447,7 @@ const twoTabs = async (sessions, end) => {
   return { seen, why: await r2, other, go };
 };
 const went = (more) => (o) => Object.assign(o, { parts: { refs: ['P1'] }, went: Date.now(), ...more });
-test('Enter in two tabs, and the first may have gone with Barkpark not knowing its key: the second does not go by itself, but does at the next Enter', async () => {
+test('Enter in two tabs, the first with an unknown outcome and no sure send key: the second gives its words back, and goes at the next Enter', async () => {
   const r = await twoTabs([S, S], went({ look: true }));
   assert.deepEqual([r.seen, r.why, r.other.look], [['one'], LOOK, true]);
   assert.equal(await r.go(), null);
