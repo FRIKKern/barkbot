@@ -6,7 +6,7 @@
 // Since 0014 BarkBot follows 1.11.1, which has no captures: what it draws otherwise than the 1.3.0 states is
 // the named list in grok-1.11.1.mjs, laid over them here (onto) for what is built. Everything else is 1.3.0's.
 import { DIFFERENCES } from './grok-1.11.1.mjs';
-import { controls, namedCases, namedElements } from './controls.mjs';
+import { controls, innerText, namedCases, namedElements } from './controls.mjs';
 import { boxCases, boxElements } from './box-cases.mjs';
 import { transcriptCases } from './transcript.mjs';
 import { cardCases } from './cards.mjs';
@@ -66,7 +66,7 @@ export function onto(state, diffs) {
   if (!mine.length) return known.length ? { ...state, known } : state;
   const els = state.elements.map((e) => ({ ...e }));
   const gone = [];
-  let zone;
+  let zone, list;
   for (const d of mine) {
     const parts = (p) => inDiff(d, p).filter((x) => x.states.includes(id));
     for (const { key, was, now, text, into } of parts('edits')) {
@@ -84,7 +84,7 @@ export function onto(state, diffs) {
       const [x, y, w, h] = els[i].box;
       els[i].box = [x + by[0], y + by[1], w, near(state.elements[i].box, of) ? h + grow : h];
     }
-    for (const u of parts('unplaced')) { zone = u.zone; for (const { i } of popup(state.elements, u.of)) els[i].unplaced = true; }
+    for (const u of parts('unplaced')) { zone = u.zone; list = { names: u.names, seen: state.act?.wheel ? u.names.at(-1) : u.names[0] }; for (const { i } of popup(state.elements, u.of)) els[i].unplaced = true; }
     // A name the list changes counts in every state it stands in, also one that does not score it: the Voice row's
     // new «Helix» is the first of that name, so the voice's own card is the second.
     if (state.changed) for (const x of inDiff(d, 'edits')) if (x.text && !x.states.includes(id) && map.has(x.key)) els[map.get(x.key).i].text = x.text;
@@ -95,7 +95,7 @@ export function onto(state, diffs) {
       for (const x of state.elements) if (x === e || ancestors(state.elements, x).includes(e)) els[x.i].box = [x.box[0], x.box[1], 0, 0];
     }
   }
-  const out = { ...state, elements: els, ...(zone && { zone }), ...(known.length && { known }) };
+  const out = { ...state, elements: els, ...(zone && { zone, list }), ...(known.length && { known }) };
   // What a hover state scores, by its new name where the name changed. A gone case is scored as gone, below.
   if (state.changed) {
     const keyOf = new Map([...caseMap(out)].map(([key, e]) => [e.i, key]));
@@ -143,12 +143,27 @@ export function probe(p, want, state, tol = 1) {
 }
 const probesIn = (d, state) => (state.changed ? [] : inDiff(d, 'probes').filter((p) => p.states.includes(short(state))));
 
+// The options of every listbox in a state, in page order, each with its name.
+const options = (state) => state.elements.filter((e) => e.role === 'option').map((e) => ({ e, name: innerText(state.elements, e) ?? '' }));
+/** An open list whose place is not recorded: ours holds the same names, in the same order, and no others, and the end the
+ *  capture shows is in sight, in every box that scrolls it and in the window. Ours is read whole (collect.mjs `whole`). */
+function listCases({ names, seen }, ours) {
+  const rows = options(ours), at = names.findIndex((n, i) => rows[i]?.name !== n), row = rows.find((r) => r.name === seen)?.e;
+  const same = at < 0 && rows.length === names.length;
+  const views = row ? [[0, 0, ...ours.viewport.slice(0, 2)], ...ancestors(ours.elements, row).filter((a) => a.scroll).map((a) => a.box)] : [];
+  const inSight = row && views.every((v) => row.box[1] >= v[1] - 1 && row.box[1] + row.box[3] <= v[1] + v[3] + 1);
+  return [
+    { key: 'list:names', pass: same, why: same ? undefined : `${rows.length} rows, not ${names.length}${at < 0 ? '' : `; row ${at + 1} is ${rows[at]?.name || 'missing'}, not ${names[at]}`}` },
+    { key: `list:${seen} in sight`, pass: !!inSight, why: inSight ? undefined : row ? `scrolled away, at y ${row.box[1]}` : 'missing' },
+  ];
+}
 /** Gate A's extra cases for what is built: each probe, and each thing 1.11.1 no longer draws. */
 export function builtCases(view, ours, list = DIFFERENCES) {
   // By name and place: Settings has a Language row of its own, over the panel's.
   const still = (g) => namedElements(ours).some(({ name, e }) => name === g.name && [0, 1].every((i) => Math.abs(e.box[i] + e.box[i + 2] / 2 - g.box[i] - g.box[i + 2] / 2) <= 12));
   const one = (key, why) => ({ key, pass: !why, why: why || undefined });
   return [
+    ...(view.list ? listCases(view.list, ours) : []),
     ...(view.gone || []).map((g) => one(`gone:${g.key}`, still(g) ? 'still drawn: 1.11.1 has none here' : null)),
     ...built(list).flatMap((d) => probesIn(d, view).map((p) => one(`1.11.1:${p.name}`, probe(p, p.now, ours)))),
   ];
@@ -176,7 +191,7 @@ export function fitProblems(state, ours, score, list = DIFFERENCES) {
   const keysIn = (d, view) => { const at = casesOf(d, state).map((k) => caseMap(state).get(k)?.i); return new Set([...caseMap(view)].filter(([, e]) => at.includes(e.i)).map(([k]) => k)); };
   for (const d of done) {
     const keys = keysIn(d, now), extra = new Set([...probesIn(d, state).map((p) => `1.11.1:${p.name}`), ...inDiff(d, 'gone').map((x) => `gone:${x.key}`)]);
-    for (const c of reds) if (keys.has(c.key) || extra.has(c.key)) out.push(`${d.id}: ${state.id} is marked built and is not as in 1.11.1: ${c.key}: ${c.why}`);
+    for (const c of reds) if (keys.has(c.key) || extra.has(c.key) || (d.unplaced && c.key.startsWith('list:'))) out.push(`${d.id}: ${state.id} is marked built and is not as in 1.11.1: ${c.key}: ${c.why}`);
   }
   for (const d of waiting(list)) {
     for (const p of probesIn(d, state)) {
@@ -222,6 +237,10 @@ export function listProblems(states, list = DIFFERENCES) {
           const same = s.viewport[0] === 1040 ? [0, 1, 2, 3] : [1, 3];
           if (same.some((i) => Math.abs(e.box[i] - x.was[i]) > 1)) say(`${x.key}: 1.3.0 says ${e.box} in ${id}, not ${x.was}`);
         } else if (!popup(s.elements, x.of).length) say(`${what}: not in ${id}`);
+        else if (part === 'unplaced') {
+          const rows = options(s).map((o) => o.name), from = x.names.indexOf(rows[0]);
+          if (!rows.length || x.names.slice(from, from + rows.length).join('|') !== rows.join('|') || (s.act?.wheel ? from + rows.length !== x.names.length : from !== 0)) say(`${what}: ${id} has other names than listed`);
+        }
       }
       // No difference beyond Gate A's tolerance is no entry; and no state that scores the case may be left out.
       if (part === 'edits' && !x.text && near([x.now[0], x.now[1], x.now[0] + x.now[2], x.now[1] + x.now[3]], [x.was[0], x.was[1], x.was[0] + x.was[2], x.was[1] + x.was[3]])) say(`${x.key}: now is within 1 of was: no difference, remove it`);
