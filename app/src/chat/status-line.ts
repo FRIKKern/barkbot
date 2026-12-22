@@ -23,6 +23,7 @@ export function statusLine(bot: string, s: {ask?: Ask | null; working: Working; 
   if (s.ask?.questions) return `${bot} asked: ${s.ask.questions[0].question}`
   if (s.ask) return `${bot} asks to ${s.ask.what}`
   if (s.working && !s.working.leaving && !s.working.ended) return `${bot} is working`
+  if (s.working?.unheard) return '' // over, but its answer has not come: the stream gave up
   const last = s.bubbles.at(-1)
   if (!s.live) return last?.role === 'assistant' ? `${bot} replied` : ''
   return newReply(last, s.openedAt, s.turned) ? `${bot} replied` : ''

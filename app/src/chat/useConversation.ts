@@ -43,8 +43,10 @@ export type Bubble = {
  *  row waits (the oracle's row comes with its rail's Working, not with the turn's start).
  *  `ended`: the turn is over and the line is about to leave; the status says "replied" from then,
  *  with the reply bubble (0.79.3: the same ms in all four turn traces), not when the line goes.
+ *  `unheard`: the turn is over, but the stream gave up before its answer came: no row (held), and the
+ *  status does not say "replied".
  *  `since`: when this line was made (ms); the row shows the turn's running time from 10 s on. */
-export type Working = {label: string; leaving: boolean; first: boolean; held: boolean; ended?: boolean; since: number} | null
+export type Working = {label: string; leaving: boolean; first: boolean; held: boolean; ended?: boolean; unheard?: boolean; since: number} | null
 /** The bot's state from Barkpark's fleet stream (agent_state); null until the stream has said. */
 export type BotState = 'working' | 'blocked' | 'idle' | 'unknown' | null
 const busy = (s: BotState) => s === null || s === 'working' || s === 'blocked'
@@ -456,6 +458,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       for (const [type, f] of heard) s.addEventListener(type, f)
       s.onopen = () => {
         tries = 0
+        up = true
         // Opened again in the middle of a turn: what the bot said while the stream was down is lost,
         // so the text so far is not the reply. It is dropped, and the rest of the turn is heard as a
         // reload hears it (a tail): the stored row, asked for at the turn's end, lands it whole.
@@ -471,7 +474,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
       }
       s.onerror = () => {
         setReady(false)
-        if (!gone && started) (lost = true), unseen()
+        up = false
+        clearTimeout(late), (late = undefined)
+        if (!gone && started) (lost = true), (landed = false), unseen()
         if (!gone && down === undefined) down = setTimeout(() => setError((e) => { if (!deaf(e)) covered = e; return RECONNECTING }), 2000)
         if (gone || s.readyState !== EventSource.CLOSED) return
         s.close()
@@ -481,6 +486,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
           setStopped(true)
           setError(pressed ? STILL : STOPPED)
           if (pressed) (pressed = false), setTrying(false)
+          unseen()
           return
         }
         retry = setTimeout(open, 1000 * 2 ** tries++)
@@ -515,6 +521,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const files = held.filter((a) => !isPicture(a.media_type)).map((a) => ({id: a.id, name: a.name || 'file', size: typeof a.byte_size === 'number' ? fileSize(a.byte_size) : ''}))
       if ((m.role === 'user' || m.role === 'assistant') && (m.source_markdown || held.length)) {
         land({role: m.role, text: m.source_markdown ?? '', seq: m.seq, ...(typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? {at: m.inserted_at} : {}), ...(images.length ? {images, imageNames, imageKinds} : {}), ...(files.length ? {files} : {})})
+        // Rows of a turn that dropped: its answer is the last of them.
+        if (lost && m.seq > top) (landed = m.role === 'assistant'), clearTimeout(late), (late = undefined), unseen()
+        top = Math.max(top, m.seq)
         // A row after a stored ask: that ask is over.
         return setAsk((a) => (a?.stored ? null : a))
       }
@@ -592,12 +601,30 @@ export function useConversation(sessionId: string | null, transport: Transport =
     let failure: string | null = null // the line a run failure set, which the next turn clears
     let ran = false // the fleet said this turn's bot Working (or waiting on the person)
     let lost = false // the stream dropped in this turn and has heard nothing of it since
+    let up = false // the stream is open
+    let top = 0 // the newest stored row heard
+    let landed = false // the newest of the rows since the drop is an answer
+    let late: ReturnType<typeof setTimeout> | undefined // the end of a turn that ended in a drop, waiting for its answer
     // A turn that ended while the stream was down: its turn_completed was said to no stream, so the
     // working line stayed up for good and the next turn's text was taken for a tail (nothing of it
     // landed until its own end). The bot's state tells it: Working in this turn, then idle with the
     // stream heard nothing since the drop. It ends as turn_completed would, and the stored rows
     // are asked for, so the reply lands whole. A bot never said Working (a stand-in) is not judged.
+    // It ends when its answer is there, not before: while the stream is down, or its rows are on their
+    // way, the line stays, or the page would say "replied" with no answer to see. A turn stopped with
+    // no answer ends 2 s after the stream is back. A stream that gave up for good takes the line too,
+    // and says nothing of a reply; Listen again picks it up here.
     const unseen = () => {
+      if (!lost || !ran || bot.current !== 'idle') return
+      if (!up) {
+        setAsk(null)
+        if (asleep) setWorking((w) => (w ? {...w, held: true, ended: true, unheard: true} : w))
+        return
+      }
+      late ??= setTimeout(over, landed ? 20 : 2000) // 20: the rows come one by one, an earlier turn's first
+    }
+    const over = () => {
+      late = undefined
       if (!lost || !ran || bot.current !== 'idle') return
       lost = false
       text.current = null
@@ -608,11 +635,14 @@ export function useConversation(sessionId: string | null, transport: Transport =
     }
     stateHeard.current = (s) => {
       if (!started) return
-      if (s === 'working' || s === 'blocked') ran = true
+      if (s === 'working' || s === 'blocked') {
+        ran = true
+        setWorking((w) => (w?.unheard ? {...w, ended: false, unheard: false} : w))
+      }
       unseen()
     }
     const part = () => {
-      if (!started) tail = true
+      if (!started) (started = tail = true), (ran = bot.current === 'working' || bot.current === 'blocked')
     }
     const whole = () => {
       const t = (text.current ?? '').trim()
@@ -752,6 +782,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       stateHeard.current = null
       clearTimeout(retry)
       clearTimeout(down)
+      clearTimeout(late)
       window.removeEventListener('online', wake)
       document.removeEventListener('visibilitychange', shown)
       es?.close()
