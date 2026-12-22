@@ -159,8 +159,10 @@ test('Enter on one message in two tabs: the second waits for the first, and does
   assert.equal(ran, 1);
   assert.equal(b.enter(ADA, box, 0), 'taken', 'nor later');
   // What the browser tells the other tab, both ways.
-  assert.equal(b.goingIn({ key: `barkbot.out.ada.${o.id}`, newValue: JSON.stringify(one) }), o.id);
-  assert.equal(a.goingIn({ key: `barkbot.out.ada.${o.id}`, newValue: JSON.stringify(one) }), null, 'not its own');
+  const entered = { key: `barkbot.out.ada.${o.id}`, newValue: JSON.stringify(one) }, c = await page(true);
+  assert.deepEqual([c.goingIn(entered), c.goingIn(entered)], [o.id, null], 'once');
+  assert.equal(a.goingIn(entered), null, 'not its own');
+  assert.equal(b.goingIn(entered), null, 'its person pressed Enter since');
   assert.equal(b.takenIn({ key: `barkbot.went.${o.id}`, newValue: localStorage.getItem(`barkbot.went.${o.id}`) }), o.id);
 });
 
@@ -462,6 +464,24 @@ for (const [name, sessions, end] of [['an unknown outcome and no sure send key',
     if (sessions[0] !== sessions[1]) assert.equal(t.seen[1], 'two', 'without the files of the other conversation');
   });
 }
+test('two tabs, both at once, and what each is told of the other comes late: the words stand in both boxes, and leave one when the other sends them again', async () => {
+  const t = await twoTabs(), set = Storage.prototype.setItem, told = [];
+  Storage.prototype.setItem = function (k, v) { set.call(this, k, v); if (k.startsWith('barkbot.out.')) told.push({ key: k, newValue: String(v) }); };
+  // The browser tells a tab only of what another one wrote.
+  const hear = () => { const now = told.splice(0); return [t.a, t.b].map((p) => now.map((e) => p.goingIn(e)).filter(Boolean)); };
+  try {
+    const one = t.one(S, went({ look: true })), two = t.two();
+    hear(); // both boxes are empty: there is nothing to leave them
+    const first = one.over(), why = await two.over(S);
+    await first;
+    t.b.box(two.o, why);
+    assert.deepEqual(hear(), [[], []], 'the end of a try is not a message that leaves a box');
+    const again = t.two();
+    assert.deepEqual(hear(), [[again.o.id], []]);
+  } finally {
+    Storage.prototype.setItem = set;
+  }
+});
 test('two tabs, and the first is closed while its message is on its way: the second gives its words back', async () => {
   const t = await twoTabs(), one = t.a.enter(ADA, { ...held('once'), id: t.two().o.id }, 0);
   let gone;

@@ -228,10 +228,14 @@ export function changed(botId: string, id: string, kept: Promise<boolean>, these
 /** Another tab has this one now: it is not this page's to show. */
 export const letGo = (id: string) => { if (here.get(id) && here.get(id)!.out.state !== 'going') here.delete(id) }
 export const isMine = (o: Out) => o.page === page
-/** The id of a message that just left a box in another tab, from the browser's word of it (a storage event), or null. */
+const heard = new Map<string, number>() // the last Enter of each message in another tab, by its time
+/** The id of a message that just left a box in another tab, from the browser's word of it (a storage event), or null. Only
+ *  an Enter after this page's own, and once: what a try is written with later, up to its end, takes nothing out of a box. */
 export const goingIn = (e: Pick<StorageEvent, 'key' | 'newValue'>): string | null => {
   const o = e.key?.startsWith(PREFIX) ? parse(e.newValue) : null
-  return o?.state === 'going' && o.page !== page ? o.id : null
+  if (o?.state !== 'going' || o.page === page || o.at <= Math.max(here.get(o.id)?.out.at ?? 0, heard.get(o.id) ?? 0)) return null
+  heard.set(o.id, o.at)
+  return o.id
 }
 
 /** Messages of this bot this page is sending whose words or files the browser's storage does not have (it is full, or not
