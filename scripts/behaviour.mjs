@@ -159,6 +159,8 @@ import { accentColour } from './lib/accent-colour.mjs';
 import { previewFace } from './lib/preview-face.mjs';
 import { botPictures } from './lib/bot-pictures.mjs';
 import { plainFaces } from './lib/plain-faces.mjs';
+import { shapeFaces } from './lib/shape-faces.mjs';
+import { shapeGrid } from './lib/shape-grid.mjs';
 import { avatarSave } from './lib/avatar-save.mjs';
 import { avatarUndo } from './lib/avatar-undo.mjs';
 import { avatarReset } from './lib/avatar-reset.mjs';
@@ -1878,6 +1880,10 @@ else {
   if (want('bot-pictures')) await retry(() => botPictures({ check, precondition, ev, open, base, page, mouse, until, wait, live, flip, stub, tileOf, session, mainId: ids().find((id) => id !== ADA && id !== BEA), mainName: 'BarkBot', plain: { name: 'Ada', id: ADA } }));
   // A bot with no look has eyes in every place, closed on the sleeping card, and the account with no photo is a person (plain-faces.mjs).
   if (want('plain-faces')) await retry(() => plainFaces({ check, precondition, ev, open, base, page, mouse, until, live, stub, tileOf, id: ADA, name: 'Ada' }));
+  // A bot with a chosen shape has eyes on it, all 13, in the rail, the New Bot dialog and on an open bot's page (shape-faces.mjs).
+  if (want('shape-faces')) await retry(() => shapeFaces({ check, precondition, ev, open, base, page, mouse, click, until, live, stub, tileOf }));
+  // The grid of 13 takes the picked colour, and the picked shape a ring along its outline (shape-grid.mjs).
+  if (want('shape-grid')) await retry(() => shapeGrid({ check, precondition, ev, open, base, until, live, key, mouse, stub, id: ADA, name: 'Ada' }));
   // With Bea's record holding Red, Settings on her page draws its on switches red; Ada, with no colour, keeps the blue (accent-colour.mjs).
   const keptPrefs = stub.prefs.get('barkbot.settings');
   stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, colour: 'Red' }); stub.prefs.set('barkbot.settings', { ...(keptPrefs ?? {}), sendWithCmdEnter: true });
