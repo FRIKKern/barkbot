@@ -14,8 +14,33 @@ const TAB = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 };
 const BLUE = 'rgb(24, 132, 252)';
 const VOICE = '.composer .round-send';
 
-export async function buttonsAnswer({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }) {
-  const move = async (x, y) => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await wait(200); };
+// The page as the next rule expects it: no overlay, no focus, the pointer off the controls, no emulated media, and
+// the two storages as they were.
+export async function buttonsAnswer(tools) {
+  const { ev, page, wait } = tools;
+  const stored = () => ev(() => [localStorage, sessionStorage].map((s) => Object.entries(s)));
+  const before = await stored().catch(() => null); // no page yet: nothing to keep
+  try { await drive(tools); } finally {
+    await page.send('Emulation.setEmulatedMedia', { media: '', features: [] });
+    for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await wait(200);
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 520, y: 380 });
+    const left = await ev((was) => {
+      document.activeElement?.blur?.();
+      [localStorage, sessionStorage].forEach((s, i) => { const w = Object.fromEntries(was?.[i] ?? []); for (const k of Object.keys(s)) if (!(k in w)) s.removeItem(k); for (const [k, v] of Object.entries(w)) if (s.getItem(k) !== v) s.setItem(k, v); });
+      return { overlay: !!document.querySelector('.overlay'), focus: document.activeElement === document.body, stored: [localStorage, sessionStorage].map((s) => Object.keys(s).length) };
+    }, before);
+    tools.check('the page is left as it was found: no overlay, no focus, nothing new kept in the browser', !left.overlay && left.focus && left.stored.every((n, i) => n === (before?.[i].length ?? 0)), { left, before: before?.map((s) => s.map(([k]) => k)) });
+  }
+}
+
+async function drive({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }) {
+  // Past every transition (an icon's swap, the panel's width): a box read in one holds its scale. A loop is no transition.
+  const settled = () => ev(async () => {
+    const frame = () => new Promise((ok) => requestAnimationFrame(ok)), end = performance.now() + 3000;
+    do { await frame(); await frame(); } while (performance.now() < end && document.getAnimations().some((a) => a instanceof CSSTransition && a.playState !== 'finished'));
+  });
+  const move = async (x, y) => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await wait(200); await settled(); };
   const away = () => move(520, 380);
   const tab = async () => { await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...TAB }); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...TAB }); await wait(40); };
   const media = (forced) => page.send('Emulation.setEmulatedMedia', { media: '', features: [{ name: 'forced-colors', value: forced ? 'active' : 'none' }] });
@@ -57,7 +82,7 @@ export async function buttonsAnswer({ check, precondition, ev, open, base, click
   await click(...(await centre('.prompt')));
   await page.send('Input.insertText', { text: 'hi' });
   await until(async () => (await icons()).label === 'Send message', 5000, 'Send message').catch(() => {});
-  await wait(300);
+  await settled();
   const words = await icons(), ran = await ev(() => [...new Set(window.__swap)].sort());
   check('the voice button shows exactly one icon, in its middle: one at rest, another with words waiting', rest.label === 'Start voice chat' && words.label === 'Send message' && one(rest) && one(words) && rest.seen[0].d !== words.seen[0].d, { rest, words });
   const curve = '200 cubic-bezier(0.22, 1, 0.36, 1)';
@@ -68,6 +93,7 @@ export async function buttonsAnswer({ check, precondition, ev, open, base, click
   for (const [name, sel] of [['Share', '.share'], ['Close', 'button.close[aria-label="Close"]'], ['the name pill', '.bot-pill'], ['the Voice value', '.pick-value[aria-haspopup="dialog"]']]) {
     const before = await look(sel);
     await move(...(await centre(sel))); await wait(300);
+    await settled();
     const on = await look(sel);
     await away();
     const off = await look(sel);
@@ -96,7 +122,7 @@ export async function buttonsAnswer({ check, precondition, ev, open, base, click
     return { again, name: e.getAttribute('aria-label') || e.textContent.trim().slice(0, 40), cls: e.className, field: e.matches('input, textarea, [contenteditable]'), edge: e.matches('[role=separator]') ? edge.backgroundColor : null,
       ring: `${cs.outlineStyle} ${cs.outlineWidth} ${cs.outlineColor}`, offset: parseFloat(cs.outlineOffset), cut };
   });
-  const walk = async () => { const all = []; await ev(() => { window.__stops = new Set(); }); for (let i = 0; i < 60; i++) { await tab(); const s = await stop(); if (!s || s.again) break; all.push(s); } return all; };
+  const walk = async () => { const all = []; await ev(() => { window.__stops = new Set(); }); for (let i = 0; i < 60; i++) { await tab(); await settled(); const s = await stop(); if (!s || s.again) break; all.push(s); } return all; };
   const wrong = (all, ring, colour) => all.filter((s) => !s.field && (s.edge !== null ? s.edge !== colour : s.ring !== ring || s.cut));
   const offsets = (all) => Object.fromEntries([['rail', '.rail-tile'], ['pill', 'bot-pill'], ['share', 'share'], ['close', 'close'], ['voice', 'round-send'], ['newbot', 'rail-icon']].map(([k, c]) => [k, all.find((s) => ` ${s.cls} `.includes(` ${c.replace('.', '')} `))?.offset ?? null]));
   const dark = await walk(), at = offsets(dark);
