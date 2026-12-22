@@ -674,6 +674,11 @@ await new Promise((ok) => httpServer((req, res) => {
       const since = Number(new URL(req.url, 'http://stand-in').searchParams.get('since') ?? NaN);
       return x ? json(200, { archived_at: null, bot_folder: null, created_by: OURS, ...x, messages: (stub.rowsBy.get(id) ?? []).filter((r) => r.seq > since) }) : json(404, { error: { code: 'not_found', message: 'chat session not found' } });
     }
+    // The model a message chooses first (server/model.ts), as Barkpark: the whole session, with the choice it now holds.
+    if (/^\/v1\/chat\/sessions\/[^/?]+$/.test(req.url) && req.method === 'PATCH') {
+      const id = decodeURIComponent(req.url.split('/')[4]), x = stub.sessions.find((s) => s.id === id);
+      return json(200, { bot_folder: null, created_by: OURS, ...x, id, model_choice: JSON.parse(body).model_choice, messages: [] });
+    }
     // A new conversation on a computer, as Barkpark. `createDelay` holds the answer (Create's Creating…).
     if (req.url === '/v1/chat/sessions' && req.method === 'POST') {
       // `failCreate`: Barkpark cannot make the conversation (after the same hold).

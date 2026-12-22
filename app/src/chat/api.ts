@@ -6,6 +6,7 @@ import {createServerFn} from '@tanstack/react-start'
 import {BAD_GATEWAY, bp, barkparkRefused, BarkparkError, gone, READ_MS} from '../server/barkpark'
 import {CREATE_UNSURE} from './create-unsure'
 import {NAME_REFUSED, NOT_KEPT} from './rename-again'
+import {chooseModel, MODEL} from '../server/model'
 import {isSessionId, madeHere, ourRef, ownHosts, requireOwnSessionFn} from '../server/own-session'
 import {addId, botFolder, dropBot, freshId, keyTaken, legacyName, listIds, mainBotId, NO_MESSAGES, oneAtATime, putBot, READ_CAP, readBot, readBots, readListed, removeId, savableName, sessionOf, setBotField, trusted, validColour, validShape, write, type Bot, type OwnSession, type SessionCheck} from '../server/bots'
 
@@ -432,7 +433,7 @@ export const startChat = createServerFn({method: 'POST'})
     try {
       const hosts = await ownHosts().catch(() => { throw new Error(BAD_GATEWAY) })
       if (!hosts.some((host) => host.id === hostId)) throw new Error(BAD_GATEWAY)
-      const opened = await bp<RawSession | null>('/v1/chat/sessions', {method: 'POST', json: {provider: 'claude', execution_target: 'registered_host', execution_host_id: hostId, ...(folder ? {bot_folder: folder} : {})}, signal: AbortSignal.timeout(READ_MS)})
+      const opened = await bp<RawSession | null>('/v1/chat/sessions', {method: 'POST', json: {provider: 'claude', execution_target: 'registered_host', execution_host_id: hostId, model: MODEL, ...(folder ? {bot_folder: folder} : {})}, signal: AbortSignal.timeout(READ_MS)})
       // Prove and remember the maker before saving or returning the session, even if kept:false.
       if (!opened || opened.execution_host_id !== hostId || typeof opened.inserted_at !== 'string' || !opened.inserted_at || !(await madeHere(opened))) {
         throw new Error(BAD_GATEWAY)
@@ -512,9 +513,16 @@ export const sendMessage = createServerFn({method: 'POST'})
     if (key != null && !isStr(key)) throw new Error(MALFORMED)
     return {id, content, attachments: attachments?.map((a) => (isStr(a) ? a : {id: a.id, name: a.name})), key: key ?? undefined}
   })
-  .handler(async ({data}): Promise<{accepted: true; key?: string; replay?: boolean} | {refused: string} | {failed: string} | {unsure: string; again: 'safe' | 'look'; key?: string}> => {
+  .handler(async ({data}): Promise<{accepted: true; key?: string; replay?: boolean} | {refused: string} | {failed: string; kept?: true} | {unsure: string; again: 'safe' | 'look'; key?: string}> => {
     // A stranger's: nothing goes. The page reads its NOT_OWN as a sure no and keeps the words (useConversation barkpark.send).
     await requireOwnSessionFn(data.id)
+    // Every message, not only the first: an older conversation may hold no choice, or another. Unconfirmed: nothing goes.
+    // `kept`: that says nothing of an earlier try of this message, so its key stays with the words (useConversation send).
+    try {
+      await chooseModel(data.id)
+    } catch (e) {
+      return {failed: (e as Error).message, kept: true}
+    }
     // What it names was stored for this conversation first (uploadAttachment below).
     const json = data.attachments?.length ? {content: data.content, attachments: data.attachments} : {content: data.content}
     let key = data.key

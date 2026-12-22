@@ -24,7 +24,7 @@ claim slice task ─► capture unread items ─► build in a worktree ─► n
 - `npm run build-check` checks the production build for test hooks.
 - `npm run land` rebases on main, remeasures gates, checks, pushes the branch and opens or reuses a PR. Get approval first. Gate B and land require Node 22.18 or newer to import TypeScript directly.
 - `npm run host:enroll` registers this Mac as the bot's computer. Get the enrollment token in Studio under Chat hosts. Use `-- --again` to enroll over a working setup.
-- `npm run host` runs the chat host in the terminal. `npm run host:install-agent` starts it at login and restarts it on failure. Use `-- --replace` to stop a host running in a terminal.
+- `npm run host` runs the chat host in the terminal, on [the locked `claude`](scripts/locked/claude): Claude Opus 5.6 only, text answers, no tools and no files outside the bot's folder. The bot has no Barkpark tools on this host. `npm run host:install-agent` starts it at login and restarts it on failure. Use `-- --replace` to stop a host running in a terminal.
 - `npm run host:agent-status` shows the background host's status and log paths. `npm run host:uninstall-agent` removes the LaunchAgent.
 - `npm run test:host-agent` checks the macOS LaunchAgent commands with a scratch home and a stand-in `launchctl`.
 - `npm run turn:live` exercises a real turn through the app, Barkpark and the bot's computer. `node scripts/cancel-live.mjs --session <id> --ssh <user@ip>` checks that an interrupted reply leaves no child process. The owner runs both with their Barkpark login and the computer online.
