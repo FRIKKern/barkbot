@@ -315,7 +315,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
   // Whether the stored rows are all here and drawn (stored-known.ts), told of each step below. `newest`: the newest one, as
   // the page read it. A bot with no conversation has none to wait for, and its first message keeps it so.
   const [known, setKnown] = useState<StoredWord>(sessionId ? 'waiting' : 'known')
-  const [stored] = useState(() => storedRows(setKnown, sessionId ? 'waiting' : 'known'))
+  const kept = useRef<ReturnType<typeof storedRows> | null>(null)
+  const stored = (kept.current ??= storedRows(setKnown, sessionId ? 'waiting' : 'known'))
   const opened = useRef(sessionId)
   // Stored rows come in a burst on every stream open (a long conversation: thousands); each its own
   // render made opening one roughly cubic in its length. They are gathered and drawn once a frame;
