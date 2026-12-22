@@ -44,12 +44,16 @@ export function withRow(all: Bubble[], b: Row): Bubble[] {
   if (all.some((x) => x.seq === b.seq)) return all
   const claim = (x: Bubble): Bubble => ({...x, seq: b.seq, ...(b.at ? {at: b.at} : {}), ...(b.imageKinds ? {imageKinds: b.imageKinds} : {})})
   const want = flat(b.text)
+  // An answer stored before a message just sent, whose own row has not come (rows come in order), stands above
+  // it, and nothing under it is that answer: the same words there are the next turn's.
+  const sent = b.role === 'assistant' ? all.findIndex((x) => open(x, 'user')) : -1
+  const at = sent < 0 || all.slice(sent).some((x) => x.seq !== undefined) ? all.length : sent
   // A message of pictures alone has no words to claim by: it claims the live bubble with the same pictures.
   if (!want) {
     const same = (x: Bubble) => open(x, b.role) && !flat(x.text) && (x.images ?? []).join() === (b.images ?? []).join() && (x.files ?? []).map((f) => f.name).join() === (b.files ?? []).map((f) => f.name).join()
     return all.some(same) ? all.map((x) => (same(x) && !all.slice(0, all.indexOf(x)).some(same) ? claim(x) : x)) : [...all, {...b, key: `seq-${b.seq}`}]
   }
-  for (let i = 0; i < all.length; i++) {
+  for (let i = 0; i < at; i++) {
     if (!open(all[i], b.role)) continue
     let got = ''
     const run: number[] = []
@@ -64,8 +68,5 @@ export function withRow(all: Bubble[], b: Row): Bubble[] {
   }
   const part = b.role === 'assistant' ? unheard(all, b) : null
   if (part) return [...all.map((x, k) => (part.run.includes(k) ? claim(x) : x)), {...b, text: part.rest, key: `seq-${b.seq}`}]
-  // An answer stored before a message just sent, whose own row has not come (rows come in order), stands above it.
-  const sent = b.role === 'assistant' ? all.findIndex((x) => open(x, 'user')) : -1
-  const at = sent < 0 || all.slice(sent).some((x) => x.seq !== undefined) ? all.length : sent
   return [...all.slice(0, at), {...b, key: `seq-${b.seq}`}, ...all.slice(at)]
 }
