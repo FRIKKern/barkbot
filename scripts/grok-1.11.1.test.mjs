@@ -69,6 +69,10 @@ function app1111(state, list = all) {
     if (p.was) for (const e of ours.elements) { const c = [e.box[0] + e.box[2] / 2 - dx, e.box[1] + e.box[3] / 2]; if (e.box[2] <= 20 && Math.hypot(c[0] - p.was.box[0] - p.was.box[2] / 2, c[1] - p.was.box[1] - p.was.box[3] / 2) < 1) e.box = [e.box[0], e.box[1], 0, 0]; }
     if (p.now) ours.elements.push({ i: ours.elements.length, parent: p.side === 'left' ? 0 : aside.i, tag: p.kind === 'control' ? 'button' : 'span', label: p.kind === 'control' ? 'Bot settings' : undefined, box: [p.now.box[0] + dx, ...p.now.box.slice(1)], style: { 'background-color': `rgb(${p.now.fill.join(', ')})` } });
   }
+  for (const [what, box, , key] of state.changed ? [] : done(list).flatMap((d) => d.added || []).filter((x) => x[2].includes(state.id.slice(7)))) {
+    const own = ours.elements.find((e) => e.role === 'dialog') ?? ours.elements[0];
+    ours.elements.push({ i: ours.elements.length, parent: own.i, tag: key ? key.split(':')[0] : 'div', box, style: { 'background-color': 'rgb(80, 80, 80)' }, ...(key ? { text: key.split(':')[1] } : { what }) });
+  }
   return ours;
 }
 
@@ -138,6 +142,20 @@ test('the gear: its own place passes, another is refused, built or not', () => {
   // The inventory has it too, by place, and says when ours lacks it.
   assert.deepEqual(builtControls(s, at(732, 12), list), [{ name: 'Gear', item: 'F3', ours: true }]);
   assert.deepEqual(builtControls(s, s, list).map((c) => c.ours), [false]);
+});
+
+test('what 1.11.1 has and 1.3.0 has not: asked for at its place, a word by its name, and refused as new where 1.3.0 has it', () => {
+  const list = as(['new-bot']), s = get('new-bot-dialog');
+  for (const [what, , , key] of DIFFERENCES.find((d) => d.id === 'new-bot').added) {
+    const ours = app1111(s, list), e = ours.elements.find((x) => (key ? x.text === key.split(':')[1] && x.tag === key.split(':')[0] : x.what === what));
+    e.box = [e.box[0], e.box[1] + 9, e.box[2], e.box[3]];
+    assert.ok(reds(run(s, ours, list)).includes(`1.11.1:${what}`), what);
+  }
+  const d = structuredClone(DIFFERENCES.find((x) => x.id === 'new-bot'));
+  d.added = [['the old title', [316.5, 107, 101.3, 22], ['new-bot-dialog'], 'h2:Create new Bot']];
+  assert.deepEqual(listProblems(states, [d]), []); // it has moved away, so a new one there would be new
+  d.edits = d.edits.filter((x) => x[0] !== 'h2:Create new Bot');
+  assert.match(listProblems(states, [d]).join(), /has it there already/);
 });
 
 test('the Language row: gone from the panel once built, and found again inside the Voice picker', () => {

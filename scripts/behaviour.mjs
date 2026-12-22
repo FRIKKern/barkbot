@@ -161,6 +161,7 @@ import { botPictures } from './lib/bot-pictures.mjs';
 import { plainFaces } from './lib/plain-faces.mjs';
 import { shapeFaces } from './lib/shape-faces.mjs';
 import { shapeGrid } from './lib/shape-grid.mjs';
+import { newBotLayout } from './lib/new-bot-layout.mjs';
 import { avatarSave } from './lib/avatar-save.mjs';
 import { avatarUndo } from './lib/avatar-undo.mjs';
 import { avatarReset } from './lib/avatar-reset.mjs';
@@ -1884,6 +1885,8 @@ else {
   if (want('shape-faces')) await retry(() => shapeFaces({ check, precondition, ev, open, base, page, mouse, click, until, live, stub, tileOf }));
   // The grid of 13 takes the picked colour, and the picked shape a ring along its outline (shape-grid.mjs).
   if (want('shape-grid')) await retry(() => shapeGrid({ check, precondition, ev, open, base, until, live, key, mouse, stub, id: ADA, name: 'Ada' }));
+  // The New Bot dialog's rows, labels, targets and Tab order, at 1040 px, on a phone and in a short window (new-bot-layout.mjs).
+  if (want('new-bot-layout')) await retry(() => newBotLayout({ check, precondition, ev, open, base, until, wait, live, key, click, page, id: ADA, name: 'Ada' }));
   // With Bea's record holding Red, Settings on her page draws its on switches red; Ada, with no colour, keeps the blue (accent-colour.mjs).
   const keptPrefs = stub.prefs.get('barkbot.settings');
   stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, colour: 'Red' }); stub.prefs.set('barkbot.settings', { ...(keptPrefs ?? {}), sendWithCmdEnter: true });

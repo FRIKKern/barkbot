@@ -15,6 +15,7 @@
 //   inside   { of, by, grow, states } everything in the pop-up whose box is `of` moves by `by`
 //   whole    { role, row, names, seen }  a list read whole from our page, also where it is scrolled out of sight: every
 //            name, in order, and no other; `seen` says for each state which row must be in sight
+//   added    [what, box, states, case] 1.11.1 draws it and 1.3.0 does not; ours must have it at that place: a word by its case, else a painted box
 //   probes   what Gate A had no case for: { name, kind, area, was, now }, read by place, since the names
 //            in 1.11.1 could not be read. A probe is a case only once it is built.
 const DATE = '2026-12-22';
@@ -25,6 +26,22 @@ const CARDS = [...at1040, ...wide];                                    // the pa
 const PANEL = [...CARDS, 'library'];                                   // the panel, either tab
 const RAIL = [...PANEL, ...sent, 'main-720', 'main-790', 'panel-closed'];   // the rail
 const LANGUAGE = ['language-picker'], VOICE = ['voice-picker'];
+
+// New Bot on 1.11.1, from film-newbot: one frame in 0.48 of the window's size, so ±2; what sits in a row is set evenly.
+// The size of a control that is not seen (a shape's square, the width a word stands in) is ours; its middle is the picture's.
+const NEW_BOT = ['new-bot-dialog'], EDITOR = ['edit-avatar'];
+const SHAPES = ['blob', 'cloud', 'square', 'sparkle', 'clover', 'heart', 'flower', 'teardrop', 'tablet', 'wedge', 'house', 'star', 'hex'];
+const COLOURS = ['Black', 'Brown', 'Red', 'Orange', 'Yellow', 'Green', 'Cyan', 'Blue', 'Violet', 'Magenta', 'Gray'];
+// 1.3.0's rows: 5, 5, 3 shapes of 48, 6 and 5 dots of 32, 8 apart, from the group's own corner.
+const shapeWas = (i, x, y) => [x + 56 * (i % 5) + (i > 9 ? 56 : 0), y + 56 * Math.floor(i / 5), 48, 48];
+const dotWas = (i, x, y) => [x + 40 * (i % 6) + (i > 5 ? 20 : 0), y + 40 * Math.floor(i / 6), 32, 32];
+// 1.11.1's: a clear yellow is the sixth, so Green and the rest move one on. The gate knows a dot by its name, and Yellow is now that one.
+const later = (i) => i + (i > 3 ? 1 : 0);
+const shapeNow = (i) => [330.5 + 55.17 * (i % 7) + (i > 6 ? 27.58 : 0), 401 + 56 * Math.floor(i / 7), 48, 48];
+const dotNow = (i) => [331.5 + 31.42 * later(i), 530, 31.4, 32];
+// A control's own case, and the box it draws: a shape's picture round its middle, a dot 24 across in it.
+const inIt = (b, w) => [b[0] + (b[2] - w) / 2, b[1] + (b[3] - w) / 2, w, w];
+const both = (name, inner, w, was, now, states) => [[`control:${name}`, was, now, { states }], [`box:control:${name} › ${inner}#1`, inIt(was, w), inIt(now, w), { states }]];
 const NO_PICKER = CARDS.filter((s) => ![...LANGUAGE, ...VOICE].includes(s));
 const PICKERS = ['voice-picker', 'voice-picker-start', 'voice-picker-end'];
 const LISTS = ['language-picker', 'language-picker-end'];
@@ -37,6 +54,37 @@ const VOICES = ['Altair', 'Ara', 'Atlas', 'Aurora', 'Carina', 'Castor', 'Celeste
 const VOICE_DIALOG = { label: 'Voice', box: [716.5, 51, 300, 425.5] };
 
 export const DIFFERENCES = [
+  {
+    id: 'new-bot', item: 'N5', built: true, picture: 'film-newbot', date: DATE,
+    says: 'one flat card, 579 tall: title at the left, 5, 5 and 3 shapes, 6 and 5 dots, small buttons at the right under a line',
+    shows: '524 tall on the page\'s own ground: title in the middle, labels Name and Avatar, a card with 7 and 6 shapes, a line and 12 dots, two buttons that share the width, no line over them',
+    edits: [
+      ['control:Close dialog', [697.5, 101, 32, 32], [690, 135, 32, 32], { states: NEW_BOT }],
+      ['h2:Create new Bot', [316.5, 107, 101.3, 22], [316.5, 140, 407, 22], { states: NEW_BOT }],
+      ['box:page › svg#1', [446.4, 135.9, 147.2, 147.2], [455.6, 183.6, 128.8, 128.8], { states: NEW_BOT }],
+      ['control:Bot name#2', [316.5, 273.5, 407, 35], [316.5, 315, 407, 38], { states: NEW_BOT }],
+      ...SHAPES.flatMap((s, i) => both(`${s} character shape`, 'svg', 55.2, shapeWas(i, 384, 330.5), shapeNow(i), NEW_BOT)),
+      ...COLOURS.flatMap((c, i) => both(`${c} character color`, 'span', 24, dotWas(i, 404, 516.5), dotNow(i), NEW_BOT)),
+      ['control:Cancel', [580.9, 625, 70.2, 32], [316.5, 594, 199.5, 32], { states: NEW_BOT }],
+      ['span:Cancel', [592.9, 631, 46.2, 20], [393.2, 600, 46.2, 20], { states: NEW_BOT }],
+      ['control:Create', [659.1, 625, 68.4, 32], [524, 594, 199.5, 32], { states: [...NEW_BOT, 'new-bot-named'] }],
+      ['span:Create', [671.1, 631, 44.4, 20], [601.6, 600, 44.4, 20], { states: [...NEW_BOT, 'new-bot-named'] }],
+    ],
+    gone: [['box:page › div#3', [300.5, 612.5, 439, 56.5], NEW_BOT]],
+    added: [
+      ['the label Name', [316.5, 292, 407, 18], NEW_BOT, 'label:Name'],
+      ['the label Avatar', [316.5, 364, 407, 18], NEW_BOT, 'span:Avatar'],
+      ['the card under the looks', [316.5, 386, 407, 190], NEW_BOT],
+      ['the line over the dots', [330.5, 519, 379, 56], NEW_BOT],
+      ['the twelfth dot, orange-yellow, before the clear yellow', [460.9, 534, 24, 24], NEW_BOT],
+    ],
+  },
+  {
+    id: 'twelfth-colour', item: 'F12', built: true, picture: 'film-avatar', date: DATE,
+    says: '11 dots in the avatar editor, the fifth orange-yellow', shows: '12: a clear yellow is the sixth, and Green and the rest move one on; the same rows of 6 (the film is in 0.9 of the window\'s size)',
+    edits: COLOURS.slice(4).flatMap((c, k) => both(`${c} character color`, 'span', 24, dotWas(k + 4, 764, 385), [764 + 40 * (later(k + 4) % 6), 385 + 40 * Math.floor(later(k + 4) / 6), 32, 32], EDITOR)),
+    added: [['the twelfth dot, orange-yellow, before the clear yellow', [928, 389, 24, 24], EDITOR]],
+  },
   {
     id: 'panel-gear', item: 'F3', built: true, picture: 'h-rest', date: DATE,
     says: 'no gear', shows: 'a round gear button at the panel\'s top left, 36 across; its name could not be read',

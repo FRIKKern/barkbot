@@ -1,0 +1,66 @@
+// The New Bot dialog as Grok 1.11.1 lays it out, on the live page (with our First message in it), at 1040 x 760, on a phone
+// (390 x 844) and in a short window (390 x 480): 13 shapes in 7 and 6, 12 colours in one row, nothing cut off sideways, every
+// target 24 px or more (WCAG 2.5.8). The labels Name and Avatar name what is under them. Tab goes on in the order seen, and in
+// each window the field, First message and the two picked looks come into view as they are reached, Cancel and Create always are.
+// Control: the shapes and dots the dialog holds are all there, and Create is off until there is a name.
+const DIALOG = '.dialog.new-bot';
+const WINDOWS = [[1040, 760], [390, 844], [390, 480]];
+const ORDER = ['Bot name', 'First message', 'shape', 'color', 'Cancel', 'Create'];
+
+export async function newBotLayout({ check, precondition, ev, open, base, until, wait, live, key, click, page, id, name }) {
+  const look = () => ev((q) => {
+    const d = document.querySelector(q);
+    if (!d) return null;
+    const rows = (sel) => { const n = new Map(); for (const b of d.querySelectorAll(sel)) { const t = Math.round(b.getBoundingClientRect().top); n.set(t, (n.get(t) ?? 0) + 1); } return [...n].sort((a, b) => a[0] - b[0]).map((x) => x[1]); };
+    const box = d.getBoundingClientRect(), body = d.querySelector('.dialog-body');
+    const targets = [...d.querySelectorAll('button, input, textarea')].map((b) => { const r = b.getBoundingClientRect(); return { name: b.getAttribute('aria-label') ?? b.textContent, w: r.width, h: r.height, l: r.left, r: r.right }; });
+    const field = d.querySelector('.new-bot-name'), looks = d.querySelector('.new-bot-looks');
+    return {
+      window: [innerWidth, innerHeight], shapes: rows('.shape-btn'), dots: rows('.swatch'), sideways: body.scrollWidth - body.clientWidth,
+      inWindow: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
+      small: targets.filter((t) => t.w < 24 || t.h < 24), cut: targets.filter((t) => t.l < box.left || t.r > box.right),
+      field: [...field.labels].map((l) => l.textContent.trim()), group: [looks.getAttribute('role'), document.getElementById(looks.getAttribute('aria-labelledby'))?.textContent.trim()],
+      off: d.querySelector('.pill.primary').disabled,
+    };
+  }, DIALOG);
+  // What has the focus, and whether it is there to be seen: its middle is in the window with nothing over it.
+  const at = () => ev((q) => {
+    const e = document.activeElement, label = e.getAttribute('aria-label') ?? e.textContent.trim(), r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return { name: /character (shape|color)$/.exec(label)?.[1] ?? label, picked: e.getAttribute('aria-pressed'), in: !!e.closest(q), seen: !!hit && (e === hit || e.contains(hit)) };
+  }, DIALOG);
+  const buttons = () => ev((q) => [...document.querySelectorAll(`${q} .dialog-foot > .pill`)].map((e) => { const r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!hit && (e === hit || e.contains(hit)); }), DIALOG);
+  const seen = {};
+  try {
+    for (const [width, height] of WINDOWS) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: false });
+      await open(`${base}/?bot=${id}`);
+      await until(async () => (await live()).header === name, 15000, `${name}'s page`).catch(() => {});
+      await until(() => ev(() => !!document.querySelector('button[aria-label="New Bot"]:not(.rail-tile)')), 5000, 'the New Bot button').catch(() => {});
+      await ev(() => document.querySelector('button[aria-label="New Bot"]:not(.rail-tile)')?.click());
+      await until(async () => !!(await look()), 5000, 'the New Bot dialog').catch(() => {});
+      await wait(200);
+      const l = await look();
+      precondition(`New Bot is open at ${width} x ${height}`, l?.window.join() === `${width},${height}`, l);
+      // A press on the word Name goes to the field; then Tab, with a name so that Create can be reached.
+      const word = await ev((q) => { document.activeElement.blur(); const r = document.querySelector(`${q} label`).getBoundingClientRect(); return [r.left + 20, r.top + r.height / 2]; }, DIALOG);
+      await click(...word);
+      const walk = [await at()], foot = [await buttons()];
+      await page.send('Input.insertText', { text: 'Pip' });
+      for (let i = 1; i < ORDER.length; i++) { await key('Tab'); await wait(50); walk.push(await at()); foot.push(await buttons()); }
+      seen[`${width} x ${height}`] = { ...l, walk, foot };
+      await ev((q) => { const f = document.querySelector(`${q} .new-bot-name`); f.focus(); f.select(); }, DIALOG);
+      await key('Backspace');
+      await key('Escape');
+      await until(async () => !(await look()), 3000, 'the dialog to close').catch(() => {});
+    }
+    const each = (f) => Object.values(seen).every(f);
+    check('New Bot: 13 shapes in rows of 7 and 6 and 12 colours in one row, at 1040 px, on a phone and in a short window', each((l) => l.shapes.join() === '7,6' && l.dots.join() === '12'), seen);
+    check('New Bot: it stays in the window, nothing in it is cut off sideways, and every target is 24 px or more', each((l) => l.inWindow && l.sideways <= 0 && !l.cut.length && !l.small.length), seen);
+    check('New Bot: the label Name is the field\'s and Avatar the looks\', and Create is off until there is a name', each((l) => l.field.join() === 'Name' && l.group.join() === 'group,Avatar' && l.off), seen);
+    check('New Bot: a press on Name and then Tab goes field, First message, picked shape, picked colour, Cancel, Create, each in view as it is reached', each((l) => l.walk.map((w) => w.name).join() === ORDER.join() && l.walk.every((w) => w.in && w.seen) && l.walk[2].picked === 'true' && l.walk[3].picked === 'true'), seen);
+    check('New Bot: Cancel and Create are in view all the way, however short the window', each((l) => l.foot.every((f) => f.length === 2 && f.every(Boolean))), seen);
+  } finally {
+    if (await look().catch(() => null)) await key('Escape').catch(() => {});
+    await page.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
+  }
+}

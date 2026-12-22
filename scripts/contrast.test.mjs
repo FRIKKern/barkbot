@@ -175,6 +175,11 @@ export const PAIRS = [
   {where: 'Unread above or below the rail (.rail-edge)', front: '.rail-edge color', ground: ['var(--bg-rail)', '.rail-edge background'], min: 4.5, fixed: '.rail-edge words'},
   {where: 'the unread dot on a bot (--unread)', front: 'var(--unread)', ground: ['var(--bg-rail)'], min: 3, fixed: '--unread (Light)'},
   {where: 'the Waiting mark (--badge)', front: 'var(--badge)', ground: ['var(--bg-rail)'], min: 3, fixed: '--badge (Light)'},
+  // Create new Bot: on the page's own ground (1.11.1), its field and looks on a card.
+  {where: 'New Bot\'s labels (.new-bot-label)', front: '.new-bot-label color', ground: ['var(--bg)'], min: 4.5},
+  {where: 'New Bot\'s placeholder (.new-bot-name)', front: '.new-bot-name::placeholder color', ground: ['var(--bg-raised)'], min: 4.5},
+  {where: 'Create while it is off (.pill.primary:disabled)', front: '.pill.primary:disabled color', ground: ['var(--bg)', '.pill.primary:disabled background'], min: 4.5},
+  {where: 'Create (.pill.primary:enabled)', front: '.pill.primary:enabled color', ground: ['.pill.primary:enabled background'], min: 4.5},
   // The eyes of a bot with no look, on its square; the person for an account with no photo, on the rail's disc and Settings'.
   {where: 'a plain bot\'s eyes (.eyed)', front: '.eyed::before background', ground: ['var(--face)'], min: 3},
   {where: 'a plain bot\'s eyes in the name pill and preview (.eyes)', front: '.eyes color', ground: ['var(--face)'], min: 3},
