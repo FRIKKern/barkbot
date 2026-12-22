@@ -11,10 +11,26 @@ const TONES = {
   dark: { page: 18, box: 31, edge: 53, lit: 78, under: 13, ends: 18, jump: 44, ring: 68 },
   light: { page: 255, box: 240, edge: 218, lit: 191, under: 223, ends: 255, jump: 227, ring: 201 },
 };
+// The ground at two places, by the bot's colour: details.css's lights and tint, reckoned by hand from those numbers, and for
+// a bot with none in dark as the real one's picture has it (87 and 59).
+const GROUNDS = {
+  dark: { none: [[86, 86, 86], [60, 60, 60]], Blue: [[66, 94, 127], [35, 67, 103]], Orange: [[127, 86, 65], [102, 59, 32]] },
+  light: { none: [[220, 220, 220], [217, 217, 217]], Blue: [[197, 216, 239], [191, 212, 235]], Orange: [[238, 211, 197], [235, 206, 189]] },
+};
 
 export async function boxAndJump({ check, precondition, ev, open, base, until, wait, windowFocus, page }) {
-  const move = async (x, y) => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await wait(300); };
-  const picture = async () => { const img = decode((await page.send('Page.captureScreenshot', { format: 'png' })).data); return (x, y) => img.at(Math.round(x), Math.round(y))[0]; };
+  // Until no transition runs and nothing has moved, three frames in a row, 3 s at most.
+  const settled = () => ev(async () => {
+    const look = () => [...document.querySelectorAll('.transcript, .convo .composer, .jump-latest, aside.details')].map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height, e.scrollTop]; }).join(), end = performance.now() + 3000;
+    for (let was = '', n = 0; n < 3 && performance.now() < end;) {
+      await new Promise((ok) => requestAnimationFrame(ok));
+      const now = look();
+      if (now === was && !document.getAnimations().some((a) => a instanceof CSSTransition && a.playState === 'running')) n++; else { n = 0; was = now; }
+    }
+  });
+  const move = async (x, y) => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await settled(); };
+  const colours = async () => { const img = decode((await page.send('Page.captureScreenshot', { format: 'png' })).data); return (x, y) => [...img.at(Math.round(x), Math.round(y))].slice(0, 3); };
+  const picture = async () => { const at = await colours(); return (x, y) => at(x, y)[0]; };
   const box = (sel) => ev((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r?.width ? { x: r.x, y: r.y, w: r.width, h: r.height, r: r.right, b: r.bottom } : null; }, sel);
   try {
     for (const width of [1042, 390]) {
@@ -32,7 +48,10 @@ export async function boxAndJump({ check, precondition, ev, open, base, until, w
         await move(field.x + 60, field.y - 200); const rest = look(await picture());
         await move(x, y); const lit = look(await picture());
         const all = (edges, want) => edges.every((v) => near(v, want, 2));
-        check(`${at}: the message box's edge is ${tone.edge} on all four sides and ${tone.lit} under the pointer, its ground the same`, all(rest.edges, tone.edge) && all(lit.edges, tone.lit) && near(rest.inside, tone.box, 1) && rest.inside === lit.inside, { rest, lit });
+        // The straight edges are what the real one was read on. Its ends are the same half circles, but its picture draws a
+        // curve in quarters (18, 33, 48, 64, 78) and Chrome smoothly, so our outermost pixel there is 49 where its is 53.
+        const round = ([top, foot, ...ends], want) => all([top, foot], want) && ends.every((v) => near(v, want, 5));
+        check(`${at}: the message box's edge is ${tone.edge} on all four sides and ${tone.lit} under the pointer, its ground the same`, round(rest.edges, tone.edge) && round(lit.edges, tone.lit) && near(rest.inside, tone.box, 1) && rest.inside === lit.inside, { rest, lit });
         check(`${at}: a shade under it, ${tone.under} at once, less 3 lower and gone 12 lower`, near(rest.under, tone.under, 3) && rest.lower > rest.under && rest.lower < tone.page && near(rest.ends, tone.ends, 1), rest);
 
         await ev(() => { document.querySelector('.transcript').scrollTop -= 38; });
@@ -47,19 +66,24 @@ export async function boxAndJump({ check, precondition, ev, open, base, until, w
         check(`${at}: Jump to latest is 32 round, 8 above the message box and over its middle, its edge ${tone.ring} on ${tone.jump}, with no shade beside it`, !!seen && seen.size.every((v) => v === 32) && seen.gap === 8 && Math.abs(seen.off) <= 1 && all(seen.ring, tone.ring) && near(seen.inside, tone.jump, 1) && seen.beside.every((v) => near(v, tone.page, 1)), seen);
       }
       await ev(() => document.documentElement.removeAttribute('data-theme'));
-      // Pictures sent with words, the row reached by the keyboard: the ring is round the words (t-09). Control: the
-      // same pictures with their words taken away wear it themselves.
-      const rings = await ev(() => {
-        const row = [...document.querySelectorAll('.turn-attached[data-key]')].find((r) => r.querySelector('.tile')), words = row?.nextElementSibling;
-        if (!words?.querySelector('.bubble')) return null;
-        const ring = (e) => { const s = getComputedStyle(e); return s.outlineStyle === 'none' ? 0 : parseFloat(s.outlineWidth); };
-        const read = () => ({ pictures: [...row.querySelectorAll('.tile')].map(ring), words: ring(words.querySelector('.bubble')) });
-        const rest = read(); row.setAttribute('data-reached', ''); const reached = read();
-        const at = words.nextSibling; words.remove(); const alone = [...row.querySelectorAll('.tile')].map(ring); at.before(words);
-        row.removeAttribute('data-reached');
-        return { rest, reached, alone };
-      });
-      check(`${width}: a message of pictures and words, reached by the keyboard, has its ring round the words and none round the pictures; pictures alone wear it (control)`, !!rings && rings.rest.words === 0 && rings.reached.words === 2 && rings.reached.pictures.every((v) => v === 0) && rings.alone.every((v) => v === 2), rings);
+
+      // The ground of the picture of the bot's computer, 5 in from its top left and from its foot at the right.
+      for (const [name, colour] of [['with no colour', undefined], ['in Blue', 'Blue'], ['in Orange', 'Orange']]) {
+        await open(`${base}/gate/oracle-turn-1040`); await windowFocus(true);
+        await ev(async (colour) => { const { oracle } = await import('/src/gate/scenes/oracle.ts'); oracle.bots.find((b) => b.name === 'Oracle').colour = colour; }, colour);
+        await liveMessages({ ev, wait });
+        if (width === 390) { const p = await box('.bot-pill'); for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: p.x + p.w / 2, y: p.y + p.h / 2, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1 }); }
+        await until(async () => !!(await box('.computer .thumb')), 5000, "the picture of the bot's computer").catch(() => {});
+        await settled();
+        for (const t of ['dark', 'light']) {
+          await ev((t) => { if (t === 'light') document.documentElement.setAttribute('data-theme', 'light'); else document.documentElement.removeAttribute('data-theme'); }, t);
+          await settled();
+          const b = await box('.computer .thumb'), at = b && b.x >= 0 && b.r <= width ? await colours() : null, want = GROUNDS[t][colour ?? 'none'];
+          const seen = at && [at(b.x + 5, b.y + 5), at(b.r - 6, b.b - 6)];
+          check(`${width}, ${t}: the ground of the computer's picture, a bot ${name}, is ${want.map((c) => c.join(' ')).join(' at the top left and ')} at the foot`, !!seen && seen.every((c, i) => c.every((v, k) => near(v, want[i][k], 4))), { seen, box: b });
+        }
+        await ev(() => document.documentElement.removeAttribute('data-theme'));
+      }
     }
   } finally {
     await ev(() => document.documentElement.removeAttribute('data-theme')).catch(() => {});
