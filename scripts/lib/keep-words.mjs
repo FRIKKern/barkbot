@@ -47,7 +47,7 @@ export function hands({ ev, open, reload, base, until, wait, page, stub }) {
   let leaving = false;
   page.send('Page.enable').catch(() => {});
   page.on('Page.javascriptDialogOpening', () => { if (leaving) page.send('Page.handleJavaScriptDialog', { accept: true }).catch(() => {}); });
-  const reloadNow = async (b) => { leaving = true; try { await reload(); } finally { leaving = false; } await settle((s) => s.header === b.name, 15000); await wait(800); };
+  const reloadNow = async (b) => { leaving = true; try { await reload({ asks: true }); } finally { leaving = false; } await settle((s) => s.header === b.name, 15000); await wait(800); };
 
   const clear = async () => {
     await ev(() => { for (let n = 0; n < 9; n++) document.querySelector('.composer-attachments button.attach-file-remove, .composer-attachments button.attach-pic-remove')?.click(); });

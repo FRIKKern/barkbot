@@ -226,24 +226,31 @@ function walk(rows: string[][], at: string, k: string): string | undefined {
 }
 // As 1.11.1 lays them out: New Bot wide, the avatar editor narrow.
 const SHAPES = shapeRows.flat(), COLOURS = colours.map(([c]) => c)
-const LAID = {
-  wide: {shapes: [SHAPES.slice(0, 7), SHAPES.slice(7)], colours: [COLOURS]},
-  narrow: {shapes: shapeRows, colours: [COLOURS.slice(0, 6), COLOURS.slice(6)]},
+const LAID = {wide: [SHAPES.slice(0, 7), SHAPES.slice(7)], narrow: shapeRows}
+
+// The rows as they stand on the page: the dots go in one or two, by the width (styles/overlays.css).
+function rowsOf(group: HTMLElement, names: string[]): string[][] {
+  const rows = new Map<number, string[]>()
+  group.querySelectorAll('button').forEach((b, i) => {
+    const top = Math.round(b.getBoundingClientRect().top)
+    rows.set(top, [...(rows.get(top) ?? []), names[i]])
+  })
+  return [...rows.values()]
 }
 
-function arrows(rows: string[][], at: string, pick: (s: string) => void, disabled?: boolean) {
+function arrows(names: string[], at: string, pick: (s: string) => void, disabled?: boolean) {
   return (e: KeyboardEvent<HTMLDivElement>) => {
     if (disabled || e.altKey || e.ctrlKey || e.metaKey) return
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return
-    const next = walk(rows, at, e.key)
+    const next = walk(rowsOf(e.currentTarget, names), at, e.key)
     e.preventDefault()
     if (!next) return
     pick(next)
-    e.currentTarget.querySelectorAll('button')[rows.flat().indexOf(next)]?.focus()
+    e.currentTarget.querySelectorAll('button')[names.indexOf(next)]?.focus()
   }
 }
 
-// The 13 shapes, in the picked colour (Grok 1.11.1), and 12 colours, shared by Create new Bot (`wide`: rows of 7 and 6, and 12)
+// The 13 shapes, in the picked colour (Grok 1.11.1), and 12 colours, shared by Create new Bot (`wide`: rows of 7 and 6, and 12, on a phone 6 and 6)
 // and the avatar editor (rows of 5, 5, 3, and 6, 6).
 export function CharacterLooks({
   shape,
@@ -265,8 +272,8 @@ export function CharacterLooks({
   const laid = LAID[wide ? 'wide' : 'narrow']
   return (
     <div className="new-bot-looks" data-laid={wide ? 'wide' : 'narrow'} role={labelledBy && 'group'} aria-labelledby={labelledBy}>
-      <div role="group" aria-label="Character shape" className="shapes" style={{'--shape': colourFill(colour), ...eyeInk(colour)} as CSSProperties} onKeyDown={arrows(laid.shapes, shape, onShape, disabled)}>
-        {laid.shapes.map((row) => (
+      <div role="group" aria-label="Character shape" className="shapes" style={{'--shape': colourFill(colour), ...eyeInk(colour)} as CSSProperties} onKeyDown={arrows(SHAPES, shape, onShape, disabled)}>
+        {laid.map((row) => (
           <div key={row[0]} className="shape-row">
             {row.map((s) => (
               <button key={s} aria-label={`${s} character shape`} aria-pressed={s === shape} className="shape-btn" tabIndex={s === shape ? 0 : -1} disabled={disabled} onClick={() => onShape(s)}>
@@ -279,7 +286,7 @@ export function CharacterLooks({
           </div>
         ))}
       </div>
-      <div role="group" aria-label="Character color" className="swatches" onKeyDown={arrows(laid.colours, colour, onColour, disabled)}>
+      <div role="group" aria-label="Character color" className="swatches" onKeyDown={arrows(COLOURS, colour, onColour, disabled)}>
         {colours.map(([c, rgb]) => (
           <button key={c} aria-label={`${colourName(c)} character color`} aria-pressed={c === colour} className="swatch" tabIndex={c === colour ? 0 : -1} disabled={disabled} onClick={() => onColour(c)}>
             <span style={{background: rgb}} />

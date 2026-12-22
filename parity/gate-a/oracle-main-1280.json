@@ -6,8 +6,8 @@
   760,
   2
  ],
- "cases": 77,
- "pass": 77,
+ "cases": 80,
+ "pass": 80,
  "results": [
   {
    "key": "aside:Bots",
@@ -134,19 +134,7 @@
    "pass": true
   },
   {
-   "key": "span:Helix 1.0x",
-   "pass": true
-  },
-  {
-   "key": "span:Language",
-   "pass": true
-  },
-  {
-   "key": "control:Language",
-   "pass": true
-  },
-  {
-   "key": "span:Auto-detect",
+   "key": "span:Helix",
    "pass": true
   },
   {
@@ -316,9 +304,33 @@
   {
    "key": "box:aside:Conversation details › ul#3",
    "pass": true
+  },
+  {
+   "key": "gone:span:Language",
+   "pass": true
+  },
+  {
+   "key": "gone:control:Language",
+   "pass": true
+  },
+  {
+   "key": "gone:span:Auto-detect",
+   "pass": true
+  },
+  {
+   "key": "1.11.1:Gear",
+   "pass": true
+  },
+  {
+   "key": "1.11.1:Create a routine arrow",
+   "pass": true
+  },
+  {
+   "key": "1.11.1:Main bot dot",
+   "pass": true
   }
  ],
- "run": "2026-11-29T15:48:57.928Z",
+ "run": "2026-12-22T14:56:01.198Z",
  "inventory": {
   "id": "oracle-main-1280",
   "controls": [
@@ -418,8 +430,8 @@
     "ours": true
    },
    {
-    "name": "Language",
-    "item": "N4",
+    "name": "Gear",
+    "item": "F3",
     "ours": true
    }
   ],

@@ -1,6 +1,6 @@
 {
  "id": "oracle-hover-language",
- "captured": "2026-11-19",
+ "captured": "2026-11-27",
  "viewport": [
   1040,
   760,
@@ -10,11 +10,11 @@
  "pass": 1,
  "results": [
   {
-   "key": "control:Language",
+   "key": "gone:control:Language",
    "pass": true
   }
  ],
- "run": "2026-11-20T03:12:29.940Z",
+ "run": "2026-12-22T14:56:01.198Z",
  "inventory": {
   "id": "oracle-hover-language",
   "controls": [
@@ -96,7 +96,7 @@
    {
     "name": "Hide",
     "item": "N3",
-    "ours": true
+    "ours": false
    },
    {
     "name": "Create a routine",
@@ -112,14 +112,9 @@
     "name": "Voice",
     "item": "N4",
     "ours": true
-   },
-   {
-    "name": "Language",
-    "item": "N4",
-    "ours": true
    }
   ],
-  "missing": 0,
+  "missing": 1,
   "untracked": []
  }
 }
