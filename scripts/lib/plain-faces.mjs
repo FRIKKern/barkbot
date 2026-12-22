@@ -77,7 +77,7 @@ export async function plainFaces({ check, precondition, ev, open, base, page, mo
     const pencil = (await eyes({ panel: '.who-face' })).panel;
     await rest();
     const back = (await eyes({ panel: '.who-face' })).panel;
-    check('they stay while the pencil is over the panel\'s picture (how faint: panel-bottom.mjs)', pencil?.seen === 1 && back?.seen === 1, { pencil, back });
+    check('they stay while the pencil is over the panel\'s picture (how faint: card-look.mjs)', pencil?.seen === 1 && back?.seen === 1, { pencil, back });
 
     // The account, on the same page.
     const person = () => ev(() => { const m = document.querySelector('.rail-me .me'); const of = (p) => { const s = getComputedStyle(m, p); return s.content === 'none' ? null : { w: parseFloat(s.width), h: parseFloat(s.height), t: parseFloat(s.top), ink: s.backgroundColor }; }; return { head: of('::before'), body: of('::after'), ground: getComputedStyle(m).backgroundColor, box: [m.offsetWidth, m.offsetHeight], cut: getComputedStyle(m).overflow, words: document.querySelector('.rail-me').textContent, name: document.querySelector('.rail-me').getAttribute('aria-label') }; });
