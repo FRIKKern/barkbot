@@ -4,7 +4,7 @@
 // with. One place for all of the page, so what one bot's box writes late never meets another writer.
 import * as outbox from './outbox'
 import type {Draft, Lines} from './outbox'
-import {keepWords, readWords} from './drafts'
+import {keepWords, markWaiting, readWords} from './drafts'
 import {before, hashOf, noted, taken} from './sent-notes'
 import {keepWaiting, readWaiting} from './waiting-kept'
 
@@ -98,6 +98,11 @@ export function letGo(id: string) {
 }
 /** The pictures and files of a message left the box for its own place: the store's are no longer what was written. */
 export const moving = (botId: string) => void wrote.delete(botId)
+/** A message of this bot came back unsent while its page is not open: its tile says Draft, till its box is written next. */
+export function returned(botId: string) {
+  wrote.delete(botId)
+  markWaiting(botId, true)
+}
 
 /** What to put in this bot's box as its page opens: its kept draft and the messages of it that came back unsent, or null.
  *  `start`: what the box has already from this page, itself this bot's draft; then only the messages are missing.
@@ -131,7 +136,12 @@ export const load = (botId: string, session: string | null, start: Draft | undef
     if (same && outbox.isMine(same.out)) outbox.box(same.out, all.line ?? same.line)
     for (const o of merged) if (outbox.isMine(o)) outbox.box(o, o.line ?? '')
     // Read as it was kept: there is nothing to write.
-    if (!went && all.id === draft.id && all.line === said) return show(any ? all : null)
+    if (!went && all.id === draft.id && all.line === said) {
+      show(any ? all : null)
+      // Nothing is there, so its tile says no more than the store has.
+      if (!any) void keepWaiting(botId, [], [], new Set())
+      return
+    }
     if (!any) now.set(botId, typed ?? outbox.EMPTY)
     const kept = write(botId, lines)
     outbox.changed(botId, all.id, kept)

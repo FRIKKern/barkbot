@@ -18,8 +18,12 @@
 //  j. one message that failed, in two tabs, Enter in both: it ran once.
 //  k. the browser's storage is full at Enter, then a reload: the words are there.
 //  l. what an earlier BarkBot kept under barkbot.key.*: gone, and the same words in the box say to look first.
+//  m. two messages about the picture in the viewer, both failing there: the viewer closed, both words stand once in the
+//     bot's box, with the picture once; the same with one message; and a picture that stood in that box stays kept.
 //  n. a first message whose conversation is not open yet, and the browser's Back: back at its bot, without a reload, its
 //     words are there.
+//  o. a message that failed while another bot was open, beside words left in the box: read back, and the box emptied, its
+//     tile says Draft no more.
 import { hands } from './keep-words.mjs';
 
 const DOT = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
@@ -254,6 +258,32 @@ export async function keepWordsSame(rule) {
     check('what an earlier BarkBot kept of a message that may have gone is taken away, and the same words in the box say to look first', old.prompt === 'from an earlier BarkBot' && LOOK.test(old.line ?? '') && !SAFE.test(old.line ?? '') && !keysL.length, { old, keysL });
     await clear();
 
+    // m.
+    rows(row(7, 'a picture to ask about', shown));
+    await go(first);
+    const inViewer = (t) => ev((t) => { const p = document.querySelector('[role=dialog].viewer .prompt'); p?.focus(); return !!p && t !== null; }, t);
+    const openIt = async () => { await ev(() => document.querySelector('.turn-attached .picture-tiles .tile-open')?.click()); await until(() => inViewer(''), 5000, 'the viewer').catch(() => {}); await wait(400); };
+    const ask = async (t) => { const h = stub.heldSends.length; await inViewer(''); await page.send('Input.insertText', { text: t }); await key('Enter'); return onItsWay(h); };
+    const shut = async () => { await ev(() => document.querySelector('[role=dialog].viewer button[aria-label="Back to chat"]')?.click()); await until(() => ev(() => !document.querySelector('[role=dialog].viewer')), 5000, 'the viewer closed').catch(() => {}); };
+    const plainLines = (t) => (t ?? '').split('\n').map((x) => x.trim()).filter(Boolean).join('|');
+    stub.holdSend = true;
+    await openIt();
+    const m1 = await ask('what is it');
+    letGo(false); await wait(800);
+    await shut();
+    const oneBack = await settle((s) => s.prompt !== '' && s.chips.length === 1);
+    stub.holdSend = true;
+    await openIt();
+    const m2 = await ask('and what more'), m3 = await ask('and who drew it');
+    // The picture that stands in the bot's own box is still kept for it while the same picture is asked about.
+    const keeps = await ev((bot) => new Promise((ok) => { const r = indexedDB.open('barkbot-waiting'); r.onsuccess = () => { const g = r.result.transaction('waiting').objectStore('waiting').get(bot); g.onsuccess = () => { r.result.close(); ok(g.result?.pictures?.length ?? 0); }; }; r.onerror = () => ok(-1); }), first.id);
+    letGo(false); await wait(800);
+    await shut();
+    await settle((s) => /drew/.test(s.prompt ?? '')); await wait(500);
+    const twoBack = await state();
+    check('messages about the picture in the viewer that failed there: the viewer closed, one stands in the bot\'s box with the picture; two more join it, each once, and the picture kept there stayed kept', m1 && m2 && m3 && oneBack.prompt === 'what is it' && oneBack.chips.length === 1 && !!oneBack.line && keeps === 1 && plainLines(twoBack.prompt).split('|').sort().join('|') === 'and what more|and who drew it|what is it' && twoBack.chips.every((c) => c === 'image.png') && twoBack.chips.length === 2 && !!twoBack.line, { oneBack: [oneBack.prompt, oneBack.chips, oneBack.line], keeps, twoBack: [twoBack.prompt, twoBack.chips, twoBack.line] });
+    await clear(); rows();
+
     // n.
     stub.prefs.set(`barkbot.bot.${NEW.id}`, rec(NEW.name, hostId, null));
     stub.prefs.set('barkbot.bots', { ids: [...(was.ids?.ids ?? []), NEW.id] });
@@ -270,6 +300,20 @@ export async function keepWordsSame(rule) {
     check('a first message whose conversation is not open yet, and the browser\'s Back: at its bot again, without a reload, its words are in the box with a line that it was not sent', gone.bot === second.id && again.prompt === 'before anything opened' && /not sent/.test(again.line ?? ''), { gone: gone.bot, again });
     await clear();
 
+    // o.
+    await go(first);
+    stub.holdSend = true;
+    await write('no draft after this');
+    const awayO = await send();
+    await write('left in the box'); await wait(300);
+    await pick(second);
+    letGo(false);
+    const marked = await settle((s) => s.drafts.includes(first.name));
+    await pick(first).then(() => settle((s) => s.prompt !== ''));
+    await clear(); await wait(500);
+    await pick(second); await wait(500);
+    const unmarked = await state();
+    check('a message that failed while another bot was open, read back and taken out of the box: its tile said Draft, and does no more', awayO && marked.drafts.includes(first.name) && !unmarked.drafts.includes(first.name), { marked: marked.drafts, unmarked: unmarked.drafts });
   } finally {
     stub.slow.clear(); stub.slowNew = false;
     stub.prefs.delete(`barkbot.bot.${NEW.id}`); if (was.ids) stub.prefs.set('barkbot.bots', was.ids); stub.sessions = was.sessions;

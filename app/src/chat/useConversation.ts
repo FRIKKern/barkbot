@@ -243,7 +243,7 @@ export type Parts = {refs: AttachmentRef[]; images: string[]; imageNames: string
  *  the same stored ids, so Barkpark answers the first answer again and runs nothing twice (it keeps a key 24 h). `went`:
  *  when it first may have gone. Refused for sure, nothing ran, and Barkpark remembers that answer under the key: the next
  *  try has the next key, the same one in every tab. `look`: a try ended so that Barkpark may have run it and not remember
- *  its key (its own 5xx, or no answer in time): from then no try is said to be safe. The box that has the message keeps this with it (chat/outbox.ts). */
+ *  its key (its own 5xx, or an answer this page never heard): from then no try is said to be safe. The box that has the message keeps this with it (chat/outbox.ts). */
 export type Message = {id: string; key: string; parts?: Parts; went?: number; look?: true}
 const newMessage = (): Message => {
   const id = crypto.randomUUID()
@@ -257,13 +257,12 @@ export const ANSWER_MS = 80_000
 /** The same for one picture or file, with the time it takes to get there: the page is not told how far an upload has come,
  *  so it goes by size, at 250 kbit/s. The largest (3 MB, 4 MB as it is sent) has 208 s; at 1 Mbit/s it is there in 32. */
 export const uploadMs = (data: string) => ANSWER_MS + (data.length * 8) / 250
-class Unanswered extends Error {}
 /** The call is let go when its time is up: it holds nothing back, and nothing of it is heard later. */
 const within = <T,>(ms: number, call: (signal: AbortSignal) => Promise<T>): Promise<T> => {
   const stop = new AbortController()
   let t: ReturnType<typeof setTimeout>
   const up = new Promise<never>((_, no) => {
-    t = setTimeout(() => (no(new Unanswered('there was no answer')), stop.abort()), ms)
+    t = setTimeout(() => (no(new Error('there was no answer')), stop.abort()), ms)
   })
   return Promise.race([call(stop.signal), up]).finally(() => clearTimeout(t))
 }
@@ -959,7 +958,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
    *  (a file Barkpark does not take, a computer that cannot take files): then nothing was sent and the draft stays.
    *  A send Barkpark refused answers '': its reason is told as the conversation's line (or to `failed`), and
    *  the draft stays too. A send with no answer may have gone: it answers NO_ANSWER_SAFE (its key is kept, a
-   *  resend runs at most once) or, after Barkpark's own 5xx (not remembered), NO_ANSWER; the draft stays. */
+   *  resend runs at most once) or, after Barkpark's own 5xx (not remembered) or when the page heard nothing, NO_ANSWER; the draft stays. */
   const send = useCallback(
     // `failed`: a send that fails is told there, and shown as the conversation's error only if it answers false.
     // `m`: the message, if it was tried before or its page keeps it; `save`: it has changed (its files are stored, it is
@@ -1072,11 +1071,12 @@ export function useConversation(sessionId: string | null, transport: Transport =
         setBubbles((all) => all.map((b) => (b.key === k ? {...b, sending: undefined} : b)))
       } catch (err) {
         back('', asked)
-        // The page's own call was lost on its way back: the message may have gone all the same, and its key is kept, so
-        // sending it again is safe. Never answered, Barkpark may have failed after taking it: look first.
+        // The page's own call was lost on its way back, or never answered: the message may have gone all the same, or
+        // Barkpark may have failed after taking it, and nobody heard which: look first.
         if (asked) {
-          if (err instanceof Unanswered) (m.look = true), save()
-          return unsure()
+          m.look = true
+          save()
+          return NO_ANSWER
         }
         return told(err instanceof Error ? err.message : String(err))
       } finally {
