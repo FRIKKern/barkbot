@@ -19,7 +19,7 @@ export async function shapeFaces({ check, precondition, ev, open, base, page, mo
   const rest = async () => { await mouse('mouseMoved', ...(await ev(() => [innerWidth / 2, innerHeight / 2]))); await settled(); };
   // Each drawing that matches: its shape's path and fill, and its eyes in px, each corner on the shape or not.
   const drawn = (sel) => ev((sel) => [...document.querySelectorAll(sel)].map((svg) => {
-    const [body, eyes] = [svg.querySelector('path'), svg.querySelector('path.eyes')], unit = 36 / Number(svg.getAttribute('width'));
+    const [body, eyes] = [svg.querySelector('path'), svg.querySelector('path.eyes')], unit = Number(svg.getAttribute('viewBox').split(' ')[2]) / Number(svg.getAttribute('width'));
     const boxes = [...(eyes?.getAttribute('d') ?? '').matchAll(/M([-\d.]+) ([-\d.]+)h([\d.]+)v([\d.]+)/g)].map((m) => m.slice(1).map(Number));
     const on = (x, y) => body.isPointInFill(new DOMPoint(x, y));
     return {
@@ -66,7 +66,7 @@ export async function shapeFaces({ check, precondition, ev, open, base, page, mo
     const large = [];
     for (const s of all) { await ev((n) => document.querySelector(`.shape-btn[aria-label="${n} character shape"]`).click(), s); await settled(); large.push(...(await drawn('.new-bot-preview svg.shape'))); }
     const big = await ev(() => Number(document.querySelector('.new-bot-preview svg.shape')?.getAttribute('width')));
-    check('the New Bot dialog draws them in its grid of 13 and in the large preview of each one picked', grid.length === 13 && wrong(grid).length === 0 && large.length === 13 && wrong(large).length === 0 && big === 96, { grid: wrong(grid), large: wrong(large), big });
+    check('the New Bot dialog draws them in its grid of 13 and in the large preview of each one picked', grid.length === 13 && wrong(grid).length === 0 && large.length === 13 && wrong(large).length === 0 && big === 84, { grid: wrong(grid), large: wrong(large), big });
     // Black, white on the dark capture, was white on our light page too: a shape nobody saw, with two eyes afloat.
     await ev(() => document.querySelector('.swatch[aria-label="Black character color"]').click());
     const light = (c) => { const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };

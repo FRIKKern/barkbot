@@ -161,6 +161,7 @@ import { botPictures } from './lib/bot-pictures.mjs';
 import { plainFaces } from './lib/plain-faces.mjs';
 import { shapeFaces } from './lib/shape-faces.mjs';
 import { shapeGrid } from './lib/shape-grid.mjs';
+import { newBotLayout } from './lib/new-bot-layout.mjs';
 import { avatarSave } from './lib/avatar-save.mjs';
 import { avatarUndo } from './lib/avatar-undo.mjs';
 import { avatarReset } from './lib/avatar-reset.mjs';
@@ -287,6 +288,8 @@ import { openFiles } from './lib/open-files.mjs';
 import { textReader } from './lib/text-reader.mjs';
 import { readerLong } from './lib/reader-long.mjs';
 import { readerFind } from './lib/reader-find.mjs';
+import { keyboardRing } from './lib/keyboard-ring.mjs';
+import { ringReader } from './lib/ring-reader.mjs';
 import { readerCopy } from './lib/reader-copy.mjs';
 import { ownSessionDoors, ownSessionComposer, ownFleet } from './lib/own-session.mjs';
 import { fileBadId } from './lib/file-bad-id.mjs';
@@ -426,6 +429,7 @@ import { askMissing } from './lib/ask-missing.mjs';
 import { askHeader } from './lib/ask-header.mjs';
 import { askMarks } from './lib/ask-marks.mjs';
 import { askPlan } from './lib/ask-plan.mjs';
+import { ringPlan } from './lib/ring-plan.mjs';
 import { askDetail } from './lib/ask-detail.mjs';
 import { askDiff } from './lib/ask-diff.mjs';
 import { askAnsweredCard } from './lib/ask-answered-card.mjs';
@@ -1294,6 +1298,10 @@ if (want('buttons-answer')) await retry(() => buttonsAnswer({ check, preconditio
 
 if (want('tip-escape')) await retry(() => tipEscape({ check, precondition, ev, open, base, wait, until, key, windowFocus, page }));
 
+// ── The keyboard's ring: whole, blue and readable wherever Tab goes (lib/keyboard-ring.mjs) ──
+console.log('Behaviour · what Tab reaches draws one whole blue ring (control: a mouse press draws none)');
+if (want('keyboard-ring')) await retry(() => keyboardRing({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
+
 // ── Connect apps: the search and a category narrow the apps shown (oracle-connect-apps) ──
 console.log('Behaviour · Connect apps search and categories narrow the list (oracle-connect-apps)');
 if (want('connect-filter')) await retry(() => connectFilter({ check, precondition, ev, open, base, until, key, type }));
@@ -1884,6 +1892,8 @@ else {
   if (want('shape-faces')) await retry(() => shapeFaces({ check, precondition, ev, open, base, page, mouse, click, until, live, stub, tileOf }));
   // The grid of 13 takes the picked colour, and the picked shape a ring along its outline (shape-grid.mjs).
   if (want('shape-grid')) await retry(() => shapeGrid({ check, precondition, ev, open, base, until, live, key, mouse, stub, id: ADA, name: 'Ada' }));
+  // The New Bot dialog's rows, labels, targets and Tab order, at 1040 px, on a phone and in a short window (new-bot-layout.mjs).
+  if (want('new-bot-layout')) await retry(() => newBotLayout({ check, precondition, ev, open, base, until, wait, live, key, click, page, id: ADA, name: 'Ada' }));
   // With Bea's record holding Red, Settings on her page draws its on switches red; Ada, with no colour, keeps the blue (accent-colour.mjs).
   const keptPrefs = stub.prefs.get('barkbot.settings');
   stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, colour: 'Red' }); stub.prefs.set('barkbot.settings', { ...(keptPrefs ?? {}), sendWithCmdEnter: true });
@@ -2362,6 +2372,7 @@ else {
   if (k.deny) { await click(...k.deny); await until(() => stub.answers.length > 1, 5000, 'the answer to reach the stand-in').catch(() => {}); }
   check('Deny: answers the new ask with deny', /asks to run a command/.test(k.what ?? '') && stub.answers.length === 2 && stub.answers[1].request_id === 'ask-2' && stub.answers[1].decision === 'deny', { k, answers: stub.answers });
   if (want('ask-plan')) await askPlan({ check, ev, until, asks, say, card });
+  if (want('ring-plan')) await ringPlan({ check, ev, until, wait, asks, card, page });
   if (want('ask-diff')) await askDiff({ check, ev, until, asks, say, card });
   if (want('ask-detail')) await askDetail({ check, until, asks, say, card });
   if (want('ask-answered-card')) await askAnsweredCard({ check, precondition, ev, until, wait, click, stub, asks, say, card });
@@ -2637,6 +2648,7 @@ else {
   if (want('reader-long')) await retry(() => readerLong({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION }));
   // Command+F in the reader finds needle on line 40000 of 50,000 lines, draws and marks it, 1 of 1 (reader-find.mjs).
   if (want('reader-find')) await retry(() => readerFind({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION }));
+  if (want('ring-reader')) await retry(() => ringReader({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page, click, session: SESSION }));
   if (want('reader-copy')) await retry(() => readerCopy({ check, precondition, ev, open, base, until, wait, stub, click, session: SESSION }));
   if (want('own-session')) await ownSessionDoors({ check, precondition, ev, base, stub, session: SESSION, hostId: HOST_ID, otherHost: OTHER_HOST, note: NOTE, noteId, rec });
   if (want('file-bad-id')) await fileBadId({ check, base, session: SESSION, noteId });

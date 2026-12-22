@@ -80,7 +80,7 @@ export async function forcedColors({ check, precondition, ev, open, base, until,
     const lum = (c) => { const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
     const ratio = (a, b) => { const [x, y] = [lum(a) + 0.05, lum(b) + 0.05]; return Math.max(x, y) / Math.min(x, y); };
     const drawn = {};
-    for (const theme of ['dark', 'light']) for (const colour of [null, 'Red', 'Black']) {
+    for (const colour of [null, 'Red', 'Black']) for (const theme of ['dark', 'light']) { // the opening colour first, in both, before any press
       await ev(([t, c]) => { document.documentElement.setAttribute('data-theme', t); if (c) document.querySelector(`.dialog.new-bot [aria-label="${c} character color"]`).click(); }, [theme, colour ?? 'Blue']);
       await wait(150);
       drawn[`${theme} ${colour ?? 'Blue, as it opens'}`] = await faces();

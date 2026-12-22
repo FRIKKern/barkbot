@@ -110,7 +110,8 @@ export const languageTags: Record<string, string> = {
   Vietnamese: 'vi-VN',
 }
 
-// oracle-new-bot-dialog: 13 shapes in rows of 5, 5, 3; 11 colours in rows of 6, 5. The oracle
+// 13 shapes and 12 colours, in the order of Grok 1.11.1 (New Bot in rows of 7, 6 and 12, the avatar editor in rows of
+// 5, 5, 3 and 6, 6); 1.3.0 had no clear yellow. Its New Bot
 // opened with hex and Blue picked. Swatch colours are the captured backgrounds. Black is
 // white there, on the dark sheet; here it follows the theme (base.css --black), so no page hides it.
 export const shapeRows = [
@@ -123,7 +124,8 @@ export const colours: [string, string][] = [
   ['Brown', 'rgb(161, 107, 57)'],
   ['Red', 'rgb(252, 44, 62)'],
   ['Orange', 'rgb(249, 103, 14)'],
-  ['Yellow', 'rgb(246, 148, 18)'],
+  ['Yellow', 'rgb(246, 148, 18)'], // the word saved bots hold; said as Amber (colourName)
+  ['Lemon', 'rgb(255, 212, 0)'], // 1.11.1's twelfth; said as Yellow
   ['Green', 'rgb(20, 195, 112)'],
   ['Cyan', 'rgb(19, 184, 163)'],
   ['Blue', 'rgb(24, 132, 252)'],
@@ -131,6 +133,9 @@ export const colours: [string, string][] = [
   ['Magenta', 'rgb(251, 52, 153)'],
   ['Gray', 'rgb(119, 119, 119)'],
 ]
+
+/** A colour's name as the page says it. The saved word stays with its colour, so no bot changes when a truer name is found. */
+export const colourName = (word: string) => ({Yellow: 'Amber', Lemon: 'Yellow'})[word] ?? word
 
 // Plain shapes in a 36 x 36 box, one per captured shape name.
 export const shapes: Record<string, string> = {

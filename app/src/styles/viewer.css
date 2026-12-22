@@ -5,7 +5,7 @@
    (305, 308, 311: rgb 31, 1 ring at 6%, ink at 90%). A long name ends in an ellipsis: the centred
    pill stops 12 short of the rounds on each side, so it never reaches them. Ours has a fourth round,
    Copy image, left of the oracle's three (180 with its gap and the 12 from the right), so 192 a side. */
-.viewer { position: fixed; z-index: 40; top: 0; bottom: 0; left: var(--rail); right: 0; background: var(--bg); color: var(--ink); }
+.viewer { --ground: rgb(0 0 0); position: fixed; z-index: 40; top: 0; bottom: 0; left: var(--rail); right: 0; background: var(--bg); color: var(--ink); }
 .viewer-top { position: absolute; z-index: 1; inset: 0 0 auto; height: 60px; }
 .viewer-pill { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); height: 40px; padding: 0 13.5px; display: flex; align-items: center; border-radius: 9999px; background: var(--bg-raised); border: 0.5px solid var(--wash-06); white-space: nowrap; max-width: calc(100% - 384px); }
 .viewer-pill > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: 0.14px; }
@@ -84,10 +84,11 @@
 /* Mark up (MarkUp.tsx): a canvas laid over the fitted picture, and a bar under the top row with the
    three pens, Undo and Done, where the zoom pill shows (zoom is off while marking). */
 .markup-canvas { position: absolute; border-radius: 8px; cursor: crosshair; touch-action: none; }
-.markup-tools { position: absolute; top: 84px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 9999px; background: var(--bg-raised); border: 0.5px solid var(--wash-06); }
+.markup-tools { --ground: var(--bg-raised); position: absolute; top: 84px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 9999px; background: var(--bg-raised); border: 0.5px solid var(--wash-06); }
 .markup-pen { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 9999px; }
 .markup-pen > span { width: 16px; height: 16px; border-radius: 9999px; }
-.markup-pen[aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--ink); }
+/* A border, not a shadow: the keyboard's ring takes the shadow (base.css). */
+.markup-pen[aria-pressed='true'] { border: 2px solid var(--ink); }
 .markup-word { height: 28px; padding: 0 12px; border-radius: 9999px; font-size: 13px; color: var(--ink-90); }
 .markup-word:disabled { opacity: 0.4; cursor: default; }
 /* Under the bar: why Done kept the drawing (a message already holding four). */
