@@ -2866,8 +2866,8 @@ else {
   console.log('Behaviour · a reply whose stream dropped part way lands once and whole (the live page, against the stand-in Barkpark)');
   if (want('reconnect-mid-reply')) await retry(() => reconnectMidReply({ check, ev, open, base, say, until, wait, stub }));
 
-  // The bot finishes while the stream is down: the working line stays until its answer is there, once (lib/drop-mid-answer.mjs).
-  console.log('Behaviour · a drop in which the bot finishes: the line stays, then the answer once (the live page, against the stand-in Barkpark)');
+  // The bot finishes while the stream is down: the working line stays until its answer is there (lib/drop-mid-answer.mjs).
+  console.log('Behaviour · a drop in which the bot finishes: the line stays, then the answer (the live page, against the stand-in Barkpark)');
   if (want('drop-mid-answer')) await retry(() => dropMidAnswer({ check, precondition, ev, open, base, say, flip, until, wait, stub }));
 
   // Your message stays above the reply when the send's 202 comes after the reply (lib/send-order.mjs).

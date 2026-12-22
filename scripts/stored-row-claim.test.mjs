@@ -78,8 +78,8 @@ test('in doubt the whole row is added, and nothing on the page is changed', () =
   };
   for (const [why, live] of Object.entries(doubts)) {
     const after = withRow(live, row(5, 'assistant', whole));
-    assert.deepEqual(after.slice(0, -1), live, why);
-    assert.equal(after.at(-1).text, whole, why);
+    assert.deepEqual(after.filter((b) => b.key !== 'seq-5'), live, why);
+    assert.equal(after.find((b) => b.key === 'seq-5')?.text, whole, why);
   }
 });
 
@@ -91,6 +91,13 @@ test('two turns that begin with the same words, and the same short answer twice:
   let done = [asked, said('a', 'Done.'), user('v', 'Again'), said('b', 'Done.')];
   for (const r of [row(2, 'assistant', 'Done.'), row(3, 'user', 'Again'), row(4, 'assistant', 'Done.')]) done = withRow(done, r);
   assert.deepEqual(keys(done), ['u@1', 'a@2', 'v@3', 'b@4']);
+});
+
+test('an answer that comes after the next message was sent stands above it, and only then', () => {
+  const next = [asked, user('v', 'And now?'), said('c', 'Now this.')];
+  assert.deepEqual(keys(withRow(next, row(2, 'assistant', 'Done.'))), ['u@1', 'seq-2@2', 'v', 'c']);
+  const later = [asked, user('v', 'never stored'), said('x', 'Old.', {seq: 4})];
+  assert.deepEqual(keys(withRow(later, row(5, 'assistant', 'Done.'))), ['u@1', 'v', 'x@4', 'seq-5@5'], 'a stored row stands under it: last, as ever');
 });
 
 test('a reload shows the stored rows as they are', () => {

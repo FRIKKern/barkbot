@@ -64,5 +64,8 @@ export function withRow(all: Bubble[], b: Row): Bubble[] {
   }
   const part = b.role === 'assistant' ? unheard(all, b) : null
   if (part) return [...all.map((x, k) => (part.run.includes(k) ? claim(x) : x)), {...b, text: part.rest, key: `seq-${b.seq}`}]
-  return [...all, {...b, key: `seq-${b.seq}`}]
+  // An answer stored before a message just sent, whose own row has not come (rows come in order), stands above it.
+  const sent = b.role === 'assistant' ? all.findIndex((x) => open(x, 'user')) : -1
+  const at = sent < 0 || all.slice(sent).some((x) => x.seq !== undefined) ? all.length : sent
+  return [...all.slice(0, at), {...b, key: `seq-${b.seq}`}, ...all.slice(at)]
 }
