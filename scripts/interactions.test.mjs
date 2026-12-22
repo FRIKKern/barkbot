@@ -230,6 +230,16 @@ test('4: motion that is over before the first slow frame is red, whatever moves 
   assert.ok(opened({ state: (ms) => ms }).looks > 1); // it never comes to rest
 });
 
+test('motion that was recorded and that ours does not have is red, too', () => {
+  const opens = { id: 'opens Made up', kind: 'opens', control: 'Made up', nth: 0, file: 'made up', real: 'fades in' }, ours = (v) => judge([opens], new Map([[opens.id, v]]), {});
+  assert.match(ours('no motion').join(), /opens Made up: ours differs/);
+  assert.deepEqual(ours('fades in'), []); // control
+  assert.deepEqual(judge([{ ...opens, real: 'no motion' }], new Map([[opens.id, 'no motion']]), {}), []); // control
+  const fade = { ...opens, id: 'fade Made up', kind: 'fade', real: [{ property: 'opacity', ms: 150, easing: 'ease' }] };
+  for (const none of [[], null]) assert.match(judge([fade], new Map([[fade.id, none]]), {}).join(), /fade Made up: ours differs/);
+  assert.deepEqual(judge([fade], new Map([[fade.id, fade.real]]), {}), []); // control
+});
+
 test('3: a hint waits about 300 ms: at once and after a second are never a pass, whatever the frames', () => {
   const hint = (ms, frame, press) => watched({ press, frame, rest: false, state: (n) => (n < ms ? null : 0), changes: [ms] }), after = row('tip after New Bot');
   for (const press of [20, 1500]) for (const frame of [16, 120, 400, 900]) {

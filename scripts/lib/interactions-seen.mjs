@@ -14,13 +14,14 @@ export const SEEN_GAPS = {
   'seen preview card edge': 'no edge: 31, its ground',
   'seen name pill shadow': 'next to none: 17 on 18',
   'seen eyes behind the pencil': 'hidden: 36, the darkened face',
-  'seen microphone foot': '4 or 5 wide: it stands on a foot',
-  'seen message box edge under the pointer': 'does not light up',
+  'seen microphone foot': '5 wide: it stands on a foot',
+  'seen Reply on your own message': '223 under the pointer: it lights up, the real one does not',
+  'seen message box edge under the pointer': 'does not light up: 41',
   'seen message box shadow': 'no shadow: 18, the ground under it',
-  'seen Jump to latest above the message box': '12: it stands 4 or 5 too high',
-  'seen Jump to latest edge': '47',
+  'seen Jump to latest above the message box': '12: it stands 4 too high, and the box 1',
+  'seen Jump to latest edge': '51',
   "seen picture of the bot's computer, two corners": 'one flat 39',
-  'seen where the messages and the message box stand': '1 higher, all of them; the box 2',
+  'seen where the messages and the message box stand': 'the messages stand alike; the message box 1 higher',
 };
 
 /** The rows: { id: 'seen <what>', kind: 'seen', control, nth, file, real, within, oracle } (`oracle`: only where ours is kept). */
@@ -28,9 +29,9 @@ export const seenRows = () => readJSON(...FILE.split('/')).seen.map(({ what, val
   id: `seen ${what}`, kind: 'seen', control: what, nth: 0, file: FILE, real: ours ?? value, within, ...(ours !== undefined && { oracle: value, why }),
 }));
 
-/** Alike: every number within `within`, and as many of them. */
+/** Alike: every number within `within` (one for all, or one for each), and as many of them. */
 export const sameSeen = (real, ours, within) => (Array.isArray(real)
-  ? Array.isArray(ours) && ours.length === real.length && real.every((v, i) => sameSeen(v, ours[i], within))
+  ? Array.isArray(ours) && ours.length === real.length && real.every((v, i) => sameSeen(v, ours[i], Array.isArray(within) ? within[i] : within))
   : typeof ours === 'number' && Math.abs(ours - real) <= within);
 
 const light = (c) => Math.max(...c);
@@ -62,16 +63,35 @@ export function foot(img, by = 40) {
 export async function readSeen({ page, ev, wait }, liveMessages) {
   const ours = new Map(), set = (what, v) => ours.set(`seen ${what}`, v);
   const mouse = (type, x, y, more = {}) => page.send('Input.dispatchMouseEvent', { type, x, y, ...more });
-  const still = async (ms = 0) => { await wait(ms); await ev(async () => { const end = performance.now() + 2000, frame = () => new Promise((ok) => requestAnimationFrame(ok)); do { await frame(); await frame(); } while (performance.now() < end && document.getAnimations().some((a) => a instanceof CSSTransition && a.playState === 'running')); }); };
+  // Until nothing on the page has moved for 300 ms and three frames, 5 s at most: no fixed time that a slow Mac can miss.
+  const still = async (ms = 0) => {
+    await wait(ms);
+    await ev(async () => {
+      const look = () => [...document.querySelectorAll('.transcript, aside.details, .convo, .composer, .preview, .jump-latest, .overlay [role=dialog]')].map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height, e.scrollTop, e.scrollHeight]; }).join();
+      const t0 = performance.now(), turning = () => document.getAnimations().some((a) => a instanceof CSSTransition && a.playState === 'running');
+      for (let was = look(), since = t0, n = 0; performance.now() - t0 < 5000 && (n < 3 || performance.now() - since < 300);) {
+        await new Promise((ok) => requestAnimationFrame(ok));
+        const now = look();
+        if (now === was && !turning()) n++; else { n = 0; since = performance.now(); was = now; }
+      }
+    });
+  };
   const move = async (x, y, ms = 0) => { await mouse('mouseMoved', x - 1, y); await mouse('mouseMoved', x, y); await still(ms); };
   const away = () => move(400, 672, 100);
   const click = async (x, y) => { await mouse('mouseMoved', x, y); for (const type of ['mousePressed', 'mouseReleased']) await mouse(type, x, y, { button: 'left', clickCount: 1 }); };
   const box = (sel, last = false) => ev(([q, l]) => { const r = [...document.querySelectorAll(q)].at(l ? -1 : 0)?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height] : null; }, [sel, last]);
+  // What has yet to come: until it is there, 5 s at most.
+  const comes = async (sel) => { let b = null; for (const end = performance.now() + 5000; !(b = await box(sel)) && performance.now() < end;) await wait(50); await still(); return b && box(sel); };
   const mid = (b) => [b[0] + b[2] / 2, b[1] + b[3] / 2];
-  const shot = async (x, y, width, height) => decode((await page.send('Page.captureScreenshot', { format: 'png', clip: { x: Math.round(x), y: Math.round(y), width, height, scale: 1 } })).data);
+  // A piece of the whole window's picture. Never asked for by `clip`: a clipped screenshot is drawn anew from the piece's
+  // own corner, and a hairline at half a pixel comes out another grey than on the screen (41, where the window has 52).
+  const shot = async (x, y, width, height) => {
+    const all = decode((await page.send('Page.captureScreenshot', { format: 'png' })).data), [l, t] = [Math.round(x), Math.round(y)];
+    return { width, height, at: (i, k) => all.at(l + i, t + k) };
+  };
   await page.send('Emulation.setDeviceMetricsOverride', { width: 1042, height: 760, deviceScaleFactor: 1, mobile: false });
   try {
-    await liveMessages({ ev, wait });
+    await liveMessages({ ev, wait }, 0); // as many messages as the oracle's pictures hold: the scroll ends on the same pixel
     await ev(() => document.activeElement?.blur()); await away();
     // Where things stand: the tops of the last eight, from the first line of the oracle's picture down, and the message box.
     // Read as drawn: a box at half a pixel is drawn from the one above, and that is what the eye compares.
@@ -93,9 +113,9 @@ export async function readSeen({ page, ev, wait }, liveMessages) {
     if (pill) { const [e, s] = await edge(pill, pill[0] + pill[2] / 2); set('name pill edge', e); set('name pill shadow', s); }
     const tile = await box('.rail-list .rail-tile');
     if (tile) {
-      await move(...mid(tile), 700);
+      await move(...mid(tile));
+      const over = await comes('.preview');
       set('bot upright in the list', extent(await shot(tile[0] + 4, tile[1] + 4, 46, 46), 90));
-      const over = await box('.preview');
       if (over) { const [e, s] = await edge(over, over[0] + 25); set('preview card edge', e); set('preview card shadow', s); }
       await away();
     }
@@ -115,26 +135,26 @@ export async function readSeen({ page, ev, wait }, liveMessages) {
     const words = await ev(() => { const e = document.querySelector('.composer [role=textbox]'); const c = e && [getComputedStyle(e, '::before'), getComputedStyle(e, '::after')].find((s) => /Message/.test(s.content)); return (c?.color ?? '').match(/[\d.]+/g)?.map(Number) ?? null; });
     if (words) set('grey words in the message box', Math.round(words[0] * (words[3] ?? 1) + 31 * (1 - (words[3] ?? 1))));
     // Scrolled 38 up, as in the oracle's pictures: the button that goes back down.
-    await ev(() => { const t = document.querySelector('.transcript'); t.scrollTop -= 38; }); await still(300);
-    const jump = await box('.jump-latest');
+    await ev(() => { const t = document.querySelector('.transcript'); t.scrollTop -= 38; }); 
+    const jump = await comes('.jump-latest');
     if (jump && field) {
       set('Jump to latest above the message box', Math.round(field[1]) - Math.round(jump[1] + jump[3]));
       set('Jump to latest edge', Math.max(...column(await shot(jump[0] + jump[2] / 2, jump[1] + jump[3] - 3, 1, 4), 0)));
     }
-    await ev(() => { const t = document.querySelector('.transcript'); t.scrollTop = t.scrollHeight; }); await still(300);
+    await ev(() => { const t = document.querySelector('.transcript'); t.scrollTop = t.scrollHeight; }); await still();
     // The conversation at its end, the panel closed and open again: pt left under what is shown.
     const below = () => ev(() => { const t = document.querySelector('.transcript'); return Math.round(t.scrollHeight - t.clientHeight - t.scrollTop); });
     const close = await box('aside.details button[aria-label="Close"]');
     if (close) {
-      await click(...mid(close)); await away(); await still(500);
+      await click(...mid(close)); await away(); await still();
       const closed = await below(), name = await box('.bot-pill');
-      await click(...mid(name)); await away(); await still(500);
+      await click(...mid(name)); await away(); await still();
       set('conversation at its end, panel closed and open', [closed, await below()]);
     }
     const voice = await box('button[data-picker="voice-picker"]');
     if (voice) {
-      await click(...mid(voice)); await still(400);
-      const chosen = await box('.voice-card[aria-checked=true]');
+      await click(...mid(voice));
+      const chosen = await comes('.voice-card[aria-checked=true]');
       if (chosen) set('chosen voice edge', Math.max(...across(await shot(chosen[0] - 2, chosen[1] + chosen[3] / 2, 6, 1), 0)));
       for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
       await still(100);
