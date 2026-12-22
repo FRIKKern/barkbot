@@ -266,7 +266,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
             {/* The pencil's 14 pt box sits at the face's centre in every capture; it draws on
                 hover and while the avatar editor is open (oracle-edit-avatar). */}
             <i className="who-pencil" aria-hidden="true">
-              <Icon d="M11.3 1.5l3.2 3.2-9.8 9.8H1.5v-3.2z" />
+              <Icon d="M11.3 1.5l3.2 3.2-9.8 9.8H1.5v-3.2zM9.15 3.65l3.2 3.2" />
             </i>
           </button>
           <Tooltip box={avatar.box} side="bottom">
