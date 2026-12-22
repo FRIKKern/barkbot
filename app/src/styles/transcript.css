@@ -38,7 +38,9 @@
   box-shadow: rgb(255 255 255 / 0.03) 0 0.5px 0 0 inset, rgb(255 255 255 / 0.03) 0 -0.5px 0 0 inset, rgb(245 245 245 / 0.04) 0 0 0 0.5px inset;
   animation: bubble-in 240ms cubic-bezier(0.23, 1, 0.32, 1); }
 .bubble-assistant { --ground: color-mix(in srgb, var(--ink) 4%, var(--bg)); background-color: rgb(245 245 245 / 0.04); background-image: linear-gradient(rgb(255 255 255 / 0.03), transparent); }
-.bubble-user { --ground: color-mix(in srgb, var(--ink) 18%, var(--bg)); background-color: rgb(245 245 245 / 0.18); background-image: linear-gradient(rgb(255 255 255 / 0.01), transparent); }
+/* The keyboard's blue reads 2.98:1 on your own bubble and 2.66 on code in it: there it is a little lighter, 3.2:1 or more
+   (Light's own reads 3.5: light.css). */
+.bubble-user { --focus: rgb(56 150 255); --ground: color-mix(in srgb, var(--ink) 18%, var(--bg)); background-color: rgb(245 245 245 / 0.18); background-image: linear-gradient(rgb(255 255 255 / 0.01), transparent); }
 /* Same speaker twice: the corners where they meet close to 6 (the bot's left, your right). */
 .turn-assistant.group-next .bubble { border-bottom-left-radius: 6px; }
 .turn-assistant.group-prev .bubble { border-top-left-radius: 6px; }

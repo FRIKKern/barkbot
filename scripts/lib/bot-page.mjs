@@ -174,6 +174,21 @@ export async function botPage({ check, precondition, ev, open, base, until, wait
     const phoneShut = await settle((l) => !l.page);
     check('at 390 X brings back the panel sheet it was opened from, the focus on the gear', phoneAgain.page && !phoneShut.page && phoneShut.details === false && phoneShut.gear, phoneShut);
 
+    // The window made narrower with the page open: the panel goes, and the gear with it. The open bot picked with
+    // Command+K then ends on the name pill, not on nothing.
+    await size(1042, 760);
+    await open(`${base}/gate/oracle-turn-1040`);
+    const wideOpen = await openPage();
+    await size(700, 760);
+    const narrowed = await settle((l) => l.panel === 'closed');
+    await combo('k', 'KeyK', 75, 4);
+    await until(() => ev(() => document.activeElement?.classList.contains('switcher-field')), 3000, 'Go to bot').catch(() => {});
+    await page.send('Input.insertText', { text: 'Oracle' });
+    await until(() => ev(() => document.querySelector('.switcher-row[aria-selected="true"]')?.textContent === 'Oracle'), 3000, 'the open bot in Go to bot').catch(() => {});
+    await key('Enter');
+    const onPill = await settle((l) => !l.page);
+    check('at 700 with the panel gone, the open bot picked with Command+K closes the page and the focus is on its name pill (control: the page was open over a closed panel)', wideOpen.page && narrowed.page && narrowed.panel === 'closed' && !onPill.page && !onPill.dialog && onPill.focus === 'button View conversation details', { narrowed, onPill });
+
     // Control: with the page closed, Escape closes the panel as before, and a letter reaches Prompt.
     await size(1042, 760);
     await open(`${base}/gate/oracle-turn-1040`);

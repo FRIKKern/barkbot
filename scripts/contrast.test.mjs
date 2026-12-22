@@ -8,6 +8,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
+import {colours, knobOn} from '../app/src/components/overlays/data.ts'
 
 const read = (name) => readFileSync(new URL(`../app/src/styles/${name}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
 
@@ -189,9 +190,7 @@ export const PAIRS = [
   {where: 'Black in New Bot and the avatar editor: the dot, the grid', front: 'var(--black)', ground: ['var(--bg-raised)'], min: 3},
   // The oracle's own, 22% on the dark page, reads 2.0:1: a deliberate deviation (WCAG 1.4.11).
   {where: 'the ring of a picked shape or dot (--pick)', front: 'var(--pick)', ground: ['var(--bg-raised)'], min: 3},
-  {where: 'a Black bot\'s eyes, switch knob and slider thumb', front: 'var(--on-black)', ground: ['var(--black)'], min: 3},
-  {where: 'a clear-yellow bot\'s switch knob', front: ".overlay[data-accent='Lemon'] .set-switch[aria-checked='true'] > span background-color", ground: ['rgb(255, 212, 0)'], min: 3},
-  {where: 'a clear-yellow bot\'s Speed thumb', front: ".overlay[data-accent='Lemon'] .slider-thumb background-color", ground: ['rgb(255, 212, 0)'], min: 3},
+  {where: 'a Black bot\'s eyes', front: 'var(--on-black)', ground: ['var(--black)'], min: 3},
   {where: 'the account\'s person on the rail (.person)', front: '.person --person', ground: ['.me background'], min: 3},
   {where: 'the account\'s person in Settings (.set-photo-art)', front: '.ca-art.set-photo-art --person', ground: ['var(--bg-raised)', 'var(--wash-04)', 'var(--wash-10)'], min: 3},
   // The one ring every control shows for the keyboard (base.css --focus).
@@ -200,6 +199,9 @@ export const PAIRS = [
   {where: 'focus ring (--focus) in a menu, card or dialog, a washed row', front: 'var(--focus)', ground: ['var(--bg-raised)', 'var(--wash-04)'], min: 3},
   {where: 'focus ring (--focus) on a picked voice card, drawn on the card itself', front: 'var(--focus)', ground: ['var(--bg-raised)', 'var(--wash-08)'], min: 3},
   {where: 'focus ring (--focus) in the picture viewer (.viewer-media, near-black in both themes)', front: 'var(--focus)', ground: ['rgb(0 0 0)'], min: 3},
+  // Your own messages: the bubble with its gradient at its strongest, and code in it.
+  {where: 'focus ring on a link in your own message', front: '.bubble-user --focus', ground: ['var(--bg)', '.bubble-user background-color', 'rgb(255 255 255 / 0.01)'], min: 3, fixed: '.bubble-user --focus'},
+  {where: 'focus ring on code in your own message', front: '.bubble-user --focus', ground: ['var(--bg)', '.bubble-user background-color', 'rgb(255 255 255 / 0.01)', '.bubble-text pre background'], min: 3, fixed: '.bubble-user --focus'},
   // What still rings in ink: no control takes it (base.css answers for those), a focused message and Go to bot do.
   {where: 'focus ring, 66% ink, on a focused message (.turn)', front: 'var(--ink-66)', ground: ['var(--bg)'], min: 3},
   {where: 'focus ring, 66% ink, in Go to bot (.switcher-row, .switcher-field)', front: 'var(--ink-66)', ground: ['var(--bg-raised)', 'var(--wash-08)'], min: 3},
@@ -213,6 +215,23 @@ for (const theme of ['dark', 'light']) {
     })
   }
 }
+
+// A bot's colour under Settings' on switches and the Speed slider: one rule (data.ts knobOn) picks the knob for all twelve.
+const KNOBS = [['switch knob', ".set-switch[aria-checked='true'] > span", '.set-switch > span background'], ['Speed thumb', '.slider-thumb', '.slider-thumb background']]
+for (const theme of ['dark', 'light']) {
+  for (const [name, fill] of colours) {
+    test(`${theme}: a ${name} bot's switch knob and Speed thumb read 3:1`, () => {
+      const knob = knobOn(fill)
+      for (const [what, sel, own] of KNOBS) {
+        assert.equal(value(theme, `.overlay[data-knob] ${sel}`, 'background-color'), 'var(--knob)')
+        const front = knob ?? /(var\([^)]*\)|rgba?\([^)]*\))/.exec(value(theme, own.split(' background')[0], 'background'))[1]
+        const r = pairRatio(theme, {front, ground: [fill]})
+        assert.ok(r >= 3, `${theme}: ${name}'s ${what} reads ${r.toFixed(2)}:1`)
+      }
+    })
+  }
+}
+test('a bot with no colour keeps the light knob', () => assert.equal(knobOn(undefined), undefined))
 
 // Still a hierarchy: the faint and muted inks stay fainter than the words they sit beside.
 for (const theme of ['dark', 'light']) {

@@ -119,7 +119,7 @@ let keptWidth: number | undefined
 // (useUnread below).
 // `onSendAbout`: sends words about the picture open in the viewer (its id and name); answers why
 // not, as a send does. Without it (gate scenes) the viewer's box is drawn only, as captured.
-export function Shell({scene: start, transcript, composer, onSendAbout, onPickBot, onRenameBot, onSaveLook, onVoice, onCreateBot, workingBots = [], waitingBots = [], unreadBots = [], picked: pageActive, library, keepWidth}: {scene: Scene; keepWidth?: boolean; library?: {bubbles: Bubble[]; picture?: (id: string) => string | null; tools?: ToolUse[]; working?: boolean}; transcript?: ReactNode; composer?: ReactNode; onSendAbout?: (text: string, id: string, name: string) => Promise<string | null>; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onSaveLook?: (id: string, field: LookField, value: string) => Promise<unknown>; onVoice?: (id: string, field: VoiceField, value: string | number, now: Voice) => void; onCreateBot?: CreateBot; workingBots?: string[]; waitingBots?: string[]; unreadBots?: string[]}) {
+export function Shell({scene: start, transcript, composer, onSendAbout, onPickBot, onRenameBot, onSaveLook, onVoice, onCreateBot, workingBots = [], waitingBots = [], unreadBots = [], picked: pageActive, library, keepWidth}: {scene: Scene; keepWidth?: boolean; library?: {bubbles: Bubble[]; loading?: boolean; picture?: (id: string) => string | null; tools?: ToolUse[]; working?: boolean}; transcript?: ReactNode; composer?: ReactNode; onSendAbout?: (text: string, id: string, name: string) => Promise<string | null>; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onSaveLook?: (id: string, field: LookField, value: string) => Promise<unknown>; onVoice?: (id: string, field: VoiceField, value: string | number, now: Voice) => void; onCreateBot?: CreateBot; workingBots?: string[]; waitingBots?: string[]; unreadBots?: string[]}) {
   // A pick remounts this Shell with the scene's panelOpen; the open or closed choice made on this
   // page wins over it until the page is loaded again (keptPanel, set wherever `wanted` changes).
   const [wanted, setWantedState] = useState(() => keptPanel ?? start.panelOpen)
@@ -191,11 +191,14 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   const [paged, setPaged] = useState(false)
   const gearRef = useRef<HTMLButtonElement>(null)
   const pageShare = useRef<HTMLButtonElement>(null)
-  const closePage = useCallback(() => {
-    flushSync(() => setPaged(false))
+  const leavePage = useCallback(() => {
     gearRef.current?.focus({preventScroll: true})
     if (document.activeElement !== gearRef.current) pillRef.current?.focus({preventScroll: true})
   }, [])
+  const closePage = useCallback(() => {
+    flushSync(() => setPaged(false))
+    leavePage()
+  }, [leavePage])
   // Escape closes the details panel as a press on the pill does (Grok 1.0.3; parity/items/C1.json),
   // wherever the focus is. An Escape something already took (a menu, picker or dialog, the picture
   // viewer, the Library search, the Bot name field) or an input method's Escape closes nothing more.
@@ -377,7 +380,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
     notePick(id, fromDrawer && id !== active)
     if (fromDrawer) botsRef.current?.focus()
     // The open bot picked another way (⌘K) while its page had the focus, which went with it.
-    else if (paged && id === active && !document.activeElement?.closest('aside.rail')) (phone ? botsRef : gearRef).current?.focus()
+    else if (paged && id === active && !document.activeElement?.closest('aside.rail')) phone ? botsRef.current?.focus() : leavePage()
     setRailOpen(false)
     setPicked(id)
     onPickBot?.(id)
@@ -467,7 +470,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
           if (between) return
           setNames((m) => ({...m, [active]: n}))
           onRenameBot?.(active, n)
-        }} onClose={closePanel} covered={paged} gearRef={gearRef} onGear={openBot && (() => setPaged(true))} resize={{width, set: setWidth, drag: setSizing}} bubbles={library?.bubbles} tools={library?.tools} working={library?.working} picture={library?.picture} suggestedHidden={scene.prefs?.suggestedHidden} onHide={scene.onPref && (() => scene.onPref?.('suggestedHidden', true))} />
+        }} onClose={closePanel} covered={paged} gearRef={gearRef} onGear={openBot && (() => setPaged(true))} resize={{width, set: setWidth, drag: setSizing}} bubbles={library?.bubbles} loading={library?.loading} tools={library?.tools} working={library?.working} picture={library?.picture} suggestedHidden={scene.prefs?.suggestedHidden} onHide={scene.onPref && (() => scene.onPref?.('suggestedHidden', true))} />
         {paged && openBot && <BotPage bot={openBot} name={shown} bots={botsButton(pageBots)} said={shareNote?.text} shareRef={pageShare} onShare={(button) => share(button, {none: 'No conversation to share yet', done: 'Conversation copied', failed: 'Could not copy the conversation'})} onClose={closePage} />}
         <Overlay name={scene.overlay} scene={scene} onOpenChange={setOpened} onCreateBot={onCreateBot} look={{pick: pickLook, note: lookLine}} onChoose={(overlay, value) => {
           const key = voiceRows[overlay]
