@@ -33,8 +33,9 @@
 .mark { display: block; }
 .rail-rule { width: 56px; height: 0.5px; background: var(--wash-10); margin: 10px 0 16px; }
 /* With many bots the list takes the room left and scrolls, drawing no scrollbar, so the foot stays on screen. */
-.rail-list { flex: 1; min-height: 0; align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: 8px; overflow-y: auto; scrollbar-width: none; }
+.rail-list { position: relative; /* holds its tiles' words for a screen reader alone: transcript.css .sr-only */ flex: 1; min-height: 0; align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: 8px; overflow-y: auto; scrollbar-width: none; }
 .rail-list::-webkit-scrollbar { display: none; }
+.rail-said { top: 0; left: 0; }
 .rail-foot { margin-top: auto; width: 100%; display: flex; flex-direction: column; align-items: center; }
 .rail-slot { height: 34px; display: grid; justify-items: center; align-items: start; width: 100%; }
 .rail-slot:first-child { height: 40px; }
