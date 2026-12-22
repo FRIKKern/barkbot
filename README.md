@@ -26,6 +26,8 @@ pnpm dev
 
 Open `http://localhost:3170`. For live replies, use a registered Barkpark chat host. See the host setup and contributor commands in [CONTRIBUTING.md](CONTRIBUTING.md#commands).
 
+Everyone who can open this BarkBot sees the same conversations.
+
 ## Where we are
 
 **1 of 8 slices complete.** Talk is next. We can compare screens and replay recorded replies. [Signing off on Talk](docs/BOARD.md) still takes a live conversation and an independent review.
