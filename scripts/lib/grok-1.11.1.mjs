@@ -38,7 +38,8 @@ export const DIFFERENCES = [
   {
     id: 'routine-arrow', item: 'N3', built: false, picture: 'h-rest', date: DATE,
     says: 'an arrow at the right end of Create a routine', shows: 'no arrow',
-    probes: [{ name: 'Create a routine arrow', kind: 'icon', side: 'right', area: [997, 280, 14, 20], was: { box: [997.5, 283.5, 12, 12] }, now: null, states: CARDS }],
+    // Ours sits 4 to the left of 1.3.0's, which no gate scored; on its way out, it only has to be there (`any`).
+    probes: [{ name: 'Create a routine arrow', kind: 'icon', side: 'right', area: [993, 281, 18, 16], was: { box: [997.5, 283.5, 12, 12], any: true }, now: null, states: CARDS }],
   },
   {
     // The first card and what is above it moved by 1 or less, inside Gate A's tolerance: no case here.

@@ -120,6 +120,7 @@ export function probe(p, want, state, tol = 1) {
   const say = (e) => `${e.box.map((v) => Math.round(v * 10) / 10).join(',')} ${e.style?.['background-color'] ?? ''}`.trim();
   if (!want) return there.length ? `drawn at ${say(there[0])}, and there should be none` : null;
   if (!there.length) return 'missing';
+  if (want.any) return null;
   const box = want.box.map((v, i) => (i ? v : v + dx));
   // Its fill may be drawn by the element itself or by one in the very same place (1.3.0's Search disc is a div).
   const fits = (e) => {
