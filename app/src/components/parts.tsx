@@ -56,9 +56,12 @@ export function Row({
       <span className="row-label">
         <span>{label}</span>
       </span>
-      <span className="row-chevron">
-        <Icon d="M6 4l4 4-4 4" />
-      </span>
+      {/* The arrow is for a row that leads somewhere: Create a routine has none on 1.11.1. */}
+      {href && (
+        <span className="row-chevron">
+          <Icon d="M6 4l4 4-4 4" />
+        </span>
+      )}
     </>
   )
   return (

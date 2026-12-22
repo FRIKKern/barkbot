@@ -111,12 +111,12 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
   return (
     <aside className="rail" aria-label="Bots" onKeyDown={walk}>
       <div className="rail-main">
+        {/* Grok 1.11.1 draws no mark of its own on the main bot; the tile's name still says Main Bot. */}
         {main && (
           <Tile id={main.id} shown={shown(main)} label={busy(main.id, `${shown(main)}, Main Bot`)} current={main.id === active} line={scene.previews?.[main.id]} when={scene.previewTimes?.[main.id]} working={working.includes(main.id)} onPick={onPick} onRename={onRename} unread={unread.includes(main.id)} waiting={asking(main.id)} muted={muted.includes(main.id)} hint={hint(0)} stop={main.id === stop}>
             <span className="face face-main">
               <MainMark />
             </span>
-            <span className="badge" role="img" aria-label="Main Bot" />
           </Tile>
         )}
       </div>
