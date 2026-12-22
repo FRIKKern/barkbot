@@ -45,7 +45,7 @@ export function Details({scene, name, between, onRename, onClose, resize, bubble
   const view = useContext(OpenViewer)
   const [tab, setTab] = useState(scene.tab ?? 'activity')
   const library = tab === 'library'
-  const avatar = useHover()
+  const avatar = useHover({focus: true})
   // The Library tab reads "Library 7" (none when empty), and a dot marks pictures and files that
   // came while another tab was on show; the Library tab on show counts them seen.
   const count = libraryCount(bubbles)

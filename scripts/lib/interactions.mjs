@@ -22,6 +22,7 @@ import { readdirSync } from 'node:fs';
 import { path, readJSON, readState } from './data.mjs';
 import { controls } from './controls.mjs';
 import { collect } from '../oracle/collect.mjs';
+import { hints } from './hints.mjs';
 
 export const REST = 'oracle-turn-1040';
 // Ours: the same scene, with the line the second tile's chat preview reads in its capture (gate/scenes.ts).
@@ -36,12 +37,9 @@ export const KNOWN = {
   'ground View conversation details': 'no hover look',
   'ground Start voice chat': '219 under the pointer, 213 there',
   'tip Share': 'a tooltip there is not on the oracle',
-  'tip after New Bot': 'at once',
-  'tip after Connect apps': 'at once',
   'ink Create a routine': 'the clock does not light up',
   'upright Bot tile': 'the face stays tilted',
   'upright Edit Bot avatar': 'the face stays tilted',
-  'widens View conversation details': 'the pill keeps its width',
   'actions bot message': 'Copy and Quote as words under the bubble',
   'actions own message': 'Copy as a word under the bubble',
   'ring Bot tile': 'a pale browser ring, not the blue one',
@@ -439,6 +437,7 @@ export async function interactions({ check, precondition, ev, open, base, wait, 
     // Each red line carries both sides, so the log says what to change.
     const sides = Object.fromEntries(rows.filter((r) => red.some((x) => x.startsWith(`${r.id}:`))).map((r) => [r.id, { oracle: r.real, ours: ours.get(r.id) ?? null }]));
     check(`Under the pointer, held down, by keyboard and as it opens, every control with a recording is as the oracle's (${rows.length} recorded, ${gaps} listed as gaps); a listed gap that matches again is taken off the list`, red.length === 0, { red, sides });
+    await hints({ check, precondition, ev, open, url: `${base}/gate/${SCENE}`, wait, until, windowFocus, page, motion });
   } finally {
     await motion('').catch(() => {});
   }

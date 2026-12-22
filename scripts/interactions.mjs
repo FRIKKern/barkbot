@@ -321,7 +321,7 @@ async function scene(s) {
     await ev((i) => window.__ia.arm(i, 'mouseover'), m.i);
     await mouse('mouseMoved', ...p); await wait(30);
     await mouse('mouseMoved', p[0] + 1, p[1]); // what shows up under a still pointer is met by its next move
-    await wait(measuring ? 410 : 170);
+    await wait(measuring ? 560 : 480); // a tooltip waits 300 ms and fades in over 100
     const hover = await ev((i) => ({ ...window.__ia.now(i), frames: window.__ia.frames, t0: window.__ia.t0, tips: window.__ia.tips, tip: window.__ia.tip() }), m.i);
     await shoot(`${m.id}.hover`, clip);
     // Held down: the pressed look, against the look under the pointer.
@@ -336,7 +336,7 @@ async function scene(s) {
     // The way out from a hover, timed on its own: a tooltip's going, and the way back to rest.
     let gone = null;
     if (hover.tip) {
-      await wait(80); await mouse('mouseMoved', ...p); await wait(200);
+      await wait(80); await mouse('mouseMoved', ...p); await wait(480);
       await ev(() => { window.__ia.tips = []; window.__ia.leave(); });
       await mouse('mouseMoved', ...spot); await wait(260);
       gone = await ev(() => { const g = window.__ia.tips.find(([k]) => k === 'gone'); return g && window.__ia.left !== null ? Math.round(g[1] - window.__ia.left) : null; });

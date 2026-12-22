@@ -29,7 +29,8 @@
  ],
  "tipAfterMs": [
   { "control": "New Bot", "ms": 300 },
-  { "control": "Connect apps", "ms": 300 }
+  { "control": "Connect apps", "ms": 300 },
+  { "control": "Edit Bot avatar", "ms": 300 }
  ],
  "faceTurnsUpright": [
   { "control": "Bot tile", "nth": 1 },
