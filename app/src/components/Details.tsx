@@ -6,7 +6,7 @@
 // Grok 1.11.1 (decision 0014): Voice chat is one row, Voice, a button reading the voice's name that opens
 // the Voice window: speed, voices and language in one place.
 import {createPortal} from 'react-dom'
-import {useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject, type CSSProperties} from 'react'
+import {useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject, type CSSProperties} from 'react'
 import type {Scene} from './Shell'
 import type {Bubble} from '../chat/useConversation'
 import type {StoredWord} from '../chat/stored-known'
@@ -169,6 +169,13 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   // Home and End to the first and last; only the selected tab is a Tab stop.
   const ids = useId()
   const tabs = useRef<HTMLDivElement>(null)
+  // A tab opens at its top, not where the other one was scrolled to: right under the tabs, which stay where they were
+  // pressed. What the oracle does here was not recorded.
+  const body = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const b = body.current
+    if (b) b.scrollTop = Math.min(b.scrollTop, (b.firstElementChild as HTMLElement).offsetHeight)
+  }, [library])
   const [routineNoted, setRoutineNoted] = useState(false)
   const tabKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const order = ['activity', 'library'] as const
@@ -259,7 +266,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
           <Icon d="M2.7 2.7l10.6 10.6M13.3 2.7L2.7 13.3" />
         </button>
       </header>
-      <div className={library ? 'details-body lib' : 'details-body'} data-waits={waits ? '' : undefined}>
+      <div ref={body} className={library ? 'details-body lib' : 'details-body'} data-waits={waits ? '' : undefined}>
         <div className="who">
           <button className="who-face" aria-label="Edit Bot avatar" data-editing={scene.overlay === 'edit-avatar' || undefined} {...avatar.on}>
             <Face size={52} shape={openBot?.shape} colour={openBot?.colour} main={openBot?.main} />

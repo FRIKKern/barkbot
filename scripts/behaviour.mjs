@@ -27,6 +27,7 @@ import { gateArgs } from './lib/gate-args.mjs';
 import { queueProbe } from './lib/queue-probe.mjs';
 import { overlayKeys } from './lib/overlay-keys.mjs';
 import { pageStill } from './lib/page-still.mjs';
+import { lowWindow } from './lib/low-window.mjs';
 import { dialogButtons } from './lib/dialog-buttons.mjs';
 import { panelCurve } from './lib/panel-curve.mjs';
 import { interactions } from './lib/interactions.mjs';
@@ -2113,7 +2114,7 @@ else {
   // A failed read of Ada's voice shows Helix 1.0x and says the defaults are shown; a good read shows Aurora 1.5x and no line (voice-unread.mjs).
   if (want('voice-unread')) await retry(() => voiceUnread({ check, precondition, ev, open, base, until, wait, stub, bot: { name: 'Ada', id: ADA } }));
   // At 1040x420 the Voice dialog ends inside the window and its grid scrolls to Zenith; at 1040x760 the grid is 322 and the foot 4 above its row (voice-short.mjs).
-  if (want('voice-short')) await retry(() => voiceShort({ check, precondition, ev, open, base, wait, until, page }));
+  if (want('voice-short')) await retry(() => voiceShort({ check, precondition, ev, open, base, wait, until, page, click }));
   // A ?bot= naming no listed bot opens Ada, the rail's first, and the address becomes Ada's ?bot=, in place (bot-address.mjs).
   if (want('bot-address')) await retry(() => botAddress({ check, precondition, ev, open, base, until, wait, live, first: { name: 'Ada', id: ADA }, other: { name: 'Bea', id: BEA } }));
   wanted = pickSection;
@@ -2899,6 +2900,7 @@ else {
   if (want('quote-selection')) await retry(() => quoteSelection({ check, precondition, ev, open, base, until, wait, click, stub }));
   // ⌘⇧. with words selected in a reply quotes them into Prompt; nothing selected, or your own words, leaves it empty (quote-key.mjs).
   if (want('quote-key')) await retry(() => quoteKey({ check, precondition, ev, open, base, until, wait, page, stub }));
+  if (want('low-window')) await retry(() => lowWindow({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page, click, session: SESSION }));
   if (want('page-still')) await retry(() => pageStill({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page }));
   if (want('message-actions')) await retry(() => messageActions({ check, precondition, ev, open, base, until, wait, key, stub, page, windowFocus, session: SESSION }));
   if (want('message-copy-focus')) await retry(() => messageCopyFocus({ check, precondition, ev, open, base, until, wait, key, stub, windowFocus }));
