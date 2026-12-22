@@ -13,12 +13,6 @@ import { decode } from './pixels.mjs';
 const FILE = 'fixtures/oracle-1.11.1/interactions.json';
 export const SEEN_GAPS = {
   'seen microphone foot': '5 wide: it stands on a foot',
-  'seen message box edge under the pointer': 'does not light up: 41',
-  'seen message box shadow': 'no shadow: 18, the ground under it',
-  'seen Jump to latest above the message box': '12: it stands 4 too high, and the box 1',
-  'seen Jump to latest edge': '51',
-  "seen picture of the bot's computer, two corners": 'one flat 39',
-  'seen where the messages and the message box stand': 'the messages stand alike; the message box 1 higher',
 };
 
 /** The rows: { id: 'seen <what>', kind: 'seen', control, nth, file, real, within, oracle } (`oracle`: only where ours is kept). */
