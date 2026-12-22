@@ -1,8 +1,8 @@
 // With many bots the rail's list scrolls, so New Bot, Connect apps and the account button stay on
 // screen (styles/rail.css .rail-list). Before, the list never scrolled and the foot sat after it:
 // fourteen bots in a 720-tall window pushed the foot below the window. ⌘ and a digit bring the
-// picked bot's tile into view (Rail.tsx Tile). Control: three bots draw the rail as captured
-// (tiles at y 48, 128.5, 190.5; foot slots 34, 34, 62 from the bottom) and the list does not scroll.
+// picked bot's tile into view (Rail.tsx Tile). Control: three bots draw the rail as the real app
+// (tiles at y 48, 128.5, 190.5; New Bot 136, Connect apps 96 and the account 56 from the bottom, Grok 1.11.1) and the list does not scroll.
 // `show(n)` loads the live page with n bots: the Main Bot first, then "Bot 0", "Bot 1", …
 export async function railMany({ check, precondition, ev, wait, until, page, show }) {
   const size = (height) => page.send('Emulation.setDeviceMetricsOverride', { width: 1040, height, deviceScaleFactor: 0, mobile: false });
@@ -35,8 +35,8 @@ export async function railMany({ check, precondition, ev, wait, until, page, sho
     await show(3);
     const few = await look();
     precondition('the live rail shows three bots in a 720-tall window', few.h === 720 && few.tiles === 3, few);
-    check('control: with 3 bots at 1040x720 the rail is drawn as captured (tiles at 48, 128.5, 190.5; New Bot, Connect apps and the account at 130, 96 and 62 from the bottom) and the list does not scroll',
-      [48, 128.5, 190.5].every((y, i) => near(few.ys[i], y)) && near(few.newBot?.top, 720 - 130) && near(few.connect?.top, 720 - 96) && near(few.account?.top, 720 - 62) && few.scroll.height <= few.scroll.client, few);
+    check('control: with 3 bots at 1040x720 the rail is drawn as in Grok 1.11.1 (tiles at 48, 128.5, 190.5; New Bot, Connect apps and the account at 136, 96 and 56 from the bottom) and the list does not scroll',
+      [48, 128.5, 190.5].every((y, i) => near(few.ys[i], y)) && near(few.newBot?.top, 720 - 136) && near(few.connect?.top, 720 - 96) && near(few.account?.top, 720 - 56) && few.scroll.height <= few.scroll.client, few);
 
     await show(14);
     const many = await look();

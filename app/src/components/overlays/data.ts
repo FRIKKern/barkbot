@@ -35,12 +35,13 @@ export const voices: [name: string, line: string][] = [
   ['Zagan', 'Deep & dramatic'],
   ['Zenith', 'Sharp & focused'],
 ]
-// Helix and Liora carry a 16 pt mark at the card's top left (img 734.5,310.5 and 734.5,494.5).
-export const markedVoices = new Set(['Helix', 'Liora'])
 
 // The Speed slider (the voice-picker trace): a range input 0 to 15, step 1; 5 reads "1.0x" and 6
 // "1.1x" (its aria-valuetext too), so a step is 0.1x and the range 0.5x to 2.0x (the ends inferred).
 export const SPEED = {min: 0, max: 15, at: (step: number) => Math.round((0.5 + step * 0.1) * 10) / 10, step: (speed: number) => Math.round((speed - 0.5) * 10)}
+// 1.11.1 draws seven stops along the track, a quarter apart: 0.5x, 0.75x, ... 2.0x. Whether its own thumb
+// halts only there was not recorded, so ours still goes by 0.1x and no kept speed is lost.
+export const SPEED_STOPS = 7
 export const speedText = (speed: number) => `${speed.toFixed(1)}x`
 
 // oracle-language-picker and -end: 29 entries (scroll height 938 = 6 + 29 x 32 - 2 + 6).

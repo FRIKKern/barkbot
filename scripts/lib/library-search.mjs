@@ -1,7 +1,7 @@
 // Library's header gains a Search button in Grok 1.3.0 (oracle-library: a 36 round button at the
-// panel's left, 732,12, a disc as Close is, drawn on a div under a clear button). It belongs to the Library tab: Activity has none.
+// panel's left, 732,12; since 1.11.1 the gear is there and ours stands 8 right of it, 776,12; a disc as Close is, drawn on a div under a clear button). It belongs to the Library tab: Activity has none.
 // What it does, measured on Grok 1.3.0 (2026-11-29, task-5ead377f77510a2d): a press puts a field
-// (aria-label and placeholder Search, 760,13 194x34) in its place with the focus in it, and a Close
+// (aria-label and placeholder Search, 760,13 194x34; ours 776,13 178x34, clear of the gear) in its place with the focus in it, and a Close
 // search button (954,18 24x24); typing filters the Library live, and with no match it reads
 // No matches for “<query>”; clearing keeps the field open; Close search or Escape closes it, the
 // Search button back and focused, the panel still open; Activity and back closes it, the query gone;
@@ -50,7 +50,7 @@ export async function librarySearch({ check, precondition, ev, open, base, until
   await until(async () => (await look()).tab === 'Library', 5000, 'the Library tab').catch(() => {});
   const library = await look();
   const [x, y, w, h] = library.search ?? [];
-  check('on Library the header shows Search, 36 round at the panel\'s left (12 in, 12 down: oracle-library 1.3.0), and Close stays', library.tab === 'Library' && w === 36 && h === 36 && x === library.panel[0] + 12 && y === 12 && !!library.close, library);
+  check('on Library the header shows Search, 36 round beside the gear at the panel\'s left (56 in, 12 down), and Close stays', library.tab === 'Library' && w === 36 && h === 36 && x === library.panel[0] + 56 && y === 12 && !!library.close, library);
 
   const disc = library.disc;
   check('Search is drawn as the oracle draws it (oracle-library 206, 209): a clear button in white ink over a div disc of the same box on the raised ground, at 90% ink, holding the glyph',
@@ -62,8 +62,8 @@ export async function librarySearch({ check, precondition, ev, open, base, until
   const openSearch = async () => { const l = await look(); if (l.search) await click(...mid(l.search)); await until(async () => (await look()).field !== null, 3000, 'the search field').catch(() => {}); return look(); };
   const opened = await openSearch();
   const p = opened.panel?.[0];
-  check('a press on Search puts the field in its place, focused, aria-label and placeholder Search, at 760,13 194x34 (Grok 1.3.0, a 320 panel at 720), with Close search at 954,18 24x24; Close stays',
-    opened.search === null && opened.focus === 'input Search' && opened.placeholder === 'Search' && JSON.stringify(opened.field) === JSON.stringify([p + 40, 13, 194, 34]) && JSON.stringify(opened.closeSearch) === JSON.stringify([p + 234, 18, 24, 24]) && !!opened.close, opened);
+  check('a press on Search puts the field in its place, focused, aria-label and placeholder Search, at 776,13 178x34 (Grok 1.3.0\'s 760 to 954, less what the gear takes), with Close search at 954,18 24x24; Close stays',
+    opened.search === null && opened.focus === 'input Search' && opened.placeholder === 'Search' && JSON.stringify(opened.field) === JSON.stringify([p + 56, 13, 178, 34]) && JSON.stringify(opened.closeSearch) === JSON.stringify([p + 234, 18, 24, 24]) && !!opened.close, opened);
 
   await type('zzqx');
   await until(async () => (await look()).empty !== library.empty, 3000, 'the filter').catch(() => {});

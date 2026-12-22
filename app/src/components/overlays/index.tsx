@@ -18,6 +18,7 @@
 //   arrows    move focus and data-highlighted through the rows (no wrap)
 //   Escape    closes without choosing; focus goes back to what had it when the overlay opened
 //             (the trigger, when the trigger took focus on the click)
+//             The Language list inside the Voice window closes first, back to its own box (VoiceDialog.tsx).
 //             A view opened from a menu's row (account menu > Settings): what had it before the
 //             menu opened (the trace: Connect apps, not the account menu's button)
 //   outside   a click outside closes it and leaves focus on the page (body)
@@ -26,7 +27,6 @@
 import {useEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type ReactNode} from 'react'
 import type {Scene} from '../Shell'
 import {AccountMenu, ComposerMenu} from './Menus'
-import {LanguagePicker} from './Pickers'
 import {VoiceDialog} from './VoiceDialog'
 import {NewBotDialog, startFrom} from './NewBotDialog'
 import {ConnectApps} from './ConnectApps'
@@ -38,25 +38,36 @@ import {colourFill} from './data'
 // `before`: what had focus before the trigger was pressed (a click on a button moves focus to it
 // first). A view opened from a menu's row gives focus back there on close: the keys trace's
 // Settings (account menu > Settings) gave it to Connect apps, focused before the menu opened.
-type Open = {name: string; picked?: string; trigger?: HTMLElement; back?: HTMLElement | null; before?: HTMLElement | null}
+type Open = {name: string; trigger?: HTMLElement; back?: HTMLElement | null; before?: HTMLElement | null}
 /** Create in the New Bot dialog: makes the bot; the dialog closes once it is made. `retry`: the id of
  *  a bot whose record write got no answer (CreateRetry), which this Create finishes. `first`: the
  *  First message, sent to the new bot as it opens (never to the server function that makes it). */
 export type CreateBot = (b: {name: string; shape: string; colour: string; retry?: string; first?: string}) => Promise<void>
-/** A picker's pick: which picker (its overlay name; 'voice-speed' for the Voice dialog's slider) and the value. */
+/** A pick in the Voice window: 'voice-picker' (the voice), 'voice-speed' or 'language-picker', and the value. */
 export type Choose = (overlay: string, value: string | number) => void
-// `choose` picks and closes (a list); `change` hands a value on and leaves the overlay open (the Voice dialog).
-type Render = (o: {picked?: string; scene?: Scene; close: () => void; choose: (value: string) => void; change: (overlay: string, value: string | number) => void; go: (name: string) => void; create?: CreateBot; look?: Look}) => ReactNode
+// `change` hands a value on and leaves the overlay open (the Voice window).
+// `go` gives way to another overlay; `turn` is the same window with its list open or closed, so what gets the
+// focus back when it closes stays as it was.
+type Render = (o: {scene?: Scene; close: () => void; change: (overlay: string, value: string | number) => void; go: (name: string) => void; turn: (name: string) => void; create?: CreateBot; look?: Look}) => ReactNode
 /** The avatar editor's pick for the open bot (Shell), and why its last one was not kept. */
 export type Look = {pick: PickLook; note: LookLine | null}
+
+const voiceWindow = (scene: Scene | undefined, change: (overlay: string, value: string | number) => void) => ({
+  picked: scene?.voice?.voice,
+  speed: scene?.voice?.speed,
+  language: scene?.voice?.language,
+  bot: scene?.bots.find((b) => b.id === scene.active),
+  onPick: (v: string) => change('voice-picker', v),
+  onSpeed: (n: number) => change('voice-speed', n),
+  onLanguage: (l: string) => change('language-picker', l),
+})
 
 const overlays: Record<string, Render> = {
   'composer-menu': ({close}) => <ComposerMenu onPick={close} />,
   'account-menu': ({close, go, scene}) => <AccountMenu usage={scene?.usage} onPick={close} onSettings={() => go('settings')} onMobile={() => go('get-mobile')} />,
-  'voice-picker': ({scene, change}) => (
-    <VoiceDialog picked={scene?.voice?.voice} speed={scene?.voice?.speed} language={scene?.voice?.language} onPick={(v) => change('voice-picker', v)} onSpeed={(n) => change('voice-speed', n)} />
-  ),
-  'language-picker': ({picked, scene, choose}) => <LanguagePicker picked={picked ?? scene?.voice?.language} onPick={choose} />,
+  // One window, and the same one with its Language list open: the element is kept between the two.
+  'voice-picker': ({scene, change, turn}) => <VoiceDialog {...voiceWindow(scene, change)} onList={() => turn('language-picker')} />,
+  'language-picker': ({scene, change, turn}) => <VoiceDialog {...voiceWindow(scene, change)} list onList={() => turn('voice-picker')} />,
   'new-bot-dialog': ({close, create, scene}) => <NewBotDialog onClose={close} onCreate={create} pick={scene?.newBot} names={scene?.bots.map((b) => b.name)} looks={scene?.bots.map((b) => ({shape: b.shape, colour: b.colour}))} computerName={scene?.computerName} computer={scene?.computer} />,
   // A Bot template's pick fills the half-made bot and gives way to Create new Bot (go).
   'connect-apps': ({close, go, scene}) => (
@@ -84,12 +95,6 @@ const overlays: Record<string, Render> = {
 const modals = new Set(['new-bot-dialog', 'connect-apps', 'get-mobile', 'shortcuts', 'settings', 'settings-computer', 'settings-permissions', 'settings-updates'])
 const rows = '[role=menuitem], [role=option]'
 
-// A combobox opens its list by its label; 1.2.3's Voice row is a plain button that names the
-// overlay it opens (data-picker), as it has no label of its own.
-const pickers: Record<string, string> = {
-  Language: 'language-picker',
-}
-
 const triggers: Record<string, string> = {
   'Composer actions': 'composer-menu',
   'Open account menu': 'account-menu',
@@ -98,25 +103,25 @@ const triggers: Record<string, string> = {
   'Edit Bot avatar': 'edit-avatar',
 }
 
-// Which overlay a clicked trigger opens, by the trigger's label (a label's tail after a comma is a
+// Which overlay a clicked trigger opens: the one it names (data-picker, as the Voice row, which has no
+// label of its own), or by the trigger's label (a label's tail after a comma is a
 // status: "Open account menu, new update available"). A bot's rail tile is labelled by the bot's
 // name, so a bot named "New Bot" would read as the control; its tile only picks the bot.
 function triggered(el: Element | null): Open | null {
-  const t = el?.closest<HTMLElement>('button, [role=combobox]')
+  const t = el?.closest<HTMLElement>('button')
   if (t?.matches('.rail-tile:not(.rail-me)')) return null
   if (t?.dataset.picker) return {name: t.dataset.picker, trigger: t}
   const label = t?.getAttribute('aria-label')?.split(', ')[0]
   if (!t || !label) return null
-  if (t.getAttribute('role') === 'combobox' && pickers[label]) return {name: pickers[label], picked: t.textContent?.trim() || undefined, trigger: t}
   const name = triggers[label]
   return name ? {name, trigger: t} : null
 }
 
 // `scene` is optional so the frame can pass it when it wants the pickers to follow the scene's
-// voice settings; without it a picker opens on its row's value (or the oracle's captured pick).
+// voice settings; without it the Voice window opens on the oracle's captured pick.
 // `onOpenChange` hears which overlay is shown (its name, or null when none), whether a scene holds
 // it or a click opened it, so the frame can mark the trigger (aria-expanded, a pressed look).
-// `onChoose` hears a picker's pick (the frame owns the row it changes); the picker closes after it.
+// `onChoose` hears a pick in the Voice window (the frame owns the row it changes); the window stays open.
 export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}: {name?: string; scene?: Scene; onOpenChange?: (name: string | null) => void; onCreateBot?: CreateBot; onChoose?: Choose; look?: Look}) {
   const [open, setOpen] = useState<Open | null>(null)
   const openNow = useRef<Open | null>(null)
@@ -158,7 +163,8 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
       }
       prior.current = null
       setOpen((cur) => {
-        if (next && cur?.name !== next.name) return next
+        // The Voice row is the same trigger whether its window has the Language list open or not.
+        if (next && cur?.name !== next.name && !(cur && cur.trigger === next.trigger)) return next
         returnFocus.current = !!next // the trigger again: a toggle; anything else: outside
         return null
       })
@@ -190,16 +196,6 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
         const had = document.activeElement as HTMLElement | null
         const was = had && had !== document.body ? had : null
         setOpen({name: which, back: was, before: was})
-        return
-      }
-      // Down arrow (or Alt+Down) on a closed picker row opens its list as a click does.
-      if (e.key === 'ArrowDown' && !e.isComposing && !openNow.current && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
-        const t = e.target as Element | null
-        const next = t?.matches?.('[role=combobox]') ? triggered(t) : null
-        if (!next) return
-        e.preventDefault()
-        next.back = next.before = next.trigger
-        setOpen(next)
         return
       }
       // An Escape a control in the overlay has taken (Connect apps' search emptying its words) is
@@ -344,17 +340,13 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
   return (
     <div ref={layer} className="overlay" data-overlay={shown.name} data-accent={accent && own} onKeyDown={onKeyDown} onFocus={onFocus} style={accent ? ({'--accent': accent} as CSSProperties) : undefined}>
       {render({
-        picked: shown.picked,
         scene,
         // Bound to the overlay it was rendered for: a Create that lands after its dialog was closed
         // (Escape or Cancel while it read Creating…) leaves whatever opened since alone.
         close: () => !held && openNow.current === shown && close(true),
-        choose: (value: string) => {
-          onChoose?.(shown.name, value)
-          if (!held) close(true)
-        },
         change: (overlay: string, value: string | number) => onChoose?.(overlay, value),
         go: (n: string) => !held && setOpen((cur) => ({name: n, back: cur?.before ?? cur?.back})),
+        turn: (n: string) => !held && setOpen((cur) => cur && {...cur, name: n}),
         create: onCreateBot,
         look,
       })}

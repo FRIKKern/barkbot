@@ -10,10 +10,12 @@
 // `was` must be what the capture says, `states` must be every state where the case is scored, and a
 // difference that is none, or that the app already shows while it is listed as not built, fails.
 //
-//   edits    [case, was, now, more]   the case's box then and now; more: { states, text, into } (into: the dialog it is in now)
+//   edits    [case, was, now, more]   the case's box then and now; more: { states, text, look, into } (into: the dialog it is in now)
 //   gone     [case, was, states]      1.11.1 does not draw it
 //   inside   { of, by, grow, states } everything in the pop-up whose box is `of` moves by `by`
 //   added    [what, box, states, case] 1.11.1 draws it and 1.3.0 does not; ours must have it at that place: a word by its case, else a painted box
+//   whole    { role, row, names, seen }  a list read whole from our page, also where it is scrolled out of sight: every
+//            name, in order, and no other; `seen` says for each state which row must be in sight
 //   probes   what Gate A had no case for: { name, kind, area, was, now }, read by place, since the names
 //            in 1.11.1 could not be read. A probe is a case only once it is built.
 const DATE = '2026-12-22';
@@ -44,6 +46,11 @@ const NO_PICKER = CARDS.filter((s) => ![...LANGUAGE, ...VOICE].includes(s));
 const PICKERS = ['voice-picker', 'voice-picker-start', 'voice-picker-end'];
 const LISTS = ['language-picker', 'language-picker-end'];
 
+// Every language, from the two captures joined: language-picker has the first 18, language-picker-end the last 15.
+const LANGUAGES = ['Auto-detect', 'English', 'Arabic (Egypt)', 'Arabic (Saudi Arabia)', 'Arabic (United Arab Emirates)', 'Bengali', 'Catalan', 'Chinese (Simplified)', 'Danish', 'Dutch', 'Finnish', 'French', 'German', 'Hindi', 'Hungarian',
+  'Indonesian', 'Italian', 'Japanese', 'Korean', 'Polish', 'Portuguese (Brazil)', 'Portuguese (Portugal)', 'Russian', 'Spanish (Mexico)', 'Spanish (Spain)', 'Swedish', 'Thai', 'Turkish', 'Vietnamese'];
+// Every voice, from the three captures of its picker joined.
+const VOICES = ['Altair', 'Ara', 'Atlas', 'Aurora', 'Carina', 'Castor', 'Celeste', 'Cosmo', 'Eve', 'Helios', 'Helix', 'Iris', 'Kepler', 'Leo', 'Liora', 'Lumen', 'Luna', 'Lux', 'Naksh', 'Orion', 'Perseus', 'Rex', 'Rigel', 'Sal', 'Sirius', 'Ursa', 'Zagan', 'Zenith'];
 const VOICE_DIALOG = { label: 'Voice', box: [716.5, 51, 300, 425.5] };
 
 export const DIFFERENCES = [
@@ -79,19 +86,29 @@ export const DIFFERENCES = [
     added: [['the twelfth dot, orange-yellow, before the clear yellow', [928, 389, 24, 24], EDITOR]],
   },
   {
-    id: 'panel-gear', item: 'F3', built: false, picture: 'h-rest', date: DATE,
+    id: 'panel-gear', item: 'F3', built: true, picture: 'h-rest', date: DATE,
     says: 'no gear', shows: 'a round gear button at the panel\'s top left, 36 across; its name could not be read',
     probes: [{ name: 'Gear', kind: 'control', side: 'panel', area: [722, 0, 58, 60], was: null, now: { box: [732, 12, 36, 36], fill: [31, 31, 31] }, states: CARDS }],
   },
   {
-    id: 'routine-arrow', item: 'N3', built: false, picture: 'h-rest', date: DATE,
+    // Ours, not a recording: the Library was never open on 1.11.1, and the gear has the place 1.3.0 gave Search.
+    // Recorded one day? Then this entry takes what the picture shows.
+    id: 'library-search', item: 'A3', built: true, picture: 'h-rest', date: DATE,
+    says: 'Search at the Library\'s top left, 12 in', shows: 'the gear in that place on Activity; the Library was not recorded, so Search beside the gear, 8 apart, is our choice',
+    edits: [
+      ['control:Search', [732, 12, 36, 36], [776, 12, 36, 36], { states: ['library'] }],
+      ['box:aside:Conversation details › div#1', [732, 12, 36, 36], [776, 12, 36, 36], { states: ['library'] }],
+    ],
+  },
+  {
+    id: 'routine-arrow', item: 'N3', built: true, picture: 'h-rest', date: DATE,
     says: 'an arrow at the right end of Create a routine', shows: 'no arrow',
     // Ours sits 4 to the left of 1.3.0's, which no gate scored; on its way out, it only has to be there (`any`).
     probes: [{ name: 'Create a routine arrow', kind: 'icon', side: 'right', area: [993, 281, 18, 16], was: { box: [997.5, 283.5, 12, 12], any: true }, now: null, states: CARDS }],
   },
   {
     // The first card and what is above it moved by 1 or less, inside Gate A's tolerance: no case here.
-    id: 'panel-cards', item: 'F3', built: false, picture: 'h-rest', date: DATE,
+    id: 'panel-cards', item: 'F3', built: true, picture: 'h-rest', date: DATE,
     says: 'the cards start at y 267, 362 and 473', shows: 'more air between them: 268, 365 and 478',
     edits: [
       ['span:Computer', [748, 334, 62.5, 18], [748, 336, 62.5, 18], { states: CARDS }],
@@ -117,12 +134,15 @@ export const DIFFERENCES = [
     ],
   },
   {
-    id: 'voice-row', item: 'N4', built: false, picture: 'h-voicerow-open', date: DATE,
+    id: 'voice-row', item: 'N4', built: true, picture: 'h-voicerow-open', date: DATE,
     says: 'two rows: Voice «Helix 1.0x» and Language', shows: 'one row, Voice «Helix»; speed and Language are both inside its picker',
     edits: [
       ['box:aside:Conversation details › ul#3', [736, 473, 288, 69], [736, 473, 288, 39], { states: CARDS }],
       ['control:Voice', [935.5, 480.5, 81, 24], [960.5, 480.5, 56, 24], { states: [...CARDS, 'hover-voice'] }],
       ['span:Helix 1.0x', [942.5, 483.5, 55, 18], [967.5, 483.5, 30, 18], { states: CARDS, text: 'Helix' }],
+      // Lit while the picker is open, as h-voicerow-open shows it and as 1.3.0 has it in voice-picker. The language list
+      // itself, open, was not recorded on 1.11.1: that the row is lit then too follows from the list being the picker's own.
+      ['control:Voice', [935.5, 480.5, 81, 24], [935.5, 480.5, 81, 24], { states: LANGUAGE, look: { 'background-color': 'rgba(245, 245, 245, 0.04)' } }],
       // With the picker open, Language is its last row (the 5 of panel-cards is not in these).
       ['span:Language', [748.5, 514.5, 60.7, 15.5], [730.5, 448.5, 60.7, 15.5], { states: [...VOICE, ...LANGUAGE], into: VOICE_DIALOG }],
       ['control:Language', [917.4, 510.5, 99.1, 24], [908, 444.5, 99.1, 24], { states: [...VOICE, ...LANGUAGE], into: VOICE_DIALOG }],
@@ -135,12 +155,17 @@ export const DIFFERENCES = [
     ],
     // The picker's first and last voices (-start, -end) were not recorded: the same list, the same step.
     inside: [{ of: [716.5, 92, 300, 384.5], by: [0, -41], grow: 41, states: PICKERS }],
-    // The language list, open, was not recorded on 1.11.1. Its place there is unknown, so its rows are
-    // judged by name, size and look, not by place, and boxes of ours in `zone` are counted, not failed.
+    // The language list, open, was not recorded on 1.11.1. Its place there is unknown, so our whole list is read
+    // and judged by names, order, number, size and look, not by place, and boxes of ours in `zone` are counted, not failed.
     unplaced: [{ of: [785.5, 146.5, 230.9, 360], zone: [716, 0, 324, 760], states: LISTS }],
+    // The move takes the picker's first cards out of the window; and a list in an unknown place can lie partly outside it.
+    whole: [
+      { role: 'listbox', row: 'option', names: LANGUAGES, seen: { 'language-picker': 'Auto-detect', 'language-picker-end': 'Vietnamese' } },
+      { role: 'radiogroup', row: 'radio', names: VOICES, seen: { 'voice-picker': 'Helix', 'voice-picker-start': 'Altair', 'voice-picker-end': 'Zenith' } },
+    ],
   },
   {
-    id: 'rail-buttons', item: 'F1', built: false, picture: 'h-newbot', date: DATE,
+    id: 'rail-buttons', item: 'F1', built: true, picture: 'h-newbot', date: DATE,
     says: 'New Bot\'s centre at y 644, 34 above Connect apps\'', shows: 'at y 638, 40 above it; Connect apps itself has not moved (678)',
     edits: [
       ['control:New Bot', [29.8, 630, 28, 28], [29.8, 624, 28, 28], { states: [...RAIL, 'hover-new-bot'] }],
@@ -148,12 +173,12 @@ export const DIFFERENCES = [
     ],
   },
   {
-    id: 'account-button', item: 'F1', built: false, picture: 'h-acct', date: DATE,
+    id: 'account-button', item: 'F1', built: true, picture: 'h-acct', date: DATE,
     says: 'the account button is 54 square, from y 698', shows: '44 square, from y 704; the square behind it on hover shows its size',
     edits: [['control:Open account menu', [16.8, 698, 54, 54], [21.8, 704, 44, 44], { states: [...RAIL, 'hover-open-account-menu'] }]],
   },
   {
-    id: 'main-bot-dot', item: 'F1', built: false, picture: 'h-rest', date: DATE,
+    id: 'main-bot-dot', item: 'F1', built: true, picture: 'h-rest', date: DATE,
     says: 'an orange dot, 12 across, on the main bot', shows: 'no mark of its own; the blue dot on it in the pictures is the ordinary unread dot, 8 across',
     probes: [{ name: 'Main bot dot', kind: 'fill', side: 'left', area: [44, 75, 24, 24], was: { box: [49.8, 81, 12, 12], fill: [246, 148, 18] }, now: null, states: RAIL }],
   },
@@ -175,12 +200,14 @@ export const SEEN = [
   ['tooltips come after about 0.3 s', 'h-newbot, h-avatar', HOVER],
   ['a blue ring on what the keyboard has reached', 't-00 to t-18', HOVER],
   ['the focused message box has a brighter edge', 'h-prompt', HOVER],
-  ['the icons of New Bot, Connect apps and Create a routine are 1 to 4 px larger', 'h-rest', SMALL],
+  ['the icons of New Bot, Connect apps and Create a routine are 1 to 4 px larger (ours are drawn as large)', 'h-rest', SMALL],
   ['a blue dot on the account picture', 'h-rest', 'may be a status (an update was waiting), so it is not taken for the look'],
   ['in New Bot and the avatar editor the 13 shapes are drawn in the picked colour', 'film-newbot, film-avatar', 'art: Gate A scores its box, not its drawing; scripts/lib/shape-grid.mjs holds it'],
   ['the picked shape has a 1 px ring along its outline, 3 out, rgb 78 on 31, as the picked dot has; ours is stronger on purpose (parity F12, N5)', 'film-newbot, film-avatar', 'Gate A scores the 44 square it is cut from, by its place and that it paints, not its look; shape-grid.mjs and contrast.test.mjs hold it'],
   ['faces have eyes, and the open bot\'s picture is a slanted square', 'h-rest', 'art: Gate A scores its box, not its drawing'],
-  ['the Voice picker has a line under Speed and over Language, and stops on the slider', 'h-voicerow-open', SMALL],
-  ['whether the gear shares the Library tab\'s top row, where 1.3.0 has Search in the gear\'s very place', 'h-libtab', 'not recorded: the Library tab was pointed at, not opened'],
-  ['the page behind the gear (General, Knowledge)', 'h-gear', 'not recorded: it holds the bot\'s own settings'],
+  ['the Voice picker has a line under Speed and over Language, and stops on the slider', 'h-voicerow-open', `${SMALL}: scripts/lib/voice-window.mjs holds them`],
+  ['whether the gear shares the Library tab\'s top row, where 1.3.0 has Search in the gear\'s very place', 'h-libtab', 'not recorded: the Library tab was pointed at, not opened; ours keeps both (library-search above)'],
+  ['the page behind the gear, on General', 'botpage', 'no 1.3.0 state to start from: scripts/lib/bot-page.mjs judges its places and what it does'],
+  ['that page\'s Knowledge tab, what its Share shares, and how it opens and closes', 'botpage', 'not recorded: ours says so or does it at once'],
+  ['that page\'s Add a one-line description, and its card about your own connectors', 'botpage', 'ours has neither yet: the line is left out, the card says so'],
 ];
