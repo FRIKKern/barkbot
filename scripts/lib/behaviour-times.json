@@ -76,6 +76,7 @@
   "drop-mid-answer": 55,
   "drop-zone": 2,
   "drop-zone-count": 2,
+  "edges-look": 22,
   "escape-fields": 13,
   "far-transcript-jump": 15,
   "file-bad-id": 1,

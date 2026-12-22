@@ -29,6 +29,7 @@ import { dialogButtons } from './lib/dialog-buttons.mjs';
 import { panelCurve } from './lib/panel-curve.mjs';
 import { interactions } from './lib/interactions.mjs';
 import { pageFocus } from './lib/page-focus.mjs';
+import { edgesLook } from './lib/edges-look.mjs';
 import { windowFocusHolds } from './lib/window-focus.mjs';
 import { computerZzz } from './lib/computer-zzz.mjs';
 import { panelStill } from './lib/panel-still.mjs';
@@ -1361,6 +1362,10 @@ if (want('ring-surfaces')) await retry(() => ringSurfaces({ check, precondition,
 // ── The panel's edge as 1.11.1 draws it, read from the screen (lib/panel-edge-look.mjs) ──
 console.log("Behaviour · the panel's edge is a line at rest and a lighter one under the pointer");
 if (want('panel-edge-look')) await retry(() => panelEdgeLook({ check, precondition, ev, open, base, until, wait, windowFocus, page }));
+
+// ── Edges, shades and ink as 1.11.1 draws them, read from the screen (lib/edges-look.mjs) ──
+console.log("Behaviour · the bot list's line, the name's edge, the message buttons' ink, the microphone and the message box's height");
+if (want('edges-look')) await retry(() => edgesLook({ check, precondition, ev, open, base, until, wait, windowFocus, page }));
 
 // ── Connect apps: the search and a category narrow the apps shown (oracle-connect-apps) ──
 console.log('Behaviour · Connect apps search and categories narrow the list (oracle-connect-apps)');
