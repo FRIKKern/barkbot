@@ -10,16 +10,7 @@ import { decode } from './pixels.mjs';
 
 const FILE = 'fixtures/oracle-1.11.1/interactions.json';
 export const SEEN_GAPS = {
-  'seen conversation at its end, panel closed and open': '23 pt short with the panel closed, when pictures were sent',
-  'seen line beside the bot list': 'no line',
-  'seen preview card edge': 'no edge: 31, its ground',
-  'seen preview card shadow': 'no shadow: 18, the ground under it',
-  'seen name pill edge': '37',
-  'seen name pill shadow': 'next to none: 17 on 18',
-  'seen bot upright in the list': '34 across',
   'seen eyes behind the pencil': 'hidden: 36, the darkened face',
-  'seen microphone foot': '4 or 5 wide: it stands on a foot',
-  'seen Reply on your own message': '223 under the pointer: it lights up, the real one does not',
   'seen message box edge under the pointer': 'does not light up',
   'seen message box shadow': 'no shadow: 18, the ground under it',
   'seen Jump to latest above the message box': '12: it stands 4 or 5 too high',
