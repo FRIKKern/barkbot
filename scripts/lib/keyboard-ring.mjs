@@ -196,13 +196,34 @@ async function drive({ check, precondition, ev, open, base, click, wait, until, 
     }
     return { row: e.textContent.trim(), ring, clip, cut: Math.round(most * 100) / 100 };
   });
+  // Flush with the edge a row is 16 round's to cut; 6 in, its ring is whole. So on every row the focus can stop at: the
+  // ends by End and Home, the edges by ten arrows each way, and an arrow after the list was scrolled half a row by hand.
+  // In the usual window, then in a short one.
+  const listed = async () => {
+    const seen = [], at = async (how) => { await settled(); seen.push({ how, curve: await inCurve(), stop: await stop() }); };
+    await ev(() => document.querySelector('.voice-dialog [role=combobox]')?.focus());
+    await press('ArrowDown', 40); await at('opened');
+    await press('End', 35); await at('End');
+    for (let i = 1; i <= 10; i++) { await press('ArrowUp', 38); await at(`up ${i}`); }
+    await ev(() => { document.querySelector('.picker-scroll').scrollTop -= 17; });
+    await press('ArrowUp', 38); await at('up, after half a row by hand');
+    await press('Home', 36); await at('Home');
+    for (let i = 1; i <= 10; i++) { await press('ArrowDown', 40); await at(`down ${i}`); }
+    await ev(() => { document.querySelector('.picker-scroll').scrollTop += 17; });
+    await press('ArrowDown', 40); await at('down, after half a row by hand');
+    return seen;
+  };
+  const cutRows = (seen) => seen.filter((x) => !(x.curve?.clip > 0 && x.curve.cut <= 0.25) || !x.stop || wrong([x.stop], BLUE).length);
+  const rowOf = (seen, how) => seen.find((x) => x.how === how)?.curve?.row;
   await openVoice();
-  await ev(() => document.querySelector('.voice-dialog [role=combobox]')?.focus());
-  await press('ArrowDown', 40); await settled();
-  const top1 = { stop: await stop(), curve: await inCurve() };
-  await press('End', 35); await settled();
-  const last1 = { stop: await stop(), curve: await inCurve() };
-  check('Voice: in the Language list the first and the last row draw the ring whole, inside the list\'s round corners', [[top1, 'Auto-detect'], [last1, 'Vietnamese']].every(([x, row]) => x.curve?.row === row && x.curve.clip > 0 && x.curve.cut <= 0.25 && !!x.stop && !wrong([x.stop], BLUE).length), { first: top1, last: last1 });
+  const rows = await listed();
+  check('Voice: in the Language list every row the focus stops at draws the ring whole, inside the list\'s round corners: End, Home, ten arrows each way, and an arrow after a scroll by hand', rows.length === 25 && rowOf(rows, 'End') === 'Vietnamese' && rowOf(rows, 'Home') === 'Auto-detect' && !cutRows(rows).length, { rows: rows.length, cut: cutRows(rows) });
+  try {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1040, height: 420, deviceScaleFactor: 0, mobile: false });
+    await openVoice();
+    const short = await listed();
+    check('Voice: and so in a window 420 high', short.length === 25 && rowOf(short, 'End') === 'Vietnamese' && !cutRows(short).length, { rows: short.length, cut: cutRows(short) });
+  } finally { await page.send('Emulation.clearDeviceMetricsOverride'); }
   await page.send('Page.enable');
   const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source: NO_SPEECH });
   try {
