@@ -106,8 +106,8 @@ export const DIFFERENCES = [
   },
   {
     id: 'main-bot-dot', item: 'F1', built: false, picture: 'h-rest', date: DATE,
-    says: 'an orange dot, 12 across, on the main bot', shows: 'a blue one, 8 across, with the same centre',
-    probes: [{ name: 'Main bot dot', kind: 'fill', side: 'left', area: [44, 75, 24, 24], was: { box: [49.8, 81, 12, 12], fill: [246, 148, 18] }, now: { box: [51.8, 83, 8, 8], fill: [77, 155, 255] }, states: RAIL }],
+    says: 'an orange dot, 12 across, on the main bot', shows: 'no mark of its own; the blue dot on it in the pictures is the ordinary unread dot, 8 across',
+    probes: [{ name: 'Main bot dot', kind: 'fill', side: 'left', area: [44, 75, 24, 24], was: { box: [49.8, 81, 12, 12], fill: [246, 148, 18] }, now: null, states: RAIL }],
   },
 ];
 
