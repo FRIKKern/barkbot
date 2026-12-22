@@ -12,7 +12,7 @@
 //
 //   edits    [case, was, now, more]   the case's box then and now; more: { states, text, look, ours, into } (into: the dialog it is in now;
 //                                     ours: why this look is ours on purpose and not 1.11.1's)
-//   gone     [case, was, states]      1.11.1 does not draw it
+//   gone     [case, was, states, why] 1.11.1 does not draw it. That case only: what it holds stays checked, unless it has a line too
 //   inside   { of, by, grow, states } everything in the pop-up whose box is `of` moves by `by`
 //   added    [what, box, states, case] 1.11.1 draws it and 1.3.0 does not; ours must have it at that place: a word by its case, else a painted box
 //   whole    { role, row, names, seen }  a list read whole from our page, also where it is scrolled out of sight: every
@@ -46,6 +46,7 @@ const FAINT = { look: { color: 'rgba(245, 245, 245, 0.54)' }, ours: '1.3.0\'s 30
 const inIt = (b, w) => [b[0] + (b[2] - w) / 2, b[1] + (b[3] - w) / 2, w, w];
 const both = (name, inner, w, was, now, states) => [[`control:${name}`, was, now, { states }], [`box:control:${name} › ${inner}#1`, inIt(was, w), inIt(now, w), { states }]];
 const NO_PICKER = CARDS.filter((s) => ![...LANGUAGE, ...VOICE].includes(s));
+const IN_PICKER = 'the row is inside the Voice picker now: voice-picker and language-picker check it there';
 const PICKERS = ['voice-picker', 'voice-picker-start', 'voice-picker-end'];
 const LISTS = ['language-picker', 'language-picker-end'];
 
@@ -75,7 +76,8 @@ export const DIFFERENCES = [
         ['span:Create', [671.1, 631, 44.4, 20], [601.6, 600, 44.4, 20], { states, ...more }],
       ]),
     ],
-    gone: [['box:page › div#3', [300.5, 612.5, 439, 56.5], NEW_BOT]],
+    // The foot with its line. Cancel and Create, which it holds, are still there (above), so they stay checked.
+    gone: [['box:page › div#3', [300.5, 612.5, 439, 56.5], NEW_BOT, 'no line and no ground of its own under the buttons']],
     added: [
       ['the label Name', [316.5, 292, 407, 18], NEW_BOT, 'label:Name'],
       ['the label Avatar', [316.5, 364, 407, 18], NEW_BOT, 'span:Avatar'],
@@ -154,9 +156,9 @@ export const DIFFERENCES = [
       ['span:Auto-detect', [924.4, 514.5, 73.1, 15.5], [915, 448.5, 73.1, 15.5], { states: [...VOICE, ...LANGUAGE], into: VOICE_DIALOG }],
     ],
     gone: [
-      ['span:Language', [748.5, 514.5, 60.7, 15.5], NO_PICKER],
-      ['control:Language', [917.4, 510.5, 99.1, 24], [...NO_PICKER, 'hover-language']],
-      ['span:Auto-detect', [924.4, 514.5, 73.1, 15.5], NO_PICKER],
+      ['span:Language', [748.5, 514.5, 60.7, 15.5], NO_PICKER, IN_PICKER],
+      ['control:Language', [917.4, 510.5, 99.1, 24], [...NO_PICKER, 'hover-language'], IN_PICKER],
+      ['span:Auto-detect', [924.4, 514.5, 73.1, 15.5], NO_PICKER, IN_PICKER],
     ],
     // The picker's first and last voices (-start, -end) were not recorded: the same list, the same step.
     inside: [{ of: [716.5, 92, 300, 384.5], by: [0, -41], grow: 41, states: PICKERS }],
@@ -188,6 +190,10 @@ export const DIFFERENCES = [
     probes: [{ name: 'Main bot dot', kind: 'fill', side: 'left', area: [44, 75, 24, 24], was: { box: [49.8, 81, 12, 12], fill: [246, 148, 18] }, now: null, states: RAIL }],
   },
 ];
+
+// Checks in a record (parity/gate-a) that Gate A no longer makes, for another reason than a line above: [check, states, why].
+// A run that misses a recorded check no line explains is refused, also when its count went up (missingChecks in versions.mjs).
+export const DROPPED = [];
 
 // Seen on 1.11.1 and new since 1.3.0, or never captured on it, with no case in Gate A: [what, where it is seen, why Gate A does not judge it].
 // Named here so that none is let through unsaid; each is judged by a person or a behaviour rule, never by this gate.

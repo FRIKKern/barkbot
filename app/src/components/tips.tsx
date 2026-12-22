@@ -9,22 +9,37 @@
 //             12 above the tile; 0.79.3 and 1.3.0's 39 characters show one line, 60 tall, 3 above), kept 8 inside the
 //             window top and bottom; after the name, how long ago that message was written
 //             (chat/when.ts agoWord), and while the bot's turn runs, Working... in place of its line
-import {useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode} from 'react'
-import {createPortal} from 'react-dom'
+import {useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode} from 'react'
+import {createPortal, flushSync} from 'react-dom'
 import {FacePicture, type Pictured} from './parts'
 import {agoWord} from '../chat/when'
 
 type Box = {left: number; top: number; right: number; bottom: number; width: number}
 
+// Whether the control, or anything it stands in, is on its way somewhere: the phone's list sliding in or out.
+const slides = (el: Element | null): boolean => !!el && (el.getAnimations().some((a) => a instanceof CSSTransition && a.playState === 'running') || slides(el.parentElement))
+// Whether a person can see and use the control: not in a closed panel, nor in the phone's list when it is shut or on
+// its way out, and a bot's middle, where its card is centred, inside the scrolled list.
+const inSight = (el: Element) => {
+  const list = el.closest('.rail-list')?.getBoundingClientRect(), {top, bottom} = el.getBoundingClientRect(), middle = (top + bottom) / 2
+  const shut = el.closest('.rail') && !el.closest('[data-rail-open]') && matchMedia('(max-width: 599.98px)').matches
+  return !el.closest('[inert]') && !shut && (!list || (middle >= list.top && middle <= list.bottom))
+}
+
 // Spread `on` onto the control; `box` is its rectangle while the pointer is over it. With `focus`,
 // also while the keyboard has it (:focus-visible, so a click that focuses brings nothing extra):
-// a tooltip, and a bot tile's preview as Tab or Up and Down reach the tile. Escape hides a box the
-// focus brought up and is taken (Shell's Escape skips a taken one), so the panel stays open and the
+// a tooltip, and a bot tile's preview as Tab or Up and Down reach the tile. Escape hides the box of
+// a control the keyboard is on and is taken (Shell's Escape skips a taken one), so the panel stays open and the
 // focus stays put. Under the pointer the box waits `after` ms (1.11.1: a tooltip comes about 0.3 s after the
 // pointer lands), and never comes if the pointer has left by then; the keyboard's focus waits for
 // nothing. A bot's preview passes 0: its wait is not recorded.
-// A press takes the box away, or the one still waiting; so do a window that loses the focus and a control
-// that turns inert (its panel closed). Only an enter starts one, so the pointer has to leave and come again.
+// A press takes the box away, or the one still waiting; so do a window that loses the focus or changes its size and a
+// control that goes out of sight (inSight). Only an enter starts one, so the pointer has to leave and come again.
+// Never two at once: the control reached last, by pointer or keyboard, cancels one that waits, and as its own box shows
+// it takes away the one before it, which does not come back by itself. So passing over a button whose hint never comes
+// takes nothing away.
+// While it shows, the box follows its control through a slide (the phone's list takes the focus as it starts to come
+// in), a scroll (Up and Down move the focus first, then the list) and a new place in the list (Option+Up and Down).
 const TIP_AFTER = 300
 
 // Where each kind of pointer last was. When a person moves onto a control, the browser sends its enter before the
@@ -33,64 +48,111 @@ const TIP_AFTER = 300
 // dialog closed) and starts nothing. A tap counts too: the browser may leave its mouse there.
 const last: Record<string, {x: number; y: number}> = {}
 const still = (e: {clientX: number; clientY: number}) => Object.values(last).some((p) => p.x === e.clientX && p.y === e.clientY)
-const checks = new Set<() => void>() // each control's own, run when anything turns inert
+// What takes away the one box that shows, and the one that waits.
+let showing: (() => void) | null = null
+let waiting: (() => void) | null = null
+const checks = new Set<() => void>() // each control's own, run when anything turns inert and as the phone's list opens or shuts
 if (typeof document !== 'undefined') {
   const note = (e: PointerEvent) => void (last[e.pointerType] = {x: e.clientX, y: e.clientY})
   for (const type of ['pointermove', 'pointerdown'] as const) document.addEventListener(type, note, {capture: true, passive: true})
-  new MutationObserver(() => checks.forEach((check) => check())).observe(document, {attributeFilter: ['inert'], subtree: true})
+  new MutationObserver(() => checks.forEach((check) => check())).observe(document, {attributeFilter: ['inert', 'data-rail-open'], subtree: true})
 }
 
 export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; after?: number} = {}) {
   const [box, setBox] = useState<Box | null>(null)
-  const [byFocus, setByFocus] = useState(false)
+  const keyed = useRef(false) // the keyboard's focus is on the control, whatever brought its box up
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const of = useRef<Element | null>(null) // the control a box shows or waits for
+  // One function for the control's whole life, so `showing` and `waiting` can tell whose box it is.
+  const hide = useCallback(() => {
+    clearTimeout(timer.current)
+    of.current = null
+    if (showing === hide) showing = null
+    if (waiting === hide) waiting = null
+    setBox(null)
+  }, [])
   const show = (el: Element, wait = 0) => {
     clearTimeout(timer.current)
     of.current = el
-    if (wait) timer.current = setTimeout(show, wait, el)
-    else setBox(el.getBoundingClientRect())
-  }
-  const hide = () => {
-    clearTimeout(timer.current)
-    of.current = null
-    setBox(null)
-    setByFocus(false)
+    if (waiting !== hide) waiting?.()
+    waiting = wait ? hide : null
+    if (wait) return void (timer.current = setTimeout(() => (inSight(el) ? show(el) : hide()), wait))
+    if (showing !== hide) showing?.()
+    showing = hide
+    setBox(el.getBoundingClientRect())
   }
   useEffect(() => {
-    const inert = () => of.current?.closest('[inert]') && hide()
-    checks.add(inert)
+    const check = () => of.current && !inSight(of.current) && hide()
+    checks.add(check)
     window.addEventListener('blur', hide)
+    window.addEventListener('resize', hide)
     return () => {
-      clearTimeout(timer.current)
-      checks.delete(inert)
+      hide()
+      checks.delete(check)
       window.removeEventListener('blur', hide)
+      window.removeEventListener('resize', hide)
     }
   }, [])
+  const up = box !== null
   useEffect(() => {
-    if (!box || !byFocus) return
+    if (!up) return
+    let frame = 0
+    const step = () => {
+      const el = of.current
+      if (!el || !inSight(el)) return hide()
+      const on = slides(el) // asked before the reading, so the last one is read with nothing moving
+      const now = el.getBoundingClientRect()
+      setBox((was) => (was && (was.left !== now.left || was.top !== now.top) ? now : was))
+      frame = on ? requestAnimationFrame(step) : 0
+    }
+    const follow = () => void (frame ||= requestAnimationFrame(step))
+    follow()
+    // The list in a new order: at once, before it is drawn, so the box never stands beside the bot that took the place.
+    const list = of.current?.closest('.rail-list'), order = new MutationObserver(() => {
+      cancelAnimationFrame(frame)
+      flushSync(step)
+    })
+    if (list) order.observe(list, {childList: true})
+    window.addEventListener('transitionrun', follow, true)
+    window.addEventListener('scroll', follow, true)
+    return () => {
+      cancelAnimationFrame(frame)
+      order.disconnect()
+      window.removeEventListener('transitionrun', follow, true)
+      window.removeEventListener('scroll', follow, true)
+    }
+  }, [up])
+  useEffect(() => {
+    if (!up) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
+      if (!keyed.current || e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
       e.preventDefault()
       hide()
     }
     document.addEventListener('keydown', onKey, true)
     return () => document.removeEventListener('keydown', onKey, true)
-  }, [box, byFocus])
+  }, [up])
   const on = {
     onPointerEnter: (e: ReactPointerEvent) => {
-      if (e.pointerType === 'touch' || !document.hasFocus() || still(e)) return
+      if (e.pointerType === 'touch' || !document.hasFocus() || still(e) || !inSight(e.currentTarget)) return
       show(e.currentTarget, after)
     },
-    onPointerLeave: hide,
+    // The page moving the control from under a still pointer (Option+Up on the bot it rests on) leaves the keyboard's box.
+    onPointerLeave: (e: ReactPointerEvent) => {
+      if (!keyed.current || !still(e)) hide()
+    },
     onPointerDown: hide,
     ...(focus && {
       onFocus: (e: {currentTarget: Element}) => {
-        if (!e.currentTarget.matches(':focus-visible')) return
-        show(e.currentTarget)
-        setByFocus(true)
+        keyed.current = e.currentTarget.matches(':focus-visible')
+        if (!keyed.current) return
+        // A bot's card waits for the list, which scrolls to the bot right after this event, so it comes once and in place.
+        show(e.currentTarget, after ? 0 : 1)
       },
-      onBlur: hide,
+      onBlur: () => {
+        keyed.current = false
+        hide()
+      },
     }),
   }
   return {box, on, hide}
@@ -135,7 +197,8 @@ export function Keys({keys}: {keys: string[]}) {
   )
 }
 
-// Centred on the tile, as Tooltip is on its control, and kept 8 inside the window top and bottom:
+// Centred on the tile, as Tooltip is on its control, and kept 8 inside the window top and bottom, and at its right,
+// where a window too narrow for its 260 makes it narrower:
 // the wrap's top is the card's middle (translateY(-50%), base.css). `when`: when the line was
 // written (ISO), shown as a short word after the name; `working`: the bot's turn is running, so its
 // line is stale and the card reads Working... in its place; `waiting`: the bot is stopped on a
@@ -152,7 +215,7 @@ export function Preview({box, name, line, looks, when, working, waiting}: {box: 
   if (!box) return null
   const ago = when ? agoWord(when, new Date()) : null
   return createPortal(
-    <div ref={ref} className="preview-wrap" role="presentation" style={{left: box.right + 8, top: mid ?? (box.top + box.bottom) / 2, visibility: mid === null ? 'hidden' : undefined}}>
+    <div ref={ref} className="preview-wrap" role="presentation" style={{left: box.right + 8, maxWidth: window.innerWidth - EDGE - box.right - 8, top: mid ?? (box.top + box.bottom) / 2, visibility: mid === null ? 'hidden' : undefined}}>
       <div className="preview" role="dialog" aria-label={`${name} chat preview`}>
         <div className="preview-body">
           <div className="preview-head">

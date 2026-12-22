@@ -9,6 +9,7 @@
   --ink-90: rgb(17 17 17 / 0.9);
   --ink-66: rgb(17 17 17 / 0.66);
   --ink-64: rgb(17 17 17 / 0.64);
+  --ink-60: rgb(17 17 17 / 0.6);
   /* Muted and faint words: 54% read 3.8-4.0:1 and 40% 2.5-2.6:1 on white, the rail and the cards.
      61% is the least that reads 4.5:1 on each (40% on a picked voice card's 8% wash); the two tiers
      meet there, as 4.5:1 leaves no fainter words (scripts/contrast.test.mjs). WCAG 1.4.3. */
@@ -35,7 +36,7 @@
 /* transcript.css */
 :root[data-theme='light'] .bubble { box-shadow: rgb(17 17 17 / 0.06) 0 0 0 0.5px inset; }
 :root[data-theme='light'] .bubble-assistant { background-color: rgb(17 17 17 / 0.04); background-image: none; }
-:root[data-theme='light'] .bubble-user { --ground: color-mix(in srgb, var(--ink) 10%, var(--bg)); background-color: rgb(17 17 17 / 0.1); background-image: none; }
+:root[data-theme='light'] .bubble-user { --focus: rgb(10 112 232); --ground: color-mix(in srgb, var(--ink) 10%, var(--bg)); background-color: rgb(17 17 17 / 0.1); background-image: none; }
 :root[data-theme='light'] .bubble-text blockquote { border-left-color: rgb(17 17 17 / 0.24); }
 :root[data-theme='light'] .bubble-text hr { border-top-color: rgb(17 17 17 / 0.16); }
 :root[data-theme='light'] .bubble-text :is(th, td) { border-color: rgb(17 17 17 / 0.16); }
@@ -88,3 +89,5 @@
 
 /* Forced colours: the bot colour Black is the system's own pair, whatever the theme here (base.css --black). */
 @media (forced-colors: active) { :root, :root[data-theme='light'] { --black: CanvasText; --on-black: Canvas; } }
+/* And the keyboard's ring in your own messages is the text's colour there, as everywhere (base.css). */
+@media (forced-colors: active) { .bubble-user, :root[data-theme='light'] .bubble-user { --focus: CanvasText; } }

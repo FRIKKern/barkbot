@@ -64,6 +64,6 @@ test('a gate scene (not live) keeps its captured words: a last reply reads repli
 test('the transcript\'s status says statusLine, timed from when the conversation opened', () => {
   const src = readFileSync(path('app', 'src', 'components', 'Transcript.tsx'), 'utf8');
   const status = src.slice(src.indexOf('className="sr-status"'), src.indexOf('</div>', src.indexOf('className="sr-status"')));
-  assert.match(status, /\{statusLine\(bot, \{ask, working, bubbles, live, openedAt: m\.at, turned: m\.turned\}\)\}/);
+  assert.match(status, /\{statusLine\(bot, \{ask, working, bubbles, live, openedAt: m\.at, turned: m\.turned, awaited\}\)\}/);
   assert.match(src, /if \(ask \|\| \(working && !working\.leaving && !working\.ended\)\) m\.turned = true/);
 });
