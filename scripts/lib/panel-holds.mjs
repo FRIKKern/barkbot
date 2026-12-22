@@ -23,7 +23,7 @@ export async function panelHolds({ check, precondition, ev, open, base, until, w
     for (const h of [300, 340, 357, 760]) for (const row of ['Weekly usage', 'Log out']) {
       await live(h); await press('button[aria-label^="Open account menu"]');
       const came = await press('.account-menu [role=menuitem]', row);
-      if (h === 340 && row === 'Log out') await shot('account-menu-note-340-high');
+      if (h === 357 && row !== 'Log out') await shot('account-menu-note-357-high');
       menu[`${h} ${row}`] = { came, ...(await ev(async () => {
         const box = document.querySelector('.account-menu'), note = box?.querySelector('.menu-note'), out = [];
         if (!note) return { note: false, out };
@@ -45,17 +45,18 @@ export async function panelHolds({ check, precondition, ev, open, base, until, w
     await key('Escape', 27);
     check('a bot\'s name of 200 letters, typed in, its end shown: the field stays inside the panel, and the panel cannot be scrolled sideways', name.letters === 200 && name.focus && name.left >= 15 && name.right >= 15 && name.across === 0, name);
 
-    // 3. A bar that is always there. The headless browser hides its own, so one of the same width is drawn by style.
+    // 3. A bar that is always there. The test browser is started without any (chrome-launch.mjs), so a border as wide stands
+    // in for it: it takes the same from the box, and `clientWidth` and 100cqw leave it out in the same way.
     const places = () => ev((s) => {
       const p = document.querySelector('aside.details').getBoundingClientRect(), at = (q) => { const r = document.querySelector(q)?.getBoundingClientRect(); return r && [Math.round((r.left - p.left) * 10) / 10, Math.round((p.right - r.right) * 10) / 10]; }, b = document.querySelector('.details-body');
       return { bar: b.offsetWidth - b.clientWidth, room: b.scrollHeight - b.clientHeight, across: b.scrollWidth - b.clientWidth, face: at('.who-face'), name: at('.who-name'), tabs: at('.tabs'), card: at('.tabpanel .card'), row: at(s), window: at('.voice-picker') };
     }, VOICE);
-    const bars = async (on) => { await page.send('Emulation.setScrollbarsHidden', { hidden: !on }); await ev((on, w) => { document.getElementById('__bar')?.remove(); if (!on) return; const s = document.createElement('style'); s.id = '__bar'; s.textContent = `.details-body { scrollbar-width: auto !important; } .details-body::-webkit-scrollbar { width: ${w}px; } .details-body::-webkit-scrollbar-thumb { background: rgb(128 128 128 / 0.6); border-radius: 6px; }`; document.head.append(s); }, on, BAR); await wait(300); };
+    const bars = async (on) => { await ev((on, w) => { document.getElementById('__bar')?.remove(); if (!on) return; const s = document.createElement('style'); s.id = '__bar'; s.textContent = `.details-body { border-right: ${w}px solid transparent; }`; document.head.append(s); }, on, BAR); await wait(300); };
     await live(600);
     const seen = {};
     try {
-      for (const on of [false, true]) { await bars(on); await press(VOICE); seen[on ? 'with' : 'without'] = await places(); if (on) await shot('voice-with-a-bar-600-high'); await key('Escape', 27); if (on) await shot('panel-with-a-bar-600-high'); }
-    } finally { await bars(false); await page.send('Emulation.setScrollbarsHidden', { hidden: true }); }
+      for (const on of [false, true]) { await bars(on); await press(VOICE); seen[on ? 'with' : 'without'] = await places(); await key('Escape', 27); }
+    } finally { await bars(false); }
     const { bar: none, ...bare } = seen.without, { bar, ...barred } = seen.with;
     precondition(`the panel is longer than the window, first with no bar, then with one ${BAR} wide`, none === 0 && bar === BAR && bare.room > 0, seen);
     check('with a scroll bar always shown the picture, the name, the tabs, the cards and the Voice window stand where they stand without one', JSON.stringify(bare) === JSON.stringify(barred) && bare.across === 0 && bare.window !== null, seen);
