@@ -150,7 +150,7 @@ export const PAIRS = [
   {where: 'a turn\'s running time (.work-time), the Working label\'s dim part (.work-label)', front: 'var(--ink-40)', ground: ['var(--bg)'], min: 4.5, fixed: '--ink-40'},
   {where: 'placeholder of Search apps (.ca-search input), a voice alike line (.voice-system[data-alike])', front: 'var(--ink-40)', ground: ['var(--bg-raised)'], min: 4.5, fixed: '--ink-40'},
   {where: 'a picked voice card\'s alike line', front: 'var(--ink-40)', ground: ['var(--bg-raised)', 'var(--wash-08)'], min: 4.5, fixed: '--ink-40'},
-  {where: 'the drop zone\'s dashed edge (.drop-zone), the panel edge handle (.details-edge)', front: 'var(--ink-40)', ground: ['var(--bg)', 'var(--wash-04)'], min: 3, fixed: '--ink-40'},
+  {where: 'the drop zone\'s dashed edge (.drop-zone)', front: 'var(--ink-40)', ground: ['var(--bg)', 'var(--wash-04)'], min: 3, fixed: '--ink-40'},
   // Secondary words, 64-66% ink.
   {where: 'secondary words on the page: .ask-detail, blockquote, inline code', front: 'var(--ink-66)', ground: ['var(--bg)', 'var(--wash-04)'], min: 4.5},
   {where: 'a tip\'s keys (.tip-key), a card tag (.qcard-tag), an answer letter', front: 'var(--ink-66)', ground: ['var(--bg-raised)', 'var(--wash-04)'], min: 4.5},
@@ -201,7 +201,9 @@ export const PAIRS = [
   {where: 'focus ring (--focus) on a picked voice card, drawn on the card itself', front: 'var(--focus)', ground: ['var(--bg-raised)', 'var(--wash-08)'], min: 3},
   {where: 'focus ring (--focus) in the picture viewer (.viewer-media, near-black in both themes)', front: 'var(--focus)', ground: ['rgb(0 0 0)'], min: 3},
   // What still rings in ink: no control takes it (base.css answers for those), a focused message and Go to bot do.
-  {where: 'focus ring, 66% ink, on a focused message (.turn)', front: 'var(--ink-66)', ground: ['var(--bg)'], min: 3},
+  {where: 'focus ring, 60% ink, on your own focused message (.turn-user), against the message', front: 'var(--ink-60)', ground: ['var(--bg)', '.bubble-user background-color'], min: 3},
+  {where: 'focus ring, 60% ink, on your own focused message, against the page', front: 'var(--ink-60)', ground: ['var(--bg)'], min: 3},
+  {where: 'focus ring (--focus) on the bot\'s focused message', front: 'var(--focus)', ground: ['var(--bg)', '.bubble-assistant background-color'], min: 3},
   {where: 'focus ring, 66% ink, in Go to bot (.switcher-row, .switcher-field)', front: 'var(--ink-66)', ground: ['var(--bg-raised)', 'var(--wash-08)'], min: 3},
 ]
 

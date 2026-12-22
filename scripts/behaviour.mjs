@@ -434,6 +434,8 @@ import { askHeader } from './lib/ask-header.mjs';
 import { askMarks } from './lib/ask-marks.mjs';
 import { askPlan } from './lib/ask-plan.mjs';
 import { ringPlan } from './lib/ring-plan.mjs';
+import { panelEdgeLook } from './lib/panel-edge-look.mjs';
+import { messageLook } from './lib/message-look.mjs';
 import { askDetail } from './lib/ask-detail.mjs';
 import { askDiff } from './lib/ask-diff.mjs';
 import { askAnsweredCard } from './lib/ask-answered-card.mjs';
@@ -1309,6 +1311,10 @@ console.log('Behaviour · what Tab reaches draws one whole blue ring (control: a
 if (want('keyboard-ring')) await retry(() => keyboardRing({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
 if (want('ring-voice')) await retry(() => ringVoice({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
 if (want('ring-surfaces')) await retry(() => ringSurfaces({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
+
+// ── The panel's edge as 1.11.1 draws it, read from the screen (lib/panel-edge-look.mjs) ──
+console.log("Behaviour · the panel's edge is a line at rest and a lighter one under the pointer");
+if (want('panel-edge-look')) await retry(() => panelEdgeLook({ check, precondition, ev, open, base, until, wait, windowFocus, page }));
 
 // ── Connect apps: the search and a category narrow the apps shown (oracle-connect-apps) ──
 console.log('Behaviour · Connect apps search and categories narrow the list (oracle-connect-apps)');
@@ -3005,6 +3011,7 @@ else {
     check('scrolled up first, the same reply leaves the reader where they were (control)', !!up && up.top < 1 && upSeen.length === 8 && upSeen.every((s) => s && s.top < 1) && upSeen.at(-1).gap - up.gap > 200, { up, upSeen });
     await wait(800); stub.rows = [];
   }
+  if (want('message-look')) await retry(() => messageLook({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page }));
   if (want('jump-latest')) await retry(() => jumpLatest({ check, precondition, ev, open, base, until, wait, stub }));
   if (want('jump-latest-new')) await retry(() => jumpLatestNew({ check, precondition, ev, open, base, until, wait, stub, say }));
   if (want('long-transcript')) await retry(() => longTranscript({ check, precondition, ev, open, base, until, wait, stub, page, key }));

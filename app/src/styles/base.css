@@ -9,6 +9,7 @@
   --ink-90: rgb(245 245 245 / 0.9);
   --ink-66: rgb(245 245 245 / 0.66);
   --ink-64: rgb(245 245 245 / 0.64);
+  --ink-60: rgb(245 245 245 / 0.6);
   --ink-54: rgb(245 245 245 / 0.54);
   /* Faint words (a turn's running time, field placeholders, a voice's alike line): the oracle's 40% read
      3.6:1 on the page and 3.3:1 on a picked card; 53% is the least that reads 4.5:1 on each
