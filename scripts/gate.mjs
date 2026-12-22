@@ -187,7 +187,8 @@ for (const captured of states) {
       for (let t = 0; t < 30; t++) { const have = new Set(namedElements(await page.evaluate(collect)).map((c) => c.key)); if ([...want].every((k) => have.has(k))) break; await wait(100); }
       await wait(150);
     }
-      return await page.evaluate(collect);
+      // A list the 1.11.1 look moves is read whole, also where it is scrolled out of the window.
+      return await page.evaluate(collect, state.list ? `[role=${state.list.role}]` : null);
     } finally {
       try { page?.close(); } catch {}
       // Its whole group: SIGTERM, then SIGKILL after 5 s (lib/chrome-launch.mjs).

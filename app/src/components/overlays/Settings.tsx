@@ -237,10 +237,10 @@ function GeneralPage({live, bots}: PageProps) {
         <div className="set-card">
           <div className="set-account">
             <div className="set-who">
-              {/* The owner's photo is theirs (O2): a plain disc at the photo's captured box. Look only. */}
+              {/* The owner's photo is theirs (O2): a plain person at the photo's captured box. Look only. */}
               <button aria-label="Change profile photo" className="set-photo">
                 <span className="set-avatar">
-                  <Art box={photoArt} className="set-photo-art" />
+                  <Art box={photoArt} className="set-photo-art person" />
                 </span>
               </button>
               <div role="status" className="set-id">

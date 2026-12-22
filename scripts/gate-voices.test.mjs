@@ -91,7 +91,7 @@ test('gate only: gate.mjs puts the stub in before it navigates and fires voicesc
   const add = gate.indexOf("'Page.addScriptToEvaluateOnNewDocument', { source: gateVoicesScript }");
   const nav = gate.indexOf("'Page.navigate'");
   const fire = gate.indexOf('page.evaluate(fireVoicesChanged, GATE_VOICES_FLAG)');
-  const measured = gate.indexOf('return await page.evaluate(collect)');
+  const measured = gate.indexOf('return await page.evaluate(collect, ');
   assert.ok(add > 0 && add < nav, 'the init script is added before the page loads');
   assert.ok(fire > nav && fire < measured, 'voiceschanged fires before the page is measured');
   // Nothing under app/ (its source, routes and config: everything a build reads) names the stub.
