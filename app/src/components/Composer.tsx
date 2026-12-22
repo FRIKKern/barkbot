@@ -672,9 +672,9 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, resto
     put: (held, line) => {
       if (!putBack(held, ++sends.current, line)) return false
       // As a kept draft read back does: Enter sends what came back. Only with nothing done on the page since the bot was
-      // opened: the answer can come long after, and a person may be in Find, on a message, or reading by keyboard. Not on
+      // opened: the answer can come long after, and a person may be in Find, on a message, reading by keyboard, or in another window. Not on
       // a phone, where the focus brings the keyboard up.
-      if (!busy.current && document.activeElement === document.body && !window.matchMedia('(pointer: coarse)').matches) toEnd(box.current!)
+      if (!busy.current && document.hasFocus() && document.activeElement === document.body && !window.matchMedia('(pointer: coarse)').matches) toEnd(box.current!)
       return true
     },
     take: (which) => {

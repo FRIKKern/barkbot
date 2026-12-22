@@ -81,6 +81,8 @@ async function write(botId: string, lines: Lines): Promise<boolean> {
   if (!theirs && idsOf(all) !== idsOf(words)) keepId(botId, {...all, text: words.text})
   if (wrote.get(botId) === idsOf(all)) return ok
   if (!(await keepWaiting(botId, all.pictures, all.files, had(botId, all)))) return false
+  // A message of it that waits to be opened is a draft too, though its box holds nothing.
+  if (outbox.cameBack(botId)) markWaiting(botId, true)
   wrote.set(botId, idsOf(all))
   return ok
 }

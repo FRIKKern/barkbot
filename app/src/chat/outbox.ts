@@ -167,15 +167,17 @@ export function drop(o: Out) {
   tell()
 }
 /** The picture viewer closed with `left` in its box. Its messages that were not sent are one for the bot's own box: the one
- *  that stands there untouched, or all that stands there now, once, with each picture it was about; else there is none. */
-export function viewerLeft(botId: string, left: Draft | null, picture: Picture): Mine | null {
+ *  that stands there untouched, or all that stands there now, once, with each picture it was about; else there is none. Its line: what is told of any of them (a
+ *  reason of Barkpark's own stands in the conversation's line, not in that box), doubt first. */
+export function viewerLeft(botId: string, left: Draft | null, picture: Picture, beside: (line: string) => string): Mine | null {
   const all = [...here.values()].filter(({out}) => out.botId === botId && out.apart && out.state === 'box')
   if (!all.length) return null
   let now = all.find((m) => m.out.id === left?.id) ?? null
   if (!now && left?.text) {
     const before = all.length > 1 ? all.flatMap((m) => m.held.pictures) : []
     const held: Held = {id: left.id, text: left.text, pictures: [...before, picture].filter((p, i, ps) => ps.findIndex((x) => x.id === p.id) === i), files: []}
-    now = add({id: held.id, key: held.id, since: 0, botId, text: held.text, items: itemsOf(held), at: next(), page: thisPage(), state: 'box', apart: true, line: left.line}, held, true)
+    const lines = [left.line, ...all.map((m) => m.out.line)].filter((l) => !!l) as string[]
+    now = add({id: held.id, key: held.id, since: 0, botId, text: held.text, items: itemsOf(held), at: next(), page: thisPage(), state: 'box', apart: true, line: beside(lines.find(mayHaveGone) ?? lines[0] ?? '')}, held, true)
   }
   for (const m of all) if (m !== now) drop(m.out)
   return now

@@ -319,7 +319,7 @@ test('the viewer closed over two messages that failed there: both stand once in 
   const a = await page(); await a.start();
   const P = pic('p'), fail = async (text) => { const o = a.enter(ADA, { ...held(text, [P]), id: a.newId() }, 0, true); await tick(); a.box(o, 'not sent', true); return o; };
   await fail('one'); await fail('two');
-  const now = a.viewerLeft(ADA, { ...held('one\ntwo'), id: a.newId(), line: 'not sent' }, P);
+  const now = a.viewerLeft(ADA, { ...held('one\ntwo'), id: a.newId(), line: 'not sent' }, P, LINES.beside);
   assert.equal(what(now.held), 'one\ntwo|p|');
   a.outboxBack(now.out, 'not sent'); await tick();
   assert.equal(what(await a.start()), 'one\ntwo|p|');
@@ -333,10 +333,10 @@ test('the viewer closed over one: untouched it is the same message; emptied, the
   const fail = async () => { const o = a.enter(ADA, { ...held('what is it', [P]), id: a.newId() }, 0, true); await tick(); a.box(o, 'not sent', true); return o; };
   const one = await fail();
   assert.equal(store.all.get(ADA)?.pictures.length, 1, 'the box keeps its own');
-  assert.equal(a.viewerLeft(ADA, { ...held('what is it'), id: one.id }, P).out, one);
+  assert.equal(a.viewerLeft(ADA, { ...held('what is it'), id: one.id }, P, LINES.beside).out, one);
   a.drop(one);
   await fail();
-  assert.equal(a.viewerLeft(ADA, null, P), null);
+  assert.equal(a.viewerLeft(ADA, null, P, LINES.beside), null);
   assert.deepEqual(Object.keys(localStorage).filter((k) => k.startsWith('barkbot.out.')), []);
 });
 
@@ -379,4 +379,31 @@ test('a message that comes back between two openings of its bot is in the later 
   for (let i = 0; i < 4; i++) { store.held.splice(0).forEach((answer) => answer()); await tick(); }
   await gone;
   assert.equal(what(await here), 'came back||');
+});
+
+test('the viewer closed over two that Barkpark refused with a reason of its own: the reason comes with them, and doubt about either wins', async () => {
+  for (const [second, says] of [['Barkpark said no.', 'Barkpark said no.'], [SAFE, LOOK]]) {
+    fresh();
+    const a = await page(); await a.start();
+    const P = pic('p'), fail = async (text, line) => { const o = a.enter(ADA, { ...held(text, [P]), id: a.newId() }, 0, true); await tick(); a.box(o, line, true); };
+    await fail('one', 'Barkpark said no.'); await fail('two', second);
+    // The reason stands in the conversation's line, so the viewer's own box has none.
+    assert.equal(a.viewerLeft(ADA, { ...held('one\ntwo'), id: a.newId() }, P, LINES.beside).out.line, says);
+  }
+});
+
+test('one the browser had no room for goes, while another of its bot has come back: the tile still says Draft', async () => {
+  fresh();
+  const a = await page(); await a.start();
+  const o = await a.send(await a.type(held('came back')));
+  store.fails = true;
+  const full = await a.send(await a.type(held('', [pic('p')])));
+  assert.equal(a.unkept(ADA).some((m) => m.out === full), true);
+  store.fails = false;
+  a.outboxBack(o, 'not sent'); a.draft.returned(ADA);
+  a.took(full.id); a.drop(full); a.draft.again(ADA, LINES); await tick();
+  assert.equal(globalThis.__marks.get(ADA), true);
+  assert.equal(what(await a.start()), 'came back||');
+  await a.type({ ...held(''), id: '' });
+  assert.equal(globalThis.__marks.get(ADA), false, 'and no longer than that');
 });

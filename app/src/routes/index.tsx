@@ -895,8 +895,8 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
   const sendAbout = !chat.host || waiting || leaving ? undefined : (text: string, id: string, called: string, at: {id: string; here: () => boolean}) => send({id: at.id, text, pictures: [about(id, called)], files: []}, at, true)
   // The viewer closed with a message in its box that was not sent: it goes to the bot's own box, with its picture.
   const aboutLeft = (left: ComposerDraft | null, id: string, called: string) => {
-    const now = outbox.viewerLeft(chat.botId, left && asDraft(left), about(id, called))
-    if (now) onReturn(now.out, now.held, left?.line ?? now.out.line ?? '')
+    const now = outbox.viewerLeft(chat.botId, left && asDraft(left), about(id, called), besideOthers)
+    if (now) onReturn(now.out, now.held, now.out.line ?? left?.line ?? '')
   }
   // The overlays (Settings' Bots in the rail, Create new Bot's same-name line) read the bots from the
   // scene, so the open bot carries the name it has now, not the one the page was read with.

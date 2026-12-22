@@ -309,11 +309,11 @@ export async function keepWordsSame(rule) {
     await pick(second);
     letGo(false);
     const marked = await settle((s) => s.drafts.includes(first.name));
-    await pick(first).then(() => settle((s) => s.prompt !== ''));
+    const joined = await pick(first).then(() => settle((s) => /no draft after this/.test(s.prompt ?? '')));
     await clear(); await wait(500);
     await pick(second); await wait(500);
     const unmarked = await state();
-    check('a message that failed while another bot was open, read back and taken out of the box: its tile said Draft, and does no more', awayO && marked.drafts.includes(first.name) && !unmarked.drafts.includes(first.name), { marked: marked.drafts, unmarked: unmarked.drafts });
+    check('a message that failed while another bot was open, read back and taken out of the box: its tile said Draft, and does no more', awayO && marked.drafts.includes(first.name) && /no draft after this/.test(joined.prompt ?? '') && !unmarked.drafts.includes(first.name), { marked: marked.drafts, joined: joined.prompt, unmarked: unmarked.drafts });
   } finally {
     stub.slow.clear(); stub.slowNew = false;
     stub.prefs.delete(`barkbot.bot.${NEW.id}`); if (was.ids) stub.prefs.set('barkbot.bots', was.ids); stub.sessions = was.sessions;
