@@ -42,7 +42,7 @@ export async function workPicture({ check, precondition, ev, open, base, page, c
     await windowFocus(true);
     await stage(false);
     const plain = await send();
-    check('control: a made bot with no look works as the plain square with its eyes, in a 20 px box with the recorded motion', plain?.draws === 'square' && plain.eyes === '2px 4px' && plain.ground === 'rgb(108, 108, 108)' && same(plain), plain);
+    check('control: a made bot with no look works as the plain square with its eyes, in a 20 px box with the recorded motion', plain?.draws === 'square' && plain.eyes === '3px 3px' && plain.ground === 'rgb(108, 108, 108)' && same(plain), plain);
 
     await stage(false);
     await click(...(await middle('.who-face')));

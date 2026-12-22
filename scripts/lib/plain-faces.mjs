@@ -1,11 +1,12 @@
 // Nobody in the app is an empty shape. A bot with no look, drawn as a tilted grey square, has eyes in every place it
 // is drawn: its tile, the name pill, the panel, the preview and the computer card, where they are closed while the
 // computer sleeps. Before, it was a bare square, and the account's picture at the rail's foot an empty disc; now a
-// plain person stands in it. The eyes are whole square stitches, as the Labrador's (mark.ts), read 3:1 or more on the
+// plain person stands in it. The eyes are square and well apart, as the Labrador's (mark.ts): tall and close they
+// were a wall socket's slots once the square stood upright. They read 3:1 or more on the
 // square in both themes, turn with it, go while the panel's pencil is over them, and move no box. A colour keeps them;
 // a chosen shape has none, as before (control). The working line's square is held by work-picture.mjs.
 const SIZES = { tile: 34, panel: 52, card: 20 };
-const STITCH = { tile: 3, pill: 2, panel: 5, card: 2, preview: 2 };
+const EYE = { tile: [4, 4], pill: [3, 3], panel: [6, 6], card: [5, 2], preview: [3, 3] }; // on the card they are closed
 
 export async function plainFaces({ check, precondition, ev, open, base, page, mouse, until, live, stub, tileOf, id, name }) {
   const pref = `barkbot.bot.${id}`, kept = stub.prefs.get(pref);
@@ -32,12 +33,12 @@ export async function plainFaces({ check, precondition, ev, open, base, page, mo
     const face = el.querySelector('span.face'), svg = el.querySelector('svg.face-picture:not(.face-looks)');
     if (face) {
       const b = getComputedStyle(face, '::before'), s = getComputedStyle(face);
-      return [k, b.content === 'none' ? null : { eye: [parseFloat(b.width), parseFloat(b.height)], x: parseFloat(b.left), two: / 0px 0px 0px$/.test(b.boxShadow), ink: b.backgroundColor, ground: s.backgroundColor, seen: Number(b.opacity), box: [face.offsetWidth, face.offsetHeight], angle: Math.round((Math.atan2(new DOMMatrix(s.transform).b, new DOMMatrix(s.transform).a) * 180) / Math.PI) }];
+      return [k, b.content === 'none' ? null : { eye: [parseFloat(b.width), parseFloat(b.height)], apart: Number(/(\d+)px 0px 0px 0px$/.exec(b.boxShadow)?.[1] ?? 0) - parseFloat(b.width), ink: b.backgroundColor, ground: s.backgroundColor, seen: Number(b.opacity), box: [face.offsetWidth, face.offsetHeight], angle: Math.round((Math.atan2(new DOMMatrix(s.transform).b, new DOMMatrix(s.transform).a) * 180) / Math.PI) }];
     }
     const p = svg?.querySelector('path.eyes'), r = svg?.querySelector('rect');
     if (!p) return [k, null];
     const box = p.getBBox(), one = /h(\d+)v(\d+)/.exec(p.getAttribute('d'));
-    return [k, { eye: [Number(one[1]), Number(one[2])], wide: box.width, two: p.getAttribute('d').split('M').length === 3, ink: getComputedStyle(p).fill, ground: getComputedStyle(r).fill, turned: p.getAttribute('transform') === r.getAttribute('transform') }];
+    return [k, { eye: [Number(one[1]), Number(one[2])], apart: Math.round(box.width) - 2 * Number(one[1]), ink: getComputedStyle(p).fill, ground: getComputedStyle(r).fill, turned: p.getAttribute('transform') === r.getAttribute('transform') }];
   })), where);
   const STILL = { tile: ".rail-list .rail-tile[aria-current='page']", pill: '.bot-pill', panel: '.who-face', card: '.computer .thumb' };
   const places = async () => {
@@ -50,14 +51,14 @@ export async function plainFaces({ check, precondition, ev, open, base, page, mo
   };
   const light = (c) => { const [r, g, b] = c.match(/[\d.]+/g).map(Number).map((v) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const ratio = (a, b) => { const [x, y] = [light(a) + 0.05, light(b) + 0.05]; return Math.max(x, y) / Math.min(x, y); };
-  const DRAWN = Object.keys(STITCH);
-  const has = (seen, k) => !!seen[k]?.eye && seen[k].two && ratio(seen[k].ink, seen[k].ground) >= 3 && JSON.stringify(seen[k].eye) === JSON.stringify(k === 'card' ? [2 * STITCH[k], STITCH[k]] : [STITCH[k], 2 * STITCH[k]]);
+  const DRAWN = Object.keys(EYE);
+  const has = (seen, k) => !!seen[k]?.eye && seen[k].apart >= 3 && ratio(seen[k].ink, seen[k].ground) >= 3 && JSON.stringify(seen[k].eye) === JSON.stringify(EYE[k]);
   try {
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] }); // a machine that asks for less motion must not decide this rule
     await show({});
     const dark = await places();
-    check(`${name}, made with no look, has two eyes on its tile, name pill, panel, computer card and preview, in whole stitches of 2 px or more, 3:1 or more on the square`, DRAWN.every((k) => has(dark, k)), dark);
-    check('… closed on the card while the computer sleeps: wide and one stitch tall, where the others are tall (control)', dark.card?.eye?.[0] > dark.card?.eye?.[1] && dark.tile?.eye?.[0] < dark.tile?.eye?.[1], { card: dark.card, tile: dark.tile });
+    check(`${name}, made with no look, has two eyes on its tile, name pill, panel, computer card and preview, square ones of 3 px or more, 3 or more apart, 3:1 or more on the square`, DRAWN.every((k) => has(dark, k)), dark);
+    check('… closed on the card while the computer sleeps: wide lids, where the others are square (control)', dark.card?.eye?.[0] > dark.card?.eye?.[1] && dark.tile?.eye?.[0] === dark.tile?.eye?.[1], { card: dark.card, tile: dark.tile });
     check('… and no box is changed: 34, 52 and 20 wide, 0.88 as tall', Object.entries(SIZES).every(([k, s]) => dark[k]?.box?.[0] === s && Math.abs(dark[k].box[1] - s * 0.88) <= 1), dark);
     check('they turn with the square: tilted at rest, upright under the pointer', dark.tile?.angle === -14 && dark.over?.angle === 0 && dark.over.seen === 1 && dark.pill?.turned === true, { tile: dark.tile, over: dark.over, pill: dark.pill });
     await move(...(await at('.who-face')));

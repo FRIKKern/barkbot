@@ -7,11 +7,10 @@
 /* A bot hidden from the rail but open (Rail.tsx): its tile stays, its face dimmed. Not captured on the oracle. */
 .rail-off > * { opacity: 0.45; }
 .face { display: block; background: var(--face); border-radius: 22%; transform: rotate(-14deg); }
-/* The eyes of a bot with no look (parts.tsx eyed): one box and its shadow, three stitches on. Dark on every colour a
+/* The eyes of a bot with no look (parts.tsx eyed): one box and its shadow, a step on. Dark on every colour a
    bot can have and on the square in both themes: 3:1 or more, also where the asleep card fades to 85%. */
 .eyed { position: relative; }
-.eyed::before { content: ''; position: absolute; left: var(--eye-x); top: var(--eye-y); width: var(--stitch); height: calc(2 * var(--stitch)); background: rgb(8 8 8); box-shadow: calc(3 * var(--stitch)) 0 0 0 rgb(8 8 8); }
-.eyed[data-asleep]::before { width: calc(2 * var(--stitch)); height: var(--stitch); }
+.eyed::before { content: ''; position: absolute; left: var(--eye-x); top: var(--eye-y); width: var(--eye-w); height: var(--eye-h); background: rgb(8 8 8); box-shadow: var(--eye-step) 0 0 0 rgb(8 8 8); }
 .eyes { color: rgb(8 8 8); fill: currentColor; }
 /* The Main Bot's face: BarkBot's own mark (parts.tsx MainFace) on the face's box, no disc behind it. */
 .face-main { flex: none; border-radius: 0; background: none; transform: none; }

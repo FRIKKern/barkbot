@@ -176,20 +176,25 @@ function MainFace({size, colour, asleep, className = ''}: {size: number; colour?
 /** Whose picture to draw: its looks, and whether it is the Main Bot (the Labrador until it has a shape). */
 export type Pictured = Looks & {main?: boolean}
 
-// The eyes of a bot with no look, our own: whole square stitches, as the Labrador's (mark.ts), one wide and two tall,
-// two apart; closed they are two wide and one tall, as MARK_ASLEEP's. A stitch is 2 px at least, so they read at 16.
-// Placed from the square's top left, in whole pixels; drawn by rail.css .eyed, so they turn with it and are no element.
+// The eyes of a bot with no look, our own: square and well apart, as the Labrador's (mark.ts) and as big as its in the
+// rail (4 px) and the panel (6 px), 3 px at least so they read at 16. Tall and close they were a wall socket's slots
+// once the square stands upright. Closed they are a wide lid. In whole pixels; `step`: from one eye to the other.
 const TALL = 0.88 // the square's height of its width
-const stitch = (size: number) => Math.max(2, Math.round(size / 11))
-const eyed = (size: number, tall: number, asleep = false) => {
-  const s = stitch(size)
-  return {'--stitch': `${s}px`, '--eye-x': `${Math.round((size - (asleep ? 5 : 4) * s) / 2)}px`, '--eye-y': `${Math.round(tall / 2 - (asleep ? 0.5 : 1.5) * s)}px`} as CSSProperties
+const EYES_AT = 0.43 // how far down the square they are
+const eyesOf = (size: number, asleep = false) => {
+  const e = Math.max(3, 2 * Math.floor(size / 16))
+  const lid = 2 * Math.round(e / 3)
+  return {w: asleep ? e + lid : e, h: asleep ? lid : e, step: size < 20 ? 2 * e : 3 * e}
 }
-// The same eyes as a path, for a face drawn as an svg: around x, y, with a stitch of s in that drawing's own units.
-const eyesPath = (x: number, y: number, s: number, asleep = false) => {
-  const [w, h] = asleep ? [2 * s, s] : [s, 2 * s]
-  const one = `h${w}v${h}h${-w}z`, left = x - (3 * s + w) / 2, top = y - h / 2
-  return `M${left} ${top}${one}M${left + 3 * s} ${top}${one}`
+// Drawn by rail.css .eyed, from the square's top left: they turn with it and are no element of their own.
+const eyed = (size: number, tall: number, asleep = false) => {
+  const {w, h, step} = eyesOf(size, asleep)
+  return {'--eye-w': `${w}px`, '--eye-h': `${h}px`, '--eye-step': `${step}px`, '--eye-x': `${Math.round((size - step - w) / 2)}px`, '--eye-y': `${Math.round(tall * EYES_AT - h / 2)}px`} as CSSProperties
+}
+// The same eyes as a path, for a face drawn as an svg: around x, y, in that drawing's own units.
+const eyesPath = (x: number, y: number, {w, h, step}: ReturnType<typeof eyesOf>) => {
+  const one = `h${w}v${h}h${-w}z`, left = x - (step + w) / 2, top = y - h / 2
+  return `M${left} ${top}${one}M${left + step} ${top}${one}`
 }
 
 // The bot's face: a plain tilted rounded square with eyes (O2 stand-in for the oracle's mascot), in the bot's
@@ -199,7 +204,7 @@ export function Face({size, shape, colour, main, asleep}: {size: number; asleep?
   const looks = LooksFace({size, shape, colour, className: 'face-looks'})
   if (looks) return looks
   if (main) return <MainFace size={size} colour={colour} asleep={asleep} />
-  return <span className="face eyed" data-asleep={asleep || undefined} style={{width: size, height: size * TALL, ...eyed(size, size * TALL, asleep), ...(fill && {background: fill})}} />
+  return <span className="face eyed" style={{width: size, height: size * TALL, ...eyed(size, size * TALL, asleep), ...(fill && {background: fill})}} />
 }
 
 // The same face drawn inside a size x size picture, as the oracle's pill draws its mascot: an img of
@@ -212,11 +217,11 @@ export function FacePicture({size, shape, colour, main}: {size: number} & Pictur
   if (main) return <MainFace size={size} colour={colour} className="face-picture" />
   const r = (TILT * Math.PI) / 180
   const w = size / (Math.cos(r) + TALL * Math.sin(r)), h = w * TALL, c = size / 2
-  const s = stitch(size), tilt = `rotate(${-TILT} ${c} ${c})`
+  const tilt = `rotate(${-TILT} ${c} ${c})`
   return (
     <svg className="face-picture" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
       <rect x={c - w / 2} y={c - h / 2} width={w} height={h} rx={w * 0.22} ry={h * 0.22} transform={tilt} style={{fill: colourFill(colour) ?? 'var(--face)'}} />
-      <path className="eyes" d={eyesPath(c, c - s / 2, s)} transform={tilt} />
+      <path className="eyes" d={eyesPath(c, c + (EYES_AT - 0.5) * h, eyesOf(size))} transform={tilt} />
     </svg>
   )
 }
