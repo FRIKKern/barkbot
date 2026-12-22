@@ -82,6 +82,7 @@ import { panelToggleKey } from './lib/panel-toggle-key.mjs';
 import { panelFocus } from './lib/panel-focus.mjs';
 import { previewKeys } from './lib/preview-keys.mjs';
 import { focusTips } from './lib/focus-tips.mjs';
+import { hints } from './lib/hints.mjs';
 import { tipEscape } from './lib/tip-escape.mjs';
 import { settingsOpens } from './lib/settings-opens.mjs';
 import { shortcutSheet } from './lib/shortcut-sheet.mjs';
@@ -1250,6 +1251,8 @@ if (want('preview-keys')) await retry(() => previewKeys({ check, precondition, e
 // ── Tooltips show while the keyboard has their control, not only under the pointer (lib/focus-tips.mjs) ──
 console.log('Behaviour · Tab to a rail or composer control shows its tooltip');
 if (want('focus-tips')) await retry(() => focusTips({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
+console.log('Behaviour · a hint waits for a pointer that stays, and the name pill opens up with the panel closed');
+if (want('hints')) await retry(() => hints({ check, precondition, ev, open, base, wait, until, windowFocus, page }));
 if (want('tip-escape')) await retry(() => tipEscape({ check, precondition, ev, open, base, wait, until, key, windowFocus, page }));
 
 // ── Connect apps: the search and a category narrow the apps shown (oracle-connect-apps) ──

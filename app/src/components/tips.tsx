@@ -20,12 +20,28 @@ type Box = {left: number; top: number; right: number; bottom: number; width: num
 // also while the keyboard has it (:focus-visible, so a click that focuses brings nothing extra):
 // a tooltip, and a bot tile's preview as Tab or Up and Down reach the tile. Escape hides a box the
 // focus brought up and is taken (Shell's Escape skips a taken one), so the panel stays open and the
-// focus stays put.
-export function useHover({focus = false}: {focus?: boolean} = {}) {
+// focus stays put. Under the pointer the box waits `after` ms (1.11.1: a tooltip comes about 0.3 s after the
+// pointer lands), and never comes if the pointer has left by then; the keyboard's focus waits for
+// nothing. A bot's preview passes 0: its wait is not recorded.
+const TIP_AFTER = 300
+export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; after?: number} = {}) {
   const [box, setBox] = useState<Box | null>(null)
   const [byFocus, setByFocus] = useState(false)
-  const show = (e: {currentTarget: Element}) => setBox(e.currentTarget.getBoundingClientRect())
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const stop = () => clearTimeout(timer.current)
+  useEffect(() => stop, [])
+  const show = (e: {currentTarget: Element}) => {
+    stop()
+    setBox(e.currentTarget.getBoundingClientRect())
+  }
+  const point = (e: {currentTarget: Element}) => {
+    if (after === 0) return show(e)
+    const el = e.currentTarget
+    stop()
+    timer.current = setTimeout(() => el.isConnected && setBox(el.getBoundingClientRect()), after)
+  }
   const hide = () => {
+    stop()
     setBox(null)
     setByFocus(false)
   }
@@ -40,7 +56,7 @@ export function useHover({focus = false}: {focus?: boolean} = {}) {
     return () => document.removeEventListener('keydown', onKey, true)
   }, [box, byFocus])
   const on = {
-    onMouseEnter: show,
+    onMouseEnter: point,
     onMouseLeave: hide,
     ...(focus && {
       onFocus: (e: {currentTarget: Element}) => {
