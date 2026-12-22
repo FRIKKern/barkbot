@@ -82,14 +82,16 @@ type Props = {
   onLanguage?: (language: string) => void
   /** Language pressed, or its list left: open it, or close it. */
   onList?: () => void
+  /** Its row was scrolled out of sight. */
+  onGone?: () => void
 }
 
-export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, bot, list = false, onPick, onSpeed, onLanguage, onList}: Props) {
+export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, bot, list = false, onPick, onSpeed, onLanguage, onList, onGone}: Props) {
   const [voice, setVoice] = useState(picked)
   const [speed, setSpeed] = useState(startSpeed)
   const grid = useRef<HTMLDivElement>(null)
   // Its foot 4 above the Voice row's button wherever that row is now (after Hide on Suggested too).
-  const root = useRowFoot<HTMLDivElement>('[data-picker=voice-picker]')
+  const root = useRowFoot<HTMLDivElement>('[data-picker=voice-picker]', onGone)
   // The Language list over the window. Opened by a person it takes the focus on its picked row; closed, the
   // focus goes back to Language, unless what closed it was a press on something else in the window.
   const box = useRef<HTMLButtonElement>(null)
