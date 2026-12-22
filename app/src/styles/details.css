@@ -42,7 +42,8 @@
 .tabs-row { position: relative; z-index: 1; }
 .tabs-fade { position: absolute; left: 0; right: 0; top: 40px; height: 12px; background-image: linear-gradient(var(--bg), transparent); pointer-events: none; }
 .tabs { display: flex; gap: 2px; height: 26px; }
-.tab { height: 26px; padding: 0 8px; border-radius: 9999px; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; color: var(--ink-66); }
+/* 1 more under its word: the tabs stand on a half, and the real one's word is drawn on the row above (1.11.1, 1x). */
+.tab { height: 26px; padding: 0 8px 1px; border-radius: 9999px; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; color: var(--ink-66); }
 .tab[aria-selected='true'] { background: var(--wash-04); color: var(--ink); }
 /* Library's count after its name ("Library 7"), and a 6 pt dot at its top right for new items. */
 .tab[data-count]::after { content: '\00a0' attr(data-count); }
@@ -58,8 +59,8 @@
 a.row { color: inherit; text-decoration: none; }
 .row-icon { color: var(--ink-66); display: grid; }
 .row-label { flex: 1; }
-/* 1.11.1 has these words 1 above the middle of their row, as Bot's computer over Asleep. */
-.row:not(.turn) > .row-label, .computer-name { position: relative; top: -1px; }
+/* 1.11.1 has these words 1 above the middle of their row, as Bot's computer over Asleep, and Voice. */
+.row:not(.turn) > .row-label, .computer-name, .details-body .pick-label, .details-body .pick-line { position: relative; top: -1px; }
 /* A narrow panel (208 at 720, 278 at 790, when pressed open there; 1.2.3's oracle-main-720, -790) shrinks the label boxes and never wraps
    their words: Create a routine 99.8 in 99, Bot's computer 94.7 in 81, Language 60.7 in 57.9. What
    happens to the overhang is not visible in a capture; ours clips it. */
@@ -165,7 +166,8 @@ a.library-item { text-decoration: none; }
 /* Suggested's Hide shows while the pointer is anywhere over the window (N3; button 979.5,236,38.5,24), and while the
    keyboard is in its card. Hidden by opacity, as a message's actions are: by visibility Tab could not reach it. */
 .section-title { position: relative; }
-.section-hide { position: absolute; right: 6px; top: -3px; height: 24px; padding: 0 6px; border-radius: 6px; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-66); opacity: 0; pointer-events: none; }
+/* 1 more over the word: at 1x it was drawn a row above the real one's. */
+.section-hide { position: absolute; right: 6px; top: -3px; height: 24px; padding: 1px 6px 0; border-radius: 6px; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-66); opacity: 0; pointer-events: none; }
 :root:hover .section-hide, .section:has(:focus-visible) .section-hide { opacity: 1; pointer-events: auto; }
 /* A touch screen has no pointer to rest over the window, so there it always shows, as a waiting picture's remove does. */
 @media (hover: none) { .section-hide { opacity: 1; pointer-events: auto; } }
