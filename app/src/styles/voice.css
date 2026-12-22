@@ -15,8 +15,8 @@
 .voice-dialog { padding: 6px 6px 0; border-radius: 16px; background: var(--bg-raised); box-shadow: var(--window-edge); font-size: 14px; font-weight: 425; line-height: 20px; letter-spacing: 0.14px; }
 
 /* Speed: 40 high (div 265), its row 4 down; label 14 in, the slider 12 after it and 12 before the value,
-   which ends 22 in from the right. The line under it, edge to edge, is 54 under the window's top. */
-.speed { height: 49px; margin: 0 -6px; padding: 4px 22px 8px 14px; border-bottom: 1px solid var(--wash-10); display: flex; align-items: center; gap: 12px; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
+   which ends 21.5 in from the right. The line under it, edge to edge, is 54 under the window's top. */
+.speed { height: 49px; margin: 0 -6px; padding: 4px 21.5px 8px 14px; border-bottom: 1px solid var(--wash-10); display: flex; align-items: center; gap: 12px; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
 .speed-label { flex: none; }
 /* The value: 40 wide, its characters set right (span 274) and each in a box of its own (1.0x: 275..282). */
 .speed-value { width: 40px; flex: none; display: flex; justify-content: flex-end; font-variant-numeric: tabular-nums; } /* "1" and "0" are both 8.5 wide */
@@ -34,7 +34,7 @@
 .slider-stop[data-past] { background: color-mix(in srgb, var(--bg-raised) 40%, transparent); }
 .slider-thumb { position: absolute; top: 0; width: 20px; height: 20px; border: 2px solid transparent; border-radius: 9999px; background: rgb(245 245 245) padding-box; } /* white on the fill in Light too */
 /* The input lies over the disc and takes the keys; its own fill (the capture's) is clipped to text it has none of, so it never shows. */
-.slider-thumb input { appearance: none; display: block; width: 16px; height: 16px; margin: 0; background: rgb(59 59 59); background-clip: text; border-radius: 9999px; color: rgb(255 255 255); cursor: pointer; }
+.slider-thumb input { appearance: none; display: block; width: 16px; height: 16px; margin: 0; background: rgb(59 59 59); background-clip: text; color: rgb(255 255 255); cursor: pointer; }
 .slider-thumb input::-webkit-slider-thumb { appearance: none; width: 0; height: 0; }
 .slider-thumb input::-moz-range-thumb { width: 0; height: 0; border: 0; }
 
