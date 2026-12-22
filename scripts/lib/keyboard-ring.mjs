@@ -170,6 +170,7 @@ async function drive({ check, precondition, ev, open, base, click, wait, until, 
   // grid's top; Tab goes on through the Play buttons, Shift+Tab back to the Speed slider over the grid.
   const openVoice = async () => {
     await scene();
+    await ev((s) => document.querySelector(s)?.scrollIntoView({ block: 'nearest' }), VOICE); // in a short window the row starts under its foot
     await click(...(await centre(VOICE)));
     await until(() => ev(() => !!document.activeElement?.matches('.voice-card')), 5000, 'Voice with its picked card focused').catch(() => {});
     await press('Home', 36); await settled();
