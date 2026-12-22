@@ -1,0 +1,125 @@
+// A bot's one-line description: the rule (components/oneLine.ts), and the server's side of it (chat/describe.ts,
+// server/bots.ts), run against a stand-in Barkpark that keeps records and sets one field at a time as Barkpark does.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import './lib/chat-server-fixture.mjs';
+
+const { countOf, LINE_MAX, lineOf } = await import('../app/src/components/oneLine.ts');
+const { LINE_NOT_KEPT, LINE_REFUSED, lineRefused, lineWords } = await import('../app/src/chat/describe-again.ts');
+const { describeBot } = await import('../app/src/chat/describe.ts');
+const { loadChat, renameBot, sendMessage, startChat } = await import('../app/src/chat/api.ts');
+const { trusted } = await import('../app/src/server/bots.ts');
+
+const BOT = '00000000-0000-4000-8000-000000000011', OTHER = '00000000-0000-4000-8000-000000000012', SESSION = '00000000-0000-4000-8000-000000000013';
+const HOST = { id: 'test-host', name: 'Test Host', enrolled: true, revoked: false, online: true };
+const at = '2026-12-22T10:00:00Z', key = (id) => `barkbot.bot.${id}`;
+const FAMILY = '👨‍👩‍👧‍👦';
+const record = (over = {}) => ({ name: 'Ada', host_id: HOST.id, session_id: null, created_at: at, ...over });
+const session = { id: SESSION, execution_host_id: HOST.id, execution_target: 'registered_host', inserted_at: at, created_by: 'api_token:fixture' };
+
+/** Every request but a preference's own, and every write to one, with the records as they then are. */
+function barkpark(t, records) {
+  const prefs = new Map([['barkbot.bots', { ids: Object.keys(records) }], ...Object.entries(records).map(([id, r]) => [key(id), r])]);
+  const writes = [], sent = [];
+  const it = { prefs, writes, sent, onPatch: null };
+  t.mock.method(globalThis, 'fetch', async (url, init = {}) => {
+    const { pathname } = new URL(url), method = init.method ?? 'GET', body = init.body ? JSON.parse(init.body) : null;
+    const pref = /\/v1\/prefs\/[^/]+\/(.+)$/.exec(pathname)?.[1];
+    if (pref) {
+      if (method === 'PATCH') {
+        writes.push({ pref, ...body });
+        const answer = it.onPatch?.(body);
+        if (answer) return answer;
+        prefs.set(pref, { ...prefs.get(pref), [body.field]: body.item });
+      }
+      return Response.json({ key: pref, dataset: 'production', value: structuredClone(prefs.get(pref) ?? null) });
+    }
+    sent.push({ method, url: String(url), body: init.body ?? '' });
+    if (pathname.endsWith('/chat-hosts')) return Response.json({ hosts: [HOST] });
+    if (pathname === '/v1/auth/token') return Response.json({ id: 'fixture' });
+    if (pathname.endsWith('/messages')) return Response.json({ accepted: true }, { status: 202 });
+    if (pathname === '/v1/chat/sessions') return method === 'POST' ? Response.json(session, { status: 201 }) : Response.json({ sessions: [session] });
+    return Response.json({ ...session, bot_folder: null, archived_at: null, messages: [], ...(method === 'PATCH' && { model_choice: body.model_choice }) });
+  });
+  return it;
+}
+const shown = async (id = BOT) => (await loadChat({ data: id })).bots.find((b) => b.id === id);
+
+test('the rule: one trimmed line of at most 160 characters as a person counts them; empty is none; nothing is cut', () => {
+  assert.equal(lineOf('  Keeps the notes  '), 'Keeps the notes');
+  for (const none of ['', '   ', '\n', '\u200B', '\u3164']) assert.equal(lineOf(none), '', JSON.stringify(none));
+  assert.equal(countOf(FAMILY), 1);
+  for (const one of ['a', 'é', 'e\u0301', '🙂', FAMILY, '🇳🇴', '👍🏽']) {
+    assert.equal(lineOf(one.repeat(LINE_MAX)), one.repeat(LINE_MAX), `${LINE_MAX} of ${one}`);
+    assert.equal(lineOf(one.repeat(LINE_MAX + 1)), null, `${LINE_MAX + 1} of ${one}`);
+  }
+  for (const bad of ['two\nlines', 'two\r\nlines', 'a\tb', 'a\u0000b', 'a\u0085b', 'a\u2028b', 'a\u2029b', 'a\u202Eb', 'a\u2066b', 'half \uD83D', '\uDE42 half', 'e' + '\u0301'.repeat(5000), 7, null, undefined, {}, ['a']]) assert.equal(lineOf(bad), null, JSON.stringify(bad)?.slice(0, 40));
+});
+
+test('the server refuses such a line before anything is read or written, whatever the page did', async (t) => {
+  const b = barkpark(t, { [BOT]: record() });
+  for (const description of ['x'.repeat(161), 'two\nlines', 'a\u0007b', null, undefined, 7]) await assert.rejects(async () => describeBot({ data: { id: BOT, description } }), { message: LINE_REFUSED });
+  assert.deepEqual([b.writes, b.sent], [[], []]);
+});
+
+test('a line is saved trimmed, shows after a reload, and an empty one takes it away', async (t) => {
+  const b = barkpark(t, { [BOT]: record() });
+  assert.equal((await shown()).description, undefined);
+  assert.deepEqual(await describeBot({ data: { id: BOT, description: `  Notes ${FAMILY} ` } }), { description: `Notes ${FAMILY}` });
+  assert.equal((await shown()).description, `Notes ${FAMILY}`);
+  await describeBot({ data: { id: BOT, description: '  ' } });
+  assert.equal((await shown()).description, undefined);
+  assert.deepEqual(b.writes.map((w) => [w.pref, w.op, w.field, w.item]), [[key(BOT), 'set', 'description', `Notes ${FAMILY}`], [key(BOT), 'set', 'description', '']]);
+});
+
+test('only the caller\'s own bot: another computer\'s, another\'s conversation or no bot is not written', async (t) => {
+  const foreign = barkpark(t, { [BOT]: record({ host_id: 'another-host' }), [OTHER]: record({ session_id: '00000000-0000-4000-8000-000000000099' }) });
+  for (const id of [BOT, OTHER, '00000000-0000-4000-8000-000000000098', 'not-an-id', '../barkbot.bots']) await assert.rejects(async () => describeBot({ data: { id, description: 'mine now' } }), { message: LINE_NOT_KEPT }, id);
+  assert.deepEqual(foreign.writes, []);
+});
+
+test('an old record without the line, and one whose line is no such line, both read as none, and the bot still shows', async (t) => {
+  assert.equal(trusted(BOT, record(), [HOST]).description, undefined);
+  for (const description of ['x'.repeat(161), 'two\nlines', '', 7, null, { a: 1 }, ['a']]) {
+    const bot = trusted(BOT, record({ description }), [HOST]);
+    assert.deepEqual([bot?.name, bot?.description], ['Ada', undefined], JSON.stringify(description)?.slice(0, 30));
+  }
+  barkpark(t, { [BOT]: record(), [OTHER]: record({ name: 'Bea', description: 'two\nlines' }) });
+  const { bots } = await loadChat({ data: BOT });
+  assert.deepEqual(bots.map((b) => [b.name, 'description' in b]), [['Ada', false], ['Bea', false]]);
+});
+
+test('a line, a name and a conversation saved at the same moment all stay', async (t) => {
+  const b = barkpark(t, { [BOT]: record({ shape: 'star' }) });
+  await Promise.all([
+    describeBot({ data: { id: BOT, description: 'Keeps the notes' } }),
+    renameBot({ data: { id: BOT, name: 'Ada Two' } }),
+    startChat({ data: { botId: BOT, hostId: HOST.id } }),
+  ]);
+  assert.deepEqual(b.prefs.get(key(BOT)), record({ shape: 'star', name: 'Ada Two', description: 'Keeps the notes', session_id: SESSION }));
+  // Each wrote its own field and no other.
+  assert.deepEqual(b.writes.map((w) => `${w.op} ${w.field}`).sort(), ['set description', 'set name', 'set session_id']);
+});
+
+test('the line never reaches the bot: no request for a conversation or a message holds it', async (t) => {
+  const b = barkpark(t, { [BOT]: record({ description: 'SECRET-LINE' }) });
+  await startChat({ data: { botId: BOT, hostId: HOST.id } });
+  assert.equal((await sendMessage({ data: { id: SESSION, content: 'Hello there', key: 'k' } })).accepted, true);
+  await describeBot({ data: { id: BOT, description: 'SECRET-LINE two' } });
+  const posts = b.sent.filter((r) => r.method !== 'GET');
+  assert.ok(posts.some((r) => r.url.endsWith('/sessions')) && posts.some((r) => r.url.endsWith('/messages') && r.body.includes('Hello there')), 'control: both were sent');
+  assert.deepEqual(b.sent.filter((r) => /SECRET|description/.test(decodeURIComponent(r.url) + r.body)), []);
+});
+
+test('a failed save says so, and only a refusal before the write is said as sure', async (t) => {
+  const b = barkpark(t, { [BOT]: record({ description: 'Old' }) });
+  b.onPatch = () => Response.json({ error: { code: 'internal', message: 'internal' } }, { status: 500 });
+  await assert.rejects(async () => describeBot({ data: { id: BOT, description: 'New' } }));
+  assert.equal((await shown()).description, 'Old');
+  const note = { name: 'New', why: 'internal', tries: 1, trying: false };
+  assert.equal(lineWords(note), 'The description may not have been saved, so a reload may show the old one: internal');
+  assert.equal(lineWords({ ...note, tries: 2 }), 'The description may still not be saved after 2 tries, so a reload may show the old one: internal');
+  assert.equal(lineWords({ ...note, why: LINE_NOT_KEPT }), `The description was not saved, so a reload will show the old one: ${LINE_NOT_KEPT}`);
+  assert.equal(lineRefused('x'.repeat(172)), 'it has 172 characters, and the most is 160');
+  assert.equal(lineRefused('fine'), null);
+});
