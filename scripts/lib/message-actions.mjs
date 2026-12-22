@@ -96,8 +96,11 @@ export async function messageActions({ check, precondition, ev, open, base, unti
   };
   const BOT = [/^Add reaction$/, /^Reply to /, /^More message actions$/], MINE = BOT.slice(1);
 
+  // The fade is what is drawn with motion on; the hosted Macs ask for less (panel-curve.mjs), so it is asked for here.
+  const motion = (value) => page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
   conversation(stub, session);
   try {
+    await motion('no-preference');
     await size(1042);
     await open(`${base}/`);
     await windowFocus(true);
@@ -263,6 +266,7 @@ export async function messageActions({ check, precondition, ev, open, base, unti
     const touch1 = await seen();
     check('on touch, a tap on the message shows its actions', touch0.length === 0 && touch1.length === 2, { touch0, touch1 });
   } finally {
+    await motion('').catch(() => {});
     await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
     await page.send('Emulation.clearDeviceMetricsOverride');
     // Nothing left for the next rule: no words, focus or selection, and the pointer on nothing.
