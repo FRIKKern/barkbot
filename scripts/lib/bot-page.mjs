@@ -1,0 +1,156 @@
+// The gear at the panel's top left opens the bot's own page over the conversation and the panel (Grok 1.11.1,
+// seen 22 December 2026 in pictures at 1042 x 760; components/BotPage.tsx, styles/bot-page.css), and X or
+// Escape closes it. On the oracle scene, with real pointer and key events: the gear (place, 31 to 44 under the
+// pointer), the page's places against the picture, X, Escape and the focus, the tabs, the lines that say what is
+// not here yet, Connect apps, the keys that wait, the gear beside the Library's Search, and 390 px. That scroll
+// place and draft come back is bot-page-live.mjs's (the live page).
+// Controls: before the press there is no page; the pointer off the gear leaves it 31; Escape with the page
+// closed still closes the panel.
+const GEAR = 'aside.details button[aria-label="Bot settings"]';
+const PAGE = '.bot-page';
+
+const at = (ev, sel) => ev((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height] : null; }, sel);
+const mid = (b) => [b[0] + b[2] / 2, b[1] + b[3] / 2];
+const near = (a, b, tol) => !!a && b.every((v, i) => v === null || Math.abs(a[i] - v) <= tol);
+
+export async function botPage({ check, precondition, ev, open, base, until, wait, click, key, page }) {
+  const look = () => ev((g, p) => {
+    const f = document.activeElement;
+    return {
+      page: !!document.querySelector(p),
+      gear: document.querySelector(g) === f,
+      onPage: document.querySelector(p) === f,
+      focus: f && f !== document.body ? `${f.tagName.toLowerCase()} ${f.getAttribute('aria-label') ?? f.textContent.trim().slice(0, 30)}` : null,
+      convo: document.querySelector('main.convo')?.inert ?? null,
+      details: document.querySelector('aside.details')?.inert ?? null,
+      panel: document.querySelector('.app')?.dataset.panel ?? null,
+      dialog: document.querySelector('[role=dialog]:not(.preview)')?.getAttribute('aria-label') ?? null,
+      tab: document.querySelector(`${p} [role=tab][aria-selected=true]`)?.textContent.trim() ?? null,
+      said: document.querySelector(`${p} [role=tabpanel]`)?.innerText.trim() ?? null,
+      note: document.querySelector(`${p} .bot-page-note`)?.textContent ?? null,
+      share: document.querySelector(`${p} .bot-page-acts [role=status]`)?.textContent ?? null,
+      rail: document.querySelector('aside.rail')?.inert ?? false,
+    };
+  }, GEAR, PAGE);
+  const press = async (sel) => { const b = await at(ev, sel); if (b) await click(...mid(b)); return !!b; };
+  const settle = async (want) => { await until(async () => want(await look()), 3000, 'the page').catch(() => {}); await wait(80); return look(); };
+  const openPage = async () => { await press(GEAR); return settle((l) => l.page); };
+  const combo = async (k, code, vk, modifiers) => {
+    await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk, modifiers });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk, modifiers });
+    await wait(100);
+  };
+  const size = (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: false });
+
+  try {
+    await size(1042, 760); // the picture's own size
+    await open(`${base}/gate/oracle-turn-1040`);
+    await until(async () => near(await at(ev, 'aside.details'), [722, 0, 320, 760], 0.5), 15000, 'the oracle scene').catch(() => {});
+    const start = await look();
+    precondition('the oracle scene is up at 1042 with the panel open and no page', !start.page && start.panel === 'open' && start.details === false, start);
+
+    // The gear: its place, and what the pointer does to it. A drawn colour: its fill with the wash over it.
+    const fill = () => ev((g) => { const e = document.querySelector(g); if (!e) return null; const s = getComputedStyle(e); const n = (c) => (c.match(/[\d.]+/g) ?? []).map(Number); const wash = /rgba?\([^)]*\)|color\([^)]*\)/.exec(s.backgroundImage)?.[0]; const w = wash ? n(wash) : null; const base = n(s.backgroundColor)[0]; return w ? Math.round(245 * (w[3] ?? 1) + base * (1 - (w[3] ?? 1))) : base; }, GEAR);
+    const gear = await at(ev, GEAR);
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 400, y: 740 });
+    await wait(80);
+    const rest = await fill();
+    if (gear) await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: mid(gear)[0], y: mid(gear)[1] });
+    await wait(80);
+    const lit = await fill();
+    check('the panel has a gear at its top left, 36 round at 734,12, that reads 31 and lights up to 43-44 under the pointer (control: 31 with the pointer elsewhere)', near(gear, [734, 12, 36, 36], 0.5) && rest === 31 && lit >= 43 && lit <= 45, { gear, rest, lit });
+
+    const opened = await openPage();
+    check("a press on the gear opens the bot's page, focused; the conversation and the panel under it are inert, the rail is not (control: no page before the press)", !start.page && opened.page && opened.onPage && opened.convo === true && opened.details === true && !opened.rail, { start, opened });
+
+    // Places, against the picture (about +-1 px). Words by their left edge and middle: the font is a stand-in (F6).
+    const places = await ev((p) => {
+      const box = (s) => { const r = document.querySelector(`${p} ${s}`)?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10) : null; };
+      const words = (s) => { const e = document.querySelector(`${p} ${s}`); if (!e) return null; const g = document.createRange(); g.selectNodeContents(e); const r = g.getBoundingClientRect(); return [r.x, r.y + r.height / 2, r.right].map((v) => Math.round(v * 10) / 10); };
+      return { band: box('.bot-page-band'), share: box('.bot-page-share'), close: box('.bot-page-close'), general: box('[role=tab]'), card: box('.bot-page-card'), plug: box('.bot-page-plug'), face: box('.bot-page-face'),
+        name: words('.bot-page-name'), about: words('.bot-page-about'), priv: words('.bot-page-private'), head: words('h2'), apps: words('.bot-page-apps') };
+    }, PAGE);
+    const want = { band: [88, 0, 954, 124], share: [913, 12, 73, 36], close: [994, 12, 36, 36], general: [141, 258, 64, 26], card: [137, 338, 856, 46], plug: [150, 349, 24, 24], face: [146, 92, 68, 62], name: [149, 176], about: [149, 207], priv: [149, 232], head: [149, 318.5], apps: [null, 318.5, 979] };
+    const off = Object.keys(want).filter((k) => !near(places[k], want[k], 1.5));
+    check('the page stands where the picture has it, within 1.5: band, picture, name, description, Private to you, tabs, connectors and its card, Share and X', off.length === 0, { off, places, want });
+
+    await press(`${PAGE} button[aria-label="Close"]`);
+    const shut = await settle((l) => !l.page);
+    check('X closes the page: the conversation and the panel are back, open, and the focus is on the gear', !shut.page && shut.convo === false && shut.details === false && shut.panel === 'open' && shut.gear, shut);
+
+    await openPage();
+    await key('Escape');
+    const escaped = await settle((l) => !l.page);
+    check('Escape closes the page only: the panel stays open and the focus is on the gear', !escaped.page && escaped.panel === 'open' && escaped.gear, escaped);
+    await key('Enter');
+    const entered = await settle((l) => l.page);
+    check('Enter on the gear opens it too', entered.page && entered.onPage, entered);
+
+    // Tab goes to the page's own first control, and what is under the page takes no keys.
+    await key('Tab');
+    const tabbed = await look();
+    await combo('\\', 'Backslash', 220, 4);
+    const kept = await look();
+    check('Tab from the page reaches Share, and Command+\\ leaves the panel under the page open', tabbed.focus === 'button Share' && kept.page && kept.panel === 'open', { tabbed, kept });
+
+    // The two tabs, by key, and the lines that say what is not here yet.
+    await press(`${PAGE} [role=tab]`);
+    await key('ArrowRight');
+    const knowledge = await look();
+    await key('ArrowLeft');
+    const general = await look();
+    check('Right shows Knowledge, which says it is not in BarkBot yet, and Left shows General again', knowledge.tab === 'Knowledge' && /not in BarkBot yet/.test(knowledge.said ?? '') && knowledge.focus === 'button Knowledge' && general.tab === 'General' && /Your own connectors are also used by this Bot/.test(general.said ?? ''), { knowledge, general });
+    await press(`${PAGE} .bot-page-about`);
+    const noted = await settle((l) => !!l.note);
+    check('a press on Add a one-line description says a description is not in BarkBot yet (control: the line was empty)', general.note === '' && noted.note === 'A description is not in BarkBot yet', { before: general.note, after: noted.note });
+
+    // Connect apps opens the one we have; its Escape is its own, and the page stays.
+    await press(`${PAGE} .bot-page-apps`);
+    const apps = await settle((l) => l.dialog === 'Connect apps');
+    await key('Escape');
+    const appsShut = await settle((l) => !l.dialog);
+    check('Connect apps on the page opens Connect apps; Escape closes that one only, the focus back on the button', apps.dialog === 'Connect apps' && !appsShut.dialog && appsShut.page && appsShut.focus === 'button Connect apps', { apps, appsShut });
+
+    await press(`${PAGE} button[aria-label="Share"]`);
+    const shared = await settle((l) => !!l.share);
+    check("Share on the page does what the conversation's Share does, and says so on the page", !!shared.share && shared.page, shared);
+
+    // The open bot's own tile closes the page.
+    await press('.rail-tile[aria-current="page"]');
+    const home = await settle((l) => !l.page);
+    check("a press on the open bot's own tile closes the page", !home.page && home.convo === false, home);
+
+    // On the Library tab the gear keeps its place, and Search and the open field stand clear of it.
+    await ev(() => [...document.querySelectorAll('aside.details [role=tab]')].find((t) => t.textContent.trim() === 'Library')?.click());
+    await until(async () => !!(await at(ev, 'aside.details .lib-search')), 3000, "Library's Search").catch(() => {});
+    const search = await at(ev, 'aside.details .lib-search');
+    const gearThere = await at(ev, GEAR);
+    await press('aside.details .lib-search');
+    const field = await at(ev, 'aside.details .lib-search-field');
+    check("on the Library tab the gear is in the same place, Search 8 right of it, and Search's open field starts clear of the gear", near(gearThere, gear ?? [NaN], 0.5) && near(search, [778, 12, 36, 36], 0.5) && !!field && field[0] >= 778, { gearThere, search, field });
+    await key('Escape');
+
+    // 390 px: from the panel's sheet, over everything, and nothing wider than the window.
+    await size(390, 800);
+    await open(`${base}/gate/oracle-turn-1040`);
+    await until(async () => (await ev(() => document.querySelector('.bot-pill')?.getAttribute('aria-expanded'))) === 'false', 5000, 'the phone').catch(() => {});
+    await press('button[aria-label="View conversation details"]');
+    await until(async () => (await at(ev, 'aside.details'))?.[2] === 390, 3000, 'the sheet').catch(() => {});
+    await wait(350);
+    const phone = await openPage();
+    const wide = await ev((p) => { const e = document.querySelector(p); if (!e) return null; const r = e.getBoundingClientRect(); const s = e.querySelector('.bot-page-scroll'); return { box: [r.x, r.y, r.width, r.height], over: s.scrollWidth - s.clientWidth, out: [...e.querySelectorAll('button, h1, h2, p')].filter((x) => { const b = x.getBoundingClientRect(); return b.width > 1 && (b.left < 0 || b.right > innerWidth); }).map((x) => x.textContent.trim()) }; }, PAGE);
+    check('at 390 the page covers the window, nothing on it is cut or runs past the side', phone.page && near(wide?.box, [0, 0, 390, 800], 0.5) && wide.over === 0 && wide.out.length === 0, wide);
+    await press(`${PAGE} button[aria-label="Close"]`);
+    const phoneShut = await settle((l) => !l.page);
+    check('at 390 X brings back the panel sheet it was opened from, the focus on the gear', !phoneShut.page && phoneShut.details === false && phoneShut.gear, phoneShut);
+
+    // Control: with the page closed, Escape closes the panel as before, and a letter reaches Prompt.
+    await size(1042, 760);
+    await open(`${base}/gate/oracle-turn-1040`);
+    await key('Escape');
+    const panelShut = await settle((l) => l.panel === 'closed');
+    check('control: with no page open Escape closes the panel, as before', panelShut.panel === 'closed', panelShut);
+  } finally {
+    await page.send('Emulation.clearDeviceMetricsOverride');
+  }
+}
