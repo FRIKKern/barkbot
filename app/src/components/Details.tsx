@@ -6,7 +6,7 @@
 // Grok 1.11.1 (decision 0014): Voice chat is one row, Voice, a button reading the voice's name that opens
 // the Voice window: speed, voices and language in one place.
 import {createPortal} from 'react-dom'
-import {useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject} from 'react'
+import {useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject, type CSSProperties} from 'react'
 import type {Scene} from './Shell'
 import type {Bubble} from '../chat/useConversation'
 import type {StoredWord} from '../chat/stored-known'
@@ -18,7 +18,7 @@ import {zip} from '../chat/zip'
 import {fileCount, gatherLibraryFiles, libraryDownloadMessage} from '../chat/library-download'
 import {linksIn} from '../chat/links'
 import {dayWord} from '../chat/when'
-import {matchWords} from './overlays/data'
+import {colourFill, matchWords} from './overlays/data'
 import {OpenViewer} from './Viewer'
 import {onReveal, reveal} from './reveal'
 import {Icon} from './Composer'
@@ -45,6 +45,7 @@ const NONE: Bubble[] = []
 export function Details({scene, name, between, onRename, onClose, covered, onGear, gearRef, resize, bubbles = NONE, stored, tools, working, picture, suggestedHidden, onHide}: {scene: Scene; resize?: {width: number; set: (w: number) => void; drag: (on: boolean) => void}; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; covered?: boolean; onGear?: () => void; gearRef?: RefObject<HTMLButtonElement | null>; bubbles?: Bubble[]; stored?: StoredWord; tools?: ToolUse[]; working?: boolean; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
   const active = scene.active ?? ''
   const openBot = scene.bots.find((b) => b.id === active)
+  const tint = colourFill(openBot?.colour)
   const view = useContext(OpenViewer)
   const [tab, setTab] = useState(scene.tab ?? 'activity')
   const library = tab === 'library'
@@ -168,6 +169,13 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   // Home and End to the first and last; only the selected tab is a Tab stop.
   const ids = useId()
   const tabs = useRef<HTMLDivElement>(null)
+  // A tab opens at its top, not where the other one was scrolled to: right under the tabs, which stay where they were
+  // pressed. What the oracle does here was not recorded.
+  const body = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const b = body.current
+    if (b) b.scrollTop = Math.min(b.scrollTop, (b.firstElementChild as HTMLElement).offsetHeight)
+  }, [library])
   const [routineNoted, setRoutineNoted] = useState(false)
   const tabKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const order = ['activity', 'library'] as const
@@ -258,14 +266,14 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
           <Icon d="M2.7 2.7l10.6 10.6M13.3 2.7L2.7 13.3" />
         </button>
       </header>
-      <div className={library ? 'details-body lib' : 'details-body'} data-waits={waits ? '' : undefined}>
+      <div ref={body} className={library ? 'details-body lib' : 'details-body'} data-waits={waits ? '' : undefined}>
         <div className="who">
           <button className="who-face" aria-label="Edit Bot avatar" data-editing={scene.overlay === 'edit-avatar' || undefined} {...avatar.on}>
             <Face size={52} shape={openBot?.shape} colour={openBot?.colour} main={openBot?.main} />
             {/* The pencil's 14 pt box sits at the face's centre in every capture; it draws on
                 hover and while the avatar editor is open (oracle-edit-avatar). */}
             <i className="who-pencil" aria-hidden="true">
-              <Icon d="M11.3 1.5l3.2 3.2-9.8 9.8H1.5v-3.2z" />
+              <Icon d="M11.3 1.5l3.2 3.2-9.8 9.8H1.5v-3.2zM9.15 3.65l3.2 3.2" />
             </i>
           </button>
           <Tooltip box={avatar.box} side="bottom">
@@ -393,7 +401,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
                     {/* While the computer is Unreachable Grok 1.3.0 keeps the tile but draws no
                         screen in it, only a 16 glyph at its centre (oracle-edit-avatar: i 971.5,384.5);
                         Asleep shows the screen (task-eb971645686aa637). The glyph is our own. */}
-                    <span className="thumb">
+                    <span className="thumb" style={tint ? ({'--bot': tint} as CSSProperties) : undefined}>
                       {scene.computer === 'Unreachable' ? (
                         <Icon d="M3 3l10 10M5.5 5.5A4 4 0 0 0 8 12.5M10.5 10.5A4 4 0 0 0 8 3.5" />
                       ) : scene.computer === 'Asleep' ? (
