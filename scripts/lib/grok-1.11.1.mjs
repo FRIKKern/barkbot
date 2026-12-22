@@ -38,9 +38,19 @@ const VOICE_DIALOG = { label: 'Voice', box: [716.5, 51, 300, 425.5] };
 
 export const DIFFERENCES = [
   {
-    id: 'panel-gear', item: 'F3', built: false, picture: 'h-rest', date: DATE,
+    id: 'panel-gear', item: 'F3', built: true, picture: 'h-rest', date: DATE,
     says: 'no gear', shows: 'a round gear button at the panel\'s top left, 36 across; its name could not be read',
     probes: [{ name: 'Gear', kind: 'control', side: 'panel', area: [722, 0, 58, 60], was: null, now: { box: [732, 12, 36, 36], fill: [31, 31, 31] }, states: CARDS }],
+  },
+  {
+    // Ours, not a recording: the Library was never open on 1.11.1, and the gear has the place 1.3.0 gave Search.
+    // Recorded one day? Then this entry takes what the picture shows.
+    id: 'library-search', item: 'A3', built: true, picture: 'h-rest', date: DATE,
+    says: 'Search at the Library\'s top left, 12 in', shows: 'the gear in that place on Activity; the Library was not recorded, so Search beside the gear, 8 apart, is our choice',
+    edits: [
+      ['control:Search', [732, 12, 36, 36], [776, 12, 36, 36], { states: ['library'] }],
+      ['box:aside:Conversation details › div#1', [732, 12, 36, 36], [776, 12, 36, 36], { states: ['library'] }],
+    ],
   },
   {
     id: 'routine-arrow', item: 'N3', built: true, picture: 'h-rest', date: DATE,
@@ -146,6 +156,8 @@ export const SEEN = [
   ['a blue dot on the account picture', 'h-rest', 'may be a status (an update was waiting), so it is not taken for the look'],
   ['faces have eyes, and the open bot\'s picture is a slanted square', 'h-rest', 'art: Gate A scores its box, not its drawing'],
   ['the Voice picker has a line under Speed and over Language, and stops on the slider', 'h-voicerow-open', `${SMALL}: scripts/lib/voice-window.mjs holds them`],
-  ['whether the gear shares the Library tab\'s top row, where 1.3.0 has Search in the gear\'s very place', 'h-libtab', 'not recorded: the Library tab was pointed at, not opened'],
-  ['the page behind the gear (General, Knowledge)', 'h-gear', 'not recorded: it holds the bot\'s own settings'],
+  ['whether the gear shares the Library tab\'s top row, where 1.3.0 has Search in the gear\'s very place', 'h-libtab', 'not recorded: the Library tab was pointed at, not opened; ours keeps both (library-search above)'],
+  ['the page behind the gear, on General', 'botpage', 'no 1.3.0 state to start from: scripts/lib/bot-page.mjs judges its places and what it does'],
+  ['that page\'s Knowledge tab, what its Share shares, and how it opens and closes', 'botpage', 'not recorded: ours says so or does it at once'],
+  ['that page\'s Add a one-line description, and its card about your own connectors', 'botpage', 'ours has neither yet: the line is left out, the card says so'],
 ];
