@@ -2,7 +2,8 @@
 // window changes size, when something above grows late and when the message box grows. Before, closing the panel left it
 // 23 above the end with Jump to latest up: pictures grow with the column, and the scroll event of our own last step came
 // a frame late, when the end had already moved on, and was taken for a person scrolling up. One who has scrolled up keeps
-// the message at the top of the window through the same, and one who scrolls while the panel slides is let go.
+// the message at the top of the window through the same, and one who scrolls while the panel slides gets as far as ever.
+// Only a move lets go of the end: a wheel in a box of its own or sideways, while an answer grows, does not.
 // Held on the real Shell and Transcript with made-up messages, drawn on the dev server's page by its own React, with the
 // panel's own motion. No server and no bot. Read when nothing slides; `jumped` counts frames that drew Jump to latest.
 export async function panelBottom({ check, precondition, ev, open, base, page, mouse, until, wait, windowFocus }) {
@@ -24,23 +25,28 @@ export async function panelBottom({ check, precondition, ev, open, base, page, m
       return { gap: Math.round((el.scrollHeight - el.scrollTop - el.clientHeight) * 10) / 10, wide: el.clientWidth, high: el.clientHeight, jump: !!document.querySelector('button[aria-label="Jump to latest"]'), jumped: window.__jumped, panel: document.querySelector('.app').dataset.panel, row: row?.dataset.key ?? null, offset: at ? Math.round((at.top - top) * 10) / 10 : null };
     });
   };
-  const load = async (width) => {
+  const load = async (width, asks = false) => {
     await size(width, 760);
     await open(`${base}/gate/oracle-turn-1040`); await windowFocus(true);
-    await ev(async () => {
+    await ev(async (asks) => {
       const [src, { Shell }, { Transcript }, { oracle }] = [await (await fetch('/src/gate/behaviour.tsx')).text(), await import('/src/components/Shell.tsx'), await import('/src/components/Transcript.tsx'), await import('/src/gate/scenes/oracle.ts')];
       const dep = async (name) => { const m = await import(new RegExp(`"([^"]*/${name}\\.js[^"]*)"`).exec(src)[1]); return m.default ?? m; };
-      const { jsxDEV } = await dep('react_jsx-dev-runtime'), { createRoot } = await dep('react-dom_client');
+      const { jsxDEV } = await dep('react_jsx-dev-runtime'), { createRoot } = await dep('react-dom_client'), { flushSync } = await dep('react-dom');
       const at = '2026-12-22T04:00:00.000Z', long = 'A made-up message with words enough to wrap at any width the column can have, so that its height changes as the panel slides and the window is drawn wider or narrower. '.repeat(3);
       const bubbles = Array.from({ length: 24 }, (_, i) => ({ key: `m${i}`, role: i % 2 ? 'assistant' : 'user', text: i % 2 ? long : `Question ${i}`, at, ...(i % 8 === 4 && { images: [`a${i}`, `b${i}`, `c${i}`] }) }));
+      // An answer being written, with a wide code box in it, and a question whose detail scrolls in its own box.
+      const code = `Words first.\n\n\`\`\`\n${'a long line of code '.repeat(20)}\n\`\`\`\n\n`, ask = asks ? { id: 'q1', what: 'run a made-up command', detail: 'a made-up line\n'.repeat(70), answering: null } : null;
+      if (asks) bubbles.at(-1).text = code;
       const c = Object.assign(document.createElement('canvas'), { width: 64, height: 64 }); c.getContext('2d').fillRect(0, 0, 64, 64);
       const picture = c.toDataURL('image/png');
       document.body.innerHTML = '<div id="live"></div>';
-      createRoot(document.getElementById('live')).render(jsxDEV(Shell, { scene: oracle, transcript: jsxDEV(Transcript, { bot: 'Oracle', startedAt: null, bubbles, picture: () => picture, working: null, error: null, of: { botId: 'Oracle', hostId: 'host' }, place: 'panel-bottom' }) }));
+      const root = createRoot(document.getElementById('live')), draw = () => root.render(jsxDEV(Shell, { scene: oracle, transcript: jsxDEV(Transcript, { bot: 'Oracle', startedAt: null, bubbles: [...bubbles], picture: () => picture, working: null, ask, error: null, of: { botId: 'Oracle', hostId: 'host' }, place: 'panel-bottom' }) }));
+      draw();
+      window.__grow = () => { bubbles[23] = { ...bubbles[23], text: `${bubbles[23].text}More words.\n\n` }; flushSync(draw); };
       window.__jumped = 0;
       const frame = () => { if (document.querySelector('button[aria-label="Jump to latest"]')) window.__jumped++; requestAnimationFrame(frame); };
       requestAnimationFrame(frame);
-    });
+    }, asks);
     await until(() => ev(() => document.querySelectorAll('.bubble[data-role]').length === 24 && [...document.querySelectorAll('.transcript img')].every((i) => i.complete)), 15000, 'the made-up conversation').catch(() => {});
     return look();
   };
@@ -75,30 +81,51 @@ export async function panelBottom({ check, precondition, ev, open, base, page, m
     check('scrolled up, the message at the top is the same one through each change, and at the same place once the width is as it was', up.gap > 800 && up.jump && away.every(([, l]) => l.row === up.row && l.gap > 100) && Math.abs(back.offset - up.offset) <= 3, { up, away });
 
     // A person's scroll up as the panel slides: once with one turn of the wheel, once in the many small steps of a trackpad.
-    // Each goes as far as the same scroll with nothing sliding (the control). Read when the scroll itself stands still.
+    // It goes as many messages up as the same scroll with nothing sliding (the control), and it is under way while the panel
+    // is: the slide is drawn at a third of its pace, so a slow machine meets it too. Read when the scroll stands still.
     const rolled = async (steps, by, slide) => {
-      await load(1040); await mouse('mouseMoved', x, y);
-      const from = await ev((slide) => {
-        const el = document.querySelector('.transcript'), w = window.__roll = { slid: 0, moved: 0, up: 0, back: 0 };
-        // Up is what the person asked for; back is any frame that took it away, by the place of the message under the pointer.
-        const row = [...el.querySelectorAll('[data-key]')].at(-1);
-        let was = row.getBoundingClientRect().bottom;
-        const frame = () => { const now = row.getBoundingClientRect().bottom, sliding = document.querySelector('aside.details').getAnimations().some((a) => a.playState === 'running'); if (now > was + 0.5) { w.up += now - was; if (sliding) w.moved++; } if (now < was - 3) w.back += was - now; if (sliding) w.slid++; was = now; requestAnimationFrame(frame); };
-        if (slide) document.querySelector('aside.details button[aria-label="Close"]').click();
+      const from = await load(1040); await mouse('mouseMoved', x, y);
+      await ev((slide) => {
+        const el = document.querySelector('.transcript'), w = window.__roll = { slid: 0, moved: 0 };
+        let was = el.scrollTop;
+        const sliding = () => document.querySelector('aside.details').getAnimations().filter((a) => a.playState === 'running');
+        const frame = () => { const now = el.scrollTop; if (sliding().length) { w.slid++; if (now < was - 1) w.moved++; } was = now; requestAnimationFrame(frame); };
+        if (slide) { document.querySelector('aside.details button[aria-label="Close"]').click(); requestAnimationFrame(() => requestAnimationFrame(() => sliding().forEach((a) => a.updatePlaybackRate(1 / 3)))); }
         requestAnimationFrame(frame);
-        return was;
       }, slide);
       await Promise.all(Array.from({ length: steps }, () => page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: -by })));
       let was = null;
-      await until(async () => { const now = await ev(() => document.querySelector('.transcript').scrollTop), same = now === was; was = now; await wait(150); return same; }, 5000, 'the scroll to stand still').catch(() => {});
-      const l = await look();
-      return { ...l, ...(await ev(() => window.__roll)), went: Math.round((await ev(() => [...document.querySelectorAll('.transcript [data-key]')].at(-1).getBoundingClientRect().bottom)) - from) };
+      await until(async () => { const now = await ev(() => document.querySelector('.transcript').scrollTop), same = now === was; was = now; await wait(300); return same; }, 5000, 'the scroll to stand still').catch(() => {});
+      const l = await look(), n = (r) => Number(r.row.slice(1));
+      return { ...l, ...(await ev(() => window.__roll)), rows: n(from) - n(l) };
     };
-    for (const [how, steps, by] of [['one turn of the wheel', 1, 500], ['many small steps', 40, 10]]) {
+    for (const [how, steps, by] of [['one turn of the wheel', 1, 600], ['many small steps', 60, 10]]) {
       const still = await rolled(steps, by, false), sliding = await rolled(steps, by, true);
-      // The panel's slide widens the column, so pictures below the pointer grow and push the last message further down: never less than asked.
-      check(`scrolling up with ${how} while the panel slides goes as far as with it still, and is not pulled back`, still.went >= steps * by * 0.9 && sliding.slid >= 3 && sliding.panel === 'closed' && sliding.gap >= still.gap * 0.9 && sliding.jump, { still, sliding });
+      check(`scrolling up with ${how} while the panel slides goes as many messages up as with it still`, still.rows >= 3 && sliding.moved > 0 && sliding.panel === 'closed' && Math.abs(sliding.rows - still.rows) <= 1 && sliding.jump && sliding.gap > 200, { still, sliding });
     }
+
+    // At the end, an answer being written, and a hand on something else: the wheel in the question's own box, and sideways in
+    // the code box. The box moves, the conversation does not, and the end is still followed.
+    const ours = await load(1040, true);
+    precondition('an answer with a wide code box and a question with a long detail stand at the end', ours.gap < 2 && !ours.jump && (await ev(() => { const d = document.querySelector('.ask-detail'), c = [...document.querySelectorAll('.bubble-text pre')].at(-1); d.scrollTop = d.scrollHeight; return d.scrollTop > 400 && c.scrollWidth > c.clientWidth + 200; })), ours);
+    const inner = () => ev(() => ({ detail: document.querySelector('.ask-detail').scrollTop, code: [...document.querySelectorAll('.bubble-text pre')].at(-1).scrollLeft, high: document.querySelector('.transcript').scrollHeight }));
+    const was = await inner();
+    const nudge = async (sel, deltaX, deltaY) => { const [a, b] = await ev((sel) => { const r = [...document.querySelectorAll(sel)].at(-1).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, sel); await mouse('mouseMoved', a, b); await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: a, y: b, deltaX, deltaY }); };
+    for (let n = 0; n < 4; n++) { await nudge('.bubble-text pre', 40, 0); await ev(() => window.__grow()); }
+    await wait(700); // the browser gives a run of wheel events to the box it began in: this ends the run
+    for (let n = 0; n < 4; n++) { await nudge('.ask-detail', 0, -20); await ev(() => window.__grow()); }
+    await wait(700);
+    const wrote = { ...(await look()), was, now: await inner() };
+    check('a wheel in a box of its own and sideways, while an answer grows, does not let go of the end', wrote.gap < 2 && !wrote.jump && wrote.jumped === 0 && wrote.now.detail < was.detail - 40 && wrote.now.code > was.code + 40 && wrote.now.high > was.high + 100, wrote);
+    // The very order that let go: we follow the answer, a hand moves nothing, the answer grows on, and only then the browser
+    // tells of our own scroll. All in one go, so no machine's pace decides it.
+    await ev(() => { const el = document.querySelector('.transcript'); window.__grow(); el.dispatchEvent(new WheelEvent('wheel', { deltaY: -30, bubbles: true })); window.__grow(); });
+    await wait(500);
+    const late = await look();
+    await Promise.all([ev(() => document.querySelector('aside.details button[aria-label="Close"]').click()), ...Array.from({ length: 6 }, () => nudge('.ask-detail', 0, -10))]);
+    await wait(500);
+    const slid = await look();
+    check('nor does a hand that moves nothing between our own scroll and the browser\'s word of it, nor one in a box as the panel closes', late.gap < 2 && !late.jump && slid.panel === 'closed' && slid.gap < 2 && !slid.jump && slid.jumped === 0, { late, slid });
   } finally {
     await motion('').catch(() => {});
     await page.send('Emulation.clearDeviceMetricsOverride').catch(() => {});

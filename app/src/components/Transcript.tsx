@@ -385,28 +385,40 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
   const box = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   const below = Math.max(0, -lift)
-  // Where the transcript was last put, by the reader's own scroll or by us, and how wide it was then: a scroll event that
-  // finds it still there is no person scrolling. The browser sends it a frame after our own, and in a slide the words have
-  // wrapped anew by then, so the end has moved on.
+  // Where the transcript was last put, by the reader's own scroll or by us, and how wide it was then. Only a move away from
+  // there lets go of the end, never what a hand does: a scroll event that finds it still there is no person scrolling. The
+  // browser sends it a frame after our own scroll, and the words may have grown or wrapped anew by then.
   const put = useRef({top: 0, wide: 0})
   const placed = (el: HTMLDivElement) => void (put.current = {top: el.scrollTop, wide: el.clientWidth})
   const pin = (el: HTMLDivElement) => {
     el.scrollTop = el.scrollHeight - el.clientHeight - below
     placed(el)
   }
-  // A person's own scroll upwards, by wheel, finger or key, goes on for many frames after what started it, and a scroll set
-  // by us cuts it short. So nothing is moved here from its start until 200 ms after its last step. If it went nowhere (the
-  // wheel was over a box of its own), the end is taken up again.
+  // A person's own scroll goes on for many frames after the hand that started it, and a scroll set by us cuts it short. So
+  // we wait with ours from its start until 200 ms after its last step, and then put right what waited. A hand that moved
+  // nothing here (over a box that scrolls by itself, sideways) has only made us wait.
   const steer = useRef<{at: number; timer?: ReturnType<typeof setTimeout>}>({at: -Infinity})
   const steered = () => performance.now() - steer.current.at < 200
+  const release = () => {
+    clearTimeout(steer.current.timer)
+    steer.current = {at: -Infinity}
+  }
   const steers = () => {
     clearTimeout(steer.current.timer)
     steer.current = {at: performance.now(), timer: setTimeout(() => {
       const el = box.current
-      if (el && pinned.current && !jumping.current) pin(el)
+      release()
+      if (!el || jumping.current || restore.current) return
+      if (pinned.current) pin(el)
+      else realign(el)
     }, 220)}
   }
-  useEffect(() => () => clearTimeout(steer.current.timer), [])
+  useEffect(() => release, [])
+  // At the end only a hand on its way up makes us wait; scrolled up, any.
+  const hand = (up: number, across = 0) => {
+    if (up > Math.abs(across) || !pinned.current) steers()
+  }
+  const finger = useRef({x: 0, y: 0})
   // Scrolled up, the message at the top is held there when the width changes: at the same place, or, reaching over the top
   // edge, by the same part of it.
   const held = useRef<ReturnType<typeof topOf>>(null)
@@ -573,6 +585,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
     if (document.activeElement === e.currentTarget) e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
     const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
     restore.current = null
+    release()
     jumping.current = true
     pinned.current = true
     setAtEnd(true)
@@ -602,8 +615,8 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
     const el = box.current
     if (!el || typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(() => {
-      if (steered()) hold(el)
-      else if (pinned.current) pin(el)
+      if (steered()) return
+      if (pinned.current) pin(el)
       else if (!restore.current) realign(el)
       keepLine(el)
     })
@@ -617,7 +630,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
   // Alt+Down and Alt+Up step the focus from message to message ([data-key] rows), Alt+Home and Alt+End
   // go to the first and last; plain arrows still scroll. scripts/lib/message-keys.mjs holds it.
   const stepRows = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (!e.altKey && ['ArrowUp', 'PageUp', 'Home'].includes(e.key)) steers()
+    if (!e.altKey && ['ArrowUp', 'PageUp', 'Home', 'ArrowDown', 'PageDown', 'End', ' '].includes(e.key)) hand(/Up$|Home/.test(e.key) || (e.key === ' ' && e.shiftKey) ? 1 : 0)
     if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.nativeEvent.isComposing || e.defaultPrevented) return
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
     const t = e.target as HTMLElement
@@ -663,24 +676,36 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
   })
   return (
     <>
-    <div className="transcript" role="log" aria-label="Conversation transcript" aria-description={live ? 'Tab goes to one message. Alt with Up or Down, Option on a Mac, goes to the others.' : undefined} tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} style={{overflowAnchor: atEnd ? 'none' : undefined}} onKeyDown={stepRows} onTouchMove={steers} onWheel={(e) => {
-      if (e.deltaY < 0 && !e.ctrlKey) steers()
+    <div className="transcript" role="log" aria-label="Conversation transcript" aria-description={live ? 'Tab goes to one message. Alt with Up or Down, Option on a Mac, goes to the others.' : undefined} tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} style={{overflowAnchor: atEnd ? 'none' : undefined}} onKeyDown={stepRows} onTouchMove={(e) => hand(e.touches[0].clientY - finger.current.y, e.touches[0].clientX - finger.current.x)} onWheel={(e) => {
+      if (!e.ctrlKey) hand(-e.deltaY, e.deltaX)
       jumping.current = false
       restore.current = null
       m.placed = true
-    }} onTouchStart={() => {
+    }} onTouchStart={(e) => {
+      finger.current = {x: e.touches[0].clientX, y: e.touches[0].clientY}
       jumping.current = false
       restore.current = null
       m.placed = true
     }} onScroll={(e) => {
       if (restore.current) return
       const el = e.currentTarget
-      const still = Math.abs(el.scrollTop - put.current.top) < 1 && !steered()
-      if (!still && steered()) steers()
-      if (still && pinned.current && !jumping.current) pin(el)
+      const by = el.scrollTop - put.current.top
+      const moved = Math.abs(by) >= 1
+      if (!moved && pinned.current && !jumping.current) {
+        if (!steered()) pin(el)
+        if (live && place) keep(place, null)
+        setAtEnd(true)
+        setFresh(false)
+        return
+      }
       const end = Math.abs(el.scrollHeight - el.scrollTop - el.clientHeight - below) < 2
-      if (still && !pinned.current && el.clientWidth !== put.current.wide) return // held: the ResizeObserver puts it right
-      hold(el)
+      if (!moved && !pinned.current && el.clientWidth !== put.current.wide) return // held: the ResizeObserver puts it right
+      if (moved && end && by > 0) release() // back at the end: what comes now is followed at once
+      else if (moved && steered()) steers()
+      if (end) {
+        held.current = null
+        placed(el)
+      } else hold(el)
       if (live && place) {
         const t = end ? null : held.current
         const named = (key: string) => {
