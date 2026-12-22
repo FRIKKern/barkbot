@@ -55,8 +55,9 @@ ul { list-style: none; margin: 0; padding: 0; }
 .attach-pic-open:focus-visible > img { border-radius: 7px; }
 /* Its remove button is a small disc over the picture: the ring lies in the disc, 2 from its edge. */
 .attach-pic-remove:focus-visible { --ring-at: -4px; }
-/* Over the conversation, where a picture may scroll in under them, or over the bots' faces. */
-:is(.share, .rail-toggle):focus-visible { box-shadow: inset 0 0 0 1px var(--wash-06), 0 0 0 4px var(--bg); }
+/* Over the conversation, where a picture may scroll in under them, over the band in the bot's own colour on its page,
+   or over the bots' faces. */
+:is(.share, .rail-toggle, .bot-page-share, .bot-page-close):focus-visible { box-shadow: inset 0 0 0 1px var(--wash-06), 0 0 0 4px var(--bg); }
 .bot-pill:focus-visible { box-shadow: inset 0 0 0 0.5px var(--wash-06), 0 0 0 4px var(--bg); background-image: linear-gradient(var(--wash-06), var(--wash-06)); } /* lit as under the pointer (1.11.1) */
 :root :is(.jump-latest, .quote-selection):focus-visible { box-shadow: 0 0 0 4px var(--bg); }
 :root .rail-edge:focus-visible { box-shadow: 0 0 0 4px var(--bg-rail); }
@@ -65,7 +66,7 @@ ul { list-style: none; margin: 0; padding: 0; }
    nothing it holds comes nearer than 16. A sent picture fills a tile that cuts it, and +3 lies over the last one: the
    tile has it. The viewer's picture may fill its stage: the stage gives 3 at each side, so the ring is whole and clear
    of the picture; larger than the stage, its edges are out of sight and the stage has it, in those 3. Voice's Speed is a
-   square input in a round thumb: the thumb has it, in a rim of the dialog's ground, as the slider's fill is blue too. */
+   square input in a round thumb: the thumb has it, in a rim of the window's ground, as the slider's fill is blue too. */
 :root .details-edge:focus-visible::after { background: var(--focus); }
 .transcript:focus-visible, .tile-open:focus-visible, .slider-thumb input:focus-visible { outline: none; }
 .convo:has(> .transcript:focus-visible)::after { content: ''; position: absolute; inset: 0 2px 38px; border: solid var(--focus); border-width: 0 2px; pointer-events: none; }

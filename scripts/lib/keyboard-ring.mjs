@@ -1,9 +1,10 @@
 // Where the keyboard is, shown: what Tab reaches draws a solid 2 px ring in one blue (base.css --focus; Grok Bot
 // 1.11.1's rgb(24, 132, 252), read pixel by pixel 22 December 2026), whole on all four sides, at 3:1 or more on the
-// ground on each side of it with the control's own dimming counted; a picture beside it counts as 1:1. 1 outside pills and round buttons, on the edge of a rail
-// tile; the panel's edge is a blue line. In the window (Dark, Light, forced colours), Voice with its Speed slider and
-// its muted Play buttons, Connect apps, Settings, the waiting pictures, the picture viewer and a picture zoomed in it;
-// the text reader is ring-reader.mjs's. Control: a press with the mouse draws none.
+// ground on each side of it with the control's own dimming counted; a picture beside it counts as 1:1. 1 outside pills
+// and round buttons, on the edge of a rail tile; the panel's edge and the conversation's sides are blue lines. In the
+// window (Dark, Light, forced colours), Voice with its Speed slider, its Language list and its muted Play buttons, the
+// bot's own page, Connect apps, Settings, the waiting pictures, the picture viewer and a picture zoomed in it; a live
+// conversation and the text reader are ring-reader.mjs's, a plan card ring-plan.mjs's. Control: a mouse press draws none.
 // Tab is real (CDP input). The pages are gate scenes.
 
 export const BLUE = 'rgb(24, 132, 252)';
@@ -52,7 +53,7 @@ export function keyboard({ ev, page, wait }) {
     // What lies on each side of the ring, read point by point from the top down to the first solid ground: 0.75 out from it
     // and 0.75 in, at the middle of each side and where its corners begin. A picture, a film or a drawing there may be any
     // colour, the ring's own too: it counts as 1:1. A solid shadow round the control (a rim) is ground.
-    const nums = (v) => { const [a, b, c, d = 1] = (v.match(/[\d.]+/g) ?? []).map(Number); return [a, b, c, d]; };
+    const nums = (v) => { const [a, b, c, d = 1] = (v.match(/[\d.]+/g) ?? []).map(Number), k = v.startsWith('color(srgb') ? 255 : 1; return [a * k, b * k, c * k, d]; };
     const lum = (v) => v.map((c) => { const x = c / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }).reduce((n, c, i) => n + c * [0.2126, 0.7152, 0.0722][i], 0);
     const rim = cs.boxShadow.split(/, (?=rgb)/).map((l) => /^(rgb\([^)]*\)) 0px 0px 0px ([\d.]+)px$/.exec(l)).find((m) => m && +m[2] >= out + 1);
     const under = (x, y) => {
@@ -181,6 +182,27 @@ async function drive({ check, precondition, ev, open, base, click, wait, until, 
   await openVoice();
   const voice = await walk(30);
   check('Voice: every Play button draws it whole', voice.filter((s) => s.cls === 'play').length >= 20 && !wrong(voice, BLUE).length, { stops: voice.length, wrong: wrong(voice, BLUE) });
+  // The Language list over the window: its corners are round, and its first and last rows lie in them. A straight cut is
+  // stop()'s; here each point of the ring's outer corners must lie inside the round corner of the box that clips it.
+  const inCurve = () => ev(() => {
+    const e = document.activeElement, box = e?.closest('.picker-scroll');
+    if (!box) return null;
+    const r = e.getBoundingClientRect(), b = box.getBoundingClientRect(), ring = parseFloat(getComputedStyle(e).borderTopLeftRadius), clip = parseFloat(getComputedStyle(box).borderTopLeftRadius);
+    let most = 0;
+    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) for (let i = 0; i <= 18; i++) {
+      const a = (i * Math.PI) / 36, x = (sx < 0 ? r.left + ring : r.right - ring) + sx * ring * Math.cos(a), y = (sy < 0 ? r.top + ring : r.bottom - ring) + sy * ring * Math.sin(a);
+      const cx = sx < 0 ? b.left + clip : b.right - clip, cy = sy < 0 ? b.top + clip : b.bottom - clip;
+      if ((x - cx) * sx > 0 && (y - cy) * sy > 0) most = Math.max(most, Math.hypot(x - cx, y - cy) - clip);
+    }
+    return { row: e.textContent.trim(), ring, clip, cut: Math.round(most * 100) / 100 };
+  });
+  await openVoice();
+  await ev(() => document.querySelector('.voice-dialog [role=combobox]')?.focus());
+  await press('ArrowDown', 40); await settled();
+  const top1 = { stop: await stop(), curve: await inCurve() };
+  await press('End', 35); await settled();
+  const last1 = { stop: await stop(), curve: await inCurve() };
+  check('Voice: in the Language list the first and the last row draw the ring whole, inside the list\'s round corners', [[top1, 'Auto-detect'], [last1, 'Vietnamese']].every(([x, row]) => x.curve?.row === row && x.curve.clip > 0 && x.curve.cut <= 0.25 && !!x.stop && !wrong([x.stop], BLUE).length), { first: top1, last: last1 });
   await page.send('Page.enable');
   const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source: NO_SPEECH });
   try {
@@ -201,6 +223,20 @@ async function drive({ check, precondition, ev, open, base, click, wait, until, 
   const over = (await walk(6)).filter((s) => ['share', 'bot-pill'].includes(s.cls));
   const under = await ev(() => ['.share', '.bot-pill'].map((q) => { const b = document.querySelector(q).getBoundingClientRect(); return [b.left - 2, b.right + 2].some((x) => document.elementsFromPoint(x, b.top + b.height / 2).some((e) => e.matches('img'))); }));
   check('a picture in the ring\'s own blue scrolled in under Share and the name pill: each ring stands clear of it', blues >= 3 && under.every(Boolean) && over.length === 2 && !wrong(over, BLUE).length, { blues, under, over });
+  // The bot's own page, behind the panel's gear: Share and X stand on a band in the bot's colour, here the ring's blue.
+  for (const w of [1040, 390]) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: w, height: 760, deviceScaleFactor: 0, mobile: false });
+    try {
+      // On a phone the panel is a sheet the name pill opens, so scene()'s wait for its Voice row would not end.
+      if (w > 600) await scene(); else { await open(`${base}/gate/oracle-turn-1040`); await windowFocus(true); await click(...(await centre('.bot-pill'))); }
+      await settled();
+      await click(...(await centre('aside.details button[aria-label="Bot settings"]')));
+      await until(() => ev(() => !!document.querySelector('.bot-page')), 5000, "the bot's page").catch(() => {});
+      await ev((c) => document.querySelector('.bot-page')?.style.setProperty('--bot', c), BLUE);
+      const all = await walk(), has = ['bot-page-share', 'bot-page-close', 'tab', 'bot-page-apps'];
+      check(`the bot's page at ${w}, its band in the ring's blue: every control Tab reaches draws one whole ring, clear of the band`, has.every((c) => all.some((s) => s.cls === c)) && !wrong(all, BLUE).length, { stops: all.map((s) => s.name), wrong: wrong(all, BLUE) });
+    } finally { await page.send('Emulation.clearDeviceMetricsOverride', {}); }
+  }
   for (const [name, id, has] of [['Connect apps', 'oracle-connect-apps', 'ca-plugins'], ['Settings', 'oracle-settings', 'set-tab'], ['the waiting pictures', 'oracle-pictures-waiting', 'attach-pic-remove'], ['the picture viewer', 'oracle-picture-viewer', 'viewer-thumb']]) {
     await open(`${base}/gate/${id}`); await windowFocus(true); await blue(); await settled();
     const all = await walk(), reached = all.some((s) => s.cls.split(' ').includes(has));
