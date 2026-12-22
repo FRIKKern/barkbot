@@ -89,6 +89,7 @@ import { frame1111 } from './lib/frame-1111.mjs';
 import { previewKeys } from './lib/preview-keys.mjs';
 import { focusTips } from './lib/focus-tips.mjs';
 import { hints } from './lib/hints.mjs';
+import { railCard } from './lib/rail-card.mjs';
 import { nameWidens } from './lib/name-widens.mjs';
 import { buttonsAnswer } from './lib/buttons-answer.mjs';
 import { tipEscape } from './lib/tip-escape.mjs';
@@ -1304,6 +1305,10 @@ console.log('Behaviour · Tab to a rail or composer control shows its tooltip');
 if (want('focus-tips')) await retry(() => focusTips({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
 console.log('Behaviour · a hint waits for a pointer that stays, and a press takes it away');
 if (want('hints')) await retry(() => hints({ check, precondition, ev, open, base, wait, until, windowFocus, page }));
+
+// ── On a phone the bot's card follows its tile as the list slides in (lib/rail-card.mjs) ──
+console.log('Behaviour · on a phone the bot\'s card stands beside the bot, inside the window');
+if (want('rail-card')) await retry(() => railCard({ check, precondition, ev, open, base, page, mouse, key, until, wait, windowFocus }));
 
 // ── Buttons under the pointer: one voice icon, the lit pills, the dialog's fade (lib/buttons-answer.mjs) ──
 console.log('Behaviour · every button answers the pointer as 1.11.1 does (control: each goes back when the pointer leaves)');
