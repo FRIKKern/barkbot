@@ -96,6 +96,7 @@ import { previewKeys } from './lib/preview-keys.mjs';
 import { focusTips } from './lib/focus-tips.mjs';
 import { hints } from './lib/hints.mjs';
 import { railCard } from './lib/rail-card.mjs';
+import { cardLook } from './lib/card-look.mjs';
 import { nameWidens } from './lib/name-widens.mjs';
 import { leftDialogs } from './lib/left-dialog.mjs';
 import { buttonsAnswer } from './lib/buttons-answer.mjs';
@@ -1332,6 +1333,10 @@ if (want('hints')) await retry(() => hints({ check, precondition, ev, open, base
 // ── On a phone the bot's card follows its tile as the list slides in (lib/rail-card.mjs) ──
 console.log('Behaviour · on a phone the bot\'s card stands beside the bot, inside the window');
 if (want('rail-card')) await retry(() => railCard({ check, precondition, ev, open, base, page, mouse, key, until, wait, windowFocus }));
+
+// ── The preview card, the bot under the pointer and the picture under the pencil, as in 1.11.1's pictures (lib/card-look.mjs) ──
+console.log('Behaviour · the preview card, a bot under the pointer and the picture under the pencil look as 1.11.1 draws them');
+if (want('card-look')) await retry(() => cardLook({ check, precondition, ev, open, base, page, mouse, until, windowFocus }));
 
 // ── Buttons under the pointer: one voice icon, the lit pills, the dialog's fade (lib/buttons-answer.mjs) ──
 console.log('Behaviour · every button answers the pointer as 1.11.1 does (control: each goes back when the pointer leaves)');
