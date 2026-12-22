@@ -24,6 +24,7 @@
   --badge: rgb(246 148 18);     /* span "Main Bot" */
   --unread: rgb(77 155 255);    /* read on the oracle's own dot (0.79.3, 2026-11-11): an 8×8 round span inside
                                    the status span at 51.75, 163.5; computed background rgb(77, 155, 255) */
+  --focus: rgb(24 132 252);     /* the keyboard's ring, read from the oracle's pixels (1.11.1); Light's own is below */
   --face: rgb(108 108 108);     /* sampled from the capture's avatar pixels */
   --rail: 88px;
   --details: 320px;
@@ -38,6 +39,48 @@ button, input { font: inherit; color: inherit; letter-spacing: inherit; backgrou
 /* The oracle's buttons carry 13/18 type unless they say otherwise (Close 156, New Bot 31). */
 button { cursor: default; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
 ul { list-style: none; margin: 0; padding: 0; }
+
+/* Where the keyboard is: one ring, 2 px of --focus following the control's shape, in one of two places.
+   OUTSIDE, 1 from the control (1.11.1: New Bot's ring is 27-29, its disc from 30): every control unless named below.
+   INSIDE, on its own edge: rail tiles and the account (1.11.1: 17-19), and what lies against a box that scrolls or
+   cuts, or against the window's edge, where a ring outside is cut. A gap in the ground's colour round the ring would
+   not spare the second place: it is cut where the ring is, and these controls' shadows already draw their edges.
+   Everything the keyboard reaches has it, also a box that is focused only because it scrolls. Not here: fields
+   (Prompt, the bot's name) and what the app focuses itself (a dialog, a message), which show it in their own way. */
+:where(:focus-visible) { outline-offset: 1px; }
+:root :is(button, a[href], [role='menuitem'], [role='option'], [role='tab'], [role='radio'], :focus-visible:not([tabindex='-1'])):not(input, textarea, [contenteditable], [role='separator'], [role='textbox'], .tile-open):focus-visible { outline: 2px solid var(--focus); }
+:root :is(.rail-tile, .library-item, .library-show, .away-bot, .attach-pic-open, .attach-pic-remove, .voice-card, .ca-plugins, .reader-text, .shortcuts-body, .viewer-stage, .viewer-stage img):focus-visible { outline-offset: -2px; }
+/* The transcript as a whole (its arrow keys scroll it): 4 in from the column's edges, 90-92 and 716-718. */
+.transcript:focus-visible { outline-offset: -4px; }
+/* The name pill lights up with the keyboard as under the pointer (1.11.1). */
+.bot-pill:focus-visible { background-image: linear-gradient(var(--wash-06), var(--wash-06)); }
+/* Four controls cannot carry it themselves. The panel's edge is a line, so the line takes the blue. A sent picture fills
+   a tile that cuts it, and +3 lies over the last one: the tile has it, outside. A picture larger
+   than the viewer's stage has its edges out of sight: the stage has it. Voice's Speed is a square input in a round
+   thumb: the thumb has it, in a rim of the dialog's ground, as the slider's own fill is blue too. */
+:root .details-edge:focus-visible::after { background: var(--focus); }
+.tile-open:focus-visible { outline: none; }
+:root .tile:has(> .tile-open:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
+:root .viewer-stage:is(.zoomed, .scaled):has(> img:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
+:root .viewer-stage:is(.zoomed, .scaled) > img[role='button'][tabindex]:not(input):focus-visible { outline: none; }
+:root .slider-thumb input:focus-visible { outline: none; }
+:root .slider-thumb:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; box-shadow: 0 0 0 4px var(--bg-raised); }
+/* The bot's picture in the panel is a bare square round a rounded face: its ring is rounded, too. */
+.who-face:focus-visible { border-radius: 14px; }
+/* A dimmed control dims its ring with it: while the keyboard has it, only what it holds stays dimmed. */
+:root :is(.viewer-thumb, .play[aria-disabled='true']):focus-visible { opacity: 1; }
+:root .viewer-thumb:not(.on):focus-visible > img { opacity: 0.5; }
+:root .play[aria-disabled='true']:focus-visible > span { opacity: 0.4; }
+/* A control the keyboard scrolls into view stops with its ring in view, too. */
+:is(.view-scroll, .dialog-body, .voice-grid, .library-items) :is(button, a, [tabindex]), .transcript :is(button, a) { scroll-margin: 4px; }
+/* On Light's open tile and washed rows the oracle's blue reads 2.9:1, this one 3.6:1 or more (scripts/contrast.test.mjs). */
+:root[data-theme='light'] { --focus: rgb(10 112 232); }
+/* Forced colours: what is picked is outlined in Highlight (overlays.css, voice.css, viewer.css), so the keyboard's ring
+   is the text's colour; on what is picked and has the keyboard, a thicker Highlight. */
+@media (forced-colors: active) {
+  :root, :root[data-theme='light'] { --focus: CanvasText; }
+  :is(.swatch[aria-pressed='true'], .shape-btn[aria-pressed='true'], .voice-card[aria-checked='true'], .viewer-thumb.on):focus-visible { outline: 4px solid Highlight !important; }
+}
 
 .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
 
