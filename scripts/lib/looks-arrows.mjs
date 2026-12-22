@@ -1,6 +1,6 @@
 // Arrow keys walk the character shapes and colours (NewBotDialog.tsx CharacterLooks, shared by the
 // avatar editor): in Create new Bot with hex picked, Left picks star (the shape before it in reading
-// order), moves the focus there, and the preview draws star; Up from star picks flower, the shape a
+// order), moves the focus there, and the preview draws star; Up from star picks clover, the shape a
 // row above; in the colour group on Blue, Right picks Violet. Only the picked shape and the picked
 // colour are Tab stops. Control: arrows in the name field pick nothing.
 // The page is the oracle scene /gate/oracle-new-bot-dialog. It opens on its capture's pick
@@ -36,7 +36,7 @@ export async function looksArrows({ check, precondition, ev, open, base, until, 
   await wait(200);
   await focus('hex character shape');
   const start = await look();
-  precondition('Create new Bot is up on hex and Blue with the focus on hex', start.shapes === 13 && start.swatches === 11
+  precondition('Create new Bot is up on hex and Blue with the focus on hex', start.shapes === 13 && start.swatches === 12
     && start.shape === 'hex character shape' && start.colour === 'Blue character color' && start.focus === 'hex character shape', start);
   check('only the picked shape and the picked colour are Tab stops', JSON.stringify(start.stops) === JSON.stringify(['hex character shape', 'Blue character color']), start);
 
@@ -47,17 +47,17 @@ export async function looksArrows({ check, precondition, ev, open, base, until, 
 
   await key('ArrowUp'); await wait(200);
   const up = await look();
-  check('Up from star picks flower, the shape a row above', up.shape === 'flower character shape' && up.focus === 'flower character shape', up);
+  check('Up from star picks clover, the shape a row above', up.shape === 'clover character shape' && up.focus === 'clover character shape', up);
 
   await focus('Blue character color');
   await key('ArrowRight'); await wait(200);
   const right = await look();
   check('in the colour group on Blue, Right picks Violet and focuses it, and the shape stays',
-    right.colour === 'Violet character color' && right.focus === 'Violet character color' && right.shape === 'flower character shape', right);
+    right.colour === 'Violet character color' && right.focus === 'Violet character color' && right.shape === 'clover character shape', right);
 
   await focus('Bot name');
   await key('ArrowLeft'); await key('ArrowDown'); await wait(200);
   const name = await look();
   check('control: the name field ignores arrows (the shape and colour stay, the focus stays on the name)',
-    name.focus === 'Bot name' && name.shape === 'flower character shape' && name.colour === 'Violet character color', name);
+    name.focus === 'Bot name' && name.shape === 'clover character shape' && name.colour === 'Violet character color', name);
 }

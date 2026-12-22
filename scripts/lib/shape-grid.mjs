@@ -25,7 +25,7 @@ export async function shapeGrid({ check, precondition, ev, open, base, until, li
     return look(root);
   };
   const all = (l, fill) => !!l && l.n === 13 && JSON.stringify(l.fills) === JSON.stringify([fill]) && l.eyes.length === 1;
-  const ringed = (l) => !!l?.ring && l.rings === 1 && l.ring.inPicked && l.ring.mask.includes(shapes[l.shape]) && l.ring.box.join() === '44,44';
+  const ringed = (l) => !!l?.ring && l.rings === 1 && l.ring.inPicked && l.ring.mask.includes(shapes[l.shape]) && l.ring.box.join() === (['sparkle', 'star'].includes(l.shape) ? '48,48' : '44,44');
   const dialog = async () => {
     await ev(() => document.querySelector('button[aria-label="New Bot"]:not(.rail-tile)').click());
     await until(async () => (await look(DIALOG))?.n === 13, 5000, 'the New Bot dialog').catch(() => {});
@@ -43,6 +43,9 @@ export async function shapeGrid({ check, precondition, ev, open, base, until, li
     check('New Bot: with Red picked all 13 shapes are red, then with Violet violet, as the picked dot and the large preview', all(red, RED) && red.dot === 'Red' && red.large === RED && all(violet, VIOLET) && violet.dot === 'Violet' && violet.large === VIOLET, { red, violet });
     const black = await pick(DIALOG, 'Black character color');
     check('Black turns the eyes on all 13 with it (control: on Violet they are dark)', all(black, black.large) && black.eyes[0] !== black.fills[0] && all(violet, VIOLET) && violet.eyes[0] === 'rgb(8, 8, 8)', { black, violet });
+    // The two yellows, by the names a screen reader hears; the first keeps the word saved bots hold.
+    const amber = await pick(DIALOG, 'Amber character color'), yellow = await pick(DIALOG, 'Yellow character color');
+    check('Amber is the orange-yellow it always was, and Yellow the clear one of 1.11.1', all(amber, 'rgb(246, 148, 18)') && all(yellow, 'rgb(255, 212, 0)'), { amber, yellow });
     const star = await pick(DIALOG, 'star character shape'), heart = await pick(DIALOG, 'heart character shape');
     check('the picked shape alone has a ring, and it follows that shape\'s own outline', ringed(star) && star.shape === 'star' && ringed(heart) && heart.shape === 'heart' && star.ring.mask !== heart.ring.mask, { star: star.ring, heart: heart.ring });
     await pick(DIALOG, 'Red character color');

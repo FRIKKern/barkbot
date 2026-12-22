@@ -27,13 +27,15 @@ export function Shape({name, size}: {name: string; size: number}) {
   )
 }
 
-// The picked shape's ring, a mask over its ground (.shape-on, 48): one px wide, 3 out, along the shape's own outline.
-const ringOf = (name: string) => {
-  const [x, y, side] = shapeView(name, 36), px = side / 36
-  const all = `x="${x - 6 * px}" y="${y - 6 * px}" width="${48 * px}" height="${48 * px}"`
+// The picked shape's ring: its ground (.shape-on, 44; 48 for the two that reach past their place) masked to a line one
+// px wide, 3 out, along the shape's own outline.
+const ringOf = (name: string): CSSProperties => {
+  const [x, y, side] = shapeView(name, 36), px = side / 36, out = name === 'sparkle' || name === 'star' ? 6 : 4
+  const all = `x="${x - out * px}" y="${y - out * px}" width="${side + 2 * out * px}" height="${side + 2 * out * px}"`
   const line = (ink: string, w: number) => `<path d="${shapes[name]}" fill="${ink}" stroke="${ink}" stroke-width="${w * px}" stroke-linejoin="round"/>`
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x - 6 * px} ${y - 6 * px} ${48 * px} ${48 * px}"><mask id="m" maskUnits="userSpaceOnUse" ${all}>${line('#fff', 8)}${line('#000', 6)}</mask><rect ${all} mask="url(#m)"/></svg>`
-  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x - out * px} ${y - out * px} ${side + 2 * out * px} ${side + 2 * out * px}"><mask id="m" maskUnits="userSpaceOnUse" ${all}>${line('#fff', 8)}${line('#000', 6)}</mask><rect ${all} mask="url(#m)"/></svg>`
+  const wide = 36 + 2 * out, at = `calc(50% - ${wide / 2}px)`
+  return {left: at, top: at, width: wide, height: wide, maskImage: `url("data:image/svg+xml,${encodeURIComponent(svg)}")`}
 }
 
 // A Bot template's pick (Connect apps): the half-made bot becomes its name and First message, on looks
@@ -119,13 +121,19 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
         <div className="dialog-body">
           <div className="new-bot-form">
             <span className="new-bot-preview" style={{color: colourFill(colour), ...eyeInk(colour)}}>
-              <Shape name={shape} size={96} />
+              <Shape name={shape} size={84} />
             </span>
             {/* While `retry` is kept, a landed record is adopted as first saved: the name and looks stay as sent. */}
             {/* Enter here is a press on Create (same guards); an input method's Enter only confirms its word. */}
+            {/* Read once, as Bot name: the field's own name holds the label's word. */}
+            <label htmlFor="new-bot-name" className="new-bot-label">
+              Name
+            </label>
             <input
+              id="new-bot-name"
               aria-label="Bot name"
               className="new-bot-name"
+              placeholder="Name your Bot"
               autoFocus
               maxLength={200}
               aria-describedby={same ? 'new-bot-same' : undefined}
@@ -164,8 +172,12 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
                 }}
               />
             )}
+            <span id="new-bot-avatar" className="new-bot-label">
+              Avatar
+            </span>
             <CharacterLooks
               wide
+              labelledBy="new-bot-avatar"
               shape={shape}
               colour={colour}
               onShape={(s) => {
@@ -240,6 +252,7 @@ export function CharacterLooks({
   onColour,
   disabled,
   wide = false,
+  labelledBy,
 }: {
   shape: string
   colour: string
@@ -247,10 +260,11 @@ export function CharacterLooks({
   onColour: (c: string) => void
   disabled?: boolean
   wide?: boolean
+  labelledBy?: string
 }) {
   const laid = LAID[wide ? 'wide' : 'narrow']
   return (
-    <div className="new-bot-looks" data-laid={wide ? 'wide' : 'narrow'}>
+    <div className="new-bot-looks" data-laid={wide ? 'wide' : 'narrow'} role={labelledBy && 'group'} aria-labelledby={labelledBy}>
       <div role="group" aria-label="Character shape" className="shapes" style={{'--shape': colourFill(colour), ...eyeInk(colour)} as CSSProperties} onKeyDown={arrows(laid.shapes, shape, onShape, disabled)}>
         {laid.shapes.map((row) => (
           <div key={row[0]} className="shape-row">
@@ -259,7 +273,7 @@ export function CharacterLooks({
                 <span>
                   <Shape name={s} size={36} />
                 </span>
-                {s === shape && <span className="shape-on" style={{maskImage: ringOf(s)}} />}
+                {s === shape && <span className="shape-on" style={ringOf(s)} />}
               </button>
             ))}
           </div>

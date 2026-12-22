@@ -1,8 +1,8 @@
 // On a window smaller than 900 x 666 the views (styles/views.css .view: Settings, Connect apps) keep
 // 16 pt inside it and scroll inside; under 700 pt wide Settings' sidebar keeps only its icons, each
-// tab's name still its label (styles/settings.css). Create new Bot's 579-tall dialog keeps inside a
+// tab's name still its label (styles/settings.css). Create new Bot's 524-tall dialog keeps inside a
 // short window, its body scrolling (styles/overlays.css .dialog). Control: at 1040 x 760 Settings is
-// 900 x 666 and Create new Bot 579 tall, as captured (oracle-settings, oracle-new-bot-dialog).
+// 900 x 666 and Create new Bot 524 tall, as captured (oracle-settings) and on 1.11.1 (film-newbot).
 // The pages are the oracle scenes /gate/oracle-settings, -connect-apps and -new-bot-dialog.
 const SCENES = {
   settings: { path: 'oracle-settings', sel: '[role=dialog][aria-label="Grok Bot settings"]' },
@@ -42,7 +42,7 @@ export async function viewsSmall({ check, precondition, ev, open, base, until, w
     check('control: at 1040x760 Settings is 900 x 666 and its tabs show their names', desk.dialog.w === 900 && desk.dialog.h === 666 && desk.tabs.every((t) => t.seen === true), desk);
     const deskBot = await at('bot', 1040, 760);
     precondition('Create new Bot is up at 1040x760', !!deskBot, deskBot);
-    check('control: at 1040x760 Create new Bot is 440 wide and 579 tall', deskBot.dialog.w === 440 && Math.abs(deskBot.dialog.h - 579) <= 1, deskBot);
+    check('control: at 1040x760 Create new Bot is 440 wide and 524 tall', deskBot.dialog.w === 440 && Math.abs(deskBot.dialog.h - 524) <= 1, deskBot);
 
     const set = await at('settings', 640, 520);
     precondition('Settings is up at 640x520', !!set && set.vw === 640 && set.vh === 520, set);

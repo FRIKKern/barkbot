@@ -1,6 +1,6 @@
 // The shape and colour picks are named groups: in Create new Bot and in the avatar editor (both draw
 // CharacterLooks), the 13 shape buttons sit in a role=group named "Character shape" and the
-// 11 swatches in one named "Character color". An aria-label on a div with no role names nothing,
+// 12 swatches in one named "Character color". An aria-label on a div with no role names nothing,
 // so a screen reader heard the buttons with no group around them.
 // The pages are the oracle scenes /gate/oracle-new-bot-dialog and /gate/oracle-edit-avatar.
 const SCENES = [
@@ -26,9 +26,9 @@ export async function looksGroups({ check, precondition, ev, open, base, until }
         colour: group('Character color'),
       };
     }, sel);
-    precondition(`${where} is up with its 13 shapes and 11 swatches`, seen.shapeButtons === 13 && seen.swatchButtons === 11, seen);
-    check(`in ${where}, the 13 shapes sit in a role=group named Character shape and the 11 swatches in one named Character color`,
+    precondition(`${where} is up with its 13 shapes and 12 swatches`, seen.shapeButtons === 13 && seen.swatchButtons === 12, seen);
+    check(`in ${where}, the 13 shapes sit in a role=group named Character shape and the 12 swatches in one named Character color`,
       seen.shape?.role === 'group' && seen.shape.shapes === 13 && seen.shape.swatches === 0
-        && seen.colour?.role === 'group' && seen.colour.swatches === 11 && seen.colour.shapes === 0, seen);
+        && seen.colour?.role === 'group' && seen.colour.swatches === 12 && seen.colour.shapes === 0, seen);
   }
 }

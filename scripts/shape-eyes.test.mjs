@@ -1,14 +1,14 @@
 // A bot with a chosen shape has two eyes inside it (app/src/components/eyes.ts), for all 13 shapes at every size the app
-// draws one, and closed at the one it closes them: on whole pixels, apart, and wholly on the shape. And they read 3:1 or more on all 11
+// draws one, and closed at the one it closes them: on whole pixels, apart, and wholly on the shape. And they read 3:1 or more on all 12
 // colours in both themes. No browser: the shape's path is walked here (M L H V C S A and their small letters, Z).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { read } from './lib/data.mjs';
 
 const { shapes, shapeRows, colours, eyeInk } = await import('../app/src/components/overlays/data.ts');
-const { shapeEyes } = await import('../app/src/components/eyes.ts');
+const { shapeEyes, shapeView } = await import('../app/src/components/eyes.ts');
 // The preview card, working line and computer card, name pill, tile, dialog grid, panel, dialog preview.
-const SIZES = [16, 20, 24, 34, 36, 52, 96];
+const SIZES = [16, 20, 24, 34, 36, 52, 84];
 const CLOSED = 20; // the computer card, the one place they close
 
 /** The path as polygons: a curve is 24 straight steps. */
@@ -63,10 +63,10 @@ for (const name of shapeRows.flat()) test(`${name}: two eyes on it, open at ${SI
   const shape = polygons(shapes[name]);
   assert.equal(inside(shape, [0.5, 0.5]), false, 'control: the corner of its box is off the shape');
   for (const [size, asleep] of [...SIZES.map((s) => [s, false]), [CLOSED, true]]) {
-    const say = `${size} px${asleep ? ', closed' : ''}`, px = size / 36, eyes = boxes(shapeEyes(name, size, asleep));
+    const say = `${size} px${asleep ? ', closed' : ''}`, [ox, oy, side] = shapeView(name, size), px = size / side, eyes = boxes(shapeEyes(name, size, asleep));
     assert.equal(eyes.length, 2, say);
     for (const e of eyes) {
-      for (const v of Object.values(e)) assert.ok(Math.abs(v * px - Math.round(v * px)) < 0.02, `${say}: on whole pixels`);
+      for (const v of [e.l - ox, e.r - ox, e.t - oy, e.b - oy]) assert.ok(Math.abs(v * px - Math.round(v * px)) < 0.03, `${say}: on whole pixels`);
       for (let u = 0; u <= 1; u += 0.125) for (let v = 0; v <= 1; v += 0.125) assert.ok(inside(shape, [e.l + (e.r - e.l) * u, e.t + (e.b - e.t) * v]), `${say}: on the shape`);
       const [w, h] = [(e.r - e.l) * px, (e.b - e.t) * px];
       assert.ok(w > 1.9 && (asleep ? w > h + 0.5 : Math.abs(w - h) < 0.05), `${say}: ${w} x ${h}`);
@@ -75,14 +75,33 @@ for (const name of shapeRows.flat()) test(`${name}: two eyes on it, open at ${SI
   }
 });
 
-test('the eyes read 3:1 or more on all 11 colours, in both themes', () => {
+test('the eyes read 3:1 or more on all 12 colours, in both themes', () => {
   const css = (f) => read('app', 'src', 'styles', f), token = (t, k) => new RegExp(`${k}:\\s*(rgb\\([^)]*\\))`).exec(t)?.[1];
   const light = (c) => { const [r, g, b] = c.match(/\d+/g).slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const ratio = (a, b) => { const [x, y] = [light(a) + 0.05, light(b) + 0.05]; return Math.max(x, y) / Math.min(x, y); };
-  assert.equal(colours.length, 11);
+  assert.equal(colours.length, 12);
   for (const theme of ['base.css', 'light.css']) {
     // A token as the theme has it, or as the dark one it leaves alone; a colour that is written out is itself.
     const as = (v) => { const k = /^var\((--[-\w]+)\)$/.exec(v)?.[1]; return k ? (token(css(theme), k) ?? token(css('base.css'), k)) : v; };
     for (const [name, c] of colours) assert.ok(ratio(as(c), as(eyeInk(name)?.['--eye'] ?? 'var(--eye)')) >= 3, `${name}, ${theme}`);
   }
+});
+
+test('a shape is as large as fits in the real one\'s box, and in the middle of its place', () => {
+  const e = JSON.parse(read('fixtures', 'states', 'oracle-new-bot-dialog.json')).elements;
+  const under = (x, label) => { for (let p = x.parent; p !== undefined; p = e[p].parent) if (e[p].label === label) return true; return false; };
+  for (const name of shapeRows.flat()) {
+    const [w, h] = e.find((x) => (x.tag === 'use' || x.tag === 'path') && under(x, `${name} character shape`)).box.slice(2);
+    const [x, y, side] = shapeView(name, 36), all = polygons(shapes[name]).flat(), of = (k) => { const v = all.map((p) => p[k]); return [Math.min(...v), Math.max(...v)]; };
+    const [[l, r], [t, b]] = [of(0), of(1)], px = 36 / side;
+    assert.ok((r - l) * px <= w + 0.05 && (b - t) * px <= h + 0.05, `${name}: ${(r - l) * px} x ${(b - t) * px} in ${w} x ${h}`);
+    assert.ok((r - l) * px > w - 0.6 || (b - t) * px > h - 0.6, `${name}: could be larger`);
+    assert.ok(Math.abs((l + r) / 2 - x - side / 2) < 0.1 && Math.abs((t + b) / 2 - y - side / 2) < 0.1, `${name}: off its middle`);
+  }
+});
+
+test('the two yellows: the saved word keeps its colour, and each is said by a true name', async () => {
+  const { colourFill, colourName } = await import('../app/src/components/overlays/data.ts');
+  assert.deepEqual(['Yellow', 'Lemon'].map((w) => [colourFill(w), colourName(w)]), [['rgb(246, 148, 18)', 'Amber'], ['rgb(255, 212, 0)', 'Yellow']]);
+  assert.equal(new Set(colours.map(([w]) => colourName(w))).size, 12);
 });
