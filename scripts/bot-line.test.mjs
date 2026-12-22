@@ -5,11 +5,11 @@ import test from 'node:test';
 import './lib/chat-server-fixture.mjs';
 
 const { countOf, LINE_MAX, lineOf } = await import('../app/src/components/oneLine.ts');
-const { LINE_NOT_KEPT, LINE_REFUSED, lineRefused, lineWords } = await import('../app/src/chat/describe-again.ts');
+const { LINE_GONE, LINE_NOT_KEPT, LINE_REFUSED, holds, lineRefused, lineWords } = await import('../app/src/chat/describe-again.ts');
 const { describeBot } = await import('../app/src/chat/describe.ts');
 const { loadChat, renameBot, sendMessage, startChat } = await import('../app/src/chat/api.ts');
 const { focusAfterLine, lineSaver, shownLine } = await import('../app/src/chat/useDescribe.ts');
-const { trusted } = await import('../app/src/server/bots.ts');
+const { mainBotId, trusted } = await import('../app/src/server/bots.ts');
 
 const BOT = '00000000-0000-4000-8000-000000000011', OTHER = '00000000-0000-4000-8000-000000000012', SESSION = '00000000-0000-4000-8000-000000000013';
 const HOST = { id: 'test-host', name: 'Test Host', enrolled: true, revoked: false, online: true };
@@ -73,10 +73,31 @@ test('a line is saved trimmed, shows after a reload, and an empty one takes it a
   assert.deepEqual(b.writes.map((w) => [w.pref, w.op, w.field, w.item]), [[key(BOT), 'set', 'description', `Notes ${FAMILY}`], [key(BOT), 'set', 'description', '']]);
 });
 
-test('only the caller\'s own bot: another computer\'s, another\'s conversation or no bot is not written', async (t) => {
+test('only the caller\'s own bot: another computer\'s, another\'s conversation or no such id is not written', async (t) => {
   const foreign = barkpark(t, { [BOT]: record({ host_id: 'another-host' }), [OTHER]: record({ session_id: '00000000-0000-4000-8000-000000000099' }) });
-  for (const id of [BOT, OTHER, '00000000-0000-4000-8000-000000000098', 'not-an-id', '../barkbot.bots']) await assert.rejects(async () => describeBot({ data: { id, description: 'mine now' } }), { message: LINE_NOT_KEPT }, id);
+  for (const id of [BOT, OTHER, 'not-an-id', '../barkbot.bots']) await assert.rejects(async () => describeBot({ data: { id, description: 'mine now' } }), { message: LINE_NOT_KEPT }, id);
   assert.deepEqual(foreign.writes, []);
+});
+
+test('a bot removed in another window: said as gone, before or after the write, and nothing is written for it', async (t) => {
+  const b = barkpark(t, { [BOT]: record(), [OTHER]: record() });
+  b.prefs.set(key(BOT), null);
+  await assert.rejects(async () => describeBot({ data: { id: BOT, description: 'Notes' } }), { message: LINE_GONE });
+  assert.deepEqual(b.writes, []);
+  b.onPatch = () => { b.prefs.set(key(OTHER), {}); }; // removed between the read and the write
+  await assert.rejects(async () => describeBot({ data: { id: OTHER, description: 'Notes' } }), { message: LINE_GONE });
+});
+
+test('the Main Bot, shown before it is saved, is not gone, and neither is a bot whose record cannot be read: the words stay', async (t) => {
+  const b = barkpark(t, { [BOT]: record() });
+  await assert.rejects(async () => describeBot({ data: { id: mainBotId(HOST.id), description: 'Notes' } }), { message: LINE_NOT_KEPT });
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ error: { code: 'internal', message: 'internal' } }, { status: 500 }));
+  const why = await describeBot({ data: { id: BOT, description: 'Notes' } }).then(() => null, (e) => e.message);
+  assert.ok(why && why !== LINE_GONE, why);
+  for (const w of [LINE_NOT_KEPT, why, 'fetch failed']) assert.equal(holds({ name: 'Notes', why: w, tries: 1, trying: false }), true, w);
+  assert.equal(holds({ name: 'Notes', why: LINE_GONE, tries: 1, trying: false }), false);
+  assert.equal(lineWords({ name: 'Notes', why: LINE_GONE, tries: 1, trying: false }), LINE_GONE);
+  assert.deepEqual(b.writes, []);
 });
 
 test('an old record without the line, and one whose line is no such line, both read as none, and the bot still shows', async (t) => {

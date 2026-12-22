@@ -6,7 +6,7 @@ import {registerHooks, stripTypeScriptTypes} from 'node:module';
 
 // Stand-in React with hook slots that keep their values, memos and effects across renders, so the hook
 // runs as a mounted component: an effect runs after its render when its deps changed, its cleanup first.
-const REACT = `
+export const REACT = `
   let slots = []
   let index = 0, effects = []
   const same = (a, b) => !!a && !!b && a.length === b.length && a.every((x, i) => Object.is(x, b[i]))

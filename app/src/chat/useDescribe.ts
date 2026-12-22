@@ -3,7 +3,7 @@
 // bot was open meanwhile. A save's answer speaks only for its own bot. Saves of one bot's line go in order (in-order.ts).
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {describeBot} from './describe'
-import {lineRefused, type LineNote} from './describe-again'
+import {holds, lineRefused, type LineNote} from './describe-again'
 import {inOrder} from './in-order'
 import {renamer} from './rename-again'
 
@@ -53,12 +53,18 @@ export function lineSaver(save: (id: string, line: string) => Promise<unknown>, 
       void of(id).rename(id, line)
     },
     again: (id: string): void => void of(id).again(),
+    /** Lets go of bot `id`'s words: it is no longer on the page. */
+    forget(id: string): void {
+      refused.delete(id)
+      show(id, null)
+    },
     /** Whether words would be lost now: a save has not answered yet, or a line could not be sent. */
     busy: () => flying > 0 || refused.size > 0,
   }
 }
 
-export function useDescribe() {
+/** `ids`: the bots Barkpark's last read had, `readAt` when it began. `whole`: it read them all, and a computer for them. */
+export function useDescribe(ids: string[], readAt: number | null, whole: boolean) {
   const [lines, setLines] = useState<Record<string, HeldLine>>({})
   const [notes, setNotes] = useState<Record<string, LineNote>>({})
   const saver = useRef<ReturnType<typeof lineSaver> | null>(null)
@@ -85,12 +91,22 @@ export function useDescribe() {
     const stay = (e: BeforeUnloadEvent) => {
       const field = document.querySelector<HTMLInputElement>(FIELD)
       if (field && field === document.activeElement) field.blur()
-      if (!saver.current!.busy() && !Object.keys(unsaved.current).length) return
+      if (!saver.current!.busy() && !Object.values(unsaved.current).some(holds)) return
       e.preventDefault()
       e.returnValue = ''
     }
     window.addEventListener('beforeunload', stay)
     return () => window.removeEventListener('beforeunload', stay)
   }, [])
+  // A bot that is not on the page any more has nowhere to show its note, and leaving would ask for ever. Its words are
+  // tried once more at each read: kept if the bot is there after all, let go if it was removed. What could never be sent
+  // (too long) goes with it, if that read was whole.
+  useEffect(() => {
+    for (const [id, note] of Object.entries(unsaved.current)) {
+      if (ids.includes(id)) continue
+      if (!holds(note) || (!note.tries && whole)) saver.current!.forget(id)
+      else if (note.tries) saver.current!.again(id)
+    }
+  }, [ids.join(), readAt, whole])
   return {lines, notes, describe, again: saver.current.again}
 }
