@@ -5,5 +5,5 @@
  "title": "Feel budgets measured on the oracle and written in QUALITY.md",
  "status": "done",
  "gate": "QUALITY.md feel budgets table",
- "evidence": "traces/2026-11-08-feel.json, -feel-shift.json, -feel-panel.json, -storage.json, -say-hi.json"
+ "evidence": "traces/2026-11-08-feel.json, -feel-shift.json, -feel-panel.json, -storage.json, -say-hi.json. On Grok 1.11.1 (2026-12-22, decision 0014) the panel still slides in about 0.3 s, read at ±80 ms. The other budgets were not measured again."
 }

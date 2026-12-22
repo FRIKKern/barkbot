@@ -3,10 +3,10 @@
  "slice": "S2",
  "journey": "J02",
  "title": "Header: the bot's name pill, centred over the transcript",
- "status": "done",
+ "status": "partial",
  "controls": [
   "View conversation details"
  ],
  "gate": "Gate A: View conversation details and span Oracle pass at 1040, 1280, 1600 and with the panel closed",
- "evidence": "Shell.tsx + convo.css; parity/gate-a/oracle-{turn-1040,main-1280,main-1600,panel-closed}.json; behaviour: a press on the pill toggles the details panel, aria-expanded follows (headless click test in the frame/behave PR, on / and /gate)"
+ "evidence": "Shell.tsx + convo.css; parity/gate-a/oracle-{turn-1040,main-1280,main-1600,panel-closed}.json; behaviour: a press on the pill toggles the details panel, aria-expanded follows (headless click test in the frame/behave PR, on / and /gate). No longer done against Grok 1.11.1 (2026-12-22, decision 0014): at rest the pill is unchanged, but it lights up under the pointer, which ours does now (#1192), and with the panel closed it widens with a ›, which ours does not. Gate A has no hover state for it."
 }

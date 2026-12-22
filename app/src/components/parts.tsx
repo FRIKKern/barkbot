@@ -203,9 +203,9 @@ export function FacePicture({size, shape, colour, main}: {size: number} & Pictur
   )
 }
 
-// The working line's 20 px mark, for Transcript.tsx to draw where it draws <span className="work-tilt" />: the same
-// element, so its lean and squash stay (transcript.css), holding the open bot's picture. A bot with no look and not
-// the Main Bot keeps the plain square. The open bot comes from Shell through OpenBot, as Transcript only has its name.
+// The working line's 20 px mark: the picture of the bot whose conversation it is, in the element that leans and squashes
+// (transcript.css .work-tilt), so the motion is the same whoever works. A bot with no look and not the Main Bot is the
+// plain square, upright: this one leans by itself. The bot comes from Shell through OpenBot; Transcript has its name only.
 export const OpenBot = createContext<Pictured | undefined>(undefined)
 export function WorkFace() {
   const bot = useContext(OpenBot)

@@ -18,6 +18,7 @@ import {firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../
 import {statusLine} from '../chat/status-line'
 import {cancelCentering, onReveal, showRow} from './reveal'
 import {useLocalDay} from './useLocalDay'
+import {WorkFace} from './parts'
 
 /** A message as lengths only (O2): what a gate scene holds (gate/transcripts.ts). */
 export type SceneBubble = {role: 'user' | 'assistant'; paras: {len: number; height?: number; marks?: {tag: 'strong' | 'code'; len: number}[]}[]}
@@ -646,7 +647,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, error, adviso
           <div className={`working${working.leaving ? ' leaving' : ''}`} aria-hidden="true">
             <span className="work-mark">
               <span className="work-squash">
-                <span className="work-tilt" />
+                <WorkFace />
               </span>
             </span>
             <span className={`work-label${working.first ? ' first' : ''}`} key={working.label}>
