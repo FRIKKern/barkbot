@@ -348,7 +348,7 @@ async function scene(s) {
       const transition = await ev(`((i) => (${transitionsOf})(window.__ia.els[i]))`, m.i).catch(() => null);
       const r = restVerdict(state, fixture, m);
       // Every recorded row of this control that bears on one state, judged together: it is the same only when all are.
-      const said = s.id !== 'main' ? null : m.name === 'own bubble' ? 'own message' : m.name === 'bot bubble' ? 'bot message' : r.name;
+      const said = s.id !== 'main' ? null : ({ 'own bubble': 'own message', 'bot bubble': 'bot message', 'Open image full screen': 'Picture tile', 'Resize conversation details': 'Panel edge' })[m.name] ?? r.name ?? m.name;
       const judged = (...kinds) => {
         const mine = rows.filter((x) => kinds.includes(x.kind) && x.control === said && x.nth === (r.nth ?? 0));
         if (!mine.length) return { verdict: 'not recorded' };
@@ -361,7 +361,7 @@ async function scene(s) {
         cursor: { rest: rest.cursor, hover: hover.cursor, press: held.cursor }, transition,
         states: {
           rest: { ...r, name: undefined, nth: undefined },
-          hover: { changes: hover.changes, frames: hover.frames, ...judged('hover', 'ground', 'ink', 'upright', 'actions') },
+          hover: { changes: hover.changes, frames: hover.frames, ...judged('hover', 'ground', 'ink', 'upright', 'actions', 'lights') },
           tooltip: { ours: hover.tip ? { ...hover.tip, shownMs: shown && hover.t0 !== null ? Math.round(shown[1] - hover.t0) : null, goneMs: gone } : null, ...(m.title ? { title: m.title } : {}), ...judged('tip', 'tip after') },
           press: { changes: held.changes, frames: held.frames, ...byRule(judged('press'), !Object.keys(held.changes).length, RULE.press), ...(held.page !== signature ? { acted: 'held down, it already acts' } : {}) },
           focus: f ? { by: s.menu ? 'Down' : 'Tab', visible: f.focusVisible, changes: f.changes, ...(f.tip ? { tooltip: f.tip.words } : {}), ring: f.ring, ...(/^(input|textarea)$/.test(m.tag) || m.role === 'textbox' ? { verdict: 'not recorded' } : byRule(judged('ring'), holds({ kind: 'ring', real: { ...FEEL.ring, within: FEEL.tolerance.colour } }, f.ring), RULE.ring)) } : { by: null, note: s.menu ? 'Down does not reach it' : m.tabIndex < 0 ? 'no Tab stop of its own: arrow keys, or none' : 'Tab did not reach it', verdict: 'not recorded' },

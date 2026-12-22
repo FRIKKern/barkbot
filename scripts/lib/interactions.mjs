@@ -29,6 +29,9 @@ export const SCENE = 'oracle-hover-bot-tile-2';
 export const KNOWN = {
   'icon Start voice chat': 'both the wave and the send arrow are drawn, one over the other: .swap has no style',
   'ground Share': 'no hover look',
+  'lights Hide': 'no hover look',
+  'lights Picture tile': 'no hover look',
+  'lights Panel edge': 'a line brighter than the one there',
   'ground Close': 'no hover look',
   'ground View conversation details': 'no hover look',
   'ground Start voice chat': '219 under the pointer, 213 there',
@@ -51,6 +54,7 @@ export const KNOWN = {
   'fade Create': 'changes at once',
   'fade Composer icon': 'changes at once',
 };
+const LIGHTS = { Hide: 'aside.details .section-hide', 'Picture tile': '.transcript button[aria-label^="Open image"]', 'Panel edge': 'aside.details .details-edge' };
 const feel = () => readJSON('fixtures', 'oracle-1.11.1', 'interactions.json');
 
 const PAINT = ['background-color', 'background-image', 'color', 'opacity', 'border-top-width', 'border-top-color', 'border-radius', 'box-shadow'];
@@ -167,6 +171,7 @@ export function recorded() {
 
   const more = (kind, list, real) => list.forEach(({ control, nth = 0, ...x }) => rows.push({ id: `${kind} ${control}`, kind, control, nth, file: newest, real: real(x) }));
   more('ground', now.ground, ({ rest: a, hover: b }) => ({ rest: a, hover: b, within: now.tolerance.colour }));
+  more('lights', now.lights, ({ line }) => (line === undefined ? { lights: true } : { lights: true, line, within: now.tolerance.colour }));
   more('tip after', now.tipAfterMs, ({ ms }) => ({ ms, within: now.tolerance.ms }));
   more('upright', now.faceTurnsUpright, () => true);
   more('ring', now.ring.controls, () => ({ colour: now.ring.colour, width: now.ring.width, within: now.tolerance.colour }));
@@ -204,6 +209,7 @@ const HOLDS = {
   ink: (real, ours) => !!ours && real.colour === ours.colour && real.appears === ours.appears && JSON.stringify(real.parts) === JSON.stringify(ours.parts),
   composer: (real, ours) => !!ours && real.away !== null && real.focused !== null && ours.away === real.away && ours.focused === real.focused,
   ground: (real, ours) => !!ours && ['rest', 'hover'].every((k) => ours[k]?.every((v) => Math.abs(v - real[k]) <= real.within)),
+  lights: (real, ours) => !!ours && ours.lights === real.lights && (real.line === undefined || (ours.line !== null && Math.abs(ours.line - real.line) <= real.within)),
   // No sooner than recorded; later only by what a slow runner adds.
   'tip after': (real, ours) => typeof ours === 'number' && ours >= real.ms - real.within && ours <= 1000,
   ring: (real, ours) => !!ours && !!ours.colour && ours.colour.every((v, i) => Math.abs(v - real.colour[i]) <= real.within) && Math.abs(ours.width - real.width) <= 0.5,
@@ -302,6 +308,21 @@ export async function drive(rows, { page, ev, wait }) {
       await mouse('mouseReleased', ...AWAY, { button: 'left', clickCount: 1 });
       await ev(() => document.activeElement?.blur());
     }
+    await away();
+  }
+  // What lights up with no ground to read by name: a word, a picture, the panel's edge (its line is a pseudo-element).
+  for (const r of rows.filter((x) => x.kind === 'lights')) {
+    const look = () => ev((q) => {
+      const e = document.querySelector(q);
+      if (!e) return null;
+      const b = e.getBoundingClientRect(), of = (cs) => ['color', 'background-color', 'background-image', 'filter', 'opacity'].map((k) => cs.getPropertyValue(k)).join(' ');
+      return { at: [b.x + b.width / 2, b.y + b.height / 2], look: [e, ...e.querySelectorAll('*')].map((x) => of(getComputedStyle(x))).concat(['::before', '::after'].map((p) => of(getComputedStyle(e, p)))).join('|'), line: getComputedStyle(e, '::after').backgroundColor };
+    }, LIGHTS[r.control]);
+    const was = await look();
+    if (!was) continue;
+    await mouse('mouseMoved', ...was.at); await settled();
+    const is = await look(), [red, , , a] = rgba(is.line) ?? [0, 0, 0, 0];
+    ours.set(r.id, { lights: is.look !== was.look, ...(r.real.line === undefined ? {} : { line: Math.round(red * a + (rgba(rest.page)?.[0] ?? 0) * (1 - a)) }) });
     await away();
   }
   const key = async (k, vk) => { for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: vk }); };

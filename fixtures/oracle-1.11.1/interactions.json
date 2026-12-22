@@ -22,6 +22,11 @@
   { "control": "Start voice input", "rest": 39, "hover": 47 },
   { "control": "Start voice chat", "rest": 245, "hover": 213 }
  ],
+ "lights": [
+  { "control": "Hide" },
+  { "control": "Picture tile" },
+  { "control": "Panel edge", "line": 68 }
+ ],
  "tipAfterMs": [
   { "control": "New Bot", "ms": 300 },
   { "control": "Connect apps", "ms": 300 }
