@@ -207,16 +207,20 @@ export async function overlayKeys({ check, precondition, ev, open, base, click, 
 
   // Down arrow on the closed Language row opens its list as a click does, on the picked option;
   // Escape gives focus back to the row. The control: ArrowDown on the page with nothing focused
-  // opens nothing.
+  // opens nothing and moves nothing: the page once slid 40 px under the next press, which then missed the Voice row on a
+  // slow machine (page-still.mjs).
   await fresh();
-  await press('ArrowDown'); const kd = { page: await shown() };
+  const row = () => ev((s) => Math.round(document.querySelector(s).getBoundingClientRect().top), VOICE), stood = await row();
+  await press('ArrowDown'); const kd = { page: await shown(), moved: (await row()) - stood };
   await clickOn(VOICE);
+  await until(async () => (await shown()) === 'voice-picker', 5000, 'the Voice window').catch(() => {});
+  kd.window = await shown();
   await ev((s) => document.querySelector(s)?.focus(), LANGUAGE);
   kd.row = await focused();
   await press('ArrowDown'); kd.shown = await shown(); kd.open = await focused();
   await press('Escape'); kd.escape = await focused(); kd.after = await shown(); kd.value = await value('Language');
-  check('Language row by key: with focus on the closed row, ArrowDown opens the Language list with the picked option, Auto-detect, focused and highlighted; Escape closes it and the row has focus again, still Auto-detect (control: ArrowDown with nothing focused opened nothing)',
-    kd.page === null && kd.row === 'combobox Language (overlay)' && kd.shown === 'language-picker' && kd.open === 'option Auto-detect [highlighted] (overlay)' && kd.escape === 'combobox Language (overlay)' && kd.after === 'voice-picker' && kd.value === 'Auto-detect', kd);
+  check('Language row by key: with focus on the closed row, ArrowDown opens the Language list with the picked option, Auto-detect, focused and highlighted; Escape closes it and the row has focus again, still Auto-detect (control: ArrowDown with nothing focused opened nothing and moved nothing, and the Voice window came at the press)',
+    kd.page === null && kd.moved === 0 && kd.window === 'voice-picker' && kd.row === 'combobox Language (overlay)' && kd.shown === 'language-picker' && kd.open === 'option Auto-detect [highlighted] (overlay)' && kd.escape === 'combobox Language (overlay)' && kd.after === 'voice-picker' && kd.value === 'Auto-detect', kd);
 
   // The Voice dialog (1.2.3): open focuses the checked voice (the voice-picker trace); Escape closes it
   // without choosing and gives focus back to the Voice button, still Helix (ours, as the other overlays).

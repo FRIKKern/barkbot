@@ -127,7 +127,7 @@ export async function oneMessage({ check, precondition, ev, open, base, until, w
   } finally {
     await ev(() => document.activeElement?.blur?.());
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 520, y: 380 });
-    await page.send('Emulation.setDeviceMetricsOverride', { width: 1042, height: 760, deviceScaleFactor: 1, mobile: false });
+    await page.send('Emulation.clearDeviceMetricsOverride');
     stub.rows = [];
   }
 }

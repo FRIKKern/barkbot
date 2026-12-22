@@ -153,7 +153,10 @@ for (const captured of states) {
     if (state.pointer) {
       // Rest our pointer on our control of the same name, as the capture did on the oracle's.
       const hit = controls(await page.evaluate(collect)).filter((c) => c.name === state.pointer.over)[state.pointer.nth ?? 0];
-      if (hit) { const [x, y, bw, bh] = hit.e.box; await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + bw / 2, y: y + bh / 2 }); await wait(400); }
+      // One 1.11.1 no longer has (Language, a row of its own on 1.3.0) is not on ours: the pointer rests where it was in the
+      // capture. Nowhere in the window, and what any pointer there shows (Hide) would be read as missing.
+      const over = hit ?? controls(captured).filter((c) => c.name === state.pointer.over)[state.pointer.nth ?? 0];
+      if (over) { const [x, y, bw, bh] = over.e.box; await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + bw / 2, y: y + bh / 2 }); await wait(400); }
     }
     // A capture with a field clicked into (fixture `focus`, the sweep's focusClick): click into ours,
     // the one text field by that name, and fail if focus is not there after.

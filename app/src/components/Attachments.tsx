@@ -8,10 +8,12 @@ import {FileName, PageMark} from './Cards'
 import {OpenViewer} from './Viewer'
 import {numberSame} from './fileNumbers'
 
-/** A picture waiting: its name, its bytes as base64 for the send, and what draws its thumbnail. */
-export type Picture = {name: string; data: string; src?: string}
+/** A picture waiting: its own id from when it was put there (every pasted one is called image.png), its name, its bytes as
+ *  base64 for the send, and what draws its thumbnail. `ref`: one the conversation already holds, by Barkpark's id (the
+ *  picture viewer's): it goes by that, and has no bytes here. */
+export type Picture = {id?: string; name: string; data: string; src?: string; ref?: string}
 /** A text file or PDF waiting, by name and size, and its bytes as base64 for the send (a gate scene's has none). */
-export type WaitingFile = {name: string; size: string; data?: string}
+export type WaitingFile = {id?: string; name: string; size: string; data?: string}
 
 function Cross() {
   return (
