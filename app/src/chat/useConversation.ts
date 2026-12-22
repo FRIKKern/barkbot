@@ -11,7 +11,7 @@ import {firstGraphemes} from './cut'
 import {minmacsAdvisories, type MinMacsAdvisory} from './minmacsAdvisory'
 import {NOT_OWN} from './notOwn'
 import {runFailure} from './run-failure'
-import {flat, withRow} from './stored-row'
+import {flat, like, placeOf, withRow} from './stored-row'
 import type {ToolUse} from './turns'
 
 export type Bubble = {
@@ -188,9 +188,10 @@ const decidedBubble = (ask: Ask, decision: 'allow' | 'deny', at: string): Bubble
   answered: {question: ask.what, letter: '', label: '', decision, detail: ask.detail?.split('\n').find((l) => l.trim())?.trim() ?? null},
   at,
 })
-const withNew = (all: Bubble[], more: Bubble[]) => {
+// `at`: where they go; an answer given here goes last, a stored one where its row does (stored-row.ts placeOf).
+const withNew = (all: Bubble[], more: Bubble[], at = all.length) => {
   const fresh = more.filter((b) => !all.some((x) => x.key === b.key))
-  return fresh.length ? [...all, ...fresh] : all
+  return fresh.length ? [...all.slice(0, at), ...fresh, ...all.slice(at)] : all
 }
 
 let n = 0
@@ -393,7 +394,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     if (leave.current) clearTimeout(leave.current), (leave.current = null)
     setWorking((w) => (w && !w.leaving && w.label !== 'Typing…' ? (w.ended ? {...w, ended: false} : w) : {label: '', leaving: false, first: fresh(w), held: held(w), since: since(w)}))
   }, [])
-  const land = useCallback((given: Omit<Bubble, 'key'>) => {
+  const land = useCallback((given: Omit<Bubble, 'key'>, opened?: number) => {
     // A message the page shows before Barkpark's row comes is timed by the page's clock; the row's own time replaces it when it claims the bubble.
     const b = given.at || given.seq !== undefined ? given : {...given, at: new Date().toISOString()}
     if (b.role === 'assistant' && typing.current !== null) cancelAnimationFrame(typing.current), (typing.current = null)
@@ -401,7 +402,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     // the page showed live instead of doubling it (stored-row.ts; Gate B replays it after a reconnect);
     // a live message shows at once (after the rows gathered before it).
     const seq = b.seq
-    if (seq !== undefined) later((all) => withRow(all, {...b, seq}))
+    if (seq !== undefined) later((all) => withRow(all, {...b, seq}, opened))
     else setBubbles((all) => [...all, {...b, key: key()}])
   }, [later, setBubbles])
   const end = useCallback(() => {
@@ -463,7 +464,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         // so the text so far is not the reply. It is dropped, and the rest of the turn is heard as a
         // reload hears it (a tail): the stored row, asked for at the turn's end, lands it whole.
         if (started) (tail = true), (text.current = null)
-        opened = Date.now()
+        opened = since = Date.now()
         rowed = asked = false
         unseen()
         clearTimeout(down), (down = undefined)
@@ -513,7 +514,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
     }
     window.addEventListener('online', wake)
     document.addEventListener('visibilitychange', shown)
-    const row = (e: Event) => {
+    // `from`: when the stream it came on opened.
+    const row = (e: Event, from?: number) => {
       const m = JSON.parse((e as MessageEvent).data) as {seq: number; role: string; source_markdown?: string; inserted_at?: string; metadata?: Frame; attachments?: {id: string; media_type?: string; byte_size?: number | null; name?: string}[]}
       // A stored row names its pictures by id, and its text files and PDFs by id, type, size and name.
       const held = (m.attachments ?? []).filter((a) => typeof a.id === 'string')
@@ -523,7 +525,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const imageKinds = pictures.map((a) => a.media_type ?? '')
       const files = held.filter((a) => !isPicture(a.media_type)).map((a) => ({id: a.id, name: a.name || 'file', size: typeof a.byte_size === 'number' ? fileSize(a.byte_size) : ''}))
       if ((m.role === 'user' || m.role === 'assistant') && (m.source_markdown || held.length)) {
-        land({role: m.role, text: m.source_markdown ?? '', seq: m.seq, ...(typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? {at: m.inserted_at} : {}), ...(images.length ? {images, imageNames, imageKinds} : {}), ...(files.length ? {files} : {})})
+        land({role: m.role, text: m.source_markdown ?? '', seq: m.seq, ...(typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? {at: m.inserted_at} : {}), ...(images.length ? {images, imageNames, imageKinds} : {}), ...(files.length ? {files} : {})}, from)
         // A row after a stored ask: that ask is over.
         return setAsk((a) => (a?.stored ? null : a))
       }
@@ -537,24 +539,24 @@ export function useConversation(sessionId: string | null, transport: Transport =
       if (m.role === 'question' && meta?.approval_status === 'allowed' && typeof meta.request_id === 'string' && meta.answers && typeof meta.answers === 'object' && !Array.isArray(meta.answers)) {
         const cards = answeredCards(questionsOf(meta.input), meta.answers as Record<string, unknown>)
         const at = typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? m.inserted_at : new Date().toISOString()
-        if (cards.length) setBubbles((all) => withNew(all, answeredBubbles(meta.request_id as string, cards, at)))
+        if (cards.length) setBubbles((all) => withNew(all, answeredBubbles(meta.request_id as string, cards, at), placeOf(all)))
         return
       }
       // An Allow or Deny already answered: its card is back, where it was asked.
       if ((m.role === 'approval' || m.role === 'plan') && (meta?.approval_status === 'allowed' || meta?.approval_status === 'denied') && typeof meta.request_id === 'string') {
         const at = typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? m.inserted_at : new Date().toISOString()
         const decided = decidedBubble(askOf(meta.request_id, String(meta.tool_name ?? 'a tool'), meta.input), meta.approval_status === 'allowed' ? 'allow' : 'deny', at)
-        return setBubbles((all) => withNew(all, [decided]))
+        return setBubbles((all) => withNew(all, [decided], placeOf(all)))
       }
       if (['approval', 'plan', 'question'].includes(m.role) && meta?.approval_status === 'pending' && typeof meta.request_id === 'string')
         setAsk((a) => (a && !a.stored ? a : {...askOf(meta.request_id, String(meta.tool_name ?? 'a tool'), meta.input), stored: true}))
     }
-    const taken = (e: Event) => {
-      row(e)
+    const taken = (e: Event, from?: number) => {
+      row(e, from)
       // The rows of a turn that dropped: the person's messages not stored before, then its answer.
       const {seq, role, source_markdown: words} = JSON.parse((e as MessageEvent).data) as {seq: number; role: string; source_markdown?: string}
       if (seq > top && role === 'user') {
-        const k = mine.indexOf(flat(words ?? ''))
+        const k = mine.findIndex((m) => like(m, words ?? ''))
         if (k >= 0) mine.splice(k, 1)
         else owed = Math.max(0, owed - 1)
         landed = false
@@ -564,7 +566,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       rowed = true
       if (lost) clearTimeout(late), (late = undefined), unseen()
     }
-    on('message', taken)
+    on('message', (e) => taken(e, since))
     // Barkpark sends a stored row only when a stream opens (from the asked-for cursor), never as
     // it is written (seen live 2026-11-13). So after a turn heard from its middle, the rows are
     // asked for once more: the whole reply is among them, and a row already shown is not doubled.
@@ -576,7 +578,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
       let still: ReturnType<typeof setTimeout>
       const wait = (ms: number) => (clearTimeout(still), (still = setTimeout(() => more.close(), ms)))
       wait(10_000)
-      more.addEventListener('message', (e) => (wait(4000), taken(e)))
+      let from: number | undefined
+      more.addEventListener('open', () => (from = Date.now()))
+      more.addEventListener('message', (e) => (wait(4000), taken(e, from)))
     }
     on('chat', (e) => {
       const f = JSON.parse((e as MessageEvent).data) as Frame
@@ -646,6 +650,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     let more = 0 // turns the fleet has told of after that one
     let landed = false // the newest new row is that turn's answer
     let opened = 0 // when the wait began
+    let since: number | undefined // when the stream opened
     let rowed = false // a row has come since
     let asked = false // the rows were asked for once more since
     let late: ReturnType<typeof setTimeout> | undefined
@@ -658,6 +663,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     // The person's message that stands last on the page, if one does.
     const question = () => {
       const last = [...said.current].reverse().find((b) => !b.answered)
+      if (last?.role === 'user' && last.seq === undefined) return last.key // just sent: what comes meanwhile stands above it
       return gathered.current.length ? (newest === 'user' ? `seq-${top}` : null) : last?.role === 'user' ? last.key : null
     }
     const finish = () => {

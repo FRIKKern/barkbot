@@ -39,22 +39,39 @@ function unheard(all: Bubble[], b: Row): {run: number[]; rest: string} | null {
   return rest.trim() ? {run, rest} : null
 }
 
-/** The bubbles with the stored row `b` in place: claiming the live bubbles it is, else added at the end. */
-export function withRow(all: Bubble[], b: Row): Bubble[] {
+/** Where a stored row goes that is none of the bubbles: rows come in order, so while the message just sent has had
+ *  no row of its own, what comes is from before it and stands above it, and the message stays last. Once a stored row
+ *  stands under it, it is not known to be last any more: at the end, as ever. */
+export function placeOf(all: Bubble[]): number {
+  const sent = all.findIndex((x) => open(x, 'user'))
+  return sent < 0 || all.slice(sent).some((x) => x.seq !== undefined) ? all.length : sent
+}
+
+/** The same words, but for spaces, invisible characters and how a letter is written. Barkpark keeps a message as it was
+ *  sent; were it ever tidied on the way, its row is still known. */
+const tidy = (s: string) => s.normalize('NFKC').replace(/[\s\p{C}\uFFFD]+/gu, '')
+export const like = (a: string, b: string) => flat(a) === flat(b) || (!!tidy(a) && tidy(a) === tidy(b))
+
+// A row of a stream that opened well before the message was sent is an older one's, whatever it says ("ok", again).
+const LEAD_MS = 500
+const older = (b: Row, x: Bubble, opened?: number) => opened !== undefined && x.role === 'user' && opened + LEAD_MS < Date.parse(x.at ?? '') && !(Date.parse(b.at ?? '') >= Date.parse(x.at ?? ''))
+
+/** The bubbles with the stored row `b` in place: claiming the live bubbles it is, else added where it belongs.
+ *  `opened`: when the stream it came on opened, by the page's clock. */
+export function withRow(all: Bubble[], b: Row, opened?: number): Bubble[] {
   if (all.some((x) => x.seq === b.seq)) return all
   const claim = (x: Bubble): Bubble => ({...x, seq: b.seq, ...(b.at ? {at: b.at} : {}), ...(b.imageKinds ? {imageKinds: b.imageKinds} : {})})
   const want = flat(b.text)
-  // An answer stored before a message just sent, whose own row has not come (rows come in order), stands above
-  // it, and nothing under it is that answer: the same words there are the next turn's.
-  const sent = b.role === 'assistant' ? all.findIndex((x) => open(x, 'user')) : -1
-  const at = sent < 0 || all.slice(sent).some((x) => x.seq !== undefined) ? all.length : sent
+  const at = placeOf(all)
+  const added = (row: Row) => [...all.slice(0, at), {...row, key: `seq-${b.seq}`}, ...all.slice(at)]
   // A message of pictures alone has no words to claim by: it claims the live bubble with the same pictures.
   if (!want) {
-    const same = (x: Bubble) => open(x, b.role) && !flat(x.text) && (x.images ?? []).join() === (b.images ?? []).join() && (x.files ?? []).map((f) => f.name).join() === (b.files ?? []).map((f) => f.name).join()
-    return all.some(same) ? all.map((x) => (same(x) && !all.slice(0, all.indexOf(x)).some(same) ? claim(x) : x)) : [...all, {...b, key: `seq-${b.seq}`}]
+    const same = (x: Bubble) => open(x, b.role) && !older(b, x, opened) && !flat(x.text) && (x.images ?? []).join() === (b.images ?? []).join() && (x.files ?? []).map((f) => f.name).join() === (b.files ?? []).map((f) => f.name).join()
+    return all.some(same) ? all.map((x) => (same(x) && !all.slice(0, all.indexOf(x)).some(same) ? claim(x) : x)) : added(b)
   }
-  for (let i = 0; i < at; i++) {
-    if (!open(all[i], b.role)) continue
+  // Nothing under the message just sent is an older answer: the same words there are the next turn's.
+  for (let i = 0; i < (b.role === 'assistant' ? at : all.length); i++) {
+    if (!open(all[i], b.role) || older(b, all[i], opened)) continue
     let got = ''
     const run: number[] = []
     for (let j = i; j < all.length && got.length < want.length; j++) {
@@ -66,7 +83,9 @@ export function withRow(all: Bubble[], b: Row): Bubble[] {
     }
     if (got === want) return all.map((x, k) => (run.includes(k) ? claim(x) : x))
   }
+  const near = b.role === 'user' ? all.findIndex((x) => open(x, 'user') && !older(b, x, opened) && like(x.text, b.text)) : -1
+  if (near >= 0) return all.map((x, k) => (k === near ? claim(x) : x))
   const part = b.role === 'assistant' ? unheard(all, b) : null
   if (part) return [...all.map((x, k) => (part.run.includes(k) ? claim(x) : x)), {...b, text: part.rest, key: `seq-${b.seq}`}]
-  return [...all.slice(0, at), {...b, key: `seq-${b.seq}`}, ...all.slice(at)]
+  return added(b)
 }

@@ -23,7 +23,7 @@ async function story(t, seed) {
   let net = true, n = 0;
   const rows = [], turns = [], conns = [], fleet = [{at: 0, s: 'idle'}];
   let turn = null; // the turn that runs
-  const row = (role, words) => { rows.push({seq: rows.length + 1, role, source_markdown: words, inserted_at: AT, metadata: {}}); };
+  const row = (role, words) => { rows.push({seq: rows.length + 1, role, source_markdown: words, inserted_at: new Date(Date.parse(AT) + now).toISOString(), metadata: {}}); };
   const emit = (kind, more = {}) => { for (const c of conns) if (c.open) c.queue.push({kind, more, of: turns.at(-1)}); };
   const bot = (s) => fleet.push({at: now + any(80), s});
   const begin = (words) => { row('user', words); turn = {words, said: []}; turns.push(turn); if (any(2)) { bot('working'); emit('turn_started'); } else { emit('turn_started'); bot('working'); } };
@@ -44,15 +44,21 @@ async function story(t, seed) {
   // many of those words as were said.
   const there = (v, x) => { const m = x.said.at(-1); return turns.every((y) => y.mine) ? under(v, x.words).includes(m) : count(parts(v), m) >= count(turns.flatMap((y) => y.said), m); };
   const status = (v) => statusLine('Ada', {ask: v.ask, working: v.working, bubbles: v.bubbles, live: true, openedAt: 0, turned: true, awaited: v.awaited});
+  // The message just sent stands below every older one, and stays there: nothing stored before it is under it.
+  const order = (v) => {
+    for (const [i, b] of v.bubbles.entries()) {
+      const its = b.role === 'user' ? rows.find((r) => r.role === 'user' && r.source_markdown === b.text)?.seq : undefined;
+      const wrong = its && v.bubbles.slice(i + 1).find((x) => x.seq < its);
+      assert.ok(!wrong, `«${wrong?.text}» stands under «${b.text}», which is newer`);
+    }
+  };
   const look = () => {
     const v = h.view(), s = status(v);
+    order(v);
     // Of a turn the page knows of (it sent the message, or heard the turn), whatever it showed of the one before.
     const last = turns.at(-1);
-    // (Not yet asked of a page with other messages on it than its own: an older message whose row comes late stands
-    // under one just sent, stored-row.ts, and the answer under it is taken for the last word.)
-    const own = turns.every((x) => x.mine);
-    if (last?.known && s === 'Ada replied' && (own || last.mine === undefined)) {
-      if (own) assert.ok(!turn, `"replied" while «${last.words}» is being answered`);
+    if (last?.known && last.mine !== false && s === 'Ada replied') {
+      if (turns.every((x) => x.mine !== false)) assert.ok(!turn, `"replied" while «${last.words}» is being answered`);
       if (last.said.length && !last.failed) assert.ok(there(v, last), `"replied" before «${last.said.at(-1)}» is there`);
     }
     return v;
@@ -128,9 +134,13 @@ async function story(t, seed) {
     if (what === 'ask') { turn.asks = true; bot('blocked'); emit('approval_requested', {approval_id: `ap-${++n}`, native: {tool_name: 'Bash', input: {command: 'pwd'}}}); }
   };
   try {
+    // Older messages, whose rows are on their way as the page opens.
+    for (let k = any(2) * (1 + any(6)); k; k--) row('user', `old q${++n}`), row('assistant', any(3) ? `old m${n}.` : 'Done.');
     if (any(3) === 0) { begin(`q${++n}`); say('the page opens mid-turn'); if (any(2)) turn.said.push(`m${++n} before.`); }
     await pass(any(3) ? 3000 : any(200));
-    if (!turn && haste) await hasty();
+    if (!turn && haste && any(2)) await hasty();
+    // A message sent in a hurry, before the older ones have come.
+    else if (!turn && haste) { for (let k = 0; k < 400 && !h.view().ready; k++) await pass(20); if (h.view().ready) await h.view().send(`q${++n}`); h.view(); await pass(any(600)); }
     for (let k = 12 + any(20); k; k--) { await act(); await pass(any(4) ? any(300) : any(2500)); }
     say('— in the end —');
     if (turn) finish();

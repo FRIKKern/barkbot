@@ -42,7 +42,7 @@ test('the run passes over a card only to make the row\'s own words: other words 
 test('a card is never claimed, and a person\'s row never runs over one', () => {
   const live = [user('u1', 'yes'), allowed('ap-1'), user('u2', 'please')];
   const after = withRow(live, row(5, 'user', 'yes please'));
-  assert.deepEqual(keys(after), ['u1', 'decided-ap-1', 'u2', 'seq-5@5']);
+  assert.deepEqual(keys(after), ['seq-5@5', 'u1', 'decided-ap-1', 'u2'], 'and it is older than both');
   const cardOnly = withRow([allowed('ap-1')], row(6, 'assistant', ''));
   assert.deepEqual(keys(cardOnly), ['decided-ap-1', 'seq-6@6'], 'a card has no pictures to be claimed by either');
 });
@@ -106,6 +106,50 @@ test('a late answer never takes the next turn\'s, heard live under a message who
   assert.deepEqual(keys(all), ['u@1', 'seq-2@2', 'v', 'c']);
   for (const r of [row(3, 'user', 'And now?'), row(4, 'assistant', 'Done.')]) all = withRow(all, r);
   assert.deepEqual(keys(all), ['u@1', 'seq-2@2', 'v@3', 'c@4'], 'and the next turn\'s own rows find theirs');
+});
+
+// ── A message sent while the history is still on its way. ──
+const history = [row(1, 'user', 'Tidy the folder'), row(2, 'assistant', 'Done.'), row(3, 'user', 'ok'), row(4, 'assistant', 'Good.')];
+const fold = (all, rows, opened) => rows.reduce((a, r) => withRow(a, r, opened), all);
+
+test('older messages that come late stand above the one just sent, which stays last at every step', () => {
+  let all = [user('v', 'And now?')];
+  for (const r of history) { all = withRow(all, r); assert.equal(all.at(-1).key, 'v', `after row ${r.seq}`); }
+  assert.deepEqual(keys(all), ['seq-1@1', 'seq-2@2', 'seq-3@3', 'seq-4@4', 'v']);
+  all = fold(all, [row(5, 'user', 'And now?'), row(6, 'assistant', 'Now this.')]);
+  assert.deepEqual(keys(all).slice(4), ['v@5', 'seq-6@6'], 'then its own row finds it, and its answer stands under it');
+});
+
+test('its live answer stays under it while the history comes', () => {
+  const all = fold([user('v', 'And now?'), said('c', 'Done.')], [...history, row(5, 'user', 'And now?'), row(6, 'assistant', 'Done.')]);
+  assert.deepEqual(keys(all), ['seq-1@1', 'seq-2@2', 'seq-3@3', 'seq-4@4', 'v@5', 'c@6']);
+});
+
+test('another tab\'s message, stored between two of this page\'s, stands between them', () => {
+  const all = fold([user('u', 'one'), said('a', 'First.'), user('v', 'two'), said('c', 'Second.')], [row(1, 'user', 'one'), row(2, 'assistant', 'First.'), row(3, 'user', 'other'), row(4, 'assistant', 'Other.'), row(5, 'user', 'two'), row(6, 'assistant', 'Second.')]);
+  assert.deepEqual(keys(all), ['u@1', 'a@2', 'seq-3@3', 'seq-4@4', 'v@5', 'c@6']);
+});
+
+test('the same words again: an older "ok" from a stream open before the send does not take the new one', () => {
+  const sentAt = Date.parse(AT), old = history.map((r) => ({...r, at: '2026-12-20T10:00:00Z'}));
+  const all = fold([user('v', 'ok')], old, sentAt - 3000);
+  assert.deepEqual(keys(all), ['seq-1@1', 'seq-2@2', 'seq-3@3', 'seq-4@4', 'v']);
+  assert.deepEqual(keys(fold(all, [row(5, 'user', 'ok')], sentAt + 9000)).at(-1), 'v@5', 'its own row, on a later stream, does');
+  assert.deepEqual(keys(withRow([user('v', 'ok')], row(5, 'user', 'ok'), sentAt - 3000)), ['v@5'], 'a row written after the send may be it, whatever the stream');
+  assert.deepEqual(keys(withRow([user('v', 'ok')], {...row(5, 'user', 'ok'), at: '2026-12-20T10:00:00Z'}, sentAt - 100)), ['v@5'], 'sent as the stream opened: it may be it');
+  const pic = {images: ['p1']};
+  assert.deepEqual(keys(withRow([user('v', '', pic)], {...row(5, 'user', '', pic), at: '2026-12-20T10:00:00Z'}, sentAt - 3000)), ['seq-5@5', 'v'], 'a picture alone, sent again, the same');
+});
+
+test('words tidied on the way are still known: spaces, line breaks, invisible characters, a letter written another way, emoji', () => {
+  for (const [sent, stored] of [['  one\r\ntwo  ', 'one\ntwo'], ['a\u200bb', 'ab'], ['cafe\u0301', 'café'], ['👩\u200d💻 hi', '👩\u200d💻 hi'], ['/compact now', '/compact now']])
+    assert.deepEqual(keys(withRow([user('v', sent)], row(5, 'user', stored))), ['v@5'], JSON.stringify(sent));
+  assert.deepEqual(keys(withRow([user('v', '\u200b')], row(5, 'user', '\u200d'))), ['seq-5@5', 'v'], 'nothing to see is not the same as nothing to see');
+});
+
+test('a message whose row is never known: it stays last, nothing is lost, and no answer is taken from another', () => {
+  const all = fold([user('v', 'changed beyond knowing'), said('c', 'Now this.')], [...history, row(5, 'user', 'something else'), row(6, 'assistant', 'Other words.')]);
+  assert.deepEqual(keys(all), ['seq-1@1', 'seq-2@2', 'seq-3@3', 'seq-4@4', 'seq-5@5', 'seq-6@6', 'v', 'c']);
 });
 
 test('a reload shows the stored rows as they are', () => {

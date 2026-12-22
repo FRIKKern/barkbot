@@ -353,6 +353,20 @@ test('the bot\'s state a little behind: a drop just as a turn starts does not en
   assert.equal(says(pass(300)), 'Ada replied');
 });
 
+test('a message sent before the history has come: messages and answered cards from before it stand above it', async (t) => {
+  const h = await harness(t, {send: async () => ({accepted: true})});
+  h.view();
+  await h.view().send('And now?');
+  const order = () => h.view().bubbles.map((b) => b.answered?.question ?? b.text);
+  for (const r of [userRow(2, 'Earlier'), {seq: 3, role: 'approval', source_markdown: 'Bash', inserted_at: AT, metadata: {request_id: 'old', tool_name: 'Bash', input: {command: 'ls'}, approval_status: 'allowed'}}]) {
+    h.stored(r);
+    assert.equal(order().at(-1), 'And now?');
+  }
+  answer(h, 4, 'Sure.');
+  assert.deepEqual(order(), ['Tidy the folder', 'Earlier', 'run a command', 'Sure.', 'And now?']);
+  assert.notEqual(says(h.view()), 'Ada replied', 'an older answer is not the answer to it');
+});
+
 test('your message and the turn\'s end come in one frame after a drop: the answer is still said', async (t) => {
   const h = await harness(t, {send: async () => ({accepted: true})});
   h.view();
