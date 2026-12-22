@@ -308,6 +308,8 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   const [shareNote, setShareNote] = useState<{box: DOMRect; text: string} | null>(null)
   const shareTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(shareTimer.current), [])
+  // Share's line hangs under the Share that was pressed: it goes when the bot's page opens or closes over it.
+  useEffect(() => setShareNote(null), [paged])
   const sayUnder = (button: HTMLElement, note: string) => {
     clearTimeout(shareTimer.current)
     setShareNote({box: button.getBoundingClientRect(), text: note})

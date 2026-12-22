@@ -242,7 +242,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
           </>
         )}
         <button className="close" aria-label="Close" onClick={onClose}>
-          <Icon d="M4 4l8 8M12 4l-8 8" />
+          <Icon d="M2.7 2.7l10.6 10.6M13.3 2.7L2.7 13.3" />
         </button>
       </header>
       <div className={library ? 'details-body lib' : 'details-body'}>

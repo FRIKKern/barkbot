@@ -118,7 +118,8 @@ export async function botPage({ check, precondition, ev, open, base, until, wait
     // The open bot's own tile closes the page.
     await press('.rail-tile[aria-current="page"]');
     const home = await settle((l) => !l.page);
-    check("a press on the open bot's own tile closes the page", !home.page && home.convo === false, home);
+    const left = await ev(() => [...document.querySelectorAll('.tip')].map((t) => t.textContent));
+    check("a press on the open bot's own tile closes the page, and Share's line goes with it", !home.page && home.convo === false && left.length === 0, { home, left });
 
     // On the Library tab the gear keeps its place, and Search and the open field stand clear of it.
     await ev(() => [...document.querySelectorAll('aside.details [role=tab]')].find((t) => t.textContent.trim() === 'Library')?.click());

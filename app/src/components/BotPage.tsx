@@ -57,7 +57,7 @@ export function BotPage({bot, name, bots, said, shareRef, onShare, onClose}: {bo
           Share
         </button>
         <button className="bot-page-close" aria-label="Close" onClick={onClose}>
-          <Icon d="M4 4l8 8M12 4l-8 8" />
+          <Icon d="M2.7 2.7l10.6 10.6M13.3 2.7L2.7 13.3" />
         </button>
         <span className="sr-only" role="status" aria-live="polite">
           {said}
@@ -68,7 +68,7 @@ export function BotPage({bot, name, bots, said, shareRef, onShare, onClose}: {bo
         <div className="bot-page-body">
           <div className="bot-page-face" aria-hidden="true">
             {/* The plain square leans, so it is drawn smaller than the box it fills; a picture fills it. */}
-            <Face size={bot.shape || bot.main ? 64 : 56} {...looks} />
+            <Face size={bot.shape || bot.main ? 64 : 61} {...looks} />
           </div>
           <h1 className="bot-page-name" title={name}>
             {name}
@@ -82,7 +82,7 @@ export function BotPage({bot, name, bots, said, shareRef, onShare, onClose}: {bo
             </span>
           </div>
           <p className="bot-page-private">
-            <Icon d="M3.25 7h9.5v6h-9.5zM5.25 7V5.5a2.75 2.75 0 0 1 5.5 0V7" />
+            <Icon d="M3.25 7.25h9.5v5.5h-9.5zM5.5 7.25v-1a2.5 2.5 0 0 1 5 0v1" />
             Private to you
           </p>
           <div ref={tabs} role="tablist" aria-label="Bot settings" className="tabs bot-page-tabs" onKeyDown={tabKey}>
