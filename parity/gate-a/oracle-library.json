@@ -6,8 +6,8 @@
   760,
   2
  ],
- "cases": 64,
- "pass": 64,
+ "cases": 65,
+ "pass": 65,
  "results": [
   {
    "key": "aside:Bots",
@@ -264,9 +264,13 @@
   {
    "key": "box:aside:Conversation details › p#1",
    "pass": true
+  },
+  {
+   "key": "1.11.1:Main bot dot",
+   "pass": true
   }
  ],
- "run": "2026-12-12T01:39:05.703Z",
+ "run": "2026-12-22T14:56:01.198Z",
  "inventory": {
   "id": "oracle-library",
   "controls": [
