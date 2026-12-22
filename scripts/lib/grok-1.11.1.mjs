@@ -10,7 +10,7 @@
 // `was` must be what the capture says, `states` must be every state where the case is scored, and a
 // difference that is none, or that the app already shows while it is listed as not built, fails.
 //
-//   edits    [case, was, now, more]   the case's box then and now; more: { states, text, fill, into } (into: the dialog it is in now)
+//   edits    [case, was, now, more]   the case's box then and now; more: { states, text, into } (into: the dialog it is in now)
 //   gone     [case, was, states]      1.11.1 does not draw it
 //   inside   { of, by, grow, states } everything in the pop-up whose box is `of` moves by `by`
 //   probes   what Gate A had no case for: { name, kind, area, was, now }, read by place, since the names
@@ -109,17 +109,9 @@ export const DIFFERENCES = [
     says: 'an orange dot, 12 across, on the main bot', shows: 'a blue one, 8 across, with the same centre',
     probes: [{ name: 'Main bot dot', kind: 'fill', side: 'left', area: [44, 75, 24, 24], was: { box: [49.8, 81, 12, 12], fill: [246, 148, 18] }, now: { box: [51.8, 83, 8, 8], fill: [77, 155, 255] }, states: RAIL }],
   },
-  {
-    id: 'round-buttons-hover', item: 'F3', built: false, picture: 'h-close, h-share', date: DATE,
-    says: 'Close and Share keep rgb(31, 31, 31) under the pointer', shows: 'both light up to 44',
-    edits: [
-      ['control:Close', null, null, { states: ['hover-close'], fill: [44, 44, 44] }],
-      ['control:Share', null, null, { states: ['hover-share'], fill: [44, 44, 44] }],
-    ],
-  },
 ];
 
-// Seen on 1.11.1 and new since 1.3.0, with no case in Gate A: [what, where it is seen, why Gate A does not judge it].
+// Seen on 1.11.1 and new since 1.3.0, or never captured on it, with no case in Gate A: [what, where it is seen, why Gate A does not judge it].
 // Named here so that none is let through unsaid; each is judged by a person or a behaviour rule, never by this gate.
 const HOVER = 'a hover or focus look 1.3.0 has no captured state for: the interaction rules judge it';
 const SMALL = 'smaller than the 20 x 20 Gate A scores';
@@ -132,12 +124,11 @@ export const SEEN = [
   ['Hide turns white', 'h-hide', HOVER],
   ['the panel\'s edge draws a line', 'h-paneledge', HOVER],
   ['Jump to newest lights up to 44', 'h-jump', HOVER],
-  ['tooltips have a 1 px lighter edge and come after about 0.3 s', 'h-newbot, h-avatar', HOVER],
+  ['tooltips come after about 0.3 s', 'h-newbot, h-avatar', HOVER],
   ['a blue ring on what the keyboard has reached', 't-00 to t-18', HOVER],
   ['the focused message box has a brighter edge', 'h-prompt', HOVER],
   ['the icons of New Bot, Connect apps and Create a routine are 1 to 4 px larger', 'h-rest', SMALL],
   ['a blue dot on the account picture', 'h-rest', 'may be a status (an update was waiting), so it is not taken for the look'],
-  ['the computer\'s thumbnail has a gradient and a sleeping face', 'h-rest', 'art: Gate A scores its box, not its drawing'],
   ['faces have eyes, and the open bot\'s picture is a slanted square', 'h-rest', 'art: Gate A scores its box, not its drawing'],
   ['the Voice picker has a line under Speed and over Language, and stops on the slider', 'h-voicerow-open', SMALL],
   ['whether the gear shares the Library tab\'s top row, where 1.3.0 has Search in the gear\'s very place', 'h-libtab', 'not recorded: the Library tab was pointed at, not opened'],

@@ -72,9 +72,8 @@ export function namedElements(state) {
 const STYLE_KEYS = ['background-color', 'color', 'border-radius', 'font-size', 'font-weight', 'line-height'];
 const DEFAULTS = { 'background-color': 'rgba(0, 0, 0, 0)', 'border-radius': '0px' };
 /** Gate A's named cases: the same name on ours, its box within `tol` on every edge, the same look.
- *  An element that decision 0014's list changed may carry `nowFill` (a colour read from a picture, judged by
- *  `looksLike`) or `unplaced` (its place on 1.11.1 is not recorded: judged by size and look). */
-export function namedCases(theirs, ours, tol, looksLike) {
+ *  An `unplaced` one (decision 0014's list: its place on 1.11.1 is not recorded) is judged by its size and look. */
+export function namedCases(theirs, ours, tol) {
   const mine = new Map(namedElements(ours).map((c) => [c.key, c]));
   return namedElements(theirs).filter(({ key }) => !theirs.changed || theirs.changed.includes(key)).map(({ key, e }) => {
     const m = mine.get(key);
@@ -85,7 +84,7 @@ export function namedCases(theirs, ours, tol, looksLike) {
     if (edges.some((x) => Math.abs(x) > tol)) why.push(`box off by ${d.join(',')}`);
     for (const k of STYLE_KEYS) {
       const a = e.style[k] ?? DEFAULTS[k], b = m.e.style[k] ?? DEFAULTS[k];
-      if (k === 'background-color' && e.nowFill) { if (!looksLike(b, e.nowFill)) why.push(`${k} ${b ?? '—'} is not rgb(${e.nowFill.join(', ')}) as drawn`); } else if (a !== b) why.push(`${k} ${b ?? '—'} ≠ ${a ?? '—'}`);
+      if (a !== b) why.push(`${k} ${b ?? '—'} ≠ ${a ?? '—'}`);
     }
     return { key, pass: !why.length, why: why.join('; ') || undefined };
   });
