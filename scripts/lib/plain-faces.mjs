@@ -42,6 +42,7 @@ export async function plainFaces({ check, precondition, ev, open, base, page, mo
     return [k, { eye: [Number(one[1]), Number(one[2])], apart: Math.round(box.width) - 2 * Number(one[1]), ink: getComputedStyle(p).fill, ground: getComputedStyle(r).fill, turned: p.getAttribute('transform') === r.getAttribute('transform') }];
   })), where);
   const STILL = { tile: ".rail-list .rail-tile[aria-current='page']", pill: '.bot-pill', panel: '.who-face', card: '.computer .thumb' };
+  const shut = []; // each time the page and the Voice window were opened: whether they were gone after their own close
   const places = async () => {
     const still = await eyes(STILL);
     await move(...(await tileOf(name)));
@@ -55,7 +56,7 @@ export async function plainFaces({ check, precondition, ev, open, base, page, mo
       await settled();
       Object.assign(all, await eyes({ [k]: sel }));
       await click(shuts);
-      await until(() => ev((s) => !document.querySelector(s), sel), 5000, `${k} to close`).catch(() => {});
+      shut.push([k, await until(() => ev((s) => !document.querySelector(s), sel), 5000, `${k} to close`).then(() => true, () => false)]);
     }
     await rest();
     return all;
@@ -96,6 +97,7 @@ export async function plainFaces({ check, precondition, ev, open, base, page, mo
     await show({ shape: 'heart', colour: 'Blue' });
     const heart = await places();
     check('control: a chosen shape is drawn instead of the square, with none of these', DRAWN.every((k) => heart[k] === null), heart);
+    check('the bot\'s page and the Voice window close again each of the 4 times they are opened', shut.length === 8 && shut.every(([, gone]) => gone), shut);
   } finally {
     await page.send('Emulation.setEmulatedMedia', { features: [] }).catch(() => {});
     if (kept === undefined) stub.prefs.delete(pref); else stub.prefs.set(pref, kept);
