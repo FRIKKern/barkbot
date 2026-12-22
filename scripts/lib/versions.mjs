@@ -72,6 +72,9 @@ export function onto(state, diffs) {
     for (const { key, was, now, text, look, into } of parts('edits')) {
       const e = map.has(key) && els[map.get(key).i];
       if (!e) throw new Error(`${d.id}: ${state.id} has no case ${key}`);
+      // What fills it goes with it (a picked shape's ring over its button): no case of its own there, and none left behind.
+      const at = state.elements[e.i].box;
+      for (const x of state.elements) if (x.parent === e.i && near(x.box, at, 0.5)) els[x.i].box = x.box.map((v, i) => v + now[i] - was[i]);
       e.box = e.box.map((v, i) => v + now[i] - was[i]);
       if (text) e.text = text;
       if (look) e.style = { ...e.style, ...look };

@@ -5,7 +5,7 @@ import { readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { path, readState } from './lib/data.mjs';
 import { controls } from './lib/controls.mjs';
-import { inZone } from './lib/box-cases.mjs';
+import { boxElements, inZone } from './lib/box-cases.mjs';
 import { DIFFERENCES, SEEN } from './lib/grok-1.11.1.mjs';
 import { builtCases, builtControls, casesOf, fitProblems, judged, listProblems, onto, scorer } from './lib/versions.mjs';
 
@@ -156,6 +156,11 @@ test('what 1.11.1 has and 1.3.0 has not: asked for at its place, a word by its n
   assert.deepEqual(listProblems(states, [d]), []); // it has moved away, so a new one there would be new
   d.edits = d.edits.filter((x) => x[0] !== 'h2:Create new Bot');
   assert.match(listProblems(states, [d]).join(), /has it there already/);
+});
+
+test('a moved thing takes along what fills it: the list asks for no box where 1.3.0 had none', () => {
+  const s = get('new-bot-dialog'), of = (x) => boxElements(x, { oracle: true }).map((b) => b.key).filter((k) => k.startsWith('box:control:'));
+  assert.deepEqual(of(onto(s, done(as(['new-bot'])))).filter((k) => !of(s).includes(k)), []);
 });
 
 test('the Language row: gone from the panel once built, and found again inside the Voice picker', () => {
