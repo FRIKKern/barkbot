@@ -24,6 +24,7 @@ import {Keys, Tooltip, useHover} from './tips'
 import {FleetNote} from './FleetNote'
 import {Switcher} from './Switcher'
 import {FindBar} from './FindBar'
+import {BotPage} from './BotPage'
 import {askRename, canTakeFocus, takeRename} from './renameAsk'
 
 /** A bot as the page knows it: by its id; the name is only its label, so two bots may share one.
@@ -183,6 +184,17 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
     else setWanted(false)
     if (inPanel) pillRef.current?.focus()
   }, [narrow])
+  // The bot's own page (BotPage.tsx), opened by the panel's gear, stands over the conversation and the panel;
+  // both stay drawn and are inert meanwhile. X or Escape closes it and the focus goes back to the gear, or to
+  // the pill if the panel went (a window made narrow). A pick in the rail closes it for the bot picked.
+  const [paged, setPaged] = useState(false)
+  const gearRef = useRef<HTMLButtonElement>(null)
+  const pageShare = useRef<HTMLButtonElement>(null)
+  const closePage = useCallback(() => {
+    flushSync(() => setPaged(false))
+    gearRef.current?.focus({preventScroll: true})
+    if (document.activeElement !== gearRef.current) pillRef.current?.focus({preventScroll: true})
+  }, [])
   // Escape closes the details panel as a press on the pill does (Grok 1.0.3; parity/items/C1.json),
   // wherever the focus is. An Escape something already took (a menu, picker or dialog, the picture
   // viewer, the Library search, the Bot name field) or an input method's Escape closes nothing more.
@@ -193,11 +205,12 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
       if (document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
       // An open rail drawer is what Escape closes first.
       if (railOpen && matchMedia(PHONE).matches) return closeRail()
+      if (paged) return closePage()
       closePanel()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [closePanel, closeRail, railOpen])
+  }, [closePanel, closeRail, closePage, railOpen, paged])
   // Command+\ (Ctrl+\ off a Mac) opens and closes the details panel as a press on the pill does,
   // wherever the focus is: so it opens again without Tabbing back to the pill. A close from inside
   // the panel puts the focus on the pill (closePanel); an open leaves the focus where it was.
@@ -321,7 +334,8 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
     const said = library?.bubbles ?? talk?.bubbles ?? []
     const md = shareMarkdown(said, shown)
     if (!md) {
-      if (shareRef.current) sayUnder(shareRef.current, 'Nothing to save yet')
+      const button = pageShare.current ?? shareRef.current // the bot's page, while open, has the Share in sight
+      if (button) sayUnder(button, 'Nothing to save yet')
       return
     }
     const d = new Date()
@@ -354,6 +368,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
     notePick(id, fromDrawer && id !== active)
     if (fromDrawer) botsRef.current?.focus()
     setRailOpen(false)
+    setPaged(false)
     setPicked(id)
     onPickBot?.(id)
   }
@@ -367,6 +382,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   // the pick loads (renameAsk.ts): the focus stays where they put it.
   const [renameAsked, setRenameAsked] = useState(0)
   const renameFrom = (id: string) => {
+    setPaged(false)
     askRename(id, window)
     if (id === active) setRenameAsked((n) => n + 1)
     else pick(id)
@@ -388,7 +404,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
 
         {/* The transcript (Transcript.tsx) is the oracle's role=log, named "Conversation transcript" and
             focusable (tabindex 0); <main> is unnamed, as on the oracle (oracle-main-1280: main i46, log i64). */}
-        <main className="convo">
+        <main className="convo" inert={paged}>
           <header className="convo-head">
             <button ref={botsRef} className="rail-toggle" aria-label={allUnread.length ? 'Bots, Unread activity' : 'Bots'} aria-expanded={railOpen} onClick={() => setRailOpen((o) => !o)}>
               <Icon d="M3 4.5h10M3 8h10M3 11.5h10" />
@@ -434,7 +450,8 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
           if (between) return
           setNames((m) => ({...m, [active]: n}))
           onRenameBot?.(active, n)
-        }} onClose={closePanel} resize={{width, set: setWidth, drag: setSizing}} bubbles={library?.bubbles} tools={library?.tools} working={library?.working} picture={library?.picture} suggestedHidden={scene.prefs?.suggestedHidden} onHide={scene.onPref && (() => scene.onPref?.('suggestedHidden', true))} />
+        }} onClose={closePanel} covered={paged} gearRef={gearRef} onGear={openBot && (() => setPaged(true))} resize={{width, set: setWidth, drag: setSizing}} bubbles={library?.bubbles} tools={library?.tools} working={library?.working} picture={library?.picture} suggestedHidden={scene.prefs?.suggestedHidden} onHide={scene.onPref && (() => scene.onPref?.('suggestedHidden', true))} />
+        {paged && openBot && <BotPage bot={openBot} name={shown} said={shareNote?.text} shareRef={pageShare} onShare={share} onClose={closePage} />}
         <Overlay name={scene.overlay} scene={scene} onOpenChange={setOpened} onCreateBot={onCreateBot} look={{pick: pickLook, note: lookLine}} onChoose={(overlay, value) => {
           const key = voiceRows[overlay]
           if (!key || !voice) return

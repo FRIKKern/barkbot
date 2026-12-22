@@ -18,3 +18,10 @@
 /* Open work's rows carry Library's Show in conversation beside them (Details.tsx, parts.tsx Row `after`). */
 .row-after { display: flex; align-items: center; gap: 2px; }
 .row-after > .row { flex: 1; min-width: 0; }
+/* The gear has the panel's top left on 1.11.1 (Details.tsx .bot-gear), where 1.3.0 drew Search. The Library was
+   not recorded on 1.11.1, so this is ours: Search 8 right of the gear, its field from there to where 1.3.0's
+   ends (86 from the right), and Download all 8 right of Search. */
+.close.bot-gear { right: auto; left: 12px; }
+.close.lib-search { left: 56px; }
+.details-head > .lib-search-field { left: 56px; }
+.close.lib-download { left: 100px; }

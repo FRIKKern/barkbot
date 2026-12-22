@@ -1,5 +1,6 @@
 // Escape for something that closes on it wherever the focus is (the away card, the find bar), taken
 // before Shell's own Escape (the panel's), unless a menu, picker or dialog is up: that Escape is theirs.
+// One that is inert, under the bot's page, is out of sight and takes none.
 // With the focus in a field outside `box` the field's own Escape comes first (Library search closes,
 // Bot name puts its old name back), so the key is acted on only if the field left it untaken (Prompt,
 // outside dictation): a document listener runs after React's, which sits on this same document (the
@@ -8,7 +9,7 @@ const FIELD = 'input, textarea, select, [contenteditable]:not([contenteditable=f
 
 export function takeEscape(box: () => Element | null | undefined, act: () => void): () => void {
   const free = (e: KeyboardEvent) =>
-    e.key === 'Escape' && !e.defaultPrevented && !e.isComposing && !document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')
+    !box()?.closest('[inert]') && e.key === 'Escape' && !e.defaultPrevented && !e.isComposing && !document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')
   const inField = (e: KeyboardEvent) => e.target instanceof Element && !!e.target.closest(FIELD) && !box()?.contains(e.target)
   const take = (field: boolean) => (e: KeyboardEvent) => {
     if (!free(e) || inField(e) !== field) return

@@ -1,0 +1,121 @@
+// The bot's own page, which the gear at the panel's top left opens over the conversation and the panel
+// (Grok 1.11.1, seen 22 December 2026 in one picture at 1042 x 760; places in styles/bot-page.css). The rail
+// stays. Shell keeps the conversation and the panel drawn underneath, inert, so its scroll, its draft and
+// the panel are untouched when X or Escape closes this.
+//
+// Not recorded on 1.11.1, so ours: it opens and closes at once; the Knowledge tab says plainly that there is
+// nothing behind it yet; the description line has no field on the bot's record, so a press says so, as Create
+// a routine does; Share is the conversation's own Share. The band is a plain surface in the bot's colour (0005).
+import {useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject} from 'react'
+import type {SceneBot} from './Shell'
+import {Icon} from './Composer'
+import {Face} from './parts'
+import {colourFill} from './overlays/data'
+
+const TABS = ['General', 'Knowledge'] as const
+
+// `said`: what Share last said. The conversation's own live region is inert under the page, so it is said here.
+export function BotPage({bot, name, said, shareRef, onShare, onClose}: {bot: SceneBot; name: string; said?: string; shareRef: RefObject<HTMLButtonElement | null>; onShare: (button: HTMLElement) => void; onClose: () => void}) {
+  const page = useRef<HTMLElement>(null)
+  const tabs = useRef<HTMLDivElement>(null)
+  const ids = useId()
+  const [tab, setTab] = useState<(typeof TABS)[number]>('General')
+  const [noted, setNoted] = useState(false)
+  // The focus comes to the page itself, so a screen reader names it and Tab goes to its first control.
+  useEffect(() => page.current?.focus({preventScroll: true}), [])
+  // Keys that act on what is under the page wait until it is closed: ⌘D (dictation into Prompt), ⌘\ (the
+  // panel) and ⌘⇧. (Quote). Taken first, before the listeners that would act on them out of sight.
+  useEffect(() => {
+    const hold = (e: globalThis.KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return
+      const under = e.shiftKey ? e.code === 'Period' : e.key === '\\' || e.key.toLowerCase() === 'd'
+      if (!under) return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+    }
+    window.addEventListener('keydown', hold, true)
+    return () => window.removeEventListener('keydown', hold, true)
+  }, [])
+  // The tab list's keys, as the panel's: Left and Right move to the other tab and show it, Home and End to the ends.
+  const tabKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const other = tab === 'General' ? 1 : 0
+    const to = ({ArrowRight: other, ArrowLeft: other, Home: 0, End: 1} as Record<string, number | undefined>)[e.key]
+    if (to === undefined) return
+    e.preventDefault()
+    setTab(TABS[to])
+    tabs.current?.querySelectorAll<HTMLButtonElement>('[role=tab]')[to]?.focus()
+  }
+  const colour = colourFill(bot.colour)
+  // `main` too, for the Main Bot's own picture where the face knows it (parts.tsx).
+  const looks = {shape: bot.shape, colour: bot.colour, main: bot.main}
+  return (
+    <section ref={page} className="bot-page" aria-label={`${name || 'Bot'} settings`} tabIndex={-1} style={colour ? ({'--bot': colour} as CSSProperties) : undefined}>
+      <div className="bot-page-acts">
+        <button ref={shareRef} className="bot-page-share" aria-label="Share" onClick={(e) => onShare(e.currentTarget)}>
+          Share
+        </button>
+        <button className="bot-page-close" aria-label="Close" onClick={onClose}>
+          <Icon d="M4 4l8 8M12 4l-8 8" />
+        </button>
+        <span className="sr-only" role="status" aria-live="polite">
+          {said}
+        </span>
+      </div>
+      <div className="bot-page-scroll">
+        <div className="bot-page-band" />
+        <div className="bot-page-body">
+          <div className="bot-page-face" aria-hidden="true">
+            {/* The plain square leans, so it is drawn smaller than the box it fills; a picture fills it. */}
+            <Face size={bot.shape || bot.main ? 64 : 56} {...looks} />
+          </div>
+          <h1 className="bot-page-name" title={name}>
+            {name}
+          </h1>
+          <div className="bot-page-line">
+            <button className="bot-page-about" onClick={() => setNoted(true)}>
+              Add a one-line description
+            </button>
+            <span className="bot-page-note" role="status" aria-live="polite">
+              {noted ? 'A description is not in BarkBot yet' : ''}
+            </span>
+          </div>
+          <p className="bot-page-private">
+            <Icon d="M3.25 7h9.5v6h-9.5zM5.25 7V5.5a2.75 2.75 0 0 1 5.5 0V7" />
+            Private to you
+          </p>
+          <div ref={tabs} role="tablist" aria-label="Bot settings" className="tabs bot-page-tabs" onKeyDown={tabKey}>
+            {TABS.map((t) => (
+              <button key={t} role="tab" id={`${ids}-${t}`} aria-selected={t === tab} tabIndex={t === tab ? 0 : -1} className="tab" onClick={() => setTab(t)}>
+                {t}
+              </button>
+            ))}
+          </div>
+          <div role="tabpanel" aria-labelledby={`${ids}-${tab}`} className="bot-page-panel">
+            {tab === 'General' ? (
+              <>
+                <div className="bot-page-head">
+                  <h2>Bot's connectors</h2>
+                  {/* data-picker names the overlay a press opens (overlays/index.tsx), as the panel's rows do. */}
+                  <button className="bot-page-apps" data-picker="connect-apps">
+                    Connect apps
+                  </button>
+                </div>
+                <p className="card bot-page-card">
+                  <span className="bot-page-plug">
+                    <Icon d="M6.25 3v2.75M9.75 3v2.75M4.75 5.75h6.5v1.5a3.25 3.25 0 0 1-6.5 0zM8 10.5V13" />
+                  </span>
+                  Your own connectors are also used by this Bot
+                </p>
+              </>
+            ) : (
+              <div className="bot-page-empty">
+                <p>No knowledge here</p>
+                <p>Giving a Bot things to know is not in BarkBot yet</p>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}
