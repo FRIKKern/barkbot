@@ -17,6 +17,7 @@ const come = (heights, row, at) => {
 
 test('the newest message, taller than the window, in a conversation at its end: nothing moves', () => { const r = come([400, 1200], 1, 'end'); assert.equal(r.now, r.was); });
 test('the first message, taller than the window, in a conversation at its start: nothing moves', () => { const r = come([1200, 400], 0, 0); assert.equal(r.now, 0); });
+test('a tall one with a short answer under it, in a conversation at its end: nothing moves', () => { const r = come([400, 1200, 40], 1, 'end'); assert.equal(r.now, r.was); });
 test('a tall one reached from above shows its start under the header', () => { const r = come([900, 1200, 900], 1, 0); assert.equal(r.now, r.start - 60); });
 test('a tall one reached from below shows its end over the edge', () => { const r = come([900, 1200, 900], 1, 'end'); assert.equal(r.now, r.start + 1200 - HIGH + 4); });
 test('one that has room comes in by the shortest way, and one in sight stays', () => {
