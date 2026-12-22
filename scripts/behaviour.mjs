@@ -157,6 +157,8 @@ import { avatarSave } from './lib/avatar-save.mjs';
 import { avatarUndo } from './lib/avatar-undo.mjs';
 import { avatarReset } from './lib/avatar-reset.mjs';
 import { tabsBand } from './lib/tabs-band.mjs';
+import { workPicture } from './lib/work-picture.mjs';
+import { libraryTop } from './lib/library-top.mjs';
 import { voiceKept } from './lib/voice-kept.mjs';
 import { voiceDefault } from './lib/voice-default.mjs';
 import { voiceUnread } from './lib/voice-unread.mjs';
@@ -1157,6 +1159,14 @@ if (want('avatar-pencil')) await retry(() => avatarPencil({ check, precondition,
 // ── The band under the panel's tabs fades from the panel's own ground, light and dark (lib/tabs-band.mjs) ──
 console.log('Behaviour · the band under the panel\'s tabs is the panel\'s own ground in both themes');
 if (want('tabs-band')) await retry(() => tabsBand({ check, precondition, ev, open, base, until }));
+
+// ── The working line shows the picture of the bot that works, in a recorded turn (lib/work-picture.mjs) ──
+console.log('Behaviour · the working line shows the bot that works, with the recorded motion');
+if (want('work-picture')) await retry(() => workPicture({ check, precondition, ev, open, base, page, click, until, wait, windowFocus }));
+
+// ── A Library with items starts under its tabs; the empty one keeps the captured space (lib/library-top.mjs) ──
+console.log('Behaviour · a Library with items starts right under its tabs');
+if (want('library-top')) await retry(() => libraryTop({ check, precondition, ev, open, base, until, wait }));
 
 // ── Each avatar editor tab shows its own panel; Bot brings the shapes back (lib/avatar-tabs.mjs) ──
 console.log('Behaviour · the avatar editor shows a panel per tab');

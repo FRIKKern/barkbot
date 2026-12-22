@@ -419,7 +419,8 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
           </header>
           {/* ⌘F: Find in the conversation (FindBar.tsx); not drawn until opened. */}
           <FindBar />
-          <OpenBot.Provider value={openBot}>
+          {/* Whose conversation this is, for its working line: the page's own bot, also while a pick is held. */}
+          <OpenBot.Provider value={scene.bots.find((b) => b.id === (start.active ?? active))}>
           {transcript ??
             (talk ? (
               <Transcript bot={shown} startedAt={scene.transcript?.time ?? null} bubbles={talk.bubbles} working={null} error={null} ask={talk.ask} picture={scenePicture} lift={scene.transcript?.lift} />
