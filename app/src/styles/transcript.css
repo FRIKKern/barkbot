@@ -140,7 +140,7 @@
 /* Your own message's reply points the other way. */
 .turn-user .msg-action[data-act='reply']::before { transform: scaleX(-1); }
 /* A picture's own two: a pill 6 in and 13 down; the picture a touch brighter under the pointer (220 to 229). */
-.pic-actions { --ground: var(--bg-raised); position: absolute; z-index: 1; left: 6px; top: 13px; padding: 3px; border-radius: 9px; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--wash-06), 0 2px 8px rgb(0 0 0 / 0.25); }
+.pic-actions { --ground: var(--bg-raised); position: absolute; z-index: 1; left: 6px; top: 13px; padding: 3px; border-radius: 9px; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--wash-06), 0 1px 3px rgb(0 0 0 / 0.32); } /* its shade read from 1.11.1: a fifth darker just under it, gone 5 lower */
 .picture-tiles .tile:hover .tile-open { filter: brightness(1.04); }
 /* Their menu (TileMenu.tsx Menu): the row a press opened it on is not lit until the pointer or a key is on it. */
 .msg-menu { box-shadow: inset 0 0 0 1px var(--wash-06), 0 8px 24px rgb(0 0 0 / 0.35); }
