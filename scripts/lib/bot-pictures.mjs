@@ -28,9 +28,13 @@ export async function botPictures({ check, precondition, ev, open, base, page, m
     if (!el) return [k, null];
     const dog = el.querySelector('.face-main svg.mark'), shape = el.querySelector('svg.face-looks');
     const breath = [...el.querySelectorAll('.sleeper-face')].flatMap((e) => e.getAnimations());
-    for (const a of breath) { a.pause(); a.currentTime = 0; }
-    const at = dog ?? shape, size = at ? at.getBoundingClientRect().width : null, px = dog ? Math.round(dog.getScreenCTM().a * 2 * 100) / 100 : null;
-    for (const a of breath) a.play();
+    const at = dog ?? shape;
+    let size = null, px = null;
+    try {
+      for (const a of breath) { a.pause(); a.currentTime = 0; }
+      if (at) size = at.getBoundingClientRect().width;
+      if (dog) px = Math.round(dog.getScreenCTM().a * 2 * 100) / 100;
+    } finally { for (const a of breath) a.play(); }
     if (dog) return [k, { is: 'dog', size, px, line: getComputedStyle(dog.querySelectorAll('path')[1]).fill, ink: dog.querySelectorAll('path')[2].getAttribute('d') }];
     if (shape) return [k, { is: shape.getAttribute('data-shape'), size, d: shape.querySelector('path').getAttribute('d'), fill: getComputedStyle(shape.querySelector('path')).fill }];
     return [k, { is: 'square' }];
@@ -91,11 +95,15 @@ export async function botPictures({ check, precondition, ev, open, base, page, m
       const f = document.querySelector(`${sel} .face`), s = getComputedStyle(f), m = new DOMMatrix(s.transform), b = f.getBoundingClientRect();
       return { angle: Math.round((Math.atan2(m.b, m.a) * 180) / Math.PI), box: [Math.round(b.width), Math.round(b.height)], opacity: Number(s.opacity), turning: f.getAnimations().some((a) => a.transitionProperty === 'transform') };
     }, sel);
-    // The page notes each turn as it starts, with its length, so a slow run cannot miss one.
+    // The page notes each turn as it starts, with its length, so a slow run cannot miss one: the running transition's,
+    // or the style's own if it is over by then. One listener at a time, gone when the turn is read.
     const note = (sel) => ev((sel) => {
       const f = document.querySelector(`${sel} .face`);
-      window.__turns = [];
-      f.addEventListener('transitionrun', (e) => { if (e.target === f && e.propertyName === 'transform') window.__turns.push(f.getAnimations().find((a) => a.transitionProperty === 'transform')?.effect.getComputedTiming().duration ?? null); });
+      window.__noted?.abort(); window.__noted = new AbortController(); window.__turns = [];
+      f.addEventListener('transitionrun', (e) => {
+        if (e.target !== f || e.propertyName !== 'transform') return;
+        window.__turns.push(f.getAnimations().find((a) => a.transitionProperty === 'transform')?.effect.getComputedTiming().duration ?? Math.round(parseFloat(getComputedStyle(f).transitionDuration) * 1000));
+      }, { signal: window.__noted.signal });
     }, sel);
     const still = async (sel) => { await wait(100); await until(async () => !(await face(sel)).turning, 3000, 'the turn to end').catch(() => {}); return face(sel); };
     const turn = async (sel, over) => {
@@ -103,7 +111,7 @@ export async function botPictures({ check, precondition, ev, open, base, page, m
       const out = { before: await still(sel) };
       await mouse('mouseMoved', ...over); out.on = await still(sel);
       await rest(); out.after = await still(sel);
-      out.ms = await ev(() => { const t = window.__turns; delete window.__turns; return t; });
+      out.ms = await ev(() => { const t = window.__turns; window.__noted.abort(); delete window.__noted; delete window.__turns; return t; });
       return out;
     };
     const turns = (t) => t.before.angle === -14 && t.on.angle === 0 && t.after.angle === -14 && JSON.stringify(t.ms) === '[250,250]';
