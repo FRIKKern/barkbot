@@ -2,6 +2,7 @@
 // as the browser's window changes, and as the panel scrolls, so it goes with its control. Once that is out of sight,
 // under the panel's head or its tabs or below the window, it is done (`gone`).
 import {useLayoutEffect, useRef} from 'react'
+import {outOfPanel} from '../inPanel'
 
 export function useBeside<T extends HTMLElement>(control: string, set: (at: DOMRect, el: T) => void, gone?: () => void) {
   const ref = useRef<T>(null)
@@ -17,10 +18,7 @@ export function useBeside<T extends HTMLElement>(control: string, set: (at: DOMR
     const scrolled = (e: Event) => {
       const el = document.querySelector(control)
       if (!el || !(e.target as Node).contains(el)) return
-      const at = el.getBoundingClientRect(), panel = el.closest('.details-body')
-      // The cards go in under the tabs; what stands over the tabs goes in under the head.
-      const top = (el.closest('.tabpanel') ? panel?.querySelector('.tabs-row')?.getBoundingClientRect().bottom : panel?.getBoundingClientRect().top) ?? 0
-      if (at.bottom <= top || at.top >= innerHeight) now.current.gone?.()
+      if (outOfPanel(el)) now.current.gone?.()
       else place()
     }
     addEventListener('resize', place)

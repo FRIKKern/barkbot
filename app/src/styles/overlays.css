@@ -42,7 +42,7 @@
    button, and where that is not enough its rows scroll. Support's submenu stands beside the rows, so they do not cut it. */
 @media (max-height: 375.98px) {
   .account-menu { bottom: 8px; }
-  .account-menu > .menu:not(.support-menu) { max-height: calc(100dvh - 16px); overflow: hidden auto; scrollbar-width: thin; border-radius: inherit; }
+  .account-menu > .menu:not(.support-menu) { max-height: calc(100dvh - 16px); overflow: hidden auto; scroll-padding-block: 6px; scrollbar-width: thin; border-radius: inherit; }
 }
 /* Support's submenu (ours, no capture): 4 pt right of the account menu, its first row level with
    Support (6 + 66 + 12.5 + 34 = 118.5 from the menu's top, less its own 6 inset). */

@@ -194,6 +194,7 @@ export function AccountMenu({usage, onPick, onSettings, onMobile}: {usage?: stri
             onKeyDown={(e) => {
               if (e.key !== 'ArrowRight') return
               e.preventDefault()
+              setNoted(null) // its note above would stand the row off its submenu
               setSub(true)
             }}
             trail={
