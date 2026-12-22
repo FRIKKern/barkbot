@@ -62,6 +62,7 @@ export async function shapeGrid({ check, precondition, ev, open, base, until, li
     check(`the avatar editor of a grey bot shows 13 grey shapes, and violet ones with Violet picked`, all(grey, GREY) && grey.dot === 'Gray' && ringed(grey) && grey.shape === 'square' && all(then, VIOLET) && then.dot === 'Violet', { grey, then });
     await until(() => stub.prefs.get(pref)?.colour === 'Violet', 5000, 'the pick to be saved').catch(() => {}); // so that it does not land after the record is put back
   } finally {
+    if (await look(EDITOR).catch(() => null)) await key('Escape').catch(() => {}); // the avatar editor, still open
     if (kept === undefined) stub.prefs.delete(pref); else stub.prefs.set(pref, kept);
     await mouse('mouseMoved', 1, 1).catch(() => {});
   }

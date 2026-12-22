@@ -92,6 +92,7 @@
   .set-switch { border: 1px solid CanvasText; }
   .set-switch > span { forced-color-adjust: none; background: CanvasText !important; }
   .set-mic-meter { border: 1px solid CanvasText; }
+  .ca-art.set-photo-art { forced-color-adjust: none; --person: CanvasText; border: 1px solid CanvasText; background: Canvas; }
   .set-mic-meter > span { forced-color-adjust: none; background: CanvasText; }
 }
 

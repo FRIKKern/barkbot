@@ -97,7 +97,8 @@
 .new-bot .dialog-foot { flex-wrap: wrap; border-top: 0; padding: 16px 16px 15.5px; }
 .new-bot .dialog-foot > .pill { flex: 1; }
 .new-bot .new-bot-failed { flex: 1 0 100%; order: -1; }
-.shape { overflow: visible; fill: var(--shape, currentColor); }
+/* Its colour is a fill of its own, as its eyes': a `color` would become the system's in forced colours, and the eyes would not. */
+.shape { overflow: visible; fill: var(--shape); }
 .new-bot-name { height: 35px; width: 100%; padding: 0 12px; border: 0.5px solid var(--wash-10); border-radius: 8px; font-size: 13px; line-height: 18px; outline: none; }
 /* The First message (ours): two lines, growing to four, then it scrolls. */
 .new-bot-first { width: 100%; min-height: 53px; max-height: 89px; padding: 8px 12px; border: 0.5px solid var(--wash-10); border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 13px; line-height: 18px; letter-spacing: inherit; resize: none; field-sizing: content; overflow-y: auto; outline: none; }
@@ -128,6 +129,7 @@
 .swatch[aria-pressed='true'] > span { box-shadow: var(--bg-raised) 0 0 0 3px, var(--pick) 0 0 0 4px; }
 /* Forced colours drop the ring's shadow and the shape's wash: the picked one is outlined instead. */
 @media (forced-colors: active) {
+  .swatch > span { forced-color-adjust: none; } /* the colour is what the dot says */
   .swatch[aria-pressed='true'], .shape-btn[aria-pressed='true'] { outline: 2px solid Highlight; outline-offset: 1px; }
 }
 .dialog-foot { flex: none; border-top: 0.5px solid var(--wash-10); padding: 12px; display: flex; justify-content: flex-end; gap: 8px; }
