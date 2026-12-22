@@ -91,7 +91,7 @@ export function keyboard({ ev, page, wait }) {
     }
     // Any other outline drawn at the same time: a second ring.
     const also = [...document.querySelectorAll('*')].filter((x) => { if (x === t) return false; const o = getComputedStyle(x); return o.outlineStyle !== 'none' && parseFloat(o.outlineWidth) > 0 && x.checkVisibility({ opacityProperty: true, visibilityProperty: true }); }).map((x) => `${x.tagName.toLowerCase()} ${x.className}`);
-    return { again, also, name: (e.getAttribute('aria-label') || e.textContent.trim()).slice(0, 40), cls: e.className, field: e.matches('input:not([type=range]), textarea, [contenteditable]'), tag: e.tagName, lies,
+    return { again, also, message: e.matches('.turn[data-key]'), name: (e.getAttribute('aria-label') || e.textContent.trim()).slice(0, 40), cls: e.className, field: e.matches('input:not([type=range]), textarea, [contenteditable]'), tag: e.tagName, lies,
       // Two controls show lines: the panel's edge, and the conversation at its column's sides.
       edge: e.matches('[role=separator]') ? getComputedStyle(e, '::after').backgroundColor : e.matches('.transcript') ? [getComputedStyle(e.parentElement, '::after')].map((l) => (l.content === 'none' ? 'no lines' : l.borderLeftWidth === '2px' && l.borderRightWidth === '2px' ? l.borderLeftColor : `${l.borderLeftWidth} ${l.borderRightWidth}`))[0] : null,
       adjust: e.matches('[role=separator]') ? getComputedStyle(e, '::after').forcedColorAdjust : null,
@@ -103,7 +103,7 @@ export function keyboard({ ev, page, wait }) {
   return { press, tab, settled, stop, walk, missed };
 }
 // The stops that do not draw one whole ring in that blue, at 3:1 or more, or draw a second one. Fields and a focused message have their own look.
-export const wrong = (all, colour) => all.filter((s) => !s.field && !/(^| )turn( |$)/.test(s.cls) && (s.also.length > 0 || (s.edge !== null ? s.edge !== colour : s.ring !== `solid 2px ${colour}` || !!s.cut || s.reads < 3)));
+export const wrong = (all, colour) => all.filter((s) => !s.field && !s.message && (s.also.length > 0 || (s.edge !== null ? s.edge !== colour : s.ring !== `solid 2px ${colour}` || !!s.cut || s.reads < 3)));
 
 // The page as the next rule expects it: no overlay, no focus, the pointer off the controls, no emulated media, and
 // the two storages as they were.

@@ -84,12 +84,11 @@
 .set-switch[aria-checked='false'] { background: rgb(245 245 245 / 0.35); }
 .set-switch > span { position: absolute; top: 2px; left: 14px; width: 16px; height: 16px; border-radius: 50%; background: var(--ink); }
 .set-switch[aria-checked='false'] > span { left: 2px; }
-/* Of a Black bot the track is white on the dark page and dark on the light one: the knob, and the Speed slider's thumb, take the other. */
-[data-accent='Black'] .set-switch[aria-checked='true'] > span, [data-accent='Black'] .slider-thumb { background-color: var(--on-black); }
-/* Of a clear-yellow bot (saved as Lemon) it is bright on both, so they are dark, as that bot's eyes. */
-.overlay[data-accent='Lemon'] .set-switch[aria-checked='true'] > span, .overlay[data-accent='Lemon'] .slider-thumb { background-color: var(--eye); }
+/* On a bot's colour the light knob does not read 3:1 on (five of the twelve; data.ts knobOn), it and the Speed
+   slider's thumb are dark; on Black, which follows the theme, what is drawn on that. */
+.overlay[data-knob] .set-switch[aria-checked='true'] > span, .overlay[data-knob] .slider-thumb { background-color: var(--knob); }
 /* Forced colours drop the wash and the blue: a rule draws the switch and its knob stays in text colour,
-   so on and off still read by where the knob sits. Over the light theme's knob, a Black bot's and a clear-yellow one's, too. */
+   so on and off still read by where the knob sits. Over the light theme's knob and a bot's own, too. */
 @media (forced-colors: active) {
   .set-switch { border: 1px solid CanvasText; }
   .set-switch > span { forced-color-adjust: none; background: CanvasText !important; }

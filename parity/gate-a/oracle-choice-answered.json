@@ -6,8 +6,8 @@
   760,
   2
  ],
- "cases": 54,
- "pass": 52,
+ "cases": 55,
+ "pass": 53,
  "results": [
   {
    "key": "aside:Bots",
@@ -226,9 +226,13 @@
    "key": "box:extra › header@88,0,632,60",
    "pass": false,
    "why": "extra: the oracle draws no box here"
+  },
+  {
+   "key": "1.11.1:Main bot dot",
+   "pass": true
   }
  ],
- "run": "2026-11-27T09:03:30.946Z",
+ "run": "2026-12-22T14:56:01.198Z",
  "inventory": {
   "id": "oracle-choice-answered",
   "controls": [
