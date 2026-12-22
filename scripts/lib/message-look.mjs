@@ -3,7 +3,7 @@
 // - Jump to latest is 44 at rest and under the pointer alike (31 and 39 before);
 // - the ring on the bot's message is the keyboard's blue, 2 wide just inside its edge (a grey for every message before);
 // - the ring on your own is the ink at 60%, 172 on its 60 (182 before). Each reads 3:1 or more on both its sides.
-// - round a sent picture the ring stands outside, 1 from it, so it reads 3:1 on the page whatever the picture is.
+// - round a sent picture the ring stands outside, 1 from it, so it reads 3:1 on the page whatever the picture is (white here).
 // Alt+Up and Alt+Down reach a message (message-keys.mjs). Control: a message without the focus has no ring.
 import { createHash } from 'node:crypto';
 import { drawn, near, ratio } from './drawn.mjs';
@@ -64,12 +64,12 @@ export async function messageLook({ check, precondition, ev, open, base, until, 
       await ev((t) => (t === 'light' ? document.documentElement.setAttribute('data-theme', t) : document.documentElement.removeAttribute('data-theme')), theme);
       await ev(() => document.querySelector('.transcript').focus({ preventScroll: true }));
       await alt('End', 35); await alt('ArrowUp', 38);
-      // From 5 over the picture to 1 in it: page, page, ring, ring, page, picture.
+      // From 5 over the picture to 1 in it: page, page, ring, ring, the picture's own hairline (there without the focus too), picture.
       const at = await tile(), column = async () => (at ? (await pixels(at.x, Math.round(at.top) - 5, 1, 7)).map((r) => r[0]) : null);
       const lit = await column();
       await ev(() => document.activeElement?.blur()); await wait(200);
       const bare = await column();
-      check(`${theme}: the ring round a sent picture is 2 wide, outside it with 1 of the page between, 3:1 or more on both sides (control: none without the focus)`, !!at?.on && at.wide > 20 && !!lit && near(lit[2], lit[3], 3) && ratio(lit[2], lit[1]) >= 3 && ratio(lit[3], lit[4]) >= 3 && near(lit[1], lit[4], 2) && [1, 2, 3, 4].every((i) => near(bare[i], lit[1], 2)) && near(lit[6], bare[6], 2), { at, lit, bare });
+      check(`${theme}: the ring round a sent picture is 2 wide, outside it and its hairline, 3:1 or more on both sides (control: none without the focus)`, !!at?.on && at.wide > 20 && !!lit && near(lit[2], lit[3], 3) && ratio(lit[2], lit[1]) >= 3 && ratio(lit[3], lit[4]) >= 3 && [1, 2, 3].every((i) => near(bare[i], lit[1], 2)) && [1, 4, 5, 6].every((i) => near(lit[i], bare[i], 2)), { at, lit, bare });
     }
   } finally {
     await ev(() => { document.documentElement.removeAttribute('data-theme'); document.activeElement?.blur?.(); });
