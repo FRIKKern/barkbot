@@ -14,7 +14,8 @@
 //
 // A run with zero cases fails. A pass count lower than the recorded one fails (QUALITY.md);
 // --accept records a lower count on purpose, and says so. A recorded check that is no longer made fails too, by its
-// name and whatever the count: only a line with its reason in lib/grok-1.11.1.mjs lets it go, never --accept.
+// name and whatever the count: only a line with its reason in lib/grok-1.11.1.mjs lets it go, never --accept. And each
+// ✗ has its reason in lib/gate-kept.mjs, or the run fails.
 import { spawn } from 'node:child_process';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PINNED_VERSION } from './lib/pinned-version.mjs';
@@ -28,6 +29,7 @@ import { transcriptKeys } from './lib/transcript.mjs';
 import { path, ROOT, items as allItems } from './lib/data.mjs';
 import { built, builtCases, builtControls, casesOf, judged, fitProblems, listProblems, missingChecks, onto, scorer, waiting } from './lib/versions.mjs';
 import { SEEN } from './lib/grok-1.11.1.mjs';
+import { keptProblems, reason, UNSCORED } from './lib/gate-kept.mjs';
 import { cardKeys } from './lib/cards.mjs';
 import { gateArgs } from './lib/gate-args.mjs';
 import { named } from './lib/spawn-named.mjs';
@@ -239,7 +241,7 @@ for (const captured of states) {
   if (blind.length) console.log(`  Unscored · ${blind.length} box(es) behind unknown: ${blind.map((b) => `${b.key} @${b.e.box.map(Math.round).join(',')}`).join('; ')}`);
   const zone = talk ? inZone(state, ours) : [];
   if (zone.length) console.log(`  Not recorded on 1.11.1 · ${zone.length} box(es) of ours not judged: ${zone.map((b) => `${b.key} @${b.e.box.map(Math.round).join(',')}`).join('; ')}`);
-  for (const c of cases.filter((x) => !x.pass).slice(0, Number(opt('show') || 12))) console.log(`  ✗ ${c.key}: ${c.why}`);
+  for (const c of cases.filter((x) => !x.pass).slice(0, Number(opt('show') || 12))) { const why = reason(state.id, c); console.log(`  ✗ ${c.key}: ${c.why}${why ? `\n      ${why}` : ''}`); }
   const inv = inventory.states.at(-1);
   console.log(`Inventory · ${state.id} · ours has ${inv.controls.length - inv.missing}/${inv.controls.length} controls${inv.untracked.length ? ` · untracked: ${inv.untracked.join(', ')}` : ''}`);
 }
@@ -250,6 +252,7 @@ report.total = { cases: total, pass: passed };
 console.log(`Gate A · all ${report.states.length} states · ${passed}/${total} pass`);
 // Decision 0014's list, counted: what is judged on 1.11.1's look, what still waits, what no gate judges.
 console.log(`1.11.1 · ${built().length} difference(s) built${built().length ? `: ${built().map((d) => d.id).join(', ')}` : ''} · ${waiting().length} not built yet, judged on 1.3.0's look${waiting().length ? `: ${waiting().map((d) => `${d.id} (${waits.get(d.id) ? `${waits.get(d.id)} cases` : 'no case until built'})`).join(', ')}` : ''} · ${SEEN.length} seen and not judged here`);
+console.log(`Unscored · ${UNSCORED}`);
 if (!total) { console.error('Gate A: zero cases: a gate with nothing to check fails'); process.exit(1); }
 if (problems.length) { console.error(`Gate A: the 1.11.1 list does not fit the app:\n  ${[...new Set(problems)].join('\n  ')}`); process.exit(1); }
 const dir = path('parity', 'gate-a');
@@ -266,6 +269,9 @@ for (const s of report.states) {
 }
 if (lost.length) { console.error(`Gate A: recorded checks that are no longer made: ${lost.join(', ')}. Not recorded. Each needs a line with its reason in scripts/lib/grok-1.11.1.mjs (gone, or DROPPED).`); process.exit(1); }
 if (lower.length && !ACCEPT) { console.error(`Gate A: the pass count went down (${lower.join(', ')}). Not recorded. A change that lowers it does not land; --accept records it on purpose.`); process.exit(1); }
+// A state with no scene fails as one, above; what is measured is explained check by check.
+const unexplained = keptProblems(report.states.filter((s) => s.scene !== false));
+if (unexplained.length) { console.error(`Gate A: a ✗ and its reason in scripts/lib/gate-kept.mjs do not fit:\n  ${unexplained.join('\n  ')}`); process.exit(1); }
 if (CI) {
   if (unrecorded.length) { console.error(`Gate A: no recorded run for ${unrecorded.join(', ')}: run npm run gate and commit parity/gate-a/`); process.exit(1); }
   if (higher.length) console.log(`Gate A: higher than recorded (${higher.join(', ')}): run npm run gate to record it`);

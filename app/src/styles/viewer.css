@@ -28,6 +28,12 @@
    On auto tracks the row grew with the picture: a 2000x1500 one drew 952x714 in a 500-tall stage,
    over the caption and the strip. Zoomed (below) the tracks stay auto and grow with it. */
 .viewer-stage:not(.zoomed):not(.scaled) { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+/* A picture stands 19 under the stage's middle, as the capture has it (316, 317: a 256 one from 213 in a stage from 72 to
+   572): 38 of the room over it is kept free. A picture that needs the room takes it, so a tall one fills the stage. Scaled
+   it stands the same way, so nothing jumps as it grows; the auto margins let one larger than the stage start at its edge. */
+.viewer-stage:not(.zoomed):has(> img) { display: flex; flex-direction: column; align-items: flex-start; }
+.viewer-stage:not(.zoomed):has(> img)::before { content: ''; flex: 0 1 38px; }
+.viewer-stage:not(.zoomed) > img { flex: none; margin: auto; }
 /* A picture that could not be loaded: one plain muted line in the stage's middle, no broken-image mark,
    and under it Try again when the failure may pass (Viewer.tsx, pictureFailure.ts). It sits on
    .viewer-media's near-black (rgb(0 0 0 / 0.95)) in both themes, so its ink is light in both: the
