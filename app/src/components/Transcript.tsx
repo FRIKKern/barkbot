@@ -581,6 +581,10 @@ export function Transcript({bot, startedAt, bubbles: all, working, error, adviso
     const row = rows[to]
     if (!row.hasAttribute('tabindex')) row.tabIndex = -1
     row.focus({preventScroll: true})
+    // Chrome does not take a key held with Alt as the keyboard's (:focus-visible stays off after a press of the
+    // mouse), so the row says itself that a key reached it, until the focus leaves it (transcript.css).
+    row.dataset.reached = ''
+    row.addEventListener('blur', () => delete row.dataset.reached, {once: true})
     row.scrollIntoView({block: 'nearest'})
   }
   // Each row's element, kept by its bubble while its props hold, and given back as it was: React
