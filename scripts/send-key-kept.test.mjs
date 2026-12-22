@@ -23,7 +23,7 @@ registerHooks({
     return {format: 'module', shortCircuit: true, source: stripTypeScriptTypes(readFileSync(new URL(url), 'utf8').replaceAll('import.meta.env.DEV', 'false'))};
   },
 });
-const {useConversation, NO_ANSWER_SAFE, ANSWER_MS} = await import('../app/src/chat/useConversation.ts');
+const {useConversation, NO_ANSWER_SAFE, ANSWER_MS, uploadMs} = await import('../app/src/chat/useConversation.ts');
 const WHY = 'This message was not sent: Barkpark did not confirm that Claude Opus answers here (Bad Gateway). Send it again.';
 
 /** A conversation whose answers the test gives, and the requests it saw. */
@@ -111,4 +111,31 @@ test('an answer that never comes: the words are back after a bounded time, may g
   s.answer = yes;
   await s.send('are you there', [], undefined, m);
   assert.equal(s.seen[0].key, s.seen[1].key);
+});
+
+test('the largest file on a slow line has the time it needs, and one that never arrives ends with its name', async (t) => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const data = 'A'.repeat(4_000_000), tick = () => new Promise((r) => setImmediate(r)); // 3 MB, as base64
+  const upload = [];
+  const sent = [];
+  const {send} = useConversation('session', {
+    events: () => '/events',
+    upload: () => new Promise((ok) => upload.push(() => ok({id: 'big', media_type: 'image/png', byte_size: 3_000_000}))),
+    send: async (_id, _words, refs, key) => (sent.push(refs), yes(key)),
+  }, null);
+  // 32 s to the server at 1 Mbit/s, and the 60 s the server itself waits for Barkpark: the plain limit is too short.
+  const slow = 32_000 + 60_000;
+  assert.ok(slow > ANSWER_MS);
+  const one = send('look', [{data, name: 'big.png'}]);
+  await tick();
+  t.mock.timers.tick(slow);
+  await tick();
+  upload[0]();
+  assert.equal(await one, null);
+  assert.deepEqual(sent, [['big']]);
+  const two = send('look', [{data, name: 'big.png'}]);
+  await tick();
+  t.mock.timers.tick(uploadMs(data));
+  assert.equal(await two, 'big.png could not be stored, so nothing was sent: there was no answer');
+  assert.equal(sent.length, 1);
 });

@@ -243,13 +243,16 @@ const nextKey = (key: string) => key.slice(0, -12) + ((parseInt(key.slice(-12), 
 /** How long the page waits for an answer of its own server, which itself gives up after about 68 s (server/ and api.ts):
  *  a line that died without a word would else hold the words for as long as the browser keeps the call. */
 export const ANSWER_MS = 80_000
-const within = <T,>(call: Promise<T>, late?: (r: T) => void): Promise<T> =>
+/** The same for one picture or file, with the time it takes to get there: the page is not told how far an upload has come,
+ *  so it goes by size, at 250 kbit/s. The largest (3 MB, 4 MB as it is sent) has 208 s; at 1 Mbit/s it is there in 32. */
+export const uploadMs = (data: string) => ANSWER_MS + (data.length * 8) / 250
+const within = <T,>(ms: number, call: Promise<T>, late?: (r: T) => void): Promise<T> =>
   new Promise((ok, no) => {
     let over = false
     const t = setTimeout(() => {
       over = true
       no(new Error('there was no answer'))
-    }, ANSWER_MS)
+    }, ms)
     call.then(
       (r) => (clearTimeout(t), over ? late?.(r) : ok(r)),
       (e) => (clearTimeout(t), no(e)),
@@ -809,7 +812,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
           // An upload that throws (a gateway's 502, a dropped link) names its file: nothing was sent.
           let r: Stored | {refused: string}
           try {
-            r = await within(transport.upload(sessionId, o.data))
+            r = await within(uploadMs(o.data), transport.upload(sessionId, o.data))
           } catch (err) {
             return uploadFailure(o.name, err)
           }
@@ -829,7 +832,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         save()
         type Sent = {refused?: string; failed?: string; kept?: true; unsure?: string; again?: 'safe' | 'look'; key?: string; accepted?: true; replay?: boolean} | undefined
         // Taken after all, once its words are back in the box: they leave it again (routes/index.tsx hears `took`).
-        const sent = await within(transport.send(sessionId, content, e.refs.length ? e.refs : undefined, m.key) as Promise<Sent>, (late) => late?.accepted && took(m.id))
+        const sent = await within(ANSWER_MS, transport.send(sessionId, content, e.refs.length ? e.refs : undefined, m.key) as Promise<Sent>, (late) => late?.accepted && took(m.id))
         // A 422 idempotency_key_reused: the words went again under a new key, kept from here.
         if (typeof sent?.key === 'string' && sent.key !== m.key) (m.key = sent.key), save()
         if (typeof sent?.unsure === 'string') return back(sent.again === 'safe' ? NO_ANSWER_SAFE : NO_ANSWER)
