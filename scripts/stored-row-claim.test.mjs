@@ -47,6 +47,73 @@ test('a card is never claimed, and a person\'s row never runs over one', () => {
   assert.deepEqual(keys(cardOnly), ['decided-ap-1', 'seq-6@6'], 'a card has no pictures to be claimed by either');
 });
 
+// ── The stream dropped in the turn, so only its first messages were heard live. ──
+const texts = (all) => all.map((b) => (b.answered ? '[card]' : b.text));
+const asked = user('u', 'Tidy the folder', {seq: 1});
+
+test('after a drop: what was heard live stays, claimed, and only the rest of the row is added under it', () => {
+  const one = withRow([asked, said('a', 'Let me look.')], row(2, 'assistant', 'Let me look.\n\nDone: three files.'));
+  assert.deepEqual(keys(one), ['u@1', 'a@2', 'seq-2@2']);
+  assert.deepEqual(texts(one), ['Tidy the folder', 'Let me look.', 'Done: three files.']);
+  const two = withRow([asked, said('a', 'Let me look.\n\n- one\n- two'), said('b', 'Found it.')], row(2, 'assistant', 'Let me look.\n\n- one\n- two\n\nFound it.\n\nDone.\n\nAll of it.'));
+  assert.deepEqual(texts(two), ['Tidy the folder', 'Let me look.\n\n- one\n- two', 'Found it.', 'Done.\n\nAll of it.']);
+  assert.equal(withRow(two, row(2, 'assistant', 'whatever')), two, 'the row replayed once more changes nothing');
+  const card = withRow([asked, said('a', 'I will look.'), allowed('ap-1')], row(3, 'assistant', 'I will look.\n\nDone.'));
+  assert.deepEqual(texts(card), ['Tidy the folder', 'I will look.', '[card]', 'Done.'], 'under an answered card, in the order it went');
+});
+
+test('in doubt the whole row is added, and nothing on the page is changed', () => {
+  const whole = 'Done.\n\nMore of it.';
+  const doubts = {
+    'the live message is of a turn after the row\'s': [asked, said('x', 'Old.', {seq: 2}), user('v', 'Again', {seq: 9}), said('a', 'Done.')],
+    'the person\'s message above it is not stored yet': [asked, said('x', 'Old.', {seq: 2}), user('v', 'Again'), said('a', 'Done.')],
+    'another stored reply stands above it': [asked, said('x', 'Old.', {seq: 2}), said('a', 'Done.')],
+    'it is not last': [asked, said('a', 'Done.'), user('v', 'Again')],
+    'its words are cut in the middle': [asked, said('a', 'Do')],
+    'its words end inside a paragraph': [asked, said('a', 'Done.\n\nMore')],
+    'only the second message is the row\'s': [asked, said('z', 'Hm.'), said('a', 'Done.')],
+    'only the first message is the row\'s': [asked, said('a', 'Done.'), said('z', 'Hm.')],
+    'in another order': [asked, said('z', 'More of it.'), said('a', 'Done.')],
+    'nothing above it': [said('a', 'Done.')],
+  };
+  for (const [why, live] of Object.entries(doubts)) {
+    const after = withRow(live, row(5, 'assistant', whole));
+    assert.deepEqual(after.filter((b) => b.key !== 'seq-5'), live, why);
+    assert.equal(after.find((b) => b.key === 'seq-5')?.text, whole, why);
+  }
+});
+
+test('two turns that begin with the same words, and the same short answer twice: each keeps its own', () => {
+  let all = [asked, said('a', 'Let me look.'), said('b', 'Three files.'), user('v', 'And now?'), said('c', 'Let me look.')];
+  for (const r of [row(1, 'user', 'Tidy the folder'), row(2, 'assistant', 'Let me look.\n\nThree files.'), row(3, 'user', 'And now?'), row(4, 'assistant', 'Let me look.\n\nFour files.')]) all = withRow(all, r);
+  assert.deepEqual(keys(all), ['u@1', 'a@2', 'b@2', 'v@3', 'c@4', 'seq-4@4']);
+  assert.equal(all.at(-1).text, 'Four files.');
+  let done = [asked, said('a', 'Done.'), user('v', 'Again'), said('b', 'Done.')];
+  for (const r of [row(2, 'assistant', 'Done.'), row(3, 'user', 'Again'), row(4, 'assistant', 'Done.')]) done = withRow(done, r);
+  assert.deepEqual(keys(done), ['u@1', 'a@2', 'v@3', 'b@4']);
+});
+
+test('an answer that comes after the next message was sent stands above it, and only then', () => {
+  const next = [asked, user('v', 'And now?'), said('c', 'Now this.')];
+  assert.deepEqual(keys(withRow(next, row(2, 'assistant', 'Done.'))), ['u@1', 'seq-2@2', 'v', 'c']);
+  const later = [asked, user('v', 'never stored'), said('x', 'Old.', {seq: 4})];
+  assert.deepEqual(keys(withRow(later, row(5, 'assistant', 'Done.'))), ['u@1', 'v', 'x@4', 'seq-5@5'], 'a stored row stands under it: last, as ever');
+});
+
+test('a late answer never takes the next turn\'s, heard live under a message whose own row has not come', () => {
+  let all = [asked, user('v', 'And now?'), said('c', 'Done.')];
+  all = withRow(all, row(2, 'assistant', 'Done.'));
+  assert.deepEqual(keys(all), ['u@1', 'seq-2@2', 'v', 'c']);
+  for (const r of [row(3, 'user', 'And now?'), row(4, 'assistant', 'Done.')]) all = withRow(all, r);
+  assert.deepEqual(keys(all), ['u@1', 'seq-2@2', 'v@3', 'c@4'], 'and the next turn\'s own rows find theirs');
+});
+
+test('a reload shows the stored rows as they are', () => {
+  let all = [];
+  for (const r of [row(1, 'user', 'Tidy the folder'), row(2, 'assistant', 'Let me look.\n\nDone.')]) all = withRow(all, r);
+  assert.deepEqual(texts(all), ['Tidy the folder', 'Let me look.\n\nDone.']);
+});
+
 test('unchanged: a row already shown, one bubble, a joined run, the last message alone, no match', () => {
   const live = [user('u', 'hi', {seq: 1}), said('a', 'Hello'), said('b', 'there')];
   assert.equal(withRow(live, row(1, 'user', 'hi')), live, 'a seq the page holds changes nothing');

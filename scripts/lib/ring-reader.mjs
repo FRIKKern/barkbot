@@ -15,16 +15,29 @@ export async function ringReader({ check, precondition, ev, open, base, until, w
   const card = () => ev(() => { const r = document.querySelector('.turn-attached .file-card')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
   const reader = () => ev(() => !!document.querySelector('.text-reader .reader-line'));
   stub.pictures.set(`${session}/${id}`, { data: FILE.toString('base64'), media_type: 'text/plain' });
-  stub.rows = [{ seq: 1, role: 'user', source_markdown: 'read this', attachments: [{ id, media_type: 'text/plain', byte_size: FILE.length, url: `/v1/chat/sessions/${session}/attachments/${id}`, name: 'ring.txt' }] },
-    { seq: 2, role: 'assistant', source_markdown: 'Read it: [the page](https://example.com/).\n\n```js\nconst a = 1\n```' }];
+  stub.rows = [{ seq: 1, role: 'user', source_markdown: 'read this', inserted_at: '2026-11-15T09:00:00Z', attachments: [{ id, media_type: 'text/plain', byte_size: FILE.length, url: `/v1/chat/sessions/${session}/attachments/${id}`, name: 'ring.txt' }] },
+    { seq: 2, role: 'assistant', inserted_at: '2026-11-15T09:01:00Z', source_markdown: 'Read it: [the page](https://example.com/).\n\n```js\nconst a = 1\n```' }];
   try {
     await open(`${base}/`); await windowFocus(true);
     await until(async () => !!(await card()), 30000, 'the ring.txt card').catch(() => {});
     // The live window first: here a message has its actions, a reply its link and Copy.
     await until(() => ev(() => !!document.querySelector('.turn-assistant .code-copy')), 15000, 'the reply').catch(() => {});
+    // Activity's Turns: rows the class of which is a message's too, and which the ring once skipped for it.
+    await ev(() => [...document.querySelectorAll('aside.details [role=tab]')].find((t) => t.textContent.trim() === 'Activity')?.click());
+    await until(() => ev(() => !!document.querySelector('aside.details button.row.turn')), 5000, 'a Turns row').catch(() => {});
     await ev(() => document.activeElement?.blur?.());
-    const all = await walk(), left = await missed(), has = (c) => all.some((s) => s.cls.split(' ').includes(c));
+    // One message at a time is in Tab's way (one-message.mjs): the newest first, then the one with the file.
+    const newest = await walk(), left = await missed();
+    await ev(() => document.querySelector('.transcript')?.focus());
+    for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Home', code: 'Home', windowsVirtualKeyCode: 36, modifiers: 1 });
+    await settled();
+    const all = [...newest, ...(await walk(6))], has = (c) => all.some((s) => s.cls.split(' ').includes(c));
     check('Tab through a live conversation: every control it reaches, message actions, a file, a link and Copy too, draws one whole blue ring', has('msg-action') && has('file-card') && has('code-copy') && all.some((s) => s.name === 'the page') && !left.length && !wrong(all, BLUE).length, { stops: all.map((s) => s.name), missed: left, wrong: wrong(all, BLUE) });
+    const row = all.filter((s) => s.cls === 'row turn');
+    check("Tab reaches a row of Activity's Turns, and it draws one whole blue ring", row.length === 1 && !row[0].message && !wrong(row, BLUE).length, row);
+    const { root } = await page.send('DOM.getDocument', { depth: 0 }), { nodeId } = await page.send('DOM.querySelector', { nodeId: root.nodeId, selector: '.turn-attached[data-key]' });
+    const { nodes } = await page.send('Accessibility.getPartialAXTree', { nodeId, fetchRelatives: false }), name = nodes.find((n) => !n.ignored)?.name?.value ?? '';
+    check('a message with a file and words is named by who said it, the file and the words, each once', name.replace(/\s+/g, ' ').trim() === 'You: ring.txt read this', { name });
     const at = await card();
     if (at) await click(...at);
     await until(reader, 15000, 'the reader to show ring.txt').catch(() => {});

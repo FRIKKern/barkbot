@@ -3,7 +3,7 @@
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 
-export async function hostsUnread({check, ev, open, base, until, stub, page}) {
+export async function hostsUnread({check, ev, open, base, until, stub, page, leave}) {
   const runs = spawnSync(process.execPath, ['--test', fileURLToPath(new URL('../chat-load.test.mjs', import.meta.url))], {encoding: 'utf8', timeout: 10_000});
   check('the loadChat handler separates access and configuration failures from retryable reads', runs.status === 0, runs.status === 0 ? undefined : runs.stdout + runs.stderr);
 
@@ -39,7 +39,7 @@ export async function hostsUnread({check, ev, open, base, until, stub, page}) {
   const fail = async (status = 503) => {
     stub.failHosts = status;
     await ev(() => { window.leavingChatLoadTest = true; });
-    await page.send('Page.navigate', {url: `${base}/`});
+    await leave(() => page.send('Page.navigate', {url: `${base}/`}));
     await until(async () => await ev(() => !window.leavingChatLoadTest) && (await look()).headingFocus, 15_000, 'the focused error heading');
   };
   const tabToRetry = async () => {

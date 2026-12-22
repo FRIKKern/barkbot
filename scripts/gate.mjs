@@ -13,7 +13,8 @@
 //   --throttle <n>   slow this Chrome's CPU n times (1.5 too), to rehearse a slow CI runner
 //
 // A run with zero cases fails. A pass count lower than the recorded one fails (QUALITY.md);
-// --accept records a lower count on purpose, and says so.
+// --accept records a lower count on purpose, and says so. A recorded check that is no longer made fails too, by its
+// name and whatever the count: only a line with its reason in lib/grok-1.11.1.mjs lets it go, never --accept.
 import { spawn } from 'node:child_process';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PINNED_VERSION } from './lib/pinned-version.mjs';
@@ -25,7 +26,7 @@ import { controls, namedElements, claims } from './lib/controls.mjs';
 import { boxElements, inZone } from './lib/box-cases.mjs';
 import { transcriptKeys } from './lib/transcript.mjs';
 import { path, ROOT, items as allItems } from './lib/data.mjs';
-import { built, builtCases, builtControls, casesOf, judged, fitProblems, listProblems, onto, scorer, waiting } from './lib/versions.mjs';
+import { built, builtCases, builtControls, casesOf, judged, fitProblems, listProblems, missingChecks, onto, scorer, waiting } from './lib/versions.mjs';
 import { SEEN } from './lib/grok-1.11.1.mjs';
 import { cardKeys } from './lib/cards.mjs';
 import { gateArgs } from './lib/gate-args.mjs';
@@ -251,13 +252,16 @@ if (problems.length) { console.error(`Gate A: the 1.11.1 list does not fit the a
 const dir = path('parity', 'gate-a');
 mkdirSync(dir, { recursive: true });
 const recorded = (id) => (existsSync(`${dir}/${id}.json`) ? JSON.parse(readFileSync(`${dir}/${id}.json`, 'utf8')) : null);
-const lower = [], higher = [], unrecorded = [];
+const lower = [], higher = [], unrecorded = [], lost = [];
 for (const s of report.states) {
   const p = recorded(s.id);
   if (!p) unrecorded.push(s.id);
   else if (s.pass < p.pass) lower.push(`${s.id} ${p.pass} → ${s.pass}`);
   else if (s.pass > p.pass) higher.push(`${s.id} ${p.pass} → ${s.pass}`);
+  // A state captured anew has the new capture's checks.
+  if (p && p.captured === s.captured) lost.push(...missingChecks(p.results.map((c) => c.key), s.results.map((c) => c.key), everyState.find((x) => x.id === s.id)).map((key) => `${s.id} ${key}`));
 }
+if (lost.length) { console.error(`Gate A: recorded checks that are no longer made: ${lost.join(', ')}. Not recorded. Each needs a line with its reason in scripts/lib/grok-1.11.1.mjs (gone, or DROPPED).`); process.exit(1); }
 if (lower.length && !ACCEPT) { console.error(`Gate A: the pass count went down (${lower.join(', ')}). Not recorded. A change that lowers it does not land; --accept records it on purpose.`); process.exit(1); }
 if (CI) {
   if (unrecorded.length) { console.error(`Gate A: no recorded run for ${unrecorded.join(', ')}: run npm run gate and commit parity/gate-a/`); process.exit(1); }

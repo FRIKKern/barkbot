@@ -11,6 +11,7 @@ import {firstGraphemes} from './cut'
 import {minmacsAdvisories, type MinMacsAdvisory} from './minmacsAdvisory'
 import {NOT_OWN} from './notOwn'
 import {runFailure} from './run-failure'
+import {note, took, unnote} from './sent-notes'
 import {storedRows, type StoredWord} from './stored-known'
 import {flat, withRow} from './stored-row'
 import type {ToolUse} from './turns'
@@ -227,51 +228,35 @@ export const NO_ANSWER_SAFE = `This message had no answer from Barkpark, so it m
 export const besideOthers = (why: string) => why.replace(`it may have been sent, but ${SAFE_AGAIN}`, MAY_HAVE_GONE)
 export const CANNOT_TAKE_FILES = "The bot's computer cannot take this file yet, so nothing was sent. Update its chat host, or send the words alone."
 
-/** Each message whose fate is not known, per conversation, with its Idempotency-Key and what it
- *  named (task-188ff036d1c39132). The same words with the same pictures and files, sent again to the
- *  same conversation, reuse both: Barkpark binds the key to the request, so the stored ids must be
- *  the same ones, and it then answers the first answer again and runs nothing twice. Other words,
- *  or another conversation, get a new key. One entry per message, so two on their way at once each
- *  keep their own. Module-wide, so it outlives the page that sent it: words given back while on their
- *  way (Home's keepParked) are sent again from a new page. Barkpark keeps a key 24 h; one older than
- *  KEY_MS is not used again.
- *  Each send of an entry is an attempt with its own number. An entry goes when its LATEST attempt is
- *  answered for sure, unless that attempt's words were given back (then the box holds them, and a
- *  send of them must find the key). A refusal or failure always ends it: nothing ran, and a 4xx is
- *  remembered under its key; one marked `kept` is about this attempt alone, and ends nothing. An answer to an earlier attempt never ends it: a later one has the box. */
-type Unsent = {content: string; sig: string; refs: AttachmentRef[]; images: string[]; imageNames: string[]; files: {id: string; name: string; size: string}[]; key: string; at: number; latest: number; given: number; stored: Promise<boolean>}
-const unsent = new Map<string, Unsent[]>()
-const KEY_MS = 23 * 3600 * 1000
-let attempts = 0
-/** A short hash of a file's data (cyrb53): the sig keeps this and the length, never the bytes,
- *  so an unsure entry stays small for the hours it is kept. */
-const hashOf = (data: string) => {
-  let h1 = 0xdeadbeef
-  let h2 = 0x41c6ce57
-  for (let i = 0; i < data.length; i++) {
-    const c = data.charCodeAt(i)
-    h1 = Math.imul(h1 ^ c, 2654435761)
-    h2 = Math.imul(h2 ^ c, 1597334677)
-  }
-  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909)
-  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909)
-  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)
+/** What Barkpark called what goes with a message, and what its bubble shows of it. */
+export type Parts = {refs: AttachmentRef[]; images: string[]; imageNames: string[]; files: {id: string; name: string; size: string}[]}
+/** One message, the same for as long as it is not known to have gone or not: sent again, it goes under the same key with
+ *  the same stored ids, so Barkpark answers the first answer again and runs nothing twice (it keeps a key 24 h). `went`:
+ *  when it first may have gone. Refused for sure, nothing ran, and Barkpark remembers that answer under the key: the next
+ *  try has the next key, the same one in every tab. `look`: a try ended so that Barkpark may have run it and not remember
+ *  its key (its own 5xx, or no answer in time): from then no try is said to be safe. The box that has the message keeps this with it (chat/outbox.ts). */
+export type Message = {id: string; key: string; parts?: Parts; went?: number; look?: true}
+const newMessage = (): Message => {
+  const id = crypto.randomUUID()
+  return {id, key: id}
 }
-const sigOf = (outgoing: Outgoing[]) => JSON.stringify(outgoing.map((o) => [o.name, !!o.file, o.id ?? '', o.data.length, hashOf(o.data)]))
-/** Entries past KEY_MS are never used again: each send lets them go, in every conversation. */
-const prune = () => {
-  const now = Date.now()
-  for (const [id, list] of unsent) {
-    const left = list.filter((e) => now - e.at < KEY_MS)
-    if (left.length === list.length) continue
-    if (left.length) unsent.set(id, left)
-    else unsent.delete(id)
-  }
-}
-const drop = (sessionId: string, e: Unsent) => {
-  const left = (unsent.get(sessionId) ?? []).filter((x) => x !== e)
-  if (left.length) unsent.set(sessionId, left)
-  else unsent.delete(sessionId)
+const nextKey = (key: string) => key.slice(0, -12) + ((parseInt(key.slice(-12), 16) + 1) % 2 ** 48).toString(16).padStart(12, '0')
+
+/** How long the page waits for an answer of its own server, which itself gives up after about 68 s (server/ and api.ts):
+ *  a line that died without a word would else hold the words for as long as the browser keeps the call. */
+export const ANSWER_MS = 80_000
+/** The same for one picture or file, with the time it takes to get there: the page is not told how far an upload has come,
+ *  so it goes by size, at 250 kbit/s. The largest (3 MB, 4 MB as it is sent) has 208 s; at 1 Mbit/s it is there in 32. */
+export const uploadMs = (data: string) => ANSWER_MS + (data.length * 8) / 250
+class Unanswered extends Error {}
+/** The call is let go when its time is up: it holds nothing back, and nothing of it is heard later. */
+const within = <T,>(ms: number, call: (signal: AbortSignal) => Promise<T>): Promise<T> => {
+  const stop = new AbortController()
+  let t: ReturnType<typeof setTimeout>
+  const up = new Promise<never>((_, no) => {
+    t = setTimeout(() => (no(new Unanswered('there was no answer')), stop.abort()), ms)
+  })
+  return Promise.race([call(stop.signal), up]).finally(() => clearTimeout(t))
 }
 
 const PER_FRAME = 200 // stored rows drawn in one frame (useConversation's later)
@@ -288,7 +273,7 @@ const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
 /** Where a conversation's events come from and where a send goes: Barkpark, or Gate B's replay.
  *  `fleet` is the stream of every bot's state (Barkpark's /v1/chat/events: snapshot, then state). */
-export type Transport = {events: (sessionId: string) => string; fleet?: (sessionId: string) => string; send: (sessionId: string, content: string, attachments?: AttachmentRef[], key?: string) => Promise<unknown>; upload?: (sessionId: string, data: string) => Promise<Stored | {refused: string}>; picture?: (sessionId: string, id: string) => string; answer?: (sessionId: string, requestId: string, decision: 'allow' | 'deny') => Promise<unknown>; choose?: (sessionId: string, requestId: string, answers: Answers) => Promise<unknown>}
+export type Transport = {events: (sessionId: string) => string; fleet?: (sessionId: string) => string; send: (sessionId: string, content: string, attachments?: AttachmentRef[], key?: string, signal?: AbortSignal) => Promise<unknown>; upload?: (sessionId: string, data: string, signal?: AbortSignal) => Promise<Stored | {refused: string}>; picture?: (sessionId: string, id: string) => string; answer?: (sessionId: string, requestId: string, decision: 'allow' | 'deny') => Promise<unknown>; choose?: (sessionId: string, requestId: string, answers: Answers) => Promise<unknown>}
 /** A server function's refusal of a conversation that is not one of BarkBot's own (it throws NOT_OWN) as
  *  the answer `no`; anything else it throws is thrown on. */
 const notOwn = <T, N>(call: Promise<T>, no: N): Promise<T | N> => call.catch((e: unknown) => {
@@ -300,8 +285,8 @@ export const barkpark: Transport = {
   fleet: () => '/api/chat/events',
   // A conversation that is not one of BarkBot's own refuses before anything goes (server/own-session.ts):
   // a sure no, said as Barkpark's own refusals are, so the words and the files stay in the box.
-  send: (id, content, attachments, key) => notOwn(sendMessage({data: {id, content, attachments, key}}), {failed: NOT_OWN}),
-  upload: (id, data) => notOwn(uploadAttachment({data: {id, data}}), {refused: NOT_OWN}),
+  send: (id, content, attachments, key, signal) => notOwn(sendMessage({data: {id, content, attachments, key}, signal}), {failed: NOT_OWN}),
+  upload: (id, data, signal) => notOwn(uploadAttachment({data: {id, data}, signal}), {refused: NOT_OWN}),
   picture: (id, aid) => `/api/chat/${id}/attachments/${aid}`,
   answer: (id, requestId, decision) => answerApproval({data: {id, requestId, decision}}),
   choose: (id, requestId, answers) => answerQuestion({data: {id, requestId, answers}}),
@@ -349,6 +334,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     setTools((all) => (typeof id === 'string' && all.some((t) => t.id === id) ? all : [...all, {id: typeof id === 'string' ? id : crypto.randomUUID(), name, turn}]))
   }, [])
   const [working, setWorking] = useState<Working>(null)
+  const [awaited, setAwaited] = useState(false) // a turn is over and its answer is not on the page yet: nobody says "replied"
   const [error, setError] = useState<string | null>(null)
   const [failed, setFailed] = useState<string | null>(null) // a run failure's line: Send again shows beside it while it is the line
   const [advisory, setAdvisory] = useState<MinMacsAdvisory | null>(null)
@@ -428,6 +414,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     setTools([])
     setAdvisory(null)
     setWorking(null)
+    setAwaited(false)
     setFailed(null)
     setAsk(null)
     answered.current = null // another conversation: an answer given in the last one stays there
@@ -464,10 +451,13 @@ export function useConversation(sessionId: string | null, transport: Transport =
       s.onopen = () => {
         stored.opened()
         tries = 0
+        up = true
         // Opened again in the middle of a turn: what the bot said while the stream was down is lost,
         // so the text so far is not the reply. It is dropped, and the rest of the turn is heard as a
         // reload hears it (a tail): the stored row, asked for at the turn's end, lands it whole.
         if (started) (tail = true), (text.current = null)
+        opened = Date.now()
+        rowed = asked = false
         unseen()
         clearTimeout(down), (down = undefined)
         setReady(true)
@@ -480,7 +470,10 @@ export function useConversation(sessionId: string | null, transport: Transport =
       s.onerror = () => {
         stored.dropped()
         setReady(false)
-        if (!gone && started) (lost = true), unseen()
+        up = false
+        clearTimeout(late), (late = undefined)
+        if (!gone && started && !lost) (lost = true), expect()
+        if (!gone) another(), unseen()
         if (!gone && down === undefined) down = setTimeout(() => setError((e) => { if (!deaf(e)) covered = e; return RECONNECTING }), 2000)
         if (gone || s.readyState !== EventSource.CLOSED) return
         s.close()
@@ -491,6 +484,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
           stored.gaveUp()
           setError(pressed ? STILL : STOPPED)
           if (pressed) (pressed = false), setTrying(false)
+          unseen()
           return
         }
         retry = setTimeout(open, 1000 * 2 ** tries++)
@@ -500,6 +494,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     const wake = () => {
       if (!asleep || gone) return
       asleep = false
+      stored.trying()
       open()
     }
     const shown = () => document.visibilityState === 'visible' && wake()
@@ -515,7 +510,6 @@ export function useConversation(sessionId: string | null, transport: Transport =
     window.addEventListener('online', wake)
     document.addEventListener('visibilitychange', shown)
     const row = (e: Event) => {
-      stored.heard()
       const m = JSON.parse((e as MessageEvent).data) as {seq: number; role: string; source_markdown?: string; inserted_at?: string; metadata?: Frame; attachments?: {id: string; media_type?: string; byte_size?: number | null; name?: string}[]}
       // A stored row names its pictures by id, and its text files and PDFs by id, type, size and name.
       const held = (m.attachments ?? []).filter((a) => typeof a.id === 'string')
@@ -551,7 +545,22 @@ export function useConversation(sessionId: string | null, transport: Transport =
       if (['approval', 'plan', 'question'].includes(m.role) && meta?.approval_status === 'pending' && typeof meta.request_id === 'string')
         setAsk((a) => (a && !a.stored ? a : {...askOf(meta.request_id, String(meta.tool_name ?? 'a tool'), meta.input), stored: true}))
     }
-    on('message', row)
+    const taken = (e: Event) => {
+      row(e)
+      // The rows of a turn that dropped: the person's messages not stored before, then its answer.
+      const {seq, role, source_markdown: words} = JSON.parse((e as MessageEvent).data) as {seq: number; role: string; source_markdown?: string}
+      if (seq > top && role === 'user') {
+        const k = mine.indexOf(flat(words ?? ''))
+        if (k >= 0) mine.splice(k, 1)
+        else owed = Math.max(0, owed - 1)
+        landed = false
+      }
+      if (seq > top && role === 'assistant') landed = !owed && !mine.length
+      if (seq > top) (top = seq), (newest = role)
+      rowed = true
+      if (lost) clearTimeout(late), (late = undefined), unseen()
+    }
+    on('message', (e) => (stored.heard(), taken(e))) // this stream's own: the one asked for below says nothing of it
     // Barkpark sends a stored row only when a stream opens (from the asked-for cursor), never as
     // it is written (seen live 2026-11-13). So after a turn heard from its middle, the rows are
     // asked for once more: the whole reply is among them, and a row already shown is not doubled.
@@ -559,13 +568,18 @@ export function useConversation(sessionId: string | null, transport: Transport =
     const rows = () => {
       again?.close()
       const more = (again = new EventSource(transport.events(sessionId)))
-      more.addEventListener('message', row)
-      setTimeout(() => more.close(), 4000)
+      // Closed once it has been silent: 4 s after a row, 10 s before the first (a slow connection).
+      let still: ReturnType<typeof setTimeout>
+      const wait = (ms: number) => (clearTimeout(still), (still = setTimeout(() => more.close(), ms)))
+      wait(10_000)
+      more.addEventListener('message', (e) => (wait(4000), taken(e)))
     }
     on('chat', (e) => {
       const f = JSON.parse((e as MessageEvent).data) as Frame
       if (import.meta.env.DEV) console.debug('[chat]', f.type, f.subtype ?? f.event?.type ?? '')
-      if (f.type === 'system' && f.subtype === 'init') return show('')
+      const begins = f.type === 'system' && f.subtype === 'init'
+      if (begins || f.type === 'stream_event' || f.type === 'assistant') hears(), joined(false)
+      if (begins) return show('')
       if (f.type === 'stream_event') {
         const ev = f.event as Frame
         if (ev.type === 'content_block_start' && ev.content_block?.type === 'text') (text.current = ''), show('Typing…')
@@ -574,7 +588,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         else if (ev.type === 'content_block_stop' && text.current !== null) {
           const t = text.current.trim()
           text.current = null
-          if (t) land({role: 'assistant', text: t})
+          if (t && !tail) land({role: 'assistant', text: t})
         }
         return
       }
@@ -584,7 +598,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       }
       if (f.type === 'result') {
         if (f.is_error) setError(String(f.result ?? 'The run failed'))
-        end()
+        over(!f.is_error)
       }
     })
     // A registered host (the bot's own computer) speaks in runtime events, not claude's frames:
@@ -601,30 +615,141 @@ export function useConversation(sessionId: string | null, transport: Transport =
     let tail = false
     let spoke = false // the turn has sent text: a summary label that comes after it is too late
     let failure: string | null = null // the line a run failure set, which the next turn clears
-    let ran = false // the fleet said this turn's bot Working (or waiting on the person)
-    let lost = false // the stream dropped in this turn and has heard nothing of it since
+    let ran = false // the fleet said this turn's bot Working (or waiting on the person), or nothing yet
+    let real = false // the fleet has said this bot Working: a slow stream may tell of a turn after its bot is idle again
+    let up = false // the stream is open
+    let top = 0 // the newest stored row heard
+    let newest = '' // whose it is
+    let before: string | null = null // the message the turn before answered
+    let asks = false // the message this turn answers is on the page (another tab's is said to no stream)
     // A turn that ended while the stream was down: its turn_completed was said to no stream, so the
     // working line stayed up for good and the next turn's text was taken for a tail (nothing of it
     // landed until its own end). The bot's state tells it: Working in this turn, then idle with the
     // stream heard nothing since the drop. It ends as turn_completed would, and the stored rows
     // are asked for, so the reply lands whole. A bot never said Working (a stand-in) is not judged.
-    const unseen = () => {
-      if (!lost || !ran || bot.current !== 'idle') return
-      lost = false
+    // It ends when its answer is on the page, not before: the page would say "replied" with no answer to see.
+    //   lost ── the bot is idle ──► done ── its answer lands ──► the line goes, "replied"
+    //                                 └── no answer, or the stream gave up ──► the line goes, nothing is said
+    //                                                                          (an answer that comes later still lands so)
+    // A tail whose end was heard has no line left; it is `done` too, until its answer lands.
+    let lost = false // the stream dropped in this turn and has heard nothing of it since
+    let done = false // that turn is over: what the bot says next is another turn's
+    // The person's messages whose rows come before the answer: those on the page not stored yet, by their words,
+    // and how many are not on it (another tab's, and those of turns begun and ended unheard).
+    let mine: string[] = []
+    let owed = 0
+    let idled = false // the bot has been idle since the turn being heard began
+    let more = 0 // turns the fleet has told of after that one
+    let landed = false // the newest new row is that turn's answer
+    let opened = 0 // when the wait began
+    let rowed = false // a row has come since
+    let asked = false // the rows were asked for once more since
+    let late: ReturnType<typeof setTimeout> | undefined
+    const expect = () => {
+      landed = false
+      mine = said.current.filter((b) => b.role === 'user' && !b.answered && b.seq === undefined).map((b) => flat(b.text))
+      owed = (asks ? 0 : 1) + more
+      more = 0
+    }
+    // The person's message that stands last on the page, if one does.
+    const question = () => {
+      const last = [...said.current].reverse().find((b) => !b.answered)
+      return gathered.current.length ? (newest === 'user' ? `seq-${top}` : null) : last?.role === 'user' ? last.key : null
+    }
+    const finish = () => {
+      clearTimeout(late), (late = undefined)
+      started = tail = spoke = ran = lost = done = landed = false
       text.current = null
-      if (tail) rows()
-      started = tail = spoke = ran = false
+    }
+    const unseen = () => {
+      if (!lost || !(done || (ran && bot.current === 'idle'))) return
+      done = true
+      if (!up && !landed) {
+        setAsk(null)
+        if (asleep) quiet()
+        return
+      }
+      // Barkpark's rows come one by one, and on a slow connection long after the stream opens: 2 s with no
+      // more of them, 10 s with none, 30 s in all.
+      late ??= setTimeout(landed ? arrived : missing, landed ? 20 : Math.max(0, Math.min(rowed ? 2000 : 10_000, opened + 30_000 - Date.now())))
+    }
+    const quiet = () => {
       setAsk(null)
+      setAwaited(true)
       end()
     }
+    const missing = () => {
+      late = undefined
+      quiet()
+      if (!asked) (asked = true), rows()
+    }
+    const arrived = () => {
+      const again = tail
+      finish()
+      draw() // the answer first, then the word that it is there
+      if (again) rows()
+      setAsk(null)
+      setAwaited(false)
+      end()
+    }
+    // A turn's end, heard. Of a tail only the stored row is the whole answer: nobody says "replied" before it.
+    const over = (well: boolean, ended = well) => {
+      const [half, there, none, counted] = [tail, landed, !started, lost]
+      before = question() ?? before
+      finish()
+      setAsk(null)
+      if (half || (none && ended)) rows() // none: nothing of it was heard but its end
+      if (half && well && !there) {
+        lost = done = asked = true
+        rowed = false
+        opened = Date.now()
+        if (!counted) expect() // counted at the drop: rows heard since are not drawn yet, and would count as owed
+        setAwaited(true)
+      } else setAwaited(false)
+      end()
+    }
+    // Another turn, begun while the stream is down: its start is not heard, so its line is put up here.
+    const another = () => {
+      if (!done || up || (bot.current !== 'working' && bot.current !== 'blocked')) return
+      done = false
+      started = ran = true
+      setAwaited(false)
+      setWorking(null)
+      show('')
+    }
     stateHeard.current = (s) => {
-      if (!started) return
-      if (s === 'working' || s === 'blocked') ran = true
+      if (s === 'working' || s === 'blocked') {
+        real = true
+        if (started) ran = true
+        if (idled && lost) owed++, (landed = false)
+        else if (idled && started) more++
+        else if (lost && started) done = false // idle was the state before this turn: the fleet was a little behind
+        idled = false
+        another()
+      } else if (s === 'idle') idled = true
       unseen()
     }
-    const part = () => {
-      if (!started) tail = true
+    // One rule: what puts up a line or a card has started a turn, so a drop in it is noticed. Heard from its
+    // middle (`half`: the page opened in it), it is a tail. A stored ask is not one: its card follows the bot's state.
+    const joined = (half: boolean) => {
+      if (started) return
+      started = true
+      tail = half
+      ran = real || busy(bot.current)
+      idled = false
+      more = Math.max(0, more - 1)
+      const about = question()
+      asks = about !== null && about !== before // an earlier turn's, stopped with no answer, is not this one's
+      before = about ?? before
     }
+    // The stream hears the turn again.
+    const hears = () => {
+      if (!lost) return
+      clearTimeout(late), (late = undefined)
+      lost = done = landed = false
+      setAwaited(false)
+    }
+    const ACTS = new Set(['status', 'text_delta', 'item_started', 'item_completed', 'approval_requested'])
     const whole = () => {
       const t = (text.current ?? '').trim()
       if (t && !tail) land({role: 'assistant', text: t})
@@ -637,7 +762,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     on('runtime', (e) => {
       const ev = JSON.parse((e as MessageEvent).data) as Frame
       if (import.meta.env.DEV) console.debug('[runtime]', ev.kind)
-      lost = false // the stream hears this turn again
+      if (ACTS.has(ev.kind)) hears(), joined(true)
       switch (ev.kind) {
         case 'minmacs_advisory': {
           // Later readings may confirm a transition, but a live turn has
@@ -654,11 +779,20 @@ export function useConversation(sessionId: string | null, transport: Transport =
           return
         }
         case 'turn_started':
+          // After a turn whose end was lost, this is another: heard live, on a line of its own.
+          if (done) {
+            const half = tail && !landed && !asked
+            finish()
+            if (half) rows()
+            setWorking(null)
+          }
+          hears()
+          setAwaited(false)
           if (!started) {
             pulseShown = false
             setAdvisory(null)
-            ran = bot.current === 'working' || bot.current === 'blocked'
           }
+          joined(false)
           // An older host sends one per model message (message_start), so a second one in a
           // turn means the text before it is a whole message: it lands now, not lost (Gate B,
           // storage: a sentence, a tool, then the answer are two bubbles).
@@ -669,7 +803,6 @@ export function useConversation(sessionId: string | null, transport: Transport =
             setError((e) => (e === was ? null : e))
             setFailed(null)
           }
-          started = true
           return message()
         case 'status': {
           // The bot's own summary of the turn ("Explaining ocean tides"), once a turn, before its
@@ -686,7 +819,6 @@ export function useConversation(sessionId: string | null, transport: Transport =
           const d = ev.native?.params?.delta ?? ev.native?.delta
           if (typeof d !== 'string') return
           spoke = true
-          part()
           if (text.current === null) text.current = ''
           if (!text.current) typingSoon()
           text.current += d
@@ -694,14 +826,12 @@ export function useConversation(sessionId: string | null, transport: Transport =
         }
         case 'item_started': {
           const it = ev.native?.params?.item
-          part()
           if (it?.type !== 'text' && typeof it?.name === 'string') used(it.name, it.id), show(toolLabel(it.name, it.input))
           return
         }
         case 'item_completed': {
           // A text block ended: its text is a whole message. (Barkpark puts a paragraph break in
           // front of the next block's first delta; the bubble is trimmed.)
-          part()
           if (ev.native?.params?.item?.type === 'text') message()
           return
         }
@@ -722,11 +852,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         case 'turn_interrupted': {
           // A Stop from another client or the API ends the turn too: the line goes, its text lands.
           whole()
-          text.current = null
-          if (tail) rows()
-          started = tail = spoke = ran = false
-          setAsk(null)
-          return end()
+          return over(true)
         }
         case 'error':
         case 'process_failed':
@@ -734,13 +860,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
         case 'turn_failed':
           // Text the bot wrote before the failure lands, as it does before an ask; then the line.
           whole()
-          text.current = null
-          started = tail = spoke = ran = false
-          setAsk(null)
+          over(false, ev.kind === 'turn_failed')
           failure = runFailure(ev)
           setError(failure)
           setFailed(failure)
-          return end()
+          return
       }
     })
     on('exit', () => end())
@@ -764,6 +888,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       stateHeard.current = null
       clearTimeout(retry)
       clearTimeout(down)
+      clearTimeout(late)
       window.removeEventListener('online', wake)
       document.removeEventListener('visibilitychange', shown)
       es?.close()
@@ -773,19 +898,19 @@ export function useConversation(sessionId: string | null, transport: Transport =
       if (leave.current) clearTimeout(leave.current)
       if (typing.current !== null) cancelAnimationFrame(typing.current), (typing.current = null)
     }
-  }, [sessionId, transport, land, show, resume, typingSoon, end, outside, take, used])
+  }, [sessionId, transport, land, show, resume, typingSoon, end, outside, take, used, draw])
   // The page's fleet stream says this bot's state changed.
   useEffect(() => {
     if (outside && sessionId) take(fleetState ?? null)
   }, [outside, sessionId, fleetState, take])
 
-  // The attempt on its way now (from before its uploads), so a page that gives its words back can say so.
-  const flying = useRef<{e: Unsent; n: number} | null>(null)
+  // The messages on their way now, from before their uploads.
+  const flying = useRef(new Set<object>())
   // Closing or reloading while a message is on its way asks first: the box is already cleared, so
   // leaving would lose the words and the message might never reach Barkpark. Idle, nothing asks.
   useEffect(() => {
     const stay = (e: BeforeUnloadEvent) => {
-      if (!flying.current) return
+      if (!flying.current.size) return
       e.preventDefault()
       e.returnValue = ''
     }
@@ -794,104 +919,97 @@ export function useConversation(sessionId: string | null, transport: Transport =
   }, [])
   const shown = useRef(bubbles)
   shown.current = bubbles
-  /** The words of the message on its way were given back to a box (Home's keepParked): if it is
-   *  taken, its key stays, so sending the same words again finds it went and runs nothing. */
-  const giveBack = useCallback(() => {
-    if (flying.current) flying.current.e.given = flying.current.n
-  }, [])
   /** Sends a message with what goes with it. Answers null once it is sent, or the plain words for why it was not
    *  (a file Barkpark does not take, a computer that cannot take files): then nothing was sent and the draft stays.
    *  A send Barkpark refused answers '': its reason is told as the conversation's line (or to `failed`), and
    *  the draft stays too. A send with no answer may have gone: it answers NO_ANSWER_SAFE (its key is kept, a
    *  resend runs at most once) or, after Barkpark's own 5xx (not remembered), NO_ANSWER; the draft stays. */
   const send = useCallback(
-    // `failed`: a send that fails is told there, not shown as the conversation's error.
-    async (content: string, outgoing: Outgoing[] = [], failed?: (why: string) => void): Promise<string | null> => {
+    // `failed`: a send that fails is told there, and shown as the conversation's error only if it answers false.
+    // `m`: the message, if it was tried before or its page keeps it; `save`: it has changed (its files are stored, it is
+    // about to go, its key).
+    async (content: string, outgoing: Outgoing[] = [], failed?: (why: string) => void | false, m: Message = newMessage(), save: () => void = () => {}): Promise<string | null> => {
       // No conversation open: nothing went, so the words come back rather than being cleared.
       if (!sessionId) return 'No conversation is open, so nothing was sent.'
       setError(null)
       const told = (why: string) => {
-        if (failed) failed(why)
-        else setError(why)
+        if (!failed || failed(why) === false) setError(why)
         return ''
       }
       let asked = false // the message itself is on its way: from here a lost answer may mean it went
-      prune()
-      const sig = sigOf(outgoing)
-      const n = ++attempts
-      // The same message whose fate is not known goes again as it went: same key, same stored ids.
-      const same = (e: Unsent) => e.content === content && e.sig === sig && Date.now() - e.at < KEY_MS
-      let mine = (unsent.get(sessionId) ?? []).find(same)
-      if (mine && !(await mine.stored)) mine = undefined // its pictures were never stored: a new message
-      let refused: string | null = null
-      if (mine) mine.latest = n
-      else {
-        // Each is stored for the conversation first; the message then names a picture by its id,
-        // a text file or PDF by its id and its name.
-        const e: Unsent = {content, sig, refs: [], images: [], imageNames: [], files: [], key: crypto.randomUUID(), at: Date.now(), latest: n, given: 0, stored: Promise.resolve(true)}
-        let stored!: (ok: boolean) => void
-        e.stored = new Promise((ok) => (stored = ok))
-        unsent.set(sessionId, [...(unsent.get(sessionId) ?? []), e])
-        flying.current = {e, n}
-        try {
-          for (const o of outgoing) {
-            if (o.id) {
-              if (o.file) e.refs.push({id: o.id, name: o.name}), e.files.push({id: o.id, name: o.name, size: o.size ?? ''})
-              else e.refs.push(o.id), e.images.push(o.id), e.imageNames.push(o.name)
-              continue
-            }
-            if (!transport.upload) throw new Error('This conversation cannot take pictures or files')
-            // An upload that throws (a gateway's 502, a dropped link) names its file: nothing was sent.
-            let r: Stored | {refused: string}
-            try {
-              r = await transport.upload(sessionId, o.data)
-            } catch (err) {
-              refused = uploadFailure(o.name, err)
-              break
-            }
-            if ('refused' in r) {
-              refused = `${o.name} was not taken: ${r.refused}`
-              break
-            }
-            if (o.file && !isPicture(r.media_type)) e.refs.push({id: r.id, name: o.name}), e.files.push({id: r.id, name: o.name, size: fileSize(r.byte_size)})
-            else e.refs.push(r.id), e.images.push(r.id), e.imageNames.push(o.name)
-          }
-        } catch (err) {
-          drop(sessionId, e)
-          stored(false)
-          if (flying.current?.e === e) flying.current = null
-          return told(err instanceof Error ? err.message : String(err))
+      const before = m.went
+      const trip = {}
+      flying.current.add(trip)
+      // Known not to have gone: nothing of this try stands for the next.
+      const no = () => {
+        m.key = nextKey(m.key)
+        if (!m.look) {
+          unnote(m.id)
+          m.went = m.parts = undefined
         }
-        stored(!refused)
-        if (refused) {
-          drop(sessionId, e)
-          if (flying.current?.e === e) flying.current = null
-          return refused
-        }
-        mine = e
+        save()
       }
-      const e = mine
-      flying.current = {e, n}
-      // Your bubble is in place before the send is answered, so a reply heard first lands under it
-      // (and its tools are filed under it). A send that did not go takes it back, unless its stored row
-      // claimed it: Barkpark has that message, so it stays, no longer marked sending.
+      const unsure = () => (m.look ? NO_ANSWER : NO_ANSWER_SAFE)
       const k = key()
-      setBubbles((all) => [...all, {key: k, role: 'user', text: content, ...(e.images.length ? {images: e.images, imageNames: e.imageNames} : {}), ...(e.files.length ? {files: e.files} : {}), at: new Date().toISOString(), sending: true}])
       const back = (why: string) => (setBubbles((all) => all.filter((b) => b.key !== k || b.seq !== undefined).map((b) => (b.key === k && b.sending ? {...b, sending: undefined} : b))), why)
       try {
+        // Each is stored for the conversation first; the message then names a picture by its id,
+        // a text file or PDF by its id and its name.
+        const e: Parts = m.parts ?? {refs: [], images: [], imageNames: [], files: []}
+        for (const o of m.parts ? [] : outgoing) {
+          if (o.id) {
+            if (o.file) e.refs.push({id: o.id, name: o.name}), e.files.push({id: o.id, name: o.name, size: o.size ?? ''})
+            else e.refs.push(o.id), e.images.push(o.id), e.imageNames.push(o.name)
+            continue
+          }
+          if (!transport.upload) throw new Error('This conversation cannot take pictures or files')
+          // An upload that throws (a gateway's 502, a dropped link) names its file: nothing was sent.
+          let r: Stored | {refused: string}
+          try {
+            r = await within(uploadMs(o.data), (signal) => transport.upload!(sessionId, o.data, signal))
+          } catch (err) {
+            return uploadFailure(o.name, err)
+          }
+          if ('refused' in r) return `${o.name} was not taken: ${r.refused}`
+          if (o.file && !isPicture(r.media_type)) e.refs.push({id: r.id, name: o.name}), e.files.push({id: r.id, name: o.name, size: fileSize(r.byte_size)})
+          else e.refs.push(r.id), e.images.push(r.id), e.imageNames.push(o.name)
+        }
+        m.parts = e
+        // Your bubble is in place before the send is answered, so a reply heard first lands under it
+        // (and its tools are filed under it). A send that did not go takes it back, unless its stored row
+        // claimed it: Barkpark has that message, so it stays, no longer marked sending.
+        setBubbles((all) => [...all, {key: k, role: 'user', text: content, ...(e.images.length ? {images: e.images, imageNames: e.imageNames} : {}), ...(e.files.length ? {files: e.files} : {}), at: new Date().toISOString(), sending: true}])
         asked = true
-        const sent = (await transport.send(sessionId, content, e.refs.length ? e.refs : undefined, e.key)) as {refused?: string; failed?: string; kept?: true; unsure?: string; again?: 'safe' | 'look'; key?: string; accepted?: true; replay?: boolean} | undefined
-        if (flying.current?.e === e && flying.current.n === n) flying.current = null
+        // Kept before it goes: whatever happens to this page, the next one knows it may have gone.
+        m.went ??= Date.now()
+        note(m.id, sessionId, content, e.refs.map((r) => (typeof r === 'string' ? r : r.id)))
+        save()
+        type Sent = {refused?: string; failed?: string; kept?: true; unsure?: string; again?: 'safe' | 'look'; key?: string; accepted?: true; replay?: boolean} | undefined
+        const sent = await within(ANSWER_MS, (signal) => transport.send(sessionId, content, e.refs.length ? e.refs : undefined, m.key, signal) as Promise<Sent>)
         // A 422 idempotency_key_reused: the words went again under a new key, kept from here.
-        if (typeof sent?.key === 'string') e.key = sent.key
-        if (typeof sent?.unsure === 'string') return back(sent.again === 'safe' ? NO_ANSWER_SAFE : NO_ANSWER)
-        // Answered for sure: a refusal or failure ends it; taken ends it only for its latest attempt
-        // whose words were not given back. `kept`: this try sent nothing, but an earlier one may have: the key stays.
-        if (sent?.kept) return back(told(sent.failed ?? ''))
-        if (!sent?.accepted || (e.latest === n && e.given !== n)) drop(sessionId, e)
+        if (typeof sent?.key === 'string' && sent.key !== m.key) (m.key = sent.key), save()
+        if (typeof sent?.unsure === 'string') {
+          if (sent.again !== 'safe') (m.look = true), save()
+          return back(unsure())
+        }
+        // `kept`: this try sent nothing, but an earlier one may have: then the box still says so.
+        if (sent?.kept) {
+          if (before === undefined) unnote(m.id), (m.went = undefined), save()
+          return back(told(sent.failed ?? '') || (before === undefined ? '' : unsure()))
+        }
+        // Answered for sure.
+        if (sent?.refused || typeof sent?.failed === 'string') {
+          no()
+          // This try sent nothing; an earlier one still may have.
+          if (m.look) {
+            told(sent.refused === 'chat_unsupported' ? CANNOT_RUN_HERE : sent.refused ? CANNOT_TAKE_FILES : sent.failed!)
+            return back(NO_ANSWER)
+          }
+        }
         if (sent?.refused === 'chat_unsupported') return back(CANNOT_RUN_HERE)
         if (sent?.refused) return back(CANNOT_TAKE_FILES)
         if (typeof sent?.failed === 'string') return back(told(sent.failed))
+        took(m.id)
         // A replay: it went before. The conversation may show it already (its stored row): not twice.
         // Pictures alone have no words, so the last bubble is it only if it holds the same pictures and files too.
         const last = sent?.replay ? [...shown.current].reverse().find((b) => b.role === 'user' && b.key !== k) : undefined
@@ -901,12 +1019,16 @@ export function useConversation(sessionId: string | null, transport: Transport =
         }
         setBubbles((all) => all.map((b) => (b.key === k ? {...b, sending: undefined} : b)))
       } catch (err) {
-        if (flying.current?.e === e && flying.current.n === n) flying.current = null
         back('')
-        // The page's own call was lost on its way back: the message may have gone all the same, and
-        // its key is kept, so sending it again is safe.
-        if (asked) return NO_ANSWER_SAFE
+        // The page's own call was lost on its way back: the message may have gone all the same, and its key is kept, so
+        // sending it again is safe. Never answered, Barkpark may have failed after taking it: look first.
+        if (asked) {
+          if (err instanceof Unanswered) (m.look = true), save()
+          return unsure()
+        }
         return told(err instanceof Error ? err.message : String(err))
+      } finally {
+        flying.current.delete(trip)
       }
       return null
     },
@@ -995,5 +1117,5 @@ export function useConversation(sessionId: string | null, transport: Transport =
   // Listen again: offered while the stream has given up; pressed, it stays (`trying`) until the try is answered.
   const listenAgain = useCallback(() => relisten.current?.(), [])
   const listen = stopped || trying ? listenAgain : undefined
-  return {bubbles, stored: known, tools, advisory, working, botState, error, ready, stopped, send, retry, listen, trying, relistened, giveBack, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
+  return {bubbles, stored: known, tools, advisory, working, awaited, botState, error, ready, stopped, send, retry, listen, trying, relistened, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
 }

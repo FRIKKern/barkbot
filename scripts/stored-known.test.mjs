@@ -8,10 +8,10 @@ import { QUIET_MS, storedRows } from '../app/src/chat/stored-known.ts';
 
 // `drawnTo(n)`: n rows heard are still to be drawn.
 const start = (t, id = 'a') => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const said = [];
   let left = 0;
-  const rows = storedRows((w) => said.push(w), () => left > 0, id);
+  const rows = storedRows((w) => said.push(w), () => left > 0, id, Date.now);
   return { said, rows, wait: (ms = QUIET_MS) => t.mock.timers.tick(ms), leaves: (n) => { left = n; rows.drawn(); } };
 };
 
@@ -26,6 +26,7 @@ test('a stream that never opens, or gives up, never makes it known; Listen again
   const { said, rows, wait } = start(t);
   wait(60000); rows.dropped(); wait(60000); assert.deepEqual(said, []);
   rows.gaveUp(); wait(60000); assert.deepEqual(said, ['failed']);
+  rows.trying(); wait(60000); assert.deepEqual(said, ['failed', 'waiting'], 'busy again as it is tried, and no more');
   rows.opened(); rows.heard(); assert.deepEqual(said, ['failed', 'waiting']);
   wait(); assert.deepEqual(said, ['failed', 'waiting', 'known']);
 });
@@ -34,6 +35,27 @@ test('a drop in the middle of the rows is not their end', (t) => {
   const { said, rows, wait } = start(t);
   rows.opened(); rows.heard(); rows.dropped(); wait(60000); assert.deepEqual(said, []);
   rows.opened(); rows.heard(); wait(); assert.deepEqual(said, ['known']);
+});
+
+test('rows that come while the stream is down, asked for on another one, do not start the clock', (t) => {
+  const { said, rows, wait } = start(t);
+  rows.opened(); rows.heard(); rows.dropped(); rows.heard(); wait(60000); assert.deepEqual(said, []);
+  rows.opened(); wait(QUIET_MS - 1); assert.deepEqual(said, []);
+  wait(1); assert.deepEqual(said, ['known']);
+});
+
+test('one clock for a long conversation: 6,000 rows set two at the most, and known comes a second after the last', (t) => {
+  const { said, rows, wait } = start(t);
+  let set = 0;
+  const was = globalThis.setTimeout;
+  globalThis.setTimeout = (...a) => (set++, was(...a));
+  try {
+    rows.opened(); wait(400);
+    for (let i = 0; i < 6000; i++) rows.heard();
+    wait(QUIET_MS - 1); assert.deepEqual(said, []);
+    wait(1); assert.deepEqual(said, ['known']);
+  } finally { globalThis.setTimeout = was; }
+  assert.equal(set, 2);
 });
 
 test('known stays known through a new answer, a drop, a replay and a stream that gives up', (t) => {
@@ -57,24 +79,33 @@ test('a row written just after the stream opened, before any other answer the pa
   assert.equal(storedRows.length, 3, 'it is told of nothing but the stream and the drawing');
 });
 
-test('no order of events leaves an open stream waiting more than a second after the last of them', (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const events = ['opened', 'heard', 'dropped', 'gaveUp', 'drawn', 'later'];
+test('in every order of five events, known comes within a second of an open stream with its rows drawn, and never before', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const events = ['opened', 'heard', 'dropped', 'gaveUp', 'trying', 'drawn', 'later'];
   let tried = 0;
   const walk = (list) => {
-    if (list.length === 5) {
-      const said = [];
-      let left = false;
-      const rows = storedRows((w) => said.push(w), () => left, 'a');
-      for (const e of list) e === 'later' ? t.mock.timers.tick(700) : (e === 'heard' && (left = true), e === 'drawn' && (left = false), rows[e]());
-      // The stream is open in the end, and what was heard is drawn: at the latest a second on, it is known.
-      rows.opened(); left = false; rows.drawn(); t.mock.timers.tick(QUIET_MS);
-      assert.equal(said.at(-1), 'known', list.join(' '));
-      assert.equal(said.filter((w) => w === 'known').length, 1, `once: ${list.join(' ')}`);
-      tried++;
-      return;
-    }
-    for (const e of events) walk([...list, e]);
+    if (list.length < 5) return events.forEach((e) => walk([...list, e]));
+    const said = [];
+    let left = false, open = false, last = 0;
+    const rows = storedRows((w) => {
+      said.push(w);
+      if (w === 'known') assert.ok(open && !left && Date.now() - last >= QUIET_MS, `too early: ${list.join(' ')}: open ${open}, undrawn ${left}, ${Date.now() - last} ms`);
+    }, () => left, 'a', Date.now);
+    const act = (e) => {
+      if (e === 'later') return t.mock.timers.tick(700);
+      if (e === 'opened') (open = true), (last = Date.now());
+      if (e === 'heard') (left = true), open && (last = Date.now());
+      if (e === 'dropped' || e === 'gaveUp') open = false;
+      if (e === 'drawn') left = false;
+      rows[e]();
+    };
+    list.forEach(act);
+    // In the end the stream is open and what was heard is drawn: at the latest a second on, it is known, and once.
+    act('opened'); act('drawn'); t.mock.timers.tick(QUIET_MS);
+    assert.equal(said.at(-1), 'known', list.join(' '));
+    assert.equal(said.filter((w) => w === 'known').length, 1, `once: ${list.join(' ')}`);
+    rows.dropped();
+    tried++;
   };
   walk([]);
   assert.equal(tried, events.length ** 5);
@@ -95,7 +126,9 @@ test('useConversation tells it what happens, and the Library waits for known', (
   assert.match(hook, /s\.onopen = \(\) => \{\s+stored\.opened\(\)/);
   assert.match(hook, /s\.onerror = \(\) => \{\s+stored\.dropped\(\)/);
   assert.match(hook, /setStopped\(true\)\s+stored\.gaveUp\(\)/);
-  assert.match(hook, /const row = \(e: Event\) => \{\s+stored\.heard\(\)/);
+  assert.match(hook, /on\('message', \(e\) => \(stored\.heard\(\), taken\(e\)\)\)/, 'the main stream\'s rows');
+  assert.equal(hook.split('stored.heard').length, 2, 'and no other stream\'s');
+  assert.match(hook, /asleep = false\s+stored\.trying\(\)/);
   assert.match(details, /const waits = library && listed\.length === 0 && \(\(stored !== undefined && stored !== 'known'\) \|\| between\)/);
   assert.match(details, /role="tabpanel" aria-busy=\{\(waits && stored !== 'failed'\) \|\| undefined\} aria-labelledby=\{`\$\{ids\}-library`\}/);
 });

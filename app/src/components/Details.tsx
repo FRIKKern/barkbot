@@ -84,6 +84,16 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   const listed = useMemo(() => libraryItems(bubbles), [bubbles])
   // Not known to be empty: the Library keeps a full one's place and says nothing (also while a pick loads).
   const waits = library && listed.length === 0 && ((stored !== undefined && stored !== 'known') || between)
+  // Said once to a screen reader: only to someone who stood in the Library while it was loading, as it turns out empty.
+  // Not on a visit to a Library known to be empty, nor as a search is cleared. The words go with the tab, or a first item.
+  const [emptied, setEmptied] = useState(false)
+  const stood = useRef(false)
+  const empty = library && listed.length === 0 && !waits
+  useEffect(() => {
+    if (!empty) setEmptied(false)
+    else if (stood.current && !query) setEmptied(true)
+    stood.current = !!waits && !between // a pick on its way is no loading of this one
+  }, [empty, waits, between])
   // The Turns card's rows and the Library rows say their day ("Today 9:05 AM", cameAt, chat/turns.ts):
   // the panel is drawn again when the local day turns, so a panel left open past midnight reads
   // "Yesterday" for them, as the transcript's time rows do. Before, it read "Today" until something else
@@ -263,6 +273,8 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
           </Tooltip>
           <BotName key={active} name={name ?? ''} readOnly={between} onRename={onRename} />
         </div>
+        {/* Always here, and empty but for the one moment a screen reader should hear of (emptied, above). */}
+        <span className="sr-only library-told" role="status" aria-live="polite">{emptied && 'Pages, files, and apps this Bot makes show up here'}</span>
         <div className="tabs-row">
           <div ref={tabs} role="tablist" aria-label="Conversation details" className="tabs" onKeyDown={tabKey}>
             <button role="tab" id={`${ids}-activity`} aria-selected={!library} tabIndex={library ? -1 : 0} className="tab" onClick={() => pick('activity')}>
@@ -296,9 +308,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
               const shown = listed.filter((it) => (kind === 'all' || kindOf(it) === kind) && holds(it.href ? [it.name, it.href] : [it.name]))
               if (shown.length === 0)
                 return (
-                  // There from the start with nothing in it while the rows are on their way, so a screen reader hears its
-                  // words once, as they come. Not a search's or a filter's: those are typed, and would be said each time.
-                  <div role={listed.length === 0 && !query ? 'status' : undefined} className="library-empty">
+                  <div className="library-empty">
                     <div>
                       {/* No item, or none the query fits (Grok: No matches for "<query>" in curly
                           quotes; its look is not captured, so it takes the empty line's). */}
