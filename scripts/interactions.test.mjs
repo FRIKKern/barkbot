@@ -7,6 +7,7 @@ import { deflateSync } from 'node:zlib';
 import * as lib from './lib/interactions.mjs';
 import { collect } from './oracle/collect.mjs';
 import { brightest, decode, differ, ground, line } from './lib/pixels.mjs';
+import { SEEN_GAPS, across, between, extent, foot, sameSeen, seenRows } from './lib/interactions-seen.mjs';
 
 const { KNOWN, drive, holds, judge, recorded, sameTip } = lib;
 const rows = recorded();
@@ -59,7 +60,7 @@ const said = async (id, made) => (await drive([row(id)], madeUp(made))).get(id);
 test('every listed gap names a recorded row, and each row is named once', () => {
   assert.ok(rows.length > 0);
   assert.equal(new Set(rows.map((r) => r.id)).size, rows.length);
-  for (const id of Object.keys(KNOWN)) assert.ok(row(id), id);
+  for (const id of Object.keys(lib.GAPS)) assert.ok(row(id), id);
 });
 
 test('Share lights up on the oracle: a Share that does not is a difference, one that does is not', () => {
@@ -199,4 +200,28 @@ test('pixels: a screenshot is read through every PNG filter, and its ground, ink
 test('a tooltip the oracle does not show is a difference', () => {
   assert.equal(sameTip(null, { words: 'Save', box: [0, 0, 1, 1] }), false);
   assert.equal(sameTip(null, null), true);
+});
+
+test('what an eye had found: a line, a size and a foot are read from a picture, and a missing one is nothing', () => {
+  const strip = (at) => decode(png(9, 1, (x) => { const v = at(x); return [v, v, v]; }));
+  assert.deepEqual(between(across(strip((x) => (x === 3 ? 28 : x < 4 ? 14 : 18)), 0)), [28, 1]);
+  assert.deepEqual(between(across(strip((x) => (x < 4 ? 14 : 18)), 0)), [0, 0]); // two grounds and no line: ours before it was drawn
+  const face = decode(png(46, 46, (x, y) => (x >= 8 && x < 37 && y >= 9 && y < 38 ? [119, 119, 119] : [32, 32, 32])));
+  assert.deepEqual(extent(face, 90), [29, 29]);
+  const stand = (wide) => decode(png(18, 18, (x, y) => (y < 14 && x > 6 && x < 11 ? [245, 245, 245] : y === 15 && Math.abs(x - 8.5) < wide / 2 ? [146, 146, 146] : [48, 48, 48])));
+  assert.deepEqual([foot(stand(2)), foot(stand(4))], [2, 4]);
+});
+
+test('what an eye had found is held to the number, and ours to ours where it is kept on purpose', () => {
+  const rows = seenRows(), of = (what) => rows.find((r) => r.control === what);
+  const end = of('conversation at its end, panel closed and open'), voice = of('chosen voice edge'), stand = of('where the messages and the message box stand');
+  assert.equal(holds(end, [23, 0]), false);
+  assert.equal(holds(end, [0, 0]), true);
+  assert.deepEqual([voice.real, voice.oracle], [122, 68]);
+  assert.equal(holds(voice, 68), false); // the oracle's own would be too faint: ours stays
+  assert.equal(holds(voice, 122), true);
+  assert.equal(holds(stand, stand.real.map((v) => v - 1)), false); // to the pixel
+  assert.equal(sameSeen([1, 2], [1], 1), false);
+  assert.match(judge([end], new Map([[end.id, [0, 0]]]), { [end.id]: '' }).join(), /take it off the list/);
+  for (const id of Object.keys(SEEN_GAPS)) assert.ok(rows.some((r) => r.id === id), id);
 });

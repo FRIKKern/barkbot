@@ -25,14 +25,19 @@ import { controls } from './controls.mjs';
 import { collect } from '../oracle/collect.mjs';
 import { built, judged, onto } from './versions.mjs';
 import { brightest, decode, differ, ground, line } from './pixels.mjs';
+import { SEEN_GAPS, readSeen, sameSeen, seenRows } from './interactions-seen.mjs';
 
 export const REST = 'oracle-turn-1040';
 // Ours: the same scene, with the line the second tile's chat preview reads in its capture (gate/scenes.ts).
 export const SCENE = 'oracle-hover-bot-tile-2';
+// A page of the app with no Shell on it (no such scene), where a live one is put.
+export const EMPTY = 'none';
 export const KNOWN = {
   'react bot message': 'left out on purpose: there is nowhere to save a reaction yet (N2)',
 };
 const SHOWN = '[role=tooltip], .preview';
+/** The whole list: this file's, and what only an eye had found (interactions-seen.mjs). */
+export const GAPS = { ...KNOWN, ...SEEN_GAPS };
 const LIGHTS = { Hide: 'aside.details .section-hide', 'Picture tile': '.transcript button[aria-label^="Open image"]', 'Panel edge': 'aside.details .details-edge' };
 // A 1.3.0 state with what 1.11.1 draws otherwise laid over it, as Gate A reads it (decision 0014).
 export const view = (file) => onto(judged(readState(file)), built());
@@ -176,7 +181,7 @@ export function recorded() {
   const css = readJSON('traces', '2026-11-09-rename.json').steps[0].before.css.transition;
   fade('Bot name', '2026-11-09-rename', fades(css.split(', ').map((t) => { const [property, s, easing = 'ease'] = t.split(' '); return { property, ms: parseFloat(s) * 1000, easing }; })));
   fade('Composer icon', typed, fades(anims(typed).filter((a) => a.type === 'CSSTransition' && ['opacity', 'transform'].includes(a.property) && a.ms === 200)));
-  return rows;
+  return [...rows, ...seenRows()];
 }
 
 /** In the page: an element's own transitions, as fades() takes them (none: []). */
@@ -214,10 +219,10 @@ const HOLDS = {
   menu: (real, ours) => !!ours && JSON.stringify(ours.items) === JSON.stringify(real.items) && Math.abs(ours.width - real.width) <= 1 && ours.under === true,
 };
 /** Whether a row holds, given what ours showed. The rest (press, opens, upright, widens) say one word each. */
-export const holds = (row, ours) => (HOLDS[row.kind] ? HOLDS[row.kind](row.real, ours) : ours !== undefined && ours !== null && ours === row.real);
+export const holds = (row, ours) => (row.kind === 'seen' ? sameSeen(row.real, ours, row.within) : HOLDS[row.kind] ? HOLDS[row.kind](row.real, ours) : ours !== undefined && ours !== null && ours === row.real);
 
 /** The verdict on the whole table: what is red, and why. `known` names the gaps that are allowed today. */
-export function judge(rows, ours, known = KNOWN) {
+export function judge(rows, ours, known = GAPS) {
   if (!rows.length) return ['the table is empty: nothing recorded was compared'];
   const out = [];
   for (const r of rows) {
@@ -231,7 +236,7 @@ export function judge(rows, ours, known = KNOWN) {
   return out;
 }
 
-/** The open scene's Shell again, with a live conversation of two made-up messages in it: a message's actions are drawn
+/** The open scene's Shell again, with a live conversation in it, the test conversation's: a message's actions are drawn
  *  on the live page only, never in a gate scene. (The dev server's own React, by the address the app's module has.) */
 export async function liveMessages({ ev, wait }) {
   await ev(async () => {
@@ -239,14 +244,19 @@ export async function liveMessages({ ev, wait }) {
     const dep = async (name) => { const m = await import(new RegExp(`"([^"]*/${name}\\.js[^"]*)"`).exec(src)[1]); return m.default ?? m; };
     const { jsxDEV } = await dep('react_jsx-dev-runtime'), { createRoot } = await dep('react-dom_client');
     const at = '2026-12-22T04:00:00.000Z';
-    const before = Array.from({ length: 16 }, (_, i) => ({ key: `b${i}`, role: i % 2 ? 'assistant' : 'user', text: `Line ${i + 1}`, at }));
-    const bubbles = [...before, { key: 'm1', role: 'user', text: 'Name the colour of each square in one line.', images: ['a', 'b'], at }, { key: 'm2', role: 'assistant', text: 'Red, green, blue, yellow, purple.', at }];
+    // The test conversation in the oracle's pictures, word for word, under enough lines to scroll.
+    const b = (key, role, text, more) => ({ key, role, text, at, ...more });
+    const bubbles = [...Array.from({ length: 16 }, (_, i) => b(`b${i}`, i % 2 ? 'assistant' : 'user', `Line ${i + 1}`)),
+      b('m1', 'user', 'What does this file say?', { files: [{ name: 'oracle-note.txt', size: '25B' }] }), b('m2', 'assistant', 'Opening it now.'), b('m3', 'assistant', 'It says "hi from the oracle check".'),
+      b('m4', 'user', 'Name the colour of each square in one line.', { images: ['a', 'b', 'c', 'd', 'e'] }), b('m5', 'assistant', 'Red, green, blue, yellow, purple.'),
+      b('m6', 'user', 'Before you answer, ask me one multiple-choice question: which tree do I prefer, maple, cedar or birch? Wait for my choice.'),
+      b('m7', 'assistant', '', { answered: { question: 'Which tree do you prefer?', letter: 'B', label: 'Cedar' } }), b('m8', 'assistant', 'Cedar it is, a classic for good reason!')];
     // A picture in the red of the recording's first tile.
     const c = Object.assign(document.createElement('canvas'), { width: 64, height: 64 }), g = c.getContext('2d');
     g.fillStyle = 'rgb(220 30 30)'; g.fillRect(0, 0, 64, 64);
     const red = c.toDataURL('image/png');
     document.body.innerHTML = '<div id="live"></div>';
-    createRoot(document.getElementById('live')).render(jsxDEV(Shell, { scene: oracle, transcript: jsxDEV(Transcript, { bot: 'Oracle', startedAt: null, bubbles, picture: () => red, working: null, error: null, of: { botId: 'Oracle', hostId: 'host' }, place: 'live' }) }));
+    createRoot(document.getElementById('live')).render(jsxDEV(Shell, { scene: { ...oracle, previews: { Oracle: 'Cedar it is, a classic for good reason!' } }, transcript: jsxDEV(Transcript, { bot: 'Oracle', startedAt: null, bubbles, picture: () => red, working: null, error: null, of: { botId: 'Oracle', hostId: 'host' }, place: 'live' }) }));
   });
   // Both bubbles and the pictures on screen, not a fixed time.
   const there = () => ev(() => document.querySelectorAll('.bubble[data-role]').length >= 2 && [...document.querySelectorAll('.transcript img')].length > 0 && [...document.querySelectorAll('.transcript img')].every((x) => x.complete && x.naturalWidth > 0));
@@ -584,10 +594,14 @@ export async function interactions({ check, precondition, ev, open, base, wait, 
     const up = await ev(() => ({ size: [innerWidth, innerHeight], newBot: !!document.querySelector('.rail button[aria-label="New Bot"]'), panel: document.querySelector('.app')?.dataset.panel }));
     precondition('the oracle scene is up at 1040x760 with the panel open', up.size[0] === 1040 && up.newBot && up.panel === 'open', up);
     const ours = await drive(rows, { page, ev, wait });
+    // Not open(): it waits for the app's own page, and this one has none.
+    await page.send('Page.navigate', { url: `${base}/gate/${EMPTY}` });
+    await until(() => ev((at) => location.pathname === at && document.readyState === 'complete' && document.fonts.status === 'loaded', `/gate/${EMPTY}`), 30000, 'a page with no Shell');
+    for (const [id, v] of await readSeen({ page, ev, wait }, liveMessages)) ours.set(id, v);
     const red = judge(rows, ours);
-    const gaps = Object.keys(KNOWN).length;
+    const gaps = Object.keys(GAPS).length;
     // The list, with both sides, in every log: a gap is read, not taken on trust.
-    for (const r of rows) if (Object.hasOwn(KNOWN, r.id)) console.log(`  · gap ${r.id}: ${KNOWN[r.id]}; oracle ${JSON.stringify(r.real)}, ours ${JSON.stringify(ours.get(r.id) ?? null)}`);
+    for (const r of rows) if (Object.hasOwn(GAPS, r.id)) console.log(`  · gap ${r.id}: ${GAPS[r.id]}; oracle ${JSON.stringify(r.real)}, ours ${JSON.stringify(ours.get(r.id) ?? null)}`);
     // Each red line carries both sides, so the log says what to change.
     const sides = Object.fromEntries(rows.filter((r) => red.some((x) => x.startsWith(`${r.id}:`))).map((r) => [r.id, { oracle: r.real, ours: ours.get(r.id) ?? null }]));
     check(`Under the pointer, held down, by keyboard and as it opens, every control with a recording is as the oracle's (${rows.length} recorded, ${gaps} listed as gaps); a listed gap that matches again is taken off the list`, red.length === 0, { red, sides });
