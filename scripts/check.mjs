@@ -1005,7 +1005,8 @@ for (const [name, c, want] of [
 // only: node --check resolves no import, so a missing module or export still passes. Every tracked
 // scripts/ .mjs, .js or .cjs file and any file whose shebang names node goes through node --check;
 // every .sh and any shebang naming sh through sh -n, or bash -n when it names bash
-// (scripts/vm/barkbot-owner-setup); any other shebang fails as unchecked. Eight at a time. CI's sh is
+// (scripts/vm/barkbot-owner-setup); any shebang naming python3 through Python's own parser
+// (scripts/locked/claude); any other shebang fails as unchecked. Eight at a time. CI's sh is
 // dash, stricter than macOS's bash 3.2, so CI is the authority on a shell script.
 {
   const run = promisify(execFile);
@@ -1015,6 +1016,7 @@ for (const [name, c, want] of [
     const first = read(f).split('\n')[0], bang = first.startsWith('#!') ? first : '';
     if (/\.(mjs|js|cjs)$/.test(f) || /\bnode\b/.test(bang)) jobs.push([f, process.execPath, ['--check', path(f)]]);
     else if (f.endsWith('.sh') || /\b(ba)?sh\b/.test(bang)) jobs.push([f, /\bbash\b/.test(bang) ? 'bash' : 'sh', ['-n', path(f)]]);
+    else if (/\bpython3\b/.test(bang)) jobs.push([f, 'python3', ['-I', '-c', 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())', path(f)]]);
     else if (bang) { rule('scripts parse', 1); fail(`scripts parse: ${f} starts ${bang}, which this rule cannot check: add its parser in check.mjs`); }
   }
   const one = async ([f, cmd, args]) => {

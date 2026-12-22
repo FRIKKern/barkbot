@@ -1,0 +1,4 @@
+#!/bin/sh
+# The bot has no Barkpark tools on this host. Barkpark expects a host to have a `bp`; this one does nothing.
+echo "bp is off on this host" >&2
+exit 69

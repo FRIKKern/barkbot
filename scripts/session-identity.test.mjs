@@ -47,7 +47,7 @@ function upstream(door, fault) {
     const [, id, action] = /^\/v1\/chat\/sessions\/([^/]+)(?:\/(.+))?$/.exec(pathname);
     const json = body && JSON.parse(body);
     wire.push([method, pathname, json]);
-    if (!action) return Response.json(detail(id));
+    if (!action) return Response.json({...detail(id), model_choice: json?.model_choice ?? null});
     const held = pending.get(id);
     if (action === 'messages') {
       const r = requests[prompts[sessions.indexOf(id)].indexOf(json.content)];
@@ -119,7 +119,7 @@ async function run(connect, door, trace, fault) {
     if (send) {
       const key = 'message-' + i;
       const sent = await barkpark.send(id, content, undefined, key);
-      assert.deepEqual(wire, [check, ['POST', path(id) + '/messages', {content}]], 'guard and message');
+      assert.deepEqual(wire, [check, ['PATCH', path(id), {model_choice: 'opus'}], ['POST', path(id) + '/messages', {content}]], 'guard, model and message');
       assert.deepEqual(sent, {accepted: true, key});
       wire.length = 0;
       const request = new Request('https://app.invalid' + barkpark.events(id));

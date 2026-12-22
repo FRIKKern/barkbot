@@ -10,6 +10,7 @@ import {uploadFailure} from './composer-refusal'
 import {firstGraphemes} from './cut'
 import {minmacsAdvisories, type MinMacsAdvisory} from './minmacsAdvisory'
 import {NOT_OWN} from './notOwn'
+import {runFailure} from './run-failure'
 import {flat, withRow} from './stored-row'
 import type {ToolUse} from './turns'
 
@@ -236,7 +237,7 @@ export const CANNOT_TAKE_FILES = "The bot's computer cannot take this file yet, 
  *  Each send of an entry is an attempt with its own number. An entry goes when its LATEST attempt is
  *  answered for sure, unless that attempt's words were given back (then the box holds them, and a
  *  send of them must find the key). A refusal or failure always ends it: nothing ran, and a 4xx is
- *  remembered under its key. An answer to an earlier attempt never ends it: a later one has the box. */
+ *  remembered under its key; one marked `kept` is about this attempt alone, and ends nothing. An answer to an earlier attempt never ends it: a later one has the box. */
 type Unsent = {content: string; sig: string; refs: AttachmentRef[]; images: string[]; imageNames: string[]; files: {id: string; name: string; size: string}[]; key: string; at: number; latest: number; given: number; stored: Promise<boolean>}
 const unsent = new Map<string, Unsent[]>()
 const KEY_MS = 23 * 3600 * 1000
@@ -725,7 +726,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
           text.current = null
           started = tail = spoke = ran = false
           setAsk(null)
-          failure = typeof ev.error === 'string' ? ev.error : typeof ev.native?.error === 'string' ? ev.native.error : ev.error?.result ?? 'The run failed on the bot\'s computer'
+          failure = runFailure(ev)
           setError(failure)
           setFailed(failure)
           return end()
@@ -867,13 +868,14 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const back = (why: string) => (setBubbles((all) => all.filter((b) => b.key !== k || b.seq !== undefined).map((b) => (b.key === k && b.sending ? {...b, sending: undefined} : b))), why)
       try {
         asked = true
-        const sent = (await transport.send(sessionId, content, e.refs.length ? e.refs : undefined, e.key)) as {refused?: string; failed?: string; unsure?: string; again?: 'safe' | 'look'; key?: string; accepted?: true; replay?: boolean} | undefined
+        const sent = (await transport.send(sessionId, content, e.refs.length ? e.refs : undefined, e.key)) as {refused?: string; failed?: string; kept?: true; unsure?: string; again?: 'safe' | 'look'; key?: string; accepted?: true; replay?: boolean} | undefined
         if (flying.current?.e === e && flying.current.n === n) flying.current = null
         // A 422 idempotency_key_reused: the words went again under a new key, kept from here.
         if (typeof sent?.key === 'string') e.key = sent.key
         if (typeof sent?.unsure === 'string') return back(sent.again === 'safe' ? NO_ANSWER_SAFE : NO_ANSWER)
         // Answered for sure: a refusal or failure ends it; taken ends it only for its latest attempt
-        // whose words were not given back.
+        // whose words were not given back. `kept`: this try sent nothing, but an earlier one may have: the key stays.
+        if (sent?.kept) return back(told(sent.failed ?? ''))
         if (!sent?.accepted || (e.latest === n && e.given !== n)) drop(sessionId, e)
         if (sent?.refused === 'chat_unsupported') return back(CANNOT_RUN_HERE)
         if (sent?.refused) return back(CANNOT_TAKE_FILES)

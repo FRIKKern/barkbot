@@ -20,6 +20,9 @@ LABEL=cloud.barkpark.barkbot.chat-host
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 LOGS="$HOME/Library/Logs/BarkBot"
 CMD="${1-run}"
+# The host's whole PATH: scripts/locked (claude: Claude Opus 5.6, text answers only; bp: no Barkpark tools) and the system.
+LOCKED="$ROOT_DIR/scripts/locked"
+HOST_PATH="$LOCKED:/usr/bin:/bin:/usr/sbin:/sbin"
 STAMP="$BIN.commit"
 
 check_config() {
@@ -88,6 +91,13 @@ fi
 echo "host: running the host program built from Barkpark $(cat "$STAMP" 2>/dev/null || echo unknown)" >&2
 }
 
+# No locked claude, no host: it must never fall back to another one.
+require_locked() {
+  for F in claude bp; do
+    [ -f "$LOCKED/$F" ] && [ -x "$LOCKED/$F" ] || { echo "host: $LOCKED/$F is missing or not executable; restore it from git before running the host" >&2; return 1; }
+  done
+}
+
 # The LaunchAgent's pid, or nothing when it is not loaded or not running.
 agent_pid() {
   command -v launchctl >/dev/null 2>&1 || return 0
@@ -110,8 +120,7 @@ xml() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/
 
 # The plist: the command npm run host execs ($BIN run --state $STATE), from the folder npm runs it
 # in. No secret: the enrollment credential stays in $STATE, which the host program reads itself.
-# PATH is the installer's, so the host finds claude and bp as it does in a terminal (launchd's own
-# PATH is /usr/bin:/bin:/usr/sbin:/sbin).
+# PATH is HOST_PATH, as npm run host gives it. The status label is off: its answer does not name its model.
 #  KeepAlive SuccessfulExit=false  restart on a crash or a failed exit, as Restart=on-failure on the VM;
 #                                  a clean exit (bootout, a host told to stop) stays stopped
 #  ThrottleInterval 10             at most one start every 10 s, so a crash loop does not spin
@@ -138,7 +147,9 @@ plist() {
 	<key>EnvironmentVariables</key>
 	<dict>
 		<key>PATH</key>
-		<string>$(xml "$PATH")</string>
+		<string>$(xml "$HOST_PATH")</string>
+		<key>BARKPARK_CHAT_HOST_STATUS_LABEL</key>
+		<string>off</string>
 	</dict>
 	<key>RunAtLoad</key>
 	<true/>
@@ -271,6 +282,7 @@ case "$CMD" in
     ;;
   run)
     require_enrollment
+    require_locked
     # One host per enrollment: a second one would race the first for the same turns.
     if [ -n "$(agent_pid)" ]; then
       echo "host: the host already runs as the LaunchAgent $LABEL (npm run host:agent-status); npm run host:uninstall-agent to run it here instead" >&2
@@ -279,12 +291,16 @@ case "$CMD" in
     RUNNING=$(other_hosts)
     [ -z "$RUNNING" ] || { echo "host: a host is already running on this enrollment (pid $RUNNING); stop it first" >&2; exit 1; }
     build
-    exec "$BIN" run --state "$STATE"
+    # A turn keeps its temporary files in the user's own folder; a terminal without TMPDIR gets macOS's name for it.
+    TMPDIR="${TMPDIR:-$(getconf DARWIN_USER_TEMP_DIR 2>/dev/null || :)}"
+    export TMPDIR
+    exec env PATH="$HOST_PATH" BARKPARK_CHAT_HOST_STATUS_LABEL=off "$BIN" run --state "$STATE"
     ;;
   install-agent)
     mac_only
     REPLACE="${2:-}"
     require_enrollment
+    require_locked
     if { [ -e "$PLIST" ] || [ -L "$PLIST" ]; } && [ ! -f "$PLIST" ]; then
       echo "host: $PLIST must be a regular file before installing" >&2
       exit 1
