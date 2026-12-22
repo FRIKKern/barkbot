@@ -94,6 +94,7 @@ import { railCard } from './lib/rail-card.mjs';
 import { panelBottom } from './lib/panel-bottom.mjs';
 import { cardLook } from './lib/card-look.mjs';
 import { nameWidens } from './lib/name-widens.mjs';
+import { leftDialogs } from './lib/left-dialog.mjs';
 import { buttonsAnswer } from './lib/buttons-answer.mjs';
 import { tipEscape } from './lib/tip-escape.mjs';
 import { settingsOpens } from './lib/settings-opens.mjs';
@@ -176,6 +177,7 @@ import { avatarReset } from './lib/avatar-reset.mjs';
 import { tabsBand } from './lib/tabs-band.mjs';
 import { workPicture } from './lib/work-picture.mjs';
 import { libraryTop } from './lib/library-top.mjs';
+import { ringOwn } from './lib/ring-own.mjs';
 import { voiceKept } from './lib/voice-kept.mjs';
 import { voiceWindow } from './lib/voice-window.mjs';
 import { voiceDefault } from './lib/voice-default.mjs';
@@ -392,6 +394,7 @@ import { streamReopen } from './lib/stream-reopen.mjs';
 import { streamListenAgain } from './lib/stream-listen-again.mjs';
 import { streamReconnecting } from './lib/stream-reconnecting.mjs';
 import { reconnectMidReply } from './lib/reconnect-mid-reply.mjs';
+import { dropMidAnswer } from './lib/drop-mid-answer.mjs';
 import { sendOrder } from './lib/send-order.mjs';
 import { askGoneAfterDrop } from './lib/ask-gone-after-drop.mjs';
 import { streamNotEvents } from './lib/stream-not-events.mjs';
@@ -440,6 +443,9 @@ import { askHeader } from './lib/ask-header.mjs';
 import { askMarks } from './lib/ask-marks.mjs';
 import { askPlan } from './lib/ask-plan.mjs';
 import { ringPlan } from './lib/ring-plan.mjs';
+import { panelEdgeLook } from './lib/panel-edge-look.mjs';
+import { messageLook } from './lib/message-look.mjs';
+import { oneMessage } from './lib/one-message.mjs';
 import { askDetail } from './lib/ask-detail.mjs';
 import { askDiff } from './lib/ask-diff.mjs';
 import { askAnsweredCard } from './lib/ask-answered-card.mjs';
@@ -938,16 +944,21 @@ const hydrated = (what) => until(() => ev(() => { const a = document.querySelect
 // read and write of the load came twice (train #1008: 100 record reads for 50, 16 in flight for 8, two PUTs).
 async function open(url) {
   await ev(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.draft.') || k.startsWith('barkbot.waiting.') || k.startsWith('barkbot.sent.') || k.startsWith('barkbot.seen.') || k.startsWith('barkbot.librarySeen.') || k.startsWith('barkbot.botSeen.')) localStorage.removeItem(k); } catch {} try { indexedDB.deleteDatabase('barkbot-waiting'); } catch {} try { sessionStorage.removeItem('barkbot.away'); } catch {} try { History.prototype.replaceState.call(history, null, ''); } catch {} }).catch(() => {});
-  await page.send('Page.navigate', { url });
+  await leave(() => page.send('Page.navigate', { url }));
   await hydrated(url);
   await wait(500);
 }
 async function reloadPage() {
-  await page.send('Page.reload', {});
+  await leave(() => page.send('Page.reload', {}));
   await wait(300);
   await hydrated('the reload');
   await wait(500);
 }
+
+// A dialog the last rule left in the way is named, a red, and let go, so the rules after it still run (lib/left-dialog.mjs).
+let pageOf = null; // the rule whose page this is
+const left = leftDialogs(page, { owner: () => pageOf, fault: (words) => { failed++; console.log(`  ✗ ${words}`); } });
+const leave = async (go) => { await left(go); pageOf = wanted; };
 
 // ── Rename: the details panel's Bot name field (traces/2026-11-09-rename.json) ──────────────────
 // Each case opens the page fresh, so it starts from "Oracle" and one failure cannot leak a
@@ -1297,7 +1308,7 @@ if (want('settings-arrows')) await retry(() => settingsArrows({ check, precondit
 
 // ── Settings reopens on the section it was left on until a reload (lib/settings-last.mjs) ──
 console.log('Behaviour · Settings reopens on the section it was left on, until a reload');
-if (want('settings-last')) await retry(() => settingsLast({ check, precondition, ev, open, base, until, key, wait, page }));
+if (want('settings-last')) await retry(() => settingsLast({ check, precondition, ev, open, base, until, key, wait, page, leave }));
 
 // ── In forced colours, switches show their state, picks are outlined and bubbles keep an edge (lib/forced-colors.mjs) ──
 console.log('Behaviour · switches, picks and the conversation stay visible in forced-colours mode');
@@ -1336,6 +1347,10 @@ console.log('Behaviour · what Tab reaches draws one whole blue ring (control: a
 if (want('keyboard-ring')) await retry(() => keyboardRing({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
 if (want('ring-voice')) await retry(() => ringVoice({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
 if (want('ring-surfaces')) await retry(() => ringSurfaces({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
+
+// ── The panel's edge as 1.11.1 draws it, read from the screen (lib/panel-edge-look.mjs) ──
+console.log("Behaviour · the panel's edge is a line at rest and a lighter one under the pointer");
+if (want('panel-edge-look')) await retry(() => panelEdgeLook({ check, precondition, ev, open, base, until, wait, windowFocus, page }));
 
 // ── Connect apps: the search and a category narrow the apps shown (oracle-connect-apps) ──
 console.log('Behaviour · Connect apps search and categories narrow the list (oracle-connect-apps)');
@@ -2094,7 +2109,7 @@ else {
   // With a 300-reply conversation open, fleet frames repeating a bot's state cause no React commit; a flip still does (fleet-same-state.mjs).
   if (want('fleet-same-state')) await retry(() => fleetSameState({ check, precondition, stub, ev, open, base, until, wait, page, live, labels, flip, bot: { name: 'Ada', id: ADA, sid: SA }, other: { name: 'Bea', sid: SB } }));
   // Three tabs share one fleet stream; closing the tab that holds it hands it on within 2 s (fleet-tabs.mjs).
-  if (want('fleet-tabs')) await retry(() => fleetTabs({ check, precondition, stub, connect, chromeJson, page, ev, open, base, until, wait, flip, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } }));
+  if (want('fleet-tabs')) await retry(() => fleetTabs({ check, precondition, stub, connect, chromeJson, page, leave, ev, open, base, until, wait, flip, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } }));
   // Ada's desktop alerts switched off in one tab are off in a second open tab without a reload; control: on there before (tabs-mute.mjs).
   if (want('tabs-mute')) await retry(() => tabsMute({ check, precondition, connect, chromeJson, ev, open, base, until, wait, bot: { name: 'Ada', id: ADA } }));
   // A Theme picked in one tab applies in a second open tab without a reload; control: not light there before (tabs-theme.mjs).
@@ -2720,7 +2735,7 @@ else {
     check('partial fleet snapshots keep pending bots and refresh previews only on a confirmed idle state', run.status === 0 && passed === 2, { status: run.status, stdout: run.stdout, stderr: run.stderr, error: run.error?.message });
   }); // inline:fleet-partial-snapshot
   await wait(10500);
-  if (want('hosts-unread')) await retry(() => hostsUnread({ check, ev, open, base, until, stub, page }));
+  if (want('hosts-unread')) await retry(() => hostsUnread({ check, ev, open, base, until, stub, page, leave }));
   if (want('picture-viewer')) await retry(() => pictureTwice({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('picture-viewer')) await retry(() => pictureViewer({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('viewer-announce')) await retry(() => viewerAnnounce({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
@@ -2778,6 +2793,8 @@ else {
   if (want('library-link-marks')) await retry(() => libraryLinkMarks({ check, precondition, ev, open, base, until, stub }));
   if (want('library-links-code')) await retry(() => libraryLinksCode({ check, precondition, ev, open, base, until, stub }));
   if (want('library-search-cost')) await retry(() => librarySearchCost({ check, precondition, ev, open, base, until, stub, click, page }));
+  // Your own message's link, Copy and wide code ring at 3:1 or more; control: the reply's keep the page's blue (ring-own.mjs).
+  if (want('ring-own')) await retry(() => ringOwn({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page }));
   if (want('library-kinds')) await retry(() => libraryKinds({ check, precondition, ev, open, base, until, stub, click, key, page, session: SESSION }));
   if (want('library-when')) await retry(() => libraryWhen({ check, precondition, ev, open, base, until, stub, session: SESSION }));
   // The page's clock 20 s before its midnight: the panel's Library and Turns rows of 11:58 PM read Today, then Yesterday with nothing pressed (details-day-turn.mjs).
@@ -2825,7 +2842,7 @@ else {
   if (want('reply-list-para')) await retry(() => replyListPara({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-tasks')) await retry(() => replyTasks({ check, precondition, ev, open, base, until, stub }));
   if (want('find-bar')) await retry(() => findBar({ check, precondition, ev, open, base, until, stub, key, page }));
-  if (want('find-close')) await retry(() => findClose({ check, precondition, ev, open, base, until, stub, page, click }));
+  if (want('find-close')) await retry(() => findClose({ check, precondition, ev, open, base, until, wait, stub, page, click }));
   // Search oak, Escape, Command+F: oak back, selected, 1 of 2 and its marks; a reload opens empty (find-reopen.mjs).
   if (want('find-reopen')) await retry(() => findReopen({ check, precondition, ev, open, base, until, stub, page, reloadPage }));
   // Command+F, oak, a click into the transcript, Command+G twice: 3 of 3; Shift+Command+G: 2 of 3; no bar, none (find-next-keys.mjs).
@@ -2884,6 +2901,10 @@ else {
   // A stream that drops in the middle of a reply and opens again: the reply lands once and whole (lib/reconnect-mid-reply.mjs).
   console.log('Behaviour · a reply whose stream dropped part way lands once and whole (the live page, against the stand-in Barkpark)');
   if (want('reconnect-mid-reply')) await retry(() => reconnectMidReply({ check, ev, open, base, say, until, wait, stub }));
+
+  // The bot finishes while the stream is down: the working line stays until its answer is there (lib/drop-mid-answer.mjs).
+  console.log('Behaviour · a drop in which the bot finishes: the line stays, then the answer (the live page, against the stand-in Barkpark)');
+  if (want('drop-mid-answer')) await retry(() => dropMidAnswer({ check, precondition, ev, open, base, say, flip, until, wait, stub }));
 
   // Your message stays above the reply when the send's 202 comes after the reply (lib/send-order.mjs).
   console.log("Behaviour · your message sits above the bot's reply whenever the send is answered (the live page, against the stand-in Barkpark)");
@@ -3030,6 +3051,8 @@ else {
     check('scrolled up first, the same reply leaves the reader where they were (control)', !!up && up.top < 1 && upSeen.length === 8 && upSeen.every((s) => s && s.top < 1) && upSeen.at(-1).gap - up.gap > 200, { up, upSeen });
     await wait(800); stub.rows = [];
   }
+  if (want('message-look')) await retry(() => messageLook({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page, session: SESSION }));
+  if (want('one-message')) await retry(() => oneMessage({ check, precondition, ev, open, base, until, wait, windowFocus, click, stub, say, page }));
   if (want('jump-latest')) await retry(() => jumpLatest({ check, precondition, ev, open, base, until, wait, stub }));
   if (want('jump-latest-new')) await retry(() => jumpLatestNew({ check, precondition, ev, open, base, until, wait, stub, say }));
   if (want('long-transcript')) await retry(() => longTranscript({ check, precondition, ev, open, base, until, wait, stub, page, key }));

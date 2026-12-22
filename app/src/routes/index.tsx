@@ -813,7 +813,7 @@ function Home({chat, described, previews, previewTimes, state, working, waitingB
         leaving ? (
           <div className="transcript" />
         ) : chat.host ? (
-          <Transcript bot={name} startedAt={startedAt} bubbles={convo.bubbles} working={convo.working} error={convo.error ?? failedLine ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? chat.notice ?? offline ?? updateNote} advisory={convo.advisory} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready ? convo.retry : undefined} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} />
+          <Transcript bot={name} startedAt={startedAt} bubbles={convo.bubbles} working={convo.working} awaited={convo.awaited} error={convo.error ?? failedLine ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? chat.notice ?? offline ?? updateNote} advisory={convo.advisory} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready ? convo.retry : undefined} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} />
         ) : (
           <div className="transcript">
             <p className="chat-note">

@@ -116,7 +116,8 @@
 .new-bot-computer { font-size: 12px; line-height: 16px; color: var(--ink-64); }
 /* The looks. The avatar editor as captured: 48 squares, 8 apart, 5 to a row; dots in squares of 32, 8 apart, 6 to a row.
    New Bot as Grok 1.11.1 has it (film-newbot, ±1): a card of its own, 380 inside: 7 shapes to a row and 12 dots, sharing its
-   width, a line between them. On a phone the squares narrow, to 24 at least for a dot; what is drawn keeps its size. */
+   width, a line between them. On a phone (ours, not recorded) the shapes' squares narrow and what they hold with them, so
+   that the picked one's ring stays inside; the dots go as the avatar editor has them. */
 .new-bot-looks { display: flex; flex-direction: column; gap: 12px; }
 .shapes { padding: 6px 0; display: flex; flex-direction: column; gap: 8px; }
 .shape-row { display: flex; justify-content: center; gap: 8px; }
@@ -127,16 +128,20 @@
 .swatches { align-self: center; width: 232px; padding: 8px 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .swatch { width: 32px; height: 32px; border: 1px solid transparent; border-radius: 50%; display: grid; place-items: center; color: rgb(255 255 255); }
 .swatch > span { width: 24px; height: 24px; border-radius: 50%; }
-/* 12 dots of 24 and what is round them take 292: the card's sides give way first, then the dots go in two rows of 6. */
+/* On the narrowest phone the card's sides give way first. */
 .new-bot-looks[data-laid='wide'] { --ground: var(--bg-raised); gap: 0; padding: 0 clamp(4px, (100% - 292px) / 2, 13px); border: 1px solid var(--wash-10); border-radius: 12px; background: var(--bg-raised); }
 [data-laid='wide'] > .shapes { padding: 14px 0; }
 [data-laid='wide'] .shape-row { gap: max(0px, (100% - 336px) / 6); }
 [data-laid='wide'] .shape-btn { width: min(48px, 100% / 7); }
+/* The square's width over 48, a number: its angle's tangent. The card's inside, from the container's width as above. */
+[data-laid='wide'] .shape-btn > span { scale: tan(atan2(min(48px, (100cqw - 2px - 2 * clamp(4px, (100cqw - 292px) / 2, 13px)) / 7), 48px)); }
 [data-laid='wide'] > .swatches { width: 100%; padding: 10px 1px 13px; border-top: 1px solid var(--wash-10); flex-wrap: nowrap; gap: 0; }
 [data-laid='wide'] .swatch { flex: 1; min-width: 24px; }
-@container (max-width: 299.9px) {
-  [data-laid='wide'] > .swatches { flex-wrap: wrap; }
-  [data-laid='wide'] .swatch { flex: 0 0 calc(100% / 6); }
+/* 12 dots of 24 with 6 between them and what is round them take 390. Under it, two rows of 6, 8 apart in squares of 32. */
+@container (max-width: 389.9px) {
+  /* Six columns, so a scrollbar that takes room makes the squares narrower and never moves a dot to a third row. */
+  [data-laid='wide'] > .swatches { display: grid; grid-template-columns: repeat(6, minmax(24px, 32px)); gap: 8px; }
+  [data-laid='wide'] .swatch { width: 100%; }
 }
 .swatch[aria-pressed='true'] > span { box-shadow: var(--bg-raised) 0 0 0 3px, var(--pick) 0 0 0 4px; }
 /* Forced colours drop the ring's shadow and the shape's wash: the picked one is outlined instead. */

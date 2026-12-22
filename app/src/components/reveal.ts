@@ -3,6 +3,8 @@
 // (data-key), lets go of the end, and hands it to showRow. The row is scrolled to the middle of the
 // transcript, takes the focus (so a screen reader reads it) and is outlined for about 1.5 s
 // (data-revealed, styles/details.css). With reduced motion: no smooth scroll and no outline.
+import {standOn} from './oneMessage'
+
 const EVENT = 'barkbot:reveal'
 const MARK_MS = 1500
 
@@ -91,6 +93,7 @@ export function showRow(box: HTMLElement, row: HTMLElement) {
   centerInTranscript(box, row, !still)
   if (!row.hasAttribute('tabindex')) row.tabIndex = -1
   row.focus({preventScroll: true})
+  standOn(row) // also where the window has no focus to give
   if (still) return
   clearTimeout(marks.get(row))
   row.dataset.revealed = ''

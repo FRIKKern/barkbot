@@ -5,7 +5,7 @@
 //
 // Since 0014 BarkBot follows 1.11.1, which has no captures: what it draws otherwise than the 1.3.0 states is
 // the named list in grok-1.11.1.mjs, laid over them here (onto) for what is built. Everything else is 1.3.0's.
-import { DIFFERENCES } from './grok-1.11.1.mjs';
+import { DIFFERENCES, DROPPED } from './grok-1.11.1.mjs';
 import { controls, innerText, namedCases, namedElements } from './controls.mjs';
 import { boxCases, boxElements } from './box-cases.mjs';
 import { transcriptCases } from './transcript.mjs';
@@ -40,12 +40,14 @@ export function judged(state) {
 }
 
 const short = (state) => state.id.replace(/^oracle-/, '');
-const inDiff = (d, part) => (d[part] || []).map((x) => (part === 'edits' ? { key: x[0], was: x[1], now: x[2], ...x[3] } : part === 'gone' ? { key: x[0], was: x[1], states: x[2] } : part === 'whole' ? { ...x, states: Object.keys(x.seen) } : x));
+const inDiff = (d, part) => (d[part] || []).map((x) => (part === 'edits' ? { key: x[0], was: x[1], now: x[2], ...x[3] } : part === 'gone' ? { key: x[0], was: x[1], states: x[2], why: x[3] } : part === 'whole' ? { ...x, states: Object.keys(x.seen) } : x));
 const ancestors = (els, e) => { const out = []; let p = e.parent; while (p !== undefined) { out.push(els[p]); p = els[p].parent; } return out; };
 const near = (a, b, tol = 1) => a.every((v, i) => Math.abs(v - b[i]) <= tol + 1e-6);
 // Everything Gate A names in a state, whether or not it scores it there: case key -> element.
 const maps = new WeakMap(); // a captured state or a view of one is not changed once made
 const caseMap = (state) => { if (!maps.has(state)) maps.set(state, new Map([...namedElements(state), ...boxElements(state, { oracle: true }).filter((b) => !b.unknown)].map(({ key, e }) => [key, e]))); return maps.get(state); };
+/** What Gate A checks by name or box in a state, or in a view of one: element -> its case's key. */
+const scored = (state) => new Map([...namedElements(state).filter(({ key }) => !state.changed || state.changed.includes(key)), ...(state.changed ? [] : boxElements(state, { oracle: true }).filter((b) => !b.unknown))].map(({ key, e }) => [e.i, key]));
 const popup = (els, of) => { const tops = new Set(els.filter((e) => near(e.box, of)).map((e) => e.i)); return els.filter((e) => tops.has(e.i) || ancestors(els, e).some((a) => tops.has(a.i))); };
 
 /** The cases a difference changes in one state, by the capture's own case keys. */
@@ -96,8 +98,11 @@ export function onto(state, diffs) {
     for (const { key } of parts('gone')) {
       const e = map.get(key);
       if (!e) throw new Error(`${d.id}: ${state.id} has no case ${key}`);
-      gone.push({ key, name: key.slice(key.indexOf(':') + 1), box: e.box });
-      for (const x of state.elements) if (x === e || ancestors(state.elements, x).includes(e)) els[x.i].box = [x.box[0], x.box[1], 0, 0];
+      gone.push(goneCase(key, state));
+      // One line takes one case. What it holds and has a case of its own stays checked, corrected or not, unless it has a
+      // line too (a foot is gone, its buttons are not); only what no case ever looked at goes with it.
+      const cases = new Set([...map.values(), ...boxElements(state, { oracle: true }).map((b) => b.e)]);
+      for (const x of state.elements) if (x === e || (!cases.has(x) && ancestors(state.elements, x).includes(e))) els[x.i].box = [x.box[0], x.box[1], 0, 0];
     }
   }
   const out = { ...state, elements: els, ...(zone && { zone }), ...(list && { list }), ...(known.length && { known }) };
@@ -164,14 +169,29 @@ function listCases({ row: role, names, seen }, ours) {
     { key: `list:${seen} in sight`, pass: !!inSight, why: inSight ? undefined : row ? `scrolled away, at y ${row.box[1]}` : 'missing' },
   ];
 }
+/** A gone case as it is looked for: a named one by its name, a box (which has none) by its place and size. */
+const goneCase = (key, state) => { const { box } = caseMap(state).get(key); return { key, box, name: namedElements(state).find((c) => c.key === key)?.name ?? null }; };
+/** Whether a page still draws it. By name and place: Settings has a Language row of its own, over the panel's. */
+const still = (g, state) => (g.name === null ? boxElements(state) : namedElements(state)).some(({ name, e }) => [0, 1].every((i) => Math.abs(e.box[i] + e.box[i + 2] / 2 - g.box[i] - g.box[i + 2] / 2) <= 12) && (g.name === null ? near(e.box, g.box, 12) : name === g.name));
+/** The checks of a captured state that its view no longer makes and no `gone` line names: none may be. */
+export function lostCases(state, view) {
+  const now = scored(view), gone = new Set((view.gone || []).map((g) => g.key));
+  return [...scored(state)].filter(([i, key]) => !now.has(i) && !gone.has(key)).map(([, key]) => key);
+}
+/** The recorded checks of a state that a new run no longer makes, by name: a count alone lets three new ones hide one that
+ *  is lost. One may go only by a line in the list: gone there, renamed there, or dropped there with its reason. An extra box
+ *  of ours is no check but a red. */
+export function missingChecks(recorded, now, captured, list = DIFFERENCES, dropped = DROPPED) {
+  const have = new Set(now), view = scored(onto(captured, built(list)));
+  const moved = new Set([...scored(captured)].filter(([i, key]) => (view.has(i) ? view.get(i) !== key && have.has(view.get(i)) : have.has(`gone:${key}`))).map(([, key]) => key));
+  return recorded.filter((k) => !have.has(k) && !k.startsWith('box:extra ') && !moved.has(k) && !dropped.some(([key, ids, why]) => key === k && why && ids.includes(short(captured))));
+}
 /** Gate A's extra cases for what is built: each probe, and each thing 1.11.1 no longer draws. */
 export function builtCases(view, ours, list = DIFFERENCES) {
-  // By name and place: Settings has a Language row of its own, over the panel's.
-  const still = (g) => namedElements(ours).some(({ name, e }) => name === g.name && [0, 1].every((i) => Math.abs(e.box[i] + e.box[i + 2] / 2 - g.box[i] - g.box[i + 2] / 2) <= 12));
   const one = (key, why) => ({ key, pass: !why, why: why || undefined });
   return [
     ...(view.list ? listCases(view.list, ours) : []),
-    ...(view.gone || []).map((g) => one(`gone:${g.key}`, still(g) ? 'still drawn: 1.11.1 has none here' : null)),
+    ...(view.gone || []).map((g) => one(`gone:${g.key}`, still(g, ours) ? 'still drawn: 1.11.1 has none here' : null)),
     ...built(list).flatMap((d) => probesIn(d, view).map((p) => one(`1.11.1:${p.name}`, probe(p, p.now, ours)))),
     ...built(list).flatMap((d) => addedIn(d, view).map((x) => one(`1.11.1:${x.what}`, painted(x, ours) ? null : `nothing drawn at ${x.box}`))),
   ];
@@ -241,6 +261,8 @@ export function listProblems(states, list = DIFFERENCES) {
         } else if (part === 'edits' || part === 'gone') {
           const e = caseMap(s).get(x.key);
           if (!e || (s.changed && !s.changed.includes(x.key))) { say(`${x.key}: not a case in ${id}`); continue; }
+          if (part === 'gone' && !x.why) say(`${x.key}: say why it is gone`);
+          if (part === 'gone' && !still(goneCase(x.key, s), s)) say(`${x.key}: its check passes on ${id} as captured, so it can never fail: look for it by a probe`);
           // Other widths keep the height and the size of all but the panel's own width.
           const same = s.viewport[0] === 1040 ? [0, 1, 2, 3] : [1, 3];
           if (same.some((i) => Math.abs(e.box[i] - x.was[i]) > 1)) say(`${x.key}: 1.3.0 says ${e.box} in ${id}, not ${x.was}`);
@@ -272,5 +294,7 @@ export function listProblems(states, list = DIFFERENCES) {
     const another = (key, s) => were(key).every((x) => x.states.every((id) => byId.get(id)?.viewport.join() === s.viewport.join()) && !near(caseMap(s).get(key).box, x.was));
     for (const [key, has] of named) for (const [id, s] of byId) if (!has.has(id) && caseMap(s).has(key) && (!s.changed || s.changed.includes(key)) && !another(key, s)) say(`${key}: ${id} scores it too and is not listed`);
   }
+  // Nothing is taken out of the gate unsaid: each difference alone, and all of them together.
+  if (!out.length) for (const some of [...list.map((d) => [d]), list]) for (const s of states) for (const key of lostCases(s, onto(s, some))) out.push(`${some.length === 1 ? some[0].id : 'the list'}: ${short(s)} is no longer checked for ${key}, and no line says it is gone`);
   return out;
 }

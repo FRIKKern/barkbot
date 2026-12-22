@@ -6,8 +6,8 @@
   760,
   2
  ],
- "cases": 160,
- "pass": 160,
+ "cases": 163,
+ "pass": 163,
  "results": [
   {
    "key": "aside:Bots",
@@ -648,9 +648,21 @@
   {
    "key": "list:Helix in sight",
    "pass": true
+  },
+  {
+   "key": "1.11.1:Gear",
+   "pass": true
+  },
+  {
+   "key": "1.11.1:Create a routine arrow",
+   "pass": true
+  },
+  {
+   "key": "1.11.1:Main bot dot",
+   "pass": true
   }
  ],
- "run": "2026-12-22T10:08:34.084Z",
+ "run": "2026-12-22T14:56:01.198Z",
  "inventory": {
   "id": "oracle-voice-picker",
   "controls": [
@@ -937,6 +949,11 @@
    {
     "name": "Play the Rex preview",
     "item": "N4",
+    "ours": true
+   },
+   {
+    "name": "Gear",
+    "item": "F3",
     "ours": true
    }
   ],

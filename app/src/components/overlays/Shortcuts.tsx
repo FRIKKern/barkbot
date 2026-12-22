@@ -26,7 +26,8 @@ function groups(sendWithCmd: boolean): {name: string; rows: Row[]}[] {
     {
       name: 'In the conversation',
       rows: [
-        {keys: ['⌥↑', '⌥↓'], what: 'Move between messages'},
+        {keys: ['⇥'], what: 'To one message, then its buttons and links'},
+        {keys: ['⌥↑', '⌥↓'], what: 'Move between messages; Tab then goes to that one'},
         {keys: ['⌥Home', '⌥End'], what: 'First and last message'},
       ],
     },
