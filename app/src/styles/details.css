@@ -80,7 +80,14 @@ a.row { color: inherit; text-decoration: none; }
 .pick-value { flex: none; }
 .computer-name { font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
 .computer-state { min-height: 16px; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-54); }
-.thumb { width: 64px; height: 40px; border-radius: 8px; background: var(--wash-04); display: grid; place-items: center; }
+/* The picture's ground is the bot's colour, lit from the top left (the two rounds of 1.3.0's capture, their strengths
+   and the even tint under them read from 1.11.1's picture: 87 at the top left, 54 at the left foot, 59 at the right). In
+   light, where nothing is recorded, the tint is weaker: the bot must stand out from it. */
+.thumb { --tint: var(--bot, var(--face)); --even: 20%; width: 64px; height: 40px; border-radius: 8px; display: grid; place-items: center;
+  background: radial-gradient(115% 90% at 15% 8%, color-mix(in srgb, color-mix(in oklab, var(--tint) 51%, white) 30%, transparent), transparent 68%),
+    radial-gradient(95% 75% at 90% 82%, color-mix(in srgb, var(--tint) 14%, transparent), transparent 55%),
+    linear-gradient(color-mix(in srgb, var(--tint) var(--even), transparent) 0 0) var(--wash-04); }
+:root[data-theme='light'] .thumb { --even: 8%; }
 /* Asleep (F4): the oracle's face sits in a 24 box centred in the tile and breathes; three z's (11 pt,
    600, ink 54%, drawn by ::before as the capture shows no text of theirs) start 20, 24 and 28 in from
    that box's left and 7 above its top, each rising 12 and growing from 0.6 as it fades in and out.
