@@ -1,0 +1,354 @@
+#!/usr/bin/python3 -I
+"""`claude` for the BarkBot chat host only: it answers with text, on Claude Opus 5.6, and does nothing else.
+
+Put its folder first in the host's PATH (barkpark-chat-host runs `claude` by name). Whatever the host asks for:
+  model    always MODEL, with no fallback. An answer goes on only while claude names MODEL as its writer.
+  tools    none, and no MCP servers, settings, hooks, skills or CLAUDE.md.
+  files    a turn runs only inside BOT_HOME, a path in a message attaches nothing, and macOS lets this process read
+           and run nothing but the system, claude itself, its sign-in and this bot's own folder.
+Nothing is passed through as it came: claude's arguments, the host's lines and claude's lines are each built anew
+from the few parts known here. What is not known ends the turn, and the turn says so.
+"""
+import json
+import os
+import pwd
+import re
+import signal
+import stat
+import subprocess
+import sys
+import threading
+
+MODEL = "claude-opus-5-6"
+HOME = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)
+PLACES = [f"{HOME}/.local/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude"]  # as claude installs itself, or by Homebrew
+REAL = [next((p for p in PLACES if os.access(p, os.X_OK)), PLACES[0])]
+BOT_HOME = f"{HOME}/BarkBot/home"
+WALL = ["/usr/bin/sandbox-exec"]
+
+LINE = 4 * 1024 * 1024  # claude's longest line, as the host takes it
+SENT = 64 * 1024 * 1024  # the host's longest line: a message with its pictures
+
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+UUID = re.compile(r"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
+ALONE = ("--print", "--verbose", "--include-partial-messages", "--strict-mcp-config")
+VALUED = ("--input-format", "--output-format", "--session-id", "--resume", "--effort",
+          "--model", "--permission-prompt-tool", "--permission-mode", "--mcp-config")  # the last four are read and dropped
+LOCK = ["--model", MODEL, "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--safe-mode",
+        "--disable-slash-commands", "--no-chrome", "--permission-mode", "dontAsk", "--permission-prompts", "none",
+        "--append-system-prompt",
+        "You are BarkBot, chatting with a person in the BarkBot app. In this setup you can only reply with text: you have "
+        "no tools and cannot read files, run commands or open web pages. Say so plainly if asked to."]
+
+out = threading.Lock()
+
+
+class Refused(Exception):
+    """Its words are for the person who wrote the message."""
+
+
+def say(message):
+    with out:
+        sys.stdout.buffer.write(json.dumps(message).encode() + b"\n")
+        sys.stdout.buffer.flush()
+
+
+def refuse(why):
+    """End here: a failed result, whose words the app shows, and nothing after it."""
+    out.acquire()  # and never released
+    try:
+        sys.stdout.buffer.write(json.dumps({"type": "result", "subtype": "error_during_execution", "is_error": True, "result": why}).encode() + b"\n")
+        sys.stdout.buffer.flush()
+        sys.stderr.write(f"barkbot claude: {why}\n")
+        sys.stderr.flush()
+    finally:
+        os._exit(1)
+
+
+def arguments(given):
+    """claude's arguments, built anew. From the host come only the conversation's id and the effort, each checked."""
+    asked, i = {}, 0
+    while i < len(given):
+        flag, value = given[i], True
+        if flag in VALUED:
+            i += 1
+            value = given[i] if i < len(given) else "-"
+            if value.startswith("-"):
+                raise Refused("BarkBot did not answer: the computer's host started it without a needed value.")
+        elif flag not in ALONE:
+            raise Refused("BarkBot did not answer: the computer's host started it in a way it does not know.")
+        if flag in asked:
+            raise Refused("BarkBot did not answer: the computer's host started it in an unclear way.")
+        asked[flag] = value
+        i += 1
+    if not all(asked.get(f) for f in ("--print", "--verbose", "--include-partial-messages")) or \
+            any(asked.get(f) != "stream-json" for f in ("--input-format", "--output-format")):
+        raise Refused("BarkBot did not answer: its answers could not be checked as they come.")
+    talk = [f for f in ("--session-id", "--resume") if f in asked]
+    if len(talk) != 1 or not UUID.fullmatch(asked[talk[0]]):
+        raise Refused("BarkBot did not answer: the conversation could not be confirmed.")
+    if asked.get("--effort", "low") not in EFFORTS:
+        raise Refused("BarkBot did not answer: the chosen effort is not one Claude has.")
+    effort = ["--effort", asked["--effort"]] if "--effort" in asked else []
+    return talk[0], asked[talk[0]], ["--print", "--verbose", "--input-format", "stream-json", "--output-format", "stream-json",
+                                     "--include-partial-messages", talk[0], asked[talk[0]], *effort, *LOCK]
+
+
+def own_temporary_folder():
+    """A folder only this user can open, in the TMPDIR the host gave. Never a shared one instead."""
+    base = os.environ.get("TMPDIR", "")
+    try:
+        if not os.path.isabs(base):
+            raise OSError("no TMPDIR")
+        folder = os.path.join(os.path.realpath(base), "barkbot-talk")
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        there = os.lstat(folder)
+        if not stat.S_ISDIR(there.st_mode) or there.st_uid != os.getuid() or there.st_mode & 0o077 or not os.access(folder, os.W_OK | os.X_OK):
+            raise OSError("not this user's own")
+        return folder
+    except OSError:
+        raise Refused("BarkBot did not answer: it has no private place for temporary files on the computer.")
+
+
+def sandbox(cwd, scratch):
+    """macOS's own wall: read and run nothing but the system, claude itself and this bot's folder, whatever claude is told."""
+    quote = lambda p: '"' + p.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    each = lambda kind, paths: " ".join(f"({kind} {quote(p)})" for p in paths)
+    program = os.path.realpath(REAL[0])
+    # claude keeps this folder's conversations here, and no other project's.
+    kept = f"{HOME}/.claude/projects/{re.sub('[^A-Za-z0-9]', '-', cwd)}"
+    # To be signed in, claude reads its account file and asks macOS's `security` for its own key in the login keychain,
+    # which needs macOS's keychain index (mds). When the sign-in is renewed, both are written, under claude's locks.
+    account = [f"{HOME}/.claude.json", *(f"{HOME}/.claude/{n}" for n in (".credentials.json", ".oauth_refresh.lock", ".storage-write.lock"))]
+    keys = [f"{HOME}/Library/Keychains"]
+    if sys.platform == "darwin":
+        keys.append(os.path.realpath(os.confstr(65538)) + "/mds")  # 65538: _CS_DARWIN_USER_CACHE_DIR, which Python does not name
+    system = ["/usr", "/bin", "/sbin", "/System", "/Library/Apple", "/Library/Keychains", "/Library/Preferences", "/private/etc/ssl",
+              "/private/var/db", "/dev"]
+    files = [program, "/", "/private/etc/hosts", "/private/etc/resolv.conf", "/private/etc/localtime", "/private/etc/passwd",
+             f"{HOME}/.claude", f"{HOME}/.claude/projects"]
+    return ("(version 1)(allow default)"
+            "(deny file-read-data file-write* process-exec*)"
+            f"(allow file-read-data {each('subpath', system)} {each('literal', files)} {each('prefix', account)})"
+            f"(allow file-read-data file-write* {each('subpath', [cwd, kept, scratch])} {each('prefix', account)})"
+            f"(allow file-read-data file-write* {each('subpath', keys)})"
+            "(allow file-write-data (subpath \"/dev\"))"
+            f"(allow process-exec* {each('literal', [program, REAL[0], '/usr/bin/security'])})")
+
+
+def message_for_claude(line):
+    """The host's line, built anew: a message of text and pictures, or Stop. None is anything else."""
+    given = json.loads(line)
+    if given.get("type") == "control_request" and given.get("request", {}).get("subtype") == "interrupt":
+        return {"type": "control_request", "request_id": str(given["request_id"]), "request": {"subtype": "interrupt"}}
+    if given.get("type") != "user":
+        return None
+    content, blocks = given["message"]["content"], []
+    for block in [{"type": "text", "text": content}] if isinstance(content, str) else content:
+        if block["type"] == "text" and isinstance(block["text"], str):
+            blocks.append({"type": "text", "text": block["text"]})
+        elif block["type"] == "image" and block["source"]["type"] == "base64":
+            blocks.append({"type": "image", "source": {"type": "base64", "media_type": str(block["source"]["media_type"]), "data": str(block["source"]["data"])}})
+        else:
+            raise ValueError("a block of another kind")
+    return {"type": "user", "message": {"role": "user", "content": blocks}}
+
+
+class Answer:
+    """Reads claude's lines in order and gives the host only what it needs, and text only while MODEL is writing it."""
+
+    DROPPED = ("system", "rate_limit_event", "keep_alive", "user")  # claude's own notes, and what the person said: the host needs none
+    QUIET = ("thinking", "redacted_thinking")  # not part of the answer
+
+    def __init__(self, talk, resumed):
+        self.talk, self.resumed = talk, resumed
+        self.started = self.writing = self.answered = self.notice = False
+        self.open = {}  # the blocks of the message being written: index -> kind
+        self.stops = set()  # the ids of the Stops sent on
+
+    def take(self, m):
+        """The message for the host, or None. Raises Refused when who wrote what is not certain."""
+        kind = m.get("type")
+        if m.get("parent_tool_use_id") is not None:
+            raise self.unsure("part of it came from another agent")
+        if kind == "system" and m.get("subtype") == "init":
+            self.ours(m.get("model"))
+            if m.get("session_id") != self.talk:
+                raise Refused("BarkBot stopped this answer: it was started in another conversation.")
+            self.started = True
+            return {"type": "system", "subtype": "init", "model": MODEL, "session_id": self.talk}
+        if kind in self.DROPPED:
+            if "model" in m:
+                self.ours(m["model"])
+            return None
+        if kind == "control_response":
+            r = m["response"]
+            return {"type": kind, "response": {"subtype": "success" if r["subtype"] == "success" else "error", "request_id": r["request_id"]}} if r["request_id"] in self.stops else None
+        if kind == "result":
+            return self.result(m)
+        if not self.started:
+            raise self.unsure("which model started it is not confirmed")
+        if kind == "assistant":
+            return self.whole(m["message"])
+        if kind == "stream_event":
+            return self.event(m["event"])
+        raise self.unsure("part of it is of an unknown kind")
+
+    def event(self, e):
+        kind = e.get("type")
+        if kind == "message_start":
+            self.ours(e["message"].get("model"))
+            self.writing, self.open = True, {}
+            return {"type": "stream_event", "event": {"type": kind, "message": {"model": MODEL}}}
+        if kind == "ping":
+            return None
+        if not self.writing:
+            raise self.unsure("which model wrote it is not confirmed")
+        if kind == "message_delta":
+            return None
+        if kind == "message_stop":
+            self.writing, self.open, self.answered = False, {}, True
+            return None
+        at = e.get("index")
+        if type(at) is not int:
+            raise self.unsure("part of it is of an unknown kind")
+        if kind == "content_block_start" and at not in self.open:
+            block = self.open[at] = e["content_block"]["type"]
+            if block == "text":
+                return {"type": "stream_event", "event": {"type": kind, "index": at, "content_block": {"type": "text", "text": ""}}}
+            if block in self.QUIET:
+                return None
+        elif kind == "content_block_delta" and self.open.get(at) == "text" and e["delta"]["type"] == "text_delta":
+            if isinstance(e["delta"]["text"], str):
+                return {"type": "stream_event", "event": {"type": kind, "index": at, "delta": {"type": "text_delta", "text": e["delta"]["text"]}}}
+        elif kind == "content_block_delta" and self.open.get(at) in self.QUIET and e["delta"]["type"] in ("thinking_delta", "signature_delta"):
+            return None
+        elif kind == "content_block_stop" and at in self.open:
+            return {"type": "stream_event", "event": {"type": kind, "index": at}} if self.open.pop(at) == "text" else None
+        raise self.unsure("part of it is of an unknown kind")
+
+    def whole(self, message):
+        """A whole message repeats what was streamed, so the host gets none of it. It is still checked."""
+        if message.get("model") == "<synthetic>":  # claude's own notice, not a model's words
+            self.notice = True
+            return None
+        self.ours(message.get("model"))
+        if any(b["type"] not in ("text", *self.QUIET) for b in message["content"]):
+            raise self.unsure("part of it is of an unknown kind")
+        return None
+
+    def result(self, m):
+        used = list(m.get("modelUsage") or {})
+        if m.get("is_error") is not False or m.get("subtype") != "success":
+            return self.failed("The answer was cut off on the bot's computer." if self.answered or self.writing else
+                               "BarkBot did not answer: Claude could not run this conversation on the bot's computer. "
+                               "Check Claude's sign-in, usage limit and network there, or start a new conversation.")
+        if not self.started or not self.answered or self.writing:
+            raise Refused("BarkBot did not answer: a message that starts with / is a command, and commands are off here." if self.notice and self.started else
+                          "BarkBot did not answer: no answer from Claude Opus 5.6 was confirmed.")
+        # A resumed conversation's result also counts the models of its earlier turns.
+        for model in used if not self.resumed else [MODEL if MODEL in used else None]:
+            self.ours(model)
+        if not used:
+            raise self.unsure("which model was used is not confirmed")
+        return {"type": "result", "subtype": "success", "is_error": False, "result": "", "modelUsage": {MODEL: {}}}
+
+    @staticmethod
+    def failed(why):
+        return {"type": "result", "subtype": "error_during_execution", "is_error": True, "result": why}
+
+    def ours(self, model):
+        if model != MODEL:  # the exact name: claude gives no other form of it
+            raise self.unsure("another model was named" if isinstance(model, str) and model else "no model was named")
+
+    @staticmethod
+    def unsure(why):
+        return Refused(f"BarkBot stopped this answer: only Claude Opus 5.6 may answer here, and {why}.")
+
+
+def lines(pipe, longest):
+    """Whole lines only: one that is too long, or that ends without a line break, is an error."""
+    while True:
+        line = pipe.readline(longest + 1)
+        if not line:
+            return
+        if len(line) > longest or not line.endswith(b"\n"):
+            raise ValueError("a line is cut or too long")
+        yield line
+
+
+def turn(given):
+    cwd = os.path.realpath(os.getcwd())
+    if cwd != BOT_HOME and not cwd.startswith(BOT_HOME + "/"):
+        raise Refused("BarkBot did not answer: its own folder on the computer could not be confirmed.")
+    if not os.access(WALL[0], os.X_OK):
+        raise Refused("BarkBot did not answer: this computer cannot keep it inside its own folder.")
+    how, talk, args = arguments(given)
+    scratch = own_temporary_folder()
+    user = pwd.getpwuid(os.getuid()).pw_name
+    env = {"HOME": HOME, "USER": user, "LOGNAME": user, "SHELL": "/bin/sh", "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8",
+           "TMPDIR": scratch, "CLAUDE_CODE_TMPDIR": scratch, "CLAUDE_CODE_DISABLE_ATTACHMENTS": "1", "DISABLE_AUTOUPDATER": "1"}
+    child = subprocess.Popen([*WALL, "-p", sandbox(cwd, scratch), *REAL, *args], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(s, lambda *_: child.kill())
+    answer = Answer(talk, how == "--resume")
+
+    def feed():
+        try:
+            for line in lines(sys.stdin.buffer, SENT):
+                message = message_for_claude(line)
+                if message is None:
+                    given = json.loads(line)
+                    if given.get("type") == "control_request":
+                        say({"type": "control_response", "response": {"subtype": "error", "request_id": given.get("request_id"), "error": "barkbot claude: this is off"}})
+                    continue
+                if message["type"] == "control_request":
+                    answer.stops.add(message["request_id"])
+                child.stdin.write(json.dumps(message).encode() + b"\n")
+                child.stdin.flush()
+            child.stdin.close()
+        except BrokenPipeError:
+            pass
+        except Exception:
+            child.kill()
+            refuse("BarkBot did not answer: the message could not be read on the computer.")
+
+    threading.Thread(target=feed, daemon=True).start()
+    try:
+        for line in lines(child.stdout, LINE):
+            message = answer.take(json.loads(line))
+            if message is not None:
+                say(message)
+                if message["type"] == "result":
+                    break
+        else:
+            raise Refused("BarkBot did not answer: Claude ended on the bot's computer before its answer did.")
+    except Refused:
+        child.kill()
+        raise
+    except Exception:
+        child.kill()
+        raise Refused("BarkBot stopped this answer: what Claude sent could not be read.")
+    # The turn is over. Nothing after its result goes on, and its exit says what the result said.
+    out.acquire()
+    try:
+        child.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        child.kill()
+    os._exit(1 if message["is_error"] else 0)
+
+
+def main():
+    given = sys.argv[1:]
+    if given in (["--version"], ["auth", "status", "--json"]):
+        os.execve(REAL[0], [*REAL, *given], {"HOME": HOME, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "DISABLE_AUTOUPDATER": "1",
+                                              "USER": pwd.getpwuid(os.getuid()).pw_name})
+    try:
+        turn(given)
+    except Refused as e:
+        refuse(str(e))
+    except Exception:
+        refuse("BarkBot did not answer: something went wrong on the bot's computer before Claude started.")
+
+
+main()
