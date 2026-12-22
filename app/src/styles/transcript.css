@@ -154,6 +154,10 @@
 .turn[data-key]:is(:focus-visible, [data-reached]) > .bubble, .turn[data-key]:is(:focus-visible, [data-reached]) :is(.qcard-box, .file-box, .tile) { outline: 2px solid var(--focus); outline-offset: -2px; }
 .turn-user[data-key]:is(:focus-visible, [data-reached]) > .bubble, .turn-user[data-key]:is(:focus-visible, [data-reached]) :is(.qcard-box, .file-box, .tile) { outline-color: var(--ink-60); }
 .turn[data-key]:is(:focus-visible, [data-reached]) .tile { outline-offset: 1px; }
+/* Files or pictures sent with words: the ring is round the words alone, in the row under them (1.11.1, picture t-09). */
+.turn-attached[data-key]:is(:focus-visible, [data-reached]):has(+ .turn:not([data-key]) > .bubble) :is(.file-box, .tile) { outline: none; }
+.turn-attached[data-key]:is(:focus-visible, [data-reached]) + .turn:not([data-key]) > .bubble { outline: 2px solid var(--focus); outline-offset: -2px; }
+.turn-attached[data-key]:is(:focus-visible, [data-reached]) + .turn-user:not([data-key]) > .bubble { outline-color: var(--ink-60); }
 @media (prefers-reduced-motion: reduce) { .msg-actions { transition: none; } }
 /* Not printed (convo.css @media print). Here, after .msg-actions, so it wins the cascade. */
 @media print { .msg-actions { display: none; } }
