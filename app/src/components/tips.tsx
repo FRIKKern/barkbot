@@ -18,11 +18,12 @@ type Box = {left: number; top: number; right: number; bottom: number; width: num
 
 // Whether the control, or anything it stands in, is on its way somewhere: the phone's list sliding in or out.
 const slides = (el: Element | null): boolean => !!el && (el.getAnimations().some((a) => a instanceof CSSTransition && a.playState === 'running') || slides(el.parentElement))
-// Whether a person can see and use the control: not in a closed panel or list, and a bot's middle, where its card
-// is centred, inside the scrolled list.
+// Whether a person can see and use the control: not in a closed panel, nor in the phone's list when it is shut or on
+// its way out, and a bot's middle, where its card is centred, inside the scrolled list.
 const inSight = (el: Element) => {
   const list = el.closest('.rail-list')?.getBoundingClientRect(), {top, bottom} = el.getBoundingClientRect(), middle = (top + bottom) / 2
-  return !el.closest('[inert]') && el.checkVisibility({visibilityProperty: true}) && (!list || (middle >= list.top && middle <= list.bottom))
+  const shut = el.closest('.rail') && !el.closest('[data-rail-open]') && matchMedia('(max-width: 599.98px)').matches
+  return !el.closest('[inert]') && !shut && (!list || (middle >= list.top && middle <= list.bottom))
 }
 
 // Spread `on` onto the control; `box` is its rectangle while the pointer is over it. With `focus`,
@@ -115,7 +116,8 @@ export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; a
     ...(focus && {
       onFocus: (e: {currentTarget: Element}) => {
         if (!e.currentTarget.matches(':focus-visible')) return
-        show(e.currentTarget)
+        // A bot's card waits for the list, which scrolls to the bot right after this event, so it comes once and in place.
+        show(e.currentTarget, after ? 0 : 1)
         setByFocus(true)
       },
       onBlur: hide,
