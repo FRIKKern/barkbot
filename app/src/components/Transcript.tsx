@@ -311,7 +311,7 @@ const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture,
       )}
       {/* What the message carries, in a row of its own above its bubble (oracle-file-sent 131, -pictures-sent 128). */}
       {attached && (
-        <div role="article" {...reach} {...(live && {id: `${said}-files`, 'aria-label': sentWords(b, bot), 'aria-labelledby': b.text.trim() ? `${said}-files ${said}` : undefined})} className={`turn turn-${b.role} turn-attached${change}${live ? ' has-actions' : ''}${far ? ' far' : ''}`} data-role={b.role} data-key={b.key}>
+        <div role="article" {...reach} {...(live && {id: `${said}-files`, 'aria-label': sentWords(b, bot), 'aria-labelledby': b.text.trim() ? `${said}-files ${said}-words` : undefined})} className={`turn turn-${b.role} turn-attached${change}${live ? ' has-actions' : ''}${far ? ' far' : ''}`} data-role={b.role} data-key={b.key}>
           {b.files && b.files.length > 0 && (
             <div className="file-stack">
               {/* The card reads the numbered name; the download keeps the name as sent, so note.txt (2) still saves as note.txt. */}
@@ -328,7 +328,7 @@ const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture,
         <div role="article" data-key={attached ? undefined : b.key} {...(b.text.trim() ? reach : undefined)} aria-labelledby={live && !attached && b.text.trim() ? said : undefined} className={`turn turn-${b.role}${attached ? '' : change}${joins(prev, b) && !attached ? ' group-prev' : ''}${joins(next, b) && !hasAttachments(next) ? ' group-next' : ''}${live && b.text.trim() ? ' has-actions' : ''}${far ? ' far' : ''}`}>
           <div role="article" id={live ? said : undefined} className={`bubble bubble-${b.role}`} data-role={b.role} data-sending={b.sending ? '' : undefined}>
             <span className="sr-only">{b.role === 'user' ? 'You' : bot}</span>
-            <div className="bubble-text">
+            <div className="bubble-text" id={live && attached ? `${said}-words` : undefined}>
               {b.role === 'assistant' ? <Reply text={b.text} heights={b.heights} /> : <OwnText text={b.text} style={heightStyle(b.heights?.[0])} />}
             </div>
           </div>

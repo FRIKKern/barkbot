@@ -1,14 +1,19 @@
-// Three looks of a live conversation, read from the screen, as Grok Bot 1.11.1 draws them (pictures h-jump, t-09, t-12 and
+// Four looks of a live conversation, read from the screen, as Grok Bot 1.11.1 draws them (pictures h-jump, t-09, t-12 and
 // t-16, 22 December 2026), and in Light by the same relations:
 // - Jump to latest is 44 at rest and under the pointer alike (31 and 39 before);
 // - the ring on the bot's message is the keyboard's blue, 2 wide just inside its edge (a grey for every message before);
 // - the ring on your own is the ink at 60%, 172 on its 60 (182 before). Each reads 3:1 or more on both its sides.
+// - round a sent picture the ring stands outside, 1 from it, so it reads 3:1 on the page whatever the picture is.
 // Alt+Up and Alt+Down reach a message (message-keys.mjs). Control: a message without the focus has no ring.
+import { createHash } from 'node:crypto';
 import { drawn, near, ratio } from './drawn.mjs';
+
+// A white picture: a ring on it would not be seen in Dark.
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACgAAAAoCAAAAACpleexAAAAHElEQVR42mP4TyRgGFU4qnBU4ajCUYWjCklXCAAsljobYX02ZwAAAABJRU5ErkJggg==', 'base64');
 
 const BLUE = { dark: [24, 132, 252], light: [10, 112, 232] };
 
-export async function messageLook({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page }) {
+export async function messageLook({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page, session }) {
   const pixels = drawn(page, ev), move = async (x, y) => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await wait(350); };
   const alt = async (key, vk) => { for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: vk, modifiers: 1 }); await wait(400); };
   const jump = () => ev(() => { const r = document.querySelector('.jump-latest')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
@@ -47,6 +52,24 @@ export async function messageLook({ check, precondition, ev, open, base, until, 
       check(`${theme}: the ring on the bot's message is the keyboard's blue, 2 wide inside its edge, 3:1 or more on both sides`, bot?.role === 'assistant' && ring(blue) && [2, 3].every((i) => near(blue[i], BLUE[theme], 2)), { bot, blue, reads: reads(blue) });
       const grey = theme === 'dark' ? 172 : 103;
       check(`${theme}: the ring on your own message is ${grey}, 2 wide inside its edge, 3:1 or more on both sides (control: none without the focus)`, own?.role === 'user' && ring(ink) && [2, 3].every((i) => near(ink[i], grey, 3)) && !near(bare?.[3], grey, 3), { own, ink, reads: reads(ink), bare });
+    }
+    // A message that is only a picture, yours, between two others.
+    const id = createHash('sha256').update(PNG).digest('hex');
+    stub.pictures.set(`${session}/${id}`, { data: PNG.toString('base64'), media_type: 'image/png' });
+    stub.rows = [{ seq: 1, role: 'assistant', source_markdown: 'Send it over.' }, { seq: 2, role: 'user', source_markdown: '', attachments: [{ id, media_type: 'image/png', byte_size: PNG.length, url: `/v1/chat/sessions/${session}/attachments/${id}`, name: 'white.png' }] }, { seq: 3, role: 'assistant', source_markdown: 'Got it.' }];
+    await open(`${base}/`); await windowFocus(true);
+    await until(() => ev(() => !!document.querySelector('.tile img')?.naturalWidth), 30000, 'the picture').catch(() => {});
+    const tile = () => ev(() => { const t = document.querySelector('.turn-attached .tile'), r = t?.getBoundingClientRect(); return r ? { on: document.activeElement === t.closest('.turn'), x: Math.round(r.x + r.width / 2), top: r.top, wide: r.width } : null; });
+    for (const theme of ['dark', 'light']) {
+      await ev((t) => (t === 'light' ? document.documentElement.setAttribute('data-theme', t) : document.documentElement.removeAttribute('data-theme')), theme);
+      await ev(() => document.querySelector('.transcript').focus({ preventScroll: true }));
+      await alt('End', 35); await alt('ArrowUp', 38);
+      // From 5 over the picture to 1 in it: page, page, ring, ring, page, picture.
+      const at = await tile(), column = async () => (at ? (await pixels(at.x, Math.round(at.top) - 5, 1, 7)).map((r) => r[0]) : null);
+      const lit = await column();
+      await ev(() => document.activeElement?.blur()); await wait(200);
+      const bare = await column();
+      check(`${theme}: the ring round a sent picture is 2 wide, outside it with 1 of the page between, 3:1 or more on both sides (control: none without the focus)`, !!at?.on && at.wide > 20 && !!lit && near(lit[2], lit[3], 3) && ratio(lit[2], lit[1]) >= 3 && ratio(lit[3], lit[4]) >= 3 && near(lit[1], lit[4], 2) && [1, 2, 3, 4].every((i) => near(bare[i], lit[1], 2)) && near(lit[6], bare[6], 2), { at, lit, bare });
     }
   } finally {
     await ev(() => { document.documentElement.removeAttribute('data-theme'); document.activeElement?.blur?.(); });

@@ -2,8 +2,9 @@
 // the bubbles and answered cards (case-insensitive), the current one ringed and scrolled into view,
 // with '3 of 7' beside the field. Enter and Shift+Enter (or the bar's Down and Up) step, wrapping;
 // so do Command+G and Shift+Command+G (Ctrl off a Mac) while the bar is open, wherever the focus is.
-// Escape or the Close button closes it, clears the marks and puts the focus back where it was before
-// Command+F (Prompt, the transcript), if that is still in the page. Escape is taken, so Shell's Escape
+// Escape or the Close button closes it, clears the marks and puts the focus on the message with the
+// current match; with no match, back where it was before Command+F (Prompt, the transcript, a
+// message), if that is still in the page. Escape is taken, so Shell's Escape
 // leaves the panel open.
 // A second Command+F while the bar has the focus is the browser's own find. Not drawn until opened.
 // The last search is kept for the page's life: Command+F reopens on it, selected, its marks and count
@@ -13,7 +14,7 @@
 import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {Icon} from './Composer'
 import {centerInTranscript} from './reveal'
-import {standOn} from './oneMessage'
+import {goTo, standOn} from './oneMessage'
 import {takeEscape} from './takeEscape'
 
 // Where a match may be: a bubble's text and an answered card, never a button's label or the
@@ -150,7 +151,9 @@ export function FindBar() {
   // The match last brought into view: a change in the page (turn) searches again but does not scroll.
   const shown = useRef('')
   const cancelJump = useRef<(() => void) | undefined>(undefined)
-  // Where the focus was when Command+F opened the bar: it goes back there on close.
+  // The text (or the mark) of the current match: closing puts the focus on its message.
+  const match = useRef<Node | null>(null)
+  // Where the focus was when Command+F opened the bar: it goes back there on close when nothing matches.
   const before = useRef<HTMLElement | null>(null)
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
@@ -162,6 +165,8 @@ export function FindBar() {
     cancelJump.current?.()
     const back = before.current
     before.current = null
+    // A match in a card that waits for an answer is in no message.
+    if (goTo(match.current)) return
     if (back?.isConnected) back.focus()
   }
   // Reopened on the last search: its words selected before any key reaches the field.
@@ -229,6 +234,7 @@ export function FindBar() {
     watcher.current?.takeRecords()
     follow.current()
     const cur = hl ? found[i] : document.querySelector<HTMLElement>('.transcript .find-current')
+    match.current = cur instanceof Range ? cur.startContainer : (cur ?? null)
     const which = `${query}\n${i}`
     if (cur && shown.current === which) return
     cancelJump.current?.()
@@ -236,7 +242,7 @@ export function FindBar() {
     shown.current = cur ? which : ''
     const transcript = document.querySelector<HTMLElement>('.transcript')
     if (!cur || !transcript) return
-    standOn(cur instanceof Range ? cur.startContainer : cur)
+    standOn(match.current)
     const box = cur.getBoundingClientRect()
     const view = transcript.getBoundingClientRect()
     if (box.top < view.top + 60 || box.bottom > view.bottom - 80) cancelJump.current = centerInTranscript(transcript, cur)
