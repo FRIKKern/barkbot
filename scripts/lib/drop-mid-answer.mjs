@@ -1,6 +1,7 @@
 // The conversation's stream is cut while the bot answers, and the bot finishes before it is back (useConversation.ts).
 // Before, the working line went at once, and the status said the bot had replied while only its first message was
-// there. Now the line stays until the answer is on the page, and the next turn is heard live.
+// there; and that message then stood there twice, alone and in the whole answer (stored-row.ts unheard). Now the line
+// stays until the answer is on the page, each part of it once, and the next turn is heard live.
 // With a real EventSource, both ways back: its own reconnect (the rows after the last it heard), and five tries
 // refused, then Listen again (a new stream: every older row again, then the answer). While the stream has given up
 // there is no line, and nothing says the bot replied.
@@ -59,7 +60,7 @@ export async function dropMidAnswer({ check, precondition, ev, open, base, say, 
       await until(async () => { const l = await look(); return l.line === null && l.replies.join(' ').includes(REST); }, 15000, 'the answer').catch(() => {});
       await wait(500);
       const after = await look();
-      check(`${way}: the answer is there, the line is gone, and "replied" was never said before it`, after.replies.at(-1)?.endsWith(REST) && after.line === null && / replied$/.test(after.status ?? '') && after.early.length > 0 && after.early.every(Boolean), { down, after });
+      check(`${way}: the answer is there once, each part in its order, the line is gone, and "replied" was never said before it`, after.replies.join('|') === `${FIRST}|${REST}` && after.line === null && / replied$/.test(after.status ?? '') && after.early.length > 0 && after.early.every(Boolean), { down, after });
       // The next turn, heard live: its message lands before the turn ends.
       flip(sid, 'working');
       say('turn_started'); message(NEXT);

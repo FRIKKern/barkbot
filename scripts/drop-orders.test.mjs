@@ -1,5 +1,5 @@
 // Many random orders of a turn's events, drops and sends (app/src/chat/useConversation.ts): whatever the order, in the end
-// the working line is gone, no ask is left up, every answer is on the page, and nobody ever said "replied" before
+// the working line is gone, no ask is left up, every answer is on the page (once, in order, when all was sent from here), and nobody ever said "replied" before
 // the answer they had been waiting for was there. The stand-in Barkpark says a turn's events only to the streams open
 // at the time, sends stored rows only as a stream opens (all of them to a new one, those after the last heard to a
 // reconnect), one after another and at its own pace, and tells the bot's state on another stream, a little late.
@@ -25,7 +25,7 @@ async function story(t, seed) {
   const emit = (kind, more = {}) => { for (const c of conns) if (c.open) c.queue.push({kind, more}); };
   const bot = (s) => fleet.push({at: now + any(80), s});
   const begin = (words) => { row('user', words); turn = {words, said: [], seen: false}; turns.push(turn); if (any(2)) { bot('working'); emit('turn_started'); } else { emit('turn_started'); bot('working'); } };
-  const h = await harness(t, {auto: false, send: async (_, words) => { say(`the page sends ${words}`); begin(words); turn.mine = true; return {accepted: true}; }});
+  const h = await harness(t, {auto: false, send: async (_, words) => { say(`the page sends ${words}`); const busy = h.view().working !== null; begin(words); turn.mine = !busy; return {accepted: true}; }});
   const replies = (v) => v.bubbles.filter((b) => b.role === 'assistant' && !b.answered).map((b) => b.text).join('\n\n');
   const status = (v) => statusLine('Ada', {ask: v.ask, working: v.working, bubbles: v.bubbles, live: true, openedAt: 0, turned: true, awaited: v.awaited});
   const look = () => {
@@ -75,7 +75,7 @@ async function story(t, seed) {
   };
   const act = async () => {
     let what = turn ? one(['words', 'words', 'half', 'tool', 'label', 'ask', 'end', 'end', 'drop', 'net', 'wait']) : one(['send', 'send', 'other', 'drop', 'net', 'wait', 'wait']);
-    if (what === 'ask' && turn.half) what = 'words'; // a bot asks between its messages, never in one
+    if ((what === 'ask' || what === 'half') && turn.half) what = 'words'; // a bot asks between its messages, never in one
     if (what === 'drop') return cut();
     if (what === 'net') { net = !net; say(`net ${net}`); if (!net) cut(); return; }
     if (what === 'wait') return pass(any(6000));
@@ -103,9 +103,13 @@ async function story(t, seed) {
     assert.equal(v.ask, null, 'no ask is left up');
     // (What another tab sent is stored and said to nobody: the page shows it at its next open.)
     for (const x of turns) {
-      if (x.mine) assert.equal(v.bubbles.filter((b) => b.role === 'user' && b.text === x.words).length, 1, `${x.words} stands once`);
+      if (x.mine !== undefined) assert.equal(v.bubbles.filter((b) => b.role === 'user' && b.text === x.words).length, 1, `${x.words} stands once`);
       for (const m of x.said) assert.ok(replies(v).includes(m), `the answer ${m} is on the page`);
     }
+    // Each part once, in its order, where the page can tell whose it is: all sent from here, none while the page
+    // still showed the turn before. (Half a message of a stopped turn is stored nowhere, and stays.)
+    const every = turns.flatMap((x) => x.said);
+    if (turns.every((x) => x.mine)) assert.deepEqual(replies(v).split('\n\n').filter((m) => every.includes(m)), every, 'each part of every answer once, in order');
     return v;
   } catch (e) {
     e.message = `SEED=${seed} (slow ${slow}): ${e.message}\n${ONE === null ? '' : log.join('\n')}`;
