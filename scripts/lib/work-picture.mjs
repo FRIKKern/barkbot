@@ -18,6 +18,7 @@ export async function workPicture({ check, precondition, ev, open, base, page, c
     const motion = (sel) => { const s = getComputedStyle(document.querySelector(`.working ${sel}`)); return [s.animationName, s.animationDuration, s.animationTimingFunction, s.animationDelay, s.animationIterationCount].join(' '); };
     return {
       draws: shape ? `${shape.getAttribute('data-shape')} ${getComputedStyle(shape.querySelector('path')).fill}` : dog ? 'labrador' : 'square',
+      eyes: getComputedStyle(tilt, '::before').content !== 'none' ? [getComputedStyle(tilt, '::before').width, getComputedStyle(tilt, '::before').height].join(' ') : null,
       ground: getComputedStyle(tilt).backgroundColor, face: getComputedStyle(document.documentElement).getPropertyValue('--face').trim(),
       box: [tilt.offsetWidth, tilt.offsetHeight], picture: at ? [Number(at.getAttribute('width')), Number(at.getAttribute('height'))] : null,
       motion: { mark: motion('.work-mark'), squash: motion('.work-squash'), tilt: motion('.work-tilt') },
@@ -41,7 +42,7 @@ export async function workPicture({ check, precondition, ev, open, base, page, c
     await windowFocus(true);
     await stage(false);
     const plain = await send();
-    check('control: a made bot with no look works as the plain square, in a 20 px box with the recorded motion', plain?.draws === 'square' && plain.ground === 'rgb(108, 108, 108)' && same(plain), plain);
+    check('control: a made bot with no look works as the plain square with its eyes, in a 20 px box with the recorded motion', plain?.draws === 'square' && plain.eyes === '2px 4px' && plain.ground === 'rgb(108, 108, 108)' && same(plain), plain);
 
     await stage(false);
     await click(...(await middle('.who-face')));
@@ -49,7 +50,7 @@ export async function workPicture({ check, precondition, ev, open, base, page, c
     const picked = [await press('.avatar-editor [aria-label="heart character shape"]'), await press('.avatar-editor [aria-label="Orange character color"]')];
     await click(...(await middle('.who-face'))); await wait(200);
     const heart = await send();
-    check('given an orange heart, the bot works as that heart, with the same box and motion', picked.every(Boolean) && heart?.draws === `heart ${ORANGE}` && heart.ground === 'rgba(0, 0, 0, 0)' && same(heart), { picked, heart });
+    check('given an orange heart, the bot works as that heart, with the same box and motion', picked.every(Boolean) && heart?.draws === `heart ${ORANGE}` && heart.eyes === null && heart.ground === 'rgba(0, 0, 0, 0)' && same(heart), { picked, heart });
     await press('.rail-main .rail-tile'); await wait(200);
     const other = await line();
     check('another bot picked while the line is up does not take it over: it is still the heart (control: the header shows the picked bot)', other?.draws === `heart ${ORANGE}` && !!heart && other.header !== heart.header, { heart: heart?.header, other });

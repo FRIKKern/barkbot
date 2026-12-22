@@ -154,7 +154,8 @@ a.library-item { text-decoration: none; }
 .who-face:hover .who-pencil .icon, .who-face[data-editing] .who-pencil .icon { opacity: 1; }
 /* The picture darkens behind the lit pencil (1.11.1: 119 to 36 on the panel's 18). */
 .who-face:hover > :is(.face, .face-looks), .who-face[data-editing] > :is(.face, .face-looks) { opacity: 0.2; }
-/* The Labrador's eyes and nose sit where the pencil is drawn: they go while it shows. */
+/* The Labrador's eyes and nose, and the plain square's eyes, sit where the pencil is drawn: they go while it shows. */
+.who-face:hover > .eyed::before, .who-face[data-editing] > .eyed::before { opacity: 0; }
 .who-face:hover .mark > :last-child, .who-face[data-editing] .mark > :last-child { opacity: 0; }
 .lib-download { right: auto; left: 56px; } /* Download all, beside Search (ours: not on the oracle) */
 /* .library-getting: Download all's Getting n of N while it gathers (Details.tsx). */

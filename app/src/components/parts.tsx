@@ -1,5 +1,5 @@
 // Small pieces shared by the panes. The bot's face is a plain stand-in (O2), never the oracle's art.
-import {createContext, useContext, useId, type ReactNode} from 'react'
+import {createContext, useContext, useId, type CSSProperties, type ReactNode} from 'react'
 import {Icon} from './Composer'
 import {colourFill, shapes, speedText} from './overlays/data'
 import {MARK, MARKS, MARK_ASLEEP} from './mark'
@@ -176,40 +176,52 @@ function MainFace({size, colour, asleep, className = ''}: {size: number; colour?
 /** Whose picture to draw: its looks, and whether it is the Main Bot (the Labrador until it has a shape). */
 export type Pictured = Looks & {main?: boolean}
 
-// The bot's face: a plain tilted rounded square (O2 stand-in for the oracle's mascot), in the bot's
+// The eyes of a bot with no look, our own: whole square stitches, as the Labrador's (mark.ts), one wide and two tall,
+// two apart; closed they are two wide and one tall, as MARK_ASLEEP's. A stitch is 2 px at least, so they read at 16.
+// Placed from the square's top left, in whole pixels; drawn by rail.css .eyed, so they turn with it and are no element.
+const TALL = 0.88 // the square's height of its width
+const stitch = (size: number) => Math.max(2, Math.round(size / 11))
+const eyed = (size: number, tall: number, asleep = false) => {
+  const s = stitch(size)
+  return {'--stitch': `${s}px`, '--eye-x': `${Math.round((size - (asleep ? 5 : 4) * s) / 2)}px`, '--eye-y': `${Math.round(tall / 2 - (asleep ? 0.5 : 1.5) * s)}px`} as CSSProperties
+}
+
+// The bot's face: a plain tilted rounded square with eyes (O2 stand-in for the oracle's mascot), in the bot's
 // colour when it has one; a bot made with a shape shows that shape, the Main Bot the Labrador.
 export function Face({size, shape, colour, main, asleep}: {size: number; asleep?: boolean} & Pictured) {
   const fill = colourFill(colour)
   const looks = LooksFace({size, shape, colour, className: 'face-looks'})
   if (looks) return looks
   if (main) return <MainFace size={size} colour={colour} asleep={asleep} />
-  return <span className="face" style={{width: size, height: size * 0.88, ...(fill && {background: fill})}} />
+  return <span className="face eyed" data-asleep={asleep || undefined} style={{width: size, height: size * TALL, ...eyed(size, size * TALL, asleep), ...(fill && {background: fill})}} />
 }
 
 // The same face drawn inside a size x size picture, as the oracle's pill draws its mascot: an img of
 // 24 x 24 (oracle-main-1280 i55) with the tilt inside the image, not a CSS rotate on the box. The face
 // is scaled so its tilted corners stay inside the square.
-const TILT = 14, TALL = 0.88
+const TILT = 14
 export function FacePicture({size, shape, colour, main}: {size: number} & Pictured) {
   const looks = LooksFace({size, shape, colour, className: 'face-picture face-looks'})
   if (looks) return looks
   if (main) return <MainFace size={size} colour={colour} className="face-picture" />
   const r = (TILT * Math.PI) / 180
   const w = size / (Math.cos(r) + TALL * Math.sin(r)), h = w * TALL, c = size / 2
+  const s = stitch(size), eye = `h${s}v${2 * s}h${-s}z`, tilt = `rotate(${-TILT} ${c} ${c})`
   return (
     <svg className="face-picture" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
-      <rect x={c - w / 2} y={c - h / 2} width={w} height={h} rx={w * 0.22} ry={h * 0.22} transform={`rotate(${-TILT} ${c} ${c})`} style={{fill: colourFill(colour) ?? 'var(--face)'}} />
+      <rect x={c - w / 2} y={c - h / 2} width={w} height={h} rx={w * 0.22} ry={h * 0.22} transform={tilt} style={{fill: colourFill(colour) ?? 'var(--face)'}} />
+      <path className="eyes" d={`M${c - 2 * s} ${c - 1.5 * s}${eye}M${c + s} ${c - 1.5 * s}${eye}`} transform={tilt} />
     </svg>
   )
 }
 
 // The working line's 20 px mark: the picture of the bot whose conversation it is, in the element that leans and squashes
 // (transcript.css .work-tilt), so the motion is the same whoever works. A bot with no look and not the Main Bot is the
-// plain square, upright: this one leans by itself. The bot comes from Shell through OpenBot; Transcript has its name only.
+// plain square with its eyes, upright: this one leans by itself. The bot comes from Shell through OpenBot; Transcript has its name only.
 export const OpenBot = createContext<Pictured | undefined>(undefined)
 export function WorkFace() {
   const bot = useContext(OpenBot)
   const drawn = bot && (bot.main || (bot.shape && shapes[bot.shape]))
   if (drawn) return <span className="work-tilt" style={{background: 'none', borderRadius: 0}}><FacePicture size={20} shape={bot.shape} colour={bot.colour} main={bot.main} /></span>
-  return <span className="work-tilt" style={{background: colourFill(bot?.colour)}} />
+  return <span className="work-tilt eyed" style={{...eyed(20, 20), background: colourFill(bot?.colour)}} />
 }
