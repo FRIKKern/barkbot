@@ -16,23 +16,23 @@ const pair = (left: number, top: number, {w, h, step}: Eyes, unit = 1, ox = 0, o
 /** Around x, y, for a face drawn as an svg one unit to the pixel. */
 export const eyesPath = (x: number, y: number, eyes: Eyes) => pair(x - (eyes.step + eyes.w) / 2, y - eyes.h / 2, eyes)
 
-// How much of its picture a shape fills: the middle of what is drawn, and the zoom that makes its longer side the real
-// one's, 35 to 40 where a shape's place is 36 (oracle-new-bot-dialog's shapes; the same on 1.11.1). A picture has no
+// How much of its picture a shape fills: the middle of what is drawn, and the largest zoom that
+// stays in the real one's box, 28 to 40 where a shape's place is 36 (oracle-new-bot-dialog's shapes; the same on 1.11.1). A picture has no
 // frame, so the longest reach 2 past their place, as there. Our own drawings, theirs in size only.
 const FILLS: Record<string, [x: number, y: number, zoom: number]> = {
   blob: [18, 18, 1.18],
-  cloud: [18, 18.4, 1.20],
-  square: [18, 18, 1.50],
-  sparkle: [18, 18, 1.34],
-  clover: [18, 17, 1.42],
+  cloud: [18, 18.4, 1.2],
+  square: [18, 18, 1.37],
+  sparkle: [18, 18, 1.32],
+  clover: [18, 17, 1.34],
   heart: [18, 19, 1.27],
-  flower: [18, 20, 1.11],
-  teardrop: [18, 19, 1.16],
-  tablet: [18, 18, 1.40],
-  wedge: [18, 18, 1.53],
-  house: [18, 18, 1.34],
-  star: [18, 16.6, 1.38],
-  hex: [18, 18, 1.24],
+  flower: [18, 20, 1.07],
+  teardrop: [18, 19, 1.15],
+  tablet: [18, 18, 1.18],
+  wedge: [18, 18, 1.48],
+  house: [18, 18, 1.3],
+  star: [18, 16.6, 1.37],
+  hex: [18, 18, 1.2],
 }
 // The real tile's and panel's shapes are drawn for places of 36 and 64, where ours have 34 and 52.
 const PLACE: Record<number, number> = {34: 36, 52: 64}
