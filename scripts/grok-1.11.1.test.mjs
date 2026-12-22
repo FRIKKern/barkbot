@@ -228,3 +228,10 @@ test('the Voice row is lit while its picker is open, under the language list too
   delete dark.elements.find((e) => e.popup === 'dialog' && e.box[1] === 480.5).style['background-color'];
   assert.deepEqual(reds(run(s, dark, list)), ['control:Voice']);
 });
+
+test('a row that is gone names nothing: in Settings the menu at its height keeps its own name', () => {
+  const view = onto(get('settings'), done(as(['voice-row']))), named = controls(view).filter((c) => c.name === 'Language').map((c) => c.e.label);
+  assert.ok(view.elements.some((e) => e.text === 'Language' && e.box[2] === 0), 'the panel\'s old row is still in the capture, at size 0');
+  assert.ok(view.elements.some((e) => e.role === 'combobox' && e.label === 'Theme'), 'and Theme stands in Settings');
+  assert.deepEqual(named, ['Language, Follow system']);
+});

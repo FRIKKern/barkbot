@@ -91,6 +91,7 @@ import { focusTips } from './lib/focus-tips.mjs';
 import { hints } from './lib/hints.mjs';
 import { railCard } from './lib/rail-card.mjs';
 import { nameWidens } from './lib/name-widens.mjs';
+import { leftDialogs } from './lib/left-dialog.mjs';
 import { buttonsAnswer } from './lib/buttons-answer.mjs';
 import { tipEscape } from './lib/tip-escape.mjs';
 import { settingsOpens } from './lib/settings-opens.mjs';
@@ -940,16 +941,21 @@ const hydrated = (what) => until(() => ev(() => { const a = document.querySelect
 // read and write of the load came twice (train #1008: 100 record reads for 50, 16 in flight for 8, two PUTs).
 async function open(url) {
   await ev(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.draft.') || k.startsWith('barkbot.waiting.') || k.startsWith('barkbot.sent.') || k.startsWith('barkbot.seen.') || k.startsWith('barkbot.librarySeen.') || k.startsWith('barkbot.botSeen.')) localStorage.removeItem(k); } catch {} try { indexedDB.deleteDatabase('barkbot-waiting'); } catch {} try { sessionStorage.removeItem('barkbot.away'); } catch {} try { History.prototype.replaceState.call(history, null, ''); } catch {} }).catch(() => {});
-  await page.send('Page.navigate', { url });
+  await leave(() => page.send('Page.navigate', { url }));
+  pageOf = wanted;
   await hydrated(url);
   await wait(500);
 }
 async function reloadPage() {
-  await page.send('Page.reload', {});
+  await leave(() => page.send('Page.reload', {}));
   await wait(300);
   await hydrated('the reload');
   await wait(500);
 }
+
+// A dialog the last rule left in the way is named, a red, and let go, so the rules after it still run (lib/left-dialog.mjs).
+let pageOf = null; // the rule whose page this is
+const leave = leftDialogs(page, { owner: () => pageOf, fault: (words) => { failed++; console.log(`  ✗ ${words}`); } });
 
 // ── Rename: the details panel's Bot name field (traces/2026-11-09-rename.json) ──────────────────
 // Each case opens the page fresh, so it starts from "Oracle" and one failure cannot leak a
