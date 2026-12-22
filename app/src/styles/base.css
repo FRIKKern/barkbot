@@ -48,20 +48,25 @@ ul { list-style: none; margin: 0; padding: 0; }
    Everything the keyboard reaches has it, also a box that is focused only because it scrolls. Not here: fields
    (Prompt, the bot's name) and what the app focuses itself (a dialog, a message), which show it in their own way. */
 :where(:focus-visible) { outline-offset: 1px; }
-:root :is(button, a[href], [role='menuitem'], [role='option'], [role='tab'], [role='radio'], :focus-visible:not([tabindex='-1'])):not(input, textarea, [contenteditable], [role='separator'], [role='textbox']):focus-visible { outline: 2px solid var(--focus); }
-:root :is(.rail-tile, .library-item, .library-show, .away-bot, .attach-pic-open, .attach-pic-remove, .tile-open, .voice-card, .ca-plugins, .reader-text, .shortcuts-body, .viewer-stage, .viewer-stage img):focus-visible { outline-offset: -2px; }
+:root :is(button, a[href], [role='menuitem'], [role='option'], [role='tab'], [role='radio'], :focus-visible:not([tabindex='-1'])):not(input, textarea, [contenteditable], [role='separator'], [role='textbox'], .tile-open):focus-visible { outline: 2px solid var(--focus); }
+:root :is(.rail-tile, .library-item, .library-show, .away-bot, .attach-pic-open, .attach-pic-remove, .voice-card, .ca-plugins, .reader-text, .shortcuts-body, .viewer-stage, .viewer-stage img):focus-visible { outline-offset: -2px; }
 /* The transcript as a whole (its arrow keys scroll it): 4 in from the column's edges, 90-92 and 716-718. */
 .transcript:focus-visible { outline-offset: -4px; }
 /* The name pill lights up with the keyboard as under the pointer (1.11.1). */
 .bot-pill:focus-visible { background-image: linear-gradient(var(--wash-06), var(--wash-06)); }
-/* Three controls cannot carry it themselves. The panel's edge is a line, so the line takes the blue. A picture larger
+/* Four controls cannot carry it themselves. The panel's edge is a line, so the line takes the blue. A sent picture fills
+   a tile that cuts it, and +3 lies over the last one: the tile has it, outside. A picture larger
    than the viewer's stage has its edges out of sight: the stage has it. Voice's Speed is a square input in a round
    thumb: the thumb has it, in a rim of the dialog's ground, as the slider's own fill is blue too. */
 :root .details-edge:focus-visible::after { background: var(--focus); }
+.tile-open:focus-visible { outline: none; }
+:root .tile:has(> .tile-open:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
 :root .viewer-stage:is(.zoomed, .scaled):has(> img:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
 :root .viewer-stage:is(.zoomed, .scaled) > img[role='button'][tabindex]:not(input):focus-visible { outline: none; }
 :root .slider-thumb input:focus-visible { outline: none; }
 :root .slider-thumb:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; box-shadow: 0 0 0 4px var(--bg-raised); }
+/* The bot's picture in the panel is a bare square round a rounded face: its ring is rounded, too. */
+.who-face:focus-visible { border-radius: 14px; }
 /* A dimmed control dims its ring with it: while the keyboard has it, only what it holds stays dimmed. */
 :root :is(.viewer-thumb, .play[aria-disabled='true']):focus-visible { opacity: 1; }
 :root .viewer-thumb:not(.on):focus-visible > img { opacity: 0.5; }

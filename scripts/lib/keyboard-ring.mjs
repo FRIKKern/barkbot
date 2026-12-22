@@ -25,8 +25,8 @@ export function keyboard({ ev, page, wait }) {
     const e = document.activeElement;
     if (!e || e === document.body) return null;
     const again = !!window.__stops?.has(e); window.__stops?.add(e); // round the window once
-    // A slider's thumb carries its ring, and the stage a zoomed picture's.
-    const t = e.matches('[type=range]') ? e.parentElement : e.matches('img') ? (e.closest('.viewer-stage:is(.zoomed, .scaled)') ?? e) : e;
+    // A slider's thumb carries its ring, a tile its picture's, and the stage a zoomed picture's.
+    const t = e.matches('[type=range], .tile-open') ? e.parentElement : e.matches('img') ? (e.closest('.viewer-stage:is(.zoomed, .scaled)') ?? e) : e;
     const cs = getComputedStyle(t), r = t.getBoundingClientRect(), offset = parseFloat(cs.outlineOffset), out = offset + parseFloat(cs.outlineWidth);
     // The sides of the ring the window, or a box that cuts its content, cuts: { box, by: { side: px } }. A fixed
     // box is cut by nothing it stands in.
@@ -42,6 +42,13 @@ export function keyboard({ ev, page, wait }) {
       const b = p.getBoundingClientRect(), x = b.left + p.clientLeft, y = b.top + p.clientTop;
       cut = cutBy(p.className, [x, y, x + p.clientWidth, y + p.clientHeight]);
     }
+    // A ring drawn inside, under something laid over the control (a tile's +3): positioned, with a ground, over an edge.
+    const edges = [[r.left + 1, r.top + r.height / 2], [r.right - 1, r.top + r.height / 2], [r.left + r.width / 2, r.top + 1], [r.left + r.width / 2, r.bottom - 1]];
+    const over = offset < 0 && !cut && [...(t.offsetParent ?? document.body).querySelectorAll('*')].find((x) => {
+      const o = getComputedStyle(x), b = x.getBoundingClientRect();
+      return o.position !== 'static' && !x.contains(t) && x !== t && !/^(rgba\(.*, 0\)|transparent)$/.test(o.backgroundColor) && x.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && edges.some(([a, c]) => a > b.left && a < b.right && c > b.top && c < b.bottom);
+    });
+    if (over) cut = { box: over.className, by: 'laid over it' };
     // What the ring lies on: the control itself when it is drawn inside, else what the control stands on.
     const nums = (v) => { const [a, b, c, d = 1] = (v.match(/[\d.]+/g) ?? []).map(Number); return [a, b, c, d]; };
     const layers = [];
