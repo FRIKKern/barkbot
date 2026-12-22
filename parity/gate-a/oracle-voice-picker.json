@@ -6,8 +6,8 @@
   760,
   2
  ],
- "cases": 158,
- "pass": 158,
+ "cases": 160,
+ "pass": 160,
  "results": [
   {
    "key": "aside:Bots",
@@ -134,7 +134,7 @@
    "pass": true
   },
   {
-   "key": "span:Helix 1.0x",
+   "key": "span:Helix",
    "pass": true
   },
   {
@@ -274,7 +274,7 @@
    "pass": true
   },
   {
-   "key": "span:Helix",
+   "key": "span:Helix#2",
    "pass": true
   },
   {
@@ -640,9 +640,17 @@
   {
    "key": "box:page › div#3",
    "pass": true
+  },
+  {
+   "key": "list:names",
+   "pass": true
+  },
+  {
+   "key": "list:Helix in sight",
+   "pass": true
   }
  ],
- "run": "2026-11-29T20:53:10.256Z",
+ "run": "2026-12-22T10:08:34.084Z",
  "inventory": {
   "id": "oracle-voice-picker",
   "controls": [
