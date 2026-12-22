@@ -174,7 +174,12 @@ export const PAIRS = [
   {where: 'an off switch\'s knob on its track (.set-switch > span)', front: '.set-switch > span background', ground: ['var(--bg-raised)', ".set-switch[aria-checked='false'] background"], min: 3, fixed: '.set-switch off track (Light)'},
   {where: 'Unread above or below the rail (.rail-edge)', front: '.rail-edge color', ground: ['var(--bg-rail)', '.rail-edge background'], min: 4.5, fixed: '.rail-edge words'},
   {where: 'the unread dot on a bot (--unread)', front: 'var(--unread)', ground: ['var(--bg-rail)'], min: 3, fixed: '--unread (Light)'},
-  {where: 'the Main Bot and Waiting marks (--badge)', front: 'var(--badge)', ground: ['var(--bg-rail)'], min: 3, fixed: '--badge (Light)'},
+  {where: 'the Waiting mark (--badge)', front: 'var(--badge)', ground: ['var(--bg-rail)'], min: 3, fixed: '--badge (Light)'},
+  // The eyes of a bot with no look, on its square; the person for an account with no photo, on the rail's disc and Settings'.
+  {where: 'a plain bot\'s eyes (.eyed)', front: '.eyed::before background', ground: ['var(--face)'], min: 3},
+  {where: 'a plain bot\'s eyes in the name pill and preview (.eyes)', front: '.eyes color', ground: ['var(--face)'], min: 3},
+  {where: 'the account\'s person on the rail (.person)', front: '.person --person', ground: ['.me background'], min: 3},
+  {where: 'the account\'s person in Settings (.set-photo-art)', front: '.ca-art.set-photo-art --person', ground: ['var(--bg-raised)', 'var(--wash-04)', 'var(--wash-10)'], min: 3},
   // The one ring every control shows for the keyboard (base.css --focus).
   {where: 'focus ring (--focus) on the page', front: 'var(--focus)', ground: ['var(--bg)'], min: 3},
   {where: 'focus ring (--focus) on the rail and its open tile', front: 'var(--focus)', ground: ['var(--bg-rail)', 'var(--wash-08)'], min: 3},

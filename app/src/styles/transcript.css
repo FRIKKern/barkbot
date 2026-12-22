@@ -130,6 +130,8 @@
 .msg-action:hover:not([aria-expanded]) { background: var(--wash-04); }
 /* The icons, our own: a mask in the button's ink, so a row holds no drawing of its own. */
 .msg-action::before { content: ''; position: absolute; inset: 0; background: currentColor; -webkit-mask: var(--icon) center / 24px 24px no-repeat; mask: var(--icon) center / 24px 24px no-repeat; forced-color-adjust: none; }
+/* The real app's third button, first on the bot's messages (18, 44, 70): out of MessageActions.tsx until a press on it
+   does something, which waits for what the real app does then and for a place to save a reaction. Its icon is kept. */
 .msg-action[data-act='react'] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.05' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='6.3'/%3E%3Cpath d='M9.9 9.7v1.1M14.1 9.7v1.1M9.2 13.6a3.3 3.3 0 0 0 5.6 0'/%3E%3C/svg%3E"); }
 .msg-action[data-act='reply'] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.05' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6.6 5.7 9.9 9 13.2M5.7 9.9h8.7a3.5 3.5 0 0 1 0 7h-3.6'/%3E%3C/svg%3E"); }
 .msg-action[data-act='more'] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='8' cy='12' r='1.1'/%3E%3Ccircle cx='12' cy='12' r='1.1'/%3E%3Ccircle cx='16' cy='12' r='1.1'/%3E%3C/svg%3E"); }

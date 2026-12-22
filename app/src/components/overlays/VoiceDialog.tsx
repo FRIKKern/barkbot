@@ -1,8 +1,12 @@
-// The Voice picker on Grok Bot 1.3.0 (decision 0011): a dialog, 300 wide, its foot 4 pt above the
-// Voice row's button and right edges aligned (fixtures/states/oracle-voice-picker.json). The Speed
-// slider runs along its top; under it a grid of voices, two to a row, scrolls inside 322 pt and
-// opens with the picked voice's row 96 under the grid's top, clamped at both ends (OPEN_AT below).
-// Every other number is read from that capture, -start and -end.
+// The Voice window on Grok Bot 1.11.1 (decision 0014): the one place for the speed, the voices and the
+// language, 300 x 425.5, its foot 4 pt above the Voice row's button and right edges aligned. From the top:
+//   Speed      a slider with seven stops, filled up to its thumb, and its value ("1.0x")
+//   voices     a grid, two to a row, scrolling inside 322 pt; it opens with the picked voice's row 96
+//              under its top, clamped at both ends (OPEN_AT below); the open bot's own picture is on the picked one
+//   Language   a row whose value opens the list (Pickers.tsx) over the window
+// A line closes Speed off from the voices and the voices from Language. It opens and closes at once.
+// The places are 1.3.0's captures (fixtures/states/oracle-voice-picker.json, -start and -end) with the
+// list's voice-row laid over them (scripts/lib/grok-1.11.1.mjs); lines, stops and icons are read from pictures.
 //
 // The voice-picker trace (fixtures/oracle-1.2.3/traces/2026-11-19-voice-picker.json): focus opens on
 // the chosen voice; a pick changes the row at once ("Helios 1.0x") and leaves the dialog open; the
@@ -10,14 +14,13 @@
 // Right and Left the next and previous voice (round the ends), Down and Up a row (two to a row,
 // stopping at the ends), Home and End the first and last, letters the voice they begin (typeahead),
 // each picking as a click does; only the checked voice is a Tab stop. Not
-// traced, so not built: the look of the slider's focus ring (the browser's own stands in), and the value's rolling digits (the old digit stays
-// at opacity 0, which no Gate A case can see).
-import {useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent} from 'react'
+// traced, so not built: the value's rolling digits (the old digit stays at opacity 0, which no Gate A case can see).
+import {useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent} from 'react'
 import {Icon} from '../Composer'
-import {fit} from '../parts'
+import {FacePicture, PICK_CHEVRON, fit, type Pictured} from '../parts'
 import {systemVoice, voiceLines, voicesReady, type VoiceLine} from '../../chat/speak'
-import {useRowFoot} from './Pickers'
-import {SPEED, languageTags, markedVoices, speedText, voices} from './data'
+import {LanguagePicker, useRowFoot} from './Pickers'
+import {SPEED, SPEED_STOPS, languageTags, speedText, voices} from './data'
 
 // The thumb is 20 wide; its left runs 0 .. track - 20 as the step runs 0 .. 15.
 const THUMB = 20
@@ -65,20 +68,49 @@ const greetings: Record<string, (name: string) => string> = {
 type Props = {
   picked?: string
   speed?: number
-  /** The open bot's Voice chat language (data.ts languages): Play greets in it. */
+  /** The open bot's Voice chat language (data.ts languages): the Language row's value, and Play greets in it. */
   language?: string
+  /** The open bot, whose picture is on the picked voice. */
+  bot?: Pictured
+  /** The Language list is open. */
+  list?: boolean
   /** A voice picked: the row takes it. */
   onPick?: (voice: string) => void
   /** The slider moved: the row takes the new speed. */
   onSpeed?: (speed: number) => void
+  /** A language picked in the list. */
+  onLanguage?: (language: string) => void
+  /** Language pressed, or its list left: open it, or close it. */
+  onList?: () => void
 }
 
-export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, onPick, onSpeed}: Props) {
+export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, bot, list = false, onPick, onSpeed, onLanguage, onList}: Props) {
   const [voice, setVoice] = useState(picked)
   const [speed, setSpeed] = useState(startSpeed)
   const grid = useRef<HTMLDivElement>(null)
   // Its foot 4 above the Voice row's button wherever that row is now (after Hide on Suggested too).
-  const root = useRowFoot<HTMLDivElement>('[data-picker=voice-picker]', true)
+  const root = useRowFoot<HTMLDivElement>('[data-picker=voice-picker]')
+  // The Language list over the window. Opened by a person it takes the focus on its picked row; closed, the
+  // focus goes back to Language, unless what closed it was a press on something else in the window.
+  const box = useRef<HTMLButtonElement>(null)
+  const turned = useRef(false)
+  const listId = useId()
+  const turn = () => {
+    turned.current = true
+    onList?.()
+  }
+  useEffect(() => {
+    if (!turned.current) return
+    turned.current = false
+    if (list) root.current?.querySelector<HTMLElement>('[role=option][aria-selected=true]')?.focus()
+    else if (!root.current?.contains(document.activeElement)) box.current?.focus()
+  }, [list])
+  // Escape leaves the list first and is taken, so the window stays (index.tsx skips a taken one).
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!list || e.key !== 'Escape' || e.nativeEvent.isComposing) return
+    e.preventDefault()
+    turn()
+  }
   // The preview speaking now: its name (the button shows pressed) and its utterance.
   const [playing, setPlaying] = useState<string | null>(null)
   // A browser that cannot speak: each Play is off and says so, read after mount (not on the server).
@@ -136,10 +168,11 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, 
     }, 250)
     return () => clearTimeout(t)
   }, [speed])
-  // Under each card's line, the system voice its name is spoken with here (systemVoice, the rule
+  // Each card's hint (its title): the system voice its name is spoken with here (systemVoice, the rule
   // Play and voice chat use), read once the voices are listed and again on each voiceschanged. A name
-  // on the same system voice as an earlier one reads 'sounds like <that name>' and is dimmed. No
-  // speechSynthesis, or no voices yet: no line, the cards as captured. The rule itself is chat/speak.ts voiceLines.
+  // on the same system voice as an earlier one says 'sounds like <that name>'. No speechSynthesis, or no
+  // voices yet: no hint. A hint, not a third line: the cards hold a name and two words, as the oracle's
+  // do. The rule itself is chat/speak.ts voiceLines.
   const [system, setSystem] = useState<Record<string, VoiceLine>>({})
   useEffect(() => {
     const s = speech()
@@ -202,8 +235,8 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, 
     onSpeed?.(next)
   }
   return (
-    <div ref={root} role="presentation" className="pop voice-picker">
-      <div role="dialog" aria-label="Voice" className="voice-dialog">
+    <div ref={root} role="presentation" className="pop voice-picker" onKeyDown={onKeyDown}>
+      <div role="dialog" aria-label="Voice" className="voice-dialog" onClick={(e) => list && !box.current?.contains(e.target as Node) && turn()}>
         <div className="speed">
           <span className="speed-label" style={fit('Speed')}>
             Speed
@@ -227,18 +260,18 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, 
                 aria-checked={name === voice}
                 tabIndex={name === voice ? 0 : -1}
                 className="voice-card"
+                title={system[name] && (system[name].like ? `sounds like ${system[name].like}` : system[name].voice)}
                 onClick={() => pick(name)}
               >
                 <span className="voice-name">{name}</span>
                 <span className="voice-line">{line}</span>
-                {system[name] && (
-                  <span className="voice-system" data-alike={system[name].like ? true : undefined} title={system[name].voice}>
-                    {system[name].like ? `sounds like ${system[name].like}` : system[name].voice}
-                  </span>
-                )}
               </button>
               <div className="voice-top">
-                {markedVoices.has(name) && <span className="voice-mark" role="img" aria-hidden="true" />}
+                {name === voice && (
+                  <span className="voice-mark" aria-hidden="true">
+                    <FacePicture size={16} {...bot} />
+                  </span>
+                )}
                 <button
                   aria-label={`Play the ${name} preview`}
                   aria-pressed={playing === name || undefined}
@@ -248,20 +281,56 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, 
                   onClick={() => play(name)}
                 >
                   <span>
-                    <Icon d={playing === name ? 'M4.5 4.5h7v7h-7z' : 'M5.5 3.5v9l7-4.5z'} />
+                    <Icon d={playing === name ? 'M4.5 4.5h7v7h-7z' : 'M3.4 1.9v12l11-6z'} />
                   </span>
                 </button>
               </div>
             </div>
           ))}
         </div>
+        <div className="pick voice-language">
+          <span className="pick-label">
+            <span>Language</span>
+          </span>
+          <button
+            ref={box}
+            role="combobox"
+            aria-haspopup="listbox"
+            aria-expanded={list}
+            aria-controls={list ? listId : undefined}
+            aria-label="Language"
+            className="pick-value"
+            onClick={turn}
+            onKeyDown={(e) => {
+              // Down arrow (or Alt+Down) opens the list as a click does.
+              if (list || e.key !== 'ArrowDown' || e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.shiftKey) return
+              e.preventDefault()
+              turn()
+            }}
+          >
+            <span className="pick-text">
+              <span>{language ?? 'Auto-detect'}</span>
+            </span>
+            <Icon d={PICK_CHEVRON} />
+          </button>
+        </div>
       </div>
+      {list && (
+        <LanguagePicker
+          id={listId}
+          picked={language}
+          onPick={(l) => {
+            if (l !== language) onLanguage?.(l)
+            turn()
+          }}
+        />
+      )}
     </div>
   )
 }
 
-// The slider: a track (4% wash) filled in blue up to the thumb's right edge, and a 20 pt thumb with
-// a 2 pt ring holding the range input itself (input 16 x 16, labelled Speed). Keys go to the input
+// The slider: a track (4% wash) with seven stops, filled in blue up to the thumb's right edge, and a 20 pt
+// thumb, a 16 pt disc with 2 pt of the fill showing round it, holding the range input itself (input 16 x 16, labelled Speed). Keys go to the input
 // (arrows step it); a press or drag on the track moves the thumb under the pointer. A double-click on
 // the track or thumb, or 0 on the input, puts the speed back to 1.0x.
 // `onChange` hears a step (0..15).
@@ -292,6 +361,9 @@ function Slider({speed, onChange}: {speed: number; onChange: (step: number) => v
       >
         <div className="slider-wash">
           <span className="slider-fill" style={{width: `calc((100% - ${THUMB}px) * ${frac} + ${THUMB}px)`}} />
+          {Array.from({length: SPEED_STOPS}, (_, i) => i / (SPEED_STOPS - 1)).map((at) => (
+            <span key={at} className="slider-stop" data-past={at <= frac || undefined} style={{left: `calc((100% - ${THUMB}px) * ${at} + ${THUMB / 2}px)`}} />
+          ))}
         </div>
         <div className="slider-thumb" style={{left: `calc((100% - ${THUMB}px) * ${frac})`}}>
           <input

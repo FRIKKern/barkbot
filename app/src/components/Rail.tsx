@@ -110,10 +110,10 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
   return (
     <aside className="rail" aria-label="Bots" onKeyDown={walk}>
       <div className="rail-main">
+        {/* Grok 1.11.1 draws no mark of its own on the main bot; the tile's name still says Main Bot. */}
         {main && (
           <Tile id={main.id} shown={shown(main)} label={busy(main.id, `${shown(main)}, Main Bot`)} current={main.id === active} line={scene.previews?.[main.id]} when={scene.previewTimes?.[main.id]} working={working.includes(main.id)} onPick={onPick} onRename={onRename} unread={unread.includes(main.id)} waiting={asking(main.id)} muted={muted.includes(main.id)} hint={hint(0)} stop={main.id === stop} looks={{shape: main.shape, colour: main.colour, main: true}}>
             <Face size={34} shape={main.shape} colour={main.colour} main />
-            <span className="badge" role="img" aria-label="Main Bot" />
           </Tile>
         )}
       </div>
@@ -161,17 +161,17 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
       <div className="rail-foot">
         <div className="rail-slot">
           <IconTip label="New Bot">
-            <Icon d="M8 2.5v11M2.5 8h11" />
+            <Icon d="M8 1.9v12.2M1.9 8h12.2" />
           </IconTip>
         </div>
         <div className="rail-slot">
           <IconTip label="Connect apps">
-            <Icon d="M2.5 2.5h4v4h-4zM9.5 2.5h4v4h-4zM2.5 9.5h4v4h-4zM11.5 9v5M9 11.5h5" />
+            <Icon d="M1.5 1.5h4.9v4.9h-4.9zM9.4 1.5h4.9v4.9h-4.9zM1.5 9.4h4.9v4.9h-4.9zM11.85 9v5.6M9.05 11.8h5.6" />
           </IconTip>
         </div>
         <div className="rail-account">
           <button className="rail-tile rail-me" aria-label="Open account menu" aria-haspopup="menu">
-            <span className="me" />
+            <span className="me person" />
             {hiddenUnread && <span className="unread" role="status" aria-label="Unread activity in a hidden bot" />}
             {hiddenWaiting && <span className="rail-waiting" role="status" aria-label="Waiting for you in a hidden bot" />}
           </button>
