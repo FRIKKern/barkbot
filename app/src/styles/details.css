@@ -154,6 +154,8 @@ a.library-item { text-decoration: none; }
 .section-title { position: relative; }
 .section-hide { position: absolute; right: 6px; top: -3px; height: 24px; padding: 0 6px; border-radius: 6px; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-66); opacity: 0; pointer-events: none; }
 :root:hover .section-hide, .section:has(:focus-visible) .section-hide { opacity: 1; pointer-events: auto; }
+/* A touch screen has no pointer to rest over the window, so there it always shows, as a waiting picture's remove does. */
+@media (hover: none) { .section-hide { opacity: 1; pointer-events: auto; } }
 .section-hide:hover { color: var(--ink); } /* 1.11.1: the word alone, no ground */
 
 /* Avatar pencil (i 873,93,14,14 in oracle-turn-1040, -edit-avatar, -hover-edit-bot-avatar). */
