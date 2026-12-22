@@ -66,6 +66,8 @@ function chatUpstream(t, respond) {
 function chatMutationUpstream(t, respond) {
   return chatUpstream(t, (path, init, query) => {
     if (path === `/v1/chat/sessions/${SESSION}` && query.get('since') === NO_MESSAGES) return Response.json(session());
+    // Every message first chooses its model (server/model.ts); Barkpark answers with the whole session.
+    if (path === `/v1/chat/sessions/${SESSION}` && init.method === 'PATCH') return Response.json({...session(), model_choice: JSON.parse(init.body).model_choice});
     return respond(path, init);
   });
 }
@@ -1235,6 +1237,34 @@ test('a send refused with 503 runtime_unavailable says it was not sent and to se
   response = () => refuse(503, 'storage_unavailable');
   assert.deepEqual(await sendMessage(message), {unsure: 'storage_unavailable', again: 'look', key: 'test-key'});
   assert.equal(posts, 3);
+});
+
+test('a conversation is made for Claude Opus, and every message goes only once Barkpark confirms that choice', async (t) => {
+  let choice, posts = [];
+  chatUpstream(t, (path, {method, body}, query) => {
+    if (path === '/v1/chat/sessions') { posts.push(JSON.parse(body)); return Response.json({...session(), created_by: 'api_token:fixture'}, {status: 201}); }
+    if (path === `/v1/chat/sessions/${SESSION}` && query.get('since') === NO_MESSAGES) return Response.json(session());
+    if (path === `/v1/chat/sessions/${SESSION}` && method === 'PATCH') { assert.deepEqual(JSON.parse(body), {model_choice: 'opus'}); return choice(); }
+    if (path.endsWith('/messages')) { posts.push('message'); return Response.json({accepted: true}, {status: 202}); }
+    return pref(`barkbot.bot.${BOT}`, method === 'GET' ? bot(null) : bot());
+  });
+  await startChat({data: {botId: BOT, hostId: HOST.id}});
+  assert.equal(posts[0].model, 'opus');
+  posts = [];
+  const send = () => sendMessage({data: {id: SESSION, content: 'keep these words', key: 'test-key'}});
+  const unsent = (why) => ({failed: `This message was not sent: Barkpark did not confirm that Claude Opus answers here (${why}). Send it again.`, kept: true});
+  for (const other of ['fable', 'sonnet', null, undefined]) {
+    choice = () => Response.json({...session(), model_choice: other});
+    assert.deepEqual(await send(), unsent('it answered with another choice'));
+  }
+  choice = () => Response.json({...session(ELSEWHERE), model_choice: 'opus'});
+  assert.deepEqual(await send(), unsent('it answered with another choice'));
+  choice = () => refuse(403, 'forbidden');
+  assert.deepEqual(await send(), unsent('forbidden'));
+  assert.deepEqual(posts, [], 'nothing was sent without the confirmed choice');
+  choice = () => Response.json({...session(), model_choice: 'opus'});
+  assert.equal((await send()).accepted, true);
+  assert.deepEqual(posts, ['message']);
 });
 
 test('an upload deadline uses the existing composer refusal for the file', async (t) => {
