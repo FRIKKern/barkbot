@@ -2,7 +2,7 @@
 // 22 December 2026; fixtures/states/oracle-hover-{share,close}.json; traces/2026-11-10-say-hi-2.json):
 // - the voice button shows exactly one icon, centred: sound waves at rest, the send arrow with words waiting,
 //   the two swapping by opacity and transform in 200 ms;
-// - Share, Close and the name pill go from rgb 31 to 43-44 under the pointer, Hide's word turns full ink with
+// - Share, Close, the name pill and the Voice value go from rgb 31 to 43-44 under the pointer, Hide's word turns full ink with
 //   no ground, and Share brings up no hint of its own;
 // - the place Tab has reached is a solid 2 px ring in one blue: 1 outside pills and round buttons, on the edge
 //   of a rail tile; the panel's edge is a blue line. A press with the mouse draws none (control). The ring
@@ -20,12 +20,20 @@ export async function buttonsAnswer({ check, precondition, ev, open, base, click
   const tab = async () => { await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...TAB }); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...TAB }); await wait(40); };
   const media = (forced) => page.send('Emulation.setEmulatedMedia', { media: '', features: [{ name: 'forced-colors', value: forced ? 'active' : 'none' }] });
   const centre = (sel) => ev((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r?.width ? [r.x + r.width / 2, r.y + r.height / 2] : null; }, sel);
-  // A control's ground as seen: its colour with a flat layer over it, its ink, and any tooltip up.
+  // A control's ground as seen: its colour with a flat layer over it, on what it stands on, down to the first solid
+  // ground; whether it draws a ground of its own; its ink, and any tooltip up.
   const look = (sel) => ev((s) => {
-    const e = document.querySelector(s), cs = getComputedStyle(e), nums = (v) => (v.match(/[\d.]+/g) ?? []).map(Number);
-    const [r, g, b, a = 1] = nums(cs.backgroundColor), layer = /rgba?\([^)]*\)/.exec(cs.backgroundImage)?.[0];
-    const [lr, , , la = 1] = layer ? nums(layer) : [0, 0, 0, 0];
-    return { ground: a === 0 && !layer ? null : Math.round(r * (1 - la) + lr * la), flat: r === g && g === b, ink: cs.color, tips: [...document.querySelectorAll('.tip')].map((t) => t.textContent) };
+    const e = document.querySelector(s), nums = (v) => { const [r, g, b, a = 1] = (v.match(/[\d.]+/g) ?? []).map(Number); return [r, g, b, a]; };
+    const layers = [];
+    let own = 0;
+    for (let x = e; x; x = x.parentElement) {
+      const cs = getComputedStyle(x), flat = /rgba?\([^)]*\)/.exec(cs.backgroundImage)?.[0];
+      for (const c of [flat, cs.backgroundColor]) if (c && nums(c)[3] > 0) layers.push(nums(c));
+      if (x === e) own = layers.length;
+      if (layers.at(-1)?.[3] === 1) break;
+    }
+    const seen = layers.reduceRight((under, [r, g, b, a]) => [r, g, b].map((v, i) => v * a + under[i] * (1 - a)), [0, 0, 0]).map(Math.round);
+    return { ground: seen[0], flat: seen[0] === seen[1] && seen[1] === seen[2], own: own > 0, ink: getComputedStyle(e).color, tips: [...document.querySelectorAll('.tip')].map((t) => t.textContent) };
   }, sel);
   // The icons in the voice button that can be seen, and how far each sits from the button's middle.
   const icons = () => ev((s) => {
@@ -57,7 +65,7 @@ export async function buttonsAnswer({ check, precondition, ev, open, base, click
 
   // The pointer: at rest, on it, and off it again.
   await scene();
-  for (const [name, sel] of [['Share', '.share'], ['Close', 'button.close[aria-label="Close"]'], ['the name pill', '.bot-pill']]) {
+  for (const [name, sel] of [['Share', '.share'], ['Close', 'button.close[aria-label="Close"]'], ['the name pill', '.bot-pill'], ['the Voice value', '.pick-value[aria-haspopup="dialog"]']]) {
     const before = await look(sel);
     await move(...(await centre(sel))); await wait(300);
     const on = await look(sel);
@@ -69,7 +77,7 @@ export async function buttonsAnswer({ check, precondition, ev, open, base, click
   await move(...(await centre('.section-hide')));
   const lit = await look('.section-hide');
   await away();
-  check('Hide: the word turns full ink under the pointer, with no ground', dim.ink === 'rgba(245, 245, 245, 0.66)' && lit.ink === 'rgb(245, 245, 245)' && lit.ground === null, { dim, lit });
+  check('Hide: the word turns full ink under the pointer, with no ground', dim.ink === 'rgba(245, 245, 245, 0.66)' && lit.ink === 'rgb(245, 245, 245)' && !lit.own, { dim, lit });
 
   // The keyboard: Tab from the top through the whole window, and what each stop draws.
   const stop = () => ev(() => {
