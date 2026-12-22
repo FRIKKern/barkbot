@@ -230,7 +230,7 @@
    so the transcript keeps every pixel it had. */
 .jump-dock { position: relative; height: 0; flex: none; z-index: 2; }
 /* 8 above the message box, its edge 68 on its 44, and no shade: beside it the page is as light as further off (1.11.1). */
-.jump-latest { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--ink); background: linear-gradient(var(--wash-06), var(--wash-06)) var(--bg-raised); border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); cursor: pointer; } /* 44, and the same under the pointer (1.11.1) */
+.jump-latest { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--ink); background: linear-gradient(var(--wash-06), var(--wash-06)) var(--bg-raised); border: 1px solid color-mix(in srgb, var(--ink) 13%, transparent); cursor: pointer; } /* 44, and the same under the pointer (1.11.1) */
 .jump-latest:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }
 .jump-dot { position: absolute; top: 1px; right: 1px; width: 8px; height: 8px; border-radius: 50%; background: rgb(90 160 255); }
 
