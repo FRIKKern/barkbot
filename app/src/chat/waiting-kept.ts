@@ -75,7 +75,7 @@ async function get(key: string): Promise<Waiting | null> {
 }
 
 const put = (s: IDBObjectStore, key: string, {pictures, files}: Waiting) => {
-  if (some({pictures, files})) s.put({pictures: pictures.map(({id, name, data, src, ref}) => ({id, name, data, src, ref})), files: files.map(({id, name, size, data}) => ({id, name, size, data}))}, key)
+  if (some({pictures, files})) s.put({pictures: pictures.map(({id, name, data, src, ref, of}) => ({id, name, data, src, ref, of})), files: files.map(({id, name, size, data}) => ({id, name, size, data}))}, key)
   else s.delete(key)
 }
 /** One change of the store, whole or not at all; answers whether it was made. */

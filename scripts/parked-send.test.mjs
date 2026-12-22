@@ -17,7 +17,7 @@ async function home(t, {session = 's-1', startChat = async () => ({sessionId: 's
   const p = await pages(t, {
     useConversation: () => ({...convo}), startChat, besideOthers: (x) => x, plainLine: (x) => x, renamer: settled, voiceSaver: settled, computerOnline: () => new Promise(() => {}),
     createFileRoute: () => () => ({}), useRouter: () => ({}), useNavigate: () => () => {}, placeholderFor: () => '', refusalReason: (e) => e.message,
-    draftKept: {load: nothing, placed: () => {}, hold: nothing, moving: () => {}, again: () => {}},
+    draftKept: {load: nothing, placed: () => {}, hold: nothing, moving: () => {}, again: () => {}, without: () => null},
   });
   const page = await p.mount('routes/index.tsx');
   const none = () => {};
@@ -159,4 +159,23 @@ for (const [name, words, pictures] of [['words', 'two', []], ['only a picture', 
   assert.equal(sent.length, 0);
   v = box.draw({waits: undefined, disabled: false});
   assert.equal(alert(), null, 'over: the line goes');
+});
+
+test('a send answered before the box is drawn again: what comes back is the same message, with its own line, and a file read back stands before one added since', async (t) => {
+  let n = 0;
+  const p = await pages(t, {newId: () => `n${++n}`, sentList: () => []});
+  const box = await p.mount('components/Composer.tsx');
+  const picture = {id: 'p', name: 'image.png', data: 'x', src: 'data:,'}, holds = [];
+  const el = Object.assign(new EventTarget(), {innerText: '', children: [], replaceChildren(...all) { this.innerText = all.map((x) => x.text ?? '').join('\n'); }, prepend() {}, focus() {}});
+  document.createElement = () => ({append() {}});
+  const props = {placeholder: '', onSend: async () => 'Not sent: it stopped listening.', onHolds: (h) => holds.push(h), beside: (l) => `beside: ${l}`, start: {id: 'the-message', draft: undefined, pictures: [picture]}, historyKey: 'ada'};
+  let v = box.draw(props);
+  const prompt = () => v.all.find((x) => x.props?.className === 'prompt').props;
+  prompt().ref.current = el;
+  prompt().onKeyDown({key: 'Enter', nativeEvent: {}, preventDefault() {}, currentTarget: el});
+  await p.soon(); v = box.draw(); v = box.draw();
+  assert.equal(v.all.find((x) => x.props?.role === 'alert')?.props.children, 'Not sent: it stopped listening.');
+  assert.deepEqual([holds.at(-1)?.id ?? 'the-message', v.all.find((x) => x.props?.onRemovePicture)?.props.pictures.map((x) => x.id)], ['the-message', ['p']]);
+  v = box.draw({restored: {id: 'r', pictures: [{...picture, id: 'kept'}]}}); v = box.draw();
+  assert.deepEqual(v.all.find((x) => x.props?.onRemovePicture)?.props.pictures.map((x) => x.id), ['kept', 'p']);
 });

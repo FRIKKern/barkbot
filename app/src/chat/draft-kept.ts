@@ -108,6 +108,23 @@ export function returned(botId: string) {
 
 /** The reads under way: a page that opens twice in one moment (React's trial run of an effect) waits for one, the later
  *  opening's, and not first for the other's. Not if a message came back in between (`back`): it may have been read already. */
+/** What a bot's box holds that `load` made of several: its messages, and the draft beside them (`own`, a message too if
+ *  `out`). For this page's life: once the conversation's rows are here, those that went leave the box (`without`). */
+const made = new Map<string, {id: string; pieces: outbox.Left[]; own: Draft; out?: outbox.Out}>()
+/** The box holds just what `load` put there, and `went` is sure of some of its messages: what is left without them. */
+export function without(botId: string, id: string, went: (o: outbox.Out) => boolean, beside: (line: string) => string): {rest: Draft; gone: outbox.Out[]} | null {
+  const m = made.get(botId)
+  if (!m || !id || m.id !== id) return null
+  const gone = [...m.pieces.map((p) => p.out), ...(m.out ? [m.out] : [])].filter(went)
+  if (!gone.length) return null
+  const pieces = m.pieces.filter((p) => !gone.includes(p.out)), own = m.out && gone.includes(m.out) ? outbox.EMPTY : m.own
+  const {merged: _, ...rest} = outbox.join(pieces, own, beside)
+  // Their records went into the draft, so what is left is a draft of its own.
+  if (pieces.length || m.out) Object.assign(rest, {id: has(rest) ? outbox.newId() : '', line: rest.line && beside(rest.line)})
+  made.set(botId, {id: rest.id, pieces, own, out: own === m.own ? m.out : undefined})
+  return {rest, gone}
+}
+
 type Reading = {start?: string; back: number; open: () => boolean; found: Promise<Draft | null>}
 const loading = new Map<string, Reading>()
 
@@ -135,6 +152,8 @@ export const load = (botId: string, session: string | null, start: Draft | undef
     if (went) draft = outbox.EMPTY
     // It may have gone, and what was known of it is lost (a full store), or an earlier BarkBot sent it.
     else if (draft.id && !draft.line && (noted(draft.id) || before(session, draft.text))) draft = {...draft, line: lines.beside(lines.maybe)}
+    const away = outbox.elsewhere(draft.pictures, session)
+    if (away.length) draft = {...draft, id: outbox.newId(), pictures: draft.pictures.filter((p) => !away.includes(p)), line: ((draft.line && lines.beside(draft.line)) ?? '') + outbox.missing(away.map((p) => p.name))}
     const left = await outbox.left(botId, session, lines, draft.id, start?.id)
     const {merged, ...all} = outbox.join(left, draft, lines.beside)
     if (!me.open()) return show(null)
@@ -146,6 +165,9 @@ export const load = (botId: string, session: string | null, start: Draft | undef
     }
     const typed = now.get(botId)
     if (any) now.set(botId, all), found.set(botId, all)
+    const itself = left.find((l) => l.out.id === draft.id)
+    if (merged.length) made.set(botId, {id: all.id, pieces: left.filter((l) => l !== itself), own: itself ? {...itself.held, line: itself.line} : draft, out: itself?.out})
+    else made.delete(botId)
     const same = left.find((l) => l.out.id === all.id)
     if (same && outbox.isMine(same.out)) outbox.box(same.out, all.line ?? same.line)
     for (const o of merged) if (outbox.isMine(o)) outbox.box(o, o.line ?? '')
@@ -158,7 +180,8 @@ export const load = (botId: string, session: string | null, start: Draft | undef
     }
     if (!any) now.set(botId, typed ?? outbox.EMPTY)
     const kept = write(botId, lines)
-    outbox.changed(botId, all.id, kept)
+    // One that came back to the box while this was read is not in it: the box itself tells of that.
+    outbox.changed(botId, all.id, kept, merged)
     show(any ? all : null)
     // The next tab reads it whole, but does not wait for a store that is stuck.
     await Promise.race([kept, new Promise((r) => setTimeout(r, STUCK_MS))])

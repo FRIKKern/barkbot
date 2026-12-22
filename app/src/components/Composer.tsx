@@ -300,8 +300,8 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
   // Browser storage answers after the box mounts. Keep the editor and any controls already in use.
   useLayoutEffect(() => {
     if (!restored) return
-    const nextPictures = restored.pictures?.length ? [...pictures, ...restored.pictures] : pictures
-    const nextFiles = restored.files?.length ? [...files, ...restored.files] : files
+    const nextPictures = restored.pictures?.length ? [...restored.pictures, ...pictures] : pictures
+    const nextFiles = restored.files?.length ? [...restored.files, ...files] : files
     setPictures(nextPictures)
     setFiles(nextFiles)
 
@@ -671,7 +671,9 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
   const outside = useRef<Box>({put: () => false, take: () => false})
   outside.current = {
     put: (held, line) => {
+      const empty = !box.current?.innerText.trim()
       if (!putBack(held, ++sends.current, line)) return false
+      if (empty && document.activeElement === box.current) toEnd(box.current!)
       // As a kept draft read back does: Enter sends what came back. Only with nothing done on the page since the bot was
       // opened: the answer can come long after, and a person may be in Find, on a message, reading by keyboard, or in another window. Not on
       // a phone, where the focus brings the keyboard up.
@@ -685,6 +687,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
       setDraft(false)
       setPictures([])
       setFiles([])
+      held.current = 0
       setWords('')
       say(null)
       return true
@@ -717,6 +720,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     place.current = null
     setPictures([])
     setFiles([])
+    held.current = 0 // an answer can come before the box is drawn again
     setWords('')
     say(null)
     unsay()

@@ -258,6 +258,9 @@ const within = <T,>(ms: number, call: (signal: AbortSignal) => Promise<T>): Prom
   return Promise.race([call(stop.signal), up]).finally(() => clearTimeout(t))
 }
 
+// The messages on their way now, from before their uploads: the page's, not one bot's, so leaving asks whichever is open.
+const flying = new Set<object>()
+
 const PER_FRAME = 200 // stored rows drawn in one frame (useConversation's later)
 /** Runs f on the next frame (a hidden tab draws none: a short timer stands in); gives back its stop. */
 const soon = (f: () => void): (() => void) => {
@@ -578,6 +581,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const f = JSON.parse((e as MessageEvent).data) as Frame
       if (import.meta.env.DEV) console.debug('[chat]', f.type, f.subtype ?? f.event?.type ?? '')
       const begins = f.type === 'system' && f.subtype === 'init'
+      if (begins && done) next()
       if (begins || f.type === 'stream_event' || f.type === 'assistant') hears(), joined(false)
       if (begins) return show('')
       if (f.type === 'stream_event') {
@@ -674,6 +678,14 @@ export function useConversation(sessionId: string | null, transport: Transport =
       // Barkpark's rows come one by one, and on a slow connection long after the stream opens: 2 s with no
       // more of them, 10 s with none, 30 s in all.
       late ??= setTimeout(landed() ? arrived : missing, landed() ? 20 : Math.max(0, Math.min(rowed ? 2000 : 10_000, opened + 30_000 - Date.now())))
+    }
+    // After a turn whose end was lost, another is heard from its start: a turn of its own, on a line of its own.
+    const next = () => {
+      const half = tail && !landed() && !asked
+      finish()
+      if (half) rows()
+      setAwaited(false)
+      setWorking(null)
     }
     const quiet = () => {
       setAsk(null)
@@ -792,12 +804,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         }
         case 'turn_started':
           // After a turn whose end was lost, this is another: heard live, on a line of its own.
-          if (done) {
-            const half = tail && !landed() && !asked
-            finish()
-            if (half) rows()
-            setWorking(null)
-          }
+          if (done) next()
           hears()
           setAwaited(false)
           if (!started) {
@@ -917,13 +924,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
     if (outside && sessionId) take(fleetState ?? null)
   }, [outside, sessionId, fleetState, take])
 
-  // The messages on their way now, from before their uploads.
-  const flying = useRef(new Set<object>())
   // Closing or reloading while a message is on its way asks first: the box is already cleared, so
   // leaving would lose the words and the message might never reach Barkpark. Idle, nothing asks.
   useEffect(() => {
     const stay = (e: BeforeUnloadEvent) => {
-      if (!flying.current.size) return
+      if (!flying.size) return
       e.preventDefault()
       e.returnValue = ''
     }
@@ -952,7 +957,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       let asked = false // the message itself is on its way: from here a lost answer may mean it went
       const before = m.went
       const trip = {}
-      flying.current.add(trip)
+      flying.add(trip)
       // Known not to have gone: nothing of this try stands for the next.
       const no = () => {
         m.key = nextKey(m.key)
@@ -1042,7 +1047,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         }
         return told(err instanceof Error ? err.message : String(err))
       } finally {
-        flying.current.delete(trip)
+        flying.delete(trip)
       }
       return null
     },

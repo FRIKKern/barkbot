@@ -24,6 +24,9 @@
 //     words are there.
 //  o. a message that failed while another bot was open, beside words left in the box: read back, and the box emptied, its
 //     tile says Draft no more.
+//  p. one message in two tabs, Enter in both, and Barkpark fails (500) after taking the first: the second does not go by
+//     itself; both boxes have the words, and say to look first.
+//  q. a message whose answer is lost, words typed after it, a reload, and its row is there: only the typed words are left.
 import { hands } from './keep-words.mjs';
 
 const DOT = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
@@ -235,6 +238,39 @@ export async function keepWordsSame(rule) {
       check('one message that failed, in the boxes of two tabs, and sent from both at once: it ran once, and stands in neither', seen.prompt === 'once from two tabs' && stub.sent.length === sJ + 1 && gone.prompt === '' && goneToo.prompt === '' && !(await state()).prompt && !(await look()).prompt, { seen, sent: stub.sent.slice(sJ), gone: gone.prompt, goneToo });
     });
 
+    // p.
+    stub.failSend = true;
+    await write('one try is enough'); await focus(); await key('Enter');
+    await settle((s) => s.prompt !== '');
+    stub.failSend = false;
+    await wait(300);
+    await tab(async (two, look, is) => {
+      const seen = await is((s) => s.prompt === 'one try is enough');
+      const sP = stub.sent.length;
+      stub.afterTake = { status: 500, body: { error: { code: 'internal_error', message: 'Internal server error' } } };
+      const enter = (t) => t(() => document.querySelector('.composer button[aria-label="Send message"]')?.click());
+      await Promise.all([enter(ev), enter((f) => two.evaluate(f))]);
+      await wait(2500);
+      const mine = await settle((s) => s.prompt !== ''), theirs = await is((s) => s.prompt !== '');
+      stub.afterTake = null;
+      check('one message in two tabs, sent from both at once, and Barkpark fails after taking it: it went once, not again by itself, and both boxes have the words and say to look first', seen.prompt === 'one try is enough' && stub.sent.length === sP + 1 && [mine, theirs].every((s) => s.prompt === 'one try is enough' && LOOK.test(s.line ?? '') && !SAFE.test(s.line ?? '')), { sent: stub.sent.slice(sP), mine: [mine.prompt, mine.line], theirs: [theirs.prompt, theirs.line] });
+    });
+    await clear();
+
+    // q.
+    await go(first);
+    stub.holdDrop = true;
+    await write('this one is there');
+    const awayQ = await send();
+    await write('typed after it'); await wait(400);
+    rows(row(8, 'this one is there'));
+    await reloadNow(first);
+    drop();
+    const left = await settle((s) => s.prompt === 'typed after it'); await wait(500);
+    const still = await state();
+    check('a message whose answer was lost, words typed after it, and a reload: its row stands in the conversation, so only the typed words are left in the box, with no line', awayQ && left.said.includes('this one is there') && still.prompt === 'typed after it' && !still.line, still);
+    await clear(); rows();
+
     // k.
     await go(first);
     await write('words with no room for them'); await wait(400);
@@ -317,7 +353,7 @@ export async function keepWordsSame(rule) {
   } finally {
     stub.slow.clear(); stub.slowNew = false;
     stub.prefs.delete(`barkbot.bot.${NEW.id}`); if (was.ids) stub.prefs.set('barkbot.bots', was.ids); stub.sessions = was.sessions;
-    stub.holdSend = false; stub.holdDrop = false; stub.holdTake = false; stub.dropAnswer = false; stub.failSend = false; stub.heldSends.splice(0).forEach((answer) => answer());
+    stub.holdSend = false; stub.holdDrop = false; stub.holdTake = false; stub.dropAnswer = false; stub.failSend = false; stub.afterTake = null; stub.heldSends.splice(0).forEach((answer) => answer());
     await forget();
     for (const [id, r] of kept) if (r) stub.rowsBy.set(id, r); else stub.rowsBy.delete(id);
   }
