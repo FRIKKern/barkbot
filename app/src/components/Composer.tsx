@@ -862,7 +862,7 @@ export function Composer({placeholder, onSend, disabled, wordsOnly, start, resto
             </>
           }
         >
-          <Icon solid="M8 1.3a2.3 2.3 0 0 1 2.3 2.3v3.6a2.3 2.3 0 0 1-4.6 0V3.6A2.3 2.3 0 0 1 8 1.3z" d="M3.6 6.45v.65a4.4 4.4 0 0 0 8.8 0v-.65M8 11.5v2.45M6.4 13.95h3.2" />
+          <Icon solid="M8 1.3a2.3 2.3 0 0 1 2.3 2.3v3.6a2.3 2.3 0 0 1-4.6 0V3.6A2.3 2.3 0 0 1 8 1.3z" d="M3.6 6.45v.65a4.4 4.4 0 0 0 8.8 0v-.65M8 11.5v2.55" />
         </Round>
         {/* "Send message" while there is something to send (0.79.3 traces: the label flips at 35 ms; 1.0.3 the same).
             Start voice chat (`onVoiceChat`) turns reading the bot's replies aloud on and off; `voiceChat`: on. */}
