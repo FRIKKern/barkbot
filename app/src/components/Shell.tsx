@@ -118,8 +118,8 @@ let keptWidth: number | undefined
 // `unreadBots`: ids of bots the page itself marks unread; Shell adds its own by the oracle's rule
 // (useUnread below).
 // `onSendAbout`: sends words about the picture open in the viewer (its id and name); answers why
-// not, as a send does. Without it (gate scenes) the viewer's box is drawn only, as captured.
-export function Shell({scene: start, transcript, composer, onSendAbout, onPickBot, onRenameBot, onDescribeBot, lineNote, onSaveLook, onVoice, onCreateBot, workingBots = [], waitingBots = [], unreadBots = [], picked: pageActive, library, keepWidth}: {scene: Scene; keepWidth?: boolean; library?: {bubbles: Bubble[]; picture?: (id: string) => string | null; tools?: ToolUse[]; working?: boolean}; transcript?: ReactNode; composer?: ReactNode; onSendAbout?: (text: string, id: string, name: string, here?: () => boolean) => Promise<string | null>; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onDescribeBot?: (id: string, line: string) => void; lineNote?: (id: string) => ReactNode; onSaveLook?: (id: string, field: LookField, value: string) => Promise<unknown>; onVoice?: (id: string, field: VoiceField, value: string | number, now: Voice) => void; onCreateBot?: CreateBot; workingBots?: string[]; waitingBots?: string[]; unreadBots?: string[]}) {
+// not, as a send does. `onAboutLeft`: what that box held as the viewer closed. Without `onSendAbout` (gate scenes) the viewer's box is drawn only, as captured.
+export function Shell({scene: start, transcript, composer, onSendAbout, onAboutLeft, onPickBot, onRenameBot, onDescribeBot, lineNote, onSaveLook, onVoice, onCreateBot, workingBots = [], waitingBots = [], unreadBots = [], picked: pageActive, library, keepWidth}: {scene: Scene; keepWidth?: boolean; library?: {bubbles: Bubble[]; picture?: (id: string) => string | null; tools?: ToolUse[]; working?: boolean}; transcript?: ReactNode; composer?: ReactNode; onSendAbout?: (text: string, id: string, name: string, at: {id: string; here: () => boolean}) => Promise<string | null>; onAboutLeft?: (left: ComposerStart | null, id: string, name: string) => void; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onDescribeBot?: (id: string, line: string) => void; lineNote?: (id: string) => ReactNode; onSaveLook?: (id: string, field: LookField, value: string) => Promise<unknown>; onVoice?: (id: string, field: VoiceField, value: string | number, now: Voice) => void; onCreateBot?: CreateBot; workingBots?: string[]; waitingBots?: string[]; unreadBots?: string[]}) {
   // A pick remounts this Shell with the scene's panelOpen; the open or closed choice made on this
   // page wins over it until the page is loaded again (keptPanel, set wherever `wanted` changes).
   const [wanted, setWantedState] = useState(() => keptPanel ?? start.panelOpen)
@@ -476,7 +476,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
           setVoice(now)
           if (active) onVoice?.(active, key, value, now)
         }} />
-        {viewing && <Viewer key={`${viewing.ids.join()} ${viewing.at}`} viewing={viewing} onClose={closeViewer} onSend={onSendAbout} />}
+        {viewing && <Viewer key={`${viewing.ids.join()} ${viewing.at}`} viewing={viewing} onClose={closeViewer} onSend={onSendAbout} onLeft={onAboutLeft} />}
         {/* ⌘K: Go to bot, a pick by typed name (Switcher.tsx). */}
         <Switcher bots={scene.bots} names={names} last={lastBot} onPick={pick} />
       </div>

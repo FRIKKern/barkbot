@@ -1,149 +1,237 @@
-// Messages from Enter until they are taken (app/src/chat/outbox.ts): what a page keeps, what the next page of the same
-// browser finds, and what a box holds once words come back to it. Node only: a stand-in for the browser's storage; the
-// store for pictures and files is a map. That the page uses it so is scripts/lib/keep-words.mjs.
+// Messages from Enter until they are taken (app/src/chat/outbox.ts, draft-kept.ts, sent-notes.ts): what a page keeps, what
+// the next page or another tab of the same browser finds, and what a box holds once words come back to it. Node only: a
+// stand-in for the browser's storage and locks; the store for pictures and files is a map that can be made to fail. That the
+// page uses it so is scripts/lib/keep-words.mjs and keep-words-same.mjs.
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 
-const files = (globalThis.__outFiles = new Map());
-const KEPT = `const m = globalThis.__outFiles; export const keepOut = async (id, pictures, files) => void m.set(id, {pictures, files}), readOut = async (id) => m.get(id) ?? null, forgetOut = async (id) => void m.delete(id)`;
-registerHooks({ resolve: (name, context, next) => (name === './waiting-kept' ? next('data:text/javascript,' + encodeURIComponent(KEPT), context) : next(name, context)) });
-
+const store = (globalThis.__store = { all: new Map(), fails: false });
+const KEPT = `const s = globalThis.__store, some = (w) => w && (w.pictures.length || w.files.length) ? w : null
+const put = (k, w) => { if (s.fails) return false; some(w) ? s.all.set(k, w) : s.all.delete(k); return true }
+const none = {pictures: [], files: []}, not = (w, ids, keep) => ({pictures: w.pictures.filter((x) => ids.has(x.id) === keep), files: w.files.filter((x) => ids.has(x.id) === keep)})
+export const readWaiting = async (id) => s.all.get(id) ?? null, readOut = async (id) => s.all.get('out:' + id) ?? null, forgetOut = async (id) => put('out:' + id, none)
+export const keepWaiting = async (id, pictures, files, mine) => { const w = not(s.all.get(id) ?? none, mine, false); return put(id, {pictures: [...pictures, ...w.pictures], files: [...files, ...w.files]}) }
+export const moveOut = async (bot, id, pictures, files) => put('out:' + id, {pictures, files}) && put(bot, not(s.all.get(bot) ?? none, new Set([...pictures, ...files].map((x) => x.id)), false))`;
+registerHooks({ resolve(name, context, next) {
+  if (name === './waiting-kept') return next('data:text/javascript,' + encodeURIComponent(KEPT), context);
+  if (name === './drafts') return next('data:text/javascript,' + encodeURIComponent(`const k = (b) => 'barkbot.draft.' + b
+export const readWords = (b) => window.localStorage.getItem(k(b)), keepWords = (b, w) => { try { w ? window.localStorage.setItem(k(b), w) : window.localStorage.removeItem(k(b)); return true } catch { return false } }`), context);
+  // Each page is its own set of modules: ?page= goes on to what they import.
+  if (context.parentURL?.includes('/app/src/chat/') && name.startsWith('./')) return next(`${name}.ts${new URL(context.parentURL).search}`, context);
+  return next(name, context);
+} });
 class Storage { setItem(k, v) { this[k] = String(v); } getItem(k) { return Object.hasOwn(this, k) ? this[k] : null; } removeItem(k) { delete this[k]; } }
 const localStorage = new Storage();
 globalThis.window = { localStorage };
-const locks = new Set();
-Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { locks: { request: async (name) => void locks.add(name), query: async () => ({ held: [...locks].map((name) => ({ name })) }) } } });
-/** A page of its own: the module anew, as after a reload. The page before it is gone unless `open`. */
+const locks = new Set(), queues = new Map();
+Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { locks: {
+  request(name, f) {
+    if (name.startsWith('barkbot.page.')) { locks.add(name); return new Promise(() => {}); }
+    const turn = (queues.get(name) ?? Promise.resolve()).then(f);
+    queues.set(name, turn.catch(() => {}));
+    return turn;
+  },
+  query: async () => ({ held: [...locks].map((name) => ({ name })) }),
+} } });
 let n = 0;
-const page = async (open = false) => { if (!open) locks.clear(); return import(`../app/src/chat/outbox.ts?page=${++n}`); };
-const tick = () => new Promise((r) => setImmediate(r));
-const fresh = () => { files.clear(); locks.clear(); for (const k of Object.keys(localStorage)) delete localStorage[k]; };
+/** A page of its own, as after a reload. The pages before it are gone unless `open`. */
+const page = async (open = false) => {
+  if (!open) locks.clear();
+  const at = `?page=${++n}`;
+  const [outbox, draft, notes] = await Promise.all(['outbox', 'draft-kept', 'sent-notes'].map((f) => import(`../app/src/chat/${f}.ts${at}`)));
+  const p = { ...outbox, ...notes, draft, box: null };
+  /** Opens Ada: what stands in her box. */
+  p.start = async (session = S) => { const found = await draft.load(ADA, session, undefined, LINES, () => true); draft.placed(ADA, LINES); await tick(); return (p.holds = found ?? outbox.EMPTY); };
+  p.type = async (d) => { const h = { ...held(''), id: outbox.newId(), ...d }; const kept = draft.hold(ADA, h, LINES); outbox.changed(ADA, h.id, kept); await kept; await tick(); return h; };
+  /** Enter: the message goes and the box is empty. */
+  p.send = async (h, went = true, session = S) => { const o = outbox.enter(ADA, h, 0); draft.moving(ADA); outbox.aim(o, session); if (went) { o.parts ??= { refs: [], images: [], imageNames: [], files: [] }; o.went ??= Date.now(); notes.note(o.id, session, o.text, o.parts.refs); outbox.save(o); } const kept = draft.hold(ADA, outbox.EMPTY, LINES); outbox.changed(ADA, '', kept); await kept; await tick(); return o; };
+  p.back = async (o, h, line) => { outbox.box(o, line); await draft.hold(ADA, { ...h, id: o.id, line }, LINES); await tick(); };
+  return p;
+};
+const tick = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
+const fresh = () => { store.all.clear(); store.fails = false; locks.clear(); for (const k of Object.keys(localStorage)) delete localStorage[k]; };
+const ADA = 'ada', S = 'session', MAYBE = 'It may have been sent, but again is safe.', LOOK = 'It may have been sent: look first.';
+const LINES = { maybe: MAYBE, beside: (l) => l.replace(MAYBE, LOOK) };
+const pic = (id) => ({ id, name: 'image.png', data: `data-${id}` }), NOTE = { id: 'note', name: 'note.txt', size: '7B', data: 'bm90ZQ==' };
+const held = (text, pictures = [], files = []) => ({ text, pictures, files });
+const what = (h) => [h.text, h.pictures.map((p) => p.id).join(), h.files.map((f) => f.id).join()].join('|');
 
-const ADA = 'ada', BEA = 'bea', MAYBE = 'This one may have been sent, but again is safe.';
-const PIC = { name: 'dot.png', data: 'cGlj' }, NOTE = { name: 'note.txt', size: '7B', data: 'bm90ZQ==' };
-const held = (text, pictures = [], waiting = []) => ({ text, pictures, files: waiting });
-const EMPTY = held('');
-const beside = (line) => `beside: ${line}`;
-
-test('from Enter a message is kept with its picture and file, and its own bot alone finds it after a reload', async () => {
+test('from Enter a message is kept with its picture and file; after a reload it is back, whole and still itself', async () => {
   fresh();
-  const a = await page();
-  a.enter(ADA, held('hello', [PIC], [NOTE]), 3);
-  assert.equal(a.onTheWay(ADA).length, 1);
-  const b = await page();
-  assert.deepEqual(b.onTheWay(ADA), []);
-  assert.deepEqual(await b.left(BEA, MAYBE, beside), []);
-  const [m, more] = await b.left(ADA, MAYBE, beside);
-  assert.equal(more, undefined);
-  assert.deepEqual(m.held, held('hello', [PIC], [NOTE]));
-  assert.match(m.line, /was not sent/, 'it never was on its way');
+  const a = await page(); await a.start();
+  const h = await a.type(held('hello', [pic('p')], [NOTE])), o = await a.send(h);
+  const box = await (await page()).start();
+  assert.deepEqual([what(box), box.line, box.id], ['hello|p|note', MAYBE, o.id]);
+  assert.equal(o.id, h.id, 'one id: the box\'s is the message\'s');
+  const again = await (await page()).start();
+  assert.deepEqual([what(again), again.line, again.id], ['hello|p|note', MAYBE, o.id], 'and once more');
 });
 
-test('one that was on its way itself is said to have maybe gone; one taken is nowhere', async () => {
+test('one that never went says it was not sent; one taken is nowhere', async () => {
   fresh();
-  const a = await page();
-  a.reached(a.enter(ADA, held('perhaps'), 0), 2);
-  const gone = a.enter(ADA, held('taken', [PIC]), 0);
-  a.reached(gone, 2); a.drop(gone); await tick();
-  assert.equal(files.size, 0);
-  const left = await (await page()).left(ADA, MAYBE, beside);
-  assert.deepEqual(left.map((l) => [l.held.text, l.line]), [['perhaps', MAYBE]]);
+  const a = await page(); await a.start();
+  await a.send(await a.type(held('not yet')), false);
+  const gone = await a.send(await a.type(held('taken', [pic('p')])));
+  a.took(gone.id); a.drop(gone); await tick();
+  const box = await (await page()).start();
+  assert.equal(what(box), 'not yet||');
+  assert.match(box.line, /was not sent/);
+  assert.deepEqual([...store.all.keys()], []);
 });
 
-test('a message on its way in another tab that is still open is that tab\'s', async () => {
+test('two pictures of one name are two: one on its way, the other in the box, and a reload brings both', async () => {
   fresh();
-  const a = await page();
-  a.reached(a.enter(ADA, held('mine'), 0), 2);
-  assert.deepEqual(await (await page(true)).left(ADA, MAYBE, beside), []);
-  assert.equal((await (await page()).left(ADA, MAYBE, beside)).length, 1);
+  const a = await page(); await a.start();
+  await a.send(await a.type(held('', [pic('one')])));
+  await a.type(held('', [pic('two')]));
+  const box = await (await page()).start();
+  assert.deepEqual([what(box), box.line], ['|one,two|', LOOK]);
 });
 
-test('back in the box untouched, its words and its line are there after a reload; once the box changes, only the draft is', async () => {
+test('two tabs: a tab that sends its own leaves the other\'s draft, words and picture', async () => {
   fresh();
-  const a = await page(), o = a.enter(ADA, held('try', [PIC]), 0);
-  a.box(o, 'This message was not sent (busy).');
-  a.changed(ADA, held('try', [PIC]));
-  const b = await page(), [m] = await b.left(ADA, MAYBE, beside);
-  const box = b.rejoin([m], held('try', [PIC]), beside);
-  assert.deepEqual([box.held, box.line, box.joined], [held('try', [PIC]), 'This message was not sent (busy).', false]);
-  b.box(m.out, m.line);
-  b.changed(ADA, held('try')); await tick();
-  assert.deepEqual(await (await page()).left(ADA, MAYBE, beside), [], 'a picture taken out is not put back');
-  assert.equal(files.size, 0);
+  const a = await page(); await a.start();
+  const b = await page(true); await b.start();
+  const mine = await a.type(held('mine', [pic('one')]));
+  await b.type(held('theirs', [pic('two')]));
+  await a.send(mine);
+  const box = await (await page(true)).start();
+  assert.equal(what(box), 'theirs|two|');
 });
 
-test('words come back before what the box holds, in the order they were sent, and never twice', async () => {
-  const { rejoin } = await page();
-  const one = { held: held('one', [PIC]), line: 'not sent' }, two = { held: held('two', [], [NOTE]), line: MAYBE };
-  assert.deepEqual(rejoin([one, two], held('three'), beside), { held: held('one\ntwo\nthree', [PIC], [NOTE]), line: beside(MAYBE), only: undefined, joined: true });
-  assert.deepEqual(rejoin([one], EMPTY, beside), { held: held('one', [PIC]), line: 'not sent', only: undefined, joined: true });
-  assert.equal(rejoin([one], held('one\nmore', [PIC]), beside).joined, false);
-  // Part of a word is not the words: "ok" is not in "looks ok to me".
-  assert.equal(rejoin([{ held: held('ok'), line: 'x' }], held('looks ok to me'), beside).held.text, 'ok\nlooks ok to me');
-  assert.deepEqual(rejoin([{ held: held('', [PIC]), line: 'x' }], EMPTY, beside).held, held('', [PIC]));
-});
-
-test('its own stored row says it went: the same words, after it left; never an older message with the same words', async () => {
-  const { enter, isRow } = await page();
-  const o = enter(ADA, held('ok'), 7), at = new Date().toISOString();
-  assert.equal(isRow(o, { role: 'user', text: ' ok ', seq: 8, at }), true);
-  for (const row of [{ role: 'user', text: 'ok', seq: 7, at }, { role: 'assistant', text: 'ok', seq: 8, at }, { role: 'user', text: 'okay', seq: 8, at }, { role: 'user', text: 'ok', at }, { role: 'user', text: 'ok', seq: 8, at, images: ['x'] }, { role: 'user', text: 'ok', seq: 8, at: '2026-01-01T00:00:00Z' }]) assert.equal(isRow(o, row), false, JSON.stringify(row));
-});
-
-test('two tabs of one bot: what one sends leaves the other\'s box; what stands in one\'s box is not taken over or wiped by the other', async () => {
+test('a change makes it another message, also when it is changed back; and the browser keeps none of the words it had', async () => {
   fresh();
-  const a = await page(), b = await page(true);
-  // Both show the same draft; tab one sends it. The browser tells tab two, which has it in no box any more.
-  const o = a.enter(ADA, held('same draft', [PIC]), 0), key = `barkbot.out.${ADA}.${o.id}`;
-  const heard = b.sentElsewhere({ key, oldValue: null, newValue: localStorage.getItem(key) });
-  assert.equal(b.holdsOut(heard, held('same draft', [PIC])), true);
-  assert.equal(b.holdsOut(heard, held('same draft and more', [PIC])), false, 'other words stay');
-  assert.equal(a.sentElsewhere({ key, oldValue: null, newValue: localStorage.getItem(key) }), null, 'not its own');
-  a.reached(o, 2);
-  assert.equal(b.sentElsewhere({ key, oldValue: '{}', newValue: localStorage.getItem(key) }), null, 'told once, as it leaves');
-  assert.deepEqual(await b.left(ADA, MAYBE, beside), [], 'nor does a reload of tab two find it unsent');
-  // It fails: back in tab one's box. Tab two, opened now, has the shared draft with its line, and changing it wipes nothing.
-  a.box(o, 'not sent'); a.changed(ADA, held('same draft', [PIC]));
-  const c = await page(true), left = await c.left(ADA, MAYBE, beside);
-  assert.equal(left[0].theirs, true);
-  assert.deepEqual(c.rejoin(left, held('same draft', [PIC]), beside), { held: held('same draft', [PIC]), line: 'not sent', only: undefined, joined: false });
-  assert.deepEqual(c.rejoin(left, held('mine'), beside).held, held('mine'), 'and it is not put beside other words there');
-  c.changed(ADA, held('mine')); await tick();
-  // Tab two's own words took the shared draft. Tab one, reloaded, still finds what it had, beside them.
-  const again = await page(true); locks.delete([...locks][0]);
-  const mine = await (await page(true)).left(ADA, MAYBE, beside);
-  assert.deepEqual(again.rejoin(mine.map((m) => ({ ...m, theirs: undefined })), held('mine'), beside).held, held('same draft\nmine', [PIC]));
+  const a = await page(); await a.start();
+  const h = await a.type(held('try')), o = await a.send(h);
+  await a.back(o, h, MAYBE);
+  await a.type({ ...held('tr'), line: LOOK });
+  const once = await a.type({ ...held('try'), line: LOOK });
+  const box = await (await page()).start();
+  assert.deepEqual([box.id, box.line], [once.id, LOOK]);
+  assert.notEqual(box.id, o.id);
+  const c = await page(); await c.start(); await c.type({ ...held(''), id: '' });
+  assert.deepEqual(Object.values({ ...localStorage }).filter((v) => /try|"tr"/.test(v)), []);
 });
 
-test('two sent within one millisecond stand in the order they were sent', async (t) => {
+test('words come back before what the box holds, in the order they were sent, once', async (t) => {
   fresh();
   t.mock.timers.enable({ apis: ['Date'], now: 1_800_000_000_000 });
-  const a = await page();
-  for (const w of ['one', 'two', 'three']) a.enter(ADA, held(w), 0);
-  assert.deepEqual((await (await page()).left(ADA, MAYBE, beside)).map((l) => l.held.text), ['one', 'two', 'three']);
+  const a = await page(); await a.start();
+  for (const [w, p] of [['one', 'p1'], ['two', 'p2']]) await a.send(await a.type(held(w, [pic(p)])));
+  await a.type(held('three'));
+  for (const _ of [1, 2]) { const box = await (await page()).start(); assert.deepEqual([what(box), box.line], ['one\ntwo\nthree|p1,p2|', LOOK]); }
 });
 
-test('a page gone before a picture was kept: the words are back, and the line names what is missing', async () => {
+test('its rows say it went only when they cannot be another\'s', async () => {
   fresh();
-  const a = await page();
-  a.reached(a.enter(ADA, held('look', [PIC], [NOTE]), 0), 2);
-  const [id] = files.keys(); files.set(id, { pictures: [PIC], files: [] });
-  const [m] = await (await page()).left(ADA, MAYBE, beside);
-  assert.deepEqual([m.held, m.line], [held('look', [PIC]), `${beside(MAYBE)} Not kept, so add again: note.txt.`]);
+  const a = await page(); await a.start();
+  const at = () => new Date().toISOString(), row = (seq, more = {}) => ({ role: 'user', text: ' ok ', seq, at: at(), ...more });
+  const first = await a.send(await a.type(held('ok'))); a.took(first.id); a.drop(first);
+  const o = await a.send(await a.type(held('ok')));
+  assert.equal(a.sure(o, [row(2)]), false, 'the row may be the first one\'s');
+  assert.equal(a.sure(o, [row(2), row(3)]), true);
+  for (const bad of [{ role: 'assistant' }, { text: 'okay' }, { seq: undefined }, { images: ['x'] }, { at: '2026-01-01T00:00:00Z' }]) assert.equal(a.sure(o, [row(2), row(3, bad)]), false, JSON.stringify(bad));
+  // Pictures go by Barkpark's own ids.
+  const p = a.enter(ADA, { ...held('', [pic('b')]), id: a.newId() }, 0);
+  Object.assign(p, { session: S, went: Date.now(), parts: { refs: ['B'] } });
+  assert.equal(a.sure(p, [row(4, { text: '', images: ['A'] })]), false);
+  assert.equal(a.sure(p, [row(4, { text: '', images: ['B'] })]), true);
 });
 
-test('a day later its key is not used again, and the line says so', async (t) => {
+test('Enter on one message in two tabs: the second waits for the first, and does not go when that did', async () => {
   fresh();
-  const a = await page();
-  a.reached(a.enter(ADA, held('perhaps'), 0), 2);
-  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 24 * 3600 * 1000 });
-  assert.equal((await (await page()).left(ADA, MAYBE, beside))[0].line, beside(MAYBE));
+  const a = await page(); await a.start();
+  const h = await a.type(held('once')), o = await a.send(h, false);
+  await a.back(o, h, 'not sent');
+  const b = await page(true), box = await b.start();
+  assert.equal(box.id, o.id);
+  const one = a.enter(ADA, { ...h, id: o.id }, 0), two = b.enter(ADA, box, 0);
+  let ran = 0;
+  const go = (p, m) => p.turn(m, async () => { ran++; await tick(); p.took(m.id); return null; });
+  assert.deepEqual(await Promise.all([go(a, one), go(b, two)]), [null, null]);
+  assert.equal(ran, 1);
+  assert.equal(b.enter(ADA, box, 0), 'taken', 'nor later');
+  // What the browser tells the other tab, both ways.
+  assert.equal(b.goingIn({ key: `barkbot.out.ada.${o.id}`, newValue: JSON.stringify(one) }), o.id);
+  assert.equal(a.goingIn({ key: `barkbot.out.ada.${o.id}`, newValue: JSON.stringify(one) }), null, 'not its own');
+  assert.equal(b.takenIn({ key: `barkbot.sent.${o.id}`, newValue: localStorage.getItem(`barkbot.sent.${o.id}`) }), o.id);
 });
 
-test('storage that is full or blocked: the page itself still has the message', async () => {
+test('the second tab goes on with the key and the stored files the first tab\'s try had', async () => {
   fresh();
-  const a = await page();
-  localStorage.setItem = () => { throw new Error('full'); };
-  try { a.enter(ADA, held('kept here'), 0); assert.equal(a.onTheWay(ADA)[0].held.text, 'kept here'); } finally { delete localStorage.setItem; }
+  const a = await page(); await a.start();
+  const h = await a.type(held('look', [pic('p')])), o = await a.send(h, false);
+  await a.back(o, h, 'not sent');
+  const b = await page(true), box = await b.start(), one = a.enter(ADA, { ...h, id: o.id }, 0), two = b.enter(ADA, box, 0);
+  const first = a.turn(one, async () => { Object.assign(one, { key: 'next', parts: { refs: ['P'] } }); a.save(one); return 'failed'; });
+  await b.turn(two, async () => { assert.deepEqual([two.key, two.parts], ['next', { refs: ['P'] }]); return null; });
+  assert.equal(await first, 'failed');
+});
+
+test('a message on its way in another open tab is that tab\'s, till that tab is gone', async () => {
+  fresh();
+  const a = await page(); await a.start();
+  await a.send(await a.type(held('mine')));
+  assert.equal(what(await (await page(true)).start()), '||');
+  assert.equal(what(await (await page()).start()), 'mine||');
+});
+
+test('a picture lost with its page: the words are back, the line names it and never says again is safe', async () => {
+  fresh();
+  const a = await page(); await a.start();
+  const o = await a.send(await a.type(held('look', [pic('p')], [NOTE])));
+  store.all.set(`out:${o.id}`, { pictures: [], files: [NOTE] });
+  const box = await (await page()).start();
+  assert.deepEqual([what(box), box.line], ['look||note', `${LOOK} Not kept, so add again: image.png.`]);
+  assert.notEqual(box.id, o.id, 'without it, it is another message');
+});
+
+test('a day later, or in another conversation, its key does not hold, and the line says to look first', async (t) => {
+  fresh();
+  const a = await page(); await a.start();
+  const h = await a.type(held('perhaps')), o = await a.send(h);
+  const other = await (await page()).start('another'); // read as in another conversation
+  assert.deepEqual([other.text, other.line, other.id === o.id], ['perhaps', LOOK, false]);
+  fresh();
+  const b = await page(); await b.start();
+  const h2 = await b.type(held('perhaps')), o2 = await b.send(h2);
+  await b.back(o2, h2, MAYBE);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 23.5 * 3600 * 1000 });
+  assert.equal(b.enter(ADA, { ...h2, id: o2.id }, 0), 'old', 'the page was left open: it does not go before the person has looked');
+  const now = b.enter(ADA, { ...h2, id: o2.id }, 0);
+  assert.notEqual(now.key, o2.key);
+});
+
+test('storage full at Enter: the kept draft stays till the answer; taken, it goes', async () => {
+  fresh();
+  const a = await page(); await a.start();
+  const h = await a.type(held('no room', [pic('p')]));
+  const set = Storage.prototype.setItem;
+  Storage.prototype.setItem = () => { throw new Error('full'); }; store.fails = true;
+  const o = await a.send(h);
+  assert.equal(what(await (await page(true)).start()), 'no room|p|', 'another page, or a reload, has it');
+  Storage.prototype.setItem = set; store.fails = false;
+  a.took(o.id); a.drop(o); a.draft.again(ADA, LINES); await tick();
+  assert.equal(what(await (await page()).start()), '||');
+});
+
+test('words typed before the kept draft is read write over nothing', async () => {
+  fresh();
+  const a = await page(); await a.start(); await a.type(held('kept'));
+  const b = await page();
+  const reading = b.draft.load(ADA, S, undefined, LINES, () => true);
+  void b.draft.hold(ADA, { ...held('typed'), id: 'x' }, LINES);
+  assert.equal(what(await reading), 'kept||');
+  assert.equal(localStorage.getItem('barkbot.draft.ada'), 'kept');
+});
+
+test('what an earlier BarkBot kept, words and all, is gone; the same words in the box say to look first', async () => {
+  fresh();
+  localStorage.setItem('barkbot.draft.ada', 'from before');
+  localStorage.setItem('barkbot.key.k1', JSON.stringify({ sessionId: S, content: 'from before', key: 'k1', at: Date.now() - 1000 }));
+  const a = await page(); a.prune();
+  assert.equal(Object.keys(localStorage).some((k) => k.startsWith('barkbot.key.')), false);
+  assert.equal(Object.entries({ ...localStorage }).some(([k, v]) => k !== 'barkbot.draft.ada' && v.includes('from before')), false);
+  assert.equal((await a.start()).line, LOOK);
 });

@@ -7,6 +7,7 @@
 // nothing and says nothing: the box then works as before.
 import type {Picture, WaitingFile} from '../components/Attachments'
 import {markWaiting} from './drafts'
+import {hashOf} from './sent-notes'
 
 export type Waiting = {pictures: Picture[]; files: WaitingFile[]}
 
@@ -37,61 +38,95 @@ function db(): Promise<IDBDatabase | null> {
 }
 
 const done = (t: IDBTransaction) =>
-  new Promise<void>((ok) => {
-    t.oncomplete = () => ok()
-    t.onerror = () => ok()
-    t.onabort = () => ok()
+  new Promise<boolean>((ok) => {
+    t.oncomplete = () => ok(true)
+    t.onerror = () => ok(false)
+    t.onabort = () => ok(false)
+  })
+
+// What was kept before pictures and files had ids gets one that every tab reads the same.
+const withId = <T extends {id?: string; name: string; data?: string}>(x: T, i: number): T => (x.id ? x : {...x, id: `was-${i}-${hashOf(x.name + (x.data ?? ''))}`})
+const clean = (got: unknown): Waiting => {
+  const w = got as Partial<Waiting> | null | undefined
+  const pics = w?.pictures
+  const fs = w?.files
+  return {
+    pictures: Array.isArray(pics) ? pics.filter((p) => typeof p?.name === 'string' && typeof p?.data === 'string').map(withId) : [],
+    files: Array.isArray(fs) ? fs.filter((f) => typeof f?.name === 'string' && typeof f?.size === 'string').map(withId) : [],
+  }
+}
+const some = (w: Waiting) => w.pictures.length > 0 || w.files.length > 0
+const read = (s: IDBObjectStore, key: string) =>
+  new Promise<Waiting>((ok) => {
+    const r = s.get(key)
+    r.onsuccess = () => ok(clean(r.result))
+    r.onerror = () => ok(clean(null))
   })
 
 async function get(key: string): Promise<Waiting | null> {
   try {
     const d = await db()
     if (!d) return null
-    const r = d.transaction(STORE, 'readonly').objectStore(STORE).get(key)
-    const got = await new Promise<unknown>((ok) => {
-      r.onsuccess = () => ok(r.result)
-      r.onerror = () => ok(null)
-    })
-    const w = got as Partial<Waiting> | null | undefined
-    const pics = w?.pictures
-    const fs = w?.files
-    const pictures = Array.isArray(pics) ? pics.filter((p) => typeof p?.name === 'string' && typeof p?.data === 'string') : []
-    const files = Array.isArray(fs) ? fs.filter((f) => typeof f?.name === 'string' && typeof f?.size === 'string') : []
-    return pictures.length || files.length ? {pictures, files} : null
+    const w = await read(d.transaction(STORE, 'readonly').objectStore(STORE), key)
+    return some(w) ? w : null
   } catch {
     return null
   }
 }
 
-/** Keeps them under `key`, none forgets it; answers whether there were any, or null when the store cannot be written. */
-async function put(key: string, pictures: Picture[], files: WaitingFile[]): Promise<boolean | null> {
+const put = (s: IDBObjectStore, key: string, {pictures, files}: Waiting) => {
+  if (some({pictures, files})) s.put({pictures: pictures.map(({id, name, data, src, ref}) => ({id, name, data, src, ref})), files: files.map(({id, name, size, data}) => ({id, name, size, data}))}, key)
+  else s.delete(key)
+}
+/** One change of the store, whole or not at all; answers whether it was made. */
+async function change(f: (s: IDBObjectStore) => void | Promise<void>): Promise<boolean> {
   try {
     const d = await db()
-    if (!d) return null
+    if (!d) return false
     const t = d.transaction(STORE, 'readwrite')
-    const s = t.objectStore(STORE)
-    const any = pictures.length > 0 || files.length > 0
-    if (any) s.put({pictures: pictures.map(({name, data, src}) => ({name, data, src})), files: files.map(({name, size, data}) => ({name, size, data}))}, key)
-    else s.delete(key)
-    await done(t)
-    return any
+    const ended = done(t)
+    await f(t.objectStore(STORE))
+    return await ended
   } catch {
-    return null
+    return false
   }
 }
 
 /** This bot's waiting pictures and files, or null when none are kept or the store cannot be read. */
 export const readWaiting = (botId: string): Promise<Waiting | null> => get(botId)
 
-/** Keeps what waits in this bot's box now; an empty box forgets what was kept. */
-export async function keepWaiting(botId: string, pictures: Picture[], files: WaitingFile[]): Promise<void> {
-  const any = await put(botId, pictures, files)
+/** Keeps what waits in this bot's box now; an empty box forgets what was kept. `mine`: every one this page's box has had:
+ *  one that is not among them is another tab's, and stays. Answers whether the store did. */
+export async function keepWaiting(botId: string, pictures: Picture[], files: WaitingFile[], mine: Set<string>): Promise<boolean> {
+  const theirs = <T extends {id?: string}>(all: T[]) => all.filter((x) => !mine.has(x.id ?? ''))
+  let any = false
+  const ok = await change(async (s) => {
+    const w = await read(s, botId)
+    const all = {pictures: [...pictures, ...theirs(w.pictures)], files: [...files, ...theirs(w.files)]}
+    any = some(all)
+    put(s, botId, all)
+  })
   // The rail's Draft mark (drafts.ts useHasWords) reads this flag, not the store.
-  if (any !== null) markWaiting(botId, any)
+  if (ok) markWaiting(botId, any)
+  return ok
 }
 
 // The same for a message on its way (outbox.ts), by its own id, never a bot's.
 const outKey = (id: string) => `out:${id}`
 export const readOut = (id: string): Promise<Waiting | null> => get(outKey(id))
-export const keepOut = (id: string, pictures: Picture[], files: WaitingFile[]): Promise<unknown> => put(outKey(id), pictures, files)
-export const forgetOut = (id: string): Promise<unknown> => put(outKey(id), [], [])
+export const forgetOut = (id: string): Promise<boolean> => change((s) => put(s, outKey(id), {pictures: [], files: []}))
+/** From the bot's box to its message, in one change: they are in one of the two whatever happens. */
+export async function moveOut(botId: string, id: string, pictures: Picture[], files: WaitingFile[]): Promise<boolean> {
+  const gone = new Set([...pictures, ...files].map((x) => x.id))
+  const not = <T extends {id?: string}>(all: T[]) => all.filter((x) => !gone.has(x.id))
+  let any = false
+  const ok = await change(async (s) => {
+    put(s, outKey(id), {pictures, files})
+    const w = await read(s, botId)
+    const rest = {pictures: not(w.pictures), files: not(w.files)}
+    any = some(rest)
+    put(s, botId, rest)
+  })
+  if (ok) markWaiting(botId, any)
+  return ok
+}

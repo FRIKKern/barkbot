@@ -6,7 +6,8 @@
 // picture, by id, as one message, and the viewer closes. Mark up draws on the picture (MarkUp.tsx);
 // its Done puts the marked copy in the conversation's composer and closes the viewer.
 import {createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent} from 'react'
-import {ATTACH_FILES_EVENT, Composer, Icon} from './Composer'
+import {besideOthers} from '../chat/useConversation'
+import {ATTACH_FILES_EVENT, Composer, Icon, type ComposerStart} from './Composer'
 import {MarkUp} from './MarkUp'
 import {FAILURE, failedAfter, probe, retryUrl, sayAgain, type PictureFailure} from './pictureFailure'
 
@@ -34,7 +35,7 @@ const saveName = (name: string, kind?: string) => {
   return ext && !/\.(png|jpe?g|gif|webp)$/i.test(name) ? `${name}.${ext}` : name
 }
 
-export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: () => void; onSend?: (text: string, id: string, name: string, here?: () => boolean) => Promise<string | null>}) {
+export function Viewer({viewing, onClose, onSend, onLeft}: {viewing: Viewing; onClose: () => void; onSend?: (text: string, id: string, name: string, at: {id: string; here: () => boolean}) => Promise<string | null>; onLeft?: (left: ComposerStart | null, id: string, name: string) => void}) {
   const settings = useContext(ComposerSettings)
   const [at, setAt] = useState(viewing.at)
   const root = useRef<HTMLDivElement>(null)
@@ -209,8 +210,8 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
     open.current = true
     return () => void (open.current = false)
   }, [])
-  const send = onSend && (async (text: string, _pictures: unknown, _files: unknown, here: () => boolean) => {
-    const why = await onSend(text, viewing.ids[at], name, here)
+  const send = onSend && (async (text: string, _pictures: unknown, _files: unknown, message: {id: string; here: () => boolean}) => {
+    const why = await onSend(text, viewing.ids[at], name, message)
     if (why === null && open.current) shut()
     return why
   })
@@ -487,7 +488,7 @@ export function Viewer({viewing, onClose, onSend}: {viewing: Viewing; onClose: (
       {!viewing.waiting && (
         <div className="viewer-composer">
           <div className="viewer-compose" role="group" aria-label={`Message about “${name}”`}>
-            <Composer placeholder={`Message about ${name}`} onSend={send} disabled={!send} wordsOnly sendWithCmd={settings.sendWithCmd} spellCheck={settings.spellCheck} lang={settings.lang} />
+            <Composer placeholder={`Message about ${name}`} onSend={send} disabled={!send} wordsOnly about={viewing.ids[at]} beside={besideOthers} onDraft={(d) => onLeft?.(d, viewing.ids[at], name)} sendWithCmd={settings.sendWithCmd} spellCheck={settings.spellCheck} lang={settings.lang} />
           </div>
         </div>
       )}

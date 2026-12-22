@@ -9,8 +9,8 @@
 //     it runs once. If its own row stands in the conversation then, it went: the box is empty.
 //  4. A bot's first message, given back after a pick because its conversation never opened, and the page reloaded on Bea:
 //     its bot still has the words, the picture and the file; and after one more reload there.
-//  5. Back on Ada while the answer is out, the words stand in her box with that line; sent again from there, and the first one
-//     arriving late after all: it ran once, and the box is empty.
+//  5. Back on Ada while the answer is out, her box is empty and a line says a message is still on its way; the answer comes
+//     and the line is gone; a picture put in the box meanwhile stays.
 //  6. Two tabs on Ada with the same draft: sent from the first, it stands unsent in the second no more, nor after a reload
 //     there; failed, it is back in the first alone.
 // A pick counts once the other bot's own conversation stands on the page: its name shows at once, while the page that sent
@@ -20,17 +20,15 @@ const PIC = { name: 'dot.png', type: 'image/png', b64: 'iVBORw0KGgoAAAANSUhEUgAA
 const NOTE = { name: 'note.txt', type: 'text/plain', text: 'a note\n' };
 const BOTH = [PIC.name, NOTE.name];
 
-export async function keepWords({ check, precondition, ev, open, reload, base, until, wait, key, page, stub, rec, hostId, first, second, connect, chromeJson }) {
-  const NEW = { name: 'Cyd', id: 'c4d5e6f7-0819-4a2b-8c3d-4e5f60718293' };
-  const APPLES = 'apples are for Ada', BANANAS = 'bananas are for Bea';
-  const kept = { rows: [first, second].map((b) => [b.session, stub.rowsBy.get(b.session)]), ids: structuredClone(stub.prefs.get('barkbot.bots')), sessions: [...stub.sessions] };
+/** What this rule and keep-words-same.mjs do on the page. */
+export function hands({ ev, open, reload, base, until, wait, page, stub }) {
   const state = () => ev(() => ({
     bot: new URLSearchParams(location.search).get('bot'),
     header: document.querySelector('.convo-head [role=heading]')?.textContent.trim() ?? null,
     prompt: document.querySelector('.prompt')?.innerText.trim() ?? null,
     chips: [...document.querySelectorAll('.composer-attachments [role=listitem]')].map((x) => x.getAttribute('aria-label')),
     said: document.querySelector('.transcript')?.textContent ?? '',
-    line: document.querySelector('.composer-refused')?.textContent ?? null, over: document.querySelector('.chat-error')?.textContent ?? null,
+    line: document.querySelector('.composer-refused')?.textContent ?? null, over: document.querySelector('.chat-error')?.textContent ?? null, srcs: [...document.querySelectorAll('.composer-attachments img')].map((x) => x.src),
     drafts: [...document.querySelectorAll('.rail-main .rail-tile, .rail-list .rail-tile')].filter((t) => /Draft/.test(t.getAttribute('aria-label') + t.textContent)).map((t) => t.getAttribute('aria-label').split(', ')[0]),
   }));
   const settle = async (want, ms = 8000) => { await until(async () => want(await state()), ms, 'the page').catch(() => {}); return state(); };
@@ -47,9 +45,32 @@ export async function keepWords({ check, precondition, ev, open, reload, base, u
   const onItsWay = async (from) => { await until(() => stub.heldSends.length > from, 8000, 'the message on its way').catch(() => {}); return stub.heldSends.length > from; };
   // A reload while a message is on its way: the page asks first, and the answer is yes.
   let leaving = false;
-  await page.send('Page.enable').catch(() => {});
+  page.send('Page.enable').catch(() => {});
   page.on('Page.javascriptDialogOpening', () => { if (leaving) page.send('Page.handleJavaScriptDialog', { accept: true }).catch(() => {}); });
   const reloadNow = async (b) => { leaving = true; try { await reload(); } finally { leaving = false; } await settle((s) => s.header === b.name, 15000); await wait(800); };
+
+  const clear = async () => {
+    await ev(() => { for (let n = 0; n < 9; n++) document.querySelector('.composer-attachments button.attach-file-remove, .composer-attachments button.attach-pic-remove')?.click(); });
+    for (let n = 0; n < 8 && (await state()).chips.length; n++) { await ev(() => document.querySelector('.attach-file-remove, .attach-pic-remove')?.click()); await wait(60); }
+    await ev(() => { const p = document.querySelector('.prompt'); p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); });
+    await settle((s) => s.prompt === '' && !s.chips.length, 3000);
+  };
+  const forget = async () => {
+    leaving = true;
+    await page.send('Page.navigate', { url: 'about:blank' }).catch(() => {});
+    await open(`${base}/gate/oracle-turn-1040`).catch(() => {});
+    leaving = false;
+    await ev(() => { try { for (const k of Object.keys(localStorage)) if (/^barkbot\.(draft|draftid|waiting|out|sent|key|full)\./.test(k)) localStorage.removeItem(k); indexedDB.deleteDatabase('barkbot-waiting'); } catch { /* none kept */ } }).catch(() => {});
+  };
+  return { state, settle, go, own, pick, attach, write, same, letGo, onItsWay, reloadNow, clear, forget };
+}
+
+export async function keepWords(rule) {
+  const { check, precondition, ev, base, until, wait, key, page, stub, rec, hostId, first, second, connect, chromeJson } = rule;
+  const NEW = { name: 'Cyd', id: 'c4d5e6f7-0819-4a2b-8c3d-4e5f60718293' };
+  const APPLES = 'apples are for Ada', BANANAS = 'bananas are for Bea';
+  const kept = { rows: [first, second].map((b) => [b.session, stub.rowsBy.get(b.session)]), ids: structuredClone(stub.prefs.get('barkbot.bots')), sessions: [...stub.sessions] };
+  const { state, settle, go, own, pick, attach, write, same, letGo, onItsWay, reloadNow, clear, forget } = hands(rule);
 
   try {
     first.says = APPLES; second.says = BANANAS;
@@ -73,8 +94,7 @@ export async function keepWords({ check, precondition, ev, open, reload, base, u
     await reloadNow(first);
     const again = await settle((s) => s.prompt !== '' && s.chips.length === 2);
     check('… and after a reload there, untouched, they are still in the box, with the line', again.prompt === 'words that must not be lost' && same(again.chips, BOTH) && /sent/.test(again.line ?? ''), again);
-    await ev(() => { for (const b of document.querySelectorAll('.composer-attachments button')) b.click(); const p = document.querySelector('.prompt'); p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); });
-    await settle((s) => s.prompt === '' && !s.chips.length, 3000);
+    await clear();
 
     // … and two sent quickly after each other, both failing after the pick, the first one first.
     await go(first);
@@ -92,8 +112,7 @@ export async function keepWords({ check, precondition, ev, open, reload, base, u
     await settle((s) => s.drafts.includes(first.name));
     const back1c = await pick(first).then(() => settle((s) => /second/.test(s.prompt ?? '')));
     check(`two messages sent quickly after each other, both failing after ${second.name} is picked: both are in ${first.name}'s box, in the order they were sent, with a line`, own(second, there1c) && (back1c.prompt ?? '').split('\n').filter((x) => x.trim()).join('|') === 'the first of two|the second of two' && !!back1c.line && stub.sent.length === s1c, { there1c, back1c });
-    await ev(() => { const p = document.querySelector('.prompt'); p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); });
-    await settle((s) => s.prompt === '', 3000);
+    await clear();
 
     // … and no answer ever comes: the message was taken, and the line to it is lost.
     await go(first);
@@ -108,8 +127,7 @@ export async function keepWords({ check, precondition, ev, open, reload, base, u
     await settle((s) => s.drafts.includes(first.name));
     const back1b = await pick(first).then(() => settle((s) => s.prompt !== ''));
     check(`a message whose answer is lost after ${second.name} is picked: ${first.name}'s box has the words, with a line that they may have been sent`, away1b && own(second, there1b) && back1b.prompt === 'words with no answer' && /may have been sent/.test(back1b.line ?? '') && stub.sent.length === s1b + 1, { away1b, there1b, back1b });
-    await ev(() => { const p = document.querySelector('.prompt'); p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); });
-    await settle((s) => s.prompt === '', 3000);
+    await clear();
 
     // 2. It goes after the pick.
     await go(first);
@@ -159,42 +177,22 @@ export async function keepWords({ check, precondition, ev, open, reload, base, u
     stub.heldSends.splice(0).forEach((drop) => drop());
     check('a reload with the answer still out, of a message that did go: it stands in the conversation, and the box is empty, with no line', away3b && went.said.includes('this one did go') && went.prompt === '' && !went.line && stub.sent.length === s3b + 1, went);
 
-    // 5. Handed back while the answer is out, sent again, and the first arrives late.
-    const s5 = stub.sent.length, h5 = stub.heldSends.length, r5 = stub.keyed.length;
+    // 5. Back on the first bot while the answer is out.
+    const s5 = stub.sent.length, h5 = stub.heldSends.length;
     stub.holdTake = true;
     await write('late but there');
     await key('Enter');
     const away5 = await onItsWay(h5);
     const there5 = await pick(second);
-    const handed = await pick(first).then(() => settle((s) => s.prompt !== ''));
-    await ev(() => document.querySelector('.prompt')?.focus());
-    await key('Enter');
-    await until(() => stub.keyed.length > r5 + 1, 5000, 'the second try').catch(() => {});
-    const tried = stub.keyed.slice(r5);
-    stub.holdTake = false;
-    stub.heldSends.splice(0).forEach((take) => take());
-    await wait(3000);
-    const late = await state();
-    check('words handed back while the answer is out, sent again, and the first arrives late after all: it ran once, both tries under one key, and the box is empty with no line', away5 && own(second, there5) && handed.prompt === 'late but there' && /may have been sent/.test(handed.line ?? '') && tried.length > 1 && new Set(tried.map((k) => k.key)).size === 1 && stub.sent.length === s5 + 1 && late.prompt === '' && !late.line, { handed, late, tried, sent: stub.sent.slice(s5) });
-
-    // … and when a picture was put beside the words meanwhile, that is not wiped with them, nor from what the browser keeps.
-    const s5b = stub.sent.length, h5b = stub.heldSends.length;
-    stub.holdTake = true;
-    await write('late with company');
-    await key('Enter');
-    await onItsWay(h5b);
-    await pick(second);
-    await pick(first).then(() => settle((s) => s.prompt !== ''));
+    const out5 = await pick(first).then(() => settle((s) => /on its way/.test(s.over ?? '')));
     await attach(PIC, 1);
     stub.holdTake = false;
     stub.heldSends.splice(0).forEach((take) => take());
-    await wait(1500);
-    const beside = await state();
+    const late = await settle((s) => !s.over);
     await reloadNow(first);
-    const besideAfter = await settle((s) => s.chips.length === 1);
-    check('a message handed back that then arrives after all, with a picture put beside it meanwhile: the picture is still in the box, also after a reload', stub.sent.length === s5b + 1 && same(beside.chips, [PIC.name]) && same(besideAfter.chips, [PIC.name]), { beside, besideAfter });
-    await ev(() => { for (const b of document.querySelectorAll('.composer-attachments button')) b.click(); const p = document.querySelector('.prompt'); p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); });
-    await settle((s) => s.prompt === '' && !s.chips.length, 3000);
+    const lateAfter = await settle((s) => s.chips.length === 1);
+    check('back at the bot while the answer is out: a line says a message is still on its way; it goes, once, and the line is gone; the picture put in the box meanwhile is still there, also after a reload', away5 && own(second, there5) && out5.prompt === '' && /still on its way/.test(out5.over ?? '') && stub.sent.length === s5 + 1 && late.prompt === '' && !late.over && !late.line && same(late.chips, [PIC.name]) && same(lateAfter.chips, [PIC.name]), { out5, late, lateAfter });
+    await clear();
 
     // 6. Two tabs on the same bot, with the same draft.
     await write('one draft, two tabs');
@@ -225,8 +223,7 @@ export async function keepWords({ check, precondition, ev, open, reload, base, u
       await browser.send('Target.closeTarget', { targetId }).catch(() => {});
       two.close(); browser.close();
     }
-    await ev(() => { const p = document.querySelector('.prompt'); p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); });
-    await settle((s) => s.prompt === '', 3000);
+    await clear();
 
     // 4. A first message whose conversation never opens, given back after the pick, then a reload on the other bot.
     stub.prefs.set(`barkbot.bot.${NEW.id}`, rec(NEW.name, hostId, null));
@@ -248,11 +245,7 @@ export async function keepWords({ check, precondition, ev, open, reload, base, u
   } finally {
     // Nothing left for the rules after this one: no held or slow answer, no kept words, no bot or conversation of its own.
     stub.holdSend = false; stub.holdDrop = false; stub.holdTake = false; stub.heldSends.splice(0).forEach((answer) => answer()); stub.slow.clear(); stub.slowNew = false;
-    leaving = true;
-    await page.send('Page.navigate', { url: 'about:blank' }).catch(() => {});
-    await open(`${base}/gate/oracle-turn-1040`).catch(() => {});
-    leaving = false;
-    await ev(() => { try { for (const k of Object.keys(localStorage)) if (/^barkbot\.(draft|waiting|out|key)\./.test(k)) localStorage.removeItem(k); indexedDB.deleteDatabase('barkbot-waiting'); } catch { /* none kept */ } }).catch(() => {});
+    await forget();
     stub.prefs.delete(`barkbot.bot.${NEW.id}`); if (kept.ids) stub.prefs.set('barkbot.bots', kept.ids); stub.sessions = kept.sessions;
     for (const [id, rows] of kept.rows) if (rows) stub.rowsBy.set(id, rows); else stub.rowsBy.delete(id);
   }

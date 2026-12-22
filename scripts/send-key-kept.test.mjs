@@ -1,4 +1,5 @@
 // A message whose fate is not known keeps its Idempotency-Key until it is answered for sure (useConversation.ts send).
+// The page gives the message with each try (chat/outbox.ts keeps it), so what is one message is never guessed from its words.
 // A try that stops before the message goes says nothing of the earlier one, so the key stays, and the words go once.
 // Node only: the real hook runs with stand-in React.
 import assert from 'node:assert/strict';
@@ -23,31 +24,69 @@ registerHooks({
   },
 });
 const {useConversation, NO_ANSWER_SAFE} = await import('../app/src/chat/useConversation.ts');
+const WHY = 'This message was not sent: Barkpark did not confirm that Claude Opus answers here (Bad Gateway). Send it again.';
 
-test('a try stopped before the message went keeps the key of an earlier, unsure one', async () => {
-  const keys = [];
-  let answer;
-  const transport = {events: () => '/events', send: async (_id, _words, _refs, key) => { keys.push(key); return answer(key); }};
-  const {send} = useConversation('session', transport, null);
-  const why = 'This message was not sent: Barkpark did not confirm that Claude Opus answers here (Bad Gateway). Send it again.';
+/** A conversation whose answers the test gives, and the requests it saw. */
+function setup() {
+  const seen = [];
+  const s = {seen, uploads: 0, answer: null};
+  s.send = useConversation('session', {
+    events: () => '/events',
+    upload: async () => ({id: `file-${++s.uploads}`, media_type: 'text/plain', byte_size: 3}),
+    send: async (_id, words, refs, key) => { seen.push({key, body: JSON.stringify([words, refs])}); return s.answer(key); },
+  }, null).send;
+  return s;
+}
+const lost = (key) => ({unsure: 'no answer', again: 'safe', key}), yes = (key) => ({accepted: true, key});
+const message = () => { const id = crypto.randomUUID(); return {id, key: id}; };
+const NOTE = [{data: 'bm90ZQ==', name: 'note.txt', file: true}];
 
-  answer = (key) => ({unsure: 'no answer', again: 'safe', key});
-  assert.equal(await send('keep these words'), NO_ANSWER_SAFE);
-  answer = () => ({failed: why, kept: true});
-  const told = [];
-  assert.equal(typeof await send('keep these words', [], (w) => told.push(w)), 'string', 'the words go back to the box');
-  assert.deepEqual(told, [why], 'and the person is told why');
-  answer = (key) => ({accepted: true, key, replay: true});
-  assert.equal(await send('keep these words'), null);
-  assert.equal(new Set(keys).size, 1, 'one message, one key');
+test('a try stopped before the message went keeps the key of an earlier, unsure one, and still says it may have gone', async () => {
+  const s = setup(), m = message(), told = [];
+  s.answer = lost;
+  assert.equal(await s.send('keep these words', [], undefined, m), NO_ANSWER_SAFE);
+  s.answer = () => ({failed: WHY, kept: true});
+  assert.equal(await s.send('keep these words', [], (w) => void told.push(w), m), NO_ANSWER_SAFE);
+  assert.deepEqual(told, [WHY], 'and the person is told why');
+  s.answer = (key) => ({...yes(key), replay: true});
+  assert.equal(await s.send('keep these words', [], undefined, m), null);
+  assert.equal(new Set(s.seen.map((x) => x.key)).size, 1, 'one message, one key');
+});
 
-  // Answered for sure, the key is spent: the same words again are a new message. So does a plain refusal end it.
-  answer = (key) => ({unsure: 'no answer', again: 'safe', key});
-  await send('keep these words');
-  answer = () => ({failed: 'rejected'});
-  await send('keep these words');
-  answer = (key) => ({accepted: true, key});
-  await send('keep these words');
-  assert.equal(new Set(keys).size, 3);
-  assert.equal(keys[3], keys[4]);
+test('the same message with a file goes again as it went: the same key and the same stored file, also from what a page kept of it', async () => {
+  const s = setup(), m = message();
+  let kept;
+  s.answer = lost;
+  await s.send('did this go', NOTE, undefined, m, () => (kept = JSON.stringify(m)));
+  s.answer = yes;
+  await s.send('did this go', NOTE, undefined, JSON.parse(kept));
+  assert.deepEqual(s.seen[0], s.seen[1]);
+  assert.equal(s.uploads, 1);
+});
+
+test('two messages with the same words and files have a key each, whatever became of the first', async () => {
+  const s = setup();
+  s.answer = lost;
+  await s.send('ok', NOTE, undefined, message());
+  await s.send('ok', NOTE, undefined, message());
+  await s.send('ok', NOTE);
+  assert.equal(new Set(s.seen.map((x) => x.key)).size, 3);
+});
+
+test('refused for sure, the next try has the next key, the same in every tab; what it knew of its try is gone', async () => {
+  const s = setup(), m = message(), other = {...m};
+  s.answer = () => ({failed: 'rejected'});
+  await s.send('again', [], () => {}, m);
+  await s.send('again', [], () => {}, other);
+  assert.notEqual(m.key, m.id);
+  assert.match(m.key, /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+  assert.equal(m.key, other.key);
+  assert.equal(m.went, undefined);
+});
+
+test('it is kept as one that may have gone before it goes', async () => {
+  const s = setup(), m = message(), order = [];
+  s.answer = (key) => (order.push('goes'), yes(key));
+  await s.send('hello', [], undefined, m, () => order.push(m.went ? 'kept' : 'kept without'));
+  assert.deepEqual(order, ['kept', 'goes']);
 });
