@@ -298,12 +298,12 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
                 return (
                   // There from the start with nothing in it while the rows are on their way, so a screen reader hears its
                   // words once, as they come. Not a search's or a filter's: those are typed, and would be said each time.
-                  <div className="library-empty" role={listed.length === 0 && !query ? 'status' : undefined}>
-                    {!waits && <div>
+                  <div role={listed.length === 0 && !query ? 'status' : undefined} className="library-empty">
+                    <div>
                       {/* No item, or none the query fits (Grok: No matches for "<query>" in curly
                           quotes; its look is not captured, so it takes the empty line's). */}
-                      <p>{query ? `No matches for \u201c${query}\u201d` : listed.length > 0 ? `No ${kind} yet` : 'Pages, files, and apps this Bot makes show up here'}</p>
-                    </div>}
+                      {!waits && <p>{query ? `No matches for \u201c${query}\u201d` : listed.length > 0 ? `No ${kind} yet` : 'Pages, files, and apps this Bot makes show up here'}</p>}
+                    </div>
                   </div>
                 )
               return (
