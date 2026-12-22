@@ -11,7 +11,7 @@ import {numberSame} from './fileNumbers'
 import {blocks, type List} from './blocks'
 import {OwnText, web} from './OwnText'
 import {CodeBlock} from './CodeBlock'
-import {MessageActions} from './MessageActions'
+import {MessageActions, MessageMenu} from './MessageActions'
 import {QuoteSelection} from './QuoteSelection'
 import {keep, keptAt, keyOf, rowOf, topOf, type Kept} from '../chat/scroll-kept'
 import {firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../chat/seen'
@@ -270,11 +270,16 @@ const hasAttachments = (b?: Bubble) => !!b && ((b.images?.length ?? 0) > 0 || (b
 const NEAR = 100
 type RowProps = {b: Bubble; prev?: Bubble; next?: Bubble; before?: Bubble; fresh: boolean; live: boolean; bot: string; picture?: (id: string) => string | null; day: string; far: boolean}
 const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture, far}: RowProps) {
+  // On the live page every message has its actions (MessageActions.tsx), shown on hover or keyboard focus;
+  // tabIndex -1 lets a tap on a touch screen focus the row to show them.
+  const actions = live ? <MessageActions of={b.key} role={b.role} bot={bot} /> : null
+  const reach = live ? {tabIndex: -1} : undefined
   if (b.answered)
     return (
       // An answered question: a card in a row of its own, no bubble (oracle-choice-answered, article 134).
-      <div role="article" className="turn turn-card" data-key={b.key}>
+      <div role="article" {...reach} className={`turn turn-card${live ? ' turn-assistant has-actions' : ''}`} data-key={b.key}>
         <AnsweredCard {...b.answered} />
+        {actions}
       </div>
     )
   const later = laterRow(before, b)
@@ -296,29 +301,28 @@ const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture,
       )}
       {/* What the message carries, in a row of its own above its bubble (oracle-file-sent 131, -pictures-sent 128). */}
       {attached && (
-        <div role="article" className={`turn turn-${b.role} turn-attached${change}${far ? ' far' : ''}`} data-role={b.role} data-key={b.key}>
+        <div role="article" {...reach} className={`turn turn-${b.role} turn-attached${change}${live ? ' has-actions' : ''}${far ? ' far' : ''}`} data-role={b.role} data-key={b.key}>
           {b.files && b.files.length > 0 && (
             <div className="file-stack">
               {/* The card reads the numbered name; the download keeps the name as sent, so note.txt (2) still saves as note.txt. */}
               {numberSame(b.files).map((f, j) => (
                 <FileCard key={j} name={f.name} size={f.size} href={f.id && picture ? opened(picture(f.id), b.files![j].name) : null} />
               ))}
+              {!b.images?.length && actions}
             </div>
           )}
-          {b.images && b.images.length > 0 && <PictureTiles ids={b.images} names={b.imageNames} kinds={b.imageKinds} picture={picture} />}
+          {b.images && b.images.length > 0 && <PictureTiles ids={b.images} names={b.imageNames} kinds={b.imageKinds} picture={picture} actions={actions} own={live ? (n) => <MessageActions of={b.key} role={b.role} bot={bot} picture={n} /> : undefined} />}
         </div>
       )}
       {(b.text || !attached) && (
-        // On the live page a written message has Copy (a reply also Quote), shown on hover or focus;
-        // tabIndex -1 lets a tap on a touch screen focus the row to show them (MessageActions.tsx).
-        <div role="article" data-key={attached ? undefined : b.key} tabIndex={live && b.text.trim() ? -1 : undefined} className={`turn turn-${b.role}${attached ? '' : change}${joins(prev, b) && !attached ? ' group-prev' : ''}${joins(next, b) && !hasAttachments(next) ? ' group-next' : ''}${live && b.text.trim() ? ' has-actions' : ''}${far ? ' far' : ''}`}>
+        <div role="article" data-key={attached ? undefined : b.key} {...(b.text.trim() ? reach : undefined)} className={`turn turn-${b.role}${attached ? '' : change}${joins(prev, b) && !attached ? ' group-prev' : ''}${joins(next, b) && !hasAttachments(next) ? ' group-next' : ''}${live && b.text.trim() ? ' has-actions' : ''}${far ? ' far' : ''}`}>
           <div role="article" className={`bubble bubble-${b.role}`} data-role={b.role} data-sending={b.sending ? '' : undefined}>
             <span className="sr-only">{b.role === 'user' ? 'You' : bot}</span>
             <div className="bubble-text">
               {b.role === 'assistant' ? <Reply text={b.text} heights={b.heights} /> : <OwnText text={b.text} style={heightStyle(b.heights?.[0])} />}
             </div>
           </div>
-          {live && b.text.trim() && <MessageActions text={b.text} reply={b.role === 'assistant'} />}
+          {b.text.trim() && actions}
         </div>
       )}
     </>
@@ -742,6 +746,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, error, adviso
     {/* Words selected in one reply: a Quote button just above them (live page only, as Jump to latest).
         Drawn before the dock, so the dock still sits right before the composer (composer.css). */}
     {live && <QuoteSelection within={box} />}
+    {live && <MessageMenu within={box} bubbles={byKey} />}
     {/* A dock of no height between the transcript and the composer: the button floats above the composer. */}
     {live && !atEnd && (
       <div className="jump-dock">
