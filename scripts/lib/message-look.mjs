@@ -64,12 +64,13 @@ export async function messageLook({ check, precondition, ev, open, base, until, 
       await ev((t) => (t === 'light' ? document.documentElement.setAttribute('data-theme', t) : document.documentElement.removeAttribute('data-theme')), theme);
       await ev(() => document.querySelector('.transcript').focus({ preventScroll: true }));
       await alt('End', 35); await alt('ArrowUp', 38);
-      // From 5 over the picture to 1 in it: page, page, ring, ring, page, picture.
+      // From 5 over the picture to 1 in it: page, page, ring, ring, the one between, picture. The one between may hold half a
+      // pixel of the picture's own edge (cards.css .tile), so it is to be as it is without the focus, not as the page.
       const at = await tile(), column = async () => (at ? (await pixels(at.x, Math.round(at.top) - 5, 1, 7)).map((r) => r[0]) : null);
       const lit = await column();
       await ev(() => document.activeElement?.blur()); await wait(200);
       const bare = await column();
-      check(`${theme}: the ring round a sent picture is 2 wide, outside it with 1 of the page between, 3:1 or more on both sides (control: none without the focus)`, !!at?.on && at.wide > 20 && !!lit && near(lit[2], lit[3], 3) && ratio(lit[2], lit[1]) >= 3 && ratio(lit[3], lit[4]) >= 3 && near(lit[1], lit[4], 2) && [1, 2, 3, 4].every((i) => near(bare[i], lit[1], 2)) && near(lit[6], bare[6], 2), { at, lit, bare });
+      check(`${theme}: the ring round a sent picture is 2 wide, outside it with 1 of the page between, 3:1 or more on both sides (control: none without the focus)`, !!at?.on && at.wide > 20 && !!lit && near(lit[2], lit[3], 3) && ratio(lit[2], lit[1]) >= 3 && ratio(lit[3], lit[4]) >= 3 && near(lit[4], bare[4], 2) && [1, 2, 3].every((i) => near(bare[i], lit[1], 2)) && near(lit[6], bare[6], 2), { at, lit, bare });
     }
   } finally {
     await ev(() => { document.documentElement.removeAttribute('data-theme'); document.activeElement?.blur?.(); });
