@@ -140,6 +140,8 @@ a.library-item { text-decoration: none; }
 /* Hover (oracle-hover-*): rows, the computer card, pickers and the unselected tab wash 4%, the name 8%.
    An open picker keeps the 4% wash (oracle-{voice,language}-picker: only the open one). */
 .row:hover, .computer:hover, .pick-value:hover, .pick-value[aria-expanded='true'], .tab:not([aria-selected='true']):hover { background: var(--wash-04); }
+/* The Voice value reads 43 on 1.11.1, 40 with 1.3.0's 4% alone (Gate A holds that wash): a 1.7% layer over it. */
+.pick-value[aria-haspopup='dialog']:hover { background-image: linear-gradient(rgb(245 245 245 / 0.017), rgb(245 245 245 / 0.017)); }
 .who-name:hover { background: var(--wash-08); }
 /* Suggested's Hide shows while the pointer is anywhere over the window (N3; button 979.5,236,38.5,24). */
 .section-title { position: relative; }
