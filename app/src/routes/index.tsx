@@ -10,7 +10,7 @@ import {computerOnline, createBot, loadChat, renameBot, startChat, type Chat} fr
 import {refusalReason} from '../chat/composer-refusal'
 import {CreateRetry} from '../chat/create-unsure'
 import {saveLook} from '../chat/looks'
-import {lineWords} from '../chat/describe-again'
+import {holds, lineWords} from '../chat/describe-again'
 import {shownLine, useDescribe} from '../chat/useDescribe'
 import {lastMessage, plainLine} from '../chat/previews'
 import {askToNotify, notifyAsk, notifyReply, notifyWaiting} from '../chat/notify'
@@ -158,7 +158,7 @@ function LoadedPage({data}: {data: PageData}) {
   // before Barkpark's list is read again (a pick may show its cached read first).
   const [renamed, setRenamed] = useState<Record<string, string>>({})
   // The one-line descriptions given on this page and why one is not saved, by bot id (chat/useDescribe.ts).
-  const described = useDescribe()
+  const described = useDescribe(chat.bots.map((b) => b.id), readAt)
   const bots = chat.bots.map((b) => ({...b, name: renamed[b.id] ?? b.name, description: shownLine(described.lines[b.id], b.description, readAt)}))
   const sessions = {...chat.sessions, ...opened}
   const of = (id: string) => fleet(sessions[id] ?? null)
@@ -622,7 +622,7 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
     return note && (
       <>
         {lineWords(note)}
-        {note.tries > 0 && <button type="button" className="chat-retry line-again" data-bot={id} aria-disabled={note.trying || undefined} onClick={() => described.again(id)}>Try again</button>}
+        {note.tries > 0 && holds(note) && <button type="button" className="chat-retry line-again" data-bot={id} aria-disabled={note.trying || undefined} onClick={() => described.again(id)}>Try again</button>}
       </>
     )
   }
