@@ -7,7 +7,7 @@ import { path, readState } from './lib/data.mjs';
 import { controls, namedCases } from './lib/controls.mjs';
 import { boxCases, inZone } from './lib/box-cases.mjs';
 import { DIFFERENCES, SEEN } from './lib/grok-1.11.1.mjs';
-import { builtCases, builtControls, casesOf, judged, listProblems, looksLike, onto, waitingProblems } from './lib/versions.mjs';
+import { builtCases, builtControls, casesOf, fitProblems, judged, listProblems, looksLike, onto } from './lib/versions.mjs';
 
 const states = readdirSync(path('fixtures', 'states')).filter((f) => f.endsWith('.json')).map((f) => judged(readState(f)));
 const get = (id) => states.find((s) => s.id === `oracle-${id}`);
@@ -55,7 +55,7 @@ test('an entry that is wrong, incomplete or not needed is refused', () => {
 test('with nothing built, every state is judged exactly as before', () => {
   for (const s of states) {
     assert.equal(onto(s, done(none)), s);
-    assert.deepEqual(waitingProblems(s, s, score(s, s, none), none), []);
+    assert.deepEqual(fitProblems(s, s, score(s, s, none), none), []);
   }
 });
 
@@ -75,10 +75,10 @@ test('each difference can be built on its own', () => {
     for (const s of states) {
       const ours = app1111(s, list);
       assert.deepEqual(reds(run(s, ours, list)), [], `${d.id} in ${s.id}`);
-      assert.deepEqual(waitingProblems(s, ours, score(s, ours, list), list), [], `${d.id} in ${s.id}`);
+      assert.deepEqual(fitProblems(s, ours, score(s, ours, list), list), [], `${d.id} in ${s.id}`);
     }
     // Built in the app and still listed as not built: some state says so.
-    assert.ok(states.some((s) => { const ours = app1111(s, list); return waitingProblems(s, ours, score(s, ours, none), none).some((x) => x.startsWith(`${d.id}: `) && x.includes('set built: true')); }), `${d.id}: a built one is not noticed`);
+    assert.ok(states.some((s) => { const ours = app1111(s, list); return fitProblems(s, ours, score(s, ours, none), none).some((x) => x.startsWith(`${d.id}: `) && x.includes('set built: true')); }), `${d.id}: a built one is not noticed`);
   }
 });
 
@@ -88,7 +88,14 @@ test('the gear: its own place passes, another is refused, built or not', () => {
   assert.deepEqual(reds(run(s, at(732, 12), list)), []);
   assert.deepEqual(reds(run(s, at(740, 12), list)), ['1.11.1:Gear']);
   assert.deepEqual(reds(run(s, at(940, 12), list)), ['1.11.1:Gear']);
-  assert.match(waitingProblems(s, at(740, 12), score(s, at(740, 12), none), none).join(), /neither 1\.3\.0's nor 1\.11\.1's/);
+  assert.match(fitProblems(s, at(740, 12), score(s, at(740, 12), none), none).join(), /neither 1\.3\.0's nor 1\.11\.1's/);
+  // Marked built and wrong: refused outright, though no recorded pass count went down.
+  assert.deepEqual(fitProblems(s, at(732, 12), score(s, at(732, 12), list), list), []);
+  assert.match(fitProblems(s, at(740, 12), score(s, at(740, 12), list), list).join(), /marked built and is not as in 1\.11\.1: 1\.11\.1:Gear/);
+  // Drawn as a disc with a clear button over it, as our Search is: the disc is no extra box, in the right place only.
+  const disc = (x) => { const o = at(x, 12), b = o.elements.at(-1); o.elements.push({ ...b, i: b.i + 1, tag: 'div', label: undefined }); b.style = {}; return o; };
+  assert.deepEqual(reds(run(s, disc(732), list)), []);
+  assert.deepEqual(reds(run(s, disc(740), list)).length, 2);
   // The inventory has it too, by place, and says when ours lacks it.
   assert.deepEqual(builtControls(s, at(732, 12), list), [{ name: 'Gear', item: 'F3', ours: true }]);
   assert.deepEqual(builtControls(s, s, list).map((c) => c.ours), [false]);

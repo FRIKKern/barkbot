@@ -225,7 +225,8 @@ export function boxCases(theirs, ours, tol = 1) {
     }
     return [d[0], d[1], d[0] + d[2], d[1] + d[3]].some((x) => Math.abs(x) > tol) ? { key, pass: false, why: `box off by ${d.join(',')}` } : { key, pass: true };
   });
+  // A box at the place of something 1.11.1 has and the list judges by a probe (`known`, the gear) is no extra either.
   // Where 1.11.1's look is not recorded (decision 0014's list, `zone`), a box of ours is no extra: Gate A counts and names it.
-  for (const [b, o] of mine.entries()) if (!used.has(b) && !unrecorded(theirs, o)) cases.push({ key: `box:extra › ${o.e.role || o.e.tag}@${o.e.box.map(Math.round).join(',')}`, pass: false, why: 'extra: the oracle draws no box here' });
+  for (const [b, o] of mine.entries()) if (!used.has(b) && !unrecorded(theirs, o) && !(theirs.known || []).some((k) => k.every((v, i) => Math.abs(v - o.e.box[i]) <= tol))) cases.push({ key: `box:extra › ${o.e.role || o.e.tag}@${o.e.box.map(Math.round).join(',')}`, pass: false, why: 'extra: the oracle draws no box here' });
   return cases;
 }

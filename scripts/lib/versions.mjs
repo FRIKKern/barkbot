@@ -42,7 +42,8 @@ const inDiff = (d, part) => (d[part] || []).map((x) => (part === 'edits' ? { key
 const ancestors = (els, e) => { const out = []; let p = e.parent; while (p !== undefined) { out.push(els[p]); p = els[p].parent; } return out; };
 const near = (a, b, tol = 1) => a.every((v, i) => Math.abs(v - b[i]) <= tol + 1e-6);
 // Everything Gate A names in a state, whether or not it scores it there: case key -> element.
-const caseMap = (state) => new Map([...namedElements(state), ...boxElements(state, { oracle: true }).filter((b) => !b.unknown)].map(({ key, e }) => [key, e]));
+const maps = new WeakMap(); // a captured state or a view of one is not changed once made
+const caseMap = (state) => { if (!maps.has(state)) maps.set(state, new Map([...namedElements(state), ...boxElements(state, { oracle: true }).filter((b) => !b.unknown)].map(({ key, e }) => [key, e]))); return maps.get(state); };
 const popup = (els, of) => { const tops = new Set(els.filter((e) => near(e.box, of)).map((e) => e.i)); return els.filter((e) => tops.has(e.i) || ancestors(els, e).some((a) => tops.has(a.i))); };
 
 /** The cases a difference changes in one state, by the capture's own case keys. */
@@ -57,7 +58,10 @@ export function casesOf(d, state) {
 export function onto(state, diffs) {
   const id = short(state), map = caseMap(state);
   const mine = diffs.filter((d) => ['edits', 'gone', 'inside', 'unplaced'].some((p) => inDiff(d, p).some((x) => x.states.includes(id))));
-  if (!mine.length) return state;
+  // What a probe looks for is 1.11.1's too, so ours at that very place is no extra box (box-cases.mjs `known`).
+  const aside = state.elements.find((e) => e.tag === 'aside' && e.label === 'Conversation details' && !e.notJudged);
+  const known = diffs.flatMap((d) => probesIn(d, state)).filter((p) => p.now).map((p) => p.now.box.map((v, i) => (i ? v : v + shift(p, aside))));
+  if (!mine.length) return known.length ? { ...state, known } : state;
   const els = state.elements.map((e) => ({ ...e }));
   const gone = [];
   let zone;
@@ -87,7 +91,7 @@ export function onto(state, diffs) {
       for (const x of state.elements) if (x === e || ancestors(state.elements, x).includes(e)) els[x.i].box = [x.box[0], x.box[1], 0, 0];
     }
   }
-  const out = { ...state, elements: els, ...(zone && { zone }) };
+  const out = { ...state, elements: els, ...(zone && { zone }), ...(known.length && { known }) };
   // What a hover state scores, by its new name where the name changed. A gone case is scored as gone, below.
   if (state.changed) {
     const keyOf = new Map([...caseMap(out)].map(([key, e]) => [e.i, key]));
@@ -110,10 +114,12 @@ const KIND = {
   icon: (s) => s.elements.filter((e) => e.tag === 'svg' || (e.tag === 'i' && !e.text)),
   fill: (s) => s.elements.filter((e) => e.box[2] <= 20 && e.style?.['background-color'] && (rgba(e.style['background-color'])[3] ?? 1) > 0),
 };
+// How far a probe's place is from the 1040 window's, by the edge it hangs on; null with no panel to hang on.
+const shift = (p, aside) => (p.side === 'left' ? 0 : !aside ? null : p.side === 'panel' ? aside.box[0] - 720 : aside.box[0] + aside.box[2] - 1040);
 /** null when `want` is what the state draws at the probe's place, else why not. */
 export function probe(p, want, state, tol = 1) {
   const aside = state.elements.find((e) => e.tag === 'aside' && e.label === 'Conversation details' && !e.notJudged);
-  const dx = p.side === 'left' ? 0 : !aside ? null : p.side === 'panel' ? aside.box[0] - 720 : aside.box[0] + aside.box[2] - 1040;
+  const dx = shift(p, aside);
   if (dx === null) return 'no panel';
   const [ax, ay, aw, ah] = p.area;
   const there = KIND[p.kind](state).filter(({ box: [x, y, w, h] }) => w > 0 && h > 0 && x + w / 2 >= ax + dx && x + w / 2 <= ax + dx + aw && y + h / 2 >= ay && y + h / 2 <= ay + ah);
@@ -146,12 +152,20 @@ export function builtCases(view, ours, list = DIFFERENCES) {
 /** The inventory's extra controls: a built probe that is a control, owned by the difference's item. */
 export const builtControls = (state, ours, list = DIFFERENCES) => built(list).flatMap((d) => probesIn(d, state).filter((p) => p.kind === 'control' && p.now).map((p) => ({ name: p.name, item: d.item, ours: !!ours && !probe(p, p.now, ours) })));
 
-/** What is wrong with the not-built list for one measured state. `score(view)` gives Gate A's cases for a view.
+/** What does not fit between the list and one measured state of ours. `score(view)` gives Gate A's cases for a view.
  *  1. The app already shows 1.11.1's look: the entry is not needed as «not built» any more.
- *  2. A probed place shows neither look: a gear in the wrong place. */
-export function waitingProblems(state, ours, score, list = DIFFERENCES) {
+ *  2. A probed place shows neither look: a gear in the wrong place.
+ *  And for what is built: every case it changes must pass. The gate's pass count alone would let a wrong one
+ *  through, since a new case that fails lowers nothing. */
+export function fitProblems(state, ours, score, list = DIFFERENCES) {
   const out = [], done = built(list);
-  const failing = new Set(score(onto(state, done)).filter((c) => !c.pass).map((c) => c.key));
+  const now = onto(state, done), reds = score(now).filter((c) => !c.pass), failing = new Set(reds.map((c) => c.key));
+  // A difference's cases by the keys they have in a view (a changed text changes the key).
+  const keysIn = (d, view) => { const at = casesOf(d, state).map((k) => caseMap(state).get(k)?.i); return new Set([...caseMap(view)].filter(([, e]) => at.includes(e.i)).map(([k]) => k)); };
+  for (const d of done) {
+    const keys = keysIn(d, now), extra = new Set([...probesIn(d, state).map((p) => `1.11.1:${p.name}`), ...inDiff(d, 'gone').map((x) => `gone:${x.key}`)]);
+    for (const c of reds) if (keys.has(c.key) || extra.has(c.key)) out.push(`${d.id}: ${state.id} is marked built and is not as in 1.11.1: ${c.key}: ${c.why}`);
+  }
   for (const d of waiting(list)) {
     for (const p of probesIn(d, state)) {
       const old = probe(p, p.was, ours);
@@ -162,9 +176,7 @@ export function waitingProblems(state, ours, score, list = DIFFERENCES) {
     if (!casesOf(d, state).some((k) => failing.has(k))) continue;
     const view = onto(state, [...done, d]);
     const bad = new Set(score(view).filter((c) => !c.pass).map((c) => c.key));
-    const moved = casesOf(d, state).map((k) => caseMap(state).get(k)?.i).filter((i) => i !== undefined);
-    const keys = [...caseMap(view)].filter(([, e]) => moved.includes(e.i)).map(([k]) => k);
-    if (!keys.some((k) => bad.has(k)) && !(view.gone || []).some((g) => bad.has(`gone:${g.key}`))) out.push(`${d.id}: ${state.id} already looks as in 1.11.1: set built: true in scripts/lib/grok-1.11.1.mjs`);
+    if (![...keysIn(d, view)].some((k) => bad.has(k)) && !(view.gone || []).some((g) => bad.has(`gone:${g.key}`))) out.push(`${d.id}: ${state.id} already looks as in 1.11.1: set built: true in scripts/lib/grok-1.11.1.mjs`);
   }
   return out;
 }
