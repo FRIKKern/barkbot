@@ -404,6 +404,7 @@ import { streamReconnecting } from './lib/stream-reconnecting.mjs';
 import { reconnectMidReply } from './lib/reconnect-mid-reply.mjs';
 import { dropMidAnswer } from './lib/drop-mid-answer.mjs';
 import { sendOrder } from './lib/send-order.mjs';
+import { shownAtOnce } from './lib/shown-at-once.mjs';
 import { askGoneAfterDrop } from './lib/ask-gone-after-drop.mjs';
 import { streamNotEvents } from './lib/stream-not-events.mjs';
 import { streamRetry } from './lib/stream-retry.mjs';
@@ -2938,6 +2939,10 @@ else {
   // The bot finishes while the stream is down: the working line stays until its answer is there (lib/drop-mid-answer.mjs).
   console.log('Behaviour · a drop in which the bot finishes: the line stays, then the answer (the live page, against the stand-in Barkpark)');
   if (want('drop-mid-answer')) await retry(() => dropMidAnswer({ check, precondition, ev, open, base, say, flip, until, wait, stub }));
+
+  // Your message stands there from Enter, or in the box, on every frame (lib/shown-at-once.mjs).
+  console.log('Behaviour · your message shows at once, and a slow send its sign (the live page, against the stand-in Barkpark)');
+  if (want('shown-at-once')) await retry(() => shownAtOnce({ check, precondition, ev, open, base, page, key, click, until, wait, stub }));
 
   // Your message stays above the reply when the send's 202 comes after the reply (lib/send-order.mjs).
   console.log("Behaviour · your message sits above the bot's reply whenever the send is answered (the live page, against the stand-in Barkpark)");

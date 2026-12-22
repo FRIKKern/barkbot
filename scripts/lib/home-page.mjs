@@ -17,6 +17,8 @@ const asData = (js) => 'data:text/javascript,' + encodeURIComponent(js);
 export async function pages(t, given = {}) {
   const nothing = new Proxy(function () {}, {get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === 'then' ? undefined : nothing), apply: () => undefined});
   const parts = new Map(); // a component stood in for, by name: what the page draws it with is read there
+  let drawnKeys = 0;
+  given = {flushSync: (f) => f(), key: () => `local-${++drawnKeys}`, ...given};
   globalThis.__pages = (name) => (name in given ? given[name] : /^[A-Z][a-z]/.test(name) ? (parts.get(name) ?? parts.set(name, Object.assign(() => null, {part: name, Provider: 'provider'})).get(name)) : nothing);
   const turn = ++turns;
   const names = new Map(); // what is asked of each stood-in module

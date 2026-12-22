@@ -1,7 +1,6 @@
 // One conversation, live: history from Barkpark's stream, then the running turn.
 // Timing follows the oracle (QUALITY.md, feel budgets; Gate B replays its recorded turns): the
-// own bubble takes its place as the send goes (marked sending until Barkpark accepts it) and shows
-// when Barkpark accepts it, or sooner if a reply lands under it (Transcript.tsx landed); a working
+// own bubble shows at Enter (routes/index.tsx standing), marked sending until Barkpark accepts it; a working
 // line (the mark alone, then what it is doing) shows while the run goes; a reply bubble lands whole
 // when its text ends ("Typing…" while it is written); the line leaves once the turn ends.
 import {useCallback, useEffect, useRef, useState} from 'react'
@@ -38,8 +37,10 @@ export type Bubble = {
   /** When the message was written (ISO): Barkpark's inserted_at for a stored row, the page's clock for
    *  one it shows before its row comes. The transcript draws a time row by it (Transcript.tsx laterRow). */
   at?: string
-  /** The page's own message, shown as it goes and before Barkpark has answered the send. */
+  /** The page's own message, shown from Enter and before Barkpark has answered the send. */
   sending?: true
+  /** The page's own pictures, in the order of `images`: the box's own copies, drawn for as long as this page is open. */
+  srcs?: (string | undefined)[]
 }
 /** The working line. `held`: the turn has started but the bot's state is not Working yet, so the
  *  row waits (the oracle's row comes with its rail's Working, not with the turn's start).
@@ -196,7 +197,7 @@ const withNew = (all: Bubble[], more: Bubble[]) => {
 }
 
 let n = 0
-const key = () => `local-${++n}`
+export const key = () => `local-${++n}`
 
 /** What goes with a message, as base64: a picture, or a text file or PDF (`file`, named by its name).
  *  `id`: a picture this conversation already stored (the picture viewer's): named by it, not stored again; with
@@ -236,6 +237,7 @@ export type Parts = {refs: AttachmentRef[]; images: string[]; imageNames: string
  *  try has the next key, the same one in every tab. `look`: a try ended so that Barkpark may have run it and not remember
  *  its key (its own 5xx, or an answer this page never heard): from then no try is said to be safe. The box that has the message keeps this with it (chat/outbox.ts). */
 export type Message = {id: string; key: string; parts?: Parts; went?: number; look?: true}
+export type Shown = Pick<Bubble, 'key' | 'at' | 'srcs'>
 const newMessage = (): Message => {
   const id = crypto.randomUUID()
   return {id, key: id}
@@ -940,8 +942,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
   const send = useCallback(
     // `failed`: a send that fails is told there, and shown as the conversation's error only if it answers false.
     // `m`: the message, if it was tried before or its page keeps it; `save`: it has changed (its files are stored, it is
-    // about to go, its key).
-    async (content: string, outgoing: Outgoing[] = [], failed?: (why: string) => void | false, m: Message = newMessage(), save: () => void = () => {}): Promise<string | null> => {
+    // about to go, its key). `stood`: what its bubble has stood there with since Enter: it goes on as that one.
+    async (content: string, outgoing: Outgoing[] = [], failed?: (why: string) => void | false, m: Message = newMessage(), save: () => void = () => {}, stood?: Shown): Promise<string | null> => {
       // No conversation open: nothing went, so the words come back rather than being cleared.
       if (!sessionId) return 'No conversation is open, so nothing was sent.'
       setError(null)
@@ -963,7 +965,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         save()
       }
       const unsure = () => (m.look ? NO_ANSWER : NO_ANSWER_SAFE)
-      const k = key()
+      const k = stood?.key ?? key()
       const back = (why: string) => (noRow.current?.(k), setBubbles((all) => all.filter((b) => b.key !== k || b.seq !== undefined).map((b) => (b.key === k && b.sending ? {...b, sending: undefined} : b))), why)
       try {
         // Each is stored for the conversation first; the message then names a picture by its id,
@@ -991,7 +993,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         // Your bubble is in place before the send is answered, so a reply heard first lands under it
         // (and its tools are filed under it). A send that did not go takes it back, unless its stored row
         // claimed it: Barkpark has that message, so it stays, no longer marked sending.
-        setBubbles((all) => [...all, {key: k, role: 'user', text: content, ...(e.images.length ? {images: e.images, imageNames: e.imageNames} : {}), ...(e.files.length ? {files: e.files} : {}), at: new Date().toISOString(), sending: true}])
+        setBubbles((all) => [...all, {at: new Date().toISOString(), ...stood, key: k, role: 'user', text: content, ...(e.images.length ? {images: e.images, imageNames: e.imageNames} : {}), ...(e.files.length ? {files: e.files} : {}), sending: true}])
         asked = true
         // Kept before it goes: whatever happens to this page, the next one knows it may have gone.
         m.went ??= Date.now()
