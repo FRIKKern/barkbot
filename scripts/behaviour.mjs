@@ -80,6 +80,7 @@ import { detailsTabs } from './lib/details-tabs.mjs';
 import { panelEscape } from './lib/panel-escape.mjs';
 import { panelToggleKey } from './lib/panel-toggle-key.mjs';
 import { panelFocus } from './lib/panel-focus.mjs';
+import { frame1111 } from './lib/frame-1111.mjs';
 import { previewKeys } from './lib/preview-keys.mjs';
 import { focusTips } from './lib/focus-tips.mjs';
 import { buttonsAnswer } from './lib/buttons-answer.mjs';
@@ -1203,6 +1204,10 @@ if (want('panel-escape')) await retry(() => panelEscape({ check, precondition, e
 console.log('Behaviour · Command+\\ opens and closes the details panel');
 if (want('panel-toggle-key')) await retry(() => panelToggleKey({ check, precondition, ev, open, base, until, wait, page }));
 
+// ── The rail and the panel at rest stand as in Grok 1.11.1 (lib/frame-1111.mjs) ──
+console.log('Behaviour · the rail and the right panel at rest stand as in Grok 1.11.1');
+if (want('frame-1111')) await retry(() => frame1111({ check, precondition, ev, open, base, until, page }));
+
 // ── Closing the panel from inside it puts the focus on the name pill (lib/panel-focus.mjs) ──
 console.log("Behaviour · closing the details panel from inside it focuses the bot's name pill");
 if (want('panel-focus')) await retry(() => panelFocus({ check, precondition, ev, open, base, until, key, wait }));
@@ -1997,7 +2002,7 @@ else {
   if (want('voice-default')) await retry(() => voiceDefault({ check, precondition, ev, open, base, until, wait, page, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // A failed read of Ada's voice shows Helix 1.0x and says the defaults are shown; a good read shows Aurora 1.5x and no line (voice-unread.mjs).
   if (want('voice-unread')) await retry(() => voiceUnread({ check, precondition, ev, open, base, until, wait, stub, bot: { name: 'Ada', id: ADA } }));
-  // At 1040x420 the Voice dialog ends inside the window and its grid scrolls to Zenith; at 1040x760 the grid is 322 and the foot 476.5 (voice-short.mjs).
+  // At 1040x420 the Voice dialog ends inside the window and its grid scrolls to Zenith; at 1040x760 the grid is 322 and the foot 4 above its row (voice-short.mjs).
   if (want('voice-short')) await retry(() => voiceShort({ check, precondition, ev, open, base, wait, until, page }));
   // A ?bot= naming no listed bot opens Ada, the rail's first, and the address becomes Ada's ?bot=, in place (bot-address.mjs).
   if (want('bot-address')) await retry(() => botAddress({ check, precondition, ev, open, base, until, wait, live, first: { name: 'Ada', id: ADA }, other: { name: 'Bea', id: BEA } }));

@@ -36,14 +36,14 @@ export const DIFFERENCES = [
     probes: [{ name: 'Gear', kind: 'control', side: 'panel', area: [722, 0, 58, 60], was: null, now: { box: [732, 12, 36, 36], fill: [31, 31, 31] }, states: CARDS }],
   },
   {
-    id: 'routine-arrow', item: 'N3', built: false, picture: 'h-rest', date: DATE,
+    id: 'routine-arrow', item: 'N3', built: true, picture: 'h-rest', date: DATE,
     says: 'an arrow at the right end of Create a routine', shows: 'no arrow',
     // Ours sits 4 to the left of 1.3.0's, which no gate scored; on its way out, it only has to be there (`any`).
     probes: [{ name: 'Create a routine arrow', kind: 'icon', side: 'right', area: [993, 281, 18, 16], was: { box: [997.5, 283.5, 12, 12], any: true }, now: null, states: CARDS }],
   },
   {
     // The first card and what is above it moved by 1 or less, inside Gate A's tolerance: no case here.
-    id: 'panel-cards', item: 'F3', built: false, picture: 'h-rest', date: DATE,
+    id: 'panel-cards', item: 'F3', built: true, picture: 'h-rest', date: DATE,
     says: 'the cards start at y 267, 362 and 473', shows: 'more air between them: 268, 365 and 478',
     edits: [
       ['span:Computer', [748, 334, 62.5, 18], [748, 336, 62.5, 18], { states: CARDS }],
@@ -92,7 +92,7 @@ export const DIFFERENCES = [
     unplaced: [{ of: [785.5, 146.5, 230.9, 360], zone: [716, 0, 324, 760], states: LISTS }],
   },
   {
-    id: 'rail-buttons', item: 'F1', built: false, picture: 'h-newbot', date: DATE,
+    id: 'rail-buttons', item: 'F1', built: true, picture: 'h-newbot', date: DATE,
     says: 'New Bot\'s centre at y 644, 34 above Connect apps\'', shows: 'at y 638, 40 above it; Connect apps itself has not moved (678)',
     edits: [
       ['control:New Bot', [29.8, 630, 28, 28], [29.8, 624, 28, 28], { states: [...RAIL, 'hover-new-bot'] }],
@@ -100,12 +100,12 @@ export const DIFFERENCES = [
     ],
   },
   {
-    id: 'account-button', item: 'F1', built: false, picture: 'h-acct', date: DATE,
+    id: 'account-button', item: 'F1', built: true, picture: 'h-acct', date: DATE,
     says: 'the account button is 54 square, from y 698', shows: '44 square, from y 704; the square behind it on hover shows its size',
     edits: [['control:Open account menu', [16.8, 698, 54, 54], [21.8, 704, 44, 44], { states: [...RAIL, 'hover-open-account-menu'] }]],
   },
   {
-    id: 'main-bot-dot', item: 'F1', built: false, picture: 'h-rest', date: DATE,
+    id: 'main-bot-dot', item: 'F1', built: true, picture: 'h-rest', date: DATE,
     says: 'an orange dot, 12 across, on the main bot', shows: 'no mark of its own; the blue dot on it in the pictures is the ordinary unread dot, 8 across',
     probes: [{ name: 'Main bot dot', kind: 'fill', side: 'left', area: [44, 75, 24, 24], was: { box: [49.8, 81, 12, 12], fill: [246, 148, 18] }, now: null, states: RAIL }],
   },
@@ -127,7 +127,7 @@ export const SEEN = [
   ['tooltips come after about 0.3 s', 'h-newbot, h-avatar', HOVER],
   ['a blue ring on what the keyboard has reached', 't-00 to t-18', HOVER],
   ['the focused message box has a brighter edge', 'h-prompt', HOVER],
-  ['the icons of New Bot, Connect apps and Create a routine are 1 to 4 px larger', 'h-rest', SMALL],
+  ['the icons of New Bot, Connect apps and Create a routine are 1 to 4 px larger (ours are drawn as large)', 'h-rest', SMALL],
   ['a blue dot on the account picture', 'h-rest', 'may be a status (an update was waiting), so it is not taken for the look'],
   ['faces have eyes, and the open bot\'s picture is a slanted square', 'h-rest', 'art: Gate A scores its box, not its drawing'],
   ['the Voice picker has a line under Speed and over Language, and stops on the slider', 'h-voicerow-open', SMALL],

@@ -1,11 +1,11 @@
 /* The Voice dialog on Grok Bot 1.3.0 (decision 0011). Every number is read from
    fixtures/states/oracle-voice-picker.json, -start.json and -end.json (1040 x 760 pt). */
 
-/* Its foot 4 pt above the Voice row's button (480.5 -> 476.5), right edges aligned (1016.5).
+/* Its foot 4 pt above the Voice row's button (485.5 -> 481.5; 1.3.0: 480.5 -> 476.5), right edges aligned (1016.5).
    The layer (div 262) is clear with a 14 pt radius; the dialog (264) is the raised sheet.
    On a window too short for that foot it stops 8 inside the window's bottom (not measured).
    --foot is the captured foot; the dialog sets it from its row as it opens (Pickers.tsx useRowFoot). */
-.voice-picker { --foot: min(476.5px, 100vh - 8px); top: var(--foot); right: 23.5px; width: 300px; transform: translateY(-100%); background: none; border-radius: 14px; }
+.voice-picker { --foot: min(481.5px, 100vh - 8px); top: var(--foot); right: 23.5px; width: 300px; transform: translateY(-100%); background: none; border-radius: 14px; }
 /* 6 pt in at the top and sides; at the foot the grid runs to the edge (its own 6 pt is inside it). */
 .voice-dialog { padding: 6px 6px 0; border-radius: 16px; background: var(--bg-raised); font-size: 14px; font-weight: 425; line-height: 20px; letter-spacing: 0.14px; }
 
