@@ -1,7 +1,7 @@
 // Small pieces shared by the panes. The bot's face is a plain stand-in (O2), never the oracle's art.
 import {createContext, useContext, useId, type CSSProperties, type ReactNode} from 'react'
 import {Icon} from './Composer'
-import {colourFill, shapes, speedText} from './overlays/data'
+import {colourFill, shapes} from './overlays/data'
 import {MARK, MARKS, MARK_ASLEEP} from './mark'
 
 // Words where the stand-in face (SF Pro, item F6) runs more than Gate A's 1 pt off the oracle's
@@ -10,7 +10,6 @@ import {MARK, MARKS, MARK_ASLEEP} from './mark'
 const FIT: Record<string, string> = {
   "Bot's computer": '0.081px', // 1.6 pt too wide at 0.195px
   Speed: '0.435px', // 1.2 pt too narrow at 0.195px (the Voice dialog's slider label)
-  'Helix 1.0x': '-0.27px', // 1.9 pt too wide at -0.08px (the Voice row, oracle-turn-1040)
   // Overlays (fixtures/states/oracle-account-menu.json, oracle-new-bot-dialog.json), 14/20.
   Cancel: '0.257px', // 0.7 pt too narrow at 0.14px
   Create: '0.207px', // 0.4 pt too narrow at 0.14px; with Cancel it moved Cancel 1.1 pt
@@ -97,29 +96,13 @@ export function Row({
   )
 }
 
-// A voice-chat picker row. `open` while its list is up (Scene.overlay names it); the value is the
-// scene's voice setting.
-export function Pick({label, value, open = false}: {label: string; value: string; open?: boolean}) {
-  return (
-    <li className="pick">
-      <span className="pick-label">
-        <span style={fit(label)}>{label}</span>
-      </span>
-      <button role="combobox" aria-expanded={open} aria-label={label} className="pick-value">
-        <span className="pick-text">
-          <span style={fit(value)}>{value}</span>
-        </span>
-        <Icon d="M4.5 6.5L8 10l3.5-3.5" />
-      </button>
-    </li>
-  )
-}
+// A picker value's chevron, 9 x 5 as drawn in 1.11.1 (in the 10 px icon).
+export const PICK_CHEVRON = 'M1.6 4.8L8 11.2l6.4-6.4'
 
-// The Voice row on 1.2.3: a plain button (no aria-label of its own) reading the voice and its
-// speed, "Helix 1.0x", that opens the Voice dialog (overlays/VoiceDialog.tsx). aria-labelledby
-// names it by its row and its value, "Voice Helix 1.0x", as the Language row is named by its label.
-export function VoicePick({voice, speed, open = false}: {voice: string; speed: number; open?: boolean}) {
-  const value = `${voice} ${speedText(speed)}`
+// The Voice row (1.11.1, decision 0014): the voice's name, "Helix", in a plain button (no aria-label of
+// its own) that opens the Voice window, where the speed, the voices and the language are chosen
+// (overlays/VoiceDialog.tsx). aria-labelledby names it by its row and its value, "Voice Helix".
+export function VoicePick({voice, open = false}: {voice: string; open?: boolean}) {
   const ids = useId()
   return (
     <li className="pick">
@@ -127,10 +110,10 @@ export function VoicePick({voice, speed, open = false}: {voice: string; speed: n
         <span>Voice</span>
       </span>
       <button aria-haspopup="dialog" aria-expanded={open} aria-labelledby={`${ids}-label ${ids}-value`} data-picker="voice-picker" className="pick-value">
-        <span className="pick-line" id={`${ids}-value`} style={fit(value)}>
-          {value}
+        <span className="pick-line" id={`${ids}-value`}>
+          {voice}
         </span>
-        <Icon d="M4.5 6.5L8 10l3.5-3.5" />
+        <Icon d={PICK_CHEVRON} />
       </button>
     </li>
   )

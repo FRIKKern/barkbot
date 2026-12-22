@@ -163,6 +163,7 @@ import { tabsBand } from './lib/tabs-band.mjs';
 import { workPicture } from './lib/work-picture.mjs';
 import { libraryTop } from './lib/library-top.mjs';
 import { voiceKept } from './lib/voice-kept.mjs';
+import { voiceWindow } from './lib/voice-window.mjs';
 import { voiceDefault } from './lib/voice-default.mjs';
 import { voiceUnread } from './lib/voice-unread.mjs';
 import { voiceShort } from './lib/voice-short.mjs';
@@ -1998,6 +1999,8 @@ else {
   if (want('waiting-reload')) await retry(() => waitingReload({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, stub, bot: { name: 'Ada', id: ADA } }));
   // Eve at 1.5x picked for Ada is read back after a reload; with the default cleared Bea still reads Helix 1.0x; a failed save says so (voice-kept.mjs).
   if (want('voice-kept')) await retry(() => voiceKept({ check, precondition, ev, open, base, until, wait, page, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
+  // Voice in one row and one window: speed, voices and language, kept after a reload; Escape and the focus (voice-window.mjs).
+  if (want('voice-window')) await retry(() => voiceWindow({ check, precondition, ev, open, base, click, key, wait, until, windowFocus, page, stub, bot: { name: 'Ada', id: ADA } }));
   // Luna at 1.3x picked on Ada: Bea, with no pick of her own, opens on Luna 1.3x; a pick on Bea stays hers; a junk default shows Helix 1.0x (voice-default.mjs).
   if (want('voice-default')) await retry(() => voiceDefault({ check, precondition, ev, open, base, until, wait, page, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // A failed read of Ada's voice shows Helix 1.0x and says the defaults are shown; a good read shows Aurora 1.5x and no line (voice-unread.mjs).
@@ -4566,7 +4569,7 @@ else {
   console.log('Behaviour · Create a routine says it is not in BarkBot yet, and Hide by keyboard keeps the focus on the Activity tab (Activity, the live page)');
   if (want('suggested-routine')) await retry(() => suggestedRoutine({ check, precondition, ev, open, base, page, click, key, wait, until, stub, host, freshStore }));
 
-  console.log('Behaviour · the Voice dialog and the Language list open 4 above their rows, also after Hide on Suggested (the oracle scene, then the live page)');
+  console.log('Behaviour · the Voice window and the Language list in it open 4 above their rows, also after Hide on Suggested (the oracle scene, then the live page)');
   if (want('picker-anchor')) await retry(() => pickerAnchor({ check, precondition, ev, open, base, click, key, wait, until, stub, host, freshStore }));
 
   console.log('Behaviour · the composer\'s + menu opens over the + pressed: at 1600 x 900 and in the picture viewer (gate scenes; control: the held capture)');

@@ -6,8 +6,8 @@
   760,
   2
  ],
- "cases": 99,
- "pass": 99,
+ "cases": 101,
+ "pass": 101,
  "results": [
   {
    "key": "aside:Bots",
@@ -134,7 +134,7 @@
    "pass": true
   },
   {
-   "key": "span:Helix 1.0x",
+   "key": "span:Helix",
    "pass": true
   },
   {
@@ -404,9 +404,17 @@
   {
    "key": "box:aside:Conversation details › ul#3",
    "pass": true
+  },
+  {
+   "key": "list:names",
+   "pass": true
+  },
+  {
+   "key": "list:Auto-detect in sight",
+   "pass": true
   }
  ],
- "run": "2026-11-27T13:56:38.318Z",
+ "run": "2026-12-22T10:08:46.745Z",
  "inventory": {
   "id": "oracle-language-picker",
   "controls": [

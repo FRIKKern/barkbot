@@ -3,13 +3,15 @@
 // ({name, id}); `stub` is the stand-in Barkpark (its prefs and failing reads).
 // Control first: Aurora at 1.5x kept and read well shows on the card with no line. Then, with the
 // read of barkbot.voice.<id> failing, the card reads Helix 1.0x and the page says the defaults are shown.
+import { voiceCard } from './voice-card.mjs';
+
 export async function voiceUnread({ check, precondition, ev, open, base, until, wait, stub, bot }) {
   const key = `barkbot.voice.${bot.id}`;
-  const card = () => ev(() => document.querySelector('button[data-picker="voice-picker"] .pick-line')?.textContent?.trim() ?? null);
+  const { row, card } = voiceCard({ ev, until });
   const line = () => ev(() => document.querySelector('.chat-error')?.textContent ?? null);
   const load = async () => {
     await open(`${base}/?bot=${bot.id}`);
-    await until(async () => (await ev((n) => document.querySelector('.bot-pill [role=heading]')?.textContent === n, bot.name)) && !!(await card()), 15000, `${bot.name}'s page`).catch(() => {});
+    await until(async () => (await ev((n) => document.querySelector('.bot-pill [role=heading]')?.textContent === n, bot.name)) && !!(await row()), 15000, `${bot.name}'s page`).catch(() => {});
     await wait(300);
   };
 

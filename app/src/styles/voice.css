@@ -1,66 +1,83 @@
-/* The Voice dialog on Grok Bot 1.3.0 (decision 0011). Every number is read from
-   fixtures/states/oracle-voice-picker.json, -start.json and -end.json (1040 x 760 pt). */
+/* The Voice window on Grok Bot 1.11.1 (decision 0014): Speed, the voices, Language. Places from 1.3.0's
+   captures (fixtures/states/oracle-voice-picker.json, -start and -end, 1040 x 760 pt), which 1.11.1 keeps, and
+   from pictures of 1.11.1 for what is new: the window's edge and lines, the stops, the icons, the Language row. */
 
-/* Its foot 4 pt above the Voice row's button (485.5 -> 481.5; 1.3.0: 480.5 -> 476.5), right edges aligned (1016.5).
+/* Its foot 4 pt above the Voice row's button (485.5 -> 481.5; 1.3.0: 480.5 -> 476.5), right edges aligned (1016 to 1016.5: 1.11.1 draws
+   both to the same pixel). Hung by its foot with no transform, so a screen at 1x draws its edges on whole pixels.
    The layer (div 262) is clear with a 14 pt radius; the dialog (264) is the raised sheet.
    On a window too short for that foot it stops 8 inside the window's bottom (not measured).
    --foot is the captured foot; the dialog sets it from its row as it opens (Pickers.tsx useRowFoot). */
-.voice-picker { --foot: min(481.5px, 100vh - 8px); top: var(--foot); right: 23.5px; width: 300px; transform: translateY(-100%); background: none; border-radius: 14px; }
+.voice-picker { --foot: min(481.5px, 100vh - 8px); bottom: calc(100dvh - var(--foot)); right: 24px; width: 300px; background: none; border-radius: 16px;
+  /* The edge: 1 pt inside at 10% and half a pt outside (31 to 53, 38 on the page), over a soft shadow that darkens
+     what is under the foot by 40% and is gone about 30 below. The Language list, over the window, has the same. */
+  --window-edge: inset 0 0 0 1px var(--wash-10), 0 0 0 0.5px var(--wash-10), 0 6px 20px rgb(0 0 0 / 0.4); }
 /* 6 pt in at the top and sides; at the foot the grid runs to the edge (its own 6 pt is inside it). */
-.voice-dialog { padding: 6px 6px 0; border-radius: 16px; background: var(--bg-raised); font-size: 14px; font-weight: 425; line-height: 20px; letter-spacing: 0.14px; }
+.voice-dialog { padding: 6px 6px 0; border-radius: 16px; background: var(--bg-raised); box-shadow: var(--window-edge); font-size: 14px; font-weight: 425; line-height: 20px; letter-spacing: 0.14px; }
 
-/* Speed: 288 x 40 (div 265), its row 4 down; label at +8, the slider 12 after it and 12 before
-   the value, which ends 16 in from the right. */
-.speed { height: 40px; padding: 4px 16px 0 8px; display: flex; align-items: center; gap: 12px; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
+/* Speed: 40 high (div 265), its row 4 down; label 14 in, the slider 12 after it and 12 before the value,
+   which ends 21.5 in from the right. The line under it, edge to edge, is 54 under the window's top. */
+.speed { height: 49px; margin: 0 -6px; padding: 4px 21.5px 8px 14px; border-bottom: 1px solid var(--wash-10); display: flex; align-items: center; gap: 12px; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
 .speed-label { flex: none; }
 /* The value: 40 wide, its characters set right (span 274) and each in a box of its own (1.0x: 275..282). */
 .speed-value { width: 40px; flex: none; display: flex; justify-content: flex-end; font-variant-numeric: tabular-nums; } /* "1" and "0" are both 8.5 wide */
 .speed-value > span { display: flex; }
 .speed-value > span > span { display: block; height: 18px; }
+/* Our face's point is 0.7 wider than Grok's; 0.3 of it taken back stands each character's ink within half a pixel of 1.11.1's picture. */
+.speed-value > span > span:nth-child(2) { letter-spacing: -0.105px; }
 
 /* The slider (group 267): 20 high; the wash (269) and the blue fill up to the thumb's right edge
    (270); the thumb (271) a 20 pt disc with a 2 pt ring round the range input (272, 16 x 16). */
 .slider { flex: 1; min-width: 0; height: 20px; }
 .slider-track { position: relative; height: 20px; touch-action: none; cursor: pointer; }
-.slider-wash { height: 20px; border-radius: 9999px; background: var(--wash-04); overflow: hidden; }
+.slider-wash { height: 20px; border-radius: 9999px; background: var(--wash-04); overflow: hidden; position: relative; }
 .slider-fill { display: block; height: 20px; border-radius: 9999px; background: var(--accent, rgb(17 109 210)); } /* the open bot's colour, else blue */
-.slider-thumb { position: absolute; top: 0; width: 20px; height: 20px; border: 2px solid transparent; border-radius: 9999px; background: var(--ink); }
-.slider-thumb input { appearance: none; display: block; width: 16px; height: 16px; margin: 0; background: rgb(59 59 59); color: rgb(255 255 255); cursor: pointer; } /* focused: the oracle shows a blue ring, not measured; the browser's own ring stands in */
+/* A stop: 4 round, its centre where the thumb's is at that speed; 54% ink, and on the fill the window's ground at 40%. */
+.slider-stop { position: absolute; top: 8px; width: 4px; height: 4px; margin-left: -2px; border-radius: 9999px; background: var(--ink-54); }
+.slider-stop[data-past] { background: color-mix(in srgb, var(--bg-raised) 40%, transparent); }
+.slider-thumb { position: absolute; top: 0; width: 20px; height: 20px; border: 2px solid transparent; border-radius: 9999px; background: rgb(245 245 245) padding-box; } /* white on the fill in Light too */
+/* The input lies over the disc and takes the keys; its own fill (the capture's) is clipped to text it has none of, so it never shows. */
+.slider-thumb input { appearance: none; display: block; width: 16px; height: 16px; margin: 0; background: rgb(59 59 59); background-clip: text; color: rgb(255 255 255); cursor: pointer; }
 .slider-thumb input::-webkit-slider-thumb { appearance: none; width: 0; height: 0; }
 .slider-thumb input::-moz-range-thumb { width: 0; height: 0; border: 0; }
 
-/* The voices (radiogroup 346): 288 x 322, 16.5 under the Speed row, down to the dialog's foot; two
+/* The voices (radiogroup 346): 288 x 322, 62.5 under the window's top, down to the line over Language; two
    138 x 84 cards to a row, 8 apart, 2 in from each side. It scrolls, its bar hidden, and its last
-   row ends 6 above its foot (oracle-voice-picker-end). On a short window it takes what is left
-   above the foot (--foot, clamped on a short window), 8 under the window's top (62.5 of Speed row
-   and gaps over it): the same on a raised foot, after Hide on Suggested lifts the Voice row. */
-.voice-grid { position: relative; height: min(322px, var(--foot) - 70.5px); margin-top: 16.5px; padding: 0 2px 6px; overflow-y: auto; scrollbar-width: none; display: grid; grid-template-columns: 138px 138px; grid-auto-rows: 84px; gap: 8px; }
+   row ends 6 above its foot (oracle-voice-picker-end). On a short page it takes what is left
+   above the foot (--foot, clamped there), 8 under the page's top (62.5 of Speed over it, 41 of Language
+   under it): the same on a raised foot, after Hide on Suggested lifts the Voice row. Never less than a
+   card (the foot itself keeps room for a row and a half: Pickers.tsx LEAST). */
+.voice-grid { position: relative; height: max(84px, min(322px, var(--foot) - 111.5px)); margin-top: 7.5px; padding: 0 2px 6px; overflow-y: auto; scrollbar-width: none; display: grid; grid-template-columns: 138px 138px; grid-auto-rows: 84px; gap: 8px; }
 .voice-grid::-webkit-scrollbar { display: none; }
 .voice { position: relative; }
-/* A card: 1 pt rule at 10%, 12 radius; the name (14/18) and its line (12/16, 66%) sit at its foot,
-   12 in. The picked one washes 8% with a 38% rule. */
-.voice-card { width: 138px; height: 84px; padding: 12px; border: 1px solid var(--wash-10); border-radius: 12px; display: flex; flex-direction: column; justify-content: flex-end; text-align: left; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
+/* A card: 1 pt rule at 6%, 12 radius; the name (14/18) and its line (12/16, 66%) sit at its foot,
+   12 in. The picked one washes 8%. Its rule is 38%, 1.3.0's: 1.11.1's 10% reads 1.7:1 on the window, and a
+   picked card is known by its edge (WCAG 1.4.11, scripts/contrast.test.mjs). */
+.voice-card { width: 138px; height: 84px; padding: 12px; border: 1px solid var(--wash-06); border-radius: 12px; display: flex; flex-direction: column; justify-content: flex-end; text-align: left; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
 .voice-card[aria-checked='true'] { background: var(--wash-08); border-color: rgb(245 245 245 / 0.38); }
 /* Forced colours drop the picked card's wash: it is outlined instead. */
 @media (forced-colors: active) {
   .voice-card[aria-checked='true'] { outline: 2px solid Highlight; outline-offset: 1px; }
 }
 .voice-name { display: block; font-size: 14px; line-height: 18px; letter-spacing: 0.14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.voice-line { display: block; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-66); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* The system voice a name is spoken with here (VoiceDialog's third line, only with speech voices):
-   smaller, laid over the card's 12 foot padding (out of flow, on .voice) so the name and its line
-   stay where the oracle draws them. A name that sounds like an earlier one is dimmed. */
-.voice-system { position: absolute; left: 13px; right: 13px; bottom: 1px; font-size: 11px; line-height: 12px; letter-spacing: 0.11px; color: var(--ink-54); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.voice-system[data-alike] { color: var(--ink-40); }
-.voice-card:has(.voice-system[data-alike]) .voice-name { color: var(--ink-66); }
-/* Over the card's top, 12 in (div 351, 114 x 24): the mark at its left, the preview button at its right. */
+.voice-line { display: block; font-size: 12px; line-height: 16px; letter-spacing: 0; color: var(--ink-66); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Over the card's top, 12 in (div 351, 114 x 24): the open bot's picture on the picked
+   card at its left, the preview button at its right. */
 .voice-top { position: absolute; left: 12px; top: 12px; width: 114px; height: 24px; display: flex; align-items: center; pointer-events: none; }
 .voice-top > * { pointer-events: auto; }
-.voice-mark { width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--ink-66); }
+.voice-mark { width: 16px; height: 16px; }
+.voice-mark > * { display: block; }
 .play { margin-left: auto; width: 24px; height: 24px; border-radius: 9999px; background: var(--wash-04); color: var(--ink-64); display: grid; place-items: center; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
 .play > span { width: 18px; height: 18px; display: grid; place-items: center; }
-.play .icon { width: 14px; height: 14px; fill: currentColor; }
+/* An open triangle, 11 x 12, its line 1 (1.11.1; 1.3.0's was not seen, only its box). */
+.play .icon { width: 14px; height: 14px; }
 /* Playing (not measured on the oracle): filled in ink with a square stop mark; a press stops it. */
 .play[aria-pressed='true'] { background: var(--ink); color: var(--bg-raised); }
+.play[aria-pressed='true'] .icon { fill: currentColor; }
 /* No speech in this browser (not on the oracle): each Play is dimmed, off, and says why. */
 .play[aria-disabled='true'] { opacity: 0.4; cursor: default; }
+
+/* Language, the window's foot: 40 high under its line, its label 14 in as Speed's, its value 8 over the foot
+   and 9 in from the right (the row's type and value button: details.css .pick, .pick-value). */
+.voice-language { position: relative; height: 41px; margin: 0 -6px; padding: 1px 9px 0 14px; }
+.voice-language::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: var(--wash-10); }
+.voice-language .pick-value { border-color: var(--wash-10); }

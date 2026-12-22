@@ -1,4 +1,4 @@
-/* Picker (combobox 246): 1 border, text at +6, chevron 10 after a 4 gap, 4 to the right edge. */
+/* A picker's value (Voice; Language in the Voice window): 1 border, text at +6, chevron 10 after a 4 gap, 4 to the right edge. */
 /* Details: header 60, Close 36 at 12 from the corner; face 64; name 17/24; tabs 26 high. */
 .details { position: relative; box-shadow: inset 0.5px 0 0 var(--wash-06); overflow: hidden; display: flex; flex-direction: column; min-width: 0;
   width: var(--panel); transition: width 300ms var(--ease-panel), visibility 0s; }
@@ -104,10 +104,10 @@ a.row { color: inherit; text-decoration: none; }
 @media (prefers-reduced-motion: reduce) { .sleeper-face, .sleeper-z { animation-play-state: paused; } }
 .pick { height: 30px; display: flex; align-items: center; justify-content: space-between; padding: 0 3px 0 8px; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
 .pick-value { height: 24px; display: flex; align-items: center; gap: 4px; padding: 0 4px 0 6px; border-radius: 8px; border: 1px solid var(--wash-04); letter-spacing: -0.08px; }
-.pick-value .icon { width: 10px; height: 10px; color: var(--ink-64); }
+.pick-value .icon { width: 10px; height: 10px; stroke-width: 1.7; color: var(--ink-64); }
 /* 1.2.3: the chevron is full ink while its picker is open (i 230, oracle-voice-picker; i 244, -language-picker). */
 .pick-value[aria-expanded='true'] .icon { color: var(--ink); }
-/* The Voice row's words fill its line (span 942.5,483.5,55,18). */
+/* The Voice row's word fills its line (18 high). */
 .pick-line { display: block; white-space: nowrap; }
 
 /* Library tab, empty (oracle-library: text 14/20 at 54% ink, 256 wide, centred, 16 in from the card). */

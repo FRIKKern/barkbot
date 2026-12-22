@@ -1,6 +1,6 @@
 // A press on the Voice dialog's Speed track moves the thumb under the pointer, and a drag that began
-// on it follows the pointer, captured, from 0.5x to 2.0x (VoiceDialog.tsx Slider): the value and the
-// Voice row read the new speed. speed-reset.mjs only double-clicks the thumb and picker-pick.mjs steps
+// on it follows the pointer, captured, from 0.5x to 2.0x (VoiceDialog.tsx Slider): the value reads
+// the new speed and the Voice row keeps the voice's name (1.11.1, decision 0014). speed-reset.mjs only double-clicks the thumb and picker-pick.mjs steps
 // with ArrowRight, so nothing held the pointer path before this.
 // Control: a press on the Speed label, left of the track, leaves 1.0x (were the track to hear it, the
 // press would read 0.5x).
@@ -27,22 +27,22 @@ export async function speedTrack({ check, precondition, ev, open, base, click, w
   const start = await look();
   const track = await box('.overlay .slider-track');
   const label = await box('.overlay .speed-label');
-  precondition('the Voice dialog is open at 1.0x, the row reading Helix 1.0x, its Speed track and label on screen',
-    start.shown === 'voice-picker' && start.speed === '1.0x' && start.row === 'Helix 1.0x' && !!track && track.w > 40 && !!label && label.x + label.w <= track.x, { start, track, label });
+  precondition('the Voice dialog is open at 1.0x, the row reading Helix, its Speed track and label on screen',
+    start.shown === 'voice-picker' && start.speed === '1.0x' && start.row === 'Helix' && !!track && track.w > 40 && !!label && label.x + label.w <= track.x, { start, track, label });
 
   // Control first, while the speed is 1.0x: a press on the label is not a press on the track.
   if (label) await click(label.x + label.w / 2, label.y + label.h / 2);
   await wait(200);
   const still = await look();
-  check('control: a press on the Speed label leaves 1.0x and the row Helix 1.0x; the dialog stays open',
-    still.speed === '1.0x' && still.row === 'Helix 1.0x' && still.shown === 'voice-picker', still);
+  check('control: a press on the Speed label leaves 1.0x and the row Helix; the dialog stays open',
+    still.speed === '1.0x' && still.row === 'Helix' && still.shown === 'voice-picker', still);
 
   const y = track ? track.y + track.h / 2 : 0;
   if (track) await click(track.x + track.w - 2, y);
   await wait(200);
   const end = await look();
-  check("a press at the Speed track's right end reads 2.0x and the Voice row says Helix 2.0x",
-    !!track && end.speed === '2.0x' && end.valuetext === '2.0x' && end.row === 'Helix 2.0x' && end.shown === 'voice-picker', end);
+  check("a press at the Speed track's right end reads 2.0x and the Voice row says Helix",
+    !!track && end.speed === '2.0x' && end.valuetext === '2.0x' && end.row === 'Helix' && end.shown === 'voice-picker', end);
 
   // A drag from the thumb (now at the right end) to the track's left end, in steps, the button held.
   const thumb = await box('.overlay .slider-thumb');
@@ -60,8 +60,8 @@ export async function speedTrack({ check, precondition, ev, open, base, click, w
     await wait(200);
   }
   const left = await look();
-  check("a drag from the thumb to the Speed track's left end follows the pointer and reads 0.5x, the row Helix 0.5x, even with the pointer off the track",
-    !!track && !!thumb && !!mid && mid.speed !== '2.0x' && mid.speed !== '0.5x' && left.speed === '0.5x' && left.valuetext === '0.5x' && left.row === 'Helix 0.5x' && left.shown === 'voice-picker', { thumb, mid, left });
+  check("a drag from the thumb to the Speed track's left end follows the pointer and reads 0.5x, the row Helix, even with the pointer off the track",
+    !!track && !!thumb && !!mid && mid.speed !== '2.0x' && mid.speed !== '0.5x' && left.speed === '0.5x' && left.valuetext === '0.5x' && left.row === 'Helix' && left.shown === 'voice-picker', { thumb, mid, left });
   await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
 }
