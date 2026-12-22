@@ -173,14 +173,13 @@ async function readAfter(id: string, since: number): Promise<Last & {top: number
 
 /** The last message with words in one of BarkBot's own conversations (yours or the bot's), its
  *  plain words on one line, cut at PREVIEW_MAX characters (previewCut), '' when it has none, and
- *  when it was written (`at`, null when unknown). `top`: the newest row's seq, words or not (null when there is none),
- *  which tells the page when a conversation it opens has all its stored rows. A
+ *  when it was written (`at`, null when unknown). A
  *  repeat read asks only for the rows after its last newest seq minus TAIL; only when none of those has words, or none is remembered, from 0.
  *  A stranger's conversation, or a read that fails or does not answer within READ_MS, throws: the
  *  page then leaves the line empty. */
 export const lastMessage = createServerFn({method: 'GET'})
   .validator((d: {id: string}) => ({id: typeof d?.id === 'string' ? d.id : ''}))
-  .handler(async ({data}): Promise<Last & {top: number | null}> => {
+  .handler(async ({data}): Promise<Last> => {
     await requireOwnSessionFn(data.id)
     const had = newest.get(data.id)
     const from = had === undefined ? 0 : Math.max(0, had - TAIL)
@@ -191,5 +190,5 @@ export const lastMessage = createServerFn({method: 'GET'})
       newest.set(data.id, got.top)
       if (newest.size > KEPT) newest.delete(newest.keys().next().value as string)
     }
-    return {line: previewCut(got.line), at: got.at, top: got.top}
+    return {line: previewCut(got.line), at: got.at}
   })

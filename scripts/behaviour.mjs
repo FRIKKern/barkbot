@@ -172,7 +172,6 @@ import { avatarReset } from './lib/avatar-reset.mjs';
 import { tabsBand } from './lib/tabs-band.mjs';
 import { workPicture } from './lib/work-picture.mjs';
 import { libraryTop } from './lib/library-top.mjs';
-import { libraryStill } from './lib/library-still.mjs';
 import { ringOwn } from './lib/ring-own.mjs';
 import { voiceKept } from './lib/voice-kept.mjs';
 import { voiceWindow } from './lib/voice-window.mjs';
@@ -743,7 +742,7 @@ await new Promise((ok) => httpServer((req, res) => {
       };
       const sid = req.url.split('/')[4];
       // `holdHeaders`: that many connects to a conversation's stream send their headers only 10 s late, counted in headersHeld.
-      if (req.url !== '/v1/chat/events' && stub.holdHeaders > 0) { stub.holdHeaders--; stub.headersHeld++; const t = setTimeout(go, stub.holdMs ?? 10000); res.on('close', () => clearTimeout(t)); return; }
+      if (req.url !== '/v1/chat/events' && stub.holdHeaders > 0) { stub.holdHeaders--; stub.headersHeld++; const t = setTimeout(go, 10000); res.on('close', () => clearTimeout(t)); return; }
       if (stub.slow.has(sid)) { const t = setInterval(() => { if (!stub.slow.has(sid)) { clearInterval(t); go(); } }, 50); res.on('close', () => clearInterval(t)); return; }
       return go();
     }
@@ -2760,8 +2759,6 @@ else {
   if (want('library-link-marks')) await retry(() => libraryLinkMarks({ check, precondition, ev, open, base, until, stub }));
   if (want('library-links-code')) await retry(() => libraryLinksCode({ check, precondition, ev, open, base, until, stub }));
   if (want('library-search-cost')) await retry(() => librarySearchCost({ check, precondition, ev, open, base, until, stub, click, page }));
-  // Opened before the stored rows have come, the Library stands still and does not say it is empty (library-still.mjs).
-  if (want('library-still')) await retry(() => libraryStill({ check, precondition, ev, open, base, until, wait, stub, session: SESSION }));
   // Your own message's link, Copy and wide code ring at 3:1 or more; control: the reply's keep the page's blue (ring-own.mjs).
   if (want('ring-own')) await retry(() => ringOwn({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page }));
   if (want('library-kinds')) await retry(() => libraryKinds({ check, precondition, ev, open, base, until, stub, click, key, page, session: SESSION }));

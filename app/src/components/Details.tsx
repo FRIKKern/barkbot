@@ -34,14 +34,14 @@ const NONE: Bubble[] = []
 // Always mounted: closing runs its width 320 -> 0 (styles/details.css), and a closed panel is
 // inert. The tab starts on the scene's and follows clicks.
 // `bubbles`, `picture`: the open conversation and how its pictures load (the live page's; a gate
-// scene passes none, so its Library keeps the captured empty state). `loading`: its stored rows are still on their way.
+// scene passes none, so its Library keeps the captured empty state).
 // `suggestedHidden`, `onHide`: whether the account hid the Suggested card, and how Hide saves that
 // (the live page's kept pref; a gate scene passes neither, so every captured state keeps the card).
 // `resize`: the panel's width as Shell holds it, how a drag or key on the left edge sets it, and
 // whether a drag is on (no transition then). Without it no edge is drawn.
 // `onGear`, `gearRef`: the gear at the panel's top left (Grok 1.11.1), which opens the bot's page; `covered`: that
 // page is open over the panel, which is inert meanwhile.
-export function Details({scene, name, between, onRename, onClose, covered, onGear, gearRef, resize, bubbles = NONE, loading, tools, working, picture, suggestedHidden, onHide}: {scene: Scene; resize?: {width: number; set: (w: number) => void; drag: (on: boolean) => void}; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; covered?: boolean; onGear?: () => void; gearRef?: RefObject<HTMLButtonElement | null>; bubbles?: Bubble[]; loading?: boolean; tools?: ToolUse[]; working?: boolean; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
+export function Details({scene, name, between, onRename, onClose, covered, onGear, gearRef, resize, bubbles = NONE, tools, working, picture, suggestedHidden, onHide}: {scene: Scene; resize?: {width: number; set: (w: number) => void; drag: (on: boolean) => void}; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; covered?: boolean; onGear?: () => void; gearRef?: RefObject<HTMLButtonElement | null>; bubbles?: Bubble[]; tools?: ToolUse[]; working?: boolean; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
   const active = scene.active ?? ''
   const openBot = scene.bots.find((b) => b.id === active)
   const view = useContext(OpenViewer)
@@ -81,8 +81,6 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   // Read once per conversation change, not on each render: a letter typed in Library's search would
   // otherwise read every reply's links again (links.ts). The hook keeps `bubbles` until a message lands.
   const listed = useMemo(() => libraryItems(bubbles), [bubbles])
-  // Not known to be empty yet: the Library keeps a full one's place and does not say it is empty (also while a pick loads).
-  const waits = library && listed.length === 0 && (loading || between)
   // The Turns card's rows and the Library rows say their day ("Today 9:05 AM", cameAt, chat/turns.ts):
   // the panel is drawn again when the local day turns, so a panel left open past midnight reads
   // "Yesterday" for them, as the transcript's time rows do. Before, it read "Today" until something else
@@ -247,7 +245,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
           <Icon d="M2.7 2.7l10.6 10.6M13.3 2.7L2.7 13.3" />
         </button>
       </header>
-      <div className={library ? 'details-body lib' : 'details-body'} data-loading={waits ? '' : undefined}>
+      <div className={library ? 'details-body lib' : 'details-body'}>
         <div className="who">
           <button className="who-face" aria-label="Edit Bot avatar" data-editing={scene.overlay === 'edit-avatar' || undefined} {...avatar.on}>
             <Face size={52} shape={openBot?.shape} colour={openBot?.colour} main={openBot?.main} />
@@ -293,7 +291,6 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
               // in any order, case and accents aside, as Connect apps' search does.
               const holds = matchWords(query)
               const shown = listed.filter((it) => (kind === 'all' || kindOf(it) === kind) && holds(it.href ? [it.name, it.href] : [it.name]))
-              if (waits) return <div aria-busy="true" />
               if (shown.length === 0)
                 return (
                   <div className="library-empty">
