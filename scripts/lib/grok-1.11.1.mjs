@@ -10,9 +10,11 @@
 // `was` must be what the capture says, `states` must be every state where the case is scored, and a
 // difference that is none, or that the app already shows while it is listed as not built, fails.
 //
-//   edits    [case, was, now, more]   the case's box then and now; more: { states, text, into } (into: the dialog it is in now)
+//   edits    [case, was, now, more]   the case's box then and now; more: { states, text, look, into } (into: the dialog it is in now)
 //   gone     [case, was, states]      1.11.1 does not draw it
 //   inside   { of, by, grow, states } everything in the pop-up whose box is `of` moves by `by`
+//   whole    { role, row, names, seen }  a list read whole from our page, also where it is scrolled out of sight: every
+//            name, in order, and no other; `seen` says for each state which row must be in sight
 //   probes   what Gate A had no case for: { name, kind, area, was, now }, read by place, since the names
 //            in 1.11.1 could not be read. A probe is a case only once it is built.
 const DATE = '2026-12-22';
@@ -30,6 +32,8 @@ const LISTS = ['language-picker', 'language-picker-end'];
 // Every language, from the two captures joined: language-picker has the first 18, language-picker-end the last 15.
 const LANGUAGES = ['Auto-detect', 'English', 'Arabic (Egypt)', 'Arabic (Saudi Arabia)', 'Arabic (United Arab Emirates)', 'Bengali', 'Catalan', 'Chinese (Simplified)', 'Danish', 'Dutch', 'Finnish', 'French', 'German', 'Hindi', 'Hungarian',
   'Indonesian', 'Italian', 'Japanese', 'Korean', 'Polish', 'Portuguese (Brazil)', 'Portuguese (Portugal)', 'Russian', 'Spanish (Mexico)', 'Spanish (Spain)', 'Swedish', 'Thai', 'Turkish', 'Vietnamese'];
+// Every voice, from the three captures of its picker joined.
+const VOICES = ['Altair', 'Ara', 'Atlas', 'Aurora', 'Carina', 'Castor', 'Celeste', 'Cosmo', 'Eve', 'Helios', 'Helix', 'Iris', 'Kepler', 'Leo', 'Liora', 'Lumen', 'Luna', 'Lux', 'Naksh', 'Orion', 'Perseus', 'Rex', 'Rigel', 'Sal', 'Sirius', 'Ursa', 'Zagan', 'Zenith'];
 const VOICE_DIALOG = { label: 'Voice', box: [716.5, 51, 300, 425.5] };
 
 export const DIFFERENCES = [
@@ -78,6 +82,9 @@ export const DIFFERENCES = [
       ['box:aside:Conversation details › ul#3', [736, 473, 288, 69], [736, 473, 288, 39], { states: CARDS }],
       ['control:Voice', [935.5, 480.5, 81, 24], [960.5, 480.5, 56, 24], { states: [...CARDS, 'hover-voice'] }],
       ['span:Helix 1.0x', [942.5, 483.5, 55, 18], [967.5, 483.5, 30, 18], { states: CARDS, text: 'Helix' }],
+      // Lit while the picker is open, as h-voicerow-open shows it and as 1.3.0 has it in voice-picker. The language list
+      // itself, open, was not recorded on 1.11.1: that the row is lit then too follows from the list being the picker's own.
+      ['control:Voice', [935.5, 480.5, 81, 24], [935.5, 480.5, 81, 24], { states: LANGUAGE, look: { 'background-color': 'rgba(245, 245, 245, 0.04)' } }],
       // With the picker open, Language is its last row (the 5 of panel-cards is not in these).
       ['span:Language', [748.5, 514.5, 60.7, 15.5], [730.5, 448.5, 60.7, 15.5], { states: [...VOICE, ...LANGUAGE], into: VOICE_DIALOG }],
       ['control:Language', [917.4, 510.5, 99.1, 24], [908, 444.5, 99.1, 24], { states: [...VOICE, ...LANGUAGE], into: VOICE_DIALOG }],
@@ -92,7 +99,12 @@ export const DIFFERENCES = [
     inside: [{ of: [716.5, 92, 300, 384.5], by: [0, -41], grow: 41, states: PICKERS }],
     // The language list, open, was not recorded on 1.11.1. Its place there is unknown, so our whole list is read
     // and judged by names, order, number, size and look, not by place, and boxes of ours in `zone` are counted, not failed.
-    unplaced: [{ of: [785.5, 146.5, 230.9, 360], zone: [716, 0, 324, 760], states: LISTS, names: LANGUAGES }],
+    unplaced: [{ of: [785.5, 146.5, 230.9, 360], zone: [716, 0, 324, 760], states: LISTS }],
+    // The move takes the picker's first cards out of the window; and a list in an unknown place can lie partly outside it.
+    whole: [
+      { role: 'listbox', row: 'option', names: LANGUAGES, seen: { 'language-picker': 'Auto-detect', 'language-picker-end': 'Vietnamese' } },
+      { role: 'radiogroup', row: 'radio', names: VOICES, seen: { 'voice-picker': 'Helix', 'voice-picker-start': 'Altair', 'voice-picker-end': 'Zenith' } },
+    ],
   },
   {
     id: 'rail-buttons', item: 'F1', built: false, picture: 'h-newbot', date: DATE,
