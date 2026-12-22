@@ -1,8 +1,8 @@
 // The rail and the right panel at rest, as Grok 1.11.1 draws them (pictures of the real app at 1042 x 760, 1x,
 // 22 December 2026; decision 0014). At that very size: no mark of its own on the main bot, which its tile still
 // says in words; no arrow on Create a routine; New Bot 40 above Connect apps, and the account button 44 square;
-// the panel's cards at y 268, 366 and 480, their titles above them.
-// Controls: Connect apps and the panel's tabs stand where they did, and the empty Library's line too.
+// the panel's tabs at y 194 and its cards at 268, 366 and 480, their titles above them.
+// Controls: Connect apps stands where it did.
 // The page is the oracle scene (/gate/oracle-turn-1040): the real Shell, the panel open on Activity.
 export async function frame1111({ check, precondition, ev, open, base, until, page }) {
   const look = () => ev(() => {
@@ -36,7 +36,7 @@ export async function frame1111({ check, precondition, ev, open, base, until, pa
     check('New Bot is centred at y 638, 40 above Connect apps (control: Connect apps is at 678, as before)', Math.abs(middle(l.newBot) - 638) <= 0.6 && Math.abs(middle(l.connect) - 678) <= 0.6, { newBot: l.newBot, connect: l.connect });
     check('the account button is 44 square, from 22,704', near(l.account, [22, 704, 44, 44]), l.account);
     const [suggested, computer, voice] = l.sections;
-    check("the panel's cards start at y 268, 366 and 480, the first two 46 and 62 tall, each title's line 29 above its card (control: the tabs are at y 194, as before)",
+    check("the panel's cards start at y 268, 366 and 480, the first two 46 and 62 tall, each title's line 29 above its card and the tabs stand at y 194",
       near(suggested.card, [null, 268, null, 46]) && near(computer.card, [null, 366, null, 62]) && near(voice.card, [null, 480]) && l.sections.slice(0, 3).every((s) => Math.abs(s.card[1] - s.at[1] - 29) <= 0.6) && Math.abs(l.tabs[1] - 194) <= 0.6, { tabs: l.tabs, sections: l.sections });
   } finally {
     await page.send('Emulation.clearDeviceMetricsOverride');

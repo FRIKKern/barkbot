@@ -1,18 +1,18 @@
-// The Voice dialog stays inside a short window (styles/voice.css): its foot, 476.5 at 760 tall, stops
+// The Voice dialog stays inside a short window (styles/voice.css): its foot, 4 above its row at 760 tall, stops
 // 8 inside the window's bottom, and its voice grid takes what is left (322 at most), still scrolling.
-// Before, the foot sat at 476.5 whatever the window, so under about 480 tall the lower voices lay
+// Before, the foot stayed at that place whatever the window, so under about 480 tall the lower voices lay
 // below the window's edge. Read on the oracle scene (/gate/oracle-turn-1040), the dialog opened from
-// its row. Control: at 1040 x 760 the grid is 322 tall and the foot at 476.5, the measured numbers.
+// its row. Control: at 1040 x 760 the grid is 322 tall, as measured, and the foot 4 above the row.
 const VOICE = 'button[data-picker="voice-picker"]';
 
 export async function voiceShort({ check, precondition, ev, open, base, wait, until, page }) {
   const size = (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: false });
-  const look = () => ev(() => {
+  const look = () => ev((row) => {
     const box = document.querySelector('.voice-picker')?.getBoundingClientRect();
     const grid = document.querySelector('.voice-grid');
     const g = grid?.getBoundingClientRect();
-    return box && g ? { top: box.top, bottom: box.bottom, grid: g.height, gridTop: g.top, gridBottom: g.bottom, scrolls: grid.scrollHeight > grid.clientHeight + 1, innerHeight } : null;
-  });
+    return box && g ? { row: document.querySelector(row)?.getBoundingClientRect().top ?? null, top: box.top, bottom: box.bottom, grid: g.height, gridTop: g.top, gridBottom: g.bottom, scrolls: grid.scrollHeight > grid.clientHeight + 1, innerHeight } : null;
+  }, VOICE);
   const openAt = async (width, height) => {
     await size(width, height);
     await open(`${base}/gate/oracle-turn-1040`);
@@ -26,7 +26,7 @@ export async function voiceShort({ check, precondition, ev, open, base, wait, un
 
   try {
     const tall = await openAt(1040, 760);
-    precondition('control: at 1040 x 760 the open Voice dialog\'s grid is 322 tall and its foot at 476.5', !!tall && Math.abs(tall.grid - 322) <= 0.5 && Math.abs(tall.bottom - 476.5) <= 0.5, tall);
+    precondition('control: at 1040 x 760 the open Voice dialog\'s grid is 322 tall and its foot 4 above its row', !!tall && tall.row !== null && Math.abs(tall.grid - 322) <= 0.5 && Math.abs(tall.bottom - (tall.row - 4)) <= 0.5, tall);
 
     const short = await openAt(1040, 420);
     // Scroll the grid to its end: Zenith, the last voice, must then lie inside the grid and the window.
