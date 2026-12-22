@@ -6,7 +6,7 @@
 // Grok 1.11.1 (decision 0014): Voice chat is one row, Voice, a button reading the voice's name that opens
 // the Voice window: speed, voices and language in one place.
 import {createPortal} from 'react-dom'
-import {useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject} from 'react'
+import {useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject, type CSSProperties} from 'react'
 import type {Scene} from './Shell'
 import type {Bubble} from '../chat/useConversation'
 import type {StoredWord} from '../chat/stored-known'
@@ -18,7 +18,7 @@ import {zip} from '../chat/zip'
 import {fileCount, gatherLibraryFiles, libraryDownloadMessage} from '../chat/library-download'
 import {linksIn} from '../chat/links'
 import {dayWord} from '../chat/when'
-import {matchWords} from './overlays/data'
+import {colourFill, matchWords} from './overlays/data'
 import {OpenViewer} from './Viewer'
 import {onReveal, reveal} from './reveal'
 import {Icon} from './Composer'
@@ -45,6 +45,7 @@ const NONE: Bubble[] = []
 export function Details({scene, name, between, onRename, onClose, covered, onGear, gearRef, resize, bubbles = NONE, stored, tools, working, picture, suggestedHidden, onHide}: {scene: Scene; resize?: {width: number; set: (w: number) => void; drag: (on: boolean) => void}; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; covered?: boolean; onGear?: () => void; gearRef?: RefObject<HTMLButtonElement | null>; bubbles?: Bubble[]; stored?: StoredWord; tools?: ToolUse[]; working?: boolean; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
   const active = scene.active ?? ''
   const openBot = scene.bots.find((b) => b.id === active)
+  const tint = colourFill(openBot?.colour)
   const view = useContext(OpenViewer)
   const [tab, setTab] = useState(scene.tab ?? 'activity')
   const library = tab === 'library'
@@ -393,7 +394,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
                     {/* While the computer is Unreachable Grok 1.3.0 keeps the tile but draws no
                         screen in it, only a 16 glyph at its centre (oracle-edit-avatar: i 971.5,384.5);
                         Asleep shows the screen (task-eb971645686aa637). The glyph is our own. */}
-                    <span className="thumb">
+                    <span className="thumb" style={tint ? ({'--bot': tint} as CSSProperties) : undefined}>
                       {scene.computer === 'Unreachable' ? (
                         <Icon d="M3 3l10 10M5.5 5.5A4 4 0 0 0 8 12.5M10.5 10.5A4 4 0 0 0 8 3.5" />
                       ) : scene.computer === 'Asleep' ? (
