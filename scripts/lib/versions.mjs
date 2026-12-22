@@ -6,8 +6,10 @@
 // Since 0014 BarkBot follows 1.11.1, which has no captures: what it draws otherwise than the 1.3.0 states is
 // the named list in grok-1.11.1.mjs, laid over them here (onto) for what is built. Everything else is 1.3.0's.
 import { DIFFERENCES } from './grok-1.11.1.mjs';
-import { controls, namedElements } from './controls.mjs';
-import { boxElements } from './box-cases.mjs';
+import { controls, namedCases, namedElements } from './controls.mjs';
+import { boxCases, boxElements } from './box-cases.mjs';
+import { transcriptCases } from './transcript.mjs';
+import { cardCases } from './cards.mjs';
 
 // The six send-made card states stay on 1.2.3 until they are recaptured on 1.3.0 (decision 0011): the
 // 1.3.0 sweep reached every state by looking, and these need sends in the Oracle bot. An entry is
@@ -82,7 +84,15 @@ export function onto(state, diffs) {
       const [x, y, w, h] = els[i].box;
       els[i].box = [x + by[0], y + by[1], w, near(state.elements[i].box, of) ? h + grow : h];
     }
-    for (const u of parts('unplaced')) { zone = u.zone; for (const { i } of popup(state.elements, u.of)) els[i].unplaced = true; }
+    for (const u of parts('unplaced')) {
+      zone = u.zone;
+      const rows = popup(state.elements, u.of), list = rows.find((e) => e.role === 'listbox');
+      // Where a row is in its list, whose own box is measured at full length however far it is scrolled (controls.mjs).
+      for (const { i, box } of rows) els[i].unplaced = { list: list.box[3], down: box[1] - list.box[1] };
+    }
+    // A name the list changes counts in every state it stands in, also one that does not score it: the Voice row's
+    // new «Helix» is the first of that name, so the voice's own card is the second.
+    if (state.changed) for (const x of inDiff(d, 'edits')) if (x.text && !x.states.includes(id) && map.has(x.key)) els[map.get(x.key).i].text = x.text;
     for (const { key } of parts('gone')) {
       const e = map.get(key);
       if (!e) throw new Error(`${d.id}: ${state.id} has no case ${key}`);
@@ -148,6 +158,14 @@ export function builtCases(view, ours, list = DIFFERENCES) {
     ...built(list).flatMap((d) => probesIn(d, view).map((p) => one(`1.11.1:${p.name}`, probe(p, p.now, ours)))),
   ];
 }
+/** Gate A's cases for one measured state, by a view of its capture: names, conversation, cards, boxes, and what is built.
+ *  The conversation and its cards are read from the capture itself: decision 0014's list changes nothing in them, and a
+ *  row it moves into a dialog has a parent after it, which their reader refuses. */
+export const scorer = (captured, ours, tol = 1, list = DIFFERENCES) => (view) => [
+  ...namedCases(view, ours, tol),
+  ...(captured.changed ? [] : [...transcriptCases(captured, ours), ...cardCases(captured, ours), ...boxCases(view, ours, tol)]),
+  ...builtCases(view, ours, list),
+];
 /** The inventory's extra controls: a built probe that is a control, owned by the difference's item. */
 export const builtControls = (state, ours, list = DIFFERENCES) => built(list).flatMap((d) => probesIn(d, state).filter((p) => p.kind === 'control' && p.now).map((p) => ({ name: p.name, item: d.item, ours: !!ours && !probe(p, p.now, ours) })));
 
