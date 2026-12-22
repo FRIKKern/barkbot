@@ -76,6 +76,8 @@ export async function botPageLive({ check, precondition, ev, open, base, until, 
     const reached = await read();
     check('control: with no page open the same letter goes to Prompt', reached.prompt === `${HALF}z`, reached);
   } finally {
+    // No half message left behind for the rules after this one.
+    await ev((id) => { try { localStorage.removeItem(`barkbot.draft.${id}`); } catch { /* none kept */ } }, first.id).catch(() => {});
     stub.rowsBy.set(first.session, keptA);
   }
 }

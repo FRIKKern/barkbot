@@ -1,7 +1,7 @@
 // The three panes: rail, conversation, details. Sizes and colours come from the captured
 // oracle state fixtures/states/oracle-turn-1040.json (see styles.css). The bots' faces are
 // plain stand-ins of the same size (O2): never the oracle's mascot art.
-import {useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode} from 'react'
+import {useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject} from 'react'
 import {flushSync} from 'react-dom'
 import {Composer, Icon, placeholderFor, type ComposerStart} from './Composer'
 import {Rail} from './Rail'
@@ -163,9 +163,10 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   // puts the focus on its own Bots button (railDrawer.ts).
   const [railOpen, setRailOpen] = useState(false)
   const botsRef = useRef<HTMLButtonElement>(null)
+  const pageBots = useRef<HTMLButtonElement>(null) // the same button on the bot's page, while that is open
   const closeRail = useCallback(() => {
     setRailOpen(false)
-    if (document.activeElement?.closest('aside.rail')) botsRef.current?.focus()
+    if (document.activeElement?.closest('aside.rail')) (pageBots.current ?? botsRef.current)?.focus()
   }, [])
   useEffect(() => {
     if (!railOpen || !matchMedia(PHONE).matches) return
@@ -363,12 +364,12 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
   const pick = (id: string) => {
     if (id !== active && active) lastBot = active
+    if (paged) flushSync(() => setPaged(false)) // first, so what is under it can take the focus below
     // From the open drawer, the focus goes to Bots now and to the picked page's own Bots when it comes.
     const fromDrawer = railOpen && matchMedia(PHONE).matches && !!document.activeElement?.closest('aside.rail')
     notePick(id, fromDrawer && id !== active)
     if (fromDrawer) botsRef.current?.focus()
     setRailOpen(false)
-    setPaged(false)
     setPicked(id)
     onPickBot?.(id)
   }
@@ -396,6 +397,13 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
     field?.focus()
     field?.select()
   }, [active, between, panelOpen, renameAsked])
+  // The Bots button (a phone's only way to the rail): in the conversation's header, and on the bot's page over it.
+  const botsButton = (ref: RefObject<HTMLButtonElement | null>) => (
+    <button ref={ref} className="rail-toggle" aria-label={allUnread.length ? 'Bots, Unread activity' : 'Bots'} aria-expanded={railOpen} onClick={() => setRailOpen((o) => !o)}>
+      <Icon d="M3 4.5h10M3 8h10M3 11.5h10" />
+      {allUnread.length > 0 && <span className="bots-dot" />}
+    </button>
+  )
   return (
     <OpenViewer.Provider value={setViewing}>
       <div className="app" data-panel={panelOpen ? 'open' : 'closed'} data-narrow-open={narrow && narrowOpen ? '' : undefined} data-viewing={viewing ? '' : undefined} data-sizing={sizing ? '' : undefined} data-rail-open={railOpen ? '' : undefined} style={width === PANEL_WIDTH.start ? undefined : ({'--details': `${width}px`} as CSSProperties)}>
@@ -406,10 +414,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
             focusable (tabindex 0); <main> is unnamed, as on the oracle (oracle-main-1280: main i46, log i64). */}
         <main className="convo" inert={paged}>
           <header className="convo-head">
-            <button ref={botsRef} className="rail-toggle" aria-label={allUnread.length ? 'Bots, Unread activity' : 'Bots'} aria-expanded={railOpen} onClick={() => setRailOpen((o) => !o)}>
-              <Icon d="M3 4.5h10M3 8h10M3 11.5h10" />
-              {allUnread.length > 0 && <span className="bots-dot" />}
-            </button>
+            {botsButton(botsRef)}
             {active && (
               <button ref={pillRef} className="bot-pill" aria-label="View conversation details" aria-expanded={panelOpen} onClick={() => setPanelOpen((o) => !o)}>
                 <FacePicture size={24} shape={openBot?.shape} colour={openBot?.colour} />
@@ -451,7 +456,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onPickBo
           setNames((m) => ({...m, [active]: n}))
           onRenameBot?.(active, n)
         }} onClose={closePanel} covered={paged} gearRef={gearRef} onGear={openBot && (() => setPaged(true))} resize={{width, set: setWidth, drag: setSizing}} bubbles={library?.bubbles} tools={library?.tools} working={library?.working} picture={library?.picture} suggestedHidden={scene.prefs?.suggestedHidden} onHide={scene.onPref && (() => scene.onPref?.('suggestedHidden', true))} />
-        {paged && openBot && <BotPage bot={openBot} name={shown} said={shareNote?.text} shareRef={pageShare} onShare={share} onClose={closePage} />}
+        {paged && openBot && <BotPage bot={openBot} name={shown} bots={botsButton(pageBots)} said={shareNote?.text} shareRef={pageShare} onShare={share} onClose={closePage} />}
         <Overlay name={scene.overlay} scene={scene} onOpenChange={setOpened} onCreateBot={onCreateBot} look={{pick: pickLook, note: lookLine}} onChoose={(overlay, value) => {
           const key = voiceRows[overlay]
           if (!key || !voice) return

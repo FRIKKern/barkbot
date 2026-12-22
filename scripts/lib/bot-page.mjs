@@ -140,6 +140,13 @@ export async function botPage({ check, precondition, ev, open, base, until, wait
     const phone = await openPage();
     const wide = await ev((p) => { const e = document.querySelector(p); if (!e) return null; const r = e.getBoundingClientRect(); const s = e.querySelector('.bot-page-scroll'); return { box: [r.x, r.y, r.width, r.height], over: s.scrollWidth - s.clientWidth, out: [...e.querySelectorAll('button, h1, h2, p')].filter((x) => { const b = x.getBoundingClientRect(); return b.width > 1 && (b.left < 0 || b.right > innerWidth); }).map((x) => x.textContent.trim()) }; }, PAGE);
     check('at 390 the page covers the window, nothing on it is cut or runs past the side', phone.page && near(wide?.box, [0, 0, 390, 800], 0.5) && wide.over === 0 && wide.out.length === 0, wide);
+    // The list of bots is in reach from the page there too; Escape closes the list first, not the page.
+    await press(`${PAGE} .rail-toggle`);
+    await until(() => ev(() => { const r = document.querySelector('aside.rail')?.getBoundingClientRect(); return !!r && r.left === 0; }), 3000, 'the list of bots').catch(() => {});
+    const list = await ev((p) => { const r = document.querySelector('aside.rail').getBoundingClientRect(); return { left: r.left, over: !!document.elementFromPoint(r.left + 44, 300)?.closest('aside.rail, .rail-scrim'), page: !!document.querySelector(p) }; }, PAGE);
+    await key('Escape');
+    const listShut = await ev((p) => ({ open: document.querySelector('.app').hasAttribute('data-rail-open'), page: !!document.querySelector(p), focus: document.activeElement === document.querySelector(`${p} .rail-toggle`) }), PAGE);
+    check('at 390 Bots on the page opens the list of bots over it; Escape closes the list and the page stays, the focus on Bots', list.left === 0 && list.over && list.page && !listShut.open && listShut.page && listShut.focus, { list, listShut });
     await press(`${PAGE} button[aria-label="Close"]`);
     const phoneShut = await settle((l) => !l.page);
     check('at 390 X brings back the panel sheet it was opened from, the focus on the gear', !phoneShut.page && phoneShut.details === false && phoneShut.gear, phoneShut);

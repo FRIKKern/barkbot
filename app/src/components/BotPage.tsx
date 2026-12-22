@@ -6,7 +6,7 @@
 // Not recorded on 1.11.1, so ours: it opens and closes at once; the Knowledge tab says plainly that there is
 // nothing behind it yet; the description line has no field on the bot's record, so a press says so, as Create
 // a routine does; Share is the conversation's own Share. The band is a plain surface in the bot's colour (0005).
-import {useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject} from 'react'
+import {useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject} from 'react'
 import type {SceneBot} from './Shell'
 import {Icon} from './Composer'
 import {Face} from './parts'
@@ -14,8 +14,9 @@ import {colourFill} from './overlays/data'
 
 const TABS = ['General', 'Knowledge'] as const
 
+// `bots`: on a phone, the button that opens the list of bots (Shell.tsx), which the page keeps in reach.
 // `said`: what Share last said. The conversation's own live region is inert under the page, so it is said here.
-export function BotPage({bot, name, said, shareRef, onShare, onClose}: {bot: SceneBot; name: string; said?: string; shareRef: RefObject<HTMLButtonElement | null>; onShare: (button: HTMLElement) => void; onClose: () => void}) {
+export function BotPage({bot, name, bots, said, shareRef, onShare, onClose}: {bot: SceneBot; name: string; bots?: ReactNode; said?: string; shareRef: RefObject<HTMLButtonElement | null>; onShare: (button: HTMLElement) => void; onClose: () => void}) {
   const page = useRef<HTMLElement>(null)
   const tabs = useRef<HTMLDivElement>(null)
   const ids = useId()
@@ -50,6 +51,7 @@ export function BotPage({bot, name, said, shareRef, onShare, onClose}: {bot: Sce
   const looks = {shape: bot.shape, colour: bot.colour, main: bot.main}
   return (
     <section ref={page} className="bot-page" aria-label={`${name || 'Bot'} settings`} tabIndex={-1} style={colour ? ({'--bot': colour} as CSSProperties) : undefined}>
+      {bots}
       <div className="bot-page-acts">
         <button ref={shareRef} className="bot-page-share" aria-label="Share" onClick={(e) => onShare(e.currentTarget)}>
           Share
