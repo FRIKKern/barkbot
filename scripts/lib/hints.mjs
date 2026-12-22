@@ -189,11 +189,15 @@ export async function hints({ check, precondition, ev, open, base, wait, until, 
     const during = await late(down, release), back = await again(MIC, mic);
     check('A press while the hint shows takes it away, and it stays away until the pointer has left and come again', during.had === stays[MIC].words && during.gone !== null && during.now === null && back === stays[MIC].words, { during, back });
 
-    // The window: focus emulation off is a real blur of it.
-    const focus = (enabled) => page.send('Emulation.setFocusEmulationEnabled', { enabled });
-    const blurred = await early(mic, () => focus(false), () => windowFocus(true), 'blur');
+    // The window losing the focus, as the away card's rules do it: a stand-in, since a headless Chrome keeps the focus
+    // (document.hasFocus() stays true) also with focus emulation off.
+    const focus = (on) => ev((on) => {
+      if (on) delete document.hasFocus; else document.hasFocus = () => false;
+      window.dispatchEvent(new Event(on ? 'focus' : 'blur'));
+    }, on);
+    const blurred = await early(mic, () => focus(false), () => focus(true), 'blur');
     check('A window left before the hint is due gets none', inTime(blurred, 'blur') && blurred.shown === null, blurred);
-    const left = await late(() => focus(false), () => windowFocus(true)), home = await again(MIC, mic);
+    const left = await late(() => focus(false), () => focus(true)), home = await again(MIC, mic);
     check('A window left while a hint shows loses it; back in it, the pointer brings it up when it has left and come again', left.had === stays[MIC].words && left.blur !== null && left.gone !== null && left.now === null && home === stays[MIC].words, { left, home });
 
     // A bot's preview card, and its press.
@@ -208,7 +212,7 @@ export async function hints({ check, precondition, ev, open, base, wait, until, 
     // A window without the focus shows none to a pointer that comes; the same visit in one with it does (`home`).
     await leave(); await focus(false); await watch(MIC); await mouse('mouseMoved', mic); await wait(700);
     const outside = { ...(await seen()), focus: await ev(() => document.hasFocus()) };
-    await windowFocus(true); await leave();
+    await focus(true); await leave();
     check('A pointer over a window that does not have the focus brings up no hint', outside.focus === false && outside.in !== null && outside.shown === null && home === stays[MIC].words, { outside, home });
 
     // The panel closed (Escape) with the pointer still on its picture.
@@ -246,7 +250,7 @@ export async function hints({ check, precondition, ev, open, base, wait, until, 
   } finally {
     // As the next rule expects it: no focus, the pointer away, the runner's own motion setting.
     await windowFocus(true).catch(() => {});
-    await ev(() => { window.__hintSeen?.disconnect(); window.__keyOff?.(); document.activeElement?.blur(); }).catch(() => {});
+    await ev(() => { delete document.hasFocus; window.__hintSeen?.disconnect(); window.__keyOff?.(); document.activeElement?.blur(); }).catch(() => {});
     await mouse('mouseMoved', AWAY).catch(() => {});
     await motion('').catch(() => {});
   }
