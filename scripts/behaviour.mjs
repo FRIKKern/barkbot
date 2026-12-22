@@ -2023,7 +2023,16 @@ else {
   // Ada scrolled to 400 with half a message: the gear's page, closed by X or Escape, leaves both as they were; from the page, Bea's tile opens Bea (bot-page-live.mjs).
   if (want('bot-page-live')) await retry(() => botPageLive({ check, precondition, ev, open, base, until, wait, click, key, page, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA } }));
   // Ada's one-line description, typed on her page: kept by Enter, Tab, X and a pick, there after a reload, never Bea's; a failed save says so and keeps the words (bot-description.mjs).
-  if (want('bot-description')) await retry(() => botDescription({ check, precondition, ev, open, base, until, wait, click, key, page, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
+  if (want('bot-description')) {
+    await retry(() => botDescription({ check, precondition, ev, open, base, until, wait, click, key, page, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
+    // TRIAL ONLY (round 26): the page this rule leaves hung the next Page.navigate on 22 December, and the whole worker
+    // with it. If a dialog stands in the way, say which, and let the page go; the rules after it then still run.
+    let watching = true;
+    page.on('Page.javascriptDialogOpening', (d) => { if (watching) { console.log(`  ! bot-description leaves a ${d.type} dialog in the way of the next page: ${JSON.stringify(d.message)} ${d.url}`); page.send('Page.handleJavaScriptDialog', { accept: true }).catch(() => {}); } });
+    await page.send('Page.enable');
+    await open(`${base}/`);
+    watching = false;
+  }
   // Words typed for Ada and not sent are in her Prompt after a reload; sent, a reload shows it empty (words-reload.mjs).
   if (want('words-reload')) await retry(() => wordsReload({ check, precondition, ev, open, reload: reloadPage, base, until, wait, page, key, stub, bot: { name: 'Ada', id: ADA } }));
   // A picture and a note.txt waiting in Ada's box are both back after a reload; sent, a reload shows none (waiting-reload.mjs).
