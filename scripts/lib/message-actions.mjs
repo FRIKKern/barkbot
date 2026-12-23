@@ -1,7 +1,7 @@
 // A message's actions (app/src/components/MessageActions.tsx), as the real app shows them on 1.11.1: point at
 // a message, or reach it with Alt+Up and Tab, and its buttons fade in beside the bubble, centred on its height.
 // The bot's: reply and more to the right. Your own: the same two to the left. Cards, files and pictures too;
-// a picture has its own two on a pill inside it. More opens Copy and Copy request ID; Reply quotes the message
+// a picture has its own two on a pill inside it. More opens Copy and Copy request ID, a picture's Download and Copy; Reply quotes the message
 // in Prompt; no button stands there that does nothing. Everything is driven by real pointer and key events, and no
 // bubble moves by a pixel. Control: with no pointer on a message and no focus in one, no button is visible.
 // Run inside the stand-in's open conversation (behaviour.mjs, after quoteSelection), at 1042 x 760, then 390.
@@ -195,9 +195,16 @@ export async function messageActions({ check, precondition, ev, open, base, unti
     const inPill = pic.all.filter((x) => x.tile).sort((p, q) => q.x - p.x);
     const picReply = inPill.length === 2 ? await reply(rest.pic1, inPill[0].x, inPill[0].y) : null;
     await clear();
-    if (inPill.length === 2) { await move(rest.pic1.x, rest.pic1.y); await move(inPill[1].x, inPill[1].y); await press(inPill[1].x, inPill[1].y); await till(menu); await key('Enter'); await till(() => ev(() => window.__copied.length === 3)); }
+    if (inPill.length === 2) { await move(rest.pic1.x, rest.pic1.y); await move(inPill[1].x, inPill[1].y); await press(inPill[1].x, inPill[1].y); await till(menu); }
+    const picMenu = inPill.length === 2 ? await menu() : null;
+    // Download is first, so Enter saves it; opened again, Down and Enter copy it.
+    await ev(() => { window.__saved = []; window.__anchorClick = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { window.__saved.push([this.getAttribute('href'), this.download]); }; });
+    if (picMenu) { await key('Enter'); await till(() => ev(() => window.__saved.length === 1)); await press(inPill[1].x, inPill[1].y); await till(menu); await key('ArrowDown'); await key('Enter'); await till(() => ev(() => window.__copied.length === 3)); }
+    const picSaved = await ev(() => { HTMLAnchorElement.prototype.click = window.__anchorClick; const s = document.querySelector('.tile img').getAttribute('src'); return window.__saved.map(([href, name]) => [href === s, name]); });
     const picCopy = await ev(() => window.__copied.at(-1));
     const viewer = await ev(() => !!document.querySelector('.viewer'));
+    check("a picture's own menu is Download, then Copy, just under its button and as wide as a message's; Download saves that picture under its name (Copy and the message's Copy request ID before)",
+      words(picMenu) === '["Download","Copy"]' && picMenu.w === 200 && near(picMenu.t, inPill[1].y + 12 + 4) && JSON.stringify(picSaved) === '[[true,"red.png"]]', { picMenu, picSaved });
     check("a picture's reply quotes its name and its Copy copies the picture; neither opens the viewer", picReply?.text === '> red.png' && picCopy === 'image/png' && !viewer, { picReply, picCopy, viewer });
     check('through all of it, no bubble, card or picture moved by a pixel', moved.length === 0, moved);
 

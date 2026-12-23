@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { path, readState } from './lib/data.mjs';
+import { pages } from './lib/home-page.mjs';
 import { newReply, statusLine } from '../app/src/chat/status-line.ts';
 
 const OPENED = Date.parse('2026-12-12T10:00:00Z');
@@ -64,6 +65,42 @@ test('a gate scene (not live) keeps its captured words: a last reply reads repli
 test('the transcript\'s status says statusLine, timed from when the conversation opened', () => {
   const src = readFileSync(path('app', 'src', 'components', 'Transcript.tsx'), 'utf8');
   const status = src.slice(src.indexOf('className="sr-status"'), src.indexOf('</div>', src.indexOf('className="sr-status"')));
-  assert.match(status, /\{statusLine\(bot, \{ask, working, bubbles, live, openedAt: m\.at, turned: m\.turned, awaited\}\)\}/);
+  assert.match(status, /\{statusLine\(bot, \{ask, working, bubbles, live, openedAt: m\.at, turned: m\.turned, awaited, old: m\.old\}\)\}/);
   assert.match(src, /if \(ask \|\| \(working && !working\.leaving && !working\.ended\)\) m\.turned = true/);
+});
+
+// The transcript as it is drawn (Transcript.tsx), alone: what is said out of sight, and Jump to latest's dot.
+async function drawn(t) {
+  const p = await pages(t, {firstUnseen: () => null, seenSeq: () => null, seenAt: () => null, useLocalDay: () => 'today', keptAt: () => null, keyOf: (b) => b.key, topOf: () => null, laterRow: () => null});
+  const page = await p.mount('components/Transcript.tsx');
+  const el = { scrollTop: 500, scrollHeight: 1000, clientHeight: 500, dataset: {}, querySelector: () => null, querySelectorAll: () => [], getBoundingClientRect: () => ({ top: 0, bottom: 500 }), contains: () => false, closest: () => null, addEventListener() {}, removeEventListener() {} };
+  let v;
+  const draw = (bubbles) => { v = page.draw({ bot: 'Ada', startedAt: null, bubbles, working: null, error: null, of: { botId: 'ada', hostId: 'h' }, place: 's-1' }); box().ref.current = el; v = page.draw(); };
+  const box = () => v.all.find((x) => x.props?.className === 'transcript').props;
+  return {
+    draw, status: () => v.all.find((x) => x.props?.className === 'sr-status').props.children.props.children,
+    jump: () => { const b = v.all.find((x) => x.props?.className === 'jump-latest')?.props; return b ? (b['data-fresh'] === '' ? 'dot' : 'no dot') : null; },
+    up: () => { el.scrollTop = 100; box().onWheel?.({ deltaY: -400, target: el, currentTarget: el }); box().onScroll({ currentTarget: el }); v = page.draw(); },
+  };
+}
+const mine = { key: 'local-5', role: 'user', text: 'and plums' };
+test('a message that does not go: nobody hears that the bot replied, from Enter till its words are back', async (t) => {
+  const h = await drawn(t);
+  h.draw(old); assert.equal(h.status(), '');
+  h.draw([...old, { ...mine, sending: true }]); assert.equal(h.status(), '');
+  h.draw(old); assert.equal(h.status(), '');
+  const heard = [...old, { key: 'local-3', role: 'assistant', text: 'Pears are soft.' }], said = [];
+  for (const bubbles of [heard, [...heard, { ...mine, sending: true }], heard]) { h.draw(bubbles); said.push(h.status()); }
+  assert.deepEqual(said, ['Ada replied', '', ''], 'said once');
+  const late = [...heard, { key: 'local-6', role: 'assistant', text: 'And ripe.' }];
+  h.draw([...heard, { ...mine, key: 'local-7', sending: true }]); h.draw([...late, { ...mine, key: 'local-7', sending: true }]); h.draw(late);
+  assert.equal(h.status(), 'Ada replied', 'one that came meanwhile is new');
+  h.draw([...heard, mine]); assert.equal(h.status(), '', 'taken: its reply will be news');
+});
+test('scrolled up as a message does not go: Jump to latest has no dot; a reply gives it one', async (t) => {
+  const h = await drawn(t);
+  h.draw(old); h.draw([...old, { ...mine, sending: true }]);
+  h.up(); assert.equal(h.jump(), 'no dot');
+  h.draw(old); assert.equal(h.jump(), 'no dot');
+  h.draw([...old, { key: 'local-6', role: 'assistant', text: 'Plums too.' }]); assert.equal(h.jump(), 'dot');
 });

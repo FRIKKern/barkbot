@@ -8,6 +8,9 @@
 // One who has scrolled up keeps their message through the same. One who turns the wheel just as the panel starts to move
 // is let go and not pulled back; which message they then see is the browser's doing, and on a slow machine not always the
 // one they had. A message they send brings them to the end at once.
+// Jump to latest is stopped by a hand that goes up or a finger that moves, not by a second tap, by Space or by a wheel that
+// spins on down with a small step up in it: then it still comes to the end. Find's next match is in
+// jump-latest.mjs, on the live page: here the page's own first app still stands behind and takes Command+F.
 // Held on the real Shell and Transcript with made-up messages, drawn on the dev server's page by its own React, with the
 // panel's own motion. No server and no bot. Read when nothing slides; `jumped` counts frames that drew Jump to latest.
 export async function panelBottom({ check, precondition, ev, open, base, page, mouse, until, wait, windowFocus }) {
@@ -16,10 +19,11 @@ export async function panelBottom({ check, precondition, ev, open, base, page, m
   const middle = (sel) => ev((sel) => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; }, sel);
   const button = (type, x, y, more = {}) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1, ...more });
   const click = async (sel) => { const [x, y] = await middle(sel); await mouse('mouseMoved', x, y); await button('mousePressed', x, y); await button('mouseReleased', x, y); };
-  // Nothing slides, and two frames more: the last scroll event has come.
+  // Nothing slides, the conversation has stood still for three frames, and the last scroll event has come.
   const still = () => ev(async () => {
     const frame = () => new Promise((ok) => requestAnimationFrame(ok)), end = performance.now() + 4000;
-    do { await frame(); await frame(); await frame(); } while (performance.now() < end && document.getAnimations().some((a) => a instanceof CSSTransition && a.playState === 'running'));
+    const place = () => document.querySelector('.transcript')?.scrollTop; let was;
+    do { was = place(); await frame(); await frame(); await frame(); } while (performance.now() < end && (place() !== was || document.getAnimations().some((a) => a instanceof CSSTransition && a.playState === 'running')));
   });
   const look = async () => {
     await still();
@@ -50,6 +54,18 @@ export async function panelBottom({ check, precondition, ev, open, base, page, m
       draw();
       window.__send = () => { bubbles.push({ key: `local-${bubbles.length}`, role: 'user', text: 'My own words, just sent', at }); flushSync(draw); };
       window.__grow = () => { bubbles[23] = { ...bubbles[23], text: `${bubbles[23].text}More words.\n\n` }; flushSync(draw); };
+      // How far is left as the page hears the first of these events (`__mid`, `__on`), and three frames later (`__turned`): the
+      // browser scrolls beside the page, and on a busy machine it goes on for hundreds of px before a stop gets to it.
+      window.__watch = (whats) => {
+        const el = document.querySelector('.transcript'), gap = () => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight);
+        window.__mid = window.__on = window.__turned = null;
+        window.__heard = (e) => {
+          if (window.__mid !== null) return;
+          window.__mid = gap(); window.__on = e?.type ?? null;
+          let n = 3; const frame = () => { if (n--) requestAnimationFrame(frame); else window.__turned = gap(); }; frame();
+        };
+        for (const what of whats) el.addEventListener(what, window.__heard, { capture: true, passive: true });
+      };
       window.__jumped = 0;
       const frame = () => { if (document.querySelector('button[aria-label="Jump to latest"]')) window.__jumped++; requestAnimationFrame(frame); };
       requestAnimationFrame(frame);
@@ -145,22 +161,61 @@ export async function panelBottom({ check, precondition, ev, open, base, page, m
     check('back at the end after the conversation has grown, by hand and by Jump to latest, one step up is not undone', again.every(([, grown, back, l]) => grown.gap > 750 && back.gap < 2 && !back.jump && Math.abs(l.gap - 120) <= 2 && l.jump), again);
 
     // Up in the middle of Jump to latest, by the wheel and by Page Up, past where the end was before the conversation grew: they
-    // stay about where they turned. `left`: how far the end was from the old one, `mid`: how far was left as the page heard it.
-    const turns = {}, inside = (t) => t?.mid > 300 && t.mid < t.left - 50;
+    // stay about where they turned. `left`: how far the end was from the old one, `mid`: how far was left as the page heard it,
+    // `turned`: three frames later. One so near the end by then that it says nothing is tried again, four times at most.
+    const heard = async () => { await until(() => ev(() => window.__turned !== null), 4000, 'three frames after the hand').catch(() => {}); return ev(() => ({ mid: window.__mid, turned: window.__turned, on: window.__on })); };
+    const turns = {}, inside = (t) => t?.mid > 300 && t.mid < t.left - 50 && t.turned > 300;
     for (const way of ['the wheel', 'Page Up']) for (let n = 1; n <= 4 && !inside(turns[way]); n++) {
       await load(1040); await mouse('mouseMoved', x, y);
       await wheel(-600); await until(async () => (await gapNow()) > 400, 3000, 'the wheel up').catch(() => {}); await look();
       const left = await ev(() => { const el = document.querySelector('.transcript'), high = el.scrollHeight; for (let k = 0; k < 60; k++) window.__grow(); return el.scrollHeight - high; }); await look();
       await ev((left) => new Promise((ok) => {
-        const el = document.querySelector('.transcript'), gap = () => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight), t0 = performance.now(); window.__mid = null;
-        for (const what of ['wheel', 'keydown']) el.addEventListener(what, () => { window.__mid ??= gap(); }, { capture: true, passive: true });
+        const el = document.querySelector('.transcript'), gap = () => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight), t0 = performance.now(); window.__watch(['wheel', 'keydown']);
         el.focus({ preventScroll: true }); document.querySelector('button[aria-label="Jump to latest"]').click();
         const frame = () => (gap() < left - 100 || performance.now() - t0 > 3000 ? ok() : requestAnimationFrame(frame)); requestAnimationFrame(frame);
       }), left);
       if (way === 'the wheel') await wheel(-120); else for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'PageUp', code: 'PageUp', windowsVirtualKeyCode: 33 });
-      await wait(1200); turns[way] = { tries: n, left, mid: await ev(() => window.__mid), after: await look() };
+      await wait(1200); turns[way] = { tries: n, before: turns[way], left, ...(await heard()), after: await look() };
     }
-    check('going up in the middle of Jump to latest, by the wheel and by Page Up, stops it there, not at the end', Object.values(turns).every((t) => inside(t) && t.after.gap >= t.mid - 60 && t.after.jump), turns);
+    check('going up in the middle of Jump to latest, by the wheel and by Page Up, stops it there, not at the end', Object.values(turns).every((t) => inside(t) && t.after.gap >= t.turned - 60 && t.after.jump), turns);
+
+    // In the middle of Jump to latest, as above. `on`: what the second touch met. More is left than Space goes down, so that a jump
+    // stopped by it would not be at the end by itself. The step up without a hand is a long one: the browser goes on down while the
+    // page takes it, and where it has gone further than the step, nothing has gone up (scroll-end.test.mjs); then it is tried again.
+    const key = async (shift) => { const more = { key: ' ', code: 'Space', windowsVirtualKeyCode: 32, modifiers: shift ? 8 : 0 }; await page.send('Input.dispatchKeyEvent', { type: 'keyDown', text: ' ', ...more }); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...more }); };
+    const touch = (type, at) => page.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [{ x: at[0], y: at[1] }] : [] });
+    const HANDS = {
+      'a second tap': { fingers: true, hand: async (at) => { await touch('touchStart', at); await touch('touchEnd'); } },
+      'a finger that moves': { fingers: true, stays: true, stop: 'touchmove', hand: async (at) => { await touch('touchStart', at); for (let n = 1; n <= 6; n++) await touch('touchMove', [at[0], at[1] + n * 12]); await touch('touchEnd'); } },
+      Space: { hand: () => key(false) }, 'Shift and Space': { stays: true, hand: () => key(true) },
+      'a wheel spinning down': { hand: async () => { for (const by of [4, 4, -2, 4, 4, -2, 4]) await wheel(by); } },
+      'up without a hand': { stays: true, up: true, hand: () => ev(() => { window.__heard(); document.querySelector('.transcript').scrollTop -= 1500; }) },
+    };
+    const midway = {}, met = (what) => { const t = midway[what], { stays, up } = HANDS[what]; return stays ? inside(t) && (!up || t.turned > t.mid) : t?.mid > 1000 && t.mid < t.left - 50; };
+    for (const [what, { fingers, stays, stop = 'touchstart', hand }] of Object.entries(HANDS)) for (let n = 1; n <= 4 && !met(what); n++) {
+      await load(1040); await mouse('mouseMoved', x, y);
+      await wheel(-600); await until(async () => (await gapNow()) > 400, 3000, 'the wheel up').catch(() => {}); await look();
+      const left = await ev(() => { const el = document.querySelector('.transcript'), high = el.scrollHeight; for (let k = 0; k < 90; k++) window.__grow(); return el.scrollHeight - high; }); await look();
+      const at = await middle('button[aria-label="Jump to latest"]');
+      if (fingers) await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+      try {
+        await ev((left, stop) => new Promise((ok) => {
+          const el = document.querySelector('.transcript'), gap = () => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight), t0 = performance.now(); window.__watch(['wheel', 'keydown', stop]);
+          el.focus({ preventScroll: true }); document.querySelector('button[aria-label="Jump to latest"]').click();
+          const frame = () => (gap() < left - 100 || performance.now() - t0 > 3000 ? ok() : requestAnimationFrame(frame)); requestAnimationFrame(frame);
+        }), left, stop);
+        await hand(at);
+        // Time enough for the page to go to the end after all; and one that does is waited for.
+        await wait(1800); if (!stays) await until(async () => (await gapNow()) < 2, 4000, 'the end').catch(() => {});
+        midway[what] = { tries: n, before: midway[what], left, ...(await heard()), after: await look() };
+        midway[what].held = met(what) && (stays ? midway[what].after.gap > 300 && midway[what].after.gap >= midway[what].turned - 60 && midway[what].after.jump : midway[what].after.gap < 2 && !midway[what].after.jump);
+      } finally { if (fingers) await page.send('Emulation.setTouchEmulationEnabled', { enabled: false }).catch(() => {}); }
+    }
+    // How far the browser went on between the hand and three frames later: a drift on a busy machine is seen in a green run too.
+    console.log(`  · info (not gated): left as the hand came and three frames later, in the middle of Jump to latest: ${Object.entries({ ...turns, ...midway }).map(([what, t]) => `${what} ${t.mid} ${t.turned}${t.tries > 1 ? ` (try ${t.tries})` : ''}`).join(', ')}`);
+    const held = (stays) => Object.keys(HANDS).filter((what) => !!HANDS[what].stays === stays).every((what) => midway[what]?.held);
+    check('in the middle of Jump to latest, a second tap, Space and a wheel spinning down with small steps up in it still come to the end', held(false), midway);
+    check('in the middle of Jump to latest, a finger that moves, Shift with Space and a move up without a hand stop it', held(true), midway);
 
     // Scrolled up, and a message of their own within 100 ms, with the panel still and as it moves: the message is in sight on
     // the very next frame, and the conversation stands at its end.

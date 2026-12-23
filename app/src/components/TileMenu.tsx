@@ -107,8 +107,8 @@ export function useTileMenu({id, name, muted = false, tile, onOpen, onAway, onRe
   return {open: !!at, on, menu}
 }
 
-/** The menu itself, a message's too (MessageActions.tsx): `tile` is the control it opened from; `icon` goes before each row. */
-export function Menu<A extends string>({at, tile, name, items, icon, className, onAct, onClose}: {at: {left: number; top: number}; tile: RefObject<HTMLButtonElement | null>; name: string; items: [A, string][]; icon?: ReactNode; className?: string; onAct: (a: A) => void; onClose: (back: boolean) => void}) {
+/** The menu itself, a message's too (MessageActions.tsx): `tile` is the control it opened from; `icon` goes before each row, or says which. */
+export function Menu<A extends string>({at, tile, name, items, icon, className, onAct, onClose}: {at: {left: number; top: number}; tile: RefObject<HTMLElement | null>; name: string; items: [A, string][]; icon?: ReactNode | ((a: A) => ReactNode); className?: string; onAct: (a: A) => void; onClose: (back: boolean) => void}) {
   const box = useRef<HTMLDivElement>(null)
   // Kept 8 inside the window's bottom; the first row takes the focus.
   useLayoutEffect(() => {
@@ -167,7 +167,7 @@ export function Menu<A extends string>({at, tile, name, items, icon, className, 
     <div ref={box} role="menu" tabIndex={-1} aria-label={`${name} actions`} className={`pop menu tile-menu${className ? ` ${className}` : ''}`} style={{left: at.left, top: at.top}} onKeyDown={keys} onContextMenu={(e) => e.preventDefault()}>
       {items.map(([a, label]) => (
         <div key={a} role="menuitem" tabIndex={-1} className="menu-item" onClick={() => onAct(a)} onMouseEnter={(e) => e.currentTarget.focus()}>
-          {icon && <span className="menu-icon">{icon}</span>}
+          {icon && <span className="menu-icon">{typeof icon === 'function' ? icon(a) : icon}</span>}
           <div className="menu-label">
             <span>{label}</span>
           </div>

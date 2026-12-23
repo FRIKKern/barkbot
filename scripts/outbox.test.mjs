@@ -920,13 +920,16 @@ test('a try that could not be noted before it goes, with another tab open, does 
   await one.over(); own();
   assert.equal(await two.over(S), LOOK);
 });
-test('the note of a try has the send key and the outcome, and nothing the person wrote or named', async () => {
+test('the note of a try has the send key and the outcome, and nothing the person wrote or named', async (t0) => {
+  let n = 0; t0.mock.method(crypto, 'randomUUID', () => `adaeada0-0000-4000-8000-${String(n++).padStart(12, '0')}`); // as a random one can be
   const t = await twoTabs(), one = t.one('session-1', (o) => went({ parts: { refs: [{ id: 'F1', name: 'plan.txt' }], images: [], imageNames: ['cat.png'], files: [{ id: 'F1', name: 'plan.txt', size: '1B' }] } })(o));
   await one.over();
   const [note] = [...store.tries.values()];
   assert.deepEqual(Object.keys(JSON.parse(JSON.stringify(note))).sort(), ['at', 'sends']);
   assert.deepEqual(note.sends.map((x) => Object.keys(JSON.parse(JSON.stringify(x))).sort()), [['at', 'files', 'how', 'id', 'key', 'to']]);
-  assert.doesNotMatch(JSON.stringify(note), /once|plan|cat|F1|session-1|ada/);
+  // But for the ids made here, which can hold the letters of the bot's own.
+  const said = JSON.stringify(note).replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, 'made');
+  assert.doesNotMatch(said, /once|plan|cat|F1|session-1|ada/);
   const { notesHoldNoWords } = await import('./lib/keep-words-same.mjs'); // as the browser rule judges it
   assert.equal(notesHoldNoWords([...store.tries].map(([k, v]) => [k, structuredClone(v)]), 'once'), true);
   assert.equal(notesHoldNoWords([...store.tries].map(([k, v]) => [k, { ...v, text: 'once' }]), 'once'), false);

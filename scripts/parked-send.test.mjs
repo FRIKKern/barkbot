@@ -4,15 +4,23 @@
 // until a reload.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {pages} from './lib/home-page.mjs';
+import {clock, pages} from './lib/home-page.mjs';
 
 let n = 0;
 const settled = () => ({mount: () => {}, again: () => {}, pick: () => {}, rename: () => {}});
-/** The page of a bot with a conversation (`session` null: a new bot's), its stream down. */
-async function home(t, {session = 's-1', startChat = async () => ({sessionId: 's-1', startedAt: null, kept: true}), read = async () => null, given = {}, ...more} = {}) {
-  t.mock.timers.enable({apis: ['setTimeout', 'setInterval', 'Date'], now: 1_800_000_000_000});
+/** The page of a bot with a conversation (`session` null: a new bot's), its stream down. `hold`: a message has files to store before it goes. */
+async function home(t, {session = 's-1', hold = false, startChat = async () => ({sessionId: 's-1', startedAt: null, kept: true}), read = async () => null, given = {}, ...more} = {}) {
+  const pass = clock(t, 1_800_000_000_000);
   const sends = [], returned = [];
-  const convo = {bubbles: [], ready: false, stopped: false, error: null, ask: null, working: null, picture: () => null, send: (words, _out, failed) => new Promise((ok) => sends.push({words, ok, fail: (why) => (failed(why), ok(''))}))};
+  const convo = {bubbles: [], ready: false, stopped: false, error: null, ask: null, working: null, picture: () => null, turn: () => ({state: 'idle', runs: false, sentAt: 0, heardAt: 0, endedAt: 0, going: false}),
+    // As useConversation's: the bubble is the conversation's own while the message is at Barkpark, and goes if it did not take it.
+    send: (words, _out, failed, _m, _save, _go, shown) => new Promise((ok) => {
+      const mine = (b) => b.key === shown.key;
+      const post = () => { convo.bubbles = [...convo.bubbles, {...shown, role: 'user', text: words, sending: true}]; };
+      const over = (why) => { convo.bubbles = why === null ? convo.bubbles.map((b) => (mine(b) ? {...b, sending: undefined} : b)) : convo.bubbles.filter((b) => !mine(b)); ok(why); };
+      if (!hold) post();
+      sends.push({words, post, ok: over, fail: (why) => { failed(why); over(''); }});
+    })};
   const nothing = async () => null;
   const p = await pages(t, {
     useConversation: () => ({...convo}), startChat, besideOthers: (x) => x, plainLine: (x) => x, renamer: settled, voiceSaver: settled, computerOnline: () => new Promise(() => {}),
@@ -31,9 +39,11 @@ async function home(t, {session = 's-1', startChat = async () => ({sessionId: 's
     sends, returned, picked, see, asks: p.asks,
     /** Enter in the box: what it answers, once it has. */
     enter: async (text, pictures = [], id = `id-${++n}`) => { const got = {}; void v.part('Composer').onSend(text, pictures, [], {id, here: () => true}).then((why) => (got.why = why)); await see(); return got; },
+    /** The person's own messages in the conversation, those on their way with an ellipsis. */
+    mine: () => v.part('Transcript').bubbles.filter((b) => b.role === 'user').map((b) => b.text + (b.sending ? '…' : '')),
     shut: () => !!v.part('Composer').disabled, box: () => v.part('Composer'), page: () => v,
     pick: async (id) => { v.part('Shell').onPickBot(id); return see(); },
-    pass: async (ms) => { t.mock.timers.tick(ms); return see(); },
+    tick: pass, pass: async (ms) => { pass(ms); return see(); },
   };
 }
 
@@ -349,8 +359,83 @@ for (const leave of [false, true]) test(`old notes are cleared once the box has 
   read(null); await h.see(); await h.pass(9_000);
   assert.equal(cleared, 0);
   if (leave) (await import('react')).reset();
-  t.mock.timers.tick(2_000);
+  h.tick(2_000);
   assert.equal(cleared, leave ? 0 : 1);
-  t.mock.timers.tick(60_000);
+  h.tick(60_000);
   assert.equal(cleared, leave ? 0 : 1, 'once');
+});
+
+// ── From Enter on, one's own message stands in the conversation, or in the box: never both, never neither. ──
+for (const [name, open, before] of [['in an open conversation', {}, {ready: true}], ['while the stream is down', {}, {}], ['as a new bot\'s first', {session: null}, {}], ['with files still to be stored', {hold: true}, {ready: true}]]) {
+  test(`a message sent ${name} stands there at once, and once, through all that comes`, async (t) => {
+    const h = await home(t, open);
+    await h.see(before);
+    await h.enter('one');
+    assert.deepEqual(h.mine(), ['one…'], 'at once');
+    const key = () => h.page().part('Transcript').bubbles.at(-1).key, was = key();
+    await h.see({ready: true});
+    assert.deepEqual(h.mine(), ['one…'], 'as it goes');
+    if (open.hold) { h.sends[0].post(); await h.see(); assert.deepEqual(h.mine(), ['one…'], 'its files are stored'); }
+    h.sends[0].ok(null);
+    await h.see();
+    assert.deepEqual(h.mine(), ['one']);
+    assert.equal(key(), was, 'the same bubble all the way, so it is drawn once');
+  });
+
+  test(`a message sent ${name} that fails is out of the conversation as its words go back`, async (t) => {
+    const h = await home(t, open);
+    await h.see(before);
+    const one = await h.enter('one');
+    await h.see({ready: true});
+    assert.equal(one.why, undefined);
+    assert.deepEqual(h.mine(), ['one…']);
+    h.sends[0].fail('The computer is not there.');
+    await h.see();
+    assert.equal(one.why, '');
+    assert.deepEqual(h.mine(), []);
+  });
+}
+
+test('a waiting message whose 10 s are over leaves the conversation; one told at once was never in it', async (t) => {
+  const h = await home(t);
+  const one = await h.enter('one');
+  await h.pass(10_000);
+  assert.match(one.why, /not sent/);
+  assert.deepEqual(h.mine(), []);
+  await h.see({stopped: true});
+  assert.match((await h.enter('two')).why, /stopped listening/);
+  assert.deepEqual(h.mine(), []);
+});
+
+test('what the bot says while a message waits stands above it', async (t) => {
+  const h = await home(t);
+  await h.enter('one');
+  await h.see({bubbles: [{key: 'a', role: 'assistant', text: 'the answer before'}]});
+  assert.deepEqual(h.page().part('Transcript').bubbles.map((b) => b.text), ['the answer before', 'one']);
+});
+
+test('a picture shows from the box\'s own copy at once, before it has an id to be opened by', async (t) => {
+  const h = await home(t, {hold: true});
+  await h.see({ready: true});
+  await h.enter('look', [{id: 'p', name: 'image.png', data: '', src: 'data:,x'}]);
+  const b = h.page().part('Transcript').bubbles.at(-1);
+  assert.deepEqual([b.srcs, b.imageNames, b.sending], [['data:,x'], ['image.png'], true]);
+});
+
+test('a line of an earlier message, with a new one on its way under it: the line says which it is of, with no Send again until Barkpark has the new one or it is back', async (t) => {
+  const h = await home(t, {hold: true, given: {MAYBE_NOT_GOT: 'busy'}});
+  await h.see({ready: true, error: 'busy', retry: async () => {}, dismiss: () => {}});
+  const line = () => { const p = h.page().part('Transcript'); return [p.error, !!p.onRetry, !!p.onDismiss]; };
+  const THIS = 'Ada was busy and may not have got this one. Look in the conversation first.', EARLIER = 'Ada was busy and may not have got an earlier message. Look in the conversation first.';
+  assert.deepEqual(line(), [THIS, true, true]);
+  await h.enter('look', [{id: 'p', name: 'image.png', data: '', src: 'data:,x'}]);
+  assert.deepEqual([h.mine(), line()], [['look…'], [EARLIER, false, true]]);
+  h.sends[0].fail('It was not taken.');
+  await h.see();
+  assert.deepEqual([h.mine(), line()], [[], [THIS, true, true]]);
+  await h.enter('look');
+  h.sends[1].post(); await h.see();
+  assert.deepEqual([h.mine(), line()], [['look…'], [EARLIER, false, true]], 'at Barkpark, not answered yet');
+  h.sends[1].ok(null); await h.see();
+  assert.deepEqual([h.mine(), line()], [['look'], [THIS, true, true]], 'taken');
 });

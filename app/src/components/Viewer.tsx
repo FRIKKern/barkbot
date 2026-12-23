@@ -1,20 +1,35 @@
 // The picture viewer: a press on a message's picture tile opens it over the conversation, at that
 // picture (fixtures/states/oracle-picture-viewer.json: the second tile, "2 / 5"; -rest.json: the +3
-// tile opens the third, "3 / 5"). It covers everything right of the rail. Over the pictures: the
-// picture's name in a pill, Mark up, Download and Back to chat; under it the name and place, a strip
-// of all the message's pictures, and a composer about this picture: Enter sends its words with this
+// tile opens the third, "3 / 5"). It covers everything right of the rail and looks as on 1.11.1 (styles/viewer.css). Over
+// the pictures: the picture's name at the left, Mark up, Download and Back to chat at the right; under it the name and place, a strip
+// of all the message's pictures, and a panel with the bot's last words and a composer about this picture: Enter sends its words with this
 // picture, by id, as one message, and the viewer closes. Mark up draws on the picture (MarkUp.tsx);
-// its Done puts the marked copy in the conversation's composer and closes the viewer.
-import {createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent} from 'react'
+// its Done puts the marked copy in the conversation's composer and closes the viewer. A right-click on the
+// picture (or the keyboard's menu key on it) opens its menu: Download and Copy image. A Mac has no such key, so Copy image
+// is also a button after the three, out of sight until the keyboard has it.
+import {createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode} from 'react'
 import {besideOthers} from '../chat/useConversation'
 import {ATTACH_FILES_EVENT, Composer, Icon, type ComposerStart} from './Composer'
 import {MarkUp} from './MarkUp'
+import {toBox} from './toFind'
+import {downloadIcon, copyIcon} from './menu-icons'
 import {FAILURE, failedAfter, probe, retryUrl, sayAgain, type PictureFailure} from './pictureFailure'
+import {saveName, savePicture} from './savePicture'
+import {Menu} from './TileMenu'
 
 /** What is open: the message's pictures by id, name and media type (`kinds`, where known), which
  *  one, how each loads, and the tile pressed, which gets focus back when the viewer closes. `waiting`: pictures still in the composer,
  *  not sent, so there is nothing to message about: the viewer's own message box is not shown. */
 export type Viewing = {ids: string[]; names: string[]; kinds?: string[]; at: number; picture: (id: string) => string | null; from?: HTMLElement | null; waiting?: boolean}
+
+/** Whose conversation it is, for the panel round the message box: its face, its last message's words on one line and as
+ *  the whole message. `placeholder`: a gate scene's stand-in words. */
+export type ViewerBot = {name: string; face: ReactNode; line: string; all: ReactNode; placeholder?: boolean}
+
+/** How much larger a press draws a picture that fits (1.11.1: 256 to 640). */
+const GROWN = 2.5
+/** What a fitted picture leaves free at the stage's foot, for its name there and as much over it (viewer.css .viewer-stage). */
+const NAME_ROOM = 55
 
 /** Opens the viewer: Shell provides it, a picture tile calls it. Outside a Shell a tile opens nothing. */
 export const OpenViewer = createContext<((v: Viewing) => void) | null>(null)
@@ -27,15 +42,7 @@ export const ComposerSettings = createContext<{sendWithCmd?: boolean; spellCheck
 /** A picture's name as the viewer shows it: the name it was sent with, else "image". */
 const nameOf = (v: Viewing, i: number) => v.names[i] || 'image'
 
-/** The name Download saves a picture under: its shown name, with the extension of its media type
- *  added when the name has no picture extension, so a nameless picture saves as image.jpg, not "image". */
-const EXT: Record<string, string> = {'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp'}
-const saveName = (name: string, kind?: string) => {
-  const ext = kind && EXT[kind]
-  return ext && !/\.(png|jpe?g|gif|webp)$/i.test(name) ? `${name}.${ext}` : name
-}
-
-export function Viewer({viewing, onClose, onSend, onLeft}: {viewing: Viewing; onClose: () => void; onSend?: (text: string, id: string, name: string, at: {id: string; here: () => boolean}) => Promise<string | null>; onLeft?: (left: ComposerStart | null, id: string, name: string) => void}) {
+export function Viewer({viewing, bot, onClose, onSend, onLeft}: {viewing: Viewing; bot?: ViewerBot | null; onClose: () => void; onSend?: (text: string, id: string, name: string, at: {id: string; here: () => boolean}) => Promise<string | null>; onLeft?: (left: ComposerStart | null, id: string, name: string) => void}) {
   const settings = useContext(ComposerSettings)
   const [at, setAt] = useState(viewing.at)
   const root = useRef<HTMLDivElement>(null)
@@ -48,9 +55,9 @@ export function Viewer({viewing, onClose, onSend, onLeft}: {viewing: Viewing; on
   // shows that address, kept by picture so the strip's thumb and coming back to it show it too.
   const [retried, setRetried] = useState<Record<string, string>>({})
   const shown = src ? retried[src] ?? src : src
-  // A press on a picture larger than the stage shows it at its own pixel size, the stage scrolling
-  // round it; another press fits it back. Both are kept by picture, so another picture opens fitted.
-  // A picture that fits the stage already is not a button and does not zoom.
+  // A press on a picture draws it 2.5 times as large about the place pressed (1.11.1); one larger than the
+  // stage shows at its own pixel size instead, the stage scrolling round it. Another press fits it back.
+  // Both are kept by picture, so another picture opens fitted.
   const [large, setLarge] = useState<string | null>(null)
   const [zoomAt, setZoomAt] = useState<number | null>(null)
   const zoomable = !!shown && large === shown
@@ -67,9 +74,15 @@ export function Viewer({viewing, onClose, onSend, onLeft}: {viewing: Viewing; on
   const refocus = useRef(false)
   const srcNow = useRef(src)
   srcNow.current = src
-  // Copy image's press said Copied, or Could not copy when the clipboard refused: the button reads it
-  // for 2 s, and lets go when another picture is shown.
-  const [copied, setCopied] = useState<'' | 'Copied' | 'Could not copy'>('')
+  // The picture's own menu, where it was asked for, and what had the focus then.
+  const [menu, setMenu] = useState<{left: number; top: number} | null>(null)
+  const menuNow = useRef(false)
+  menuNow.current = !!menu
+  const picture = useRef<HTMLElement | null>(null)
+  const before = useRef<HTMLElement | null>(null)
+  // The bot's whole last message, open over its line.
+  const [whole, setWhole] = useState(false)
+  const wholeId = useId()
   const zoomed = zoomable && zoomAt === at
   // Mark up: the shown picture's <img> while it is marked, fitted (Escape leaves it before the viewer).
   const [marking, setMarking] = useState<HTMLImageElement | null>(null)
@@ -78,9 +91,10 @@ export function Viewer({viewing, onClose, onSend, onLeft}: {viewing: Viewing; on
   // A picture that no longer outgrows the stage lets go of its zoom too.
   const measure = (img: HTMLImageElement) => {
     const stage = img.parentElement
-    const fits = !stage || (img.naturalWidth <= stage.clientWidth && img.naturalHeight <= stage.clientHeight)
+    const fits = !stage || (img.naturalWidth <= stage.clientWidth && img.naturalHeight <= stage.clientHeight - NAME_ROOM)
     setLarge(fits ? null : img.getAttribute('src'))
     if (fits) setZoomAt(null)
+    return fits
   }
   // The stage follows the window, so a resize asks again whether the shown picture outgrows it.
   const stageRef = useRef<HTMLDivElement>(null)
@@ -109,7 +123,13 @@ export function Viewer({viewing, onClose, onSend, onLeft}: {viewing: Viewing; on
   const [pill, setPill] = useState<string | null>(null)
   const pillTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => { if (pillTimer.current) clearTimeout(pillTimer.current) }, [])
-  const stepTo = (want: (was: number) => number, about?: {x: number; y: number}) => {
+  const flash = (text: string, ms: number) => {
+    setPill(text)
+    if (pillTimer.current) clearTimeout(pillTimer.current)
+    pillTimer.current = setTimeout(() => setPill(null), ms)
+  }
+  // `quiet`: a press on the picture, whose own label says it (Zoom out); no pill, as on 1.11.1.
+  const stepTo = (want: (was: number) => number, about?: {x: number; y: number}, quiet = false) => {
     const stage = stageRef.current
     const img = stage?.querySelector('img')
     if (!stage || !img || !img.naturalWidth) return
@@ -117,7 +137,7 @@ export function Viewer({viewing, onClose, onSend, onLeft}: {viewing: Viewing; on
     const r = img.getBoundingClientRect()
     let was = scaleNow.current
     if (was === 1) {
-      const k = Math.min(1, s.width / img.naturalWidth, s.height / img.naturalHeight)
+      const k = Math.min(1, s.width / img.naturalWidth, Math.max(1, s.height - NAME_ROOM) / img.naturalHeight)
       fit.current = {w: img.naturalWidth * k, h: img.naturalHeight * k}
       if (zoomedNow.current) was = img.naturalWidth / fit.current.w
     }
@@ -127,11 +147,10 @@ export function Viewer({viewing, onClose, onSend, onLeft}: {viewing: Viewing; on
     scaleNow.current = next
     setZoomAt(null)
     setScale(next)
-    setPill(`${Math.round(next * 100)}%`)
+    if (quiet) return
     // The pill has no role, so the zoom is said through the polite status too: "150%", or Fitted.
     setSaid(next === 1 ? 'Fitted' : `${Math.round(next * 100)}%`)
-    if (pillTimer.current) clearTimeout(pillTimer.current)
-    pillTimer.current = setTimeout(() => setPill(null), 1000)
+    flash(`${Math.round(next * 100)}%`, 1000)
   }
   // The point stepped about (the pointer, else the stage's middle) stays where it was on the picture.
   useLayoutEffect(() => {
@@ -182,9 +201,16 @@ export function Viewer({viewing, onClose, onSend, onLeft}: {viewing: Viewing; on
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
   }
-  const zoom = () => {
+  // A press on the menu's outside only closes it: that press does not grow the picture under it too.
+  const shutMenu = useRef(false)
+  // Asked at the press whether it fits, not from the last drawing: a press can come before the picture's load is taken in.
+  const zoom = (about?: {x: number; y: number}) => {
+    const img = stageRef.current?.querySelector('img')
+    if (marking || !img?.naturalWidth) return
     if (scaled) return void setScale(1)
-    if (zoomable) setZoomAt(zoomed ? null : at)
+    if (zoomed) return void setZoomAt(null)
+    if (measure(img)) stepTo(() => GROWN, about, true)
+    else setZoomAt(at)
   }
   // The oracle's viewer opens with its composer's Prompt focused (the box's border is the focused
   // 0.22, oracle-picture-viewer 340). Escape closes from anywhere in it, as Back to chat does, but
@@ -222,6 +248,7 @@ export function Viewer({viewing, onClose, onSend, onLeft}: {viewing: Viewing; on
     behind.current.forEach((c) => c.setAttribute('inert', ''))
     const key = (e: KeyboardEvent) => {
       if (e.isComposing || e.defaultPrevented) return // an input method's Escape drops its word only
+      if (menuNow.current) return // its own keys (TileMenu.tsx Menu)
       if (markingNow.current) {
         // While marking, the keys do not step or zoom the picture; Escape leaves mark-up only.
         if (e.key !== 'Escape') return
@@ -238,10 +265,13 @@ export function Viewer({viewing, onClose, onSend, onLeft}: {viewing: Viewing; on
         if (e.altKey || e.ctrlKey || e.metaKey) return
         const on = document.activeElement
         if (on instanceof HTMLElement && on.closest('.prompt') && (on.closest('.prompt') as HTMLElement).innerText.trim()) return
+        // The bot's whole message scrolls by its own keys, and a wide code block or table in it sideways too.
+        const inWhole = on?.closest('.viewer-all')
+        if (inWhole && ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || on?.closest('pre, .table-box'))) return
         // A zoomed picture's stage cannot take the focus, so while zoomed the arrows pan it, 40 px
-        // a press, Shift for most of a screen; once fitted (0, or a press) Left and Right step again.
+        // a press, Shift for most of a screen; once fitted (0, or a press), and where all of it still shows, Left and Right step.
         const stage = stageRef.current
-        if (arrow && stage && (zoomedNow.current || scaleNow.current > 1)) {
+        if (arrow && stage && (zoomedNow.current || scaleNow.current > 1) && (stage.scrollWidth > stage.clientWidth || stage.scrollHeight > stage.clientHeight)) {
           e.preventDefault()
           const across = e.key === 'ArrowLeft' || e.key === 'ArrowRight'
           const by = (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1) * (e.shiftKey ? 0.9 * (across ? stage.clientWidth : stage.clientHeight) : 40)
@@ -329,7 +359,7 @@ export function Viewer({viewing, onClose, onSend, onLeft}: {viewing: Viewing; on
     setPill(null)
     setFailed(null)
     setTrying(false)
-    setCopied('')
+    setMenu(null)
     setMarking(null)
     if (shownAt.current === at) return
     shownAt.current = at
@@ -351,17 +381,12 @@ export function Viewer({viewing, onClose, onSend, onLeft}: {viewing: Viewing; on
   // saved under its name. The route serves only the four picture types, as themselves, nosniff.
   const download = () => {
     if (!shown || broken) return
-    const a = document.createElement('a')
-    a.href = shown
-    a.download = saveName(name, viewing.kinds?.[at])
-    a.click()
+    savePicture(shown, saveName(name, viewing.kinds?.[at]))
   }
   // Copy image: the same route's bytes onto the clipboard, which takes image/png, so a JPEG, GIF or
   // WebP is drawn to a PNG first. The blob is handed over as a promise so the write starts within the
-  // press (Safari asks that). Copied for 2 s on the button and through the polite status; a refusal
+  // press (Safari asks that). Copied for 2 s in the pill and through the polite status; a refusal
   // reads Could not copy the same way.
-  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useEffect(() => () => { if (copyTimer.current) clearTimeout(copyTimer.current) }, [])
   const copy = async () => {
     if (!shown || broken) return
     const png = (async () => {
@@ -375,17 +400,45 @@ export function Viewer({viewing, onClose, onSend, onLeft}: {viewing: Viewing; on
       return new Promise<Blob>((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error('no png'))), 'image/png'))
     })()
     png.catch(() => {}) // a refusal before the write takes it is said below, not left unhandled
+    const of = src
     let word: 'Copied' | 'Could not copy' = 'Copied'
     try {
       await navigator.clipboard.write([new ClipboardItem({'image/png': png})])
     } catch {
       word = 'Could not copy'
     }
-    setCopied(word)
+    if (!open.current || srcNow.current !== of) return // closed, or another picture shown meanwhile
+    flash(word, 2000)
     setSaid(word)
-    if (copyTimer.current) clearTimeout(copyTimer.current)
-    copyTimer.current = setTimeout(() => setCopied(''), 2000)
   }
+  const askMenu = (e: ReactMouseEvent<HTMLElement>) => {
+    // A long press on a touch screen keeps the browser's own menu, which saves and shares there.
+    if (marking || (e.nativeEvent as PointerEvent).pointerType === 'touch') return
+    e.preventDefault()
+    const r = e.currentTarget.getBoundingClientRect()
+    // The keyboard's menu key gives no place of its own: then the menu opens on the picture's middle.
+    const on = e.clientX > 0 || e.clientY > 0 ? {x: e.clientX, y: e.clientY} : {x: r.x + r.width / 2, y: r.y + r.height / 2}
+    picture.current = e.currentTarget
+    if (!menu) before.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setMenu({left: Math.max(8, Math.min(on.x, window.innerWidth - 208)), top: on.y})
+  }
+  const closeMenu = (back: boolean) => {
+    setMenu(null)
+    if (back) return before.current?.focus()
+    // Shut by a press: where that gives the focus to nothing else, it goes back where it was, not to the page.
+    setTimeout(() => { if (open.current && document.activeElement === document.body) before.current?.focus() })
+    // Shut by a press, not by the window's change or a scroll: then no press is on its way.
+    if (window.event?.type !== 'pointerdown') return
+    shutMenu.current = true
+    window.addEventListener('pointerup', () => setTimeout(() => (shutMenu.current = false), 50), {once: true})
+  }
+  // Shut by the window's change or a scroll, the menu is drawn away a little later, and the focus goes with it only then.
+  const menuUp = useRef(false)
+  useEffect(() => {
+    const went = menuUp.current && !menu
+    menuUp.current = !!menu
+    if (went && open.current && document.activeElement === document.body) before.current?.focus()
+  }, [menu])
   // Mark up starts on a loaded picture, fitted; Done hands the copy to the conversation's composer
   // (Composer.tsx), which takes it as a pick, with its refusals, and closes the viewer. A box already
   // holding four turns it back: the viewer stays, and Mark up keeps the drawing and says why.
@@ -403,36 +456,38 @@ export function Viewer({viewing, onClose, onSend, onLeft}: {viewing: Viewing; on
     const taken = window.dispatchEvent(new CustomEvent<File[]>(ATTACH_FILES_EVENT, {detail: [file], cancelable: true}))
     if (!taken) return false
     shut()
-    document.querySelector<HTMLElement>('.convo > .composer-wrap .prompt')?.focus()
+    toBox(document.querySelector<HTMLElement>('.convo > .composer-wrap .prompt'))
     return true
   }
   return (
-    <div className="viewer" role="dialog" aria-modal="true" aria-labelledby="viewer-name" ref={root} onKeyDown={wrap}>
+    <div className="viewer" role="dialog" aria-modal="true" aria-labelledby="viewer-name" ref={root} onKeyDown={wrap} data-bare={!bot || viewing.waiting ? '' : undefined}>
       <div className="viewer-top">
-        <span className="viewer-pill">
-          <span id="viewer-name">{name}</span>
+        <span className="viewer-kind" aria-hidden="true">
+          <Icon d="M1.6 3.2h12.8v9.6H1.6zM2 11.4l3.4-3.3 2.9 2.8 2.2-2.1 3.5 3.2" />
         </span>
+        <span id="viewer-name">{name}</span>
         <div className="viewer-actions">
-          {/* Copy image is first: the row is anchored right, so Mark up, Download and Back to chat
-              stay where the oracle has them (Gate A, oracle-picture-viewer). */}
-          <button className="viewer-round" aria-label={copied || 'Copy image'} title={copied || 'Copy image'} onClick={copy} disabled={broken}>
-            <Icon d={copied === 'Copied' ? 'M3.5 8.5l3 3 6-7' : 'M5.5 5.5V3h7.5v7.5h-2.5M3 5.5h7.5V13H3z'} />
+          <button className="viewer-button" aria-label="Mark up image" aria-pressed={!!marking} aria-disabled={broken || undefined} onClick={markUp}>
+            <Icon d="M11.4 1L15 4.6 4.8 14.8H1.2v-3.6zM8.9 3.5l3.6 3.6" />
           </button>
-          <button className="viewer-round" aria-label="Mark up image" aria-pressed={!!marking} aria-disabled={broken || undefined} onClick={markUp}>
-            <Icon d="M10.5 3l2.5 2.5-7 7H3.5V10zM9 4.5L11.5 7" />
+          <button className="viewer-button" aria-label="Download media" onClick={download} disabled={broken}>
+            <Icon d="M8 1.4v9.3M4 6.7l4 4 4-4M1.6 9.8v4.6h12.8V9.8" />
           </button>
-          <button className="viewer-round" aria-label="Download media" onClick={download} disabled={broken}>
-            <Icon d="M8 2.5V10M5 7l3 3 3-3M3 12.5h10" />
-          </button>
-          <button className="viewer-round" aria-label="Back to chat" onClick={shut}>
-            <Icon d="M4 4l8 8M12 4l-8 8" />
+          <button className="viewer-button" aria-label="Back to chat" onClick={shut}>
+            <Icon d="M2.7 2.7l10.6 10.6M13.3 2.7L2.7 13.3" />
           </button>
         </div>
       </div>
+      {!marking && (
+        <button type="button" className="viewer-copy" aria-disabled={broken || undefined} onClick={() => void copy()}>
+          Copy image
+        </button>
+      )}
       <div className="viewer-media" role="group" aria-label={`Media ${at + 1} of ${total}`}>
         <div className={`viewer-stage${zoomed ? ' zoomed' : ''}${scaled ? ' scaled' : ''}`} ref={stageRef} onPointerDown={pan} onClickCapture={(e) => {
-          if (!dragged.current) return
+          if (!dragged.current && !shutMenu.current) return
           dragged.current = false
+          shutMenu.current = false
           e.stopPropagation()
         }}>
           {broken ? (
@@ -454,18 +509,20 @@ export function Viewer({viewing, onClose, onSend, onLeft}: {viewing: Viewing; on
               onLoad={(e) => measure(e.currentTarget)}
               onError={() => fail(src, shown)}
               draggable={scaled || zoomed ? false : undefined}
-              style={scaled ? {width: fit.current.w * scale, height: fit.current.h * scale} : undefined}
-              {...(zoomable ? {
-                role: 'button',
-                tabIndex: 0,
-                'aria-label': zoomed ? 'Zoom out' : 'Zoom in',
-                onClick: zoom,
-                onKeyDown: (e: ReactKeyboardEvent<HTMLImageElement>) => {
-                  if (e.key !== 'Enter' && e.key !== ' ') return
-                  e.preventDefault()
-                  zoom()
-                },
-              } : {})}
+              // Its corners grow with it (1.11.1).
+              style={scaled ? {width: fit.current.w * scale, height: fit.current.h * scale, borderRadius: 8 * scale} : undefined}
+              role="button"
+              tabIndex={0}
+              aria-label={zoomed || scaled ? 'Zoom out' : 'Zoom in'}
+              // The label says what a press does; which picture it is comes after it.
+              aria-description={name}
+              onClick={(e) => zoom(e.detail ? {x: e.clientX, y: e.clientY} : undefined)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' && e.key !== ' ') return
+                e.preventDefault()
+                zoom()
+              }}
+              onContextMenu={askMenu}
             />
           )}
         </div>
@@ -488,9 +545,34 @@ export function Viewer({viewing, onClose, onSend, onLeft}: {viewing: Viewing; on
       {!viewing.waiting && (
         <div className="viewer-composer">
           <div className="viewer-compose" role="group" aria-label={`Message about “${name}”`}>
-            <Composer placeholder={`Message about ${name}`} onSend={send} disabled={!send} waits={settings.waits} stays={settings.stays} wordsOnly about={viewing.ids[at]} beside={besideOthers} onDraft={(d) => onLeft?.(d, viewing.ids[at], name)} sendWithCmd={settings.sendWithCmd} spellCheck={settings.spellCheck} lang={settings.lang} />
+            {bot && whole && (
+              // Over its line, so the arrow stays under the pointer.
+              <div className="viewer-all bubble-text" id={wholeId} role="region" aria-label={`${bot.name}'s last message`} tabIndex={0}>
+                {bot.all}
+              </div>
+            )}
+            {bot && (
+              <div className="viewer-words">
+                {bot.face}
+                <span className="viewer-line" data-barkbot-placeholder={bot.placeholder && !whole ? '' : undefined}>{whole ? bot.name : bot.line}</span>
+                {/* What the real app's arrow does was not recorded: ours opens the whole message, and shuts it. */}
+                <button type="button" className="viewer-more" aria-label={whole ? 'Hide the whole message' : 'Show the whole message'} aria-expanded={whole} aria-controls={whole ? wholeId : undefined} onClick={() => setWhole((w) => !w)}>
+                  <Icon d="M2.7 10.7L8 5.4l5.3 5.3" />
+                </button>
+              </div>
+            )}
+            <Composer placeholder={`Message about “${name}”`} onSend={send} disabled={!send} waits={settings.waits} stays={settings.stays} wordsOnly about={viewing.ids[at]} beside={besideOthers} onDraft={(d) => onLeft?.(d, viewing.ids[at], name)} sendWithCmd={settings.sendWithCmd} spellCheck={settings.spellCheck} lang={settings.lang} />
           </div>
         </div>
+      )}
+      {menu && (
+        <Menu<'save' | 'copy'> at={menu} tile={picture} name="Picture" className="msg-menu" onClose={closeMenu}
+          items={[['save', 'Download'], ['copy', 'Copy image']]} icon={(a) => (a === 'save' ? downloadIcon : copyIcon)}
+          onAct={(a) => {
+            closeMenu(true)
+            if (a === 'save') download()
+            else void copy()
+          }} />
       )}
     </div>
   )

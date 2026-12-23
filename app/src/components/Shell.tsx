@@ -10,9 +10,9 @@ import {Details, PANEL_WIDTH} from './Details'
 import {FacePicture, OpenBot, type Looks} from './parts'
 import {Overlay, type CreateBot} from './overlays'
 import type {Prefs} from '../chat/settings'
-import {Transcript, fromScene, type SceneRow} from './Transcript'
+import {Rich, Transcript, fromScene, type SceneRow} from './Transcript'
 import {scenePicture} from './Cards'
-import {OpenViewer, Viewer, type Viewing} from './Viewer'
+import {OpenViewer, Viewer, type ViewerBot, type Viewing} from './Viewer'
 import type {LookField} from '../chat/looks'
 import {focusAfterSaved, lineFor, lookSaver, lookWords, type LookChange, type LookNote} from '../chat/look-again'
 import {inOrder} from '../chat/in-order'
@@ -20,6 +20,7 @@ import type {Voice, VoiceField} from '../chat/voice'
 import type {Bubble} from '../chat/useConversation'
 import type {StoredWord} from '../chat/stored-known'
 import type {ToolUse} from '../chat/turns'
+import {plainLine, previewCut} from '../chat/previews'
 import {copyText, shareHtml, shareMarkdown, shareSheet, shareText} from '../chat/share'
 import {Tooltip} from './tips'
 import {FleetNote} from './FleetNote'
@@ -277,6 +278,11 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
   const [names, setNames] = useState<Record<string, string>>({})
   const openBot = scene.bots.find((b) => b.id === active)
   const shown = names[active] ?? openBot?.name ?? ''
+  // The bot's last message with words, for the picture viewer's panel; none yet, and the panel has no line.
+  const lastWords = (): ViewerBot | null => {
+    const last = [...(library?.bubbles ?? talk?.bubbles ?? [])].reverse().find((b) => b.role === 'assistant' && !!b.text.trim())
+    return last ? {name: shown, face: <FacePicture size={22} shape={openBot?.shape} colour={openBot?.colour} main={openBot?.main} />, line: previewCut(plainLine(last.text)), all: <Rich text={last.text} />, placeholder: !library} : null
+  }
   // One step of the avatar editor (a pick, Reset, Undo), shown at once and saved (chat/look-again.ts:
   // numbered per look, a line and Try again on failure). The saves of one look of one bot go in order
   // (chat/in-order.ts), so the last one answered is the one Barkpark holds. This Shell is made anew
@@ -483,7 +489,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
           setVoice(now)
           if (active) onVoice?.(active, key, value, now)
         }} />
-        {viewing && <Viewer key={`${viewing.ids.join()} ${viewing.at}`} viewing={viewing} onClose={closeViewer} onSend={onSendAbout} onLeft={onAboutLeft} />}
+        {viewing && <Viewer key={`${viewing.ids.join()} ${viewing.at}`} viewing={viewing} bot={viewing.waiting ? null : lastWords()} onClose={closeViewer} onSend={onSendAbout} onLeft={onAboutLeft} />}
         {/* ⌘K: Go to bot, a pick by typed name (Switcher.tsx). */}
         <Switcher bots={scene.bots} names={names} last={lastBot} onPick={pick} />
       </div>
