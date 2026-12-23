@@ -224,14 +224,24 @@ const HOLDS = {
 /** Whether a row holds, given what ours showed. The rest (press, opens, upright, widens) say one word each. */
 export const holds = (row, ours) => (row.kind === 'seen' ? sameSeen(row.real, ours, row.within) : HOLDS[row.kind] ? HOLDS[row.kind](row.real, ours) : ours !== undefined && ours !== null && ours === row.real);
 
-/** The verdict on the whole table: what is red, and why. `known` names the gaps that are allowed today. */
+/** Between two readings, number by number, each as much as `within` outside. NaN is between nothing. */
+const between = (a, b, v, within) => (Array.isArray(a)
+  ? Array.isArray(v) && v.length === a.length && a.every((x, i) => between(x, b[i], v[i], within))
+  : typeof v === 'number' && v >= Math.min(a, b) - within && v <= Math.max(a, b) + within);
+
+/** The verdict on the whole table: what is red, and why. `known` names the gaps that are allowed today: by why, or, for one
+ *  that comes and goes, by { why, upTo }, held to what lies between the oracle's value and `upTo` and to nothing beyond. */
 export function judge(rows, ours, known = GAPS) {
   if (!rows.length) return ['the table is empty: nothing recorded was compared'];
   const out = [];
   for (const r of rows) {
     // Never read is no gap, listed or not: a reader that finds nothing would keep its gap on the list for good.
     if (ours.get(r.id) === undefined) { out.push(`${r.id}: ours was not read (${r.control} not found, or its reader is broken)`); continue; }
-    const same = holds(r, ours.get(r.id));
+    const same = holds(r, ours.get(r.id)), upTo = Object.hasOwn(known, r.id) ? known[r.id]?.upTo : undefined;
+    if (upTo !== undefined) {
+      if (!same && !between(r.real, upTo, ours.get(r.id), r.within)) out.push(`${r.id}: ours is not between ${r.file}'s and the gap that comes and goes (${JSON.stringify(upTo)})`);
+      continue;
+    }
     if (!same && !Object.hasOwn(known, r.id)) out.push(`${r.id}: ours differs from ${r.file}`);
     if (same && Object.hasOwn(known, r.id)) out.push(`${r.id}: matches now, take it off the list (KNOWN)`);
   }
@@ -642,7 +652,7 @@ export async function interactions({ check, precondition, ev, open, base, wait, 
     const red = judge(rows, ours);
     const gaps = Object.keys(GAPS).length;
     // The list, with both sides, in every log: a gap is read, not taken on trust.
-    for (const r of rows) if (Object.hasOwn(GAPS, r.id)) console.log(`  · gap ${r.id}: ${GAPS[r.id]}; oracle ${JSON.stringify(r.real)}, ours ${JSON.stringify(ours.get(r.id) ?? null)}`);
+    for (const r of rows) if (Object.hasOwn(GAPS, r.id)) console.log(`  · gap ${r.id}: ${GAPS[r.id].why ?? GAPS[r.id]}; oracle ${JSON.stringify(r.real)}, ours ${JSON.stringify(ours.get(r.id) ?? null)}`);
     // Each red line carries both sides, so the log says what to change.
     const sides = Object.fromEntries(rows.filter((r) => red.some((x) => x.startsWith(`${r.id}:`))).map((r) => [r.id, { oracle: r.real, ours: ours.get(r.id) ?? null }]));
     check(`Under the pointer, held down, by keyboard and as it opens, every control with a recording is as the oracle's (${rows.length} recorded, ${gaps} listed as gaps); a listed gap that matches again is taken off the list`, red.length === 0, { red, sides });

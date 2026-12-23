@@ -161,6 +161,8 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
         // A key press (detail 0) moves no focus: what had it is what had it before.
         const was = (e.detail === 0 ? had : prior.current) as HTMLElement | null
         next.before = was && was !== document.body && was.isConnected ? was : null
+        // Pressed by a key, it may be scrolled out of sight (a wheel closed its window, `away`): into view first.
+        if (e.detail === 0) next.trigger?.scrollIntoView({block: 'nearest'})
       }
       prior.current = null
       setOpen((cur) => {

@@ -762,19 +762,24 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     <div className="composer-wrap" ref={wrap}>
       {/* Only a box that takes files says a drop on the conversation will be taken. */}
       {!disabled && !wordsOnly && onSend && <DropZone held={pictures.length + files.length} max={MAX_ATTACHMENTS} />}
-      {shown && (
-        // Why a file was not taken, above the box so the box itself never moves.
-        <div className="composer-refused">
-          <span className="picture-refused" role="alert">{shown}</span>
-        </div>
-      )}
-      {removed && (
-        // Its own slot, beside the line above, so the line reads as it did.
-        <div className="composer-undo">
-          <span role="status">
-            Removed {'picture' in removed ? removed.picture.name : removed.file.name}{' '}
-            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={undoRemove}>Undo</button>
-          </span>
+      {(shown || removed) && (
+        // Above the box, so the box itself never moves.
+        <div className="composer-lines">
+          {shown && (
+            // Why a file was not taken.
+            <div className="composer-refused">
+              <span className="picture-refused" role="alert">{shown}</span>
+            </div>
+          )}
+          {removed && (
+            // Its own place in the column, so the line above reads as it did.
+            <div className="composer-undo">
+              <span role="status">
+                Removed {'picture' in removed ? removed.picture.name : removed.file.name}{' '}
+                <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={undoRemove}>Undo</button>
+              </span>
+            </div>
+          )}
         </div>
       )}
       <input ref={chooser} type="file" accept={[...PICTURE_TYPES, 'image/svg+xml', 'text/*', 'application/pdf', '.pdf', ...TEXT_EXTENSIONS.map((x) => `.${x}`)].join(',')} multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = '' }} />

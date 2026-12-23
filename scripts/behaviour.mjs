@@ -22,12 +22,13 @@ import { dirname } from 'node:path';
 import { createHash } from 'node:crypto';
 import { connect as connectCDP } from './oracle/cdp.mjs';
 import { path } from './lib/data.mjs';
-import { CHROME, chromeArgs } from './lib/chrome-launch.mjs';
+import { CHROME, chromeArgs, dropChrome } from './lib/chrome-launch.mjs';
 import { gateArgs } from './lib/gate-args.mjs';
 import { queueProbe } from './lib/queue-probe.mjs';
 import { overlayKeys } from './lib/overlay-keys.mjs';
 import { pageStill } from './lib/page-still.mjs';
 import { lowWindow } from './lib/low-window.mjs';
+import { panelHolds } from './lib/panel-holds.mjs';
 import { dialogButtons } from './lib/dialog-buttons.mjs';
 import { panelCurve } from './lib/panel-curve.mjs';
 import { interactions } from './lib/interactions.mjs';
@@ -180,6 +181,7 @@ import { shapeFaces } from './lib/shape-faces.mjs';
 import { shapeGrid } from './lib/shape-grid.mjs';
 import { newBotLayout } from './lib/new-bot-layout.mjs';
 import { avatarSave } from './lib/avatar-save.mjs';
+import { avatarLow } from './lib/avatar-low.mjs';
 import { avatarUndo } from './lib/avatar-undo.mjs';
 import { avatarReset } from './lib/avatar-reset.mjs';
 import { tabsBand } from './lib/tabs-band.mjs';
@@ -405,6 +407,7 @@ import { streamReconnecting } from './lib/stream-reconnecting.mjs';
 import { reconnectMidReply } from './lib/reconnect-mid-reply.mjs';
 import { dropMidAnswer } from './lib/drop-mid-answer.mjs';
 import { sendOrder } from './lib/send-order.mjs';
+import { narrowLines } from './lib/narrow-lines.mjs';
 import { askGoneAfterDrop } from './lib/ask-gone-after-drop.mjs';
 import { streamNotEvents } from './lib/stream-not-events.mjs';
 import { streamRetry } from './lib/stream-retry.mjs';
@@ -439,6 +442,7 @@ import { fleetSameState } from './lib/fleet-same-state.mjs';
 import { fleetWake } from './lib/fleet-wake.mjs';
 import { fleetDownLine } from './lib/fleet-down-line.mjs';
 import { fleetTabs } from './lib/fleet-tabs.mjs';
+import { fleetUnlocked } from './lib/fleet-unlocked.mjs';
 import { tabsMute } from './lib/tabs-mute.mjs';
 import { tabsTheme } from './lib/tabs-theme.mjs';
 import { tabsPrefs } from './lib/tabs-prefs.mjs';
@@ -518,7 +522,7 @@ async function until(fn, ms, what) {
   while (Date.now() < end) { try { if (await fn()) return; } catch {} await wait(200); }
   throw new Error(`timed out waiting for ${what}`);
 }
-const kids = [];
+const kids = [], apart = []; // apart: a rule's own Chrome and its profile
 const browserConnections = new Set();
 let pageTimedOut = false;
 const ownProcessGroup = process.platform !== 'win32';
@@ -538,6 +542,7 @@ process.on('exit', () => {
       else child.kill(signal);
     } catch {}
   }
+  for (const [child, folder] of apart) dropChrome(child, folder);
   try { rmSync(PROFILE, { recursive: true, force: true }); } catch {}
   try { rmSync(MINT, { force: true }); } catch {}
 });
@@ -1973,6 +1978,7 @@ else {
   if (keptPrefs === undefined) stub.prefs.delete('barkbot.settings'); else stub.prefs.set('barkbot.settings', keptPrefs);
   stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
   // Picking Blue in Bea's avatar editor writes one PATCH set colour, and a reload opens it on Blue; opening and closing it writes nothing; a failed save keeps the pick and offers Try again (avatar-save.mjs).
+  if (want('avatar-low')) await retry(() => avatarLow({ check, precondition, ev, open, base, until, wait, click, writes: () => stub.writes, id: BEA, name: 'Bea', stub, page }));
   if (want('avatar-save')) await retry(() => avatarSave({ check, precondition, ev, open, base, until, wait, click, writes: () => stub.writes, id: BEA, name: 'Bea', stub }));
   stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
   // Reset clears a bot's looks: Bea is plain again and the Main Bot the Labrador, also after a reload; Undo brings the look back; no other bot is written (avatar-reset.mjs).
@@ -2140,6 +2146,8 @@ else {
   if (want('fleet-same-state')) await retry(() => fleetSameState({ check, precondition, stub, ev, open, base, until, wait, page, live, labels, flip, bot: { name: 'Ada', id: ADA, sid: SA }, other: { name: 'Bea', sid: SB } }));
   // Three tabs share one fleet stream; closing the tab that holds it hands it on within 2 s (fleet-tabs.mjs).
   if (want('fleet-tabs')) await retry(() => fleetTabs({ check, precondition, stub, connect, chromeJson, page, leave, ev, open, base, until, wait, flip, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } }));
+  // With site data blocked (a Chrome of its own) the locks are refused: each tab has its own fleet stream, and Bea's Working shows (fleet-unlocked.mjs).
+  if (want('fleet-unlocked')) await retry(() => fleetUnlocked({ check, precondition, stub, open, base, until, wait, flip, freePort, own: (child, folder) => apart.push([child, folder]), bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } }));
   // Ada's desktop alerts switched off in one tab are off in a second open tab without a reload; control: on there before (tabs-mute.mjs).
   if (want('tabs-mute')) await retry(() => tabsMute({ check, precondition, connect, chromeJson, ev, open, base, until, wait, bot: { name: 'Ada', id: ADA } }));
   // A Theme picked in one tab applies in a second open tab without a reload; control: not light there before (tabs-theme.mjs).
@@ -2900,6 +2908,7 @@ else {
   if (want('quote-selection')) await retry(() => quoteSelection({ check, precondition, ev, open, base, until, wait, click, stub }));
   // ⌘⇧. with words selected in a reply quotes them into Prompt; nothing selected, or your own words, leaves it empty (quote-key.mjs).
   if (want('quote-key')) await retry(() => quoteKey({ check, precondition, ev, open, base, until, wait, page, stub }));
+  if (want('panel-holds')) await retry(() => panelHolds({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page, click }));
   if (want('low-window')) await retry(() => lowWindow({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page, click, session: SESSION }));
   if (want('page-still')) await retry(() => pageStill({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page }));
   if (want('message-actions')) await retry(() => messageActions({ check, precondition, ev, open, base, until, wait, key, stub, page, windowFocus, session: SESSION }));
@@ -2945,6 +2954,10 @@ else {
   // The bot finishes while the stream is down: the working line stays until its answer is there (lib/drop-mid-answer.mjs).
   console.log('Behaviour · a drop in which the bot finishes: the line stays, then the answer (the live page, against the stand-in Barkpark)');
   if (want('drop-mid-answer')) await retry(() => dropMidAnswer({ check, precondition, ev, open, base, say, flip, until, wait, stub }));
+
+  // A long working line and the red line above the message box at 390 (lib/narrow-lines.mjs).
+  console.log('Behaviour · long lines stay inside a narrow window (the live page, against the stand-in Barkpark)');
+  if (want('narrow-lines')) await retry(() => narrowLines({ check, precondition, ev, open, base, page, key, say, flip, until, wait, stub }));
 
   // Your message stays above the reply when the send's 202 comes after the reply (lib/send-order.mjs).
   console.log("Behaviour · your message sits above the bot's reply whenever the send is answered (the live page, against the stand-in Barkpark)");
@@ -3099,7 +3112,7 @@ else {
   if (want('long-transcript')) await retry(() => longTranscript({ check, precondition, ev, open, base, until, wait, stub, page, key }));
   if (want('far-transcript-jump')) await retry(() => farTranscriptJump({ check, precondition, ev, open, base, until, wait, stub, page }));
   if (want('jump-latest-focus')) await retry(() => jumpLatestFocus({ check, precondition, ev, open, base, until, wait, stub, key, click }));
-  if (want('line-over-jump')) await retry(() => lineOverJump({ check, precondition, ev, open, base, until, wait, stub }));
+  if (want('line-over-jump')) await retry(() => lineOverJump({ check, precondition, ev, open, base, until, wait, stub, page }));
 
   // ── A send that fails keeps its words; the Main Bot is the Main Bot whatever the host id's case
   // (task-2f356974eb9722b6) ──────────────────────────────────────────────────────────────────────
