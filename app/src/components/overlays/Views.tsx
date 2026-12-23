@@ -3,6 +3,7 @@
 // panel with one line saying the source is not in BarkBot yet (0005).
 // Connect apps and Settings have their own files (ConnectApps.tsx, Settings.tsx); Settings is
 // re-exported here.
+import {useBeside} from './beside'
 import {useId, useState} from 'react'
 import {CharacterLooks} from './NewBotDialog'
 import {colours, shapes} from './data'
@@ -22,9 +23,19 @@ import type {LookChange} from '../../chat/look-again'
 // The editor's tabs are one Tab stop: Left and Right move round them, Home and End to the first and
 // last, each showing its panel, as the details panel's and Settings' tabs do.
 const TABS = ['Bot', 'Generate', 'Upload']
+// A failed save's line, in a window so low that the looks scroll, comes into view.
+const inView = (line: HTMLElement | null) => line?.scrollIntoView({block: 'nearest'})
 export type PickLook = (step: LookChange[]) => void
 export type LookLine = {text: string; trying: boolean; again: () => void}
 export function AvatarEditor({shape, colour, onPick, note}: {shape?: string; colour?: string; onPick?: PickLook; note?: LookLine | null}) {
+  // 6 under the avatar, as captured; up as far as it needs in a low window, also when a failed save's line makes it taller.
+  // It goes with the avatar as the panel scrolls, and stays under the head once the avatar is behind that: closed by a
+  // wheel it would take Undo and that line with it. No recording shows what the oracle does then.
+  const root = useBeside<HTMLDivElement>('.who-face', (at, el) => {
+    const body = el.querySelector('.avatar-body'), head = document.querySelector('.details-body')?.getBoundingClientRect().top ?? 0
+    const tall = body ? el.offsetHeight - body.clientHeight + body.scrollHeight : el.offsetHeight
+    el.style.setProperty('--at', `${Math.max(8, Math.min(Math.max(at.bottom, head) + 6, innerHeight - 8 - tall))}px`)
+  })
   const [tab, setTab] = useState('Bot')
   const ids = useId()
   const shown = {shape: shape || NO_LOOK, colour: colour || NO_LOOK}
@@ -45,7 +56,7 @@ export function AvatarEditor({shape, colour, onPick, note}: {shape?: string; col
     if (back.length) onPick?.(back)
   }
   return (
-    <div role="dialog" aria-label="Avatar editor" className="pop avatar-editor" onKeyDown={(e) => {
+    <div ref={root} role="dialog" aria-label="Avatar editor" className="pop avatar-editor" onKeyDown={(e) => {
         if (e.metaKey && !e.shiftKey && e.key.toLowerCase() === 'z' && undo.length) {
           e.preventDefault()
           back()
@@ -88,7 +99,7 @@ export function AvatarEditor({shape, colour, onPick, note}: {shape?: string; col
           <p className="avatar-none">{tab === 'Generate' ? 'Generating' : 'Uploading'} an avatar is not in BarkBot yet</p>
         )}
         {note && (
-          <p className="avatar-failed" role="alert">
+          <p ref={inView} className="avatar-failed" role="alert">
             {note.text}
             <button type="button" className="chat-retry look-again" aria-disabled={note.trying || undefined} onClick={note.again}>
               Try again

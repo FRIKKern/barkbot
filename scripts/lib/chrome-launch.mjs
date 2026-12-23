@@ -6,6 +6,7 @@
 // (LAUNCH_MS, 60 s, unless the caller waits longer: a loaded CI runner can take more than 15 s) is stopped, group
 // and all (SIGTERM, then SIGKILL), and the error names the step that timed out.
 import { spawn } from 'node:child_process';
+import { rmSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
 
 export const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -35,6 +36,15 @@ export async function stopChrome(child, ms = 5000) {
   if (!group(pid, 'SIGTERM') || await gone(Date.now() + ms)) return;
   group(pid, 'SIGKILL');
   await gone(Date.now() + ms);
+}
+
+// A Chrome's profile, removed. What is left of it may still write there for a moment, so a folder that fills again is tried again.
+export const dropProfile = (profile) => rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+
+// For a run that ends at once (an 'exit' handler can wait for nothing): the group gone and its profile with it.
+export function dropChrome(child, profile) {
+  if (child?.pid && !exited(child)) group(child.pid, 'SIGKILL');
+  try { dropProfile(profile); } catch {}
 }
 
 // Wait up to `ms` (LAUNCH_MS by default) for DevTools on `port`. Past it, or if Chrome exits first, the group is stopped and the

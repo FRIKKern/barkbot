@@ -3,8 +3,8 @@
 // page loads stalled. Now the tab holding a Web Lock named for the fleet opens the EventSource and
 // posts each frame to the others over a BroadcastChannel; when that tab closes its lock goes free and
 // the next tab waiting on it opens its own. A tab that joins says hello and the holder replays the last
-// snapshot with the states confirmed since it began. Without Web Locks or BroadcastChannel each
-// tab opens its own.
+// snapshot with the states confirmed since it began. Without Web Locks or BroadcastChannel, or where the
+// browser refuses them (site data blocked), each tab opens its own.
 
 import {applySnapshot, applyState, readSnapshot, readState, replaySnapshot, type FleetStates} from './fleet-state'
 
@@ -28,13 +28,16 @@ class SharedFleet extends EventTarget {
     const name = `barkbot.fleet ${url}`
     this.bc = new BroadcastChannel(name)
     this.bc.onmessage = (e: MessageEvent<Note>) => this.heard(e.data)
-    navigator.locks
-      .request(name, {signal: this.stop.signal}, () => {
+    const turn = async () =>
+      navigator.locks.request(name, {signal: this.stop.signal}, () => {
         if (this.readyState === CLOSED) return
         this.lead(url)
         return new Promise<void>((ok) => (this.release = ok))
       })
-      .catch(() => {})
+    // Refused: no tab holds it for the others. (Closed: the wait was called off, by us.)
+    turn().catch(() => {
+      if (this.readyState !== CLOSED && !this.leading) this.lead(url)
+    })
     this.bc.postMessage({kind: 'hello'} satisfies Note)
   }
 
@@ -81,6 +84,8 @@ class SharedFleet extends EventTarget {
 
 /** The fleet stream at `url`, shared between this browser's tabs. */
 export function shareFleet(url: string): EventSource {
-  if (typeof navigator === 'undefined' || !navigator.locks || typeof BroadcastChannel === 'undefined') return new EventSource(url)
-  return new SharedFleet(url) as unknown as EventSource
+  try {
+    if (navigator.locks && typeof BroadcastChannel !== 'undefined') return new SharedFleet(url) as unknown as EventSource
+  } catch {} // refused before it was asked for
+  return new EventSource(url)
 }

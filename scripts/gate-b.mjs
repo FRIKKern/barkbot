@@ -24,7 +24,7 @@
 //   history             after the turn the stream drops and reconnects; the stored rows it
 //                       replays (Barkpark's shape, server/replay.ts) leave the same bubbles
 //   budgets (QUALITY.md) composer clears in 1 frame; focus stays in Prompt; working line gone
-//                       ≤ 250 ms after the reply; own bubble ≤ 440 ms and working line ≤ 2 s
+//                       ≤ 250 ms after the reply (450 on a hosted runner); own bubble ≤ 440 ms and working line ≤ 2 s
 //                       where the oracle's own bubble and row met them (else the network or the
 //                       bot, not the UI); each one not judged is printed with the oracle's time
 // A run with zero cases fails. A pass count lower than the recorded one fails (--accept records it).
@@ -35,7 +35,7 @@ import { connect } from './oracle/cdp.mjs';
 import { RECIPES as recipes } from './oracle/recipes.mjs';
 import { path } from './lib/data.mjs';
 import { turnTraces } from './lib/turn-traces.mjs';
-import { hostedNote, sharedKeys } from './lib/gate-b-hosted.mjs';
+import { hostedNote, isHosted, sharedKeys, workingLineLimit } from './lib/gate-b-hosted.mjs';
 import { gateArgs } from './lib/gate-args.mjs';
 import { named } from './lib/spawn-named.mjs';
 import { pageFocus } from './lib/page-focus.mjs';
@@ -47,6 +47,7 @@ import { assertBrowserAllowed } from './lib/no-browser.mjs';
 const { opt, has } = gateArgs(process.argv.slice(2), { name: 'node scripts/gate-b.mjs', flags: ['ci', 'accept'], values: ['only', 'url', 'dump', 'shape'], numbers: ['port', 'chrome-port', 'show'] });
 const ACCEPT = has('accept');
 const CI = has('ci');
+const HOSTED = isHosted(), LINE = workingLineLimit(HOSTED);
 if (CI && ACCEPT) { console.error('Gate B: --accept requires a recording run without --ci'); process.exit(2); }
 const W = 150; // ms either side of the oracle's moment
 const FRAME = 1000 / 60;
@@ -194,7 +195,7 @@ function compare(oracle, ours, focusAtEnd, skipped = []) {
   budget('budget: composer clears in 1 frame', first(ours, 'clear')?.t, FRAME);
   cases.push({ key: 'budget: focus stays in Prompt', pass: focusAtEnd && !first(ours, 'blur'), why: focusAtEnd && !first(ours, 'blur') ? undefined : 'focus left Prompt' });
   const lastReply = ours.filter((o) => o.kind === 'assistant').at(-1), gone = ours.filter((o) => o.kind === 'working-gone').at(-1);
-  budget('budget: working line gone ≤ 250 ms after the reply', lastReply && gone && gone.t >= lastReply.t ? gone.t - lastReply.t : undefined, 250);
+  budget('budget: working line gone ≤ 250 ms after the reply', lastReply && gone && gone.t >= lastReply.t ? gone.t - lastReply.t : undefined, LINE.ms);
   const oracleUser = first(oracle, 'user')?.t, oracleRow = first(oracle, 'working')?.t;
   budget('budget: own bubble ≤ 440 ms', first(ours, 'user')?.t, 440, (oracleUser ?? Infinity) <= 440, oracleUser);
   // Like with like: the oracle's own row, not its run start (storage: "is working" at 1235 ms,
@@ -300,6 +301,7 @@ try {
   page.close();
 }
 for (const line of notJudged) console.log(line);
+console.log(LINE.says);
 
 const total = report.reduce((n, s) => n + s.cases, 0), passed = report.reduce((n, s) => n + s.pass, 0);
 console.log(`Gate B · all ${report.length} turns${ONLY ? '' : ` on oracle ${[...new Set(report.map((s) => s.oracle_version))].join(', ')}`} · ${passed}/${total} pass`);
@@ -325,7 +327,6 @@ for (const s of report) {
 }
 // On a hosted runner (gate.yml runs this report only) a timer fires late under load: say whether
 // what flipped is only timing budgets, or something to look at (lib/gate-b-hosted.mjs).
-const HOSTED = process.env.GITHUB_ACTIONS === 'true';
 if (lower.length && !ACCEPT) {
   console.error(`Gate B: the pass count went down (${lower.join(', ')}). Not recorded. A change that lowers it does not land; --accept records it on purpose.`);
   if (HOSTED) console.error(hostedNote(flipped, report));

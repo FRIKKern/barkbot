@@ -275,7 +275,7 @@ export async function messageActions({ check, precondition, ev, open, base, unti
     check('nothing beside a message has said it is not in BarkBot yet', Array.isArray(notYet) && notYet.length === 0, notYet);
 
     // A file, and a reply so tall that its middle is out of sight at both ends; its actions are not. They stick (transcript.css):
-    // Chrome counts the offset from inside the transcript's own padding, so -4 there is 72 from its top.
+    // Chrome counts the offset from inside the transcript's own padding, so -8 there is 68 from its top.
     await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
     await size(1042);
     stub.rows = [
