@@ -117,6 +117,8 @@ export async function panelBottom({ check, precondition, ev, open, base, page, m
 
     // A button pressed in the conversation while the message box has the focus, held longer than a hand counts, then a drag up as
     // the answer grows: they go up. Let go of, and the same with no hand: the end is kept. (Both in one go, before the word of it.)
+    // It shows that the page's own listeners hear the press and its end, whatever loses the focus. It does not show a person's drag:
+    // the step up is made by script, in the same go as the growth, since no real drag can be timed to one frame.
     await load(1040);
     const dragUp = () => ev(() => { const el = document.querySelector('.transcript'); el.scrollTop -= 60; [...el.querySelectorAll('[data-key]')].at(-1).style.paddingBottom = '40px'; void el.scrollHeight; });
     const focused = await ev(() => { const p = document.querySelector('[role=textbox][aria-label=Prompt]'); p.focus(); return document.activeElement === p; });
@@ -142,22 +144,23 @@ export async function panelBottom({ check, precondition, ev, open, base, page, m
     await motion('no-preference');
     check('back at the end after the conversation has grown, by hand and by Jump to latest, one step up is not undone', again.every(([, grown, back, l]) => grown.gap > 750 && back.gap < 2 && !back.jump && Math.abs(l.gap - 120) <= 2 && l.jump), again);
 
-    // The wheel turned up in the middle of Jump to latest, past where the end was before the conversation grew: they stay where
-    // they turned. `left`: how far the end was from the old one, `mid`: how far was left when the page heard the wheel.
-    let turned = null;
-    for (let n = 1; n <= 4 && !(turned?.mid > 300 && turned.mid < turned.left - 50); n++) {
+    // Up in the middle of Jump to latest, by the wheel and by Page Up, past where the end was before the conversation grew: they
+    // stay about where they turned. `left`: how far the end was from the old one, `mid`: how far was left as the page heard it.
+    const turns = {}, inside = (t) => t?.mid > 300 && t.mid < t.left - 50;
+    for (const way of ['the wheel', 'Page Up']) for (let n = 1; n <= 4 && !inside(turns[way]); n++) {
       await load(1040); await mouse('mouseMoved', x, y);
       await wheel(-600); await until(async () => (await gapNow()) > 400, 3000, 'the wheel up').catch(() => {}); await look();
       const left = await ev(() => { const el = document.querySelector('.transcript'), high = el.scrollHeight; for (let k = 0; k < 60; k++) window.__grow(); return el.scrollHeight - high; }); await look();
       await ev((left) => new Promise((ok) => {
         const el = document.querySelector('.transcript'), gap = () => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight), t0 = performance.now(); window.__mid = null;
-        el.addEventListener('wheel', () => { window.__mid ??= gap(); }, { capture: true, passive: true });
-        document.querySelector('button[aria-label="Jump to latest"]').click();
+        for (const what of ['wheel', 'keydown']) el.addEventListener(what, () => { window.__mid ??= gap(); }, { capture: true, passive: true });
+        el.focus({ preventScroll: true }); document.querySelector('button[aria-label="Jump to latest"]').click();
         const frame = () => (gap() < left - 100 || performance.now() - t0 > 3000 ? ok() : requestAnimationFrame(frame)); requestAnimationFrame(frame);
       }), left);
-      await wheel(-120); await wait(1200); turned = { tries: n, left, mid: await ev(() => window.__mid), after: await look() };
+      if (way === 'the wheel') await wheel(-120); else for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'PageUp', code: 'PageUp', windowsVirtualKeyCode: 33 });
+      await wait(1200); turns[way] = { tries: n, left, mid: await ev(() => window.__mid), after: await look() };
     }
-    check('the wheel turned up in the middle of Jump to latest stops it there, not at the end', turned.mid > 300 && turned.mid < turned.left - 50 && turned.after.gap > 200 && turned.after.jump, turned);
+    check('going up in the middle of Jump to latest, by the wheel and by Page Up, stops it there, not at the end', Object.values(turns).every((t) => inside(t) && t.after.gap >= t.mid - 60 && t.after.jump), turns);
 
     // Scrolled up, and a message of their own within 100 ms, with the panel still and as it moves: the message is in sight on
     // the very next frame, and the conversation stands at its end.

@@ -573,6 +573,13 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
     standOnNewest(el)
     el.scrollTo({top: el.scrollHeight - el.clientHeight, behavior: still ? 'auto' : 'smooth'})
   }
+  // Somebody goes up in the middle of a jump: the browser would carry its smooth scroll on to the end, so it is stopped
+  // where it is, as Show in conversation's is (reveal.ts), and they are let go there.
+  const halt = (el: HTMLDivElement) => {
+    if (!end.jumping) return
+    el.scrollTo({top: el.scrollTop, behavior: 'instant'})
+    setAtEnd(end.settle(el, below))
+  }
   // Show in conversation (a Library item, reveal.ts): the message's row, let go of the end.
   useEffect(
     () =>
@@ -652,17 +659,21 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
     <>
     <div className="transcript" role="log" aria-label="Conversation transcript" aria-description={live ? 'Tab goes to one message. Alt with Up or Down, Option on a Mac, goes to the others.' : undefined} tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onKeyDown={(e) => {
       if (UP_KEYS.has(e.key)) end.touched()
+      if (UP_KEYS.has(e.key) && e.key !== 'Tab') halt(e.currentTarget)
       stepRows(e)
     }} onPointerDown={(e) => {
       if (e.pointerType !== 'touch') heldDown(end)
     }} onWheel={(e) => {
+      if (e.deltaY < 0 && !scrollsUpItself(e.target as Element, e.currentTarget)) {
+        end.touched()
+        halt(e.currentTarget)
+      }
       end.stop()
-      if (e.deltaY < 0 && !scrollsUpItself(e.target as Element, e.currentTarget)) end.touched()
       restore.current = null
       m.placed = true
-    }} onTouchMove={() => end.touched()} onTouchStart={() => {
-      end.stop()
+    }} onTouchMove={() => end.touched()} onTouchStart={(e) => {
       end.touched()
+      halt(e.currentTarget)
       restore.current = null
       m.placed = true
     }} onScroll={(e) => {
