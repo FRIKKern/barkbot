@@ -122,7 +122,7 @@ test('another conversation starts anew; a bot with none, and its first message, 
 test('useConversation tells it what happens, and the Library waits for known', () => {
   const src = (f) => readFileSync(new URL(`../app/src/${f}`, import.meta.url), 'utf8');
   const hook = src('chat/useConversation.ts'), details = src('components/Details.tsx');
-  assert.match(hook, /if \(fs\.length\) setNow\([^\n]*\n\s*stored\.drawn\(\)/);
+  assert.match(hook, /if \(fs\.length\) \(filled\.current = true\), setNow\([^\n]*\n\s*stored\.drawn\(\)/);
   assert.match(hook, /s\.onopen = \(\) => \{\s+stored\.opened\(\)/);
   assert.match(hook, /s\.onerror = \(\) => \{\s+stored\.dropped\(\)/);
   assert.match(hook, /setStopped\(true\)\s+stored\.gaveUp\(\)/);
