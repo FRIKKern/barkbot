@@ -6,11 +6,13 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { connect } from '../oracle/cdp.mjs';
 import { CHROME, chromeReady, startChrome, stopChrome } from './chrome-launch.mjs';
 import { path } from './data.mjs';
+import { assertBrowserAllowed } from './no-browser.mjs';
 
 const TILES = () => [...document.querySelectorAll('.rail-main .rail-tile, .rail-list .rail-tile')].map((t) => t.getAttribute('aria-label'));
 
 /** A Chrome with site data blocked, from its first page on. `own`: told of its process, so it is stopped with the run. */
 export async function blockedChrome({ freePort, own }) {
+  assertBrowserAllowed();   // never on a machine marked no-browser; before anything starts
   const port = await freePort(), profile = path('.cache', `behaviour-blocked-${port}`);
   mkdirSync(`${profile}/Default`, { recursive: true });
   writeFileSync(`${profile}/Default/Preferences`, JSON.stringify({ profile: { default_content_setting_values: { cookies: 2 } } }));
