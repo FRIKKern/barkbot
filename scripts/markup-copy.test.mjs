@@ -16,10 +16,12 @@ async function drawn(t, make, takes = () => true) {
   const { transformWithOxc } = await import(pathToFileURL(createRequire(new URL('package.json', app)).resolve('vite')).href);
   const { code } = await transformWithOxc(readFileSync(new URL('src/components/MarkUp.tsx', app), 'utf8'), 'MarkUp.tsx', { jsx: { runtime: 'automatic' } });
   const react = asData(`${REACT}\n// ${Math.random()}`);
-  const { MarkUp } = await import(asData(code.replace(/from "react"/, `from "${react}"`).replace(/from "react\/jsx-runtime"/, `from "${asData(JSX)}"`)));
+  const said = [], ready = [];
+  globalThis.__said = { say: async (words) => void said.push(words), sayReady: () => void ready.push(1) };
+  const { MarkUp } = await import(asData(code.replace(/from "react"/, `from "${react}"`).replace(/from "react\/jsx-runtime"/, `from "${asData(JSX)}"`).replace(/from ["']\.\/said["']/, `from "${asData('export const {say, sayReady} = globalThis.__said // ' + Math.random())}"`)));
   const { render, reset } = await import(react);
   Object.assign(globalThis, { window: new EventTarget(), document: { createElement: () => make() } });
-  t.after(() => { reset(); delete globalThis.window; delete globalThis.document; });
+  t.after(() => { reset(); delete globalThis.__said; delete globalThis.window; delete globalThis.document; });
   const given = [], flat = (el) => (!el || typeof el !== 'object' ? [] : Array.isArray(el) ? el.flatMap(flat) : [el, ...flat(el.props?.children)]);
   const draw = () => flat(render(() => MarkUp({ img: { naturalWidth: 40, naturalHeight: 30 }, src: 'a', name: 'oak.png', onDone: (f) => takes() && !!given.push(f.name) })));
   const find = (cls, words) => draw().find((x) => x.props?.className === cls && (!words || x.props.children === words)).props;
@@ -27,7 +29,8 @@ async function drawn(t, make, takes = () => true) {
   canvas.ref.current = at;
   const stroke = () => find('markup-canvas').onPointerDown({ button: 0, preventDefault() {}, currentTarget: at, clientX: 1, clientY: 1 });
   stroke();
-  return { given, stroke, done: () => find('markup-word', 'Done').onClick(), state: () => ({ said: find('markup-said').children, done: !find('markup-word', 'Done').disabled, undo: !find('markup-word', 'Undo').disabled }) };
+  assert.equal(ready.length, 1, 'the region is there before its first words');
+  return { given, said, role: () => find('markup-said').role, stroke, done: () => find('markup-word', 'Done').onClick(), state: () => ({ said: find('markup-said').children, done: !find('markup-word', 'Done').disabled, undo: !find('markup-word', 'Undo').disabled }) };
 }
 const canvas = (more) => () => ({ getContext: () => ({ drawImage() {} }), toBlob: (f) => f(new Blob(['x'])), ...more });
 
@@ -39,6 +42,7 @@ for (const [what, make] of [
   const p = await drawn(t, make);
   assert.deepEqual(p.state(), { said: '', done: true, undo: true });
   for (const time of ['once', 'and again']) { p.done(); assert.deepEqual([p.state(), p.given], [{ said: NOT_MADE, done: true, undo: true }, []], time); }
+  assert.deepEqual([p.said, p.role()], [[NOT_MADE, NOT_MADE], undefined], 'a screen reader is told each time, and by nothing else');
   p.stroke(); assert.equal(p.state().said, '', 'a new stroke takes the line away');
 });
 test('while the copy is made Done is off and no old line stands; a message with no room says so; a copy that is taken says nothing', async (t) => {
@@ -46,5 +50,7 @@ test('while the copy is made Done is off and no old line stands; a message with 
   const p = await drawn(t, canvas({ toBlob: (f) => (hand = f) }), () => room);
   p.done(); hand(new Blob(['x'])); assert.deepEqual(p.state(), { said: FULL, done: true, undo: true });
   p.done(); assert.deepEqual(p.state(), { said: '', done: false, undo: true });
-  room = true; hand(new Blob(['x'])); assert.deepEqual([p.state().said, p.given], ['', ['oak marked.png']]);
+  hand(new Blob(['x'])); assert.deepEqual(p.said, [FULL, FULL]);
+  p.done();
+  room = true; hand(new Blob(['x'])); assert.deepEqual([p.state().said, p.given, p.said], ['', ['oak marked.png'], [FULL, FULL]]);
 });

@@ -71,6 +71,7 @@ export function centerInTranscript(box: HTMLElement, target: HTMLElement | Range
   let far = previous // the furthest down it has been, and how tall and wide the conversation then was
   let tall = box.scrollHeight
   let wide = box.clientWidth
+  let turned = false // whether it was laid out shorter, or of another width, a frame ago
   let moving = smooth && !waits && Math.abs(top - previous) >= 1
   let stable = 0
   let settleFrames = 0
@@ -94,7 +95,10 @@ export function centerInTranscript(box: HTMLElement, target: HTMLElement | Range
       const position = box.scrollTop
       if (now - pressed > LATE_MS) return finish()
       // Words above that turn out shorter, or a column of another width, make the browser itself go up: that is nobody's scroll.
-      if (box.scrollHeight < tall || box.clientWidth !== wide) far = position
+      // Reading the height here can itself lay the page out, and the browser then moves the place only after this frame: so the next one counts too.
+      const turns = box.scrollHeight < tall || box.clientWidth !== wide
+      if (turns || turned) far = position
+      turned = turns
       if (position <= far - UP) return finish()
       far = Math.max(far, position)
       tall = box.scrollHeight

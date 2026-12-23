@@ -11,6 +11,7 @@
 // message already holding four turns the copy back (onDone false), and the drawing stays, with a line; so it does
 // where the browser cannot make the copy (a picture too large for it, or no memory for one).
 import {useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent} from 'react'
+import {say, sayReady} from './said'
 
 const PENS = [['Red', '#ff3b30'], ['Yellow', '#ffcc00'], ['Blue', '#0a84ff']] as const
 const FULL = 'The message holds four pictures and files already: remove one to add this copy'
@@ -55,6 +56,7 @@ export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: st
       window.removeEventListener('resize', place)
     }
   }, [img])
+  useEffect(() => void sayReady(), []) // a screen reader knows the region before its first words
   useEffect(() => void tools.current?.querySelector<HTMLElement>('[aria-pressed=true]')?.focus(), [])
   // Strokes kept from an earlier mark-up of this picture are drawn back at once.
   useLayoutEffect(() => draw(), [])
@@ -136,11 +138,17 @@ export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: st
   const done = () => {
     if (busy || !strokes.current.length || !canvas.current) return
     setBusy(true)
-    setSaid('') // said anew if it is so again
+    setSaid('')
+    // Drawn, and said through said.ts: the browser can answer at once, and the same line set again in one drawing changes nothing
+    // that a screen reader hears.
+    const no = (why: string) => {
+      setSaid(why)
+      void say(why)
+    }
     const made = (blob: Blob | null) => {
       setBusy(false)
-      if (!blob) return setSaid(NOT_MADE)
-      if (!onDone(new File([blob], markedName(name), {type: 'image/png'}))) return setSaid(FULL)
+      if (!blob) return no(NOT_MADE)
+      if (!onDone(new File([blob], markedName(name), {type: 'image/png'}))) return no(FULL)
       kept.delete(src)
     }
     const out = document.createElement('canvas')
@@ -170,7 +178,7 @@ export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: st
         <button className="markup-word" onClick={redo} disabled={redoCount === 0}>Redo</button>
         <button className="markup-word" onClick={done} disabled={count === 0 || busy}>Done</button>
       </div>
-      <p className="markup-said" role="status">{said}</p>
+      <p className="markup-said">{said}</p>
     </>
   )
 }

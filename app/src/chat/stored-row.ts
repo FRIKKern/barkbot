@@ -92,6 +92,18 @@ function place(all: Bubble[], seq: number, older: (x: Bubble) => boolean): numbe
   return at
 }
 
+/** The person's message at `i` has just got its number. Another device's older one can stand under it: that came by its number while
+ *  this one had none, under a card answered after this one was sent. Then this one goes under all that is older, as it is stored.
+ *  Not if words of its own turn stand there: a question is never put under its answer. */
+function under(all: Bubble[], i: number): Bubble[] {
+  const mine = all[i], older = (x: Bubble) => x.seq !== undefined && x.seq < mine.seq!
+  if (!person(mine) || !all.some((x, k) => k > i && person(x) && older(x))) return all
+  let to = all.length - 1
+  while (!older(all[to])) to--
+  if (all.slice(i + 1, to + 1).some((x) => mine.turn && x.turn === mine.turn)) return all
+  return [...all.slice(0, i), ...all.slice(i + 1, to + 1), mine, ...all.slice(to + 1)]
+}
+
 /** What the stored words hold after the messages `said`, if they begin with exactly them, each a whole number of paragraphs. */
 function rest(said: string[], stored: string): string | null {
   const ends = [...stored.matchAll(/\n[^\S\n]*\n\s*/g)].map((m) => ({to: m.index, next: m.index + m[0].length}))
@@ -138,7 +150,7 @@ export function withRow(all: Bubble[], b: Row, running?: number): Bubble[] {
   const heard = heardIn(all)
   if (b.role === 'user' || !want) {
     const i = all.findIndex((x) => x.role === b.role && !x.answered && x.seq === undefined && same(x))
-    if (i >= 0) return all.map((x, k) => (k === i ? claim(b)(x) : x))
+    if (i >= 0) return under(all.map((x, k) => (k === i ? claim(b)(x) : x)), i)
     // Above what was heard live and has no row yet, as it is stored.
     return put(all, place(all, b.seq, () => false), fresh())
   }

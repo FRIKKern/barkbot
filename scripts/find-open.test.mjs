@@ -290,6 +290,16 @@ for (const [what, taller, wider, made] of [
   p.next(); p.frames(3); p.move(-60); p.log.scrollHeight += taller; p.log.clientWidth += wider; p.frames(60);
   assert.deepEqual([p.at(), p.made], [made[1] ?? 1540, made]);
 });
+// The page reads the height in a frame of its own, and that lays it out: the browser moves the place up only after that frame.
+for (const [what, shorter, wider, later, made] of [
+  ['words above turn out shorter, and the place goes up a frame after the height is read: the match ends in sight', 60, 0, 1, [1000, CENTRED]],
+  ['the same, as the column gets wider', 0, 320, 1, [1000, CENTRED]],
+  ['words above turn out shorter, and a screen reader goes up some frames after: it is left where it went', 60, 0, 4, [1000]],
+]) test(`… and ${what}`, async (t) => {
+  const p = await jumped(t, { ahead: 600 });
+  p.next(); p.frames(3); p.log.scrollHeight -= shorter; p.log.clientWidth += wider; p.frames(later); p.move(-60); p.frames(60);
+  assert.deepEqual([p.at(), p.made], [made[1] ?? 1540, made]);
+});
 test('Next match twice in the middle of Jump to latest, the second time before the first match was looked for once more: the third match ends in sight', async (t) => {
   const p = await jumped(t, { ahead: 600, news: 6, third: true });
   p.next(); p.frames(2); p.b.enter(); p.frames(60);

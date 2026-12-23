@@ -8,8 +8,16 @@
 body:has(.bot-page) .away { z-index: 12; }
 /* Its buttons stand on the band and scroll away with it, so on a short phone none lies over the picture or the words. */
 .bot-page-scroll { position: relative; height: 100%; overflow-y: auto; }
-/* Ours, not the oracle's picture (0005): one quiet surface, the bot's own colour turned down into the page. */
-.bot-page-band { height: 124px; background: color-mix(in srgb, var(--bot, var(--face)) 60%, var(--bg)); }
+/* Ours, not the oracle's picture (0005): hills at night in the bot's colour, the moon behind the farthest, the nearest running
+   into the page (BotPageBand.tsx). Here is how much of that colour each part has on the page's ground, from the sky's top to the
+   horizon, a hill's top and its foot, and how strong the moon's light is. By day: light.css. Drawn 3840 wide in the middle. */
+.bot-page-band { position: relative; height: 124px; overflow: hidden; pointer-events: none;
+  --tone: var(--bot-held, var(--bot, var(--face))); --moon: color-mix(in srgb, rgb(255 255 255) 66%, var(--tone));
+  --sky-1: 18%; --sky-2: 44%; --sky-3: 78%;
+  --hill-1: 56%; --foot-1: 26%; --hill-2: 31%; --foot-2: 13%; --hill-3: 12%; --foot-3: 8%; --hill-4: 7%; --foot-4: 3%;
+  --glow-1: 0.5; --glow-2: 0.26; --glow-3: 0.09;
+  --slope-1: 0.36; --slope-2: 0.13; --slope-3: 0.03; --edge-1: 0.62; --edge-2: 0.22; --edge-3: 0.05; }
+.bot-page-band svg { display: block; position: absolute; top: 0; left: 50%; margin-left: -1920px; }
 .bot-page-body { width: min(856px, 100% - 32px); margin: 0 auto; padding-bottom: 32px; }
 
 /* Share and X, over the band: 36 high, 12 from the corner, 8 between them, as the conversation's own are. */
@@ -52,6 +60,6 @@ body:has(.bot-page) .away { z-index: 12; }
 .bot-page-empty { margin: 25px 12px 0; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
 .bot-page-empty p { margin: 0; }
 .bot-page-empty p + p { margin-top: 2px; color: var(--ink-66); }
-@media (forced-colors: active) { .bot-page-band { border-bottom: 1px solid CanvasText; } }
+@media (forced-colors: active) { .bot-page-band svg { display: none; } }
 /* A print is of the conversation, as before (convo.css). */
 @media print { .bot-page { display: none; } }

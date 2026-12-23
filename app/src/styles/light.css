@@ -93,6 +93,19 @@
 :root[data-theme='light'] .menu-trail { color: var(--ink-54); }
 :root[data-theme='light'] .voice-card[aria-checked='true'] { border-color: rgb(17 17 17 / 0.46); }
 
+/* bot-page.css: the hills by day, in the bot's own colour as it is. The bot has a thin edge there, a darker shade of itself,
+   inside the page's ground round it: Yellow read 1.3:1 on the morning, and even on white no more than 1.4:1. Now each of the
+   twelve reads 3:1 or more (scripts/bot-page-band.test.mjs). The Labrador's is a shade of its own colour. WCAG 1.4.11. */
+:root[data-theme='light'] .bot-page-band {
+  --tone: var(--bot, var(--face)); --moon: rgb(255 255 255);
+  --sky-1: 66%; --sky-2: 50%; --sky-3: 34%;
+  --hill-1: 64%; --foot-1: 36%; --hill-2: 42%; --foot-2: 20%; --hill-3: 20%; --foot-3: 9%; --hill-4: 7%; --foot-4: 2%;
+  --glow-1: 0.8; --glow-2: 0.44; --glow-3: 0.12;
+  --slope-1: 0.42; --slope-2: 0.3; --slope-3: 0.14; --edge-1: 0.75; --edge-2: 0.45; --edge-3: 0.2; }
+:root[data-theme='light'] .bot-page-face { --own: var(--bot, var(--face)); --rim: color-mix(in srgb, var(--own) 62%, rgb(0 0 0));
+  filter: drop-shadow(1px 0 0 var(--rim)) drop-shadow(-1px 0 0 var(--rim)) drop-shadow(0 1px 0 var(--rim)) drop-shadow(0 -1px 0 var(--rim)) drop-shadow(2px 0 0 var(--bg)) drop-shadow(-2px 0 0 var(--bg)) drop-shadow(0 2px 0 var(--bg)) drop-shadow(0 -2px 0 var(--bg)); }
+:root[data-theme='light'] .bot-page-face:has(.mark) { --own: var(--dog); }
+
 /* Forced colours: the bot colour Black is the system's own pair, whatever the theme here (base.css --black). */
 @media (forced-colors: active) { :root, :root[data-theme='light'] { --black: CanvasText; --on-black: Canvas; } }
 /* And the keyboard's ring in your own messages is the text's colour there, as everywhere (base.css). */

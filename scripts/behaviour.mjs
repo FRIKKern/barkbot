@@ -1110,6 +1110,7 @@ const hover = { ...(await ev(() => window.__hover)), settled: s.bg, hovers };
 // 'ease' at half its time is 0.8024 of the way: alpha 0.08 × 0.8024 = 0.0642.
 const alpha60 = Number(/rgba\(245, 245, 245, ([\d.]+)\)/.exec(hover.at60 ?? '')?.[1] ?? NaN);
 check('hover: fills to rgba(245,245,245,0.08) through a 120 ms ease transition (control: at 60 ms it is part way, alpha 0.0642)', s.bg === 'rgba(245, 245, 245, 0.08)' && hover.found && hover.duration === 120 && (hover.easing === 'ease' || hover.keyEasing === 'ease') && Math.abs(alpha60 - 0.0642) <= 0.004, hover);
+console.log(`    the hover was read on try ${hovers} of 3`); // on a pass too: at 3 the rule is close to failing
 
 await fresh();
 await into('middle'); const middle = (await name()).sel;
