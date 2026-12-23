@@ -199,7 +199,8 @@ export function AccountMenu({usage, onPick, onSettings, onMobile}: {usage?: stri
             onPick={() => {
               setNoted(null)
               // Lying on the rows, it hides some of them: a second press on Support takes it away.
-              setSub(!document.getElementById(subId)?.hasAttribute('data-over'))
+              if (document.getElementById(subId)?.hasAttribute('data-over')) back()
+              else setSub(true)
             }}
             onKeyDown={(e) => {
               if (e.key !== 'ArrowRight') return

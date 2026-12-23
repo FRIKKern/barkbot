@@ -10,11 +10,14 @@
 .composer-lines { --up: 6px; position: absolute; left: 28px; right: 28px; bottom: calc(100% + var(--up)); display: flex; flex-direction: column-reverse; align-items: center; overflow-wrap: anywhere; pointer-events: none; }
 /* Words too many for a low window stop under the header (60; 100% is the box with its room) and scroll, each line in itself, never less than one line of it. */
 .composer-lines { max-height: max(28px, calc(100dvh - 100% - var(--up) - 60px)); }
-.composer-lines > * { min-height: 28px; overflow: hidden auto; scrollbar-width: thin; pointer-events: auto; }
+.composer-lines > * { min-height: 28px; overflow: hidden auto; scrollbar-width: thin; animation: takes-the-wheel linear both; animation-timeline: scroll(self); }
+/* Only words that scroll take the pointer: with nothing to scroll there is no timeline, and the wheel and a press go through
+   to the conversation. */
+@keyframes takes-the-wheel { from, to { pointer-events: auto; } }
 /* Scrolled up, Jump to latest (32 round, 8 above the box: transcript.css) takes that spot: they sit 8 above it. */
 .jump-dock + .composer-wrap > .composer-lines { --up: 48px; }
 .composer-refused { display: flex; }
-.composer-undo { margin: 0 -5px; padding: 5px; /* room for its button's ring */ font-size: 13px; line-height: 18px; color: var(--ink-66); }
+.composer-undo { flex-shrink: 0; margin: 0 -5px; padding: 5px; /* room for its button's ring */ font-size: 13px; line-height: 18px; color: var(--ink-66); }
 .composer-undo button { pointer-events: auto; font: inherit; color: var(--ink); background: none; border: 0; padding: 0 4px; text-decoration: underline; cursor: pointer; }
 /* A long draft grows the box with its words (one line keeps it 44: 8, the border counted, 28 and 8) up to
    about 40% of the window; past that Prompt scrolls, the caret kept in view. */

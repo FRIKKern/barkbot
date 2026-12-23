@@ -6,6 +6,7 @@ export type Box = {left: number; top: number; right: number; bottom: number; wid
 
 const EDGE = 8 // the least room to the window's edge
 const GAP = 2 // to the row it opens from
+const IN = 22 // from the menu's right edge to its own, so that it covers the icons of the rows it lies on
 
 /** `at`: where the stylesheet puts it. Null: it stands there, whole. `over`: it lies on the menu's own rows. */
 export function submenuPlace(at: Box, menu: Box, row: Box, width: number, height: number): {left: number; top: number; over: boolean} | null {
@@ -17,7 +18,7 @@ export function submenuPlace(at: Box, menu: Box, row: Box, width: number, height
   const under = row.bottom + GAP
   const above = row.top - GAP - at.height
   return {
-    left: Math.max(EDGE, Math.min(menu.right - 6 - at.width, width - EDGE - at.width)),
+    left: Math.max(EDGE, Math.min(menu.right - IN - at.width, width - EDGE - at.width)),
     top: under + at.height + EDGE <= height || above < EDGE ? top(under) : above,
     over: true,
   }

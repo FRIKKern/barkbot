@@ -25,7 +25,7 @@ test('at 390 and 320, and 780 and 640 at 200 % zoom, it is whole, under Support 
     const p = page(w, h), said = `${w} x ${h}: ${JSON.stringify(p.to)}`;
     assert.ok(whole(p.box, w, h), said); assert.ok(apart(p.box, p.row), said); assert.equal(p.to.over, true, said);
   }
-  assert.deepEqual(page(390, 844).to, { left: 39, top: 660.5, over: true });
+  assert.deepEqual(page(390, 844).to, { left: 23, top: 660.5, over: true });
   assert.equal(whole(box(249, 620.5, ...SUB), 390, 844), false); // control: where it stood
 });
 
@@ -44,6 +44,6 @@ test('in a window lower than all of it, it stays inside, and at its side', () =>
 test('the menu places it by that, parts it from the rows it lies on, and lets a second press take it away', () => {
   const menus = read('app/src/components/overlays/Menus.tsx'), css = read('app/src/styles/overlays.css');
   assert.match(menus, /submenuPlace\(el\.getBoundingClientRect\(\), root, row, innerWidth, innerHeight\)/);
-  assert.match(menus, /setSub\(!document\.getElementById\(subId\)\?\.hasAttribute\('data-over'\)\)/);
+  assert.match(menus, /if \(document\.getElementById\(subId\)\?\.hasAttribute\('data-over'\)\) back\(\)/);
   assert.match(css, /\.support-menu\[data-over\] \{[^}]*box-shadow: inset 0 0 0 1px var\(--wash-10\), 0 0 0 1px/);
 });

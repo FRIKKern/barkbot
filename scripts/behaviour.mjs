@@ -1294,7 +1294,7 @@ if (want('shortcut-sheet')) await retry(() => shortcutSheet({ check, preconditio
 
 // ── The account menu's Support opens a submenu whose Report a problem files a prefilled issue (lib/account-support.mjs) ──
 console.log("Behaviour · Support in the account menu opens Report a problem and Copy version");
-if (want('account-support')) await retry(() => accountSupport({ check, precondition, ev, open, base, until, key, wait, version: PINNED_VERSION }));
+if (want('account-support')) await retry(() => accountSupport({ check, precondition, ev, open, base, until, key, wait, page, version: PINNED_VERSION }));
 
 // ── Settings > Permissions' Open apps opens Connect apps (lib/settings-open-apps.mjs) ──
 console.log("Behaviour · Settings > Permissions' Open apps opens Connect apps");
