@@ -675,6 +675,8 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
       if (goesUp(e) || e.key === 'Tab') end.touched()
       if (goesUp(e)) halt(e.currentTarget)
       stepRows(e)
+      // Only on the conversation or a message: in a control or a box of its own the key has work of its own.
+      if (end.goesOn(e) && (e.target === e.currentTarget || (e.target as Element).matches('[data-key], .turn'))) e.preventDefault()
     }} onPointerDown={(e) => {
       if (e.pointerType !== 'touch') heldDown(end)
     }} onWheel={(e) => {

@@ -336,6 +336,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
   // conversation was one long task (1,500 rows, over 200 ms on a slow machine); rows are memoized
   // (Transcript.tsx Row), so each later frame renders only its own.
   const gathered = useRef<((all: Bubble[]) => Bubble[])[]>([])
+  const filled = useRef(false) // something was put among the bubbles since they were last emptied
   // Whether the stored rows are all here (stored-known.ts), told of what the stream does below.
   const [known, setKnown] = useState<StoredWord>(sessionId ? 'waiting' : 'known')
   const kept = useRef<ReturnType<typeof storedRows> | null>(null)
@@ -345,10 +346,10 @@ export function useConversation(sessionId: string | null, transport: Transport =
     if (frame.current) frame.current(), (frame.current = null)
     const fs = gathered.current.splice(0, most)
     if (gathered.current.length) frame.current = soon(() => ((frame.current = null), draw(PER_FRAME)))
-    if (fs.length) setNow((all) => fs.reduce((a, f) => f(a), all))
+    if (fs.length) (filled.current = true), setNow((all) => fs.reduce((a, f) => f(a), all))
     stored.drawn()
   }, [])
-  const setBubbles = useCallback((u: Bubble[] | ((all: Bubble[]) => Bubble[])) => (draw(), setNow(u)), [draw])
+  const setBubbles = useCallback((u: Bubble[] | ((all: Bubble[]) => Bubble[])) => (draw(), (filled.current = true), setNow(u)), [draw])
   const later = useCallback((f: (all: Bubble[]) => Bubble[]) => {
     gathered.current.push(f)
     if (!frame.current) frame.current = soon(() => ((frame.current = null), draw(PER_FRAME)))
@@ -474,7 +475,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
     stored.of(sessionId)
     text.current = null // what the last conversation's bot was in the middle of saying is not this one's
     gathered.current = [] // the last conversation's rows not drawn yet stay there
-    setBubbles([])
+    // Only a list with something in it is emptied. React takes over a page from the server at its lowest priority, and what an
+    // effect sets then has that priority too: the emptying waited behind the rows, and till its turn came each drawing ran
+    // every row's update again on top of it, so all rows were new and all were drawn again (rows-stay.test.mjs).
+    draw()
+    if (filled.current) (filled.current = false), setNow([])
     setTools([])
     setAdvisory(null)
     setWorking(null)

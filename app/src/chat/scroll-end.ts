@@ -22,6 +22,8 @@ const MOVE = 8
 const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home'])
 /** A key that scrolls the conversation up. Space goes down; with Shift it goes up. */
 export const goesUp = (e: {key: string; shiftKey: boolean}) => UP_KEYS.has(e.key) || (e.key === ' ' && e.shiftKey)
+const DOWN_KEYS = new Set(['ArrowDown', 'PageDown', 'End', ' '])
+type Key = {key: string; shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean}
 
 export function followEnd(now: () => number = () => performance.now()) {
   // null: let go. Infinity: on the way to the end and not there yet, so any place short of it is not the end.
@@ -75,6 +77,10 @@ export function followEnd(now: () => number = () => performance.now()) {
     fingerDown(y: number) { finger = y },
     /** It moves. True when that stops a jump under way. */
     fingerMoved(y: number) { return jumping && Math.abs(y - finger) >= MOVE },
+    /** A key that only goes the way a jump under way is going already: it is to be kept from the browser. The browser would drop the
+     *  jump for a step of its own, reckoned from where the page last knew the conversation to be. On a busy machine the jump is
+     *  further on by then: the step first goes back up, and that looks like somebody going up (`heard`). */
+    goesOn: (e: Key) => jumping && DOWN_KEYS.has(e.key) && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey,
     /** Sees a jump all the way. The browser may drop its smooth scroll for a tap, a wheel or a key that did not stop the jump: once
      *  it comes no nearer from one look to the next, it goes the rest of the way here, and `landed` is told. */
     arrive(el: Box, below: number, landed: (atEnd: boolean) => void, later: (look: () => void, ms: number) => unknown = setTimeout) {
