@@ -285,6 +285,7 @@ import { replyListPara } from './lib/reply-list-para.mjs';
 import { replyTasks } from './lib/reply-tasks.mjs';
 import { findBar } from './lib/find-bar.mjs';
 import { findClose } from './lib/find-close.mjs';
+import { findEnter } from './lib/find-enter.mjs';
 import { findReopen } from './lib/find-reopen.mjs';
 import { findNextKeys } from './lib/find-next-keys.mjs';
 import { findAcross } from './lib/find-across.mjs';
@@ -551,13 +552,13 @@ async function until(fn, ms, what) {
   throw new Error(`timed out waiting for ${what}`);
 }
 // Enter as a person presses it right after another message: that one can still be on its way, and then nothing is sent, the words
-// stay and a quiet line says so (chat/bot-busy.ts). Then Enter once more when the line has gone. Answers what the line said, or null.
+// stay and a quiet line says so (chat/bot-busy.ts). Then Enter once more when the line says it can go. Answers what the line said, or null.
 async function enterWhenFree(ev, key) {
   const quiet = () => ev(() => document.querySelector('.convo > .composer-wrap .composer-quiet')?.textContent || null);
   await key('Enter');
   const said = await quiet();
   if (said) console.log(`  · Enter was held first: ${said}`);
-  if (said?.startsWith('Your last message is on its way')) { await until(async () => !(await quiet()), 10000, 'the message before to be over').catch(() => {}); await key('Enter'); }
+  if (said?.startsWith('Your last message is on its way')) { await until(async () => [null, 'You can send this now.'].includes(await quiet()), 10000, 'the message before to be over').catch(() => {}); await key('Enter'); }
   return said;
 }
 const kids = [], apart = []; // apart: a rule's own Chrome and its profile
@@ -2953,6 +2954,8 @@ else {
   if (want('reply-list-para')) await retry(() => replyListPara({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-tasks')) await retry(() => replyTasks({ check, precondition, ev, open, base, until, stub }));
   if (want('find-bar')) await retry(() => findBar({ check, precondition, ev, open, base, until, stub, key, page }));
+  // Half a message in the box and Find open: Enter sends nothing, after Jump, a press on a message or a word typed there (find-enter.mjs).
+  if (want('find-enter')) await retry(() => findEnter({ check, precondition, ev, open, base, until, wait, stub, page, key, click }));
   if (want('find-close')) await retry(() => findClose({ check, precondition, ev, open, base, until, wait, stub, page, click }));
   // Search oak, Escape, Command+F: oak back, selected, 1 of 2 and its marks; a reload opens empty (find-reopen.mjs).
   if (want('find-reopen')) await retry(() => findReopen({ check, precondition, ev, open, base, until, stub, page, reloadPage }));

@@ -10,6 +10,7 @@ import {fileSize} from '../chat/useConversation'
 import {shrink} from '../chat/shrink'
 import {svgPicture} from '../chat/svg-picture'
 import {QUOTE_EVENT, quoted} from './QuoteSelection'
+import {toFind} from './toFind'
 import {addSent, sentList} from '../chat/sent-history'
 import {dictated} from '../chat/dictation-words'
 import {hush} from '../chat/speak'
@@ -119,6 +120,9 @@ export type ComposerStart = ComposerDraft & {line?: string; focus?: boolean; sen
  *  `at.id`: the message's id, which the page may set anew: the draft comes back under it. `at.here`: whether this box is
  *  still on the page, to take the draft back. */
 export type OnSend = (text: string, pictures: Picture[], files: WaitingFile[], at: {id: string; here: () => boolean}) => Promise<string | null | void> | void
+
+/** The quiet line once what held the message is over. */
+const SEND_NOW = 'You can send this now.'
 
 /** What a page may do with the open box from outside it (`onBox`); each answers whether it was done. Put unsent words back
  *  in it, where their time (`at`, as a send's) puts them, as a send of its own that failed does. Empty it, if it holds just the message `id`, which went or is another
@@ -526,6 +530,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
   // here: the focus comes to Prompt, caret at its end, and the key, left alone, lands in it. Space,
   // Enter, arrows and Escape keep their own work; ⌘, Control or Option, a field, an open dialog, menu
   // or list, and an inert box (a modal over it) do nothing. Only the main sending box does this.
+  // With Find open the letter goes to Find's field instead: Enter after it finds, and sends nothing.
   const typing = !!onSend && !disabled && !wordsOnly
   useEffect(() => {
     if (!typing) return
@@ -537,6 +542,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
       if (!el || !el.isConnected || el.closest('[inert]') || document.activeElement === el) return
       if (at?.closest('input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox], [role=combobox], [role=dialog], [role=menu], [role=listbox]')) return
       if (document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
+      if (toFind()) return
       el.focus()
       const r = document.createRange()
       r.selectNodeContents(el)
@@ -696,11 +702,13 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     }
   }, [])
   const idle = () => !busy.current && document.hasFocus() && document.activeElement === document.body && !window.matchMedia('(pointer: coarse)').matches
-  // Why Enter sent nothing, while it is so.
+  // Why Enter sent nothing, while it is so; and then, if all in the box is as it was, that it can go now: nothing goes by itself.
   const [quiet, setQuiet] = useState<{line: string | null; now: () => string | null} | null>(null)
   const sayQuiet: Says = (now) => setQuiet({line: now(), now})
   const asked = useRef(stays)
   asked.current = stays
+  const off = useRef(disabled)
+  off.current = disabled
   useEffect(() => {
     if (!quiet) return
     const t = setInterval(() => setQuiet((q) => { const line = q && q.now(); return !q || line === q.line ? q : line ? {...q, line} : null }), 500)
@@ -744,7 +752,10 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
       onBox?.(null)
     }
   }, [])
-  const sayStays = () => sayQuiet(() => (box.current && (read(box.current) || held.current) ? (asked.current?.() ?? null) : null))
+  const sayStays = () => {
+    const all = () => (box.current && (read(box.current) || held.current) ? `${held.current} ${read(box.current)}` : null), was = all()
+    sayQuiet(() => all() && (asked.current?.() ?? (all() === was && !off.current && held.current <= MAX_ATTACHMENTS ? SEND_NOW : null)))
+  }
   const submit = async () => {
     const el = box.current
     if (el && onSend && !disabled && (read(el) || held.current) && stays?.()) return sayStays()

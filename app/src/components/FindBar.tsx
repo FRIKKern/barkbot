@@ -7,6 +7,9 @@
 // message), if that is still in the page. Escape is taken, so Shell's Escape
 // leaves the panel open.
 // A second Command+F while the bar has the focus is the browser's own find. Not drawn until opened.
+// With one match, a step goes back to it, wherever the conversation has been scrolled to.
+// While the bar is open, Jump to latest and a letter typed on a message or a button come back to the field (toFind.ts), not to
+// Prompt: Enter there would send what stands in it.
 // The last search is kept for the page's life: Command+F reopens on it, selected, its marks and count
 // back, so Enter finds it again and typing replaces it. Picking another bot draws the page anew
 // (Home is keyed by the bot): a bar open then stays open on the new page, with its words, and
@@ -137,6 +140,8 @@ export function FindBar() {
     kept.query = query
   }, [open, query])
   const [count, setCount] = useState(0)
+  // The words that count is of: the page can be drawn with new words before they are searched for.
+  const [counted, setCounted] = useState<string | null>(null)
   const [at, setAt] = useState(0)
   // The page changes under the bar (a reply streaming in): each change searches again.
   const [turn, setTurn] = useState(0)
@@ -173,7 +178,13 @@ export function FindBar() {
   useLayoutEffect(() => {
     if (open && !quiet.current) field.current?.select()
   }, [open])
-  const step = (by: number) => setAt((i) => (count ? (i + by + count) % count : 0))
+  const step = (by: number) => {
+    if (count === 1) {
+      shown.current = ''
+      setTurn((t) => t + 1)
+    }
+    setAt((i) => (count ? (i + by + count) % count : 0))
+  }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -218,6 +229,7 @@ export function FindBar() {
     cuts.current = []
     const found = open ? findRanges(query) : []
     setCount(found.length)
+    setCounted(open ? query : null)
     const i = found.length ? Math.min(at, found.length - 1) : 0
     if (i !== at) setAt(i)
     const hl = highlights()
@@ -314,7 +326,7 @@ export function FindBar() {
         }}
       />
       <span className="find-count" aria-live="polite">
-        {query ? (count ? `${at + 1} of ${count}` : 'No matches') : ''}
+        {query && counted === query ? (count ? `${at + 1} of ${count}` : 'No matches') : ''}
       </span>
       <button className="find-step" aria-label="Previous match" disabled={!count} onClick={() => step(-1)}>
         <Icon d="M4 10l4-4 4 4" />

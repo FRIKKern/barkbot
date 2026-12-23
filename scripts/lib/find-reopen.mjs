@@ -1,6 +1,7 @@
 // The find bar keeps its last search (app/src/components/FindBar.tsx): search oak, Escape, Command+F
 // (Ctrl+F off a Mac) again: the field holds oak, all of it selected, with '1 of 2' and its marks back;
-// typing p replaces it. Control: after a reload, Command+F opens empty. Run on the live page against
+// typing p replaces it, and in no drawing does p stand beside oak's count (the page's own word of it, read as the key's event
+// ends: a look from outside comes too late to see it, but for now and then). Control: after a reload, Command+F opens empty. Run on the live page against
 // the stand-in.
 export async function findReopen({ check, precondition, ev, open, base, until, stub, page, reloadPage }) {
   stub.rows = [
@@ -54,11 +55,13 @@ export async function findReopen({ check, precondition, ev, open, base, until, s
       && back.focused && back.value === 'oak' && back.selected?.[0] === 0 && back.selected?.[1] === 3 && back.count === '1 of 2' && back.marked === 2,
     { first, closed, back });
 
+  // The page has drawn the letter by the time its event reaches the window, and may not have searched for it yet.
+  await ev(() => { window.__typed = []; window.addEventListener('input', () => window.__typed.push([document.querySelector('.find-field')?.value, document.querySelector('.find-count')?.textContent])); });
   await page.send('Input.insertText', { text: 'p' });
-  await until(async () => (await read()).value === 'p', 3000, 'the field holding p').catch(() => {});
-  const typed = await read();
-  check("… and typing p replaces it: the field holds p alone, its count no longer oak's",
-    typed.value === 'p' && typed.count !== '1 of 2', { typed });
+  await until(async () => (await read()).count === '1 of 1', 3000, "p's own count").catch(() => {});
+  const typed = await read(), atOnce = await ev(() => window.__typed);
+  check("… and typing p replaces it: the field holds p alone, its count is its own, and it never stood beside oak's",
+    typed.value === 'p' && typed.count === '1 of 1' && typed.marked === 1 && atOnce.length === 1 && atOnce[0][0] === 'p' && atOnce[0][1] !== '1 of 2', { typed, atOnce });
   await escape();
 
   await reloadPage();
