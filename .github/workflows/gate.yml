@@ -37,8 +37,9 @@ jobs:
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: macos-15
     # Without a cap a hung run held main's only gate-a slot for the platform's 6 hours (run 47486497059: behaviour
-    # ran past 5 h, 31 commits on main got no gate-a verdict). A green run takes about 39 min (gate.mjs about 2,
-    # behaviour about 36, Gate B under 1), so the job stops red at 80 and the next push run starts.
+    # ran past 5 h, 31 commits on main got no gate-a verdict). A green run took about 61 min with the rules in
+    # one row (behaviour 57 of them, 22 December 2026) and should take about 35 with three workers, so the job stops
+    # red at 80 and the next push run starts.
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
@@ -62,9 +63,10 @@ jobs:
           echo "A merge train: gate-fast runs every behaviour rule on this commit (plan ALL, checked by merge-gate), so gate-a does not repeat them."
           echo "all=true" >> "$GITHUB_OUTPUT"
       # Behaviour: rename, the unread dot, the Working label, each rule against a control. A red.
-      # About 36 min when green; a page that never answers an ev() would wait for ever, so the step stops at 60.
+      # Three workers, as on a train (about 29 min there): in one row it took 58 min on 22 December 2026. A page that
+      # never answers an ev() would wait for ever, so the step stops at 60.
       - if: steps.behaviour-plan.outputs.all != 'true'
-        run: node scripts/behaviour.mjs
+        run: node scripts/behaviour.mjs --workers 3
         timeout-minutes: 60
       # A rule that failed, then held on its second run, is FLAKY (a warning, not a red): its list is kept as
       # the behaviour-flaky artifact for a task to drain.
