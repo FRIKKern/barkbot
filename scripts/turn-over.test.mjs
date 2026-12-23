@@ -27,8 +27,10 @@ const page = async (t, {asked = 'Tidy', rows: given = () => true, send = async (
     h, say, STOPPED_AWAY, NOT_READ, MAYBE_NOT_GOT, extra: () => h.streams.filter((s) => !s.onopen).length,
     /** The ask's stored row; `status` changes in place, as Barkpark's does. */
     ask: (status) => { const was = rows.find((r) => r.role === 'approval'); if (was) was.metadata.approval_status = status; else rows.push({seq: rows.length + 1, role: 'approval', source_markdown: 'Bash', inserted_at: AT, metadata: {request_id: 'ap', tool_name: 'Bash', input: {command: 'ls'}, approval_status: status}}); },
-    keep: (role, words) => { rows.push({seq: rows.length + 1, role, source_markdown: words, inserted_at: AT, metadata: {}}); },
-    open: () => { const s = main(); s.readyState = 1; s.onopen(); for (const r of rows.slice(heard)) feed(s, r); heard = rows.length; h.view(); },
+    keep: (role, words, attachments) => { rows.push({seq: rows.length + 1, role, source_markdown: words, inserted_at: AT, metadata: {}, attachments}); },
+    open: () => { const s = main(); s.readyState = 1; s.onopen(); p.come(); },
+    /** The rows not heard yet come. */
+    come: () => { for (const r of rows.slice(heard)) feed(main(), r); heard = rows.length; h.view(); },
     drop: () => { const s = main(); s.readyState = 0; s.onerror(); h.view(); },
     begin: () => { h.fleet('working'); say('turn_started'); h.view(); },
     part: (w) => { say('item_started', text); say('text_delta', {native: {delta: w}}); say('item_completed', text); h.view(); },
@@ -440,4 +442,106 @@ test('another conversation is opened in the middle of a message: no half of it l
   const p = await page(t); p.open(); p.begin(); p.say('text_delta', {native: {delta: 'Half a'}}); p.h.view();
   p.h.pick('another'); p.open(); p.say('turn_started'); p.say('turn_completed');
   assert.deepEqual(p.said(p.pass(1000)).filter((x) => x.startsWith('Half')), []);
+});
+
+// A turn that neither stream told of: both were away for all of it. Its answer is stored, so the next message is not held for it.
+// Where that is not sure the next one waits (30 s at most): sent too early it may get no turn.
+const FREE = 3500; // the rows have been quiet for long enough
+const soon = async () => { for (let i = 0; i < 20; i++) await null; };
+/** A page whose sends the test answers. */
+const away = async (t) => {
+  const posts = [], p = await page(t, {send: () => new Promise((ok) => posts.push(() => ok({accepted: true})))});
+  p.open(); p.h.fleet('idle'); p.pass(100);
+  const taken = async () => { posts.at(-1)(); await soon(); p.h.view(); };
+  return Object.assign(p, {
+    posts, taken, held: () => heldBy(p.h.view().turn()),
+    /** One message, on its way; `go`: and Barkpark has it. */
+    post: async (words, out = []) => { void p.h.view().send(words, out); await soon(); p.h.view(); },
+    go: async (words, out) => { await p.post(words, out); await taken(); },
+    /** One message and its whole turn, heard live: its rows are stored, and come only when a stream opens. */
+    live: async (words, out) => { await p.go(words, out); p.begin(); p.part('First.'); p.say('turn_completed'); p.h.fleet('idle'); p.pass(4000); },
+    back: (...rows) => { p.drop(); for (const r of rows) p.keep(...r); p.pass(1000); p.open(); },
+  });
+};
+const ONE = ['user', 'one'], HELLO = ['assistant', 'Hello.'];
+
+test('both streams away for a whole turn: its answer is stored, and the next message is free once the rows are quiet', async (t) => {
+  const p = await away(t); await p.go('one'); p.back(ONE, HELLO);
+  p.pass(2000); assert.equal(p.held(), 'ours', 'not at once: more rows may come');
+  p.pass(1500); assert.equal(p.held(), null);
+});
+test('and what is sent then rests as after any turn', async (t) => {
+  const p = await away(t); await p.go('one'); p.back(ONE, HELLO); p.pass(3000);
+  assert.equal(p.held(), null);
+  await p.post('two'); p.pass(2000); await soon();
+  assert.equal(p.posts.length, 1, 'the bot has a moment to finish');
+  p.pass(1500); await soon();
+  assert.equal(p.posts.length, 2);
+});
+for (const [what, rows] of [
+  ['only its own row is stored: the bot may be about to begin', [ONE]],
+  ['what comes is the answer to an earlier message', [['assistant', 'Of before.'], ONE]],
+  ['what comes is another message and its answer', [['user', 'two'], HELLO]],
+  ['the same words of another tab come with their answer, then its own row', [ONE, HELLO, ONE]],
+  ['another message stands under its answer: a turn of that may run', [ONE, HELLO, ['user', 'two']]],
+]) test(`both streams away, and ${what}: the next is held`, async (t) => {
+  const p = await away(t); await p.go('one'); p.back(...rows); p.pass(FREE);
+  assert.equal(p.held(), 'ours');
+});
+test('the rows came before the send was answered: they may be of another tab\'s same words, so the next is held', async (t) => {
+  const p = await away(t); await p.post('one'); p.back(ONE, HELLO); p.pass(FREE); await p.taken(); p.pass(FREE);
+  assert.equal(p.held(), 'ours');
+});
+test('the stream opened before Barkpark had the message, and its rows come after: they may be of another tab\'s same words', async (t) => {
+  const p = await away(t); await p.post('one'); p.back(); await p.taken(); p.keep(...ONE); p.keep(...HELLO); p.come(); p.pass(FREE);
+  assert.equal(p.held(), 'ours');
+});
+test('the same words twice, and the first one\'s row is on the page already: the next row with them is the second\'s', async (t) => {
+  const p = await away(t); await p.live('ok'); p.back(['user', 'ok'], ['assistant', 'First.']); p.pass(FREE);
+  await p.go('ok'); p.back(['user', 'ok'], HELLO); p.pass(FREE);
+  assert.equal(p.held(), null);
+});
+test('a message whose turn was never heard, and the next on its way as the first one\'s answer comes: that says nothing of the next', async (t) => {
+  const p = await away(t); await p.go('one'); p.pass(31_000);
+  await p.post('two'); p.back(ONE, HELLO); p.pass(FREE); await p.taken();
+  assert.equal(p.held(), 'ours');
+});
+
+const PIC = (id) => [{id, name: `${id}.png`, data: ''}], SHOT = (id) => ['user', '', [{id, media_type: 'image/png', name: `${id}.png`}]];
+const twice = {
+  'the same words twice': [(p) => p.live('ok'), (p) => p.go('ok'), ['user', 'ok'], ['user', 'ok']],
+  'two pictures without words': [(p) => p.live('', PIC('a')), (p) => p.go('', PIC('b')), SHOT('a'), SHOT('b')],
+  'Send again': [async (p) => { await p.go('ok'); p.begin(); p.part('First.'); p.say('error', LIMIT); p.h.fleet('unknown'); p.h.fleet('idle'); p.pass(4000); },
+    async (p) => { void p.h.view().retry(); await soon(); p.h.view(); assert.equal(p.posts.length, 2); await p.taken(); }, ['user', 'ok'], ['user', 'ok']],
+};
+for (const [what, [first, second, one, two]] of Object.entries(twice)) {
+  test(`${what}, and all rows come at once: the first one's answer does not end the wait for the second's`, async (t) => {
+    const p = await away(t); await first(p); await second(p); p.back(one, ['assistant', 'First.'], two); p.pass(FREE);
+    assert.equal(p.held(), 'ours');
+  });
+  test(`${what}, and the second's row is long in coming: held till its own answer is there`, async (t) => {
+    const p = await away(t); await first(p); await second(p); p.back(one, ['assistant', 'First.']); p.pass(FREE);
+    assert.equal(p.held(), 'ours');
+    p.back(two, HELLO); p.pass(FREE);
+    assert.equal(p.held(), null);
+  });
+}
+
+test('the bot is called unknown as the rows come: held; and free a moment after it is idle', async (t) => {
+  const p = await away(t); await p.go('one'); p.h.fleet('unknown'); p.back(ONE, HELLO); p.pass(FREE);
+  assert.equal(p.held(), 'ours');
+  p.h.fleet('idle'); assert.equal(p.held(), 'ours');
+  p.pass(FREE); assert.equal(p.held(), null);
+});
+test('the bot\'s state comes back after the conversation, and it works: the idle from before the drop frees nothing', async (t) => {
+  const p = await away(t); await p.go('one'); p.back(ONE, HELLO);
+  for (let ms = 0; ms < 2500; ms += 100) { p.pass(100); assert.equal(p.held(), 'ours', `${ms}`); }
+  p.h.fleet('working'); p.pass(FREE);
+  assert.equal(p.held(), 'bot');
+});
+test('the stream drops again before the rows are quiet: held; and free a moment after it is back', async (t) => {
+  const p = await away(t); await p.go('one'); p.back(ONE, HELLO); p.pass(1000); p.drop(); p.pass(FREE);
+  assert.equal(p.held(), 'ours');
+  p.open(); p.pass(FREE);
+  assert.equal(p.held(), null);
 });
