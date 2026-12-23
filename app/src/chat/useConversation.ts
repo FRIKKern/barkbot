@@ -62,9 +62,11 @@ export type BotState = 'working' | 'blocked' | 'idle' | 'unknown' | null
 /** The conversation's line when a message may have got no turn of its own (index.tsx says it with the bot's name). */
 export const MAYBE_NOT_GOT = 'The bot was busy and may not have got this one'
 /** What is heard of the bot's turn (bot-busy.ts). `turnAt`: when one was last heard to start or end, and
- *  `workedAt`: when its state last said that one runs. */
-type Heard = {workedAt: number; sentAt: number; heardAt: number; endedAt: number; turnAt: number; going: number}
-const nothingHeard = (going = 0): Heard => ({workedAt: 0, sentAt: 0, heardAt: Date.now(), endedAt: 0, turnAt: 0, going})
+ *  `workedAt`: when its state last said that one runs. `asked`: the last message Barkpark took from here, while no turn has
+ *  been heard of since. `like`: how many before it have the same words and no row yet. `back`: the stream has opened since, so its
+ *  row is among those that come. `row`: that row (0: not yet). */
+type Heard = {asked: {words: string; like: number; back: boolean; row: number} | null; workedAt: number; sentAt: number; heardAt: number; endedAt: number; turnAt: number; going: number}
+const nothingHeard = (going = 0): Heard => ({asked: null, workedAt: 0, sentAt: 0, heardAt: Date.now(), endedAt: 0, turnAt: 0, going})
 const busy = (s: BotState) => s === null || s === 'working' || s === 'blocked'
 /** No turn runs, as far as is known: `idle` after one that ended well; `unknown` after one that failed or died. A living turn
  *  can be called unknown too. Its next words, or `working` again, say so. */
@@ -75,6 +77,8 @@ const over = (s: BotState) => s === 'idle' || s === 'unknown'
  *  question would go twice. */
 export const STOPPED_AWAY = 'The bot may have stopped while the connection was away, so its answer may not be whole'
 const SILENT_MS = 10_000
+/** No more stored rows come, as far as is known, and the bot's state is back too, when this long has passed since the last. */
+const QUIET_MS = 3000
 /** Said when an answer could not be read, or not all of it, after five more tries. */
 export const NOT_READ = 'The whole answer could not be read. Reload the page to see it.'
 
@@ -394,7 +398,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     if (sessionId) owedOf(sessionId).line = false
     setNotGot(false)
   }, [sessionId])
-  const turned = useCallback(() => Object.assign(heard.current, {sentAt: 0, turnAt: Date.now()}), [])
+  const turned = useCallback(() => Object.assign(heard.current, {asked: null, sentAt: 0, turnAt: Date.now()}), [])
   const runs = useRef(false)
   runs.current = !!(working && !working.ended && !working.leaving) || !!(ask && !ask.stored)
   const botTurn = useCallback((): Turn => {
@@ -530,6 +534,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
         if (started) (tail = true), (text.current = null)
         opened = Date.now()
         rowed = asked = false
+        if (heard.current.asked) heard.current.asked.back = true
+        unheard()
         unseen()
         if (cutting) cutShort()
         clearTimeout(down), (down = undefined)
@@ -620,6 +626,17 @@ export function useConversation(sessionId: string | null, transport: Transport =
       if (['approval', 'plan', 'question'].includes(m.role) && meta?.approval_status === 'pending' && typeof meta.request_id === 'string')
         setAsk((a) => (a && !a.stored ? (a.id === meta.request_id ? {...a, seq: m.seq} : a) : {...askOf(meta.request_id, String(meta.tool_name ?? 'a tool'), meta.input), stored: true, seq: m.seq}))
     }
+    // Its turn was heard on neither stream (both were away for all of it), but its answer is stored and the bot is idle: it is over.
+    // Said only when no row and no word of the bot has come for QUIET_MS: the last row may be another message, and the bot's state
+    // comes back by a stream of its own. In doubt the next message waits.
+    let quieting: ReturnType<typeof setTimeout> | undefined
+    const unheard = () => {
+      clearTimeout(quieting)
+      quieting = setTimeout(() => {
+        const {asked} = heard.current
+        if (up && asked?.row && newest === 'assistant' && bot.current === 'idle') turned().endedAt = Date.now()
+      }, QUIET_MS)
+    }
     const taken = (e: Event) => {
       row(e)
       // The rows of a turn that dropped: the person's messages not stored before, then its answer.
@@ -630,7 +647,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
         else owed = Math.max(0, owed - 1)
         answer = false
       }
-      if (seq > top && role === 'user') person = seq
+      if (seq > top && role === 'user') {
+        person = seq
+        const {asked} = heard.current
+        if (asked?.back && !asked.row && asked.words === flat(words ?? '') && !asked.like--) asked.row = seq
+      }
       if (seq > top && role === 'assistant') {
         answer = true
         replied = seq
@@ -640,6 +661,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       }
       if (seq > top) (top = seq), (newest = role)
       rowed = true
+      unheard()
       if (lost) clearTimeout(late), (late = undefined), unseen()
     }
     on('message', (e) => (stored.heard(), taken(e))) // this stream's own: the one asked for below says nothing of it
@@ -899,7 +921,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         // Idle, and no turn runs as far as the page knows: a card kept from one it took for over goes, and its row says how it was answered.
         if (s === 'idle' && !started && card.current && !card.current.stored) setAsk(null), rows(0, -1)
         // And the turn that may have stopped ended well: that word goes, and what is stored since is asked for.
-        if (s === 'idle') cutting && rows(0, cutAt), alive()
+        if (s === 'idle') cutting && rows(0, cutAt), alive(), unheard()
       }
       unseen()
     }
@@ -1067,6 +1089,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     open()
     return () => {
       gone = true
+      clearTimeout(quieting)
       clearTimeout(asking)
       clearTimeout(silent)
       stored.dropped()
@@ -1188,6 +1211,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         note(m.id, sessionId, content, e.refs.map((r) => (typeof r === 'string' ? r : r.id)))
         save()
         const began = Date.now(), its = (posted = {}), o = owedOf(sessionId)
+        heard.current.asked = null
         o.went.push(its)
         const hadNone = () => (o.went = o.went.filter((x) => x !== its))
         type Sent = {refused?: string; failed?: string; kept?: true; unsure?: string; again?: 'safe' | 'look'; key?: string; accepted?: true; replay?: boolean} | undefined
@@ -1223,7 +1247,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
         if (typeof sent?.failed === 'string') return back(told(sent.failed))
         took(m.id)
         if (sent?.replay) hadNone()
-        else if (heard.current.turnAt < began) heard.current.sentAt = Date.now()
+        else if (heard.current.turnAt < began) {
+          const words = flat(content)
+          const like = said.current.filter((b) => b.key !== k && b.role === 'user' && !b.answered && b.seq === undefined && flat(b.text) === words).length
+          Object.assign(heard.current, {sentAt: Date.now(), asked: {words, like, back: false, row: 0}})
+        }
         // A replay: it went before. The conversation may show it already (its stored row): not twice.
         // Pictures alone have no words, so the last bubble is it only if it holds the same pictures and files too.
         const last = sent?.replay ? [...shown.current].reverse().find((b) => b.role === 'user' && b.key !== k) : undefined
