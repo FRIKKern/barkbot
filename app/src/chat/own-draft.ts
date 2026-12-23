@@ -17,20 +17,28 @@ const keyOf = (o: Pick<Own, 'botId' | 'page'>) => `${PREFIX}${o.botId}.${o.page}
 type How = 'sent' | 'emptied'
 const OLD = 'barkbot.old.'
 const oldKey = (botId: string, of: string) => `${OLD}${botId}.${of}`
-/** `of`: the page whose row it is, or a message's id (outbox.ts). */
-export function saidOf(botId: string, of: string, id: string): How | 'gone' | undefined {
+/** `sent`: just this was sent there, not emptied. */
+type Said = {id?: string; how?: How | 'gone'; sent?: boolean}
+function noteOf(botId: string, of: string, id: string): Said | undefined {
   try {
-    const n = JSON.parse(window.localStorage.getItem(oldKey(botId, of)) ?? 'null') as {id?: string; how?: How | 'gone'} | null
-    return n?.id === id ? n.how : undefined
+    const n = JSON.parse(window.localStorage.getItem(oldKey(botId, of)) ?? 'null') as Said | null
+    return n?.id === id ? n : undefined
   } catch {
     return undefined
   }
 }
-function sayOf(botId: string, of: string, id: string, how: How | 'gone') {
+/** `of`: the page whose row it is, or a message's id (outbox.ts). */
+export const saidOf = (botId: string, of: string, id: string) => noteOf(botId, of, id)?.how
+/** What was sent from another tab of the draft with this id: a later version of it, or just it. */
+export function sentOf(botId: string, of: string, id: string): 'later' | 'it' | undefined {
+  const n = noteOf(botId, of, id)
+  return n?.how === 'sent' ? 'later' : n?.sent ? 'it' : undefined
+}
+function sayOf(botId: string, of: string, id: string, how: How | 'gone', sent = false) {
   const was = saidOf(botId, of, id)
   if (was === 'gone' || was === how || (was === 'sent' && how === 'emptied')) return true
   try {
-    window.localStorage.setItem(oldKey(botId, of), JSON.stringify({id, how}))
+    window.localStorage.setItem(oldKey(botId, of), JSON.stringify({id, how, ...(sent && {sent})}))
     return true
   } catch {
     return false // no room: it stays, in doubt
@@ -89,7 +97,7 @@ export function settle(botId: string, page: string, was: What, bases: Base[], ho
     if (o.page === page || !(from.has(o.id) || o.bases?.some((b) => b.id === was.id))) continue
     const same = exactly(o, was)
     if (same) o.items.forEach((i) => gone.add(i.id))
-    if ((same || from.has(o.id)) && !sayOf(botId, o.page, o.id, same ? 'gone' : how)) not.push(o)
+    if ((same || from.has(o.id)) && !sayOf(botId, o.page, o.id, same ? 'gone' : how, same && how === 'sent')) not.push(o)
   }
   if (gone.size) for (const o of rows(botId)) o.items.forEach((i) => gone.delete(i.id))
   return {files: [...gone], not}
@@ -105,6 +113,8 @@ export function sayIn(o: Own, was: What, how: How) {
 }
 /** The same of a message that came back to another tab's box (outbox.ts). */
 export const older = (botId: string, id: string, how: How) => sayOf(botId, id, id, how)
+/** Just this message was sent from another tab: its row is gone, and the tab that has it in its box is told. */
+export const sentIt = (botId: string, id: string) => sayOf(botId, id, id, 'gone', true)
 /** The pictures and files that stand in other tabs' boxes of this bot: what one tab takes out or sends stays for them. */
 export const elsewhere = (botId: string, page: string) => new Set(rows(botId).filter((o) => o.page !== page).flatMap((o) => o.items.map((i) => i.id)))
 export function remove(o: Pick<Own, 'botId' | 'page'>) {

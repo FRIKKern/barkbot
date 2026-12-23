@@ -26,6 +26,8 @@ async function tabs(t, n, plain) {
   for (let i = 0; i < n; i++) all.push(await tab('s', {ls: W.disk}));
   const source = readFileSync(new URL('../app/src/routes/index.tsx', import.meta.url), 'utf8');
   assert.match(source, /^const beside = \(why: string\) => outbox\.asWritten\(besideOthers\(why\)\)$/m);
+  assert.match(source, /<Composer [^\n]*sentToo=\{\(id, line\) => outbox\.sentToo\(chat\.botId, id, line\)\}/);
+  assert.match(source, /<Composer [^\n]*restored=\{stored\} onRestored=\{\(\) => draftKept\.drawn\(chat\.botId\)\}/);
   const p = await pages(t, {newId: () => all[0].o.newId(), sentList: () => [], idsOf: (a, b) => JSON.stringify([...a, ...b].map((y) => y.id ?? y.name))});
   document.createElement = () => new Paragraph(); document.hasFocus = () => false; window.matchMedia = () => ({matches: false});
   return all.map((x, i) => (i < plain ? told(x) : box(p, x)));
@@ -47,20 +49,23 @@ function box(p, x) {
   let v, page, editor, props, drafts, ends = () => {};
   const draw = async (more) => { for (let i = 0; i < 3; i++) { v = page.draw(more); more = undefined; await p.soon(); await tick(); } };
   /** The bot is opened, as Home does it: the box at once, and what this browser keeps for it as it is read. */
-  const show = async (bot = 'ada') => {
+  const show = async (bot = 'ada', drawn = true) => {
     ends();
     let alive = true;
     const start = bot === 'ada' ? drafts : undefined, {reset: leave} = await import('react');
     ends = () => { alive = false; leave(); };
     page = await p.mount('components/Composer.tsx'); editor = new Editor();
     if (start?.draft) editor.innerText = start.draft;
-    props = {placeholder: '', historyKey: bot, start, beside, onBox() {}, onSend: async () => null, onDraft: (g) => { if (bot === 'ada') drafts = g ?? undefined; }, onHolds: (h) => void (x.open && o.changed(bot, h.id, d.hold(bot, h, LINES)))};
+    props = {placeholder: '', historyKey: bot, start, beside, sentToo: (id, line) => o.sentToo(bot, id, line), onRestored: () => d.drawn(bot), onBox() {}, onSend: async () => null, onDraft: (g) => { if (bot === 'ada') drafts = g ?? undefined; }, onHolds: (h) => void (x.open && o.changed(bot, h.id, d.hold(bot, h, LINES)))};
     v = page.draw(props); v.all.find((y) => y.props?.className === 'prompt').props.ref.current = editor;
     const found = await d.load(bot, 's', start && {id: start.id ?? '', text: start.draft?.trim() ?? '', pictures: start.pictures ?? [], files: start.files ?? [], line: start.line}, LINES, () => alive);
+    if (!drawn) return d.placed(bot, LINES); // the bot is left before React has drawn it
     await draw(found ? {restored: {id: found.id, draft: found.text || undefined, pictures: found.pictures, files: found.files, line: found.line, pieces: found.pieces}} : undefined);
     d.placed(bot, LINES); await tick();
   };
   return {
+    /** The browser tells the page that another tab has written: it is drawn again if it listens. */
+    hears: async () => { const was = (await import('react')).heard; window.dispatchEvent(new Event('storage')); if ((await import('react')).heard > was) await draw(); },
     show, close: () => { close(x); ends(); },
     type: async (words) => { editor.innerText = words; v.all.find((y) => y.props?.className === 'prompt').props.onInput({currentTarget: editor, nativeEvent: {}}); await draw(); await sleep(3); },
     /** Every read of the store of files is held from here: what lets each go. */
@@ -97,6 +102,22 @@ test('in a box in use, what was written later comes after what stands there', as
   await a.show('bo'); await a.show('ada');
   assert.deepEqual(a.says, ['one\ntwo', OTHER]);
   await a.type('one\ntwo, more'); assert.deepEqual(a.says, ['one\ntwo, more', null]);
+});
+const SENT = 'This was sent from another tab. Look in the conversation before sending it again.';
+test('sent from another tab with this box open: the words stay, the line comes at once, is there after another bot, and goes as its person writes', async (t) => {
+  const [b, a] = await tabs(t, 2, 1);
+  await a.show(); await a.type('can you'); await b.show(); await b.type('can you please'); await b.type('can you');
+  await a.hears(); assert.deepEqual(a.says, ['can you', null]);
+  b.sent(); await tick(); await a.hears(); assert.deepEqual(a.says, ['can you', SENT]);
+  await a.show('bo'); assert.deepEqual(a.says, ['', null]); await a.show('ada'); assert.deepEqual(a.says, ['can you', SENT]);
+  await a.type('can you c'); assert.deepEqual(a.says, ['can you c', null]);
+});
+test('words of a closed tab found for a box in use, and the bot left before they were drawn: they come the next time, and are kept when their person writes on', async (t) => {
+  const [b, a, c] = await tabs(t, 3, 1);
+  await a.show(); await b.show(); await a.type('one'); await b.type('two'); b.close();
+  await a.show('bo'); await a.show('ada', false); await a.show('bo'); await a.show('ada');
+  assert.deepEqual(a.says, ['one\ntwo', OTHER]);
+  await a.type('one\ntwo, more'); a.close(); await c.show(); assert.deepEqual(c.says, ['one\ntwo, more', null]);
 });
 test('an older version of what was sent says so over the box, till its person writes', async (t) => {
   const [a, b, c] = await tabs(t, 3, 2);
