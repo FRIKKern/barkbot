@@ -115,16 +115,22 @@ export async function panelBottom({ check, precondition, ev, open, base, page, m
     await motion('no-preference');
     check('back at the end after the conversation has grown, by hand and by Jump to latest, one step up is not undone', again.every(([, grown, back, l]) => grown.gap > 750 && back.gap < 2 && !back.jump && Math.abs(l.gap - 120) <= 2 && l.jump), again);
 
-    // The wheel turned up in the middle of Jump to latest: they stay where they turned. `mid`: how far was left just then.
+    // The wheel turned up in the middle of Jump to latest, past where the end was before the conversation grew: they stay where
+    // they turned. `left`: how far the end was from the old one, `mid`: how far was left when the page heard the wheel.
     let turned = null;
-    for (let n = 0; n < 5 && !(turned?.mid > 300); n++) {
+    for (let n = 1; n <= 4 && !(turned?.mid > 300 && turned.mid < turned.left - 50); n++) {
       await load(1040); await mouse('mouseMoved', x, y);
-      await ev(() => { document.querySelector('.transcript').scrollTop -= 3000; }); await look();
-      await ev(() => { const el = document.querySelector('.transcript'); window.__mid = null; el.addEventListener('wheel', () => { window.__mid ??= Math.round(el.scrollHeight - el.scrollTop - el.clientHeight); }, { capture: true, passive: true }); });
-      await Promise.all([ev(() => document.querySelector('button[aria-label="Jump to latest"]').click()), wait(40 * n).then(() => wheel(-120))]);
-      await wait(1200); turned = { tries: n + 1, mid: await ev(() => window.__mid), after: await look() };
+      await wheel(-600); await until(async () => (await gapNow()) > 400, 3000, 'the wheel up').catch(() => {}); await look();
+      const left = await ev(() => { const el = document.querySelector('.transcript'), high = el.scrollHeight; for (let k = 0; k < 60; k++) window.__grow(); return el.scrollHeight - high; }); await look();
+      await ev((left) => new Promise((ok) => {
+        const el = document.querySelector('.transcript'), gap = () => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight), t0 = performance.now(); window.__mid = null;
+        el.addEventListener('wheel', () => { window.__mid ??= gap(); }, { capture: true, passive: true });
+        document.querySelector('button[aria-label="Jump to latest"]').click();
+        const frame = () => (gap() < left - 100 || performance.now() - t0 > 3000 ? ok() : requestAnimationFrame(frame)); requestAnimationFrame(frame);
+      }), left);
+      await wheel(-120); await wait(1200); turned = { tries: n, left, mid: await ev(() => window.__mid), after: await look() };
     }
-    check('the wheel turned up in the middle of Jump to latest stops it there, not at the end', turned.mid > 300 && turned.mid < 2990 && turned.after.gap > 200 && turned.after.jump, turned);
+    check('the wheel turned up in the middle of Jump to latest stops it there, not at the end', turned.mid > 300 && turned.mid < turned.left - 50 && turned.after.gap > 200 && turned.after.jump, turned);
 
     // Scrolled up, and a message of their own within 100 ms, with the panel still and as it moves: the message is in sight on
     // the very next frame, and the conversation stands at its end.

@@ -38,6 +38,7 @@ const COURSES = [
   ['back to the end by Jump to latest in one step, one step up', (p) => { away(p); p.jump(); p.land(); p.up(100); }, 100],
   ['back to the end after old rows above were measured taller, one step up', (p) => { p.up(600); p.above(500); p.size(); p.word(); p.down(5000); p.up(100); }, 100],
   ['the wheel turned up in the middle of a jump', (p) => { away(p); p.jump(); p.by(300); p.word(); p.f.hand(); p.up(100); }, 800],
+  ['the same, past where the end was before the reply', (p) => { away(p); p.jump(); p.by(750); p.word(); p.f.hand(); p.up(100); }, 350],
   ['a jump under way, and nothing else', (p) => { away(p); p.jump(); p.by(300); p.word(); assert.equal(p.f.jumping && p.f.following, true); p.land(); assert.equal(p.f.jumping, false); }, 0],
   ['a jump under way, a reply grows', (p) => { away(p); p.jump(); p.by(300); p.word(); p.grow(50); }, 0],
   ['a kept place that is the end, one step up', (p) => { p.f.letGo(); p.below(400); p.el.scrollTop = 1e9; p.f.settle(p.el); p.up(100); }, 100],
