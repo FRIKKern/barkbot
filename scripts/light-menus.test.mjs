@@ -1,11 +1,12 @@
 // In Light every small menu stands out from what it lies over: a line round it, 1.31:1 or more on each ground it can
-// have under it, and a shade. The menus are found in the components, so a new one that has neither is red.
+// have under it, and a shade. Every component is read for role="menu", so a new menu is red until it is named here and has both.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { read } from './lib/data.mjs';
+import { readdirSync } from 'node:fs';
+import { path, read } from './lib/data.mjs';
 import { lightContrast, lightRoot } from './lib/css-contrast.mjs';
 
-const MENUS = ['TileMenu.tsx', 'overlays/Menus.tsx', 'overlays/ConnectApps.tsx'].flatMap((f) => {
+const MENUS = readdirSync(path('app', 'src', 'components'), { recursive: true }).filter((f) => f.endsWith('.tsx')).sort().flatMap((f) => {
   const lines = read(`app/src/components/${f}`).split('\n');
   // The box that is drawn: the menu itself, or the `pop` it is the only child of.
   return lines.flatMap((l, i) => (/role="menu"/.test(l) ? [(/\bpop\b|[a-z]+-menu\b/.test(/className=(.*)/.exec(l)?.[1] ?? '') ? l : lines[i - 1])] : []));
@@ -24,7 +25,7 @@ function shadow(classes) {
 const GROUNDS = { page: 'var(--bg)', 'bot list': 'var(--bg-rail)', 'menu or message box': 'var(--bg-raised)', 'your own message': 'rgb(231 231 231)' };
 
 test('the menus of the app are the five known ones', () => {
-  assert.deepEqual(MENUS.map((c) => c.at(-1)), ['tile-menu', 'composer-menu', 'support-menu', 'account-menu', 'ca-templates-menu']);
+  assert.deepEqual(MENUS.map((c) => c.at(-1)).sort(), ['account-menu', 'ca-templates-menu', 'composer-menu', 'support-menu', 'tile-menu']);
 });
 
 test('in Light each has a line of 1.31:1 or more on every ground under it, and a shade', () => {

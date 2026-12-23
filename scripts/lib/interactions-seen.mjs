@@ -13,7 +13,8 @@ import { decode } from './pixels.mjs';
 
 const FILE = 'fixtures/oracle-1.11.1/interactions.json';
 export const SEEN_GAPS = {
-  // Hosted runs of 23 December 2026: [23, 0] three times and [0, 0] once, with nothing changed there.
+  // Hosted runs of 23 December 2026: [23, 0] three times and [0, 0] once, with nothing changed there. The mend is #1230's (the
+  // conversation keeps its end as the panel moves): it takes this line away as it lands, and [0, 0] alone is right again.
   'seen conversation at its end, panel closed and open': { why: '23 pt short with the panel closed, when pictures were sent; now and then not', or: [23, 0] },
 };
 
