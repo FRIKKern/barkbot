@@ -181,6 +181,7 @@ import { shapeFaces } from './lib/shape-faces.mjs';
 import { shapeGrid } from './lib/shape-grid.mjs';
 import { newBotLayout } from './lib/new-bot-layout.mjs';
 import { avatarSave } from './lib/avatar-save.mjs';
+import { avatarLow } from './lib/avatar-low.mjs';
 import { avatarUndo } from './lib/avatar-undo.mjs';
 import { avatarReset } from './lib/avatar-reset.mjs';
 import { tabsBand } from './lib/tabs-band.mjs';
@@ -1974,6 +1975,7 @@ else {
   if (keptPrefs === undefined) stub.prefs.delete('barkbot.settings'); else stub.prefs.set('barkbot.settings', keptPrefs);
   stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
   // Picking Blue in Bea's avatar editor writes one PATCH set colour, and a reload opens it on Blue; opening and closing it writes nothing; a failed save keeps the pick and offers Try again (avatar-save.mjs).
+  if (want('avatar-low')) await retry(() => avatarLow({ check, precondition, ev, open, base, until, wait, click, writes: () => stub.writes, id: BEA, name: 'Bea', stub, page }));
   if (want('avatar-save')) await retry(() => avatarSave({ check, precondition, ev, open, base, until, wait, click, writes: () => stub.writes, id: BEA, name: 'Bea', stub }));
   stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
   // Reset clears a bot's looks: Bea is plain again and the Main Bot the Labrador, also after a reload; Undo brings the look back; no other bot is written (avatar-reset.mjs).

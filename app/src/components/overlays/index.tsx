@@ -79,9 +79,9 @@ const overlays: Record<string, Render> = {
   'get-mobile': ({close, scene}) => <GetMobile onClose={close} address={scene?.address} />,
   shortcuts: ({close, scene}) => <Shortcuts onClose={close} sendWithCmd={scene?.prefs?.sendWithCmdEnter} />,
   // The open bot's own looks (scene.bots, with Shell's picks in them); a gate scene's bots have none.
-  'edit-avatar': ({scene, look, away}) => {
+  'edit-avatar': ({scene, look}) => {
     const bot = scene?.bots.find((b) => b.id === scene.active)
-    return <AvatarEditor shape={bot?.shape} colour={bot?.colour} onPick={look?.pick} note={look?.note} onGone={away} />
+    return <AvatarEditor shape={bot?.shape} colour={bot?.colour} onPick={look?.pick} note={look?.note} />
   },
   settings: ({scene, close, go}) => <Settings seen={scene?.seen} computerName={scene?.computerName} computer={scene?.computer} online={scene?.online} bots={scene?.bots} prefs={scene?.prefs} onPref={scene?.onPref} onClose={close} onApps={() => go('connect-apps')} />,
   // Permissions' Open apps: Settings gives way to Connect apps (go), whose close gives focus back to

@@ -4,20 +4,23 @@
 // - a scroll bar that is always shown (a macOS setting): the panel's middle, its cards and the Voice window stand where they
 //   stand without one;
 // - a wheel closed the Voice window: Enter on its row brings the row into sight and opens it there;
-// - the avatar editor goes with the avatar as the panel scrolls, and closes once that is under the head, as Voice does.
+// - the avatar editor goes with the avatar as the panel scrolls, and stays under the head once the avatar is behind that;
+// - on a phone the panel is a sheet with no line down its left edge.
 // - no hint of the avatar's shows while it is out of sight.
 // Controls: in an ordinary window the menu, the editor (138, as captured) and the panel stand where they stood.
+import { drawn, near } from './drawn.mjs';
+
 const VOICE = 'button[data-picker="voice-picker"]', BAR = 11;
 
 export async function panelHolds({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page, click, shot = async () => {} }) {
   const size = async (width, height) => { await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await until(() => ev((w, h) => innerWidth === w && innerHeight === h, width, height), 5000, 'the size').catch(() => {}); await wait(250); };
-  const live = async (h) => { await size(1040, h); await open(`${base}/`); await windowFocus(true); await until(() => ev(() => document.querySelectorAll('.bubble').length >= 16), 30000, 'the messages').catch(() => {}); };
+  const live = async (h) => { await size(1040, h); await open(`${base}/`); await windowFocus(true); await until(() => ev(() => document.querySelectorAll('.bubble').length >= 32), 30000, 'the messages').catch(() => {}); };
   const press = async (sel, text) => { const at = await ev((s, t) => { const e = [...document.querySelectorAll(s)].find((x) => !t || x.textContent.trim().startsWith(t)); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, sel, text); if (at) await click(...at); await wait(300); return !!at; };
   const key = async (k, vk, text) => { await page.send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', key: k, code: k, windowsVirtualKeyCode: vk, ...(text && { text }) }); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: vk }); await wait(300); };
   const wheel = async (dy, times = 1) => { for (let i = 0; i < times; i++) { await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 1030, y: innerY, deltaX: 0, deltaY: dy }); await wait(80); } await wait(400); };
   let innerY = 300; // the wheel's place: at the panel's right edge, beside the windows that stand over it
-  // Sixteen messages with their times: Activity's Turns make the panel longer than the window, and their links the Library.
-  stub.rows = Array.from({ length: 16 }, (_, i) => ({ seq: i + 1, role: i % 2 ? 'assistant' : 'user', source_markdown: i % 2 ? `Message ${i + 1}: [page ${i + 1}](https://example.com/${i + 1})` : `Message ${i + 1}`, inserted_at: `2026-11-15T09:${String(i * 3).padStart(2, '0')}:00Z` }));
+  // Thirty-two messages with their times: Activity's Turns make the panel longer than the window, and their links the Library.
+  stub.rows = Array.from({ length: 32 }, (_, i) => ({ seq: i + 1, role: i % 2 ? 'assistant' : 'user', source_markdown: i % 2 ? `Message ${i + 1}: [page ${i + 1}](https://example.com/${i + 1})` : `Message ${i + 1}`, inserted_at: new Date(Date.UTC(2026, 10, 15, 9, i * 3)).toISOString() }));
   try {
     // 1. The account menu with a note open under its first row and under its last.
     const menu = {};
@@ -64,7 +67,7 @@ export async function panelHolds({ check, precondition, ev, open, base, until, w
       const p = document.querySelector('aside.details').getBoundingClientRect(), at = (q) => { const r = document.querySelector(q)?.getBoundingClientRect(); return r && [Math.round((r.left - p.left) * 10) / 10, Math.round((p.right - r.right) * 10) / 10]; }, b = document.querySelector('.details-body');
       return { bar: b.offsetWidth - b.clientWidth, room: b.scrollHeight - b.clientHeight, across: b.scrollWidth - b.clientWidth, face: at('.who-face'), name: at('.who-name'), tabs: at('.tabs'), card: at('.tabpanel .card'), row: at(s), window: at('.voice-picker') };
     }, VOICE);
-    const bars = async (on, wide = BAR) => { await ev((on, w) => { document.getElementById('__bar')?.remove(); if (!on) return; const s = document.createElement('style'); s.id = '__bar'; s.textContent = `.details-body { border-right: ${w}px solid transparent; }`; document.head.append(s); }, on, wide); await wait(300); };
+    const bars = async (on, wide = BAR, box = '.details-body') => { await ev((on, w, box) => { document.getElementById('__bar')?.remove(); if (!on) return; const s = document.createElement('style'); s.id = '__bar'; s.textContent = `${box} { border-right: ${w}px solid transparent; }`; document.head.append(s); }, on, wide, box); await wait(300); };
     await live(600);
     const seen = {};
     try {
@@ -74,7 +77,21 @@ export async function panelHolds({ check, precondition, ev, open, base, until, w
     precondition(`the panel is longer than the window, first with no bar, then with one ${BAR} wide`, none === 0 && bar === BAR && bare.room > 0, seen);
     check('with a scroll bar always shown the picture, the name, the tabs, the cards and the Voice window stand where they stand without one', JSON.stringify(bare) === JSON.stringify(barred) && bare.across === 0 && bare.window !== null, seen);
 
-    // The Library, its rows and its buttons: an ordinary bar, and one wider than the 16 it stands in.
+    // One wider than the panel's own edge, 16: the picture and the name on the same middle as the tabs.
+    let broad;
+    try { await bars(true, 20); broad = await places(); } finally { await bars(false); }
+    const mid = ([l, rr]) => (320 + l - rr) / 2;
+    check('a scroll bar 20 wide: the picture, the name and the tabs share the panel\'s middle, and nothing reaches past the bar', broad.bar === 20 && [broad.face, broad.name, broad.tabs].every((p) => Math.abs(mid(p) - 160) <= 0.5) && broad.across === 0, broad);
+
+    // The Library in an ordinary window: there its list scrolls, not the panel, and the bar is the list's.
+    await live(760); await press('aside.details [role=tab]', 'Library');
+    const rows = () => ev(() => { const l = document.querySelector('.library-items'), p = document.querySelector('.details-body').getBoundingClientRect(), at = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return [Math.round((r.left - p.left) * 10) / 10, Math.round((p.right - r.right) * 10) / 10]; }; return { bar: l.offsetWidth - l.clientWidth, room: l.scrollHeight - l.clientHeight, across: l.scrollWidth - l.clientWidth, row: at('.library-item'), show: at('.library-show'), list: at('.library-items') }; });
+    const shelved = {};
+    try { for (const [k, w] of [['none', 0], ['ordinary', BAR]]) { await bars(w > 0, w, '.library-items'); shelved[k] = await rows(); } } finally { await bars(false); }
+    precondition('at 760 the Library\'s own list is longer than its room, and has the bar', shelved.none.room > 0 && shelved.none.bar === 0 && shelved.ordinary.bar === BAR, shelved);
+    check('the Library at 760 with a scroll bar always shown: its rows and their buttons stand where they stand without one, the bar beside them inside the panel', ['row', 'show', 'across'].every((k) => JSON.stringify(shelved.none[k]) === JSON.stringify(shelved.ordinary[k])) && shelved.none.show[1] === 16 && shelved.ordinary.list[1] >= 0, shelved);
+
+    // The Library in a low window, its rows and its buttons: an ordinary bar, and one wider than the 16 it stands in.
     await live(400); await press('aside.details [role=tab]', 'Library');
     const shelf = () => ev(() => { const b = document.querySelector('.details-body'), p = b.getBoundingClientRect(), at = (q) => { const r = document.querySelector(q)?.getBoundingClientRect(); return r && [Math.round((r.left - p.left) * 10) / 10, Math.round((p.right - r.right) * 10) / 10]; }; return { bar: b.offsetWidth - b.clientWidth, room: b.scrollHeight - b.clientHeight, across: b.scrollWidth - b.clientWidth, tabs: at('.tabs'), row: at('.library-item'), show: at('.library-show') }; });
     const lib = {};
@@ -95,17 +112,27 @@ export async function panelHolds({ check, precondition, ev, open, base, until, w
     await press('button[aria-label="Edit Bot avatar"]');
     const editor = () => ev(() => { const f = document.querySelector('.who-face').getBoundingClientRect(), e = document.querySelector('.avatar-editor')?.getBoundingClientRect(); return { under: Math.round(f.bottom * 10) / 10, top: e ? Math.round(e.top * 10) / 10 : null, at: Math.round(document.querySelector('.details-body').scrollTop), focus: document.activeElement === document.querySelector('.who-face') }; });
     const rest = await editor(); await wheel(30); const some = await editor(); await wheel(200, 2); const past = await editor(); await wait(400); const later = await editor();
-    check('the avatar editor stands 6 under the avatar, at 138 at rest; it goes with it as the wheel moves the panel, and closes once the avatar is under the head, the focus back on it and the panel left where it is',
-      rest.top === 138 && some.at === 30 && some.top !== null && Math.abs(some.top - some.under - 6) <= 0.5 && some.top < rest.top && past.top === null && past.under <= 60 && past.focus && later.at === past.at && past.at > 60, { rest, some, past, later });
+    await key('Escape', 27); const shut = await editor();
+    check('the avatar editor stands 6 under the avatar, at 138 at rest; it goes with it as the wheel moves the panel, and stays 6 under the head once the avatar is behind that; Escape closes it, the focus on the avatar and the avatar in sight',
+      rest.top === 138 && some.at === 30 && some.top !== null && Math.abs(some.top - some.under - 6) <= 0.5 && some.top < rest.top && past.under <= 60 && past.top === 66 && later.top === 66 && later.at === past.at && shut.top === null && shut.focus && shut.under > 60, { rest, some, past, later, shut });
 
     // The avatar's hint: there when the keyboard comes to it, not when the focus comes back to it out of sight.
     await live(600);
     const hint = () => ev(() => [...document.querySelectorAll('[role=tooltip]')].map((t) => t.textContent.trim()));
     await ev(() => document.querySelector('aside.details button[aria-label="Close"]').focus()); await key('Tab', 9);
     const came = { on: (await editor()).focus, hint: await hint() };
-    await key('Enter', 13, '\r'); const up = (await editor()).top !== null; await wheel(30); await wheel(200, 2); await wait(300);
+    await wheel(200, 2); await ev(() => { const f = document.querySelector('.who-face'); f.blur(); f.focus({ preventScroll: true }); }); await wait(300);
     const hidden = { ...(await editor()), hint: await hint() };
-    check('Edit avatar, the hint: shown as the keyboard comes to the avatar; the editor opened by Enter and closed by the wheel, the avatar has the focus under the head and no hint shows', came.on && came.hint.includes('Edit avatar') && up && hidden.top === null && hidden.focus && hidden.under <= 60 && hidden.hint.length === 0, { came, up, hidden });
+    check('Edit avatar, the hint: shown as the keyboard comes to the avatar, and not while the avatar has the focus behind the head', came.on && came.hint.includes('Edit avatar') && hidden.focus && hidden.under <= 60 && hidden.hint.length === 0, { came, hidden });
+
+    // The phone's sheet: the page's own ground from its first pixel, beside the head and below it.
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 760, deviceScaleFactor: 1, mobile: false }); await wait(300);
+    await open(`${base}/`); await until(() => ev(() => !!document.querySelector('button[aria-label="View conversation details"]')), 15000, 'the phone\'s page').catch(() => {});
+    await ev(() => document.querySelector('button[aria-label="View conversation details"]').click()); await wait(500);
+    const pixels = drawn(page, ev), left = {};
+    for (const t of ['dark', 'light']) { await ev((t) => (t === 'light' ? document.documentElement.setAttribute('data-theme', t) : document.documentElement.removeAttribute('data-theme')), t); await wait(300); left[t] = [(await pixels(0, 30, 4, 1))[0], (await pixels(0, 400, 4, 1))[0]]; }
+    await ev(() => document.documentElement.removeAttribute('data-theme'));
+    check('390 wide, dark and light: the panel has no line down its left edge', Object.values(left).every((two) => two.every((p) => p.every((x) => near(x, p[3], 0)))), left);
   } finally {
     await ev(() => { document.getElementById('__bar')?.remove(); document.activeElement?.blur?.(); });
     await page.send('Emulation.clearDeviceMetricsOverride');
