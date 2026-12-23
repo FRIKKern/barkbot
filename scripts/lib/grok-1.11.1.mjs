@@ -1,7 +1,8 @@
 // What Grok Bot 1.11.1 draws otherwise than the 1.3.0 captures in fixtures/states (decision 0014).
 // Read from pictures of the real app at 1x, 22 December 2026: about ±1 px, times ±80 ms. The pictures
 // are not in git (they show the real app); `picture` is the picture's name in the record of that day.
-// Places are in the 1040 x 760 window of oracle-turn-1040, rail from the left and panel from the right.
+// Places are in the 1040 x 760 window of oracle-turn-1040, rail from the left and panel from the right. The column's
+// width was read a day later, in windows 1042 and 1440 wide with the panel open and closed; its places are each state's own.
 //
 // Built one in BarkBot? Set its `built` to true, in the same pull request, and record the gate again.
 //   built: false   not built yet: the case is judged on 1.3.0's look, and counted as waiting
@@ -17,6 +18,8 @@
 //   added    [what, box, states, case] 1.11.1 draws it and 1.3.0 does not; ours must have it at that place: a word by its case, else a painted box
 //   whole    { role, row, names, seen }  a list read whole from our page, also where it is scrolled out of sight: every
 //            name, in order, and no other; `seen` says for each state which row must be in sight
+//   column   { widest, at: { state: { was, now } } }  the conversation's column, [x, width]: every row in it goes along, the bot's
+//            by its left edge and your own by its right. `at` must hold every state whose column was wider, and no other
 //   probes   what Gate A had no case for: { name, kind, area, was, now }, read by place, since the names
 //            in 1.11.1 could not be read. A probe is a case only once it is built.
 const DATE = '2026-12-22';
@@ -56,6 +59,30 @@ const LANGUAGES = ['Auto-detect', 'English', 'Arabic (Egypt)', 'Arabic (Saudi Ar
 // Every voice, from the three captures of its picker joined.
 const VOICES = ['Altair', 'Ara', 'Atlas', 'Aurora', 'Carina', 'Castor', 'Celeste', 'Cosmo', 'Eve', 'Helios', 'Helix', 'Iris', 'Kepler', 'Leo', 'Liora', 'Lumen', 'Luna', 'Lux', 'Naksh', 'Orion', 'Perseus', 'Rex', 'Rigel', 'Sal', 'Sirius', 'Ursa', 'Zagan', 'Zenith'];
 const VOICE_DIALOG = { label: 'Voice', box: [716.5, 51, 300, 425.5] };
+
+// The conversation and the message box, read on 1.11.1 as [window, panel, from, to]: 1042 closed 181-949, 1440 closed 380-1148,
+// 1440 open 220-988, and 1042 open 104-706, which is all the room there is. So: 768 at most, in the middle of the room between
+// the rail (88) and the panel or the window's edge. That room, by state: 88-960, 88-1280, 88-1680 and 88-1040.
+const COLUMN = {
+  'main-1280': { was: [104, 840], now: [140, 768] },      // the middle is 524
+  'main-1600': { was: [204, 960], now: [300, 768] },      // 684
+  'main-2000': { was: [404, 960], now: [500, 768] },      // 884
+  'panel-closed': { was: [104, 920], now: [180, 768] },   // 564
+};
+// The message box in it. 1.3.0 had its buttons 8.5 in, 1.11.1 has them 8 in (h-rest: 112, 148, 634 and 670 in a box from 104 to 706).
+const boxIn = ([x, w], edge) => ({
+  'box:page › div#1': [x, 700, w, 44],
+  'control:Composer actions': [x + edge, 707.5, 28, 28],
+  'control:Prompt': [x + edge + 36, 712, w - 2 * edge - 108, 20],
+  'control:Start voice input': [x + w - edge - 64, 707.5, 28, 28],
+  'control:Start voice chat': [x + w - edge - 28, 707.5, 28, 28],
+});
+
+// The picture viewer, read from two pictures in a window of 1042: a 256 picture from 437,194, its name's middle at 558, the strip from
+// 598, the panel from 285,660 to 845,752. Its middle is that of the room right of the rail, so in 1040 all of it but the bar is 1 further left.
+const VIEWERS = ['picture-viewer', 'picture-viewer-rest'];
+const thumb = (n) => 428 + 56 * (n - 1);
+const BARE = { states: VIEWERS, look: { 'background-color': 'rgba(0, 0, 0, 0)', color: 'rgba(245, 245, 245, 0.64)' } };
 
 export const DIFFERENCES = [
   {
@@ -189,6 +216,39 @@ export const DIFFERENCES = [
     says: 'an orange dot, 12 across, on the main bot', shows: 'no mark of its own; the blue dot on it in the pictures is the ordinary unread dot, 8 across',
     probes: [{ name: 'Main bot dot', kind: 'fill', side: 'left', area: [44, 75, 24, 24], was: { box: [49.8, 81, 12, 12], fill: [246, 148, 18] }, now: null, states: RAIL }],
   },
+  {
+    id: 'viewer', item: 'A2', built: true, picture: 'viewer-fitted, viewer-one-press', date: '2026-12-23',
+    says: 'near-black, the name in a pill in the middle, three round buttons 44 apart, the message box alone at the foot',
+    shows: 'the page\'s own ground with a line under the top, the name at the left after a small mark, three bare buttons 36 apart; the picture 19 higher, its name 46 and the strip 38; a panel round the message box with the bot\'s face, its last words and an arrow',
+    edits: [
+      ['span:green.png', [529.8, 20, 68.4, 20], [140, 20, 68.4, 20], { states: ['picture-viewer'] }],
+      ['span:blue.png', [534.9, 20, 58.2, 20], [140, 20, 58.2, 20], { states: ['picture-viewer-rest'] }],
+      ['control:Mark up image', [904, 12, 36, 36], [920, 12, 36, 36], BARE],
+      ['control:Download media', [948, 12, 36, 36], [956, 12, 36, 36], BARE],
+      ['control:Back to chat', [992, 12, 36, 36], [992, 12, 36, 36], BARE],
+      ['span:green.png · 2 / 5', [516.3, 588, 95.4, 32], [516.3, 542, 95.4, 32], { states: ['picture-viewer'] }],
+      ['span:blue.png · 3 / 5', [520.6, 588, 86.8, 32], [520.6, 542, 86.8, 32], { states: ['picture-viewer-rest'] }],
+      ...[1, 2, 3, 4, 5].flatMap((n) => [
+        [`control:View media ${n} of 5`, [thumb(n), 636, 48, 48], [thumb(n), 598, 48, 48], { states: VIEWERS }],
+        // The shown one: the picture right up to a line of 1, where 1.3.0 had a line of 2 and 2 of air.
+        ...VIEWERS.map((s, i) => [`box:control:View media ${n} of 5 › img#1`, ...(n === i + 2 ? [[thumb(n) + 4, 640, 40, 40], [thumb(n) + 1, 599, 46, 46]] : [[thumb(n) + 0.5, 636.5, 47, 47], [thumb(n) + 0.5, 598.5, 47, 47]]), { states: [s] }]),
+      ]),
+    ],
+    // It takes a press now, so it is a control, whose name could not be read: looked for by its place.
+    gone: [['box:page › img#1', [436, 213, 256, 256], VIEWERS, 'the picture is a control, 19 higher: the probe looks for it there']],
+    probes: [{ name: 'Picture', kind: 'control', side: 'left', area: [500, 290, 130, 60], was: null, now: { box: [436, 194, 256, 256] }, states: VIEWERS }],
+    added: [
+      ['the mark before a picture\'s name', [108, 18, 24, 24], VIEWERS],
+      ['the panel round the message box', [284, 660, 560, 92], VIEWERS],
+      ['the bot\'s face by its last words', [300, 671, 22, 22], VIEWERS],
+    ],
+  },
+  {
+    id: 'column', item: 'F10', built: true, picture: 'closed-1440, open-1440, closed-1042', date: '2026-12-23',
+    says: 'the conversation and the message box are up to 960 wide', shows: 'up to 768, in the middle of the room between the rail and the panel; where that room is less, all of it but 16 a side, as before',
+    column: { widest: 768, at: COLUMN },
+    edits: Object.entries(COLUMN).flatMap(([state, { was, now }]) => { const to = boxIn(now, 8); return Object.entries(boxIn(was, 8.5)).map(([key, box]) => [key, box, to[key], { states: [state] }]); }),
+  },
 ];
 
 // Checks in a record (parity/gate-a) that Gate A no longer makes, for another reason than a line above: [check, states, why].
@@ -200,6 +260,10 @@ export const DROPPED = [];
 const HOVER = 'a hover or focus look 1.3.0 has no captured state for: the interaction rules judge it';
 const SMALL = 'smaller than the 20 x 20 Gate A scores';
 export const SEEN = [
+  ['the picture viewer\'s ground, the line under its top, the bot\'s last words and the arrow by them', 'viewer-fitted', '1.3.0\'s capture does not say what lies behind the viewer, and words are the conversation\'s: scripts/lib/viewer-1111.mjs holds them'],
+  ['one press on a picture in the viewer draws it 2.5 times as large, its top cut under the line', 'viewer-one-press', 'no 1.3.0 state to start from: scripts/lib/viewer-1111.mjs judges it'],
+  ['what the arrow by the bot\'s last words does, and how the picture moves as it grows', 'viewer-fitted, viewer-one-press', 'not recorded: ours opens the whole message, and draws the picture large at once'],
+  ['a sent picture\'s own menu has one row, Download', 'menu-tile', 'no 1.3.0 state to start from: scripts/lib/message-actions.mjs judges ours, which has Copy too'],
   ['actions beside a message (react, reply, more) on hover', 'h-botmsg, h-ownmsg', HOVER],
   ['a picture tile brightens and has a toolbar of its own on hover', 'h-pic1', HOVER],
   ['a bot\'s face turns upright on hover, in the rail and in the panel', 'h-oracle, h-avatar', HOVER],

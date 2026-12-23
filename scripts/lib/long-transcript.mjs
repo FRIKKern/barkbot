@@ -18,7 +18,10 @@
 // Long tasks while the send lands are logged for information only and are not gated.
 const ROWS = 2000;
 const DRAWN = 20; // distinct rows drawn by the send: the new row, its neighbour, and the row that becomes far; 2,001 before #932
-const FORMATS = 100; // date formats while the send lands: a few for the new row and turn; about 1,000 before #936
+// Date formats while the send lands. Each drawing of the page makes a few, however long the conversation is: the rail's date for
+// each bot whose last message is older than yesterday, the time of a row drawn again, and a new turn's in Activity. They were 8 as
+// the rule was written, and 103 with the own message drawn from Enter. Each of the 1,000 turns read again makes two (before #936).
+const FORMATS = ROWS / 10;
 const LAID = 150; // bubbles in layout after the send: the last 100 plus margin; 2,001 without .far
 const WORDS = 'one more line at the end';
 const T0 = Date.parse('2026-11-20T08:00:00Z');

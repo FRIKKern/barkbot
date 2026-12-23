@@ -6,6 +6,7 @@ import {Transcript} from '../components/Transcript'
 import {Away} from '../components/Away'
 import {ChatLoadFailure} from '../components/ChatLoadFailure'
 import {ComposerSettings} from '../components/Viewer'
+import {toBox} from '../components/toFind'
 import {Composer, placeholderFor, type Box, type ComposerDraft, type ComposerStart, type Picture, type WaitingFile} from '../components/Composer'
 import {computerOnline, createBot, loadChat, renameBot, startChat, type Chat} from '../chat/api'
 import {refusalReason} from '../chat/composer-refusal'
@@ -71,7 +72,8 @@ export const Route = createFileRoute('/')({
       if (failed || !focusRemoved.current) return
       focusRemoved.current = false
       if (document.activeElement === document.body) {
-        document.querySelector<HTMLElement>(hasComputer ? '.convo .prompt' : '.load-empty-check')?.focus()
+        if (hasComputer) toBox(document.querySelector<HTMLElement>('.convo .prompt'))
+        else document.querySelector<HTMLElement>('.load-empty-check')?.focus()
       }
     }, [failed, hasComputer])
     if (failed) {
@@ -668,7 +670,8 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
     const by = heldBy({...convo.turn(), ...(outbox.going(chat.botId, outbox.mark()) > 0 && {going: true})})
     return by && `${by === 'bot' ? `${name} is still answering.` : 'Your last message is on its way.'} ${after} after.`
   }
-  const stays = () => held('Send this')
+  // '': nothing holds it, but the conversation has stopped listening, so a send would only come back.
+  const stays = () => held('Send this') ?? (convo.stopped ? '' : null)
   const sendAgain = () => {
     const why = () => held('Press Send again')
     if (why()) openBox.current?.box.say(why)

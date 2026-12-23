@@ -23,6 +23,8 @@ export const MESSAGE_RULES = Object.freeze([
   // Sending: once, in order, to the right bot, while a reply is read or on its way, when the connection goes.
   'send-order', 'shown-at-once', 'send-while-reading', 'reconnect-mid-reply', 'drop-mid-answer', 'busy-keeps-words', 'stream-reopen', 'own-session', 'picture-viewer',
   'turn-ends', 'send-again', 'send-again-focus',
+  // Not sent by an Enter that was meant for Find.
+  'find-enter',
   'inline:picking-the-open-bot-again',
   'inline:a-picture-added-while-another-is-read',
   // The first message to a new bot, or in a new conversation.

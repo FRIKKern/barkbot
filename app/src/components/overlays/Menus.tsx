@@ -51,7 +51,7 @@ const chevron = <Icon d="M6 4l4 4-4 4" />
 const PLUS = 'button[aria-label="Composer actions"]'
 
 // The menu's left 9 left of the +, its foot 4 above it, measured: the composer is centred and at most
-// 960 wide, so at 1600 the + is far right of the rail edge the captured 103.5 (103 since 1.11.1) assumed. It sets
+// 768 wide, so at 1600 the + is far right of the rail edge the captured 103.5 (103 since 1.11.1) assumed. It sets
 // --plus-left and --plus-foot, which the stylesheet reads (overlays.css), on open and on a resize.
 function usePlusAnchor() {
   const ref = useRef<HTMLDivElement>(null)

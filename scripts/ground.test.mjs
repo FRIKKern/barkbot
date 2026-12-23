@@ -13,19 +13,19 @@ const NO_GROUND = {
     .tab[aria-selected='true'] | .library-kind[aria-checked='true'] | .mobile-pill | .mobile-pill.primary | .pill | .pill.primary:disabled | .pill.primary:enabled
     .rail-tile[aria-current='page'] | .rail-edge | .rail-edge-waiting | .set-tab[aria-current='page'] | .set-hit[aria-selected='true'] | .set-cta | .set-switch
     .set-switch[aria-checked='false'] | .set-device-hint button | .set-danger | .set-add | .set-sizes .pill[aria-checked='true'] | .bubble-text pre | .bubble-text .code-copy
-    .ask-deny | .ask-allow | .jump-latest | .quote-selection | .viewer-round | .viewer-retry | .ca-templates | .ca-cat | .ca-cat[aria-pressed='true'] | .ca-connect
+    .ask-deny | .ask-allow | .jump-latest | .quote-selection | .viewer-round | .viewer-button[aria-pressed='true'] | .viewer-copy | .viewer-retry | .ca-templates | .ca-cat | .ca-cat[aria-pressed='true'] | .ca-connect
     .avatar-tab[aria-selected='true'] | .switcher-row[aria-selected='true'] | .slider-thumb | .slider-thumb input
     .overlay[data-knob] .set-switch[aria-checked='true'] > span, .overlay[data-knob] .slider-thumb | .voice-card[aria-checked='true'] | .play | .play[aria-pressed='true']`,
   'a mark, a picture or a word inside something: it holds no control': `
     .tip-key | .preview-face | .bot-page-plug | .qcard-tag | .ask-letter | .ask-letter.picked | .page-sheet | .page-line | .tile-more | .find-mark | .find-mark.find-current | .thumb
     .library-thumb | .mobile-code | .ca-art.mobile-mark | .ca-art.mobile-code-art | .shape-on | .shortcuts kbd | .bots-dot | .face | .rail-rule | .me | .unread | .rail-draft
     .rail-hint | .rail-waiting | .rail-muted | .ca-art.set-art | .ca-art.set-logo | .set-avatar | .ca-art.set-photo-art | .set-switch > span | .set-mic-meter | .set-mic-meter > span
-    .set-dot | .set-dot.on | .bubble-text .task-box[data-done] | .bubble-text code | .work-tilt | .work-label | .diff-del | .diff-add | .jump-dot | .viewer-pill | .viewer-zoom
+    .set-dot | .set-dot.on | .bubble-text .task-box[data-done] | .bubble-text code | .work-tilt | .work-label | .diff-del | .diff-add | .jump-dot | .viewer-zoom
     .viewer-stage img, .viewer-thumb img | .ph | .ca-stack > span | .ca-stack > span > span | .ca-art | .ca-art-dark | .ca-tile | .ca-rem > span > span:last-child
     .slider-wash | .slider-fill | .slider-stop | .slider-stop[data-past] | .file-box | .on-its-way`,
   'a hint or a preview: the pointer only': '.tip | .preview',
   'a field: it shows its focus itself': '.set-search | .ca-search | .new-bot .new-bot-name | .new-bot .new-bot-first',
-  'behind what has the controls, never under one': '.scrim | .switcher-scrim | .app[data-rail-open] .rail-scrim | .drop-zone | .bot-page-band | .viewer-media',
+  'behind what has the controls, never under one': '.scrim | .switcher-scrim | .app[data-rail-open] .rail-scrim | .drop-zone | .bot-page-band',
   "the page: --ground's own start, on :root": 'html, body',
 };
 const listed = new Map(Object.entries(NO_GROUND).flatMap(([why, list]) => list.split(/\n|\|/).map((s) => s.trim()).filter(Boolean).map((s) => [s, why])));
@@ -51,7 +51,7 @@ test('the list names only what is there and needs it', () => {
 });
 
 test('a surface in the page\'s own tokens has the same token as its --ground', () => {
-  const wrong = rules.filter((r) => /^var\(--bg[\w-]*\)$/.test(background(r.body) ?? '') && /--ground\s*:/.test(r.body) && r.selector !== '.viewer')
+  const wrong = rules.filter((r) => /^var\(--bg[\w-]*\)$/.test(background(r.body) ?? '') && /--ground\s*:/.test(r.body))
     .filter((r) => /--ground\s*:\s*([^;]+)/.exec(r.body)[1].trim() !== background(r.body));
   assert.deepEqual(wrong.map((r) => `${r.file}: ${r.selector}`), []);
 });

@@ -13,11 +13,12 @@ import {OwnText, web} from './OwnText'
 import {CodeBlock} from './CodeBlock'
 import {MessageActions, MessageMenu} from './MessageActions'
 import {QuoteSelection} from './QuoteSelection'
-import {followEnd} from '../chat/scroll-end'
+import {followEnd, goesUp} from '../chat/scroll-end'
 import {keep, keptAt, keyOf, rowOf, topOf, type Kept} from '../chat/scroll-kept'
 import {firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../chat/seen'
 import {statusLine} from '../chat/status-line'
-import {cancelCentering, onReveal, showRow} from './reveal'
+import {cancelCentering, onMatch, onReveal, showRow} from './reveal'
+import {toBox} from './toFind'
 import {bringIn, bringInDrawn, oneMessage, standOnNewest} from './oneMessage'
 import {useLocalDay} from './useLocalDay'
 import {WorkFace} from './parts'
@@ -205,7 +206,7 @@ function ListView({list}: {list: List}) {
 // A quote's lines are read the same way, so a list, code block, heading or quote inside it shows formatted.
 // A gate scene holds only paragraphs, so its heights still fall one to a paragraph.
 // Each paragraph, heading and list item takes its direction from its own words (dir=auto), so an Arabic one reads right to left.
-function Rich({text, heights}: {text: string; heights?: number[]}) {
+export function Rich({text, heights}: {text: string; heights?: number[]}) {
   return (
     <>
       {blocks(text).map((b, i) =>
@@ -381,8 +382,6 @@ export const opened = (url: string | null, name: string) => (url ? `${url}?name=
 const SLOW_MS = 2000
 const OnItsWay = () => <span className="on-its-way" aria-hidden="true" />
 
-// The keys that can move the conversation up: its own scrolling, a step to an earlier message, and Tab to something above.
-const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home', ' ', 'Tab'])
 /** A button held down (words being marked can drag the conversation up): a hand until it is let go, wherever that is. */
 const heldDown = (end: ReturnType<typeof followEnd>) => {
   end.touched(Infinity)
@@ -434,7 +433,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
     if (!listenHeld.current) return
     listenHeld.current = false
     const now = document.activeElement
-    if (!now || now === document.body) box.current?.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
+    if (!now || now === document.body) toBox(box.current?.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt'))
   }, [relistened])
   const [atEnd, setAtEnd] = useState(true)
   const [fresh, setFresh] = useState(false)
@@ -571,12 +570,15 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
     else if (last?.role === 'assistant' && last.key !== seen.current) setFresh(true)
   }, [bubbles])
   // At the end the button goes, so a jump from the keyboard (the button had the focus) would drop the
-  // focus to the page: it goes to Prompt instead, as Send again does.
+  // focus to the page: it goes to Prompt instead, as Send again does. With Find open it goes back there (toFind.ts), but for
+  // somebody who came to the button from the message box.
+  const fromBox = useRef(false)
   const jump = (e: MouseEvent<HTMLButtonElement>) => {
     const el = box.current
     if (!el) return
     cancelCentering(el)
-    if (document.activeElement === e.currentTarget) e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
+    const prompt = e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')
+    if (document.activeElement === e.currentTarget) fromBox.current ? prompt?.focus() : toBox(prompt)
     const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
     restore.current = null
     end.follow(true)
@@ -585,6 +587,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
     seen.current = newest?.key
     standOnNewest(el)
     el.scrollTo({top: el.scrollHeight - el.clientHeight, behavior: still ? 'auto' : 'smooth'})
+    end.arrive(el, below, setAtEnd)
   }
   // Somebody goes up in the middle of a jump: the browser would carry its smooth scroll on to the end, so it is stopped
   // where it is, as Show in conversation's is (reveal.ts), and they are let go there.
@@ -604,6 +607,18 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
         restore.current = null
         if (mark.current) mark.current.placed = true
         showRow(el, row)
+      }),
+    [],
+  )
+  // Find shows a match: a jump under way stops there, also when the match was in sight already. Scrolled to one, the end is let
+  // go of at once, unless the match stands at it: a reply that grows meanwhile takes nobody back.
+  useEffect(
+    () =>
+      onMatch((moved) => {
+        const el = box.current
+        if (!el || restore.current) return
+        if (end.jumping) halt(el)
+        else if (moved) setAtEnd(end.settle(el, below))
       }),
     [],
   )
@@ -638,6 +653,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
     const to =
       e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : e.key === 'ArrowDown' ? Math.min(at + 1, rows.length - 1) : at < 0 ? rows.length - 1 : Math.max(at - 1, 0)
     e.preventDefault()
+    halt(el)
     restore.current = null
     const row = rows[to]
     if (!row.hasAttribute('tabindex')) row.tabIndex = -1
@@ -671,22 +687,27 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
   return (
     <>
     <div className="transcript" role="log" aria-label="Conversation transcript" aria-description={live ? 'Tab goes to one message. Alt with Up or Down, Option on a Mac, goes to the others.' : undefined} tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onKeyDown={(e) => {
-      if (UP_KEYS.has(e.key)) end.touched()
-      if (UP_KEYS.has(e.key) && e.key !== 'Tab') halt(e.currentTarget)
+      // Tab can go to something above: a hand, but not one that stops a jump.
+      if (goesUp(e) || e.key === 'Tab') end.touched()
+      if (goesUp(e)) halt(e.currentTarget)
       stepRows(e)
+      // Only on the conversation or a message: in a control or a box of its own the key has work of its own.
+      if (end.goesOn(e) && (e.target === e.currentTarget || (e.target as Element).matches('[data-key], .turn'))) e.preventDefault()
     }} onPointerDown={(e) => {
       if (e.pointerType !== 'touch') heldDown(end)
     }} onWheel={(e) => {
-      if (e.deltaY < 0 && !scrollsUpItself(e.target as Element, e.currentTarget)) {
-        end.touched()
-        halt(e.currentTarget)
+      if (e.deltaY >= 0 || !scrollsUpItself(e.target as Element, e.currentTarget)) {
+        if (e.deltaY < 0) end.touched()
+        if (end.wheel(e.deltaY)) halt(e.currentTarget)
       }
-      end.stop()
       restore.current = null
       m.placed = true
-    }} onTouchMove={() => end.touched()} onTouchStart={(e) => {
+    }} onTouchMove={(e) => {
       end.touched()
-      halt(e.currentTarget)
+      if (end.fingerMoved(e.targetTouches[0].clientY)) halt(e.currentTarget)
+    }} onTouchStart={(e) => {
+      end.touched()
+      end.fingerDown(e.targetTouches[0].clientY)
       restore.current = null
       m.placed = true
     }} onScroll={(e) => {
@@ -780,7 +801,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
                   type="button"
                   className="chat-retry"
                   onClick={(e) => {
-                    e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
+                    toBox(e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt'))
                     onRetry()
                   }}
                 >
@@ -793,7 +814,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
                   type="button"
                   className="chat-retry chat-dismiss"
                   onClick={(e) => {
-                    e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
+                    toBox(e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt'))
                     onDismiss()
                   }}
                 >
@@ -843,7 +864,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
     {live && !atEnd && (
       <div className="jump-dock">
         {/* The dot is drawn only; a screen reader hears it as the button's description, the name kept. */}
-        <button type="button" className="jump-latest" aria-label="Jump to latest" aria-description={fresh ? 'New reply below' : undefined} title="Jump to latest" data-fresh={fresh ? '' : undefined} onClick={jump}>
+        <button type="button" className="jump-latest" aria-label="Jump to latest" aria-description={fresh ? 'New reply below' : undefined} title="Jump to latest" data-fresh={fresh ? '' : undefined} onFocus={(e) => (fromBox.current = e.relatedTarget instanceof Element && !!e.relatedTarget.closest('.composer-wrap'))} onClick={jump}>
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             {/* 14 tall and 13 wide, a line of 1.45 with square ends (measured, 1.11.1). */}
             <path d="M8 0.83V14.65M2.15 8.8 8 14.65l5.85-5.85" fill="none" stroke="currentColor" strokeWidth="1.45" />

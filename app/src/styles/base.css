@@ -37,6 +37,7 @@
   --eye: rgb(8 8 8);            /* a bot's eyes, on every other colour and the plain face (components/eyes.ts) */
   --rail: 88px;
   --details: 320px;
+  --column: 768px;              /* the conversation and the message box, at their widest (1.11.1; 960 on 1.3.0) */
   --ease-panel: cubic-bezier(0.2, 0, 0, 1); /* traces/2026-11-08-feel-panel.json: width 300 ms */
   /* What a control stands on. Inherited: each surface with controls sets it beside its background
      (scripts/ground.test.mjs), and the keyboard's ring takes it for the rim that keeps the ring clear. */
@@ -67,7 +68,7 @@ ul { list-style: none; margin: 0; padding: 0; }
 :is(.bubble-text a, .chat-retry, .set-uptodate .link):focus-visible { --rim: none; }
 /* What cannot carry the ring itself: a sent picture and Voice's Speed (their tile and thumb have it, above); the panel's
    edge, which is a line; the conversation, two lines 2 in from its column's sides, on behind the message box (1.11.1:
-   90-92, 718-720, to 721); and the viewer's picture, which fills its stage or is larger: a layer over the picture,
+   90-92, 718-720, to 721); and the viewer's picture, which may fill its stage or be larger: a layer over the picture,
    as large as the stage and held in place while it scrolls. It lies over all the stage's rows and takes no room in them
    (the margin), so nothing moves. */
 :is(.transcript, .tile-open, .slider-thumb input, .viewer-stage, .viewer-stage > img):focus-visible { outline: none; }
@@ -75,7 +76,7 @@ ul { list-style: none; margin: 0; padding: 0; }
 .convo:has(> .transcript:focus-visible)::after { content: ''; position: absolute; inset: 0 2px 38px; border: solid var(--focus); border-width: 0 2px; pointer-events: none; }
 .viewer-stage:is(:focus-visible, :has(> img:focus-visible))::after { content: ''; grid-area: 1 / 1 / -1 / -1; place-self: start; position: sticky; top: 0; left: 0; width: 100cqw; height: 100cqh; margin-bottom: -100cqh; pointer-events: none;
   outline: 2px solid var(--focus); outline-offset: -2px; box-shadow: inset 0 0 0 3px var(--ground); }
-.viewer-stage.zoomed:is(:focus-visible, :has(> img:focus-visible)) > img { grid-area: 1 / 1; }
+.viewer-stage:is(.zoomed, .scaled):is(:focus-visible, :has(> img:focus-visible)) > img { grid-area: 1 / 1; }
 .bot-pill:focus-visible { background-image: linear-gradient(var(--wash-06), var(--wash-06)); } /* lit as under the pointer (1.11.1) */
 .who-face:focus-visible { border-radius: 14px; } /* a bare square round a rounded face */
 /* A dimmed control dims its ring with it: while the keyboard has it, only what it holds stays dimmed. */

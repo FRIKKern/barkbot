@@ -198,7 +198,8 @@ export const PAIRS = [
   {where: 'focus ring (--focus) on the rail and its open tile', front: 'var(--focus)', ground: ['var(--bg-rail)', 'var(--wash-08)'], min: 3},
   {where: 'focus ring (--focus) in a menu, card or dialog, a washed row', front: 'var(--focus)', ground: ['var(--bg-raised)', 'var(--wash-04)'], min: 3},
   {where: 'focus ring (--focus) on a picked voice card, drawn on the card itself', front: 'var(--focus)', ground: ['var(--bg-raised)', 'var(--wash-08)'], min: 3},
-  {where: 'focus ring (--focus) in the picture viewer (.viewer-media, near-black in both themes)', front: 'var(--focus)', ground: ['rgb(0 0 0)'], min: 3},
+  {where: 'the picture viewer: the arrow by the bot\'s last words (.viewer-more), on the panel', front: 'var(--ink-54)', ground: ['var(--bg-raised)'], min: 3},
+  {where: 'the picture viewer: Mark up, Download and Back to chat (.viewer-button), also pressed', front: 'var(--ink-64)', ground: ['var(--bg)', 'var(--wash-08)'], min: 3},
   // Your own messages: the bubble with its gradient at its strongest, and code in it.
   {where: 'focus ring on a link in your own message', front: '.bubble-user --focus', ground: ['var(--bg)', '.bubble-user background-color', 'rgb(255 255 255 / 0.01)'], min: 3, fixed: '.bubble-user --focus'},
   {where: 'focus ring on code in your own message', front: '.bubble-user --focus', ground: ['var(--bg)', '.bubble-user background-color', 'rgb(255 255 255 / 0.01)', '.bubble-text pre background'], min: 3, fixed: '.bubble-user --focus'},

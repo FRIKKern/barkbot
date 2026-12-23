@@ -285,6 +285,7 @@ import { replyListPara } from './lib/reply-list-para.mjs';
 import { replyTasks } from './lib/reply-tasks.mjs';
 import { findBar } from './lib/find-bar.mjs';
 import { findClose } from './lib/find-close.mjs';
+import { findEnter } from './lib/find-enter.mjs';
 import { findReopen } from './lib/find-reopen.mjs';
 import { findNextKeys } from './lib/find-next-keys.mjs';
 import { findAcross } from './lib/find-across.mjs';
@@ -335,8 +336,11 @@ import { hostsUnread } from './lib/hosts-unread.mjs';
 import { pictureViewer, pictureTwice, pictureLongName, pictureNoName, pictureZoom } from './lib/picture-viewer.mjs';
 import { viewerChecker } from './lib/viewer-checker.mjs';
 import { viewerBroken } from './lib/viewer-broken.mjs';
+import { viewer1111 } from './lib/viewer-1111.mjs';
 import { viewerCopy } from './lib/viewer-copy.mjs';
+import { viewerCopyKey } from './lib/viewer-copy-key.mjs';
 import { viewerCopyRefused } from './lib/viewer-copy-refused.mjs';
+import { viewerLines } from './lib/viewer-lines.mjs';
 import { viewerBoxSettings } from './lib/viewer-box-settings.mjs';
 import { viewerPhoneName } from './lib/viewer-phone-name.mjs';
 import { zoomMiddle } from './lib/zoom-middle.mjs';
@@ -552,13 +556,13 @@ async function until(fn, ms, what) {
   throw new Error(`timed out waiting for ${what}`);
 }
 // Enter as a person presses it right after another message: that one can still be on its way, and then nothing is sent, the words
-// stay and a quiet line says so (chat/bot-busy.ts). Then Enter once more when the line has gone. Answers what the line said, or null.
+// stay and a quiet line says so (chat/bot-busy.ts). Then Enter once more when the line says it can go. Answers what the line said, or null.
 async function enterWhenFree(ev, key) {
   const quiet = () => ev(() => document.querySelector('.convo > .composer-wrap .composer-quiet')?.textContent || null);
   await key('Enter');
   const said = await quiet();
   if (said) console.log(`  · Enter was held first: ${said}`);
-  if (said?.startsWith('Your last message is on its way')) { await until(async () => !(await quiet()), 10000, 'the message before to be over').catch(() => {}); await key('Enter'); }
+  if (said?.startsWith('Your last message is on its way')) { await until(async () => [null, 'You can send this now.'].includes(await quiet()), 10000, 'the message before to be over').catch(() => {}); await key('Enter'); }
   return said;
 }
 const kids = [], apart = []; // apart: a rule's own Chrome and its profile
@@ -1335,6 +1339,10 @@ if (want('panel-toggle-key')) await retry(() => panelToggleKey({ check, precondi
 // ── The rail and the panel at rest stand as in Grok 1.11.1 (lib/frame-1111.mjs) ──
 console.log('Behaviour · the rail and the right panel at rest stand as in Grok 1.11.1');
 if (want('frame-1111')) await retry(() => frame1111({ check, precondition, ev, open, base, until, page }));
+
+// ── The picture viewer stands and grows its picture as in Grok 1.11.1 (lib/viewer-1111.mjs) ──
+console.log('Behaviour · the picture viewer stands and grows its picture as in Grok 1.11.1');
+if (want('viewer-1111')) await retry(() => viewer1111({ check, precondition, ev, open, base, until, wait, key, click, windowFocus, page }));
 
 // ── Closing the panel from inside it puts the focus on the name pill (lib/panel-focus.mjs) ──
 console.log("Behaviour · closing the details panel from inside it focuses the bot's name pill");
@@ -2696,8 +2704,8 @@ else {
   const tile = await ev(() => { const r = document.querySelector('.turn-attached .picture-tiles .tile-open')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
   if (tile) await click(...tile);
   await until(async () => (await ev(() => !!document.querySelector('[role=dialog].viewer'))), 3000, 'the viewer').catch(() => {});
-  const viewed = await ev(() => ({ opened: window.__opened, img: document.querySelector('.viewer-stage img')?.getAttribute('src'), pill: document.querySelector('.viewer-pill')?.textContent }));
   const url = `/api/chat/${stub.to.at(-1)}/attachments/${pngId}`; // the conversation both messages went to; the tile itself keeps the box's copy till a reload
+  const viewed = await ev(() => ({ opened: window.__opened, img: document.querySelector('.viewer-stage img')?.getAttribute('src'), pill: document.querySelector('#viewer-name')?.textContent }));
   check('a press on a picture just sent opens it in our viewer at our route, under the name it was sent with, and no new tab (a new tab before)', !!tile && viewed.opened.length === 0 && viewed.img === url && viewed.pill === `behaviour-picture-${CHROME_PORT}.png`, { tile, viewed, url });
   await key('Escape');
   // What the viewer's picture gets: the picture as itself, never sniffed; the same id named under another
@@ -2859,9 +2867,11 @@ else {
   if (want('markup-no-zoom')) await retry(() => markupNoZoom({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('markup-full')) await retry(() => markupFull({ check, precondition, ev, open, base, until, stub, click, page }));
   if (want('viewer-broken')) await retry(() => viewerBroken({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
-  if (want('viewer-copy')) await retry(() => viewerCopy({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
+  if (want('viewer-copy')) await retry(() => viewerCopy({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('viewer-phone-name')) await retry(() => viewerPhoneName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
-  if (want('viewer-copy-refused')) await retry(() => viewerCopyRefused({ check, precondition, ev, open, base, until, wait, stub, click, session: SESSION }));
+  if (want('viewer-copy-refused')) await retry(() => viewerCopyRefused({ check, precondition, ev, open, base, until, wait, stub, click, session: SESSION, page }));
+  if (want('viewer-copy-key')) await retry(() => viewerCopyKey({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
+  if (want('viewer-lines')) await retry(() => viewerLines({ check, precondition, ev, open, base, until, wait, key, stub, click, session: SESSION, page }));
   if (want('viewer-box-settings')) await retry(() => viewerBoxSettings({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('picture-viewer')) await retry(() => pictureLongName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
   if (want('picture-viewer')) await retry(() => pictureNoName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
@@ -2949,13 +2959,15 @@ else {
   if (want('reply-quote-tight')) await retry(() => replyQuoteTight({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-emphasis')) await retry(() => replyEmphasis({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-nested-marks')) await retry(() => replyNestedMarks({ check, precondition, ev, open, base, until, stub }));
-  if (want('reply-nested-list')) await retry(() => replyNestedList({ check, precondition, ev, open, base, until, stub }));
+  if (want('reply-nested-list')) await retry(() => replyNestedList({ check, precondition, ev, open, base, until, wait, stub, page }));
   // "1. Install:", an indented ```sh fence, "2. Run": one ol of 2, the code box in the first li, Copy gives npm i (reply-list-code.mjs).
   if (want('reply-list-code')) await retry(() => replyListCode({ check, precondition, ev, open, base, until, stub }));
   // "1. Step", blank, "   More about it", blank, "2. Next": one ol of 2, the paragraph in the first li without its indent (reply-list-para.mjs).
   if (want('reply-list-para')) await retry(() => replyListPara({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-tasks')) await retry(() => replyTasks({ check, precondition, ev, open, base, until, stub }));
   if (want('find-bar')) await retry(() => findBar({ check, precondition, ev, open, base, until, stub, key, page }));
+  // Half a message in the box and Find open: Enter sends nothing, after Jump, a press on a message or a word typed there (find-enter.mjs).
+  if (want('find-enter')) await retry(() => findEnter({ check, precondition, ev, open, base, until, wait, stub, page, key, click }));
   if (want('find-close')) await retry(() => findClose({ check, precondition, ev, open, base, until, wait, stub, page, click }));
   // Search oak, Escape, Command+F: oak back, selected, 1 of 2 and its marks; a reload opens empty (find-reopen.mjs).
   if (want('find-reopen')) await retry(() => findReopen({ check, precondition, ev, open, base, until, stub, page, reloadPage }));
@@ -3181,7 +3193,7 @@ else {
   if (want('message-look')) await retry(() => messageLook({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page, session: SESSION }));
   if (want('message-ring')) await retry(() => messageRing({ check, precondition, ev, open, base, until, windowFocus, stub, page, session: SESSION }));
   if (want('one-message')) await retry(() => oneMessage({ check, precondition, ev, open, base, until, wait, windowFocus, click, stub, say, page }));
-  if (want('jump-latest')) await retry(() => jumpLatest({ check, precondition, ev, open, base, until, wait, stub }));
+  if (want('jump-latest')) await retry(() => jumpLatest({ check, precondition, ev, open, base, until, wait, stub, page, click }));
   if (want('jump-latest-new')) await retry(() => jumpLatestNew({ check, precondition, ev, open, base, until, wait, stub, say }));
   if (want('long-transcript')) await retry(() => longTranscript({ check, precondition, ev, open, base, until, wait, stub, page, key }));
   if (want('far-transcript-jump')) await retry(() => farTranscriptJump({ check, precondition, ev, open, base, until, wait, stub, page }));

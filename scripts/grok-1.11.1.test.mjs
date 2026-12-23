@@ -67,7 +67,7 @@ function app1111(state, list = all) {
   for (const p of state.changed ? [] : done(list).flatMap((d) => d.probes || []).filter((x) => x.states.includes(state.id.slice(7)))) {
     const dx = p.side === 'left' ? 0 : p.side === 'panel' ? aside.box[0] - 720 : aside.box[0] + aside.box[2] - 1040;
     if (p.was) for (const e of ours.elements) { const c = [e.box[0] + e.box[2] / 2 - dx, e.box[1] + e.box[3] / 2]; if (e.box[2] <= 20 && Math.hypot(c[0] - p.was.box[0] - p.was.box[2] / 2, c[1] - p.was.box[1] - p.was.box[3] / 2) < 1) e.box = [e.box[0], e.box[1], 0, 0]; }
-    if (p.now) ours.elements.push({ i: ours.elements.length, parent: p.side === 'left' ? 0 : aside.i, tag: p.kind === 'control' ? 'button' : 'span', label: p.kind === 'control' ? 'Bot settings' : undefined, box: [p.now.box[0] + dx, ...p.now.box.slice(1)], style: { 'background-color': `rgb(${p.now.fill.join(', ')})` } });
+    if (p.now) ours.elements.push({ i: ours.elements.length, parent: p.side === 'left' ? 0 : aside.i, tag: p.kind === 'control' ? 'button' : 'span', label: p.kind === 'control' ? 'Bot settings' : undefined, box: [p.now.box[0] + dx, ...p.now.box.slice(1)], style: p.now.fill ? { 'background-color': `rgb(${p.now.fill.join(', ')})` } : {} });
   }
   for (const [what, box, , key] of state.changed ? [] : done(list).flatMap((d) => d.added || []).filter((x) => x[2].includes(state.id.slice(7)))) {
     const own = ours.elements.find((e) => e.role === 'dialog') ?? ours.elements[0];
@@ -181,6 +181,34 @@ test('the open language list: its unrecorded place is counted, not failed; a row
 test('the Voice row reads «Helix» wherever it stands, so the voice\'s own card is the second of that name', () => {
   const s = get('voice-picker-start'), view = onto(s, done(as(['voice-row'])));
   assert.ok(s.changed.includes('span:Helix') && view.changed.includes('span:Helix#2') && !view.changed.includes('span:Helix'));
+});
+
+test('the column: 768 at most, its rows with it, and 960 is refused, row by row', () => {
+  const list = as(['column']), { column } = DIFFERENCES.find((d) => d.id === 'column'), wide = Object.keys(column.at);
+  const row = (e) => e.role === 'article' && e.style['border-radius'];
+  for (const id of wide) {
+    const s = get(id), ours = app1111(s, list), was = reds(run(s, s, list));
+    assert.deepEqual(reds(run(s, ours, list)), [], id);
+    // Its old look: every message, both cards, and the box with all it holds.
+    for (const k of ['bubble:user#1 place', 'bubble:assistant#1 place', 'card#1 img#1', 'card#2 box#1', 'control:Prompt', 'control:Composer actions', 'control:Start voice input', 'control:Start voice chat', 'box:page › div#1']) assert.ok(was.includes(k), `${id}: ${k}`);
+    assert.equal(was.filter((k) => /^bubble:.* place$/.test(k)).length, s.elements.filter(row).length, id);
+    // One message left where it was, with the rest right.
+    const one = app1111(s, list), e = one.elements.filter(row).at(-1);
+    e.box = [e.box[0] - 9, ...e.box.slice(1)];
+    assert.deepEqual(reds(run(s, one, list)).filter((k) => k.startsWith('bubble:')), ['bubble:assistant#4 look', 'bubble:assistant#4 place'], id); // the look too: its words now stand 9 further in
+    assert.match(fitProblems(s, one, score(s, one, list), list).join(), /column: .* is not as in 1\.11\.1: bubble:assistant#4 place/);
+    // No message is wider or narrower for it, and what is outside the column stays.
+    const view = onto(s, done(list));
+    assert.ok(s.elements.every((x, i) => !row(x) || x.box[2] === view.elements[i].box[2]), id);
+    for (const what of ['View conversation details', 'Share']) assert.deepEqual(controls(view).find((c) => c.name === what).e.box, controls(s).find((c) => c.name === what).e.box);
+  }
+  for (const id of ['turn-1040', 'main-1000', 'main-790']) assert.equal(onto(get(id), done(list)), get(id), `${id}: nothing changes`);
+  const edit = (f) => { const d = structuredClone(DIFFERENCES.find((x) => x.id === 'column')); f(d); return listProblems(states, [d]).join('\n'); };
+  assert.match(edit((d) => { delete d.column.at['main-1600']; }), /main-1600 has it 960 wide and is not listed/);
+  assert.match(edit((d) => { d.column.at['main-1600'].now = [310, 768]; }), /in main-1600 its middle has moved/);
+  assert.match(edit((d) => { d.column.at['main-1600'].was = [214, 960]; }), /1\.3\.0 says 204,960 in main-1600/);
+  assert.match(edit((d) => { d.column.at['main-1000'] = { was: [104, 560], now: [0, 768] }; }), /main-1000 goes from 560 to 768 wide/);
+  assert.match(edit((d) => { d.edits = d.edits.filter((x) => x[3].states[0] !== 'main-2000'); }), /control:Prompt: main-2000 scores it too and is not listed/);
 });
 
 const languages = (id, at) => { const list = as(['voice-row']), s = get(id); return reds(run(s, hang(app1111(s, list), at), list)).filter((k) => /^(list|span):/.test(k)); };
