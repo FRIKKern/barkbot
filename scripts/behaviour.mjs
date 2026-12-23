@@ -42,6 +42,7 @@ import { messageRing } from './lib/message-ring.mjs';
 import { windowFocusHolds } from './lib/window-focus.mjs';
 import { computerZzz } from './lib/computer-zzz.mjs';
 import { panelStill } from './lib/panel-still.mjs';
+import { namePress } from './lib/name-press.mjs';
 import { cmdHints, cmdHintsTen } from './lib/cmd-hints.mjs';
 import { cmdSwitch } from './lib/cmd-switch.mjs';
 import { botSwitcher } from './lib/bot-switcher.mjs';
@@ -1219,6 +1220,8 @@ if (want('interactions')) await retry(() => interactions({ check, precondition, 
 // ── With reduced motion asked for, the panel opens and closes at once (details.css's reduce block) ──
 console.log('Behaviour · with reduced motion the details panel opens and closes at once');
 if (want('panel-still')) await retry(() => panelStill({ check, precondition, ev, open, base, until, page }));
+console.log('Behaviour · in a narrow window a press on the name as the page is drawn opens the panel');
+if (want('name-press')) await retry(() => namePress({ check, precondition, ev, open, base, page, wait, windowFocus }));
 console.log('Behaviour · with the panel closed the name at the top widens to a › under the pointer');
 if (want('name-widens')) await retry(() => nameWidens({ check, precondition, ev, open, base, wait, until, windowFocus, page }));
 
