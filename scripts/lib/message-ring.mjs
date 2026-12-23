@@ -2,6 +2,8 @@
 // words where there are any, and round the pictures where they are alone, as on 1.11.1 (picture t-09); it is 2 px in the
 // ink of the one who wrote it; and all of the message is in sight under the header, its words too (oneMessage.ts
 // bringIn), whichever way you came: Alt+Down from above, Alt+Up from below, Tab from the header, Shift+Tab from Prompt.
+// Reply and More stand where the ring is: 18 and 44 from what wears it and level with its middle, one pair only, and Tab
+// comes to the two once, Reply first. Control: with the pointer on a picture they stand beside the pictures.
 // Controls: with the message whole in sight already nothing scrolls; in a window too low for the whole of it the words,
 // which wear the ring, are what shows.
 import { createHash } from 'node:crypto';
@@ -10,7 +12,7 @@ import { decode } from './pixels.mjs';
 // A black picture: the ring stands on the page beside it.
 const picture = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACgAAAAoCAAAAACpleexAAAAFUlEQVR42mNgGAWjYBSMglEwCmgHAAZoAAFIOgNnAAAAAElFTkSuQmCC', 'base64');
 
-const VK = { ArrowDown: 40, ArrowUp: 38, Home: 36, End: 35, Tab: 9 }, ALT = 1, SHIFT = 8, HEAD = 60;
+const VK = { Escape: 27, Enter: 13, ArrowDown: 40, ArrowUp: 38, Home: 36, End: 35, Tab: 9 }, ALT = 1, SHIFT = 8, HEAD = 60;
 // The ink at 60%: on your message's own ground, and on the page round a picture.
 const INK = { dark: { words: 172, pictures: 154 }, light: { words: 103, pictures: 112 } };
 const FILL = 14;
@@ -37,6 +39,22 @@ export async function messageRing({ check, precondition, ev, open, base, until, 
       return { at: rows.indexOf(row), top: t.scrollTop, view: [v.top + HEAD, v.bottom], whole: [from.top, to.bottom], rings: rings.map((e) => ({ on: e.matches('.bubble') ? 'words' : e.matches('.tile') ? 'picture' : 'file', mine: (e.closest('.turn') === row) || (!!both && e.closest('.turn') === next), ...of(e) })) };
     }, HEAD);
   };
+  // Every pair in sight that is a message's own: the middles of its two, and the control that has the focus.
+  const pairs = async () => {
+    await still();
+    return ev(() => {
+      const mid = (e) => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, a = document.activeElement;
+      const box = (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y + r.height / 2 }; };
+      const row = a.closest('.turn')?.matches('[data-key]') ? a.closest('.turn') : a.closest('.turn')?.previousElementSibling, next = row?.nextElementSibling;
+      const words = row && (row.querySelector(':scope > .bubble') ?? (next && next.dataset.key === undefined ? next.querySelector('.bubble') : null)), tile = document.querySelectorAll('.turn-attached .tile');
+      return {
+        shown: [...document.querySelectorAll('.transcript .msg-actions:not(.pic-actions)')].filter((g) => { const s = getComputedStyle(g); return s.visibility === 'visible' && Number(s.opacity) > 0.99; }).map((g) => ({ reply: mid(g.querySelector('[data-act=reply]')), more: mid(g.querySelector('[data-act=more]')) })),
+        on: a.closest('.msg-actions:not(.pic-actions)') ? a.dataset.act : a.matches('.turn') ? 'message' : a.closest('.transcript') ? 'other' : 'out', words: words ? box(words) : null,
+        first: row?.querySelector('.tile') ? box(row.querySelector('.tile')) : null, menu: !!document.querySelector('.msg-menu'), last: tile.length ? box([...tile].at(-3)) : null,
+      };
+    });
+  };
+  const beside = (p, of) => !!of && p.shown.length === 1 && [[p.shown[0].reply, 18], [p.shown[0].more, 44]].every(([[x, y], off]) => Math.abs(of.x - off - x) <= 1 && Math.abs(of.y - y) <= 1);
   const inside = (a, b, view) => a >= view[0] - 0.5 && b <= view[1] + 0.5;
   // The ring as drawn, 2 px of the ink and none 2 px further in: round words across the middle of the top edge, which is
   // straight (a message of one line ends in half circles, whose outermost pixel is smoothed: 165 where the edge is 174);
@@ -75,11 +93,13 @@ export async function messageRing({ check, precondition, ev, open, base, until, 
       await open(`${base}/`); await windowFocus(true);
       await until(() => ev((n) => document.querySelectorAll('.transcript [data-key]').length === n && [...document.querySelectorAll('.tile img')].length === 6 && [...document.querySelectorAll('.tile img')].every((x) => x.naturalWidth > 0), total), 30000, 'the messages and their pictures').catch(() => {});
       precondition(`${width}: ${total} messages stand in the conversation, more than it has room for`, await ev((n) => { const t = document.querySelector('.transcript'); return t.querySelectorAll('[data-key]').length === n && t.scrollHeight > t.clientHeight + 400; }, total));
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 }); // no message under the pointer
       for (const theme of ['dark', 'light']) {
         await ev((t) => (t === 'light' ? document.documentElement.setAttribute('data-theme', t) : document.documentElement.removeAttribute('data-theme')), theme);
         for (const kind of Object.keys(KINDS)) for (const way of theme === 'dark' ? ['ArrowDown', 'ArrowUp'] : ['ArrowDown']) {
-          const l = await go(KINDS[kind], way), d = await drawn(l);
+          const l = await go(KINDS[kind], way), d = await drawn(l), p = await pairs();
           check(`${width}, ${theme}, Alt+${way} to ${kind}: a ring of 2 px in ${inkOf(theme, kind)} round ${kind === 'pictures' ? 'each picture' : 'the words alone'}, and the whole message in sight`, rightly(l, kind) && inside(...l.whole, l.view) && inked(d, inkOf(theme, kind)), { l, d });
+          check(`${width}, ${theme}, Alt+${way} to ${kind}: Reply and More, one pair, stand 18 and 44 from ${kind === 'pictures' ? 'the pictures' : 'the words'} and level with their middle`, beside(p, kind === 'pictures' ? p.first : p.words), p);
         }
       }
       await ev(() => document.documentElement.removeAttribute('data-theme'));
@@ -91,6 +111,23 @@ export async function messageRing({ check, precondition, ev, open, base, until, 
         for (let n = 0; n < most && l.at !== KINDS[kind]; n++) { await press('Tab', key === 'Tab' ? 0 : SHIFT); l = await look(); }
         check(`${width}: ${key} from ${from === '.share' ? 'the header' : 'Prompt'} to ${kind}: the ring round the words, the whole message in sight`, rightly(l, kind) && inside(...l.whole, l.view), l);
       }
+
+      for (const kind of ['pictures and words', 'a file and words']) {
+        await go(KINDS[kind], 'ArrowDown');
+        const met = []; let p, ok = true;
+        for (let n = 0; n < 16; n++) { await press('Tab'); p = await pairs(); if (p.on === 'reply' || p.on === 'more') { met.push(p.on); ok &&= beside(p, p.words); } if (p.on === 'out' || p.on === 'more') break; }
+        const at = await look();
+        for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: VK.Enter, ...(type === 'keyDown' && { text: '\r' }) });
+        const open = await pairs(); await press('Escape'); const shut = await pairs();
+        await press('ArrowDown', ALT); const next = await look();
+        check(`${width}: Tab from ${kind} comes to Reply, then More, once each, beside the words; More's menu opens there, Escape gives the focus back, and Alt+Down goes on to the next message`, met.join() === 'reply,more' && ok && open.menu && !shut.menu && shut.on === 'more' && beside(shut, shut.words) && next.at === KINDS[kind] + 1, { met, ok, p, open, shut, at: at.at, next: next.at });
+      }
+      await go(KINDS['pictures and words'], 'ArrowDown'); await ev(() => document.activeElement.blur());
+      const pic = (await pairs()).last; // the row's first picture
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pic.x + 20, y: pic.y + 20 });
+      const under = await pairs();
+      check(`${width}: with the pointer on a picture sent with words, they stand beside the pictures alone (control)`, beside(under, under.last), under);
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
 
       // In the middle of the window, with what is beside it in sight too: the keys move the focus and nothing else.
       await go(KINDS['pictures and words'], 'ArrowDown');
