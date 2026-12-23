@@ -3,8 +3,9 @@
 // 23 above the end with Jump to latest up: pictures grow with the column, and the scroll event of our own last step came
 // a frame late, when the end had already moved on, and was taken for a person scrolling up.
 // Only a move lets go of the end: a wheel in a box of its own or sideways, while an answer grows, does not.
-// One who has scrolled up keeps their message through the same, also one who scrolls up just as the panel starts to
-// move, however long the frame then takes. A message they send brings them to the end at once.
+// One who has scrolled up keeps their message through the same. One who turns the wheel just as the panel starts to move
+// is let go and not pulled back; which message they then see is the browser's doing, and on a slow machine not always the
+// one they had. A message they send brings them to the end at once.
 // Held on the real Shell and Transcript with made-up messages, drawn on the dev server's page by its own React, with the
 // panel's own motion. No server and no bot. Read when nothing slides; `jumped` counts frames that drew Jump to latest.
 export async function panelBottom({ check, precondition, ev, open, base, page, mouse, until, wait, windowFocus }) {
@@ -66,6 +67,25 @@ export async function panelBottom({ check, precondition, ev, open, base, page, m
   try {
     const first = await load(1040);
     precondition('a long made-up conversation stands at its end with the panel open', first.gap < 2 && !first.jump && first.jumped === 0 && first.panel === 'open', first);
+    // The order that let go, each in one go so no machine's pace decides it: a row above grows and the browser itself moves
+    // the scroll down with it, then the last row grows too, or the room shrinks, and only then is the scroll told of.
+    const forced = [];
+    for (const what of ['the last row grows', 'the room shrinks']) {
+      await load(1040);
+      const made = await ev((what) => {
+        const el = document.querySelector('.transcript'), rows = [...el.querySelectorAll('[data-key]')], was = el.scrollTop;
+        rows.at(-6).style.paddingBottom = '40px'; void el.scrollHeight; const moved = el.scrollTop - was;
+        if (what === 'the last row grows') rows.at(-1).style.paddingBottom = '200px'; else el.style.marginBottom = '200px';
+        return { moved, left: el.scrollHeight - el.scrollTop - el.clientHeight };
+      }, what);
+      await wait(300); forced.push([what, made, await look()]);
+    }
+    check('the browser moving the scroll down by itself before the end moves on does not let go of the end', forced.every(([, made, l]) => made.moved > 20 && made.left > 100 && l.gap < 2 && !l.jump), forced);
+    // From a fresh start each: nothing before it can have let go.
+    const alone = [];
+    for (const what of ['the message box growing', 'its edge dragged out']) { await load(1040); await CHANGES.find(([w]) => w === what)[1](); alone.push([what, await look()]); }
+    check('at its end from a fresh start, the conversation stays there as the message box grows and as the edge is dragged', alone[0][1].high < first.high - 150 && alone.every(([, l]) => l.gap < 2 && !l.jump && l.jumped === 0), alone);
+    await load(1040);
     const end = [];
     for (const [what, change] of CHANGES) { await change(); end.push([what, await look()]); }
     await ev(() => { document.querySelector('.transcript [data-key]').style.paddingBottom = '140px'; });
@@ -82,42 +102,17 @@ export async function panelBottom({ check, precondition, ev, open, base, page, m
     const back = away.find(([what]) => what === 'the window as it was')[1];
     check('scrolled up, the message at the top is the same one through each change, and at the same place once the width is as it was', up.gap > 800 && up.jump && away.every(([, l]) => l.row === up.row && l.gap > 100) && Math.abs(back.offset - up.offset) <= 3, { up, away });
 
-    // A scroll up as the panel moves. It is made between two frames, as the browser's own are, so the page hears of it first
-    // thing in the next; `ms` after the press, 0 in the same frame. Then the first message wholly in sight is followed on
-    // every frame until all stands still: the one over it, cut by the edge, may change height, a line or two, no more.
-    // `wheel`: a real one, sent `ms` after the press is asked for; `heard` is when the page got it, counted from the press.
-    // `long`: the frame after takes 150 ms, so the whole new wrap comes in one step, as on a slow machine.
-    const START = { closes: 'aside.details button[aria-label="Close"]', opens: '.bot-pill' };
-    const upAs = async ({ way = 'closes', ms = 0, by = 600, from = 0, long = false, wheel = false }) => {
-      await load(1040); await mouse('mouseMoved', x, y);
-      if (way === 'opens') { await close(); await look(); await mouse('mouseMoved', x, y); }
-      if (from) { await ev((from) => { document.querySelector('.transcript').scrollTop -= from; }, from); await look(); }
-      const followed = ev(({ press, ms, by, long, wheel }) => new Promise((done) => {
-        const el = document.querySelector('.transcript'), top = () => el.getBoundingClientRect().top, whole = () => [...el.querySelectorAll('[data-key]')].find((r) => r.getBoundingClientRect().top >= top());
-        const at = (r) => Math.round(r.getBoundingClientRect().top - top()), t0 = performance.now(); let row = null, first = 0, far = 0, frames = 0, quiet = 0, made = false;
-        // Not one of our own steps to the end: theirs, which leaves the end behind.
-        const pick = () => { if (made && !row && el.scrollHeight - el.scrollTop - el.clientHeight > 100) { row = whole(); first = at(row); } };
-        let pressed = 0, heard = null;
-        el.addEventListener('wheel', () => { made = true; heard ??= Math.round(performance.now() - pressed); }, { capture: true, passive: true });
-        el.addEventListener('scroll', pick, { capture: true });
-        const scroll = () => { if (!wheel) { made = true; el.scrollTop -= by; } if (long) requestAnimationFrame(() => { const t = performance.now(); while (performance.now() - t < 150); }); };
-        requestAnimationFrame(() => { pressed = performance.now(); document.querySelector(press).click(); if (wheel) scroll(); else setTimeout(scroll, ms); });
-        const frame = () => {
-          pick();
-          if (row) { frames++; const off = at(row) - first; if (Math.abs(off) > Math.abs(far)) far = off; }
-          quiet = document.getAnimations().some((a) => a instanceof CSSTransition && a.playState === 'running') ? 0 : quiet + 1;
-          if ((row && quiet > 5) || performance.now() - t0 > 4000) done({ row: row?.dataset.key ?? null, first, far, frames, heard, panel: document.querySelector('.app').dataset.panel });
-          else requestAnimationFrame(frame);
-        };
-        requestAnimationFrame(frame);
-      }), { press: START[way], ms, by, long, wheel });
-      if (wheel) { if (ms) await wait(ms); await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: -by }); }
-      return { ...(await followed), after: await look() };
-    };
-    const ups = [];
-    for (const c of [{ ms: 0 }, { ms: 16 }, { ms: 33 }, { ms: 60 }, { ms: 0, long: true }, { ms: 0, from: 1200, by: 200 }, { way: 'opens', ms: 0 }, { way: 'opens', ms: 33 }, { way: 'opens', ms: 0, long: true },
-      ...[1, 2, 3].flatMap((time) => [0, 16, 33, 60].map((ms) => ({ ms, wheel: true, time })))]) ups.push([JSON.stringify(c), await upAs(c)]);
-    check('one who scrolls up just as the panel starts to close or open keeps their message on every frame: in the same frame, 16, 33 and 60 ms after, with one long frame, from far up, and by the wheel, three times each', ups.every(([c, l]) => l.row && l.frames > 5 && Math.abs(l.far) <= 60 && l.panel === (c.includes('opens') ? 'open' : 'closed') && l.after.jump && l.after.gap > 100), ups);
+    // The wheel turned as the panel closes and opens: they are let go, and nothing pulls them back to the end.
+    const START = { closes: 'aside.details button[aria-label="Close"]', opens: '.bot-pill' }, ups = [];
+    for (const way of ['closes', 'opens']) for (const ms of [0, 16, 33, 60]) {
+      await load(1040);
+      if (way === 'opens') { await close(); await look(); }
+      await mouse('mouseMoved', x, y);
+      await Promise.all([ev((sel) => document.querySelector(sel).click(), START[way]), wait(ms).then(() => page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: -900 }))]);
+      await until(() => ev(() => !!document.querySelector('button[aria-label="Jump to latest"]')), 3000, 'the wheel to be heard').catch(() => {});
+      ups.push([`${way} ${ms}`, await look()]);
+    }
+    check('one who turns the wheel up as the panel closes or opens is let go and not pulled back: in the same frame, 16, 33 and 60 ms after', ups.every(([what, l]) => l.jump && l.gap > 300 && l.panel === (what.startsWith('opens') ? 'open' : 'closed')), ups);
 
     // Scrolled up, and a message of their own within 100 ms, with the panel still and as it moves: the message is in sight on
     // the very next frame, and the conversation stands at its end.

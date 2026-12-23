@@ -385,10 +385,10 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
   const box = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   const below = Math.max(0, -lift)
-  // Where we last put the transcript, at its end. The browser tells of our own scroll a frame after we made it, and the
-  // conversation may have grown by then (pictures widen with the column as the panel closes): found where we put it, it is
-  // no person's scroll. Only a move away from there lets go of the end. For one who has let go, the browser itself keeps the
-  // message at the top in its place (scroll anchoring).
+  // Where we last put the transcript, at its end. The browser tells of a scroll a frame after it was made, and the
+  // conversation may have grown, or its room shrunk, by then. At the end a person can only move up: found where we put it,
+  // or further down (the browser's own step when something above grows), nobody has scrolled, and the end is kept. For one
+  // who has let go, the browser itself keeps the message at the top in its place (scroll anchoring).
   const put = useRef(0)
   const pin = (el: HTMLDivElement) => {
     el.scrollTop = el.scrollHeight - el.clientHeight - below
@@ -653,7 +653,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
     }} onScroll={(e) => {
       if (restore.current) return
       const el = e.currentTarget
-      if (pinned.current && !jumping.current && Math.abs(el.scrollTop - put.current) < 1) pin(el)
+      if (pinned.current && !jumping.current && el.scrollTop > put.current - 1) pin(el)
       const end = Math.abs(el.scrollHeight - el.scrollTop - el.clientHeight - below) < 2
       if (live && place) {
         const t = end ? null : topOf(el)
