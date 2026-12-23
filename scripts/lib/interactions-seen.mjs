@@ -12,12 +12,7 @@ import { readJSON } from './data.mjs';
 import { decode } from './pixels.mjs';
 
 const FILE = 'fixtures/oracle-1.11.1/interactions.json';
-export const SEEN_GAPS = {
-  // Hosted runs of 23 December 2026: 23, 9 and 0 short, with nothing changed there: it lets go of the end somewhere on the
-  // panel's way. The mend is #1230's (the conversation keeps its end as the panel moves): it takes this line away as it
-  // lands, and [0, 0] alone is right again.
-  'seen conversation at its end, panel closed and open': { why: 'up to 23 pt short with the panel closed, when pictures were sent', upTo: [23, 0] },
-};
+export const SEEN_GAPS = {};
 
 /** The rows: { id: 'seen <what>', kind: 'seen', control, nth, file, real, within, oracle } (`oracle`: only where ours is kept). */
 export const seenRows = () => readJSON(...FILE.split('/')).seen.map(({ what, value, within = 1, ours, why }) => ({
