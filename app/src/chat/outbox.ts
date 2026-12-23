@@ -25,8 +25,9 @@ export type Lines = {maybe: string; beside: (line: string) => string}
 
 const PREFIX = 'barkbot.out.'
 const keyOf = (o: Pick<Out, 'botId' | 'id'>) => `${PREFIX}${o.botId}.${o.id}`
-/** `words`, `files`: whether this browser's storage has them, so the draft may let them go. */
-type Mine = {out: Out; held: Held; words: boolean; files: boolean; moving?: Promise<void>}
+/** `words`, `files`: whether this browser's storage has them, so the draft may let them go. `theirs`: another tab's word of
+ *  the same message, as it stood at this page's Enter. */
+type Mine = {out: Out; held: Held; words: boolean; files: boolean; theirs?: Out; moving?: Promise<void>}
 const here = new Map<string, Mine>()
 const told = new Set<() => void>()
 const tell = () => told.forEach((f) => f())
@@ -40,11 +41,17 @@ export const mayHaveGone = (line?: string | null) => !!line?.includes('may have 
 
 // This page, for as long as it is open: another tab's messages are its own while its lock is held.
 let page: string | null = null
+let unlocked = false // this browser has no locks, or refuses them
 const thisPage = (): string => {
   if (page) return page
   page = newId()
-  // Held until the page goes; a browser without locks (or a page not on a safe address) goes by age below.
-  void navigator.locks?.request(`barkbot.page.${page}`, () => new Promise(() => {})).catch(() => {})
+  // Held until the page goes; a browser without locks, or that refuses them, goes by age below.
+  const no = () => void (unlocked = true)
+  try {
+    navigator.locks.request(`barkbot.page.${page}`, () => new Promise(() => {})).catch(no)
+  } catch {
+    no()
+  }
   return page
 }
 const OLD_MS = 60_000
@@ -52,18 +59,25 @@ const OLD_MS = 60_000
 const KEY_MS = 23 * 3600 * 1000
 const tooOld = (o: Out) => o.went !== undefined && Date.now() - o.went >= KEY_MS
 async function pagesOpen(): Promise<(o: Out) => boolean> {
+  thisPage() // asked for first, so a refusal is known here
   try {
     const held = (await navigator.locks.query()).held ?? []
+    if (unlocked) throw null // no page of this browser has its lock
     const names = new Set(held.map((l) => l.name))
     return (o) => o.page === page || names.has(`barkbot.page.${o.page}`)
   } catch {
     return (o) => o.page === page || Date.now() - o.at < OLD_MS
   }
 }
-/** One at a time in all tabs of this browser. */
-export async function alone<T>(name: string, f: () => Promise<T>): Promise<T> {
-  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks
-  return locks ? ((await locks.request(`barkbot.${name}`, f)) as T) : f()
+/** One at a time in all tabs of this browser (`locked`). A browser without locks, or that refuses them, runs it all the
+ *  same; once in any case, and what came of it is answered also when the lock is lost on the way. */
+export async function alone<T>(name: string, f: (locked: boolean) => Promise<T>): Promise<T> {
+  let running: Promise<T> | undefined
+  const run = (locked: boolean) => (running ??= f(locked))
+  try {
+    await navigator.locks.request(`barkbot.${name}`, () => run(true))
+  } catch {} // f's own failure is in `running`
+  return run(false)
 }
 
 function write(o: Out): boolean {
@@ -126,7 +140,8 @@ export function enter(botId: string, held: Held, since: number, apart = false): 
   }
   const id = same || !(was || noted(held.id)) ? held.id : newId()
   const out: Out = {...(same ? was : {id, key: id, since}), botId, text: held.text, items, at: next(), page: thisPage(), state: 'going', line: undefined, apart: undefined}
-  add(out, {...held, id}, apart)
+  const mine = add(out, {...held, id}, apart)
+  if (same && was.page !== out.page) mine.theirs = was
   tell()
   return out
 }
@@ -141,11 +156,18 @@ export function aim(o: Out, session: string) {
   o.session = session
   save(o)
 }
-/** Its turn to go, after any other tab with the same message: null if that one went. */
-export const turn = (o: Out, f: () => Promise<string | null>): Promise<string | null> =>
-  alone(`message.${o.id}`, async () => {
+/** Its turn to go, after any other tab with the same message: null if that one went. Where tabs cannot wait for each other
+ *  (no locks) and another has it on its way, it does not go: it may have gone from there, and the words come back with `look`. */
+export const turn = (o: Out, f: () => Promise<string | null>, look: string): Promise<string | null> =>
+  alone(`message.${o.id}`, async (locked) => {
     if (taken(o.id)) return null
     const now = storedOne(o)
+    const theirs = now && now.page !== o.page ? now : here.get(o.id)?.theirs
+    if (!locked && theirs?.state === 'going') {
+      Object.assign(o, {went: theirs.went ?? theirs.at, look: true})
+      save(o)
+      return look
+    }
     if (now && now.page !== o.page) Object.assign(o, {key: now.key, parts: now.parts, went: now.went, look: now.look}) // the other tab's try got this far
     return f()
   })

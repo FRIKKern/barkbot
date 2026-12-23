@@ -325,6 +325,60 @@ test('the viewer closed over two messages that failed there: both stand once in 
   assert.equal(what(await a.start()), 'one\ntwo|p|');
 });
 
+const no = () => new DOMException('The request was denied.', 'SecurityError');
+/** The ways a browser can be without Web Locks: `locks` for its navigator. */
+const REFUSING = {
+  'has no locks': undefined,
+  'throws for a lock': { request() { throw no(); }, query() { throw no(); } },
+  'refuses a lock': { request: async () => { throw no(); }, query: async () => { throw no(); } },
+  'refuses a lock late': { request: () => new Promise((_, bad) => setTimeout(() => bad(no()), 20)), query: async () => { throw no(); } },
+  'refuses a lock, and names none held': { request: async () => { throw no(); }, query: async () => ({ held: [] }) },
+};
+const withLocks = async (value, f) => { const was = navigator.locks; navigator.locks = value; try { await f(); } finally { navigator.locks = was; } };
+for (const [name, value] of Object.entries(REFUSING)) {
+  test(`a browser that ${name}: a message goes, once, and what came of it is answered`, () => withLocks(value, async () => {
+    fresh();
+    const p = await page();
+    const m = await p.send(held('hello'), false);
+    let ran = 0;
+    assert.equal(await p.turn(m, async () => { ran++; return 'why not'; }, LOOK), 'why not');
+    assert.equal(ran, 1);
+    await assert.rejects(p.turn(m, async () => { ran++; throw Error('its own'); }, LOOK), /its own/);
+    assert.equal(ran, 2, 'and a failure of its own is not tried again');
+  }));
+  test(`a browser that ${name}: a kept draft is in its box when the page opens`, () => withLocks(value, async () => {
+    fresh();
+    const p = await page(); await p.start(); await p.type(held('hello'));
+    assert.equal((await (await page()).start()).text, 'hello');
+  }));
+  test(`a browser that ${name}: a message on its way in another tab is not sent from here, and its line says to look first, once`, () => withLocks(value, async () => {
+    fresh();
+    const a = await page(); await a.start(); const h = await a.type(held('hello'));
+    const b = await page(true); await b.start(); assert.equal(b.holds.id, h.id);
+    const one = await a.send(h), two = await b.send(b.holds, false);
+    let ran = 0;
+    const go = async () => { ran++; return null; };
+    assert.equal(await b.turn(two, go, LOOK), LOOK);
+    assert.deepEqual([ran, two.look, two.key], [0, true, one.key]);
+    await b.back(two, b.holds, LOOK);
+    const again = await b.send(b.holds, false);
+    assert.equal(await b.turn(again, go, LOOK), null);
+    assert.equal(ran, 1, 'its person was told, and pressed Enter again');
+  }));
+  test(`a browser that ${name}: a message on its way in another tab is not in the box of the next one`, () => withLocks(value, async () => {
+    fresh();
+    const a = await page(); await a.start(); await a.send(await a.type(held('hello')));
+    const b = await page(true);
+    assert.equal((await b.start()).text, '');
+  }));
+}
+test('a lock lost while a message is on its way: the message is not sent again, and what came of it is answered', () => withLocks({ request: (_, f) => { f(); return Promise.reject(no()); }, query: async () => ({ held: [] }) }, async () => {
+  fresh();
+  const p = await page(), m = await p.send(held('hello'), false);
+  let ran = 0;
+  assert.equal(await p.turn(m, async () => { ran++; await tick(); return 'why not'; }, LOOK), 'why not');
+  assert.equal(ran, 1);
+}));
 test('the viewer closed over one: untouched it is the same message; emptied, there is none; and a kept picture of the same name is left alone', async () => {
   fresh();
   const a = await page(); await a.start();
