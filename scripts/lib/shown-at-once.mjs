@@ -46,7 +46,9 @@ export async function shownAtOnce({ check, precondition, ev, open, base, page, k
     letGo(true);
     await until(async () => !(await look()), 5000, 'the sign to go').catch(() => {}); await wait(200);
     const { s: slow, said } = await seen(), lit = slow.filter((f) => f.sign), feet = slow.filter((f) => f.t <= lit.at(-1)?.t).map((f) => f.foot); // till the answer: a turn moves it
-    check('words: in the conversation in the first two frames after Enter, and there alone on every frame, while Barkpark does not answer', slow.length > 60 && slow[1]?.there === 1 && !wrong(slow).length, { first: slow.slice(0, 3), wrong: wrong(slow) });
+    // It was watched for as long as the answer was held. How many frames that is, is the machine's: a busy one drew 60 or fewer in the 3 s.
+    const watched = slow.length > 20 && slow.at(-1).t > 2700;
+    check('words: in the conversation in the first two frames after Enter, and there alone on every frame, while Barkpark does not answer', watched && slow[1]?.there === 1 && !wrong(slow).length, { frames: slow.length, to: slow.at(-1)?.t, first: slow.slice(0, 3), wrong: wrong(slow) });
     check('no sign for 2 s, then a bar of 20 by 4 just under the bubble, 8 from its right edge; the message does not move for it; gone with the answer', lit.length > 0 && lit[0].t >= 1950 && lit[0].t < 2500 && !slow.at(-1).sign && sign?.w === 20 && sign.h === 4 && sign.right === 8 && sign.under >= 0 && sign.under <= 2 && sign.buttons === 0 && Math.max(...feet) - Math.min(...feet) <= 1, { from: lit[0]?.t, sign, feet: [Math.min(...feet), Math.max(...feet)] });
     check('its piece crosses it, and stands still with reduced motion; "Sending…" is said once', sign?.moves === 'way-over' && still?.moves === 'none' && said === 1, { moves: sign?.moves, still: still?.moves, said });
 
