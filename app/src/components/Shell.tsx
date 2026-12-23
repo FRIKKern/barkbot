@@ -128,10 +128,13 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
   // Grok 1.3.0 (decision 0011): below 792 the panel is not drawn (oracle-main-720, -790: no panel;
   // measured open at 800..792, gone at 791), and it comes back at 792. A press on View
   // conversation details there still opens it, until the window is widened or narrowed again.
-  const narrow = useNarrow()
   const [narrowOpen, setNarrowOpen] = useState(false)
-  useEffect(() => setNarrowOpen(false), [narrow])
+  const narrow = useNarrow(useCallback(() => setNarrowOpen(false), []))
   const panelOpen = narrow ? narrowOpen : wanted
+  // A press, a key and Rename go by the window as it is at that moment, not by `narrow`: the first drawing takes every
+  // window for a wide one, and so does each new page of a pick. A press before that was put right turned the wide
+  // window's choice over instead, and nothing opened.
+  const openNow = () => (isNarrow() ? narrowOpen : wanted)
   // `sizing`: no width transition while the edge is dragged or the kept width is first put in, so
   // the panel follows the pointer; the open and close transition runs from whatever width it has.
   const [width, setWidthState] = useState(() => (keepWidth && keptWidth) || PANEL_WIDTH.start)
@@ -154,7 +157,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
     // Not cancelled on cleanup: StrictMode's second run returns early, and must not leave it on.
     requestAnimationFrame(() => requestAnimationFrame(() => setSizing(false)))
   }, [keepWidth])
-  const setPanelOpen = (open: (o: boolean) => boolean) => (narrow ? setNarrowOpen : setWanted)(open)
+  const setPanelOpen = (open: (o: boolean) => boolean) => (isNarrow() ? setNarrowOpen : setWanted)(open)
   // A close while the focus is in the panel (a tab, the Bot name field, Close) puts the focus on the
   // pill, where the panel opens again; the panel turns inert and would drop it on the body.
   const pillRef = useRef<HTMLButtonElement>(null)
@@ -182,10 +185,10 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
   }, [railOpen])
   const closePanel = useCallback(() => {
     const inPanel = !!document.activeElement?.closest('aside.details')
-    if (narrow) setNarrowOpen(false)
+    if (isNarrow()) setNarrowOpen(false)
     else setWanted(false)
     if (inPanel) pillRef.current?.focus()
-  }, [narrow])
+  }, [])
   // The bot's own page (BotPage.tsx), opened by the panel's gear, stands over the conversation and the panel;
   // both stay drawn and are inert meanwhile. X or Escape closes it and the focus goes back to the gear, or to
   // the pill if the panel went (a window made narrow). A pick in the rail closes it for the bot picked.
@@ -220,7 +223,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
   // wherever the focus is: so it opens again without Tabbing back to the pill. A close from inside
   // the panel puts the focus on the pill (closePanel); an open leaves the focus where it was.
   const togglePanel = useRef(() => {})
-  togglePanel.current = () => (panelOpen ? closePanel() : setPanelOpen(() => true))
+  togglePanel.current = () => (openNow() ? closePanel() : setPanelOpen(() => true))
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== '\\' || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.defaultPrevented || e.isComposing) return
@@ -402,14 +405,14 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
     else pick(id)
   }
   useEffect(() => {
-    const next = takeRename(active, between, panelOpen)
+    const next = takeRename(active, between, openNow())
     if (next === 'open') setPanelOpen(() => true)
     if (next !== 'focus') return
     const field = document.querySelector<HTMLInputElement>('aside.details .who-name')
     if (!canTakeFocus(field)) return
     field?.focus()
     field?.select()
-  }, [active, between, panelOpen, renameAsked])
+  }, [active, between, narrow, panelOpen, renameAsked])
   // The Bots button (a phone's only way to the rail): in the conversation's header, and on the bot's page over it.
   const botsButton = (ref: RefObject<HTMLButtonElement | null>) => (
     <button ref={ref} className="rail-toggle" aria-label={allUnread.length ? 'Bots, Unread activity' : 'Bots'} aria-expanded={railOpen} onClick={() => setRailOpen((o) => !o)}>
@@ -518,17 +521,22 @@ export function useUnread(working: string[]) {
 const NARROW = '(max-width: 791.98px)'
 // The width below which the rail is a drawer (styles/phone.css).
 const PHONE = '(max-width: 599.98px)'
-function useNarrow() {
+const isNarrow = () => typeof matchMedia === 'function' && matchMedia(NARROW).matches
+/** `crossed`: the window was made narrower or wider past the line, on this page. */
+function useNarrow(crossed: () => void) {
   // The first render is the server's, which has no window: the panel's look below 792 is the CSS
   // rule's (styles/details.css), and this only brings the open state (aria-expanded, inert) in line.
   const [narrow, setNarrow] = useState(false)
   useEffect(() => {
     if (typeof matchMedia !== 'function') return
     const m = matchMedia(NARROW)
-    const on = () => setNarrow(m.matches)
-    on()
+    setNarrow(m.matches)
+    const on = () => {
+      setNarrow(m.matches)
+      crossed()
+    }
     m.addEventListener('change', on)
     return () => m.removeEventListener('change', on)
-  }, [])
+  }, [crossed])
   return narrow
 }
