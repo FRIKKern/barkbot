@@ -205,7 +205,7 @@ function ListView({list}: {list: List}) {
 // A quote's lines are read the same way, so a list, code block, heading or quote inside it shows formatted.
 // A gate scene holds only paragraphs, so its heights still fall one to a paragraph.
 // Each paragraph, heading and list item takes its direction from its own words (dir=auto), so an Arabic one reads right to left.
-function Rich({text, heights}: {text: string; heights?: number[]}) {
+export function Rich({text, heights}: {text: string; heights?: number[]}) {
   return (
     <>
       {blocks(text).map((b, i) =>

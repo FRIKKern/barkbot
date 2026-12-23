@@ -1,97 +1,100 @@
-/* The picture viewer (components/Viewer.tsx), measured on fixtures/states/oracle-picture-viewer.json
-   and -rest.json (1040 x 760). It covers all right of the rail (dialog 297: 88, 0, 952 x 760, rgb 18),
-   the media group over it at 95% black (315). The top bar is 60: the name pill centred, 10 down, 40 tall,
-   0.5 ring at 6% (300, 301: 14/500); the three rounds 36, 8 apart, 12 from the top and the right
-   (305, 308, 311: rgb 31, 1 ring at 6%, ink at 90%). A long name ends in an ellipsis: the centred
-   pill stops 12 short of the rounds on each side, so it never reaches them. Ours has a fourth round,
-   Copy image, left of the oracle's three (180 with its gap and the 12 from the right), so 192 a side. */
-.viewer { --ground: rgb(0 0 0); position: fixed; z-index: 40; top: 0; bottom: 0; left: var(--rail); right: 0; background: var(--bg); color: var(--ink); }
-.viewer-top { position: absolute; z-index: 1; inset: 0 0 auto; height: 60px; }
-.viewer-pill { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); height: 40px; padding: 0 13.5px; display: flex; align-items: center; border-radius: 9999px; background: var(--bg-raised); border: 0.5px solid var(--wash-06); white-space: nowrap; max-width: calc(100% - 384px); }
-.viewer-pill > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: 0.14px; }
-/* A phone (under 600; phone.css): the centred pill's room, 384 short of the width, went below nothing
-   by about 440, so the name was hidden and an empty pill sat into Copy image. There the pill starts
-   12 from the left and stops 12 short of the four rounds (168 and 12 from the right), the name cut
-   with an ellipsis. 600 and up keep the captured centred pill. */
-@media (max-width: 599.98px) {
-  .viewer-pill { left: 12px; transform: none; max-width: calc(100% - 204px); }
-}
-.viewer-actions { position: absolute; top: 12px; right: 12px; display: flex; gap: 8px; }
+/* The picture viewer (components/Viewer.tsx) as Grok Bot 1.11.1 draws it, read from two pictures of the real app on 23
+   December 2026 (1042 x 760, 1x, dark: a 256 square picture, fitted and pressed). It covers all right of the rail, on the
+   page's own ground. From the top: a bar of 60 over a line; the picture's stage from 60 to 585; a strip from 598; and from
+   660, 8 over the window's foot, the panel with the message box. In light, where nothing is recorded, the same places in
+   the theme's own tokens. --box: that panel's height, 39 less with no line of the bot's words. */
+.viewer { --ground: var(--bg); --box: 92px; --under: calc(var(--box) + 22px); position: fixed; z-index: 40; top: 0; bottom: 0; left: var(--rail); right: 0; background: var(--bg); color: var(--ink); }
+.viewer[data-bare] { --box: 53px; }
+/* The line lies over a picture grown past the stage's top. */
+.viewer-top { position: absolute; z-index: 2; inset: 0 0 auto; height: 61px; border-bottom: 1px solid var(--wash-10); padding: 0 12px 0 20px; display: flex; align-items: center; gap: 8px; }
+/* The mark of a picture's kind: 10 x 8 in a 24 square with a line of 1. */
+.viewer-kind { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border: 1px solid var(--wash-06); border-radius: 6px; color: var(--ink-54); }
+.viewer-kind .icon { width: 12px; height: 12px; }
+#viewer-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: 0.14px; }
+/* Three bare icons, their middles 36 apart, the last 30 from the edge. */
+.viewer-actions { flex: none; margin-left: auto; display: flex; }
+.viewer-button { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 9999px; color: var(--ink-64); }
+.viewer-button:not(:disabled, [aria-disabled='true']):hover { background: var(--wash-06); color: var(--ink); }
+.viewer-button[aria-pressed='true'] { background: var(--wash-08); color: var(--ink); }
+/* The text reader's own round buttons (components/TextFile.tsx). */
 .viewer-round { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 9999px; background: var(--bg-raised); border: 1px solid var(--wash-06); color: var(--ink-90); }
-/* Under the bar, down the middle: the picture's stage from 72 (316: 500 tall at 760), 16, the name
-   and place (321: 12/16, 8 above and below, ink at 54%), 16, the strip (322), and the composer's
-   room: 15, its 53, 8 (336). */
-.viewer-media { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; padding: 72px 0 76px; background: rgb(0 0 0 / 0.95); }
-.viewer-stage { flex: 1; min-height: 0; width: 100%; display: grid; place-items: center; }
+.viewer-media { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; padding: 60px 0 var(--under); }
+/* The stage lies over the name at its foot, so a picture grown over it covers it, as in the real app. */
+.viewer-stage { position: relative; z-index: 1; flex: 1; min-height: 0; width: 100%; display: grid; place-items: center; }
 .viewer-stage img { display: block; max-width: 100%; max-height: 100%; border-radius: 8px; }
 /* With no picture in it (one that could not be loaded) the stage's one cell is the stage itself. */
 .viewer-stage:not(.zoomed):not(.scaled):not(:has(> img)) { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
-/* A picture stands 19 under the stage's middle, as the capture has it (316, 317: a 256 one from 213 in a stage from 72 to
-   572): a row of 38 is kept free over it. The picture's own row comes first, so one that needs the room takes it, and a tall
-   one fills the stage. Stepped up (+, a pinch) it stands the same way, so it does not jump as it
-   grows; pressed to its own size it goes to the stage's middle, as before. The caps are the stage's own size
-   (cqw, cqh): 100% of a row that follows the picture would cap nothing. */
+/* A fitted picture stands in the stage's middle (194 to 450 of 60 to 585). One that needs the room keeps clear of its name:
+   43 stay free at the foot (the name's 32 and 11 under it) and 12 over the picture, together Viewer.tsx's NAME_ROOM. The
+   caps are the stage's own size (cqw, cqh): 100% of a row that follows the picture would cap nothing. */
 .viewer-stage { container-type: size; }
-.viewer-stage:not(.zoomed):has(> img) { grid-template: minmax(0, 38px) minmax(auto, 1fr) / minmax(auto, 1fr); }
-.viewer-stage:not(.zoomed) > img { grid-area: 2 / 1; }
-.viewer-stage:not(.zoomed):not(.scaled) > img { max-width: 100cqw; max-height: 100cqh; }
+.viewer-stage:not(.zoomed):not(.scaled):has(> img) { grid-template: minmax(0, 1fr) auto minmax(43px, 1fr) / minmax(auto, 1fr); }
+.viewer-stage:not(.zoomed):not(.scaled) > img { grid-area: 2 / 1; max-width: 100cqw; max-height: max(1px, calc(100cqh - 55px)); }
 /* A picture that could not be loaded: one plain muted line in the stage's middle, no broken-image mark,
-   and under it Try again when the failure may pass (Viewer.tsx, pictureFailure.ts). It sits on
-   .viewer-media's near-black (rgb(0 0 0 / 0.95)) in both themes, so its ink is light in both: the
-   theme's --ink-54/--ink-66 turn dark on Light and read 1.0:1 there, and Try again's label went with its
-   hover fill. The --media-* tokens are the dark theme's own for both: the line 8.0:1 on Light's ground,
-   8.2:1 on Dark's (WCAG 1.4.3), the focus ring the same (1.4.11, 3:1), Try again's label 4.5:1 or more
-   at rest and hovered. Dark looks as it did. */
-.viewer-media { --media-ink: rgb(245 245 245); --media-ink-54: rgb(245 245 245 / 0.54); --media-ink-66: rgb(245 245 245 / 0.66); --media-ink-90: rgb(245 245 245 / 0.9); --media-raised: rgb(31 31 31); --media-wash-08: rgb(245 245 245 / 0.08); --media-wash-10: rgb(245 245 245 / 0.1); }
-.viewer-broken { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 0 16px; text-align: center; font-size: 14px; line-height: 20px; color: var(--media-ink-66); }
+   and under it Try again when the failure may pass (Viewer.tsx, pictureFailure.ts). On the page's ground, in the theme's
+   own ink (scripts/picture-failure.test.mjs holds how it reads in both). */
+.viewer-broken { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 0 16px; text-align: center; font-size: 14px; line-height: 20px; color: var(--ink-66); }
 .viewer-broken p { margin: 0; }
 .viewer-broken-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.viewer-retry { height: 36px; padding: 0 14px; border-radius: 9999px; background: var(--media-raised); border: 1px solid var(--media-wash-10); color: var(--media-ink-90); font-size: 13px; font-weight: 500; }
-.viewer-retry:hover:not([aria-disabled='true']) { background: var(--media-wash-08); }
-.viewer-retry:focus-visible { outline: 2px solid var(--media-ink-66); outline-offset: 2px; }
+.viewer-retry { height: 36px; padding: 0 14px; border-radius: 9999px; background: var(--bg-raised); border: 1px solid var(--wash-10); color: var(--ink-90); font-size: 13px; font-weight: 500; }
+.viewer-retry:hover:not([aria-disabled='true']) { background: var(--wash-08); }
+.viewer-retry:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }
 .viewer-retry[aria-disabled='true'] { cursor: default; }
 /* Download for it is disabled: dimmed, no pointer. */
-.viewer-round:disabled { opacity: 0.4; cursor: default; }
+.viewer-button:disabled { opacity: 0.4; cursor: default; }
 /* A picture's see-through parts show on a soft grey checkerboard (8 squares), clipped to its own box
    and radius, so dark lines on clear stay visible; an opaque picture covers it whole. */
 .viewer-stage img, .viewer-thumb img { background: repeating-conic-gradient(rgb(204 204 204) 0 25%, rgb(240 240 240) 0 50%) 0 0 / 16px 16px; }
-/* A picture larger than the stage zooms on a press (A2): at its own pixel size, the stage scrolling
-   round it; the fitted look above is unchanged. The zoomed stage stays a grid: its one track grows
-   with the picture, so one shorter (or narrower) than the stage keeps to its middle that way, and
-   one taller (or wider) starts at the stage's top (or left), all of it in reach. */
+/* A press on a picture draws it 2.5 times as large, one larger than the stage at its own pixel size (Viewer.tsx), the stage
+   scrolling round it; another press fits it back. The stage stays a grid: its one track grows with the picture, so one
+   shorter (or narrower) than the stage keeps to its middle that way, and one taller (or wider) starts at the stage's top (or
+   left), all of it in reach. */
 .viewer-stage img[role=button] { cursor: zoom-in; }
 .viewer-stage.zoomed { overflow: auto; }
 .viewer-stage.zoomed img { max-width: none; max-height: none; margin: auto; cursor: zoom-out; }
 /* Any picture zoomed in steps (+, -, a pinch): drawn at its scale of the fitted size, the stage
    scrolling round it as above, and a drag pans it. A short pill under the bar says the scale. */
 .viewer-stage.scaled { overflow: auto; cursor: grab; }
-.viewer-stage.scaled img { max-width: none; max-height: none; margin: auto; }
+.viewer-stage.scaled img { max-width: none; max-height: none; margin: auto; cursor: zoom-out; }
 .viewer-stage.zoomed { cursor: grab; }
-.viewer-zoom { position: absolute; top: 84px; left: 50%; transform: translateX(-50%); padding: 4px 10px; border-radius: 9999px; background: var(--bg-raised); border: 0.5px solid var(--wash-06); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; pointer-events: none; }
-/* The caption sits on the same near-black: --media-ink-54, 5.6:1 in both themes (the theme's --ink-54
-   read 1.0:1 on Light's, WCAG 1.4.3). Dark looks as it did. */
-.viewer-caption { margin-top: 16px; padding: 8px 0; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--media-ink-54); white-space: nowrap; max-width: calc(100% - 32px); overflow: hidden; text-overflow: ellipsis; }
-/* The strip: 48 squares 8 apart, radius 8 (326-335). The others at half opacity with a 0.5 ring at
-   10%; the one shown with a 2 ink ring and the picture 2 inside it, radius 4. The ring is --media-ink
-   on the media's near-black, 17.9:1 on Light and 19.2:1 on Dark (the theme's --ink read 1.0:1 on
-   Light's, WCAG 1.4.11). Dark looks as it did. */
-.viewer-strip { margin-top: 16px; display: flex; gap: 8px; }
+.viewer-zoom { position: absolute; z-index: 1; top: 84px; left: 50%; transform: translateX(-50%); padding: 4px 10px; border-radius: 9999px; background: var(--bg-raised); border: 0.5px solid var(--wash-06); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; pointer-events: none; }
+/* The picture's name and place, over the stage's foot: 11 up from it, 12/16 with 8 above and below. */
+.viewer-caption { position: absolute; left: 50%; bottom: calc(var(--under) + 72px); transform: translateX(-50%); padding: 8px 0; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-54); white-space: nowrap; max-width: calc(100% - 32px); overflow: hidden; text-overflow: ellipsis; }
+/* The strip: 48 squares 8 apart, radius 8, 13 under the stage and 14 over the panel. The others at half opacity with a 0.5
+   line at 10%; the one shown whole, with a line of 1 in ink and the picture right up to it. */
+.viewer-strip { flex: none; margin-top: 13px; display: flex; gap: 8px; }
 .viewer-thumb { width: 48px; height: 48px; flex: none; border-radius: 8px; border: 0.5px solid var(--wash-10); opacity: 0.5; color: rgb(255, 255, 255); }
 .viewer-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 7.5px; }
-.viewer-thumb.on { border: 2px solid var(--media-ink); padding: 2px; opacity: 1; }
-.viewer-thumb.on img { border-radius: 4px; }
-/* A composer about the picture: 568 wide centred, 8 from the bottom (336); its group 4 in with a clear
-   0.5 ring, radius 24 (337); the box inside is the main composer's (composer.css). */
-.viewer-composer { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); width: 568px; max-width: 100%; padding: 0 4px; }
-.viewer-compose { border: 0.5px solid transparent; border-radius: 24px; padding: 4px; }
+.viewer-thumb.on { border: 1px solid var(--ink); opacity: 1; }
+.viewer-thumb.on img { border-radius: 7px; }
+/* The panel: 560 wide in the middle, 8 from the window's foot, a line of 0.5 at 6% on the menus' ground, radius 26. In it
+   the bot's face and its last message's words on one line, and the main composer's box
+   (composer.css), 4 in. The line, open: the whole message over it. */
+.viewer-composer { position: absolute; z-index: 2; bottom: 8px; left: 50%; transform: translateX(-50%); width: 568px; max-width: 100%; padding: 0 4px; }
+.viewer-compose { --ground: var(--bg-raised); background: var(--bg-raised); border: 0.5px solid var(--wash-06); border-radius: 26px; padding: 0 4px 4px; }
+.viewer[data-bare] .viewer-compose { padding-top: 4px; }
+.viewer-words { height: 42px; padding: 0 4.5px 0 11.5px; display: flex; align-items: center; } /* under an edge of a whole pixel, and of half a one below: 92 in all */
+@media (min-resolution: 2dppx) { .viewer-words { height: 43px; } }
+.viewer-words > .face-picture { flex: none; }
+.viewer-line { flex: 1; min-width: 0; margin: 0 8px 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; letter-spacing: 0.13px; color: var(--ink-66); }
+.viewer-more { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 9999px; color: var(--ink-54); }
+.viewer-more:hover { background: var(--wash-06); color: var(--ink); }
+.viewer-more[aria-expanded='true'] .icon { transform: rotate(180deg); }
+.viewer-all { max-height: min(320px, calc(100dvh - 200px)); overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 14px 16px 6px; border-radius: 26px 26px 0 0; font-size: var(--text); letter-spacing: 0.15px; overflow-wrap: anywhere; }
+/* A low window keeps the room for the picture. */
+@media (max-height: 499.98px) {
+  .viewer { --box: 53px; }
+  .viewer-words, .viewer-all { display: none; }
+  .viewer-compose { padding-top: 4px; }
+}
 .viewer-compose .composer-wrap { padding: 0; }
 /* The conversation's own composer is not shown while the viewer is open (none in either capture);
    it keeps its room, so the conversation behind does not move. */
 .app[data-viewing] .convo > .composer-wrap { visibility: hidden; }
 /* Mark up (MarkUp.tsx): a canvas laid over the fitted picture, and a bar under the top row with the
    three pens, Undo and Done, where the zoom pill shows (zoom is off while marking). */
-.markup-canvas { position: absolute; border-radius: 8px; cursor: crosshair; touch-action: none; }
-.markup-tools { --ground: var(--bg-raised); position: absolute; top: 84px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 9999px; background: var(--bg-raised); border: 0.5px solid var(--wash-06); }
+.markup-canvas { position: absolute; z-index: 1; border-radius: 8px; cursor: crosshair; touch-action: none; }
+.markup-tools { --ground: var(--bg-raised); position: absolute; z-index: 1; top: 84px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 9999px; background: var(--bg-raised); border: 0.5px solid var(--wash-06); }
 .markup-pen { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 9999px; }
 .markup-pen > span { width: 16px; height: 16px; border-radius: 9999px; }
 /* A border, not a shadow: the keyboard's ring takes the shadow (base.css). */
@@ -99,12 +102,12 @@
 .markup-word { height: 28px; padding: 0 12px; border-radius: 9999px; font-size: 13px; color: var(--ink-90); }
 .markup-word:disabled { opacity: 0.4; cursor: default; }
 /* Under the bar: why Done kept the drawing (a message already holding four). */
-.markup-said { position: absolute; top: 128px; left: 50%; transform: translateX(-50%); margin: 0; font-size: 13px; color: var(--ink-90); white-space: nowrap; pointer-events: none; }
+.markup-said { position: absolute; z-index: 1; top: 128px; left: 50%; transform: translateX(-50%); margin: 0; font-size: 13px; color: var(--ink-90); white-space: nowrap; pointer-events: none; }
 /* Forced colours drop opacity and fills: the shown thumb differed only by those and its ring, so the
-   strip read as alike squares and the rounds as bare icons. The shown thumb gets a 2 Highlight outline,
-   the others a 1 text-colour edge, and the three rounds keep a 1 text-colour border. */
+   strip read as alike squares. The shown thumb gets a 2 Highlight outline,
+   the others a 1 text-colour edge, and the buttons a 1 text-colour border. */
 @media (forced-colors: active) {
-  .viewer-round, .viewer-retry { border: 1px solid CanvasText; }
+  .viewer-round, .viewer-button, .viewer-more, .viewer-retry { border: 1px solid CanvasText; }
   .viewer-thumb { border: 1px solid CanvasText; }
   .viewer-thumb.on { outline: 2px solid Highlight; outline-offset: 1px; }
 }

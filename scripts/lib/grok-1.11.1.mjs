@@ -78,6 +78,12 @@ const boxIn = ([x, w], edge) => ({
   'control:Start voice chat': [x + w - edge - 28, 707.5, 28, 28],
 });
 
+// The picture viewer, read from two pictures in a window of 1042: a 256 picture from 437,194, its name's middle at 558, the strip from
+// 598, the panel from 285,660 to 845,752. Its middle is that of the room right of the rail, so in 1040 all of it but the bar is 1 further left.
+const VIEWERS = ['picture-viewer', 'picture-viewer-rest'];
+const thumb = (n) => 428 + 56 * (n - 1);
+const BARE = { states: VIEWERS, look: { 'background-color': 'rgba(0, 0, 0, 0)', color: 'rgba(245, 245, 245, 0.64)' } };
+
 export const DIFFERENCES = [
   {
     id: 'new-bot', item: 'N5', built: true, picture: 'film-newbot', date: DATE,
@@ -211,6 +217,33 @@ export const DIFFERENCES = [
     probes: [{ name: 'Main bot dot', kind: 'fill', side: 'left', area: [44, 75, 24, 24], was: { box: [49.8, 81, 12, 12], fill: [246, 148, 18] }, now: null, states: RAIL }],
   },
   {
+    id: 'viewer', item: 'A2', built: true, picture: 'viewer-fitted, viewer-one-press', date: '2026-12-23',
+    says: 'near-black, the name in a pill in the middle, three round buttons 44 apart, the message box alone at the foot',
+    shows: 'the page\'s own ground with a line under the top, the name at the left after a small mark, three bare buttons 36 apart; the picture 19 higher, its name 46 and the strip 38; a panel round the message box with the bot\'s face, its last words and an arrow',
+    edits: [
+      ['span:green.png', [529.8, 20, 68.4, 20], [140, 20, 68.4, 20], { states: ['picture-viewer'] }],
+      ['span:blue.png', [534.9, 20, 58.2, 20], [140, 20, 58.2, 20], { states: ['picture-viewer-rest'] }],
+      ['control:Mark up image', [904, 12, 36, 36], [920, 12, 36, 36], BARE],
+      ['control:Download media', [948, 12, 36, 36], [956, 12, 36, 36], BARE],
+      ['control:Back to chat', [992, 12, 36, 36], [992, 12, 36, 36], BARE],
+      ['span:green.png · 2 / 5', [516.3, 588, 95.4, 32], [516.3, 542, 95.4, 32], { states: ['picture-viewer'] }],
+      ['span:blue.png · 3 / 5', [520.6, 588, 86.8, 32], [520.6, 542, 86.8, 32], { states: ['picture-viewer-rest'] }],
+      ...[1, 2, 3, 4, 5].flatMap((n) => [
+        [`control:View media ${n} of 5`, [thumb(n), 636, 48, 48], [thumb(n), 598, 48, 48], { states: VIEWERS }],
+        // The shown one: the picture right up to a line of 1, where 1.3.0 had a line of 2 and 2 of air.
+        ...VIEWERS.map((s, i) => [`box:control:View media ${n} of 5 › img#1`, ...(n === i + 2 ? [[thumb(n) + 4, 640, 40, 40], [thumb(n) + 1, 599, 46, 46]] : [[thumb(n) + 0.5, 636.5, 47, 47], [thumb(n) + 0.5, 598.5, 47, 47]]), { states: [s] }]),
+      ]),
+    ],
+    // It takes a press now, so it is a control, whose name could not be read: looked for by its place.
+    gone: [['box:page › img#1', [436, 213, 256, 256], VIEWERS, 'the picture is a control, 19 higher: the probe looks for it there']],
+    probes: [{ name: 'Picture', kind: 'control', side: 'left', area: [500, 290, 130, 60], was: null, now: { box: [436, 194, 256, 256] }, states: VIEWERS }],
+    added: [
+      ['the mark before a picture\'s name', [108, 18, 24, 24], VIEWERS],
+      ['the panel round the message box', [284, 660, 560, 92], VIEWERS],
+      ['the bot\'s face by its last words', [300, 671, 22, 22], VIEWERS],
+    ],
+  },
+  {
     id: 'column', item: 'F10', built: true, picture: 'closed-1440, open-1440, closed-1042', date: '2026-12-23',
     says: 'the conversation and the message box are up to 960 wide', shows: 'up to 768, in the middle of the room between the rail and the panel; where that room is less, all of it but 16 a side, as before',
     column: { widest: 768, at: COLUMN },
@@ -227,6 +260,10 @@ export const DROPPED = [];
 const HOVER = 'a hover or focus look 1.3.0 has no captured state for: the interaction rules judge it';
 const SMALL = 'smaller than the 20 x 20 Gate A scores';
 export const SEEN = [
+  ['the picture viewer\'s ground, the line under its top, the bot\'s last words and the arrow by them', 'viewer-fitted', '1.3.0\'s capture does not say what lies behind the viewer, and words are the conversation\'s: scripts/lib/viewer-1111.mjs holds them'],
+  ['one press on a picture in the viewer draws it 2.5 times as large, its top cut under the line', 'viewer-one-press', 'no 1.3.0 state to start from: scripts/lib/viewer-1111.mjs judges it'],
+  ['what the arrow by the bot\'s last words does, and how the picture moves as it grows', 'viewer-fitted, viewer-one-press', 'not recorded: ours opens the whole message, and draws the picture large at once'],
+  ['a sent picture\'s own menu has one row, Download', 'menu-tile', 'no 1.3.0 state to start from: scripts/lib/message-actions.mjs judges ours, which has Copy too'],
   ['actions beside a message (react, reply, more) on hover', 'h-botmsg, h-ownmsg', HOVER],
   ['a picture tile brightens and has a toolbar of its own on hover', 'h-pic1', HOVER],
   ['a bot\'s face turns upright on hover, in the rail and in the panel', 'h-oracle, h-avatar', HOVER],

@@ -31,8 +31,7 @@ async function drive({ check, ev, open, base, click, until, windowFocus, page, p
     const all = await walk(most), reached = all.some((s) => s.cls.split(' ').includes(has));
     check(`${name}, its pictures in the ring's blue: every control Tab reaches draws one whole ring, clear of them`, reached && !wrong(all, BLUE).length, { stops: all.length, reached: reached || [...new Set(all.map((s) => s.cls))], wrong: wrong(all, BLUE) });
   }
-  // The picture itself is a control when it is larger than its stage (Viewer.tsx zoomable); the scene's is small, so it is
-  // made one here, as large as its stage lets it be.
+  // The picture itself is a control (Viewer.tsx zoom); the scene's is small, so it is made as large as its stage lets it be.
   const full = await ev(() => {
     const i = document.querySelector('.viewer-stage img'); if (!i) return false;
     i.setAttribute('role', 'button'); i.tabIndex = 0; i.style.width = '100%'; i.style.height = '100%'; return true;
@@ -40,8 +39,7 @@ async function drive({ check, ev, open, base, click, until, windowFocus, page, p
   const fitted = await (async () => { await ev(() => document.activeElement?.blur()); for (let i = 0; i < 30; i++) { await tab(); await settled(); const s = await stop(); if (s?.tag === 'IMG') return s; } return null; })();
   check('the picture viewer: a blue picture that fills the stage has its ring whole, clear of the picture', full && !!fitted && !wrong([fitted], BLUE).length, fitted);
   // A tall picture and a wide low one, fitted, then stepped up: the ring's layer is the stage, and Tab moves nothing. They
-  // are larger than the stage, so the app makes them controls itself. By srcset: Viewer.tsx measures the address it shows, and
-  // takes the role away from a picture under another src.
+  // are larger than the stage. By srcset: Viewer.tsx measures the address it shows.
   const stood = () => ev(() => {
     const st = document.querySelector('.viewer-stage'), i = st.querySelector('img').getBoundingClientRect(), s = st.getBoundingClientRect(), c = getComputedStyle(st, '::after'), r = (v) => Math.round(v * 10) / 10;
     return { picture: [i.x, i.y, i.width, i.height].map(r), stage: [s.width, s.height].map(r), layer: c.content === 'none' ? null : [r(parseFloat(c.width)), r(parseFloat(c.height))], scrolls: [st.scrollWidth, st.scrollHeight] };

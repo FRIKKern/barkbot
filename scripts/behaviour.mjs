@@ -333,6 +333,7 @@ import { hostsUnread } from './lib/hosts-unread.mjs';
 import { pictureViewer, pictureTwice, pictureLongName, pictureNoName, pictureZoom } from './lib/picture-viewer.mjs';
 import { viewerChecker } from './lib/viewer-checker.mjs';
 import { viewerBroken } from './lib/viewer-broken.mjs';
+import { viewer1111 } from './lib/viewer-1111.mjs';
 import { viewerCopy } from './lib/viewer-copy.mjs';
 import { viewerCopyRefused } from './lib/viewer-copy-refused.mjs';
 import { viewerBoxSettings } from './lib/viewer-box-settings.mjs';
@@ -1305,6 +1306,10 @@ if (want('panel-toggle-key')) await retry(() => panelToggleKey({ check, precondi
 // ── The rail and the panel at rest stand as in Grok 1.11.1 (lib/frame-1111.mjs) ──
 console.log('Behaviour · the rail and the right panel at rest stand as in Grok 1.11.1');
 if (want('frame-1111')) await retry(() => frame1111({ check, precondition, ev, open, base, until, page }));
+
+// ── The picture viewer stands and grows its picture as in Grok 1.11.1 (lib/viewer-1111.mjs) ──
+console.log('Behaviour · the picture viewer stands and grows its picture as in Grok 1.11.1');
+if (want('viewer-1111')) await retry(() => viewer1111({ check, precondition, ev, open, base, until, wait, key, click, windowFocus, page }));
 
 // ── Closing the panel from inside it puts the focus on the name pill (lib/panel-focus.mjs) ──
 console.log("Behaviour · closing the details panel from inside it focuses the bot's name pill");
@@ -2664,7 +2669,7 @@ else {
   const tile = await ev(() => { const r = document.querySelector('.turn-attached .picture-tiles .tile-open')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
   if (tile) await click(...tile);
   await until(async () => (await ev(() => !!document.querySelector('[role=dialog].viewer'))), 3000, 'the viewer').catch(() => {});
-  const viewed = await ev(() => ({ opened: window.__opened, img: document.querySelector('.viewer-stage img')?.getAttribute('src'), pill: document.querySelector('.viewer-pill')?.textContent }));
+  const viewed = await ev(() => ({ opened: window.__opened, img: document.querySelector('.viewer-stage img')?.getAttribute('src'), pill: document.querySelector('#viewer-name')?.textContent }));
   const url = `/api/chat/${shown.imgs[0]?.[0]?.split('/')[3]}/attachments/${pngId}`;
   check('a press on a picture just sent opens it in our viewer at our route, under the name it was sent with, and no new tab (a new tab before)', !!tile && viewed.opened.length === 0 && viewed.img === url && viewed.pill === `behaviour-picture-${CHROME_PORT}.png`, { tile, viewed, url });
   await key('Escape');
@@ -2827,9 +2832,9 @@ else {
   if (want('markup-no-zoom')) await retry(() => markupNoZoom({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('markup-full')) await retry(() => markupFull({ check, precondition, ev, open, base, until, stub, click, page }));
   if (want('viewer-broken')) await retry(() => viewerBroken({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
-  if (want('viewer-copy')) await retry(() => viewerCopy({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
+  if (want('viewer-copy')) await retry(() => viewerCopy({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('viewer-phone-name')) await retry(() => viewerPhoneName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
-  if (want('viewer-copy-refused')) await retry(() => viewerCopyRefused({ check, precondition, ev, open, base, until, wait, stub, click, session: SESSION }));
+  if (want('viewer-copy-refused')) await retry(() => viewerCopyRefused({ check, precondition, ev, open, base, until, wait, stub, click, session: SESSION, page }));
   if (want('viewer-box-settings')) await retry(() => viewerBoxSettings({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('picture-viewer')) await retry(() => pictureLongName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
   if (want('picture-viewer')) await retry(() => pictureNoName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));

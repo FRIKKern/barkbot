@@ -151,7 +151,6 @@
 .pic-actions { --ground: var(--bg-raised); --lit: var(--wash-06); position: absolute; z-index: 1; left: 6px; top: 13px; padding: 3px; border-radius: 9px; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--wash-06), 0 1px 3px rgb(0 0 0 / 0.32); } /* its shade read from 1.11.1: a fifth darker just under it, gone 5 lower */
 .picture-tiles .tile:hover .tile-open { filter: brightness(1.04); }
 /* Their menu (TileMenu.tsx Menu): the row a press opened it on is not lit until the pointer or a key is on it. */
-.msg-menu { box-shadow: inset 0 0 0 1px var(--wash-06), 0 8px 24px rgb(0 0 0 / 0.35); }
 .msg-menu .menu-icon .icon { width: 18px; height: 18px; stroke-width: 1.1; }
 .msg-menu .menu-item:focus:not(:focus-visible, :hover) { background: none; }
 /* A message row reached by Alt+Up or Alt+Down (Transcript.tsx stepRows): a ring just inside what it holds, the keyboard's

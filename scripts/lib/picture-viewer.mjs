@@ -22,7 +22,7 @@ export async function pictureViewer({ check, precondition, ev, open, base, until
   const t = await tiles();
   precondition('the stored row shows three tiles, the third standing for three more', t.length === 3 && t[2].label === 'Open the remaining 3 images full screen', { t });
 
-  // What is open: the dialog's pill, line, picture and strip, where focus is, and the main composer.
+  // What is open: the dialog's name (`pill`), line, picture and strip, where focus is, and the main composer.
   const seen = () => ev(() => {
     const d = document.querySelector('[role=dialog].viewer');
     const tile = [...document.querySelectorAll('.turn-attached .picture-tiles .tile-open')].indexOf(document.activeElement);
@@ -30,7 +30,7 @@ export async function pictureViewer({ check, precondition, ev, open, base, until
     if (!d) return { open: false, tile, main: main && getComputedStyle(main).visibility };
     return {
       open: true,
-      pill: d.querySelector('.viewer-pill')?.textContent,
+      pill: d.querySelector('#viewer-name')?.textContent,
       line: d.querySelector('.viewer-caption')?.textContent,
       group: d.querySelector('[role=group].viewer-media')?.getAttribute('aria-label'),
       img: d.querySelector('.viewer-stage img')?.getAttribute('src'),
@@ -48,7 +48,7 @@ export async function pictureViewer({ check, precondition, ev, open, base, until
   await until(async () => (await seen()).open, 3000, 'the viewer').catch(() => {});
   let v = await seen();
   const opened = await ev(() => window.__opened);
-  check('a press on the second tile opens our viewer at the second picture, never a new tab: its name in the pill, "two.png · 2 / 5", our route\'s picture, five in the strip with the second current, the composer about it focused, the main composer hidden (a new tab before)',
+  check('a press on the second tile opens our viewer at the second picture, never a new tab: its name in the bar, "two.png · 2 / 5", our route\'s picture, five in the strip with the second current, the composer about it focused, the main composer hidden (a new tab before)',
     v.open && opened.length === 0 && v.pill === 'two.png' && v.line === 'two.png · 2 / 5' && v.group === 'Media 2 of 5' && v.img === route(ids[1]) && v.strip.length === 5 && v.strip.every(([l, c], i) => l === `View media ${i + 1} of 5` && c === (i === 1 ? 'true' : null)) && v.about === 'Message about “two.png”' && v.focus === 'Prompt' && v.main === 'hidden', { v, opened });
   const wasOpen = v.open;
   await press('Download media');
@@ -137,7 +137,7 @@ export async function pictureViewer({ check, precondition, ev, open, base, until
   const steps = [];
   for (const k of ['ArrowRight', 'ArrowRight', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft']) { await key(k); steps.push(await seen()); }
   const shows = (s, n) => s.open && s.pill === NAMES[n - 1] && s.line === `${NAMES[n - 1]} · ${n} / 5` && s.img === route(ids[n - 1]) && s.strip[n - 1]?.[1] === 'true' && s.strip.filter(([, c]) => c === 'true').length === 1 && s.focus === 'Prompt';
-  check('Right twice from the second picture shows "four.png · 4 / 5" (pill, picture and strip follow, focus kept in the Prompt); Left from there reaches 1 / 5 and stays at 1 / 5 (no wrap)',
+  check('Right twice from the second picture shows "four.png · 4 / 5" (name, picture and strip follow, focus kept in the Prompt); Left from there reaches 1 / 5 and stays at 1 / 5 (no wrap)',
     [3, 4, 3, 2, 1, 1].every((n, j) => shows(steps[j], n)), { steps });
   await ev(() => document.querySelector('[role=dialog].viewer .prompt')?.focus());
   await page.send('Input.insertText', { text: 'words' });
@@ -216,9 +216,9 @@ export async function pictureTwice({ check, precondition, ev, open, base, until,
   stub.pictures.delete(`${session}/${id}`);
 }
 
-// A picture sent under a 200-character name: the viewer's pill ends in an ellipsis left of Mark up,
-// and the caption ends in one inside the viewer (both grew with the name before: the pill ran under
-// the three rounds, the caption past the viewer's edges).
+// A picture sent under a 200-character name: the viewer's name ends in an ellipsis left of Mark up,
+// and the caption ends in one inside the viewer (both grew with the name before: the name ran under
+// the three buttons, the caption past the viewer's edges).
 export async function pictureLongName({ check, precondition, ev, open, base, until, key, stub, click, session }) {
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
   const id = createHash('sha256').update('viewer long name').digest('hex');
@@ -239,19 +239,19 @@ export async function pictureLongName({ check, precondition, ev, open, base, unt
     const span = d.querySelector('#viewer-name');
     const cap = d.querySelector('.viewer-caption');
     return {
-      pill: box('.viewer-pill'), mark: box('[aria-label="Mark up image"]'), copy: box('[aria-label="Copy image"]'), viewer: { left: d.getBoundingClientRect().left, right: d.getBoundingClientRect().right }, caption: box('.viewer-caption'),
+      name: box('#viewer-name'), mark: box('[aria-label="Mark up image"]'), viewer: { left: d.getBoundingClientRect().left, right: d.getBoundingClientRect().right }, caption: box('.viewer-caption'),
       text: span?.textContent, cut: !!span && span.scrollWidth > span.clientWidth && getComputedStyle(span).textOverflow === 'ellipsis',
       capCut: !!cap && cap.scrollWidth > cap.clientWidth && getComputedStyle(cap).textOverflow === 'ellipsis',
     };
   });
-  check('a 200-character picture name: the viewer\'s pill keeps the whole name, ends in an ellipsis, and its right edge is left of Copy image and Mark up; the caption ends in one inside the viewer (both ran on before)',
-    !!v && !!v.pill && !!v.mark && !!v.copy && !!v.viewer && !!v.caption && v.text === name && v.cut && v.pill.right < v.mark.left && v.pill.right < v.copy?.left && v.capCut && v.caption.left >= v.viewer.left && v.caption.right <= v.viewer.right, { v });
+  check('a 200-character picture name: the viewer\'s bar keeps the whole name, ends it in an ellipsis, and its right edge is left of Mark up; the caption ends in one inside the viewer (both ran on before)',
+    !!v && !!v.name && !!v.mark && !!v.viewer && !!v.caption && v.text === name && v.cut && v.name.right <= v.mark.left && v.capCut && v.caption.left >= v.viewer.left && v.caption.right <= v.viewer.right, { v });
   await key('Escape');
   stub.rows = [];
   stub.pictures.delete(`${session}/${id}`);
 }
 
-// A picture stored with no name (A2): the pill says "image", and Download saves it as image.jpg by its
+// A picture stored with no name (A2): the bar says "image", and Download saves it as image.jpg by its
 // media type, not as "image" with no extension (it saved as "image" before).
 export async function pictureNoName({ check, precondition, ev, open, base, until, click, key, stub, session }) {
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
@@ -270,7 +270,7 @@ export async function pictureNoName({ check, precondition, ev, open, base, until
   const b = await ev(() => { const r = document.querySelector('[role=dialog].viewer [aria-label="Download media"]')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
   if (b) await click(...b);
   const saved = await ev(() => window.__saved);
-  check('a nameless stored jpeg: the pill says "image" and Download saves it by our route as image.jpg (it saved as "image", no extension, before)',
+  check('a nameless stored jpeg: the bar says "image" and Download saves it by our route as image.jpg (it saved as "image", no extension, before)',
     pill === 'image' && saved.length === 1 && saved[0][0] === `/api/chat/${session}/attachments/${id}` && saved[0][1] === 'image.jpg', { pill, saved });
   await key('Escape');
   stub.rows = [];
@@ -279,8 +279,8 @@ export async function pictureNoName({ check, precondition, ev, open, base, until
 
 // A press on a picture larger than the stage zooms it (A2): a 2000x1500 picture shows at its own
 // pixel size in a stage that scrolls, a second press fits it again, and moving to another picture
-// lets go of the zoom. Control: a 100x100 picture is no button and a press leaves it as it was.
-// (Pictures did not zoom before: the img stayed fitted and the stage did not scroll.)
+// lets go of the zoom. A 100x100 picture, which fits, is drawn 2.5 times as large by a press, as on 1.11.1
+// (viewer-1111.mjs has the rest of it), and fitted again by a second. (It was no button before 23 December 2026.)
 export async function pictureZoom({ check, precondition, ev, open, base, until, key, stub, click, session, page }) {
   const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
   const crc = (b) => { let c = 0xffffffff; for (const x of b) c = crcTable[(c ^ x) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
@@ -337,27 +337,36 @@ export async function pictureZoom({ check, precondition, ev, open, base, until, 
   if (small) await click(...small.mid);
   await new Promise((ok) => setTimeout(ok, 100));
   const smallAfter = await seen();
-  check('control: a 100x100 picture is no button and a press leaves it at 100 wide, the stage not scrolling',
-    small?.alt === 'small.png' && small.role === null && small.width === 100 && !small.scrolls && smallAfter?.width === 100 && !smallAfter.scrolls && smallAfter.role === null, { small, smallAfter });
+  if (smallAfter) await click(...smallAfter.mid);
+  await new Promise((ok) => setTimeout(ok, 100));
+  const smallBack = await seen();
+  check('a 100x100 picture opens at its own 100, "Zoom in"; a press draws it 250 wide, not at its own size as the large one, "Zoom out", the stage not scrolling, and a second press fits it back to 100',
+    small?.alt === 'small.png' && small.role === 'button' && small.label === 'Zoom in' && small.width === 100 && !small.scrolls && smallAfter?.width === 250 && !smallAfter.scrolls && smallAfter.label === 'Zoom out' && smallBack?.width === 100 && smallBack.label === 'Zoom in', { small, smallAfter, smallBack });
   const t1 = await thumb(1);
   if (t1) await click(...t1);
   await settle('large.png');
   const again = await seen();
   check('the large picture, zoomed when the strip moved away, shows fitted on coming back to it', left?.width === 2000 && again?.alt === 'large.png' && again.width < 2000 && !again.scrolls && again.label === 'Zoom in', { left, again });
-  // A resize asks again: at 1600 wide the 2000x1500 picture outgrows the stage (Zoom in); at 2400x2000
-  // the stage (2312 x about 1740) holds it, so it is no button; narrowed back, Zoom in returns.
-  // (It was measured once, on load: the button stayed at 2400.)
+  // A resize asks again: at 1600 wide the 2000x1500 picture outgrows the stage, and a press shows its own 2000; at
+  // 2400x2000 the stage holds it, so the press draws it larger than that; narrowed back it is fitted again.
+  // (It was measured once, on load.)
   const size = (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: false });
   const resized = (want) => until(async () => { const v = await seen(); return v && want(v); }, 3000, 'the resize').catch(() => {}).then(seen);
   try {
     await size(1600, 900);
-    const at1600 = await resized((v) => v.role === 'button');
+    const at1600 = await resized((v) => v.width < 2000);
+    if (at1600) await click(...at1600.mid);
+    const own = await resized((v) => v.label === 'Zoom out');
+    if (own) await click(...own.mid);
     await size(2400, 2000);
-    const wide = await resized((v) => v.role === null);
+    const wide = await resized((v) => v.width === 2000);
+    if (wide) await click(...wide.mid);
+    const more = await resized((v) => v.label === 'Zoom out');
+    if (more) await click(...more.mid);
     await size(1600, 900);
-    const narrow = await resized((v) => v.role === 'button');
-    check('a resize: the 2000x1500 picture is "Zoom in" at 1600 wide, no button at 2400x2000 where it fits, and "Zoom in" again back at 1600',
-      at1600?.alt === 'large.png' && at1600.label === 'Zoom in' && wide?.alt === 'large.png' && wide.role === null && wide.label === null && wide.width === 2000 && narrow?.label === 'Zoom in' && narrow.width < 2000, { at1600, wide, narrow });
+    const narrow = await resized((v) => v.width < 2000);
+    check('a resize: at 1600 wide the 2000x1500 picture is fitted and a press shows its own 2000; at 2400x2000, where it fits, a press draws it 5000 wide; and back at 1600 it is fitted again',
+      at1600?.alt === 'large.png' && at1600.label === 'Zoom in' && at1600.width < 2000 && own?.width === 2000 && wide?.width === 2000 && wide.label === 'Zoom in' && more?.width === 5000 && narrow?.label === 'Zoom in' && narrow.width < 2000, { at1600, own, wide, more, narrow });
   } finally {
     await page.send('Emulation.clearDeviceMetricsOverride');
   }

@@ -24,7 +24,7 @@ export type Bubble = {
   seq?: number
   /** Picture ids sent with the message (Barkpark's attachments); shown above its words. */
   images?: string[]
-  /** Each picture's name as it was sent, in the order of `images` (the viewer's pill and line). */
+  /** Each picture's name as it was sent, in the order of `images` (the viewer's bar and line). */
   imageNames?: string[]
   /** Each picture's media type, in the order of `images`, where known (a stored row): Download names a nameless one by it. */
   imageKinds?: string[]
