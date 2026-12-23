@@ -355,6 +355,26 @@ test('another device\'s answer, heard under a message just sent here: its row fi
   assert.deepEqual(all.map((b) => [b.text, b.seq]), [['theirs', 1], ['mine', 3], ['Here.', 2]]);
 });
 
+test('a message sent here while a card waited, and two from another device stored before it: it stands under both, as it is stored', () => {
+  const card = {key: 'decided-c', role: 'assistant', text: '', answered: {question: 'run', letter: '', label: '', decision: 'allow'}, at: AT, seq: 2, turn: 1};
+  let all = [user('p', 'one', {seq: 1, turn: 1}), user('mine', 'mine'), card, said('a', 'Done.', {turn: 1, whole: true})];
+  for (const r of [row(3, 'user', 'theirs'), row(4, 'user', 'theirs too'), row(5, 'user', 'mine'), row(6, 'assistant', 'Done.')]) all = withRow(all, r);
+  assert.deepEqual(all.map((b) => [b.key, b.seq]), [['p', 1], ['decided-c', 2], ['seq-3', 3], ['seq-4', 4], ['mine', 5], ['a', 6]]);
+  // And under the answer the other device's got.
+  all = [user('mine', 'mine'), {...card, seq: 2}, user('seq-3', 'theirs', {seq: 3}), said('seq-4', 'Theirs.', {seq: 4})];
+  assert.deepEqual(withRow(all, row(5, 'user', 'mine')).map((b) => b.key), ['decided-c', 'seq-3', 'seq-4', 'mine']);
+  // Only a person's message moves: a picture the bot sent stands where it was heard.
+  const picture = said('a', '', {images: ['p']});
+  assert.deepEqual(withRow([picture, user('seq-3', 'theirs', {seq: 3})], {...row(5, 'assistant', ''), images: ['p']}).map((b) => b.key), ['a', 'seq-3']);
+});
+
+test('… but with only the card under it, it stays where it was sent; and it never goes under its own answer', () => {
+  const card = {key: 'decided-c', role: 'assistant', text: '', answered: {question: 'run', letter: '', label: '', decision: 'allow'}, at: AT, seq: 2, turn: 1};
+  const keys = (live) => withRow(live, row(4, 'user', 'mine')).map((b) => b.key);
+  assert.deepEqual(keys([user('p', 'one', {seq: 1, turn: 1}), user('mine', 'mine'), card]), ['p', 'mine', 'decided-c']);
+  assert.deepEqual(keys([user('mine', 'mine', {turn: 1}), said('a', 'Here.', {turn: 1}), card, user('seq-3', 'theirs', {seq: 3})]), ['mine', 'a', 'decided-c', 'seq-3']);
+});
+
 test('a row never goes under a newer row', () => {
   const live = [user('p', 'one', {seq: 1}), said('a', 'Heard.'), said('seq-5', 'five', {seq: 5})];
   assert.deepEqual(texts(withRow(live, row(3, 'user', 'three'))), ['one', 'Heard.', 'three', 'five']);
@@ -377,8 +397,6 @@ const tally = {stories: 0, 'cards answered': 0, 'with no turn of its own': 0, 't
 // half an answer is stored and read by a page that has not been told that the bot works; the last row of an answer comes over a
 // second after the rest; or a message that crossed and got no turn of its own stands last, under the answer.
 const HEARD_WRONG = {held: [139, 478, 594, 646, 732], crosses: [139, 293, 315, 453, 594, 608, 614, 646, 689, 720, 732, 734]};
-// And one where messages crossed: a message stands above two from another device that were stored before it.
-const OTHER_ORDER = [42];
 
 async function story(t, seed, crosses) {
   const roll = dice(seed * 7919), any = (n) => Math.floor(roll() * n), one = (l) => l[any(l.length)];
@@ -530,13 +548,13 @@ async function story(t, seed, crosses) {
     assert.equal(v.working, null, `${when}: the line is gone`);
     assert.equal(v.ask, null, `${when}: no ask is left`);
     const asked = got.filter((x) => x.q).map((x) => x.q);
-    if (!(crosses && OTHER_ORDER.includes(seed))) assert.deepEqual(asked, rows.filter((r) => r.role === 'user' && asked.includes(r.source_markdown)).map((r) => r.source_markdown), `${when}: the questions in order`);
+    assert.deepEqual(asked, rows.filter((r) => r.role === 'user' && asked.includes(r.source_markdown)).map((r) => r.source_markdown), `${when}: the questions in order`);
     for (const [k, {x}] of want.entries()) {
       const q = got.find((g) => g.q === x.asked.words);
       assert.ok(!q || q.i < parts[k].i, `${when}: ${x.asked.words} stands above its answer`);
     }
     const cards = rows.filter((r) => r.role === 'approval').map((r) => r.metadata.input.command), shown = got.filter((x) => x.card).map((x) => x.card);
-    if (!(crosses && OTHER_ORDER.includes(seed))) assert.deepEqual(shown, cards.filter((c) => shown.includes(c)), `${when}: the cards in order, once`);
+    assert.deepEqual(shown, cards.filter((c) => shown.includes(c)), `${when}: the cards in order, once`);
   };
   try {
     if (!any(3)) ask(`q${++n}`, false), begin(queue.shift()), await pass(any(1500));

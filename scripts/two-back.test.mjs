@@ -363,6 +363,23 @@ test('long words that may have gone are cut out and pasted, so they wait as a fi
     await h.close();
   }
 });
+test('a long paste waits as a file: its words are stripped once, as they are read, and not at each key', async (t) => {
+  globalThis.FileReader = class { readAsDataURL(f) { void f.text().then((x) => { this.result = `data:text/plain;base64,${btoa(x)}`; this.onload(); }); } };
+  const replace = String.prototype.replace, PASTE = 'others '.repeat(700);
+  let whole = 0, stripped = 0; // strippings of text with the paste in it as it was, and as it is kept
+  String.prototype.replace = function (...a) { if (String(a[0]) === '/\\s+/g') { if (this.includes('others others')) whole++; else if (this.includes('othersothers')) stripped++; } return replace.apply(this, a); };
+  t.after(() => { String.prototype.replace = replace; delete globalThis.FileReader; });
+  const h = await open(t);
+  await h.ask('the words'); h.sent[0].refused(SAFE); await h.draw();
+  await h.type(''); h.paste(PASTE);
+  for (let n = 0; n < 50 && !h.held.at(-1).files.length; n++) { await new Promise((ok) => setTimeout(ok, 5)); await h.draw(); }
+  assert.equal(h.held.at(-1).files.length, 1, 'control: a file waits');
+  assert.equal(whole, 1, 'once, as it is read');
+  stripped = 0;
+  for (const x of ['a', 'a b', 'a b c']) await h.type(x);
+  assert.equal(whole, 1, 'and not again');
+  assert.ok(stripped >= 3, 'control: each key asks of what the box holds, the paste with it');
+});
 test('long words that may have gone are pasted, and Enter comes before they are read as a file: they go, and their next lost answer is not called safe', async (t) => {
   globalThis.FileReader = class { readAsDataURL(f) { void f.text().then((x) => { this.result = `data:text/plain;base64,${btoa(x)}`; this.onload(); }); } };
   t.after(() => delete globalThis.FileReader);
