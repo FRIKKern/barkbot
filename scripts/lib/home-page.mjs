@@ -1,22 +1,45 @@
-// The open bot's page (routes/index.tsx, Home) and its message box (Composer.tsx) as mounted components, with a stand-in
+// The open bot's page (routes/index.tsx, Home), its message box (Composer.tsx) and its conversation as drawn (Transcript.tsx), each as mounted components, with a stand-in
 // React and every module they import stood in for, but the outbox and what it stands on. The test holds the conversation
 // (`convo`: is the stream open, how a send ends) and reads what the page gives the box. Node only: no browser, no Barkpark.
 import {readFileSync} from 'node:fs';
-import {createRequire, registerHooks} from 'node:module';
+import {createRequire, registerHooks, stripTypeScriptTypes} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import {REACT} from './conversation-hook.mjs';
 
 const app = new URL('../../app/', import.meta.url);
 const vite = createRequire(new URL('package.json', app)).resolve('vite');
-const PAGES = {'routes/index.tsx': 'Home', 'components/Composer.tsx': 'Composer'};
-const REAL = /\/chat\/(outbox|sent-notes|waiting-kept|composer-refusal|cut|notOwn|bot-busy)(\.ts)?$/;
+const PAGES = {'routes/index.tsx': 'Home', 'components/Composer.tsx': 'Composer', 'components/Transcript.tsx': 'Transcript'};
+const REAL = /\/chat\/(outbox|sent-notes|waiting-kept|composer-refusal|cut|notOwn|bot-busy|status-line|scroll-end)(\.ts)?$/;
 let turns = 0;
 const asData = (js) => 'data:text/javascript,' + encodeURIComponent(js);
 
-/** `given`: what a stood-in name is, by name; the rest answer nothing. `stood`: a module of REAL that is stood in for too. */
+/** The page's timers and clock in the test's hands: gives back what lets `ms` pass. (Node's own stand-in for timers loses one
+ *  when another is cleared.) */
+export function clock(t, start) {
+  let now = 0, id = 0;
+  t.mock.timers.enable({apis: ['Date'], now: start});
+  const due = new Map(), real = {setTimeout, clearTimeout, setInterval, clearInterval};
+  const set = (every) => (f, ms = 0) => { due.set(++id, {at: now + ms, f, every: every && ms}); return id; }, clear = (x) => void due.delete(x);
+  Object.assign(globalThis, {setTimeout: set(false), setInterval: set(true), clearTimeout: clear, clearInterval: clear});
+  t.after(() => Object.assign(globalThis, real));
+  const to = (at) => { t.mock.timers.tick(at - now); now = at; };
+  return (ms) => {
+    for (const end = now + ms; ;) {
+      const [next, x] = [...due].sort(([, a], [, b]) => a.at - b.at)[0] ?? [];
+      if (!x || x.at > end) return to(end);
+      to(x.at);
+      if (x.every) x.at += x.every; else due.delete(next);
+      x.f();
+    }
+  };
+}
+/** `given`: what a stood-in name is, by name; the rest answer nothing. `stood`: a module of REAL that is stood in for too.
+ *  `live`: the page has its own conversation (chat/useConversation.ts); only what that asks the server for is stood in for. */
 export async function pages(t, given = {}) {
   const nothing = new Proxy(function () {}, {get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === 'then' ? undefined : nothing), apply: () => undefined});
   const parts = new Map(); // a component stood in for, by name: what the page draws it with is read there
+  let drawnKeys = 0;
+  given = {flushSync: (f) => f(), key: () => `local-${++drawnKeys}`, ...given};
   globalThis.__pages = (name) => (name in given ? given[name] : /^[A-Z][a-z]/.test(name) ? (parts.get(name) ?? parts.set(name, Object.assign(() => null, {part: name, Provider: 'provider'})).get(name)) : nothing);
   const turn = ++turns;
   const names = new Map(); // what is asked of each stood-in module
@@ -29,12 +52,15 @@ export async function pages(t, given = {}) {
       if (name === 'react/jsx-runtime') return next(asData('export const jsx = (type, props, key) => ({type, props, key}); export const jsxs = jsx; export const Fragment = "fragment"'), context);
       if (!context.parentURL?.includes('/app/src/')) return next(name, context);
       // Each page has an outbox of its own, with all that stands on it, as a page loaded has: `page`.
+      if (given.live && name === '../chat/useConversation') return next(`${name}.ts?page=${turn}`, context);
+      if (name === './api' && context.parentURL.includes('/useConversation.ts')) return next(asData(['answerApproval', 'answerQuestion', 'sendMessage', 'uploadAttachment'].map((n) => `export const ${n} = (...x) => globalThis.__pages('${n}')(...x)`).join('\n')), context);
       const page = names.has(context.parentURL) ? turn : /\/chat\/[\w-]+\.ts\?page=([\d.]+)/.exec(context.parentURL)?.[1];
       if (!names.has(context.parentURL) || (REAL.test(name) && !given.stood?.includes(name))) return next(name.startsWith('.') && !name.endsWith('.ts') ? `${name}.ts${page ? `?page=${page}` : ''}` : name, context);
       const asked = names.get(context.parentURL)?.get(name) ?? [];
       return next(asData(asked.map((n) => `export const ${n} = globalThis.__pages('${n}')`).join('\n') + `\n// ${turn}`), context); // each test's own
     },
     load(url, context, next) {
+      if (given.live && url.includes('/chat/useConversation.ts?')) return {format: 'module', shortCircuit: true, source: stripTypeScriptTypes(readFileSync(new URL(url.split('?')[0]), 'utf8').replaceAll('import.meta.env.DEV', 'false'))};
       const page = Object.keys(PAGES).find((p) => url.startsWith(new URL(`src/${p}`, app).href));
       if (!page) return next(url, context);
       const js = code[page];

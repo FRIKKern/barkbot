@@ -6,6 +6,7 @@ import {botGone, describeBot} from './describe'
 import {holds, lineRefused, type LineNote} from './describe-again'
 import {inOrder} from './in-order'
 import {renamer} from './rename-again'
+import {toBox} from '../components/toFind.ts'
 
 export const FIELD = '.bot-page-line'
 
@@ -20,7 +21,9 @@ export const shownLine = (held: HeldLine | undefined, read: string | undefined, 
 /** Try again's button goes with its note once bot `id`'s line is saved: the focus goes to the field, or, from the line
  *  over the conversation, to Prompt, but only while that bot's button still has it. */
 export function focusAfterLine(doc: Pick<Document, 'activeElement' | 'querySelector'>, id: string): void {
-  if (doc.activeElement?.matches('.line-again') && (doc.activeElement as HTMLElement).dataset.bot === id) doc.querySelector<HTMLElement>(doc.activeElement.closest('.bot-page') ? FIELD : '.convo > .composer-wrap .prompt')?.focus()
+  if (!doc.activeElement?.matches('.line-again') || (doc.activeElement as HTMLElement).dataset.bot !== id) return
+  if (doc.activeElement.closest('.bot-page')) doc.querySelector<HTMLElement>(FIELD)?.focus()
+  else toBox(doc.querySelector<HTMLElement>('.convo > .composer-wrap .prompt'))
 }
 
 /** The saving itself, with nothing of React in it. `show` hears a bot's note, null when it has none. */

@@ -4,7 +4,7 @@
 // Plain TypeScript with no imports, so scripts/gate-b.mjs runs it in Node as it is.
 //
 // How the script is read off the oracle's DOM (its network is never watched, O2):
-//   own bubble lands      → the send is accepted then (our bubble lands on acceptance)
+//   own bubble lands      → the send is accepted then (the oracle's is 0.2 to 1 s later; ours lands at Enter)
 //   "is working" / row    → turn_started (the first of the two)
 //   the rail says Working → the bot's state flips (fleet stream, event: state; stateScript);
 //                           0.79.3 never says it on the open bot: the line is the witness (fromRow);

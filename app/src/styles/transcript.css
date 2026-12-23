@@ -72,6 +72,11 @@
 .bubble-text :is(th, td) { padding: 4px 10px; border: 0.5px solid rgb(245 245 245 / 0.16); text-align: left; vertical-align: top; }
 .bubble-text th { font-weight: 600; }
 .bubble-text :is(ul, ol) { margin: 0; padding-left: 22px; }
+/* A bullet to each item (base.css takes them off every other list), a ring in a list inside another. The 22 it stands in are
+   the item's own, on the side its words begin: beside an Arabic one the bullet would else hang outside the bubble. */
+.bubble-text ul { padding-left: 0; list-style: disc; }
+.bubble-text :is(ul, ol) ul { list-style: circle; }
+.bubble-text ul > li { margin-inline-start: 22px; }
 /* A task item ("- [ ]", "- [x]"): a drawn box where its bullet was, ticked when done (Transcript.tsx ListView). */
 .bubble-text li.task { list-style: none; }
 .bubble-text .task-box { display: inline-block; position: relative; box-sizing: border-box; width: 14px; height: 14px; margin: 0 8px 0 -22px; vertical-align: -2px; border: 1px solid rgb(245 245 245 / 0.4); border-radius: 4px; }
@@ -102,6 +107,16 @@
 @media print {
   .bubble-text .code-copy, .bubble-text .code-status, .bubble-text .code-box:not([data-lang]) .code-toolbar { display: none; }
 }
+/* Your message is on its way (Transcript.tsx OnItsWay). The real app's sign for a send that takes time, measured in its
+   traces (0.79.2 to 1.2.3, sendProgress): 20 by 4, 8 from the bubble's right edge and 1 under it, faded in over 120 ms
+   when 2 s have passed, a piece of 8 crossing it once a second. Before that there is none. */
+.turn:has(> .on-its-way) { position: relative; }
+.on-its-way { position: absolute; right: 8px; bottom: -3px; width: 20px; height: 4px; border-radius: 2px; overflow: hidden; background: var(--wash-06); visibility: hidden; pointer-events: none; animation: way-in 120ms ease-out 2s forwards; }
+.on-its-way::before { content: ''; position: absolute; left: 6px; width: 8px; height: 4px; border-radius: 2px; background: var(--ink-66); animation: way-over 1s ease-in-out infinite; }
+@keyframes way-in { from { visibility: visible; opacity: 0; } to { visibility: visible; opacity: 1; } }
+@keyframes way-over { from { transform: translateX(-14px); } to { transform: translateX(14px); } }
+@media (prefers-reduced-motion: reduce) { .on-its-way::before { animation: none; } }
+@media (forced-colors: active) { .on-its-way::before { background: CanvasText; forced-color-adjust: none; } }
 /* A message's actions (MessageActions.tsx, the live page only), as the real app draws them on 1.11.1: 24 square,
    2 apart, 6 from the bubble, centred on its height; the bot's to its right, your own to its left. Their group is
    as wide as nothing, so the bubble keeps every pixel it had; the 82 a bubble leaves free (.bubble max-width) is

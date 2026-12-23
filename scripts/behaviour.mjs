@@ -285,6 +285,7 @@ import { replyListPara } from './lib/reply-list-para.mjs';
 import { replyTasks } from './lib/reply-tasks.mjs';
 import { findBar } from './lib/find-bar.mjs';
 import { findClose } from './lib/find-close.mjs';
+import { findEnter } from './lib/find-enter.mjs';
 import { findReopen } from './lib/find-reopen.mjs';
 import { findNextKeys } from './lib/find-next-keys.mjs';
 import { findAcross } from './lib/find-across.mjs';
@@ -418,6 +419,7 @@ import { streamReconnecting } from './lib/stream-reconnecting.mjs';
 import { reconnectMidReply } from './lib/reconnect-mid-reply.mjs';
 import { dropMidAnswer } from './lib/drop-mid-answer.mjs';
 import { sendOrder } from './lib/send-order.mjs';
+import { shownAtOnce } from './lib/shown-at-once.mjs';
 import { narrowLines } from './lib/narrow-lines.mjs';
 import { askGoneAfterDrop } from './lib/ask-gone-after-drop.mjs';
 import { streamNotEvents } from './lib/stream-not-events.mjs';
@@ -554,13 +556,13 @@ async function until(fn, ms, what) {
   throw new Error(`timed out waiting for ${what}`);
 }
 // Enter as a person presses it right after another message: that one can still be on its way, and then nothing is sent, the words
-// stay and a quiet line says so (chat/bot-busy.ts). Then Enter once more when the line has gone. Answers what the line said, or null.
+// stay and a quiet line says so (chat/bot-busy.ts). Then Enter once more when the line says it can go. Answers what the line said, or null.
 async function enterWhenFree(ev, key) {
   const quiet = () => ev(() => document.querySelector('.convo > .composer-wrap .composer-quiet')?.textContent || null);
   await key('Enter');
   const said = await quiet();
   if (said) console.log(`  · Enter was held first: ${said}`);
-  if (said?.startsWith('Your last message is on its way')) { await until(async () => !(await quiet()), 10000, 'the message before to be over').catch(() => {}); await key('Enter'); }
+  if (said?.startsWith('Your last message is on its way')) { await until(async () => [null, 'You can send this now.'].includes(await quiet()), 10000, 'the message before to be over').catch(() => {}); await key('Enter'); }
   return said;
 }
 const kids = [], apart = []; // apart: a rule's own Chrome and its profile
@@ -2689,9 +2691,9 @@ else {
   await until(async () => (await ev(() => document.querySelector('.picture-tiles img')?.naturalWidth ?? 0)) > 0, 8000, 'the picture to show above the bubble').catch(() => {});
   w = await waiting();
   const shown = await ev(() => ({ imgs: [...document.querySelectorAll('.turn-attached .picture-tiles img')].map((i) => [i.getAttribute('src'), i.naturalWidth]), text: [...document.querySelectorAll('.bubble-user .bubble-text')].at(-1)?.textContent }));
-  check('Enter: the picture is stored once, the message names it by id, the chip is gone, and the picture shows as a tile above the message\'s words (oracle 1.0.3: its own row above the bubble)', stub.uploads.length === 1 && stub.uploads[0] === pngId && stub.sent.length === 1 && stub.sent[0].content === 'look' && JSON.stringify(stub.sent[0].attachments) === JSON.stringify([pngId]) && w.chips.length === 0 && shown.imgs.length === 1 && shown.imgs[0][0].endsWith(`/attachments/${pngId}`) && shown.imgs[0][1] === 1 && shown.text === 'look', { uploads: stub.uploads, sent: stub.sent, w, shown });
+  check('Enter: the picture is stored once, the message names it by id, the chip is gone, and the picture shows as a tile above the message\'s words, from the box\'s own copy (oracle 1.0.3: its own row above the bubble)', stub.uploads.length === 1 && stub.uploads[0] === pngId && stub.sent.length === 1 && stub.sent[0].content === 'look' && JSON.stringify(stub.sent[0].attachments) === JSON.stringify([pngId]) && w.chips.length === 0 && shown.imgs.length === 1 && shown.imgs[0][0] === `data:image/png;base64,${PNG.toString('base64')}` && shown.imgs[0][1] === 1 && shown.text === 'look', { uploads: stub.uploads, sent: stub.sent, w, shown });
   await ev(() => document.querySelector('.prompt').focus());
-  await page.send('Input.insertText', { text: 'words only' }); await key('Enter');
+  await page.send('Input.insertText', { text: 'words only' }); await enterWhenFree(ev, key); // the picture shows from Enter now: that it is there does not say that its message was taken
   await until(() => stub.sent.length > 1, 8000, 'the second message').catch(() => {});
   check('a message without a picture names none (control)', stub.sent.length === 2 && !('attachments' in stub.sent[1]) && stub.uploads.length === 1, { sent: stub.sent });
   // A press on the tile opens it in our viewer, by our route, under the name it was sent with; never
@@ -2700,8 +2702,8 @@ else {
   const tile = await ev(() => { const r = document.querySelector('.turn-attached .picture-tiles .tile-open')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
   if (tile) await click(...tile);
   await until(async () => (await ev(() => !!document.querySelector('[role=dialog].viewer'))), 3000, 'the viewer').catch(() => {});
+  const url = `/api/chat/${stub.to.at(-1)}/attachments/${pngId}`; // the conversation both messages went to; the tile itself keeps the box's copy till a reload
   const viewed = await ev(() => ({ opened: window.__opened, img: document.querySelector('.viewer-stage img')?.getAttribute('src'), pill: document.querySelector('#viewer-name')?.textContent }));
-  const url = `/api/chat/${shown.imgs[0]?.[0]?.split('/')[3]}/attachments/${pngId}`;
   check('a press on a picture just sent opens it in our viewer at our route, under the name it was sent with, and no new tab (a new tab before)', !!tile && viewed.opened.length === 0 && viewed.img === url && viewed.pill === `behaviour-picture-${CHROME_PORT}.png`, { tile, viewed, url });
   await key('Escape');
   // What the viewer's picture gets: the picture as itself, never sniffed; the same id named under another
@@ -2955,13 +2957,15 @@ else {
   if (want('reply-quote-tight')) await retry(() => replyQuoteTight({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-emphasis')) await retry(() => replyEmphasis({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-nested-marks')) await retry(() => replyNestedMarks({ check, precondition, ev, open, base, until, stub }));
-  if (want('reply-nested-list')) await retry(() => replyNestedList({ check, precondition, ev, open, base, until, stub }));
+  if (want('reply-nested-list')) await retry(() => replyNestedList({ check, precondition, ev, open, base, until, wait, stub, page }));
   // "1. Install:", an indented ```sh fence, "2. Run": one ol of 2, the code box in the first li, Copy gives npm i (reply-list-code.mjs).
   if (want('reply-list-code')) await retry(() => replyListCode({ check, precondition, ev, open, base, until, stub }));
   // "1. Step", blank, "   More about it", blank, "2. Next": one ol of 2, the paragraph in the first li without its indent (reply-list-para.mjs).
   if (want('reply-list-para')) await retry(() => replyListPara({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-tasks')) await retry(() => replyTasks({ check, precondition, ev, open, base, until, stub }));
   if (want('find-bar')) await retry(() => findBar({ check, precondition, ev, open, base, until, stub, key, page }));
+  // Half a message in the box and Find open: Enter sends nothing, after Jump, a press on a message or a word typed there (find-enter.mjs).
+  if (want('find-enter')) await retry(() => findEnter({ check, precondition, ev, open, base, until, wait, stub, page, key, click }));
   if (want('find-close')) await retry(() => findClose({ check, precondition, ev, open, base, until, wait, stub, page, click }));
   // Search oak, Escape, Command+F: oak back, selected, 1 of 2 and its marks; a reload opens empty (find-reopen.mjs).
   if (want('find-reopen')) await retry(() => findReopen({ check, precondition, ev, open, base, until, stub, page, reloadPage }));
@@ -3032,6 +3036,10 @@ else {
   // A long working line and the red line above the message box at 390 (lib/narrow-lines.mjs).
   console.log('Behaviour · long lines stay inside a narrow window (the live page, against the stand-in Barkpark)');
   if (want('narrow-lines')) await retry(() => narrowLines({ check, precondition, ev, open, base, page, key, say, flip, until, wait, stub }));
+
+  // Your message stands there from Enter, or in the box, on every frame (lib/shown-at-once.mjs).
+  console.log('Behaviour · your message shows at once, and a slow send its sign (the live page, against the stand-in Barkpark)');
+  if (want('shown-at-once')) await retry(() => shownAtOnce({ check, precondition, ev, open, base, page, key, click, until, wait, stub }));
 
   // Your message stays above the reply when the send's 202 comes after the reply (lib/send-order.mjs).
   console.log("Behaviour · your message sits above the bot's reply whenever the send is answered (the live page, against the stand-in Barkpark)");

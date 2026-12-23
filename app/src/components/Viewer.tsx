@@ -11,6 +11,7 @@ import {createContext, useContext, useEffect, useId, useLayoutEffect, useRef, us
 import {besideOthers} from '../chat/useConversation'
 import {ATTACH_FILES_EVENT, Composer, Icon, type ComposerStart} from './Composer'
 import {MarkUp} from './MarkUp'
+import {toBox} from './toFind'
 import {downloadIcon, copyIcon} from './menu-icons'
 import {FAILURE, failedAfter, probe, retryUrl, sayAgain, type PictureFailure} from './pictureFailure'
 import {saveName, savePicture} from './savePicture'
@@ -455,7 +456,7 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft}: {viewing: Viewin
     const taken = window.dispatchEvent(new CustomEvent<File[]>(ATTACH_FILES_EVENT, {detail: [file], cancelable: true}))
     if (!taken) return false
     shut()
-    document.querySelector<HTMLElement>('.convo > .composer-wrap .prompt')?.focus()
+    toBox(document.querySelector<HTMLElement>('.convo > .composer-wrap .prompt'))
     return true
   }
   return (

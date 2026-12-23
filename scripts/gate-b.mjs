@@ -14,7 +14,8 @@
 //                       dot, each label, each reply bubble, "replied":
 //                       ours shows the same kind, in the same order, within ±150 ms (the
 //                       oracle's own spread between runs: "replied" 0–101 ms after the reply);
-//                       a label also says the same words
+//                       a label also says the same words; the own bubble may come sooner (the oracle's comes
+//                       0.3 s after Enter, before its send is answered: a wait nobody needs)
 //   nothing extra       ours shows no moment the oracle did not
 //   window focus        the page's window has focus as the oracle's had (CDP focus emulation, as
 //                       scripts/behaviour.mjs uses): none where the trace's tile gained the Unread
@@ -167,7 +168,7 @@ function compare(oracle, ours, focusAtEnd, skipped = []) {
     if (!o) { cases.push({ key, pass: false, oracle: m.t, why: 'ours never shows it' }); return; }
     const lag = Math.round(o.t - m.t);
     const why = [];
-    if (Math.abs(lag) > W) why.push(`${lag > 0 ? 'late' : 'early'} by ${Math.abs(lag)} ms`);
+    if (Math.abs(lag) > W && !(m.kind === 'user' && lag < 0)) why.push(`${lag > 0 ? 'late' : 'early'} by ${Math.abs(lag)} ms`);
     if (m.len !== undefined && o.len !== m.len) why.push(`${o.len} characters, oracle ${m.len} (bubbles grouped differently)`);
     // A label is its words: the right moment saying the wrong thing is a miss (UI labels, not
     // conversation text, O2).

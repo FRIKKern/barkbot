@@ -22,7 +22,7 @@ const NO_GROUND = {
     .rail-hint | .rail-waiting | .rail-muted | .ca-art.set-art | .ca-art.set-logo | .set-avatar | .ca-art.set-photo-art | .set-switch > span | .set-mic-meter | .set-mic-meter > span
     .set-dot | .set-dot.on | .bubble-text .task-box[data-done] | .bubble-text code | .work-tilt | .work-label | .diff-del | .diff-add | .jump-dot | .viewer-zoom
     .viewer-stage img, .viewer-thumb img | .ph | .ca-stack > span | .ca-stack > span > span | .ca-art | .ca-art-dark | .ca-tile | .ca-rem > span > span:last-child
-    .slider-wash | .slider-fill | .slider-stop | .slider-stop[data-past] | .file-box`,
+    .slider-wash | .slider-fill | .slider-stop | .slider-stop[data-past] | .file-box | .on-its-way`,
   'a hint or a preview: the pointer only': '.tip | .preview',
   'a field: it shows its focus itself': '.set-search | .ca-search | .new-bot .new-bot-name | .new-bot .new-bot-first',
   'behind what has the controls, never under one': '.scrim | .switcher-scrim | .app[data-rail-open] .rail-scrim | .drop-zone | .bot-page-band',

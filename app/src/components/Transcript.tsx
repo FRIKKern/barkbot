@@ -18,6 +18,7 @@ import {keep, keptAt, keyOf, rowOf, topOf, type Kept} from '../chat/scroll-kept'
 import {firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../chat/seen'
 import {statusLine} from '../chat/status-line'
 import {cancelCentering, onMatch, onReveal, showRow} from './reveal'
+import {toBox} from './toFind'
 import {bringIn, bringInDrawn, oneMessage, standOnNewest} from './oneMessage'
 import {useLocalDay} from './useLocalDay'
 import {WorkFace} from './parts'
@@ -280,7 +281,10 @@ type RowProps = {b: Bubble; prev?: Bubble; next?: Bubble; before?: Bubble; fresh
 const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture, far}: RowProps) {
   // On the live page every message has its actions (MessageActions.tsx), shown on hover or keyboard focus;
   // tabIndex -1 lets a tap on a touch screen focus the row to show them.
-  const actions = live ? <MessageActions of={b.key} role={b.role} bot={bot} /> : null
+  // On its way, till Barkpark has answered the send or has its row. The bot's words under it are no sign: they can be to the
+  // message before. Its pictures may not be stored yet, so there is nothing to open, and nothing to do with it.
+  const away = !!b.sending
+  const actions = live && !away ? <MessageActions of={b.key} role={b.role} bot={bot} /> : null
   // oneMessage.ts puts one row at a time in Tab's way. A row is named by its words, so a screen reader says them once.
   const said = `said-${b.key.replace(/\s/g, '_')}`
   const reach = live ? {tabIndex: -1} : undefined
@@ -316,12 +320,13 @@ const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture,
             <div className="file-stack">
               {/* The card reads the numbered name; the download keeps the name as sent, so note.txt (2) still saves as note.txt. */}
               {numberSame(b.files).map((f, j) => (
-                <FileCard key={j} name={f.name} size={f.size} href={f.id && picture ? opened(picture(f.id), b.files![j].name) : null} />
+                <FileCard key={j} name={f.name} size={f.size} href={f.id && picture && !away ? opened(picture(f.id), b.files![j].name) : null} />
               ))}
               {!b.images?.length && actions}
             </div>
           )}
-          {b.images && b.images.length > 0 && <PictureTiles ids={b.images} names={b.imageNames} kinds={b.imageKinds} picture={picture} actions={actions} own={live ? (n) => <MessageActions of={b.key} role={b.role} bot={bot} picture={n} /> : undefined} />}
+          {b.images && b.images.length > 0 && <PictureTiles ids={b.images} names={b.imageNames} kinds={b.imageKinds} picture={picture} srcs={b.srcs} still={away} actions={actions} own={live && !away ? (n) => <MessageActions of={b.key} role={b.role} bot={bot} picture={n} /> : undefined} />}
+          {away && !b.text && <OnItsWay />}
         </div>
       )}
       {(b.text || !attached) && (
@@ -332,7 +337,7 @@ const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture,
               {b.role === 'assistant' ? <Reply text={b.text} heights={b.heights} /> : <OwnText text={b.text} style={heightStyle(b.heights?.[0])} />}
             </div>
           </div>
-          {b.text.trim() && actions}
+          {away ? <OnItsWay /> : b.text.trim() && actions}
         </div>
       )}
     </>
@@ -371,15 +376,11 @@ const timeOf = (iso: string): string | null => {
 // (routes/api/chat.$id.attachments.$aid.ts takes a name only when it is plainly safe).
 export const opened = (url: string | null, name: string) => (url ? `${url}?name=${encodeURIComponent(name)}` : null)
 
-// The oracle draws your bubble when Barkpark takes the send (Gate B times it there, ±150 ms), so a
-// bubble still marked sending at the end of the conversation is held back, but for one that waits out the end of the
-// bot's turn first (`rests`): its words would be nowhere for seconds. It keeps its place
-// (useConversation.ts), so a reply heard before the take shows it at once, above the reply.
-export function landed(all: Bubble[]): Bubble[] {
-  let i = all.length
-  while (i > 0 && all[i - 1].sending && !all[i - 1].rests) i--
-  return i === all.length ? all : all.slice(0, i)
-}
+// Your message shows from Enter. The real app's stands there before its send is answered too: its traces show it marked
+// busy, and the mark gone 0.2 to 1 s later. (Until December 2026 ours was held back till the answer, read wrongly from them.)
+// After SLOW_MS with no answer it has the real app's sign (transcript.css .on-its-way), said once to a screen reader.
+const SLOW_MS = 2000
+const OnItsWay = () => <span className="on-its-way" aria-hidden="true" />
 
 /** A button held down (words being marked can drag the conversation up): a hand until it is let go, wherever that is. */
 const heldDown = (end: ReturnType<typeof followEnd>) => {
@@ -399,8 +400,17 @@ const scrollsUpItself = (from: Element, box: Element) => {
   return false
 }
 
-export function Transcript({bot, startedAt, bubbles: all, working, awaited, error, advisory, picture, ask, onAnswer, onChoose, onRetry, onDismiss, onListen, listening = false, relistened = 0, lift = 0, of, place}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; awaited?: boolean; error: ReactNode; advisory?: MinMacsAdvisory | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onDismiss?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string}) {
-  const bubbles = useMemo(() => landed(all), [all])
+export function Transcript({bot, startedAt, bubbles, working, awaited, error, advisory, picture, ask, onAnswer, onChoose, onRetry, onDismiss, onListen, listening = false, relistened = 0, lift = 0, of, place}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; awaited?: boolean; error: ReactNode; advisory?: MinMacsAdvisory | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onDismiss?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string}) {
+  const going = of && lift === 0 ? bubbles.filter((b) => b.sending).at(-1)?.key : undefined
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    setSlow(false)
+    if (!going) return
+    const t = setTimeout(() => setSlow(true), SLOW_MS)
+    return () => clearTimeout(t)
+  }, [going])
+  // What the dot goes by: a message on its way may leave again, and then the answer above it is no new reply.
+  const newest = bubbles.filter((b) => !b.sending).at(-1)
   const box = useRef<HTMLDivElement>(null)
   const below = Math.max(0, -lift)
   // Whether it follows its end, where that was, and a jump there under way: scroll-end.ts.
@@ -423,7 +433,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
     if (!listenHeld.current) return
     listenHeld.current = false
     const now = document.activeElement
-    if (!now || now === document.body) box.current?.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
+    if (!now || now === document.body) toBox(box.current?.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt'))
   }, [relistened])
   const [atEnd, setAtEnd] = useState(true)
   const [fresh, setFresh] = useState(false)
@@ -438,10 +448,13 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
   // page's own) or another conversation opens. `placed`: the opening scroll is settled.
   const own = bubbles.filter((b) => b.role === 'user' && b.key.startsWith('local-')).length
   // `turned`: this page saw a turn of this conversation (Working or a question): the status line's reply is then news (status-line.ts).
-  const mark = useRef<{place?: string; seen: number | null; watched: number | null; at: number; own: number; key: string | null; placed: boolean; turned: boolean} | null>(null)
+  const mark = useRef<{place?: string; seen: number | null; watched: number | null; at: number; own: number; key: string | null; placed: boolean; turned: boolean; going?: string; old?: string} | null>(null)
   if (!mark.current || mark.current.place !== place) mark.current = {place, seen: live && place ? seenSeq(place) : null, watched: live && place ? seenAt(place) : null, at: Date.now(), own, key: null, placed: false, turned: false}
   const m = mark.current
   if (ask || (working && !working.leaving && !working.ended)) m.turned = true
+  // A message on its way (`going`) may leave again: what stood above it at Enter is then no new reply (status-line.ts).
+  if (going && going !== m.going) m.old = newest?.key
+  m.going = going
   if (own > m.own) m.seen = null
   m.key = m.seen === null ? null : (m.key ?? firstUnseen(bubbles, m.seen, m.at, m.watched))
   const latest = useRef(bubbles)
@@ -542,7 +555,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
     keepLine(el)
   }, [bubbles, working, error, ask, advisory])
   useEffect(() => {
-    const last = bubbles.at(-1)
+    const last = newest
     // The replay has landed once the newest bubble seen when it was left is back (kept by keyOf).
     if (replaying.current) {
       const back = bubbles.find((b) => keyOf(b) === seen.current)
@@ -557,18 +570,21 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
     else if (last?.role === 'assistant' && last.key !== seen.current) setFresh(true)
   }, [bubbles])
   // At the end the button goes, so a jump from the keyboard (the button had the focus) would drop the
-  // focus to the page: it goes to Prompt instead, as Send again does.
+  // focus to the page: it goes to Prompt instead, as Send again does. With Find open it goes back there (toFind.ts), but for
+  // somebody who came to the button from the message box.
+  const fromBox = useRef(false)
   const jump = (e: MouseEvent<HTMLButtonElement>) => {
     const el = box.current
     if (!el) return
     cancelCentering(el)
-    if (document.activeElement === e.currentTarget) e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
+    const prompt = e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')
+    if (document.activeElement === e.currentTarget) fromBox.current ? prompt?.focus() : toBox(prompt)
     const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
     restore.current = null
     end.follow(true)
     setAtEnd(true)
     setFresh(false)
-    seen.current = bubbles.at(-1)?.key
+    seen.current = newest?.key
     standOnNewest(el)
     el.scrollTo({top: el.scrollHeight - el.clientHeight, behavior: still ? 'auto' : 'smooth'})
     end.arrive(el, below, setAtEnd)
@@ -785,7 +801,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
                   type="button"
                   className="chat-retry"
                   onClick={(e) => {
-                    e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
+                    toBox(e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt'))
                     onRetry()
                   }}
                 >
@@ -798,7 +814,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
                   type="button"
                   className="chat-retry chat-dismiss"
                   onClick={(e) => {
-                    e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
+                    toBox(e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt'))
                     onDismiss()
                   }}
                 >
@@ -829,8 +845,9 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
         {/* Said aloud, out of sight; a question is said as the oracle says it (oracle-ask-choice: span 291); a reply only when it
             lands while the conversation is open, not one replayed as it opens (status-line.ts). */}
         <div className="sr-status" role="status" aria-live="polite">
-          <span>{statusLine(bot, {ask, working, bubbles, live, openedAt: m.at, turned: m.turned, awaited})}</span>
+          <span>{statusLine(bot, {ask, working, bubbles, live, openedAt: m.at, turned: m.turned, awaited, old: m.old})}</span>
         </div>
+        {live && <span className="sr-only slow-said" role="status" aria-live="polite">{slow && 'Sending…'}</span>}
         {/* Listen again's opening, said once out of sight: its line goes with it, so the alert cannot say it. */}
         {live && (
           <span className="sr-only chat-listen-said" role="status" aria-live="polite">
@@ -847,7 +864,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
     {live && !atEnd && (
       <div className="jump-dock">
         {/* The dot is drawn only; a screen reader hears it as the button's description, the name kept. */}
-        <button type="button" className="jump-latest" aria-label="Jump to latest" aria-description={fresh ? 'New reply below' : undefined} title="Jump to latest" data-fresh={fresh ? '' : undefined} onClick={jump}>
+        <button type="button" className="jump-latest" aria-label="Jump to latest" aria-description={fresh ? 'New reply below' : undefined} title="Jump to latest" data-fresh={fresh ? '' : undefined} onFocus={(e) => (fromBox.current = e.relatedTarget instanceof Element && !!e.relatedTarget.closest('.composer-wrap'))} onClick={jump}>
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             {/* 14 tall and 13 wide, a line of 1.45 with square ends (measured, 1.11.1). */}
             <path d="M8 0.83V14.65M2.15 8.8 8 14.65l5.85-5.85" fill="none" stroke="currentColor" strokeWidth="1.45" />
