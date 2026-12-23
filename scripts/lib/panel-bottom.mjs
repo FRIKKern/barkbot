@@ -115,6 +115,18 @@ export async function panelBottom({ check, precondition, ev, open, base, page, m
     const next = await look();
     check('one gentle turn of the wheel as the panel opens, and one after it: the last one goes up', notch.panel === 'open' && next.gap >= notch.gap + 38 && next.jump, { notch, next });
 
+    // A button pressed in the conversation while the message box has the focus, held longer than a hand counts, then a drag up as
+    // the answer grows: they go up. Let go of, and the same with no hand: the end is kept. (Both in one go, before the word of it.)
+    await load(1040);
+    const dragUp = () => ev(() => { const el = document.querySelector('.transcript'); el.scrollTop -= 60; [...el.querySelectorAll('[data-key]')].at(-1).style.paddingBottom = '40px'; void el.scrollHeight; });
+    const focused = await ev(() => { const p = document.querySelector('[role=textbox][aria-label=Prompt]'); p.focus(); return document.activeElement === p; });
+    await mouse('mouseMoved', x, y); await button('mousePressed', x, y); await wait(600);
+    const lost = await ev(() => document.activeElement !== document.querySelector('[role=textbox][aria-label=Prompt]'));
+    await dragUp(); await wait(400); const heldUp = await look(); await button('mouseReleased', x, y);
+    await load(1040); await mouse('mouseMoved', x, y); await button('mousePressed', x, y); await button('mouseReleased', x, y); await wait(600);
+    await dragUp(); await wait(400); const after = await look();
+    check('a button held in the conversation is a hand until it is let go, also when the press takes the focus from the message box', focused && lost && heldUp.gap > 90 && heldUp.jump && after.gap < 2 && !after.jump, { focused, lost, heldUp, after });
+
     // Back at the end after the conversation has grown, by hand and by Jump to latest, one step up is a step up.
     const wheel = (deltaY) => page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY });
     const gapNow = () => ev(() => { const el = document.querySelector('.transcript'); return Math.round(el.scrollHeight - el.scrollTop - el.clientHeight); });

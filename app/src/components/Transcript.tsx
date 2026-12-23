@@ -386,7 +386,9 @@ const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home', ' ', 'Tab'])
 const heldDown = (end: ReturnType<typeof followEnd>) => {
   end.touched(Infinity)
   const stop = new AbortController()
-  const up = () => {
+  const up = (e: Event) => {
+    // The window's own blur, not that of what had the focus: the press itself takes it from the message box.
+    if (e.type === 'blur' && e.target !== window) return
     stop.abort()
     end.touched()
   }
