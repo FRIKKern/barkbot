@@ -1,9 +1,10 @@
 // Whether the transcript follows its end, and where it then last stood: one value, so the two cannot come apart
 // (Transcript.tsx; scripts/scroll-end.test.mjs runs it in Node through the courses a person and a page can take).
 // The browser tells of a scroll a frame after it was made, and by then the conversation may have grown, or its room shrunk.
-// At the end a person can only move up. So found where it last stood, or further down (the browser's own step when something
-// above grows), nobody has scrolled, and the end is kept; found higher, they have, and are let go. For one who has let go,
-// the browser itself keeps the message at the top in its place (scroll anchoring).
+// Found where it last stood, or further down (the browser's own step when something above grows), nobody has scrolled up, and
+// the end is kept. Found higher, it is taken for a person, and they are let go. Not always rightly: when the words above
+// shrink while pictures in sight grow, as when the panel closes, the browser's own step is up. For one who has let go, the browser
+// itself keeps the message at the top in its place (scroll anchoring).
 type Box = Pick<HTMLElement, 'scrollTop' | 'scrollHeight' | 'clientHeight'>
 
 export function followEnd() {

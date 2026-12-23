@@ -47,6 +47,8 @@ const COURSES = [
   ['the same, then one step up', (p) => { away(p); p.f.follow(); p.below(40); p.f.pin(p.el); p.word(); p.up(100); }, 100],
   ['twenty steps of half a pixel up', (p) => { for (let n = 0; n < 20; n++) p.up(0.5); }, 10],
   ['twenty steps of one pixel up', (p) => { for (let n = 0; n < 20; n++) p.up(1); }, 20],
+  // Not mended yet: the browser's own step up, as the panel closes with pictures in sight.
+  ['at the end, the words above shrink and the pictures in sight grow', (p) => { p.above(-20); p.below(5); p.word(); p.size(); }, 5],
   // Known: these two cannot be told from the browser's own step by where they stand. The next step up lets go.
   ['a step up and more grown above, before one word of both', (p) => { p.by(-100); p.above(200); p.word(); }, 0, 100],
   ['the same, then one more step', (p) => { p.by(-100); p.above(200); p.word(); p.up(100); }, 100, 200],

@@ -1,7 +1,8 @@
 // A conversation that stands at its end still does when the panel closes or opens, when its edge is dragged, when the
 // window changes size, when something above grows late and when the message box grows. Before, closing the panel left it
 // 23 above the end with Jump to latest up: pictures grow with the column, and the scroll event of our own last step came
-// a frame late, when the end had already moved on, and was taken for a person scrolling up.
+// a frame late, when the end had already moved on, and was taken for a person scrolling up. Not held here: the column
+// getting wider with pictures in sight at the end, which now and then still lets go (SEEN_GAPS in interactions-seen.mjs says why).
 // Only a move lets go of the end: a wheel in a box of its own or sideways, while an answer grows, does not.
 // One who has scrolled up keeps their message through the same. One who turns the wheel just as the panel starts to move
 // is let go and not pulled back; which message they then see is the browser's doing, and on a slow machine not always the
