@@ -616,6 +616,22 @@ test('a message may not have been got, and then the turn stops in a drop: the fi
   assert.deepEqual([l.h.view().error, typeof l.h.view().retry], [NOT_GOT, 'function']);
 });
 
+test('a conversation left while its silence is being timed says nothing of the next one: a message there is still held', async (t) => {
+  t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: Date.parse(AT)});
+  const h = await harness(t, {auto: false, send: async () => ({accepted: true})}), {heldBy} = await turns();
+  const row = (seq, role, words) => h.row({seq, role, source_markdown: words, inserted_at: AT, metadata: {}});
+  const main = () => h.streams.findLast((s) => s.onopen), open = () => { main().readyState = 1; main().onopen(); };
+  const pass = (ms) => { for (let k = 0; k < ms; k += 100) t.mock.timers.tick(100), h.view(); };
+  h.fleet('idle'); open();
+  for (const r of [row(1, 'user', 'Hi'), row(2, 'assistant', 'Hello.')]) main().dispatchEvent(r); // its three seconds begin
+  h.pick('another'); h.fleet('idle'); open();
+  await h.view().send('mine'); pass(500);
+  main().readyState = 0; main().onerror(); pass(500); open(); main().dispatchEvent(row(1, 'user', 'mine')); h.view();
+  assert.equal(heldBy(h.view().turn()), 'ours');
+  pass(2500); // the other one's three seconds are over, this one's are not
+  assert.equal(heldBy(h.view().turn()), 'ours');
+});
+
 const RUNS = Number(process.env.RUNS ?? 150);
 test(`${RUNS} orders of events, Barkpark and the bot slow and quick: what is sent is given to the bot once, in order, each in a turn of its own`, async (t) => {
   let held = 0, rested = 0;

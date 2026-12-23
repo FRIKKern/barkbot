@@ -16,7 +16,7 @@ import {QuoteSelection} from './QuoteSelection'
 import {followEnd, goesUp} from '../chat/scroll-end'
 import {keep, keptAt, keyOf, rowOf, topOf, type Kept} from '../chat/scroll-kept'
 import {firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../chat/seen'
-import {statusLine} from '../chat/status-line'
+import {once, saidOf, statusLine} from '../chat/status-line'
 import {cancelCentering, onMatch, onReveal, showRow} from './reveal'
 import {toBox} from './toFind'
 import {bringIn, bringInDrawn, oneMessage, standOnNewest} from './oneMessage'
@@ -448,12 +448,13 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
   // page's own) or another conversation opens. `placed`: the opening scroll is settled.
   const own = bubbles.filter((b) => b.role === 'user' && b.key.startsWith('local-')).length
   // `turned`: this page saw a turn of this conversation (Working or a question): the status line's reply is then news (status-line.ts).
-  const mark = useRef<{place?: string; seen: number | null; watched: number | null; at: number; own: number; key: string | null; placed: boolean; turned: boolean; going?: string; old?: string} | null>(null)
+  const mark = useRef<{place?: string; seen: number | null; watched: number | null; at: number; own: number; key: string | null; placed: boolean; turned: boolean; going?: string; old?: string; told?: string; telling?: boolean} | null>(null)
   if (!mark.current || mark.current.place !== place) mark.current = {place, seen: live && place ? seenSeq(place) : null, watched: live && place ? seenAt(place) : null, at: Date.now(), own, key: null, placed: false, turned: false}
   const m = mark.current
   if (ask || (working && !working.leaving && !working.ended)) m.turned = true
   // A message on its way (`going`) may leave again: what stood above it at Enter is then no new reply (status-line.ts).
-  if (going && going !== m.going) m.old = newest?.key
+  // Not while the bot is at work: what it has said so far has been told to nobody, and its end is news.
+  if (going && going !== m.going && !awaited && !(working && !working.leaving && !working.ended)) m.old = newest?.key
   m.going = going
   if (own > m.own) m.seen = null
   m.key = m.seen === null ? null : (m.key ?? firstUnseen(bubbles, m.seen, m.at, m.watched))
@@ -684,6 +685,8 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
     made.current.set(b, {props, el})
     return el
   })
+  const words = statusLine(bot, {ask, working, bubbles, live, openedAt: m.at, turned: m.turned, awaited, old: m.old})
+  const spoken = live ? once(m, words, bubbles) : words
   return (
     <>
     <div className="transcript" role="log" aria-label="Conversation transcript" aria-description={live ? 'Tab goes to one message. Alt with Up or Down, Option on a Mac, goes to the others.' : undefined} tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onKeyDown={(e) => {
@@ -845,7 +848,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
         {/* Said aloud, out of sight; a question is said as the oracle says it (oracle-ask-choice: span 291); a reply only when it
             lands while the conversation is open, not one replayed as it opens (status-line.ts). */}
         <div className="sr-status" role="status" aria-live="polite">
-          <span>{statusLine(bot, {ask, working, bubbles, live, openedAt: m.at, turned: m.turned, awaited, old: m.old})}</span>
+          <span key={saidOf(spoken, bubbles)}>{spoken}</span>
         </div>
         {live && <span className="sr-only slow-said" role="status" aria-live="polite">{slow && 'Sending…'}</span>}
         {/* Listen again's opening, said once out of sight: its line goes with it, so the alert cannot say it. */}

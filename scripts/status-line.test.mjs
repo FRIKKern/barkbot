@@ -65,7 +65,8 @@ test('a gate scene (not live) keeps its captured words: a last reply reads repli
 test('the transcript\'s status says statusLine, timed from when the conversation opened', () => {
   const src = readFileSync(path('app', 'src', 'components', 'Transcript.tsx'), 'utf8');
   const status = src.slice(src.indexOf('className="sr-status"'), src.indexOf('</div>', src.indexOf('className="sr-status"')));
-  assert.match(status, /\{statusLine\(bot, \{ask, working, bubbles, live, openedAt: m\.at, turned: m\.turned, awaited, old: m\.old\}\)\}/);
+  assert.match(src, /const words = statusLine\(bot, \{ask, working, bubbles, live, openedAt: m\.at, turned: m\.turned, awaited, old: m\.old\}\)/);
+  assert.match(status, /<span key=\{saidOf\(spoken, bubbles\)\}>\{spoken\}<\/span>/);
   assert.match(src, /if \(ask \|\| \(working && !working\.leaving && !working\.ended\)\) m\.turned = true/);
 });
 
@@ -75,10 +76,11 @@ async function drawn(t) {
   const page = await p.mount('components/Transcript.tsx');
   const el = { scrollTop: 500, scrollHeight: 1000, clientHeight: 500, dataset: {}, querySelector: () => null, querySelectorAll: () => [], getBoundingClientRect: () => ({ top: 0, bottom: 500 }), contains: () => false, closest: () => null, addEventListener() {}, removeEventListener() {} };
   let v;
-  const draw = (bubbles) => { v = page.draw({ bot: 'Ada', startedAt: null, bubbles, working: null, error: null, of: { botId: 'ada', hostId: 'h' }, place: 's-1' }); box().ref.current = el; v = page.draw(); };
+  const draw = (bubbles, working = null) => { v = page.draw({ bot: 'Ada', startedAt: null, bubbles, working, error: null, of: { botId: 'ada', hostId: 'h' }, place: 's-1' }); box().ref.current = el; v = page.draw(); };
   const box = () => v.all.find((x) => x.props?.className === 'transcript').props;
   return {
     draw, status: () => v.all.find((x) => x.props?.className === 'sr-status').props.children.props.children,
+    holder: () => v.all.find((x) => x.props?.className === 'sr-status').props.children.key,
     jump: () => { const b = v.all.find((x) => x.props?.className === 'jump-latest')?.props; return b ? (b['data-fresh'] === '' ? 'dot' : 'no dot') : null; },
     up: () => { el.scrollTop = 100; box().onWheel?.({ deltaY: -400, target: el, currentTarget: el }); box().onScroll({ currentTarget: el }); v = page.draw(); },
   };
@@ -96,6 +98,34 @@ test('a message that does not go: nobody hears that the bot replied, from Enter 
   h.draw([...heard, { ...mine, key: 'local-7', sending: true }]); h.draw([...late, { ...mine, key: 'local-7', sending: true }]); h.draw(late);
   assert.equal(h.status(), 'Ada replied', 'one that came meanwhile is new');
   h.draw([...heard, mine]); assert.equal(h.status(), '', 'taken: its reply will be news');
+});
+test('two answers with no word between them, as when a whole turn was missed: each is said, by an element of its own; a row that claims an answer says nothing anew', async (t) => {
+  const h = await drawn(t), now = new Date(Date.now() + 1000).toISOString(), one = { key: 'local-3', role: 'assistant', text: 'Pears are soft.' };
+  h.draw([...old, { key: 'local-1', role: 'user', text: 'and pears' }]); h.draw([...old, one]);
+  const said = [[h.status(), h.holder()]];
+  for (const bubbles of [[...old, { ...one, seq: 3, at: now }], [...old, { ...one, seq: 3, at: now }, { key: 'seq-4', role: 'user', text: 'and plums', seq: 4, at: now }, { key: 'seq-5', role: 'assistant', text: 'Sweet.', seq: 5, at: now }]]) { h.draw(bubbles); said.push([h.status(), h.holder()]); }
+  assert.deepEqual(said, [['Ada replied', 'local-3'], ['Ada replied', 'local-3'], ['Ada replied', 'seq-5']]);
+});
+test('a message tried while the bot answers comes back to the box: the end of that answer is told all the same', async (t) => {
+  const h = await drawn(t), half = [...old, { key: 'local-3', role: 'assistant', text: 'Pears are soft.' }], sending = { ...mine, sending: true };
+  h.draw(half, working); h.draw([...half, sending], working); h.draw(half, working);
+  assert.equal(h.status(), 'Ada is working');
+  h.draw(half); assert.equal(h.status(), 'Ada replied');
+});
+test('the bot works again and says nothing more: the same answer is not told twice', async (t) => {
+  const h = await drawn(t), heard = [...old, { key: 'local-3', role: 'assistant', text: 'Pears are soft.' }], said = [];
+  for (const w of [null, working, null]) { h.draw(heard, w); said.push(h.status()); }
+  assert.deepEqual(said, ['Ada replied', 'Ada is working', '']);
+});
+test('a question from another device, stored before the answer and drawn below it: the answer is told', () => {
+  const q = { key: 'seq-3', role: 'user', text: 'and pears', seq: 3 }, theirs = { key: 'seq-4', role: 'user', text: 'and plums', seq: 4 };
+  assert.equal(line([...old, q, { key: 'seq-5', role: 'assistant', text: 'Soft.', seq: 5, at: after }, theirs], { turned: true }), 'Ada replied');
+  assert.equal(line([...old, { ...q, seq: 5 }], { turned: true }), '', 'one asked after it waits for its own');
+});
+test('an answered card is no reply: what the bot said above it is', () => {
+  const card = { key: 'decided-a', role: 'assistant', text: '', answered: { question: 'run', letter: '', label: '', decision: 'allow' } };
+  assert.equal(line([old[0], card], { turned: true }), '');
+  assert.equal(line([...old, { key: 'k-9', role: 'assistant', text: 'Pears are soft.' }, card]), 'Ada replied');
 });
 test('scrolled up as a message does not go: Jump to latest has no dot; a reply gives it one', async (t) => {
   const h = await drawn(t);

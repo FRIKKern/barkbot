@@ -17,6 +17,27 @@ export function newReply(b: Bubble | undefined, openedAt: number, turned: boolea
   return Number.isFinite(at) && at >= openedAt
 }
 
+/** What was said last, a card the person answered left out: that is no reply. An answer goes under its own question, so one asked on
+ *  another device meanwhile can stand below it: by the rows' numbers the answer is the newer. */
+function newest(bubbles: Bubble[]): Bubble | undefined {
+  const said = bubbles.filter((b) => !b.answered), last = said.at(-1)
+  if (last?.role !== 'user' || last.seq === undefined) return last
+  const reply = said.filter((b) => b.role === 'assistant').at(-1)
+  return reply?.seq !== undefined && reply.seq > last.seq ? reply : last
+}
+
+/** Which reply the words are of: another one is said anew, also where the words are the same (a whole turn was missed in a drop,
+ *  so no line stood between the two). A key for what holds the words: a new element in the live region is read out. */
+export const saidOf = (words: string, bubbles: Bubble[]): string => (words.endsWith(' replied') ? (newest(bubbles)?.key ?? '') : '')
+/** The words, once for each reply: when they have gone and come back over the same one, nothing is said. `m` is the page's memory. */
+export function once(m: {told?: string; telling?: boolean}, words: string, bubbles: Bubble[]): string {
+  const its = saidOf(words, bubbles)
+  if (its && its === m.told && !m.telling) return ''
+  m.telling = !!its
+  if (its) m.told = its
+  return words
+}
+
 /** The words the status holds now. `live` false (a gate scene): the captured state as it was, a last
  *  reply said as replied. `old`: the last bubble there was when the person last sent a message. */
 export function statusLine(bot: string, s: {ask?: Ask | null; working: Working; bubbles: Bubble[]; live: boolean; openedAt: number; turned: boolean; awaited?: boolean; old?: string}): string {
@@ -27,5 +48,5 @@ export function statusLine(bot: string, s: {ask?: Ask | null; working: Working; 
   const last = s.bubbles.at(-1)
   if (!s.live) return last?.role === 'assistant' ? `${bot} replied` : ''
   if (last && last.key === s.old) return '' // its message came back to the box: the answer above it is not new again
-  return newReply(last, s.openedAt, s.turned) ? `${bot} replied` : ''
+  return newReply(newest(s.bubbles), s.openedAt, s.turned) ? `${bot} replied` : ''
 }
