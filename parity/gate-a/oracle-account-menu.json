@@ -6,7 +6,7 @@
   760,
   2
  ],
- "cases": 101,
+ "cases": 99,
  "pass": 97,
  "results": [
   {
@@ -384,16 +384,6 @@
    "why": "box off by 12.3,0,-12.3,0"
   },
   {
-   "key": "box:extra › group@23,503,216,107",
-   "pass": false,
-   "why": "extra: the oracle draws no box here"
-  },
-  {
-   "key": "box:extra › group@23,616,216,73",
-   "pass": false,
-   "why": "extra: the oracle draws no box here"
-  },
-  {
    "key": "gone:span:Language",
    "pass": true
   },
@@ -418,7 +408,7 @@
    "pass": true
   }
  ],
- "run": "2026-12-22T14:56:01.198Z",
+ "run": "2026-12-22T21:50:54.855Z",
  "inventory": {
   "id": "oracle-account-menu",
   "controls": [
