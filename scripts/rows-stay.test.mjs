@@ -61,3 +61,41 @@ test('another conversation still opens empty, and has its own rows alone', async
   main.readyState = 1; main.onopen(); main.dispatchEvent(h.row(row(9)));
   assert.deepEqual(h.view().bubbles.map((b) => b.text), ['row 9']);
 });
+
+// Heard live only: no stored row ever drew the list, so the answer's own way in has to say that there is something in it.
+test('an answer heard live, with no stored row, and another conversation picked: it opens empty', async (t) => {
+  const h = await harness(t, {react, auto: false}), main = h.streams[0];
+  main.readyState = 1; main.onopen();
+  h.say('turn_started'); h.say('text_delta', {native: {delta: 'Hello.'}}); h.textEnds();
+  assert.deepEqual(h.view().bubbles.map((b) => b.text), ['Hello.']);
+  h.pick('another');
+  assert.deepEqual(h.view().bubbles, []);
+});
+
+// ── The working line's time, and the tools, on a page whose first updates still wait: React works them out again on every drawing. ──
+test('the working line counts from when it was put up, however often the page is drawn before that has its turn', async (t) => {
+  t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: Date.parse(AT)});
+  const h = await open(t, 1), began = Date.now();
+  h.say('turn_started');
+  assert.equal(h.view().working.since, began);
+  for (const ms of [4000, 8000]) { t.mock.timers.tick(ms); assert.equal(h.view().working.since, began, `${ms / 1000} s on`); }
+  // The same where the line says something from the start.
+  h.say('turn_completed'); t.mock.timers.tick(1000);
+  const next = Date.now();
+  h.say('item_started', {native: {params: {item: {type: 'tool_use', id: 'x', name: 'LS', input: {}}}}});
+  t.mock.timers.tick(5000);
+  assert.equal(h.view().working.since, next);
+});
+
+test('the list of tools stays the same one from drawing to drawing, and another conversation starts with none', async (t) => {
+  const h = await open(t, 1);
+  const none = h.view().tools;
+  h.say('turn_started');
+  assert.equal(h.view().tools, none, 'empty, it is not made anew');
+  h.say('item_started', {native: {params: {item: {type: 'tool_use', id: 'x', name: 'LS', input: {}}}}});
+  const one = h.view().tools;
+  assert.deepEqual(one.map((x) => x.name), ['LS']);
+  h.view(); assert.equal(h.view().tools, one);
+  h.pick('another');
+  assert.deepEqual(h.view().tools, []);
+});
