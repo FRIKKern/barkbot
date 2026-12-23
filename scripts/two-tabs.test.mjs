@@ -1,0 +1,117 @@
+// One message in several tabs, or in a browser whose stores are full, slow or refusing (lib/tabs.mjs): it goes once, is said
+// to be unsure where it is, and a message only this page has just goes.
+import assert from 'node:assert/strict'
+import {test} from 'node:test'
+import {W, server, tab, tick, sleep, reset, close, BLIND, OTHER} from './lib/tabs.mjs'
+
+const LOOK = /look in the conversation/, SAFE = /again is safe/
+const FILE = () => ({id: `file-${Math.random()}`, name: 'note.txt', size: '3B', data: 'bm8='})
+const used = (t) => Object.keys(t.ls).reduce((n, k) => n + k.length + t.ls[k].length, 0)
+/** localStorage has room for this much more. */
+const room = (t, more) => { const max = used(t) + more; W.quota = (k, v, x) => used(x) - (Object.hasOwn(x.ls, k) ? k.length + x.ls[k].length : 0) + k.length + v.length > max }
+const slowWrites = () => { W.idbMode = (m) => (m === 'readwrite' ? {late: 2500} : 'ok') }
+const start = () => { reset(); server.ms = 5 }
+/** The same message in two tabs, its first try refused for sure, and both persons told. */
+const shared = async (sessions = ['s', 's'], files = []) => {
+  start()
+  const a = await (await tab(sessions[0])).start(); await a.type('once', files); server.next = ['refuse']; await a.enter(); await tick()
+  const b = await (await tab(sessions[1])).start(); assert.equal(b.box.id, a.box.id)
+  return {a, b}
+}
+
+for (const [name, order, late, boxes] of [
+  ['each reads its own copy, the first sent from the second tab', 'ba', 'ab', ['once', 'once']], ['each reads its own copy, the first sent from the first tab', 'ab', 'ab', ['once', 'once']],
+  ['only the one that is second reads its own copy', 'ba', 'a', ['once', 'once']],
+  // Told in time, the other box is empty before Enter is pressed there: the words are in the tab that sent them.
+  ['all is told in time', 'ba', '', ['', 'once']],
+]) test(`Enter in two tabs a moment apart, the first with an unknown outcome, ${name}: it ran once, and the words stand where it was sent`, async () => {
+  const t = await shared(), n = server.ran.length
+  server.ms = 40
+  server.next = ['500', '500']
+  for (const x of late) W.lag.add(t[x])
+  const first = t[order[0]].enter(); await sleep(4)
+  await Promise.all([first, t[order[1]].enter()])
+  await sleep(5); W.lag.clear(); W.deliver(t.a); W.deliver(t.b); await tick()
+  assert.deepEqual([server.ran.length - n, t.a.box.text, t.b.box.text], [1, ...boxes])
+})
+
+test('each outcome of the first try and of the second, told late, with a file and in conversations of their own: never twice, and never in no place', async () => {
+  for (const one of ['ok', '500', 'refuse', 'lost']) for (const two of ['ok', '500', 'refuse', 'lost']) for (const file of [0, 1]) for (const own of [0, 1]) {
+    const {a, b} = await shared(own ? ['s1', 's2'] : ['s', 's'], file ? [FILE()] : []), n = server.ran.length
+    W.lag.add(a).add(b); server.next = [one, two]
+    const first = a.enter(); await sleep(3); await Promise.all([first, b.enter()]); await sleep(3)
+    W.lag.clear(); W.deliver(a); W.deliver(b); await tick()
+    const ran = server.ran.length - n, what = [one, two, file, own].join(' ')
+    assert.ok(ran <= 1, `${what}: ran ${ran}`)
+    assert.ok(ran === 1 || a.box.text || b.box.text, `${what}: in no place`)
+  }
+})
+
+test('a first try the server remembers, in a conversation of its own, and no file to tell it by: the second tab says to look first', async () => {
+  const {a, b} = await shared(['s1', 's2']), n = server.ran.length
+  W.lag.add(a).add(b); server.next = ['lost']
+  const first = a.enter(); await sleep(3); await Promise.all([first, b.enter()])
+  assert.equal(server.ran.length - n, 1)
+  assert.equal(b.box.line, OTHER)
+})
+
+for (const free of [50, 300, 1000, 2000]) test(`a draft in two tabs, and room for ${free} characters: sent from the first with an unknown outcome, the second says to look first`, async () => {
+  start()
+  const a = await (await tab()).start(); await a.type('x'.repeat(2000)); const b = await (await tab()).start()
+  room(a, free); server.next = ['500']
+  await a.enter(); await tick(); await b.enter(); await tick()
+  assert.equal(server.ran.length, 1)
+  assert.equal(b.box.text.length, 2000); assert.match(b.box.line, LOOK)
+  await b.enter(); await tick()
+  assert.equal(server.ran.length, 2, 'told, its person may send it')
+})
+test('sent from one tab with an unknown outcome and then changed there: the other tab, not told of the Enter, says to look first', async () => {
+  start()
+  const a = await (await tab()).start(); await a.type('pay the bill'); const b = await (await tab()).start(); b.onstorage = null
+  server.next = ['500']; await a.enter(); await tick(); await a.type('other words'); await b.enter(); await tick()
+  assert.equal(server.ran.length, 1); assert.match(b.box.line, LOOK)
+})
+
+for (const free of [0, 50, 300]) test(`one tab, a file, and room for ${free} characters: what is said to go once goes once`, async () => {
+  start()
+  const a = await (await tab()).start(); await a.type('see file', [FILE()]); server.next = ['refuse', 'lost']
+  await a.enter(); await tick(); room(a, free)
+  await a.enter(); await tick(); assert.match(a.box.line, SAFE)
+  await a.enter(); await tick()
+  assert.deepEqual([server.ran.length, a.box.text], [1, ''])
+})
+
+test('a store whose writes are slow, and a message refused for sure: it goes at the next Enter', async () => {
+  start(); slowWrites()
+  const a = await (await tab()).start(); await a.type('hello'); server.next = ['refuse']
+  await a.enter(); await sleep(700); assert.equal(server.ran.length, 0)
+  await a.enter(); await tick()
+  assert.deepEqual([server.ran.length, a.box.text], [1, ''])
+})
+test('the first tab is closed while its message is on its way: its own row in the conversation still clears it from the second', async () => {
+  const {a, b} = await shared()
+  let go; server.next = [() => new Promise((ok) => { go = ok })]
+  void a.enter(); const second = b.enter(); await sleep(20); close(a); go('ok'); await second; await sleep(30)
+  assert.match(b.box.line, LOOK)
+  assert.equal(b.o.sure(b.o.find(b.box.id).out, [{role: 'user', text: 'once', seq: 5, at: new Date().toISOString()}], 's'), true)
+})
+for (const [name, off] of [['refuses writes', () => { W.idbMode = (m) => (m === 'readwrite' ? 'fail' : 'ok') }], ['is slow to write', slowWrites]]) {
+  test(`the store ${name}, and another tab is open: a message written here just goes, one the other tab may have says to look first, once`, async () => {
+    start()
+    const b = await (await tab()).start(), a = await (await tab()).start(); off()
+    for (const words of ['one', 'two']) { await a.type(words); await a.enter(); await tick(); assert.equal(a.box.text, '', words) }
+    assert.equal(server.ran.length, 2)
+    await a.type('in both'); const c = await (await tab()).start(); assert.equal(c.box.id, a.box.id)
+    await c.enter(); await sleep(700); assert.equal(c.box.line, BLIND)
+    await c.enter(); await tick(); assert.deepEqual([server.ran.length, c.box.text], [3, ''])
+    void b
+  })
+}
+test('the notes of tries are gone two days later, when a page is opened', async () => {
+  start()
+  const a = await (await tab()).start(); await a.type('bye'); await a.enter(); await tick(); close(a)
+  const notes = () => [...W.idb.keys()].filter((k) => k.startsWith('try:')).length, now = Date.now
+  assert.equal(notes(), 1)
+  try { Date.now = () => now() + 48 * 3600e3; const b = await (await tab('s', a)).start(); await b.prune(); await tick() } finally { Date.now = now }
+  assert.equal(notes(), 0)
+})

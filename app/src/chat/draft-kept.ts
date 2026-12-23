@@ -134,7 +134,7 @@ export const load = (botId: string, session: string | null, start: Draft | undef
     const went = !!draft.id && taken(draft.id), said = draft.line
     if (went) draft = outbox.EMPTY
     // It may have gone, and what was known of it is lost (a full store), or an earlier BarkBot sent it.
-    else if (draft.id && !draft.line && (noted(draft.id) || before(session, draft.text))) draft = {...draft, line: lines.beside(lines.maybe)}
+    else if (draft.id && !draft.line && (noted(draft.id) || before(session, draft.text))) draft = {...draft, line: lines.beside(lines.maybe)}, outbox.toldOf(draft.id)
     const left = await outbox.left(botId, session, lines, draft.id, start?.id)
     // Pictures only another conversation has. A message the draft is of has let go of its own (`left`), and is found by its id.
     const away = left.some((l) => l.out.id === draft.id) ? [] : outbox.elsewhere(draft.pictures, session)
@@ -148,6 +148,7 @@ export const load = (botId: string, session: string | null, start: Draft | undef
       return show(any ? all : null)
     }
     const typed = now.get(botId)
+    if (any) outbox.wasKept(all.id)
     if (any) now.set(botId, all), found.set(botId, all)
     const same = left.find((l) => l.out.id === all.id)
     if (same && outbox.isMine(same.out)) outbox.box(same.out, all.line ?? same.line)

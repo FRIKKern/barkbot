@@ -1,0 +1,124 @@
+// Several tabs of one browser, in Node: the real outbox, draft-kept, waiting-kept, sent-notes and useConversation.send, a
+// module of its own for each tab. Each tab reads its own copy of localStorage, and hears of another's writes as they are
+// delivered (`W.lag`: late), as a browser whose tabs are processes may do; locks and IndexedDB are one for all. `W.quota`
+// and `W.idbMode` make a store full, slow, stuck or refusing. `server` answers by the send key, and remembers all but a
+// 5xx. The page and its box are a small copy of what routes/index.tsx and Composer.tsx do with the modules.
+import {readFileSync} from 'node:fs'
+import {registerHooks, stripTypeScriptTypes} from 'node:module'
+const root = new URL('../../app/src/chat/', import.meta.url).href
+const REACT = `export const useState = (v) => [v, () => {}], useRef = (v) => ({current: v}), useCallback = (f) => f, useSyncExternalStore = () => null, useEffect = () => {}`
+const API = 'const x = () => { throw Error("api") }; export const answerApproval = x, answerQuestion = x, sendMessage = x, uploadAttachment = x'
+const js = (s) => 'data:text/javascript,' + encodeURIComponent(s)
+registerHooks({
+  resolve(name, c, next) {
+    if (name === 'react') return next(js(REACT), c)
+    if (name === './api') return next(js(API), c)
+    if (c.parentURL?.startsWith(root) && name.startsWith('./')) { const q = new URL(c.parentURL).search; return {url: new URL(name.endsWith('.ts') ? name : name + '.ts', c.parentURL).href + q, shortCircuit: true, format: 'module'} }
+    return next(name, c)
+  },
+  load(url, c, next) {
+    if (!url.startsWith(root)) return next(url, c)
+    const n = new URL(url).searchParams.get('page')
+    const T = `globalThis.__tabs[${n}]`
+    let s = readFileSync(new URL(url.split('?')[0]), 'utf8').replaceAll('import.meta.env.DEV', 'false')
+    s = s.replaceAll('window.localStorage', `${T}.ls`).replaceAll('window.indexedDB', `${T}.idb`).replace(/\bnavigator\b/g, `${T}.nav`)
+    return {format: 'module', shortCircuit: true, source: stripTypeScriptTypes(s)}
+  },
+})
+globalThis.document ??= {hidden: false, addEventListener() {}}
+globalThis.window ??= {addEventListener() {}, removeEventListener() {}, setTimeout, clearTimeout}
+globalThis.requestAnimationFrame ??= (f) => setTimeout(f, 1)
+globalThis.IDBKeyRange = {bound: (a, b) => ({a, b})}
+export const W = {clock: 0, tabs: [], idb: new Map(), locks: new Map(), pages: new Map(), seq: 0, idbMode: () => 'ok', lag: new Set(), quota: () => false, owner: new Map()}
+globalThis.__tabs = W.tabs
+export const sleep = (ms = 0) => new Promise((r) => setTimeout(r, ms))
+export const tick = async (n = 12) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)) }
+class LS { getItem(k) { return Object.hasOwn(this, k) ? this[k] : null } }
+function ls(tab) {
+  const s = new LS()
+  const d = (k, f) => Object.defineProperty(s, k, {enumerable: false, value: f})
+  const out = (k, v) => { const seq = ++W.seq; tab.own.set(k, seq); for (const o of W.tabs) if (o !== tab && o.open) { o.inbox.push({key: k, newValue: v, seq}); if (!W.lag.has(o)) queueMicrotask(() => W.deliver(o)) } }
+  // A closed tab runs no more: what its code still does here reaches nobody.
+  d('setItem', (k, v) => { if (!tab.open) return; if (W.quota(k, v, tab)) throw new Error('QuotaExceeded'); s[k] = String(v); out(k, String(v)) })
+  d('removeItem', (k) => { if (!tab.open || !Object.hasOwn(s, k)) return; delete s[k]; out(k, null) })
+  return s
+}
+W.deliver = (o) => { while (o.inbox.length) { const e = o.inbox.shift(); if ((o.own.get(e.key) ?? 0) < e.seq) { if (e.newValue === null) delete o.ls[e.key]; else o.ls[e.key] = e.newValue } o.heard.push(e); o.onstorage?.(e) } }
+function idb(tab) { // enough of IndexedDB: a transaction is run in order, whole or not at all
+  return {open() {
+    const r = {}
+    setImmediate(() => { r.result = {close() {}, transaction: (_s, mode) => {
+      const t = {}; let pending = 0, ended = false; const ch = new Map(); const m = {has: (k) => ch.has(k) ? ch.get(k) !== undefined : W.idb.has(k), get: (k) => ch.has(k) ? ch.get(k) : W.idb.get(k)}
+      const how = W.idbMode(mode, tab)
+      const fin = () => { if (ended || pending) return; ended = true; const c = () => { if (tab.open) for (const [k, v] of ch) v === undefined ? W.idb.delete(k) : W.idb.set(k, v); W.log?.(tab, ch) }
+        if (typeof how === 'object' && how.late) { c(); setTimeout(() => t.oncomplete?.(), how.late) } else if (how === 'fail') t.onabort?.(); else { c(); t.oncomplete?.() } }
+      const req = (f) => { const q = {}; pending++; if (how === 'stuck') return q; setImmediate(() => { if (how === 'fail') { pending--; q.onerror?.(); return void setImmediate(fin) } q.result = f(); q.onsuccess?.(); pending--; setImmediate(fin) }); return q }
+      t.objectStore = () => ({get: (k) => req(() => structuredClone(m.get(k))), put: (v, k) => { ch.set(k, structuredClone(v)); return req(() => k) }, delete: (k) => { ch.set(k, undefined); return req(() => {}) },
+        openCursor: ({a, b}) => { const keys = [...new Set([...W.idb.keys(), ...ch.keys()])].filter((k) => k >= a && k < b && m.has(k)).sort(); const q = {}; pending++; let i = 0
+          const go = () => setImmediate(() => { const k = keys[i++]; q.result = k === undefined ? null : {key: k, value: m.get(k), delete: () => ch.set(k, undefined), continue: () => { pending++; go() }}; q.onsuccess?.(); pending--; setImmediate(fin) }); if (how === 'fail' || how === 'stuck') { if (how === 'fail') setImmediate(() => { pending--; fin() }) } else go(); return q }})
+      return t } }; r.onsuccess?.() })
+    return r
+  }}
+}
+function nav(tab) { return {locks: {
+  request(name, f) { if (name.startsWith('barkbot.page.')) { W.pages.set(name, tab); return new Promise(() => {}) }
+    const q = W.locks.get(name) ?? []; W.locks.set(name, q)
+    return new Promise((ok, no) => { q.push({tab, run: () => { Promise.resolve().then(f).then(ok, no).finally(() => W.free(name, tab)) }}); if (q.length === 1) setImmediate(() => q[0]?.run()) }) },
+  query: async () => ({held: [...W.pages].map(([name]) => ({name}))}),
+}} }
+W.free = (name, tab) => { const q = W.locks.get(name); if (!q?.length || q[0].tab !== tab) return; q.shift(); if (q.length) setImmediate(() => q[0]?.run()) }
+export const close = (tab) => { tab.open = false; for (const [k, t] of W.pages) if (t === tab) W.pages.delete(k); for (const [name, q] of W.locks) { const mine = q[0]?.tab === tab; const rest = q.filter((x) => x.tab !== tab); W.locks.set(name, rest); if (mine && rest.length) setImmediate(() => rest[0].run()) } }
+
+export const NOANS = 'it may have been sent: look in the conversation before sending it again.'
+export const OTHER = `This message was sent from another tab as well and had no answer there, so ${NOANS}`
+export const BLIND = `This message was not sent now: BarkBot is open in another tab, and this one cannot see what was sent there. From there ${NOANS}`
+export const server = {ran: [], asked: [], idem: new Map(), next: [], up: 0,
+  /** rules: key holds for one session, 24 h, same body; 5xx not remembered. next: list of 'ok'|'500'|'refuse'|'lost'(ran and remembered, gateway 502)|fn */
+  async post(session, content, refs, key) {
+    const k = `${session}|${key}`, body = JSON.stringify([content, refs]); server.asked.push({session, key, body})
+    const was = server.idem.get(k)
+    if (was && Date.now() - was.at < 24 * 3600e3) { if (was.body !== body) return {s: 422, c: 'reused'}; return {...was.answer, replay: true} }
+    let how = server.next.shift() ?? 'ok'; if (typeof how === 'function') how = await how()
+    await sleep(server.ms ?? 0); if (how !== 'refuse') server.ran.push({session, key, content, refs})
+    if (how === '500') return {s: 500}
+    const answer = how === 'refuse' ? {s: 503, c: 'runtime_unavailable'} : {s: 202}
+    server.idem.set(k, {body, answer, at: Date.now()})
+    return how === 'lost' ? {s: 502} : answer
+  }}
+const transport = {events: () => '/e', upload: async () => ({id: `F${++server.up}`, media_type: 'text/plain', byte_size: 3}),
+  async send(session, content, refs, key0) { let key = key0; for (;;) { const a = await server.post(session, content, refs, key)
+    if (a.s === 422 && a.c === 'reused' && key === key0) { key = crypto.randomUUID(); continue }
+    if (a.s === 202) return {accepted: true, key, ...(a.replay && {replay: true})}
+    if (a.s === 500) return {unsure: '500', again: 'look', key}
+    if (a.s === 502) return {unsure: '502', again: 'safe', key}
+    return {failed: 'This message was not sent (runtime unavailable).'} } }}
+export const reset = () => { for (const t of W.tabs) t.open = false; W.idb.clear(); W.locks.clear(); W.pages.clear(); W.idbMode = () => 'ok'; W.lag.clear(); W.quota = () => false; W.disk = null; Object.assign(server, {ran: [], asked: [], idem: new Map(), next: [], up: 0}) }
+const EARLIER = `An earlier try had no answer, so ${NOANS}`
+/** A tab, as routes/index.tsx and Composer.tsx use the modules: one box. */
+export async function tab(session = 's', from) {
+  const n = W.tabs.length, t = {n, open: true, inbox: [], own: new Map(), heard: []}
+  W.tabs.push(t); t.ls = ls(t); t.idb = idb(t); t.nav = nav(t)
+  const src = from ?? W.tabs.filter((x) => x.open && x !== t).at(-1); if (src) for (const k of Object.keys(src.ls)) t.ls[k] = src.ls[k]
+  const [o, d, notes, conv, kept] = await Promise.all(['outbox', 'draft-kept', 'sent-notes', 'useConversation', 'waiting-kept'].map((f) => import(`${root}${f}.ts?page=${n}`)))
+  Object.assign(t, {o, d, notes, conv, kept, session})
+  t.box = {id: '', text: '', pictures: [], files: []}
+  const LINES = {maybe: `This message was on its way when you left and had no answer yet, so ${NOANS}`, beside: conv.besideOthers}
+  t.onstorage = (e) => { const id = o.goingIn(e) ?? notes.takenIn(e); if (id) { o.letGo(id); d.letGo(id); if (t.box.id === id) { t.box = {id: '', text: '', pictures: [], files: []}; t.took = (t.took ?? 0) + 1 } } }
+  const hold = () => { const kept = d.hold('ada', {...t.box}, LINES); o.changed('ada', t.box.id, kept); return kept }
+  t.prune = () => { notes.prune(); return t.kept.pruneTries?.() }
+  t.start = async () => { const f = await d.load('ada', session, undefined, LINES, () => true); if (f) t.box = {id: f.id, text: f.text, pictures: f.pictures, files: f.files, line: f.line}; d.placed('ada', LINES); await tick(); return t }
+  t.type = async (text, files = []) => { t.box = {id: o.newId(), text, pictures: [], files}; await hold(); await tick(); return t }
+  t.enter = async () => { const h = t.box; if (!h.text && !h.files.length) return 'empty'; t.box = {id: '', text: '', pictures: [], files: []}
+    o.next()
+    const send = async () => { const out = o.enter('ada', h, 0); if (out === 'taken') return {why: null}; if (out === 'old') return {why: conv.besideOthers(LINES.maybe), id: h.id}
+      if (out.items.length) d.moving('ada')
+      const told = {why: ''}; const c = conv.useConversation(t.session, transport, null)
+      const f = () => c.send(out.text, h.files.map((x) => ({data: x.data, name: x.name, file: true})), (w) => ((told.why = w), false), out, () => o.save(out))
+      const why = o.doubted(out, await o.turn(out, t.session, f, OTHER, BLIND), EARLIER)
+      if (why === null) { o.drop(out); return {why} }
+      const line = why || told.why; if (t.open) o.box(out, line); return {why: line, id: out.id, out} }
+    const p = send(); void hold(); const r = await p; if (!t.open) return r
+    if (r.why !== null) { t.box = {...h, id: r.id, line: r.why}; await hold() } ; return r.why }
+  return t
+}
+export const see = (t) => ({box: t.box.text, line: t.box.line})

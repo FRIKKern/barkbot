@@ -10,7 +10,7 @@
 // In doubt, keep. A stored row says nothing of our ids, so it clears a message only when it can be no other's (`sure`).
 import type {Picture, WaitingFile} from '../components/Attachments'
 import type {Message} from './useConversation'
-import {bodyOf, hashOf, noted, others, taken} from './sent-notes'
+import {bodyOf, hashOf, noted, notedAt, others, taken} from './sent-notes'
 import {forgetOut, keepOut, keepTry, moveOut, readOut, readTry, readWaiting} from './waiting-kept'
 
 export type Held = {id: string; text: string; pictures: Picture[]; files: WaitingFile[]}
@@ -111,6 +111,11 @@ const storedOne = (o: Pick<Out, 'botId' | 'id'>): Out | null => {
   }
 }
 
+const aged = new Set<string>() // said to be too old to send again: sent after that, it is a new message
+const known = new Set<string>() // the box said of these that they may have gone, with no more known
+export const toldOf = (id: string) => void known.add(id)
+const keptHere = new Set<string>() // read from what the browser keeps for all tabs, not written on this page
+export const wasKept = (id: string) => void keptHere.add(id)
 let last = 0 // messages stand in the order they were sent, also two within one millisecond
 export const next = () => (last = Math.max(Date.now(), last + 1))
 /** `apart`: from the picture viewer, so what it is about is taken from no box. */
@@ -125,17 +130,22 @@ function add(out: Out, held: Held, apart: boolean): Mine {
  *  'old': it may have gone so long ago that sending it again would no longer be safe: the person is to look first. */
 export function enter(botId: string, held: Held, since: number, apart = false): Out | 'taken' | 'old' {
   if (taken(held.id)) return 'taken'
-  const was = storedOne({botId, id: held.id}) ?? here.get(held.id)?.out
+  const mine = here.get(held.id), stored = storedOne({botId, id: held.id})
+  // What this page knows is newer than what it last had room to store; another tab's further tries are newer still.
+  const was = mine && (!stored || stored.page === mine.out.page || (stored.tries ?? 0) < (mine.out.tries ?? 0)) ? mine.out : stored
   const items = itemsOf(held)
   const same = !!was && was.text === held.text && sameItems(was.items, items)
   if (was && same && tooOld(was)) {
     drop(was)
+    aged.add(held.id)
     return 'old'
   }
-  const id = same || !(was || noted(held.id)) ? held.id : newId()
-  const out: Out = {...(same ? was : {id, key: id, since}), botId, text: held.text, items, at: next(), page: thisPage(), state: 'going', line: undefined, apart: undefined}
-  const {told, blind} = here.get(held.id) ?? {}
-  Object.assign(add(out, {...held, id}, apart), same && {told, blind})
+  // It has been sent, and what came of it is not here: another tab's, or there was no room for it. The same message still,
+  // its outcome unknown.
+  const seen = !was && !aged.has(held.id) ? notedAt(held.id) : undefined
+  const id = same || seen !== undefined || !(was || noted(held.id)) ? held.id : newId()
+  const out: Out = {...(same ? was : {id, key: id, since, ...(seen !== undefined && {went: seen, look: true, tries: 1})}), botId, text: held.text, items, at: next(), page: thisPage(), state: 'going', line: undefined, apart: undefined}
+  Object.assign(add(out, {...held, id}, apart), same ? {told: mine?.told, blind: mine?.blind} : seen !== undefined && known.has(id) ? {told: 1} : {})
   tell()
   return out
 }
@@ -155,20 +165,22 @@ type Tries = Pick<Out, 'key' | 'went' | 'look' | 'tries' | 'trying'> & {to?: str
 const triesOf = ({key, parts, went, look, session, tries, trying}: Out): Tries => ({key, went, look, tries, trying, to: session && hashOf(session), files: parts?.refs.length ? true : undefined})
 const STUCK_MS = 2000 // a store that does not answer holds no message longer
 const within = <T,>(p: Promise<T>, or: T): Promise<T> => Promise.race([p, new Promise<T>((r) => setTimeout(() => r(or), STUCK_MS))])
-/** Whether there is a sign of another tab with BarkBot open: its lock; in a browser without locks, that it has written of
- *  this message, or was heard to press Enter just now. That it cannot be known is no sign: one tab alone just sends. */
-async function othersOpen(o: Out): Promise<boolean> {
+/** Whether there is a sign that another open tab has this message: it was read from what all tabs share, or another has
+ *  written of it or was heard to press Enter for it; and another is open, by its lock, or, in a browser without locks, by the
+ *  same word of it. A message written here just goes, and so does all where nothing can be known of other tabs. */
+async function elsewhereToo(o: Out): Promise<boolean> {
+  const now = storedOne(o), told = heard.has(o.id) || (!!now && now.page !== o.page)
+  if (!told && !keptHere.has(o.id)) return false
   try {
     return ((await navigator.locks.query()).held ?? []).some((l) => l.name?.startsWith('barkbot.page.') && l.name !== `barkbot.page.${page}`)
   } catch {
-    const now = storedOne(o)
-    return [...heard.values()].some((at) => Date.now() - at < OLD_MS) || (!!now && now.page !== o.page)
+    return told
   }
 }
 /** Its turn to go to `session`, after any other tab with the same message: null if that one went. All that is known of its
  *  tries is read and written in here, one tab at a time, in the store the tabs share (waiting-kept.ts readTry). A try this
  *  page's person has not been told of, whose outcome is unknown and whose send key may not apply here: this one does not go,
- *  and the words come back with `look`. The same, once, with `blind`: that store does not answer, and there is a sign of another tab. */
+ *  and the words come back with `look`. The same, once, with `blind`: that store does not answer, and there is a sign that another tab has it. */
 export const turn = (o: Out, session: string, f: () => Promise<string | null>, look: string, blind: string): Promise<string | null> =>
   alone(`message.${o.id}`, async () => {
     if (taken(o.id)) return null
@@ -177,11 +189,13 @@ export const turn = (o: Out, session: string, f: () => Promise<string | null>, l
     if (kept?.ok) return null
     catchUp(o, true)
     let elsewhere = !!o.session && o.session !== session
-    if (kept && (kept.tries ?? 0) >= (o.tries ?? 0)) {
+    // What this page saw the end of it knows better than a note that was slow to be kept.
+    const more = (kept?.tries ?? 0) - (o.tries ?? 0)
+    if (kept && (more > 0 || (more === 0 && (mine?.told ?? 0) < (o.tries ?? 0)))) {
       if (kept.key !== o.key) o.parts = undefined
       elsewhere = !!kept.to && kept.to !== hashOf(session)
       if (kept.files && !o.parts) elsewhere = true // the same files under the same key: not known here
-      Object.assign(o, {key: kept.key, went: kept.went, look: kept.look || (kept.tries === o.tries && o.look) || undefined, tries: kept.tries, trying: kept.trying})
+      Object.assign(o, {key: kept.key, went: kept.went ?? (more === 0 && kept.trying ? o.went : undefined), look: kept.look || (kept.tries === o.tries && o.look) || undefined, tries: kept.tries, trying: kept.trying})
     }
     if ((o.tries ?? 0) > (mine?.told ?? 0) && (o.trying || (o.went !== undefined && (o.look || elsewhere)))) {
       if (mine) mine.told = o.tries
@@ -194,8 +208,9 @@ export const turn = (o: Out, session: string, f: () => Promise<string | null>, l
     const was = {session: o.session, tries: o.tries, trying: o.trying}
     Object.assign(o, {session, tries: (o.tries ?? 0) + 1, trying: true})
     const noted = kept !== undefined && (await within(keepTry(o.id, triesOf(o)), false))
-    if (!noted && mine && !mine.blind && (await othersOpen(o))) {
+    if (!noted && mine && !mine.blind && (await elsewhereToo(o))) {
       mine.blind = true
+      mine.told = o.tries // the note may still be kept late: it is this one's own, and the person knows
       Object.assign(o, was)
       save(o)
       return blind

@@ -134,10 +134,10 @@ export async function readTry<T>(id: string): Promise<T | null | undefined> {
     return undefined
   }
 }
-/** Keeps it, and lets go of those a day old. */
-export const keepTry = (id: string, what: object): Promise<boolean> =>
+export const keepTry = (id: string, what: object): Promise<boolean> => change((s) => void s.put({...what, at: Date.now()}, tryKey(id)))
+/** Lets go of those a day old, as a page opens. */
+export const pruneTries = (): Promise<boolean> =>
   change((s) => {
-    s.put({...what, at: Date.now()}, tryKey(id))
     const r = s.openCursor(IDBKeyRange.bound('try:', 'try;'))
     r.onsuccess = () => {
       const c = r.result

@@ -27,6 +27,7 @@ import {markWaiting} from '../chat/drafts'
 import * as outbox from '../chat/outbox'
 import type {Draft, Held} from '../chat/outbox'
 import {prune, takenIn, took} from '../chat/sent-notes'
+import {pruneTries} from '../chat/waiting-kept'
 import {useKeptUnread} from '../chat/unread-kept'
 import {focusAfterVoiceSaved, voiceSaver, voiceWords, type VoiceNote} from '../chat/voice-again'
 import {languageTags} from '../components/overlays/data'
@@ -188,6 +189,7 @@ function LoadedPage({data}: {data: PageData}) {
   }
   useEffect(() => {
     prune()
+    void pruneTries()
     void outbox.waitingFor().then((ids) => ids.forEach((id) => id !== openBox.current?.botId && markWaiting(id, true)))
     const on = (e: StorageEvent) => {
       const id = outbox.goingIn(e) ?? takenIn(e)

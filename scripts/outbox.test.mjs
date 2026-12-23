@@ -14,7 +14,7 @@ const none = {pictures: [], files: []}, not = (w, ids, keep) => ({pictures: w.pi
 export const readWaiting = async (id) => { s.reads = (s.reads ?? 0) + 1; if (s.held) await new Promise((r) => s.held.push(r)); return s.all.get(id) ?? null }, readOut = async (id) => s.all.get('out:' + id) ?? null, forgetOut = async (id) => put('out:' + id, none)
 export const keepWaiting = async (id, pictures, files, mine) => { if (s.stuck) await new Promise(() => {}); const w = not(s.all.get(id) ?? none, mine, false); const all = {pictures: [...pictures, ...w.pictures], files: [...files, ...w.files]}; globalThis.__marks.set(id, !!some(all)); return put(id, all) }
 export const keepOut = async (id, pictures, files) => put('out:' + id, {pictures, files})
-export const readTry = async (id) => { if (s.stuck) await new Promise(() => {}); return s.fails ? undefined : (s.tries.get(id) ?? null) }, keepTry = async (id, t) => !s.fails && !s.noKeep?.(t) && !!s.tries.set(id, { ...structuredClone(t), at: 1 })
+export const readTry = async (id) => { if (s.stuck) await new Promise(() => {}); return s.fails ? undefined : (s.tries.get(id) ?? null) }, pruneTries = async () => true, keepTry = async (id, t) => !s.fails && !s.noKeep?.(t) && !!s.tries.set(id, { ...structuredClone(t), at: 1 })
 export const moveOut = async (bot, id, pictures, files) => put('out:' + id, {pictures, files}) && put(bot, not(s.all.get(bot) ?? none, new Set([...pictures, ...files].map((x) => x.id)), false))`;
 registerHooks({ resolve(name, context, next) {
   if (name === './waiting-kept') return next('data:text/javascript,' + encodeURIComponent(KEPT), context);
@@ -540,10 +540,10 @@ test('a browser with neither that store nor locks: a message goes, unless there 
     assert.equal(await send(a, o), BLIND);
     a.box(o, BLIND);
     assert.equal(await send(a, a.enter(ADA, { ...held('three'), id: o.id }, 0)), null);
-    // Another tab has been heard to press Enter.
-    const b = await bare();
-    b.goingIn({ key: 'barkbot.out.ada.x', newValue: JSON.stringify({ ...o, id: 'x', page: 'another', state: 'going', at: Date.now() }) });
-    assert.equal(await send(b, b.enter(ADA, { ...held('four'), id: b.newId() }, 0)), BLIND);
+    // Another tab has been heard to press Enter for it.
+    const b = await bare(), id = b.newId();
+    b.goingIn({ key: `barkbot.out.ada.${id}`, newValue: JSON.stringify({ ...o, id, page: 'another', state: 'going', at: Date.now() }) });
+    assert.equal(await send(b, b.enter(ADA, { ...held('four'), id }, 0)), BLIND);
   } finally {
     Object.defineProperty(globalThis, 'navigator', was);
   }
