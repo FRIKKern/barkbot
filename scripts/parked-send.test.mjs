@@ -186,17 +186,19 @@ async function editor(t, start = {}) {
   let n = 0;
   const p = await pages(t, {newId: () => `n${++n}`, sentList: () => []});
   const mod = await p.mount('components/Composer.tsx');
-  class Line { constructor(tag) { this.tag = tag; this.text = ''; } append(...all) { for (const x of all) this.text += typeof x === 'string' ? x : '\n'; } after(x) { const all = el.children; all.splice(all.indexOf(this) + 1, 0, x); } }
+  class Line { constructor(tag) { this.tag = tag; this.text = ''; } contains(x) { return x === this; } append(...all) { for (const x of all) this.text += typeof x === 'string' ? x : '\n'; } after(x) { const all = el.children; all.splice(all.indexOf(this) + 1, 0, x); } }
   document.createElement = (tag) => new Line(tag);
   document.hasFocus = () => true;
   document.activeElement = document.body = {};
   window.matchMedia = () => ({matches: false});
   const el = Object.assign(new EventTarget(), {children: [], prepend(...x) { this.children.unshift(...x); }, replaceChildren(...x) { this.children = x; }, focus() { document.activeElement = el; }});
+  Object.defineProperty(el, 'childNodes', {get: () => el.children});
   Object.defineProperty(el, 'innerText', {get: () => el.children.map((x, i) => (i ? (x.tag === 'p' || el.children[i - 1].tag === 'p' ? '\n\n' : '\n') : '') + x.text).join('')});
   let box, v = mod.draw({placeholder: '', onSend: async () => null, onBox: (b) => (box ??= b), beside: (l) => l, start, historyKey: 'ada'});
   v.all.find((x) => x.props?.className === 'prompt').props.ref.current = el;
   const draw = (more) => { mod.draw(more); v = mod.draw(); };
   return {
+    el, listens: async () => (await import('react')).effectsAgain(),
     draw, read: (restored) => draw({restored}), focused: () => document.activeElement === el,
     back: (text, at, ...ids) => { box.put({id: `m${at}`, text, pictures: ids.map((id) => ({id, name: 'image.png', data: id})), files: []}, 'not sent', at); draw(); },
     holds: () => [el.innerText, (v.all.find((x) => x.props?.onRemovePicture)?.props.pictures ?? []).map((x) => x.id).join()],
@@ -217,6 +219,24 @@ test('one that comes back after an earlier one was read back with a draft stands
   assert.deepEqual(e.holds(), ['one\na draft', 'a,typed']);
   e.back('two', 200, 'b');
   assert.deepEqual(e.holds(), ['one\ntwo\na draft', 'a,b,typed']);
+});
+
+// Another tab's unsent message was read into the box while this page's own was on its way, and its person changes it by hand.
+for (const [what, at, put, lines] of [
+  ['a line break put into its middle', 0, ['onex', 'y two'], ['onex', 'y two', 'three', 'a draft']],
+  ['a line pasted at its end, the caret beside the lines', 1, ['one two', 'pasted'], ['one two', 'pasted', 'three', 'a draft']],
+]) test(`a message read back is changed by hand, ${what}; then a later one comes back: it goes after all of the first, before what was typed`, async (t) => {
+  const e = await editor(t), {el} = e;
+  await e.listens();
+  e.read({id: 'r', draft: 'one two\na draft', pieces: [{at: 100, text: 'one two', items: []}, {text: 'a draft', items: []}]});
+  const [first] = el.children;
+  window.getSelection = () => (at ? {anchorNode: el, anchorOffset: 1} : {anchorNode: first, anchorOffset: 3});
+  el.dispatchEvent(new Event('beforeinput'));
+  first.text = put[0];
+  const second = document.createElement('div'); second.append(put[1]); first.after(second);
+  el.dispatchEvent(new Event('input'));
+  e.back('three', 200);
+  assert.deepEqual(e.holds()[0].split('\n'), lines);
 });
 
 test('a kept draft read back takes the focus only from the page itself, with nothing done meanwhile, and not on a phone', async (t) => {

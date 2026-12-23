@@ -37,6 +37,7 @@
   --eye: rgb(8 8 8);            /* a bot's eyes, on every other colour and the plain face (components/eyes.ts) */
   --rail: 88px;
   --details: 320px;
+  --column: 768px;              /* the conversation and the message box, at their widest (1.11.1; 960 on 1.3.0) */
   --ease-panel: cubic-bezier(0.2, 0, 0, 1); /* traces/2026-11-08-feel-panel.json: width 300 ms */
   /* What a control stands on. Inherited: each surface with controls sets it beside its background
      (scripts/ground.test.mjs), and the keyboard's ring takes it for the rim that keeps the ring clear. */

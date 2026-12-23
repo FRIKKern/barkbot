@@ -1,6 +1,6 @@
 // The composer's + menu opens over the + pressed (overlays/Menus.tsx usePlusAnchor): its left 9 left
 // of the +, its foot 4 above it. Before, its left was the rail edge plus 15.5 (103.5) at any width, so
-// at 1600 wide, where the centred composer puts the + near 212, and in the picture viewer, whose
+// at 1600 wide, where the centred composer puts the + near 308, and in the picture viewer, whose
 // centred message box puts its + near 292 even at 1040, the menu opened far left of its button.
 // Control: the held scene (/gate/oracle-composer-menu, 1040 x 760) has it at 103, 9 left of the + where 1.11.1 has it (112; both 0.5 more on 1.3.0), and at the captured 703.5.
 const PLUS = 'button[aria-label="Composer actions"]';

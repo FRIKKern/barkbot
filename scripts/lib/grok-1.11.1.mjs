@@ -1,7 +1,8 @@
 // What Grok Bot 1.11.1 draws otherwise than the 1.3.0 captures in fixtures/states (decision 0014).
 // Read from pictures of the real app at 1x, 22 December 2026: about ±1 px, times ±80 ms. The pictures
 // are not in git (they show the real app); `picture` is the picture's name in the record of that day.
-// Places are in the 1040 x 760 window of oracle-turn-1040, rail from the left and panel from the right.
+// Places are in the 1040 x 760 window of oracle-turn-1040, rail from the left and panel from the right. The column's
+// width was read a day later, in windows 1042 and 1440 wide with the panel open and closed; its places are each state's own.
 //
 // Built one in BarkBot? Set its `built` to true, in the same pull request, and record the gate again.
 //   built: false   not built yet: the case is judged on 1.3.0's look, and counted as waiting
@@ -17,6 +18,8 @@
 //   added    [what, box, states, case] 1.11.1 draws it and 1.3.0 does not; ours must have it at that place: a word by its case, else a painted box
 //   whole    { role, row, names, seen }  a list read whole from our page, also where it is scrolled out of sight: every
 //            name, in order, and no other; `seen` says for each state which row must be in sight
+//   column   { widest, at: { state: { was, now } } }  the conversation's column, [x, width]: every row in it goes along, the bot's
+//            by its left edge and your own by its right. `at` must hold every state whose column was wider, and no other
 //   probes   what Gate A had no case for: { name, kind, area, was, now }, read by place, since the names
 //            in 1.11.1 could not be read. A probe is a case only once it is built.
 const DATE = '2026-12-22';
@@ -56,6 +59,24 @@ const LANGUAGES = ['Auto-detect', 'English', 'Arabic (Egypt)', 'Arabic (Saudi Ar
 // Every voice, from the three captures of its picker joined.
 const VOICES = ['Altair', 'Ara', 'Atlas', 'Aurora', 'Carina', 'Castor', 'Celeste', 'Cosmo', 'Eve', 'Helios', 'Helix', 'Iris', 'Kepler', 'Leo', 'Liora', 'Lumen', 'Luna', 'Lux', 'Naksh', 'Orion', 'Perseus', 'Rex', 'Rigel', 'Sal', 'Sirius', 'Ursa', 'Zagan', 'Zenith'];
 const VOICE_DIALOG = { label: 'Voice', box: [716.5, 51, 300, 425.5] };
+
+// The conversation and the message box, read on 1.11.1 as [window, panel, from, to]: 1042 closed 181-949, 1440 closed 380-1148,
+// 1440 open 220-988, and 1042 open 104-706, which is all the room there is. So: 768 at most, in the middle of the room between
+// the rail (88) and the panel or the window's edge. That room, by state: 88-960, 88-1280, 88-1680 and 88-1040.
+const COLUMN = {
+  'main-1280': { was: [104, 840], now: [140, 768] },      // the middle is 524
+  'main-1600': { was: [204, 960], now: [300, 768] },      // 684
+  'main-2000': { was: [404, 960], now: [500, 768] },      // 884
+  'panel-closed': { was: [104, 920], now: [180, 768] },   // 564
+};
+// The message box in it. 1.3.0 had its buttons 8.5 in, 1.11.1 has them 8 in (h-rest: 112, 148, 634 and 670 in a box from 104 to 706).
+const boxIn = ([x, w], edge) => ({
+  'box:page › div#1': [x, 700, w, 44],
+  'control:Composer actions': [x + edge, 707.5, 28, 28],
+  'control:Prompt': [x + edge + 36, 712, w - 2 * edge - 108, 20],
+  'control:Start voice input': [x + w - edge - 64, 707.5, 28, 28],
+  'control:Start voice chat': [x + w - edge - 28, 707.5, 28, 28],
+});
 
 export const DIFFERENCES = [
   {
@@ -188,6 +209,12 @@ export const DIFFERENCES = [
     id: 'main-bot-dot', item: 'F1', built: true, picture: 'h-rest', date: DATE,
     says: 'an orange dot, 12 across, on the main bot', shows: 'no mark of its own; the blue dot on it in the pictures is the ordinary unread dot, 8 across',
     probes: [{ name: 'Main bot dot', kind: 'fill', side: 'left', area: [44, 75, 24, 24], was: { box: [49.8, 81, 12, 12], fill: [246, 148, 18] }, now: null, states: RAIL }],
+  },
+  {
+    id: 'column', item: 'F10', built: true, picture: 'closed-1440, open-1440, closed-1042', date: '2026-12-23',
+    says: 'the conversation and the message box are up to 960 wide', shows: 'up to 768, in the middle of the room between the rail and the panel; where that room is less, all of it but 16 a side, as before',
+    column: { widest: 768, at: COLUMN },
+    edits: Object.entries(COLUMN).flatMap(([state, { was, now }]) => { const to = boxIn(now, 8); return Object.entries(boxIn(was, 8.5)).map(([key, box]) => [key, box, to[key], { states: [state] }]); }),
   },
 ];
 
