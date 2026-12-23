@@ -125,6 +125,11 @@ export async function panelHolds({ check, precondition, ev, open, base, until, w
     const hidden = { ...(await editor()), hint: await hint() };
     check('Edit avatar, the hint: shown as the keyboard comes to the avatar, and not while the avatar has the focus behind the head', came.on && came.hint.includes('Edit avatar') && hidden.focus && hidden.under <= 60 && hidden.hint.length === 0, { came, hidden });
 
+    // Tab to it from the head, while it is scrolled away: the browser brings it into sight, and the hint comes.
+    await ev(() => document.querySelector('aside.details button[aria-label="Close"]').focus()); await wheel(200, 2); const away = (await editor()).under; await key('Tab', 9);
+    const back = { away, ...(await editor()), hint: await hint() };
+    check('Edit avatar, the hint: Tab to the avatar while it is scrolled away brings it into sight, with its hint', away <= 60 && back.focus && back.under > 60 && back.hint.includes('Edit avatar'), back);
+
     // The phone's sheet: the page's own ground from its first pixel, beside the head and below it.
     await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 760, deviceScaleFactor: 1, mobile: false }); await wait(300);
     await open(`${base}/`); await until(() => ev(() => !!document.querySelector('button[aria-label="View conversation details"]')), 15000, 'the phone\'s page').catch(() => {});

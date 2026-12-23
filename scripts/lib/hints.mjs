@@ -91,24 +91,26 @@ export async function hints({ check, precondition, ev, open, base, wait, until, 
 
     // By keyboard, one button at a time: the next Tab waits for this one's answer. It is read by a 100 ms timer set as
     // the focus arrives. Timers run in the order they fall due, so a hint that waited its 300 ms cannot be in yet,
-    // however slow the machine; and the words must be the ones the pointer brought up on the same button.
+    // however slow the machine; and the words must be the ones the pointer brought up on the same button. It is there in
+    // the very next task too: drawn with the focus, not by a timer of its own, which a busy page may answer late.
     await leave();
     await ev(() => {
       const on = (e) => {
-        const k = window.__key = { label: e.target.getAttribute('aria-label'), done: false, stayed: null, words: null };
+        const k = window.__key = { label: e.target.getAttribute('aria-label'), done: false, stayed: null, words: null, next: null };
+        setTimeout(() => { k.next = document.querySelector('[role=tooltip]')?.textContent.trim() ?? null; }, 0);
         setTimeout(() => { k.stayed = document.activeElement === e.target; k.words = document.querySelector('[role=tooltip]')?.textContent.trim() ?? null; k.done = true; }, 100);
       };
       document.addEventListener('focusin', on);
       window.__keyOff = () => document.removeEventListener('focusin', on);
       const first = document.querySelector('button'); first?.focus(); first?.blur();
     });
-    const keyed = {};
+    const keyed = {}, atOnce = {};
     for (let n = 0; n < 150 && !HINTS.every((l) => l in keyed); n++) {
       await tab();
       const k = await ev(async () => { for (let i = 0; i < 500 && window.__key && !window.__key.done; i++) await new Promise((ok) => setTimeout(ok, 20)); return window.__key ?? null; });
-      if (k?.done && k.stayed && HINTS.includes(k.label)) keyed[k.label] ??= k.words;
+      if (k?.done && k.stayed && HINTS.includes(k.label)) { keyed[k.label] ??= k.words; atOnce[k.label] ??= k.next; }
     }
-    check('By keyboard each hint is there as the focus arrives, with no wait, in its own words', HINTS.every((l) => keyed[l] && keyed[l] === stays[l].words), { keyed, stays });
+    check('By keyboard each hint is there as the focus arrives, with no wait, in its own words', HINTS.every((l) => keyed[l] && keyed[l] === stays[l].words && atOnce[l] === keyed[l]), { keyed, atOnce, stays });
     await ev(() => { window.__keyOff(); document.activeElement?.blur(); });
 
     // What the still pointer rests on (tips.tsx `last`): the browser sends a control's enter before the move that made it.
