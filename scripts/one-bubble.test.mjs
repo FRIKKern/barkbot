@@ -356,3 +356,15 @@ test(`${RUNS} orders of what can come: every message is in the conversation or i
   });
   assert.ok(sent > RUNS && rested && back > RUNS / 20 && lost && kept && twice, `control: the orders hold all of it: ${JSON.stringify({sent, rested, back, lost, kept, twice})}`);
 });
+
+test('what the page tells its two boxes of words they hold: that they may have gone, only while that is not known, in this conversation, from its own notes of what it sent', async (t) => {
+  const h = await open(t);
+  const asked = (text) => [h.see().then((v) => v.part('Composer').lost), h.see().then((v) => v.all.find((x) => x.type === 'provider').props.value.lost)].map((f) => f.then((lost) => lost({text, marks: []}, [])?.line ?? null));
+  const says = async (text, line, when) => { for (const x of await Promise.all(asked(text))) line ? assert.match(x ?? '', /may have been sent: look in the conversation/, when) : assert.equal(x, null, when); };
+  await h.enter('the words'); await says('the words', false, 'on its way');
+  h.posts[0].lost(); await h.see(); await says('the words', true, 'no answer');
+  h.clear(); await h.pass(250); await says('so, the words', true, 'and others hold it');
+  await h.enter('the words'); h.posts[1].ok({accepted: true}); await h.see(); await says('the words', false, 'said again, and taken');
+  await justOver(h); await h.pass(3250);
+  await h.enter('never took'); h.posts[2].ok(failed); await h.see(); await says('never took', false, 'refused');
+});

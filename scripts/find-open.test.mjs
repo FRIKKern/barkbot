@@ -138,7 +138,7 @@ const NEED_NOT = [
   ['components/Composer.tsx', '!!start.focus && !finding()', 'asks'],
   ['components/Composer.tsx', "closest('.composer-undo')", "a press on the box's own Undo"],
   ['components/Composer.tsx', '=== el || idle()) toEnd(el)', 'has it already, or idle() asks'],
-  ['components/Composer.tsx', 'if (document.activeElement === el) toEnd(el)', 'has it already'],
+  ['components/Composer.tsx', 'if (untouched && document.activeElement === el) toEnd(el)', 'has it already'],
   ['components/Composer.tsx', 'if (idle()) toEnd', 'idle() asks'],
   ['components/Composer.tsx', "      el.focus()\n      const r = document.createRange()", 'a letter typed: asks toFind on the line before'],
   ['components/Composer.tsx', "      el.focus()\n      window.getSelection()?.collapse(answer, 0)", 'Quote: the person starts an answer in the box'],

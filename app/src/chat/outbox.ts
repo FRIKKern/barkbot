@@ -11,7 +11,8 @@
 import type {Picture, WaitingFile} from '../components/Attachments'
 import type {Message} from './useConversation'
 import {newId} from './new-id'
-import {bodyOf, hashOf, noted, notedAt, others, taken} from './sent-notes'
+import {bodyOf, hashOf, noted, notedAt, others, taken, unsettled} from './sent-notes'
+import {sentList} from './sent-history'
 import {again, bare as plain, doubts, follow, forOld, fromOld, union, unsafe, went, type Try} from './tries'
 import {forgetOut, keepOut, keepTry, moveOut, readOut, readTry, readWaiting} from './waiting-kept'
 
@@ -50,6 +51,32 @@ const sameItems = (a: Item[], b: Item[]) => a.length === b.length && a.every((x,
 export const elsewhere = (pictures: Picture[], session: string | null) => pictures.filter((p) => p.ref && p.of && p.of !== session)
 const bare = (t: string) => t.replace(/\s+/g, '') // as a box and what it was filled with are compared
 export const mayHaveGone = (line?: string | null) => !!line?.includes('may have been sent')
+
+/** What a message or a draft had: its words, and of each picture and file its id and a hash of its bytes: picked again it has another id. */
+export type Had = {text: string; marks: string[]}
+const marks = new WeakMap<object, string[]>()
+const marksOf = (x: Picture | WaitingFile) => {
+  const its = marks.get(x) ?? [('ref' in x && x.ref) || x.id, x.data && hashOf(x.data)].filter((m) => !!m) as string[]
+  return marks.set(x, its), its
+}
+export const hadOf = (text: string, items: (Picture | WaitingFile)[]): Had => ({text, marks: items.flatMap(marksOf)})
+const unsure = new Map<string, Map<string, Had>>() // by bot and message: those a box or a line of this page said may have gone
+const mayBe = (o: Out, held: Held, line: string) => {
+  if (mayHaveGone(line)) unsure.set(o.botId, (unsure.get(o.botId) ?? new Map<string, Had>()).set(o.id, hadOf(o.text, [...held.pictures, ...held.files])))
+}
+const BRIEF = 8 // letters: words shorter than this stand by chance in much else, so there only just the same words count
+/** Whether `now` is, or holds the words, a picture or a file of, a message of this bot that may have gone to `session`, or one
+ *  of `drafts`. 'just': only as long as it is just that. Which may have gone the notes of what was sent say (sent-notes.ts); their
+ *  words are this page's, or in the list Up reads. */
+export function lost(botId: string, session: string | null, now: Had, drafts: Had[]): 'holds' | 'just' | null {
+  const open = unsettled(session).filter(([id]) => here.get(id)?.out.state !== 'going')
+  const known = open.flatMap(([id]) => unsure.get(botId)?.get(id) ?? [])
+  const sent = open.length ? sentList(botId).filter((text) => open.some(([, h]) => h === bodyOf(text, []))).map((text) => hadOf(text, [])) : []
+  const words = bare(now.text), all = [...drafts, ...known, ...sent]
+  const long = (h: Had) => bare(h.text).length >= BRIEF && words.includes(bare(h.text))
+  if (all.some((h) => long(h) || h.marks.some((m) => now.marks.includes(m)))) return 'holds'
+  return words && all.some((h) => bare(h.text) === words) ? 'just' : null
+}
 
 // This page, for as long as it is open: another tab's messages are its own while its lock is held.
 let page: string | null = null
@@ -274,7 +301,7 @@ export const turn = (o: Out, session: string, f: (go: () => Promise<string | nul
 
 const put = (o: Out, state: 'box' | 'back', line: string, apart?: boolean) => {
   const mine = here.get(o.id)
-  if (mine) says(mine, line) // before what other tabs have done since is known here too
+  if (mine) mayBe(o, mine.held, line), says(mine, line) // before what other tabs have done since is known here too
   Object.assign(o, {state, line, apart, page: thisPage(), beat: undefined})
   if (mine) mine.words = write(o)
   if (mine && state === 'box') mine.stood = Date.now()
@@ -394,6 +421,7 @@ export async function left(botId: string, session: string | null, lines: Lines, 
     const mine: Mine = here.get(out.id) ?? {out, held, words: true, files: true, told: new Map()}
     here.set(out.id, mine)
     mine.out.sends = sends
+    mayBe(mine.out, held, line)
     says(mine, line)
     return {out: mine.out, held, whole, line: (whole ? line : lines.beside(line)) + lost}
   }))

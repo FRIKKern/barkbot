@@ -14,7 +14,7 @@ import {finding, toFind} from './toFind'
 import {addSent, sentList} from '../chat/sent-history'
 import {dictated} from '../chat/dictation-words'
 import {hush} from '../chat/speak'
-import {mayHaveGone, newId, next, type Draft, type Held, type Piece} from '../chat/outbox'
+import {hadOf, mayHaveGone, newId, next, type Draft, type Had, type Held, type Piece} from '../chat/outbox'
 
 export type {Picture, WaitingFile} from './Attachments'
 const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
@@ -154,11 +154,16 @@ function toEnd(el: HTMLElement) {
 }
 
 const bare = (t: string) => t.replace(/\s+/g, '') // words as a box and what it was filled with are compared
-/** What a box held: its words, bare, and what waited with them. */
-type Had = {words: string; items: (Picture | WaitingFile)[]}
-const refOf = (x: Picture | WaitingFile) => ('ref' in x && x.ref) || x.id
-/** Whether `now` holds the words, or a picture or file, of what was taken out. One picked again has a new id and the same bytes. */
-const holdsOf = (now: Had, was: Had) => (!!was.words && now.words.includes(was.words)) || was.items.some((x) => now.items.some((y) => (!!refOf(x) && refOf(x) === refOf(y)) || (!!x.data && x.data === y.data)))
+/** Whether `now` is `was` with something taken out of it. */
+const rubbed = (was: string, now: string) => {
+  let same = 0
+  while (same < now.length && was[same] === now[same]) same++
+  return now.length <= was.length && was.endsWith(now.slice(same))
+}
+const BRIEF = 'just that' // a line that stands only while the box holds just what it is of
+const pastedWords = new WeakMap<WaitingFile, string>() // the words of a long paste, which wait as a file
+/** Whether what the box holds may have gone before (outbox.ts lost), or holds one of `drafts`: the line then; `brief`: only while it holds just that. */
+export type Lost = (now: Had, drafts: Had[]) => {line: string; brief: boolean} | null
 /** `beside`: the line a send's line becomes while the box holds anything but what that send was
  *  (its words, pictures and files, exactly): Enter would then send something else.
  *  `onDraft`: told what the box holds when it goes (another bot picked), or null if it is empty.
@@ -169,7 +174,7 @@ const holdsOf = (now: Had, was: Had) => (!!was.words && now.words.includes(was.w
 // `waits`: why it sends nothing now (`disabled`), said when Enter is pressed and gone when that is over.
 // `stays`: asked at Enter: why what is in it stays there for now, if so (chat/bot-busy.ts); '' when nothing holds it and it would not go all the same.
 // `wordsOnly` (the picture viewer's box): it sends words alone, so it takes no picture or file.
-export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start, restored, beside, about, onBox, onDraft, onHolds, stays, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; waits?: string; wordsOnly?: boolean; start?: ComposerStart; restored?: ComposerDraft; beside?: (why: string) => string; about?: string; onBox?: (box: Box | null) => void; onDraft?: (draft: ComposerStart | null) => void; stays?: () => string | null; onHolds?: (held: Draft) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
+export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost, start, restored, beside, about, onBox, onDraft, onHolds, stays, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; waits?: string; wordsOnly?: boolean; lost?: Lost; start?: ComposerStart; restored?: ComposerDraft; beside?: (why: string) => string; about?: string; onBox?: (box: Box | null) => void; onDraft?: (draft: ComposerStart | null) => void; stays?: () => string | null; onHolds?: (held: Draft) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
   const box = useRef<HTMLDivElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState(!!start?.draft)
@@ -233,35 +238,24 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     told.current = now
     tellHolds.current?.({id, text: words, pictures, files, line})
   }, [id, line])
-  // A send's line is of its message: emptied of all its words and files, the box says it no more, and what is written after
-  // that starts clean. But what may have gone and is put back in one go (a paste, Up, Undo) is said to be looked for first
-  // again, never to be safe and never as if it had not been sent. Only edited, by any path, it was never emptied.
-  // `over`: what the line over the box is of, as it came, and what stands there now. `out`: what was taken out with such a line.
-  const over = useRef<{came: Had[]; now?: Had}>({came: []})
-  const out = useRef<{line: string; had: Had[]}[]>([])
-  const size = useRef(0)
-  const asFile = useRef('') // the words of a long paste, which wait as a file
+  // A send's line is of its message: emptied of all its words and files, the box says it no more. But when what stands there is a
+  // message that may have gone, or holds its words, a file or a picture of it, the box says to look first, however it got
+  // there: typed too, as those very words may have gone (outbox.ts lost). So does the draft that had such a line, put back.
+  // `whole`: that draft as it stood before any of it was rubbed out, and what was left of it last, if more than a word.
+  const whole = useRef<Had[]>([])
+  const stood = useRef<string | null>(null)
   useLayoutEffect(() => {
-    const now: Had = {words: bare(words), items: [...pictures, ...files]}
-    const pasted = files.length ? asFile.current : '', atOnce = !!pasted || now.words.length - size.current > 1
-    if (pasted) asFile.current = ''
-    size.current = now.words.length
-    if (empty) {
-      const {came, now: last} = over.current
-      over.current = {came: []}
-      if (!lineOf) return // sent, and its line with it
-      // The last letter of words rubbed out one by one is nobody's message.
-      if (said && mayHaveGone(said)) out.current.push({line: beside ? beside(said) : said, had: [...came, ...(last && last.words.length !== 1 ? [last] : [])]})
-      return say(null)
-    }
-    const back = out.current.filter(({had}) => had.some((was) => holdsOf({words: atOnce ? now.words + pasted : '', items: now.items}, was)))
-    if (back.length) {
-      out.current = out.current.filter((x) => !back.includes(x))
-      over.current.came.push(...back.flatMap((x) => x.had))
-      if (!mayHaveGone(said)) say([lineOf && said, back.at(-1)!.line].filter(Boolean).join(' '), 'beside')
-    } else if (!lineOf || !mayHaveGone(said)) return void (over.current = {came: []})
-    if (!over.current.came.length) over.current.came.push(now)
-    over.current.now = now
+    const was = stood.current
+    stood.current = empty ? null : words
+    if (empty) return void (lineOf && say(null))
+    const had = hadOf([words, ...files.flatMap((f) => pastedWords.get(f) ?? [])].join('\n'), [...pictures, ...files])
+    const own = lineOf === BRIEF ? null : lineOf && said, unsure = mayHaveGone(own)
+    const found = unsure ? null : (lost?.(had, whole.current) ?? null)
+    if (found) say([own, found.line].filter(Boolean).join(' '), found.brief && !own ? BRIEF : 'beside')
+    else if (lineOf === BRIEF) say(null)
+    if (!unsure && (!found || found.brief)) return
+    const first = was !== null && rubbed(was, words) ? whole.current[0] : undefined
+    whole.current = [first ?? had, ...(/\s/.test(words) ? [had] : [])]
   }, [id])
   // Why the last pick was not all taken (a file refused, four at most). It is said beside a send's
   // line, never in its place: after a send with no answer that line is the only word that it may have
@@ -365,7 +359,6 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
       told.current = toldOf(as, restored.line)
       if (restored.line) say(restored.line, as)
     } else if (restored.line) sayBeside(restored.line)
-    if (mayHaveGone(restored.line)) for (const p of parts) if (p.at && p.text) over.current.came.push({words: bare(p.text), items: []})
     if (!el || !restored.draft) return
     // Each message in it keeps its time, so one that comes back later stands where it was sent, before what was typed since.
     const all = parts.length > 1 || parts[0]?.at ? parts.filter((p) => p.text).map((p) => {
@@ -380,6 +373,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     el.replaceChildren(...all)
     if (document.activeElement === el || idle()) toEnd(el)
     const text = all.length > 1 ? read(el) : restored.draft.trim()
+    cameBack.current = text
     setDraft(!!text)
     setWords(text)
   }, [restored])
@@ -501,9 +495,10 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
       else {
         // A read that fails (the file went, or cannot be opened) is said by name, with the pick's other
         // refusals; the rest of the pick is still added (task-f50dffe109dfda73).
-        let data: string
+        let data: string, long = ''
         try {
           data = await base64(f)
+          if (pasted) long = await f.text()
         } catch {
           refuse('unread', f.name)
           continue
@@ -514,7 +509,11 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
         }
         held.current++ // counted now: another read landing before the box is drawn again sees it
         if (picture) setPictures((now) => [...now, {id: newId(), name: f.name, data, src: `data:${f.type};base64,${data}`}])
-        else setFiles((now) => [...now, {id: newId(), name: f.name, size: fileSize(f.size), data}])
+        else {
+          const file: WaitingFile = {id: newId(), name: f.name, size: fileSize(f.size), data}
+          if (long) pastedWords.set(file, long)
+          setFiles((now) => [...now, file])
+        }
         if (smaller) refuse('smaller', f.name)
         if (pasted) refuse('pasted', f.name)
       }
@@ -695,6 +694,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     const was = [saying.current, before].find(mayHaveGone), still = was && !mayHaveGone(why) ? was : ''
     say([why, still].filter(Boolean).join(' ') || null, 'beside')
   }
+  const cameBack = useRef('') // what stood there as the last of them came back
   const putBack = ({id: was, text, pictures: pics, files: fs}: Held, n: number, why: string, before?: string | null): boolean => {
     const el = box.current
     if (!el) return false
@@ -705,8 +705,6 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
       comes(was, text, pics, fs)
       say(why || null, was)
     }
-    // Its own words too, not only all that stands there with them: Up brings back one message alone.
-    if (mayHaveGone(saying.current)) over.current.came.push({words: bare(text), items: [...pics, ...fs]})
     held.current += pics.length + fs.length // before it is drawn: another send's may come back in the same moment
     if (pics.length) setPictures((now) => back(now, pics, n))
     if (fs.length) setFiles((now) => back(now, fs, n))
@@ -718,15 +716,16 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     // Its send's number is kept off the page (task-fad2c995507a70a3): a mark on the paragraph rides a
     // copy and paste, and a paragraph pasted back with it would move where a later restore lands.
     unsentFrom.current.set(p, n)
-    if (!el.innerText.trim()) {
-      el.replaceChildren(p)
-      // Its person is in the box still: what they type next goes after the words, not before them.
-      if (document.activeElement === el) toEnd(el)
-    } else {
+    const untouched = !read(el) || read(el) === cameBack.current
+    if (!read(el)) el.replaceChildren(p)
+    else {
       const earlier = [...el.children].filter((c) => (unsentFrom.current.get(c) ?? Infinity) < n).at(-1)
       if (earlier) earlier.after(p)
       else el.prepend(p)
     }
+    cameBack.current = read(el)
+    // Its person is in the box still, and has written nothing there since: what they type next goes after all that came back.
+    if (untouched && document.activeElement === el) toEnd(el)
     setDraft(true)
     setWords(read(el))
     holds()
@@ -773,6 +772,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
       // More has come to the box since it was drawn: it is that message no more, and what stands there stays.
       if ((coming.current && coming.current.id !== which) || held.current !== pictures.length + files.length || bare(read(box.current)) !== bare(words)) return false
       told.current = toldOf('')
+      whole.current = []
       box.current.replaceChildren()
       setDraft(false)
       setPictures([])
@@ -811,6 +811,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     setDraft(false)
     const sent = {pictures, files}
     const n = next(), before = saying.current
+    if (mayHaveGone(before)) whole.current = [] // its doubt goes with it, and is back with it
     const at = {id: text === message.current?.words ? message.current.id : newId(), here: () => alive.current, line: before ?? undefined}
     addSent(historyKey, text)
     place.current = null
@@ -931,7 +932,6 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
                 document.execCommand('insertText', false, text)
                 return setNote(PASTED_WORDS)
               }
-              asFile.current = bare(text)
               void add([new File([text], PASTED_NAME, {type: 'text/plain'})], true)
               return
             }
