@@ -156,6 +156,9 @@ export async function botPage({ check, precondition, ev, open, base, until, wait
     const dot = mark && withBand[Math.floor(mark.dot[1])][Math.floor(mark.dot[0])], ringed = bots && withBand[Math.round(cy)][Math.floor(cx + 19.5)];
     const beside = points.filter(([x]) => x >= 60).filter(other).length;
     check('at 390 Bots is painted over the band: its disc, its dot and the keyboard\'s ring round it (control: the band is drawn beside it)', near(bots, [12, 12, 36, 36], 0.5) && !!mark?.focus && under.length === 0 && dot?.[2] > dot?.[0] + 100 && ringed?.[2] > ringed?.[0] + 100 && beside > 500, { bots, mark, under: under.length, at: under[0], dot, ringed, beside });
+    // The keyboard's focus is off Bots again, on the page as it was: left there, the list would open as for the keyboard, with the
+    // open bot's hint beside its tile, and the first Escape would hide that hint and not close the list (tips.tsx; rail-card.mjs).
+    await ev((p) => document.querySelector(p)?.focus({ preventScroll: true }), PAGE);
     // The list of bots is in reach from the page there too; Escape closes the list first, not the page.
     await press(`${PAGE} .rail-toggle`);
     await until(() => ev(() => { const r = document.querySelector('aside.rail')?.getBoundingClientRect(); return !!r && r.left === 0; }), 3000, 'the list of bots').catch(() => {});
