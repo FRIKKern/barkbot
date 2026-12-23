@@ -148,8 +148,9 @@ export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; a
         keyed.current = e.currentTarget.matches(':focus-visible')
         if (!keyed.current) return
         // A bot's card waits for the list, which scrolls to the bot right after this event, so it comes once and in place.
-        // So does a control in the panel: it may be given the focus while it is scrolled out of sight.
-        show(e.currentTarget, after && !e.currentTarget.closest('.details-body') ? 0 : 1)
+        // A tooltip comes with the focus itself, unless its control is out of sight: then it is looked at again once the
+        // browser has scrolled to it, or has not.
+        show(e.currentTarget, after && inSight(e.currentTarget) ? 0 : 1)
       },
       onBlur: () => {
         keyed.current = false
