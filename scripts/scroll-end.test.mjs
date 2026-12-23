@@ -26,7 +26,13 @@ function page(make) {
     // As Transcript.tsx answers them: a jump that is stopped is let go of where it stands, and the browser then takes the step.
     halt: () => { if (f.jumping) f.settle(el); },
     wheel: (y) => { if (y < 0) p.hand(); if (f.wheel(y)) p.halt(); p.by(y); p.wait(16); p.word(); },
-    key: (key, shiftKey, y) => { if (goesUp({ key, shiftKey })) { p.hand(); p.halt(); } p.by(y); p.wait(16); p.word(); },
+    // `ahead`: how much further on the browser's jump is than the page knows. The browser's own step is reckoned from what the page knows.
+    key: (key, shiftKey, y, ahead = 0) => {
+      if (goesUp({ key, shiftKey })) { p.hand(); p.halt(); }
+      if (f.goesOn?.({ key, shiftKey, altKey: false, ctrlKey: false, metaKey: false })) { p.by(ahead); p.wait(16); p.word(); return; } // kept from the browser
+      if (ahead) { p.by(ahead); p.wait(16); p.word(); p.by(-ahead); p.wait(16); p.word(); }
+      p.by(y); p.wait(16); p.word();
+    },
     finger: (...ys) => { p.hand(); f.fingerDown(ys[0]); for (const y of ys.slice(1)) { p.hand(); if (f.fingerMoved(y)) p.halt(); } p.word(); },
     arrive: () => { for (let n = 0; n < 3; n++) { p.wait(LOOK); for (const look of looks.splice(0)) look(); } }, // the browser has dropped its smooth scroll, and time goes
     land: () => { el.scrollTop = high; p.word(); } };
@@ -53,6 +59,8 @@ const COURSES = [
   ['the same, the finger drifting by a few pixels', (p) => { onTheWay(p); p.finger(500, 503, 497); p.arrive(); }, 0, 700],
   ['a finger that moves in the middle of a jump', (p) => { onTheWay(p); p.finger(500, 505, 540); p.arrive(); }, 700],
   ['Space in the middle of a jump', (p) => { onTheWay(p); p.key(' ', false, 540); p.arrive(); }, 0, 160],
+  ['the same, the browser further on than the page knows', (p) => { onTheWay(p); p.key(' ', false, 540, 174); p.arrive(); }, 0, 160],
+  ['Page Down in the middle of a jump, the browser further on', (p) => { onTheWay(p); p.key('PageDown', false, 540, 174); p.arrive(); }, 0, 160],
   ['Shift+Space in the middle of a jump', (p) => { onTheWay(p); p.key(' ', true, -540); p.arrive(); }, 1240],
   ['the scroll bar dragged up in the middle of a jump', (p) => { onTheWay(p); p.hand(Infinity); p.by(-50); p.word(); p.arrive(); }, 750],
   ['the scroll bar dragged up in the middle of a jump, as a reply grows', (p) => { onTheWay(p); p.hand(Infinity); p.by(-50); p.below(22); p.word(); p.size(); p.arrive(); }, 772, 0],
@@ -88,6 +96,10 @@ const COURSES = [
   ['a screen reader goes up, nothing else moves', (p) => { p.by(-300); p.word(); }, 300],
   ['a screen reader goes up as an answer grows in the same frame', (p) => { p.by(-300); p.below(22); p.word(); p.size(); }, 0, 322],
   ['the same, and then goes up again', (p) => { p.by(-300); p.below(22); p.word(); p.size(); p.by(-300); p.word(); }, 300, 622],
+  // Known: a step up by script or a screen reader, and the browser has gone further down than that before the page hears of it: it
+  // has seen no step up. A step longer than what the browser went stops the jump.
+  ['a step up of 400 in the middle of a jump, the browser 334 further on', (p) => { onTheWay(p); p.by(-400); p.by(334); p.word(); p.arrive(); }, 766],
+  ['the same, the browser 512 further on', (p) => { onTheWay(p); p.by(-400); p.by(512); p.word(); p.arrive(); }, 0, 588],
   // Known: these two cannot be told from the browser's own step by where they stand. The next step up lets go.
   ['a step up and more grown above, before one word of both', (p) => { p.hand(); p.by(-100); p.above(200); p.word(); }, 0, 100],
   ['the same, then one more step', (p) => { p.hand(); p.by(-100); p.above(200); p.word(); p.up(100); }, 100, 200],
@@ -107,6 +119,15 @@ test('a second jump on the same page starts afresh', () => {
     p.by(300); p.word(); p.wheel(-3); assert.equal(p.f.jumping, true, `${nth}, 3 px up on the wheel`);
     p.land(); assert.equal(p.gap(), 0); assert.equal(p.f.jumping, false);
   }
+});
+
+test('a key is kept from the browser only in the middle of a jump, only on its way down, and only by itself', () => {
+  const p = page(followEnd), key = (key, more = {}) => ({ key, shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, ...more });
+  p.up(600); for (const k of [' ', 'ArrowDown', 'PageDown', 'End']) assert.equal(p.f.goesOn(key(k)), false, `${k}, no jump`);
+  p.jump(); for (const k of [' ', 'ArrowDown', 'PageDown', 'End']) assert.equal(p.f.goesOn(key(k)), true, k);
+  for (const k of ['ArrowUp', 'PageUp', 'Home', 'Tab', 'Enter', 'a']) assert.equal(p.f.goesOn(key(k)), false, k);
+  for (const held of ['shiftKey', 'altKey', 'ctrlKey', 'metaKey']) for (const k of [' ', 'ArrowDown']) assert.equal(p.f.goesOn(key(k, { [held]: true })), false, `${held} ${k}`);
+  p.land(); assert.equal(p.f.goesOn(key(' ')), false, 'there');
 });
 
 test('beyond the end, as a phone bounces, the scroll is left alone', () => {
@@ -170,6 +191,7 @@ test('the transcript keeps this nowhere else', () => {
   assert.match(src, /end\.heard\(el, below\)/);
   // What the courses above take for granted of the page.
   assert.match(src, /if \(goesUp\(e\)\) halt\(/);
+  assert.match(src, /stepRows\(e\)\n.*\n      if \(end\.goesOn\(e\) && \(e\.target === e\.currentTarget \|\| .*\.matches\('\[data-key\], \.turn'\)\)\) e\.preventDefault\(\)/);
   assert.match(src, /if \(end\.wheel\(e\.deltaY\)\) halt\(/);
   assert.match(src, /if \(end\.fingerMoved\(e\.targetTouches\[0\]\.clientY\)\) halt\(/);
   assert.match(src, /onTouchStart=\{\(e\) => \{\s+end\.touched\(\)\s+end\.fingerDown\(e\.targetTouches\[0\]\.clientY\)/);
