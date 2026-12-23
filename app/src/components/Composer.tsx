@@ -245,7 +245,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
   // is a message that may have gone, or holds its words, a file or a picture of it, the box says to look first, however it
   // got there: typed too, as those very words may have gone (outbox.ts lost). That is asked again at each change.
   // `whole`: the draft a send's own such line was over, as it stood before any of it was rubbed out, and what was left of it last,
-  // if more than a word: put back, it says so too. Not if other words were pasted over the whole of it, or another
+  // if more than a word: put back, it says so too. Not if other words were pasted over the whole of it, or a
   // message came back with such a line, before that: then those are the draft.
   const whole = useRef<Had[]>([])
   const stood = useRef<Had | null>(null)
