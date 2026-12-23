@@ -145,6 +145,8 @@ function known(o: Pick<Out, 'botId' | 'id' | 'sends'>, note?: Try[]): Try[] {
   return at === undefined || doubts(all).length || went(all) || all.some(its) ? all : union(all, [{id: SENT, key: o.id, to: '', at, how: 'look', files: true}])
 }
 const SENT = 'sent'
+/** Whether a message of this bot with just these words may have gone, as far as the browser's storage says. */
+export const inDoubt = (botId: string, text: string) => !!bare(text) && stored(botId).some((o) => bare(o.text) === bare(text) && doubts(known(o)).length > 0)
 /** What this page's person has read of a try: that it may have gone, or also that again is safe. */
 const toldTo = (o: Out, t: Try) => here.get(o.id)?.told.get(t.id) ?? (t.at <= (toldAll.get(o.id) ?? 0) ? 'look' : undefined)
 /** The box says `line` of it, so its person has read that of the tries known here. */
@@ -189,6 +191,9 @@ export const save = (o: Out) => {
 function learn(o: Out, t: Try) {
   if (o.parts) Object.assign(t, {parts: o.parts, files: o.parts.refs.length ? true : undefined})
   if (o.how) t.how = o.how
+  // Its key was used for another request, and it went on under this one: sent again under the old one, no earlier try is found out.
+  const old = o.how !== 'no' && t.key !== o.key && t.key
+  if (old) o.sends = (o.sends ?? []).map((x) => (x.how === 'safe' && x.key === old && x.to === t.to ? {...x, how: 'look'} : x))
   if (o.how === 'no') t.next = o.key
   else t.key = o.key
   o.sends = union([t], o.sends)

@@ -269,7 +269,7 @@ test('a session no longer owned cannot send, open the stream or answer', async t
     calls.push([method, pathname]);
     return Response.json({...detail(id), archived_at: '2026-12-20T00:00:00Z'});
   });
-  assert.deepEqual(await barkpark.send(id, 'message'), {failed: NOT_OWN});
+  assert.deepEqual(await barkpark.send(id, 'message'), {failed: NOT_OWN, kept: true});
   await assert.rejects(handlers.GET({request: new Request('https://app.invalid'), params: {id}}), {status: 404});
   await assert.rejects(barkpark.answer(id, '1', 'allow'), {message: NOT_OWN});
   await assert.rejects(barkpark.choose(id, '1', {q: 'Yes'}), {message: NOT_OWN});

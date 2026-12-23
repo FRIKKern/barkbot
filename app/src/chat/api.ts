@@ -470,6 +470,22 @@ export type AttachmentRef = string | {id: string; name: string}
 const refusedBeforeSending = (e: BarkparkError) =>
   barkparkRefused(e) && ((e.status >= 400 && e.status < 500 && e.status !== 408) || (e.status === 503 && (e.code === 'runtime_capacity' || e.code === 'runtime_unavailable')))
 
+// Barkpark counts requests, and asks who sends, before it looks at a message's key (router.ex:45 and 2923, before
+// chat_controller.ex:77, at 63c74711). So a refusal may say that this try did not go, and nothing of an earlier one under
+// that key. These come from after the key was looked at: from create_message itself (chat_controller.ex:366), and from no check
+// before it. A code that such a check gives too (not_found, forbidden, host_execution_not_permitted) is not among them.
+const AFTER_THE_KEY = new Set([
+  'invalid_request', // 400: chat_controller.ex:391, bad_request
+  'host_admin_required', // 403: host_execution_gate.ex:97, by chat_controller.ex:390
+  'chat_unsupported', 'host_cannot_receive_attachments', // 422: chat_send_failure.ex:73 and 77
+  'runtime_capacity', 'runtime_unavailable', // 503: chat_send_failure.ex:67 and 69
+  'idempotency_key_reused', // 422: plugs/idempotency.ex, refuse
+])
+/** Whether Barkpark surely looked at the message's key before this refusal: it says so itself (idempotency-checked, or that
+ *  this is the first answer again), or gives a code of AFTER_THE_KEY. Anything else is not known, which is taken as no. */
+const keyChecked = (e: BarkparkError, res: Response | undefined) =>
+  res?.headers.get('idempotency-checked') === 'true' || res?.headers.get('idempotency-replay') === 'true' || AFTER_THE_KEY.has(e.code)
+
 /** Whether Barkpark shows this conversation as made with a bot folder. A failed read: no. */
 async function askedForFolder(id: string): Promise<boolean> {
   try {
@@ -505,7 +521,9 @@ const SEND_MS = 60_000
  *  (`again: 'look'`: Barkpark's own 5xx, released, or no key). A 409 is asked again, the same key,
  *  every IN_USE_MS up to IN_USE_TRIES; then it is `unsure`, safe. A 422 reused means this key was
  *  first used for other words and ran nothing for these: they go once more under a new key. The
- *  answer names the key it is under, so the page keeps that one with the words. */
+ *  answer names the key it is under, a refusal's too when it is that new one, so the page keeps that one with the words.
+ *  `kept`: this try sent nothing, and the refusal says nothing of an earlier try of the same message
+ *  (keyChecked), so the message keeps its key: sent again, Barkpark can still say that it went. */
 export const sendMessage = createServerFn({method: 'POST'})
   .validator((d: {id: string; content: string; attachments?: AttachmentRef[]; key?: string}) => {
     const {id, content, attachments, key} = strings(d, 'id', 'content')
@@ -513,7 +531,7 @@ export const sendMessage = createServerFn({method: 'POST'})
     if (key != null && !isStr(key)) throw new Error(MALFORMED)
     return {id, content, attachments: attachments?.map((a) => (isStr(a) ? a : {id: a.id, name: a.name})), key: key ?? undefined}
   })
-  .handler(async ({data}): Promise<{accepted: true; key?: string; replay?: boolean} | {refused: string} | {failed: string; kept?: true} | {unsure: string; again: 'safe' | 'look'; key?: string}> => {
+  .handler(async ({data}): Promise<{accepted: true; key?: string; replay?: boolean} | {refused: string; key?: string} | {failed: string; kept?: true; key?: string} | {unsure: string; again: 'safe' | 'look'; key?: string}> => {
     // A stranger's: nothing goes. The page reads its NOT_OWN as a sure no and keeps the words (useConversation barkpark.send).
     await requireOwnSessionFn(data.id)
     // Every message, not only the first: an older conversation may hold no choice, or another. Unconfirmed: nothing goes.
@@ -527,11 +545,12 @@ export const sendMessage = createServerFn({method: 'POST'})
     const json = data.attachments?.length ? {content: data.content, attachments: data.attachments} : {content: data.content}
     let key = data.key
     let replay = false
+    let answer: Response | undefined // the last one, also a refusal's
     const signal = AbortSignal.timeout(SEND_MS)
     try {
       for (let tries = 1; ; tries++) {
         try {
-          const reply = await bp<{accepted?: unknown} | null>(`/v1/chat/sessions/${encodeURIComponent(data.id)}/messages`, {method: 'POST', json, signal, ...(key ? {headers: {'idempotency-key': key}} : {}), answered: (res) => void (replay = res.headers.get('idempotency-replay') === 'true')})
+          const reply = await bp<{accepted?: unknown} | null>(`/v1/chat/sessions/${encodeURIComponent(data.id)}/messages`, {method: 'POST', json, signal, ...(key ? {headers: {'idempotency-key': key}} : {}), answered: (res) => void ((answer = res), (replay = res.headers.get('idempotency-replay') === 'true'))})
           if (reply?.accepted !== true) throw new Error(BAD_GATEWAY)
           break
         } catch (e) {
@@ -550,12 +569,13 @@ export const sendMessage = createServerFn({method: 'POST'})
       }
     } catch (e) {
       if (!(e instanceof BarkparkError) || !refusedBeforeSending(e)) return {unsure: e instanceof Error ? e.message : String(e), again: key && !signal.aborted && !ownFiveHundred(e) ? 'safe' : 'look', key}
-      if (e.status === 503 && e.code === 'runtime_unavailable') return {failed: `This message was not sent (${e.message}). Send it again when the computer is reachable.`}
-      if (e.status === 422 && e.code === 'host_cannot_receive_attachments') return {refused: 'host_cannot_receive_attachments'}
+      const under = key !== data.key && {key} // else the next try meets the used one again
+      if (e.status === 503 && e.code === 'runtime_unavailable') return {failed: `This message was not sent (${e.message}). Send it again when the computer is reachable.`, ...under}
+      if (e.status === 422 && e.code === 'host_cannot_receive_attachments') return {refused: 'host_cannot_receive_attachments', ...under}
       // chat_unsupported is Barkpark's shared code (a revoked host, a provider not ready, …): it is
       // the folder only when this conversation asked for one; otherwise it goes on as any failure.
-      if (e.status === 422 && e.code === 'chat_unsupported' && (await askedForFolder(data.id))) return {refused: 'chat_unsupported'}
-      return {failed: e.message}
+      if (e.status === 422 && e.code === 'chat_unsupported' && (await askedForFolder(data.id))) return {refused: 'chat_unsupported', ...under}
+      return {failed: e.message, ...(keyChecked(e, answer) ? {} : {kept: true}), ...under}
     }
     // A replay: it went before, once; this is that first answer again.
     return {accepted: true, key, ...(replay ? {replay} : {})}

@@ -37,7 +37,7 @@ async function run(p) {
 }
 const random = (s) => () => { s |= 0; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const MAY = /may have been sent/, SAFE = /again is safe/;
-const ENDS = ['ok', '500', 'refuse', 'lost', 'kept', 'silent'];
+const ENDS = ['ok', '500', 'refuse', 'lost', 'kept', 'silent', 'busy', 'drop'];
 /** The kinds: how many tabs, and what does not work. */
 const MODES = {
   'one tab': {tabs: 1}, 'one tab, loaded again and again': {tabs: 1, reload: true}, 'two or three tabs': {}, 'two or three tabs, loaded again and again': {reload: true}, 'a store that refuses': {store: 'fail'}, 'a store that is slow': {store: 'slow'}, 'only the notes\' store refuses': {store: 'notes'}, 'a store that fails now and then': {store: 'some'}, 'full storage': {full: true},
@@ -65,7 +65,7 @@ async function one(mode, seed) {
     if (!t.open) return;
     own = server.asked.slice(asked).filter((x) => x.by?.tab === t.n).length;
     say(`tab ${t.n} ${why === null ? 'gone' : `back: ${why}`}`);
-    if (own && ['500', 'lost', 'silent'].includes(end)) t.unknown = true;
+    if (own && ['500', 'lost', 'silent', 'drop'].includes(end)) t.unknown = true;
     if (mode === 'one tab' && why !== null && MAY.test(t.box.line ?? '') && !t.unknown) bad.add('a line too many');
     if (why !== null && !own) { (t.stops ??= []).push(why); if (!MAY.test(why)) bad.add('silent'); }
     void id;

@@ -316,8 +316,9 @@ export const barkpark: Transport = {
   events: (id) => `/api/chat/${id}/events`,
   fleet: () => '/api/chat/events',
   // A conversation that is not one of BarkBot's own refuses before anything goes (server/own-session.ts):
-  // a sure no, said as Barkpark's own refusals are, so the words and the files stay in the box.
-  send: (id, content, attachments, key, signal) => notOwn(sendMessage({data: {id, content, attachments, key}, signal}), {failed: NOT_OWN}),
+  // a sure no, said as Barkpark's own refusals are, so the words and the files stay in the box. It says nothing of an earlier
+  // try (`kept`).
+  send: (id, content, attachments, key, signal) => notOwn(sendMessage({data: {id, content, attachments, key}, signal}), {failed: NOT_OWN, kept: true}),
   upload: (id, data, signal) => notOwn(uploadAttachment({data: {id, data}, signal}), {refused: NOT_OWN}),
   picture: (id, aid) => `/api/chat/${id}/attachments/${aid}`,
   answer: (id, requestId, decision) => answerApproval({data: {id, requestId, decision}}),
@@ -1187,8 +1188,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
         const hadNone = () => (o.went = o.went.filter((x) => x !== its))
         type Sent = {refused?: string; failed?: string; kept?: true; unsure?: string; again?: 'safe' | 'look'; key?: string; accepted?: true; replay?: boolean} | undefined
         const sent = await within(ANSWER_MS, (signal) => transport.send(sessionId, content, e.refs.length ? e.refs : undefined, m.key, signal) as Promise<Sent>)
-        // A 422 idempotency_key_reused: the words went again under a new key, kept from here.
-        if (typeof sent?.key === 'string' && sent.key !== m.key) (m.key = sent.key), save()
+        // A 422 idempotency_key_reused: the words went again under a new key, kept from here. An earlier try of it is not
+        // found out by that one.
+        if (typeof sent?.key === 'string' && sent.key !== m.key) (m.key = sent.key), before !== undefined && (m.look = true), save()
         if (typeof sent?.unsure === 'string') {
           m.how = sent.again === 'safe' ? 'safe' : 'look'
           if (sent.again !== 'safe') m.look = true

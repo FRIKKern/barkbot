@@ -639,6 +639,21 @@ test('a box emptied: its words leave the storage before their id, so no tab read
   try { await a.send(h); } finally { Storage.prototype.removeItem = remove; }
   assert.deepEqual(gone.filter((k) => k.startsWith('barkbot.draft')), ['barkbot.draft.ada', 'barkbot.draftid.ada']);
 });
+test('words that stand under another draft\'s id: they are a message of their own, and say to look first when one with the same words may have gone', async () => {
+  for (const [how, text, says] of [['look', 'hello', LOOK], ['safe', 'hello', LOOK], ['no', 'hello', undefined], ['look', 'something else', undefined]]) {
+    fresh();
+    const a = await page(); await a.start();
+    const h = await a.type(held('hello')), o = await a.send(h, false);
+    await go(a, o, S, async () => { o.parts = { refs: [] }; if (how !== 'no') o.how = how; return how === 'no' ? 'Not sent.' : how === 'safe' ? SAFE : LOOK; });
+    await a.back(o, h, how === 'no' ? 'Not sent.' : how === 'safe' ? SAFE : LOOK);
+    // Another tab's write of the id came last, for a draft that had only a file.
+    localStorage.setItem('barkbot.draft.ada', text);
+    localStorage.setItem('barkbot.draftid.ada', JSON.stringify({ id: 'another', of: 'a file' }));
+    const box = await (await page(true)).start();
+    assert.deepEqual([box.text, box.line], [text, says], `${how}, ${text}`);
+    assert.ok(![o.id, 'another'].includes(box.id));
+  }
+});
 test('refused for sure, its files are stored anew for the next try; stopped early, they are as they were', async () => {
   for (const sure of [true, false]) {
     fresh();
@@ -649,7 +664,27 @@ test('refused for sure, its files are stored anew for the next try; stopped earl
     await go(a, m, S, async () => { assert.deepEqual(m.parts, sure ? undefined : { refs: ['F1'] }); return null; });
   }
 });
-const { union } = await import('../app/src/chat/tries.ts');
+const { union, unsafe } = await import('../app/src/chat/tries.ts');
+test('two tries under one key: sent again finds both out only when they are the same request, with the same stored files', () => {
+  const t = { key: 'k', to: 's', at: Date.now(), how: 'safe' }, f = (id, ref) => ({ ...t, id, files: true, ...(ref && { parts: { refs: [ref] } }) });
+  const left = (...tries) => unsafe(tries, 's').map((x) => x.id).join();
+  assert.equal(left({ ...t, id: '1' }, { ...t, id: '2' }), '');
+  assert.equal(left(f('1', 'A'), f('2', 'A')), '');
+  assert.equal(left(f('1', 'A'), f('2', 'B')), '1');
+  assert.equal(left(f('1', 'A'), f('2')), '2', 'not known here');
+});
+test('its key was used for another request and it went on under a new one: the next try goes under that, and the earlier one still may have gone', async () => {
+  fresh();
+  const a = await page(); await a.start();
+  const h = await a.type(held('hello')), o = await a.send(h, false);
+  await go(a, o, S, async () => { o.parts = { refs: [] }; o.how = 'safe'; return SAFE; }); await a.back(o, h, SAFE);
+  await new Promise((r) => setTimeout(r, 2)); // one try after the other
+  const m = a.enter(ADA, h, 0);
+  await go(a, m, S, async () => { m.key = 'new'; a.save(m); m.how = 'no'; return LOOK; }); await a.back(m, h, LOOK);
+  const again = a.enter(ADA, h, 0); let key;
+  assert.equal(await go(a, again, S, async () => { key = again.key; assert.equal(again.look, true); return null; }), null);
+  assert.equal(key, 'new');
+});
 test('what the places know of a try is put together the same in any order: the surest outcome, and its files', () => {
   const t = { id: '1', key: 'k', to: 's', at: 1 }, parts = { refs: ['P'] };
   const all = [[{ ...t, how: 'out', parts, files: true }], [{ ...t, how: 'safe', files: true }], [{ ...t, how: 'out', files: true }]];

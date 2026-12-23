@@ -81,10 +81,11 @@ export const server = {ran: [], asked: [], idem: new Map(), next: [], up: 0,
   /** rules: key holds for one session, 24 h, same body; 5xx not remembered. next: list of 'ok'|'500'|'refuse'|'lost'(ran and remembered, gateway 502)|fn */
   async post(session, content, refs, key, by) {
     const k = `${session}|${key}`, body = JSON.stringify([content, refs]); server.asked.push({session, key, body, by})
+    if (by?.end === 'busy') return {s: 429} // refused before its key is looked at
     const was = server.idem.get(k)
     if (was && Date.now() - was.at < 24 * 3600e3) { if (was.body !== body) return {s: 422, c: 'reused'}; return by?.end === 'lost' && server.again ? {s: 502} : {...was.answer, replay: true} }
     let how = server.next.shift() ?? by?.end ?? 'ok'; if (typeof how === 'function') how = await how()
-    await sleep(server.ms ?? 0); if (how !== 'refuse' && how !== 'kept') server.ran.push({session, key, content, refs, by, unheard: by?.unheard()})
+    await sleep(server.ms ?? 0); if (how === 'drop') return {s: 502}; if (how !== 'refuse' && how !== 'kept') server.ran.push({session, key, content, refs, by, unheard: by?.unheard()})
     if (how === '500') return {s: 500}
     if (how === 'silent') throw Error('the line died')
     if (how === 'kept') return {s: 409}
@@ -100,8 +101,9 @@ const transport = (by, open) => ({events: () => '/e', upload: async () => { awai
     if (a.s === 202) return {accepted: true, key, ...(a.replay && {replay: true})}
     if (a.s === 500) return {unsure: '500', again: 'look', key}
     if (a.s === 409) return {failed: 'The model was not confirmed.', kept: true, key}
+    if (a.s === 429) return {failed: 'rate limit exceeded', kept: true, ...(key !== key0 && {key})}
     if (a.s === 502) return {unsure: '502', again: 'safe', key}
-    return {failed: 'This message was not sent (runtime unavailable).'} } }})
+    return {failed: 'This message was not sent (runtime unavailable).', ...(key !== key0 && {key})} } }})
 export const reset = () => { for (const t of W.tabs) t.open = false; W.dbs = {}; W.locks.clear(); W.pages.clear(); W.idbMode = () => 'ok'; W.lag.clear(); W.quota = () => false; W.late = null; server.ms = server.slow = 0; Object.assign(server, {ran: [], asked: [], idem: new Map(), next: [], up: 0}) }
 export const EARLIER = `An earlier try had no answer, so ${NOANS}`
 /** A tab, as routes/index.tsx and Composer.tsx use the modules: one box. */
