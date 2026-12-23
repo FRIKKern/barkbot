@@ -10,13 +10,13 @@ const from = src.indexOf('let attempt = null;'), to = src.indexOf('\n}\n', src.i
 assert.ok(from > 0 && to > from, 'retry is where this test reads it');
 
 /** `rules`: name -> what the rule does with { check, precondition }, on its first and its second try (`n`). */
-async function run(rules) {
+async function run(rules, strict = []) {
   const said = [], sent = [];
   const process = { exit: (code) => { throw new Error(`the run ended with ${code}`); } };
   const console = { log: (x) => said.push(x), error: (x) => said.push(x) };
   const page = { send: async (method) => void sent.push(method) };
-  const make = new Function('process', 'console', 'page', `let ran = 0, failed = 0, wanted = null;\n${src.slice(from, to)}\nreturn { retry, check, precondition, as: (id) => { wanted = id; }, sum: () => ({ ran, failed, flaky: flaky.map((f) => f.rule) }) };`);
-  const h = make(process, console, page), tries = {};
+  const make = new Function('process', 'console', 'page', 'strict', `let ran = 0, failed = 0, wanted = null; const reds = new Set();\n${src.slice(from, to)}\nreturn { retry, check, precondition, as: (id) => { wanted = id; }, sum: () => ({ ran, failed, flaky: flaky.map((f) => f.rule), reds: [...reds] }) };`);
+  const h = make(process, console, page, new Set(strict)), tries = {};
   for (const [id, rule] of Object.entries(rules)) { h.as(id); await h.retry(async () => rule({ ...h, n: (tries[id] = (tries[id] ?? 0) + 1) })); }
   return { ...h.sum(), said, sent, tries };
 }
@@ -48,4 +48,14 @@ test('control: outside a rule file a precondition ends the run, and so does a ru
   const h = async (rule) => run({ rule });
   await assert.rejects(h(() => { throw new Error('the page is gone'); }), /the page is gone/);
   assert.match(src, /if \(attempt\) throw new Unmet\([^\n]*process\.exit\(1\); \};/);
+});
+
+test('a rule that is held strictly gets no second try: what would have been flaky is red, by name', async () => {
+  const shaky = ({ check, n }) => check('the words are kept', n === 2), late = ({ precondition, n }) => precondition('up', n === 2);
+  const strict = await run({ shaky, late, other: shaky, good }, ['shaky', 'late', 'good']);
+  assert.deepEqual(strict.tries, { shaky: 1, late: 1, other: 2, good: 1 });
+  assert.deepEqual([strict.failed, strict.flaky, strict.reds], [2, ['other'], ['shaky', 'late']]);
+  await assert.rejects(run({ gone: ({ n }) => { if (n === 1) throw new Error('the page is gone'); } }, ['gone']), /the page is gone/);
+  const usual = await run({ shaky, late, good });
+  assert.deepEqual([usual.failed, usual.flaky, usual.reds], [0, ['shaky', 'late'], []]);
 });

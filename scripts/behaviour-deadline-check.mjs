@@ -180,7 +180,7 @@ for (const [section, rule, runRule, nextAction] of [
       const ${runRule} = () => observed.push(wanted);
       ${continuation}
       observed.push(wanted);
-    })()`, { ...context, only: new Set([rule]), stub: { made: [] }, console: { log() {} }, observed });
+    })()`, { ...context, only: new Set([rule]), strict: new Set(), reds: new Set(), stub: { made: [] }, console: { log() {} }, observed });
     assert.deepEqual(observed, [rule, section]);
   });
 }
