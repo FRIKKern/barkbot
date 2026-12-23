@@ -13,17 +13,18 @@ import {useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerE
 import {createPortal, flushSync} from 'react-dom'
 import {FacePicture, type Pictured} from './parts'
 import {agoWord} from '../chat/when'
+import {outOfPanel} from './inPanel'
 
 type Box = {left: number; top: number; right: number; bottom: number; width: number}
 
 // Whether the control, or anything it stands in, is on its way somewhere: the phone's list sliding in or out.
 const slides = (el: Element | null): boolean => !!el && (el.getAnimations().some((a) => a instanceof CSSTransition && a.playState === 'running') || slides(el.parentElement))
 // Whether a person can see and use the control: not in a closed panel, nor in the phone's list when it is shut or on
-// its way out, and a bot's middle, where its card is centred, inside the scrolled list.
+// its way out, nor scrolled under the panel's head, and a bot's middle, where its card is centred, inside the scrolled list.
 const inSight = (el: Element) => {
   const list = el.closest('.rail-list')?.getBoundingClientRect(), {top, bottom} = el.getBoundingClientRect(), middle = (top + bottom) / 2
   const shut = el.closest('.rail') && !el.closest('[data-rail-open]') && matchMedia('(max-width: 599.98px)').matches
-  return !el.closest('[inert]') && !shut && (!list || (middle >= list.top && middle <= list.bottom))
+  return !el.closest('[inert]') && !shut && !outOfPanel(el) && (!list || (middle >= list.top && middle <= list.bottom))
 }
 
 // Spread `on` onto the control; `box` is its rectangle while the pointer is over it. With `focus`,
@@ -147,7 +148,8 @@ export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; a
         keyed.current = e.currentTarget.matches(':focus-visible')
         if (!keyed.current) return
         // A bot's card waits for the list, which scrolls to the bot right after this event, so it comes once and in place.
-        show(e.currentTarget, after ? 0 : 1)
+        // So does a control in the panel: it may be given the focus while it is scrolled out of sight.
+        show(e.currentTarget, after && !e.currentTarget.closest('.details-body') ? 0 : 1)
       },
       onBlur: () => {
         keyed.current = false
