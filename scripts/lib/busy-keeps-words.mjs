@@ -2,7 +2,8 @@
 // On the live page with Ada (`first`), whose turns this rule plays itself (behaviour.mjs `turns`).
 //  0. A page just opened while the bot works: its first Enter sends nothing either, and the line is there.
 //  1. Enter in mid-answer, and a press of the Send button: nothing goes, the words and the focus stay, the line is there.
-//  2. The bot done: the line goes, nothing has gone by itself, and Enter gives the bot the words, once.
+//  2. The bot done: the line says that the words can be sent now, for as long as they stand there, nothing has gone by itself, and
+//     Enter gives the bot the words, once, and takes the line away.
 //  3. That Enter came as the answer ended: the message stands in the conversation at once, and gets a turn of its own.
 //  4. How the line looks, at 390 and 1042, Light and Dark: one line of words inside the page, clear of the last thing said, and
 //     read at 4.5:1 or more.
@@ -118,12 +119,13 @@ export async function busyKeepsWords(rule) {
 
     // 2 and 3.
     says('Second half.'); ends(first.session);
-    const over = await is((s) => !s.quiet), went = stub.sent.length - s0;
+    await is((s) => s.quiet !== LINE); await wait(700); // the page looks again at what holds it, every 500 ms
+    const over = await look(), went = stub.sent.length - s0;
     await ev(() => document.querySelector('.prompt')?.focus()); await key('Enter');
     const at = await is((s) => s.mine.at(-1) === 'two', 3000);
     const done = await is((s) => one.ran.length === 2 && s.works, 9000);
     await wait(1500);
-    check('the bot done: the line goes, and nothing went by itself; Enter then puts the message in the conversation at once', over.quiet === null && over.prompt === 'two' && went === 1 && at.prompt === '' && at.mine.at(-1) === 'two', { over, went, at });
+    check('the bot done: the line says for as long as the words stand there that they can be sent now, and nothing went by itself; Enter then puts the message in the conversation at once, and the line goes', over.quiet === 'You can send this now.' && at.quiet === null && over.prompt === 'two' && went === 1 && at.prompt === '' && at.mine.at(-1) === 'two', { over, went, at });
     check('… and the bot is given it once, in a turn of its own', JSON.stringify(one.ran) === '["one","two"]' && !one.without.length && stub.sent.length === s0 + 2 && done.line === null && done.mine.filter((x) => x === 'two').length === 1, { one, line: done.line, mine: done.mine });
     ends(first.session); await wait(4000);
 

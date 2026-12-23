@@ -12,6 +12,7 @@ const text = {native: {params: {item: {type: 'text'}}}};
 const turns = () => import('../app/src/chat/bot-busy.ts');
 
 // ── The page's box ──
+const NOW = 'You can send this now.';
 /** The box, with what the page answers at Enter in the test's hands. */
 async function box(t, start = {draft: 'and this'}) {
   t.mock.timers.enable({apis: ['setInterval']});
@@ -27,6 +28,7 @@ async function box(t, start = {draft: 'and this'}) {
     line: () => v.all.find((x) => x.props?.className === 'composer-quiet')?.props.children || null,
     pass: async (ms) => { t.mock.timers.tick(ms); await see(); },
     dictate: () => v.all.find((x) => x.props?.label === 'Start voice input').props.onClick(),
+    off: async (disabled) => { page.draw({disabled}); await see(); },
     status: () => v.all.filter((x) => x.props?.className === 'composer-quiet' && x.props.role === 'status').length,
     type: async (words) => { el.innerText = words; prompt().onInput({currentTarget: el, nativeEvent: {}}); await see(); },
   };
@@ -40,11 +42,40 @@ for (const [name, start] of [['words', {draft: 'and this'}], ['a picture alone',
   b.say('Your last message is still on its way.'); await b.pass(500);
   assert.equal(b.line(), 'Your last message is still on its way.', 'it says what is so now');
   b.say(null); await b.pass(500);
-  assert.equal(b.line(), null, 'the bot is done');
-  assert.equal(b.sent.length, 0, 'nothing goes by itself');
+  assert.equal(b.line(), NOW, 'the bot is done');
+  await b.pass(60_000);
+  assert.deepEqual([b.line(), b.sent.length], [NOW, 0], 'it says so for as long as it all stands there, and nothing goes by itself');
   await b.enter();
-  assert.equal(b.sent.length, 1);
+  assert.deepEqual([b.line(), b.sent.length], [null, 1]);
   assert.equal(b.sent[0][3].id, 'the-message', 'the same message, under its own id');
+});
+test('the line that it can be sent now is of what stood there at Enter: typed on, before or after, it goes', async (t) => {
+  for (const when of ['before', 'after']) {
+    const b = await box(t);
+    b.say('Ada is still answering.'); await b.enter();
+    if (when === 'before') { await b.type('and this too'); await b.pass(500); assert.equal(b.line(), 'Ada is still answering.', 'still so'); }
+    b.say(null); await b.pass(500);
+    if (when === 'after') { assert.equal(b.line(), NOW); await b.type('and this too'); await b.pass(500); }
+    assert.equal(b.line(), null, when);
+    t.mock.timers.reset();
+  }
+});
+test('the bot at work again, the line says that; and it never says that it can go while the page sends nothing', async (t) => {
+  const b = await box(t);
+  b.say('Ada is still answering.'); await b.enter();
+  b.say(null); await b.pass(500); assert.equal(b.line(), NOW);
+  b.say('Ada is still answering.'); await b.pass(500); assert.equal(b.line(), 'Ada is still answering.');
+  await b.off(true); b.say(null); await b.pass(500);
+  assert.equal(b.line(), null);
+  await b.off(false); await b.pass(500); assert.equal(b.line(), NOW, 'it can again, and all still stands there');
+  b.say(''); await b.pass(500); assert.equal(b.line(), null, 'nothing holds it, but the conversation has stopped listening');
+  b.say(null); await b.pass(500); assert.equal(b.line(), NOW);
+});
+test('more in the box than one message can have: it does not say that it can go', async (t) => {
+  const b = await box(t, {pictures: Array.from({length: 30}, (_, i) => ({id: `p${i}`, name: 'image.png', data: '', src: 'data:,'}))});
+  b.say('Ada is still answering.'); await b.enter(); assert.equal(b.line(), 'Ada is still answering.');
+  b.say(null); await b.pass(500);
+  assert.equal(b.line(), null);
 });
 test('Enter while dictating and the bot works: the listening goes on; sent, it stops', async (t) => {
   const b = await box(t), heard = [];
@@ -102,6 +133,13 @@ async function home(t) {
   return {kept: page.kept, outbox, T, said, tries, see, stays: () => v.part('Composer').stays(), viewer: () => v.all.find((x) => x.type === 'provider').props.value.stays(), send: (words) => v.part('Composer').onSend(words, [], [], {id: words, here: () => true}), page: () => v.part('Transcript')};
 }
 const STAYS = 'Ada is still answering. Send this after.', OURS = 'Your last message is on its way. Send this after.', WAITING = 'Ada is waiting for your answer in the conversation. Your message stays here.';
+test('a conversation that has stopped listening: nothing holds a message, and the box hears that one would not go', async (t) => {
+  const h = await home(t);
+  assert.equal(h.stays(), null);
+  await h.see({stopped: true});
+  assert.deepEqual([h.stays(), h.viewer()], ['', '']);
+  h.T.state = 'working'; assert.equal(h.stays(), STAYS, 'what holds it comes first');
+});
 test('what the page says at Enter: of a bot that works, of one\'s own message on its way, and nothing of a bot at rest', async (t) => {
   const h = await home(t);
   for (const [now, says] of [
@@ -197,7 +235,7 @@ async function live(t, {post = () => 0, start = () => 400, shut = () => 700} = {
     enter: async (words) => { const by = l.held(); if (!by) { void h.view().send(words); await soon(); } h.view(); return by; },
     pass: async (ms) => { for (let k = 0; k < ms; k += 50) { t.mock.timers.tick(50); await soon(); h.view(); } },
     done: async (fails) => { bot.running = false; bot.freeAt = Date.now() + shut(); h.say(fails ? 'error' : 'turn_completed', fails ? {native: {error: {message: 'usage limit'}}} : {}); h.fleet(fails ? 'unknown' : 'idle'); h.view(); await soon(); },
-    said: () => ((v) => [...v.bubbles, ...(v.resting ? [v.resting] : [])])(h.view()).filter((b) => b.role === 'user' && !b.seq).map((b) => [b.text, !!b.sending, !!b.rests]),
+    said: () => ((v) => [...v.bubbles, ...(v.resting ? [v.resting] : [])].filter((b) => b.role === 'user' && !b.seq).map((b) => [b.text, !!b.sending, b === v.resting]))(h.view()),
   };
   h.stored({seq: 2, role: 'assistant', source_markdown: 'Done.', inserted_at: AT, metadata: {}});
   h.fleet('idle'); await l.pass(5000);

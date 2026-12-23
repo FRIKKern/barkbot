@@ -99,7 +99,7 @@
 @media (forced-colors: active) { .bubble-user, :root[data-theme='light'] .bubble-user { --focus: CanvasText; } }
 
 /* overlays.css, rail.css, views.css: the small menus. Their ground, 240, is the message box's too, so the + menu ran into it.
-   Dark draws no edge on them and nothing is recorded in Light, so they are held to what 1.11.1 is recorded with round the
+   Dark draws 1.11.1's on the + menu, a message's and a picture's (overlays.css); nothing is recorded in Light, so they are held to what 1.11.1 is recorded with round the
    name and the preview card: a line that is 1.31:1 on what is under it (42 on 18 in dark; here 13.5% ink, on the page, the
    bot list, a menu or the message box and your own message alike), and the card's shade at half of dark's.
    scripts/light-menus.test.mjs. */

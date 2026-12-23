@@ -18,7 +18,8 @@ Measured on the oracle on 2026-11-08 (`traces/2026-11-08-*.json`). Ours must sta
 | Moment | Oracle | Budget | Held by |
 |---|---|---|---|
 | Send → composer clears | 3 ms | 1 frame | Gate B |
-| Send → own bubble | 325–439 ms, slides up 12 pt in 240 ms | ≤ 440 ms | Gate B |
+| Send → own bubble | words 325–439 ms, files 21–62 ms, before the send is answered; slides up 12 pt in 240 ms | 2 frames | behaviour rule (`scripts/lib/shown-at-once.mjs`); ≤ 440 ms in Gate B |
+| Slow send | a 20 × 4 bar under the bubble after 2 s, a piece crossing it each second | same, still with reduced motion | same rule |
 | Send → working line | 0.96–2.03 s, with the rail's Working | ≤ 2.0 s, judged where the oracle's own row met it (storage's came at 2.01 s: not judged) | Gate B |
 | Reply lands → working line gone | 101–111 ms, then a 140 ms exit | ≤ 250 ms | Gate B (450 ms on a hosted Mac, whose timers fire late: `scripts/lib/gate-b-hosted.mjs`) |
 | Scroll while a reply lands | pinned: 0 pt from the bottom, 150 frames | 0 pt | behaviour rule (`scripts/behaviour.mjs`, the transcript stays pinned while a reply lands) |

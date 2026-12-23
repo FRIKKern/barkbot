@@ -18,7 +18,8 @@ export const flat = (s: string) => s.replace(/\s+/g, '')
 const person = (b: Bubble) => b.role === 'user' && !b.answered
 const sentHere = (b: Bubble) => !b.key.startsWith('seq-')
 const answer = (b: Bubble) => b.role === 'assistant' && !b.answered
-const claim = (b: Row) => (x: Bubble): Bubble => ({...x, seq: b.seq, ...(b.at ? {at: b.at} : {}), ...(b.imageKinds ? {imageKinds: b.imageKinds} : {})})
+// Barkpark has it: a message on its way is so no more, whenever the send is answered.
+const claim = (b: Row) => (x: Bubble): Bubble => ({...x, seq: b.seq, ...(x.sending && {sending: undefined}), ...(b.at ? {at: b.at} : {}), ...(b.imageKinds ? {imageKinds: b.imageKinds} : {})})
 
 /** One turn as this page knows it. `at`: what was heard live of it and is in no row yet. `asked`: the message it answers.
  *  `turn` is missing where nothing says whose the words are. */

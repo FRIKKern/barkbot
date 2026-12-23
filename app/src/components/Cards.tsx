@@ -6,6 +6,7 @@ import {useContext, useEffect, useRef, useState, type KeyboardEvent, type ReactN
 import {OpenViewer} from './Viewer'
 import {TextFile} from './TextFile'
 import {Inline} from './Transcript'
+import {toBox} from './toFind'
 import type {Answers, Question} from '../chat/useConversation'
 import {keepPicks, readPicks} from '../chat/askPicks'
 
@@ -99,7 +100,7 @@ export function QuestionCard({id, sessionId, bot, questions, locked, onChoose}: 
   // Answering takes the pressed button away (the answered card replaces a one-question card, Send's
   // fieldsets disable), so the focus moves to Prompt first instead of falling to the page.
   const box = useRef<HTMLDivElement>(null)
-  const toPrompt = () => box.current?.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
+  const toPrompt = () => toBox(box.current?.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt'))
   const send = () => {
     keepPicks(id, null, sessionId)
     if (onChoose) toPrompt()
@@ -264,8 +265,9 @@ const MAX_TILES = 3
  *  picture it stands for, the third (oracle-picture-viewer-rest: "3 / 5"). Each tile keeps the oracle's
  *  label and tells a screen reader its picture's name and place, "red.png, 1 of 5". `names`: each picture's
  *  name as sent, in the order of `ids`; `kinds`: each one's media type, where known. */
+// `srcs`: the page's own copies, drawn in place of the stored ones. `still`: they are not stored yet, so none can be opened.
 // `actions`: the message's own actions, beside the row; `own`: a tile's, inside it (MessageActions.tsx, the live page only).
-export function PictureTiles({ids, names = [], kinds, picture, actions, own}: {ids: string[]; names?: string[]; kinds?: string[]; picture?: (id: string) => string | null; actions?: ReactNode; own?: (n: number) => ReactNode}) {
+export function PictureTiles({ids, names = [], kinds, picture, srcs, still, actions, own}: {ids: string[]; names?: string[]; kinds?: string[]; srcs?: (string | undefined)[]; still?: boolean; picture?: (id: string) => string | null; actions?: ReactNode; own?: (n: number) => ReactNode}) {
   const view = useContext(OpenViewer)
   const shown = ids.slice(0, MAX_TILES)
   const more = ids.length - MAX_TILES + 1
@@ -273,11 +275,11 @@ export function PictureTiles({ids, names = [], kinds, picture, actions, own}: {i
     <div className="picture-tiles">
       {shown.map((id, i) => {
         const rest = i === MAX_TILES - 1 && ids.length > MAX_TILES
-        const src = picture?.(id)
+        const src = srcs?.[i] ?? picture?.(id)
         return (
           <div className="tile" key={i}>
-            <button className="tile-open" aria-label={rest ? `Open the remaining ${more} images full screen` : 'Open image full screen'} aria-description={[names[i], `${i + 1} of ${ids.length}`].filter(Boolean).join(', ')} onClick={src && view && picture ? (e) => view({ids, names, kinds, at: i, picture, from: e.currentTarget}) : undefined}>
-              {src && <img src={src} alt="" loading="lazy" />}
+            <button className="tile-open" aria-label={rest ? `Open the remaining ${more} images full screen` : 'Open image full screen'} aria-description={[names[i], `${i + 1} of ${ids.length}`].filter(Boolean).join(', ')} aria-disabled={still || undefined} onClick={src && view && picture && !still ? (e) => view({ids, names, kinds, at: i, picture, from: e.currentTarget}) : undefined}>
+              {src && <img src={src} alt="" loading={srcs?.[i] ? 'eager' : 'lazy'} decoding={srcs?.[i] ? 'sync' : undefined} />}
             </button>
             {rest && <span className="tile-more" aria-hidden="true">+{more}</span>}
             {own?.(i)}

@@ -34,6 +34,7 @@
 // bot with no record, or with part of one, reads the account default (chat/voice.ts), and every
 // kept pick on another bot moves that default, so the card it showed before is no promise of what
 // a reload shows. Its line still says for sure that the pick was not saved, and names no card.
+import {toBox} from '../components/toFind.ts'
 import type {Voice} from './voice'
 
 /** `sure`: nothing of `wanted` was written. `back`: the card a reload shows, when that is sure too. */
@@ -88,9 +89,9 @@ export function voiceWords(note: VoiceNote): string {
 }
 
 /** When a saved Try again takes its line away, button and all, the focus goes to Prompt (as Send
- *  again's does), but only while the button still has it: focus the person moved elsewhere stays. */
+ *  again's does; to Find while that is open), but only while the button still has it: focus the person moved elsewhere stays. */
 export function focusAfterVoiceSaved(doc: Pick<Document, 'activeElement' | 'querySelector'>): void {
-  if (doc.activeElement?.matches('.chat-error .voice-again')) doc.querySelector<HTMLElement>('.convo > .composer-wrap .prompt')?.focus()
+  if (doc.activeElement?.matches('.chat-error .voice-again')) toBox(doc.querySelector<HTMLElement>('.convo > .composer-wrap .prompt'))
 }
 
 /** What Barkpark is known to hold, per bot, for the page's life: a card of the bot's own record;

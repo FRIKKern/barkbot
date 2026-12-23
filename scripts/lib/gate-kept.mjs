@@ -9,7 +9,7 @@
 //          where one ✗ says both. One line explains one ✗ in each of its states, never two under one name
 //
 // The measure is Grok Bot 1.11.1 where it was recorded (grok-1.11.1.mjs). Settings, the account menu, Connect apps and
-// the picture viewer were not, so there it is 1.3.0; the six states that send something are 1.2.3's.
+// what a picture does under Mark up were not, so there it is 1.3.0; the six states that send something are 1.2.3's.
 import { readFileSync } from 'node:fs';
 
 const SENT = ['ask-choice', 'choice-answered', 'file-sent', 'file-waiting', 'pictures-sent', 'pictures-waiting'];

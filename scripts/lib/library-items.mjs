@@ -21,7 +21,7 @@ export async function libraryItems({ check, precondition, ev, open, base, until,
     names: [...document.querySelectorAll('aside.details .library-items .library-name')].map((n) => n.textContent),
     empty: document.querySelector('aside.details .library-empty p')?.textContent ?? null,
     field: !!document.querySelector('aside.details .details-head input[aria-label="Search"]'),
-    viewer: document.querySelector('[role=dialog].viewer .viewer-pill')?.textContent ?? null,
+    viewer: document.querySelector('[role=dialog].viewer #viewer-name')?.textContent ?? null,
   }));
   const toLibrary = async () => {
     await ev(() => [...document.querySelectorAll('aside.details [role=tab]')].find((t) => t.textContent.trim() === 'Library')?.click());
@@ -81,7 +81,7 @@ export async function libraryItems({ check, precondition, ev, open, base, until,
   if (picture) await click(...picture);
   await until(async () => (await look()).viewer !== null, 3000, 'the viewer').catch(() => {});
   const viewed = await look();
-  check('a press on a picture in the Library opens our viewer at it (its name in the pill)', /first\.png/.test(viewed.viewer ?? ''), viewed);
+  check('a press on a picture in the Library opens our viewer at it (its name in the bar)', /first\.png/.test(viewed.viewer ?? ''), viewed);
   await ev(() => document.querySelector('[role=dialog].viewer button[aria-label="Back to chat"]')?.click());
 
   stub.rows = [];

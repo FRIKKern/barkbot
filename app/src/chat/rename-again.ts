@@ -20,6 +20,8 @@
 // A name typed while a Try again for that bot is running waits for the Try again to answer before
 // it is sent, so the older name's save can never land after the newer one's: the last name typed is
 // the last one written.
+import {toBox} from '../components/toFind.ts'
+
 export type RenameNote = {id: string; name: string; why: string; tries: number; trying: boolean}
 
 /** renameBot's refusal of a name that is not 1 to 200 characters: checked before anything is written. */
@@ -43,9 +45,9 @@ export function renameWords(note: RenameNote): string {
 }
 
 /** When a saved Try again takes its line away, button and all, the focus goes to Prompt (as Send
- *  again's does), but only while the button still has it: focus the person moved elsewhere stays. */
+ *  again's does; to Find while that is open), but only while the button still has it: focus the person moved elsewhere stays. */
 export function focusAfterSaved(doc: Pick<Document, 'activeElement' | 'querySelector'>): void {
-  if (doc.activeElement?.matches('.chat-error .rename-again')) doc.querySelector<HTMLElement>('.convo > .composer-wrap .prompt')?.focus()
+  if (doc.activeElement?.matches('.chat-error .rename-again')) toBox(doc.querySelector<HTMLElement>('.convo > .composer-wrap .prompt'))
 }
 
 export function renamer(save: (id: string, name: string) => Promise<unknown>, show: (note: RenameNote | null) => void) {

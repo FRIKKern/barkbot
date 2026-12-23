@@ -10,8 +10,10 @@ import {useEffect, useRef, useState, type RefObject} from 'react'
 import {copyText} from '../chat/copy-text'
 import {keyOf} from '../chat/scroll-kept'
 import type {Bubble} from '../chat/useConversation'
+import {copyIcon, downloadIcon} from './menu-icons'
 import {QUOTE_EVENT} from './QuoteSelection'
 import {say, sayReady} from './said'
+import {saveName, savePicture} from './savePicture'
 import {Menu} from './TileMenu'
 import {Tooltip} from './tips'
 
@@ -55,26 +57,26 @@ async function copyPicture(img: HTMLImageElement | null | undefined): Promise<bo
   }
 }
 
-type Act = 'copy' | 'id'
+type Act = 'copy' | 'id' | 'save'
 const ITEMS: [Act, string][] = [
   ['copy', 'Copy'],
   ['id', 'Copy request ID'],
+]
+// A picture's own (1.11.1 has Download alone): Copy is ours, and copies the picture. Copy request ID is the message's.
+const PICTURE_ITEMS: [Act, string][] = [
+  ['save', 'Download'],
+  ['copy', 'Copy'],
 ]
 const WIDTH = 200
 const HEIGHT = 78
 const GAP = 4
 const EDGE = 12
-const copyIcon = (
-  <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
-    <path d="M5 5h8.5v8.5H5zM2.5 11V2.5H11" />
-  </svg>
-)
 
 export function MessageMenu({within, bubbles}: {within: RefObject<HTMLElement | null>; bubbles: Map<string, Bubble>}) {
   const all = useRef(bubbles)
   all.current = bubbles
   const button = useRef<HTMLButtonElement | null>(null)
-  const [at, setAt] = useState<{left: number; top: number} | null>(null)
+  const [at, setAt] = useState<{left: number; top: number; picture: boolean} | null>(null)
   const [note, setNote] = useState<{box: DOMRect; text: string} | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   // The More whose own press just closed its menu: the click that follows does not open it again.
@@ -102,6 +104,7 @@ export function MessageMenu({within, bubbles}: {within: RefObject<HTMLElement | 
       button.current = b
       setNote(null)
       setAt({
+        picture: t.picture !== undefined,
         left: Math.max(EDGE, Math.min(own ? r.right - WIDTH : r.left, room)),
         top: r.bottom + GAP + HEIGHT > window.innerHeight - 8 ? r.top - GAP - HEIGHT : r.bottom + GAP,
       })
@@ -149,12 +152,18 @@ export function MessageMenu({within, bubbles}: {within: RefObject<HTMLElement | 
     const t = b && target(b)
     close(true)
     if (!b || !t) return
+    if (a === 'save') {
+      // The tile's own picture, by the address it shows; saved as the viewer's Download saves it.
+      const src = b.closest('.tile')?.querySelector('img')?.getAttribute('src')
+      if (src && t.picture !== undefined) savePicture(src, saveName(t.bubble.imageNames?.[t.picture] || 'image', t.bubble.imageKinds?.[t.picture]))
+      return
+    }
     const done = a === 'id' ? copyText(keyOf(t.bubble)) : t.picture === undefined ? copyText(wordsOf(t.bubble)) : copyPicture(b.closest('.tile')?.querySelector('img'))
     void done.then((ok) => tell(b, ok ? 'Copied' : 'Could not copy'))
   }
   return (
     <>
-      {at && <Menu at={at} tile={button} name="Message" items={ITEMS} icon={copyIcon} className="msg-menu" onAct={act} onClose={close} />}
+      {at && <Menu at={at} tile={button} name="Message" items={at.picture ? PICTURE_ITEMS : ITEMS} icon={(a) => (a === 'save' ? downloadIcon : copyIcon)} className="msg-menu" onAct={act} onClose={close} />}
       <Tooltip box={note?.box ?? null}>{note?.text}</Tooltip>
     </>
   )

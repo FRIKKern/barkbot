@@ -1,0 +1,313 @@
+// Your own message from Enter on, with the page (routes/index.tsx) and its conversation (chat/useConversation.ts) as they are
+// together: it stands in the conversation or in the box, always in one of the two and once, through files being stored, the
+// seconds the bot has to finish, a turn begun elsewhere, a drop, its stored row, and any answer. The box, Barkpark and the bot are
+// the test's. Node only: no browser. (That it is so on every drawn frame: scripts/lib/shown-at-once.mjs.)
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {clock, pages} from './lib/home-page.mjs';
+
+const PICTURE = {id: 'p', name: 'image.png', data: 'x', src: 'data:,mine'};
+const none = () => {}, nothing = async () => null, settled = () => ({mount: none, again: none, pick: none, rename: none});
+
+async function open(t, {session = 's-1'} = {}) {
+  const tick = clock(t, Date.parse('2026-12-21T10:00:00Z'));
+  const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', {configurable: true, value: {}}); // no lock that outlives the test
+  const frames = new Map(), streams = [], posts = [], stores = [], had = new Set();
+  let frame = 0, ids = 0, seq = 10;
+  Object.assign(globalThis, {
+    requestAnimationFrame: (f) => (frames.set(++frame, f), frame), cancelAnimationFrame: (id) => frames.delete(id),
+    EventSource: class extends EventTarget { static CLOSED = 2; readyState = 0; constructor(url) { super(); this.url = url; streams.push(this); } close() { this.readyState = 2; } },
+  });
+  t.after(() => {
+    for (const k of ['requestAnimationFrame', 'cancelAnimationFrame', 'EventSource']) delete globalThis[k];
+    if (nav) Object.defineProperty(globalThis, 'navigator', nav); else delete globalThis.navigator;
+  });
+  const p = await pages(t, {
+    live: true, startChat: async () => ({sessionId: 's-1', startedAt: null, kept: true}), plainLine: (x) => x, renamer: settled, voiceSaver: settled, computerOnline: () => new Promise(none), took: none,
+    createFileRoute: () => () => ({}), useRouter: () => ({}), useNavigate: () => none, placeholderFor: () => '', refusalReason: (e) => e.message,
+    draftKept: {letGo: none, load: nothing, placed: none, hold: nothing, moving: none, again: none, returned: none},
+    // As Barkpark: a message it has, sent again under its key, is answered as the first time (`replay`). `lost`: it has it, and nobody hears so.
+    sendMessage: ({data}) => new Promise((ok, no) => {
+      const {key} = data, again = () => (had.has(key) ? {replay: true} : (had.add(key), {}));
+      posts.push({key, known: () => had.has(key), words: data.content, attachments: data.attachments, no, ok: (answer) => ok(answer.accepted ? {...answer, ...again()} : answer), lost: () => { again(); no(new Error('gone')); }});
+    }),
+    uploadAttachment: () => new Promise((ok, no) => stores.push({ok: (type = 'image/png') => ok({id: `stored-${++ids}`, media_type: type, byte_size: 3}), no})),
+  });
+  const page = await p.mount('routes/index.tsx');
+  let box = null, v;
+  const props = {
+    chat: {host: {id: 'h', online: true}, botId: 'ada', sessionId: session, startedAt: null, bots: [{id: 'ada', name: 'Ada'}], bot: 'Ada', sessions: {}},
+    openBox: {current: {botId: 'ada', box: {say: none, take: (id) => { if (box?.id !== id) return false; box = null; return true; }}}}, onReturn: none, described: {notes: {}}, previews: {}, previewTimes: {}, state: 'idle', working: [], waitingBots: [], unread: [],
+    onOpened: none, onRenamed: none, onVoice: none, onPref: none, onPick: none, onKeep: none, onDraft: none, prefs: {}, voice: {},
+  };
+  const see = async (more = {}) => {
+    Object.assign(props, more);
+    for (let i = 0; i < 3; i++) { await p.soon(); const due = [...frames.values()]; frames.clear(); due.forEach((f) => f(0)); v = page.draw(props); }
+    return v;
+  };
+  v = page.draw(props);
+  const main = () => streams.findLast((s) => s.onopen);
+  const h = {
+    posts, stores, see, transcript: () => v.part('Transcript'), box: () => box?.text ?? '', stays: () => v.part('Composer').stays(),
+    clear: () => { box = null; },
+    up: async () => { main().readyState = 1; main().onopen(); return see(); },
+    down: async () => { main().readyState = 0; main().onerror(); return see(); },
+    pass: async (ms) => { for (let k = 0; k < ms; k += 250) { tick(250); await see(); } },
+    /** The person's messages in the conversation: those on their way with an ellipsis, those in a row with their number. */
+    mine: () => v.part('Transcript').bubbles.filter((b) => b.role === 'user').map((b) => b.text + (b.sending ? '…' : '')),
+    bubble: (text) => v.part('Transcript').bubbles.find((b) => b.text === text),
+    say: (kind, more = {}) => main().dispatchEvent(new MessageEvent('runtime', {data: JSON.stringify({kind, ...more})})),
+    row: async (...x) => { h.rowNow(...x); return see(); },
+    rowNow: (role, words, attachments) => { main().dispatchEvent(new MessageEvent('message', {data: JSON.stringify({seq: ++seq, role, source_markdown: words, inserted_at: new Date().toISOString(), metadata: {}, attachments})})); },
+    turn: async (state) => { if (state === 'working') h.say('turn_started'); else h.say('turn_completed'); return see({state}); },
+    /** Enter, as the box does it (Composer.tsx submit): what holds it leaves it there; else the box is empty, and has it again if it did not go. */
+    enter: async (text, pictures = [], files = []) => {
+      const same = box?.text === text && box, id = same ? same.id : `id-${++ids}`; // what came back is the same message, with what it had
+      if (same) ({pictures, files} = same);
+      box = {id, text, pictures, files};
+      if (h.stays()) return false;
+      box = null;
+      const at = {id, here: () => true};
+      void v.part('Composer').onSend(text, pictures, files, at).then((why) => { if (why === null) return; box = {id: at.id, text, pictures, files}; v.part('Composer').onHolds({id: at.id, text, pictures, files}); });
+      await see();
+      return true;
+    },
+  };
+  await see();
+  if (session) await h.up();
+  return h;
+}
+const failed = {failed: 'The computer is not there.'}, unsure = {unsure: 'no answer', again: 'safe'};
+
+test('Enter: the bubble is there in the next drawing, marked, and is the same one when Barkpark has it', async (t) => {
+  const h = await open(t);
+  await h.enter('one');
+  assert.deepEqual([h.mine(), h.box()], [['one…'], '']);
+  const {key, at} = h.bubble('one');
+  await h.pass(3000);
+  assert.deepEqual(h.mine(), ['one…'], 'however slow');
+  h.posts[0].ok({accepted: true}); await h.see();
+  assert.deepEqual([h.mine(), h.bubble('one').key, h.bubble('one').at], [['one'], key, at]);
+});
+
+test('a picture: there from Enter with the box\'s own copy, through its upload and after, one bubble; what it opens by is Barkpark\'s id once that is known', async (t) => {
+  const h = await open(t);
+  await h.enter('look', [PICTURE]);
+  const look = () => ((b) => [h.mine(), b.key, b.srcs, b.images])(h.bubble('look')), {key} = h.bubble('look');
+  assert.deepEqual(look(), [['look…'], key, ['data:,mine'], ['unsent-0']]);
+  assert.equal(h.posts.length, 0, 'control: it is not stored yet');
+  h.stores[0].ok(); await h.see();
+  assert.deepEqual(look(), [['look…'], key, ['data:,mine'], [h.posts[0].attachments[0]]]);
+  h.posts[0].ok({accepted: true}); await h.see();
+  assert.deepEqual(look(), [['look'], key, ['data:,mine'], [h.posts[0].attachments[0]]]);
+});
+test('a picture that cannot be stored: out of the conversation, and in the box', async (t) => {
+  const h = await open(t);
+  await h.enter('look', [PICTURE]);
+  h.stores[0].no(new Error('502')); await h.see();
+  assert.deepEqual([h.mine(), h.box(), h.posts.length], [[], 'look', 0]);
+});
+
+/** One turn, begun and over: the next message rests for three seconds. */
+const justOver = async (h) => { await h.turn('working'); await h.turn('idle'); };
+test('Enter as the answer ends: it rests, and then goes: one bubble, the same one, all the way', async (t) => {
+  const h = await open(t);
+  await justOver(h);
+  await h.enter('two');
+  const {key} = h.bubble('two');
+  for (let ms = 0; ms < 2750; ms += 250) { await h.pass(250); assert.deepEqual([h.mine(), h.posts.length], [['two…'], 0], `${ms}`); }
+  await h.pass(500);
+  assert.deepEqual([h.mine(), h.posts.length, h.bubble('two').key], [['two…'], 1, key]);
+  h.posts[0].ok({accepted: true}); await h.see();
+  assert.deepEqual([h.mine(), h.bubble('two').key], [['two'], key]);
+});
+test('it rests with a picture: still drawn from the box\'s own copy', async (t) => {
+  const h = await open(t);
+  await justOver(h);
+  await h.enter('two', [PICTURE]); h.stores[0].ok(); await h.see();
+  assert.deepEqual([h.mine(), h.posts.length, h.bubble('two').srcs], [['two…'], 0, ['data:,mine']]);
+});
+test('what the bot says while a message rests or is stored stands above it', async (t) => {
+  const h = await open(t);
+  await justOver(h);
+  await h.enter('two', [PICTURE]);
+  const order = () => h.transcript().bubbles.map((b) => b.text);
+  await h.row('assistant', 'the answer before');
+  assert.deepEqual(order(), ['the answer before', 'two']);
+  h.stores[0].ok(); await h.see(); await h.row('assistant', 'and its end');
+  assert.deepEqual([order(), h.posts.length], [['the answer before', 'and its end', 'two'], 0]);
+});
+
+test('Enter while the bot works: it stays in the box and no bubble shows, not for one drawing', async (t) => {
+  const h = await open(t);
+  await h.turn('working');
+  assert.equal(await h.enter('two'), false);
+  assert.deepEqual([h.mine(), h.box()], [[], 'two']);
+  await h.pass(5000);
+  assert.deepEqual([h.mine(), h.box(), h.posts.length], [[], 'two', 0]);
+});
+for (const [name, first, pictures] of [['rests', justOver, []], ['has a picture being stored', async () => {}, [PICTURE]], ['waits for its stream', (h) => h.down(), []]]) test(`a turn begins elsewhere while a message ${name}: the bubble goes as the words are back in the box, and Enter after it sends it, once`, async (t) => {
+  const h = await open(t);
+  await first(h);
+  await h.enter('two', pictures);
+  assert.deepEqual([h.mine(), h.box()], [['two…'], '']);
+  await h.see({state: 'working'});
+  if (name.startsWith('waits')) await h.up(); else h.say('turn_started');
+  h.stores[0]?.ok(); await h.pass(3250);
+  assert.deepEqual([h.mine(), h.box(), h.posts.length], [[], 'two', 0]);
+  h.say('turn_started'); await h.turn('idle'); await h.pass(3000);
+  assert.equal(await h.enter('two', pictures), true);
+  h.stores[1]?.ok(); await h.see();
+  assert.deepEqual([h.mine(), h.box(), h.posts.length], [['two…'], '', 1]);
+});
+
+test('its own stored row comes before the send is answered: Barkpark has it, so it is marked no more, and it is one bubble', async (t) => {
+  const h = await open(t);
+  await h.enter('one'); await h.row('user', 'one');
+  assert.deepEqual(h.mine(), ['one']);
+  h.posts[0].ok({accepted: true}); await h.see();
+  assert.deepEqual(h.mine(), ['one']);
+});
+test('its row comes, and then the send has no sure answer: Barkpark has it, so it stays in the conversation, and the box lets go of it', async (t) => {
+  const h = await open(t);
+  await h.enter('one'); await h.row('user', 'one');
+  h.posts[0].ok(unsure); await h.see(); await h.pass(250);
+  assert.deepEqual([h.mine(), h.box()], [['one'], '']);
+});
+test('the bot\'s words under it do not say that it was taken: they can be to the message before', async (t) => {
+  const h = await open(t);
+  await h.enter('one'); await h.row('assistant', 'to the one before');
+  assert.equal(h.bubble('one').sending, true);
+});
+
+// The first try went, and its answer was lost: the words are back, and are sent again while the page reconnects.
+for (const [name, before] of [['waits for its stream', (h) => h.down()], ['is at Barkpark', nothing], ['rests', (h) => justOver(h)]]) test(`a message sent again ${name} when the row of its first try comes: one bubble, to the end`, async (t) => {
+  const h = await open(t);
+  await h.enter('one'); h.posts[0].lost(); await h.see();
+  assert.deepEqual([h.mine(), h.box()], [[], 'one']);
+  await before(h);
+  await h.enter('one');
+  assert.deepEqual([h.mine(), h.box()], [['one…'], '']);
+  if (name.startsWith('waits')) await h.up(); // it goes, and its row comes after it or before: both
+  await h.row('user', 'one');
+  assert.deepEqual([h.mine(), h.box()], [['one'], '']);
+  await h.pass(3250);
+  assert.deepEqual([h.mine(), h.posts.length, h.posts[1].key === h.posts[0].key], [['one'], 2, true]);
+  h.posts[1].ok({accepted: true}); await h.see();
+  assert.deepEqual([h.mine(), h.box()], [['one'], '']);
+});
+test('sent again, and its row is heard in the moment the stream opens, before it goes: one bubble', async (t) => {
+  const h = await open(t);
+  await h.enter('one'); h.posts[0].lost(); await h.see(); await h.down(); await h.enter('one');
+  h.rowNow('user', 'one'); await h.see();
+  assert.deepEqual([h.mine(), h.posts.length], [['one'], 1], 'its stream does not open yet: control');
+  await h.up();
+  assert.deepEqual([h.mine(), h.posts.length], [['one'], 2]);
+  h.posts[1].ok({accepted: true}); await h.see();
+  assert.deepEqual(h.mine(), ['one'], 'and nothing is left of the one on its way');
+});
+test('the same words twice, the second one\'s answer lost: which its row is of nobody can say, so it may be sent again; it had gone, and nothing is left on its way', async (t) => {
+  const h = await open(t);
+  await h.enter('one'); h.posts[0].ok({accepted: true}); await h.row('user', 'one'); await justOver(h); await h.pass(3250);
+  await h.enter('one'); h.posts[1].lost(); await h.see(); await h.row('user', 'one'); await h.pass(250);
+  assert.deepEqual([h.mine(), h.box()], [['one', 'one'], 'one']);
+  await h.enter('one'); h.posts[2].ok({accepted: true}); await h.see();
+  assert.deepEqual([h.mine(), h.box(), h.posts[2].key === h.posts[1].key], [['one', 'one'], '', true]);
+});
+test('a file: its card is there from Enter, and is Barkpark\'s once it is stored', async (t) => {
+  const h = await open(t), files = () => h.bubble('read').files.map((f) => [f.name, f.id]);
+  await h.enter('read', [], [{id: 'f', name: 'a.txt', size: '3B', data: 'x'}]);
+  assert.deepEqual([h.mine(), files()], [['read…'], [['a.txt', undefined]]]);
+  h.stores[0].ok('text/plain'); await h.see();
+  assert.deepEqual([h.mine(), files()], [['read…'], [['a.txt', h.posts[0].attachments[0].id]]]);
+});
+
+test('a line that an earlier message may not have been got: with a new one on its way under it, it says so, and Send again is not there; the new one gone, the line is too', async (t) => {
+  const h = await open(t), NONE = (await import('../app/src/chat/run-failure.ts')).NO_TURN;
+  await h.enter('one'); h.posts[0].ok({accepted: true}); await h.see();
+  h.say('error', {native: {kind: 'terminal', terminal_state: 'error', error: {message: NONE}}}); await h.see(); await h.pass(31_000);
+  const line = () => [h.transcript().error, !!h.transcript().onRetry];
+  assert.deepEqual(line(), ['Ada was busy and may not have got this one. Look in the conversation first.', true]);
+  await h.enter('two', [PICTURE]);
+  assert.deepEqual([h.mine(), ...line()], [['one', 'two…'], 'Ada was busy and may not have got an earlier message. Look in the conversation first.', false]);
+  h.stores[0].ok(); await h.see();
+  assert.deepEqual([h.mine(), ...line()], [['one', 'two…'], null, false]);
+});
+test('Send again of that message: one new bubble, not two; it is not there while a message is at Barkpark', async (t) => {
+  const h = await open(t), NONE = (await import('../app/src/chat/run-failure.ts')).NO_TURN;
+  const none = async () => { h.say('error', {native: {kind: 'terminal', terminal_state: 'error', error: {message: NONE}}}); return h.see(); };
+  await h.enter('one'); await none();
+  assert.deepEqual([h.mine(), !!h.transcript().onRetry], [['one…'], false], 'told before the send is answered');
+  h.posts[0].ok({accepted: true}); await h.see(); await h.pass(31_000);
+  h.transcript().onRetry(); await h.see();
+  assert.deepEqual([h.mine(), h.posts.length], [['one', 'one…'], 2]);
+});
+
+for (const [name, session] of [['a new bot\'s first message', null], ['a message sent while the connection is away', 's-1']]) test(`${name}: there from Enter, and the same bubble once its conversation listens`, async (t) => {
+  const h = await open(t, {session});
+  if (session) await h.down();
+  await h.enter('one');
+  assert.deepEqual([h.mine(), h.box(), h.posts.length], [['one…'], '', 0]);
+  const {key} = h.bubble('one');
+  await h.up();
+  assert.deepEqual([h.mine(), h.posts.length, h.bubble('one').key], [['one…'], 1, key]);
+  h.posts[0].ok({accepted: true}); await h.see();
+  assert.deepEqual(h.mine(), ['one']);
+});
+for (const [name, answer] of [['is refused', failed], ['has no sure answer', unsure], ['is lost', null]]) test(`a send that ${name}: the words are in the box, and no bubble`, async (t) => {
+  const h = await open(t);
+  await h.enter('one');
+  if (answer) h.posts[0].ok(answer); else h.posts[0].no(new Error('gone'));
+  await h.see();
+  assert.deepEqual([h.mine(), h.box()], [[], 'one']);
+});
+
+const RUNS = Number(process.env.RUNS ?? 100), FROM = Number(process.env.FROM ?? 0);
+test(`${RUNS} orders of what can come: every message is in the conversation or in the box, one of the two and once, and marked till Barkpark has it`, async (t) => {
+  let sent = 0, rested = 0, back = 0, lost = 0, twice = 0;
+  for (let run = FROM; run < FROM + RUNS; run++) await t.test(`order ${run}`, async (t) => {
+    let x = run * 7919 + 1;
+    const roll = (n) => ((x = (x * 48271) % 2147483647), x % n);
+    const h = await open(t), all = [], log = [];
+    let up = true, bot = 'idle', n = 0, then = [];
+    const has = new Set(), rowed = new Set(), waits = () => h.posts.filter((p) => !p.done), stores = () => h.stores.filter((s) => !s.done);
+    const toStore = () => h.posts.find((p) => !rowed.has(p.key) && (!p.done || p.has)); // Barkpark has it, or does now
+    const look = () => {
+      const mine = h.mine();
+      for (const w of all) {
+        const here = mine.filter((m) => m.replace('…', '') === w);
+        assert.equal(here.length + (h.box() === w ? 1 : 0), 1, `${w}: ${JSON.stringify([mine, h.box()])} after ${log.join(', ')}`);
+        if (here.length) assert.equal(here[0].endsWith('…'), !has.has(w), `${w} marked? ${JSON.stringify(mine)} after ${log.join(', ')}`);
+      }
+    };
+    for (let step = 0; step < 30; step++) {
+      const what = then.shift() ?? [0, 1, 1, 2, 3, 3, 4, 4, 5, 6, 7, 8][roll(12)];
+      if (what < 2 && !h.transcript().bubbles.some((b) => b.sending)) {
+        const w = h.box() || `m${++n}`;
+        const over = bot === 'idle'; log.push(`enter ${w}`);
+        if (await h.enter(w, roll(3) ? [] : [PICTURE])) { if (!all.includes(w)) all.push(w); sent++; if (over && up && !waits().length && !stores().length) rested++; }
+        else if (!all.includes(w)) h.clear(); // held: its person takes it out, so what comes back has the box alone
+      } else if (what === 2 && stores().length) { const s = stores()[0]; s.done = true; log.push('stored'); if (roll(4)) s.ok(); else s.no(new Error('502')), back++; await h.see(); }
+      else if (what === 3 && waits().length) {
+        const p = waits()[0], how = p.has || p.known() ? roll(2) : roll(4); p.done = true; log.push(['taken', 'lost', 'refused', 'taken'][how]);
+        if (how === 1) back++, lost++, (then = roll(2) ? [1, 4] : []), // sent again, and the row of the first try comes
+          p.has = true, p.lost();
+        else if (how === 2) back++, p.ok(failed);
+        else has.add(p.words), p.has = true, p.ok({accepted: true});
+        await h.see();
+      } else if (what === 4 && up && toStore()) {
+        const p = toStore(); p.has = true; rowed.add(p.key); has.add(p.words); log.push(`row of ${p.words}`);
+        if (p.done && h.mine().includes(`${p.words}…`)) twice++;
+        await h.row('user', p.words, p.attachments?.map((id) => ({id, media_type: 'image/png', name: 'image.png'})));
+      }
+      else if (what === 5) { bot = bot === 'idle' ? 'working' : 'idle'; log.push(bot); if (up) await h.turn(bot); else await h.see({state: bot}); }
+      else if (what === 6) { up = !up; log.push(up ? 'up' : 'down'); await (up ? h.up() : h.down()); }
+      else if (what === 7 && up) { log.push('words'); await h.row('assistant', `answer ${step}`); }
+      else { const ms = [250, 1000, 3250][roll(3)]; log.push(`${ms} ms`); await h.pass(ms); }
+      await h.pass(250); // the box lets go of a message whose row has come a moment after it
+      look();
+    }
+  });
+  assert.ok(sent > RUNS && rested && back > RUNS / 20 && lost && twice, `control: the orders hold all of it: ${JSON.stringify({sent, rested, back, lost, twice})}`);
+});
