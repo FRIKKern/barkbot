@@ -32,7 +32,7 @@ registerHooks({
 globalThis.document ??= {hidden: false, addEventListener() {}}
 globalThis.window ??= {addEventListener() {}, removeEventListener() {}, setTimeout, clearTimeout}
 globalThis.requestAnimationFrame ??= (f) => setTimeout(f, 1)
-export const W = {dbs: {}, clock: 0, tabs: [], locks: new Map(), pages: new Map(), seq: 0, idbMode: () => 'ok', lag: new Set(), quota: () => false, owner: new Map()}
+export const W = {dbs: {}, clock: 0, tabs: [], locks: new Map(), pages: new Map(), seq: 0, idbMode: () => 'ok', lag: new Set(), quota: () => false, owner: new Map(), disk: {}}
 globalThis.__tabs = W.tabs
 export const sleep = (ms = 0) => new Promise((r) => setTimeout(r, ms))
 export const tick = async (n = 12) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)) }
@@ -40,7 +40,7 @@ class LS { getItem(k) { return Object.hasOwn(this, k) ? this[k] : null } }
 function ls(tab) {
   const s = new LS()
   const d = (k, f) => Object.defineProperty(s, k, {enumerable: false, value: f})
-  const out = (k, v) => { const seq = ++W.seq; tab.own.set(k, seq); for (const o of W.tabs) if (o !== tab && o.open) { o.inbox.push({key: k, newValue: v, seq}); if (W.late) setTimeout(() => o.open && W.deliver(o, seq), W.late(o)); else if (!W.lag.has(o)) queueMicrotask(() => W.deliver(o)) } }
+  const out = (k, v) => { const seq = ++W.seq; tab.own.set(k, seq); if (v === null) delete W.disk[k]; else W.disk[k] = v; for (const o of W.tabs) if (o !== tab && o.open) { o.inbox.push({key: k, newValue: v, seq}); if (W.late) setTimeout(() => o.open && W.deliver(o, seq), W.late(o)); else if (!W.lag.has(o)) queueMicrotask(() => W.deliver(o)) } }
   // A closed tab runs no more: what its code still does here reaches nobody.
   d('setItem', (k, v) => { if (!tab.open) return; if (W.quota(k, v, tab)) throw new Error('QuotaExceeded'); s[k] = String(v); out(k, String(v)) })
   d('removeItem', (k) => { if (!tab.open || !Object.hasOwn(s, k)) return; delete s[k]; out(k, null) })
@@ -104,7 +104,7 @@ const transport = (by, open) => ({events: () => '/e', upload: async () => { awai
     if (a.s === 429) return {failed: 'rate limit exceeded', kept: true, ...(key !== key0 && {key})}
     if (a.s === 502) return {unsure: '502', again: 'safe', key}
     return {failed: 'This message was not sent (runtime unavailable).', ...(key !== key0 && {key})} } }})
-export const reset = () => { for (const t of W.tabs) t.open = false; W.dbs = {}; W.locks.clear(); W.pages.clear(); W.idbMode = () => 'ok'; W.lag.clear(); W.quota = () => false; W.late = null; server.ms = server.slow = 0; Object.assign(server, {ran: [], asked: [], idem: new Map(), next: [], up: 0}) }
+export const reset = () => { for (const t of W.tabs) t.open = false; W.dbs = {}; W.disk = {}; W.locks.clear(); W.pages.clear(); W.idbMode = () => 'ok'; W.lag.clear(); W.quota = () => false; W.late = null; server.ms = server.slow = 0; Object.assign(server, {ran: [], asked: [], idem: new Map(), next: [], up: 0}) }
 export const EARLIER = `An earlier try had no answer, so ${NOANS}`
 /** A tab, as routes/index.tsx and Composer.tsx use the modules: one box. */
 export async function tab(session = 's', from, old = false) {
@@ -138,3 +138,48 @@ export async function tab(session = 's', from, old = false) {
   return t
 }
 export const see = (t) => ({box: t.box.text, line: t.box.line})
+
+/** A tab whose person writes, goes from bot to bot and comes back: what HomePage, Home (routes/index.tsx) and Composer.tsx do with
+ *  the modules, for words and files. It opens with what the browser has written (`W.disk`), whoever wrote it. `t.m`: the open bot's
+ *  page, with its box. */
+export async function writer(bot = 'ada') {
+  const t = await tab('s', {ls: W.disk}), {o, d, conv, notes} = t, drafts = {}
+  const maybe = `This message was on its way when you left and had no answer yet, so ${NOANS}`, beside = (why) => conv.besideOthers(why).replace(o.OTHER_TABS ?? '', '').trim(), LINES = {maybe, beside}
+  const empty = () => ({id: '', text: '', pictures: [], files: []}), has = (b) => !!(b.text || b.files.length)
+  const hold = (m) => void (m.alive && t.open && o.changed(m.bot, m.box.id, d.hold(m.bot, {...m.box}, LINES)))
+  /** The box holds something else now: another message, and a line it had is of words beside others. */
+  const now = (m, text, files, line = m.box.line) => { const b = {...empty(), text, files}; m.box = has(b) ? {...b, id: o.newId(), line: line && beside(line)} : empty(); hold(m) }
+  const putBack = (m, h, line) => { if (has(m.box)) now(m, [h.text, m.box.text].filter(Boolean).join('\n'), [...h.files, ...m.box.files], [line, m.box.line].find(o.mayHaveGone) ?? line); else { m.box = {...h, line}; hold(m) } }
+  const leave = (id) => { o.letGo(id); d.letGo(id); for (const b of Object.keys(drafts)) if (drafts[b].id === id) delete drafts[b]; if (t.m.box.id === id) t.m.box = empty() }
+  t.onstorage = (e) => { const id = o.goingIn(e) ?? notes.takenIn(e); if (id) leave(id); t.heardOf?.(e) }
+  t.drafts = drafts
+  t.show = async (bot) => {
+    const was = t.m
+    if (was) { if (has(was.box)) drafts[was.bot] = {...was.box}; else delete drafts[was.bot]; was.alive = false }
+    const start = drafts[bot], m = (t.m = {bot, alive: true, box: start ? {...start} : empty()})
+    const found = await d.load(bot, `s-${bot}`, start && {...start}, LINES, () => m.alive && t.open)
+    if (!m.alive || !t.open) return
+    if (found && has(m.box)) { const b = m.box; m.box = {...empty(), id: o.newId(), text: [found.text, b.text].filter(Boolean).join('\n'), files: [...found.files, ...b.files], line: found.line ?? b.line }; d.placed(bot, LINES); await sleep(); hold(m) }
+    else { if (found) m.box = {id: found.id, text: found.text, pictures: found.pictures, files: found.files, line: found.line}; d.placed(bot, LINES) }
+  }
+  t.write = (text, files = t.m.box.files) => now(t.m, text, files)
+  t.send = async (end) => {
+    const m = t.m, h = m.box
+    if (!has(h) || o.going(m.bot, o.mark()) > 0) return // it says that the last one is on its way
+    const by = {tab: t.n, names: h.files.map((f) => f.name), id: h.id, line: h.line, end, unheard: () => t.inbox.length > 0}
+    m.box = empty(); o.next()
+    const out = o.enter(m.bot, h, 0, false, h.line)
+    void sleep().then(() => hold(m))
+    if (out === 'taken') return
+    if (out.items.length) d.moving(m.bot)
+    const told = {why: ''}, c = conv.useConversation(`s-${m.bot}`, transport(() => by, () => t.open), null)
+    const f = (go) => c.send(out.text, h.files.map((x) => ({data: x.data, name: x.name, file: true})), (w) => ((told.why = w), false), out, () => o.save(out), go)
+    const why = o.doubted(out, await o.turn(out, `s-${m.bot}`, f, {other: OTHER, earlier: EARLIER, blind: BLIND}), EARLIER, beside)
+    if (!t.open) return
+    if (why === null) { const only = o.unkept(m.bot).some((x) => x.out === out); o.drop(out); if (only) d.again(m.bot, LINES); return }
+    const line = why || told.why, held = {...h, id: out.id}
+    if (m.alive || t.m.bot === m.bot) { o.box(out, line); putBack(t.m, held, line) } else { o.back(out, line); d.returned(m.bot) }
+  }
+  await t.show(bot)
+  return t
+}
