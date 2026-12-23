@@ -439,6 +439,7 @@ import { fleetSameState } from './lib/fleet-same-state.mjs';
 import { fleetWake } from './lib/fleet-wake.mjs';
 import { fleetDownLine } from './lib/fleet-down-line.mjs';
 import { fleetTabs } from './lib/fleet-tabs.mjs';
+import { fleetUnlocked } from './lib/fleet-unlocked.mjs';
 import { tabsMute } from './lib/tabs-mute.mjs';
 import { tabsTheme } from './lib/tabs-theme.mjs';
 import { tabsPrefs } from './lib/tabs-prefs.mjs';
@@ -2140,6 +2141,8 @@ else {
   if (want('fleet-same-state')) await retry(() => fleetSameState({ check, precondition, stub, ev, open, base, until, wait, page, live, labels, flip, bot: { name: 'Ada', id: ADA, sid: SA }, other: { name: 'Bea', sid: SB } }));
   // Three tabs share one fleet stream; closing the tab that holds it hands it on within 2 s (fleet-tabs.mjs).
   if (want('fleet-tabs')) await retry(() => fleetTabs({ check, precondition, stub, connect, chromeJson, page, leave, ev, open, base, until, wait, flip, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } }));
+  // With site data blocked (a Chrome of its own) the locks are refused: each tab has its own fleet stream, and Bea's Working shows (fleet-unlocked.mjs).
+  if (want('fleet-unlocked')) await retry(() => fleetUnlocked({ check, precondition, stub, base, until, wait, flip, freePort, own: (child) => kids.push(child), bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } }));
   // Ada's desktop alerts switched off in one tab are off in a second open tab without a reload; control: on there before (tabs-mute.mjs).
   if (want('tabs-mute')) await retry(() => tabsMute({ check, precondition, connect, chromeJson, ev, open, base, until, wait, bot: { name: 'Ada', id: ADA } }));
   // A Theme picked in one tab applies in a second open tab without a reload; control: not light there before (tabs-theme.mjs).
