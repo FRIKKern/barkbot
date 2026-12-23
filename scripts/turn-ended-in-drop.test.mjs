@@ -222,7 +222,7 @@ test('a slow connection: the stream is open long before the first row, and the r
   const still = (v) => assert.equal(says(v), 'Ada is working');
   pass(8000, still);
   for (let k = 0; k < 6; k++) { h.stored(userRow(2 + k, `earlier ${k}`)); pass(1500, still); }
-  answer(h, 9, 'Done: three files.');
+  answer(h, 9, 'Let me look.\n\nDone: three files.'); // the whole turn, as Barkpark stores it
   const after = pass(300, (v) => says(v) === 'Ada is working' || assert.equal(h.replies(v).at(-1), 'Done: three files.@9'));
   assert.equal(after.working, null);
   assert.equal(says(after), 'Ada replied');

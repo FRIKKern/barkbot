@@ -40,8 +40,8 @@ export const AT = '2026-12-21T10:00:00Z';
 /** `ms` of the page's time, and some for a busy machine, whose timers run late. */
 export const pause = (ms) => new Promise((ok) => setTimeout(ok, ms + 250));
 
-/** `send`: the transport's own, where a test sends. `auto` false: the test plays every stream itself. */
-export async function harness(t, {send = assert.fail, auto = true} = {}) {
+/** `send`, `answer`, `choose`: the transport's own, where a test sends or answers an ask. `auto` false: the test plays every stream itself. */
+export async function harness(t, {send = assert.fail, answer = assert.fail, choose = assert.fail, auto = true} = {}) {
   const stubs = {react: REACT, './api': API};
   const hooks = registerHooks({
     resolve(name, context, next) {
@@ -82,7 +82,7 @@ export async function harness(t, {send = assert.fail, auto = true} = {}) {
     reset();
     for (const k of ['window', 'document', 'requestAnimationFrame', 'cancelAnimationFrame', 'EventSource']) delete globalThis[k];
   });
-  const transport = {events: () => '/events', send, upload: assert.fail, answer: assert.fail, choose: assert.fail};
+  const transport = {events: () => '/events', send, upload: assert.fail, answer, choose};
   // The bot's state as the page's fleet stream says it (useFleet), handed to the hook.
   let state = null, session = 'session';
   // `frames` false: the page is rendered, but the browser has drawn no frame meanwhile.

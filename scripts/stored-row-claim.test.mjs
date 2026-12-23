@@ -42,7 +42,7 @@ test('the run passes over a card only to make the row\'s own words: other words 
 test('a card is never claimed, and a person\'s row never runs over one', () => {
   const live = [user('u1', 'yes'), allowed('ap-1'), user('u2', 'please')];
   const after = withRow(live, row(5, 'user', 'yes please'));
-  assert.deepEqual(keys(after), ['u1', 'decided-ap-1', 'u2', 'seq-5@5']);
+  assert.deepEqual(keys(after), ['seq-5@5', 'u1', 'decided-ap-1', 'u2'], 'and it stands above what was sent here and has no row yet');
   const cardOnly = withRow([allowed('ap-1')], row(6, 'assistant', ''));
   assert.deepEqual(keys(cardOnly), ['decided-ap-1', 'seq-6@6'], 'a card has no pictures to be claimed by either');
 });
@@ -68,7 +68,6 @@ test('in doubt the whole row is added, and nothing on the page is changed', () =
     'the live message is of a turn after the row\'s': [asked, said('x', 'Old.', {seq: 2}), user('v', 'Again', {seq: 9}), said('a', 'Done.')],
     'the person\'s message above it is not stored yet': [asked, said('x', 'Old.', {seq: 2}), user('v', 'Again'), said('a', 'Done.')],
     'another stored reply stands above it': [asked, said('x', 'Old.', {seq: 2}), said('a', 'Done.')],
-    'it is not last': [asked, said('a', 'Done.'), user('v', 'Again')],
     'its words are cut in the middle': [asked, said('a', 'Do')],
     'its words end inside a paragraph': [asked, said('a', 'Done.\n\nMore')],
     'only the second message is the row\'s': [asked, said('z', 'Hm.'), said('a', 'Done.')],
@@ -78,9 +77,15 @@ test('in doubt the whole row is added, and nothing on the page is changed', () =
   };
   for (const [why, live] of Object.entries(doubts)) {
     const after = withRow(live, row(5, 'assistant', whole));
-    assert.deepEqual(after.filter((b) => b.key !== 'seq-5'), live, why);
+    assert.deepEqual(after.filter((b) => b.key !== 'seq-5').map(({turn, ...b}) => b), live, why);
     assert.equal(after.find((b) => b.key === 'seq-5')?.text, whole, why);
   }
+});
+
+test('a message sent since stands under it: the row still claims what was heard, and its rest goes above the message', () => {
+  const after = withRow([asked, said('a', 'Done.'), user('v', 'Again')], row(5, 'assistant', 'Done.\n\nMore of it.'));
+  assert.deepEqual(keys(after), ['u@1', 'a@5', 'seq-5@5', 'v']);
+  assert.deepEqual(texts(after), ['Tidy the folder', 'Done.', 'More of it.', 'Again']);
 });
 
 test('two turns that begin with the same words, and the same short answer twice: each keeps its own', () => {

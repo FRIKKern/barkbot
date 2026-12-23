@@ -14,7 +14,7 @@ import {NOT_OWN} from './notOwn'
 import {runFailure} from './run-failure'
 import {note, took, unnote} from './sent-notes'
 import {storedRows, type StoredWord} from './stored-known'
-import {flat, withRow} from './stored-row'
+import {begun, closed, flat, withCards, withHeard, withRow} from './stored-row'
 import type {ToolUse} from './turns'
 
 export type Bubble = {
@@ -39,6 +39,11 @@ export type Bubble = {
   /** When the message was written (ISO): Barkpark's inserted_at for a stored row, the page's clock for
    *  one it shows before its row comes. The transcript draws a time row by it (Transcript.tsx laterRow). */
   at?: string
+  /** An answer heard live, and its row: the turn it was heard in. A person's message: the turn that answers it (0: over,
+   *  or not heard here). Numbered by this page, from 1 (stored-row.ts). */
+  turn?: number
+  /** An answer heard live, of a turn heard from its start to its end. */
+  whole?: true
   /** The page's own message, shown as it goes and before Barkpark has answered the send. */
   sending?: true
 }
@@ -105,11 +110,12 @@ export type Question = {question: string; header: string | null; multi: boolean;
  *  `stored`: read back from Barkpark's stored rows on a fresh page, not heard live. Such a row
  *  stays "pending" for ever if its turn was stopped, so it is shown only while the bot's state
  *  says it is waiting on the person (blocked).
+ *  `seq`: that row's number: the answered card's own, which Barkpark does not say again.
  *  `markdown`: the detail is the bot's own writing (a plan), drawn as a reply is; else it is a
  *  command, a file's text or a URL, shown as sent.
  *  `diff`: a change to a file (Edit, MultiEdit, NotebookEdit with its old source), each edit's old
  *  text and new text, drawn as lines taken out and put in; `detail` stays the new text. */
-export type Ask = {id: string; what: string; detail: string | null; markdown?: boolean; diff?: {old: string; new: string}[]; answering: 'allow' | 'deny' | 'choice' | null; questions?: Question[]; stored?: boolean}
+export type Ask = {id: string; what: string; detail: string | null; markdown?: boolean; diff?: {old: string; new: string}[]; answering: 'allow' | 'deny' | 'choice' | null; questions?: Question[]; stored?: boolean; seq?: number}
 export type Answers = Record<string, string | string[]>
 // The bot's questions as it sent them; a choice given as a bare word is a label with no note.
 function questionsOf(input: Frame | undefined): Question[] {
@@ -343,7 +349,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
   const [failed, setFailed] = useState<string | null>(null) // a run failure's line: Send again shows beside it while it is the line
   const [advisory, setAdvisory] = useState<MinMacsAdvisory | null>(null)
   const [ask, setAsk] = useState<Ask | null>(null)
-  const answered = useRef<{id: string; cards: NonNullable<Bubble['answered']>[]; decided?: Bubble; sure?: boolean} | null>(null) // an answer given, until its card goes
+  const answered = useRef<{id: string; cards: NonNullable<Bubble['answered']>[]; decided?: Bubble; sure?: boolean; seq?: number} | null>(null) // an answer given, until its card goes
   const [ready, setReady] = useState(false) // the live stream is open: a send now cannot miss its run
   const [stopped, setStopped] = useState(false) // the stream gave up for good: no send can be heard until Listen again or a reload
   // Listen again, pressed on the stop line: the stream is tried once more while `trying`; `relistened` counts the
@@ -389,7 +395,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
     if (leave.current) clearTimeout(leave.current), (leave.current = null)
     setWorking((w) => (w && !w.leaving && w.label !== 'Typing…' ? (w.ended ? {...w, ended: false} : w) : {label: '', leaving: false, first: fresh(w), held: held(w), since: since(w)}))
   }, [])
-  const land = useCallback((given: Omit<Bubble, 'key'>) => {
+  const turn = useRef(0) // the turns heard so far: the number of the one that runs
+  const land = useCallback((given: Omit<Bubble, 'key'>, running?: number) => {
     // A message the page shows before Barkpark's row comes is timed by the page's clock; the row's own time replaces it when it claims the bubble.
     const b = given.at || given.seq !== undefined ? given : {...given, at: new Date().toISOString()}
     if (b.role === 'assistant' && typing.current !== null) cancelAnimationFrame(typing.current), (typing.current = null)
@@ -397,8 +404,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
     // the page showed live instead of doubling it (stored-row.ts; Gate B replays it after a reconnect);
     // a live message shows at once (after the rows gathered before it).
     const seq = b.seq
-    if (seq !== undefined) later((all) => withRow(all, {...b, seq}))
-    else setBubbles((all) => [...all, {...b, key: key()}])
+    if (seq !== undefined) later((all) => withRow(all, {...b, seq}, running))
+    else {
+      const [mine, of] = [{...b, key: key()}, turn.current]
+      setBubbles((all) => withHeard(all, mine, of))
+    }
   }, [later, setBubbles])
   const end = useCallback(() => {
     // Measured: the line goes ~100 ms after the reply lands, then a 140 ms exit.
@@ -476,6 +486,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         stored.dropped()
         setReady(false)
         up = false
+        running = undefined
         clearTimeout(late), (late = undefined)
         if (!gone && started && !lost) (lost = true), expect()
         if (!gone) another(), unseen()
@@ -524,7 +535,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const imageKinds = pictures.map((a) => a.media_type ?? '')
       const files = held.filter((a) => !isPicture(a.media_type)).map((a) => ({id: a.id, name: a.name || 'file', size: typeof a.byte_size === 'number' ? fileSize(a.byte_size) : ''}))
       if ((m.role === 'user' || m.role === 'assistant') && (m.source_markdown || held.length)) {
-        land({role: m.role, text: m.source_markdown ?? '', seq: m.seq, ...(typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? {at: m.inserted_at} : {}), ...(images.length ? {images, imageNames, imageKinds} : {}), ...(files.length ? {files} : {})})
+        land({role: m.role, text: m.source_markdown ?? '', seq: m.seq, ...(typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? {at: m.inserted_at} : {}), ...(images.length ? {images, imageNames, imageKinds} : {}), ...(files.length ? {files} : {})}, running)
         // A row after a stored ask: that ask is over.
         return setAsk((a) => (a?.stored ? null : a))
       }
@@ -538,17 +549,17 @@ export function useConversation(sessionId: string | null, transport: Transport =
       if (m.role === 'question' && meta?.approval_status === 'allowed' && typeof meta.request_id === 'string' && meta.answers && typeof meta.answers === 'object' && !Array.isArray(meta.answers)) {
         const cards = answeredCards(questionsOf(meta.input), meta.answers as Record<string, unknown>)
         const at = typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? m.inserted_at : new Date().toISOString()
-        if (cards.length) setBubbles((all) => withNew(all, answeredBubbles(meta.request_id as string, cards, at)))
+        if (cards.length) setBubbles((all) => withCards(all, answeredBubbles(meta.request_id as string, cards, at), m.seq))
         return
       }
       // An Allow or Deny already answered: its card is back, where it was asked.
       if ((m.role === 'approval' || m.role === 'plan') && (meta?.approval_status === 'allowed' || meta?.approval_status === 'denied') && typeof meta.request_id === 'string') {
         const at = typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? m.inserted_at : new Date().toISOString()
         const decided = decidedBubble(askOf(meta.request_id, String(meta.tool_name ?? 'a tool'), meta.input), meta.approval_status === 'allowed' ? 'allow' : 'deny', at)
-        return setBubbles((all) => withNew(all, [decided]))
+        return setBubbles((all) => withCards(all, [decided], m.seq))
       }
       if (['approval', 'plan', 'question'].includes(m.role) && meta?.approval_status === 'pending' && typeof meta.request_id === 'string')
-        setAsk((a) => (a && !a.stored ? a : {...askOf(meta.request_id, String(meta.tool_name ?? 'a tool'), meta.input), stored: true}))
+        setAsk((a) => (a && !a.stored ? (a.id === meta.request_id ? {...a, seq: m.seq} : a) : {...askOf(meta.request_id, String(meta.tool_name ?? 'a tool'), meta.input), stored: true, seq: m.seq}))
     }
     const taken = (e: Event) => {
       row(e)
@@ -626,6 +637,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     let up = false // the stream is open
     let top = 0 // the newest stored row heard
     let newest = '' // whose it is
+    let running: number | undefined // the turn being heard, with no drop since it began
     let before: string | null = null // the message the turn before answered
     let asks = false // the message this turn answers is on the page (another tab's is said to no stream)
     // A turn that ended while the stream was down: its turn_completed was said to no stream, so the
@@ -667,6 +679,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       clearTimeout(late), (late = undefined)
       started = tail = spoke = ran = lost = done = answer = false
       text.current = null
+      running = undefined
     }
     const unseen = () => {
       if (!lost || !(done || (ran && bot.current === 'idle'))) return
@@ -710,7 +723,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
     }
     // A turn's end, heard. Of a tail only the stored row is the whole answer: nobody says "replied" before it.
     const over = (well: boolean, ended = well) => {
-      const [half, there, none, counted] = [tail, landed(), !started, lost]
+      const [half, there, none, counted, of] = [tail, landed(), !started, lost, turn.current]
+      if (!half && !none) setNow((all) => closed(all, of))
       before = question() ?? before
       finish()
       setAsk(null)
@@ -760,6 +774,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
     const joined = (half: boolean) => {
       if (started) return
       started = true
+      const of = (running = ++turn.current)
+      setNow((all) => begun(all, of))
       tail = half
       ran = real || busy(bot.current)
       idled = false
@@ -1085,7 +1101,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       setError(null)
       // Its answered card, ready for when the bot's computer confirms it (control_completed): set
       // before the reply, since the confirmation can come over the stream first.
-      answered.current = {id, cards: [], decided: decidedBubble(ask, decision, '')}
+      answered.current = {id, seq: ask.seq, cards: [], decided: decidedBubble(ask, decision, '')}
       try {
         const r = (await transport.answer(sessionId, id, decision)) as {unsure?: string} | undefined
         if (typeof r?.unsure !== 'string') return
@@ -1110,7 +1126,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       // Once the bot takes the answer the card stays in the conversation, answered (oracle 1.0.3,
       // oracle-choice-answered): one per single-choice question, its chosen row alone. Set before the
       // reply, since the bot can confirm over the stream (and clear the ask) before it comes back.
-      answered.current = {id, cards: answeredCards(ask.questions ?? [], answers)}
+      answered.current = {id, seq: ask.seq, cards: answeredCards(ask.questions ?? [], answers)}
       try {
         const r = (await transport.choose(sessionId, id, answers)) as {unsure?: string} | undefined
         if (typeof r?.unsure !== 'string') return
@@ -1131,12 +1147,13 @@ export function useConversation(sessionId: string | null, transport: Transport =
     const done = answered.current
     if (!done || ask?.id === done.id) return
     answered.current = null
+    const of = {turn: turn.current, ...(done.seq === undefined ? {} : {seq: done.seq})}
     // An Allow or Deny shows only once the bot's computer confirmed it, not when its turn ended or failed.
     if (done.decided) {
-      if (done.sure) setBubbles((all) => withNew(all, [{...done.decided!, at: new Date().toISOString()}]))
+      if (done.sure) setBubbles((all) => withNew(all, [{...done.decided!, at: new Date().toISOString(), ...of}]))
       return
     }
-    if (done.cards.length) setBubbles((all) => withNew(all, answeredBubbles(done.id, done.cards, new Date().toISOString())))
+    if (done.cards.length) setBubbles((all) => withNew(all, answeredBubbles(done.id, done.cards, new Date().toISOString()).map((b) => ({...b, ...of}))))
   }, [ask])
 
   const picture = useCallback((id: string) => (sessionId && transport.picture ? transport.picture(sessionId, id) : null), [sessionId, transport])
