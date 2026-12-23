@@ -48,6 +48,9 @@ async function open(t, more = {}) {
   return {
     quiet: () => v.all.find((x) => x.props?.className === 'composer-quiet')?.props.children || null,
     line: () => v.all.find((x) => x.props?.role === 'alert')?.props.children ?? null,
+    paste: (text) => prompt().onPaste({preventDefault() {}, clipboardData: {files: [], getData: () => text}}),
+    restore: async (d) => { document.hasFocus = () => false; v = box.draw({restored: d}); await draw(); },
+    waits: () => v.all.find((x) => x.type?.part === 'Attachments').props, undo: () => v.all.find((x) => x.type === 'button' && x.props.children === 'Undo').props.onClick(),
     sent, held, returned, editor, draw, soon: p.soon, early: box.early, take: (id) => own.take(id),
     type: async (text) => { editor.innerText = text; prompt().onInput({currentTarget: editor, nativeEvent: {}}); await draw(); },
     /** Enter; `early` comes before the box is drawn again. */
@@ -245,4 +248,128 @@ for (const doubt of [true, false]) test(`a draft ${doubt ? 'whose line says to l
     assert.equal(h.sent.length, n + (doubt ? 2 : 1));
     assert.deepEqual([h.editor.innerText, h.line()], ['the words, and more', doubt ? `${NOT} ${EARLIER}` : NOT]);
   }
+});
+
+// The line over the box is of the message that came back to it (Composer.tsx): emptied, what is written after starts clean.
+const byHand = async (h, text) => { for (let n = 1; n <= text.length; n++) await h.type(text.slice(0, n)); };
+const rubbedOut = async (h) => { for (let n = h.editor.innerText.length - 1; n >= 0; n--) await h.type(h.editor.innerText.slice(0, n)); };
+for (const [how, empty] of [['at once', (h) => h.type('')], ['letter by letter', rubbedOut]]) test(`a message that may have gone is emptied out ${how}, and another written: it has no line, and its own answer says what is known of it alone`, async (t) => {
+  for (const more of [{}, VIEWER]) {
+    const h = await open(t, more);
+    await h.ask('crash after take'); h.sent[0].refused(LOOK); await h.draw();
+    assert.equal(h.line(), LOOK, 'control');
+    await empty(h);
+    assert.equal(h.line(), null, 'nothing is said over the empty box');
+    await byHand(h, 'a gateway gave up');
+    assert.deepEqual([h.line(), h.held.at(-1).line], [null, undefined]);
+    await h.enter(); h.sent[1].refused(SAFE); await h.draw();
+    assert.equal(h.line(), SAFE);
+    await h.enter(); h.sent[2].refused(NOT); await h.draw();
+    assert.equal(h.sent[2].key, h.sent[1].key);
+    await h.close();
+  }
+});
+test('a message that did not go is emptied out: its line goes with it, and put back it has none', async (t) => {
+  const h = await open(t);
+  await h.ask('one more'); h.sent[0].refused(NOT); await h.draw();
+  await h.type(''); assert.equal(h.line(), null);
+  await h.type('one more'); assert.equal(h.line(), null);
+});
+for (const [what, back] of Object.entries({
+  'put back as it was': ['the words'],
+  'put back after other words': ['Hi. ', 'Hi. the words'],
+  'put back among other words': ['one', 'one\nthe words, and more'],
+})) test(`words that may have gone are cut out and ${what}: the box says to look first, never that it is safe, and so it does at each refusal`, async (t) => {
+  for (const more of [{}, VIEWER]) {
+    const h = await open(t, more);
+    await h.ask('the words'); h.sent[0].refused(SAFE); await h.draw();
+    await h.type(''); for (const x of back) await h.type(x);
+    assert.deepEqual([h.line(), h.held.at(-1).line], [LOOK, LOOK]);
+    assert.notEqual(h.held.at(-1).id, h.sent[0].id);
+    for (let n = 1; n < 3; n++) {
+      await h.enter(); h.sent[n].refused(NOT); await h.draw();
+      assert.equal(h.line(), `${NOT} ${EARLIER}`);
+    }
+    await h.type(`${back.at(-1)}!`); assert.match(h.line(), /look in the conversation/, 'edited');
+    await h.close();
+  }
+});
+test('words that may have gone are cut out, something else is sent first, and then they are put back: the box says to look first', async (t) => {
+  const h = await open(t);
+  await h.ask('the words'); h.sent[0].refused(SAFE); await h.draw();
+  await h.type(''); await h.ask('wait'); assert.equal(h.line(), null);
+  h.sent[1].went(); await h.draw();
+  await h.type('the words'); assert.equal(h.line(), LOOK);
+  await h.enter(); h.sent[2].went(); await h.draw();
+  await h.type('the words'); assert.equal(h.line(), null, 'taken, the doubt is over');
+});
+test('words that may have gone are taken out and written again letter by letter: that is a new message, with no line', async (t) => {
+  const h = await open(t);
+  await h.ask('the words'); h.sent[0].refused(SAFE); await h.draw();
+  await h.type(''); await byHand(h, 'the words, once more');
+  assert.equal(h.line(), null);
+});
+test('long words that may have gone are cut out and pasted, so they wait as a file: the box says to look first; other long words have no line', async (t) => {
+  globalThis.FileReader = class { readAsDataURL(f) { void f.text().then((x) => { this.result = `data:text/plain;base64,${btoa(x)}`; this.onload(); }); } };
+  t.after(() => delete globalThis.FileReader);
+  const long = 'the words '.repeat(500);
+  for (const [text, line] of [[long, LOOK], ['others '.repeat(700), null]]) {
+    const h = await open(t);
+    await h.ask(long); h.sent[0].refused(SAFE); await h.draw();
+    await h.type(''); h.paste(text);
+    for (let n = 0; n < 50 && !h.held.at(-1).files.length; n++) { await new Promise((ok) => setTimeout(ok, 5)); await h.draw(); }
+    assert.equal(h.held.at(-1).files.length, 1, 'control: a file waits');
+    assert.equal(h.held.at(-1).line, line ?? undefined);
+    await h.close();
+  }
+});
+test('words that may have gone, changed to others before they are cut out and put back: the box says to look first', async (t) => {
+  const h = await open(t);
+  await h.ask('the words'); h.sent[0].refused(SAFE); await h.draw();
+  await h.type('quite another'); assert.equal(h.line(), LOOK, 'control: never emptied');
+  await h.type(''); await h.type('quite another'); assert.equal(h.line(), LOOK);
+});
+test('one that may have gone came back beside words typed since: all is cut out, and that one alone put back: the box says to look first', async (t) => {
+  const h = await open(t);
+  await h.ask('the words'); await h.type('typed since'); h.sent[0].refused(SAFE); await h.draw();
+  assert.equal(h.line(), LOOK, 'control');
+  await h.type(''); await h.type('the words');
+  assert.equal(h.line(), LOOK);
+});
+test('two that may have gone are read back into the box together: all is cut out, and one alone put back: the box says to look first', async (t) => {
+  const h = await open(t);
+  await h.restore({id: 'both', draft: 'the first\nthe second', line: LOOK, pieces: [{at: 1, text: 'the first', items: []}, {at: 2, text: 'the second', items: []}]});
+  assert.deepEqual([words(h.editor.innerText), h.line()], [['the first', 'the second'], LOOK], 'control');
+  await h.type(''); await h.type('the second');
+  assert.equal(h.line(), LOOK);
+});
+test('a message with a file may have gone: file and words are taken out, and the file, or the same file picked again, comes back: the box says to look first; another file has no line', async (t) => {
+  for (const [again, line] of [[NOTE, LOOK], [{...NOTE, id: 'picked again'}, LOOK], [{...NOTE, id: 'other', data: 'b3RoZXI='}, null]]) {
+    const h = await open(t, {start: {files: [NOTE]}});
+    await h.ask('the words'); h.sent[0].refused(SAFE); await h.draw();
+    await h.type(''); assert.equal(h.line(), LOOK, 'control: its file is there still');
+    h.waits().onUndoable({file: again, at: 0}); h.waits().onRemoveFile(0); await h.draw();
+    assert.equal(h.line(), null);
+    h.undo(); await h.draw();
+    assert.equal(h.line(), line);
+    await h.close();
+  }
+});
+test('a message comes back to the box its person is in still: what is typed next goes after its words', async (t) => {
+  const h = await open(t);
+  let front = true;
+  const fill = h.editor.replaceChildren;
+  h.editor.replaceChildren = function (...x) { front = true; fill.apply(this, x); }; // as a browser: the caret is before what is put in
+  document.activeElement = h.editor;
+  window.getSelection = () => ({selectAllChildren() {}, collapseToEnd() { front = false; }});
+  await h.ask('the words'); h.sent[0].refused(SAFE); await h.draw();
+  await h.type(front ? `, and more${h.editor.innerText}` : `${h.editor.innerText}, and more`);
+  assert.deepEqual([h.editor.innerText, h.line()], ['the words, and more', LOOK]);
+});
+test('the picture viewer: words that may have gone are taken out, others are written and not sent: closed, the bot has the others, with no line', async (t) => {
+  const h = await open(t, VIEWER);
+  await h.ask('one'); h.sent[0].refused(LOOK); await h.draw();
+  await h.type(''); await byHand(h, 'who drew it');
+  const now = await h.close();
+  assert.deepEqual([now.held.text, now.out.line], ['who drew it', '']);
 });

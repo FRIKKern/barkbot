@@ -150,6 +150,11 @@ function toEnd(el: HTMLElement) {
 }
 
 const bare = (t: string) => t.replace(/\s+/g, '') // words as a box and what it was filled with are compared
+/** What a box held: its words, bare, and what waited with them. */
+type Had = {words: string; items: (Picture | WaitingFile)[]}
+const refOf = (x: Picture | WaitingFile) => ('ref' in x && x.ref) || x.id
+/** Whether `now` holds the words, or a picture or file, of what was taken out. One picked again has a new id and the same bytes. */
+const holdsOf = (now: Had, was: Had) => (!!was.words && now.words.includes(was.words)) || was.items.some((x) => now.items.some((y) => (!!refOf(x) && refOf(x) === refOf(y)) || (!!x.data && x.data === y.data)))
 /** `beside`: the line a send's line becomes while the box holds anything but what that send was
  *  (its words, pictures and files, exactly): Enter would then send something else.
  *  `onDraft`: told what the box holds when it goes (another bot picked), or null if it is empty.
@@ -224,6 +229,36 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     told.current = now
     tellHolds.current?.({id, text: words, pictures, files, line})
   }, [id, line])
+  // A send's line is of its message: emptied of all its words and files, the box says it no more, and what is written after
+  // that starts clean. But what may have gone and is put back in one go (a paste, Up, Undo) is said to be looked for first
+  // again, never to be safe and never as if it had not been sent. Only edited, by any path, it was never emptied.
+  // `over`: what the line over the box is of, as it came, and what stands there now. `out`: what was taken out with such a line.
+  const over = useRef<{came: Had[]; now?: Had}>({came: []})
+  const out = useRef<{line: string; had: Had[]}[]>([])
+  const size = useRef(0)
+  const asFile = useRef('') // the words of a long paste, which wait as a file
+  useLayoutEffect(() => {
+    const now: Had = {words: bare(words), items: [...pictures, ...files]}
+    const pasted = files.length ? asFile.current : '', atOnce = !!pasted || now.words.length - size.current > 1
+    if (pasted) asFile.current = ''
+    size.current = now.words.length
+    if (empty) {
+      const {came, now: last} = over.current
+      over.current = {came: []}
+      if (!lineOf) return // sent, and its line with it
+      // The last letter of words rubbed out one by one is nobody's message.
+      if (said && mayHaveGone(said)) out.current.push({line: beside ? beside(said) : said, had: [...came, ...(last && last.words.length !== 1 ? [last] : [])]})
+      return say(null)
+    }
+    const back = out.current.filter(({had}) => had.some((was) => holdsOf({words: atOnce ? now.words + pasted : '', items: now.items}, was)))
+    if (back.length) {
+      out.current = out.current.filter((x) => !back.includes(x))
+      over.current.came.push(...back.flatMap((x) => x.had))
+      if (!mayHaveGone(said)) say([lineOf && said, back.at(-1)!.line].filter(Boolean).join(' '), 'beside')
+    } else if (!lineOf || !mayHaveGone(said)) return void (over.current = {came: []})
+    if (!over.current.came.length) over.current.came.push(now)
+    over.current.now = now
+  }, [id])
   // Why the last pick was not all taken (a file refused, four at most). It is said beside a send's
   // line, never in its place: after a send with no answer that line is the only word that it may have
   // gone (task-e1fc137f265fbe22).
@@ -274,9 +309,9 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
   // A send that comes back unsent puts its pictures and files back beside any added meanwhile, so the
   // box can hold more than four (task-724aa2a5a9b5e5cf). None is dropped: the line says a message takes
   // four at most, still saying what it said before, and Enter sends nothing until some are taken out.
-  const over = pictures.length + files.length > MAX_ATTACHMENTS
+  const tooMany = pictures.length + files.length > MAX_ATTACHMENTS
   // Four at most (once, if the note does not say it already), then the pick's note, then the send's line.
-  const shown = [over && !note?.includes(FOUR_AT_MOST) ? FOUR_AT_MOST : null, voiceLine, note, said].filter(Boolean).join('. ') || null
+  const shown = [tooMany && !note?.includes(FOUR_AT_MOST) ? FOUR_AT_MOST : null, voiceLine, note, said].filter(Boolean).join('. ') || null
   // Each send's number is its time (outbox.ts). What comes back unsent goes after what came back from an earlier send and
   // before what came back from a later one, so two sends on their way at once read back in the order
   // they were sent, whichever answer comes first; what was typed or attached since stays after them.
@@ -326,6 +361,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
       told.current = toldOf(as, restored.line)
       if (restored.line) say(restored.line, as)
     } else if (restored.line) sayBeside(restored.line)
+    if (mayHaveGone(restored.line)) for (const p of parts) if (p.at && p.text) over.current.came.push({words: bare(p.text), items: []})
     if (!el || !restored.draft) return
     // Each message in it keeps its time, so one that comes back later stands where it was sent, before what was typed since.
     const all = parts.length > 1 || parts[0]?.at ? parts.filter((p) => p.text).map((p) => {
@@ -663,6 +699,8 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
       comes(was, text, pics, fs)
       say(why || null, was)
     }
+    // Its own words too, not only all that stands there with them: Up brings back one message alone.
+    if (mayHaveGone(saying.current)) over.current.came.push({words: bare(text), items: [...pics, ...fs]})
     held.current += pics.length + fs.length // before it is drawn: another send's may come back in the same moment
     if (pics.length) setPictures((now) => back(now, pics, n))
     if (fs.length) setFiles((now) => back(now, fs, n))
@@ -674,8 +712,11 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     // Its send's number is kept off the page (task-fad2c995507a70a3): a mark on the paragraph rides a
     // copy and paste, and a paragraph pasted back with it would move where a later restore lands.
     unsentFrom.current.set(p, n)
-    if (!el.innerText.trim()) el.replaceChildren(p)
-    else {
+    if (!el.innerText.trim()) {
+      el.replaceChildren(p)
+      // Its person is in the box still: what they type next goes after the words, not before them.
+      if (document.activeElement === el) toEnd(el)
+    } else {
       const earlier = [...el.children].filter((c) => (unsentFrom.current.get(c) ?? Infinity) < n).at(-1)
       if (earlier) earlier.after(p)
       else el.prepend(p)
@@ -711,9 +752,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
   outside.current = {
     say: sayQuiet,
     put: (held, line, at) => {
-      const empty = !box.current?.innerText.trim()
       if (!putBack(held, at, line)) return false
-      if (empty && document.activeElement === box.current) toEnd(box.current!)
       // As a kept draft read back does: Enter sends what came back. Only with nothing done on the page since the bot was
       // opened: the answer can come long after, and a person may be in Find, on a message, reading by keyboard, or in another window. Not on
       // a phone, where the focus brings the keyboard up.
@@ -879,6 +918,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
                 document.execCommand('insertText', false, text)
                 return setNote(PASTED_WORDS)
               }
+              asFile.current = bare(text)
               void add([new File([text], PASTED_NAME, {type: 'text/plain'})], true)
               return
             }

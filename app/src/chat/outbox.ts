@@ -169,7 +169,7 @@ function add(out: Out, held: Held, apart: boolean): Mine {
 }
 /** A message leaves a box: kept before anything is sent, in the same moment the box is emptied. The one that came back
  *  to that box goes on as it was, with all that is known of its tries. 'taken': it went already, from another tab.
- *  `line`: what stood over that box. */
+ *  `line`: what the box said of these words: one emptied and written anew says nothing of those before (Composer.tsx). */
 export function enter(botId: string, held: Held, since: number, apart = false, line?: string): Out | 'taken' {
   if (taken(held.id)) return 'taken'
   const mine = here.get(held.id), was = mine?.out ?? storedOne({botId, id: held.id})
@@ -294,7 +294,7 @@ export function drop(o: Out) {
   tell()
 }
 /** The picture viewer closed with `left` in its box: words that stand there go to the bot's own box, sent or not. Its messages that were not sent are one for that box: the one
- *  that stands there untouched, or all that stands there now, once, with each picture it was about; else there is none. Its line: what is told of any of them (a
+ *  that stands there untouched, or all that stands there now, once, with each picture it was about; else there is none. Its line: what is told of any whose words stand there (a
  *  reason of Barkpark's own stands in the conversation's line, not in that box), doubt first. What stands in
  *  that box is what goes on, never one that was corrected or taken out there; with the id of one and other words it is a new one. */
 export function viewerLeft(botId: string, left: Draft | null, picture: Picture, beside: (line: string) => string): Mine | null {
@@ -304,7 +304,7 @@ export function viewerLeft(botId: string, left: Draft | null, picture: Picture, 
   if (!now && left?.text) {
     const before = all.length > 1 ? all.flatMap((m) => m.held.pictures) : []
     const held: Held = {id: left.id, text: left.text, pictures: [...before, picture].filter((p, i, ps) => ps.findIndex((x) => (x.ref ?? x.id) === (p.ref ?? p.id)) === i), files: []}
-    const lines = [left.line, ...all.map((m) => m.out.line)].filter((l) => !!l) as string[]
+    const stands = bare(left.text), lines = [left.line, ...all.filter((m) => stands.includes(bare(m.out.text))).map((m) => m.out.line)].filter((l) => !!l) as string[]
     now = add({id: held.id, key: held.id, since: 0, botId, text: held.text, items: itemsOf(held), at: next(), page: thisPage(), state: 'box', apart: true, line: beside(lines.find(mayHaveGone) ?? lines[0] ?? '')}, held, true)
   }
   for (const m of all) if (m !== now) drop(m.out)
