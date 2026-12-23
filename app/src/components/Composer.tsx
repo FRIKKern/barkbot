@@ -358,19 +358,30 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
       const as = comes(restored.id ?? newId(), restored.draft ?? '', nextPictures, nextFiles).id
       told.current = toldOf(as, restored.line)
       if (restored.line) say(restored.line, as)
-    } else if (restored.line) sayBeside(restored.line)
+    } else if (restored.line && (!el || !restored.draft)) sayBeside(restored.line)
     if (!el || !restored.draft) return
+    // What stands there now is one draft, with a line of its own: it is said as it is till that is changed.
+    const saySo = (text: string) => {
+      const still = [saying.current].find(mayHaveGone), line = [restored.line, still && !mayHaveGone(restored.line) ? beside?.(still) ?? still : ''].filter(Boolean).join(' ')
+      if (line && restored.line) say(line, comes(newId(), text, nextPictures, nextFiles).id)
+    }
     // Each message in it keeps its time, so one that comes back later stands where it was sent, before what was typed since.
-    const all = parts.length > 1 || parts[0]?.at ? parts.filter((p) => p.text).map((p) => {
+    const made = (some: Piece[]) => some.filter((p) => p.text).map((p) => {
       const words = paragraph(p.text)
       if (p.at) unsentFrom.current.set(words, p.at)
       return words
-    }) : [paragraph(restored.draft)]
+    })
+    const all = parts.length > 1 || parts[0]?.at ? made(parts) : [paragraph(restored.draft)]
     if (el.innerText.trim()) {
-      el.prepend(...all)
+      // In the order they were written; what is typed since it was asked for is the last.
+      const later = bare(read(el)) === bare(start?.draft ?? '') ? parts.filter((p) => p.after) : []
+      el.prepend(...(later.length ? made(parts.filter((p) => !p.after)) : all))
+      el.append(...made(later))
+      saySo(read(el))
       return setWords(read(el))
     }
     el.replaceChildren(...all)
+    if (held.current) saySo(read(el))
     if (document.activeElement === el || idle()) toEnd(el)
     const text = all.length > 1 ? read(el) : restored.draft.trim()
     cameBack.current = text

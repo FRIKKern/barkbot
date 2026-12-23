@@ -17,7 +17,7 @@ registerHooks({
   resolve(name, c, next) {
     if (name === 'react') return next(js(REACT), c)
     if (name === './api') return next(js(API), c)
-    if (of(c.parentURL) && name.startsWith('./')) { const q = new URL(c.parentURL).search; return {url: new URL(name.endsWith('.ts') ? name : name + '.ts', c.parentURL).href + q, shortCircuit: true, format: 'module'} }
+    if (of(c.parentURL) && name.startsWith('./') && !name.includes('?')) { const q = new URL(c.parentURL).search; return {url: new URL(name.endsWith('.ts') ? name : name + '.ts', c.parentURL).href + q, shortCircuit: true, format: 'module'} }
     return next(name, c)
   },
   load(url, c, next) {
@@ -25,7 +25,7 @@ registerHooks({
     const n = new URL(url).searchParams.get('page')
     const T = `globalThis.__tabs[${n}]`
     let s = readFileSync(new URL(url.split('?')[0]), 'utf8').replaceAll('import.meta.env.DEV', 'false')
-    s = s.replaceAll('window.localStorage', `${T}.ls`).replaceAll('window.indexedDB', `${T}.idb`).replace(/\bnavigator\b/g, `${T}.nav`)
+    s = s.replaceAll('window.localStorage', `${T}.ls`).replaceAll('window.indexedDB', `${T}.idb`).replaceAll('window.addEventListener', `${T}.on`).replace(/\bnavigator\b/g, `${T}.nav`)
     return {format: 'module', shortCircuit: true, source: stripTypeScriptTypes(s)}
   },
 })
@@ -46,7 +46,7 @@ function ls(tab) {
   d('removeItem', (k) => { if (!tab.open || !Object.hasOwn(s, k)) return; delete s[k]; out(k, null) })
   return s
 }
-W.deliver = (o, to = Infinity) => { while (o.inbox.length && o.inbox[0].seq <= to) { const e = o.inbox.shift(); if ((o.own.get(e.key) ?? 0) < e.seq) { if (e.newValue === null) delete o.ls[e.key]; else o.ls[e.key] = e.newValue } o.heard.push(e); o.onstorage?.(e) } }
+W.deliver = (o, to = Infinity) => { while (o.inbox.length && o.inbox[0].seq <= to) { const e = o.inbox.shift(); if ((o.own.get(e.key) ?? 0) < e.seq) { if (e.newValue === null) delete o.ls[e.key]; else o.ls[e.key] = e.newValue } o.heard.push(e); o.fire('storage', e); o.onstorage?.(e) } }
 function idb(tab) { // enough of IndexedDB: a transaction is run in order, whole or not at all, and waits for a write begun before it
   return {open(name) {
     const D = (W.dbs[name] ??= {all: new Map(), tail: Promise.resolve(), write: Promise.resolve()}) // one queue for each database
@@ -72,7 +72,8 @@ function nav(tab) { return {locks: {
   query: async () => ({held: [...W.pages].map(([name]) => ({name}))}),
 }} }
 W.free = (name, tab) => { const q = W.locks.get(name); if (!q?.length || q[0].tab !== tab) return; q.shift(); if (q.length) setImmediate(() => q[0]?.run()) }
-export const close = (tab) => { tab.open = false; for (const [k, t] of W.pages) if (t === tab) W.pages.delete(k); for (const [name, q] of W.locks) { const mine = q[0]?.tab === tab; const rest = q.filter((x) => x.tab !== tab); W.locks.set(name, rest); if (mine && rest.length) setImmediate(() => rest[0].run()) } }
+/** A page goes, and says so to itself first; `killed`: it had no moment for that, as on a phone. */
+export const close = (tab, killed) => { if (tab.open && !killed) tab.fire('pagehide', {}); tab.open = false; for (const [k, t] of W.pages) if (t === tab) W.pages.delete(k); for (const [name, q] of W.locks) { const mine = q[0]?.tab === tab; const rest = q.filter((x) => x.tab !== tab); W.locks.set(name, rest); if (mine && rest.length) setImmediate(() => rest[0].run()) } }
 
 export const NOANS = 'it may have been sent: look in the conversation before sending it again.'
 export const OTHER = `This message was on its way from another tab as well, and what came of it is not known here, so ${NOANS}`
@@ -104,17 +105,18 @@ const transport = (by, open) => ({events: () => '/e', upload: async () => { awai
     if (a.s === 429) return {failed: 'rate limit exceeded', kept: true, ...(key !== key0 && {key})}
     if (a.s === 502) return {unsure: '502', again: 'safe', key}
     return {failed: 'This message was not sent (runtime unavailable).', ...(key !== key0 && {key})} } }})
-export const reset = () => { for (const t of W.tabs) t.open = false; W.dbs = {}; W.disk = {}; W.locks.clear(); W.pages.clear(); W.idbMode = () => 'ok'; W.lag.clear(); W.quota = () => false; W.late = null; server.ms = server.slow = 0; Object.assign(server, {ran: [], asked: [], idem: new Map(), next: [], up: 0}) }
+export const reset = () => { for (const t of W.tabs) t.open = false; W.dbs = {}; W.disk = {}; W.locks.clear(); W.pages.clear(); W.idbMode = () => 'ok'; W.lag.clear(); W.quota = () => false; W.late = null; W.nolocks = false; server.ms = server.slow = 0; Object.assign(server, {ran: [], asked: [], idem: new Map(), next: [], up: 0}) }
 export const EARLIER = `An earlier try had no answer, so ${NOANS}`
 /** A tab, as routes/index.tsx and Composer.tsx use the modules: one box. */
 export async function tab(session = 's', from, old = false) {
-  const n = W.tabs.length, t = {n, old, open: true, inbox: [], own: new Map(), heard: []}
-  W.tabs.push(t); t.ls = ls(t); t.idb = idb(t); t.nav = nav(t)
+  const n = W.tabs.length, t = {n, old, open: true, inbox: [], own: new Map(), heard: [], listens: []}
+  W.tabs.push(t); t.ls = ls(t); t.idb = idb(t); t.nav = W.nolocks ? {} : nav(t) // plain http that is not localhost has no locks
+  t.on = (kind, f) => void t.listens.push([kind, f]); t.fire = (kind, e) => { for (const [k, f] of t.listens) if (k === kind) f(e) }
   const src = from ?? W.tabs.filter((x) => x.open && x !== t).at(-1); if (src) for (const k of Object.keys(src.ls)) t.ls[k] = src.ls[k]
   W.loading = true // no clock runs meanwhile
-  const [o, d, notes, conv, kept] = await Promise.all(['outbox', 'draft-kept', 'sent-notes', 'useConversation', 'waiting-kept'].map((f) => import(`${old ? OLD : root}${f}.ts?page=${n}`)))
+  const [o, d, notes, conv, kept, past] = await Promise.all(['outbox', 'draft-kept', 'sent-notes', 'useConversation', 'waiting-kept', 'sent-history'].map((f) => import(`${old ? OLD : root}${f}.ts?page=${n}`)))
   W.loading = false
-  Object.assign(t, {o, d, notes, conv, kept, session})
+  Object.assign(t, {o, d, notes, conv, kept, past, session})
   t.box = {id: '', text: '', pictures: [], files: []}
   const LINES = {maybe: `This message was on its way when you left and had no answer yet, so ${NOANS}`, beside: conv.besideOthers}
   t.onstorage = (e) => { const id = o.goingIn(e) ?? notes.takenIn(e); if (id) { o.letGo(id); d.letGo(id); if (t.box.id === id) { t.box = {id: '', text: '', pictures: [], files: []}; t.took = (t.took ?? 0) + 1 } } }
@@ -143,8 +145,8 @@ export const see = (t) => ({box: t.box.text, line: t.box.line})
  *  the modules, for words and files. It opens with what the browser has written (`W.disk`), whoever wrote it. `t.m`: the open bot's
  *  page, with its box. */
 export async function writer(bot = 'ada') {
-  const t = await tab('s', {ls: W.disk}), {o, d, conv, notes} = t, drafts = {}
-  const maybe = `This message was on its way when you left and had no answer yet, so ${NOANS}`, beside = (why) => conv.besideOthers(why).replace(o.OTHER_TABS ?? '', '').trim(), LINES = {maybe, beside}
+  const t = await tab('s', {ls: W.disk}), past = t.past, {o, d, conv, notes} = t, drafts = {}
+  const maybe = `This message was on its way when you left and had no answer yet, so ${NOANS}`, beside = (why) => (o.asWritten ?? ((x) => x.replace(o.OTHER_TABS ?? '', '').trim()))(conv.besideOthers(why)), LINES = {maybe, beside}
   const empty = () => ({id: '', text: '', pictures: [], files: []}), has = (b) => !!(b.text || b.files.length)
   const hold = (m) => void (m.alive && t.open && o.changed(m.bot, m.box.id, d.hold(m.bot, {...m.box}, LINES)))
   /** The box holds something else now: another message, and a line it had is of words beside others. */
@@ -153,13 +155,15 @@ export async function writer(bot = 'ada') {
   const leave = (id) => { o.letGo(id); d.letGo(id); for (const b of Object.keys(drafts)) if (drafts[b].id === id) delete drafts[b]; if (t.m.box.id === id) t.m.box = empty() }
   t.onstorage = (e) => { const id = o.goingIn(e) ?? notes.takenIn(e); if (id) leave(id); t.heardOf?.(e) }
   t.drafts = drafts
+  /** What the box says of the words in it that may have gone, whoever wrote them there (Composer.tsx `lost`). */
+  t.lost = (bot, b) => (o.lost?.(bot, `s-${bot}`, o.hadOf(b.text, b.files), []) ? EARLIER : '')
   t.show = async (bot) => {
     const was = t.m
     if (was) { if (has(was.box)) drafts[was.bot] = {...was.box}; else delete drafts[was.bot]; was.alive = false }
     const start = drafts[bot], m = (t.m = {bot, alive: true, box: start ? {...start} : empty()})
     const found = await d.load(bot, `s-${bot}`, start && {...start}, LINES, () => m.alive && t.open)
     if (!m.alive || !t.open) return
-    if (found && has(m.box)) { const b = m.box; m.box = {...empty(), id: o.newId(), text: [found.text, b.text].filter(Boolean).join('\n'), files: [...found.files, ...b.files], line: found.line ?? b.line }; d.placed(bot, LINES); await sleep(); hold(m) }
+    if (found && has(m.box)) { const b = m.box; const parts = found.pieces ?? [{text: found.text}], later = b.text === (start?.text ?? '') ? parts.filter((p) => p.after) : []; m.box = {...empty(), id: o.newId(), text: [...parts.filter((p) => !later.includes(p)).map((p) => p.text), b.text, ...later.map((p) => p.text)].filter(Boolean).join('\n'), files: [...found.files, ...b.files], line: found.line ?? b.line }; d.placed(bot, LINES); await sleep(); hold(m) }
     else { if (found) m.box = {id: found.id, text: found.text, pictures: found.pictures, files: found.files, line: found.line}; d.placed(bot, LINES) }
   }
   t.write = (text, files = t.m.box.files) => now(t.m, text, files)
@@ -167,7 +171,7 @@ export async function writer(bot = 'ada') {
     const m = t.m, h = m.box
     if (!has(h) || o.going(m.bot, o.mark()) > 0) return // it says that the last one is on its way
     const by = {tab: t.n, names: h.files.map((f) => f.name), id: h.id, line: h.line, end, unheard: () => t.inbox.length > 0}
-    m.box = empty(); o.next()
+    m.box = empty(); o.next(); past.addSent(m.bot, h.text)
     const out = o.enter(m.bot, h, 0, false, h.line)
     void sleep().then(() => hold(m))
     if (out === 'taken') return

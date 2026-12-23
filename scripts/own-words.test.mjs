@@ -64,19 +64,19 @@ test('a message that came back unsent and was written on in its tab, beside anot
   assert.equal((await open()).m.box.text, 'other words\na message, longer');
 });
 test('a draft read in a second tab and written on in both: what they began from stands once', async () => {
-  reset(); const a = await open(); await write(a, 'the start'); const b = await open();
-  await write(b, 'the start of b'); await write(a, 'the start of a'); await shut(a, b);
-  assert.deepEqual(box(await open()), ['the start of b\nof a', LINE]);
+  reset(); const a = await open(); const S = 'the start of a longer letter to Ada'; await write(a, S); const b = await open();
+  await write(b, `${S}, of b`.replace(',', ' ,')); await write(a, `${S} of a`); await shut(a, b);
+  assert.deepEqual(box(await open()), [`${S} , of b\nof a`, LINE]);
 });
 test('what several began from: once if words were added before or after, both whole if it was changed, and a draft that a later one began from is that one', () => {
-  const x = { id: 'x', text: 'call Ada today', items: [], draft: true }, bases = [baseOf('x', x.text)];
+  const x = { id: 'x', text: 'call Ada today about the letter', items: [], draft: true }, bases = [baseOf('x', x.text)];
   const of = (id, text, more) => ({ id, text, items: [], draft: true, bases, ...more });
   const stand = (...all) => once(all).map((y) => y.text);
-  assert.deepEqual(stand(x, of('y', 'call Ada today at six')), ['call Ada today at six']);
-  assert.deepEqual(stand(of('y', 'call Ada today at six'), of('z', 'first call Ada today please')), ['call Ada today at six', 'first\nplease']);
-  assert.deepEqual(stand(of('y', 'call Ada today at six'), of('z', 'call Bea today')), ['call Ada today at six', 'call Bea today']);
-  assert.deepEqual(stand(of('y', 'call Ada today at six'), of('z', 'call Ada todayish')), ['call Ada today at six', 'call Ada todayish'], 'no word is cut in two');
-  assert.deepEqual(stand({ ...x, draft: false }, of('y', 'call Ada today at six')), ['call Ada today', 'at six'], 'a message keeps its line');
+  assert.deepEqual(stand(x, of('y', 'call Ada today about the letter at six')), ['call Ada today about the letter at six']);
+  assert.deepEqual(stand(of('y', 'call Ada today about the letter at six'), of('z', 'first call Ada today about the letter please')), ['call Ada today about the letter at six', 'first\nplease']);
+  assert.deepEqual(stand(of('y', 'call Ada today about the letter at six'), of('z', 'call Bea today about the letter')), ['call Ada today about the letter at six', 'call Bea today about the letter']);
+  assert.deepEqual(stand(of('y', 'call Ada today about the letter at six'), of('z', 'call Ada today about the letters')), ['call Ada today about the letter at six', 'call Ada today about the letters'], 'no word is cut in two');
+  assert.deepEqual(stand({ ...x, draft: false }, of('y', 'call Ada today about the letter at six')), ['call Ada today about the letter', 'at six'], 'a message keeps its line');
   assert.deepEqual(once([of('y', '', { items: ['f', 'g'] }), of('z', 'words', { items: ['g', 'h'] })]).map((y) => y.items), [['f', 'g'], ['h']]);
 });
 test('a file in two tabs, taken out in one or sent from it: the other tab has it still when it is closed', async () => {
@@ -114,4 +114,55 @@ test('a hundred closed tabs: their words come once, and one row is left; emptied
   assert.equal(own().length, 1);
   c.write('', []); await tick();
   assert.deepEqual(own(), []);
+});
+
+test('short words that two drafts both have are no sign that one is of the other: both stand whole', async () => {
+  for (const [short, long, on] of [['ok', 'Is Monday ok for you?', 'ok I will do it'], ['the meeting', 'Please cancel the meeting on Friday', 'the meeting is at ten']]) {
+    reset(); const a = await open(); await write(a, short); const b = await open(); await write(b, long); await write(a, on); await shut(a, b);
+    assert.deepEqual(box(await open()), [`${long}\n${on}`, LINE]);
+  }
+});
+test('words stand in the order a person wrote them: opened, loaded again and joined, a draft is as old as it was', async () => {
+  const { a, b } = await start();
+  await write(a, 'one'); await write(b, 'two'); await shut(a);
+  const again = await open(); assert.equal(again.m.box.text, 'one'); await shut(again, b); // `one` was opened last
+  const c = await open(); assert.deepEqual(box(c), ['one\ntwo', LINE]);
+  await shut(c); assert.deepEqual(box(await open()), ['one\ntwo', LINE]);
+});
+test('a box in use: what a closed tab wrote later comes after what stands there, what it wrote before comes over it', async () => {
+  for (const order of [['mine', 'theirs'], ['theirs', 'mine']]) {
+    const { a, b } = await start();
+    for (const w of order) await write(w === 'mine' ? a : b, w);
+    await shut(b); await a.show('bo'); await a.show('ada'); await sleep(5);
+    assert.deepEqual(box(a), [order.join('\n'), LINE]);
+    await shut(a); assert.deepEqual(box(await open()), [order.join('\n'), LINE], 'and loaded again');
+  }
+});
+test('a third draft, written between two that were joined and not changed, comes between them', async () => {
+  reset(); const a = await open(), b = await open(), z = await open(); await write(a, 'one'); await write(z, 'two'); await write(b, 'three'); await shut(a, b);
+  const c = await open(); assert.equal(c.m.box.text, 'one\nthree'); await shut(c, z);
+  assert.equal((await open()).m.box.text, 'one\ntwo\nthree');
+});
+/** A browser without locks, on a clock that can be put on. */
+const noLocks = async (f) => { const real = Date.now; let off = 0; Date.now = () => real() + off; reset(); W.nolocks = true; try { await f((ms) => { off += ms; }); } finally { Date.now = real; reset(); } };
+for (const [how, done] of [['sent', (t) => t.send('ok')], ['emptied', async (t) => t.write('', [])]]) test(`no locks, one tab: loaded again, written on and ${how}: a minute later the old words are in no box`, () => noLocks(async (later) => {
+  const a = await open(); await write(a, 'can you'); later(10_000); await shut(a);
+  const b = await open(); assert.deepEqual(box(b), ['can you', undefined]);
+  await write(b, 'can you call Ada'); await done(b); await sleep(20); later(70_000);
+  await b.show('bo'); await b.show('ada'); await sleep(9);
+  assert.equal(b.m.box.text, ''); assert.deepEqual(own(), []);
+}));
+test('no locks: a page that goes says so, and one that is shown again as it was takes that back', () => noLocks(async () => {
+  const a = await open(); await write(a, 'can you'); const row = () => JSON.parse(W.disk[own()[0]]);
+  a.fire('pagehide', {}); assert.equal(row().left, true);
+  a.fire('pageshow', { persisted: true }); assert.equal(row().left, undefined);
+  const b = await open(); assert.equal(own().length, 1, 'b only shows it'); await shut(a, b);
+}));
+test('a key press reads no other tab\'s row: those are read when a bot is opened, or another tab has written', async () => {
+  reset(); for (let i = 0; i < 50; i++) await write(await open(`b${i}`), 'x'); const c = await open(); await write(c, 'in the other tab');
+  const a = await open(); await write(a, 'words'); await sleep(20);
+  const rows = []; const P = Object.getPrototypeOf(a.ls), get = P.getItem; P.getItem = function (k) { if (this === a.ls && k.startsWith('barkbot.own.')) rows.push(k); return get.call(this, k); };
+  try { for (let i = 0; i < 10; i++) { a.write(`words${'y'.repeat(i + 1)}`); await tick(); } } finally { P.getItem = get; }
+  const mine = `barkbot.own.ada.${a.o.thisPage()}`;
+  assert.deepEqual(rows.filter((k) => k !== mine), []); assert.ok(rows.length <= 30, `${rows.length} reads of its own`);
 });

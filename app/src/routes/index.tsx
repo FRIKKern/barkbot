@@ -335,8 +335,8 @@ const STOPPED_LISTENING = 'This message was not sent: its conversation stopped l
 // and then it does not know the key.
 const MAYBE_SENT = `This message was on its way when you left and had no answer yet, so ${MAY_HAVE_GONE}`
 const QUIET_MS = 10_000 // from a box that is filled to the clean-up of what is noted of old messages
-// A draft changed here is no more what was read: that some of it came from another tab is said till then.
-const beside = (why: string) => besideOthers(why).replace(outbox.OTHER_TABS, '').trim()
+// A draft changed here is no more what was read: what is said of other tabs' words is said till then.
+const beside = (why: string) => outbox.asWritten(besideOthers(why))
 const LINES: outbox.Lines = {maybe: MAYBE_SENT, beside}
 // The conversation's line while a message sent before this bot was left and opened again has no answer yet.
 const STILL_OUT = 'A message you sent here is still on its way. If it does not go, its words come back to the box.'

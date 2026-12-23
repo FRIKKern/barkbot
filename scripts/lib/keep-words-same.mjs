@@ -415,7 +415,7 @@ export async function keepWordsSame(rule) {
       const kept2 = await settle((s) => said(s).length === 2);
       await focus(); await page.send('Input.insertText', { text: '!' });
       const typed = await settle((s) => !s.line);
-      check('the second tab closed: its words come when the bot is opened again, not before, beside the first\'s, with a line that goes as its person writes; also after a reload', beforeOpen.prompt === 'written in the first tab, and more' && [together, kept2].every((s) => said(s).sort().join('|') === 'written in the first tab, and more|written in the second tab' && /written in another tab/.test(s.line ?? '')) && !typed.line, { beforeOpen, together, kept2, typed });
+      check('the second tab closed: its words come when the bot is opened again, not before, over the first\'s, which were written later, with a line that goes as its person writes; also after a reload', beforeOpen.prompt === 'written in the first tab, and more' && [together, kept2].every((s) => said(s).join('|') === 'written in the second tab|written in the first tab, and more' && /written in another tab/.test(s.line ?? '')) && !typed.line, { beforeOpen, together, kept2, typed });
       await clear();
     })();
   } finally {
