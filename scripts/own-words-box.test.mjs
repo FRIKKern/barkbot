@@ -7,7 +7,7 @@ import {test} from 'node:test';
 import {W, tab, close, sleep, tick, reset} from './lib/tabs.mjs';
 import {pages} from './lib/home-page.mjs';
 
-const OTHER = 'Some of this was written in another tab.', LATER = 'A later version of this was sent from another tab. Look in the conversation before sending it.';
+const OTHER = 'Some of this was written in another tab.', LATER = 'A later version of this was sent. Look in the conversation before sending it.';
 class Paragraph { constructor(...lines) { this.lines = lines; } append(...x) { this.lines.push(...x); } get text() { return this.lines.map((x) => (typeof x === 'string' ? x : '\n')).join(''); } }
 class Editor extends EventTarget {
   children = [];
@@ -36,7 +36,7 @@ function told(x) {
   let holds = o.EMPTY;
   return {
     show: async () => { holds = (await d.load('ada', 's', undefined, LINES, () => true)) ?? o.EMPTY; d.placed('ada', LINES); await tick(); },
-    type: async (text) => { holds = {...o.EMPTY, id: o.newId(), text}; o.changed('ada', holds.id, d.hold('ada', holds, LINES)); await sleep(3); },
+    type: async (text, files = []) => { holds = {...o.EMPTY, id: o.newId(), text, files}; o.changed('ada', holds.id, d.hold('ada', holds, LINES)); await sleep(3); },
     /** What it holds is sent and taken. */
     sent: () => { const {id, text} = holds, out = o.enter('ada', holds, 0); x.notes.note(id, 's', text, []); x.notes.took(id); d.hold('ada', o.EMPTY, LINES); o.drop(out); },
     close: () => close(x), get says() { return [holds.text, holds.line ?? null]; },
@@ -63,6 +63,10 @@ function box(p, x) {
   return {
     show, close: () => { close(x); ends(); },
     type: async (words) => { editor.innerText = words; v.all.find((y) => y.props?.className === 'prompt').props.onInput({currentTarget: editor, nativeEvent: {}}); await draw(); await sleep(3); },
+    /** Every read of the store of files is held from here: what lets each go. */
+    hold: () => { const reads = [], {open} = x.idb; x.idb.open = (name) => { const r = open(name); let its; Object.defineProperty(r, 'result', {get: () => its, set: (db) => { its = {...db, transaction: (...of) => { const tx = db.transaction(...of), {objectStore} = tx; tx.objectStore = () => { const s = objectStore(), {get} = s; s.get = (k) => { const q = get(k), asked = {get result() { return q.result; }}; q.onsuccess = () => reads.push(() => asked.onsuccess()); return asked; }; return s; }; return tx; }}; }}); return r; }; return reads; },
+    get editor() { return editor; },
+    get files() { return v.all.find((y) => y.type?.part === 'Attachments')?.props.files.map((f) => f.name) ?? []; },
     get says() { return [editor.innerText, v.all.find((y) => y.props?.role === 'alert')?.props.children ?? null]; },
   };
 }
@@ -100,4 +104,15 @@ test('an older version of what was sent says so over the box, till its person wr
   b.sent(); a.close(); await c.show();
   assert.deepEqual(c.says, ['can you', LATER]);
   await c.type('can you, please'); assert.deepEqual(c.says, ['can you, please', null]);
+});
+test('only a file waits, the page is loaded again and every read of the store is held: let go, the file is back, and the box is the same, empty, with the focus', async (t) => {
+  const [a, b] = await tabs(t, 2, 1);
+  await a.show(); await a.type('', [{id: 'f', name: 'note.txt', size: '3B', data: 'bm8='}]); await sleep(20); a.close();
+  const reads = b.hold(), shown = b.show();
+  await sleep(50); assert.ok(reads.length > 1, 'more than one at once'); assert.deepEqual(b.files, []);
+  const box = b.editor, moved = []; document.activeElement = box; box.focus = () => moved.push('focus');
+  reads.splice(0).forEach((answer) => answer()); reads.push = (answer) => answer();
+  await shown;
+  assert.deepEqual(b.files, ['note.txt']); assert.equal(b.editor, box); assert.equal(document.activeElement, box); assert.deepEqual(moved, []);
+  assert.deepEqual(b.says, ['', null]);
 });

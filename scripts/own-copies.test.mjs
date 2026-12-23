@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { W, server, writer, sleep, tick, reset, close } from './lib/tabs.mjs';
 
-const OTHER = 'Some of this was written in another tab.', LATER = 'A later version of this was sent from another tab. Look in the conversation before sending it.';
+const OTHER = 'Some of this was written in another tab.', LATER = 'A later version of this was sent. Look in the conversation before sending it.';
 const FILE = (name) => ({ id: name, name, size: '3B', data: 'bm8=' });
 const open = async (bot) => { const t = await writer(bot); await tick(); return t; };
 const write = async (t, words, files) => { t.write(words, files); await sleep(3); };
@@ -60,6 +60,11 @@ for (const [how, done] of Object.entries(HOW)) {
     const d = await open(); assert.deepEqual([d.m.box.text, d.m.box.files], ['', []]);
   });
 }
+test('the tab that sent the later version, the other one closed: the line is true there too, and names no other tab as the one that sent', async () => {
+  const { A, B } = await two('can you', 'can you call Ada'); await HOW.sent(B); await shut(A);
+  await B.show('bo'); await B.show('ada'); await sleep(5);
+  assert.deepEqual(box(B), ['can you', LATER]); assert.equal(B.o.LATER, LATER); assert.doesNotMatch(LATER, /tab/);
+});
 test('refused, not sent: nothing is let go of', async () => {
   const { A, B } = await two('can you', 'can you call Ada'); await B.send('refuse'); await sleep(20);
   await shut(A); assert.deepEqual(box(await open()), ['can you', undefined]);

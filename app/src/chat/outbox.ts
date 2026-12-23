@@ -442,7 +442,7 @@ export const inBox = (botId: string) => [...here.values()].filter(({out}) => out
 /** The messages of this bot as the browser keeps them. */
 export const messages = (botId: string) => stored(botId)
 export const OTHER_TABS = 'Some of this was written in another tab.'
-export const LATER = 'A later version of this was sent from another tab. Look in the conversation before sending it.'
+export const LATER = 'A later version of this was sent. Look in the conversation before sending it.'
 /** A line without what is said of other tabs' words: that is so till its person writes. */
 export const asWritten = (line: string) => line.replace(OTHER_TABS, '').replace(LATER, '').replace(/ {2,}/g, ' ').trim()
 /** That is said last, and once: of `lines` it is taken, the rest is `line`. */

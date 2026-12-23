@@ -196,25 +196,28 @@ export async function hostsUnread({check, ev, open, base, until, stub, page, lea
     await until(() => ev(() => [...Object.keys(localStorage)].some((key) => key.startsWith('barkbot.waiting.'))), 5000, 'the attachment written to IndexedDB');
     await fail();
     await tabToRetry();
+    // Every read of what waits is held, however many the page makes at once; let go, all of them answer, and so does any later one.
     await ev(() => {
-      const get = IDBObjectStore.prototype.get;
+      const get = IDBObjectStore.prototype.get, reads = window.heldReads = [];
+      let held = true;
+      window.restoreAttachment = () => { held = false; reads.splice(0).forEach((answer) => answer()); };
       IDBObjectStore.prototype.get = function (...args) {
         const request = get.apply(this, args);
         if (this.name !== 'waiting') return request;
-        const held = {get result() { return request.result; }};
-        request.onsuccess = () => { window.restoreAttachment = () => held.onsuccess(); };
-        request.onerror = () => held.onerror();
-        return held;
+        const asked = {get result() { return request.result; }};
+        request.onsuccess = () => (held ? void reads.push(() => asked.onsuccess()) : asked.onsuccess());
+        request.onerror = () => asked.onerror();
+        return asked;
       };
     });
     stub.failHosts = false;
     await press('Enter', 13);
-    await until(() => ev(() => !!document.querySelector('.app .prompt') && typeof window.restoreAttachment === 'function'), 15_000, 'the Prompt with its saved attachment held back');
+    await until(() => ev(() => !!document.querySelector('.app .prompt') && window.heldReads?.length > 0), 15_000, 'the Prompt with its saved attachment held back');
     const beforeAttachment = await ev(() => {
       window.recoveredPrompt = document.querySelector('.app .prompt');
-      const focused = document.activeElement === window.recoveredPrompt;
+      const focused = document.activeElement === window.recoveredPrompt, early = !!document.querySelector('.composer-attachments [aria-label="retry-note.txt"]');
       window.restoreAttachment();
-      return focused;
+      return focused && !early;
     });
     await until(() => ev(() => !!document.querySelector('.composer-attachments [aria-label="retry-note.txt"]')), 5000, 'the restored attachment');
     const attachment = await ev(() => {
