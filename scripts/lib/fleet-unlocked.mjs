@@ -2,26 +2,26 @@
 // bot that starts working shows it on its tile. Before, no tab got the lock, none opened it, and the tiles stood still.
 // In a Chrome of its own with site data blocked, as a person can set it: that refuses the locks and the browser's storage.
 // Control: the locks are refused there, and the run's own Chrome beside it, where they work, keeps its one stream.
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { connect } from '../oracle/cdp.mjs';
-import { CHROME, chromeReady, startChrome, stopChrome } from './chrome-launch.mjs';
+import { CHROME, chromeReady, dropProfile, startChrome, stopChrome } from './chrome-launch.mjs';
 import { path } from './data.mjs';
 import { assertBrowserAllowed } from './no-browser.mjs';
 
 const TILES = () => [...document.querySelectorAll('.rail-main .rail-tile, .rail-list .rail-tile')].map((t) => t.getAttribute('aria-label'));
 
-/** A Chrome with site data blocked, from its first page on. `own`: told of its process, so it is stopped with the run. */
+/** A Chrome with site data blocked, from its first page on. `own`: told of its process and its folder, so both go with the run. */
 export async function blockedChrome({ freePort, own }) {
   assertBrowserAllowed();   // never on a machine marked no-browser; before anything starts
   const port = await freePort(), profile = path('.cache', `behaviour-blocked-${port}`);
   mkdirSync(`${profile}/Default`, { recursive: true });
   writeFileSync(`${profile}/Default/Preferences`, JSON.stringify({ profile: { default_content_setting_values: { cookies: 2 } } }));
   const child = startChrome(CHROME, { port, profile }, ['--window-size=1040,760', 'about:blank']), open = [];
-  own(child);
-  const stop = async () => { for (const c of open) c.close(); await stopChrome(child); rmSync(profile, { recursive: true, force: true }); };
+  own(child, profile);
+  const stop = async () => { for (const c of open) c.close(); await stopChrome(child); dropProfile(profile); };
   try {
     await chromeReady(child, port, 'a Chrome with site data blocked');
-    const json = async (what) => (await fetch(`http://127.0.0.1:${port}/json/${what}`)).json();
+    const json = async (what) => (await fetch(`http://127.0.0.1:${port}/json/${what}`, { signal: AbortSignal.timeout(5000) })).json();
     const to = async (target) => { const c = await connect(target, port); open.push(c); return c; };
     const browser = await to(await json('version'));
     /** A new tab on `url`. */
@@ -58,8 +58,8 @@ export async function fleetUnlocked({ check, precondition, stub, open, base, unt
     const left = { streams: stub.fleets.length - before, idle: await idle() };
     check(`one of them closed: its stream goes with it, and the other still hears ${otherName} finish`, left.streams === 1 && left.idle, left);
   } finally {
-    await chrome.stop();
     flip(otherSid, 'idle');
+    await chrome.stop();
     await until(() => stub.fleets.length === before, 5000, 'its streams to go').catch(() => {});
   }
 }
