@@ -18,6 +18,7 @@ import {keep, keptAt, keyOf, rowOf, topOf, type Kept} from '../chat/scroll-kept'
 import {firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../chat/seen'
 import {statusLine} from '../chat/status-line'
 import {cancelCentering, onMatch, onReveal, showRow} from './reveal'
+import {toBox} from './toFind'
 import {bringIn, bringInDrawn, oneMessage, standOnNewest} from './oneMessage'
 import {useLocalDay} from './useLocalDay'
 import {WorkFace} from './parts'
@@ -423,7 +424,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
     if (!listenHeld.current) return
     listenHeld.current = false
     const now = document.activeElement
-    if (!now || now === document.body) box.current?.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
+    if (!now || now === document.body) toBox(box.current?.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt'))
   }, [relistened])
   const [atEnd, setAtEnd] = useState(true)
   const [fresh, setFresh] = useState(false)
@@ -557,12 +558,15 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
     else if (last?.role === 'assistant' && last.key !== seen.current) setFresh(true)
   }, [bubbles])
   // At the end the button goes, so a jump from the keyboard (the button had the focus) would drop the
-  // focus to the page: it goes to Prompt instead, as Send again does.
+  // focus to the page: it goes to Prompt instead, as Send again does. With Find open it goes back there (toFind.ts), but for
+  // somebody who came to the button from the message box.
+  const fromBox = useRef(false)
   const jump = (e: MouseEvent<HTMLButtonElement>) => {
     const el = box.current
     if (!el) return
     cancelCentering(el)
-    if (document.activeElement === e.currentTarget) e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
+    const prompt = e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')
+    if (document.activeElement === e.currentTarget) fromBox.current ? prompt?.focus() : toBox(prompt)
     const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
     restore.current = null
     end.follow(true)
@@ -785,7 +789,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
                   type="button"
                   className="chat-retry"
                   onClick={(e) => {
-                    e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
+                    toBox(e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt'))
                     onRetry()
                   }}
                 >
@@ -798,7 +802,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
                   type="button"
                   className="chat-retry chat-dismiss"
                   onClick={(e) => {
-                    e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
+                    toBox(e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt'))
                     onDismiss()
                   }}
                 >
@@ -847,7 +851,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
     {live && !atEnd && (
       <div className="jump-dock">
         {/* The dot is drawn only; a screen reader hears it as the button's description, the name kept. */}
-        <button type="button" className="jump-latest" aria-label="Jump to latest" aria-description={fresh ? 'New reply below' : undefined} title="Jump to latest" data-fresh={fresh ? '' : undefined} onClick={jump}>
+        <button type="button" className="jump-latest" aria-label="Jump to latest" aria-description={fresh ? 'New reply below' : undefined} title="Jump to latest" data-fresh={fresh ? '' : undefined} onFocus={(e) => (fromBox.current = e.relatedTarget instanceof Element && !!e.relatedTarget.closest('.composer-wrap'))} onClick={jump}>
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             {/* 14 tall and 13 wide, a line of 1.45 with square ends (measured, 1.11.1). */}
             <path d="M8 0.83V14.65M2.15 8.8 8 14.65l5.85-5.85" fill="none" stroke="currentColor" strokeWidth="1.45" />

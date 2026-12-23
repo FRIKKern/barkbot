@@ -9,6 +9,7 @@ import {createContext, useContext, useEffect, useLayoutEffect, useRef, useState,
 import {besideOthers} from '../chat/useConversation'
 import {ATTACH_FILES_EVENT, Composer, Icon, type ComposerStart} from './Composer'
 import {MarkUp} from './MarkUp'
+import {toBox} from './toFind'
 import {FAILURE, failedAfter, probe, retryUrl, sayAgain, type PictureFailure} from './pictureFailure'
 
 /** What is open: the message's pictures by id, name and media type (`kinds`, where known), which
@@ -403,7 +404,7 @@ export function Viewer({viewing, onClose, onSend, onLeft}: {viewing: Viewing; on
     const taken = window.dispatchEvent(new CustomEvent<File[]>(ATTACH_FILES_EVENT, {detail: [file], cancelable: true}))
     if (!taken) return false
     shut()
-    document.querySelector<HTMLElement>('.convo > .composer-wrap .prompt')?.focus()
+    toBox(document.querySelector<HTMLElement>('.convo > .composer-wrap .prompt'))
     return true
   }
   return (
