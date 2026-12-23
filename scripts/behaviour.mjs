@@ -2946,7 +2946,7 @@ else {
   if (want('reply-quote-tight')) await retry(() => replyQuoteTight({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-emphasis')) await retry(() => replyEmphasis({ check, precondition, ev, open, base, until, stub }));
   if (want('reply-nested-marks')) await retry(() => replyNestedMarks({ check, precondition, ev, open, base, until, stub }));
-  if (want('reply-nested-list')) await retry(() => replyNestedList({ check, precondition, ev, open, base, until, stub }));
+  if (want('reply-nested-list')) await retry(() => replyNestedList({ check, precondition, ev, open, base, until, wait, stub, page }));
   // "1. Install:", an indented ```sh fence, "2. Run": one ol of 2, the code box in the first li, Copy gives npm i (reply-list-code.mjs).
   if (want('reply-list-code')) await retry(() => replyListCode({ check, precondition, ev, open, base, until, stub }));
   // "1. Step", blank, "   More about it", blank, "2. Next": one ol of 2, the paragraph in the first li without its indent (reply-list-para.mjs).
