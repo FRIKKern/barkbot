@@ -148,11 +148,11 @@ async function story(t, seed) {
     // Each part once, in its order, where the page can tell whose it is: all sent from here, none while words
     // of the turn before were on their way. (Half a message of a stopped turn is stored nowhere, and stays.)
     if (turns.every((x) => x.mine)) {
-      // A message sent while the answer before it is still awaited, or an answer stored before its words were heard: in
-      // doubt it may stand there twice, never less.
-      for (const [k, x] of turns.entries()) {
+      // Also after a message sent while the answer before it was awaited. Only an answer stored before its own words were heard
+      // may stand there twice, never less: nothing says whose the row was.
+      for (const x of turns) {
         const got = under(v, x.words).filter((m) => every.includes(m));
-        if (!turns[k + 1]?.waits && !x.early) assert.deepEqual(got, x.said, `under «${x.words}» each part of its answer, once, in order`);
+        if (!turns.some((y) => y.early)) assert.deepEqual(got, x.said, `under «${x.words}» each part of its answer, once, in order`);
         else assert.ok(got.every((m) => x.said.includes(m)) && x.said.every((m) => got.includes(m)), `under «${x.words}» all of its answer and nothing else: ${got} for ${x.said}`);
       }
       // (A bot's state that lags behind a new message can leave the page unsure: then it says nothing.)
@@ -165,7 +165,8 @@ async function story(t, seed) {
   }
 }
 
-for (const seed of ONE === null ? Array.from({length: RUNS}, (_, i) => i + 1) : [ONE]) test(`order ${seed}`, async (t) => {
+// 594 is always told: it alone shows that an answer goes under the oldest question with none, and never above it.
+for (const seed of ONE === null ? [...new Set([...Array.from({length: RUNS}, (_, i) => i + 1), 594])] : [ONE]) test(`order ${seed}`, async (t) => {
   t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: Date.parse(AT)});
   await story(t, seed);
 });
