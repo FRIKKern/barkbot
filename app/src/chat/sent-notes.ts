@@ -61,6 +61,8 @@ export function unnote(id: string) {
 export const took = (id: string) => write(id, {...(read(id) ?? {s: '', at: Date.now(), h: ''}), ok: 1})
 export const taken = (id: string) => !!read(id)?.ok
 export const noted = (id: string) => !!read(id)
+/** When it was first sent, if it was. */
+export const notedAt = (id: string) => read(id)?.at
 /** How many other messages of this browser said the same in this conversation since `from`: a row may be any of theirs. */
 export const others = (id: string, session: string, h: string, from: number) => all().filter(([other, n]) => other !== id && n.s === session && n.h === h && n.at >= from).length
 /** The id of a message another tab just heard was taken, from the browser's word of it. */

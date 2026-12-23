@@ -1,0 +1,507 @@
+// An answer stands on the page once (app/src/chat/stored-row.ts, useConversation.ts), whatever a person sends and whenever
+// the connection goes: first the cases that doubled it, one by one, then many random stories of the same things together.
+// In the stories the stand-in Barkpark keeps a queue of messages, answers one at a time, stores an answer as one row when its
+// turn is over, says a turn's events only to the streams open at the time, and sends stored rows only as a stream opens.
+// STORIES=<n> runs more, SEED=<n> one alone with its story.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {closed, withCards, withHeard, withRow} from '../app/src/chat/stored-row.ts';
+import {AT, harness} from './lib/conversation-hook.mjs';
+
+const text = {native: {params: {item: {type: 'text'}}}};
+const paragraphs = (s) => s.split('\n\n').map((p) => p.trim()).filter(Boolean);
+
+const cardRow = (seq, id, command, status = 'allowed') => ({seq, role: 'approval', source_markdown: 'Bash', inserted_at: AT, metadata: {request_id: id, tool_name: 'Bash', input: {command}, approval_status: status}});
+const said1 = (b) => (b.answered ? `[${b.answered.detail ?? b.answered.label}]` : b.role === 'user' ? `> ${b.text}` : b.text);
+
+// ── One case at a time ──
+const page = async (t) => {
+  t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: Date.parse(AT)});
+  const h = await harness(t, {auto: false, send: async () => ({accepted: true}), answer: async () => ({}), choose: async () => ({})});
+  const rows = [], main = () => h.streams.findLast((s) => s.onopen);
+  let heard = 0;
+  const feed = (s, r) => s.dispatchEvent(new MessageEvent('message', {data: JSON.stringify(r)}));
+  const say = (kind, more = {}) => main().dispatchEvent(new MessageEvent('runtime', {data: JSON.stringify({kind, ...more})}));
+  const p = {
+    h, say, rows,
+    keep: (role, words) => { rows.push({seq: rows.length + 1, role, source_markdown: words, inserted_at: AT, metadata: {}}); },
+    open: () => { const s = main(); s.readyState = 1; s.onopen(); },
+    replay: () => { for (const r of rows.slice(heard)) feed(main(), r); heard = rows.length; h.view(); },
+    drop: () => { const s = main(); s.readyState = 0; s.onerror(); h.view(); },
+    begin: () => { h.fleet('working'); say('turn_started'); h.view(); },
+    part: (w) => { say('item_started', text); say('text_delta', {native: {delta: w}}); say('item_completed', text); h.view(); },
+    end: (words) => { p.keep('assistant', words); h.fleet('idle'); say('turn_completed'); p.pass(500); },
+    // Stopped by the person: what it had said is stored, as an answer is.
+    stop: (words) => { if (words) p.keep('assistant', words); h.fleet('idle'); say('turn_interrupted'); p.pass(500); },
+    // Time passes; the page's own ask for the rows is answered with all of them.
+    pass: (ms) => { for (let k = 0; k < ms; k += 20) { t.mock.timers.tick(20); for (const s of h.streams) if (!s.onopen && s.readyState === 0) { s.readyState = 1; for (const r of rows) feed(s, r); } h.view(); } },
+    send: async (w) => { await h.view().send(w); p.keep('user', w); h.view(); },
+    card: (id, command) => { rows.push(cardRow(rows.length + 1, id, command)); },
+    // An Allow given here, and taken by the bot's computer.
+    allow: async (id, command) => { say('approval_requested', {approval_id: id, native: {tool_name: 'Bash', input: {command}}}); await h.view().answer('allow'); h.view(); say('control_completed', {native: {operation: 'answer_approval'}}); h.view(); h.view(); },
+    shown: () => h.view().bubbles.map(said1),
+  };
+  return p;
+};
+const again = (p) => { p.drop(); p.pass(500); p.open(); p.replay(); p.pass(20_000); return p.shown(); };
+
+test('a message sent while the bot answers: the answer around it stays as it was heard, also after the next reconnect', async (t) => {
+  const p = await page(t); p.open();
+  await p.send('Tidy my folder'); p.begin(); p.part('Let me look.');
+  await p.send('And be careful'); p.part('Three files, all tidy.'); p.end('Let me look.\n\nThree files, all tidy.');
+  p.begin(); p.part('I was.'); p.end('I was.');
+  const live = ['> Tidy my folder', 'Let me look.', '> And be careful', 'Three files, all tidy.', 'I was.'];
+  assert.deepEqual(p.shown(), live);
+  assert.deepEqual(again(p), live);
+});
+
+test('two messages sent while the bot answers, and a drop before it is done: each answer once, in order', async (t) => {
+  const p = await page(t); p.open();
+  await p.send('one'); p.begin(); p.part('First.');
+  await p.send('two'); await p.send('three'); p.drop();
+  p.keep('assistant', 'First.\n\nThe rest of it.'); p.keep('assistant', 'Second.'); p.pass(2000); p.open(); p.replay();
+  p.part('Third.'); p.end('Third.'); p.pass(20_000);
+  const live = ['> one', 'First.', 'The rest of it.', '> two', '> three', 'Second.', 'Third.'];
+  assert.deepEqual(p.shown(), live);
+  assert.deepEqual(again(p), live);
+});
+
+test('words that wait for the stream go as it opens, before its rows: the cut answer gets only its rest, above them', async (t) => {
+  const p = await page(t); p.open();
+  await p.send('Tidy my folder'); p.begin(); p.part('Let me look.'); p.drop();
+  p.keep('assistant', 'Let me look.\n\nAll tidy.'); p.h.fleet('idle'); p.pass(3000); p.open();
+  await p.h.view().send('Thanks'); p.replay(); p.keep('user', 'Thanks'); p.pass(3000);
+  const live = ['> Tidy my folder', 'Let me look.', 'All tidy.', '> Thanks'];
+  assert.deepEqual(p.shown(), live);
+  assert.deepEqual(again(p), live);
+});
+
+test('a message sent just as a cut turn ends: the same', async (t) => {
+  const p = await page(t); p.open();
+  await p.send('Tidy my folder'); p.begin(); p.part('Let me look.'); p.drop(); p.pass(500); p.open(); p.replay();
+  p.part('All tidy.'); p.keep('assistant', 'Let me look.\n\nAll tidy.'); p.h.fleet('idle'); p.say('turn_completed');
+  await p.send('Thanks'); p.pass(3000);
+  assert.deepEqual(p.shown(), ['> Tidy my folder', 'Let me look.', 'All tidy.', '> Thanks']);
+});
+
+for (const cut of [false, true]) test(`asked from another device${cut ? ', and a drop in the answer' : ''}: the question stands above its answer, once its row has come`, async (t) => {
+  const p = await page(t); p.keep('user', 'Q1'); p.keep('assistant', 'A1'); p.open(); p.replay(); p.pass(1000);
+  p.keep('user', 'From the phone'); p.begin(); p.part('Let me look.');
+  if (cut) p.drop(), p.keep('assistant', 'Let me look.\n\nAll tidy.'), p.h.fleet('idle'), p.pass(3000), p.open(), p.replay(), p.pass(3000);
+  else p.part('All tidy.'), p.end('Let me look.\n\nAll tidy.');
+  assert.deepEqual(again(p), ['> Q1', 'A1', '> From the phone', 'Let me look.', 'All tidy.']);
+});
+
+test('a message sent as the page opens, before its history has come, stands under it', async (t) => {
+  const p = await page(t);
+  for (const [q, a] of [['Q1', 'A1'], ['Q2', 'A2']]) p.keep('user', q), p.keep('assistant', a);
+  p.h.fleet('idle'); p.open(); await p.h.view().send('Q3'); p.h.view(); p.replay(); p.keep('user', 'Q3'); p.pass(500);
+  p.begin(); p.part('A3'); p.end('A3');
+  const live = ['> Q1', 'A1', '> Q2', 'A2', '> Q3', 'A3'];
+  assert.deepEqual(p.shown(), live);
+  assert.deepEqual(again(p), live);
+});
+
+test('the same sentence in two turns stands twice: a row is one turn\'s by its number, never by its words alone', async (t) => {
+  const p = await page(t); p.open();
+  // The first answer is lost in a drop; the second says the same, and is on the page before the first one's row comes.
+  await p.send('one'); p.begin(); p.drop(); p.keep('assistant', 'Done.'); p.h.fleet('idle'); p.pass(500); p.open();
+  await p.h.view().send('two'); p.h.view(); p.begin(); p.part('Done.');
+  p.replay(); p.keep('user', 'two'); p.end('Done.');
+  const live = ['> one', 'Done.', '> two', 'Done.'];
+  assert.deepEqual(p.shown(), live);
+  assert.deepEqual(again(p), live);
+});
+
+test('an answer\'s row that comes before its own words are heard: they may stand twice, never less', async (t) => {
+  // The page opens in the middle of an answer, so it asks for the rows when that ends; they come late, in the next turn.
+  // Nothing says whether the row is this turn's or an older one with the same words, so none is taken away.
+  const p = await page(t); p.keep('user', 'one'); p.h.fleet('working'); p.open(); p.replay(); p.part('the end of it.');
+  p.keep('assistant', 'First, and the end of it.'); p.h.fleet('idle'); p.say('turn_completed');
+  await p.send('two'); p.begin(); p.part('Second.'); p.keep('assistant', 'Second.\n\nAll of it.'); p.pass(100);
+  p.part('All of it.'); p.h.fleet('idle'); p.say('turn_completed'); p.pass(6000);
+  assert.deepEqual(p.shown(), ['> one', 'First, and the end of it.', '> two', 'Second.\n\nAll of it.', 'Second.', 'All of it.']);
+});
+
+test('answered cards, a page opened anew: each stands where it was asked, in the order they came', async (t) => {
+  const p = await page(t);
+  p.keep('user', 'Paint it'); p.card('c1', 'ls'); p.card('c2', 'pwd'); p.keep('assistant', 'Blue it is.');
+  p.keep('user', 'And that'); p.card('c3', 'id'); p.keep('assistant', 'Done.');
+  p.h.fleet('idle'); p.open(); p.replay(); p.pass(500);
+  assert.deepEqual(p.shown(), ['> Paint it', '[ls]', '[pwd]', 'Blue it is.', '> And that', '[id]', 'Done.']);
+});
+
+test('an Allow before any words, then a drop in that turn: the card stays above the answer', async (t) => {
+  const p = await page(t); p.open(); await p.send('Tidy'); p.begin();
+  await p.allow('c1', 'ls'); p.drop(); p.card('c1', 'ls'); p.keep('assistant', 'Tidied.'); p.h.fleet('idle'); p.pass(500); p.open(); p.replay(); p.pass(3000);
+  const live = ['> Tidy', '[ls]', 'Tidied.'];
+  assert.deepEqual(p.shown(), live);
+  assert.deepEqual(again(p), live);
+});
+
+test('the first answer lost in a drop, the second heard whole with the same words, and the rows after both: each under its own question', async (t) => {
+  const p = await page(t); p.open(); await p.send('one'); p.begin(); p.drop(); p.keep('assistant', 'Done.'); p.h.fleet('idle'); p.pass(500); p.open();
+  await p.send('two'); p.begin(); p.part('Done.'); p.end('Done.'); p.replay(); p.pass(3000);
+  const live = ['> one', 'Done.', '> two', 'Done.'];
+  assert.deepEqual(p.shown(), live);
+  assert.deepEqual(again(p), live);
+});
+
+test('a choice made elsewhere while the stream was away, and a message sent as it opens: the card stands above the message', async (t) => {
+  const p = await page(t); p.open(); await p.send('Tidy'); p.begin(); p.part('Which one?'); p.drop();
+  p.rows.push({seq: 2, role: 'question', source_markdown: 'q', inserted_at: AT, metadata: {request_id: 'c1', tool_name: 'AskUserQuestion', input: {questions: [{question: 'Which?', options: ['ls', 'pwd']}]}, answers: {'Which?': 'ls'}, approval_status: 'allowed'}});
+  p.keep('assistant', 'Which one?\n\nTidied.'); p.h.fleet('idle'); p.pass(500); p.open(); await p.h.view().send('Thanks'); p.replay(); p.keep('user', 'Thanks'); p.pass(3000);
+  const live = ['> Tidy', 'Which one?', '[ls]', 'Tidied.', '> Thanks'];
+  assert.deepEqual(p.shown(), live);
+  assert.deepEqual(again(p), live);
+});
+
+test('a card of a cut turn, its row come when the next turn has words already: it stands under what was said before it was asked', async (t) => {
+  const p = await page(t); p.open(); await p.send('one'); p.begin(); p.part('Let me look.'); p.drop();
+  p.card('c1', 'ls'); p.keep('assistant', 'Let me look.\n\nTidied.'); p.h.fleet('idle'); p.pass(500); p.open();
+  await p.h.view().send('two'); p.h.view(); p.begin(); p.part('Second.'); p.replay(); p.keep('user', 'two'); p.end('Second.');
+  const live = ['> one', 'Let me look.', '[ls]', 'Tidied.', '> two', 'Second.'];
+  assert.deepEqual(p.shown(), live);
+  assert.deepEqual(again(p), live);
+});
+
+test('words that were never stored, then a card of the next turn: it stands under what was said before it was asked', async (t) => {
+  const p = await page(t); p.open(); await p.send('one'); p.begin(); p.part('Half of'); p.stop();
+  await p.send('two'); p.begin(); p.part('Let me look.'); p.drop();
+  p.card('c1', 'ls'); p.keep('assistant', 'Let me look.\n\nTidied.'); p.h.fleet('idle'); p.pass(500); p.open(); p.replay(); p.pass(3000);
+  assert.deepEqual(p.shown(), ['> one', 'Half of', '> two', 'Let me look.', '[ls]', 'Tidied.']);
+});
+
+test('a card answered elsewhere while the stream was away stands between what was heard and the rest', async (t) => {
+  const p = await page(t); p.open(); await p.send('Tidy'); p.begin(); p.part('Let me look.'); p.drop();
+  p.card('c1', 'ls'); p.keep('assistant', 'Let me look.\n\nTidied.'); p.h.fleet('idle'); p.pass(500); p.open(); p.replay(); p.pass(3000);
+  assert.deepEqual(p.shown(), ['> Tidy', 'Let me look.', '[ls]', 'Tidied.']);
+});
+
+for (const [what, tool, input, give, row] of [
+  ['an Allow', 'Bash', {command: 'ls'}, (v) => v.answer('allow'), {role: 'approval'}],
+  ['a choice', 'AskUserQuestion', {questions: [{question: 'Which?', options: ['ls', 'pwd']}]}, (v) => v.choose({'Which?': 'ls'}), {role: 'question'}],
+]) test(`${what} asked before any words, its row heard while it waited, given here, and the rest lost in a drop: the card stays above the answer`, async (t) => {
+  const p = await page(t); p.open(); await p.send('Tidy'); p.begin();
+  p.say('approval_requested', {approval_id: 'c1', native: {tool_name: tool, input}});
+  p.rows.push({seq: 2, ...row, source_markdown: tool, inserted_at: AT, metadata: {request_id: 'c1', tool_name: tool, input, approval_status: 'pending'}});
+  p.drop(); p.pass(500); p.open(); p.replay();
+  await give(p.h.view()); p.h.view(); p.say('control_completed', {native: {operation: 'answer_approval'}}); p.h.view(); p.h.view();
+  assert.deepEqual(p.shown(), ['> Tidy', '[ls]']);
+  p.drop(); p.keep('assistant', 'Tidied.'); p.h.fleet('idle'); p.pass(500); p.open(); p.replay(); p.pass(3000);
+  assert.deepEqual(p.shown(), ['> Tidy', '[ls]', 'Tidied.']);
+});
+
+for (const [what, tool, input, give, role] of [
+  ['an Allow', 'Bash', {command: 'ls'}, (v) => v.answer('allow'), 'approval'],
+  ['a choice', 'AskUserQuestion', {questions: [{question: 'Which?', options: ['ls', 'pwd']}]}, (v) => v.choose({'Which?': 'ls'}), 'question'],
+]) test(`asked from another device, and ${what} given here before any words: the question stands above both`, async (t) => {
+  const p = await page(t); p.open(); p.keep('user', 'From the phone'); p.begin();
+  p.say('approval_requested', {approval_id: 'c1', native: {tool_name: tool, input}}); await give(p.h.view()); p.h.view();
+  p.rows.push({seq: 2, role, source_markdown: tool, inserted_at: AT, metadata: {request_id: 'c1', tool_name: tool, input, approval_status: 'allowed', answers: {'Which?': 'ls'}}});
+  p.say('control_completed', {native: {operation: 'answer_approval'}}); p.h.view(); p.h.view(); p.part('Here.'); p.end('Here.');
+  assert.deepEqual(again(p), ['> From the phone', '[ls]', 'Here.']);
+});
+
+test('the end of a cut turn is said twice before its row comes: only what was not heard is added', async (t) => {
+  const p = await page(t); p.open(); await p.send('Tidy'); p.begin(); p.part('Let me look.'); p.drop(); p.pass(500); p.open(); p.h.view();
+  p.keep('assistant', 'Let me look.\n\nAll tidy.'); p.h.fleet('idle'); p.say('turn_completed'); p.say('turn_completed'); p.h.view(); p.replay(); p.pass(3000);
+  assert.deepEqual(p.shown(), ['> Tidy', 'Let me look.', 'All tidy.']);
+});
+
+for (const [what, tool, input, give, role] of [
+  ['an Allow', 'Bash', {command: 'ls'}, (v) => v.answer('allow'), 'approval'],
+  ['a choice', 'AskUserQuestion', {questions: [{question: 'Which?', options: ['ls', 'pwd']}]}, (v) => v.choose({'Which?': 'ls'}), 'question'],
+]) for (const before of [[], ['> one', 'Done.']]) test(`${what} whose waiting row is ${before.length ? 'first read after a drop, with an earlier turn on the page' : 'read as the page opens'}, then given here, and the rest lost in a drop: the card stands above the answer`, async (t) => {
+  const p = await page(t); p.open();
+  if (before.length) await p.send('one'), p.begin(), p.part('Done.'), p.end('Done.');
+  p.drop(); p.keep('user', 'Tidy'); p.h.fleet('blocked');
+  p.rows.push({seq: p.rows.length + 1, role, source_markdown: tool, inserted_at: AT, metadata: {request_id: 'c1', tool_name: tool, input, approval_status: 'pending'}});
+  p.pass(500); p.open(); p.replay(); p.pass(500);
+  await give(p.h.view()); p.h.view(); p.say('control_completed', {native: {operation: 'answer_approval'}}); p.h.fleet('working'); p.h.view(); p.h.view();
+  assert.deepEqual(p.shown(), [...before, '> Tidy', '[ls]']);
+  p.drop(); p.keep('assistant', 'Tidied.'); p.h.fleet('idle'); p.pass(500); p.open(); p.replay(); p.pass(3000);
+  assert.deepEqual(p.shown(), [...before, '> Tidy', '[ls]', 'Tidied.']);
+});
+
+for (const [what, tool, input, give, role] of [
+  ['an Allow', 'Bash', {command: 'ls'}, (v) => v.answer('allow'), 'approval'],
+  ['a Deny', 'Bash', {command: 'ls'}, (v) => v.answer('deny'), 'approval'],
+  ['a choice', 'AskUserQuestion', {questions: [{question: 'Which?', options: ['ls', 'pwd']}]}, (v) => v.choose({'Which?': 'ls'}), 'question'],
+]) for (const [then, before] of [['an earlier question and its answer', ['> Hi', 'Hello.']], ['an earlier message that got no answer', ['> Hi']]]) test(`a page opened with ${then}: ${what} asked live, a drop while it waits, and one before the reply: the card stands above the answer`, async (t) => {
+  const p = await page(t); for (const w of before) p.keep(w.startsWith('> ') ? 'user' : 'assistant', w.replace('> ', ''));
+  p.open(); p.replay(); p.pass(500); await p.send('Tidy'); p.begin();
+  p.say('approval_requested', {approval_id: 'c1', native: {tool_name: tool, input}}); p.h.fleet('blocked');
+  p.rows.push({seq: p.rows.length + 1, role, source_markdown: tool, inserted_at: AT, metadata: {request_id: 'c1', tool_name: tool, input, approval_status: 'pending'}});
+  p.drop(); p.pass(500); p.open(); p.replay(); p.pass(500);
+  await give(p.h.view()); p.h.view(); p.say('control_completed', {native: {operation: 'answer_approval'}}); p.h.fleet('working'); p.h.view(); p.h.view();
+  p.drop(); p.keep('assistant', 'Looking.\n\nTidied.'); p.h.fleet('idle'); p.pass(500); p.open(); p.replay(); p.pass(3000);
+  const live = [...before, '> Tidy', '[ls]', 'Looking.\n\nTidied.'];
+  assert.deepEqual(p.shown(), live);
+  assert.deepEqual(again(p), live);
+});
+
+test('two cards of one turn, the first answered elsewhere and the second here: they stand in the order they were asked', async (t) => {
+  const p = await page(t); p.open(); await p.send('Tidy'); p.begin();
+  p.say('approval_requested', {approval_id: 'c1', native: {tool_name: 'Bash', input: {command: 'ls'}}}); p.h.view(); p.say('control_completed', {native: {operation: 'answer_approval'}}); p.h.view(); p.card('c1', 'ls');
+  await p.allow('c2', 'pwd'); p.card('c2', 'pwd'); p.part('Tidied.'); p.end('Tidied.');
+  assert.deepEqual(again(p), ['> Tidy', '[ls]', '[pwd]', 'Tidied.']);
+});
+
+for (const half of [[], ['Half of']]) test(`a turn stopped ${half.length ? 'in the middle of its words' : 'before any words'}, then a question from another device: that one stands under it, above its own answer`, async (t) => {
+  const p = await page(t); p.open(); await p.send('one'); p.begin(); half.forEach(p.part); p.stop(half[0]);
+  p.keep('user', 'From the phone'); p.begin(); p.part('Here.'); p.end('Here.');
+  assert.deepEqual(again(p), ['> one', ...half, '> From the phone', 'Here.']);
+});
+
+test('a turn stopped in the middle, and the next one\'s answer lost in a drop: that answer stands under its own question', async (t) => {
+  const p = await page(t); p.open(); await p.send('one'); p.begin(); p.part('Half of'); p.stop('Half of');
+  await p.send('two'); p.begin(); p.drop(); p.keep('assistant', 'Whole.'); p.h.fleet('idle'); p.pass(500); p.open(); p.replay(); p.pass(3000);
+  assert.deepEqual(p.shown(), ['> one', 'Half of', '> two', 'Whole.']);
+});
+
+test('a lost answer that begins as the next one, heard whole before its row comes: each keeps its own words', async (t) => {
+  const p = await page(t); p.open(); await p.send('one'); p.begin(); await p.send('two'); p.drop();
+  p.keep('assistant', 'Done.\n\nAnd more.'); p.h.fleet('idle'); p.pass(500); p.open();
+  p.begin(); p.part('Done.'); p.end('Done.'); p.replay(); p.pass(3000);
+  assert.deepEqual(p.shown(), ['> one', '> two', 'Done.\n\nAnd more.', 'Done.']);
+});
+
+test('a turn stored as two rows, as an older host\'s can be: each row claims its own words', async (t) => {
+  const p = await page(t); p.open(); await p.send('one'); p.begin(); p.part('First.'); p.keep('assistant', 'First.');
+  await p.send('two'); p.part('Second.'); p.end('Second.');
+  assert.deepEqual(again(p), ['> one', 'First.', '> two', 'Second.']);
+});
+
+// ── The rule itself, where a turn's number is not known ──
+const user = (key, words, more = {}) => ({key, role: 'user', text: words, at: AT, ...more});
+const said = (key, words, more = {}) => ({key, role: 'assistant', text: words, at: AT, ...more});
+const row = (seq, role, words) => ({seq, role, text: words, at: AT});
+const texts = (all) => all.map((b) => b.text);
+
+test('an answer whose turn has no number is shown: heard live, and as a row nothing on the page is', () => {
+  const live = [user('seq-1', 'one', {seq: 1}), said('a', 'Heard.')];
+  assert.deepEqual(texts(withRow(live, row(2, 'assistant', 'Another.'))), ['one', 'Heard.', 'Another.']);
+  assert.deepEqual(texts(withRow([], row(2, 'assistant', 'Alone.'))), ['Alone.']);
+  assert.deepEqual(texts(withHeard(live, said('b', 'Heard.'), 7)), ['one', 'Heard.', 'Heard.'], 'heard twice is said twice');
+});
+
+test('a row that comes in the middle of a turn is not taken for that turn\'s, whatever it says', () => {
+  const live = [user('q', 'one', {seq: 1, turn: 1}), said('a', 'Done.', {turn: 1})];
+  assert.deepEqual(texts(withRow(live, row(2, 'assistant', 'Done.'), 1)), ['one', 'Done.', 'Done.']);
+});
+
+test('an answer heard whole is not the beginning of a longer row: that one is an older turn\'s, and stands above it', () => {
+  const live = [user('p', 'one', {seq: 1, turn: 1}), user('q', 'two', {seq: 2, turn: 2}), said('a', 'Done.', {turn: 2, whole: true})];
+  const after = withRow(live, row(3, 'assistant', 'Done.\n\nAnd more.'));
+  assert.deepEqual(after.map((b) => [b.text, b.seq]), [['one', 1], ['two', 2], ['Done.\n\nAnd more.', 3], ['Done.', undefined]]);
+});
+
+test('a turn that ended and said nothing leaves its question with no answer to come: the next row is the next turn\'s', () => {
+  const live = closed([user('p', 'one', {seq: 1, turn: 1}), user('q', 'two', {seq: 2, turn: 2})], 1);
+  assert.equal(withRow(live, row(3, 'assistant', 'Done.')).at(-1).turn, 2);
+});
+
+test('a message sent here and never answered, then another device\'s question: that one stands above the answer heard to it', () => {
+  // `mine` got no turn of its own. The page took the next turn to answer it, which only the rows can tell.
+  let all = [user('q', 'mine', {seq: 1, turn: 1}), said('a', 'Here.', {turn: 1, whole: true})];
+  for (const r of [row(2, 'user', 'theirs'), row(3, 'assistant', 'Here.')]) all = withRow(all, r);
+  assert.deepEqual(all.map((b) => [b.text, b.seq]), [['mine', 1], ['theirs', 2], ['Here.', 3]]);
+});
+
+test('a question answered in the stored rows waits for no other answer: the next one is the question\'s it was asked by', () => {
+  let all = [row(1, 'user', 'Hi'), row(2, 'assistant', 'Hello.')].reduce((l, r) => withRow(l, r), []);
+  all = [...all, user('q', 'Tidy', {seq: 3, turn: 1}), {key: 'decided-c', role: 'assistant', text: '', answered: {question: 'run', letter: '', label: '', decision: 'allow'}, at: AT, turn: 1}];
+  assert.deepEqual(withRow(all, row(5, 'assistant', 'Tidied.')).map((b) => b.key), ['seq-1', 'seq-2', 'q', 'decided-c', 'seq-5']);
+});
+
+test('a card on the page gets its row\'s number, and is not added again', () => {
+  const card = {key: 'decided-c', role: 'assistant', text: '', answered: {question: 'run', letter: '', label: '', decision: 'allow'}, at: AT};
+  const live = [user('q', 'one', {seq: 1, turn: 1}), {...card, turn: 1}];
+  assert.deepEqual(withCards(live, [card], 2).map((b) => [b.key, b.seq]), [['q', 1], ['decided-c', 2]]);
+});
+
+test('an answer whose question another turn seems to have answered stands above the newer one all the same', () => {
+  const live = [user('p', 'one', {seq: 1, turn: 0}), user('q', 'two', {seq: 2, turn: 2}), said('b', 'Second.', {turn: 2, whole: true})];
+  assert.deepEqual(texts(withRow(live, row(3, 'assistant', 'First.'))), ['one', 'two', 'First.', 'Second.']);
+});
+
+test('another device\'s answer, heard under a message just sent here: its row finds it, though that message has no row yet', () => {
+  let all = [user('mine', 'mine'), said('a', 'Here.', {turn: 1, whole: true})];
+  for (const r of [row(1, 'user', 'theirs'), row(2, 'assistant', 'Here.'), row(3, 'user', 'mine')]) all = withRow(all, r);
+  assert.deepEqual(all.map((b) => [b.text, b.seq]), [['theirs', 1], ['mine', 3], ['Here.', 2]]);
+});
+
+test('a row never goes under a newer row', () => {
+  const live = [user('p', 'one', {seq: 1}), said('a', 'Heard.'), said('seq-5', 'five', {seq: 5})];
+  assert.deepEqual(texts(withRow(live, row(3, 'user', 'three'))), ['one', 'Heard.', 'three', 'five']);
+});
+
+test('a day\'s messages with no row yet: 3,000 rows find them in a few seconds', () => {
+  let all = Array.from({length: 3000}, (_, i) => (i % 2 ? said(`a${i}`, `Answer ${i}, some words of it.`, {turn: (i + 1) / 2, whole: true}) : user(`q${i}`, `Question ${i}`, {turn: i / 2 + 1})));
+  const start = performance.now();
+  for (let i = 0; i < 3000; i++) all = withRow(all, i % 2 ? row(i + 1, 'assistant', `Answer ${i}, some words of it.`) : row(i + 1, 'user', `Question ${i}`));
+  const took = performance.now() - start;
+  assert.ok(all.length === 3000 && all.every((b, i) => b.seq === i + 1));
+  assert.ok(took < 10_000, `${Math.round(took)} ms (1 s on a quiet machine; 21 s when each turn was looked for from the top)`);
+});
+
+// ── Many stories ──
+const RUNS = Number(process.env.STORIES ?? 300), ONE = process.env.SEED === undefined ? null : Number(process.env.SEED);
+const dice = (seed) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const tally = {stories: 0, 'cards answered': 0, 'with no turn of its own': 0, 'told before their own words (these may stand twice)': 0, 'left standing twice until a reload': 0, 'sent in mid-answer': 0, 'sent as the stream opened': 0, 'sent from another device': 0, 'failed in a drop': 0, 'missing until a reconnect (an answer whose failure alone was heard: the next change)': 0};
+
+async function story(t, seed) {
+  const roll = dice(seed * 7919), any = (n) => Math.floor(roll() * n), one = (l) => l[any(l.length)];
+  const slow = one([20, 60, 400]), log = [], skips = !any(3); // a message sent in mid-answer gets no turn of its own, or waits for one
+  let now = 0, n = 0, net = true, turn = null, state = 'idle';
+  const say = (x) => log.push(`${String(now).padStart(6)}  ${x}`);
+  const rows = [], conns = [], steps = [], fleet = [], queue = [], turns = [], waiting = [], skipped = [], early = new Set();
+  const of = new Map(); // which turn an answer's row is of
+  const store = (role, words, x) => { rows.push({seq: rows.length + 1, role, source_markdown: words, inserted_at: AT, metadata: {}}); if (x) of.set(rows.length, x); };
+  const emit = (kind, more = {}) => { say(`          Barkpark: ${kind} ${(more.native?.delta ?? '').trim()}`); for (const c of conns) if (c.open) c.queue.push({at: (c.last = Math.max(c.last, now + any(slow))), kind, more, x: turns.at(-1)}); };
+  const bot = (s) => { if (s !== state) fleet.push({at: now + any(slow), s: (state = s)}); };
+  const later = (ms, f) => steps.push({at: now + ms, f});
+  // One turn: one to four messages, each said in two pieces; then its end, or its failure.
+  const begin = (asked) => {
+    const x = (turn = {asked});
+    turns.push(x);
+    const fails = any(5) === 0;
+    let left = 1 + any(4), told = ''; // told: what Barkpark has of it and has not stored
+    const delta = (d) => { told += d; bot('working'); emit('text_delta', {native: {delta: d}}); };
+    const over = () => {
+      if (told.trim()) store('assistant', told, x);
+      x.failed = fails;
+      if (fails && !conns.some((c) => c.open && c.s.onopen)) tally['failed in a drop']++;
+      turn = null; bot(fails ? 'unknown' : 'idle'); emit(fails ? one(['error', 'turn_failed']) : 'turn_completed', fails ? {native: {kind: 'error', error: {message: 'it broke'}}} : {});
+    };
+    const next = () => {
+      if (left && any(6) === 0) return leave();
+      if (!left--) return over();
+      const m = any(3) ? `m${++n} is said.` : 'Done.', cut = 1 + any(m.length - 1);
+      emit('item_started', text); delta((told ? '\n\n' : '') + m.slice(0, cut));
+      if (fails && !left) return later(any(400), over); // in the middle of a message: what there is is stored
+      later(20 + any(900), () => { delta(m.slice(cut)); emit('item_completed', text); later(any(1200), next); });
+    };
+    // It asks leave, and gets it: here, or on another device.
+    const leave = () => {
+      const id = `c${++n}`, here = any(2), at = rows.length;
+      rows.push(cardRow(at + 1, id, id, 'pending')); bot('blocked'); emit('approval_requested', {approval_id: id, native: {tool_name: 'Bash', input: {command: id}}});
+      later(400 + any(3000), async () => {
+        if (here && h.view().ask?.id === id) void h.view().answer('allow'), h.view();
+        rows[at] = cardRow(at + 1, id, id); tally['cards answered']++; bot('working'); emit('control_completed', {native: {operation: 'answer_approval'}}); later(20 + any(400), next);
+      });
+    };
+    x.split = () => { // stored as two rows, with a failure said between them
+      tally['with no turn of its own']++; if (told.trim()) store('assistant', told, x); told = ''; bot('unknown'); emit('error', {native: {kind: 'error', error: {message: 'it broke'}}});
+    };
+    bot('working'); emit('turn_started'); later(50 + any(900), next);
+  };
+  const ask = (words, own) => {
+    store('user', words);
+    if (skips && turn && turn.asked.words !== words) { skipped.push({words, own}); const x = turn; return later(any(300), () => { if (turn === x) x.split(); }); }
+    queue.push({words, own});
+  };
+  const h = await harness(t, {auto: false, answer: async () => ({}), send: async (_, words) => (say(`the page sends ${words}`), ask(words, true), {accepted: true})});
+  const pass = async (ms) => {
+    for (const end = now + ms; now < end;) {
+      now += 20; t.mock.timers.tick(20);
+      for (let i = 0; i < steps.length;) if (steps[i].at <= now) { const [x] = steps.splice(i, 1); x.f(); i = 0; } else i++;
+      if (!turn && queue.length && !steps.length) { const x = queue.shift(); later(any(300), () => begin(x)); }
+      for (const s of h.streams) if (!conns.some((c) => c.s === s)) conns.push({s, at: now + any(slow * 2), open: false, queue: [], heard: 0, last: 0});
+      for (const c of conns) {
+        if (c.s.readyState === 2) { c.open = false; c.queue = []; continue; }
+        if (!c.open && c.at <= now) {
+          if (!net) { c.s.readyState = any(3) ? 0 : 2; c.at = now + 1000; c.s.onerror?.(); continue; }
+          c.open = true; c.s.readyState = 1; say(`          a stream opens, from row ${c.heard}`); c.s.onopen?.();
+          c.last = now + any(slow); c.queue = rows.filter((r) => r.seq > c.heard).map((r) => ({at: (c.last += any(slow / 4)), r}));
+          if (c.s.onopen && waiting.length) { tally['sent as the stream opened']++; void h.view().send(waiting.shift()); }
+        }
+        while (c.open && c.queue[0]?.at <= now) {
+          const x = c.queue.shift();
+          // The extra stream brings an answer while words of its turn are still on their way to the page.
+          if (x.r?.role === 'assistant' && !c.s.onopen) for (const d of conns) if (d.s.onopen && d.open && d.queue.some((y) => y.kind && y.x === of.get(x.r.seq)) && !early.has(x.r.seq)) early.add(x.r.seq), tally['told before their own words (these may stand twice)']++;
+          if (x.r) { c.heard = Math.max(c.heard, x.r.seq); say(`          heard: row ${x.r.seq} ${x.r.source_markdown.replaceAll('\n\n', ' / ')}`); c.s.dispatchEvent(new MessageEvent('message', {data: JSON.stringify(x.r)})); }
+          else { say(`          heard: ${x.kind}`); c.s.dispatchEvent(new MessageEvent('runtime', {data: JSON.stringify({kind: x.kind, ...x.more})})); }
+        }
+      }
+      while (net && fleet[0]?.at <= now) h.fleet(fleet.shift().s);
+      h.view(); await null; await null;
+    }
+  };
+  const drop = () => { say('drop'); for (const c of conns) if (c.open && c.s.readyState !== 2) { c.open = false; c.queue = []; c.s.readyState = any(3) ? 0 : 2; c.at = now + 300 + any(1500); c.s.onerror?.(); } };
+  const act = async () => {
+    const v = h.view(), busy = turn || queue.length || steps.length;
+    const what = one(['send', 'send', 'other', 'drop', 'drop', 'net', 'wait']);
+    if (what === 'drop') return drop();
+    if (what === 'net') { net = !net; say(`net ${net}`); if (!net) drop(); return; }
+    if (what === 'wait' || queue.length > 1 || (skips && !turn && busy)) return pass(any(6000));
+    const words = `q${++n}`;
+    if (what === 'other') { tally['sent from another device']++; say(`another device sends ${words}`); return ask(words, false); }
+    if (!v.ready) return void (waiting.length || waiting.push(words));
+    if (busy) tally['sent in mid-answer']++;
+    void v.send(words); await null; h.view();
+  };
+  // What stands on the page against what is stored. `rest`: before a last reconnect, a question asked elsewhere may not have
+  // come, and an answer may be missing whose turn's failure was all the page heard of its end.
+  const check = (when, rest) => {
+    const got = h.view().bubbles.flatMap((b, i) => (b.role === 'user' ? [{q: b.text, i}] : b.answered ? [{card: b.answered.detail, i}] : paragraphs(b.text).map((m) => ({m, i}))));
+    const parts = got.filter((x) => x.m), want = rows.filter((r) => r.role === 'assistant').flatMap((r) => paragraphs(r.source_markdown).map((m) => ({m, x: of.get(r.seq)})));
+    const list = (l) => l.map((x) => x.m).join(' | ');
+    for (const {source_markdown: q} of rows.filter((r) => r.role === 'user')) {
+      const times = got.filter((x) => x.q === q).length, own = [...turns.map((x) => x.asked), ...skipped].some((x) => x.words === q && x.own);
+      assert.ok(times === 1 || (rest && !own && !times), `${when}: ${q} stands ${times} times`);
+    }
+    if (early.size) { // the row of an answer came before its own words: twice is better than lost
+      const count = (l, m) => l.filter((x) => x.m === m).length;
+      for (const {m} of want) assert.ok(count(parts, m) >= (rest && turns.some((x) => x.failed) ? 0 : count(want, m)) && count(parts, m) <= 2 * count(want, m), `${when}: ${m} stands ${count(parts, m)} times for ${count(want, m)}`);
+      assert.ok(parts.every((x) => count(want, x.m)), `${when}: nothing that was never said`);
+      if (!rest && want.some((x) => count(parts, x.m) > count(want, x.m))) tally['left standing twice until a reload']++;
+      return;
+    }
+    if (rest && turns.some((x) => x.failed) && list(parts) !== list(want)) {
+      for (const {m} of want) assert.ok(parts.filter((x) => x.m === m).length <= want.filter((x) => x.m === m).length, `${when}: ${m} is doubled: ${list(parts)} for ${list(want)}`);
+      tally['missing until a reconnect (an answer whose failure alone was heard: the next change)']++;
+      return;
+    }
+    assert.equal(list(parts), list(want), `${when}: every part of every answer once, in order`);
+    const asked = got.filter((x) => x.q).map((x) => x.q);
+    assert.deepEqual(asked, rows.filter((r) => r.role === 'user' && asked.includes(r.source_markdown)).map((r) => r.source_markdown), `${when}: the questions in order`);
+    for (const [k, {x}] of want.entries()) {
+      const q = got.find((g) => g.q === x.asked.words);
+      assert.ok(!q || q.i < parts[k].i, `${when}: ${x.asked.words} stands above its answer`);
+    }
+    const cards = rows.filter((r) => r.role === 'approval').map((r) => r.metadata.input.command), shown = got.filter((x) => x.card).map((x) => x.card);
+    assert.deepEqual(shown, cards.filter((c) => shown.includes(c)), `${when}: the cards in order, once`);
+  };
+  try {
+    if (!any(3)) ask(`q${++n}`, false), begin(queue.shift()), await pass(any(1500));
+    else bot('idle');
+    await pass(any(3) ? 2000 : any(200));
+    for (let k = 4 + any(10); k; k--) { await act(); await pass(any(4) ? any(1200) : any(5000)); }
+    net = true;
+    for (let k = 0; k < 6 || turn || queue.length || steps.length; k++) { await pass(12_000); if (h.view().stopped) h.view().listen?.(); }
+    say('— at rest —'); check('at rest', true);
+    drop(); await pass(20_000);
+    say('— after one more reconnect —'); check('after one more reconnect', false);
+    // A page opened anew (it shows a card that was answered while this one was away, too) is the stored rows, as they are.
+    say('— a reload —'); h.pick('another'); h.pick('session'); await pass(15_000);
+    assert.deepEqual(h.view().bubbles.map((b) => said1(b).trim()), rows.map((r) => (r.role === 'approval' ? `[${r.metadata.input.command}]` : `${r.role === 'user' ? '> ' : ''}${r.source_markdown.trim()}`)), 'a reload: every row where it is stored');
+    tally.stories++;
+  } catch (e) {
+    e.message = `SEED=${seed} (slow ${slow}): ${e.message}\n${ONE === null ? '' : `${log.join('\n')}\n${h.view().bubbles.map((b) => `${b.role === 'user' ? '> ' : ''}${b.text.replaceAll('\n\n', ' / ')} @${b.seq ?? '-'} t${b.turn ?? '-'}`).join('\n')}`}`;
+    throw e;
+  }
+}
+
+// 357 is always told: it alone shows that a turn answers no message of another device's.
+for (const seed of ONE === null ? [...new Set([...Array.from({length: RUNS}, (_, i) => i + 1), 357])] : [ONE]) test(`story ${seed}`, async (t) => {
+  t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: Date.parse(AT)});
+  await story(t, seed);
+});
+
+test('the stories had all of it in them', (t) => {
+  t.diagnostic(JSON.stringify(tally));
+  if (ONE !== null || RUNS < 100) return t.skip('too few stories to say');
+  for (const [what, times] of Object.entries(tally)) if (!/^(missing|left)/.test(what)) assert.ok(times > 0, what);
+});

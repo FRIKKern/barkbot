@@ -5,6 +5,7 @@
 // Draft flag (drafts.ts markWaiting) follows. Those of a message on its way stand here too, under
 // the message's own id, until it is taken (outbox.ts). A store that cannot be opened, read or written keeps
 // nothing and says nothing: the box then works as before.
+import type {Try} from './tries'
 import type {Picture, WaitingFile} from '../components/Attachments'
 import {markWaiting} from './drafts'
 import {hashOf} from './sent-notes'
@@ -13,19 +14,22 @@ export type Waiting = {pictures: Picture[]; files: WaitingFile[]}
 
 const DB = 'barkbot-waiting'
 const STORE = 'waiting'
-let opened: Promise<IDBDatabase | null> | null = null
+// The notes of tries (readTry) have a database of their own: in one, a read waits for a write before it, and what a box had
+// kept would wait for a note. Of what is typed till that is read, nothing is kept.
+const TRIES = 'barkbot-tries'
+const opened: Record<string, Promise<IDBDatabase | null> | undefined> = {}
 
-function db(): Promise<IDBDatabase | null> {
-  return (opened ??= new Promise<IDBDatabase | null>((ok) => {
+function db(name = DB): Promise<IDBDatabase | null> {
+  return (opened[name] ??= new Promise<IDBDatabase | null>((ok) => {
     try {
-      const r = window.indexedDB.open(DB, 1)
+      const r = window.indexedDB.open(name, 1)
       r.onupgradeneeded = () => r.result.createObjectStore(STORE)
       r.onsuccess = () => {
         const d = r.result
         // Another tab (or a check) removing the store is not held up by this page.
         d.onversionchange = () => {
           d.close()
-          opened = null
+          opened[name] = undefined
         }
         ok(d)
       }
@@ -75,13 +79,13 @@ async function get(key: string): Promise<Waiting | null> {
 }
 
 const put = (s: IDBObjectStore, key: string, {pictures, files}: Waiting) => {
-  if (some({pictures, files})) s.put({pictures: pictures.map(({id, name, data, src, ref}) => ({id, name, data, src, ref})), files: files.map(({id, name, size, data}) => ({id, name, size, data}))}, key)
+  if (some({pictures, files})) s.put({pictures: pictures.map(({id, name, data, src, ref, of}) => ({id, name, data, src, ref, of})), files: files.map(({id, name, size, data}) => ({id, name, size, data}))}, key)
   else s.delete(key)
 }
 /** One change of the store, whole or not at all; answers whether it was made. */
-async function change(f: (s: IDBObjectStore) => void | Promise<void>): Promise<boolean> {
+async function change(f: (s: IDBObjectStore) => void | Promise<void>, name = DB): Promise<boolean> {
   try {
-    const d = await db()
+    const d = await db(name)
     if (!d) return false
     const t = d.transaction(STORE, 'readwrite')
     const ended = done(t)
@@ -116,6 +120,35 @@ const outKey = (id: string) => `out:${id}`
 export const readOut = (id: string): Promise<Waiting | null> => get(outKey(id))
 export const forgetOut = (id: string): Promise<boolean> => change((s) => put(s, outKey(id), {pictures: [], files: []}))
 export const keepOut = (id: string, pictures: Picture[], files: WaitingFile[]): Promise<boolean> => change((s) => put(s, outKey(id), {pictures, files}))
+// What a message's tries have come to (outbox.ts), by its id: no words, only its send key and how it went. Here and not in
+// localStorage, of which each tab may read its own copy: a change here is there for every tab as soon as it is made.
+const DAY_MS = 24 * 3600 * 1000
+/** null: none is kept. undefined: the store cannot be read. */
+export async function readTry(id: string): Promise<{sends?: Try[]} | null | undefined> {
+  try {
+    const d = await db(TRIES)
+    if (!d) return undefined
+    return await new Promise((ok) => {
+      const r = d.transaction(STORE, 'readonly').objectStore(STORE).get(id)
+      r.onsuccess = () => ok((r.result as {sends?: Try[]} | undefined) ?? null)
+      r.onerror = () => ok(undefined)
+    })
+  } catch {
+    return undefined
+  }
+}
+export const keepTry = (id: string, what: object): Promise<boolean> => change((s) => void s.put({...what, at: Date.now()}, id), TRIES)
+/** Lets go of those a day old, as a page opens. */
+export const pruneTries = (): Promise<boolean> =>
+  change((s) => {
+    const r = s.openCursor()
+    r.onsuccess = () => {
+      const c = r.result
+      if (!c) return
+      if (!(Date.now() - (c.value as {at?: number}).at! < DAY_MS)) c.delete()
+      c.continue()
+    }
+  }, TRIES)
 /** From the bot's box to its message, in one change: they are in one of the two whatever happens. */
 export async function moveOut(botId: string, id: string, pictures: Picture[], files: WaitingFile[]): Promise<boolean> {
   const gone = new Set([...pictures, ...files].map((x) => x.id))

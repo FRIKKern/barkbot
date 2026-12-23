@@ -29,6 +29,7 @@ export const KEPT = [
   { states: ['pictures-waiting'], check: 'time', kind: 'on purpose', off: 'x off by -1.2; width off by 2.3', why: FONT },
   { states: ['connect-apps'], check: 'span:27', kind: 'on purpose', off: 'box off by 1.6,0,-3.2,0', why: 'the day in the calendar\'s icon, in our font: its digits are narrower, and the number changes every day (decision 0013\'s reason)' },
   { states: ['pictures-waiting'], check: 'box:extra › alert@254,574,300,28', kind: 'on purpose', off: 'extra: the oracle draws no box here', why: 'five pictures wait and a message takes four (Barkpark\'s limit): ours says so in a line, the real app has no such limit to tell' },
+  { states: ['file-waiting'], check: 'p:What does this file say?', kind: 'on purpose', off: 'missing', why: 'words put in the box by the app stand in a div, not a p: a browser reads a blank line round each p, so messages that came back together would be sent with empty lines nobody wrote. A p in the box has no margin, so the look is the same' },
 
   { states: ['account-menu'], check: 'span:Weekly usage', kind: 'our scene', off: 'box off by 0,0,12.3,0', why: USAGE },
   { states: ['account-menu'], check: 'box:control:Weekly usage › span#1', kind: 'our scene', off: 'box off by 12.3,0,-12.3,0', why: USAGE },

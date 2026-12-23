@@ -198,3 +198,25 @@ test('the page\'s own call is lost on its way back: nobody heard what became of 
   assert.equal(await s.send('lost on the way', [], undefined, m), NO_ANSWER);
   assert.equal(new Set(s.seen.map((x) => x.key)).size, 1);
 });
+
+test('leaving asks first while a message is on its way, also from another bot\'s page', async () => {
+  const asks = [];
+  globalThis.window = {addEventListener: (type, f) => type === 'beforeunload' && asks.push(f), removeEventListener() {}};
+  globalThis.__effects = [];
+  try {
+    let answer;
+    const page = (id) => useConversation(id, {events: () => '/events', send: (_id, _words, _refs, key) => new Promise((ok) => (answer = () => ok(yes(key))))}, null);
+    const ada = page('ada');
+    const sent = ada.send('on its way', [], undefined, message());
+    await soon();
+    globalThis.__effects.length = 0;
+    page('bea'); // Ada's page is gone, Bea's is open
+    for (const f of globalThis.__effects) try { f(); } catch { /* the others need a whole page */ }
+    const asked = () => { let on = false; asks.at(-1)({preventDefault: () => (on = true)}); return on; };
+    assert.equal(asked(), true);
+    answer(); await sent;
+    assert.equal(asked(), false);
+  } finally {
+    globalThis.window = undefined; globalThis.__effects = undefined;
+  }
+});
