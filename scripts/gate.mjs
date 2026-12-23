@@ -63,7 +63,8 @@ if (!states.length) { console.error(ONLY ? `Gate A: --only ${ONLY} names no capt
 
 // What 1.11.1 draws otherwise (decision 0014, lib/grok-1.11.1.mjs) must be true of the captures and still needed.
 const everyState = readdirSync(path('fixtures', 'states')).filter((f) => f.endsWith('.json')).map((f) => judged(JSON.parse(readFileSync(path('fixtures', 'states', f), 'utf8'))));
-const wrong = [...listProblems(everyState), ...strayStates(everyState.map((s) => s.id))];
+const wrong = listProblems(everyState), stray = strayStates(everyState.map((s) => s.id));
+if (stray.length) { console.error(`Gate A: scripts/lib/gate-kept.mjs does not hold:\n  ${stray.join('\n  ')}`); process.exit(1); }
 if (wrong.length) { console.error(`Gate A: scripts/lib/grok-1.11.1.mjs does not hold:\n  ${wrong.join('\n  ')}`); process.exit(1); }
 
 const kids = [];

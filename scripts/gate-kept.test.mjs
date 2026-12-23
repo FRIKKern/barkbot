@@ -52,7 +52,7 @@ test('a state nobody captured is told, and the gate asks both questions before i
   assert.match(strayStates(['oracle-y'], [line]).join(), /oracle-x is no captured state/);
   assert.deepEqual(strayStates(readdirSync(path('fixtures', 'states')).map((f) => f.replace('.json', ''))), []);
   const gate = readFileSync(path('scripts', 'gate.mjs'), 'utf8');
-  assert.match(gate, /const wrong = \[\.\.\.listProblems\(everyState\), \.\.\.strayStates\(/);
+  assert.match(gate, /stray = strayStates\(everyState[^\n]*\nif \(stray\.length\) \{[^\n]*gate-kept\.mjs does not hold[^\n]*process\.exit\(1\); \}/);
   assert.match(gate, /const unexplained = keptProblems\(report\.states[^\n]*\n(if \(unexplained\.length\) \{[^\n]*process\.exit\(1\); \})/);
   assert.ok(gate.indexOf('if (unexplained.length)') < gate.indexOf('if (CI) {\n  if (unrecorded'));
 });
@@ -71,6 +71,7 @@ test('a reason holds for its own difference only: 1 pt of place, and nothing of 
   assert.equal(sameOff(both, both.replace('12.3', '13')), true); // room for the place
   assert.equal(sameOff(both, both.replace('0.35', '0.3')), false); // and none for the colour beside it
   assert.equal(sameOff('x off by -2.1; width off by 4.1', 'x off by -2.4; width off by 4.7'), true);
+  assert.equal(sameOff('x off by -2.1', 'width off by -2.1'), false); // the words around the number, too
   assert.match(keptProblems(one('span:A', 'box off by 0,0,20,0'), [line]).join(), /its line says/);
   assert.equal(reason('oracle-x', { key: 'span:A', why: 'box off by 0,0,20,0' }, [line]), null);
   assert.equal(reason('oracle-x', { key: 'span:A', why: 'box off by 0,0,12.3,0' }, [line]), 'on purpose: a reason long enough to read');

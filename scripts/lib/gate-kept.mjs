@@ -39,7 +39,7 @@ export const KEPT = [
   { states: ['main-720'], check: 'card#1 text(3)#1', kind: 'our scene', off: 'missing', why: `${TOP}: the file's size has half a pixel left in the capture and none in ours` },
   { states: ['choice-answered'], check: 'card#1 parts', kind: 'our scene', off: 'box 2 ≠ 1', why: `${TOP}: a last pixel of the page mark shows in ours. The capture's list stood half a point short of its end` },
 
-  { states: SENT, check: 'box:extra › header@88,0,632,60', kind: 'old recording', off: 'extra: the oracle draws no box here', why: 'the fade behind the name at the top: 1.2.3, which these six are, had none; 1.3.0 has it, judged in the other states, and so do the pictures of 1.11.1' },
+  { states: SENT, check: 'box:extra › header@88,0,632,60', kind: 'old recording', off: 'extra: the oracle draws no box here', why: 'the fade behind the name at the top. These six are 1.2.3\'s, which has the same fade in the same place, but its recordings do not say which boxes lie over others (position), so the check cannot see it there. In 1.3.0\'s states it is seen, and passes' },
   { states: ['settings-computer'], check: "span:Update Bot's computer", kind: 'old recording', off: 'box off by 0,-1.5,0,-0.5', why: CARD },
   { states: ['settings-computer'], check: 'box:page › div#6', kind: 'old recording', off: 'box off by 0,0,0,-50', why: CARD },
   { states: ['settings-computer'], check: 'box:page › span#3', kind: 'old recording', off: 'box off by 0,-2,-89.7,0', why: CARD },

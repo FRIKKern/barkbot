@@ -28,7 +28,8 @@
 .viewer-stage:not(.zoomed):not(.scaled):not(:has(> img)) { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 /* A picture stands 19 under the stage's middle, as the capture has it (316, 317: a 256 one from 213 in a stage from 72 to
    572): a row of 38 is kept free over it. The picture's own row comes first, so one that needs the room takes it, and a tall
-   one fills the stage. Scaled it stands the same way, so nothing jumps as it grows. The caps are the stage's own size
+   one fills the stage. Stepped up (+, a pinch) it stands the same way, so it does not jump as it
+   grows; pressed to its own size it goes to the stage's middle, as before. The caps are the stage's own size
    (cqw, cqh): 100% of a row that follows the picture would cap nothing. */
 .viewer-stage { container-type: size; }
 .viewer-stage:not(.zoomed):has(> img) { grid-template: minmax(0, 38px) minmax(auto, 1fr) / minmax(auto, 1fr); }

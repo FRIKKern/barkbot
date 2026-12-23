@@ -16,15 +16,16 @@ export const CLOCKS = Object.freeze([
 ]);
 // How long the working line may stay after the reply. The real app takes 101 to 111 ms and then a 140 ms exit (QUALITY.md),
 // 241 to 251 in all, and ours 237 to 242 on the Mac the turns were recorded on: 250 there. A hosted Mac fires our timers
-// late: 255 to 326 on 22 December 2026, 389 the most in our notes, so every run was red and told nobody anything. There it
-// is 400: what is really stuck is still red, a delay under about 150 ms only our own Mac sees.
+// late: 255 to 326 on 22 December 2026, 397 the most in our notes (parity T3), so every run was red and told nobody
+// anything. There it is 400: what is really stuck is still red, a delay under about 150 ms only our own Mac sees.
 export const WORKING_LINE = Object.freeze({ own: 250, hosted: 400 });
-/** Whether this run is on a hosted runner, by GitHub's own variable and nothing else. */
-export const isHosted = (env = process.env) => env.GITHUB_ACTIONS === 'true';
+/** Whether this run is on one of GitHub's own machines. GITHUB_ACTIONS alone is true on a runner of ours too, and under
+ *  tools that play a workflow at home, so GitHub's word for whose machine it is counts with it. */
+export const isHosted = (env = process.env) => env.GITHUB_ACTIONS === 'true' && env.RUNNER_ENVIRONMENT === 'github-hosted';
 /** The limit used, and the line that says so. */
 export function workingLineLimit(hosted) {
   const ms = hosted ? WORKING_LINE.hosted : WORKING_LINE.own;
-  return { ms, says: `Gate B · the working line is held to ${ms} ms here, ${hosted ? `a hosted runner (GITHUB_ACTIONS); ${WORKING_LINE.own} on our own Mac` : `our own Mac; ${WORKING_LINE.hosted} on a hosted runner`}` };
+  return { ms, says: `Gate B · the working line is held to ${ms} ms here, ${hosted ? `one of GitHub's own machines (RUNNER_ENVIRONMENT github-hosted); ${WORKING_LINE.own} on our own Mac` : `our own Mac; ${WORKING_LINE.hosted} on a hosted runner`}` };
 }
 
 const isTiming = (f) => f.clock === true && CLOCKS.includes(f.key);
