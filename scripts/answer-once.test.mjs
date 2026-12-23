@@ -5,7 +5,7 @@
 // Told too: what a screen reader hears of it. STORIES=<n> runs more, SEED=<n> one alone with its story.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {once, statusLine} from '../app/src/chat/status-line.ts';
+import {once, remember, statusLine} from '../app/src/chat/status-line.ts';
 import {NO_TURN} from '../app/src/chat/run-failure.ts';
 import {closed, withCards, withHeard, withRow} from '../app/src/chat/stored-row.ts';
 import {AT, harness} from './lib/conversation-hook.mjs';
@@ -392,11 +392,7 @@ test('a day\'s messages with no row yet: 3,000 rows find them in a few seconds',
 // ── Many stories ──
 const RUNS = Number(process.env.STORIES ?? 300), ONE = process.env.SEED === undefined ? null : Number(process.env.SEED);
 const dice = (seed) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-const tally = {stories: 0, 'cards answered': 0, 'with no turn of its own': 0, 'told before their own words (these may stand twice)': 0, 'left standing twice until a reload': 0, 'sent in mid-answer': 0, 'sent as the stream opened': 0, 'sent from another device': 0, 'failed in a drop': 0, 'heard wrongly, as known': 0};
-// Of the first 1,000 stories told both ways, those where a screen reader still hears it wrongly (each may, none must):
-// half an answer is stored and read by a page that has not been told that the bot works; the last row of an answer comes over a
-// second after the rest; or a message that crossed and got no turn of its own stands last, under the answer.
-const HEARD_WRONG = {held: [139, 478, 594, 646, 732], crosses: [139, 293, 315, 453, 594, 608, 614, 646, 689, 720, 732, 734]};
+const tally = {stories: 0, 'cards answered': 0, 'with no turn of its own': 0, 'told before their own words (these may stand twice)': 0, 'left standing twice until a reload': 0, 'sent in mid-answer': 0, 'sent as the stream opened': 0, 'sent from another device': 0, 'failed in a drop': 0};
 
 async function story(t, seed, crosses) {
   const roll = dice(seed * 7919), any = (n) => Math.floor(roll() * n), one = (l) => l[any(l.length)];
@@ -450,7 +446,7 @@ async function story(t, seed, crosses) {
     queue.push({words, own});
   };
   const h = await harness(t, {crosses, auto: false, answer: async () => ({}), send: async (_, words) => (say(`the page sends ${words}`), ask(words, true), {accepted: true})});
-  // What a screen reader hears (status-line.ts, with Transcript.tsx's memory): each time the words become «replied», or are
+  // What a screen reader hears (status-line.ts, as Transcript.tsx asks it): each time the words become «replied», or are
   // said anew. It is early while a turn the page knows of runs, or with no new answer whole on the page within a second (rows
   // come one by one); doubled with nothing new at all; and missing if the last answer is there, in the end, and was never told of.
   const heard = [];
@@ -464,11 +460,8 @@ async function story(t, seed, crosses) {
   };
   const fault = (what) => { heard.push(what); say(`                    ^^ ${what}`); };
   const listen = (v) => {
-    const bubbles = v.resting ? [...(shown = v.bubbles), v.resting] : (shown = v.bubbles), going = bubbles.filter((b) => b.sending).at(-1)?.key;
-    const works = v.working && !v.working.leaving && !v.working.ended;
-    if (v.ask || works) mark.turned = true;
-    if (going && going !== mark.going && !v.awaited && !works) mark.old = bubbles.filter((b) => !b.sending).at(-1)?.key;
-    mark.going = going;
+    const bubbles = v.resting ? [...(shown = v.bubbles), v.resting] : (shown = v.bubbles);
+    remember(mark, {ask: v.ask, working: v.working, bubbles});
     const {words: s, reply: its} = once(mark, statusLine('Ada', {ask: v.ask, working: v.working, bubbles, live: true, openedAt: mark.at, turned: mark.turned, awaited: v.awaited, old: mark.old}));
     if (s !== was) say(`                    status: ${s || '(nothing)'}`);
     const fresh = turns.filter((x) => !x.told && whole(x));
@@ -569,9 +562,7 @@ async function story(t, seed, crosses) {
     // A page opened anew (it shows a card that was answered while this one was away, too) is the stored rows, as they are.
     say('— a reload —'); h.pick('another'); mark = {at: Date.now(), turned: false, anew: true}; was = by = ''; h.pick('session'); await pass(15_000);
     assert.deepEqual(h.view().bubbles.map((b) => said1(b).trim()), rows.map((r) => (r.role === 'approval' ? `[${r.metadata.input.command}]` : `${r.role === 'user' ? '> ' : ''}${r.source_markdown.trim()}`)), 'a reload: every row where it is stored');
-    const known = HEARD_WRONG[crosses ? 'crosses' : 'held'].includes(seed);
-    assert.ok(known || !heard.length, `a screen reader hears it once, and when it is there: ${heard.join('; ')}`);
-    if (known && heard.length) tally['heard wrongly, as known']++;
+    assert.ok(!heard.length, `a screen reader hears it once, and when it is there: ${heard.join('; ')}`);
     if (seed === ONE) t.diagnostic(`${log.join('\n')}\n${heard.join('; ')}`);
     tally.stories++;
   } catch (e) {
@@ -581,9 +572,10 @@ async function story(t, seed, crosses) {
 }
 
 // 357 is always told: it alone shows that a turn answers no message of another device's. 478 is one where an answer's row comes
-// before its own words. Each story is told twice: with messages held while the bot works, as the page does, and with every one
+// before its own words. In 689 and 2276 the rest of an answer is read late, in 1167 its two parts come just apart, and in 1866
+// a message stands under it. Each story is told twice: with messages held while the bot works, as the page does, and with every one
 // sent at once, as one does that crosses the beginning of a turn.
-const seeds = ONE === null ? [...new Set([...Array.from({length: RUNS}, (_, i) => i + 1), 357, 478])] : [ONE];
+const seeds = ONE === null ? [...new Set([...Array.from({length: RUNS}, (_, i) => i + 1), 357, 478, 689, 1167, 1866, 2276])] : [ONE];
 for (const crosses of [false, true]) for (const seed of seeds) test(`story ${seed}${crosses ? ', with messages that cross' : ''}`, async (t) => {
   t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: Date.parse(AT)});
   await story(t, seed, crosses);
@@ -592,5 +584,5 @@ for (const crosses of [false, true]) for (const seed of seeds) test(`story ${see
 test('the stories had all of it in them', (t) => {
   t.diagnostic(JSON.stringify(tally));
   if (ONE !== null || RUNS < 100) return t.skip('too few stories to say');
-  for (const [what, times] of Object.entries(tally)) if (!/^left|^heard/.test(what)) assert.ok(times > 0, what);
+  for (const [what, times] of Object.entries(tally)) if (!/^left/.test(what)) assert.ok(times > 0, what);
 });

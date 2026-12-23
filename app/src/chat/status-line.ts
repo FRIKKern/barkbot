@@ -17,14 +17,11 @@ export function newReply(b: Bubble | undefined, openedAt: number, turned: boolea
   return Number.isFinite(at) && at >= openedAt
 }
 
-/** What was said last, a card the person answered left out: that is no reply. An answer goes under its own question, so one asked on
- *  another device meanwhile can stand below it: by the rows' numbers the answer is the newer. */
-function newest(bubbles: Bubble[]): Bubble | undefined {
-  const said = bubbles.filter((b) => !b.answered), last = said.at(-1)
-  if (last?.role !== 'user' || last.seq === undefined) return last
-  const reply = said.filter((b) => b.role === 'assistant').at(-1)
-  return reply?.seq !== undefined && reply.seq > last.seq ? reply : last
-}
+/** The newest reply there is: a card the person answered is none. A person's message may stand below it: one that crossed. */
+export const lastReply = (bubbles: Bubble[]): Bubble | undefined => bubbles.filter((b) => b.role === 'assistant' && !b.answered).at(-1)
+
+/** What was said last, by anyone. */
+const lastSaid = (bubbles: Bubble[]): Bubble | undefined => bubbles.filter((b) => !b.answered).at(-1)
 
 /** What the status says. `reply`: the key of the reply that the words tell of, '' where they tell of something else (a question, work).
  *  Another reply is said anew, also where the words are the same (a whole turn was missed in a drop, so no line stood between
@@ -32,23 +29,35 @@ function newest(bubbles: Bubble[]): Bubble | undefined {
 export type Said = {words: string; reply: string}
 const SILENT: Said = {words: '', reply: ''}
 /** The words, once for each reply: when they have gone and come back over the same one, nothing is said. `m` is the page's memory. */
-export function once(m: {told?: string; telling?: boolean}, said: Said): Said {
+export function once(m: Pick<Memory, 'told' | 'telling'>, said: Said): Said {
   if (said.reply && said.reply === m.told && !m.telling) return SILENT
   m.telling = !!said.reply
   if (said.reply) m.told = said.reply
   return said
 }
 
+/** What the page remembers of a conversation, from the moment it opened (`at`). `old`: the reply there was before it saw a turn. */
+export type Memory = {at: number; turned: boolean; old?: string; under?: string; told?: string; telling?: boolean}
+/** Told of each drawing, before the words are asked for. */
+export function remember(m: Memory, s: {ask?: Ask | null; working: Working; bubbles: Bubble[]}): void {
+  const reply = lastReply(s.bubbles), last = lastSaid(s.bubbles)
+  if (!m.turned && !newReply(reply, m.at, false)) m.old = reply?.key
+  if (s.ask || (s.working && !s.working.leaving && !s.working.ended)) m.turned = true
+  // A new message stands under the reply: the words go, and are not back if it does not go and its words are in the box again.
+  if (last?.role === 'user' && last.key !== m.under) (m.under = last.key), (m.telling = false)
+}
+
 /** The words the status holds now. `live` false (a gate scene): the captured state as it was, a last
- *  reply said as replied. `old`: the last bubble there was when the person last sent a message. */
+ *  reply said as replied. `old`: `Memory`'s. */
 export function statusLine(bot: string, s: {ask?: Ask | null; working: Working; bubbles: Bubble[]; live: boolean; openedAt: number; turned: boolean; awaited?: boolean; old?: string}): Said {
-  const other = (words: string): Said => ({words, reply: ''}), replied = (): Said => ({words: `${bot} replied`, reply: newest(s.bubbles)?.key ?? ''})
+  const other = (words: string): Said => ({words, reply: ''}), reply = lastReply(s.bubbles), replied = (): Said => ({words: `${bot} replied`, reply: reply?.key ?? ''})
   if (s.ask?.questions) return other(`${bot} asked: ${s.ask.questions[0].question}`)
   if (s.ask) return other(`${bot} asks to ${s.ask.what}`)
   if (s.working && !s.working.leaving && !s.working.ended) return other(`${bot} is working`)
-  if (s.awaited) return SILENT // over, but its answer is not on the page
-  const last = s.bubbles.at(-1)
-  if (!s.live) return last?.role === 'assistant' ? replied() : SILENT
-  if (last && last.key === s.old) return SILENT // its message came back to the box: the answer above it is not new again
-  return newReply(newest(s.bubbles), s.openedAt, s.turned) ? replied() : SILENT
+  if (s.awaited) return SILENT // over, but its answer is not on the page, or maybe not all of it
+  if (!s.live) return s.bubbles.at(-1)?.role === 'assistant' ? replied() : SILENT
+  if (reply?.key === s.old) return SILENT // it was there before
+  const last = lastSaid(s.bubbles), under = last?.role === 'user' // a message that crossed, or waits for its own
+  if (under && last.seq === undefined && !reply?.whole) return SILENT // the rows are still coming in: its own is not here
+  return newReply(reply, s.openedAt, s.turned && !under) ? replied() : SILENT
 }
