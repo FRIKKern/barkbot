@@ -550,6 +550,16 @@ async function until(fn, ms, what) {
   while (Date.now() < end) { try { if (await fn()) return; } catch {} await wait(200); }
   throw new Error(`timed out waiting for ${what}`);
 }
+// Enter as a person presses it right after another message: that one can still be on its way, and then nothing is sent, the words
+// stay and a quiet line says so (chat/bot-busy.ts). Then Enter once more when the line has gone. Answers what the line said, or null.
+async function enterWhenFree(ev, key) {
+  const quiet = () => ev(() => document.querySelector('.convo > .composer-wrap .composer-quiet')?.textContent || null);
+  await key('Enter');
+  const said = await quiet();
+  if (said) console.log(`  · Enter was held first: ${said}`);
+  if (said?.startsWith('Your last message is on its way')) { await until(async () => !(await quiet()), 10000, 'the message before to be over').catch(() => {}); await key('Enter'); }
+  return said;
+}
 const kids = [], apart = []; // apart: a rule's own Chrome and its profile
 const browserConnections = new Set();
 let pageTimedOut = false;
@@ -1615,9 +1625,9 @@ else {
   check('the Main Bot\'s new conversation names no bot folder: it works in the computer\'s shared root, as today\'s bot always has', !!newSid && stub.bodies.findLast((x) => x.id === newSid) && !('bot_folder' in stub.bodies.findLast((x) => x.id === newSid).body), { body: stub.bodies.findLast((x) => x.id === newSid) });
   // The same shared code for the Main Bot, whose conversation has no folder: never the folder line.
   stub.unsupported = true; const un0 = stub.sent.length, unRef0 = stub.refused.length;
-  await ev(() => document.querySelector('.prompt').focus()); await page.send('Input.insertText', { text: 'hello host' }); await key('Enter');
+  await ev(() => document.querySelector('.prompt').focus()); await page.send('Input.insertText', { text: 'hello host' }); const heldFirst = await enterWhenFree(ev, key);
   await until(async () => (await ev(() => document.querySelector('.composer-refused, .chat-error')?.textContent ?? null)) !== null, 10000, "the Main Bot's refused message to answer").catch(() => {}); await wait(300);
-  const un = { refusedLine: await ev(() => document.querySelector('.composer-refused')?.textContent ?? null), errorLine: await ev(() => document.querySelector('.chat-error')?.textContent ?? null), sent: stub.sent.slice(un0).length, refused: stub.refused.slice(unRef0).length };
+  const un = { heldFirst, box: await ev(() => document.querySelector('.prompt')?.innerText.trim() ?? null), quiet: await ev(() => document.querySelector('.convo > .composer-wrap .composer-quiet')?.textContent ?? null), refusedLine: await ev(() => document.querySelector('.composer-refused')?.textContent ?? null), errorLine: await ev(() => document.querySelector('.chat-error')?.textContent ?? null), sent: stub.sent.slice(un0).length, refused: stub.refused.slice(unRef0).length };
   stub.unsupported = false;
   check("the Main Bot refused with Barkpark's shared chat_unsupported: the page says what Barkpark said, never the bot-folder line, and nothing is sent", un.refused === 1 && un.sent === 0 && !/folder|newer chat host/.test(`${un.refusedLine ?? ''} ${un.errorLine ?? ''}`) && /not supported/.test(un.errorLine ?? ''), un);
   await ev(() => { const p = document.querySelector('.prompt'); p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); });
