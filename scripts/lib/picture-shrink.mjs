@@ -47,6 +47,9 @@ export async function pictureShrink({ check, precondition, ev, open, base, until
   await ev(() => document.querySelector('.prompt').focus());
   await page.send('Input.insertText', { text: 'smaller' }); await key('Enter');
   await until(() => stub.sent.length > sent0, 15000, 'the message to reach the stand-in').catch(() => {});
+  // The page has its answer too: with a message on its way, the next rule's page would be met by "Leave site?".
+  await until(() => ev(() => [...document.querySelectorAll('.bubble-user:not([data-sending]) .bubble-text')].at(-1)?.textContent.trim() === 'smaller'), 5000, 'the message to be taken').catch(() => {});
+  await ev(() => new Promise((ok) => setTimeout(ok, 100)));
   const ids = stub.uploads.slice(up0);
   const stored = [...stub.pictures].filter(([k]) => ids.some((id) => k.endsWith(`/${id}`))).map(([, v]) => ({ bytes: Buffer.from(v.data, 'base64').length, type: v.media_type }));
   check('a 4 MB PNG dropped on the conversation waits as one picture, said to be made smaller, and its upload to the stand-in is under 3 MB; control: a 4 MB text file is still refused as over 3 MB (the PNG was refused as over 3 MB before)',

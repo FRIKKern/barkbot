@@ -886,8 +886,8 @@ await new Promise((ok) => httpServer((req, res) => {
       // `dropAnswer`: Barkpark takes the message, then the answer is lost (the socket drops).
       if (stub.dropAnswer) { stub.sent.push(m); stub.to.push(req.url.split('/')[4]); tookIt(); return void req.socket.destroy(); }
       // `afterTake` {status, body}: Barkpark takes the message, then answers that (a 500 from storing the
-      // user's turn after it went, chat_controller.ex create_message; a gateway's empty 502).
-      if (stub.afterTake) { const { status, body: b } = stub.afterTake; if (!b) tookIt(); stub.sent.push(m); stub.to.push(req.url.split('/')[4]); res.writeHead(status, b ? { 'content-type': 'application/json' } : {}); return res.end(b ? JSON.stringify(b) : ''); }
+      // user's turn after it went, chat_controller.ex create_message; a gateway's empty 502). `when`: not before that is done.
+      if (stub.afterTake) { const { status, body: b, when } = stub.afterTake; if (!b) tookIt(); stub.sent.push(m); stub.to.push(req.url.split('/')[4]); const say = () => { res.writeHead(status, b ? { 'content-type': 'application/json' } : {}); res.end(b ? JSON.stringify(b) : ''); }; return when ? void when.then(say) : say(); }
       // `failSend`: Barkpark refuses before the turn goes (503 runtime_unavailable): nothing is sent.
       if (stub.failSend) { stub.failedSends.push(m); return json(503, { error: { code: 'runtime_unavailable', message: 'the stand-in could not take it' } }); }
       // Barkpark's shared 422 chat_unsupported for any session (a revoked host, a provider not ready, …).

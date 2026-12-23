@@ -44,8 +44,8 @@ export const pause = (ms) => new Promise((ok) => setTimeout(ok, ms + 250));
 
 /** `send`, `answer`, `choose`: the transport's own, where a test sends or answers an ask. `auto` false: the test plays every stream itself.
  *  `crosses`: every message goes at once, as one does that is on its way when a turn begins (bot-busy.ts holds no one). */
-export async function harness(t, {send = assert.fail, answer = async () => ({}), choose = assert.fail, auto = true, crosses = false} = {}) {
-  const stubs = {react: REACT, './api': API};
+export async function harness(t, {react = REACT, send = assert.fail, answer = async () => ({}), choose = assert.fail, auto = true, crosses = false} = {}) {
+  const stubs = {react, './api': API};
   if (crosses) stubs['./bot-busy'] = `export * from '${new URL('../../app/src/chat/bot-busy.ts', import.meta.url)}'; export const heldBy = () => null, rest = () => 0`;
   const hooks = registerHooks({
     resolve(name, context, next) {
