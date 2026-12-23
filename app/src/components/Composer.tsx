@@ -176,8 +176,8 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
   const message = useRef<{id: string; words: string; ids: string} | null>(null)
   if (message.current?.words !== words || message.current.ids !== ids) {
     message.current = {id: empty ? '' : ((message.current ? coming.current : start?.id) ?? newId()), words, ids}
-    coming.current = null
   }
+  coming.current = null // it was for what is drawn now, also when that is what stood there before
   const id = message.current.id
   // The message a send's line is about. The line is shown as it is only while the box holds just that; else `beside` of
   // it. Another line (a file refused) is about none.
@@ -631,16 +631,17 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     sel?.collapseToEnd()
   }
   // A line about words now beside others. What may have gone is said for as long as they are there, whatever came after.
-  const sayBeside = (why: string) => {
-    const was = saying.current, still = was && mayHaveGone(was) && !mayHaveGone(why) ? was : ''
+  // `before`: what the line said as these words were sent.
+  const sayBeside = (why: string, before?: string | null) => {
+    const was = [saying.current, before].find(mayHaveGone), still = was && !mayHaveGone(why) ? was : ''
     say([why, still].filter(Boolean).join(' ') || null, 'beside')
   }
-  const putBack = ({id: was, text, pictures: pics, files: fs}: Held, n: number, why: string): boolean => {
+  const putBack = ({id: was, text, pictures: pics, files: fs}: Held, n: number, why: string, before?: string | null): boolean => {
     const el = box.current
     if (!el) return false
     if (el.innerText.trim() || held.current) {
       coming.current = null // it is a message of its own now, also when what stands there came back in this same moment
-      sayBeside(why)
+      sayBeside(why, before)
     } else {
       coming.current = was
       say(why || null, was)
@@ -648,8 +649,9 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     held.current += pics.length + fs.length // before it is drawn: another send's may come back in the same moment
     if (pics.length) setPictures((now) => back(now, pics, n))
     if (fs.length) setFiles((now) => back(now, fs, n))
-    // What the box tells of when it goes before it is drawn again.
-    const holds = () => (holding.current = {id: coming.current ?? newId(), draft: read(el), pictures: [...(holding.current.pictures ?? []), ...pics], files: [...(holding.current.files ?? []), ...fs], line: saying.current ?? undefined})
+    // What the box tells of when it goes before it is drawn again, with the line as it would be drawn.
+    const line = () => (saying.current && beside && !coming.current ? beside(saying.current) : saying.current) ?? undefined
+    const holds = () => (holding.current = {id: coming.current ?? newId(), draft: read(el), pictures: [...(holding.current.pictures ?? []), ...pics], files: [...(holding.current.files ?? []), ...fs], line: line()})
     if (!text) return holds(), true
     const p = paragraph(text)
     // Its send's number is kept off the page (task-fad2c995507a70a3): a mark on the paragraph rides a
@@ -723,7 +725,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     setDraft(false)
     const sent = {pictures, files}
     const at = {id: text === message.current?.words ? message.current.id : newId(), here: () => alive.current}
-    const n = ++sends.current
+    const n = ++sends.current, before = saying.current
     addSent(historyKey, text)
     place.current = null
     setPictures([])
@@ -737,7 +739,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     if (why === null || why === undefined || !alive.current) return
     // Nothing went (or it may have): the words and what waited with them come back, and the line says
     // why (if it is not said elsewhere). Words typed meanwhile stay, after them, as pictures and files do.
-    putBack({id: at.id, text, pictures: sent.pictures, files: sent.files}, n, why)
+    putBack({id: at.id, text, pictures: sent.pictures, files: sent.files}, n, why, before)
   }
   useEffect(() => () => setNote((n) => (n === waits ? null : n)), [waits])
   useEffect(() => {

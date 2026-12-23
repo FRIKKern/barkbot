@@ -192,19 +192,13 @@ export function drop(o: Out) {
 }
 /** The picture viewer closed with `left` in its box. Its messages that were not sent are one for the bot's own box: the one
  *  that stands there untouched, or all that stands there now, once, with each picture it was about; else there is none. Its line: what is told of any of them (a
- *  reason of Barkpark's own stands in the conversation's line, not in that box), doubt first. A box that says it is one of
- *  them and holds other words is not that one, and one that came to it and is not in its words comes with them. */
+ *  reason of Barkpark's own stands in the conversation's line, not in that box), doubt first. What stands in
+ *  that box is what goes on, never one that was corrected or taken out there; with the id of one and other words it is a new one. */
 export function viewerLeft(botId: string, left: Draft | null, picture: Picture, beside: (line: string) => string): Mine | null {
   const all = [...here.values()].filter(({out}) => out.botId === botId && out.apart && out.state === 'box')
   if (!all.length) return null
   let now = all.find((m) => m.out.id === left?.id) ?? null
-  if (now && left) {
-    const not = all.filter((m) => !bare(left!.text).includes(bare(m.out.text)))
-    if (not.length || bare(left.text) !== bare(now.out.text)) {
-      left = {...left, id: newId(), text: [...not.map((m) => m.out.text), left.text].filter(Boolean).join('\n')}
-      now = null
-    }
-  }
+  if (now && left && bare(left.text) !== bare(now.out.text)) (left = {...left, id: newId()}), (now = null)
   if (!now && left?.text) {
     const before = all.length > 1 ? all.flatMap((m) => m.held.pictures) : []
     const held: Held = {id: left.id, text: left.text, pictures: [...before, picture].filter((p, i, ps) => ps.findIndex((x) => x.id === p.id) === i), files: []}
