@@ -3,15 +3,15 @@
    at least 44 high, radius 22, 16 from the bottom; border .1 -> .22 on focus in 150 ms. */
 /* Above a phone's home bar too (viewport-fit=cover in routes/__root.tsx); 0 on a computer. */
 .composer-wrap { padding: 0 16px 16px; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); display: flex; justify-content: center; position: relative; }
-.picture-refused { font-size: 13px; line-height: 28px; color: rgb(255 140 120); }
-.composer-refused { position: absolute; left: 28px; right: 28px; bottom: calc(100% + 6px); display: flex; justify-content: center; pointer-events: none; }
-/* Scrolled up, Jump to latest (32 round, 8 above the box: transcript.css) takes that spot: the line sits 8 above it. */
-.jump-dock + .composer-wrap > .composer-refused { bottom: calc(100% + 48px); }
-/* Removed <name> with an Undo (Composer.tsx): the same slot, one line higher while a line shows there. */
-.composer-undo { position: absolute; left: 28px; right: 28px; bottom: calc(100% + 6px); display: flex; justify-content: center; pointer-events: none; font-size: 13px; line-height: 28px; color: var(--ink-66); }
-.composer-refused ~ .composer-undo { bottom: calc(100% + 34px); }
-.jump-dock + .composer-wrap > .composer-undo { bottom: calc(100% + 48px); }
-.jump-dock + .composer-wrap > .composer-refused ~ .composer-undo { bottom: calc(100% + 76px); }
+/* One line is 28 high, as before; more stand 18 apart. */
+.picture-refused { font-size: 13px; line-height: 18px; padding: 5px 0; color: rgb(255 140 120); }
+/* The lines above the box stand in one column, the red one nearest it and "Removed <name>" with its Undo above that
+   (Composer.tsx), so neither covers the other however many lines each has. A name with no spaces breaks. */
+.composer-lines { position: absolute; left: 28px; right: 28px; bottom: calc(100% + 6px); display: flex; flex-direction: column-reverse; align-items: center; overflow-wrap: anywhere; pointer-events: none; }
+/* Scrolled up, Jump to latest (32 round, 8 above the box: transcript.css) takes that spot: they sit 8 above it. */
+.jump-dock + .composer-wrap > .composer-lines { bottom: calc(100% + 48px); }
+.composer-refused { display: flex; }
+.composer-undo { padding: 5px 0; font-size: 13px; line-height: 18px; color: var(--ink-66); }
 .composer-undo button { pointer-events: auto; font: inherit; color: var(--ink); background: none; border: 0; padding: 0 4px; text-decoration: underline; cursor: pointer; }
 /* A long draft grows the box with its words (one line keeps it 44: 8, the border counted, 28 and 8) up to
    about 40% of the window; past that Prompt scrolls, the caret kept in view. */

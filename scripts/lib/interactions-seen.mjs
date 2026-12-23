@@ -5,14 +5,17 @@
 // LOOKS holds one reading for each, of the whole window's picture and where the thing stands in it. A reading passes on
 // the oracle's own picture and fails on one where the thing is painted over (interactions.test.mjs, on made-up pictures).
 //
-// SEEN_GAPS is this file's part of the list in interactions.mjs, under the same rule: what matches again comes off.
+// SEEN_GAPS is this file's part of the list in interactions.mjs, under the same rule: what matches again comes off. One that
+// comes and goes from run to run says the only other value it may have, `or`: that or the oracle's, and any third is red.
 // `ours` in the fixture is a value we keep on purpose, with the oracle's beside it: it is held too, at ours.
 import { readJSON } from './data.mjs';
 import { decode } from './pixels.mjs';
 
 const FILE = 'fixtures/oracle-1.11.1/interactions.json';
 export const SEEN_GAPS = {
-  'seen conversation at its end, panel closed and open': '23 pt short with the panel closed, when pictures were sent',
+  // Hosted runs of 23 December 2026: [23, 0] three times and [0, 0] once, with nothing changed there. The mend is #1230's (the
+  // conversation keeps its end as the panel moves): it takes this line away as it lands, and [0, 0] alone is right again.
+  'seen conversation at its end, panel closed and open': { why: '23 pt short with the panel closed, when pictures were sent; now and then not', or: [23, 0] },
 };
 
 /** The rows: { id: 'seen <what>', kind: 'seen', control, nth, file, real, within, oracle } (`oracle`: only where ours is kept). */

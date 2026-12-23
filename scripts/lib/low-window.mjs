@@ -105,8 +105,8 @@ export async function lowWindow({ check, precondition, ev, open, base, until, wa
     }
     await theme('dark');
     await ev(() => { const s = document.createElement('style'); s.id = '__no_padding'; s.textContent = '.details-body { scroll-padding: 0 0 4px !important; }'; document.head.append(s); });
-    await ends(); const bare = await walk(true);
-    await ev(() => document.getElementById('__no_padding')?.remove());
+    let bare;
+    try { await ends(); bare = await walk(true); } finally { await ev(() => document.getElementById('__no_padding')?.remove()); }
     check("control: without the panel's scroll-padding the same way up has rings under the tabs", bare.stops.length > 8 && bare.under.length > 0, { under: bare.under, stops: bare.stops.map((s) => s.name) });
 
     // Out of the Voice window by keyboard: the panel scrolls to its last control, the Voice row goes out of sight and the
