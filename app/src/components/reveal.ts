@@ -18,6 +18,18 @@ export function onReveal(fn: (key: string) => void): () => void {
   return () => window.removeEventListener(EVENT, heard)
 }
 
+const MATCH = 'barkbot:match'
+
+/** Find has shown a match (FindBar.tsx). `moved`: the conversation was scrolled to it; else it was in sight already. */
+export const matchShown = (moved: boolean) => window.dispatchEvent(new CustomEvent<boolean>(MATCH, {detail: moved}))
+
+/** Hear matchShown(); the returned function stops hearing it. */
+export function onMatch(fn: (moved: boolean) => void): () => void {
+  const heard = (e: Event) => fn((e as CustomEvent<boolean>).detail)
+  window.addEventListener(MATCH, heard)
+  return () => window.removeEventListener(MATCH, heard)
+}
+
 const marks = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>()
 const centering = new WeakMap<HTMLElement, () => void>()
 const scrollKeys = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']

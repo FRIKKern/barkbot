@@ -13,11 +13,11 @@ import {OwnText, web} from './OwnText'
 import {CodeBlock} from './CodeBlock'
 import {MessageActions, MessageMenu} from './MessageActions'
 import {QuoteSelection} from './QuoteSelection'
-import {followEnd} from '../chat/scroll-end'
+import {followEnd, goesUp} from '../chat/scroll-end'
 import {keep, keptAt, keyOf, rowOf, topOf, type Kept} from '../chat/scroll-kept'
 import {firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../chat/seen'
 import {statusLine} from '../chat/status-line'
-import {cancelCentering, onReveal, showRow} from './reveal'
+import {cancelCentering, onMatch, onReveal, showRow} from './reveal'
 import {bringIn, bringInDrawn, oneMessage, standOnNewest} from './oneMessage'
 import {useLocalDay} from './useLocalDay'
 import {WorkFace} from './parts'
@@ -381,8 +381,6 @@ export function landed(all: Bubble[]): Bubble[] {
   return i === all.length ? all : all.slice(0, i)
 }
 
-// The keys that can move the conversation up: its own scrolling, a step to an earlier message, and Tab to something above.
-const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home', ' ', 'Tab'])
 /** A button held down (words being marked can drag the conversation up): a hand until it is let go, wherever that is. */
 const heldDown = (end: ReturnType<typeof followEnd>) => {
   end.touched(Infinity)
@@ -573,6 +571,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
     seen.current = bubbles.at(-1)?.key
     standOnNewest(el)
     el.scrollTo({top: el.scrollHeight - el.clientHeight, behavior: still ? 'auto' : 'smooth'})
+    end.arrive(el, below, setAtEnd)
   }
   // Somebody goes up in the middle of a jump: the browser would carry its smooth scroll on to the end, so it is stopped
   // where it is, as Show in conversation's is (reveal.ts), and they are let go there.
@@ -592,6 +591,18 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
         restore.current = null
         if (mark.current) mark.current.placed = true
         showRow(el, row)
+      }),
+    [],
+  )
+  // Find shows a match: a jump under way stops there, also when the match was in sight already. Scrolled to one, the end is let
+  // go of at once, unless the match stands at it: a reply that grows meanwhile takes nobody back.
+  useEffect(
+    () =>
+      onMatch((moved) => {
+        const el = box.current
+        if (!el || restore.current) return
+        if (end.jumping) halt(el)
+        else if (moved) setAtEnd(end.settle(el, below))
       }),
     [],
   )
@@ -626,6 +637,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
     const to =
       e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : e.key === 'ArrowDown' ? Math.min(at + 1, rows.length - 1) : at < 0 ? rows.length - 1 : Math.max(at - 1, 0)
     e.preventDefault()
+    halt(el)
     restore.current = null
     const row = rows[to]
     if (!row.hasAttribute('tabindex')) row.tabIndex = -1
@@ -659,22 +671,25 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
   return (
     <>
     <div className="transcript" role="log" aria-label="Conversation transcript" aria-description={live ? 'Tab goes to one message. Alt with Up or Down, Option on a Mac, goes to the others.' : undefined} tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onKeyDown={(e) => {
-      if (UP_KEYS.has(e.key)) end.touched()
-      if (UP_KEYS.has(e.key) && e.key !== 'Tab') halt(e.currentTarget)
+      // Tab can go to something above: a hand, but not one that stops a jump.
+      if (goesUp(e) || e.key === 'Tab') end.touched()
+      if (goesUp(e)) halt(e.currentTarget)
       stepRows(e)
     }} onPointerDown={(e) => {
       if (e.pointerType !== 'touch') heldDown(end)
     }} onWheel={(e) => {
-      if (e.deltaY < 0 && !scrollsUpItself(e.target as Element, e.currentTarget)) {
-        end.touched()
-        halt(e.currentTarget)
+      if (e.deltaY >= 0 || !scrollsUpItself(e.target as Element, e.currentTarget)) {
+        if (e.deltaY < 0) end.touched()
+        if (end.wheel(e.deltaY)) halt(e.currentTarget)
       }
-      end.stop()
       restore.current = null
       m.placed = true
-    }} onTouchMove={() => end.touched()} onTouchStart={(e) => {
+    }} onTouchMove={(e) => {
       end.touched()
-      halt(e.currentTarget)
+      if (end.fingerMoved(e.targetTouches[0].clientY)) halt(e.currentTarget)
+    }} onTouchStart={(e) => {
+      end.touched()
+      end.fingerDown(e.targetTouches[0].clientY)
       restore.current = null
       m.placed = true
     }} onScroll={(e) => {
