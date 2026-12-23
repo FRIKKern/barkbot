@@ -127,6 +127,8 @@ export async function panelHolds({ check, precondition, ev, open, base, until, w
 
     // Tab to it from the head, while it is scrolled away: the browser brings it into sight, and the hint comes.
     await ev(() => document.querySelector('aside.details button[aria-label="Close"]').focus()); await wheel(200, 2); const away = (await editor()).under; await key('Tab', 9);
+    // Out of sight it waits for a timer of its own (tips.tsx), which a busy Mac may answer late.
+    await until(async () => (await hint()).includes('Edit avatar'), 1000, 'the hint').catch(() => {});
     const back = { away, ...(await editor()), hint: await hint() };
     check('Edit avatar, the hint: Tab to the avatar while it is scrolled away brings it into sight, with its hint', away <= 60 && back.focus && back.under > 60 && back.hint.includes('Edit avatar'), back);
 
