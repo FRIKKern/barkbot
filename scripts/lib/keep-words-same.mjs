@@ -34,6 +34,10 @@ const picture = (tail) => ({ name: 'image.png', type: 'image/png', b64: Buffer.c
 const A = picture('one'), B = picture('two');
 const src = (p) => `data:image/png;base64,${p.b64}`;
 
+/** What is noted of messages' tries ([key, note] each): the send key and what came of it, and nothing the person wrote. Also
+ *  read of what the real modules store (outbox.test.mjs), so it cannot be right only here. */
+export const notesHoldNoWords = (kept, words) => kept?.length > 0 && !JSON.stringify(kept).includes(words) && kept.every(([k, v]) => k.startsWith('try:') && Object.keys(v).sort().join() === 'at,sends' && v.sends.length > 0 && v.sends.every((t) => t.key && t.how && Object.keys(t).every((x) => ['id', 'key', 'to', 'at', 'how', 'next', 'files'].includes(x))));
+
 export async function keepWordsSame(rule) {
   const { check, precondition, ev, base, until, wait, key, page, stub, rec, hostId, first, second, connect, chromeJson } = rule;
   const NEW = { name: 'Dov', id: 'd5e6f708-192a-4b3c-9d4e-5f60718293a4' }, was = { ids: structuredClone(stub.prefs.get('barkbot.bots')), sessions: [...stub.sessions] };
@@ -257,7 +261,7 @@ export async function keepWordsSame(rule) {
       stub.afterTake = null;
       check('one message in two tabs, sent from both at once, the first with an unknown outcome: it goes once, and both boxes have the words and say to look first', seen.prompt === 'one try is enough' && stub.sent.length === sP + 1 && [mine, theirs].every((s) => s.prompt === 'one try is enough' && LOOK.test(s.line ?? '') && !SAFE.test(s.line ?? '')), { sent: stub.sent.slice(sP), mine: [mine.prompt, mine.line], theirs: [theirs.prompt, theirs.line] });
       const kept = await notes(false);
-      check('what is noted of its tries for both tabs: the send key and the outcome, no words, and the note a day old is gone', planted?.some(([k]) => k === 'try:old') && kept?.length > 0 && !kept.some(([k]) => k === 'try:old') && !/one try is enough/.test(JSON.stringify(kept)) && kept.every(([, v]) => Object.keys(v).every((k) => ['key', 'went', 'look', 'tries', 'trying', 'to', 'files', 'ok', 'at'].includes(k))), kept);
+      check('what is noted of its tries for both tabs: the send key and the outcome, no words, and the note a day old is gone', planted?.some(([k]) => k === 'try:old') && notesHoldNoWords(kept, 'one try is enough') && !kept.some(([k]) => k === 'try:old'), kept);
     });
     await clear();
 
@@ -307,7 +311,7 @@ export async function keepWordsSame(rule) {
     await shut();
     await settle((s) => /drew/.test(s.prompt ?? '')); await wait(500);
     const twoBack = await state();
-    check('messages about the picture in the viewer that failed there: the viewer closed, one stands in the bot\'s box with the picture; two more join it, each once, and the picture kept there stayed kept', m1 && m2 && m3 && oneBack.prompt === 'what is it' && oneBack.chips.length === 1 && !!oneBack.line && keeps === 1 && plainLines(twoBack.prompt).split('|').sort().join('|') === 'and what more|and who drew it|what is it' && twoBack.chips.every((c) => c === 'image.png') && twoBack.chips.length === 2 && !!twoBack.line, { oneBack: [oneBack.prompt, oneBack.chips, oneBack.line], keeps, twoBack: [twoBack.prompt, twoBack.chips, twoBack.line] });
+    check('messages about the picture in the viewer that failed there: the viewer closed, one stands in the bot\'s box with the picture; two more join it, each once, and the picture kept there stayed kept', m1 && m2 && m3 && oneBack.prompt === 'what is it' && oneBack.chips.length === 1 && !!oneBack.line && keeps === 1 && plainLines(twoBack.prompt).split('|').sort().join('|') === 'and what more|and who drew it|what is it' && twoBack.chips.every((c) => c === 'image.png') && twoBack.chips.length === 2 && !!twoBack.line, { m1, m2, m3, oneBack: [oneBack.prompt, oneBack.chips, oneBack.line], keeps, twoBack: [twoBack.prompt, twoBack.chips, twoBack.line] });
     await clear(); rows();
 
     // n.

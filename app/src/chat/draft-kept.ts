@@ -6,7 +6,7 @@ import * as outbox from './outbox'
 import type {Draft, Lines} from './outbox'
 import {keepWords, markWaiting, readWords} from './drafts'
 import {before, hashOf, noted, taken} from './sent-notes'
-import {keepWaiting, readWaiting} from './waiting-kept'
+import {keepWaiting, readOut, readWaiting} from './waiting-kept'
 
 const STUCK_MS = 2000
 const idKey = (botId: string) => `barkbot.draftid.${botId}`
@@ -52,6 +52,9 @@ async function stored(botId: string): Promise<Draft> {
     ours.set(botId, n.id)
     return {...d, id: n.id, line}
   }
+  // Its words are still here, and its files have just left with it from another tab: it is that message.
+  const out = typeof n?.id === 'string' && n.id ? await readOut(n.id) : null
+  if (out && n?.of === just({...d, ...out})) return had(botId, {...d, ...out}), ours.set(botId, n.id as string), {...d, ...out, id: n.id as string, line}
   const fresh = {...d, id: outbox.newId(), line: outbox.mayHaveGone(line) ? line : undefined}
   keepId(botId, fresh) // so the next tab reads the same one
   return fresh
@@ -74,8 +77,10 @@ async function write(botId: string, lines: Lines): Promise<boolean> {
   const words = whole()
   // A box with no words forgets its own, not what another tab has written for the bot since.
   const theirs = !words.text && !!keptId(botId)?.id && keptId(botId)!.id !== ours.get(botId)
+  // Emptied, the words go first: words with no id would be another message to a tab that reads them in between.
+  const gone = !theirs && !words.text && keepWords(botId, '')
   if (!theirs) keepId(botId, words)
-  const ok = theirs || keepWords(botId, words.text)
+  const ok = theirs || gone || keepWords(botId, words.text)
   await outbox.moved(botId)
   const all = whole()
   if (!theirs && idsOf(all) !== idsOf(words)) keepId(botId, {...all, text: words.text})

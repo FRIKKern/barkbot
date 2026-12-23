@@ -5,6 +5,7 @@
 // Draft flag (drafts.ts markWaiting) follows. Those of a message on its way stand here too, under
 // the message's own id, until it is taken (outbox.ts). A store that cannot be opened, read or written keeps
 // nothing and says nothing: the box then works as before.
+import type {Try} from './tries'
 import type {Picture, WaitingFile} from '../components/Attachments'
 import {markWaiting} from './drafts'
 import {hashOf} from './sent-notes'
@@ -121,13 +122,13 @@ export const keepOut = (id: string, pictures: Picture[], files: WaitingFile[]): 
 const tryKey = (id: string) => `try:${id}`
 const DAY_MS = 24 * 3600 * 1000
 /** null: none is kept. undefined: the store cannot be read. */
-export async function readTry<T>(id: string): Promise<T | null | undefined> {
+export async function readTry(id: string): Promise<{sends?: Try[]} | null | undefined> {
   try {
     const d = await db()
     if (!d) return undefined
     return await new Promise((ok) => {
       const r = d.transaction(STORE, 'readonly').objectStore(STORE).get(tryKey(id))
-      r.onsuccess = () => ok((r.result as T | undefined) ?? null)
+      r.onsuccess = () => ok((r.result as {sends?: Try[]} | undefined) ?? null)
       r.onerror = () => ok(undefined)
     })
   } catch {

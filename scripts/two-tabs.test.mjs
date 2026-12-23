@@ -2,7 +2,7 @@
 // to be unsure where it is, and a message only this page has just goes.
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {W, server, tab, tick, sleep, reset, close, BLIND, OTHER} from './lib/tabs.mjs'
+import {W, server, tab, tick, sleep, reset, close, BLIND, OTHER, EARLIER} from './lib/tabs.mjs'
 
 const LOOK = /look in the conversation/, SAFE = /again is safe/
 const FILE = () => ({id: `file-${Math.random()}`, name: 'note.txt', size: '3B', data: 'bm8='})
@@ -107,6 +107,48 @@ for (const [name, off] of [['refuses writes', () => { W.idbMode = (m) => (m === 
     void b
   })
 }
+test('one tab, no answer and again is safe; a day later it is not, also after a reload: its line says that an earlier try had no answer, and the next Enter sends it', async () => {
+  for (const reload of [false, true]) {
+    start();
+    let a = await (await tab()).start(); await a.type('hello'); server.next = ['lost'];
+    await a.enter(); await tick(); assert.match(a.box.line, SAFE);
+    if (reload) { close(a); a = await (await tab('s', a)).start(); assert.match(a.box.line, SAFE); }
+    const now = Date.now;
+    try {
+      Date.now = () => now() + 23.5 * 3600e3;
+      await a.enter(); await tick(); assert.equal(a.box.line, EARLIER); assert.equal(server.ran.length, 1);
+      await a.enter(); await tick(); assert.equal(a.box.text, '');
+    } finally { Date.now = now; }
+  }
+});
+test('one tab, and a try that stops early: its line says only why, and the next Enter sends it', async () => {
+  start();
+  const a = await (await tab()).start(); await a.type('hello'); server.next = ['kept'];
+  await a.enter(); await tick(); assert.equal(a.box.line, 'The model was not confirmed.');
+  await a.enter(); await tick(); assert.deepEqual([a.box.text, server.ran.length], ['', 1]);
+});
+test('one that may have gone, and a next try that stops early: that it was sent is still noted', async () => {
+  start();
+  const a = await (await tab()).start(); await a.type('hello'); server.next = ['500', 'kept'];
+  const id = a.box.id;
+  await a.enter(); await tick(); await a.enter(); await tick();
+  assert.match(a.box.line, LOOK);
+  assert.equal(a.notes.noted(id), true);
+});
+test('a store that is slow to write, and words typed before what was kept is read: closed then, they are there the next time', async () => {
+  for (const cleared of [false, true]) {
+    start();
+    const a = await (await tab()).start(); await a.type('kept'); await a.enter(); await tick(); close(a);
+    slowWrites();
+    const b = await tab('s', a);
+    if (cleared) void b.prune(); // control: the clean-up first, and the read waits for it
+    const opened = b.start(); await b.type('typed at once'); await sleep(300); close(b);
+    W.idbMode = () => 'ok'; await sleep(2600);
+    const c = await (await tab('s', b)).start();
+    assert.equal(c.box.text, cleared ? '' : 'typed at once');
+    void opened;
+  }
+});
 test('the notes of tries are gone two days later, when a page is opened', async () => {
   start()
   const a = await (await tab()).start(); await a.type('bye'); await a.enter(); await tick(); close(a)

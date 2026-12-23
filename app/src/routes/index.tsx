@@ -189,7 +189,6 @@ function LoadedPage({data}: {data: PageData}) {
   }
   useEffect(() => {
     prune()
-    void pruneTries()
     void outbox.waitingFor().then((ids) => ids.forEach((id) => id !== openBox.current?.botId && markWaiting(id, true)))
     const on = (e: StorageEvent) => {
       const id = outbox.goingIn(e) ?? takenIn(e)
@@ -273,6 +272,7 @@ function LoadedPage({data}: {data: PageData}) {
     <>
       <Away bots={bots} states={states} open={botId} previews={previews} onOpen={(id) => void navigate({to: '/', search: {bot: id}})} />
       <Home
+        opened={opened[botId]}
         key={botId}
         chat={{...chat, bots, bot: renamed[botId] ?? chat.bot}}
         onRenamed={(id, name) => setRenamed((r) => ({...r, [id]: name}))}
@@ -330,14 +330,15 @@ const STOPPED_LISTENING = 'This message was not sent: its conversation stopped l
 // Its key is kept with it (chat/outbox.ts), but what became of it nobody heard: Barkpark may have failed after taking it,
 // and then it does not know the key.
 const MAYBE_SENT = `This message was on its way when you left and had no answer yet, so ${MAY_HAVE_GONE}`
+const QUIET_MS = 10_000 // from a box that is filled to the clean-up of what is noted of old messages
 const LINES: outbox.Lines = {maybe: MAYBE_SENT, beside: besideOthers}
 // The conversation's line while a message sent before this bot was left and opened again has no answer yet.
 const STILL_OUT = 'A message you sent here is still on its way. If it does not go, its words come back to the box.'
 
 // Said when Enter is pressed while the message before is still waiting to go.
 const ONE_AT_A_TIME = 'Your last message has not gone yet. Press Enter again when it has.'
-// The same message sent from another tab at the same time, and nobody knows what became of that one.
-const OTHER_TAB = `This message was sent from another tab as well and had no answer there, so ${MAY_HAVE_GONE}`
+// The same message sent from another tab, and what became of that one is not known.
+const OTHER_TAB = `This message was on its way from another tab as well, and what came of it is not known here, so ${MAY_HAVE_GONE}`
 // This page cannot read what other tabs have noted of their sends, and one is open.
 const UNSEEN_TABS = `This message was not sent now: BarkBot is open in another tab, and this one cannot see what was sent there. From there ${MAY_HAVE_GONE}`
 // Said after why a message did not go this time, when an earlier try of it may have.
@@ -349,7 +350,8 @@ const asDraft = (d: ComposerDraft): Draft => ({id: d.id ?? '', text: d.draft?.tr
 const asStart = ({id, text, pictures, files, line, pieces}: Draft): ComposerDraft => ({id, draft: text || undefined, pictures, files, line, pieces})
 
 type Started = {sessionId: string; startedAt: string}
-type HomeProps = {openBox: {current: {botId: string; box: Box} | null}; onReturn: (out: outbox.Out, held: Held, line: string, away?: boolean) => void; chat: Chat; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: string | null; voice: Voice; voiceUnread?: string; onVoice: (botId: string, voice: Voice) => void; onRenamed: (botId: string, name: string) => void}
+/** `opened`: the conversation this bot's first message opened on this page, which `chat` may not say yet. */
+type HomeProps = {opened?: string; openBox: {current: {botId: string; box: Box} | null}; onReturn: (out: outbox.Out, held: Held, line: string, away?: boolean) => void; chat: Chat; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: string | null; voice: Voice; voiceUnread?: string; onVoice: (botId: string, voice: Voice) => void; onRenamed: (botId: string, name: string) => void}
 
 // The line when a bot's kept voice, speed and language could not be read: the card shows the defaults.
 const VOICE_NOT_READ = 'Your voice settings could not be read, so the defaults are shown'
@@ -357,7 +359,7 @@ const VOICE_NOT_READ = 'Your voice settings could not be read, so the defaults a
 const SETTING_NOT_KEPT = 'The setting was not saved, so a reload will not keep it'
 const SETTINGS_NOT_READ = 'Your settings could not be read, so the defaults are shown'
 
-function Home({openBox, onReturn, chat, described, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice, onRenamed}: HomeProps) {
+function Home({opened, openBox, onReturn, chat, described, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice, onRenamed}: HomeProps) {
   const router = useRouter()
   const navigate = useNavigate()
   // Picked another bot (`target`): its page is loading, and this one's rows are not shown under the
@@ -380,16 +382,20 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
   const holdsId = useRef(start?.id ?? '')
   useEffect(() => {
     let gone = false
-    void draftKept.load(chat.botId, chat.sessionId ?? unsaved?.sessionId ?? null, start && !start.send ? asDraft(start) : undefined, LINES, () => !gone).catch(() => null).then((found) => {
+    let quiet: ReturnType<typeof setTimeout> | undefined
+    void draftKept.load(chat.botId, chat.sessionId ?? opened ?? unsaved?.sessionId ?? null, start && !start.send ? asDraft(start) : undefined, LINES, () => !gone).catch(() => null).then((found) => {
       if (gone) return
       if (found) {
         holdsId.current = found.id
         setStored(asStart(found))
       }
       draftKept.placed(chat.botId, LINES)
+      // Last, and after a while: what the box had kept is read from that same store, and a read waits for a write before it.
+      quiet = setTimeout(() => void pruneTries(), QUIET_MS)
     })
     return () => {
       gone = true
+      clearTimeout(quiet)
     }
   }, [])
   const holds = (d: Draft) => {
@@ -644,7 +650,6 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
     if (!chat.host) return NO_COMPUTER
     const out = outbox.enter(chat.botId, held, Math.max(0, ...convo.bubbles.map((b) => b.seq ?? 0)), apart)
     if (out === 'taken') return null
-    if (out === 'old') return besideOthers(MAYBE_SENT)
     at.id = out.id
     if (out.items.length && !apart) draftKept.moving(chat.botId)
     const told = {why: ''}
@@ -662,7 +667,7 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
   }
   // One try, when no other tab is at the same message.
   const goes = (out: outbox.Out, outgoing: Outgoing[], failed: (why: string) => void | false) =>
-    outbox.turn(out, sessionId!, () => convo.send(out.text, outgoing, failed, out, () => outbox.save(out)), OTHER_TAB, UNSEEN_TABS)
+    outbox.turn(out, sessionId!, (go) => convo.send(out.text, outgoing, failed, out, () => outbox.save(out), go), {other: OTHER_TAB, earlier: EARLIER, blind: UNSEEN_TABS})
   const sendIt = async (out: outbox.Out, held: Held, told: {why: string}): Promise<string | null> => {
     if (!chat.host) return NO_COMPUTER
     const {pictures, files} = held

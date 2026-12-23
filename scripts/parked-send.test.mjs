@@ -9,22 +9,22 @@ import {pages} from './lib/home-page.mjs';
 let n = 0;
 const settled = () => ({mount: () => {}, again: () => {}, pick: () => {}, rename: () => {}});
 /** The page of a bot with a conversation (`session` null: a new bot's), its stream down. */
-async function home(t, {session = 's-1', startChat = async () => ({sessionId: 's-1', startedAt: null, kept: true})} = {}) {
+async function home(t, {session = 's-1', startChat = async () => ({sessionId: 's-1', startedAt: null, kept: true}), read = async () => null, given = {}, ...more} = {}) {
   t.mock.timers.enable({apis: ['setTimeout', 'setInterval', 'Date'], now: 1_800_000_000_000});
   const sends = [], returned = [];
   const convo = {bubbles: [], ready: false, stopped: false, error: null, ask: null, working: null, picture: () => null, send: (words, _out, failed) => new Promise((ok) => sends.push({words, ok, fail: (why) => (failed(why), ok(''))}))};
   const nothing = async () => null;
   const p = await pages(t, {
     useConversation: () => ({...convo}), startChat, besideOthers: (x) => x, plainLine: (x) => x, renamer: settled, voiceSaver: settled, computerOnline: () => new Promise(() => {}),
-    createFileRoute: () => () => ({}), useRouter: () => ({}), useNavigate: () => () => {}, placeholderFor: () => '', MAY_HAVE_GONE: 'look first.', refusalReason: (e) => e.message,
-    draftKept: {load: nothing, placed: () => {}, hold: nothing, moving: () => {}, again: () => {}},
+    createFileRoute: () => () => ({}), useRouter: () => ({}), useNavigate: () => () => {}, placeholderFor: () => '', MAY_HAVE_GONE: 'it may have been sent: look first.', refusalReason: (e) => e.message,
+    draftKept: {load: read, placed: () => {}, hold: nothing, moving: () => {}, again: () => {}}, ...given,
   });
   const page = await p.mount('routes/index.tsx');
   const none = () => {};
   const picked = [];
   let v = page.draw({
     chat: {host: {id: 'h', online: true}, botId: 'ada', sessionId: session, startedAt: null, bots: [{id: 'ada', name: 'Ada'}, {id: 'bea', name: 'Bea'}], bot: 'Ada', sessions: {}},
-    openBox: {current: null}, onReturn: (out, held, line) => returned.push([held.text, line]), described: {notes: {}}, previews: {}, previewTimes: {}, state: null, working: [], waitingBots: [], unread: [], onOpened: none, onPick: (id) => picked.push(id), onKeep: none, onDraft: none, prefs: {}, onPref: none, voice: {}, onVoice: none, onRenamed: none,
+    openBox: {current: null}, onReturn: (out, held, line) => returned.push([held.text, line]), described: {notes: {}}, previews: {}, previewTimes: {}, state: null, working: [], waitingBots: [], unread: [], onOpened: none, onPick: (id) => picked.push(id), onKeep: none, onDraft: none, prefs: {}, onPref: none, voice: {}, onVoice: none, onRenamed: none, ...more,
   });
   const see = async (now = {}) => { Object.assign(convo, now); await p.soon(); v = page.draw(); await p.soon(); return (v = page.draw()); };
   return {
@@ -288,4 +288,49 @@ test('what stands in the box is what is sent: one line break between messages th
   assert.equal(e.holds()[0], 'one\n\nstill one\na draft');
   e.back('two\n\nstill two', 200);
   assert.equal(e.holds()[0], 'one\n\nstill one\ntwo\n\nstill two\na draft');
+});
+
+// The page of a browser that refuses Web Locks, and with them, or not, its storage.
+const denied = () => new DOMException('The request was denied.', 'SecurityError');
+const later = () => new Promise((r) => setImmediate(r));
+for (const [name, locks] of [
+  ['has no Web Locks', undefined], ['throws for a lock', {request() { throw denied(); }, query() { throw denied(); }}],
+  ['refuses a lock', {request: async () => { throw denied(); }, query: async () => { throw denied(); }}],
+  ['refuses a lock late', {request: async () => { await later(); throw denied(); }, query: async () => { throw denied(); }}],
+]) for (const storage of ['keeps', 'refuses']) test(`Enter in a browser that ${name} and ${storage} storage: the message goes, once; one that fails is given back with why`, async (t) => {
+  const was = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', {configurable: true, value: {locks}});
+  t.after(() => (was ? Object.defineProperty(globalThis, 'navigator', was) : delete globalThis.navigator));
+  const h = await home(t);
+  if (storage === 'refuses') Object.defineProperty(window, 'localStorage', {configurable: true, get() { throw denied(); }});
+  await h.see({ready: true});
+  const press = async (words) => { const got = {}; void h.box().onSend(words, [], [], {id: `id-${++n}`, here: () => true}).then((why) => (got.why = why), (e) => (got.lost = e.name)); await h.see(); await later(); await later(); await h.see(); return got; };
+  const one = await press('one');
+  assert.deepEqual(one, {}, 'on its way');
+  assert.deepEqual(h.sends.map((s) => s.words), ['one']);
+  h.sends[0].ok(null); await h.see();
+  assert.deepEqual(one, {why: null});
+  const two = await press('two');
+  h.sends[1].ok('Why it did not go.'); await h.see();
+  assert.deepEqual(two, {why: 'Why it did not go.'});
+  assert.equal(h.sends.length, 2);
+});
+
+for (const [name, more, of] of [['opened on this page', {session: null, opened: 's-9'}, 's-9'], ['its record names', {session: 's-1', opened: 's-9'}, 's-1'], ['it does not have yet', {session: null}, null]]) test(`what was kept for a bot is read as in the conversation ${name}, so the pictures of that one are its own`, async (t) => {
+  const asked = [];
+  await home(t, {...more, read: async (bot, session) => (asked.push([bot, session]), null)});
+  assert.deepEqual(asked[0], ['ada', of]);
+});
+for (const leave of [false, true]) test(`old notes are cleared once the box has what was kept, and a while after${leave ? ': not when the bot is left first' : ''}`, async (t) => {
+  let read, cleared = 0;
+  const h = await home(t, {read: () => new Promise((ok) => (read = ok)), given: {stood: ['../chat/waiting-kept'], pruneTries: async () => void cleared++}});
+  await h.pass(120_000);
+  assert.equal(cleared, 0, 'not while it is read: a read waits for a write before it');
+  read(null); await h.see(); await h.pass(9_000);
+  assert.equal(cleared, 0);
+  if (leave) (await import('react')).reset();
+  t.mock.timers.tick(2_000);
+  assert.equal(cleared, leave ? 0 : 1);
+  t.mock.timers.tick(60_000);
+  assert.equal(cleared, leave ? 0 : 1, 'once');
 });
