@@ -8,7 +8,7 @@ import {pages} from './lib/home-page.mjs';
 // The page's own sentences (useConversation.ts), and what one becomes over other words.
 const MAY = 'it may have been sent: look in the conversation before sending it again.', AGAIN = 'it may have been sent, but sending it again is safe: it will not go twice.';
 const LOOK = `This message had no answer from Barkpark, so ${MAY}`, SAFE = `This message had no answer from Barkpark, so ${AGAIN}`, beside = (l) => l.replace(AGAIN, MAY);
-const NOT = 'It was not sent.', NOTE = {id: 'note', name: 'note.txt', size: '7B', data: 'bm90ZQ=='}, PICTURE = {id: 'p', name: 'image.png', data: '', ref: 'p'};
+const EARLIER = `An earlier try had no answer, so ${MAY}`, NOT = 'It was not sent.', NOTE = {id: 'note', name: 'note.txt', size: '7B', data: 'bm90ZQ=='}, PICTURE = {id: 'p', name: 'image.png', data: '', ref: 'p'};
 class Paragraph { constructor(...lines) { this.lines = lines; } append(...x) { this.lines.push(...x); } get text() { return this.lines.map((x) => (typeof x === 'string' ? x : '\n')).join(''); } }
 /** The editor, as much of it as the box asks for: paragraphs, and what is typed (`innerText`). */
 class Editor extends EventTarget {
@@ -36,9 +36,9 @@ async function open(t, more = {}) {
   let v = box.draw({
     placeholder: '', historyKey: 'ada', beside, onDraft: (d) => void (left = d), onHolds: (h) => void held.push(h), onBox: (b) => void (own = b ?? own), ...more,
     onSend: (text, _p, files, at) => new Promise((ok) => {
-      const h = {id: at.id, text, pictures: more.about ? [PICTURE] : [], files}, out = outbox.enter('ada', h, 0, !!more.about);
+      const h = {id: at.id, text, pictures: more.about ? [PICTURE] : [], files}, out = outbox.enter('ada', h, 0, !!more.about, at.line);
       at.id = out.id;
-      sent.push({text, id: out.id, key: out.key, went: () => { outbox.drop(out); ok(null); }, no: (line) => { if (at.here()) outbox.box(out, line, !!more.about); else returned.push(text); ok(line); }});
+      sent.push({text, id: out.id, key: out.key, went: () => { outbox.drop(out); ok(null); }, refused: (why) => sent.at(-1).no(outbox.doubted(out, why, EARLIER, beside)), no: (line) => { if (at.here()) outbox.box(out, line, !!more.about); else returned.push(text); ok(line); }});
     }),
   });
   const prompt = () => v.all.find((x) => x.props?.className === 'prompt').props;
@@ -233,4 +233,16 @@ test('the bot is at work as the message is about to go: the words are in the box
   stays = 'Ada is still answering. Send this after.';
   h.sent[0].no(''); await h.draw();
   assert.deepEqual([h.editor.innerText, h.line(), h.quiet()], ['and this', null, stays]);
+});
+
+for (const doubt of [true, false]) test(`a draft ${doubt ? 'whose line says to look first' : 'with no such line'} is sent and refused, again and again: the box ${doubt ? 'says so each time' : 'never says it'}`, async (t) => {
+  const h = await open(t);
+  if (doubt) { await h.ask('the words'); h.sent[0].no(SAFE); await h.draw(); }
+  await h.type('the words, and more');
+  assert.equal(h.line(), doubt ? LOOK : null, 'control');
+  for (let n = 0; n < 3; n++) {
+    await h.enter(); h.sent.at(-1).refused(NOT); await h.draw();
+    assert.equal(h.sent.length, n + (doubt ? 2 : 1));
+    assert.deepEqual([h.editor.innerText, h.line()], ['the words, and more', doubt ? `${NOT} ${EARLIER}` : NOT]);
+  }
 });

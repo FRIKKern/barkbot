@@ -859,6 +859,8 @@ await new Promise((ok) => httpServer((req, res) => {
       // answered: 409 idempotency_key_in_use. A 5xx, or no answer at all, is not remembered.
       const ikey = req.headers['idempotency-key'];
       stub.keyed.push({ key: ikey ?? null, content: m.content, to: req.url.split('/')[4] });
+      // `tooMany`: Barkpark refuses before it looks at the message's key (429, plugs/rate_limit.ex).
+      if (stub.tooMany) { stub.failedSends.push(m); return json(429, { error: { code: 'rate_limited', message: 'Too many requests' } }); }
       let idem = null;
       if (ikey) {
         const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v);

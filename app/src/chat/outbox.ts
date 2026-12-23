@@ -180,6 +180,8 @@ export function enter(botId: string, held: Held, since: number, apart = false, l
   const id = same || !was ? held.id : newId()
   const sends = same || !was ? known({botId, id, sends: was?.sends}) : []
   const out: Out = {...(same ? was : {id, key: id, since}), sends, botId, text: held.text, items, at: next(), page: thisPage(), state: 'going', line: undefined, apart: undefined, beat: undefined}
+  // A try known here says it better, and may be found out by its key. One that another tab has settled since the line was
+  // written is said once too often: in doubt, it is said.
   if (mayHaveGone(line) && !doubts(sends).length) out.doubt = true
   add(out, {...held, id}, apart)
   tell()

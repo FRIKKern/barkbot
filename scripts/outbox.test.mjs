@@ -689,6 +689,17 @@ test('such a draft sent, and its page gone before it went: the line says so stil
     assert.equal((await (await page()).start()).line, line ?? 'This message was not sent: the page was closed before it went. Send it again.');
   }
 });
+test('such a draft, sent on by an earlier BarkBot that says again is safe: read back here, it says to look first', async () => {
+  for (const line of [LOOK, undefined]) {
+    fresh();
+    const a = await page(); await a.start();
+    const h = await a.type({ ...held('hello'), line }), o = await a.send(h, false);
+    await go(a, o, S, async () => { o.parts = { refs: [] }; o.how = 'safe'; return SAFE; }); await a.back(o, h, LOOK);
+    const key = `barkbot.out.ada.${o.id}`;
+    localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)), line: SAFE }));
+    assert.equal((await (await page()).start()).line, line ? LOOK : SAFE);
+  }
+});
 test('its key was used for another request in this conversation: that says nothing of a try in another', async () => {
   fresh();
   const a = await page(); await a.start();
@@ -843,7 +854,8 @@ test('no answer twice under one key, and again is safe; then refused under it: n
   fresh();
   const a = await page(); await a.start();
   const h = await a.type(held('hello')), keys = [];
-  const once = async (how, line) => { const m = a.enter(ADA, h, 0); const why = await go(a, m, S, async () => { keys.push(m.key); m.parts = { refs: [] }; if (how) m.how = how; else { m.how = 'no'; m.key = 'next'; } return line; }); if (why !== null) a.box(m, why); return [m, why]; };
+  let over; // the box: what it says of its own tries is no other doubt
+  const once = async (how, line) => { const m = a.enter(ADA, h, 0, false, over); over = line; assert.equal(m.doubt, undefined); const why = await go(a, m, S, async () => { keys.push(m.key); m.parts = { refs: [] }; if (how) m.how = how; else { m.how = 'no'; m.key = 'next'; } return line; }); if (why !== null) a.box(m, why); return [m, why]; };
   for (const _ of [1, 2]) assert.equal((await once('safe', SAFE))[1], SAFE);
   const [m, why] = await once(null, 'Not sent.');
   assert.equal(why, 'Not sent.', 'it went as pressed');

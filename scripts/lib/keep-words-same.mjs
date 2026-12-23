@@ -27,6 +27,8 @@
 //  p. one message in two tabs, Enter in both, and the first ends with an unknown outcome: the second does not go by
 //     itself; both boxes have the words, and say to look first. What is noted of its tries for both tabs holds no words, and
 //     notes a day old are gone.
+//  q. a draft that says to look first, refused before Barkpark looks at its key, twice, and once more after a reload: the
+//     box says so each time, till the message is taken.
 import { hands } from './keep-words.mjs';
 
 const DOT = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
@@ -347,10 +349,41 @@ export async function keepWordsSame(rule) {
     await pick(second); await wait(500);
     const unmarked = await state();
     check('a message that failed while another bot was open, read back and taken out of the box: its tile said Draft, and does no more', awayO && marked.drafts.includes(first.name) && /no draft after this/.test(joined.prompt ?? '') && !unmarked.drafts.includes(first.name), { marked: marked.drafts, joined: joined.prompt, unmarked: unmarked.drafts });
+
+    // q.
+    await go(first);
+    const PLAN = 'a plan that may have gone', MORE = `${PLAN}, and more`;
+    stub.dropAnswer = true;
+    await write(PLAN); await focus(); await key('Enter');
+    await settle((s) => s.prompt === PLAN && !!s.line);
+    stub.dropAnswer = false;
+    await focus(); await page.send('Input.insertText', { text: ', and more' });
+    const doubted = await settle((s) => s.prompt === MORE && LOOK.test(s.line ?? ''));
+    precondition('a draft of its own says to look first', doubted.prompt === MORE && LOOK.test(doubted.line ?? '') && !SAFE.test(doubted.line ?? ''), doubted);
+    const says = (s) => s.prompt === MORE && LOOK.test(s.line ?? '') && !SAFE.test(s.line ?? '');
+    // Enter, and what stands there once Barkpark has refused it and the words are back.
+    const refused = async () => {
+      const n = stub.failedSends.length;
+      await focus(); await key('Enter');
+      await until(() => stub.failedSends.length > n, 8000, 'the refusal').catch(() => {});
+      return { asked: stub.failedSends.length - n, ...await settle((s) => s.prompt === MORE && /Too many requests/.test(s.over ?? '')) };
+    };
+    stub.tooMany = true;
+    const once = await refused(), twice = await refused();
+    await reloadNow(first);
+    const read = await settle((s) => s.prompt === MORE && !!s.line);
+    const thrice = await refused();
+    stub.tooMany = false;
+    const sQ = stub.sent.length;
+    await focus(); await key('Enter');
+    await until(() => stub.sent.length > sQ, 8000, 'the message to go').catch(() => {});
+    const taken = await settle((s) => s.prompt === '' && !s.line);
+    const short = ({ asked, prompt, line, over }) => ({ asked, prompt, line, over });
+    check('a draft that says to look first, sent and refused with "too many requests": the conversation says why and the box still says to look first, also at the second refusal, after a reload and at the one after that; taken, the box is empty', [once, twice, thrice].every((s) => s.asked === 1 && /Too many requests/.test(s.over ?? '') && says(s)) && says(read) && stub.sent.length === sQ + 1 && stub.sent.at(-1).content === MORE && taken.prompt === '' && !taken.line, { once: short(once), twice: short(twice), read: short(read), thrice: short(thrice), sent: stub.sent.slice(sQ), taken: short(taken) });
   } finally {
     stub.slow.clear(); stub.slowNew = false;
     stub.prefs.delete(`barkbot.bot.${NEW.id}`); if (was.ids) stub.prefs.set('barkbot.bots', was.ids); stub.sessions = was.sessions;
-    stub.holdSend = false; stub.holdDrop = false; stub.holdTake = false; stub.dropAnswer = false; stub.failSend = false; stub.afterTake = null; stub.heldSends.splice(0).forEach((answer) => answer());
+    stub.holdSend = false; stub.holdDrop = false; stub.holdTake = false; stub.dropAnswer = false; stub.failSend = false; stub.tooMany = false; stub.afterTake = null; stub.heldSends.splice(0).forEach((answer) => answer());
     await forget();
     for (const [id, r] of kept) if (r) stub.rowsBy.set(id, r); else stub.rowsBy.delete(id);
   }
