@@ -35,10 +35,13 @@ export async function namePress({ check, precondition, ev, open, base, page, wai
     const idle = await draw(390, 'nothing');
     precondition('at 390 the panel is shut and the name says so', !idle.shown && idle.says === 'false', idle);
     const pressed = await draw(390, 'press'); await size(1042); await wait(500); const wider = await look();
+    // The name still said the panel is open: the press came before the page had put it right, or nothing is tried here.
+    precondition('at 390 the press came before the page had taken in how narrow the window is', pressed.first === 'true', pressed);
     check('at 390 one press on the bot\'s name as the page is drawn opens the panel', pressed.shown && pressed.wide === 390 && pressed.says === 'true', pressed);
     check('and it leaves the wide window\'s choice alone: made 1042 wide, the panel stands there', wider.shown && wider.wide === 320 && wider.says === 'true', wider);
-    check('Rename on another bot, at 390: its page opens the panel with the focus in Bot name', ...(await draw(390, 'Rename').then((l) => [l.shown && /who-name/.test(l.focus), l])));
+    check('at 390 a page drawn with Rename already asked for, as after a pick, opens the panel with the focus in Bot name', ...(await draw(390, 'Rename').then((l) => [l.shown && /who-name/.test(l.focus), l])));
     const wide = await draw(1042, 'press');
+    precondition('at 1042 the panel was open as the press came', wide.first === 'true', wide);
     check('control: at 1042 the same early press shuts the panel, as the name does there', !wide.shown && wide.says === 'false', wide);
   } finally { await page.send('Emulation.clearDeviceMetricsOverride').catch(() => {}); await open(`${base}/gate/oracle-turn-1040`).catch(() => {}); }
 }
