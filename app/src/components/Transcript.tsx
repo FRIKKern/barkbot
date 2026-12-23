@@ -18,7 +18,7 @@ import {keep, keptAt, keyOf, rowOf, topOf, type Kept} from '../chat/scroll-kept'
 import {firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../chat/seen'
 import {statusLine} from '../chat/status-line'
 import {cancelCentering, onMatch, onReveal, showRow} from './reveal'
-import {toFind} from './toFind'
+import {toBox} from './toFind'
 import {bringIn, bringInDrawn, oneMessage, standOnNewest} from './oneMessage'
 import {useLocalDay} from './useLocalDay'
 import {WorkFace} from './parts'
@@ -424,7 +424,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
     if (!listenHeld.current) return
     listenHeld.current = false
     const now = document.activeElement
-    if (!now || now === document.body) box.current?.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
+    if (!now || now === document.body) toBox(box.current?.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt'))
   }, [relistened])
   const [atEnd, setAtEnd] = useState(true)
   const [fresh, setFresh] = useState(false)
@@ -565,7 +565,8 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
     const el = box.current
     if (!el) return
     cancelCentering(el)
-    if (document.activeElement === e.currentTarget && (fromBox.current || !toFind())) e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
+    const prompt = e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')
+    if (document.activeElement === e.currentTarget) fromBox.current ? prompt?.focus() : toBox(prompt)
     const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
     restore.current = null
     end.follow(true)
@@ -786,7 +787,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
                   type="button"
                   className="chat-retry"
                   onClick={(e) => {
-                    e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
+                    toBox(e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt'))
                     onRetry()
                   }}
                 >
@@ -799,7 +800,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
                   type="button"
                   className="chat-retry chat-dismiss"
                   onClick={(e) => {
-                    e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
+                    toBox(e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt'))
                     onDismiss()
                   }}
                 >

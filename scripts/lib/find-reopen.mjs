@@ -55,7 +55,8 @@ export async function findReopen({ check, precondition, ev, open, base, until, s
       && back.focused && back.value === 'oak' && back.selected?.[0] === 0 && back.selected?.[1] === 3 && back.count === '1 of 2' && back.marked === 2,
     { first, closed, back });
 
-  // The page has drawn the letter by the time its event reaches the window, and may not have searched for it yet.
+  // The page has drawn the letter by the time its event reaches the window, and may not have searched for it yet. Before the mend
+  // p stood beside '1 of 2' just then: tried with the real FindBar and React 19.3 on a stand-in page in Node, not in a browser.
   await ev(() => { window.__typed = []; window.addEventListener('input', () => window.__typed.push([document.querySelector('.find-field')?.value, document.querySelector('.find-count')?.textContent])); });
   await page.send('Input.insertText', { text: 'p' });
   await until(async () => (await read()).count === '1 of 1', 3000, "p's own count").catch(() => {});

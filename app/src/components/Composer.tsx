@@ -10,7 +10,7 @@ import {fileSize} from '../chat/useConversation'
 import {shrink} from '../chat/shrink'
 import {svgPicture} from '../chat/svg-picture'
 import {QUOTE_EVENT, quoted} from './QuoteSelection'
-import {toFind} from './toFind'
+import {finding, toFind} from './toFind'
 import {addSent, sentList} from '../chat/sent-history'
 import {dictated} from '../chat/dictation-words'
 import {hush} from '../chat/speak'
@@ -162,7 +162,7 @@ const bare = (t: string) => t.replace(/\s+/g, '') // words as a box and what it 
 // `sendWithCmd` (Settings > General, Send with ⌘↵): Enter adds a line and Command+Enter sends.
 // `spellCheck` false (Check spelling while typing off): Prompt is not spell checked.
 // `waits`: why it sends nothing now (`disabled`), said when Enter is pressed and gone when that is over.
-// `stays`: asked at Enter: why what is in it stays there for now, if so (chat/bot-busy.ts).
+// `stays`: asked at Enter: why what is in it stays there for now, if so (chat/bot-busy.ts); '' when nothing holds it and it would not go all the same.
 // `wordsOnly` (the picture viewer's box): it sends words alone, so it takes no picture or file.
 export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start, restored, beside, about, onBox, onDraft, onHolds, stays, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; waits?: string; wordsOnly?: boolean; start?: ComposerStart; restored?: ComposerDraft; beside?: (why: string) => string; about?: string; onBox?: (box: Box | null) => void; onDraft?: (draft: ComposerStart | null) => void; stays?: () => string | null; onHolds?: (held: Draft) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
   const box = useRef<HTMLDivElement>(null)
@@ -308,7 +308,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     const el = box.current
     if (!el || !start?.draft || filled.current) return
     filled.current = true
-    fillPrompt(el, start.draft, !!start.focus)
+    fillPrompt(el, start.draft, !!start.focus && !finding())
   }, [])
   // Browser storage answers after the box mounts. Keep the editor and any controls already in use.
   useLayoutEffect(() => {
@@ -701,8 +701,9 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
       for (const k of kinds) window.removeEventListener(k, did, {capture: true})
     }
   }, [])
-  const idle = () => !busy.current && document.hasFocus() && document.activeElement === document.body && !window.matchMedia('(pointer: coarse)').matches
+  const idle = () => !busy.current && !finding() && document.hasFocus() && document.activeElement === document.body && !window.matchMedia('(pointer: coarse)').matches
   // Why Enter sent nothing, while it is so; and then, if all in the box is as it was, that it can go now: nothing goes by itself.
+  // An empty line: it would not go yet, and the line waits for that.
   const [quiet, setQuiet] = useState<{line: string | null; now: () => string | null} | null>(null)
   const sayQuiet: Says = (now) => setQuiet({line: now(), now})
   const asked = useRef(stays)
@@ -711,7 +712,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
   off.current = disabled
   useEffect(() => {
     if (!quiet) return
-    const t = setInterval(() => setQuiet((q) => { const line = q && q.now(); return !q || line === q.line ? q : line ? {...q, line} : null }), 500)
+    const t = setInterval(() => setQuiet((q) => { const line = q && q.now(); return !q || line === q.line ? q : line === null ? null : {...q, line} }), 500)
     return () => clearInterval(t)
   }, [quiet])
   // The box as the page may reach it from outside (Box).
@@ -754,7 +755,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
   }, [])
   const sayStays = () => {
     const all = () => (box.current && (read(box.current) || held.current) ? `${held.current} ${read(box.current)}` : null), was = all()
-    sayQuiet(() => all() && (asked.current?.() ?? (all() === was && !off.current && held.current <= MAX_ATTACHMENTS ? SEND_NOW : null)))
+    sayQuiet(() => all() && (asked.current?.() ?? (all() !== was ? null : off.current || held.current > MAX_ATTACHMENTS ? '' : SEND_NOW)))
   }
   const submit = async () => {
     const el = box.current
@@ -781,7 +782,8 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     say(null)
     unsay()
     setRemoved(null)
-    el.focus()
+    // Not a person's Enter or press always: a start sends by itself, and so does a message whose files were still being read.
+    if (!finding() || el.closest('.composer')?.contains(document.activeElement)) el.focus()
     const why = await onSend(text, sent.pictures, sent.files, at)
     if (why === null || why === undefined || !alive.current) return
     // Nothing went (or it may have): the words and what waited with them come back, and the line says
@@ -820,7 +822,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
             </div>
           )}
           {/* Always there, empty: a screen reader says words that come into it. */}
-          {onSend && <div className="composer-quiet" role="status">{quiet?.line}</div>}
+          {onSend && <div className="composer-quiet" role="status">{quiet?.line || null}</div>}
           {removed && (
             // Its own place in the column, so the line above reads as it did.
             <div className="composer-undo">

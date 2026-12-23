@@ -4,7 +4,8 @@
 // keyboard, and a word typed right after a press on a message, which goes to Find's field. After Jump the focus is in the field,
 // and Enter goes to the next match, or back to the only one. Before, Jump and the typed word went to the message box, and Enter
 // sent it. Controls: somebody who goes from the message box to Jump comes back to the box; and Enter there sends the words,
-// once. Run on the live page against the stand-in.
+// once. The other ways the page moves the focus (Dismiss, Send again, another bot) are in scripts/find-open.test.mjs only.
+// Run on the live page against the stand-in.
 export async function findEnter({ check, precondition, ev, open, base, until, wait, stub, page, key, click }) {
   const DRAFT = 'half a thought', TREES = { 2: ' An oak.', 4: ' Another oak.', 6: ' An elm.' };
   stub.fleet = null;

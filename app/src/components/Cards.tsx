@@ -6,6 +6,7 @@ import {useContext, useEffect, useRef, useState, type KeyboardEvent, type ReactN
 import {OpenViewer} from './Viewer'
 import {TextFile} from './TextFile'
 import {Inline} from './Transcript'
+import {toBox} from './toFind'
 import type {Answers, Question} from '../chat/useConversation'
 import {keepPicks, readPicks} from '../chat/askPicks'
 
@@ -99,7 +100,7 @@ export function QuestionCard({id, sessionId, bot, questions, locked, onChoose}: 
   // Answering takes the pressed button away (the answered card replaces a one-question card, Send's
   // fieldsets disable), so the focus moves to Prompt first instead of falling to the page.
   const box = useRef<HTMLDivElement>(null)
-  const toPrompt = () => box.current?.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
+  const toPrompt = () => toBox(box.current?.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt'))
   const send = () => {
     keepPicks(id, null, sessionId)
     if (onChoose) toPrompt()

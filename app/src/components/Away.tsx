@@ -3,6 +3,7 @@ import type {BotState} from '../chat/useConversation'
 import type {ChatBot} from '../chat/api'
 import {Face} from './parts'
 import {takeEscape} from './takeEscape'
+import {toBox} from './toFind'
 
 /** How long BarkBot must be hidden or without focus before coming back shows the card. */
 export const AWAY_MS = 2 * 60 * 1000
@@ -33,9 +34,9 @@ function keep(card: Record<string, Did>) {
   }
 }
 
-/** Closing the card while it holds the focus hands the focus to Prompt, so it does not fall to the page. */
+/** Closing the card while it holds the focus hands the focus to Prompt (to Find while that is open), so it does not fall to the page. */
 function handOff(box: HTMLElement | null) {
-  if (box?.contains(document.activeElement)) document.querySelector<HTMLElement>('.composer .prompt')?.focus()
+  if (box?.contains(document.activeElement)) toBox(document.querySelector<HTMLElement>('.composer .prompt'))
 }
 
 /** While you were away: coming back to BarkBot after AWAY_MS or more hidden or unfocused, a card at

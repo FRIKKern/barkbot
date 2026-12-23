@@ -67,6 +67,9 @@ test('the bot at work again, the line says that; and it never says that it can g
   b.say('Ada is still answering.'); await b.pass(500); assert.equal(b.line(), 'Ada is still answering.');
   await b.off(true); b.say(null); await b.pass(500);
   assert.equal(b.line(), null);
+  await b.off(false); await b.pass(500); assert.equal(b.line(), NOW, 'it can again, and all still stands there');
+  b.say(''); await b.pass(500); assert.equal(b.line(), null, 'nothing holds it, but the conversation has stopped listening');
+  b.say(null); await b.pass(500); assert.equal(b.line(), NOW);
 });
 test('more in the box than one message can have: it does not say that it can go', async (t) => {
   const b = await box(t, {pictures: Array.from({length: 30}, (_, i) => ({id: `p${i}`, name: 'image.png', data: '', src: 'data:,'}))});
@@ -130,6 +133,13 @@ async function home(t) {
   return {kept: page.kept, outbox, T, said, tries, see, stays: () => v.part('Composer').stays(), viewer: () => v.all.find((x) => x.type === 'provider').props.value.stays(), send: (words) => v.part('Composer').onSend(words, [], [], {id: words, here: () => true}), page: () => v.part('Transcript')};
 }
 const STAYS = 'Ada is still answering. Send this after.', OURS = 'Your last message is on its way. Send this after.', WAITING = 'Ada is waiting for your answer in the conversation. Your message stays here.';
+test('a conversation that has stopped listening: nothing holds a message, and the box hears that one would not go', async (t) => {
+  const h = await home(t);
+  assert.equal(h.stays(), null);
+  await h.see({stopped: true});
+  assert.deepEqual([h.stays(), h.viewer()], ['', '']);
+  h.T.state = 'working'; assert.equal(h.stays(), STAYS, 'what holds it comes first');
+});
 test('what the page says at Enter: of a bot that works, of one\'s own message on its way, and nothing of a bot at rest', async (t) => {
   const h = await home(t);
   for (const [now, says] of [
