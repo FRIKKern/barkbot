@@ -24,7 +24,6 @@ export const startChrome = (bin, where, more = [], options = {}) =>
   spawn(bin, chromeArgs(where, ...more), { stdio: 'ignore', ...options, detached: true });
 
 const exited = (child) => child.exitCode !== null || child.signalCode !== null;
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 const group = (pid, signal) => {
   try { process.kill(-pid, signal); return true; } catch (e) { return e.code === 'EPERM'; } // EPERM: zombies on macOS
 };
@@ -42,10 +41,9 @@ export async function stopChrome(child, ms = 5000) {
 // A Chrome's profile, removed. What is left of it may still write there for a moment, so a folder that fills again is tried again.
 export const dropProfile = (profile) => rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 
-// For a run that ends at once (an 'exit' handler can wait for nothing): the group gone and its profile with it. A Chrome that
-// has exited may have left helpers in its group; not if its number is another's by now.
+// For a run that ends at once (an 'exit' handler can wait for nothing): the group gone and its profile with it.
 export function dropChrome(child, profile) {
-  if (child?.pid && (!exited(child) || !alive(child.pid))) group(child.pid, 'SIGKILL');
+  if (child?.pid && !exited(child)) group(child.pid, 'SIGKILL');
   try { dropProfile(profile); } catch {}
 }
 
