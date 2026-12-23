@@ -8,9 +8,9 @@
 /* The lines above the box stand in one column, the red one nearest it and "Removed <name>" with its Undo above that
    (Composer.tsx), so neither covers the other however many lines each has. A name with no spaces breaks. */
 .composer-lines { --up: 6px; position: absolute; left: 28px; right: 28px; bottom: calc(100% + var(--up)); display: flex; flex-direction: column-reverse; align-items: center; overflow-wrap: anywhere; pointer-events: none; }
-/* Words too many for a low window stop under the header (60; 100% is the box with its room) and scroll, each line in itself. */
+/* Words too many for a low window stop under the header (60; 100% is the box with its room) and scroll, each line in itself, never less than one line of it. */
 .composer-lines { max-height: max(28px, calc(100dvh - 100% - var(--up) - 60px)); }
-.composer-lines > * { min-height: 0; overflow: hidden auto; scrollbar-width: thin; pointer-events: auto; }
+.composer-lines > * { min-height: 28px; overflow: hidden auto; scrollbar-width: thin; pointer-events: auto; }
 /* Scrolled up, Jump to latest (32 round, 8 above the box: transcript.css) takes that spot: they sit 8 above it. */
 .jump-dock + .composer-wrap > .composer-lines { --up: 48px; }
 .composer-refused { display: flex; }
