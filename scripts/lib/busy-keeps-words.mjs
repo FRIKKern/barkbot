@@ -1,5 +1,6 @@
 // Enter while the bot works (app/src/chat/bot-busy.ts): nothing is sent, the words stay in the box, and a quiet line says why.
 // On the live page with Ada (`first`), whose turns this rule plays itself (behaviour.mjs `turns`).
+//  0. A page just opened while the bot works: its first Enter sends nothing either, and the line is there.
 //  1. Enter in mid-answer, and a press of the Send button: nothing goes, the words and the focus stay, the line is there.
 //  2. The bot done: the line goes, nothing has gone by itself, and Enter gives the bot the words, once.
 //  3. That Enter came as the answer ended: the message stands in the conversation at once, and gets a turn of its own.
@@ -17,7 +18,7 @@ import { hands } from './keep-words.mjs';
 
 export async function busyKeepsWords(rule) {
   const { check, ev, until, wait, key, page, stub, say, flip, ends, first, shot } = rule;
-  const kept = stub.rowsBy.get(first.session), { go, write, clear, forget } = hands(rule);
+  const kept = stub.rowsBy.get(first.session), fleet = stub.fleet, { go, write, clear, forget } = hands(rule);
   const one = { ran: [], without: [], busy: false }, LINE = `${first.name} is still answering. Send this after.`;
   const look = () => ev(() => ({
     prompt: document.querySelector('.prompt')?.innerText.trim() ?? null, says: document.querySelector('.prompt')?.dataset.placeholder ?? null, card: !!document.querySelector('.qcard, .ask-leave'), quiet: document.querySelector('.composer-quiet')?.textContent || null, works: !!document.querySelector('.working'),
@@ -29,6 +30,14 @@ export async function busyKeepsWords(rule) {
   try {
     first.says = 'apples are for Ada';
     stub.rowsBy.set(first.session, [{ seq: 1, role: 'user', source_markdown: first.says }, { seq: 2, role: 'assistant', source_markdown: 'So they are.' }]);
+    // 0.
+    stub.fleet = 'idle'; flip(first.session, 'working');
+    await go(first);
+    const s = stub.sent.length;
+    await write('early'); await key('Enter');
+    const early = await is((x) => x.quiet === LINE);
+    check('a page just opened while the bot works: its first Enter sends nothing, the words stay, and the line says why', early.prompt === 'early' && early.quiet === LINE && !early.mine.includes('early') && stub.sent.length === s, early);
+    await clear();
     flip(first.session, 'idle');
     await go(first);
     stub.turns.set(first.session, one);
@@ -142,7 +151,7 @@ export async function busyKeepsWords(rule) {
     check('a message the bot may not have got: the line says so and names the bot, with Send again and Dismiss; dismissed by keyboard, it is gone and the box has the focus', one.without.at(-1) === 'three' && !!told.line?.startsWith(`${first.name} was busy and may not have got this one.`) && names.join() === 'Send again,Dismiss' && gone.line === null && gone.focus, { told, names, gone, without: one.without });
   } finally {
     stub.turns.delete(first.session);
-    flip(first.session, 'idle');
+    flip(first.session, 'idle'); stub.fleet = fleet;
     await page.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
     await ev(() => { delete document.documentElement.dataset.theme; }).catch(() => {});
     await clear().catch(() => {});

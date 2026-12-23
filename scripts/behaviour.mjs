@@ -790,12 +790,12 @@ await new Promise((ok) => httpServer((req, res) => {
       const go = () => {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
         // `quiet`: as Barkpark on a conversation with no rows, a session's stream sends its headers and no
-        // body: no ': open', no rows. stub.quietBytes counts every body byte written to it after that.
+        // body: no ': open', no rows. stub.quietBytes counts every body byte written to it until its first message comes.
         const quiet = stub.quiet && req.url !== '/v1/chat/events';
         if (quiet) {
           const sid = req.url.split('/')[4], write = res.write.bind(res);
           res.flushHeaders(); stub.quietOpened.push(sid); stub.quietBytes.set(sid, 0);
-          res.write = (chunk, ...rest) => { stub.quietBytes.set(sid, stub.quietBytes.get(sid) + Buffer.byteLength(chunk)); return write(chunk, ...rest); };
+          res.write = (chunk, ...rest) => { if (!stub.to.includes(sid)) stub.quietBytes.set(sid, stub.quietBytes.get(sid) + Buffer.byteLength(chunk)); return write(chunk, ...rest); };
         } else res.write(': open\n\n');
         // As Barkpark: the stored rows first (a fresh page asks from 0), and the fleet's snapshot.
         if (req.url === '/v1/chat/events') {
@@ -887,7 +887,7 @@ await new Promise((ok) => httpServer((req, res) => {
         return json(422, { error: { code: 'chat_unsupported', message: "chat is not supported for this session's provider or operation" } });
       }
       if (stub.noFiles && (m.attachments ?? []).some((a) => typeof a === 'object')) { stub.refused.push({ message: m }); return json(422, { error: { code: 'host_cannot_receive_attachments', message: "this session's chat host cannot receive attachments of this type — update barkpark-chat-host, or send the text alone" } }); }
-      quickTurn(req.url.split('/')[4]); stub.sent.push(m); stub.to.push(req.url.split('/')[4]); takesTurn(req.url.split('/')[4], m.content); return json(202, { accepted: true });
+      stub.sent.push(m); stub.to.push(req.url.split('/')[4]); quickTurn(req.url.split('/')[4]); takesTurn(req.url.split('/')[4], m.content); return json(202, { accepted: true });
     }
     if (/^\/v1\/chat\/sessions\/[^/]+\/answer$/.test(req.url) && req.method === 'POST') { stub.choices.push(JSON.parse(body)); stub.to.push(req.url.split('/')[4]); const done = () => { res.writeHead(204); res.end(); }; if (stub.holdAnswer) return void stub.heldAnswers.push(done); return done(); }
     // `failApproval`: the answer to an ask gets that status (502 a gateway's, with no Barkpark envelope).
@@ -3117,6 +3117,8 @@ else {
   if (want('work-time')) await workTime({ check, ev, say, until, wait, line });
   // Find bar open on oak over 300 replies: 20 working-line steps search nothing again; a reply with oak makes it 1 of 2 (find-quiet-working.mjs).
   if (want('find-quiet-working')) await retry(() => findQuietWorking({ check, precondition, ev, open, base, until, wait, stub, page, say }));
+
+  stub.fleet = null; // no bot works from here on: Enter sends nothing while one does (chat/bot-busy.ts)
 
   // Scroll while a reply lands (QUALITY.md's budget row): the oracle stays 0 pt from the bottom for
   // every frame of a long reply. Ours pins in Transcript.tsx's layout effect; a reader scrolled up stays put.
