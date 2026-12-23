@@ -182,11 +182,14 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
   // The message a send's line is about. The line is shown as it is only while the box holds just that; else `beside` of
   // it. Another line (a file refused) is about none.
   const [lineOf, setLineOf] = useState<string | null>(start?.line ? id : null)
+  const saying = useRef<string | null>(null) // a send's line, also one not drawn yet
   const say = (line: string | null, of: string | null = null) => {
+    saying.current = of && line
     setRefused(line)
     setLineOf(line ? of : null)
   }
   const read = (el: HTMLElement) => el.innerText.replace(/\n+$/, '').trim()
+  const bare = (t: string) => t.replace(/\s+/g, '')
   // What the box holds now, for onDraft when it goes: a sent or emptied box tells null.
   const holding = useRef<ComposerStart>({})
   holding.current = {id, draft: words, pictures, files}
@@ -200,6 +203,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     [],
   )
   const said = refused && lineOf && beside && lineOf !== id ? beside(refused) : refused
+  saying.current = lineOf && said
   // A send's line goes with the words when the box goes, and is there again with them.
   const line = lineOf && said && !empty ? said : undefined
   holding.current.line = line
@@ -628,21 +632,25 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
   }
   // A line about words now beside others. What may have gone is said for as long as they are there, whatever came after.
   const sayBeside = (why: string) => {
-    const still = lineOf && said && mayHaveGone(said) && !mayHaveGone(why) ? said : ''
+    const was = saying.current, still = was && mayHaveGone(was) && !mayHaveGone(why) ? was : ''
     say([why, still].filter(Boolean).join(' ') || null, 'beside')
   }
   const putBack = ({id: was, text, pictures: pics, files: fs}: Held, n: number, why: string): boolean => {
     const el = box.current
     if (!el) return false
-    if (el.innerText.trim() || held.current) sayBeside(why)
-    else {
+    if (el.innerText.trim() || held.current) {
+      coming.current = null // it is a message of its own now, also when what stands there came back in this same moment
+      sayBeside(why)
+    } else {
       coming.current = was
       say(why || null, was)
     }
     held.current += pics.length + fs.length // before it is drawn: another send's may come back in the same moment
     if (pics.length) setPictures((now) => back(now, pics, n))
     if (fs.length) setFiles((now) => back(now, fs, n))
-    if (!text) return true
+    // What the box tells of when it goes before it is drawn again.
+    const holds = () => (holding.current = {id: coming.current ?? newId(), draft: read(el), pictures: [...(holding.current.pictures ?? []), ...pics], files: [...(holding.current.files ?? []), ...fs], line: saying.current ?? undefined})
+    if (!text) return holds(), true
     const p = paragraph(text)
     // Its send's number is kept off the page (task-fad2c995507a70a3): a mark on the paragraph rides a
     // copy and paste, and a paragraph pasted back with it would move where a later restore lands.
@@ -655,6 +663,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     }
     setDraft(true)
     setWords(read(el))
+    holds()
     return true
   }
   // Whether the person has done anything on the page since this bot was opened.
@@ -680,6 +689,8 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     },
     take: (which) => {
       if (!box.current || !which || which !== id) return false
+      // More has come to the box since it was drawn: it is that message no more, and what stands there stays.
+      if (coming.current || held.current !== pictures.length + files.length || bare(read(box.current)) !== bare(words)) return false
       told.current = toldOf('')
       box.current.replaceChildren()
       setDraft(false)

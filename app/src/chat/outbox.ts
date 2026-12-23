@@ -37,6 +37,7 @@ export const EMPTY: Held = {id: '', text: '', pictures: [], files: []}
 export const newId = () => crypto.randomUUID()
 const itemsOf = (h: Pick<Held, 'pictures' | 'files'>) => [...h.pictures, ...h.files].map((x) => ({id: x.id ?? x.name, name: x.name}))
 const sameItems = (a: {id: string}[], b: {id: string}[]) => a.length === b.length && a.every((x, i) => x.id === b[i].id)
+const bare = (t: string) => t.replace(/\s+/g, '') // as a box and what it was filled with are compared
 export const mayHaveGone = (line?: string | null) => !!line?.includes('may have been sent')
 
 // This page, for as long as it is open: another tab's messages are its own while its lock is held.
@@ -190,11 +191,19 @@ export function drop(o: Out) {
 }
 /** The picture viewer closed with `left` in its box. Its messages that were not sent are one for the bot's own box: the one
  *  that stands there untouched, or all that stands there now, once, with each picture it was about; else there is none. Its line: what is told of any of them (a
- *  reason of Barkpark's own stands in the conversation's line, not in that box), doubt first. */
+ *  reason of Barkpark's own stands in the conversation's line, not in that box), doubt first. A box that says it is one of
+ *  them and holds other words is not that one, and one that came to it and is not in its words comes with them. */
 export function viewerLeft(botId: string, left: Draft | null, picture: Picture, beside: (line: string) => string): Mine | null {
   const all = [...here.values()].filter(({out}) => out.botId === botId && out.apart && out.state === 'box')
   if (!all.length) return null
   let now = all.find((m) => m.out.id === left?.id) ?? null
+  if (now && left) {
+    const not = all.filter((m) => !bare(left!.text).includes(bare(m.out.text)))
+    if (not.length || bare(left.text) !== bare(now.out.text)) {
+      left = {...left, id: newId(), text: [...not.map((m) => m.out.text), left.text].filter(Boolean).join('\n')}
+      now = null
+    }
+  }
   if (!now && left?.text) {
     const before = all.length > 1 ? all.flatMap((m) => m.held.pictures) : []
     const held: Held = {id: left.id, text: left.text, pictures: [...before, picture].filter((p, i, ps) => ps.findIndex((x) => x.id === p.id) === i), files: []}
@@ -276,12 +285,15 @@ export async function left(botId: string, session: string | null, lines: Lines, 
 }
 
 /** What a bot's box holds once its messages come back to it beside its draft: they stand first, in the order they were
- *  sent. One message alone is still itself; more in one box is something new, and its line says what still holds. */
+ *  sent. One message alone is still itself; more in one box is something new, and its line says what still holds. A draft
+ *  with the id of one of them, and other words or more files than it, is something new too. */
 export function join(left: Left[], draft: Draft, beside: (line: string) => string): Draft & {merged: Out[]} {
   const itself = left.find((l) => l.out.id === draft.id)
-  const own: Draft = itself ? {...(itself.whole ? draft : {...itself.held, id: newId()}), line: itself.line} : draft
+  const just = !!itself && bare(itself.out.text) === bare(draft.text) && itemsOf(draft).every((x) => itself.out.items.some((i) => i.id === x.id))
+  const whole = just && itself.whole
+  const own: Draft = itself ? {...(whole ? draft : {...(just ? itself.held : draft), id: newId()}), line: just ? itself.line : beside(itself.line)} : draft
   const come = left.filter((l) => l !== itself && (l.held.text || l.held.pictures.length || l.held.files.length))
-  if (!come.length) return {...own, merged: itself && !itself.whole ? [itself.out] : []}
+  if (!come.length) return {...own, merged: itself && !whole ? [itself.out] : []}
   const theirs = new Set(come.flatMap((l) => l.out.items.map((i) => i.id)))
   const not = <T extends {id?: string}>(all: T[]) => all.filter((x) => !theirs.has(x.id ?? ''))
   const pictures = not(own.pictures), files = not(own.files)

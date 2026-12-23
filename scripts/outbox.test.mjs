@@ -379,6 +379,28 @@ test('a lock lost while a message is on its way: the message is not sent again, 
   assert.equal(await p.turn(m, async () => { ran++; await tick(); return 'why not'; }, LOOK), 'why not');
   assert.equal(ran, 1);
 }));
+test('the viewer\'s box says it is one message, and another came back to it: both go on, as one that is neither', async () => {
+  for (const text of ['one', 'one\ntwo', 'two']) {
+    fresh();
+    const a = await page(), P = pic('p');
+    const [one, two] = ['one', 'two'].map((x) => { const m = a.enter(ADA, { ...held(x, [P]), id: a.newId() }, 0, true); a.box(m, LOOK, true); return m; });
+    const now = a.viewerLeft(ADA, { ...held(text), id: one.id, line: LOOK }, P, LINES.beside);
+    assert.deepEqual([now.held.text.split('\n').sort(), now.held.pictures], [['one', 'two'], [P]], text);
+    assert.ok(![one.id, two.id].includes(now.out.id));
+    assert.deepEqual(Object.keys(localStorage).filter((k) => k.startsWith('barkbot.out.')), [`barkbot.out.ada.${now.out.id}`]);
+  }
+});
+test('a kept draft with the id of one message and the words, or a file, of more: read back, it has them all', async () => {
+  for (const more of [held('one\ntwo'), held('one', [], [NOTE])]) for (const session of [S, 'another']) {
+    fresh();
+    const a = await page(); await a.start();
+    const h = await a.type(held('one')), o = await a.send(h);
+    await a.back(o, { ...h, ...more }, SAFE);
+    const box = await (await page()).start(session);
+    assert.deepEqual([box.text, box.files, box.line], [more.text, more.files, LOOK]);
+    assert.notEqual(box.id, o.id);
+  }
+});
 test('the viewer closed over one: untouched it is the same message; emptied, there is none; and a kept picture of the same name is left alone', async () => {
   fresh();
   const a = await page(); await a.start();
