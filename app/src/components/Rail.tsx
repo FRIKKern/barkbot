@@ -1,9 +1,9 @@
 // The rail: the main bot, the pinned bots, New Bot, Connect apps, the account (fixture rail, 0..88).
-import {useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode} from 'react'
+import {memo, useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode} from 'react'
 import {useRouter} from '@tanstack/react-router'
 import type {Scene} from './Shell'
 import {Icon} from './Composer'
-import {Face, type Pictured} from './parts'
+import {Face} from './parts'
 import {Preview, Tooltip, useHover} from './tips'
 import {agoWord} from '../chat/when'
 import {RailEdges} from './railEdges'
@@ -45,6 +45,17 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
   const hidden = useHidden()
   // The pinned bots in the order kept in this browser (chat/railOrder.ts); ⌘ digits, Up and Down follow it.
   const pinned = arrange(scene.bots.filter((b) => !b.main), useRailOrder())
+  // What a tile does goes by functions that stay the same from drawing to drawing, so they do not draw it again.
+  const acts = useRef({onPick, onRename})
+  acts.current = {onPick, onRename}
+  const pick = useCallback((id: string) => acts.current.onPick?.(id), [])
+  const rename = useCallback((id: string) => acts.current.onRename?.(id), [])
+  // How long ago each bot's line came, as the clock says at this drawing: a new word draws its tile again.
+  const now = new Date()
+  const ago = (id: string) => {
+    const when = scene.previewTimes?.[id]
+    return when ? agoWord(when, now) : null
+  }
   const others = pinned.filter((b) => !hidden.includes(b.id) || b.id === active)
   const hiddenUnread = scene.bots.some((b) => !b.main && hidden.includes(b.id) && b.id !== active && unread.includes(b.id))
   const hiddenWaiting = scene.bots.some((b) => !b.main && hidden.includes(b.id) && asking(b.id))
@@ -112,9 +123,7 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
       <div className="rail-main">
         {/* Grok 1.11.1 draws no mark of its own on the main bot; the tile's name still says Main Bot. */}
         {main && (
-          <Tile id={main.id} shown={shown(main)} label={busy(main.id, `${shown(main)}, Main Bot`)} current={main.id === active} line={scene.previews?.[main.id]} when={scene.previewTimes?.[main.id]} working={working.includes(main.id)} onPick={onPick} onRename={onRename} unread={unread.includes(main.id)} waiting={asking(main.id)} muted={muted.includes(main.id)} hint={hint(0)} stop={main.id === stop} looks={{shape: main.shape, colour: main.colour, main: true}}>
-            <Face size={34} shape={main.shape} colour={main.colour} main />
-          </Tile>
+          <Tile id={main.id} shown={shown(main)} label={busy(main.id, `${shown(main)}, Main Bot`)} current={main.id === active} line={scene.previews?.[main.id]} when={scene.previewTimes?.[main.id]} working={working.includes(main.id)} ago={ago(main.id)} onPick={pick} onRename={onRename && rename} unread={unread.includes(main.id)} waiting={asking(main.id)} muted={muted.includes(main.id)} hint={hint(0)} stop={main.id === stop} shape={main.shape} colour={main.colour} main />
         )}
       </div>
       <div className="rail-rule" />
@@ -147,9 +156,7 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
             }}
             onDragEnd={() => setDrag(null)}
           >
-            <Tile id={b.id} shown={shown(b)} label={busy(b.id, off ? `${shown(b)}, Hidden` : shown(b))} current={b.id === active} line={scene.previews?.[b.id]} when={scene.previewTimes?.[b.id]} working={working.includes(b.id)} onPick={onPick} onRename={onRename} unread={unread.includes(b.id)} waiting={asking(b.id)} muted={muted.includes(b.id)} hint={off ? undefined : hint(order.indexOf(b.id))} stop={b.id === stop} off={off} looks={{shape: b.shape, colour: b.colour}}>
-              <Face size={34} shape={b.shape} colour={b.colour} />
-            </Tile>
+            <Tile id={b.id} shown={shown(b)} label={busy(b.id, off ? `${shown(b)}, Hidden` : shown(b))} current={b.id === active} line={scene.previews?.[b.id]} when={scene.previewTimes?.[b.id]} working={working.includes(b.id)} ago={ago(b.id)} onPick={pick} onRename={onRename && rename} unread={unread.includes(b.id)} waiting={asking(b.id)} muted={muted.includes(b.id)} hint={off ? undefined : hint(order.indexOf(b.id))} stop={b.id === stop} off={off} shape={b.shape} colour={b.colour} />
           </div>
           )
         })}
@@ -185,7 +192,10 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
 // does the keyboard's focus (Tab into the rail, Up and Down along it); Escape hides it (useHover).
 // `when`: when its line was written (ISO); `working`: its turn runs, so the card reads Working...
 // `waiting`: it is stopped on a question (not the open bot), so the card reads Waiting for you.
-function Tile({id, shown, label, current, line, when, working, onPick, onRename, unread, waiting, muted, hint, stop, off, looks, children}: {id: string; shown: string; label: string; current?: boolean; line?: string; when?: string; working?: boolean; onPick?: (id: string) => void; onRename?: (id: string) => void; unread?: boolean; waiting?: boolean; muted?: boolean; hint?: string; stop?: boolean; off?: boolean; looks?: Pictured; children: ReactNode}) {
+// Drawn again only when something it is given has changed: the page draws itself many times for one send. So it is given
+// words, yes or no, and functions that stay the same, never something made anew at each drawing (scripts/rail-tiles.test.mjs).
+// `ago`: not read here; it is what draws the tile again when "5 min ago" turns to 6, or the day turns.
+const Tile = memo(function Tile({id, shown, label, current, line, when, working, onPick, onRename, unread, waiting, muted, hint, stop, off, shape, colour, main}: {id: string; shown: string; label: string; current?: boolean; line?: string; when?: string; working?: boolean; onPick?: (id: string) => void; onRename?: (id: string) => void; unread?: boolean; waiting?: boolean; muted?: boolean; hint?: string; stop?: boolean; off?: boolean; ago?: string | null; shape?: string; colour?: string; main?: boolean}) {
   const h = useHover({focus: true, after: 0})
   const ref = useRef<HTMLButtonElement>(null)
   // Words waiting unsent in this bot's Prompt (chat/drafts.ts) mark its tile with a pencil and end
@@ -261,7 +271,7 @@ function Tile({id, shown, label, current, line, when, working, onPick, onRename,
         onKeyDown={menu.on.onKeyDown}
         {...h.on}
       >
-        {children}
+        <Face size={34} shape={shape} colour={colour} main={main} />
         {unread && <span className="unread" role="status" aria-label="Unread activity" />}
         {waiting && <span className="rail-waiting" aria-hidden="true" />}
         {muted && (
@@ -280,11 +290,11 @@ function Tile({id, shown, label, current, line, when, working, onPick, onRename,
           </span>
         )}
       </button>
-      <Preview box={menu.open ? null : h.box} name={shown} line={line ?? ''} looks={looks} when={when} working={working} waiting={waiting} />
+      <Preview box={menu.open ? null : h.box} name={shown} line={line ?? ''} looks={{shape, colour, main}} when={when} working={working} waiting={waiting} />
       {menu.menu}
     </>
   )
-}
+})
 
 // New Bot, Connect apps: a round icon whose name shows above it on hover (oracle-hover-new-bot, -connect-apps).
 function IconTip({label, children}: {label: string; children: ReactNode}) {

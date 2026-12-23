@@ -611,14 +611,17 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
     [],
   )
   // Find shows a match: a jump under way stops there, also when the match was in sight already. Scrolled to one, the end is let
-  // go of at once, unless the match stands at it: a reply that grows meanwhile takes nobody back.
+  // go of at once, unless the match stands at it: a reply that grows meanwhile takes nobody back. Answers whether a jump was
+  // stopped short of the end, where Find looks for the match once more (reveal.ts).
   useEffect(
     () =>
       onMatch((moved) => {
         const el = box.current
-        if (!el || restore.current) return
-        if (end.jumping) halt(el)
+        if (!el || restore.current) return false
+        const jumping = end.jumping
+        if (jumping) halt(el)
         else if (moved) setAtEnd(end.settle(el, below))
+        return jumping && !end.following
       }),
     [],
   )

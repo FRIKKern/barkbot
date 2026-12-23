@@ -180,7 +180,7 @@ for (const [what, find, to] of [['with Find open', {}, 'Find'], ['with no Find',
 });
 
 // ── The bar itself ──
-async function bar(t, texts) {
+async function bar(t, texts, given = {}) {
   const { win } = page(t, { find: false }), shows = [];
   const marks = new Map(), log = new El({ getBoundingClientRect: () => ({ top: 0, bottom: 700 }) });
   const areas = texts.map((data) => ({ nodes: [{ data, length: data.length, parentElement: { closest: (q) => (q.startsWith('button') ? null : 'a block') } }] }));
@@ -189,8 +189,9 @@ async function bar(t, texts) {
     createTreeWalker: (area) => { let i = 0; return { nextNode: () => area.nodes[i++] ?? null }; },
     createRange: () => new Range(),
   });
-  Object.assign(globalThis, { NodeFilter: { SHOW_TEXT: 4 }, Range: class { setStart(n) { this.startContainer = n; } setEnd() {} getBoundingClientRect() { return { top: 2000, bottom: 2020 }; } }, CSS: { highlights: marks }, Highlight: class { constructor(...r) { this.size = r.length; } } });
-  const draw = await mount(t, 'FindBar', { centerInTranscript: (_, r) => (shows.push(r.startContainer.data), () => {}), goTo: () => true });
+  if (given.log) Object.assign(document, { querySelector: (q) => (q === '.transcript' ? given.log : null) });
+  Object.assign(globalThis, { NodeFilter: { SHOW_TEXT: 4 }, Range: class { setStart(n) { this.startContainer = n; } setEnd() {} getBoundingClientRect() { return given.rect?.(this.startContainer) ?? { top: 2000, bottom: 2020 }; } }, CSS: { highlights: marks }, Highlight: class { constructor(...r) { this.size = r.length; } } });
+  const draw = await mount(t, 'FindBar', { centerInTranscript: (_, r) => (shows.push(r.startContainer.data), () => {}), goTo: () => true, ...given.reveal });
   let v = draw();
   const key = (k) => win.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key: k, metaKey: true }));
   const settle = () => { for (let i = 0; i < 4; i++) v = draw(); };
@@ -230,4 +231,75 @@ test('… and with two to the other, once', async (t) => {
   const two = await bar(t, ['One oak.', 'Another oak.']);
   two.open(); two.type('oak'); two.settle(); two.enter();
   assert.deepEqual([two.shows, two.says()[1]], [['One oak.', 'Another oak.'], '2 of 2']);
+});
+
+// ── A match in the middle of Jump to latest ──
+// The page reads where the conversation stood when it last heard; the browser's smooth scroll is further on. Stopped, it stands
+// where the browser had it, and the page hears of that some frames later.
+const FIRST = 1100, SECOND = 1500;
+async function jumped(t, { ahead, news = 2, frame = 16, atEnd = false }) {
+  const hooks = registerHooks({ resolve: (from, context, next) => (context.parentURL?.includes('/reveal.ts') ? next(asData('export const standOn = () => {}'), context) : next(from, context)) });
+  t.after(() => hooks.deregister());
+  const reveal = await import(`${new URL('src/components/reveal.ts', app)}?${Math.random()}`);
+  let known = 1000, there = 1000, wait = 0, jumping = false, now = performance.now(), queue = [];
+  const ears = new EventTarget(), set = (v) => { known = there = v; wait = 0; }, made = [];
+  const log = new El({
+    isConnected: true, scrollHeight: 5000, clientHeight: 700, getBoundingClientRect: () => ({ top: 0, bottom: 700 }), contains: () => true,
+    addEventListener: ears.addEventListener.bind(ears), get scrollTop() { return known; },
+    scrollTo({ top }) { made.push(top); if (top === known) wait = news; else set(top); },
+  });
+  Object.defineProperty(log, 'scrollTop', { get: () => known });
+  const b = await bar(t, ['One oak.', 'Another oak.'], { log, reveal, rect: (n) => { const top = (n.data === 'One oak.' ? FIRST : SECOND) - known; return { top, bottom: top + 20, height: 20 }; } });
+  Object.assign(globalThis, { requestAnimationFrame: (f) => queue.push(f), cancelAnimationFrame: (id) => { queue[id - 1] = null; } });
+  // What Transcript.tsx does when Find has shown a match.
+  t.after(reveal.onMatch(() => { const was = jumping; jumping = false; if (was) log.scrollTo({ top: known, behavior: 'instant' }); return was && !atEnd; }));
+  const frames = (n) => { for (let i = 0; i < n; i++) { now += frame; if (wait && !--wait) known = there; for (const f of queue.splice(0)) f?.(now); } };
+  b.open(); b.type('oak'); b.settle(); frames(30);
+  assert.deepEqual([b.says()[1], known, made.length], ['1 of 2', 1000, 0], 'the first match in sight, and nothing has moved');
+  return { b, frames, made, next: () => { now = performance.now(); jumping = true; there = known + ahead; b.enter(); }, by: (y) => { ears.dispatchEvent(new Event('wheel')); set(known + y); }, move: (y) => set(known + y),
+    at: () => known, inSight: () => SECOND - known >= 0 && SECOND + 20 - known <= 700 };
+}
+const CENTRED = SECOND + 10 - 350;
+for (const [what, more] of [['', {}], [', on a Mac so slow that a frame takes 120 ms', { frame: 120 }], [', where the news takes 6 frames', { news: 6 }]])
+  test(`Next match in the middle of Jump to latest, the browser further on than the page knows${what}: the match ends in sight`, async (t) => {
+    const p = await jumped(t, { ahead: 600, ...more });
+    p.next(); p.frames(60);
+    assert.equal(p.b.says()[1], '2 of 2');
+    assert.deepEqual([p.inSight(), p.at()], [true, CENTRED]);
+    const n = p.made.length; p.move(300); p.frames(60); assert.equal(p.made.length, n, 'and then it is left alone');
+  });
+test('… and still in sight where the jump was stopped: nothing moves', async (t) => {
+  const p = await jumped(t, { ahead: 200 });
+  p.next(); p.frames(60);
+  assert.deepEqual([p.inSight(), p.at(), p.made], [true, 1200, [1000]]);
+});
+test('… and a person who scrolls meanwhile is left where they went', async (t) => {
+  const p = await jumped(t, { ahead: 600 });
+  p.next(); p.frames(3); p.by(900); p.frames(60);
+  assert.deepEqual([p.at(), p.made], [2500, [1000]]);
+});
+test('… and Find closed meanwhile moves nothing', async (t) => {
+  const p = await jumped(t, { ahead: 600 });
+  p.next(); p.frames(1); p.b.close(); p.frames(60);
+  assert.deepEqual(p.made, [1000]);
+});
+test('… and a jump that was at the end already keeps the end', async (t) => {
+  const p = await jumped(t, { ahead: 600, atEnd: true });
+  p.next(); p.frames(60);
+  assert.deepEqual(p.made, [1000]);
+});
+test('the conversation tells Find that it stopped a jump, once, and not one that is at the end', async (t) => {
+  page(t); let shown;
+  const draw = await mount(t, 'Transcript', { onMatch: (fn) => ((shown = fn), () => {}) });
+  const props = { bot: 'Ada', startedAt: null, bubbles: [], working: null, error: null, of: { botId: 'ada', hostId: 'h' } };
+  const el = new El({ scrollTop: 0, scrollHeight: 5000, clientHeight: 700, dataset: {}, scrollTo({ top, behavior }) { if (behavior !== 'smooth') this.scrollTop = top; } });
+  let v = draw(props);
+  v('transcript').onPointerDown({ pointerType: 'mouse' }); v('transcript').onScroll({ currentTarget: el });
+  v = draw(props); v('transcript').ref.current = el;
+  const button = new El({ closest: () => ({ querySelector: () => null }) }), press = v('jump-latest');
+  assert.equal(shown(false), false, 'no jump');
+  press.onClick({ currentTarget: button });
+  assert.deepEqual([shown(false), shown(false)], [true, false]);
+  press.onClick({ currentTarget: button }); el.scrollTop = 4300;
+  assert.equal(shown(false), false, 'there already');
 });

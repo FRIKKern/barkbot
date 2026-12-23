@@ -20,12 +20,13 @@ export function onReveal(fn: (key: string) => void): () => void {
 
 const MATCH = 'barkbot:match'
 
-/** Find has shown a match (FindBar.tsx). `moved`: the conversation was scrolled to it; else it was in sight already. */
-export const matchShown = (moved: boolean) => window.dispatchEvent(new CustomEvent<boolean>(MATCH, {detail: moved}))
+/** Find has shown a match (FindBar.tsx). `moved`: the conversation was scrolled to it; else it was in sight already. True when that
+ *  stopped a jump on its way: the match may then be out of sight after all (centerInTranscript's `late`). */
+export const matchShown = (moved: boolean): boolean => !window.dispatchEvent(new CustomEvent<boolean>(MATCH, {detail: moved, cancelable: true}))
 
-/** Hear matchShown(); the returned function stops hearing it. */
-export function onMatch(fn: (moved: boolean) => void): () => void {
-  const heard = (e: Event) => fn((e as CustomEvent<boolean>).detail)
+/** Hear matchShown(), and answer whether a jump was stopped; the returned function stops hearing it. */
+export function onMatch(fn: (moved: boolean) => boolean): () => void {
+  const heard = (e: Event) => void (fn((e as CustomEvent<boolean>).detail) && e.preventDefault())
   window.addEventListener(MATCH, heard)
   return () => window.removeEventListener(MATCH, heard)
 }
@@ -36,8 +37,17 @@ const scrollKeys = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End',
 
 export const cancelCentering = (box: HTMLElement) => centering.get(box)?.()
 
-/** Center a row or match in the transcript, then let its newly visible neighbors lay out. */
-export function centerInTranscript(box: HTMLElement, target: HTMLElement | Range, smooth = false) {
+/** Whether a match stands in sight as far as the page knows, with room for the bar over it and the composer under it. */
+export function inSight(box: HTMLElement, target: HTMLElement | Range) {
+  const r = target.getBoundingClientRect(), view = box.getBoundingClientRect()
+  return r.top >= view.top + 60 && r.bottom <= view.bottom - 80
+}
+
+/** Center a row or match in the transcript, then let its newly visible neighbors lay out.
+ *  `late`: a jump has just been stopped with the target in sight, as far as the page knew. On a busy machine the browser's smooth
+ *  scroll is further on than that, and the page hears of it some frames later. So nothing moves before the conversation stands
+ *  still; a target out of sight by then is centered, and `late` is told. A person who scrolls by hand or by key meanwhile is left alone. */
+export function centerInTranscript(box: HTMLElement, target: HTMLElement | Range, smooth = false, late?: () => void) {
   cancelCentering(box)
   const node = target instanceof Range ? target.commonAncestorContainer : target
   const topOfTarget = () => {
@@ -48,7 +58,9 @@ export function centerInTranscript(box: HTMLElement, target: HTMLElement | Range
   const top = topOfTarget()
   let previous = box.scrollTop
   let lastMove = performance.now()
-  let moving = smooth && Math.abs(top - previous) >= 1
+  let waits = !!late
+  let same = 0
+  let moving = smooth && !waits && Math.abs(top - previous) >= 1
   let stable = 0
   let settleFrames = 0
   let frame = 0
@@ -65,7 +77,22 @@ export function centerInTranscript(box: HTMLElement, target: HTMLElement | Range
   }
   const settle = (now: number) => {
     if (!box.isConnected || !box.contains(node)) return cancel()
-    if (moving) {
+    if (waits) {
+      // Time alone will not do, as one slow frame can take it all; nor frames alone, as they can come faster than the news.
+      const position = box.scrollTop
+      if (position === previous) same++
+      else {
+        same = 0
+        lastMove = now
+      }
+      previous = position
+      if (same >= 3 && now - lastMove >= 150) {
+        if (inSight(box, target)) return finish()
+        waits = false
+        box.scrollTo({top: topOfTarget(), behavior: 'instant'})
+        late?.()
+      }
+    } else if (moving) {
       // A pause also covers a scroll that clamps or a browser without scrollend.
       const position = box.scrollTop
       if (position !== previous) lastMove = now
@@ -94,7 +121,7 @@ export function centerInTranscript(box: HTMLElement, target: HTMLElement | Range
     moving = false
     stable = 0
   }, {signal})
-  box.scrollTo({top, behavior: moving ? 'smooth' : 'instant'})
+  if (!waits) box.scrollTo({top, behavior: moving ? 'smooth' : 'instant'})
   frame = requestAnimationFrame(settle)
   return cancel
 }

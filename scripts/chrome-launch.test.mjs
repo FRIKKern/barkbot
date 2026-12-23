@@ -3,6 +3,7 @@
 // launch wait (here a short one, passed in) is stopped with its whole group and named. No browser starts here: the "Chrome" is a shell script.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
@@ -89,5 +90,18 @@ test('a run that ends at once takes a Chrome of its own with it: the whole group
   dropChrome(child, profile);
   await new Promise((r) => setTimeout(r, 200));
   assert.equal(alive(Number(readFileSync(`${bin}.worker`, 'utf8'))), false, 'its worker outlived the run');
+  assert.equal(existsSync(profile), false, 'its profile was left behind');
+});
+
+test('a last writer that makes the profile again after it was removed does not leave it behind', async (t) => {
+  const dir = temp(t), profile = join(dir, 'profile');
+  mkdirSync(join(profile, 'Default'), { recursive: true });
+  // Waits for the folder to go and makes it again, once: what a helper does that one stop has missed.
+  const late = spawn('/bin/sh', ['-c', `echo > "${dir}/ready"; while [ -d "${profile}" ]; do :; done; mkdir -p "${profile}/Default"; echo > "${dir}/wrote"`], { stdio: 'ignore' });
+  t.after(() => late.kill('SIGKILL'));
+  await until(() => existsSync(join(dir, 'ready')));
+  dropChrome(null, profile);
+  await until(() => existsSync(join(dir, 'wrote')));
+  assert.equal(existsSync(join(dir, 'wrote')), true, 'the writer never came');
   assert.equal(existsSync(profile), false, 'its profile was left behind');
 });

@@ -7,6 +7,18 @@
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, after markupNoZoom).
 const NAMES = ['full-1.png', 'full-2.png', 'full-3.png', 'full-4.png'];
 
+/** What the viewer shows once Done has its answer: the line, the viewer gone, or Done to press again. The browser makes the
+ *  copy when it has time, on a busy Mac more than 3 s after the press. Until then Done is off and there is no line, which says nothing yet. */
+export async function afterDone(seen, until) {
+  let s = null, busy = false;
+  await until(async () => {
+    s = await seen();
+    busy ||= !!s.done?.disabled;
+    return !s.open || !!s.said || (busy && s.done?.disabled === false);
+  }, 15000, 'Done to have its answer').catch(() => {});
+  return s;
+}
+
 export async function markupFull({ check, precondition, ev, open, base, until, stub, click, page }) {
   const button = (type, x, y) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
   const chips = () => ev(() => [...document.querySelectorAll('.convo > .composer-wrap .attach-pic')].map((x) => x.getAttribute('aria-label')));
@@ -77,8 +89,7 @@ export async function markupFull({ check, precondition, ev, open, base, until, s
     precondition('the viewer opens on the first waiting picture; Mark up and a drag enable Done',
       drawn?.open && drawn.caption === `${NAMES[0]} · 1 / 4` && !!drawn.canvas && drawn.done?.disabled === false, { drawn });
     await click(...drawn.done.at);
-    await until(async () => !!(await seen()).said, 3000, 'the full line').catch(() => {});
-    const full = await seen();
+    const full = await afterDone(seen, until);
     const still = await chips();
     check('four waiting, Done on a marked picture: the viewer stays in mark-up, a line says the message holds four, Undo is still enabled and four still wait (before, the viewer closed and the drawing was lost)',
       full.open && !!full.canvas && /holds four/.test(full.said ?? '') && full.undo?.disabled === false && still.join() === NAMES.join(), { full, still });
@@ -93,7 +104,7 @@ export async function markupFull({ check, precondition, ev, open, base, until, s
     const again = await markFirst();
     precondition('the first waiting picture in mark-up again, Done enabled', again?.open && again.done?.disabled === false, { again });
     await click(...again.done.at);
-    await until(async () => !(await seen()).open && (await chips()).length === 4, 5000, 'the copy to wait').catch(() => {});
+    await until(async () => !(await seen()).open && (await chips()).length === 4, 15000, 'the copy to wait').catch(() => {});
     const after = await seen();
     const taken = await chips();
     check('control: with three waiting, Done closes the viewer and a fourth chip "full-1 marked.png" waits',
