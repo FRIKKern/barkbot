@@ -129,6 +129,18 @@ export async function messageRing({ check, precondition, ev, open, base, until, 
       check(`${width}: with the pointer on a picture sent with words, they stand beside the pictures alone (control)`, beside(under, under.last), under);
       await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
 
+      // The pointer left lying on a picture while the keyboard is in the message, and then moved there: the keyboard's pair
+      // stays, alone (the two do the same, and a picture's own two are still on its pill). All the way out with Tab.
+      await go(KINDS['pictures and words'], 'ArrowDown');
+      const lies = (await pairs()).last;
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: lies.x + 20, y: lies.y + 20 });
+      const lying = await pairs();
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: lies.x + 30, y: lies.y + 30 });
+      const moved = await pairs(), way = [];
+      for (let n = 0; n < 16; n++) { await press('Tab'); const p = await pairs(); if (p.on === 'out') { way.push('out'); break; } if (p.on === 'reply' || p.on === 'more') way.push(p.on); }
+      check(`${width}: with the pointer on a picture while the keyboard is in the message, lying there or moved, one pair stands, beside the words, and Tab meets it once on its way out`, beside(lying, lying.words) && beside(moved, moved.words) && way.join() === 'reply,more,out', { lying, moved, way });
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
+
       // In the middle of the window, with what is beside it in sight too: the keys move the focus and nothing else.
       await go(KINDS['pictures and words'], 'ArrowDown');
       await ev(() => { const t = document.querySelector('.transcript'), r = document.activeElement.getBoundingClientRect(), v = t.getBoundingClientRect(); t.scrollTop += r.top - v.top - 240; });

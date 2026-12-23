@@ -65,7 +65,7 @@ export async function librarySearchCost({ check, precondition, ev, open, base, u
   await until(async () => (await look()).names.length === 1, 3000, 'the filter').catch(() => {});
   const typed = await look();
   const made = await ev(() => window.__urlCount);
-  const meanwhile = await ev(() => { window.__watch.disconnect(); return { ...window.__meanwhile, to: Math.round(performance.now()), now: document.querySelectorAll('.transcript .turn').length }; });
+  const meanwhile = await ev(() => { window.__watch?.disconnect(); return { ...window.__meanwhile, to: Math.round(performance.now()), now: document.querySelectorAll('.transcript .turn').length }; });
   await ev(() => document.querySelector('aside.details .details-head button[aria-label="Close search"]')?.click());
   stub.rows = [];
 
