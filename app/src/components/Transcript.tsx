@@ -411,7 +411,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
     return () => clearTimeout(t)
   }, [going])
   // What the dot goes by: a message on its way may leave again, and then the answer above it is no new reply.
-  const newest = bubbles.findLast((b) => !b.sending)
+  const newest = bubbles.filter((b) => !b.sending).at(-1)
   const box = useRef<HTMLDivElement>(null)
   const below = Math.max(0, -lift)
   // Whether it follows its end, where that was, and a jump there under way: scroll-end.ts.
