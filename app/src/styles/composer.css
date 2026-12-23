@@ -14,6 +14,12 @@
 /* Only words that scroll take the pointer: with nothing to scroll there is no timeline, and the wheel and a press go through
    to the conversation. */
 @keyframes takes-the-wheel { from, to { pointer-events: auto; } }
+/* A browser without such timelines would run that at once and for good, and the wheel would be dead over the lines in every
+   window. There they take the pointer in a low window only, the one where they may have to scroll. */
+@supports not (animation-timeline: scroll()) {
+  .composer-lines > * { animation: none; }
+  @media (max-height: 499.98px) { .composer-lines > * { pointer-events: auto; } }
+}
 /* Scrolled up, Jump to latest (32 round, 8 above the box: transcript.css) takes that spot: they sit 8 above it. */
 .jump-dock + .composer-wrap > .composer-lines { --up: 48px; }
 .composer-refused { display: flex; }
