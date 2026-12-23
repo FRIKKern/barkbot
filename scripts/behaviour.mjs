@@ -557,7 +557,8 @@ async function enterWhenFree(ev, key) {
   const quiet = () => ev(() => document.querySelector('.convo > .composer-wrap .composer-quiet')?.textContent || null);
   await key('Enter');
   const said = await quiet();
-  if (said) { await until(async () => !(await quiet()), 10000, 'the message before to be over').catch(() => {}); await key('Enter'); }
+  if (said) console.log(`  · Enter was held first: ${said}`);
+  if (said?.startsWith('Your last message is on its way')) { await until(async () => !(await quiet()), 10000, 'the message before to be over').catch(() => {}); await key('Enter'); }
   return said;
 }
 const kids = [], apart = []; // apart: a rule's own Chrome and its profile
