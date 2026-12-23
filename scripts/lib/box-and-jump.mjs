@@ -72,7 +72,17 @@ export async function boxAndJump({ check, precondition, ev, open, base, until, w
         await open(`${base}/gate/oracle-turn-1040`); await windowFocus(true);
         await ev(async (colour) => { const { oracle } = await import('/src/gate/scenes/oracle.ts'); oracle.bots.find((b) => b.name === 'Oracle').colour = colour; }, colour);
         await liveMessages({ ev, wait });
-        if (width === 390) { const p = await box('.bot-pill'); for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: p.x + p.w / 2, y: p.y + p.h / 2, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1 }); }
+        if (width === 390) {
+          // The name says the panel is closed once the page has taken in how narrow the window is. (A press before that is name-press.mjs's.)
+          const says = () => ev(() => document.querySelector('.bot-pill')?.getAttribute('aria-expanded') ?? null);
+          await until(async () => (await says()) === 'false', 5000, 'the name to say the panel is closed').catch(() => {});
+          const before = await says(), p = await box('.bot-pill');
+          precondition(`${width}, a bot ${name}: the bot's name is there and says the panel is closed`, before === 'false' && !!p, { before, p });
+          for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: p.x + p.w / 2, y: p.y + p.h / 2, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1 });
+          await until(async () => (await says()) === 'true' && !!(await box('aside.details')), 5000, 'the panel').catch(() => {});
+          const after = { says: await says(), panel: await box('aside.details') };
+          precondition(`${width}, a bot ${name}: one press on the name opens the panel`, after.says === 'true' && !!after.panel, after);
+        }
         await until(async () => !!(await box('.computer .thumb')), 5000, "the picture of the bot's computer").catch(() => {});
         await settled();
         for (const t of ['dark', 'light']) {

@@ -42,6 +42,7 @@ import { messageRing } from './lib/message-ring.mjs';
 import { windowFocusHolds } from './lib/window-focus.mjs';
 import { computerZzz } from './lib/computer-zzz.mjs';
 import { panelStill } from './lib/panel-still.mjs';
+import { namePress } from './lib/name-press.mjs';
 import { cmdHints, cmdHintsTen } from './lib/cmd-hints.mjs';
 import { cmdSwitch } from './lib/cmd-switch.mjs';
 import { botSwitcher } from './lib/bot-switcher.mjs';
@@ -105,6 +106,7 @@ import { previewKeys } from './lib/preview-keys.mjs';
 import { focusTips } from './lib/focus-tips.mjs';
 import { hints } from './lib/hints.mjs';
 import { railCard } from './lib/rail-card.mjs';
+import { panelBottom } from './lib/panel-bottom.mjs';
 import { cardLook } from './lib/card-look.mjs';
 import { nameWidens } from './lib/name-widens.mjs';
 import { leftDialogs } from './lib/left-dialog.mjs';
@@ -1201,6 +1203,8 @@ if (want('interactions')) await retry(() => interactions({ check, precondition, 
 // ── With reduced motion asked for, the panel opens and closes at once (details.css's reduce block) ──
 console.log('Behaviour · with reduced motion the details panel opens and closes at once');
 if (want('panel-still')) await retry(() => panelStill({ check, precondition, ev, open, base, until, page }));
+console.log('Behaviour · in a narrow window a press on the name as the page is drawn opens the panel');
+if (want('name-press')) await retry(() => namePress({ check, precondition, ev, open, base, page, wait, windowFocus }));
 console.log('Behaviour · with the panel closed the name at the top widens to a › under the pointer');
 if (want('name-widens')) await retry(() => nameWidens({ check, precondition, ev, open, base, wait, until, windowFocus, page }));
 
@@ -1378,6 +1382,10 @@ if (want('hints')) await retry(() => hints({ check, precondition, ev, open, base
 // ── On a phone the bot's card follows its tile as the list slides in (lib/rail-card.mjs) ──
 console.log('Behaviour · on a phone the bot\'s card stands beside the bot, inside the window');
 if (want('rail-card')) await retry(() => railCard({ check, precondition, ev, open, base, page, mouse, key, until, wait, windowFocus }));
+
+// ── The conversation keeps its end, or its message, as the panel and the window change (lib/panel-bottom.mjs) ──
+console.log('Behaviour · the conversation stays at its end as the panel closes and opens');
+if (want('panel-bottom')) await retry(() => panelBottom({ check, precondition, ev, open, base, page, mouse, until, wait, windowFocus }));
 
 // ── The preview card, the bot under the pointer and the picture under the pencil, as in 1.11.1's pictures (lib/card-look.mjs) ──
 console.log('Behaviour · the preview card, a bot under the pointer and the picture under the pencil look as 1.11.1 draws them');

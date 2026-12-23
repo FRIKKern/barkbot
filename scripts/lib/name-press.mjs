@@ -1,0 +1,47 @@
+// In a window under 792 the details panel is shut until somebody opens it. The page's first drawing takes every window for a
+// wide one, and puts that right a moment later. What a person does in that moment goes by the window as it is: a press on
+// the bot's name opens the panel, and never turns over the choice made for a wide window. The same for Rename on another
+// bot, whose new page asks in that very moment, every time. (Escape and the panel's key go by the same, but are heard only
+// once the page has put it right, so no early key is tried here.)
+// The press is made as the name comes onto the page, in the same go, so no machine's pace decides it. (Before: nothing opened, and
+// the panel was gone when the window was made wide again.) One press each: none is made twice to get through.
+// The real Shell, drawn on the dev server's page by its own React. No server and no bot.
+export async function namePress({ check, precondition, ev, open, base, page, wait, windowFocus }) {
+  const size = (width) => page.send('Emulation.setDeviceMetricsOverride', { width, height: 760, deviceScaleFactor: 0, mobile: false });
+  const look = () => ev(() => {
+    const el = document.querySelector('aside.details'), r = el.getBoundingClientRect(), name = document.querySelector('.bot-pill');
+    return { shown: r.width > 0 && getComputedStyle(el).visibility === 'visible', wide: Math.round(r.width), says: name.getAttribute('aria-expanded'), focus: document.activeElement?.className ?? null, first: window.__first };
+  });
+  const draw = async (width, act) => {
+    await size(width); await open(`${base}/gate/oracle-turn-1040`); await windowFocus(true);
+    await ev(async (act) => {
+      const [src, { Shell }, { oracle }, { askRename }] = [await (await fetch('/src/gate/behaviour.tsx')).text(), await import('/src/components/Shell.tsx'), await import('/src/gate/scenes/oracle.ts'), await import('/src/components/renameAsk.ts')];
+      const dep = async (name) => { const m = await import(new RegExp(`"([^"]*/${name}\\.js[^"]*)"`).exec(src)[1]); return m.default ?? m; };
+      const { jsxDEV } = await dep('react_jsx-dev-runtime'), { createRoot } = await dep('react-dom_client');
+      document.body.innerHTML = '<div id="live"></div>'; window.__first = null;
+      const seen = new MutationObserver(() => {
+        const name = document.querySelector('#live .bot-pill'); if (!name) return;
+        seen.disconnect(); window.__first = name.getAttribute('aria-expanded');
+        if (act === 'press') name.click();
+      });
+      seen.observe(document.getElementById('live'), { subtree: true, childList: true });
+      if (act === 'Rename') askRename(oracle.active ?? oracle.bots.find((b) => b.name === 'Oracle').id, window);
+      createRoot(document.getElementById('live')).render(jsxDEV(Shell, { scene: oracle }));
+    }, act);
+    await wait(700);
+    return look();
+  };
+  try {
+    const idle = await draw(390, 'nothing');
+    precondition('at 390 the panel is shut and the name says so', !idle.shown && idle.says === 'false', idle);
+    const pressed = await draw(390, 'press'); await size(1042); await wait(500); const wider = await look();
+    // The name still said the panel is open: the press came before the page had put it right, or nothing is tried here.
+    precondition('at 390 the press came before the page had taken in how narrow the window is', pressed.first === 'true', pressed);
+    check('at 390 one press on the bot\'s name as the page is drawn opens the panel', pressed.shown && pressed.wide === 390 && pressed.says === 'true', pressed);
+    check('and it leaves the wide window\'s choice alone: made 1042 wide, the panel stands there', wider.shown && wider.wide === 320 && wider.says === 'true', wider);
+    check('at 390 a page drawn with Rename already asked for, as after a pick, opens the panel with the focus in Bot name', ...(await draw(390, 'Rename').then((l) => [l.shown && /who-name/.test(l.focus), l])));
+    const wide = await draw(1042, 'press');
+    precondition('at 1042 the panel was open as the press came', wide.first === 'true', wide);
+    check('control: at 1042 the same early press shuts the panel, as the name does there', !wide.shown && wide.says === 'false', wide);
+  } finally { await page.send('Emulation.clearDeviceMetricsOverride').catch(() => {}); await open(`${base}/gate/oracle-turn-1040`).catch(() => {}); }
+}
