@@ -85,6 +85,7 @@ export async function panelBottom({ check, precondition, ev, open, base, page, m
     // A scroll up as the panel moves. It is made between two frames, as the browser's own are, so the page hears of it first
     // thing in the next; `ms` after the press, 0 in the same frame. Then the first message wholly in sight is followed on
     // every frame until all stands still: the one over it, cut by the edge, may change height, a line or two, no more.
+    // `wheel`: a real one, sent `ms` after the press is asked for; `heard` is when the page got it, counted from the press.
     // `long`: the frame after takes 150 ms, so the whole new wrap comes in one step, as on a slow machine.
     const START = { closes: 'aside.details button[aria-label="Close"]', opens: '.bot-pill' };
     const upAs = async ({ way = 'closes', ms = 0, by = 600, from = 0, long = false, wheel = false }) => {
@@ -94,23 +95,29 @@ export async function panelBottom({ check, precondition, ev, open, base, page, m
       const followed = ev(({ press, ms, by, long, wheel }) => new Promise((done) => {
         const el = document.querySelector('.transcript'), top = () => el.getBoundingClientRect().top, whole = () => [...el.querySelectorAll('[data-key]')].find((r) => r.getBoundingClientRect().top >= top());
         const at = (r) => Math.round(r.getBoundingClientRect().top - top()), t0 = performance.now(); let row = null, first = 0, far = 0, frames = 0, quiet = 0, made = false;
-        el.addEventListener('scroll', () => { if (made && !row) { row = whole(); first = at(row); } }, { capture: true });
-        const scroll = () => { made = true; if (!wheel) el.scrollTop -= by; if (long) requestAnimationFrame(() => { const t = performance.now(); while (performance.now() - t < 150); }); };
-        requestAnimationFrame(() => { document.querySelector(press).click(); if (wheel) scroll(); else setTimeout(scroll, ms); });
+        // Not one of our own steps to the end: theirs, which leaves the end behind.
+        const pick = () => { if (made && !row && el.scrollHeight - el.scrollTop - el.clientHeight > 100) { row = whole(); first = at(row); } };
+        let pressed = 0, heard = null;
+        el.addEventListener('wheel', () => { made = true; heard ??= Math.round(performance.now() - pressed); }, { capture: true, passive: true });
+        el.addEventListener('scroll', pick, { capture: true });
+        const scroll = () => { if (!wheel) { made = true; el.scrollTop -= by; } if (long) requestAnimationFrame(() => { const t = performance.now(); while (performance.now() - t < 150); }); };
+        requestAnimationFrame(() => { pressed = performance.now(); document.querySelector(press).click(); if (wheel) scroll(); else setTimeout(scroll, ms); });
         const frame = () => {
+          pick();
           if (row) { frames++; const off = at(row) - first; if (Math.abs(off) > Math.abs(far)) far = off; }
           quiet = document.getAnimations().some((a) => a instanceof CSSTransition && a.playState === 'running') ? 0 : quiet + 1;
-          if ((row && quiet > 5) || performance.now() - t0 > 4000) done({ row: row?.dataset.key ?? null, first, far, frames, panel: document.querySelector('.app').dataset.panel });
+          if ((row && quiet > 5) || performance.now() - t0 > 4000) done({ row: row?.dataset.key ?? null, first, far, frames, heard, panel: document.querySelector('.app').dataset.panel });
           else requestAnimationFrame(frame);
         };
         requestAnimationFrame(frame);
       }), { press: START[way], ms, by, long, wheel });
-      if (wheel) await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: -by });
+      if (wheel) { if (ms) await wait(ms); await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: -by }); }
       return { ...(await followed), after: await look() };
     };
     const ups = [];
-    for (const c of [{ ms: 0 }, { ms: 16 }, { ms: 33 }, { ms: 60 }, { ms: 0, long: true }, { ms: 0, wheel: true }, { ms: 0, from: 1200, by: 200 }, { way: 'opens', ms: 0 }, { way: 'opens', ms: 33 }, { way: 'opens', ms: 0, long: true }]) ups.push([JSON.stringify(c), await upAs(c)]);
-    check('one who scrolls up just as the panel starts to close or open keeps their message on every frame: in the same frame, 16, 33 and 60 ms after, with one long frame, by the wheel, and from far up', ups.every(([c, l]) => l.row && l.frames > 5 && Math.abs(l.far) <= 60 && l.panel === (c.includes('opens') ? 'open' : 'closed') && l.after.jump && l.after.gap > 100), ups);
+    for (const c of [{ ms: 0 }, { ms: 16 }, { ms: 33 }, { ms: 60 }, { ms: 0, long: true }, { ms: 0, from: 1200, by: 200 }, { way: 'opens', ms: 0 }, { way: 'opens', ms: 33 }, { way: 'opens', ms: 0, long: true },
+      ...[1, 2, 3].flatMap((time) => [0, 16, 33, 60].map((ms) => ({ ms, wheel: true, time })))]) ups.push([JSON.stringify(c), await upAs(c)]);
+    check('one who scrolls up just as the panel starts to close or open keeps their message on every frame: in the same frame, 16, 33 and 60 ms after, with one long frame, from far up, and by the wheel, three times each', ups.every(([c, l]) => l.row && l.frames > 5 && Math.abs(l.far) <= 60 && l.panel === (c.includes('opens') ? 'open' : 'closed') && l.after.jump && l.after.gap > 100), ups);
 
     // Scrolled up, and a message of their own within 100 ms, with the panel still and as it moves: the message is in sight on
     // the very next frame, and the conversation stands at its end.

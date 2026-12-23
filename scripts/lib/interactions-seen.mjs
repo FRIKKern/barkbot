@@ -11,9 +11,7 @@ import { readJSON } from './data.mjs';
 import { decode } from './pixels.mjs';
 
 const FILE = 'fixtures/oracle-1.11.1/interactions.json';
-export const SEEN_GAPS = {
-  'seen conversation at its end, panel closed and open': '23 pt short with the panel closed, when pictures were sent',
-};
+export const SEEN_GAPS = {};
 
 /** The rows: { id: 'seen <what>', kind: 'seen', control, nth, file, real, within, oracle } (`oracle`: only where ours is kept). */
 export const seenRows = () => readJSON(...FILE.split('/')).seen.map(({ what, value, within = 1, ours, why }) => ({
