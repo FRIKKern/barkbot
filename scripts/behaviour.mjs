@@ -415,6 +415,7 @@ import { streamReconnecting } from './lib/stream-reconnecting.mjs';
 import { reconnectMidReply } from './lib/reconnect-mid-reply.mjs';
 import { dropMidAnswer } from './lib/drop-mid-answer.mjs';
 import { sendOrder } from './lib/send-order.mjs';
+import { shownAtOnce } from './lib/shown-at-once.mjs';
 import { narrowLines } from './lib/narrow-lines.mjs';
 import { askGoneAfterDrop } from './lib/ask-gone-after-drop.mjs';
 import { streamNotEvents } from './lib/stream-not-events.mjs';
@@ -3013,6 +3014,10 @@ else {
   // A long working line and the red line above the message box at 390 (lib/narrow-lines.mjs).
   console.log('Behaviour · long lines stay inside a narrow window (the live page, against the stand-in Barkpark)');
   if (want('narrow-lines')) await retry(() => narrowLines({ check, precondition, ev, open, base, page, key, say, flip, until, wait, stub }));
+
+  // Your message stands there from Enter, or in the box, on every frame (lib/shown-at-once.mjs).
+  console.log('Behaviour · your message shows at once, and a slow send its sign (the live page, against the stand-in Barkpark)');
+  if (want('shown-at-once')) await retry(() => shownAtOnce({ check, precondition, ev, open, base, page, key, click, until, wait, stub }));
 
   // Your message stays above the reply when the send's 202 comes after the reply (lib/send-order.mjs).
   console.log("Behaviour · your message sits above the bot's reply whenever the send is answered (the live page, against the stand-in Barkpark)");

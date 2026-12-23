@@ -102,6 +102,16 @@
 @media print {
   .bubble-text .code-copy, .bubble-text .code-status, .bubble-text .code-box:not([data-lang]) .code-toolbar { display: none; }
 }
+/* Your message is on its way (Transcript.tsx OnItsWay). The real app's sign for a send that takes time, measured in its
+   traces (0.79.2 to 1.2.3, sendProgress): 20 by 4, 8 from the bubble's right edge and 1 under it, faded in over 120 ms
+   when 2 s have passed, a piece of 8 crossing it once a second. Before that there is none. */
+.turn:has(> .on-its-way) { position: relative; }
+.on-its-way { position: absolute; right: 8px; bottom: -3px; width: 20px; height: 4px; border-radius: 2px; overflow: hidden; background: var(--wash-06); visibility: hidden; pointer-events: none; animation: way-in 120ms ease-out 2s forwards; }
+.on-its-way::before { content: ''; position: absolute; left: 6px; width: 8px; height: 4px; border-radius: 2px; background: var(--ink-66); animation: way-over 1s ease-in-out infinite; }
+@keyframes way-in { from { visibility: visible; opacity: 0; } to { visibility: visible; opacity: 1; } }
+@keyframes way-over { from { transform: translateX(-14px); } to { transform: translateX(14px); } }
+@media (prefers-reduced-motion: reduce) { .on-its-way::before { animation: none; } }
+@media (forced-colors: active) { .on-its-way::before { background: CanvasText; forced-color-adjust: none; } }
 /* A message's actions (MessageActions.tsx, the live page only), as the real app draws them on 1.11.1: 24 square,
    2 apart, 6 from the bubble, centred on its height; the bot's to its right, your own to its left. Their group is
    as wide as nothing, so the bubble keeps every pixel it had; the 82 a bubble leaves free (.bubble max-width) is

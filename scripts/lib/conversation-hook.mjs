@@ -25,7 +25,7 @@ export const REACT = `
   export function useCallback(f, deps) { const i = index++; if (!(i in slots) || !same(slots[i].deps, deps)) slots[i] = {f, deps}; return slots[i].f }
   export function useMemo(f, deps) { const i = index++; if (!(i in slots) || !same(slots[i].deps, deps)) slots[i] = {value: f(), deps}; return slots[i].value }
   export function useSyncExternalStore(_, read) { return read() }
-  export const createContext = (value) => ({value, Provider: 'provider'}), useContext = (c) => c?.value, memo = (f) => f
+  export const createContext = (value) => ({value, Provider: 'provider'}), useContext = (c) => c?.value, memo = (f) => f, Fragment = 'fragment', createElement = (type, props, ...children) => ({type, props: {...props, children}})
   // Every effect once more, as StrictMode's trial run does: a test gives its refs only after the first drawing.
   export function effectsAgain() { for (const s of slots) if (s?.run) { s.cleanup?.(); s.cleanup = s.run() } }
   export function useLayoutEffect(f, deps) { useEffect(f, deps) }

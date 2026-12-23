@@ -197,7 +197,7 @@ async function live(t, {post = () => 0, start = () => 400, shut = () => 700} = {
     enter: async (words) => { const by = l.held(); if (!by) { void h.view().send(words); await soon(); } h.view(); return by; },
     pass: async (ms) => { for (let k = 0; k < ms; k += 50) { t.mock.timers.tick(50); await soon(); h.view(); } },
     done: async (fails) => { bot.running = false; bot.freeAt = Date.now() + shut(); h.say(fails ? 'error' : 'turn_completed', fails ? {native: {error: {message: 'usage limit'}}} : {}); h.fleet(fails ? 'unknown' : 'idle'); h.view(); await soon(); },
-    said: () => ((v) => [...v.bubbles, ...(v.resting ? [v.resting] : [])])(h.view()).filter((b) => b.role === 'user' && !b.seq).map((b) => [b.text, !!b.sending, !!b.rests]),
+    said: () => ((v) => [...v.bubbles, ...(v.resting ? [v.resting] : [])].filter((b) => b.role === 'user' && !b.seq).map((b) => [b.text, !!b.sending, b === v.resting]))(h.view()),
   };
   h.stored({seq: 2, role: 'assistant', source_markdown: 'Done.', inserted_at: AT, metadata: {}});
   h.fleet('idle'); await l.pass(5000);
