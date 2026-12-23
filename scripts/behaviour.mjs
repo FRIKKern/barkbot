@@ -551,6 +551,15 @@ async function until(fn, ms, what) {
   while (Date.now() < end) { try { if (await fn()) return; } catch {} await wait(200); }
   throw new Error(`timed out waiting for ${what}`);
 }
+// Enter as a person presses it right after another message: that one can still be on its way, and then nothing is sent, the words
+// stay and a quiet line says so (chat/bot-busy.ts). Then Enter once more when the line has gone. Answers what the line said, or null.
+async function enterWhenFree(ev, key) {
+  const quiet = () => ev(() => document.querySelector('.convo > .composer-wrap .composer-quiet')?.textContent || null);
+  await key('Enter');
+  const said = await quiet();
+  if (said) { await until(async () => !(await quiet()), 10000, 'the message before to be over').catch(() => {}); await key('Enter'); }
+  return said;
+}
 const kids = [], apart = []; // apart: a rule's own Chrome and its profile
 const browserConnections = new Set();
 let pageTimedOut = false;
@@ -1616,9 +1625,9 @@ else {
   check('the Main Bot\'s new conversation names no bot folder: it works in the computer\'s shared root, as today\'s bot always has', !!newSid && stub.bodies.findLast((x) => x.id === newSid) && !('bot_folder' in stub.bodies.findLast((x) => x.id === newSid).body), { body: stub.bodies.findLast((x) => x.id === newSid) });
   // The same shared code for the Main Bot, whose conversation has no folder: never the folder line.
   stub.unsupported = true; const un0 = stub.sent.length, unRef0 = stub.refused.length;
-  await ev(() => document.querySelector('.prompt').focus()); await page.send('Input.insertText', { text: 'hello host' }); await key('Enter');
+  await ev(() => document.querySelector('.prompt').focus()); await page.send('Input.insertText', { text: 'hello host' }); const heldFirst = await enterWhenFree(ev, key);
   await until(async () => (await ev(() => document.querySelector('.composer-refused, .chat-error')?.textContent ?? null)) !== null, 10000, "the Main Bot's refused message to answer").catch(() => {}); await wait(300);
-  const un = { refusedLine: await ev(() => document.querySelector('.composer-refused')?.textContent ?? null), errorLine: await ev(() => document.querySelector('.chat-error')?.textContent ?? null), sent: stub.sent.slice(un0).length, refused: stub.refused.slice(unRef0).length };
+  const un = { heldFirst, box: await ev(() => document.querySelector('.prompt')?.innerText.trim() ?? null), quiet: await ev(() => document.querySelector('.convo > .composer-wrap .composer-quiet')?.textContent ?? null), refusedLine: await ev(() => document.querySelector('.composer-refused')?.textContent ?? null), errorLine: await ev(() => document.querySelector('.chat-error')?.textContent ?? null), sent: stub.sent.slice(un0).length, refused: stub.refused.slice(unRef0).length };
   stub.unsupported = false;
   check("the Main Bot refused with Barkpark's shared chat_unsupported: the page says what Barkpark said, never the bot-folder line, and nothing is sent", un.refused === 1 && un.sent === 0 && !/folder|newer chat host/.test(`${un.refusedLine ?? ''} ${un.errorLine ?? ''}`) && /not supported/.test(un.errorLine ?? ''), un);
   await ev(() => { const p = document.querySelector('.prompt'); p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); });
@@ -2673,9 +2682,9 @@ else {
   await until(async () => (await ev(() => document.querySelector('.picture-tiles img')?.naturalWidth ?? 0)) > 0, 8000, 'the picture to show above the bubble').catch(() => {});
   w = await waiting();
   const shown = await ev(() => ({ imgs: [...document.querySelectorAll('.turn-attached .picture-tiles img')].map((i) => [i.getAttribute('src'), i.naturalWidth]), text: [...document.querySelectorAll('.bubble-user .bubble-text')].at(-1)?.textContent }));
-  check('Enter: the picture is stored once, the message names it by id, the chip is gone, and the picture shows as a tile above the message\'s words (oracle 1.0.3: its own row above the bubble)', stub.uploads.length === 1 && stub.uploads[0] === pngId && stub.sent.length === 1 && stub.sent[0].content === 'look' && JSON.stringify(stub.sent[0].attachments) === JSON.stringify([pngId]) && w.chips.length === 0 && shown.imgs.length === 1 && shown.imgs[0][0].endsWith(`/attachments/${pngId}`) && shown.imgs[0][1] === 1 && shown.text === 'look', { uploads: stub.uploads, sent: stub.sent, w, shown });
+  check('Enter: the picture is stored once, the message names it by id, the chip is gone, and the picture shows as a tile above the message\'s words, from the box\'s own copy (oracle 1.0.3: its own row above the bubble)', stub.uploads.length === 1 && stub.uploads[0] === pngId && stub.sent.length === 1 && stub.sent[0].content === 'look' && JSON.stringify(stub.sent[0].attachments) === JSON.stringify([pngId]) && w.chips.length === 0 && shown.imgs.length === 1 && shown.imgs[0][0] === `data:image/png;base64,${PNG.toString('base64')}` && shown.imgs[0][1] === 1 && shown.text === 'look', { uploads: stub.uploads, sent: stub.sent, w, shown });
   await ev(() => document.querySelector('.prompt').focus());
-  await page.send('Input.insertText', { text: 'words only' }); await key('Enter');
+  await page.send('Input.insertText', { text: 'words only' }); await enterWhenFree(ev, key); // the picture shows from Enter now: that it is there does not say that its message was taken
   await until(() => stub.sent.length > 1, 8000, 'the second message').catch(() => {});
   check('a message without a picture names none (control)', stub.sent.length === 2 && !('attachments' in stub.sent[1]) && stub.uploads.length === 1, { sent: stub.sent });
   // A press on the tile opens it in our viewer, by our route, under the name it was sent with; never
@@ -2685,7 +2694,7 @@ else {
   if (tile) await click(...tile);
   await until(async () => (await ev(() => !!document.querySelector('[role=dialog].viewer'))), 3000, 'the viewer').catch(() => {});
   const viewed = await ev(() => ({ opened: window.__opened, img: document.querySelector('.viewer-stage img')?.getAttribute('src'), pill: document.querySelector('.viewer-pill')?.textContent }));
-  const url = `/api/chat/${shown.imgs[0]?.[0]?.split('/')[3]}/attachments/${pngId}`;
+  const url = `/api/chat/${stub.to.at(-1)}/attachments/${pngId}`; // the conversation both messages went to; the tile itself keeps the box's copy till a reload
   check('a press on a picture just sent opens it in our viewer at our route, under the name it was sent with, and no new tab (a new tab before)', !!tile && viewed.opened.length === 0 && viewed.img === url && viewed.pill === `behaviour-picture-${CHROME_PORT}.png`, { tile, viewed, url });
   await key('Escape');
   // What the viewer's picture gets: the picture as itself, never sniffed; the same id named under another

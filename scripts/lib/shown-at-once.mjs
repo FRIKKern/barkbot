@@ -30,7 +30,9 @@ export async function shownAtOnce({ check, precondition, ev, open, base, page, k
   const enter = async (words) => { await ev(() => document.querySelector('.prompt').focus()); await page.send('Input.insertText', { text: words }); await wait(200); await watch(words); await key('Enter'); };
   const wrong = (s) => s.filter((f) => f.there + f.back !== 1).slice(0, 5);
   const letGo = (ok) => { stub.holdTake = stub.holdSend = false; stub.heldSends.splice(0).forEach((answer) => answer(ok)); };
+  const motion = (value) => page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
   try {
+    await motion('no-preference'); // a machine that asks for less motion must not decide this rule: the hosted macOS runner does (panel-curve.mjs)
     stub.holdTake = true;
     await enter('a slow one');
     await until(() => stub.heldSends.length > 0, 8000, 'the message on its way').catch(() => {});
@@ -38,9 +40,9 @@ export async function shownAtOnce({ check, precondition, ev, open, base, page, k
     await wait(2700);
     const look = () => ev(() => { const s = document.querySelector('.on-its-way'); if (!s) return null; const r = s.getBoundingClientRect(), b = s.closest('.turn').querySelector('.bubble').getBoundingClientRect(); return { w: r.width, h: r.height, right: Math.round(b.right - r.right), under: Math.round((r.top - b.bottom) * 10) / 10, moves: getComputedStyle(s, '::before').animationName, buttons: s.closest('.turn').querySelectorAll('.msg-action').length }; });
     const sign = await look();
-    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    await motion('reduce');
     const still = await look();
-    await page.send('Emulation.setEmulatedMedia', { features: [] });
+    await motion('no-preference');
     letGo(true);
     await until(async () => !(await look()), 5000, 'the sign to go').catch(() => {}); await wait(200);
     const { s: slow, said } = await seen(), lit = slow.filter((f) => f.sign), feet = slow.filter((f) => f.t <= lit.at(-1)?.t).map((f) => f.foot); // till the answer: a turn moves it
