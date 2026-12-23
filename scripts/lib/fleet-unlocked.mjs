@@ -28,8 +28,10 @@ export async function blockedChrome({ freePort, own }) {
   } catch (e) { await stop(); throw e; }
 }
 
-export async function fleetUnlocked({ check, precondition, stub, base, until, wait, flip, freePort, own, bot: { name, id }, other: { name: otherName, sid: otherSid } }) {
+export async function fleetUnlocked({ check, precondition, stub, open, base, until, wait, flip, freePort, own, bot: { name, id }, other: { name: otherName, sid: otherSid } }) {
+  await open(`${base}/?bot=${id}`);
   flip(otherSid, 'idle');
+  await until(() => stub.fleets.length === 1, 5000, "the run's own Chrome with its one stream").catch(() => {});
   const before = stub.fleets.length, chrome = await blockedChrome({ freePort, own });
   try {
     const tabs = [await chrome.tab(`${base}/?bot=${id}`), await chrome.tab(`${base}/?bot=${id}`)];
@@ -37,7 +39,7 @@ export async function fleetUnlocked({ check, precondition, stub, base, until, wa
     await until(async () => (await tiles()).every((l) => l.includes(name) && l.some((x) => x.startsWith(otherName))), 30000, `${name}'s page in both tabs`).catch(() => {});
     const refused = await tabs[0].ev(async () => { try { await navigator.locks.request('any', async () => {}); return null; } catch (e) { return e.name; } });
     const shown = await tiles();
-    precondition(`site data is blocked and the locks refused, and both tabs show ${name}'s rail with ${otherName}`, refused === 'SecurityError' && shown.every((l) => l.includes(name) && l.some((x) => x.startsWith(otherName) && !/Working/.test(x))), { refused, shown });
+    precondition(`the run's own Chrome has one stream, site data is blocked and the locks refused in the other, and both its tabs show ${name}'s rail with ${otherName}`, before === 1 && refused === 'SecurityError' && shown.every((l) => l.includes(name) && l.some((x) => x.startsWith(otherName) && !/Working/.test(x))), { before, refused, shown });
     await until(() => stub.fleets.length === before + 2, 5000, 'a stream in each tab').catch(() => {});
     const streams = stub.fleets.length - before;
     flip(otherSid, 'working');
