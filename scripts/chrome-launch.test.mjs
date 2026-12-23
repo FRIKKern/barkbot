@@ -77,15 +77,17 @@ test('a one-shot Chrome that prints nothing is stopped with its group at the lim
   assert.equal(alive(Number(readFileSync(`${bin}.worker`, 'utf8'))), false, 'the worker in its group outlived the stop');
 });
 
-test('a run that ends at once takes a Chrome of its own with it: the whole group, and its profile', async (t) => {
+for (const [what, last] of [['', 'wait'], [', also when its main process has gone before', 'exit 0']]) test(`a run that ends at once takes a Chrome of its own with it: the whole group, and its profile${what}`, async (t) => {
   const dir = temp(t), profile = join(dir, 'profile');
   mkdirSync(join(profile, 'Default'), { recursive: true });
   // Its worker keeps writing in the profile, as Chrome's helpers do.
   const bin = join(dir, 'chrome');
-  writeFileSync(bin, `#!/bin/sh\n(while :; do mkdir -p "${profile}/Default"; echo x > "${profile}/Default/$RANDOM"; done) & echo $! > "$0.worker"\nwait\n`, { mode: 0o755 });
+  writeFileSync(bin, `#!/bin/sh\n(while :; do mkdir -p "${profile}/Default"; echo x > "${profile}/Default/$RANDOM"; done) & echo $! > "$0.worker"\n${last}\n`, { mode: 0o755 });
   const child = startChrome(bin, { port: 9, profile });
   t.after(() => { try { process.kill(-child.pid, 'SIGKILL'); } catch {} });
   await until(() => existsSync(`${bin}.worker`) && readdirSync(join(profile, 'Default')).length > 3);
+  if (last !== 'wait') await until(() => child.exitCode !== null);
+  assert.equal(child.exitCode, last === 'wait' ? null : 0);
   dropChrome(child, profile);
   await new Promise((r) => setTimeout(r, 200));
   assert.equal(alive(Number(readFileSync(`${bin}.worker`, 'utf8'))), false, 'its worker outlived the run');
