@@ -224,17 +224,22 @@ const HOLDS = {
 /** Whether a row holds, given what ours showed. The rest (press, opens, upright, widens) say one word each. */
 export const holds = (row, ours) => (row.kind === 'seen' ? sameSeen(row.real, ours, row.within) : HOLDS[row.kind] ? HOLDS[row.kind](row.real, ours) : ours !== undefined && ours !== null && ours === row.real);
 
+/** Between two readings, number by number, each as much as `within` outside. NaN is between nothing. */
+const between = (a, b, v, within) => (Array.isArray(a)
+  ? Array.isArray(v) && v.length === a.length && a.every((x, i) => between(x, b[i], v[i], within))
+  : typeof v === 'number' && v >= Math.min(a, b) - within && v <= Math.max(a, b) + within);
+
 /** The verdict on the whole table: what is red, and why. `known` names the gaps that are allowed today: by why, or, for one
- *  that comes and goes, by { why, or }, held to the oracle's value or to `or` and to nothing else. */
+ *  that comes and goes, by { why, upTo }, held to what lies between the oracle's value and `upTo` and to nothing beyond. */
 export function judge(rows, ours, known = GAPS) {
   if (!rows.length) return ['the table is empty: nothing recorded was compared'];
   const out = [];
   for (const r of rows) {
     // Never read is no gap, listed or not: a reader that finds nothing would keep its gap on the list for good.
     if (ours.get(r.id) === undefined) { out.push(`${r.id}: ours was not read (${r.control} not found, or its reader is broken)`); continue; }
-    const same = holds(r, ours.get(r.id)), or = Object.hasOwn(known, r.id) ? known[r.id]?.or : undefined;
-    if (or !== undefined) {
-      if (!same && !holds({ ...r, real: or }, ours.get(r.id))) out.push(`${r.id}: ours is neither ${r.file}'s nor the gap that comes and goes (${JSON.stringify(or)})`);
+    const same = holds(r, ours.get(r.id)), upTo = Object.hasOwn(known, r.id) ? known[r.id]?.upTo : undefined;
+    if (upTo !== undefined) {
+      if (!same && !between(r.real, upTo, ours.get(r.id), r.within)) out.push(`${r.id}: ours is not between ${r.file}'s and the gap that comes and goes (${JSON.stringify(upTo)})`);
       continue;
     }
     if (!same && !Object.hasOwn(known, r.id)) out.push(`${r.id}: ours differs from ${r.file}`);

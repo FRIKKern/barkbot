@@ -340,13 +340,12 @@ test('what an eye had found is held to the number, and ours to ours where it is 
   for (const id of Object.keys(SEEN_GAPS)) assert.ok(rows.some((r) => r.id === id), id);
 });
 
-test('a gap that comes and goes is held to its own two values, and a third is red', () => {
+test('a gap that comes and goes is held between the oracle\'s value and its own, and beyond is red', () => {
   const end = seenRows().find((r) => r.control === 'conversation at its end, panel closed and open');
   const said = (v, known = SEEN_GAPS) => judge([end], new Map([[end.id, v]]), known).join();
-  assert.equal(said([23, 0]), '');
-  assert.equal(said([0, 0]), '');
-  for (const v of [[12, 0], [46, 0], [23, 23], [0, 23], [NaN, 0], [23], null]) assert.match(said(v), /neither/, JSON.stringify(v));
+  for (const v of [[23, 0], [9, 0], [0, 0]]) assert.equal(said(v), '', JSON.stringify(v));
+  for (const v of [[25, 0], [46, 0], [-2, 0], [23, 23], [9, 2], [0, 23], [NaN, 0], [23], null]) assert.match(said(v), /not between/, JSON.stringify(v));
   assert.match(judge([end], new Map(), SEEN_GAPS).join(), /was not read/);
   assert.match(said([0, 0], { [end.id]: 'a plain gap' }), /take it off the list/); // control: every other gap still comes off
-  assert.deepEqual(Object.entries(lib.GAPS).filter(([, g]) => g.or !== undefined).map(([id]) => id), [end.id]); // the only one
+  assert.deepEqual(Object.entries(lib.GAPS).filter(([, g]) => g.upTo !== undefined).map(([id]) => id), [end.id]); // the only one
 });
