@@ -4,12 +4,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { HAND, followEnd } from '../app/src/chat/scroll-end.ts';
+import { HAND, followEnd, goesUp } from '../app/src/chat/scroll-end.ts';
 
 // As it was: following is a yes or no, and any word of a scroll that finds the end elsewhere lets go.
 function before() {
   let on = true, jumping = false; const end = (el) => el.scrollHeight - el.clientHeight;
-  return { get following() { return on; }, get jumping() { return jumping; }, pin: (el) => { el.scrollTop = end(el); }, follow(jump = false) { on = true; jumping = jump; }, letGo() { on = false; }, stop() { jumping = false; }, touched() {},
+  return { get following() { return on; }, get jumping() { return jumping; }, pin: (el) => { el.scrollTop = end(el); }, follow(jump = false) { on = true; jumping = jump; }, letGo() { on = false; }, touched() {},
+    wheel() { jumping = false; return false; }, fingerDown() { jumping = false; }, fingerMoved: () => false, stalled: () => false,
     settle: (el) => (on = Math.abs(end(el) - el.scrollTop) < 2),
     heard(el) { const here = Math.abs(end(el) - el.scrollTop) < 2; if (jumping && !here) return false; jumping = false; return (on = here); } };
 }
@@ -21,10 +22,18 @@ function page(make) {
     size: () => { if (f.following) f.pin(el); }, // the page hears that something changed size, after the word of a scroll
     wait: (ms) => { clock += ms; }, hand: (ms) => f.touched(ms), by: (y) => { el.scrollTop = top + y; }, up: (y) => { p.wait(400); p.hand(); p.by(-y); p.wait(16); p.word(); }, down: (y) => { p.by(y); p.word(); },
     above: (y) => { high += y; el.scrollTop = top + y; }, below: (y) => { high += y; el.scrollTop = top; }, box: (y) => { room -= y; el.scrollTop = top; },
-    grow: (y) => { p.below(y); p.size(); p.word(); }, jump: () => { f.follow(true); }, land: () => { el.scrollTop = high; p.word(); } };
+    grow: (y) => { p.below(y); p.size(); p.word(); }, jump: () => { f.follow(true); f.stalled(el); },
+    // As Transcript.tsx answers them: a jump that is stopped is let go of where it stands, and the browser then takes the step.
+    halt: () => { if (f.jumping) f.settle(el); },
+    wheel: (y) => { if (y < 0) p.hand(); if (f.wheel(y)) p.halt(); p.by(y); p.wait(16); p.word(); },
+    key: (key, shiftKey, y) => { if (goesUp({ key, shiftKey })) { p.hand(); p.halt(); } p.by(y); p.wait(16); p.word(); },
+    finger: (...ys) => { p.hand(); f.fingerDown(ys[0]); for (const y of ys.slice(1)) { p.hand(); if (f.fingerMoved(y)) p.halt(); } p.word(); },
+    arrive: () => { for (let n = 0; n < 3 && f.jumping; n++) if (f.stalled(el)) { f.pin(el); f.settle(el); } }, // the browser has dropped its smooth scroll: the page looks until it is there
+    land: () => { el.scrollTop = high; p.word(); } };
   f.pin(el); p.word(); return p;
 }
 const away = (p) => { p.up(600); p.grow(400); }; // scrolled up, and a reply comes
+const onTheWay = (p) => { away(p); p.jump(); p.by(300); p.word(); }; // 700 left of a jump
 // [what happens, how far over the end they then stand, and how far before the mend when that was another place]
 const COURSES = [
   ['at the end, the last row grows before the word comes', (p) => { p.below(28); p.word(); p.size(); }, 0, 28],
@@ -37,8 +46,21 @@ const COURSES = [
   ['the same, a whole Page Up', (p) => { away(p); p.down(5000); p.up(540); }, 540],
   ['back to the end by Jump to latest in one step, one step up', (p) => { away(p); p.jump(); p.land(); p.up(100); }, 100],
   ['back to the end after old rows above were measured taller, one step up', (p) => { p.up(600); p.above(500); p.size(); p.word(); p.down(5000); p.up(100); }, 100],
-  ['the wheel turned up in the middle of a jump', (p) => { away(p); p.jump(); p.by(300); p.word(); p.f.stop(); p.up(100); }, 800],
-  ['the same, past where the end was before the reply', (p) => { away(p); p.jump(); p.by(750); p.word(); p.f.stop(); p.up(100); }, 350],
+  ['the wheel turned up in the middle of a jump', (p) => { away(p); p.jump(); p.by(300); p.word(); p.wheel(-100); p.arrive(); }, 800],
+  ['the same, past where the end was before the reply', (p) => { away(p); p.jump(); p.by(750); p.word(); p.wheel(-100); p.arrive(); }, 350],
+  // 1,000 from the end, 300 of a jump behind them, and a hand that is not on its way up: they still come to the end.
+  ['a second tap on Jump to latest lands on the conversation', (p) => { onTheWay(p); p.finger(500); p.wait(100); p.arrive(); }, 0, 700],
+  ['the same, the finger drifting by a few pixels', (p) => { onTheWay(p); p.finger(500, 503, 497); p.arrive(); }, 0, 700],
+  ['a finger that moves in the middle of a jump', (p) => { onTheWay(p); p.finger(500, 505, 540); p.arrive(); }, 700],
+  ['Space in the middle of a jump', (p) => { onTheWay(p); p.key(' ', false, 540); p.arrive(); }, 0, 160],
+  ['Shift+Space in the middle of a jump', (p) => { onTheWay(p); p.key(' ', true, -540); p.arrive(); }, 1240],
+  ['the scroll bar dragged up in the middle of a jump', (p) => { onTheWay(p); p.hand(Infinity); p.by(-50); p.word(); p.arrive(); }, 750],
+  ['a button held in the middle of a jump, and nothing else', (p) => { onTheWay(p); p.hand(Infinity); p.by(50); p.word(); p.arrive(); }, 0, 650],
+  ['a wheel spinning down in the middle of a jump', (p) => { onTheWay(p); for (let n = 0; n < 10; n++) p.wheel(3); p.arrive(); }, 0, 670],
+  ['the same, small steps up among the ones down', (p) => { onTheWay(p); for (let n = 0; n < 10; n++) { p.wheel(3); p.wheel(-2); } p.arrive(); }, 0, 690],
+  ['the same, then turned up one notch', (p) => { onTheWay(p); for (let n = 0; n < 20; n++) p.wheel(10); p.wheel(-120); p.arrive(); }, 620],
+  ['a wheel turned up by a pixel at a time in the middle of a jump', (p) => { onTheWay(p); for (let n = 0; n < 6; n++) p.wheel(-1); p.arrive(); }, 706],
+  ['the same, a step down among them', (p) => { onTheWay(p); for (const y of [-2, 1, -2, -2, -2]) p.wheel(y); p.arrive(); }, 707],
   ['a jump under way, and nothing else', (p) => { away(p); p.jump(); p.by(300); p.word(); assert.equal(p.f.jumping && p.f.following, true); p.land(); assert.equal(p.f.jumping, false); }, 0],
   ['a jump under way, a reply grows', (p) => { away(p); p.jump(); p.by(300); p.word(); p.grow(50); }, 0],
   ['a kept place that is the end, one step up', (p) => { p.f.letGo(); p.below(400); p.el.scrollTop = 1e9; p.f.settle(p.el); p.up(100); }, 100],
@@ -92,7 +114,7 @@ test('5,000 made-up courses: one at the end stays there, one scrolled up is neve
       else if (what === 'box') { const b = p.el.clientHeight > 400 ? r(200) : -r(200); p.box(b); p.size(); p.word(); if (!on) continue; }
       else if (what === 'late') { p.wait(400); const a = r(2) ? y : -Math.min(y, 100), b = r(100); p.above(a); p.below(Math.abs(a + b) < 2 ? b + 4 : b); p.word(); p.size(); p.word(); }
       else if (what === 'jump') { p.jump(); p.land(); } else if (what === 'own') { p.f.follow(); p.below(40); p.f.pin(p.el); p.word(); }
-      else if (what === 'mid') { if (was < 300) continue; p.jump(); p.by(100); p.word(); p.f.stop(); p.up(50); assert.equal(p.gap(), was - 50, said()); assert.equal(p.f.following, false, said()); continue; }
+      else if (what === 'mid') { if (was < 300) continue; p.jump(); p.by(100); p.word(); p.wheel(-50); assert.equal(p.gap(), was - 50, said()); assert.equal(p.f.following, false, said()); continue; }
       if (['above', 'below', 'box', 'late', 'jump', 'own', 'end'].includes(what) && (on || ['jump', 'own', 'end'].includes(what))) { held++; assert.equal(p.gap() < 2 && p.f.following, true, said()); }
       if (!on && ['above', 'late'].includes(what) && !p.f.following) assert.ok(p.gap() >= was - 2, said());
     }
@@ -131,4 +153,10 @@ test('the transcript keeps this nowhere else', () => {
   const src = readFileSync(new URL('../app/src/components/Transcript.tsx', import.meta.url), 'utf8');
   assert.equal(/\b(pinned|jumping|put)\.current\b/.test(src), false);
   assert.match(src, /end\.heard\(el, below\)/);
+  // What the courses above take for granted of the page.
+  assert.match(src, /if \(goesUp\(e\)\) halt\(/);
+  assert.match(src, /if \(end\.wheel\(e\.deltaY\)\) halt\(/);
+  assert.match(src, /if \(end\.fingerMoved\(e\.touches\[0\]\.clientY\)\) halt\(/);
+  assert.equal(src.match(/\bhalt\(/g).length, 4); // and a step to a message: so a finger that only comes down does not
+  assert.match(src, /behavior: still \? 'auto' : 'smooth'\}\)\n    arrive\(el\)/);
 });
