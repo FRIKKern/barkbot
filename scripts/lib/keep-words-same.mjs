@@ -281,7 +281,7 @@ export async function keepWordsSame(rule) {
     await shut();
     await settle((s) => /drew/.test(s.prompt ?? '')); await wait(500);
     const twoBack = await state();
-    check('messages about the picture in the viewer that failed there: the viewer closed, one stands in the bot\'s box with the picture; two more join it, each once, and the picture kept there stayed kept', m1 && m2 && m3 && oneBack.prompt === 'what is it' && oneBack.chips.length === 1 && !!oneBack.line && keeps === 1 && plainLines(twoBack.prompt).split('|').sort().join('|') === 'and what more|and who drew it|what is it' && twoBack.chips.every((c) => c === 'image.png') && twoBack.chips.length === 2 && !!twoBack.line, { oneBack: [oneBack.prompt, oneBack.chips, oneBack.line], keeps, twoBack: [twoBack.prompt, twoBack.chips, twoBack.line] });
+    check('messages about the picture in the viewer that failed there: the viewer closed, one stands in the bot\'s box with the picture; two more join it, each once, and the picture kept there stayed kept', m1 && m2 && m3 && oneBack.prompt === 'what is it' && oneBack.chips.length === 1 && !!oneBack.line && keeps === 1 && plainLines(twoBack.prompt).split('|').sort().join('|') === 'and what more|and who drew it|what is it' && twoBack.chips.every((c) => c === 'image.png') && twoBack.chips.length === 2 && !!twoBack.line, { m1, m2, m3, oneBack: [oneBack.prompt, oneBack.chips, oneBack.line], keeps, twoBack: [twoBack.prompt, twoBack.chips, twoBack.line] });
     await clear(); rows();
 
     // n.
